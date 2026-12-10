@@ -25,10 +25,10 @@ ui-lint = "test -p olo-kit -p olo-preferences -p olo-diskbackup-app --features o
 # compile of olo-kit is code generation's: 30 s either way, measured;
 # what it shortens is the front end's share, most of a dev or check build.
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-Clinker-features=-lld", "-Clink-arg=-fuse-ld=mold", "-Zthreads=8"]
+rustflags = ["-Clinker-features=-lld", "-Clink-arg=-fuse-ld=mold"]
 
 [target.aarch64-unknown-linux-gnu]
-rustflags = ["-Clink-arg=-fuse-ld=mold", "-Zthreads=8"]
+rustflags = ["-Clink-arg=-fuse-ld=mold"]
 
 # Features unified across the whole workspace, whatever is built (Ben,
 # 2026-11-15: "why is there 564gb in use in olo?"). Per command, cargo

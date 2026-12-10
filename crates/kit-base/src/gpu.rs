@@ -47,7 +47,11 @@ fn mesa_egl_vendor() -> Option<String> {
     if set("__EGL_VENDOR_LIBRARY_FILENAMES") || set("__EGL_VENDOR_LIBRARY_DIRS") {
         return None;
     }
-    let paths = ["/etc/glvnd/egl_vendor.d/50_mesa.json", "/usr/share/glvnd/egl_vendor.d/50_mesa.json"];
+    let paths = [
+        "/etc/glvnd/egl_vendor.d/50_mesa.json",
+        "/run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json",
+        "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
+    ];
     paths.iter().find(|p| Path::new(p).is_file()).map(|p| (*p).to_owned())
 }
 

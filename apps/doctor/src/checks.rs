@@ -1090,9 +1090,13 @@ fn with_plymouth_hook(fs: &Path) -> Result<Option<String>, String> {
 /// Again (the image alone); else fine, with the way back. Nothing on an
 /// atomic system (/usr is its image's), without Plymouth, or without
 /// Olo's compositor installed (it draws it).
+fn is_immutable_os(fs: &Path) -> bool {
+    fs.join("run/ostree-booted").exists() || fs.join("etc/NIXOS").exists()
+}
+
 fn start_up_screen(roots: &Roots, r: &mut Report) {
     use olo_system::splash::{self, Installed};
-    if !roots.bin.join("olo-app-server").is_file() || roots.fs.join("run/ostree-booted").exists() || !roots.fs.join("usr/sbin/plymouthd").exists() {
+    if !roots.bin.join("olo-app-server").is_file() || is_immutable_os(&roots.fs) || !roots.fs.join("usr/sbin/plymouthd").exists() {
         return;
     }
     let scale = splash::boot_scale(&splash::display_settings(&roots.temp.config), &roots.fs.join("sys"));
@@ -1197,7 +1201,7 @@ pub(crate) fn offer_chime(r: &mut Report, steps: Vec<Step>) {
 /// chime as the session starts. Nothing without olo-chime installed.
 fn start_up_chime(roots: &Roots, r: &mut Report) {
     let bin = roots.bin.join("olo-chime");
-    if !bin.is_file() {
+    if !bin.is_file() || is_immutable_os(&roots.fs) {
         return;
     }
     let under = |p: &str| roots.fs.join(p.trim_start_matches('/'));
@@ -2190,7 +2194,7 @@ fn bluetooth(roots: &Roots, pcis: &[Pci], r: &mut Report) {
 fn wifi(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let chip = wifi_chips(&roots.fs).into_iter().find(|(_, d)| HEALED_DRIVERS.contains(&d.as_str()));
     let bluetooth = !bluetooth_controllers(&roots.fs).is_empty() || pcis.iter().any(Pci::bluetooth);
-    if chip.is_none() && !bluetooth {
+    if (chip.is_none() && !bluetooth) || is_immutable_os(&roots.fs) {
         return;
     }
     let source = roots.bin.join("olo-wifi-heal");
@@ -6250,7 +6254,7 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
         return;
     }
     // (An atomic Fedora's /usr is its image's: tools/setup.sh's way there.)
-    if roots.fs.join("run/ostree-booted").exists() {
+    if is_immutable_os(&roots.fs) {
         return;
     }
     let share = roots.bin.parent().map(|p| p.join("share/olo")).unwrap_or_default();
@@ -6435,6 +6439,10 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
 }
 
 fn login_entry(roots: &Roots, r: &mut Report) {
+    if roots.fs.join("etc/NIXOS").exists() {
+        r.fine.push(Fine { title: "Olo is on the login screen".into(), detail: "Managed by NixOS services.displayManager.sessionPackages.".into() });
+        return;
+    }
     let atomic = roots.fs.join("run/ostree-booted").exists();
     let home = if atomic { SESSION_ENTRY_LOCAL_PATH } else { SESSION_ENTRY_PATH };
     // (Found in either place; written in its own.)

@@ -393,7 +393,7 @@ pub struct Helper {
 
 /// The address polkit's own agent library uses.
 const HELPER_SOCKET: &str = "/run/polkit/agent-helper.socket";
-const HELPER_PROGRAMS: [&str; 3] = ["/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libexec/polkit-agent-helper-1", "/usr/lib/policykit-1/polkit-agent-helper-1"];
+const HELPER_PROGRAMS: [&str; 4] = ["/run/wrappers/bin/polkit-agent-helper-1", "/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libexec/polkit-agent-helper-1", "/usr/lib/policykit-1/polkit-agent-helper-1"];
 
 /// Parse one line of the helper's output.
 pub fn parse_helper_line(line: &str) -> Option<HelperEvent> {

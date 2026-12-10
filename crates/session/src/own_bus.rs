@@ -152,7 +152,18 @@ pub const PORTAL_FRONTEND_ENV: (&str, &str) = ("XDG_CURRENT_DESKTOP", "Olo");
 /// of the portal, where it's installed.
 pub fn services(address: &str) -> Vec<Vec<String>> {
     let mut out = vec![vec!["olo-notifications".to_owned(), "--bus".to_owned(), address.to_owned()], vec!["olo-portal".to_owned(), "--bus".to_owned(), address.to_owned()]];
-    let found = |name: &str| ["/usr/libexec", "/usr/lib"].iter().map(|d| std::path::Path::new(d).join(name)).find(|p| p.exists());
+    let found = |name: &str| {
+        ["/usr/libexec", "/usr/lib", "/run/current-system/sw/libexec"]
+            .iter()
+            .map(|d| std::path::Path::new(d).join(name))
+            .chain(
+                std::env::var_os("PATH")
+                    .into_iter()
+                    .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+                    .filter_map(|bin| bin.parent().map(|p| p.join("libexec").join(name))),
+            )
+            .find(|p| p.exists())
+    };
     // (Olo's backend serves every interface the screen's programs ask
     // for, Settings too: the frontend is told the desktop is Olo alone,
     // `PORTAL_FRONTEND_ENV`, as a real session's is.)

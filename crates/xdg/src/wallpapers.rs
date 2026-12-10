@@ -21,9 +21,27 @@ pub fn is_picture(name: &str) -> bool {
     !name.ends_with(".gain.png") && FORMATS.iter().any(|x| name.strip_suffix(x).is_some_and(|n| n.ends_with('.')))
 }
 
+/// Whether `path` is a real file on disk and not an unpulled Git LFS pointer.
+fn is_real_file(path: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else { return false };
+    if !meta.is_file() {
+        return false;
+    }
+    if meta.len() < 256 {
+        let mut head = [0u8; 42];
+        if let Ok(mut f) = std::fs::File::open(path)
+            && std::io::Read::read_exact(&mut f, &mut head).is_ok()
+            && head.starts_with(b"version https://git-lfs.github.com/spec/v1")
+        {
+            return false;
+        }
+    }
+    true
+}
+
 /// `dir/NAME` in the first of the pack's formats that's there.
 fn find(dir: &Path, name: &str) -> Option<PathBuf> {
-    FORMATS.iter().map(|x| dir.join(format!("{name}.{x}"))).find(|p| p.is_file())
+    FORMATS.iter().map(|x| dir.join(format!("{name}.{x}"))).find(|p| is_real_file(p))
 }
 
 /// One of the pack's pictures.
@@ -151,7 +169,7 @@ pub fn tile(setting: &str) -> Option<f32> {
 /// `olo_images::gain::path_for`: `NAME.gain.png`), shown on a display in
 /// HDR.
 pub fn has_hdr(picture: &Path) -> bool {
-    picture.with_extension("gain.png").is_file()
+    is_real_file(&picture.with_extension("gain.png"))
 }
 
 /// A pack picture's preview (light, or dark).

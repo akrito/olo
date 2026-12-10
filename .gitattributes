@@ -1,13 +1,6 @@
 docs/journal/**/*.png filter=lfs diff=lfs merge=lfs -text
-data/wallpapers/**/*.png filter=lfs diff=lfs merge=lfs -text
-data/wallpapers/**/*.jpg filter=lfs diff=lfs merge=lfs -text
 data/themes/**/*.png filter=lfs diff=lfs merge=lfs -text
-vendor/deep_filter/models/*.tar.gz filter=lfs diff=lfs merge=lfs -text
-data/face/*.onnx filter=lfs diff=lfs merge=lfs -text
-data/wallpapers/**/*.webp filter=lfs diff=lfs merge=lfs -text
 docs/img/*.png filter=lfs diff=lfs merge=lfs -text
-data/ocr/*.onnx filter=lfs diff=lfs merge=lfs -text
-vendor/ghostty-vt/lib/**/*.a filter=lfs diff=lfs merge=lfs -text
 # The journal's entries and its page join by git's own union merge: two items' entries
 # added on one main land one after the other with no conflict (tools/journal.py says what
 # union does wrong, and `journal.py check` finds it).

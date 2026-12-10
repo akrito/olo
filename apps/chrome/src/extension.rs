@@ -201,7 +201,8 @@ pub fn set_up(root: &Path, chrome_dir: &Path, user_data: &Path, exe: &Path) -> s
     let same = |a: &Path, b: &Path| a.canonicalize().ok().is_some_and(|a| b.canonicalize().ok().is_some_and(|b| a == b));
     let install = chrome_dir.parent().unwrap_or(root);
     let own = same(install, root);
-    let key = if own {
+    let system_chrome = !own && !install.join("extension-key.der").exists() && chrome_dir.starts_with("/nix/store");
+    let key = if own || system_chrome {
         key(root)?
     } else {
         let der = std::fs::read(install.join("extension-key.der")).map_err(|e| std::io::Error::other(format!("the Chrome in {} isn't set up for Passwords yet ({e})", install.display())))?;
@@ -209,13 +210,15 @@ pub fn set_up(root: &Path, chrome_dir: &Path, user_data: &Path, exe: &Path) -> s
     };
     let spki = key.verifying_key().to_public_key_der().map_err(std::io::Error::other)?;
     let id = id_of(spki.as_bytes());
-    if own {
+    if own || system_chrome {
         let version = version();
         let crx_path = root.join("olo-passwords.crx");
         put(&crx_path, &crx(&key, &zip()))?;
-        let external = json!({ "external_crx": crx_path, "external_version": version });
-        put(&chrome_dir.join("extensions").join(format!("{id}.json")), &serde_json::to_vec_pretty(&external)?)?;
-        sweep(root, &id);
+        if own {
+            let external = json!({ "external_crx": crx_path, "external_version": version });
+            put(&chrome_dir.join("extensions").join(format!("{id}.json")), &serde_json::to_vec_pretty(&external)?)?;
+            sweep(root, &id);
+        }
     }
     let manifest = json!({
         "name": HOST,
