@@ -1808,6 +1808,28 @@ mod tests {
     }
 
     #[test]
+    fn command_shortcuts_start_the_persons_programs() {
+        use olo_protocol::shortcuts::CommandShortcut;
+        const Z: u32 = 44;
+        let p = KeyboardProfile::builtin(Platform::Windows);
+        let command = |keys: &str| CommandShortcut { name: "Speak".into(), command: "/bin/true".into(), keys: vec![keys.into()] };
+        // The person's own before the platform's: Win+Left is Snap Left until they take it.
+        let commands = [command("Cmd+Q"), command("Cmd+Left"), CommandShortcut { command: " ".into(), ..command("Cmd+Z") }];
+        let mut r = Rig::with(&p);
+        r.k.set_bindings(olo_protocol::shortcuts::bindings_with(&p, &commands));
+        r.down(LEFTMETA);
+        assert_eq!(r.down(Q), [Out::Action(Action::Shortcut(Shortcut::Command(0)))]);
+        r.up(Q);
+        assert_eq!(r.down(LEFT), [Out::Action(Action::Shortcut(Shortcut::Command(1)))]);
+        r.up(LEFT);
+        // One with no program binds nothing.
+        assert_ne!(r.down(Z), [Out::Action(Action::Shortcut(Shortcut::Command(2)))]);
+        r.up(Z);
+        // The Windows key was used for a shortcut, so letting go of it isn't a tap that opens the palette.
+        assert_eq!(r.up(LEFTMETA), [Key(LEFTMETA, false)]);
+    }
+
+    #[test]
     fn windows_keys() {
         use olo_protocol::Tile;
         let mut r = Rig::with(&KeyboardProfile::builtin(Platform::Windows));

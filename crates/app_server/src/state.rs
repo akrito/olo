@@ -2022,7 +2022,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             });
         }
         state.presence_settings();
-        state.keymap.set_bindings(olo_protocol::shortcuts::bindings(&state.settings.keyboard.profile));
+        state.keymap.set_bindings(olo_protocol::shortcuts::bindings_with(&state.settings.keyboard.profile, state.settings.keyboard.commands.as_deref().unwrap_or_default()));
         state.chords_changed();
         state.keymap.set_chrome(olo_protocol::app_keys::chrome_keys(&state.settings.keyboard.profile));
         if let Some(found) = state.power.displays_found.take() {

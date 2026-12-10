@@ -426,6 +426,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.arranging(focused.as_ref().and_then(|w| self.window_output(w)));
         }
         match shortcut {
+            S::Command(n) => {
+                if let Some(c) = self.settings.keyboard.commands.as_ref().and_then(|c| c.get(usize::from(n))) {
+                    self.spawn_command(&c.name, &c.command);
+                }
+            }
             // Resident: a second start hands --toggle to the running one.
             S::Palette => self.spawn_program("olo-palette", &["--toggle"]),
             S::EmojiPicker => self.spawn_program("olo-emoji-picker", &["--toggle"]),

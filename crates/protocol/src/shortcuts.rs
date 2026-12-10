@@ -537,6 +537,27 @@ pub enum Shortcut {
     RestoreOrHide,
     /// Close the focused window, whatever the app (Windows' Alt+F4).
     CloseWindow,
+    /// Start a program of the person's own: `keyboard.commands[n]`
+    /// ([`CommandShortcut`]), as Cinnamon's and GNOME's custom shortcuts do.
+    Command(u16),
+}
+
+/// A program of the person's own started by keys (`keyboard.commands`
+/// in app_server's settings, whatever the keyboard profile): a
+/// text-to-speech client reading the selection, a script. app_server
+/// starts it in the session, with the session's environment, without a
+/// shell.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CommandShortcut {
+    /// What it is called where it is listed: "Speak Selection".
+    pub name: String,
+    /// The program and its arguments, split as a shell splits them
+    /// (quotes and backslashes; no variables, pipes or globs):
+    /// `/opt/tts-server/venv/bin/python3 /opt/tts-server/tts_client.py`.
+    pub command: String,
+    /// Its keys, written as every shortcut's are ("Cmd+Q").
+    pub keys: Vec<String>,
 }
 
 /// A part of a display a window can be tiled into.
@@ -1192,7 +1213,23 @@ pub fn keys_for(info: &ShortcutInfo, profile: &KeyboardProfile) -> Vec<Keys> {
 /// Every shortcut's keys and what they do in `profile` (the first
 /// shortcut wins a clash).
 pub fn bindings(profile: &KeyboardProfile) -> Vec<(Keys, Shortcut)> {
+    bindings_with(profile, &[])
+}
+
+/// [`bindings`], with the person's own programs ([`CommandShortcut`])
+/// before everything else: keys they gave a program are the program's.
+pub fn bindings_with(profile: &KeyboardProfile, commands: &[CommandShortcut]) -> Vec<(Keys, Shortcut)> {
     let mut out: Vec<(Keys, Shortcut)> = Vec::new();
+    for (n, command) in commands.iter().enumerate().take(usize::from(u16::MAX)) {
+        if command.command.trim().is_empty() {
+            continue;
+        }
+        for c in command.keys.iter().filter_map(|k| k.parse::<Keys>().ok()) {
+            if !out.iter().any(|(o, _)| o.clashes(&c)) {
+                out.push((c, Shortcut::Command(n as u16)));
+            }
+        }
+    }
     // What the person chose before what comes with the platform: a chord
     // they gave a shortcut isn't taken from it by a group that begins
     // with that chord in a newer Olo.

@@ -4103,6 +4103,11 @@ pub struct KeyboardSettings {
     /// Profiles saved under their own names, and a platform's once changed
     /// ("Mac (Customized)"), to pick again.
     pub profiles: Vec<KeyboardProfile>,
+    /// Programs of the person's own started by keys, whichever profile
+    /// is chosen ([`shortcuts::CommandShortcut`]). `None` when a client
+    /// from before them sent its settings: app_server keeps its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commands: Option<Vec<shortcuts::CommandShortcut>>,
     /// The keyboards (by name, as `Request::Keyboards` lists them) whose
     /// Alt and Super (Windows) keys change places, left and right: on a
     /// PC keyboard Alt is where a Mac's ⌘ is, so with the Mac profile the
@@ -4427,6 +4432,7 @@ impl Default for KeyboardSettings {
             repeat_rate_hz: 35,
             profile: KeyboardProfile::default(),
             profiles: Vec::new(),
+            commands: None,
             swap_alt_super: Vec::new(),
             fkeys_first: Vec::new(),
             globe_emoji: true,
