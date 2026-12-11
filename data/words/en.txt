@@ -3399,6 +3399,7 @@ Named, it's a heading: its name at the left, the line going on from it.
 Names
 Names:
 Narrower than sRGB ({}% of it)
+Natural scrolling (content follows the wheel)
 Natural scrolling (content follows your fingers)
 Nearby
 Needed

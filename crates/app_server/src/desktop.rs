@@ -533,6 +533,10 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     settings.terminal.tint_chosen_tab.get_or_insert_with(|| current.terminal.tint_chosen_tab());
+    // Mice's natural scrolling, from a client built before it.
+    if settings.touchpad.mouse_natural_scroll.is_none() {
+        settings.touchpad.mouse_natural_scroll = current.touchpad.mouse_natural_scroll;
+    }
     if settings.chrome.omitted.0 {
         settings.chrome.use_installed = current.chrome.use_installed;
         settings.chrome.omitted.0 = false;
@@ -2965,6 +2969,30 @@ mod settings_tests {
             keep_omitted_rex_settings(&mut moved, &current);
             assert_eq!(moved.deskbar.folded, spot == Spot::TopRight, "moved folded for {spot:?}");
         }
+    }
+
+    #[test]
+    fn mouse_natural_scrolling_survives_a_client_that_predates_it() {
+        let mut current = Settings::default();
+        current.touchpad.natural_scroll = true;
+        current.touchpad.mouse_natural_scroll = Some(false);
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.touchpad.mouse_natural()
+        };
+        // An older Preferences changing the touchpad's speed sends its
+        // settings without it: the wheel still scrolls the usual way.
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["touchpad"].as_object_mut().unwrap().remove("mouse_natural_scroll");
+        old["touchpad"]["speed"] = serde_json::json!(0.3);
+        assert!(!set(old));
+        // A newer one turning it on: on.
+        let mut on = serde_json::to_value(&current).unwrap();
+        on["touchpad"]["mouse_natural_scroll"] = serde_json::json!(true);
+        assert!(set(on));
     }
 
     #[test]

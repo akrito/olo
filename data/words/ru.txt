@@ -10342,6 +10342,9 @@ Names:
 Narrower than sRGB ({}% of it)
 Уже sRGB (охват {}%)
 
+Natural scrolling (content follows the wheel)
+Прокрутка: содержимое следует за колёсиком
+
 Natural scrolling (content follows your fingers)
 Прокрутка: содержимое следует за пальцами
 

@@ -10201,6 +10201,9 @@ Names:
 Narrower than sRGB ({}% of it)
 sRGB보다 좁음 (sRGB의 {}%)
 
+Natural scrolling (content follows the wheel)
+자연스러운 스크롤 (휠을 따라 콘텐츠 이동)
+
 Natural scrolling (content follows your fingers)
 자연스러운 스크롤 (손가락을 따라 콘텐츠 이동)
 

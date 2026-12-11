@@ -1203,7 +1203,9 @@ pub(crate) fn configure_pointer(device: &mut smithay::reexports::input::Device, 
         let _ = device.config_left_handed_set(t.left_handed);
     }
     if device.config_scroll_has_natural_scroll() {
-        let _ = device.config_scroll_set_natural_scroll_enabled(t.natural_scroll);
+        // The touchpad's own way, or the mice's (a wheel and a pad often
+        // scroll opposite ways).
+        let _ = device.config_scroll_set_natural_scroll_enabled(if touchpad { t.natural_scroll } else { t.mouse_natural() });
     }
     if device.config_accel_is_available() {
         // A mouse: its own settings, its model's profile or the other
