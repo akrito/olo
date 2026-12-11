@@ -38,9 +38,11 @@ pub fn started_by_another_in(root: &Path, pid: i32) -> Option<String> {
         return None;
     }
     let parent = proc.join(ppid.to_string());
-    let comm = std::fs::read_to_string(parent.join("comm")).ok()?.trim().to_owned();
+    let raw_comm = std::fs::read_to_string(parent.join("comm")).ok()?.trim().to_owned();
     let exe = std::fs::read_link(parent.join("exe")).ok()?;
-    let name = exe.file_name()?.to_str()?.trim_end_matches(" (deleted)");
+    let raw_name = exe.file_name()?.to_str()?.trim_end_matches(" (deleted)");
+    let name = raw_name.trim_start_matches('.').trim_end_matches("-wrapped");
+    let comm = unwrap_nix_name(&raw_comm, Some(name));
     let ours = name.starts_with("olo-") || name.starts_with("tabula-") || name == "app_server";
     (!ours && comm != "systemd").then_some(comm)
 }
@@ -161,6 +163,7 @@ pub struct Known {
 
 struct Seen {
     start: u64,
+    comm: String,
     name: String,
     command: String,
     uid: u32,
@@ -168,6 +171,40 @@ struct Seen {
     /// can't be looked into): not tried again each look, ~400 of them
     /// here.
     io_hidden: bool,
+}
+
+/// Resolve a process's display/program name from `/proc/<pid>/stat`'s
+/// 15-byte `comm` and `/proc/<pid>/cmdline`'s `arg0`, unwrapping Nix's
+/// `.foo-wrapped` (or truncated `.foo-wrap…`) convention when present.
+fn unwrap_nix_name(comm: &str, arg0: Option<&str>) -> String {
+    let base = arg0
+        .and_then(|a| Path::new(a).file_name())
+        .map(|b| b.to_string_lossy())
+        .map(|b| b.trim_start_matches('.').trim_end_matches("-wrapped").to_owned())
+        .filter(|b| !b.is_empty());
+
+    if comm.starts_with('.') {
+        if let Some(ref b) = base {
+            let wrapped = format!(".{b}-wrapped");
+            if wrapped.starts_with(comm) || comm.trim_start_matches('.').starts_with(b.as_str()) {
+                return b.clone();
+            }
+        }
+        if let Some(stripped) = comm.trim_start_matches('.').strip_suffix("-wrapped")
+            && !stripped.is_empty()
+        {
+            return stripped.to_owned();
+        }
+    }
+
+    if comm.len() >= 15
+        && let Some(b) = base
+        && b.starts_with(comm)
+    {
+        return b;
+    }
+
+    comm.to_owned()
 }
 
 /// Processes, and their counters now: CPU ticks, and bytes read and
@@ -205,7 +242,7 @@ pub fn processes(before: Before, elapsed: f64, users: &HashMap<u32, String>, pag
         let start_ticks = num(f[19]);
         // As it was when last seen: the same process (a program that
         // runs another keeps its pid but changes its name: comm says so).
-        let kept = known.by_pid.get_mut(&pid).filter(|k| k.start == start_ticks && k.name.starts_with(comm));
+        let kept = known.by_pid.get_mut(&pid).filter(|k| k.start == start_ticks && k.comm == comm);
         // Its I/O, where it may be read.
         let io_tried = before.with_io && !kept.as_ref().is_some_and(|k| k.io_hidden);
         let counted = io_tried.then(|| read_record(&dir.join("io"), &mut io_buf)).flatten().map(|n| {
@@ -231,16 +268,10 @@ pub fn processes(before: Before, elapsed: f64, users: &HashMap<u32, String>, pag
                 let cmd = read(dir.join("cmdline"));
                 let command = cmd.trim_end_matches('\0').replace('\0', " ");
                 // comm is cut at 15 bytes; the program's file name isn't.
-                let mut name = comm.to_owned();
-                if name.len() >= 15
-                    && let Some(arg0) = cmd.split('\0').next()
-                    && let Some(base) = Path::new(arg0).file_name().map(|b| b.to_string_lossy().into_owned())
-                    && base.starts_with(&name)
-                {
-                    name = base;
-                }
+                // Also unwrap Nix's `.foo-wrapped` convention.
+                let name = unwrap_nix_name(comm, cmd.split('\0').next());
                 let uid = std::fs::metadata(&dir).map_or(0, |m| std::os::unix::fs::MetadataExt::uid(&m));
-                known.by_pid.insert(pid, Seen { start: start_ticks, name: name.clone(), command: command.clone(), uid, io_hidden });
+                known.by_pid.insert(pid, Seen { start: start_ticks, comm: comm.to_owned(), name: name.clone(), command: command.clone(), uid, io_hidden });
                 (name, command, uid)
             }
         };
@@ -662,6 +693,15 @@ mod tests {
         if unsafe { libc::getuid() } != 0 {
             assert!(known.by_pid.get(&1).is_none_or(|k| k.io_hidden));
         }
+    }
+
+    #[test]
+    fn nix_wrapped_process_names_are_unwrapped() {
+        assert_eq!(unwrap_nix_name(".olo-voice-wrap", Some("/nix/store/abc-olo/bin/olo-voice")), "olo-voice");
+        assert_eq!(unwrap_nix_name(".olo-voice-wrap", Some("/nix/store/abc-olo/bin/.olo-voice-wrapped")), "olo-voice");
+        assert_eq!(unwrap_nix_name(".firefox-wrappe", Some("/nix/store/xyz-firefox/bin/firefox")), "firefox");
+        assert_eq!(unwrap_nix_name(".vlc-wrapped", None), "vlc");
+        assert_eq!(unwrap_nix_name("olo-supervisor", Some("/nix/store/abc-olo/bin/olo-supervisor")), "olo-supervisor");
     }
 }
 

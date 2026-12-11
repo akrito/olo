@@ -1337,8 +1337,8 @@ fn fix_from_the_command_line(ids: &[String]) -> i32 {
         };
         // Kept with what undoes it (`olo-doctor --fix applied:ID`), as
         // the window keeps it; an undo done is forgotten.
+        let done = ran.results.iter().all(Result::is_ok);
         if !crate::demo::on() {
-            let done = ran.results.iter().all(Result::is_ok);
             let finding = report.find(id).map(|f| f.title.clone());
             if let Some(Err(e)) = keep_applied(id, Some((finding, (*fix).clone())), &ran, done) {
                 eprintln!("{program}: what undoes it couldn't be kept: {e}");
@@ -1361,6 +1361,9 @@ fn fix_from_the_command_line(ids: &[String]) -> i32 {
         for e in results.iter().skip(fix.steps.len()).filter_map(|r| r.as_ref().err()) {
             println!("  {e}");
             failed = true;
+        }
+        if done && let Some(then) = crate::checks::after_fix(id) {
+            then();
         }
     }
     i32::from(failed)
