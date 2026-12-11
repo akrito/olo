@@ -3922,6 +3922,10 @@ fn compositor_first(roots: &Roots, procs: &[Proc], r: &mut Report) {
             title: en!("The window server may set priorities").into(),
             detail: en!("This account was given the permission at login, for the GPU's high priority, and the window server alone holds it. Whether the driver gives it that priority isn't known here: this driver doesn't say, or the window server is one from before it asked.").into(),
         }),
+        (true, Some(false), _) if roots.fs.join("etc/NIXOS").exists() && roots.fs.join("run/wrappers/bin/olo-session-seat").exists() => r.fine.push(Fine {
+            title: "The desktop comes first on the GPU from the next login".into(),
+            detail: "This account has the permission to set priorities (NixOS security.wrappers.olo-session-seat), and this session was started before it. Log out and in again for the window server to take it.".into(),
+        }),
         (true, Some(false), _) => r.findings.push(Finding {
             id: "compositor-grant-status".into(),
             severity: Severity::Advice,

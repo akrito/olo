@@ -295,6 +295,7 @@ fn source(addr: &str, label: &str, ring: Arc<Mutex<Ring>>, node: Arc<Mutex<Optio
             l.quit();
         }
     });
+    olo_system::priority::promote_own_audio_threads();
     tracing::info!("airpods {addr}: microphone source {name}");
     mainloop.run();
     let _ = crate::service::microphone_wanted(addr, false);

@@ -174,6 +174,7 @@ impl Supervisor {
         }
         self.findings.clear();
         self.followed.clear();
+        self.realtime.clear();
         self.zombies.clear();
         self.running = false;
         self.publish(None);
@@ -366,7 +367,10 @@ impl Supervisor {
                     continue;
                 }
                 let comm = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
-                if !comm.starts_with(olo_protocol::performance::AUDIO_THREAD) || olo_system::priority::is_realtime(tid) {
+                if !comm.starts_with(olo_protocol::performance::AUDIO_THREAD) {
+                    continue;
+                }
+                if olo_system::priority::is_realtime(tid) {
                     self.realtime.insert((p.pid, tid), f64::INFINITY);
                     continue;
                 }

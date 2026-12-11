@@ -346,6 +346,7 @@ fn capture(
                     // (once: it is PipeWire's realtime thread, for good).
                     thread_local!(static FAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
                     if !FAST.replace(true) {
+                        olo_system::priority::promote_own_audio_threads();
                         let _ = olo_system::priority::util_min_self(olo_protocol::performance::AUDIO_UTIL_MIN);
                     }
                     p.mic.extend_from_slice(input);
@@ -644,6 +645,7 @@ fn run(config: Config, rx: pw::channel::Receiver<Message>, stats: Arc<Stats>, ch
             }
         }
     });
+    olo_system::priority::promote_own_audio_threads();
     tracing::info!("voice: source {NODE}, listening to {}", config.microphone);
     mainloop.run();
     Ok(())

@@ -1522,7 +1522,14 @@ impl Session {
         }
         log("olo-session was upgraded; re-executing");
         // The signal mask is inherited across exec, which is what we want.
-        let mut cmd = Command::new(exe());
+        let seat_wrapper = Path::new("/run/wrappers/bin/olo-session-seat");
+        let use_seat_wrapper = !FOR_THE_COMPOSITOR.load(std::sync::atomic::Ordering::Relaxed)
+            && !self.greeter
+            && !self.backend.iter().any(|a| a == "--headless")
+            && seat_wrapper.exists()
+            && olo_system::caps::chosen(Path::new("/"), 0, unsafe { libc::getuid() });
+        let target_exe = if use_seat_wrapper { seat_wrapper.to_path_buf() } else { installed_exe() };
+        let mut cmd = Command::new(target_exe);
         // With the arguments it was started with, which the new self
         // doesn't read (it resumes) but what reads its command line does:
         // olo-screen knows a screen's session by its `--headless`, and
@@ -1851,9 +1858,19 @@ fn just_installed() -> bool {
     std::fs::metadata(exe()).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e < Duration::from_secs(300)))
 }
 
+fn installed_exe() -> PathBuf {
+    let current = exe();
+    if current.starts_with("/nix/store/")
+        && let Ok(sys) = std::fs::canonicalize("/run/current-system/sw/bin/olo-session")
+    {
+        return sys;
+    }
+    current.to_path_buf()
+}
+
 fn own_binary() -> Option<(u64, SystemTime)> {
     use std::os::unix::fs::MetadataExt;
-    let m = std::fs::metadata(exe()).ok()?;
+    let m = std::fs::metadata(installed_exe()).ok()?;
     Some((m.ino(), m.modified().ok()?))
 }
 

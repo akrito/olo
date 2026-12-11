@@ -40,6 +40,24 @@ pub fn make_realtime(pid: u32, tid: u32, priority: u32) -> Result<()> {
 
 pub use olo_xdg::realtime::is_realtime;
 
+/// Promote any PipeWire `data-loop` threads in this process to
+/// `AUDIO_RT_PRIORITY` (`SCHED_RR | SCHED_RESET_ON_FORK`). PipeWire's
+/// `libpipewire-module-rt` defaults to `rt.prio = 83` (above Olo's
+/// `MOST_PRIORITY = 70`) and falls back to `rtkit` without lowering
+/// `RLIMIT_RTTIME` from Olo's 30 s guard, leaving `data-loop` at
+/// `SCHED_OTHER` unless promoted directly.
+pub fn promote_own_audio_threads() {
+    let pid = std::process::id();
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return };
+    for task in tasks.flatten() {
+        let Ok(tid) = task.file_name().to_string_lossy().parse::<u32>() else { continue };
+        let comm = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
+        if comm.trim().starts_with(olo_protocol::performance::AUDIO_THREAD) && !is_realtime(tid) {
+            let _ = realtime(pid, tid, olo_protocol::performance::AUDIO_RT_PRIORITY);
+        }
+    }
+}
+
 /// The lowest nice rtkit gives (−15 by default), or None without it.
 pub fn min_nice() -> Option<i32> {
     let conn = crate::bus::system().ok()?;
