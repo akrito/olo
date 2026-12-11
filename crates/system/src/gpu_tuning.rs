@@ -680,22 +680,39 @@ fn num(p: impl AsRef<Path>) -> Option<u32> {
     read(p).trim().parse().ok()
 }
 
-/// An xe GPU's GTs' frequency folders (render first).
+/// Resolve an attribute inside an Intel GT folder (`xe` under `tile0/gt*/freq0`
+/// vs `i915` under `drm/card*/gt/gt*`).
+fn gt_file(gt: &Path, xe_name: &str, i915_name: &str) -> PathBuf {
+    let p = gt.join(xe_name);
+    if p.exists() { p } else { gt.join(i915_name) }
+}
+
+/// An Intel (`xe` or `i915`) GPU's GTs' frequency folders (render first).
 fn xe_gts(device: &Path) -> Vec<PathBuf> {
     let mut gts: Vec<PathBuf> = std::fs::read_dir(device.join("tile0")).into_iter().flatten().flatten().map(|e| e.path().join("freq0")).filter(|p| p.join("max_freq").exists()).collect();
+    if gts.is_empty() {
+        gts = std::fs::read_dir(device.join("drm"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("card") && !n.contains('-')))
+            .flat_map(|card| std::fs::read_dir(card.path().join("gt")).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>())
+            .filter(|p| p.join("rps_max_freq_mhz").exists())
+            .collect();
+    }
     gts.sort();
     gts
 }
 
 fn xe_caps(device: &Path) -> Option<XeCaps> {
     let gt = xe_gts(device).into_iter().next()?;
-    let profile = read(gt.join("power_profile"));
+    let profile = read(gt_file(&gt, "power_profile", "slpc_power_profile"));
     Some(XeCaps {
-        lowest: num(gt.join("rpn_freq"))?,
-        efficient: num(gt.join("rpe_freq")).unwrap_or(0),
-        highest: num(gt.join("rp0_freq"))?,
-        min_now: num(gt.join("min_freq"))?,
-        max_now: num(gt.join("max_freq"))?,
+        lowest: num(gt_file(&gt, "rpn_freq", "rps_RPn_freq_mhz"))?,
+        efficient: num(gt_file(&gt, "rpe_freq", "rps_RP1_freq_mhz")).unwrap_or(0),
+        highest: num(gt_file(&gt, "rp0_freq", "rps_RP0_freq_mhz"))?,
+        min_now: num(gt_file(&gt, "min_freq", "rps_min_freq_mhz"))?,
+        max_now: num(gt_file(&gt, "max_freq", "rps_max_freq_mhz"))?,
         profiles: !profile.trim().is_empty(),
         power_saving_now: profile.contains("[power_saving]"),
     })
@@ -890,7 +907,7 @@ pub fn caps(gpu: &crate::gpus::Gpu, wake: bool) -> Option<Caps> {
 /// it said ("its driver didn't answer (GPU is lost)"), for the person.
 pub fn caps_or_why(gpu: &crate::gpus::Gpu, wake: bool) -> (Option<Caps>, Option<String>) {
     match gpu.driver.as_str() {
-        "xe" => (xe_caps(&gpu.sysfs).map(Caps::Xe), None),
+        "xe" | "i915" => (xe_caps(&gpu.sysfs).map(Caps::Xe), None),
         "nvidia" if wake || !asleep(gpu) => match nvidia_caps(&gpu.pci) {
             Ok(c) => {
                 let c = Caps::Nvidia(c);
@@ -994,7 +1011,7 @@ pub type Applied = Vec<Result<String, String>>;
 /// tuned).
 pub fn apply(gpu: &crate::gpus::Gpu, tune: &GpuTune, driver: Option<&DriverLimits>) -> Applied {
     match gpu.driver.as_str() {
-        "xe" => apply_xe(&gpu.sysfs, tune, driver),
+        "xe" | "i915" => apply_xe(&gpu.sysfs, tune, driver),
         "nvidia" => apply_nvidia(&gpu.pci, tune),
         _ => Vec::new(),
     }
@@ -1004,35 +1021,46 @@ fn write(path: &Path, value: &str) -> Result<String, String> {
     std::fs::write(path, value).map(|()| format!("{} = {value}", path.display())).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The limits a GPU's driver has now (xe's render GT's), to note before
+/// The limits a GPU's driver has now (Intel's render GT's), to note before
 /// it's first tuned.
 pub fn driver_limits(gpu: &crate::gpus::Gpu) -> DriverLimits {
-    let gt = (gpu.driver == "xe").then(|| xe_gts(&gpu.sysfs).into_iter().next()).flatten();
-    DriverLimits { pci: gpu.pci.clone(), min_mhz: gt.as_ref().and_then(|g| num(g.join("min_freq"))), max_mhz: gt.as_ref().and_then(|g| num(g.join("max_freq"))) }
+    let gt = matches!(gpu.driver.as_str(), "xe" | "i915").then(|| xe_gts(&gpu.sysfs).into_iter().next()).flatten();
+    DriverLimits {
+        pci: gpu.pci.clone(),
+        min_mhz: gt.as_ref().and_then(|g| num(gt_file(g, "min_freq", "rps_min_freq_mhz"))),
+        max_mhz: gt.as_ref().and_then(|g| num(gt_file(g, "max_freq", "rps_max_freq_mhz"))),
+    }
 }
 
 fn apply_xe(device: &Path, tune: &GpuTune, driver: Option<&DriverLimits>) -> Applied {
     let mut out = Vec::new();
     let gts = xe_gts(device);
     if let Some(gt) = gts.first() {
-        let (lowest, efficient, highest) = (num(gt.join("rpn_freq")).unwrap_or(0), num(gt.join("rpe_freq")).unwrap_or(0), num(gt.join("rp0_freq")).unwrap_or(u32::MAX));
+        let (lowest, efficient, highest) = (
+            num(gt_file(gt, "rpn_freq", "rps_RPn_freq_mhz")).unwrap_or(0),
+            num(gt_file(gt, "rpe_freq", "rps_RP1_freq_mhz")).unwrap_or(0),
+            num(gt_file(gt, "rp0_freq", "rps_RP0_freq_mhz")).unwrap_or(u32::MAX),
+        );
         // The driver's own: as it had them before it was tuned (else
         // from its efficient clock up to its highest).
         let min = tune.min_mhz.or(driver.and_then(|d| d.min_mhz)).unwrap_or(efficient.max(lowest)).clamp(lowest, highest);
         let max = tune.max_mhz.or(driver.and_then(|d| d.max_mhz)).unwrap_or(highest).clamp(min, highest);
+        let min_path = gt_file(gt, "min_freq", "rps_min_freq_mhz");
+        let max_path = gt_file(gt, "max_freq", "rps_max_freq_mhz");
         // (Each written so that min ≤ max holds between the two writes.)
-        let now_max = num(gt.join("max_freq")).unwrap_or(highest);
+        let now_max = num(&max_path).unwrap_or(highest);
         if min > now_max {
-            out.push(write(&gt.join("max_freq"), &max.to_string()));
-            out.push(write(&gt.join("min_freq"), &min.to_string()));
+            out.push(write(&max_path, &max.to_string()));
+            out.push(write(&min_path, &min.to_string()));
         } else {
-            out.push(write(&gt.join("min_freq"), &min.to_string()));
-            out.push(write(&gt.join("max_freq"), &max.to_string()));
+            out.push(write(&min_path, &min.to_string()));
+            out.push(write(&max_path, &max.to_string()));
         }
     }
     for gt in &gts {
-        if gt.join("power_profile").exists() {
-            out.push(write(&gt.join("power_profile"), if tune.power_saving == Some(true) { "power_saving" } else { "base" }));
+        let profile_path = gt_file(gt, "power_profile", "slpc_power_profile");
+        if profile_path.exists() {
+            out.push(write(&profile_path, if tune.power_saving == Some(true) { "power_saving" } else { "base" }));
         }
     }
     out.extend(xe_patience(device));
@@ -1456,6 +1484,44 @@ mod tests {
             }
             eprintln!("pstate {:?} persistence {:?}", d.performance_state(), d.is_in_persistent_mode());
         }
+    }
+
+    #[test]
+    fn i915_guc_slpc_caps_and_apply() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-i915-tuning-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let gt = dir.join("drm/card1/gt/gt0");
+        std::fs::create_dir_all(&gt).unwrap();
+        for (name, val) in [
+            ("rps_RPn_freq_mhz", "100\n"),
+            ("rps_RP1_freq_mhz", "300\n"),
+            ("rps_RP0_freq_mhz", "1500\n"),
+            ("rps_min_freq_mhz", "100\n"),
+            ("rps_max_freq_mhz", "1500\n"),
+            ("slpc_power_profile", "[base]    power_saving\n"),
+        ] {
+            std::fs::write(gt.join(name), val).unwrap();
+        }
+        let c = xe_caps(&dir).expect("i915 caps");
+        assert_eq!(
+            c,
+            XeCaps {
+                lowest: 100,
+                efficient: 300,
+                highest: 1500,
+                min_now: 100,
+                max_now: 1500,
+                profiles: true,
+                power_saving_now: false,
+            }
+        );
+        let cooler = preset("0000:00:02.0", Preset::Cooler, &Caps::Xe(c));
+        assert_eq!((cooler.max_mhz, cooler.power_saving), (Some(900), Some(true)));
+        let res = apply_xe(&dir, &cooler, None);
+        assert!(res.iter().all(Result::is_ok), "{res:?}");
+        assert_eq!(std::fs::read_to_string(gt.join("rps_max_freq_mhz")).unwrap().trim(), "900");
+        assert_eq!(std::fs::read_to_string(gt.join("slpc_power_profile")).unwrap().trim(), "power_saving");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

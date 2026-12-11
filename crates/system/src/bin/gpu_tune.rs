@@ -172,7 +172,7 @@ fn follow_gpus(mode: power_profile::Mode, battery: bool, state: &mut gpu_tuning:
     // (What the person chose for this mode, where they did.)
     let plan = Tuning::load().plan;
     for g in gpus::list() {
-        if !matches!(g.driver.as_str(), "xe" | "nvidia") || (pending_only && !state.deferred.contains(&g.pci)) {
+        if !matches!(g.driver.as_str(), "xe" | "i915" | "nvidia") || (pending_only && !state.deferred.contains(&g.pci)) {
             continue;
         }
         // (An NVIDIA card that stopped answering, or whose driver is

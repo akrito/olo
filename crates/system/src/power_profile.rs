@@ -22,10 +22,17 @@ const PLACES: &[(&str, &str, &str)] = &[
 
 pub use olo_protocol::power_mode::{Mode, Modes};
 
-/// The daemon's place on the system bus, if one is running.
+/// The daemon's place on the system bus, if one is running (activating a
+/// D-Bus-activated power-profiles-daemon unit on demand if not yet started).
 fn place() -> Option<(&'static str, &'static str, &'static str)> {
     let conn = bus::system().ok()?;
-    PLACES.iter().copied().find(|(dest, ..)| bus::call::<_, bool>(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", &(*dest,)).unwrap_or(false))
+    if let Some(found) = PLACES.iter().copied().find(|(dest, ..)| bus::call::<_, bool>(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", &(*dest,)).unwrap_or(false)) {
+        return Some(found);
+    }
+    PLACES.iter().copied().find(|(dest, ..)| {
+        let _ = bus::call::<_, u32>(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "StartServiceByName", &(*dest, 0u32));
+        bus::call::<_, bool>(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", &(*dest,)).unwrap_or(false)
+    })
 }
 
 /// The modes now; None with no daemon.

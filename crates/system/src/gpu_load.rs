@@ -56,8 +56,11 @@ fn find_in(sys: &Path) -> Vec<Probe> {
             Kind::Agx
         } else if device.join("gpu_busy_percent").exists() {
             Kind::Amd
-        } else if driver == "xe" {
+        } else if driver == "xe" || driver == "i915" {
             let mut gts: Vec<PathBuf> = std::fs::read_dir(device.join("tile0")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.join("gtidle/idle_residency_ms").exists()).collect();
+            if gts.is_empty() {
+                gts = std::fs::read_dir(card.path.join("gt")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.join("rc6_residency_ms").exists()).collect();
+            }
             gts.sort();
             Kind::Xe { gts }
         } else if driver == "nvidia" {
@@ -247,13 +250,17 @@ fn ask_nvidia(bus: &str) -> Option<NvidiaNow> {
     })
 }
 
-/// An xe GT's idle time so far (ms), and its clock now (MHz).
+/// An Intel (xe or i915) GT's idle time so far (ms), and its clock now (MHz).
 pub fn xe_idle_ms(gt: &Path) -> u64 {
-    read(gt.join("gtidle/idle_residency_ms")).trim().parse().unwrap_or(0)
+    let p = gt.join("gtidle/idle_residency_ms");
+    let p = if p.exists() { p } else { gt.join("rc6_residency_ms") };
+    read(p).trim().parse().unwrap_or(0)
 }
 
 pub fn xe_mhz(gt: &Path) -> f64 {
-    read(gt.join("freq0/act_freq")).trim().parse().unwrap_or(0.0)
+    let p = gt.join("freq0/act_freq");
+    let p = if p.exists() { p } else { gt.join("rps_act_freq_mhz") };
+    read(p).trim().parse().unwrap_or(0.0)
 }
 
 /// What a GT does, by its name ("gt0-rc": render and compute; "gt1-mc":
@@ -332,6 +339,18 @@ mod tests {
         assert!(!super::unloading(&sys));
         std::fs::write(sys.join("module/nvidia_uvm/initstate"), "going\n").unwrap();
         assert!(super::unloading(&sys));
+    }
+
+    #[test]
+    fn i915_rc6_and_rps_counters() {
+        let gt = std::path::PathBuf::from(format!("/var/tmp/olo-i915-load-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&gt);
+        std::fs::create_dir_all(&gt).unwrap();
+        std::fs::write(gt.join("rc6_residency_ms"), "430274\n").unwrap();
+        std::fs::write(gt.join("rps_act_freq_mhz"), "300\n").unwrap();
+        assert_eq!(super::xe_idle_ms(&gt), 430274);
+        assert_eq!(super::xe_mhz(&gt), 300.0);
+        let _ = std::fs::remove_dir_all(&gt);
     }
 
     /// This computer's GPUs (`cargo test -- --ignored`).

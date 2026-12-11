@@ -91,7 +91,7 @@ impl Facts {
     /// there is here for a mode to set (the GPUs, the drives, the fans).
     fn read_what_modes_set(&mut self) {
         self.plan = gpu_tuning::Tuning::load().plan;
-        self.gpus = olo_system::gpus::list().into_iter().filter(|g| matches!(g.driver.as_str(), "xe" | "nvidia")).map(|g| (g.pci.clone(), g.maker().to_owned(), g.vendor == 0x10de)).collect();
+        self.gpus = olo_system::gpus::list().into_iter().filter(|g| matches!(g.driver.as_str(), "xe" | "i915" | "nvidia")).map(|g| (g.pci.clone(), g.maker().to_owned(), g.vendor == 0x10de)).collect();
         self.drives = olo_system::nvme_power::drives().into_iter().map(|d| (d.serial, d.model)).collect();
         let places = fans::Places::here();
         self.fans = places.available() && fans::look(&places).is_some_and(|f| f.installed);
