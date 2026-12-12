@@ -11,6 +11,9 @@
 //! - A dialog still opens over its window, a quarter of the way down.
 //! - A window that sizes itself after it shows keeps its middle.
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use std::{
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, Write},
@@ -60,7 +63,7 @@ impl Server {
     /// 2560 × 1600 at the default scale of 2: the smallest screen Olo
     /// fits, 1280 × 800 points.
     fn start() -> Self {
-        let dir = tempfile::Builder::new().prefix("nwp.").tempdir().expect("a private directory for the server");
+        let dir = test_dir::new("nwp.");
         let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
@@ -76,6 +79,10 @@ impl Server {
             .env("XDG_STATE_HOME", home.join(".local/state"))
             .env("XDG_DATA_HOME", home.join(".local/share"))
             .env("OLO_REALTIME", "0")
+            .env("OLO_POOL_PORT", "0")
+            .env("OLO_POOL_PROXY_PORT", "0")
+            .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/bus", runtime.display()))
+            .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/system", runtime.display()))
             .env("RUST_LOG", "info")
             // Test compositors draw in software, never on the person's GPU.
             .env("OLO_HEADLESS_RENDERER", "software")
@@ -329,6 +336,7 @@ fn middle(f: &Frame) -> (i32, i32) {
 }
 
 #[test]
+#[ignore = "live: headless app_server with Wayland clients"]
 fn new_windows_open_where_the_setting_says() {
     let server = Server::start();
     let room = server.room();

@@ -78,10 +78,13 @@ fn signed_in(base: &Path, api: &str, args: &[&str]) -> (String, bool) {
     (format!("{said}{err}"), child.wait().unwrap().success())
 }
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 #[test]
 fn an_account_connected_and_each_service_tried() {
-    let base = std::path::PathBuf::from(format!("/var/tmp/olo-preferences-google-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
+    let dir = test_dir::new("olo-preferences-google-");
+    let base = dir.path();
     for d in ["home/Downloads", "config", "cache", "state", "run", "google"] {
         std::fs::create_dir_all(base.join(d)).unwrap();
     }
@@ -94,7 +97,7 @@ fn an_account_connected_and_each_service_tried() {
     let file = base.join("home/Downloads/client_secret_123.json");
     std::fs::write(&file, r#"{"installed":{"client_id":"123.apps.googleusercontent.com","project_id":"olo","client_secret":"GOCSPX-secret","redirect_uris":["http://localhost"]}}"#).unwrap();
 
-    let (said, ok) = signed_in(&base, &api, &["--google-setup-done", "~/Downloads/client_secret_123.json"]);
+    let (said, ok) = signed_in(base, &api, &["--google-setup-done", "~/Downloads/client_secret_123.json"]);
     assert!(ok, "{said}");
     for wanted in ["Connected me@example.com.", "Mail: ", "Calendar: ", "DiskBackup: its backups in Drive are seen by this app", "Preferences ▸ Integrations ▸ Google lists it"] {
         assert!(said.contains(wanted), "{wanted}\n{said}");
@@ -112,7 +115,7 @@ fn an_account_connected_and_each_service_tried() {
     // its ticks kept. DiskBackup's folder now another's (as another
     // project's app would find it: not there): said plainly.
     std::fs::write(base.join("run/diskbackup-settings.json"), r#"{"target":{"kind":"google-drive","account":"me@example.com","folder":"made-by-another-app"}}"#).unwrap();
-    let (said, ok) = signed_in(&base, &api, &["--google-setup-done", "--account", "me@example.com"]);
+    let (said, ok) = signed_in(base, &api, &["--google-setup-done", "--account", "me@example.com"]);
     assert!(ok, "{said}");
     assert!(said.contains("this app doesn't see the backups DiskBackup wrote to Drive"), "{said}");
     let list: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(base.join("google/accounts.json")).unwrap()).unwrap();
@@ -122,8 +125,7 @@ fn an_account_connected_and_each_service_tried() {
     // An account Olo knows no app for: said, nothing asked of Google.
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-preferences"));
     cmd.args(["--google-setup-done", "--account", "someone@example.org"]).stdout(Stdio::piped()).stderr(Stdio::piped());
-    sandboxed(&mut cmd, &base, &api);
+    sandboxed(&mut cmd, base, &api);
     let out = cmd.output().unwrap();
     assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("no app is known for someone@example.org"), "{}", String::from_utf8_lossy(&out.stderr));
-    let _ = std::fs::remove_dir_all(base);
 }

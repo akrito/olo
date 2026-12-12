@@ -2203,6 +2203,10 @@ fn boxed<'a, 'b, 'c>(ui: &mut Ui<'a, 'b, 'c>, stacked: bool, title: &str, build:
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::{collections::HashMap, sync::Mutex};
@@ -2288,11 +2292,10 @@ mod tests {
         }
     }
 
-    fn dirs(tag: &str) -> (PathBuf, Vec<(&'static str, PathBuf)>) {
-        // (On disk, not in /tmp, which is memory.)
-        let base = PathBuf::from("/var/tmp").join(format!("olo-backup-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        (base.clone(), vec![("config", base.join("config")), ("state", base.join("state"))])
+    fn dirs(tag: &str) -> (tempfile::TempDir, Vec<(&'static str, PathBuf)>) {
+        let base = test_dir::new(&format!("olo-backup-{tag}-"));
+        let roots = vec![("config", base.path().join("config")), ("state", base.path().join("state"))];
+        (base, roots)
     }
 
     /// No GPU tuning kept.
@@ -2391,7 +2394,7 @@ mod tests {
         std::fs::write(cfg.join(".x.json.saving"), b"half").unwrap();
         std::fs::write(state.join("notifications/history.json"), b"[1,2]").unwrap();
         std::fs::write(state.join("screens/agent/home/big"), b"an agent's desktop").unwrap();
-        let file = base.join("b.olo-backup");
+        let file = base.path().join("b.olo-backup");
         let no = AtomicBool::new(false);
         let keyring = Memory::default();
         let me = here("/home/ben", "mac");
@@ -2421,7 +2424,6 @@ mod tests {
         assert!(before.files.iter().any(|f| f.path == "config/new.json"));
         assert_eq!(before.sealed.as_ref().unwrap().with, "keyring");
         assert!(collect(&roots).iter().all(|(n, _)| !n.starts_with("state/backups")));
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// A sealed backup brings Passwords and the rest to another computer
@@ -2430,7 +2432,7 @@ mod tests {
     #[test]
     fn sealed_onto_another_computer() {
         let (base, mac) = dirs("mac");
-        let (_, thinkpad) = dirs("thinkpad");
+        let (_target, thinkpad) = dirs("thinkpad");
         let no = AtomicBool::new(false);
         let (old, new) = ("/home/ben", "/home/bfrank");
         std::fs::create_dir_all(&mac[0].1).unwrap();
@@ -2443,7 +2445,7 @@ mod tests {
         a.put(secrets::GITHUB, b"ghp_token");
         a.put(secrets::TELEGRAM_API, b"{\"id\":1}");
         a.put(secrets::TELEGRAM_SESSION, b"auth keys");
-        let file = base.join("mac.olo-backup");
+        let file = base.path().join("mac.olo-backup");
         let m = export(&mac, &file, &words("correct horse"), &on(&a, &here(old, "mac")), &|_, _| {}, &no).unwrap();
         assert_eq!(m.secrets, ["Passwords", "Token Pool", "GitHub", "Telegram", "Telegram sign-in"]);
         let raw = std::fs::read(&file).unwrap();
@@ -2487,8 +2489,6 @@ mod tests {
         assert!(back.notes.is_empty(), "{:?}", back.notes);
         // Its key opens it on this computer alone.
         assert!(import(&mac, &undo, None, &on(&a, &here(old, "mac")), &|_, _| {}, &no).is_err());
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(thinkpad[0].1.parent().unwrap());
     }
 
     /// Back on the computer it came from, a sealed backup brings back
@@ -2503,7 +2503,7 @@ mod tests {
         k.put(secrets::TELEGRAM_SESSION, b"auth keys");
         k.put(secrets::POOL_KEY, b"key P");
         let me = here("/home/ben", "mac");
-        let file = base.join("b.olo-backup");
+        let file = base.path().join("b.olo-backup");
         export(&roots, &file, &words("pw"), &on(&k, &me), &|_, _| {}, &no).unwrap();
         // The keyring lost them (a fresh login keyring, say).
         let fresh = Memory::default();
@@ -2512,7 +2512,6 @@ mod tests {
         assert_eq!(fresh.get(secrets::TELEGRAM_SESSION).unwrap(), b"auth keys");
         assert_eq!(fresh.get(secrets::POOL_KEY).unwrap(), b"key P");
         assert!(!roots[0].1.join("pool-arrived.json").exists());
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// The Token Pool's vault and its sidecar (its Antigravity accounts')
@@ -2525,12 +2524,12 @@ mod tests {
     #[test]
     fn the_pools_vault_and_sidecar_come_together() {
         let (base, mac) = dirs("sidecar-mac");
-        let (_, other) = dirs("sidecar-other");
+        let (_target, other) = dirs("sidecar-other");
         let no = AtomicBool::new(false);
         std::fs::create_dir_all(&mac[0].1).unwrap();
         write_atomic(&mac[0].1.join("pool.vault"), b"pool, key P", 0o600).unwrap();
         write_atomic(&mac[0].1.join("pool-later.vault"), b"agy, key P", 0o600).unwrap();
-        let file = base.join("open.olo-backup");
+        let file = base.path().join("open.olo-backup");
         let m = export(&mac, &file, &Seal::Open, &on(&Memory::default(), &here("/home/alice", "mac")), &|_, _| {}, &no).unwrap();
         assert!(m.parts().iter().all(|p| p.0 != "Pool later"), "{:?}", m.parts());
         std::fs::create_dir_all(&other[0].1).unwrap();
@@ -2546,7 +2545,7 @@ mod tests {
         std::fs::remove_file(mac[0].1.join("pool.vault")).unwrap();
         let a = Memory::default();
         a.put(secrets::POOL_KEY, b"key P");
-        let sealed = base.join("sealed.olo-backup");
+        let sealed = base.path().join("sealed.olo-backup");
         export(&mac, &sealed, &words("pw"), &on(&a, &here("/home/alice", "mac")), &|_, _| {}, &no).unwrap();
         let b = Memory::default();
         import(&other, &sealed, Some("pw"), &on(&b, &there), &|_, _| {}, &no).unwrap();
@@ -2561,8 +2560,6 @@ mod tests {
         // open them again, #17.)
         assert!(other[0].1.join("pool-later-arrived.json").exists(), "the sidecar's accounts didn't come in paused");
         assert!(other[0].1.join("pool-restored.json").exists(), "a pool running now not told");
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
     }
 
     /// The Token Pool's vault put back from a backup made before it had a
@@ -2578,7 +2575,7 @@ mod tests {
         let k = Memory::default();
         k.put(secrets::POOL_KEY, b"key P");
         let me = here("/home/alice", "mac");
-        let file = base.join("then.olo-backup");
+        let file = base.path().join("then.olo-backup");
         export(&roots, &file, &words("pw"), &on(&k, &me), &|_, _| {}, &no).unwrap();
         write_atomic(&roots[0].1.join("pool.vault"), b"pool now", 0o600).unwrap();
         write_atomic(&roots[0].1.join("pool-later.vault"), b"agy since", 0o600).unwrap();
@@ -2586,7 +2583,6 @@ mod tests {
         assert_eq!(std::fs::read(roots[0].1.join("pool.vault")).unwrap(), b"pool then");
         assert!(!roots[0].1.join("pool-later.vault").exists(), "the sidecar made since kept beside the vault put back");
         assert!(inspect(i.before.as_ref().unwrap()).unwrap().files.iter().any(|f| f.path == "config/pool-later.vault"), "not saved before the import");
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// One of the pool's pair there and unreadable fails the export, the
@@ -2603,14 +2599,13 @@ mod tests {
         write_atomic(&roots[0].1.join("pool-arrived.json"), b"{}", 0o600).unwrap();
         write_atomic(&roots[0].1.join("pool-later.vault"), b"agy", 0o600).unwrap();
         let me = here("/home/alice", "mac");
-        let m = export(&roots, &base.join("ok.olo-backup"), &Seal::Open, &on(&Memory::default(), &me), &|_, _| {}, &no).unwrap();
+        let m = export(&roots, &base.path().join("ok.olo-backup"), &Seal::Open, &on(&Memory::default(), &me), &|_, _| {}, &no).unwrap();
         assert!(m.files.iter().all(|f| !f.path.ends_with("arrived.json")), "a restore's marker carried as a file");
         std::fs::set_permissions(roots[0].1.join("pool-later.vault"), std::fs::Permissions::from_mode(0o000)).unwrap();
         if std::fs::read(roots[0].1.join("pool-later.vault")).is_err() {
-            assert!(export(&roots, &base.join("half.olo-backup"), &Seal::Open, &on(&Memory::default(), &me), &|_, _| {}, &no).is_err(), "the vault exported without its unreadable sidecar");
+            assert!(export(&roots, &base.path().join("half.olo-backup"), &Seal::Open, &on(&Memory::default(), &me), &|_, _| {}, &no).is_err(), "the vault exported without its unreadable sidecar");
         }
         std::fs::set_permissions(roots[0].1.join("pool-later.vault"), std::fs::Permissions::from_mode(0o600)).unwrap();
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// The pool's pair is looked for under its store's lock, taken before
@@ -2624,7 +2619,7 @@ mod tests {
         write_atomic(&roots[0].1.join("pool.vault"), b"pool", 0o600).unwrap();
         // The pool saving: its lock held, its sidecar not there yet.
         let held = pool_lock(&roots).expect("the pool's lock");
-        let (r, f) = (roots.clone(), base.join("locked.olo-backup"));
+        let (r, f) = (roots.clone(), base.path().join("locked.olo-backup"));
         let exporting = std::thread::spawn(move || {
             let k = Memory::default();
             export(&r, &f, &Seal::Open, &on(&k, &here("/home/alice", "mac")), &|_, _| {}, &AtomicBool::new(false))
@@ -2634,7 +2629,6 @@ mod tests {
         drop(held);
         let m = exporting.join().unwrap().unwrap();
         assert!(m.files.iter().any(|f| f.path == "config/pool-later.vault"), "the sidecar the pool's save made missed: {:?}", m.files.iter().map(|f| &f.path).collect::<Vec<_>>());
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// A restore's marker that can't be written fails the pool's part
@@ -2645,14 +2639,14 @@ mod tests {
     #[test]
     fn a_marker_that_cant_be_written_puts_the_pool_back() {
         let (base, mac) = dirs("marker-mac");
-        let (_, other) = dirs("marker-other");
+        let (_target, other) = dirs("marker-other");
         let no = AtomicBool::new(false);
         std::fs::create_dir_all(&mac[0].1).unwrap();
         write_atomic(&mac[0].1.join("pool.vault"), b"pool, key P", 0o600).unwrap();
         write_atomic(&mac[0].1.join("pool-later.vault"), b"agy, key P", 0o600).unwrap();
         let a = Memory::default();
         a.put(secrets::POOL_KEY, b"key P");
-        let sealed = base.join("sealed.olo-backup");
+        let sealed = base.path().join("sealed.olo-backup");
         export(&mac, &sealed, &words("pw"), &on(&a, &here("/home/alice", "mac")), &|_, _| {}, &no).unwrap();
         let there = here("/home/x", "other");
         std::fs::create_dir_all(&other[0].1).unwrap();
@@ -2674,8 +2668,6 @@ mod tests {
         assert!(other[0].1.join("pool-later-arrived.json").exists(), "an earlier restore's marker taken away");
         assert!(!other[0].1.join("pool-arrived.json").exists(), "this restore's marker left behind");
         assert_eq!(b.get(secrets::POOL_KEY).unwrap(), b"key Q");
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
     }
 
     /// A member named another way to the same file (`config//pool.vault`)
@@ -2697,13 +2689,13 @@ mod tests {
     #[test]
     fn the_pools_pair_comes_only_with_its_key() {
         let (base, mac) = dirs("pair-key-mac");
-        let (_, other) = dirs("pair-key-other");
+        let (_target, other) = dirs("pair-key-other");
         let no = AtomicBool::new(false);
         std::fs::create_dir_all(&mac[0].1).unwrap();
         write_atomic(&mac[0].1.join("pool.vault"), b"pool, key P", 0o600).unwrap();
         let a = Memory::default();
         a.put(secrets::POOL_KEY, b"key P");
-        let sealed = base.join("sealed.olo-backup");
+        let sealed = base.path().join("sealed.olo-backup");
         export(&mac, &sealed, &words("pw"), &on(&a, &here("/home/alice", "mac")), &|_, _| {}, &no).unwrap();
         std::fs::create_dir_all(&other[0].1).unwrap();
         write_atomic(&other[0].1.join("pool.vault"), b"pool, key Q", 0o600).unwrap();
@@ -2716,8 +2708,6 @@ mod tests {
         assert_eq!(std::fs::read(other[0].1.join("pool.vault")).unwrap(), b"pool, key Q", "the vault put back without its key");
         assert_eq!(b.get(secrets::POOL_KEY).unwrap(), b"key Q");
         assert!(i.notes.iter().any(|n| n.starts_with("Token Pool: left as it is here")), "{:?}", i.notes);
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
     }
 
     /// An open backup has no keys: on another computer it leaves the
@@ -2725,12 +2715,12 @@ mod tests {
     #[test]
     fn open_onto_another_computer_leaves_the_vaults() {
         let (base, mac) = dirs("open-mac");
-        let (_, other) = dirs("open-other");
+        let (_target, other) = dirs("open-other");
         let no = AtomicBool::new(false);
         std::fs::create_dir_all(&mac[0].1).unwrap();
         write_atomic(&mac[0].1.join("passwords.vault"), b"vault A", 0o600).unwrap();
         std::fs::write(mac[0].1.join("terminal.json"), b"{}").unwrap();
-        let file = base.join("b.olo-backup");
+        let file = base.path().join("b.olo-backup");
         export(&mac, &file, &Seal::Open, &on(&Memory::default(), &here("/home/ben", "mac")), &|_, _| {}, &no).unwrap();
         std::fs::create_dir_all(&other[0].1).unwrap();
         write_atomic(&other[0].1.join("passwords.vault"), b"vault B", 0o600).unwrap();
@@ -2738,8 +2728,6 @@ mod tests {
         assert_eq!(std::fs::read(other[0].1.join("passwords.vault")).unwrap(), b"vault B");
         assert!(other[0].1.join("terminal.json").exists());
         assert!(i.notes.iter().any(|n| n.starts_with("Passwords: left as it is")), "{:?}", i.notes);
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
     }
 
     /// With no keyring, what was there is saved open, and the keyring's
@@ -2750,7 +2738,7 @@ mod tests {
         let no = AtomicBool::new(false);
         std::fs::create_dir_all(&roots[0].1).unwrap();
         std::fs::write(roots[0].1.join("terminal.json"), b"{}").unwrap();
-        let file = base.join("b.olo-backup");
+        let file = base.path().join("b.olo-backup");
         let me = here("/home/ben", "mac");
         export(&roots, &file, &Seal::Open, &on(&None_, &me), &|_, _| {}, &no).unwrap();
         let i = import(&roots, &file, None, &on(&None_, &me), &|_, _| {}, &no).unwrap();
@@ -2760,14 +2748,13 @@ mod tests {
         let k = Memory::default();
         k.put(secrets::PASSWORDS_KEY, b"key A");
         write_atomic(&roots[0].1.join("passwords.vault"), b"vault A", 0o600).unwrap();
-        let sealed = base.join("s.olo-backup");
+        let sealed = base.path().join("s.olo-backup");
         export(&roots, &sealed, &words("pw"), &on(&k, &me), &|_, _| {}, &no).unwrap();
         write_atomic(&roots[0].1.join("passwords.vault"), b"vault here", 0o600).unwrap();
         let i = import(&roots, &sealed, Some("pw"), &on(&None_, &here("/home/x", "other")), &|_, _| {}, &no).unwrap();
         assert_eq!(std::fs::read(roots[0].1.join("passwords.vault")).unwrap(), b"vault here");
         assert!(i.notes.iter().any(|n| n.contains("no login keyring")), "{:?}", i.notes);
-        assert!(export(&roots, &base.join("k.olo-backup"), &Seal::Keyring, &on(&None_, &me), &|_, _| {}, &no).is_err());
-        let _ = std::fs::remove_dir_all(&base);
+        assert!(export(&roots, &base.path().join("k.olo-backup"), &Seal::Keyring, &on(&None_, &me), &|_, _| {}, &no).is_err());
     }
 
     /// A sealed backup takes the saved Wi-Fi networks along, passwords and
@@ -2778,21 +2765,21 @@ mod tests {
     #[test]
     fn wifi_networks_come_along() {
         let (base, mac) = dirs("wifi-mac");
-        let (_, other) = dirs("wifi-other");
+        let (_target, other) = dirs("wifi-other");
         let no = AtomicBool::new(false);
         std::fs::create_dir_all(&mac[0].1).unwrap();
         std::fs::write(mac[0].1.join("terminal.json"), b"{}").unwrap();
         let theirs = Nets(Mutex::new(vec![wifi("Home", Some("hunter22")), wifi("Cafe", None), wifi("Office", Some("old"))]), vec!["eduroam".into()]);
         let k = Memory::default();
         let from = here("/home/ben", "mac");
-        let file = base.join("b.olo-backup");
+        let file = base.path().join("b.olo-backup");
         let m = export(&mac, &file, &words("pw"), &Here { system: &NoSystem, keyring: &k, networks: &theirs, origin: from.clone() }, &|_, _| {}, &no).unwrap();
         assert!(m.secrets.iter().any(|s| s == "Wi-Fi networks"));
         let raw = std::fs::read(&file).unwrap();
         for secret in [&b"hunter22"[..], b"eduroam"] {
             assert!(!raw.windows(secret.len()).any(|w| w == secret), "sealed: {}", String::from_utf8_lossy(secret));
         }
-        let open = export(&mac, &base.join("o.olo-backup"), &Seal::Open, &Here { system: &NoSystem, keyring: &k, networks: &theirs, origin: from.clone() }, &|_, _| {}, &no).unwrap();
+        let open = export(&mac, &base.path().join("o.olo-backup"), &Seal::Open, &Here { system: &NoSystem, keyring: &k, networks: &theirs, origin: from.clone() }, &|_, _| {}, &no).unwrap();
         assert!(open.secrets.is_empty());
 
         std::fs::create_dir_all(&other[0].1).unwrap();
@@ -2812,8 +2799,6 @@ mod tests {
         // No NetworkManager there: said so.
         let i = import(&other, &file, Some("pw"), &on(&k2, &here("/home/b", "thinkpad")), &|_, _| {}, &no).unwrap();
         assert!(i.notes.iter().any(|n| n.contains("no NetworkManager")), "{:?}", i.notes);
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
     }
 
     /// A backup of everything brings back only what's chosen (Ben: "maybe
@@ -2823,7 +2808,7 @@ mod tests {
     #[test]
     fn only_the_parts_chosen() {
         let (base, mac) = dirs("parts-mac");
-        let (_, other) = dirs("parts-other");
+        let (_target, other) = dirs("parts-other");
         let no = AtomicBool::new(false);
         std::fs::create_dir_all(&mac[0].1).unwrap();
         std::fs::write(mac[0].1.join("terminal.json"), b"{\"font\":14}").unwrap();
@@ -2836,7 +2821,7 @@ mod tests {
         a.put(secrets::GITHUB, b"ghp_token");
         let theirs = Nets(Mutex::new(vec![wifi("Home", Some("hunter22"))]), Vec::new());
         let from = here("/home/ben", "mac");
-        let file = base.join("all.olo-backup");
+        let file = base.path().join("all.olo-backup");
         let m = export(&mac, &file, &words("pw"), &Here { system: &NoSystem, keyring: &a, networks: &theirs, origin: from.clone() }, &|_, _| {}, &no).unwrap();
         let parts: Vec<String> = m.parts().into_iter().map(|p| p.0).collect();
         assert_eq!(parts, ["GitHub", "Passwords", "Terminal", "Token Pool", WIFI_PART]);
@@ -2870,7 +2855,7 @@ mod tests {
         // An export of Terminal alone: nothing else, no secret, no network.
         let t = export_only(
             &mac,
-            &base.join("t.olo-backup"),
+            &base.path().join("t.olo-backup"),
             &words("pw"),
             &Here { system: &NoSystem, keyring: &a, networks: &theirs, origin: from },
             &Choice::only(&["Terminal".into()], &parts).unwrap(),
@@ -2879,15 +2864,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(t.parts().into_iter().map(|p| p.0).collect::<Vec<_>>(), ["Terminal"]);
-        let raw = std::fs::read(base.join("t.olo-backup")).unwrap();
+        let raw = std::fs::read(base.path().join("t.olo-backup")).unwrap();
         assert!(t.secrets.is_empty() && !raw.is_empty());
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(other[0].1.parent().unwrap());
     }
 
     #[test]
     fn this_computers_parts() {
-        let (base, roots) = dirs("parts-here");
+        let (_base, roots) = dirs("parts-here");
         std::fs::create_dir_all(&roots[0].1).unwrap();
         std::fs::write(roots[0].1.join("terminal.json"), b"{}").unwrap();
         std::fs::write(roots[0].1.join("pool.json"), b"{}").unwrap();
@@ -2897,7 +2880,6 @@ mod tests {
         // (DiskBackup's key and its Google sign-in among them).
         assert_eq!(names, ["DiskBackup", "GitHub", "Passwords", "Programs’ Secrets", "Telegram", "Terminal", "Token Pool", WIFI_PART]);
         assert_eq!(parts.iter().find(|p| p.0 == "Terminal").map(|p| (p.1, p.2)), Some((1, 2)));
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -2940,8 +2922,7 @@ mod tests {
     #[test]
     fn refuses_what_isnt_a_backup() {
         let (base, roots) = dirs("bad");
-        std::fs::create_dir_all(&base).unwrap();
-        let junk = base.join("junk.olo-backup");
+        let junk = base.path().join("junk.olo-backup");
         std::fs::write(&junk, b"not a backup").unwrap();
         assert!(inspect(&junk).is_err());
         // Names that would land outside the roots are not ours.
@@ -2953,7 +2934,6 @@ mod tests {
         assert!(left_out("state/screens/agent/x") && left_out("state/backups") && !left_out("state/screensaver.json"));
         // (The Token Pool's Antigravity notice is this computer's own.)
         assert!(left_out("state/pool/agy-notice.json") && !left_out("state/pool-activity.json"));
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -2981,7 +2961,7 @@ mod tests {
         *tuned.0.lock().unwrap() = Some(serde_json::to_vec(&theirs).unwrap());
         let k = Memory::default();
         let origin = here("/home/ben", "thinkpad");
-        let file = base.join("g.olo-backup");
+        let file = base.path().join("g.olo-backup");
         let m = export(&roots, &file, &Seal::Open, &Here { system: &tuned, keyring: &k, networks: &NoNets, origin: origin.clone() }, &|_, _| {}, &no).unwrap();
         assert!(m.files.iter().any(|f| f.path == GPUS));
         assert!(m.parts().iter().any(|p| p.0 == POWER_PART), "{:?}", m.parts());
@@ -3006,7 +2986,6 @@ mod tests {
         let i = import(&roots, &file, None, &Here { system: &NoSystem, keyring: &k, networks: &NoNets, origin: origin.clone() }, &|_, _| {}, &no).unwrap();
         assert!(i.notes.iter().any(|n| n.starts_with("Power: the GPUs' tuning is as it was here.")), "{:?}", i.notes);
         assert!(i.files > 0);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// Deskbar's widgets from another computer: one measuring what this
@@ -3055,7 +3034,7 @@ mod tests {
     /// and pool.json are still backed up.
     #[test]
     fn token_pool_ca_keys_and_local_helpers_are_left_out_of_backups() {
-        let (base, roots) = dirs("pool-ca-left-out");
+        let (_base, roots) = dirs("pool-ca-left-out");
         std::fs::create_dir_all(&roots[0].1).unwrap();
         std::fs::write(roots[0].1.join("pool.json"), b"{}").unwrap();
         std::fs::write(roots[0].1.join("pool-ca.key"), b"PRIVATE-KEY").unwrap();
@@ -3083,6 +3062,5 @@ mod tests {
         ] {
             assert!(!collected.iter().any(|n| n == forbidden), "{forbidden} must never be backed up: {collected:?}");
         }
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
