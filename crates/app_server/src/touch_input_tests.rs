@@ -111,12 +111,18 @@ struct Client {
     buttons: Vec<wl_pointer::ButtonState>,
     closes: usize,
     synced: usize,
+    outputs: std::collections::HashSet<u32>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Client {
     fn event(c: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_registry::Event::Global { name, interface, version } = event {
+        if let wl_registry::Event::GlobalRemove { name } = event {
+            c.outputs.remove(&name);
+        } else if let wl_registry::Event::Global { name, interface, version } = event {
             match interface.as_str() {
+                "wl_output" => {
+                    c.outputs.insert(name);
+                }
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => c.shell = Some(registry.bind(name, 1, qh, ())),

@@ -22,6 +22,7 @@ use smithay::{
 use tracing::{info, warn};
 
 use crate::{
+    power::is_internal,
     shell::{WindowElement, fixup_positions},
     state::{AnvilState, Backend},
     theme,
@@ -1942,99 +1943,113 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// tiling trees kept aside (`AutoTiler::leave`), so that plugged in
     /// again it has them back (`windows_back_home`).
     pub fn display_leaving(&mut self, gone: &Output) {
+        // Undocking while shut must leave a destination for the departing
+        // monitor's windows, fullscreen slot and layers.
+        if !self.lid_hidden.is_empty() && self.space.outputs().all(|o| o == gone) {
+            if self.mirrors.is_empty() {
+                self.restore_panels();
+            } else {
+                // The last desktop may still have an outside mirror.
+                for output in std::mem::take(&mut self.mirrors) {
+                    crate::render::set_mirror_source(&output, None);
+                    crate::shell::map_beside_desktop(&mut self.space, &output);
+                }
+            }
+        }
         let rest: Vec<Output> = self.space.outputs().filter(|o| *o != gone).cloned().collect();
         let display = &self.settings.display;
         let Some(to) = rest.iter().find(|o| display.is_main(&display_key(o), &o.name())).or(rest.first()).cloned() else { return };
+        self.move_off_display(gone, &to);
+    }
+
+    fn move_off_display(&mut self, gone: &Output, to: &Output) {
         let key = display_key(gone);
         self.auto.leave(&gone.name(), &key);
         let windows: Vec<WindowElement> = self.all_windows().into_iter().filter(|w| self.display_of(w).as_ref() == Some(gone)).collect();
         let mut by_workspace: std::collections::BTreeMap<u32, Vec<WindowElement>> = Default::default();
         for w in windows {
             let ws = self.workspace_of(&w);
-            *w.meta().away.borrow_mut() = Some((key.clone(), ws));
-            // (Moved on purpose from here on: left where it's put.)
-            w.meta().moved_on_purpose.set(false);
+            // A second monitor can leave before the lid opens. Keep the
+            // original panel and workspace through that move, including
+            // when the outside monitor goes back to mirroring the panel.
+            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| {
+                self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home)
+            });
+            if w.meta().moved_on_purpose.replace(false) || !returning {
+                *w.meta().away.borrow_mut() = Some((key.clone(), ws));
+            }
             by_workspace.entry(ws).or_default().push(w);
         }
         for (ws, windows) in by_workspace {
             info!(display = gone.name(), key, workspace = ws, to = to.name(), windows = windows.len(), "its display unplugged: windows to the main display");
-            self.move_windows(&windows, gone, &to, ws, false);
+            self.move_windows(&windows, gone, to, ws, false);
         }
     }
 
-    /// Treat a closed built-in panel as disconnected while another display
-    /// is present, so its windows and pointer remain reachable.
-    pub fn sync_lid_layout(&mut self) {
-        let closed = self.lid_closed();
-        let external = self.space.outputs().chain(self.mirrors.iter()).any(|o| !crate::power::is_internal(&o.name()));
-        let mut changed = false;
-        if closed && external {
-            // A monitor mirroring the panel must first become a desktop of
-            // its own, so it can receive the panel's windows.
-            let promoted: Vec<_> = self.mirrors.iter().filter(|o| {
-                !crate::power::is_internal(&o.name())
-                    && crate::render::mirror_source(o).is_some_and(|s| crate::power::is_internal(&s.name()))
-            }).cloned().collect();
-            for output in promoted {
-                self.mirrors.retain(|o| *o != output);
-                crate::render::set_mirror_source(&output, None);
-                self.space.map_output(&output, (0, 0));
+    fn restore_panels(&mut self) {
+        for panel in std::mem::take(&mut self.lid_hidden) {
+            if let Some(global) = panel.user_data().get::<OutputGlobal>() {
+                *global.0.borrow_mut() = Some(panel.create_global::<Self>(&self.display_handle));
             }
-            let panels: Vec<_> = self.space.outputs().chain(self.mirrors.iter()).filter(|o| crate::power::is_internal(&o.name())).cloned().collect();
-            for output in panels {
-                if self.space.outputs().any(|o| *o == output) {
-                    self.display_leaving(&output);
-                    self.space.unmap_output(&output);
-                    self.space.refresh();
-                    self.move_auto_layers(std::slice::from_ref(&output));
+            crate::shell::map_beside_desktop(&mut self.space, &panel);
+        }
+    }
+
+    fn clear_leftover_fullscreen(&mut self, output: &Output) {
+        if let Some(w) = output.user_data().get::<crate::shell::FullscreenSurface>().and_then(crate::shell::FullscreenSurface::clear)
+            && w.alive()
+        {
+            self.leave_fullscreen(&w);
+        }
+    }
+
+    /// Move directly to a display that will remain on the desktop. None
+    /// of the other panels under the same lid can be a destination.
+    pub fn sync_lid_layout(&mut self) {
+        if self.lid_closed() && self.space.outputs().chain(&self.mirrors).any(|o| !is_internal(&o.name())) {
+            let panels: Vec<_> = self.space.outputs().chain(&self.mirrors).filter(|o| is_internal(&o.name())).cloned().collect();
+            if panels.is_empty() {
+                return;
+            }
+            // An outside mirror of a panel needs its own desktop first.
+            self.mirrors.retain(|o| {
+                if panels.contains(o) {
+                    return false;
                 }
-                self.mirrors.retain(|o| *o != output);
-                crate::render::set_mirror_source(&output, None);
-                output.leave_all();
-                if let Some(id) = output.user_data().get::<OutputGlobal>().and_then(|g| g.0.borrow_mut().take()) {
+                if crate::render::mirror_source(o).is_some_and(|source| panels.contains(&source)) {
+                    crate::render::set_mirror_source(o, None);
+                    crate::shell::map_beside_desktop(&mut self.space, o);
+                    return false;
+                }
+                true
+            });
+            let Some(to) = self.space.outputs().filter(|o| !is_internal(&o.name())).min_by_key(|o| !self.settings.display.is_main(&display_key(o), &o.name())).cloned() else { return };
+            for panel in &panels {
+                if self.space.output_geometry(panel).is_some() {
+                    self.move_off_display(panel, &to);
+                    self.clear_leftover_fullscreen(panel);
+                    self.space.unmap_output(panel);
+                }
+                crate::render::set_mirror_source(panel, None);
+                panel.leave_all();
+                if let Some(id) = panel.user_data().get::<OutputGlobal>().and_then(|g| g.0.borrow_mut().take()) {
                     self.display_handle.remove_global::<Self>(id);
                 }
-                self.lid_hidden.push(output);
-                changed = true;
             }
-        } else if !closed {
-            for output in std::mem::take(&mut self.lid_hidden) {
-                if let Some(global) = output.user_data().get::<OutputGlobal>() {
-                    *global.0.borrow_mut() = Some(output.create_global::<Self>(&self.display_handle));
-                }
-                self.space.map_output(&output, (0, 0));
-                changed = true;
-            }
-        }
-        if !changed {
+            self.space.refresh();
+            self.move_auto_layers(&panels);
+            self.lid_hidden.extend(panels);
+        } else if !self.lid_hidden.is_empty() {
+            self.restore_panels();
+        } else {
             return;
         }
-        crate::shell::fixup_positions(&mut self.space, &self.settings.display, self.pointer.current_location());
-        if !closed {
-            self.windows_back_home();
+        if !self.remap_mirrors() {
+            fixup_positions(&mut self.space, &self.settings.display, self.pointer.current_location());
         }
-        self.apply_mirroring();
+        // This also moves a stranded pointer. displays_changed returns
+        // windows to their homes after the final arrangement is known.
         self.follow_main_output();
-        let position = self.pointer.current_location();
-        if self.space.output_under(position).next().is_none()
-            && let Some(area) = self.main_output().and_then(|o| self.space.output_geometry(&o))
-        {
-            let location = (area.loc + area.size.downscale(2).to_point()).to_f64();
-            let pointer = self.pointer.clone();
-            let under = self.surface_under(location);
-            pointer.motion(self, under, &smithay::input::pointer::MotionEvent {
-                location,
-                serial: smithay::utils::SERIAL_COUNTER.next_serial(),
-                time: smithay::backend::input::InputTime::now(),
-            });
-            pointer.frame(self);
-        }
-        if self.lock.locked() {
-            let keyboard = self.seat.get_keyboard().unwrap();
-            let target = self.lock_target(self.pointer.current_location());
-            keyboard.set_focus(self, target.map(crate::focus::KeyboardFocusTarget::Surface), smithay::utils::SERIAL_COUNTER.next_serial());
-        }
-        self.lock_outputs_changed();
     }
 
     /// A test session's screen unplugged or plugged in again, as udev
@@ -2042,7 +2057,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// or offered again, its windows to the main display and back.
     pub fn plug_display(&mut self, name: &str, plugged: bool) -> Result<(), String> {
         let output = self.backend_data.test_display(name)?;
-        if plugged == self.space.outputs().any(|o| *o == output) {
+        if plugged == self.space.outputs().chain(&self.mirrors).chain(&self.lid_hidden).any(|o| *o == output) {
             return Ok(());
         }
         let global = output.user_data().get::<OutputGlobal>();
@@ -2053,16 +2068,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.apply_output_settings(&output);
             self.space.map_output(&output, (0, 0));
         } else {
-            self.display_leaving(&output);
-            if let Some(w) = output.user_data().get::<crate::shell::FullscreenSurface>().and_then(crate::shell::FullscreenSurface::clear)
-                && w.alive()
-            {
-                // Could not migrate to another display (e.g. last display
-                // unplugged): leave fullscreen cleanly so replugging cannot
-                // strand the window with `meta().fullscreen == true` and no
-                // output slot.
-                self.leave_fullscreen(&w);
+            if self.space.output_geometry(&output).is_some() {
+                self.display_leaving(&output);
             }
+            self.clear_leftover_fullscreen(&output);
+            self.mirrors.retain(|o| *o != output);
+            self.lid_hidden.retain(|o| *o != output);
+            crate::render::set_mirror_source(&output, None);
             self.space.unmap_output(&output);
             self.space.refresh();
             self.move_auto_layers(std::slice::from_ref(&output));
@@ -2356,6 +2368,16 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// whose source is gone. A screen can't mirror a mirror, so one
     /// always extends.
     pub fn apply_mirroring(&mut self) {
+        if self.remap_mirrors() {
+            self.follow_main_output();
+            self.windows_back_home();
+            self.lock_outputs_changed();
+            self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+            self.tell_usable_areas();
+        }
+    }
+
+    fn remap_mirrors(&mut self) -> bool {
         let all: Vec<Output> = self.space.outputs().chain(self.mirrors.iter()).cloned().collect();
         let display = &self.settings.display;
         let wanted = |o: &Output| display.config(&display_key(o), &o.name()).and_then(|c| c.mirror.clone()).filter(|k| !k.is_empty());
@@ -2376,11 +2398,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 if self.space.outputs().any(|x| x == o) {
                     self.display_leaving(o);
                 }
-                if let Some(w) = o.user_data().get::<crate::shell::FullscreenSurface>().and_then(crate::shell::FullscreenSurface::clear)
-                    && w.alive()
-                {
-                    self.leave_fullscreen(&w);
-                }
+                self.clear_leftover_fullscreen(o);
                 self.space.unmap_output(o);
             } else {
                 self.space.map_output(o, (0, 0));
@@ -2390,17 +2408,13 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         self.mirrors = sources.into_iter().filter(|(_, s)| s.is_some()).map(|(o, _)| o).collect();
         if changed.is_empty() {
-            return;
+            return false;
         }
         let pointer = self.pointer.current_location();
         fixup_positions(&mut self.space, &self.settings.display, pointer);
         let gone: Vec<Output> = changed.into_iter().filter(|o| self.mirrors.contains(o)).collect();
         self.move_auto_layers(&gone);
-        self.follow_main_output();
-        self.windows_back_home();
-        self.lock_outputs_changed();
-        self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
-        self.tell_usable_areas();
+        true
     }
 
     /// Move the desktop and other layers that follow the main display,

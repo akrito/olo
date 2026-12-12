@@ -16,7 +16,7 @@ use smithay::{
     utils::Transform,
 };
 
-use crate::state::{AnvilState, Backend};
+use crate::{desktop::OutputGlobal, state::{AnvilState, Backend}};
 
 pub(crate) const HANG_GUARD: Duration = Duration::from_secs(75);
 const CASE_ENV: &str = "OLO_TEST_PANEL_CASE";
@@ -68,6 +68,9 @@ impl Rig {
             let location = ((n as i32) * WIDTH, 0);
             output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), Some(location.into()));
             output.set_preferred(mode);
+            let global = output.create_global::<AnvilState<TestBackend>>(&state.display_handle);
+            output.user_data().insert_if_missing(|| OutputGlobal(Some(global).into()));
+            state.backend_data.monitors.push(output.clone());
             state.space.map_output(&output, location);
             output
         });
@@ -81,6 +84,7 @@ impl Rig {
         let mode = Mode { size: (WIDTH, HEIGHT).into(), refresh: 60_000 };
         output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), None);
         output.set_preferred(mode);
+        output.user_data().insert_if_missing(|| OutputGlobal(None.into()));
         self.state.backend_data.monitors.push(output.clone());
         self.state.plug_display(name, true).unwrap();
         output

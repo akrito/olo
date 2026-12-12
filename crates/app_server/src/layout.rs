@@ -1139,6 +1139,14 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         // Windows of a display unplugged, back on it if it's here again.
         self.windows_back_home();
+        // Moving windows can also move focus. Give the lock surface on
+        // the surviving desktop the keyboard after all the moves.
+        if self.lock.locked() {
+            let keyboard = self.seat.get_keyboard().unwrap();
+            let target = self.lock_target(self.pointer.current_location());
+            keyboard.set_focus(self, target.map(crate::focus::KeyboardFocusTarget::Surface), smithay::utils::SERIAL_COUNTER.next_serial());
+            self.lock_outputs_changed();
+        }
         // A display came or went: told at once (Deskbar puts a bar on it,
         // and the tiles there stop beside it), not only when something
         // else about the displays happens to change; and where windows go

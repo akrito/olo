@@ -1908,7 +1908,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             let geometry = self.space.element_geometry(window);
             let arranged = Self::arrangement_of(window);
             let joined_only = |t: &Trip| t.joined.is_some_and(|g| window.meta().joined.get().is_some_and(|j| j.group == g && j.untouched(geometry, arranged)));
-            let back = trip.filter(|t| t.home == to.name() && t.home_area == dest && (home || t.arrived == here || joined_only(t)));
+            let back = trip.as_ref().filter(|t| t.home == to.name() && t.home_area == dest && (home || t.arrived == here || joined_only(t)));
             if let Some(t) = &back {
                 // Its own frame and arrangement are the ones it goes back
                 // to now.
@@ -1934,7 +1934,14 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             };
             info!(window = window.id(), from = from.name(), to = to.name(), back = back.is_some(), ?here, ?there, zoomed, ?along, "to another display");
             window.user_data().insert_if_missing(Travelled::default);
-            *window.user_data().get::<Travelled>().unwrap().0.borrow_mut() = Some(Trip { home: from.name(), home_area: src, left: here, left_arrangement, arrived: there, joined: None });
+            // A dock can lose several monitors while the lid stays shut.
+            // Keep the frame from the panel, before a smaller screen cut it down.
+            let onward = !home && !window.meta().moved_on_purpose.get() && window.meta().away.borrow().as_ref().is_some_and(|(key, _)| *key != crate::desktop::display_key(from));
+            let next = match trip.as_ref().filter(|_| onward && back.is_none()) {
+                Some(t) => Trip { arrived: there, joined: None, ..t.clone() },
+                None => Trip { home: from.name(), home_area: src, left: here, left_arrangement, arrived: there, joined: None },
+            };
+            *window.user_data().get::<Travelled>().unwrap().0.borrow_mut() = Some(next);
             if let Some(p) = window.user_data().get::<PreZoom>() {
                 *p.0.borrow_mut() = there.pre;
             }

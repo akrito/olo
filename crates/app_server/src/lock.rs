@@ -299,7 +299,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// The lock surface on the output under `pos` (or any).
     pub fn lock_target(&self, pos: Point<f64, Logical>) -> Option<WlSurface> {
         let output = self.space.output_under(pos).next().cloned();
-        output.as_ref().and_then(|o| self.lock.surface_for(o)).or_else(|| self.lock.surfaces().next()).cloned()
+        output.as_ref().and_then(|o| self.lock.surface_for(o)).or_else(|| self.space.outputs().find_map(|o| self.lock.surface_for(o))).cloned()
     }
 
     /// The lock surface under `pos`, for the pointer.
@@ -327,7 +327,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Outputs changed size or scale: tell the lock surfaces.
     pub fn lock_outputs_changed(&mut self) {
         for (surface, output) in self.lock.surfaces.clone() {
-            self.lock_configure(&surface, &output);
+            if self.space.output_geometry(&output).is_some() && surface.alive() {
+                self.lock_configure(&surface, &output);
+            }
         }
     }
 }

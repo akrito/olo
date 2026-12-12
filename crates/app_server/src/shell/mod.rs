@@ -1013,6 +1013,16 @@ pub struct AutoOutput;
 #[derive(Default)]
 struct Arranged(std::cell::Cell<Option<Rectangle<i32, Logical>>>);
 
+/// Temporarily map a returning output clear of all the others. Windows
+/// can move onto it before fixup_positions assigns its final coordinates.
+pub(crate) fn map_beside_desktop(space: &mut Space<WindowElement>, output: &Output) {
+    let x = space.outputs().filter_map(|o| space.output_geometry(o)).map(|g| g.loc.x + g.size.w).max().unwrap_or(0);
+    if let Some(old) = output.user_data().get::<Arranged>() {
+        old.0.set(None);
+    }
+    space.map_output(output, (x, 0));
+}
+
 pub fn fixup_positions(space: &mut Space<WindowElement>, display: &olo_protocol::DisplaySettings, pointer_location: Point<f64, Logical>) {
     // fixup outputs
     let outputs: Vec<Output> = space.outputs().cloned().collect();
