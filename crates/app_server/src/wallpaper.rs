@@ -407,20 +407,23 @@ where
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn covers_and_crops() {
-        let dir = std::env::temp_dir().join(format!("olo-wallpaper-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = test_dir::new("wallpaper-");
         // A wide picture: left half red, right half blue, a green stripe in the middle.
         let img = RgbaImage::from_fn(400, 100, |x, _| match x {
             0..190 => image::Rgba([255, 0, 0, 255]),
             190..210 => image::Rgba([0, 255, 0, 255]),
             _ => image::Rgba([0, 0, 255, 255]),
         });
-        let path = dir.join("wide.png");
+        let path = dir.path().join("wide.png");
         img.save(&path).unwrap();
         // Into a square: the middle 100×100 survives, scaled to 50×50.
         let out = load(&path, (50, 50)).unwrap();
@@ -428,8 +431,7 @@ mod tests {
         assert_eq!(out.get_pixel(25, 25)[1], 255);
         assert!(out.get_pixel(0, 25)[0] > 200);
         assert!(out.get_pixel(49, 25)[2] > 200);
-        assert!(load(&dir.join("missing.png"), (10, 10)).is_err());
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(load(&dir.path().join("missing.png"), (10, 10)).is_err());
     }
 
     /// A tile that isn't square repeats at its own height: CDE's skies
@@ -437,11 +439,10 @@ mod tests {
     /// square (and so cropped to its middle).
     #[test]
     fn a_tall_tile_keeps_its_shape() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-wallpaper-tile-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = test_dir::new("wallpaper-tile-");
         // 4 × 32: its top half white, its bottom half black.
         let img = RgbaImage::from_fn(4, 32, |_, y| if y < 16 { image::Rgba([255, 255, 255, 255]) } else { image::Rgba([0, 0, 0, 255]) });
-        let path = dir.join("tall.png");
+        let path = dir.path().join("tall.png");
         img.save(&path).unwrap();
         // 2 device pixels wide, so 16 tall: white rows 0–7, black 8–15, again from 16.
         let out = load_tile(&path, 2, (6, 40)).unwrap();
@@ -449,7 +450,6 @@ mod tests {
         for (y, white) in [(2, true), (12, false), (18, true), (28, false), (34, true)] {
             assert_eq!(out.get_pixel(5, y)[0] > 128, white, "row {y}");
         }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// What an HDR wallpaper costs against SDR, at the ThinkPad's
