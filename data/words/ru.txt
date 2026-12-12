@@ -26739,3 +26739,12 @@ It can’t be worked out
 
 It didn’t finish
 Операция не завершена
+
+Check for system updates automatically
+Автоматически проверять обновления системы
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update проверяет обновления каждый день. Если «Обновления ОС» тоже проверяют их автоматически, вы можете получить два уведомления. Даже после отключения проверок cachy-update можно запустить в Терминале.
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+Автоматические проверки cachy-update отключены. Вы по-прежнему можете запустить его в Терминале.

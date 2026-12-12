@@ -313,11 +313,11 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
 }
 
 /// A button for the details, its command run on the app.
-fn action(label: &str, id: &str, enabled: bool, command: &'static str, cx: &mut Cx<OsUpdates>) -> Element {
+fn action(label: &'static str, id: &str, enabled: bool, command: &'static str, cx: &mut Cx<OsUpdates>) -> Element {
     div()
         .pt(px(m::SPACING))
         .flex()
-        .child(Button::new(label.to_owned()).id(id.to_owned()).enabled(enabled).on_click(cx.listener(move |v: &mut OsUpdates, _: &ClickEvent, cx| {
+        .child(Button::new(label).id(id.to_owned()).enabled(enabled).on_click(cx.listener(move |v: &mut OsUpdates, _: &ClickEvent, cx| {
             v.run(command, cx);
         })))
         .into_element()
@@ -428,9 +428,9 @@ fn details(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                 }
                 Row::Cachy => {
                     col = col.child(text(if c.cachy_timer {
-                        "CachyOS’s updater (cachy-update) checks for updates once a day and sends a notice when some are waiting. OS Updates checks every 12 hours and sends its own, so with both on you are told twice. Turning its checks off leaves it installed: run cachy-update in a terminal any time."
+                        olo_kit::words::tr("cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.")
                     } else {
-                        "CachyOS’s updater (cachy-update) is installed, with its checks off: OS Updates checks every 12 hours and sends a notice when updates are waiting. Run cachy-update in a terminal any time."
+                        olo_kit::words::tr("Automatic checks are off for cachy-update. You can still run it in Terminal.")
                     }));
                     col = col.child(action("Turn Off Its Checks", "cachy-off", c.cachy_timer && !busy, "cachy-off", cx));
                 }

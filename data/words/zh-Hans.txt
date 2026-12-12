@@ -25977,3 +25977,12 @@ It can’t be worked out
 
 It didn’t finish
 操作未完成
+
+Check for system updates automatically
+自动检查系统更新
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update 每天检查更新。如果“系统更新”也自动检查，你可能会收到两条通知。关闭自动检查后，你仍可在终端中运行 cachy-update。
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+cachy-update 的自动检查已关闭。你仍可在终端中运行它。

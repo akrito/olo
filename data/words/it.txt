@@ -26235,3 +26235,12 @@ Impossibile determinare le modifiche
 
 It didn’t finish
 Operazione non completata
+
+Check for system updates automatically
+Cerca automaticamente gli aggiornamenti di sistema
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update cerca aggiornamenti ogni giorno. Se anche Aggiornamenti di sistema li cerca automaticamente, potresti ricevere due avvisi. Anche se disattivi i controlli di cachy-update, puoi ancora eseguirlo nel Terminale.
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+I controlli automatici di cachy-update sono disattivati. Puoi ancora eseguirlo nel Terminale.

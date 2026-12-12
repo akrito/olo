@@ -8658,3 +8658,6 @@ Setup kept your login screen because it can only restore GDM or SDDM.
 Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
 It can’t be worked out
 It didn’t finish
+Check for system updates automatically
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+Automatic checks are off for cachy-update. You can still run it in Terminal.

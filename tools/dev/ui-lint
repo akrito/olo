@@ -120,6 +120,7 @@ PANES = {
     "viewer": ["Default Apps", "AirPlay"],
     "styled-edit": ["Default Apps", "Appearance"],
     "doctor": ["Performance", "Power"],
+    "updates": ["General"],
     "passwords": ["Passwords"],
     "pool": ["AI", "Deskbar"],
     "screens": ["History", "Coding Agents", "AirPlay"],

@@ -338,7 +338,7 @@ impl OsUpdates {
             view = view.item(s.name(), s.command()).checked(self.section == *s);
         }
         let restart = self.offline.pending || self.arch.as_ref().is_some_and(|a| a.care.kernel_replaced);
-        let file = Menu::new("File").app_items(None).item("Check for Updates", "check").key("r").enabled(!busy).separator().item("Restart Now…", "restart").enabled(restart).close_quit();
+        let file = Menu::new("File").app_items(Some("updates")).item("Check for Updates", "check").key("r").enabled(!busy).separator().item("Restart Now…", "restart").enabled(restart).close_quit();
         if on_arch {
             let c = self.arch.as_ref().map(|a| &a.care);
             let repos = Menu::new("Repositories").item("Show File in Tracker", "repo-file");

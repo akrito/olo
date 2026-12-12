@@ -2111,6 +2111,10 @@ pub struct Settings {
     /// Olo's Google Chrome (Preferences ▸ Google Chrome).
     #[serde(default = "ChromeSettings::deserialized_omitted")]
     pub chrome: ChromeSettings,
+    /// OS Updates checks in the background unless turned off. An older
+    /// client omits the choice when it saves an unrelated setting.
+    #[serde(default)]
+    pub check_for_system_updates: Option<bool>,
     #[serde(default = "RexSettings::deserialized_omitted")]
     pub rex: RexSettings,
     /// Screen recordings (Screenshot ▸ Record).
@@ -4011,6 +4015,7 @@ impl Default for Settings {
             tiling: TilingSettings::default(),
             tracker: TrackerSettings::default(),
             chrome: ChromeSettings::default(),
+            check_for_system_updates: Some(true),
             rex: RexSettings::default(),
             screen_recording: ScreenRecordingSettings::default(),
             video: VideoSettings::default(),

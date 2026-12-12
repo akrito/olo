@@ -26233,3 +26233,12 @@ It can’t be worked out
 
 It didn’t finish
 प्रक्रिया पूरी नहीं हुई
+
+Check for system updates automatically
+सिस्टम अपडेट अपने आप जाँचें
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update रोज़ अपडेट जाँचता है। अगर सिस्टम अपडेट भी अपने आप जाँचता है, तो आपको दो सूचनाएँ मिल सकती हैं। जाँच बंद करने के बाद भी आप टर्मिनल में cachy-update चला सकते हैं।
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+cachy-update की स्वचालित जाँच बंद है। आप इसे अब भी टर्मिनल में चला सकते हैं।

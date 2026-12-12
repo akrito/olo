@@ -25,6 +25,17 @@ const ONLY_TRUSTED: u64 = 1 << 1;
 /// `PkInfoEnum`: installed.
 const INFO_INSTALLED: u32 = 1;
 
+/// The session and `olo-updates --check` can start without a connection
+/// to app_server. Read only their switch, once a check is due.
+pub fn automatic_checks() -> bool {
+    #[derive(serde::Deserialize)]
+    struct Choice {
+        check_for_system_updates: Option<bool>,
+    }
+    let path = std::env::var_os("OLO_APP_SERVER_SETTINGS").map(std::path::PathBuf::from).unwrap_or_else(|| olo_xdg::config_dir().join("app_server.json"));
+    std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<Choice>(&b).ok()?.check_for_system_updates).unwrap_or(true)
+}
+
 /// A package: PackageKit's id ("name;version;arch;repository").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {

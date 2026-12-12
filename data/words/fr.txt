@@ -26234,3 +26234,12 @@ Impossible de déterminer les modifications
 
 It didn’t finish
 L’opération n’a pas abouti
+
+Check for system updates automatically
+Rechercher automatiquement les mises à jour du système
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update recherche des mises à jour chaque jour. Si Mises à jour du système les recherche aussi automatiquement, vous risquez de recevoir deux avis. Si vous désactivez la recherche de cachy-update, vous pouvez toujours le lancer dans Terminal.
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+La recherche automatique de cachy-update est désactivée. Vous pouvez toujours le lancer dans Terminal.

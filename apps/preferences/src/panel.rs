@@ -70,6 +70,7 @@ pub enum Panel {
     Chrome,
     Doctor,
     Mail,
+    Updates,
     Passwords,
     Pool,
     Screens,
@@ -106,6 +107,8 @@ pub enum Page {
     Tracker,
     /// Google Chrome's: which Chrome Olo starts.
     Chrome,
+    /// Whether OS Updates checks in the background.
+    Updates,
     /// Integrations' tabs named, and no other (one alone: its page with
     /// no tab over it).
     Accounts(&'static [&'static str]),
@@ -128,6 +131,7 @@ impl Page {
             Page::Terminal(_) => Panel::Terminal,
             Page::Tracker => Panel::Tracker,
             Page::Chrome => Panel::Chrome,
+            Page::Updates => Panel::Updates,
             Page::Accounts(_) => Panel::Integrations,
             Page::Ai(_) => Panel::Ai,
             Page::Passwords => Panel::Security,
@@ -146,6 +150,7 @@ impl Page {
             // window is one width.)
             Page::Tracker => (Panel::DefaultApps.size().0, 222),
             Page::Chrome => (Panel::DefaultApps.size().0, 222),
+            Page::Updates => (360, 80),
             Page::Accounts(tabs) => integrations::page_size(tabs),
             Page::Ai(parts) => ai::page_size(parts),
             Page::Passwords => security::PASSWORDS,
@@ -213,6 +218,7 @@ impl Page {
             Page::Terminal(page) => terminal::reset(page, settings, from),
             Page::Tracker => settings.tracker = from.tracker.clone(),
             Page::Chrome => settings.chrome = from.chrome.clone(),
+            Page::Updates => settings.check_for_system_updates = from.check_for_system_updates,
             Page::Accounts(_) => {}
             Page::Ai(parts) => ai::reset(parts, settings, from),
             Page::Passwords => settings.security.passwords = from.security.passwords.clone(),
@@ -263,6 +269,7 @@ impl Panel {
         Panel::Mail,
         Panel::Doctor,
         Panel::Rex,
+        Panel::Updates,
         Panel::Passwords,
         Panel::StyledEdit,
         Panel::Telegram,
@@ -307,6 +314,7 @@ impl Panel {
         const VIEWER: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("AirPlay", "airplay", Whole(Panel::AirPlay))];
         const STYLED_EDIT: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("Appearance", "appearance", Whole(Panel::Appearance))];
         const DOCTOR: &[Section] = &[section("Performance", "performance", Whole(Panel::Performance)), section("Power", "power", Whole(Panel::Power))];
+        const UPDATES: &[Section] = &[section("General", "software-update", Page::Updates)];
         const PASSWORDS: &[Section] = &[section("Passwords", "passwords", Page::Passwords)];
         // (AI's boxes in two columns: the panel's own three, 1092 points
         // across, don't fit the smallest screen beside a sidebar.)
@@ -328,6 +336,7 @@ impl Panel {
             Panel::Viewer => VIEWER,
             Panel::StyledEdit => STYLED_EDIT,
             Panel::Doctor => DOCTOR,
+            Panel::Updates => UPDATES,
             Panel::Passwords => PASSWORDS,
             Panel::Pool => POOL,
             Panel::Screens => SCREENS,
@@ -433,6 +442,7 @@ impl Panel {
             "token-pool" | "tokens" => Some(Panel::Pool),
             "agent-screens" | "screen-viewer" => Some(Panel::Screens),
             "olo-doctor" => Some(Panel::Doctor),
+            "olo-updates" | "os-updates" => Some(Panel::Updates),
             "google-chrome" | "olo-chrome" => Some(Panel::Chrome),
             "service" | "daemons" | "processes" => Some(Panel::Services),
             "theme" | "icons" | "icon-theme" => Some(Panel::Themes),
@@ -478,6 +488,7 @@ impl Panel {
             Panel::Chrome => "chrome",
             Panel::Doctor => "doctor",
             Panel::Mail => "mail",
+            Panel::Updates => "updates",
             Panel::Passwords => "passwords",
             Panel::Pool => "pool",
             Panel::Screens => "screens",
@@ -527,6 +538,7 @@ impl Panel {
             Panel::Chrome => "Google Chrome",
             Panel::Doctor => "Olo Doctor",
             Panel::Mail => "Mail",
+            Panel::Updates => "OS Updates",
             Panel::Passwords => "Passwords",
             Panel::Pool => "Token Pool",
             Panel::Screens => "Agent Screens",
@@ -590,6 +602,7 @@ impl Panel {
             Panel::Chrome => "google-chrome",
             Panel::Doctor => "doctor",
             Panel::Mail => "mail",
+            Panel::Updates => "software-update",
             Panel::Passwords => "passwords",
             Panel::Pool => "token-pool",
             Panel::Screens => "agent-screens",
@@ -823,6 +836,7 @@ impl Panel {
             | Panel::Calendar
             | Panel::Chrome
             | Panel::Doctor
+            | Panel::Updates
             | Panel::Mail
             | Panel::Passwords
             | Panel::Pool
@@ -956,6 +970,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
             (Page::Terminal(page), _) => terminal::ui(&mut ui, page),
             (Page::Tracker, _) => tracker::ui(&mut ui),
             (Page::Chrome, _) => crate::chrome::ui(&mut ui),
+            (Page::Updates, _) => ui.check_wrapped("Check for system updates automatically", s.check_for_system_updates.unwrap_or(true), |s, on| s.check_for_system_updates = Some(on)),
             (Page::Accounts(tabs), State::Integrations(st)) => integrations::ui_of(&mut ui, st, tabs),
             (Page::Ai(parts), _) => ai::ui_of(&mut ui, parts),
             (Page::Passwords, State::Security(st)) => security::passwords_ui(&mut ui, st),
@@ -1118,6 +1133,7 @@ mod tests {
             ("viewer", Panel::Viewer),
             ("styled-edit", Panel::StyledEdit),
             ("doctor", Panel::Doctor),
+            ("updates", Panel::Updates),
             ("passwords", Panel::Passwords),
             ("pool", Panel::Pool),
             ("screens", Panel::Screens),

@@ -25977,3 +25977,12 @@ It can’t be worked out
 
 It didn’t finish
 処理が完了しませんでした
+
+Check for system updates automatically
+システムの更新を自動的に確認する
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update は毎日更新を確認します。「OSアップデート」でも自動確認すると、通知が 2 件届くことがあります。自動確認をオフにしても、ターミナルで cachy-update を実行できます。
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+cachy-update の自動確認はオフです。ターミナルで実行できます。

@@ -21,16 +21,34 @@ fn the_check_keeps_when_it_looked() {
     std::fs::write(root.join("etc/pacman.conf"), "[options]\nArchitecture = auto\n").unwrap();
     std::fs::write(root.join("var/lib/pacman/local/ALPM_DB_VERSION"), "9\n").unwrap();
     let state = dir.join("state");
-    let out = Command::new(env!("CARGO_BIN_EXE_olo-updates"))
-        .arg("--check")
-        .env("OLO_PACMAN_ROOT", &root)
-        .env("HOME", &dir)
-        .env("XDG_STATE_HOME", &state)
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DBUS_SESSION_BUS_ADDRESS")
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let kept = std::fs::read_to_string(state.join("olo/os-updates-check.json")).expect("the check wrote what it keeps");
-    assert!(kept.contains("\"looked\""), "{kept}");
+    let settings = dir.join("app_server.json");
+    let path = state.join("olo/os-updates-check.json");
+    let check = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_olo-updates"))
+            .arg("--check")
+            .env("OLO_PACMAN_ROOT", &root)
+            .env("OLO_APP_SERVER_SETTINGS", &settings)
+            .env("HOME", &dir)
+            .env("XDG_STATE_HOME", &state)
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+    std::fs::write(&settings, r#"{"check_for_system_updates":false}"#).unwrap();
+    check();
+    assert!(!path.exists(), "a disabled check recorded a look");
+
+    // A first login, an older file and an explicit choice all allow it.
+    std::fs::remove_file(&settings).unwrap();
+    for config in [None, Some(r#"{"language":"de"}"#), Some(r#"{"check_for_system_updates":true}"#)] {
+        if let Some(config) = config {
+            std::fs::write(&settings, config).unwrap();
+        }
+        check();
+        let kept = std::fs::read_to_string(&path).expect("the check wrote what it keeps");
+        assert!(kept.contains("\"looked\""), "{kept}");
+        std::fs::remove_file(&path).unwrap();
+    }
 }

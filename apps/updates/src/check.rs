@@ -43,7 +43,7 @@ fn now() -> u64 {
 
 /// `olo-updates --check`.
 pub fn run() -> ExitCode {
-    if !arch::active() && !olo_system::dnf::real() {
+    if !olo_system::packages::automatic_checks() || (!arch::active() && !olo_system::dnf::real()) {
         return ExitCode::SUCCESS;
     }
     let path = kept_path();
@@ -71,6 +71,10 @@ pub fn run() -> ExitCode {
         kept.told = what;
         kept.looked = looked;
         keep(&path, &kept);
+        return ExitCode::SUCCESS;
+    }
+    // The person may have turned checks off during the download.
+    if !olo_system::packages::automatic_checks() {
         return ExitCode::SUCCESS;
     }
     let notes = Notifier::with_events("OS Updates", "olo-updates", |_| {});

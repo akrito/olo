@@ -423,6 +423,7 @@ fn pointer_theme_id(id: &str) -> &str {
 
 fn normalize_loaded_settings(settings: &mut Settings) {
     settings.terminal.tint_chosen_tab.get_or_insert(true);
+    settings.check_for_system_updates.get_or_insert(true);
     adopt_old_app_ids(settings);
     settings.tiling.upgrade();
     settings.migrate();
@@ -562,6 +563,9 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     // Mice's natural scrolling, from a client built before it.
     if settings.touchpad.mouse_natural_scroll.is_none() {
         settings.touchpad.mouse_natural_scroll = current.touchpad.mouse_natural_scroll;
+    }
+    if settings.check_for_system_updates.is_none() {
+        settings.check_for_system_updates = current.check_for_system_updates;
     }
     if settings.chrome.omitted.0 {
         settings.chrome.use_installed = current.chrome.use_installed;
@@ -3189,6 +3193,24 @@ mod settings_tests {
         assert_eq!(loaded.tiling.new_window_place, None);
         normalize_loaded_settings(&mut loaded);
         assert_eq!(loaded.tiling.new_window_place, Some(NewWindowPlace::Cascade));
+    }
+
+    #[test]
+    fn an_older_client_cannot_restart_automatic_system_update_checks() {
+        let old = serde_json::json!({"language": "de"});
+        let mut current: Settings = serde_json::from_value(old.clone()).unwrap();
+        normalize_loaded_settings(&mut current);
+        let defaults = serde_json::to_value(&current).unwrap();
+        let off = serde_json::json!({"check_for_system_updates": false});
+        for (wire, expected) in [(off, false), (old, false), (defaults, true)] {
+            let request = serde_json::json!({ "type": "set_settings", "settings": wire });
+            let olo_protocol::Request::SetSettings { settings: mut next } = serde_json::from_value(request).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut next, &current);
+            assert_eq!(serde_json::to_value(&next).unwrap()["check_for_system_updates"], expected);
+            current = next;
+        }
     }
 
     #[test]

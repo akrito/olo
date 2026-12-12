@@ -34460,15 +34460,23 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   link), services to restart (systemd's `RestartUnit`, polkit asking),
   and cachy-update's own timer (`arch-update.timer`, a check two
   minutes after login and once a day, with a notice) turned off on
-  request. With it off, OS Updates' own check says when updates are
-  waiting ("The check in the background", below). cachy-update's tray
+  request. With only Olo's check on, OS Updates says when updates are
+  waiting ("Automatic checks", below). cachy-update's tray
   never starts in Olo: Olo's session runs no autostart files. Rows that
   need something come first (the timer's row never counts: it's a
   choice).
-- **The check in the background**, on Fedora and Arch alike. Olo's
-  session (`olo_session::os_updates`) starts `olo-updates --check`
-  ten minutes after login and once an hour after (nice 10, its output
-  thrown away); it looks at most every 12 hours (when it last did is in
+- **Automatic checks** start out on for Fedora and Arch. In OS Updates,
+  choose File ▸ Preferences… or open Preferences ▸ Applications ▸ OS Updates
+  and change “Check for system updates automatically”. The setting is
+  `check_for_system_updates` in app_server.json. An older file leaves
+  checks on. A client that sends settings without the field leaves the
+  current choice alone. Check for Updates works either way.
+
+  Ten minutes after login and once an hour after that, the session
+  (`olo_session::os_updates`) reads the switch. Off skips that turn.
+  On starts `olo-updates --check` at nice 10. It checks the switch
+  again before sending a notice, in case it changed during the download.
+  It looks at most every 12 hours (when it last did is in
   `~/.local/state/olo/os-updates-check.json`), reads the updates as
   OS Updates does (on Arch fetching the lists into Olo's copy when
   they're an hour old, with the security tracker; on Fedora from

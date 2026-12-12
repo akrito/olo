@@ -47,6 +47,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *20:29* — The example measures both tab rows and gives each panel enough room for the wider row. Ethernet and Service Order now fit in full without widening the window.
 
 ![All eight Network tabs fit in the kit example](2026-12-12/202918-all-eight-network-tabs-fit-in-the-kit-example.png)
+### Automatic checks in OS Updates
+
+*22:11* — On Fedora and Arch, Olo checks for system updates in the background by default. Turn the check off in OS Updates Preferences to check only when you choose Check for Updates from the File menu.
+
+![Automatic checks in OS Updates](2026-12-12/221120-automatic-checks-in-os-updates.png)
 
 ### Drag a tab out of a bundle
 

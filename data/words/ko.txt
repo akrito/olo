@@ -25977,3 +25977,12 @@ It can’t be worked out
 
 It didn’t finish
 작업을 완료하지 못했습니다
+
+Check for system updates automatically
+시스템 업데이트 자동 확인
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update는 매일 업데이트를 확인합니다. 운영체제 업데이트에서도 자동으로 확인하면 알림을 두 번 받을 수 있습니다. 자동 확인을 꺼도 터미널에서 cachy-update를 실행할 수 있습니다.
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+cachy-update의 자동 확인이 꺼져 있습니다. 터미널에서 실행할 수 있습니다.

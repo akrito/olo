@@ -26230,3 +26230,12 @@ De wijzigingen kunnen niet worden bepaald
 
 It didn’t finish
 De bewerking is niet voltooid
+
+Check for system updates automatically
+Automatisch op systeemupdates controleren
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update zoekt dagelijks naar updates. Als Systeemupdates ook automatisch zoekt, krijgt u mogelijk twee meldingen. Als u de controles uitschakelt, kunt u cachy-update nog steeds in Terminal uitvoeren.
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+Automatische controles van cachy-update staan uit. U kunt het programma nog steeds in Terminal uitvoeren.

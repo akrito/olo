@@ -146,6 +146,7 @@ pub const APP_PANES: &[(&str, &str, &str)] = &[
     ("mail", "Mail", "mail"),
     ("doctor", "Olo Doctor", "doctor"),
     ("rex", "Olo Rex Client", "rex"),
+    ("updates", "OS Updates", "software-update"),
     ("passwords", "Passwords", "passwords"),
     ("styled-edit", "StyledEdit", "styled-edit"),
     ("telegram", "Telegram", "telegram"),

@@ -26230,3 +26230,12 @@ Die Änderungen lassen sich nicht ermitteln
 
 It didn’t finish
 Der Vorgang wurde nicht abgeschlossen
+
+Check for system updates automatically
+Automatisch nach Systemupdates suchen
+
+cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.
+cachy-update sucht täglich nach Updates. Wenn auch „Betriebssystem-Updates“ automatisch sucht, erhalten Sie möglicherweise zwei Hinweise. Auch nach dem Abschalten der Suche können Sie cachy-update im Terminal ausführen.
+
+Automatic checks are off for cachy-update. You can still run it in Terminal.
+Die automatische Suche von cachy-update ist ausgeschaltet. Sie können das Programm weiterhin im Terminal ausführen.
