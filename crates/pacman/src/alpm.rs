@@ -568,7 +568,8 @@ impl Shared {
 pub struct Transaction {
     lib: &'static Lib,
     handle: *mut c_void,
-    shared: Box<Shared>,
+    // The handle and every callback use this one pointer until alpm_release.
+    shared: *mut Shared,
     begun: bool,
     /// What was asked for (removals and files): chosen, not needed.
     chosen: Vec<String>,
@@ -605,7 +606,7 @@ impl Transaction {
         if handle.is_null() {
             return Err(format!("pacman’s databases couldn’t be opened: {}", text(unsafe { (lib.alpm_strerror)(err) })));
         }
-        let mut t = Transaction { lib, handle, shared: Box::default(), begun: false, chosen: Vec::new(), local_file_level: sig_levels(config).local_file, hold: config.hold.clone(), held_removal: None, preview };
+        let mut t = Transaction { lib, handle, shared: Box::into_raw(Box::default()), begun: false, chosen: Vec::new(), local_file_level: sig_levels(config).local_file, hold: config.hold.clone(), held_removal: None, preview };
         t.configure(root, config)?;
         if preview {
             // (Nothing is logged by a preview.)
@@ -624,7 +625,7 @@ impl Transaction {
     }
 
     fn configure(&mut self, root: &Path, config: &Config) -> Result<(), String> {
-        let ctx = (&mut *self.shared as *mut Shared).cast::<c_void>();
+        let ctx = self.shared.cast::<c_void>();
         let levels = sig_levels(config);
         // SAFETY (each setter below): the handle we own; NUL-terminated
         // strings, which libalpm copies; callbacks of the types libalpm
@@ -704,14 +705,21 @@ impl Transaction {
         unsafe { (self.lib.alpm_errno)(self.handle) }
     }
 
+    // Borrow only between calls to libalpm. A call may give its callback
+    // exclusive access to the same state.
+    fn state(&mut self) -> &mut Shared {
+        // SAFETY: this transaction owns the allocation until Drop.
+        unsafe { &mut *self.shared }
+    }
+
     /// `f` run with what libalpm says (and asks) going to `hear`.
     fn hearing<R>(&mut self, hear: &mut Hear<'_>, f: impl FnOnce(&mut Self) -> R) -> R {
         // SAFETY: the closure's lifetime is erased only for as long as `f`
         // runs: it's taken away again before this returns.
         let hear: *mut Hear<'_> = hear;
-        self.shared.hear = Some(unsafe { std::mem::transmute::<*mut Hear<'_>, *mut Hear<'static>>(hear) });
+        self.state().hear = Some(unsafe { std::mem::transmute::<*mut Hear<'_>, *mut Hear<'static>>(hear) });
         let r = f(self);
-        self.shared.hear = None;
+        self.state().hear = None;
         r
     }
 
@@ -806,11 +814,11 @@ impl Transaction {
     /// The transaction worked out: what it adds and takes away, or why it
     /// can't be.
     fn prepare(&mut self, hear: &mut Hear<'_>) -> Result<Planned, String> {
-        self.shared.problems.clear();
+        self.state().problems.clear();
         let mut data: *mut List = std::ptr::null_mut();
         // SAFETY: the handle we own, its transaction begun.
         let r = self.hearing(hear, |t| unsafe { (t.lib.alpm_trans_prepare)(t.handle, &mut data) });
-        let mut problems = std::mem::take(&mut self.shared.problems);
+        let mut problems = std::mem::take(&mut self.state().problems);
         if r < 0 {
             problems.extend(self.failed_with(data));
             return Ok(Planned { changes: Vec::new(), problems, ok: false });
@@ -868,7 +876,7 @@ impl Transaction {
                 });
             }
             // What each added package replaces, by name.
-            let mut replacer: HashMap<String, String> = self.shared.replaced.clone();
+            let mut replacer: HashMap<String, String> = (*self.shared).replaced.clone();
             for &p in &adds {
                 for d in items((l.alpm_pkg_get_replaces)(p)) {
                     let dep = d.cast::<Depend>();
@@ -883,7 +891,7 @@ impl Transaction {
                     Reason::Chosen
                 } else if let Some(by) = replacer.get(&n) {
                     Reason::ReplacedBy(by.clone())
-                } else if let Some(by) = self.shared.conflicted.get(&n) {
+                } else if let Some(by) = (&(*self.shared).conflicted).get(&n) {
                     Reason::ConflictsWith(by.clone())
                 } else {
                     Reason::Unneeded
@@ -914,14 +922,14 @@ impl Transaction {
         if self.preview {
             return Err("A preview isn’t carried out.".into());
         }
-        self.shared.problems.clear();
+        self.state().problems.clear();
         let mut data: *mut List = std::ptr::null_mut();
         // SAFETY: the handle we own, its transaction prepared.
         let r = self.hearing(hear, |t| unsafe { (t.lib.alpm_trans_commit)(t.handle, &mut data) });
         if r < 0 {
             let errno = self.errno();
             let mut said = self.failed_with(data);
-            said.extend(std::mem::take(&mut self.shared.problems));
+            said.extend(std::mem::take(&mut self.state().problems));
             return Err(plain(errno, &said).unwrap_or_else(|| said.join("\n")));
         }
         Ok(())
@@ -1028,6 +1036,8 @@ impl Drop for Transaction {
                 (self.lib.alpm_trans_release)(self.handle);
             }
             (self.lib.alpm_release)(self.handle);
+            // No callback can run after release. Reclaim the allocation from at().
+            drop(Box::from_raw(self.shared));
         }
     }
 }
