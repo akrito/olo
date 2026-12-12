@@ -13,6 +13,21 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:12 UTC, 2026-12-12: Tab Bundles part 7c: renaming a bundle, and tips for cut names (request 185)
+
+- Rename Bundle… on a bundle's menu edits the name in place: Return
+  keeps it, Escape leaves it, the selection and the usual keys work, and
+  keeping the automatic name leaves it automatic. Two bundles given the
+  same name show the automatic name after it so they can be told apart.
+- A cut tab, heading or row shows its whole name in a tip.
+- Thirteen catalogs. A 100-character limit on the name comes with part
+  8a. builder-15 moved the commit onto the stack over the catalogs' new
+  lines; I compared its code and catalog lines with the commit I read.
+- Checked: I read the diff whole (1,010 lines and the catalogs) and
+  opened six sheets in English and German, light, dark and night.
+  builder-15: three forced faults fail, 595 tests, words, clippy, live
+  checks at five scales.
+
 ### 20:11 UTC, 2026-12-12: Pull request #53: Mail shows the subject and sender of a message with long headers (MAIL-SUMMARY-HEADERS, issue #50)
 
 - Mail read the first 12 KiB of each message for its list. A message
