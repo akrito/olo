@@ -563,27 +563,50 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     /// The room for windows on `outputs` may be another (a layer surface
     /// drew, changed its zone or went): windows arranged in it take their
-    /// places again, floating windows newly covered by Deskbar move clear
-    /// once, and those who asked are told (`tell_usable_areas`).
+    /// places again, floating windows newly covered by Deskbar, or by a
+    /// strip another layer surface newly keeps (the Shelf), move clear once,
+    /// and those who asked are told (`tell_usable_areas`).
     /// A few rectangles compared at a layer's commit.
     pub fn usable_maybe_changed(&mut self, outputs: &[smithay::output::Output]) {
+        use olo_protocol::deskbar::Spot;
         let mut moved = false;
         let mut new = false;
         let mut deskbar_moved = Vec::new();
+        let mut strips = Vec::new();
         for output in outputs {
             let Some(geo) = self.space.output_geometry(output) else { continue };
             let Some(area) = self.usable_area(output) else { continue };
             let was = self.usable_was.insert(output.name(), area);
             moved |= was.map_or(area != geo, |w| w != area);
             new |= was != Some(area);
+            let free = self.free_area(output);
+            new |= self.free_was.insert(output.name(), free) != Some(free);
             if let Some((spot, bar)) = self.update_deskbar_spot(output, geo) {
                 deskbar_moved.push((output.clone(), spot, bar, area));
+            }
+            let kept = panel_insets(output);
+            let was = self.panel_insets_was.entry(output.name()).or_insert([0; 4]);
+            for (edge, from, to) in newly_kept(kept, was) {
+                // What windows lost is the inside of that edge's strips,
+                // as deep as the strip grew, just outside the free area
+                // (wherever Deskbar's row is among them).
+                let Some(f) = free else { continue };
+                let n = to - from;
+                let (strip, spot) = match edge {
+                    TOP => (Rectangle::new((geo.loc.x, f.loc.y - n).into(), (geo.size.w, n).into()), Spot::Top),
+                    RIGHT => (Rectangle::new((f.loc.x + f.size.w, geo.loc.y).into(), (n, geo.size.h).into()), Spot::TopRight),
+                    BOTTOM => (Rectangle::new((geo.loc.x, f.loc.y + f.size.h).into(), (geo.size.w, n).into()), Spot::Bottom),
+                    _ => (Rectangle::new((f.loc.x - n, geo.loc.y).into(), (n, geo.size.h).into()), Spot::TopLeft),
+                };
+                // (Just clear of the strip: a window the person put
+                // under Deskbar's column stays under it.)
+                strips.push((output.clone(), spot, strip, f));
             }
         }
         if moved {
             self.tiling_space_changed();
         }
-        for (output, spot, bar, area) in deskbar_moved {
+        for (output, spot, bar, area) in deskbar_moved.into_iter().chain(strips) {
             self.clear_floating_of_deskbar(&output, spot, bar, area);
         }
         // (Windows sized to what they show fit the room as it is now,
@@ -614,8 +637,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
-    /// Moves floating windows on `output` whose frame Deskbar now covers clear
-    /// of `bar` inside `usable`, shrinking only when `usable` lacks room.
+    /// Moves floating windows on `output` whose frame Deskbar (or a strip
+    /// a layer surface newly keeps along an edge, as Deskbar at `spot`
+    /// would) now covers clear of `bar` inside `usable`, shrinking only
+    /// when `usable` lacks room.
     /// Untouched windows stay where they are; tiled and zoomed windows are
     /// handled by `tiling_space_changed`.
     fn clear_floating_of_deskbar(&mut self, output: &smithay::output::Output, spot: olo_protocol::deskbar::Spot, bar: Rectangle<i32, Logical>, usable: Rectangle<i32, Logical>) {
@@ -648,16 +673,20 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
+    /// A display less the strips layer surfaces keep along its edges
+    /// (Deskbar's row, the Shelf), Deskbar's column still in it: where the
+    /// desktop lays out its icons (`UsableArea::free`).
+    pub fn free_area(&self, output: &smithay::output::Output) -> Option<Rectangle<i32, Logical>> {
+        let geo = self.space.output_geometry(output)?;
+        let zone = layer_map_for_output(output).non_exclusive_zone();
+        Some(Rectangle::new(geo.loc + zone.loc, zone.size))
+    }
+
     /// Where windows go on each display ([`Self::usable_area`]), as
     /// `Request::UsableAreas` answers.
     pub fn usable_areas(&self) -> Vec<olo_protocol::UsableArea> {
-        self.space
-            .outputs()
-            .filter_map(|o| {
-                let a = self.usable_area(o)?;
-                Some(olo_protocol::UsableArea { output: o.name(), area: olo_protocol::Frame { x: a.loc.x, y: a.loc.y, width: a.size.w, height: a.size.h } })
-            })
-            .collect()
+        let frame = |a: Rectangle<i32, Logical>| olo_protocol::Frame { x: a.loc.x, y: a.loc.y, width: a.size.w, height: a.size.h };
+        self.space.outputs().filter_map(|o| Some(olo_protocol::UsableArea { output: o.name(), area: frame(self.usable_area(o)?), free: self.free_area(o).map(frame) })).collect()
     }
 
     /// Tells those who asked (`EventKind::UsableAreas`: the kit, for its
@@ -998,6 +1027,69 @@ fn frame_clear_of_deskbar(frame: Rectangle<i32, Logical>, bar: Rectangle<i32, Lo
         }
     }
     (next != frame).then_some(next)
+}
+
+/// The edges of a display, as `panel_insets` and `newly_kept` count them.
+const TOP: usize = 0;
+const RIGHT: usize = 1;
+const BOTTOM: usize = 2;
+const LEFT: usize = 3;
+
+/// How deep the strips are that layer surfaces other than Deskbar keep
+/// along each edge of `output` (top, right, bottom, left), in points: the
+/// Shelf's exclusive zone, say. (Deskbar's own room is followed by its
+/// spot, `update_deskbar_spot`.)
+fn panel_insets(output: &smithay::output::Output) -> [i32; 4] {
+    use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
+    let map = layer_map_for_output(output);
+    let mut insets = [0; 4];
+    for layer in map.layers().filter(|l| l.namespace() != "deskbar") {
+        let st = layer.cached_state();
+        let ExclusiveZone::Exclusive(n) = st.exclusive_zone else { continue };
+        // (The edge as Smithay takes it: the one asked for, else the only
+        // edge anchored, or the one anchored with both of its neighbours.)
+        let edge = st.exclusive_edge.or_else(|| match st.anchor.bits().count_ones() {
+            1 => Some(st.anchor),
+            3 => match st.anchor.complement() {
+                Anchor::TOP => Some(Anchor::BOTTOM),
+                Anchor::BOTTOM => Some(Anchor::TOP),
+                Anchor::LEFT => Some(Anchor::RIGHT),
+                Anchor::RIGHT => Some(Anchor::LEFT),
+                _ => None,
+            },
+            _ => None,
+        });
+        let (i, margin) = match edge {
+            Some(Anchor::TOP) => (TOP, st.margin.top),
+            Some(Anchor::RIGHT) => (RIGHT, st.margin.right),
+            Some(Anchor::BOTTOM) => (BOTTOM, st.margin.bottom),
+            Some(Anchor::LEFT) => (LEFT, st.margin.left),
+            _ => continue,
+        };
+        insets[i] += n as i32 + margin;
+    }
+    insets
+}
+
+/// The strips layer surfaces keep now (`kept`, by edge) that they didn't
+/// before (`was`): each edge with how deep it was kept and is now. `was`
+/// follows. A strip that goes and comes back as it was (the Shelf started
+/// again, or set to hide and back) is not new, so windows the person put
+/// there meanwhile stay, as with Deskbar. Once a strip is new somewhere,
+/// the edges kept no more are forgotten: the Shelf moved from the bottom to
+/// the left and back clears the bottom again.
+fn newly_kept(kept: [i32; 4], was: &mut [i32; 4]) -> Vec<(usize, i32, i32)> {
+    let new: Vec<(usize, i32, i32)> = (0..4).filter(|&e| kept[e] > was[e]).map(|e| (e, was[e], kept[e])).collect();
+    if new.is_empty() {
+        for e in 0..4 {
+            if kept[e] > 0 {
+                was[e] = kept[e];
+            }
+        }
+    } else {
+        *was = kept;
+    }
+    new
 }
 
 /// Computes the usable window area on an output from its geometry, its

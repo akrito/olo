@@ -8814,6 +8814,15 @@ display) has each such window fit again. A 1,200-point panel on the
 smallest screen: 1,104 wide (scrolled across) beside Deskbar, 1,210
 with it folded.
 
+Each display's area also says what of it is free (`UsableArea::free`,
+None from an older app_server): the display less the strips layer
+surfaces keep along its edges (Deskbar's row, the Shelf), Deskbar's
+column still in it. Tracker's desktop lays its icons out there
+(`theme::free_area_in`, measured from the display's top left), and
+`theme::on_free_areas_changed` calls back on the kit's thread when one
+changes, so the desktop draws its icons again when the Shelf takes room
+or moves to another edge.
+
 Scrolled down or across past the screen's room, a window's menu bar
 stays at its top, the rest scrolled under it (`menu::BarPinned`: the
 bar is drawn by the Frame over the scroll view, the view's own bar
@@ -28550,7 +28559,13 @@ corner-to-row switch cannot clobber the display width.
   and Deskbar restarts at the same spot keep the last known spot without
   moving windows, and windows dragged under Deskbar afterwards are left
   where the person put them; tiled and zoomed windows refit via
-  `tiling_space_changed`. Its
+  `tiling_space_changed`. A strip another program's layer surface newly
+  keeps along an edge (the Shelf taking room, or moving to another edge:
+  `panel_insets`, `newly_kept`) moves the floating windows it covers
+  just clear of it, into the display's free part, so a window the
+  person put under Deskbar's column stays under it. A strip that goes
+  and comes back as it was (the Shelf restarted, or set to hide and
+  shown again) moves nothing. Its
   edge line sits on the side facing the desktop. Deskbar
   folds only at the top right (`Spot::can_fold`), where its folded
   button sits in the tab row's empty end and covers no window: elsewhere
@@ -28586,7 +28601,10 @@ corner-to-row switch cannot clobber the display width.
   `desktop::set_deskbar_spot`) so recreated desktop windows update too;
   the grid avoids `desktop::room`, and the Trash stays in the screen's
   bottom-right corner (`trash_cell`) except when Deskbar occupies that
-  corner (`BottomRight` or `Bottom`). One
+  corner (`BottomRight` or `Bottom`). All of it is laid out in the
+  display's free part (`free_part`, from `theme::free_area_in`): left
+  of the Shelf on the right, above it at the bottom, and icons placed by
+  hand are kept out of the strips too. One
 model (`Deskbar`: app_server's windows, workspaces and displays as
 events say, the tray's status, other programs' tray items and launcher
 badges) behind a lock (`Model`), kept by the app's looper (`Hub`:

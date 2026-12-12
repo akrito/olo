@@ -148,6 +148,13 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// or back, changes it, and windows arranged in it follow
     /// (`deskbar_drew`).
     pub usable_was: std::collections::HashMap<String, Rectangle<i32, Logical>>,
+    /// Each display's free area as last told (`free_area`, by the
+    /// display's name): the Shelf's strip changing tells the desktop.
+    pub free_was: std::collections::HashMap<String, Option<Rectangle<i32, Logical>>>,
+    /// How deep the strips other layer surfaces than Deskbar keep along
+    /// each display's edges were last known (`newly_kept`): only a strip
+    /// that is new moves floating windows clear of it.
+    pub panel_insets_was: std::collections::HashMap<String, [i32; 4]>,
     /// Each display's last active unfolded Deskbar spot (`usable_maybe_changed`):
     /// when Deskbar moves to a new spot (or first appears on a display), floating
     /// windows covered by it move clear once, while folds, restarts at the same
@@ -1747,6 +1754,8 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             space: Space::default(),
             popups: PopupManager::default(),
             usable_was: Default::default(),
+            free_was: Default::default(),
+            panel_insets_was: Default::default(),
             deskbar_spot_was: Default::default(),
             usable_told: Vec::new(),
             menus: Default::default(),

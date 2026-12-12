@@ -14,6 +14,8 @@
 //!    floating window at that edge, the window lifts clear at once.
 //! 5. When the last display leaves, the desktop waits for the next display
 //!    and the old bar gives up its place to a new one.
+//! 6. A panel moving to a new edge clears the windows under it. A restart
+//!    at the same edge leaves them in place.
 
 use std::{
     fs::{File, OpenOptions},
@@ -779,6 +781,57 @@ fn desktop_and_deskbar_return_after_the_last_display_leaves() {
         }
         drop(done);
     });
+}
+
+#[test]
+fn the_shelf_moving_edge_clears_windows_under_its_new_strip() {
+    // 2560 × 1600 at 2×: 1280 × 800 points, Deskbar in the top right.
+    let server = TestServer::start("2560x1600");
+    let _deskbar = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
+    let mut low = FloatWindow::open(&server, "Low", "olo.test.low", 400, 300);
+    let mut side = FloatWindow::open(&server, "Side", "olo.test.side", 400, 300);
+    let low_id = wait_until(&server, &mut [&mut low, &mut side], "Low mapped", |s| s.list_windows().into_iter().find(|w| w.title == "Low" && w.frame.is_some()).map(|w| w.id));
+    let side_id = wait_until(&server, &mut [&mut low, &mut side], "Side mapped", |s| s.list_windows().into_iter().find(|w| w.title == "Side" && w.frame.is_some()).map(|w| w.id));
+    wait_until(&server, &mut [&mut low, &mut side], "Deskbar's column", |s| (s.usable_area().width == 1104).then_some(()));
+    let place = |s: &TestServer, wins: &mut [&mut FloatWindow], id: u64, title: &str, x: i32, y: i32| {
+        let f = find_win(s, title).frame.unwrap();
+        s.place(id, Frame { x, y, width: f.width, height: f.height });
+        wait_until(s, wins, "placed", |s| find_win(s, title).frame.filter(|f| f.x == x && f.y == y))
+    };
+    // Low's foot at the screen's bottom, in the middle; Side at the right
+    // edge, under Deskbar's column but below Deskbar.
+    let low_h = find_win(&server, "Low").frame.unwrap().height;
+    let low_at = place(&server, &mut [&mut low, &mut side], low_id, "Low", 400, 800 - low_h);
+    let side_w = find_win(&server, "Side").frame.unwrap().width;
+    let side_at = place(&server, &mut [&mut low, &mut side], side_id, "Side", 1280 - side_w, 260);
+    assert!(side_at.y + side_at.height < 720, "Side must be clear of the bottom strip");
+
+    // The Shelf along the bottom keeps 80 points there: Low lifts above it,
+    // Side stays.
+    let mut shelf = FakeLayer::open_layer(&server, Layer::Top, "shelf", Anchor::Bottom, 80, 600, 80);
+    let lifted = wait_until(&server, &mut [&mut low, &mut side], "Low lifted above the Shelf", |s| find_win(s, "Low").frame.filter(|f| f.y + f.height == 720));
+    assert_eq!((lifted.x, lifted.width, lifted.height), (low_at.x, low_at.width, low_at.height));
+    assert_eq!(find_win(&server, "Side").frame.unwrap(), side_at);
+
+    // Moved to the right edge: Side moves just clear of it, still under
+    // Deskbar's column, where the person had it; Low stays where it went
+    // (the bottom is free again, but nothing moves back).
+    shelf.set_place(Anchor::Right, 80, 80, 600);
+    let cleared = wait_until(&server, &mut [&mut low, &mut side], "Side clear of the Shelf", |s| find_win(s, "Side").frame.filter(|f| f.x != side_at.x));
+    assert_eq!(cleared.x + cleared.width, 1200, "Side moves just clear of the Shelf's strip, not of Deskbar's column too");
+    assert_eq!((cleared.y, cleared.width, cleared.height), (side_at.y, side_at.width, side_at.height));
+    assert_eq!(find_win(&server, "Low").frame.unwrap(), lifted);
+
+    // The Shelf quits; the person puts Side back at the edge; the Shelf
+    // comes back at the right edge as before: Side stays where they put it.
+    shelf.destroy();
+    wait_until(&server, &mut [&mut low, &mut side], "the Shelf's strip gone", |s| (s.usable_area().width == 1104).then_some(()));
+    let side_back = place(&server, &mut [&mut low, &mut side], side_id, "Side", 1280 - side_w, 260);
+    let _shelf = FakeLayer::open_layer(&server, Layer::Top, "shelf", Anchor::Right, 80, 80, 600);
+    // (app_server moves windows clear in the step that changes the usable
+    // area, so once the area is back, any move has been made.)
+    wait_until(&server, &mut [&mut low, &mut side], "the Shelf's strip back", |s| (s.usable_area().width == 1024).then_some(()));
+    assert_eq!(find_win(&server, "Side").frame.unwrap(), side_back, "the Shelf coming back where it was must not move a window put under it");
 }
 
 #[test]

@@ -47,38 +47,51 @@ pub fn set_deskbar_spot(spot: Spot) -> bool {
     true
 }
 
-/// Default cell for the Trash: in the screen's bottom-right corner unless
-/// Deskbar occupies that corner (`BottomRight`: left of the column at the
-/// bottom; `Bottom`: above the row).
-fn trash_cell(screen: Bounds<Pixels>, spot: Spot) -> Bounds<Pixels> {
-    let cell = size(px(ICON_CELL.0), px(ICON_CELL.1));
-    let right = match spot {
-        Spot::BottomRight => screen.right() - px(DESKBAR_WIDTH),
-        _ => screen.right(),
-    };
-    let bottom = match spot {
-        Spot::Bottom => screen.bottom() - px(DESKBAR_ROW),
-        _ => screen.bottom(),
-    };
-    Bounds { origin: point(right - px(EDGE) - cell.width, bottom - px(EDGE) - cell.height), size: cell }
+/// The part of `screen` no layer surface keeps a strip of: `free`, as
+/// app_server says (`olo_kit::theme::free_area_in`: less Deskbar's row
+/// and the Shelf's strip, Deskbar's column still in it); from an app_server
+/// that doesn't say, the screen less Deskbar's row where it's a row.
+fn free_part(screen: Bounds<Pixels>, free: Option<Bounds<Pixels>>, spot: Spot) -> Bounds<Pixels> {
+    if let Some(free) = free.map(|f| f.intersect(&screen)).filter(|f| !f.is_empty()) {
+        return free;
+    }
+    let mut r = screen;
+    match spot {
+        Spot::Top => {
+            r.origin.y += px(DESKBAR_ROW);
+            r.size.height -= px(DESKBAR_ROW);
+        }
+        Spot::Bottom => r.size.height -= px(DESKBAR_ROW),
+        _ => {}
+    }
+    r
 }
 
-/// The part of `screen` the icons are laid out in: all of it but
-/// Deskbar's room, a strip on its side in a corner, or its edge as a row.
-fn room(screen: Bounds<Pixels>, spot: Spot) -> Bounds<Pixels> {
-    let (w, h) = (px(DESKBAR_WIDTH), px(DESKBAR_ROW));
-    let mut r = screen;
+/// Default cell for the Trash: in the bottom-right corner of `free` (the
+/// screen less Deskbar's row and the Shelf's strip: [`free_part`]) unless
+/// Deskbar's column takes that corner (`BottomRight`: left of it).
+fn trash_cell(free: Bounds<Pixels>, spot: Spot) -> Bounds<Pixels> {
+    let cell = size(px(ICON_CELL.0), px(ICON_CELL.1));
+    let right = match spot {
+        Spot::BottomRight => free.right() - px(DESKBAR_WIDTH),
+        _ => free.right(),
+    };
+    Bounds { origin: point(right - px(EDGE) - cell.width, free.bottom() - px(EDGE) - cell.height), size: cell }
+}
+
+/// The part of `free` (the screen less Deskbar's row and the Shelf's strip:
+/// [`free_part`]) the icons are laid out in: all of it but Deskbar's
+/// column in a corner.
+fn room(free: Bounds<Pixels>, spot: Spot) -> Bounds<Pixels> {
+    let w = px(DESKBAR_WIDTH);
+    let mut r = free;
     match spot {
         Spot::TopRight | Spot::BottomRight => r.size.width -= w,
         Spot::TopLeft | Spot::BottomLeft => {
             r.origin.x += w;
             r.size.width -= w;
         }
-        Spot::Top => {
-            r.origin.y += h;
-            r.size.height -= h;
-        }
-        Spot::Bottom => r.size.height -= h,
+        Spot::Top | Spot::Bottom => {}
     }
     r
 }
@@ -555,11 +568,13 @@ impl Desktop {
     /// grid around them as on BeOS: columns downward from the top right,
     /// beside the Deskbar, wrapping leftward, with the Trash in the
     /// bottom-right corner unless it was moved.
-    fn cells(&self, screen: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
-        // (The grid and the Trash out of Deskbar's room; icons placed
-        // by hand stay where they were put.)
+    fn cells(&self, screen: Bounds<Pixels>, free: Option<Bounds<Pixels>>) -> Vec<Bounds<Pixels>> {
+        // (The grid and the Trash out of Deskbar's room and the Shelf's
+        // strip; icons placed by hand stay where they were put, kept out
+        // of the strips.)
         let spot = *DESKBAR.lock().unwrap_or_else(|e| e.into_inner());
-        let room = room(screen, spot);
+        let free = free_part(screen, free, spot);
+        let room = room(free, spot);
         let n = self.items.len() + 1;
         let cell = size(px(ICON_CELL.0), px(ICON_CELL.1));
         let placed = |i: usize| {
@@ -567,13 +582,13 @@ impl Desktop {
                 return None;
             }
             let p = self.places.icons.get(&place_key(&self.item(i)?.entry.path))?;
-            let x = (screen.right() - px(p[0])).clamp(screen.left(), (screen.right() - cell.width).max(screen.left()));
-            let y = (screen.top() + px(p[1])).clamp(screen.top(), (screen.bottom() - cell.height).max(screen.top()));
+            let x = (screen.right() - px(p[0])).clamp(free.left(), (free.right() - cell.width).max(free.left()));
+            let y = (screen.top() + px(p[1])).clamp(free.top(), (free.bottom() - cell.height).max(free.top()));
             Some(Bounds { origin: point(x, y), size: cell })
         };
         let mut cells: Vec<Option<Bounds<Pixels>>> = (0..n).map(placed).collect();
         if cells[n - 1].is_none() {
-            cells[n - 1] = Some(trash_cell(screen, spot));
+            cells[n - 1] = Some(trash_cell(free, spot));
         }
         // (What the grid goes round: the icons placed by hand and the
         // Trash, not the grid's own, which past the last column that
@@ -1112,7 +1127,8 @@ impl View for Desktop {
         self.tell_app(cx.surface_id());
         let screen = Bounds { origin: point(px(0.0), px(0.0)), size: cx.viewport_size() };
         self.screen = screen;
-        let cells = self.cells(screen);
+        let free = cx.display_bounds().and_then(olo_kit::theme::free_area_in);
+        let cells = self.cells(screen, free);
         let n = self.items.len() + 1;
         let bits = |r: Bounds<Pixels>| [r.origin.x, r.origin.y, r.size.width, r.size.height].map(|v| f32::from(v).to_bits());
         let scale = olo_kit::scale_factor().to_bits();
@@ -1286,18 +1302,41 @@ mod tests {
         let screen = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1280.0), px(800.0)) };
         let corner = Bounds { origin: point(px(1280.0 - EDGE - ICON_CELL.0), px(800.0 - EDGE - ICON_CELL.1)), size: size(px(ICON_CELL.0), px(ICON_CELL.1)) };
 
+        // (From an app_server that doesn't say what's free.)
+        let trash = |spot| trash_cell(free_part(screen, None, spot), spot);
+
         // Wherever Deskbar isn't in the bottom-right corner, Trash stays put.
         for spot in [Spot::TopRight, Spot::TopLeft, Spot::BottomLeft, Spot::Top] {
-            assert_eq!(trash_cell(screen, spot), corner, "Trash should stay in bottom-right for {spot:?}");
+            assert_eq!(trash(spot), corner, "Trash should stay in bottom-right for {spot:?}");
         }
         // BottomRight: left of Deskbar's column, at the bottom.
-        let br = trash_cell(screen, Spot::BottomRight);
+        let br = trash(Spot::BottomRight);
         assert_eq!(br.right(), px(1280.0 - DESKBAR_WIDTH - EDGE));
         assert_eq!(br.bottom(), px(800.0 - EDGE));
         // Bottom: above Deskbar's row, at the right.
-        let b = trash_cell(screen, Spot::Bottom);
+        let b = trash(Spot::Bottom);
         assert_eq!(b.right(), px(1280.0 - EDGE));
         assert_eq!(b.bottom(), px(800.0 - DESKBAR_ROW - EDGE));
+    }
+
+    /// The Shelf on the right keeps an 80-point strip there, and Deskbar in
+    /// the top right sits left of it (before, the icons stayed where they
+    /// were and Deskbar covered System and Home).
+    /// The grid starts left of Deskbar and the Trash left of the Shelf. A
+    /// Deskbar row app_server already left out of the free area isn't
+    /// taken out again.
+    #[test]
+    fn icons_keep_out_of_the_shelfs_strip() {
+        let screen = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1280.0), px(800.0)) };
+        let right_shelf = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1200.0), px(800.0)) };
+        let free = free_part(screen, Some(right_shelf), Spot::TopRight);
+        assert_eq!(grid_slot(0, room(free, Spot::TopRight)).right(), px(1200.0 - DESKBAR_WIDTH - EDGE));
+        assert_eq!(trash_cell(free, Spot::TopRight).right(), px(1200.0 - EDGE));
+
+        let above_row = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1280.0), px(800.0 - DESKBAR_ROW)) };
+        let free = free_part(screen, Some(above_row), Spot::Bottom);
+        assert_eq!(trash_cell(free, Spot::Bottom).bottom(), px(800.0 - DESKBAR_ROW - EDGE));
+        assert_eq!(grid_slot(0, room(free, Spot::Bottom)).right(), px(1280.0 - EDGE));
     }
 
     #[test]

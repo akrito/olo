@@ -1756,6 +1756,12 @@ pub struct UsableArea {
     /// The display's connector.
     pub output: String,
     pub area: Frame,
+    /// The display less the strips that layer surfaces keep along its
+    /// edges (their exclusive zones: Deskbar's row, the Shelf), with
+    /// Deskbar's column still in it: where the desktop lays out its icons.
+    /// None from an app_server before it said this.
+    #[serde(default)]
+    pub free: Option<Frame>,
 }
 
 /// Whether auto-tiling is on for a display (its connector).
