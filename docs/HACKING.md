@@ -31629,8 +31629,11 @@ and locking refused, Passwords keeps the keys) on
 `SSH_AUTH_SOCK` as a login starts (unless the login gave one) and
 exports to systemd and D-Bus activation. olo-session starts `olo-passwords
 --agent` at login (`REAL_SHELL`): Passwords without a window, staying
-when its window closes (`stay_resident`), opened by a launch as before;
-off, it exits `SERVICE_NOT_WANTED` and isn't started again. Each request
+when its window closes or it is quit (`stay_resident`; `Passwords::quit`
+closes its windows only), as locked or unlocked as it was, and opened by
+a launch as before. Ended, olo-session would start it again at once,
+locked, and the next ssh or login would ask for the password again. With
+the agent turned off, it exits `SERVICE_NOT_WANTED` and isn't started again. Each request
 of a program of the person's own (`SO_PEERCRED`) is a keychain request
 (`Request::SshKeys`, `SshSign`, made in process with
 `Incoming::local` and the program's pid), so it's answered as `op`'s:

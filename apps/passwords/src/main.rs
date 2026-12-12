@@ -711,6 +711,8 @@ pub struct Passwords {
     /// The sockets this Passwords serves (the keychain, the SSH agent),
     /// let go of as it quits (`Served`).
     served: Vec<Served>,
+    /// It serves the SSH agent: closing its window doesn't end it.
+    agent: bool,
     proxy: Proxy,
     /// On an agent screen: what's shared with it, followed (the person's
     /// Passwords writes it again as they share more or less).
@@ -2888,15 +2890,20 @@ impl Passwords {
     }
 
     /// Passwords ends (its main window closed, or Quit): the generator's
-    /// recipe kept. With a secret it copied still on the clipboard it
-    /// runs on without its windows until that has left (so it can still
-    /// be pasted), and ends then; opened meanwhile, it carries on.
+    /// recipe kept. While it is the SSH agent only its windows go, and it
+    /// stays as locked or unlocked as it was: ended, olo-session would
+    /// start it again at once, locked, and the next ssh, `op` or login
+    /// in Chrome would ask for the password again. With a secret it
+    /// copied still on the clipboard it runs on without its windows until
+    /// that has left (so it can still be pasted), and ends then; opened
+    /// meanwhile, it carries on.
     fn quit(&mut self) {
         self.save_settings();
-        if self.secret_until.is_some_and(|t| t > Instant::now()) {
+        let agent = self.agent && self.security.ssh_agent;
+        if agent || self.secret_until.is_some_and(|t| t > Instant::now()) {
             // (Its windows go; nothing else of it does.)
             olo_kit::stay_resident();
-            self.leaving = true;
+            self.leaving = !agent;
             if let Some(w) = self.main.take() {
                 w.close();
             }
@@ -3947,12 +3954,14 @@ fn main() {
         if agent_only && !security.ssh_agent {
             std::process::exit(olo_xdg::SERVICE_NOT_WANTED);
         }
+        let mut agent = false;
         if security.ssh_agent {
             let to = proxy.clone();
             let path = olo_xdg::ssh_agent_socket();
             match agent::serve(&path, move |incoming| to.send(incoming)) {
                 Ok(()) => {
                     served.extend(Served::now(path));
+                    agent = true;
                     olo_kit::stay_resident();
                 }
                 Err(e) => tracing::warn!("ssh agent: {e}"),
@@ -4054,6 +4063,7 @@ fn main() {
             secret_until: None,
             leaving: false,
             served,
+            agent,
             proxy: proxy.clone(),
             _shared: olo_keychain::shared::this_screen().and_then(|screen| {
                 let proxy = proxy.clone();
