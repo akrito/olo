@@ -1847,12 +1847,14 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
                 let focused_window = state.keyboard_focused_window.clone();
 
-                let keymap_state = state.keymap_state.as_mut().unwrap();
+                // The compositor still sends modifiers when the client
+                // could not load libxkbcommon for the keymap.
+                let Some(keymap_state) = state.keymap_state.as_mut() else { return };
                 let old_layout = keymap_state.serialize_layout(xkbcommon::xkb::STATE_LAYOUT_EFFECTIVE);
                 keymap_state.update_mask(mods_depressed, mods_latched, mods_locked, 0, 0, group);
-                state.modifiers = Modifiers::from_xkb(keymap_state);
-                let keymap_state = state.keymap_state.as_mut().unwrap();
+                let modifiers = Modifiers::from_xkb(keymap_state);
                 state.capslock = Capslock::from_xkb(keymap_state);
+                state.modifiers = modifiers;
 
                 let input = PlatformInput::ModifiersChanged(ModifiersChangedEvent { modifiers: state.modifiers, capslock: state.capslock });
                 drop(state);
@@ -1873,7 +1875,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                     return;
                 };
 
-                let keymap_state = state.keymap_state.as_ref().unwrap();
+                let Some(keymap_state) = state.keymap_state.as_ref() else { return };
                 let keycode = Keycode::from(key + MIN_KEYCODE);
                 let keysym = keymap_state.key_get_one_sym(keycode);
                 // (KEY_RIGHTCTRL: app_server's ⌘.)

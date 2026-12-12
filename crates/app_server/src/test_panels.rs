@@ -58,7 +58,7 @@ impl Rig {
     pub(crate) fn start() -> Self {
         let events = EventLoop::try_new().unwrap();
         let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let mut state = AnvilState::init(Display::new().unwrap(), events.handle(), TestBackend::default(), false, running);
+        let mut state = AnvilState::init(Display::new().unwrap(), events.handle(), TestBackend::default(), false, running).expect("test keyboard");
         state.ipc = crate::ipc::init(&events.handle(), "panels").unwrap();
         let panels = std::array::from_fn(|n| {
             let output = Output::new(format!("DSI-{}", n + 1), PhysicalProperties {

@@ -5949,7 +5949,15 @@ their host's"):
   libxkbcommon isn't there. Every kit program linked it, so the
   Installer exited 127 before `main`, even for `--check`, until
   `vendor/xkbcommon` began opening it on first use. `readelf -d BINARY | grep NEEDED`
-  shows what a program needs before it starts. `vulkan-icd-loader` comes
+  shows what a program needs before it starts. To check a missing
+  symbol in a guest, give Installer a private library with that symbol
+  missing and focus the window. Wayland sends modifiers even without
+  a keymap. Check app_server separately. Smithay links libxkbcommon
+  directly, so an empty library stops the loader before Olo can report
+  an error. Omit a symbol that only the kit looks up, such as
+  `xkb_context_set_user_data`. A nonexistent `XKB_DEFAULT_LAYOUT`
+  exercises the compositor's own keyboard setup error.
+  `vulkan-icd-loader` comes
   with no driver, and `pipewire` without its ALSA plugin
   (`pipewire-audio`).
 

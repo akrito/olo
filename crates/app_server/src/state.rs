@@ -1573,7 +1573,8 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         backend_data: BackendData,
         listen_on_socket: bool,
         running: Arc<AtomicBool>,
-    ) -> AnvilState<BackendData> {
+    ) -> Result<Self, String> {
+        xkbcommon::loaded().map_err(|why| format!("Cannot set up the keyboard. {why}"))?;
         let dh = display.handle();
 
         let clock = Clock::new();
@@ -1714,7 +1715,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         let mut seat = seat_state.new_wl_seat(&dh, seat_name.clone());
 
         let pointer = seat.add_pointer();
-        let keyboard = seat.add_keyboard(XkbConfig::default(), 200, 25).expect("Failed to initialize the keyboard");
+        let keyboard = seat.add_keyboard(XkbConfig::default(), 200, 25).map_err(|why| format!("Cannot set up the keyboard. {why}"))?;
         // A key held down is repeated from here, for the clients that
         // take it (`key_repeat`).
         keyboard.make_repeats(true);
@@ -2022,7 +2023,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         crate::text::warm_up();
         state.remote_listen();
         state.restore_handover();
-        state
+        Ok(state)
     }
 }
 

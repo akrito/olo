@@ -1534,7 +1534,7 @@ pub fn run_udev(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
                 thread_senders,
                 dormant: HashMap::new(),
             };
-            let mut state = AnvilState::init(display, event_loop.handle(), data, true, running);
+            let mut state = AnvilState::init(display, event_loop.handle(), data, true, running).map_err(|why| error!("{why}"))?;
 
             // The pads libinput opens, each watched for its contacts while anyone
             // asks (`contacts`).

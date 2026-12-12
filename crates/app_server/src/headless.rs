@@ -527,7 +527,13 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
         readbacks: Vec::new(),
         readbacks_waiting: false,
     };
-    let mut state = AnvilState::init(display, event_loop.handle(), data, true, running);
+    let mut state = match AnvilState::init(display, event_loop.handle(), data, true, running) {
+        Ok(state) => state,
+        Err(why) => {
+            error!("{why}");
+            return;
+        }
+    };
     state.captures.dma = capture_dma;
     let shm_formats = state.backend_data.renderer.shm_formats();
     state.shm_state.update_formats(shm_formats);

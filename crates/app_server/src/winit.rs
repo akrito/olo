@@ -162,7 +162,13 @@ pub fn run_winit(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
             fps: fps_ticker::Fps::default(),
         }
     };
-    let mut state = AnvilState::init(display, event_loop.handle(), data, true, running);
+    let mut state = match AnvilState::init(display, event_loop.handle(), data, true, running) {
+        Ok(state) => state,
+        Err(why) => {
+            error!("{why}");
+            return;
+        }
+    };
     state.shm_state.update_formats(state.backend_data.backend.renderer().shm_formats());
     state.apply_output_settings(&output);
     state.space.map_output(&output, (0, 0));
