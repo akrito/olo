@@ -243,6 +243,7 @@ pub struct Review {
     list: ListModel,
     /// The items shown: (action, name, version, from, size, why).
     rows: Rc<Vec<[String; 6]>>,
+    columns: Rc<[Column]>,
     log_scroll: ScrollHandle,
     restart: bool,
     /// What dnf wouldn't take, left out: each argument and why.
@@ -302,6 +303,7 @@ impl Review {
             stage: Stage::Resolving,
             list: ListModel::new(true),
             rows: Rc::default(),
+            columns: Rc::default(),
             log_scroll: ScrollHandle::new(),
             restart: false,
             left_out: Vec::new(),
@@ -723,16 +725,37 @@ impl Review {
             .into_element()
     }
 
-    fn items_list(&self, cx: &mut Cx<Self>) -> Element {
-        let columns: Rc<[Column]> = Rc::from(vec![
+    fn set_items(&mut self, resolved: &Resolved) {
+        let rows = Self::rows_of(resolved);
+        let mut columns = [
             Column::new("Action", 100.0),
             Column::new("Package", 168.0),
-            Column::new("Version", 144.0),
-            Column::new("From", 76.0),
-            Column::new("Size", 84.0).right(),
-            // (Room for the package that replaces one: "Replaced by wireplumber".)
-            Column::new("Why", 150.0),
-        ]);
+            Column::new("Version", 200.0),
+            Column::new("From", 92.0),
+            Column::new("Size", 62.0).right(),
+            Column::new("Why", 104.0),
+        ];
+        if self.plan.arch.is_some() {
+            // A short version can leave room for the whole repository
+            // name. Measure once, with a limit on work for large updates.
+            let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+            let limits = [100.0, 200.0, 200.0, 176.0, 84.0, 200.0];
+            for (i, column) in columns.iter_mut().enumerate() {
+                let mut width = if rows.len() > 32 { [100.0, 168.0, 144.0, 144.0, 84.0, 150.0][i] } else { 0.0_f32 };
+                for row in rows.iter().take(32) {
+                    let text = style::text_width(row[i].clone(), style::PLAIN_SIZE, font.clone());
+                    width = width.max(f32::from(text).ceil() + 2.0 * m::CELL_INSET + 1.0);
+                }
+                column.width = width.min(limits[i]);
+            }
+            columns = columns.map(|column| column.no_sort().fits_title());
+        }
+        self.columns = Rc::from(columns);
+        self.rows = Rc::new(rows);
+    }
+
+    fn items_list(&self, cx: &mut Cx<Self>) -> Element {
+        let columns = self.columns.clone();
         let rows = self.rows.clone();
         let names = rows.clone();
         ColumnListView::new(cx, "review-items", &self.list, columns, rows.len(), move |_: &Review, cell, g| {
@@ -838,12 +861,12 @@ impl View for Review {
             Msg::Resolved(Ok((session, r, left_out))) => {
                 self.left_out = left_out;
                 self.session = Some(session);
-                self.rows = Rc::new(Self::rows_of(&r));
+                self.set_items(&r);
                 self.stage = Stage::Resolved(Arc::try_unwrap(r).unwrap_or_else(|r| (*r).clone()));
             }
             Msg::Resolved(Err(e)) => self.stage = Stage::Failed(e),
             Msg::ArchResolved(Ok(r)) => {
-                self.rows = Rc::new(Self::rows_of(&r));
+                self.set_items(&r);
                 self.stage = Stage::Resolved(Arc::try_unwrap(r).unwrap_or_else(|r| (*r).clone()));
             }
             Msg::ArchResolved(Err(e)) => self.stage = Stage::Failed(e),
