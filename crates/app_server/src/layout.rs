@@ -5,15 +5,14 @@
 //! On exit app_server writes every window's place, and the workspace
 //! each display shows, to `$XDG_RUNTIME_DIR/olo-layout-$WAYLAND_DISPLAY.json`; a
 //! closing window is remembered in memory too. A new window that is one of those coming
-//! back takes its place and size instead of the next cascade slot:
+//! back takes its place and size instead of the next cascade slot.
 //!
-//! - the same process on a new connection (it reconnected, or re-executed
-//!   itself after an upgrade), by app id and title, else app id (titles
-//!   change) within a minute;
-//! - an app started again after its old process ended (Chrome restarting
-//!   restores its windows), by app id and the very same title, within a
-//!   quarter of an hour; not a window closed by hand (Olo asked it to
-//!   close), which is gone.
+//! The server first matches the app id and restore key. A place without
+//! a key keeps its title for matching. A process that reconnects within
+//! a minute can also take its newest unkeyed place if the title changed.
+//! An app that starts again after its old process ended has a quarter of
+//! an hour and needs the key or an exact title match. A window Olo asked
+//! to close is gone.
 //!
 //! Anything else is a new window, and opens where new windows open: on
 //! the display in use (under the pointer, or beside the app's focused
@@ -471,7 +470,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             if let Some((depth, _)) = w.meta().restored_depth.get().filter(|(_, at)| at.elapsed() < KEEP) {
                 p.depth = depth;
             }
-            info!(window = w.id(), title = %p.title, depth = p.depth, under = ?p.stacking.as_ref().map(|s| s.0.clone()), "a window went: its place remembered");
+            info!(window = w.id(), app_id = %p.app_id, depth = p.depth, under = ?p.stacking.as_ref().map(|s| s.0.clone()), "a window went: its place remembered");
             self.layout.retain(|e| now().saturating_sub(e.at) < RESTART_KEEP.as_secs());
             if self.layout.len() >= MAX_REMEMBERED {
                 self.layout.remove(0);
@@ -602,12 +601,19 @@ impl<B: Backend + 'static> AnvilState<B> {
         } else {
             let _ = std::fs::remove_file(file);
         }
+        // The tile tree above can use a title to find a closed window's slot.
+        // On disk the key suffices. Older readers still require a string.
+        for p in &mut list {
+            if p.key.is_some() {
+                p.title.clear();
+            }
+        }
         match serde_json::to_string(&list) {
             Ok(text) => {
                 if let Err(e) = std::fs::write(&path, text) {
                     warn!(?e, "could not save window layout");
                 } else {
-                    info!(windows = list.len(), depths = ?list.iter().map(|p| (p.title.as_str(), p.depth)).collect::<Vec<_>>(), "saved window layout");
+                    info!(windows = list.len(), depths = ?list.iter().map(|p| (p.slot, p.depth)).collect::<Vec<_>>(), "saved window layout");
                 }
             }
             Err(e) => warn!(?e, "could not encode window layout"),
@@ -865,7 +871,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         // By its depth after a restart (one that came back, went again
         // and is back once more among those still returning included);
         // else, back on its own, by what was around it as it went.
-        info!(window = window.id(), title = %p.title, depth = p.depth, alone, was = p.id, by_ids = p.stacking.is_some(), shown = self.space.element_location(&window).is_some(), "its place in the stacking");
+        info!(window = window.id(), app_id = %p.app_id, depth = p.depth, alone, was = p.id, by_ids = p.stacking.is_some(), shown = self.space.element_location(&window).is_some(), "its place in the stacking");
         if p.depth > 0 && self.space.element_location(&window).is_some() {
             meta.restored_depth.set(Some((p.depth, std::time::Instant::now())));
             self.restack_returning(&window, p.depth);
@@ -1178,7 +1184,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             // to the front of it, where its tile isn't).
             let tiled = self.auto_tiled(&window) || self.groups.mates(&window).iter().any(|m| self.auto_tiled(m));
             warn!(
-                window = window.id(), app_id = window.app_id(), title = %window.title(),
+                window = window.id(), app_id = window.app_id(),
                 was = ?(target.x, target.y, p.workspace, p.minimized, &wanted_display),
                 now = ?(shown.map(|l| (l.x, l.y)), workspace, minimized, &on),
                 tiled,

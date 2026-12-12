@@ -10838,14 +10838,19 @@ they come back as they were. Not an alert or a dialog of an app that
 was started again (a new process: the old one is gone): it is placed
 afresh, in the middle of the screen or over its parent, not where the
 last one was, which may have been on a screen of another size
-(`take_placement`); the same process reconnecting gets its back. A
-window coming back finds its place by the key its app gave it first
-(`layout::restore_key`: the xdg-toplevel-tag word `restore:KEY`, the
-kit's `WindowOptions::restore_key`, saved as `Placement::key`), then by
-its title, newest first, then (a terminal's title follows its
-directory) the app's newest; never a place another key has. Titles
-alone mixed up a group's tabs and an auto-tiled workspace's tiles: many
-windows share one, and a Terminal window's comes only after it shows.
+(`take_placement`). The same process reconnecting gets its place back.
+
+The server first looks for the app id and the window's restore key
+(`WindowOptions::restore_key`, sent as the xdg-toplevel-tag word
+`restore:KEY`). In `olo-layout-<display>.json` a keyed window has an
+empty title. Older servers still expect a string there. A window
+without a key keeps its title in the file so the server can tell
+windows of the same app apart. If no key matches, the server looks
+for the newest unkeyed place with the same app id and title. If the
+title changed, a reconnecting process can take the app's newest
+eligible unkeyed place, which may belong to another window. A new
+process needs the key or a matching title.
+
 Terminal keys each window by a number of its own (`TermWin::key`,
 `new_window_key`, kept in its saved state, whatever its tabs since);
 give a key to any window that can have a twin in its app. A window asking to fill the screen (`fullscreen_request`) fills the
@@ -12078,9 +12083,12 @@ re-executing after an upgrade gets its tiles back. An in-place restart
 keeps the trees themselves: app_server writes them beside the layout
 (`olo-layout-<display>.tiles.json`, `autotile::SavedTree`), each tile
 naming the saved places of its window and its tabs on that workspace
-(`Placement::slot`; a closed window's by the app and title auto-tiling
-knew it by, `auto_known`, or one like it already back), each split at
-the ratio it is laid out at (`as_laid_out`: a window's least size can
+(`Placement::slot`). A closed tile that the server cannot match to a
+saved place can still have its app id and title in this separate file
+(`SavedNode::Like`). Without a saved tree, the server reserves a keyed
+window's tile by its slot when rebuilding from the layout file.
+The server saves the actual ratio of each split
+(`as_laid_out`: a window's least size can
 hold an edge off where it was dropped; while windows are closing for an
 upgrade, as the tree was last laid out with them all, `laid`). The next
 app_server starts with those trees, every tile's room held for 20 s
@@ -12475,8 +12483,13 @@ that has moved.
 The panel and its tab follow the server's language. Twitcher can
 choose a window in a bundle, but only a completed switch brings it out.
 
-A bundle saves no window titles on disk. It asks for a public title only when
-neither the app nor the bundle has Use App Names Only set. The server
+The server saves bundle membership only when the app id and restore
+key together identify one window. Those windows have empty titles in
+the layout file. An unkeyed window in a bundle still has its ordinary
+layout entry with its title and no saved membership.
+
+A bundle asks for a public title only when neither the app nor the
+bundle has Use App Names Only set. The server
 keeps Passwords out. It also leaves out apps whose ordinary windows
 can show a protected view that the server cannot distinguish. For
 example, Agent Screens and Passwords for Every Screen both use

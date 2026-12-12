@@ -308,7 +308,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         // (Who brought it forward: a window over its group's front
         // mid-drag is found by this.)
-        tracing::debug!(window = window.id(), app_id = window.app_id(), title = window.title(), by = %std::panic::Location::caller(), "focused, to the front");
+        tracing::debug!(window = window.id(), app_id = window.app_id(), by = %std::panic::Location::caller(), "focused, to the front");
         self.space.raise_element(window, true);
         self.finish_launch(window);
         // What's under the pointer may have changed.

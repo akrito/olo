@@ -2832,7 +2832,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                 if items.iter().any(|(_, q)| overlap(*q, part)) {
                     continue;
                 }
-                let who = Who::Like { app_id: p.app_id.clone(), title: p.title.clone() };
+                // Keyed windows of one app all have the same empty title
+                // on disk. Each must wait for the window that claims its slot.
+                let who = if p.key.is_some() && p.slot != 0 {
+                    Who::Returning(vec![p.slot])
+                } else {
+                    Who::Like { app_id: p.app_id.clone(), title: p.title.clone() }
+                };
                 items.push((Node::Kept(Kept { who, holds: true, until: Some(until) }), part));
             }
         }
