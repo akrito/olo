@@ -1268,11 +1268,8 @@ mod tests {
     /// as the person and dropped, then installed: libalpm frees each
     /// package it was given once, and a file it refuses is ours to free.
     #[test]
+    #[ignore = "live: needs libalpm (Arch guest)"]
     fn what_is_reviewed_is_what_is_committed() {
-        // (Not on a computer without pacman; where it is, it must open.)
-        if !Path::new("/usr/lib/libalpm.so.16").exists() {
-            return;
-        }
         assert!(available(), "{:?}", lib().err());
         let tmp = scratch("alpm");
         let root = tmp.path().to_path_buf();

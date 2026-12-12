@@ -739,11 +739,8 @@ mod tests {
     /// didn't print, by the package that replaces it, once the person
     /// says yes to libalpm's question; and changes nothing.
     #[test]
+    #[ignore = "live: needs libalpm (Arch guest)"]
     fn the_preview_lists_what_is_replaced() {
-        // (Not on a computer without pacman; where it is, libalpm must open.)
-        if !Path::new("/usr/lib/libalpm.so.16").exists() {
-            return;
-        }
         let tmp = crate::test_dir::new("olo-updates-replaced-");
         let root = tmp.path().to_path_buf();
         pac::fake::installed(&root, &[("pipewire-media-session", "1:0.4.2-3", &["usr/bin/pipewire-media-session"]), ("nano", "8.6-1", &["usr/bin/nano"])]);

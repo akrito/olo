@@ -516,9 +516,8 @@ mod tests {
     /// turned down lets pacman's lock go, and Go carries out that plan.
     /// Undo puts back a package of pacman's cache the same way: previewed
     /// as the person, turned down at the review, then carried out.
-    /// What it's handed is checked first: no file outside pacman's cache
-    /// (or not a package's) installed or taken away, a link never followed.
     #[test]
+    #[ignore = "live: needs libalpm (Arch guest)"]
     fn changes_wait_for_the_review() {
         let tmp = scratch("pacman");
         let root = tmp.path().to_path_buf();
@@ -545,45 +544,54 @@ mod tests {
         let cache = root.join("var/cache/pacman/pkg");
         std::fs::create_dir_all(&cache).unwrap();
         let path = |n: &str| cache.join(n).display().to_string();
-        // (Not on a computer without pacman; where it is, libalpm must open.)
-        if Path::new("/usr/lib/libalpm.so.16").exists() {
-            let (r, plans) = run(Pacman::Upgrade { held: Vec::new() }, false);
-            assert_eq!(r, Err(alpm::STOPPED.to_owned()));
-            assert_eq!(plans, [["nano 8.7-1"]]);
-            assert_eq!(installed(), ["8.6-1"]);
-            assert!(!root.join("var/lib/pacman/db.lck").exists());
-            let (r, _) = run(Pacman::Upgrade { held: Vec::new() }, true);
-            assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap(), Ended::default());
-            assert_eq!(installed(), ["8.7-1"]);
-            // Undo: the older one, from the cache.
-            std::fs::copy(root.join("repo/nano-8.6-1-x86_64.pkg.tar"), cache.join("nano-8.6-1-x86_64.pkg.tar")).unwrap();
-            let file = path("nano-8.6-1-x86_64.pkg.tar");
-            let preview = crate::arch::preview_under(&root, &[], &[], &[PathBuf::from(&file)], &mut |_| alpm::NO).unwrap();
-            assert_eq!(preview.items.iter().map(|i| (i.action.as_str(), i.package.name.as_str())).collect::<Vec<_>>(), [("Replaced", "nano"), ("Downgrade", "nano")]);
-            let (r, plans) = run(Pacman::Install { files: vec![file.clone()] }, false);
-            assert_eq!((r, plans), (Err(alpm::STOPPED.to_owned()), vec![vec!["nano 8.6-1".to_owned()]]));
-            assert_eq!(installed(), ["8.7-1"]);
-            run(Pacman::Install { files: vec![file] }, true).0.unwrap();
-            assert_eq!(installed(), ["8.6-1"]);
-        }
+        let (r, plans) = run(Pacman::Upgrade { held: Vec::new() }, false);
+        assert_eq!(r, Err(alpm::STOPPED.to_owned()));
+        assert_eq!(plans, [["nano 8.7-1"]]);
+        assert_eq!(installed(), ["8.6-1"]);
+        assert!(!root.join("var/lib/pacman/db.lck").exists());
+        let (r, _) = run(Pacman::Upgrade { held: Vec::new() }, true);
+        assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap(), Ended::default());
+        assert_eq!(installed(), ["8.7-1"]);
+        // Undo: the older one, from the cache.
+        std::fs::copy(root.join("repo/nano-8.6-1-x86_64.pkg.tar"), cache.join("nano-8.6-1-x86_64.pkg.tar")).unwrap();
+        let file = path("nano-8.6-1-x86_64.pkg.tar");
+        let preview = crate::arch::preview_under(&root, &[], &[], &[PathBuf::from(&file)], &mut |_| alpm::NO).unwrap();
+        assert_eq!(preview.items.iter().map(|i| (i.action.as_str(), i.package.name.as_str())).collect::<Vec<_>>(), [("Replaced", "nano"), ("Downgrade", "nano")]);
+        let (r, plans) = run(Pacman::Install { files: vec![file.clone()] }, false);
+        assert_eq!((r, plans), (Err(alpm::STOPPED.to_owned()), vec![vec!["nano 8.6-1".to_owned()]]));
+        assert_eq!(installed(), ["8.7-1"]);
+        run(Pacman::Install { files: vec![file] }, true).0.unwrap();
+        assert_eq!(installed(), ["8.6-1"]);
+    }
+
+    #[test]
+    fn only_packages_in_the_cache_can_be_installed_or_cleaned() {
+        let tmp = scratch("cache");
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("etc")).unwrap();
+        std::fs::write(root.join("etc/pacman.conf"), "[options]\n").unwrap();
+        let cache = root.join("var/cache/pacman/pkg");
+        std::fs::create_dir_all(&cache).unwrap();
+        let path = |n: &str| cache.join(n).display().to_string();
+        let run = |what| carry_out_pacman(root, what, &mut |_| panic!("unexpected transaction"), &Stop::default());
         // The cache: a package's file in it goes; anything else is refused.
         let elsewhere = root.join("etc/pacman.conf");
         std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst"), "12345").unwrap();
         std::fs::write(cache.join("notes.txt"), "keep").unwrap();
         std::os::unix::fs::symlink(&elsewhere, cache.join("evil-1-1-x86_64.pkg.tar.zst")).unwrap();
         std::fs::write(cache.join("bash-5.2-1-x86_64.pkg.tar.zst.sig"), "sig").unwrap();
-        assert!(run(Pacman::Clean { files: vec![path("notes.txt")] }, true).0.is_err());
-        assert!(run(Pacman::Clean { files: vec![elsewhere.display().to_string()] }, true).0.is_err());
-        assert!(run(Pacman::Clean { files: vec![path("evil-1-1-x86_64.pkg.tar.zst")] }, true).0.is_err(), "a link");
+        assert!(run(Pacman::Clean { files: vec![path("notes.txt")] }).is_err());
+        assert!(run(Pacman::Clean { files: vec![elsewhere.display().to_string()] }).is_err());
+        assert!(run(Pacman::Clean { files: vec![path("evil-1-1-x86_64.pkg.tar.zst")] }).is_err(), "a link");
         assert!(elsewhere.exists());
         // Installing from the cache (Undo, Reinstall): only its packages,
         // never a file elsewhere, a link or a signature.
         for f in [elsewhere.display().to_string(), path("evil-1-1-x86_64.pkg.tar.zst"), path("bash-5.2-1-x86_64.pkg.tar.zst.sig"), path("gone-1-1-x86_64.pkg.tar.zst")] {
-            let (r, plans) = run(Pacman::Install { files: vec![f.clone()] }, true);
-            assert!(r.is_err() && plans.is_empty(), "{f}");
+            let r = run(Pacman::Install { files: vec![f.clone()] });
+            assert!(r.is_err(), "{f}");
         }
-        assert!(run(Pacman::Install { files: vec![] }, true).0.is_err());
-        let (r, _) = run(Pacman::Clean { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] }, true);
+        assert!(run(Pacman::Install { files: vec![] }).is_err());
+        let r = run(Pacman::Clean { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] });
         assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap().freed, 5);
         assert!(!cache.join("bash-5.2-1-x86_64.pkg.tar.zst").exists() && cache.join("notes.txt").exists());
     }
