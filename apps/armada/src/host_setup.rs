@@ -7739,6 +7739,9 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
                         &host.name,
                         "--image",
                         distribution,
+                        // These guests are discarded. Waiting for each guest fsync on a
+                        // busy build disk took almost the whole SSH step in useradd.
+                        "--disposable-disk",
                         "--memory",
                         "2048",
                         "--ssh-port",

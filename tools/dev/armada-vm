@@ -7,7 +7,7 @@ distribution's cloud image under QEMU with KVM.
                              [--quic-port Q] [--memory MB] [--cpus N]
                              [--disk GB] [--share PATH[:ro]]…
                              [--packages NAME,…] [--attach KEPT:GB]…
-                             [--while-alive PID]
+                             [--while-alive PID] [--disposable-disk]
   tools/dev/armada-vm ssh NAME [COMMAND…]     (as `sam`, who has sudo)
   tools/dev/armada-vm copy NAME FILE… DEST     (into the guest, as `sam`)
   tools/dev/armada-vm ssh-options NAME         (ssh's options for NAME, a word a line)
@@ -67,6 +67,11 @@ to 127.0.0.1:Q, so the app's QUIC bridge to `…@127.0.0.1:P` reaches it (each
 VM its own Q). The guest reaches the internet as this computer does:
 through passt on the direct road, through the container's network on
 podman's.
+
+For Set Up tests, `--disposable-disk` lets QEMU ignore flushes on the
+guest's boot disk. A guest started this way must never be kept. Its
+writes may be lost if the host crashes. Attached disks keep their usual
+flush policy.
 
 Two things more, on the direct road alone, for a caller that starts the same machine again
 and again (tools/publish-release.sh's), never asked for by default: every machine the
@@ -503,6 +508,8 @@ def up(a) -> None:
         vm.rmdir()
         print(f"armada-vm: a machine {container(a.name)} is there already, or podman can't say (podman rm {container(a.name)})", file=sys.stderr)
         sys.exit(3)
+    if a.disposable_disk:
+        (vm / "disposable").touch()
     (vm / "road").write_text(which)
     (vm / "ssh-port").write_text(str(a.ssh_port))
     (vm / "quic-port").write_text(str(a.quic_port))
@@ -516,9 +523,10 @@ def up(a) -> None:
         base = image(a.image)
     run("podman", "run", "--rm", "-v", f"{ROOT}:/vm:z", RUNNER, "qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", f"/vm/images/{base.name}", f"/vm/{a.name}/disk.qcow2", "20G")
     seed(vm, a.name, a.quic_port)
+    cache = ",cache=unsafe" if a.disposable_disk else ""
     qemu = [
         "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-m", str(a.memory), "-smp", "2",
-        "-drive", f"file=/vm/{a.name}/disk.qcow2,if=virtio",
+        "-drive", f"file=/vm/{a.name}/disk.qcow2,if=virtio{cache}",
         "-drive", f"file=/vm/{a.name}/seed.iso,if=virtio,format=raw,readonly=on",
         "-netdev", f"user,id=n0,hostfwd=tcp::2222-:22,hostfwd=udp::{a.quic_port}-:{a.quic_port}",
         "-device", "virtio-net-pci,netdev=n0",
@@ -661,11 +669,12 @@ def up_direct(a, vm: Path) -> None:
     for i, (name, path, _) in enumerate(a.attach):
         shares += ["-drive", f"file={path},if=none,id=kept{i},format=raw,discard=unmap,detect-zeroes=unmap",
                    "-device", f"virtio-blk-pci,drive=kept{i},serial=kept-{name}"]
+    cache = ",cache=unsafe" if a.disposable_disk else ""
     command = [
         monitor, "-name", a.name, "-enable-kvm", "-cpu", "host", "-m", str(a.memory), "-smp", str(a.cpus),
         # (Booted from its disk alone: QEMU gives the seed's FAT drive a partition table, and
         # the BIOS, finding it first, booted that, and spun.)
-        "-drive", f"file={vm / 'disk.qcow2'},if=none,id=disk,format=qcow2", "-device", "virtio-blk-pci,drive=disk,bootindex=0",
+        "-drive", f"file={vm / 'disk.qcow2'},if=none,id=disk,format=qcow2{cache}", "-device", "virtio-blk-pci,drive=disk,bootindex=0",
         "-blockdev", f"driver=vvfat,node-name=seed,dir={vm / 'seed'},label=CIDATA,read-only=on", "-device", "virtio-blk-pci,drive=seed",
         *network(vm, a.ssh_port, a.quic_port),
         "-device", "virtio-net-pci,netdev=n0", *shares,
@@ -911,6 +920,8 @@ def keep(a) -> None:
         sys.exit(f"armada-vm: no VM is called {a.name}")
     if road_of(a.name) != "direct":
         sys.exit(f"armada-vm: {a.name} is podman's: only a direct machine's disk can be kept")
+    if (vm / "disposable").exists():
+        sys.exit(f"armada-vm: {a.name} started with --disposable-disk and cannot be kept")
     disk, made = prepared(a.as_name)
     if disk.exists() or made.exists():
         sys.exit(f"armada-vm: a prepared image {a.as_name} is there already (armada-vm drop-image {a.as_name})")
@@ -1005,6 +1016,7 @@ def main() -> None:
     u.add_argument("--share", action="append", default=[], metavar="PATH[:ro]", help="a folder here, mounted in the guest at its own path (9p)")
     u.add_argument("--packages", default="", metavar="NAME,…", help="installed in the guest as it first starts")
     u.add_argument("--attach", action="append", default=[], metavar="KEPT:GB", help="a kept disk, ROOT/kept/KEPT.img, of GB at most (the direct road's alone)")
+    u.add_argument("--disposable-disk", action="store_true", help="ignore flushes on the boot disk for tests. A guest started this way must never be kept.")
     u.add_argument("--while-alive", type=int, metavar="PID", help="take it down when process PID ends (a test run's, killed or not)")
     u.set_defaults(fn=up)
     k = sub.add_parser("keep")
