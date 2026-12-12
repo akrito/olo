@@ -28,6 +28,7 @@ use smithay::{reexports::wayland_server::protocol::wl_surface::WlSurface, utils:
 use tracing::{info, warn};
 
 use crate::{
+    desktop::{Centre, Centred},
     shell::{
         WindowElement,
         bundles::{Bundles, reload},
@@ -1003,7 +1004,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             .space
             .elements()
             .filter(|w| w.0.toplevel().and_then(|t| t.parent()).as_ref() == Some(parent))
-            .filter(|w| w.meta().centred.get().is_some_and(|(at, _)| self.space.element_geometry(w).is_some_and(|g| g.loc == at)))
+            .filter(|w| {
+                matches!(w.meta().centred.get(), Some(Centred { on: Centre::Parent, frame }) if self.space.element_location(w) == Some(frame.loc))
+            })
             .filter_map(|w| w.wl_surface().map(std::borrow::Cow::into_owned))
             .collect();
         // (Moved, not raised or made active: placed again as its parent
@@ -1050,7 +1053,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             y = y.min(out.loc.y + out.size.h - g.size.h).max(out.loc.y);
         }
         let loc = self.space.element_location(&window).unwrap_or_default();
-        window.meta().centred.set(Some((Point::from((x, y)), g.size)));
+        window.meta().centred.set(Some(Centred { on: Centre::Parent, frame: smithay::utils::Rectangle::new((x, y).into(), g.size) }));
         let to = loc + Point::from((x - g.loc.x, y - g.loc.y));
         if raise {
             self.space.map_element(window, to, true);
@@ -1065,22 +1068,24 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// A window opened in the middle of its display (`place_in_middle`)
     /// keeps its middle the same way.
     pub fn keep_centred(&mut self, surface: &WlSurface, window: &WindowElement) {
-        let Some((at, size)) = window.meta().centred.get() else { return };
+        let Some(anchor) = window.meta().centred.get() else { return };
         let Some(g) = self.space.element_geometry(window) else { return };
-        if g.size == size {
+        if g.size == anchor.frame.size {
             return;
         }
         let resizing = smithay::wayland::compositor::with_states(surface, |s| {
             s.data_map.get::<std::cell::RefCell<crate::shell::SurfaceData>>().is_some_and(|d| !matches!(d.borrow().resize_state, crate::shell::ResizeState::NotResizing))
         });
-        if g.loc != at || resizing {
+        if g.loc != anchor.frame.loc || resizing {
             window.meta().centred.set(None);
             return;
         }
-        if window.0.toplevel().is_some_and(|t| t.parent().is_some()) {
-            self.place_over_parent_as(surface, false);
-        } else {
-            self.keep_in_middle(window, smithay::utils::Rectangle::new(at, size), g);
+        match (anchor.on, window.0.toplevel().is_some_and(|t| t.parent().is_some())) {
+            (Centre::Parent, true) => self.place_over_parent_as(surface, false),
+            (Centre::Display, false) => self.keep_in_middle(window, anchor.frame, g),
+            // Losing a parent does not turn a dialog into a window that
+            // opened in the middle of the display.
+            _ => window.meta().centred.set(None),
         }
     }
 }

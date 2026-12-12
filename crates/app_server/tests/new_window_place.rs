@@ -427,3 +427,18 @@ fn a_launch_uses_the_space_on_its_destination_display() {
     switch(0);
     assert_eq!(middle(&server.frame("waiting")), (x + 2 * STEP, y + 2 * STEP));
 }
+
+#[test]
+#[ignore = "live: a Wayland dialog loses its parent"]
+fn a_dialog_without_its_parent_keeps_its_corner_when_it_grows() {
+    let server = Server::start("2560x1600");
+    let mut app = App::connect(&server, "dialog");
+    let parent = app.open("parent", (480, 320), None);
+    let dialog = app.open("child", (160, 100), Some(parent));
+    let before = server.frame("child");
+    app.windows[dialog].toplevel.set_parent(None);
+    app.draw(dialog, (240, 140));
+    let after = server.frame("child");
+    assert!(after.width > before.width && after.height > before.height);
+    assert_eq!((after.x, after.y), (before.x, before.y));
+}

@@ -28,6 +28,7 @@ use tracing::{trace, warn};
 const CLIPBOARD_HELPERS: &[&str] = &["io.github.bugaevc.wl-clipboard"];
 
 use crate::{
+    desktop::{Centre, Centred},
     focus::KeyboardFocusTarget,
     shell::{TouchMoveSurfaceGrab, TouchResizeSurfaceGrab},
     state::{AnvilState, Backend},
@@ -1198,7 +1199,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let free = |p: Point<i32, Logical>| !others.iter().any(|o| o.loc == p || o.loc + o.size.downscale(2).to_point() == p + half);
         let steps = ((usable.size.h / 3) / CASCADE).max(1);
         let to = at((0..steps).find(|&i| free(at(i))).unwrap_or(0));
-        window.meta().centred.set(Some((to, size)));
+        window.meta().centred.set(Some(Centred { on: Centre::Display, frame: Rectangle::new(to, size) }));
         if mapped {
             self.space.relocate_element(window, to);
         } else {
@@ -1218,7 +1219,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let Some(area) = self.window_output(window).and_then(|o| self.usable_area(&o)) else { return };
         let middle = was.loc + was.size.downscale(2).to_point();
         let to = kept_in(Rectangle::new(middle - now.size.downscale(2).to_point(), now.size), area);
-        window.meta().centred.set(Some((to, now.size)));
+        window.meta().centred.set(Some(Centred { on: Centre::Display, frame: Rectangle::new(to, now.size) }));
         self.space.relocate_element(window, loc + (to - now.loc));
     }
 

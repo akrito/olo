@@ -58,6 +58,19 @@ impl Joined {
 /// (`plug_display`).
 pub struct OutputGlobal(pub RefCell<Option<smithay::reexports::wayland_server::backend::GlobalId>>);
 
+/// What a window stays centred on while it sizes itself.
+#[derive(Clone, Copy)]
+pub enum Centre {
+    Parent,
+    Display,
+}
+
+#[derive(Clone, Copy)]
+pub struct Centred {
+    pub on: Centre,
+    pub frame: Rectangle<i32, Logical>,
+}
+
 /// Per-window bookkeeping that isn't decoration.
 pub struct WindowMeta {
     pub id: u64,
@@ -105,11 +118,8 @@ pub struct WindowMeta {
     /// A move it asked for before it showed (a tab torn off a strip,
     /// moved from its first frame): started once it is in its place.
     pub pending_move: Cell<Option<smithay::utils::Serial>>,
-    /// Where and at what size it was centred over its parent
-    /// (`place_over_parent`) or in the middle of its display
-    /// (`place_in_middle`), until it's moved: sizing itself after it
-    /// opened (a look fitting its picture), it's centred again.
-    pub centred: Cell<Option<(Point<i32, Logical>, Size<i32, Logical>)>>,
+    /// The last frame we chose, until the user moves or resizes it.
+    pub centred: Cell<Option<Centred>>,
     /// Being moved over another of its app's windows (`window_drop`):
     /// drawn see-through, so the place it would go into shows under it.
     pub ghost: Cell<bool>,
