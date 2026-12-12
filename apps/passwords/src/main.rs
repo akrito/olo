@@ -3938,6 +3938,11 @@ fn main() {
         let proxy = olo_kit::proxy();
         instance::listen(APP_ID, proxy.clone());
         olo_kit::menu::on_quit_shortcut(|| olo_kit::proxy().send(Tell::Quit));
+        // A disabled agent exits without leaving a keychain socket behind.
+        let mut security = olo_kit::settings::current().map(|s| s.security.passwords).unwrap_or_default();
+        if agent_only && !security.ssh_agent {
+            std::process::exit(olo_xdg::SERVICE_NOT_WANTED);
+        }
         // Logins for Chrome's pages, the palette's search and op.
         let keychain = proxy.clone();
         let mut served = Vec::new();
@@ -3953,14 +3958,8 @@ fn main() {
             let label = settings.account_label.take().unwrap_or_else(|| id.clone());
             settings.accounts.push(Linked { id, label });
         }
-        // Preferences ▸ Security, carrying over what was chosen here
-        // before it moved there.
-        let mut security = olo_kit::settings::current().map(|s| s.security.passwords).unwrap_or_default();
         // The SSH agent (on by default): its socket served while Passwords
         // runs, and Passwords kept running without a window for it.
-        if agent_only && !security.ssh_agent {
-            std::process::exit(olo_xdg::SERVICE_NOT_WANTED);
-        }
         let mut agent = false;
         if security.ssh_agent {
             let to = proxy.clone();

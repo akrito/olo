@@ -152,6 +152,7 @@ def exercise():
     assert app.wait(timeout=HANG_GUARD) == 0
     assert not agent.exists() and not keychain.exists()
     assert start("--agent").wait(timeout=HANG_GUARD) == 75
+    assert not agent.exists() and not keychain.exists()
 
     # A checkbox alone is insufficient. Another listener owns this socket.
     agent_enabled(True)
