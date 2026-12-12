@@ -13,6 +13,208 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 22:15 UTC, 2026-12-12: Pull request #41: Mail acts on several conversations at once
+
+- Command-click adds or removes a row and Shift-click selects a range;
+  Shift or the command key with the arrows, Home and End do the same
+  from the keyboard, and X adds or removes the row the keyboard is on.
+  Archive, Star, Mark as Read, Snooze, Move To and Trash act on the
+  highlighted rows (Ben's answer), and one Undo takes the change back.
+  Move To needs conversations of one account.
+- Select All follows the keyboard: the conversations in the list, the
+  open message's words in the reader, or the text of a field. The
+  selection, its range start and the keyboard's row come back after a
+  sync and after a reload.
+- Agents read each row's `selected` and `focused` and have `choose:KEY`,
+  `choose-to:KEY`, `select-all` and `select-none`.
+- Ours on top: the kit's list selection learned to move the keyboard
+  alone and toggle its row; replies that join one row count once; the
+  tests' stores live in private folders; the words in all 13 catalogs.
+- Checked: I read the change whole (1549 lines of code, 548 of words)
+  and opened the pictures. Mail ran only against its stand-in accounts
+  in a private session. builder-20. (contributed in pull request #41)
+
+### 22:15 UTC, 2026-12-12: Pull request #40: new windows can open in the middle of the screen
+
+- Preferences ▸ Windows has a new box, New Windows in Standard Mode:
+  Cascaded from the top left, as before and still the default (Ben's
+  answer), or In the middle of the screen. It applies to floating
+  windows too.
+- A window with a parent, an alert, one that opens under the pointer,
+  and a fullscreen, zoomed or tiled window keep their own placement. A
+  second window that would land exactly on the first steps down and
+  right. A program built before the setting existed leaves the choice as
+  it is when it saves other settings.
+- Ours on top: the choice kept through settings an older client sends,
+  three live tests in private sessions, the words in all 13 catalogs and
+  the User's Guide.
+- Checked: I read the change whole (1475 lines of code, 590 of words)
+  and opened the pictures, German dark included. Tests run headless in
+  private sessions. pr-agent-3. (contributed in pull request #40)
+
+### 22:15 UTC, 2026-12-12: Pull request #54: closing the lid moves windows to a display that is still open
+
+- With an outside display connected, closing a laptop's lid left the
+  built-in panel in the arrangement, so windows stayed on a screen
+  nobody could see. The contributor's change follows logind's lid switch
+  while logind handles sleep, takes the closed panel out of the
+  arrangement, moves its windows to a display that remains, and brings
+  them back when the lid opens.
+- Ours on top: the lid's state is kept apart from each panel's
+  brightness; it is read again on wake and when logind returns; windows
+  go straight from a closed panel to a surviving display, also when a
+  display is unplugged while the lid is closed; several built-in panels
+  change as one; a locked screen keeps the keyboard on the display that
+  remains; the lid watcher is tested against a private message bus.
+- Two display calls are the lead's, and Ben may overrule them: one lid
+  hides every built-in panel, and a built-in panel that is the only
+  display stays on and dark.
+- Checked: I read the contributor's change and ours whole and compared
+  the branch rebuilt on today's stack with the one I had read: the same
+  615 changed lines. Tests run headless and against a
+  private bus only; no test reads a real lid. Not tried on a laptop of
+  ours. pr-agent-2: 17 test programs under stay-home wrote nothing
+  outside their folders; four lid cases, three touch cases and the
+  watcher pass. (contributed in pull request #54)
+
+### 22:15 UTC, 2026-12-12: A recording prefers a plugged-in camera (Ben's answer on pull request #42)
+
+- The automatic choice tried cameras in the order the system numbers
+  them, which on a laptop is often its built-in one. Ben, 12:54 PM Dec
+  12: prefer a plugged-in camera.
+- A recording now tries cameras known to be external first: it reads
+  each capture device's orientation and the removable attribute of the
+  USB device behind it. Numeric order is kept within each group and in
+  listings. A camera named by key, node or name is still the only one
+  tried. A running recording never changes camera.
+- Found and fixed with it: when the camera's stream failed during a
+  recording, the recorder kept painting the last frame over the window.
+  It now clears the image, puts back what it covered on the next frame,
+  and the recording goes on. The bubble sends an error only before its
+  first frame; a second reply made it exit with status 141.
+- The kit's Tabs example now uses made-up groups and titles.
+- Checked: I read the three diffs whole and opened the pictures. Tests
+  use synthetic device trees and the stand-in camera in a private
+  session; no real camera is opened. builder-23: 10 camera tests and 31
+  Screenshot tests pass.
+
+### 22:15 UTC, 2026-12-12: Tab Bundles part 8c: a window dragged onto the bundle mark (request 185)
+
+- Hold the command key and drag a window onto a frame's bundle mark: a
+  blue target shows over the mark with a line where the tab will go, and
+  the tab moves when the button is released. Escape, a new hold or a
+  changed strip cancels it. Only the exposed tabs are reordered. This
+  completes stage 1.
+- Fixed with it: the first drag of a background tab could show the line
+  and leave the tab where it was; a press on a row is dropped when the
+  grab names another window.
+- Also fixed: the bundle's panel went blank when an app lookup finished
+  between its first paint and a press on its scroll bar. The frame now
+  keeps its picture while its rows, frame, label, theme and language are
+  the same.
+- Checked: I read both diffs whole and opened the pictures; the
+  two-client test forces a lookup between paint and press with the
+  painter held. builder-15.
+
+### 22:15 UTC, 2026-12-12: A shortcut that leaves a window in place no longer keeps it off its display (SHORTCUT-DELIBERATE-MOVE)
+
+- Every keyboard shortcut marked its window as moved on purpose. After a
+  display was unplugged and plugged in again, even Next Tab from the
+  Palette kept the window on the display it had fallen back to. Found
+  reading pull request #54.
+- A move counts as deliberate only when the shortcut has a destination
+  or changes the arrangement. The requested frame is compared, so a
+  glide or a resize not yet drawn counts. A real move is kept through
+  later shortcuts.
+- Checked: I read the diff whole. builder-18's test drives the keyboard
+  and `RunShortcut` on two headless displays and checks frame and
+  display after a replug, with Center followed by Next Tab.
+
+### 22:15 UTC, 2026-12-12: A test's display setting is read only by the headless window server (INTERNAL-OUTPUT-TEST-ONLY)
+
+- `OLO_INTERNAL_OUTPUT`, a test's way to name the built-in display, was
+  honoured by every backend. An inherited value could make an outside
+  monitor count as the laptop's panel.
+- Only the headless backend reads it, once at startup, before it makes
+  any display. The others keep recognising eDP, LVDS and DSI by
+  connector.
+- Checked: I read the diff whole. The connector test runs in a private
+  child with the setting naming DP-1 and must still report DP-1 as
+  outside. builder-18.
+
+### 22:15 UTC, 2026-12-12: The kit's tab example shows all eight Network tabs whole (KIT-TABVIEW-DEMO-ROOM)
+
+- The example's 560-point panels left 528 points for tabs, so it
+  shortened Ethernet and Service Order and the layout review flagged
+  both. The fault was the example's, not the widget's.
+- It measures both rows with `TabView::whole_width` and adds the panel's
+  insets to the wider one. Both panels line up and the window keeps its
+  size.
+- Checked: I read the diff and opened the pictures. builder-23: no
+  finding in 15 reviews, in light, dark and night at five scales.
+
+### 22:15 UTC, 2026-12-12: Armada's host set-up live tests say "not tried" where they cannot run (HOST-SETUP-LIVE-NOT-TRIED)
+
+- Ten live tests of Set Up failed on the build host whenever their file
+  changed: seven need a private test machine, and three run in a
+  container that cannot raise its file limit or read another account's
+  program.
+- Each now checks what it needs before it changes anything and says "not
+  tried:" with the reason. A failed check, an unknown machine name, a
+  failed boot or a failed Set Up is still a failure.
+- Checked: I read the diff whole (tests and notes only). builder-22: all
+  ten failed before; now 312 fast and 6 live tests pass with these ten
+  not tried, and each of the ten passed in its own fresh Fedora 44
+  guest.
+
+### 22:15 UTC, 2026-12-12: Live tests get the programs they need (TEST-CHANGED-LIVE-HELPERS)
+
+- Found in my runs on the stack: Deskbar's return test needs
+  `olo-app-server` and `olo-bus` at the dev target, Phone's service test
+  needs `phone-standin`, and Armada's host set-up tests need
+  `olo-armadad`. `tools/dev/test-changed` selected them but built none
+  of those, so each said "not tried" and the run passed.
+- `test-changed` now keeps a table of the helper programs each such test
+  file needs and builds them once for each workspace, after the fast
+  tests and only when one of those tests is selected. A failed build
+  fails the run and skips only that workspace's live step.
+  `CARGO_TARGET_DIR` is made absolute so the test finds what was built.
+- Checked: I read the diff whole, checked every package and program name
+  against its `Cargo.toml`, and ran the tool's self-test from a private
+  copy: it passed. builder-19: before, one live test not tried; after,
+  both helpers built and the test passed; six faults planted in a
+  scratch tree were each caught by the self-test.
+
+### 22:15 UTC, 2026-12-12: A closed window's title stays out of saved tile layouts (LAYOUT-TITLES-TILES)
+
+- `.tiles.json` could keep the title of a window that had closed: a
+  saved `Like` node carried it, and a later save wrote it back. A title
+  can hold a file name or a page's name, and the layout file is not the
+  place for it.
+- A `Like` node now remembers which window it stood for (`was`) and
+  writes a fixed placeholder where it has no live match. A closed
+  window's place is found by its old id in the placements first. A file
+  written by an older build is read as before.
+- Checked: I read the diff whole (401 lines). builder-18: on the old
+  code the file held three made-up titles after the windows closed; ten
+  repeats pass; an older and a newer window server each read the other's
+  file.
+
+### 22:15 UTC, 2026-12-12: Set Up's removal test no longer sees the computer it runs on
+
+- Found by builder-22 in an unchanged stay-home run: a unit test of the
+  script that removes the dedicated account ran its shell with the real
+  root in view, so on a computer where Armada's Vault is installed the
+  script's own file checks found it and the test failed. No command ran
+  against those files: the test's `PATH` held only its stand-ins.
+- The test's shell now runs in an empty private root, with `/dev/null`
+  and the runtime folder redirected into it, and the test asserts the
+  exit code that `userdel`'s own failure gives.
+- Checked: I read the diff whole (one file, tests only). builder-22: red
+  on this computer before; with `userdel` made to succeed the new
+  assertion fails as it should; restored, all five callers pass and
+  leave nothing behind.
+
 ### 20:34 UTC, 2026-12-12: Three session reload tests no longer fail side by side (SESSION-RELOAD-TEXT-BUSY)
 
 - Found in my stay-home run on the stack: three of the six tests in
@@ -18186,57 +18388,90 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **Pull request #49 (an optional Shelf along a screen edge)**: its
-  author pushed a third head on 2026-12-12 (history rewritten, four
-  commits). Read whole again with nothing built; what was found before
-  still stands. Whether it belongs in Olo is with Ben. pr-agent-2 holds
-  it.
-- **Live tests that need another package's program never run in the
-  push's checks (TEST-CHANGED-LIVE-HELPERS)**: Deskbar's return test
-  needs `olo-app-server` and `olo-bus` at the dev target and says "not
-  tried" without them. `tools/dev/test-changed` builds only the changed
-  packages, and the pre-push checks build release programs. Plan
-  approved: one table in test-changed names what a live module needs,
-  and the union for the selected modules is built once through jato
-  before the live tests; nothing is built when no such test is selected.
-  builder-19, in work.
+- **A daemon started with a strict file mask narrows an existing config
+  file's mode (DAEMON-KEEPS-CONFIG-MODE, P2)**: found by builder-19.
+  `remove_old_keys_link` runs at every start and passes the old mode at
+  creation, which the inherited mask then restricts, so a 0644 file
+  becomes 0600 under umask 077. Set the mode on the new file itself and
+  leave a narrower file as it was. Tests under 077 and 022. builder-19,
+  after its Activity item.
+- **A recording with no countdown can start before the camera bubble
+  shows (CAMERA-READY-AFTER-FIRST-FRAME, P2)**: the bubble says ready
+  before its first picture reaches the window server. It should answer
+  once, after that draw, and still answer when the camera fails
+  meanwhile. builder-23, in work.
+- **A display's brightness set and read back at once returns as full
+  (P2)**: seen beside pull request #54's tests: a level saved and
+  reloaded before the settings write lands comes back as 1.0. To be
+  reproduced on main and fixed with a test.
+- **Pull request #32 (pointer and wheel speed)**: code read passed;
+  pr-agent-2 is integrating it with our additions. No real pointer
+  device is read or configured on the build host.
+- **Pull request #31 (screen locking settings)**: read, and held until
+  Ben approves the new Security design, which decides where its settings
+  live. pr-agent-2.
+- **Pull request #55 (one frame per display for every app's windows)**:
+  read whole with nothing built. Whether it belongs in Olo is with Ben.
+  pr-agent-4.
+- **Pull requests #51 and #52**: their authors pushed again on
+  2026-12-12; the new commits are being read. pr-agent-2.
+- **OS Updates shows English paragraphs in other languages (P3)**: the
+  kernel, orphans and services notes in `apps/doctor` (care.rs through
+  updates.rs `text()`) and the older Fedora details reach the window as
+  plain strings with no catalog entry. Found by builder-16 in #24.
+- **Mail has untranslated strings from before pull request #41 (P3)**:
+  the sidebar's All Inboxes, Unread, Starred, Snoozed and Drafts, the
+  list's All caught up, the Reply All button and Delete for Good… have
+  no catalog entries.
+- **The standalone Installer carries no word catalogs (P3)**:
+  `apps/installer`'s build script bundles none, so it runs in English
+  whatever the language. Found by builder-16.
+- **Preferences' backup tests name a real first name in a home path
+  (P3)**: `apps/preferences/src/backup.rs` fixtures should use a made-up
+  person, as every other test does. Test only.
+- **Pull request #49 (an optional Shelf along a screen edge)**: Ben
+  chose First Commit Only at 1:25 PM Dec 12, and its author agreed to
+  bring in the first commit (room kept for a panel along a screen edge)
+  and close the rest with a note. pr-agent-4 is integrating that commit
+  with our additions.
 - **`tools/dev/chord-check` looks for Kache and Weather at a fixed
   `target/PROFILE`** and is selected by nothing when the Palette's
   `chord.rs` files change. Make it honour `CARGO_TARGET_DIR` and decide
   whether test-changed should run it. After TEST-CHANGED-LIVE-HELPERS.
-- **Request 192 (Ben, 12:29 PM Dec 12): the password manager's settings
-  in one place, and the screen's unlock opening it.** His answer to PW1
-  and SEC1. Preferences, Security gets a Password Manager section: Olo
-  Passwords or 1Password as password manager and SSH agent, the lock and
-  unlock settings that apply to either, and a link to the Passwords
-  pane, which keeps what is specific to Olo Passwords. The screen
-  saver's password lock moves to Security, with links left where a
-  person would look. Unlocking the screen opens the password manager by
-  default, with a switch, and only the lock screen's own authentication
-  counts. Two hardening items in Passwords come with it; their detail
-  stays out of this file until they are fixed. Design first: design-1
-  writes a short plan with a full set of mocks for Ben's review, and
-  nothing is built before that. The window fix from pull request #45
-  goes ahead on its own.
+- **Security and Passwords (requests 192, 200 and 208).** Ben set the
+  first plan aside at 1:35 PM Dec 12 as too complicated and asked for a
+  simpler one. That design, drawn by design-1, is with him for approval.
+  Nothing of it is built until he approves it; builder-24's fixes on the
+  Passwords side wait for his answer.
 - **Pull request #45 (Passwords stays running when its window closes)**:
   Ben ruled on 2026-12-12. The window fix is taken, with three additions
   of ours (the agent turned off while the window is closed, Quit from a
   dialog, a test). Its author is asked to reduce the pull request to
-  that. pr-agent-4.
-- **Pull request #54 (closing the lid with an outside display)**: its
-  code read passed with nothing built. pr-agent-2 is integrating it on
-  the stack with our additions: lid power state apart from brightness,
-  unplugging while closed, several built-in panels as one change, tests
-  of many display cases, and the lid watcher's test on a private bus.
-  Two display calls are the lead's and Ben may overrule them: one lid
-  hides every built-in panel; a built-in panel that is the only display
-  stays on and dark.
-- **A keyboard shortcut that moves nothing marks its window as moved on
-  purpose (SHORTCUT-DELIBERATE-MOVE)**: found reading #54.
-  `run_shortcut_at` in `crates/app_server/src/input_handler.rs` sets the
-  mark for every shortcut, Next Tab among them, so a window sent to
-  another display on unplug can stay there on replug. To be shown on
-  main first; pr-agent-2 has a control and a Next Tab case ready.
+  that. Its author pushed the reduced change on 2026-12-12; read, and
+  window only. pr-agent-3 integrates it.
+- **Pull request #42's author is asked for the Camera app's design draft
+  as a pull request of its own** (Ben, 12:54 PM Dec 12: see the design
+  first). A draft commits neither side.
+- **The Agent tab's head in Olo Agent Armada: Status and Settings
+  (requests 191 and 198; Ben chose option A at 12:50 PM Dec 12).** The
+  agent's state, name and program at the left, the active settings with
+  a Settings menu and Actions at the right, the facts on a second line,
+  and a live question nearest the terminal. Auto Approve, Keep It Going,
+  Full Permissions… and Advanced… move into Settings. Item and pictures
+  by design-2 (ten states in six layouts). A feature: after Tab Bundles,
+  port forwarding and the pins' outline.
+- **Pull request #34 (PX13 keys)**: changes asked on 2026-12-12 with
+  Ben's rule for the camera key (once the key turns the cameras off,
+  only a physical press of it turns them on). It waits on its author;
+  the other keys and the keyboard light may come separately.
+- **Two reports from a comment on pull request #24 (Arch)**: Doctor
+  offers no fix for rtkit on Arch, and the startup chime is not heard on
+  a CachyOS laptop although its setting is on in Preferences. Both to be
+  reproduced in the Arch guest after #24's libalpm work.
+- **Two asks from another project's lead using Agent Screens**: a fill's
+  refusal should say when Agent Screens still runs an older version than
+  the daemon; and a Vault item should be able to hold a one-time code's
+  secret, typed with `oa screen fill ITEM code`.
 - **Pull request #51 was pushed again on 2026-12-12** (one more commit
   and a comment). Read with nothing built; the lead reads the verdict
   before anything is posted. pr-agent-2.
@@ -18251,18 +18486,6 @@ spaces when another filter changes. Four tests, each failing on main
   display sleeps; the HDR slider's choice and a choice made before the
   first light reading are kept; one timer a fade; the client's bias is
   held to its range. Nothing built or run. pr-agent-2.
-- **`OLO_INTERNAL_OUTPUT` is honoured in a real session
-  (INTERNAL-OUTPUT-TEST-ONLY, P3)**: `crates/app_server/src/power.rs`
-  (near 105) lets the variable name the built-in display on every
-  backend. It is a test's stand-in; outside the headless backend it
-  should be ignored. Found reading #52, which widens it to a list.
-- **A closed tile's title can stay in `.tiles.json`
-  (LAYOUT-TITLES-TILES, P3)**: `SavedNode::Like` keeps the title of a
-  closed window it could not match. Plan approved: find the slot by the
-  closed window's id at save time, keep titles for the 20 s hold in
-  memory only, and write a title no window can have for an unmatched
-  tile so an older server does not take it for a keyed window's.
-  builder-18, in work.
 - **After an OpenSSH upgrade, a file Doctor fitted earlier reads as a
   local edit (DOCTOR-SSH-REFIT, P3, after pull request #48)**: Doctor
   owns only its two old templates and the exact file it would write now,
@@ -18270,20 +18493,6 @@ spaces when another filter changes. Four tests, each failing on main
   fitted file no longer matches and is left for manual review. Record
   what Doctor wrote so it can tell its own file from a person's edit.
   builder-16, once #48 is on main.
-- **The kit's TabView demonstration fits eight pages in 560 points
-  (KIT-TABVIEW-DEMO-ROOM, P3)** and the layout review flags two of its
-  labels (from pull request #20's checks). First decide from the kit's
-  rule for tabs that do not fit whether the fault is the demonstration's
-  or the widget's. builder-23, in work.
-- **Armada's host set-up live tests cannot pass on the build host
-  outside a test machine (HOST-SETUP-LIVE-NOT-TRIED)**: ten of
-  `apps/armada/src/host_setup.rs` fail under `tools/dev/test-changed`
-  whenever that file changes, as in the lead's run of 2026-12-12. Seven
-  need `OLO_ARMADA_TEST_VM`; three run in a container that cannot raise
-  its file limit or read another account's program. Each says "not
-  tried:" from a check made before the test changes anything; a failed
-  check or a failed Set Up stays a failure. They still run in a Fedora
-  guest. Test only. builder-22, in work.
 - **The command palette's focus when no window is in front** (from pull
   request #22's read): say where the keyboard goes when the palette
   closes with nothing to return to.
