@@ -1745,6 +1745,26 @@ impl std::fmt::Debug for VaultFieldPayload {
     }
 }
 
+/// The only use a person permits for this key. Reserving it grants nobody permission to sign.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum VaultReleaseRole {
+    Crx,
+    Ed25519,
+    #[serde(rename = "ml-dsa-87")]
+    MlDsa87,
+}
+
+impl VaultReleaseRole {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Crx => "crx",
+            Self::Ed25519 => "ed25519",
+            Self::MlDsa87 => "ml-dsa-87",
+        }
+    }
+}
+
 /// Whether an agent in the project may use an item.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

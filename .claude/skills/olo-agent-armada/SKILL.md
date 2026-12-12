@@ -949,6 +949,8 @@ oa vault get <TREE_ID> <ITEM_ID> --field password          # a field of an item 
 # `ssh` and `git` use it through your run's SSH agent (`SSH_AUTH_SOCK`).
 oa vault rm <TREE_ID> <ITEM_ID>                            # what you added (a person removes any item)
 oa vault import <TREE_ID> "op://Work/Staging Stripe"        # a person imports from Passwords or 1Password; use --private to keep sharing off
+oa vault allow-ssh SHA256:…                                # a person clears a fingerprint after removing all reserved copies
+oa vault reserve <TREE_ID> <ITEM_ID> crx                   # only a person can reserve an unshared key (crx, ed25519 or ml-dsa-87)
 oa vault share <TREE_ID> <ITEM_ID>... --for 1h              # a person shares items for an hour; --off stops sharing
 
 # Providers (Token Pool on/off per harness + Direct Account Sign-In; auto-restarts & resumes live agents)
@@ -1001,6 +1003,7 @@ state in its own folder, `OLO_SCREENS_STATE`) and are its own from their start (
 counts against its `max_screens`. A screen is never given to another agent afterwards (`oa screen
 assign` is refused): start one for it instead.
 > Run `oa vault list` to see this project's shared items. You can remove items you added. People can use all items and change sharing. On hosts with the Vault service, the service keeps the database and keys in its own account and logs reads, fills and signatures. Older hosts share the whole project Vault. Use `--password-stdin` to add a password. Read it at the point of use and keep it out of commands, files and messages.
+> Before sharing a release key, a person reserves it for its role. The Vault refuses SSH signatures with reserved keys, even on connections that listed the key earlier. Sharing a reserved item gives no permission to sign releases.
 > An agent of another project gets none of this project's Vault. The daemon checks sharing on every read, fill and signature. **Never connect to the Vault service's socket yourself.** The daemon and agents run as one account. The service treats any program that connects as that account as the daemon. No request can read an SSH private key.
 > **Who you are:** the daemon knows you by the socket you reach it on (your run's own, which answers only your run's processes), never by what a request says (`OLO_ARMADA_AGENT`, a person's name): what you write on the board is put down to you.
 > **Secrets typed into a screen:** Focus the field first. Give `--window ID` from `olo-screen windows` and `--name`, `--role`, or `--match ROLE:TEXT` from the field's label or role. The check requires one visible, enabled, editable match with the keyboard. The compositor checks the same window before it dispatches each character. A refusal exits `3` and gives the confirmed count. A dialog drawn inside the same window can take focus after the field check. History keeps the fill's time, actor, kind and outcome. Screen recordings can still show what the screen drew. An agent fills its own screen from the project Vault. `paste-secret` opens a reference with the host account's `op` for a person. `olo-screen type --stdin` takes plain text.

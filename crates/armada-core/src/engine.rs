@@ -5407,9 +5407,17 @@ impl ArmadaEngine {
             }
 
             Request::VaultImportPrivate(item) => self.vault_request(caller, item.with_share(olo_armada_proto::VaultShare::Off)),
-            req @ (Request::VaultList { .. } | Request::VaultImport { .. } | Request::VaultRemove { .. } | Request::VaultRemoveMany { .. } | Request::VaultActivate | Request::VaultShare { .. } | Request::VaultGrant { .. } | Request::VaultRevoke { .. } | Request::VaultRead { .. }) => {
-                self.vault_request(caller, req)
-            }
+            req @ (Request::VaultList { .. }
+            | Request::VaultImport { .. }
+            | Request::VaultRemove { .. }
+            | Request::VaultRemoveMany { .. }
+            | Request::VaultActivate
+            | Request::VaultAllowSsh { .. }
+            | Request::VaultReserve { .. }
+            | Request::VaultShare { .. }
+            | Request::VaultGrant { .. }
+            | Request::VaultRevoke { .. }
+            | Request::VaultRead { .. }) => self.vault_request(caller, req),
             // (Answered before this, by `handle`: `files::request`.)
             Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. } => {
                 Err(("bad_request".into(), "what was sent and pasted is answered by `files`".into()))

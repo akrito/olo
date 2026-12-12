@@ -25,6 +25,7 @@ pub mod skills;
 pub mod temp;
 pub mod vault;
 mod vault_backend;
+mod vault_release;
 pub mod vault_store;
 pub mod vault_wire;
 

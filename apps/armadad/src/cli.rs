@@ -415,6 +415,8 @@ A PROJECT'S VAULT (AGENTS CAN USE SHARED ITEMS):
                                                  Add an item (any agent of the project, or a person)
   oa vault import TREE op://VAULT/ITEM [--private]
                                                  Import from Passwords or 1Password
+  oa vault reserve TREE ITEM ROLE                Reserve an unshared release key (crx, ed25519 or ml-dsa-87)
+  oa vault allow-ssh SHA256:…                    Clear an SSH fingerprint after removing all reservations
   oa vault share TREE ITEM… [--for 1h | --off]   Change sharing for project agents
   oa vault get TREE ITEM_ID [--field KEY]        Read a field, or the item (an SSH key isn't read: ssh and
                                                  git sign with it through the agent's SSH agent)
@@ -2348,6 +2350,22 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 Ok(Request::VaultImport { tree_id, title, category, url, username, source_op_ref: None, fields, share: VaultShare::On })
             }
             Some("rm") => Ok(Request::VaultRemove { tree_id: a(2).ok_or("missing TREE")?.into(), item_id: a(3).ok_or("missing ITEM_ID")?.into() }),
+            Some("allow-ssh") => {
+                let [_, _, fingerprint] = args else { return Err("Usage: oa vault allow-ssh SHA256:…".into()) };
+                Ok(Request::VaultAllowSsh { fingerprint: fingerprint.clone() })
+            }
+            Some("reserve") => {
+                use olo_armada_proto::VaultReleaseRole;
+                let usage = "Usage: oa vault reserve TREE ITEM crx|ed25519|ml-dsa-87";
+                let [_, _, tree_id, item_id, role] = args else { return Err(usage.into()) };
+                let role = match role.as_str() {
+                    "crx" => VaultReleaseRole::Crx,
+                    "ed25519" => VaultReleaseRole::Ed25519,
+                    "ml-dsa-87" => VaultReleaseRole::MlDsa87,
+                    _ => return Err(usage.into()),
+                };
+                Ok(Request::VaultReserve { tree_id: tree_id.clone(), item_id: item_id.clone(), role })
+            }
             Some("share") => parse_vault_share(args, olo_armada_proto::now_ms()),
             Some("grant" | "revoke") => Err("Use `oa vault share TREE ITEM` to share with the whole project's agents.".into()),
             Some("get") => Ok(Request::VaultRead {
@@ -2357,7 +2375,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 screen_id: flag_val(args, "--screen"),
                 screen_token: std::env::var("OLO_ARMADA_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
             }),
-            _ => Err("usage: oa vault list|add|import|share|get|rm".into()),
+            _ => Err("usage: oa vault list|add|import|reserve|allow-ssh|share|get|rm".into()),
         },
         Some("agy") => match a(1) {
             Some("status") => Ok(Request::AgyAuthStatus),
@@ -3203,6 +3221,8 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 println!("  error: {err}");
             }
         }
+        ResponseData::VaultReserved { ssh_fingerprint: Some(id) } => println!("Reserved for releases. SSH fingerprint {id}"),
+        ResponseData::VaultReserved { ssh_fingerprint: None } => println!("Reserved for releases."),
         ResponseData::VaultSnapshot(v) => print_vault(v),
         ResponseData::VaultItem(it) => {
             let sharing = if it.share == VaultShare::Off { "unshared" } else { "shared with project agents" };

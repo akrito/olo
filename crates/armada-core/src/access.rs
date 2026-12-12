@@ -712,6 +712,8 @@ impl ArmadaEngine {
             | Request::FsList { .. }
             | Request::PathLimitsRemove
             | Request::HostSyncRetry
+            | Request::VaultAllowSsh { .. }
+            | Request::VaultReserve { .. }
             | Request::VaultActivate
             | Request::VaultImportPrivate(_)
             | Request::VaultRemoveMany { .. }

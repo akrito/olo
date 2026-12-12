@@ -94,6 +94,18 @@ impl ArmadaEngine {
             }
             Request::VaultRemove { tree_id, item_id } => self.remove_vault_items(caller, agent.as_ref(), &tree_id, vec![item_id]),
             Request::VaultRemoveMany { tree_id, item_ids } => self.remove_vault_items(caller, agent.as_ref(), &tree_id, item_ids),
+            Request::VaultReserve { tree_id, item_id, role } => {
+                let request = Call::Reserve { tree: tree_id, item: item_id, role, access };
+                let Reply::Reserved(ssh_fingerprint) = self.vault.backend.read().unwrap().call(request)? else { return Err(unavailable()) };
+                Ok(ResponseData::VaultReserved { ssh_fingerprint })
+            }
+            Request::VaultAllowSsh { fingerprint } => {
+                let request = Call::AllowSsh { fingerprint, access };
+                if !matches!(self.vault.backend.read().unwrap().call(request)?, Reply::Ok) {
+                    return Err(unavailable());
+                }
+                Ok(ResponseData::Ok)
+            }
             Request::VaultShare { tree_id, item_ids, share } => {
                 let request = Call::ShareMany { tree: tree_id.clone(), items: item_ids, share, reported_actor: access.reported_actor };
                 if !matches!(self.vault.backend.read().unwrap().call(request)?, Reply::Ok) {

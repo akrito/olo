@@ -24,6 +24,8 @@ mod vault_service_tests {
         assert_eq!(refused(Request::VaultShare { tree_id: "website".into(), item_ids: vec!["a".into()], share: VaultShare::Off }), "vault_share_is_a_persons");
         assert_eq!(refused(Request::VaultImportPrivate(login(None))), "forbidden");
         assert_eq!(refused(Request::VaultRemoveMany { tree_id: "website".into(), item_ids: vec!["a".into()] }), "forbidden");
+        let reserve = Request::VaultReserve { tree_id: "website".into(), item_id: "a".into(), role: olo_armada_proto::VaultReleaseRole::Crx };
+        assert_eq!(refused(reserve), "forbidden");
         assert_eq!(refused(Request::VaultActivate), "forbidden");
         for how in [VaultShare::Off, VaultShare::Until(i64::MAX)] {
             assert_eq!(refused(login(None).with_share(how)), "vault_forbidden");
@@ -89,6 +91,7 @@ mod vault_service_tests {
             self.clock.store(-1, Ordering::Release);
             let _ = UnixStream::connect(&self.socket);
             let _ = self.thread.take().unwrap().join();
+            let _ = std::fs::remove_file(&self.socket);
         }
     }
 
@@ -123,6 +126,96 @@ mod vault_service_tests {
             assert_eq!(entries.len(), 1);
             assert!(!entries[0].to_string().contains("Private login"));
         }
+    }
+
+    #[test]
+    fn release_keys_stop_signing_for_ssh_even_on_an_open_agent_connection() {
+        use crate::agent_keys::{FAILURE, REQUEST_IDENTITIES, SIGN_REQUEST, SIGN_RESPONSE, listed, put};
+        use aws_lc_rs::{
+            encoding::{AsDer, Pkcs8V1Der},
+            rsa::KeySize,
+            signature::{Ed25519KeyPair, ML_DSA_87_SIGNING, PqdsaKeyPair, RsaKeyPair},
+        };
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        use olo_armada_proto::VaultReleaseRole::{Crx, Ed25519, MlDsa87};
+        use zeroize::Zeroizing;
+
+        let (eng, _dir) = two_projects();
+        let person = person("sam");
+        let service = Service::start(&eng, false);
+        let add = |tree: &str, title: &str, der: &[u8]| {
+            let body = Zeroizing::new(STANDARD.encode(der));
+            let pem = Zeroizing::new(format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n", body.as_str()));
+            vault_add(&eng, &person, tree, title, vec![vault_field("private_key", &pem)]).unwrap()
+        };
+        let rsa: Pkcs8V1Der<'_> = RsaKeyPair::generate(KeySize::Rsa4096).unwrap().as_der().unwrap();
+        let ed = Ed25519KeyPair::generate().unwrap().to_pkcs8v1().unwrap();
+        let ml = PqdsaKeyPair::generate(&ML_DSA_87_SIGNING).unwrap().to_pkcs8v1().unwrap();
+        let crx = add("website", "Extension", rsa.as_ref());
+        let release = add("website", "Release", ed.as_ref());
+        let pq = add("website", "Release PQ", ml.as_ref());
+        let deploy = add("website", "Deploy", Ed25519KeyPair::generate().unwrap().to_pkcs8v1().unwrap().as_ref());
+        let mut ssh = ssh_agent_of(&eng, "website", "qa");
+        let cached = listed(&ssh(&[REQUEST_IDENTITIES])).unwrap();
+        assert_eq!(cached.len(), 3);
+        let request = |title: &str, flags: u32| {
+            let mut msg = vec![SIGN_REQUEST];
+            put(&mut msg, &cached.iter().find(|(_, name)| name == title).unwrap().0);
+            put(&mut msg, b"session");
+            msg.extend_from_slice(&flags.to_be_bytes());
+            msg
+        };
+        let share = |share| {
+            let item_ids = vec![crx.clone(), release.clone(), pq.clone()];
+            assert!(ask(&eng, &person, Request::VaultShare { tree_id: "website".into(), item_ids, share }).ok);
+        };
+        let reserve = |item: &str, role| ask(&eng, &person, Request::VaultReserve { tree_id: "website".into(), item_id: item.into(), role });
+        assert!(!reserve(&release, Ed25519).ok, "still shared");
+        share(VaultShare::Off);
+        assert!(!reserve(&release, Crx).ok, "the role must match the key");
+        assert!(reserve(&crx, Crx).ok);
+        let Some(ResponseData::VaultReserved { ssh_fingerprint: Some(id) }) = reserve(&release, Ed25519).data else { panic!("missing SSH fingerprint") };
+        assert!(reserve(&pq, MlDsa87).ok);
+        let clear = || Request::VaultAllowSsh { fingerprint: id.clone() };
+        assert!(!ask(&eng, &person, clear()).ok, "the item is still reserved");
+        let end = service.clock.load(Ordering::Acquire) + 60_000;
+        share(VaultShare::Until(end));
+
+        // Do not request a new list before using the old identities.
+        assert_eq!(ssh(&request("Release", 0)), vec![FAILURE]);
+        assert_eq!(ssh(&request("Extension", olo_ssh_sign::RSA_SHA2_256)), vec![FAILURE]);
+        assert_eq!(ssh(&request("Deploy", 0))[0], SIGN_RESPONSE);
+        add("website", "Extension copy", rsa.as_ref());
+        add("website", "Release copy", ed.as_ref());
+        let offered = listed(&ssh(&[REQUEST_IDENTITIES])).unwrap();
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].1, "Deploy");
+        drop(ssh);
+        drop(service);
+
+        let dir = eng.state_dir.join("service");
+        let store = VaultStore::open(&dir).unwrap();
+        assert_eq!(store.expire(end).unwrap().0.len(), 3);
+        let reserved = [crx, release, pq];
+        store.share_many("website", &reserved, VaultShare::On, "Sam", end).unwrap();
+        let keys = store.ssh_keys("website", end).unwrap();
+        assert_eq!(keys.len(), 1);
+        assert_eq!(keys[0].2, deploy);
+        store.remove_many("website", &reserved, None).unwrap();
+        assert_eq!(store.ssh_keys("website", end).unwrap(), keys, "removing a release item made a copy available to SSH");
+        drop(store);
+        let _restarted = Service::start(&eng, false);
+        add("shop", "Another copy", ed.as_ref());
+        let mut other = ssh_agent_of(&eng, "shop", "clerk");
+        assert!(listed(&other(&[REQUEST_IDENTITIES])).unwrap().is_empty());
+        assert_eq!(ask(&eng, &agent_caller(&eng, "shop", "clerk"), clear()).error_code.as_deref(), Some("forbidden"));
+        assert!(ask(&eng, &person, clear()).ok);
+        assert_eq!(listed(&other(&[REQUEST_IDENTITIES])).unwrap().len(), 1);
+        let audit = rusqlite::Connection::open(dir.join("vault.db")).unwrap();
+        let who: String = audit.query_row("SELECT reported_actor FROM audit WHERE operation = 'release_ssh_allowed' AND field = ?1", [id], |r| r.get(0)).unwrap();
+        assert_eq!(who, "sam");
+        let denied: i64 = audit.query_row("SELECT COUNT(DISTINCT item) FROM audit WHERE operation = 'ssh_sign_refused' AND reported_actor = 'qa'", [], |r| r.get(0)).unwrap();
+        assert_eq!(denied, 2);
     }
 
     #[test]

@@ -2036,6 +2036,14 @@ pub enum Request {
         item_ids: Vec<String>,
         share: VaultShare,
     },
+    VaultReserve {
+        tree_id: String,
+        item_id: String,
+        role: crate::VaultReleaseRole,
+    },
+    VaultAllowSsh {
+        fingerprint: String,
+    },
     VaultActivate,
     /// (An older sender's, from when an item was shared with one agent at a time: answered
     /// in words, `vault_shares_gone`, every new daemon's Vault being every agent's. Its
@@ -2332,6 +2340,9 @@ pub enum ResponseData {
     AgyAuthStatus(AgyAuthStatus),
     AgyLoginSession(AgyLoginSession),
     Providers(Vec<ProviderConfigInfo>),
+    VaultReserved {
+        ssh_fingerprint: Option<String>,
+    },
     VaultSnapshot(VaultSnapshot),
     VaultItem(VaultItemSummary),
     Pins(Vec<PinInfo>),

@@ -20,8 +20,8 @@ impl ArmadaEngine {
     }
 
     /// The SSH keys of `agent`'s project's Vault, each as (public key blob, what it is
-    /// called, its item): every agent of the project has every one. A key sealed with a
-    /// passphrase is left out (nobody is here to type it).
+    /// called, its item). The service omits keys reserved for releases. Keys that need
+    /// a passphrase stay out too.
     pub fn vault_ssh_keys(&self, agent: &StoredAgent) -> Vec<(Vec<u8>, String, String)> {
         let backend = self.vault.backend.read().unwrap();
         let Backend::Legacy(crypto) = &*backend else {

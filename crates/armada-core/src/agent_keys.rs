@@ -1,11 +1,9 @@
 //! Each agent's SSH agent (its `k.sock`, its `SSH_AUTH_SOCK`): the keys it may sign with
 //! now. A terminal a person opened offers first the keys of whoever last typed in it,
 //! asked of that person's desktop over their app's keys channel (Olo Passwords, or the
-//! desktop's own SSH agent, which may ask them), then its project's Vault's. Every other
-//! agent offers its project's Vault's alone: every SSH key in it, for every agent of the
-//! project. A Vault key signs here, in the daemon, and is never given out; whether it is
-//! still in the project's Vault is asked again at each signature, so a key removed stops
-//! signing at once.
+//! desktop's own SSH agent, which may ask them), then the project's shared Vault keys.
+//! Other agents see only the shared Vault keys. The Vault service withholds release keys
+//! and checks the reservation and sharing again before signing.
 //!
 //! Each key listed on a connection is kept with where it came from, and a request to sign
 //! goes there and nowhere else: a key the typist's desktop listed is signed by that

@@ -7424,6 +7424,7 @@ dependencies = [
 name = "olo-armada-core"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
  "chacha20poly1305",
  "getrandom 0.3.4",

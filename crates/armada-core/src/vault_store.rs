@@ -8,7 +8,8 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
-use olo_armada_proto::{VaultFieldPayload, VaultItemDetail, VaultItemSummary, VaultShare, now_ms};
+use base64::{Engine as _, engine::general_purpose::STANDARD_NO_PAD};
+use olo_armada_proto::{VaultFieldPayload, VaultItemDetail, VaultItemSummary, VaultReleaseRole, VaultShare, now_ms};
 use olo_ssh_sign::{looks_like_private_key, private_key, public_blob};
 use olo_sync::Mutex;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
@@ -91,6 +92,10 @@ fn private_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn fingerprint(blob: &[u8]) -> String {
+    format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(blob)))
+}
+
 impl VaultStore {
     pub fn open(dir: &Path) -> Result<Self, VaultError> {
         private_dir(dir)?;
@@ -111,6 +116,11 @@ impl VaultStore {
                 seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, operation TEXT NOT NULL,
                 tree TEXT NOT NULL, reported_actor TEXT NOT NULL, item TEXT NOT NULL, field TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS release_keys (
+                tree TEXT NOT NULL, item TEXT NOT NULL, role TEXT NOT NULL,
+                fingerprint TEXT, PRIMARY KEY (tree, item)
+            );
+            CREATE TABLE IF NOT EXISTS release_ssh (fingerprint TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS moves (snapshot BLOB PRIMARY KEY, receipt TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS moved_rows (origin BLOB PRIMARY KEY);
             CREATE INDEX IF NOT EXISTS items_expiring
@@ -160,6 +170,7 @@ impl VaultStore {
             if creator.is_some() && creator != added_by.as_deref() {
                 return Err(VaultError::NotCreator);
             }
+            tx.execute("DELETE FROM release_keys WHERE tree = ?1 AND item = ?2", [tree, id])?;
             tx.execute("DELETE FROM items WHERE tree = ?1 AND id = ?2", [tree, id])?;
         }
         tx.commit()?;
@@ -210,18 +221,74 @@ impl VaultStore {
         Ok((expired, next))
     }
 
+    pub fn reserve(&self, tree: &str, item: &str, role: VaultReleaseRole, access: &VaultAccess, at: i64) -> Result<Option<String>, VaultError> {
+        if access.agent {
+            return Err(VaultError::Invalid("Only a person can reserve a release key."));
+        }
+        let db = self.db.lock().unwrap();
+        let tx = write_tx(&db)?;
+        let (summary, fields) = self.fields(&tx, tree, item)?;
+        if summary.share.allows(at) {
+            return Err(VaultError::Invalid("Stop sharing the item before reserving it for releases."));
+        }
+        if let Some(existing) = Self::role(&tx, tree, item)?
+            && existing != role.name()
+        {
+            return Err(VaultError::Invalid("The key already has a different release role."));
+        }
+        let ssh = crate::vault_release::ssh_identity(&fields, role)?.as_deref().map(fingerprint);
+        tx.execute("INSERT OR IGNORE INTO release_keys (tree, item, role, fingerprint) VALUES (?1, ?2, ?3, ?4)", params![tree, item, role.name(), ssh])?;
+        if let Some(id) = &ssh {
+            // Keep the fingerprint even if the item goes. SSH must still refuse a copy.
+            tx.execute("INSERT OR IGNORE INTO release_ssh (fingerprint) VALUES (?1)", [id])?;
+        }
+        audit(&tx, "release_reserved", tree, item, role.name(), &access.reported_actor)?;
+        tx.commit()?;
+        Ok(ssh)
+    }
+
+    pub fn allow_ssh(&self, id: &str, access: &VaultAccess) -> Result<(), VaultError> {
+        if access.agent {
+            return Err(VaultError::Invalid("Only a person can clear a release key’s SSH fingerprint."));
+        }
+        let db = self.db.lock().unwrap();
+        let tx = write_tx(&db)?;
+        if tx.query_row("SELECT EXISTS (SELECT 1 FROM release_keys WHERE fingerprint = ?1)", [id], |r| r.get::<_, bool>(0))? {
+            return Err(VaultError::Invalid("A project still has this key reserved for releases."));
+        }
+        if tx.execute("DELETE FROM release_ssh WHERE fingerprint = ?1", [id])? == 0 {
+            return Err(VaultError::Invalid("The Vault has no release key with this SSH fingerprint."));
+        }
+        audit(&tx, "release_ssh_allowed", "", "", id, &access.reported_actor)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn role(db: &Connection, tree: &str, item: &str) -> Result<Option<String>, VaultError> {
+        Ok(db.query_row("SELECT role FROM release_keys WHERE tree = ?1 AND item = ?2", [tree, item], |r| r.get(0)).optional()?)
+    }
+
+    fn reserved_identity(db: &Connection, blob: &[u8]) -> Result<bool, VaultError> {
+        Ok(db.query_row("SELECT EXISTS (SELECT 1 FROM release_ssh WHERE fingerprint = ?1)", [fingerprint(blob)], |r| r.get(0))?)
+    }
+
     pub fn ssh_keys(&self, tree: &str, at: i64) -> Result<Vec<(Vec<u8>, String, String)>, VaultError> {
         let db = self.db.lock().unwrap();
         let items = Self::listed(&db, tree, true, at)?;
         let mut keys = Vec::new();
         for item in items {
+            if Self::role(&db, tree, &item.item_id)?.is_some() {
+                continue;
+            }
             let fields = match self.fields(&db, tree, &item.item_id) {
                 Ok((_, fields)) => fields,
                 Err(VaultError::Missing) => continue,
                 Err(e) => return Err(e),
             };
             for field in fields.iter().filter(|f| looks_like_private_key(&f.value)) {
-                if let Some(blob) = private_key(&field.value).ok().as_ref().and_then(public_blob) {
+                if let Some(blob) = private_key(&field.value).ok().as_ref().and_then(public_blob)
+                    && !Self::reserved_identity(&db, &blob)?
+                {
                     keys.push((blob, item.title.clone(), item.item_id.clone()));
                 }
             }
@@ -250,6 +317,11 @@ impl VaultStore {
     pub fn ssh_sign(&self, (tree, item): (&str, &str), blob: &[u8], data: &[u8], flags: u32, reported_actor: &str, at: i64) -> Result<Vec<u8>, VaultError> {
         let db = self.db.lock().unwrap();
         Self::check_share(&db, tree, item, &VaultAccess { agent: true, reported_actor: reported_actor.to_owned() }, at)?;
+        // The agent may still have the identity it listed before the reservation.
+        if Self::role(&db, tree, item)?.is_some() || Self::reserved_identity(&db, blob)? {
+            audit(&db, "ssh_sign_refused", tree, item, "", reported_actor)?;
+            return Err(VaultError::SshKey);
+        }
         let (_, fields) = self.fields(&db, tree, item)?;
         for field in fields.iter().filter(|f| looks_like_private_key(&f.value)) {
             let Ok(key) = private_key(&field.value) else { continue };

@@ -43873,6 +43873,27 @@ and caller type to the service. A project's agents can list and use its
 shared items. A share can end at a chosen time. People can use unshared
 items and change sharing.
 
+Before sharing a release key, a person imports it with sharing off and
+runs `oa vault reserve TREE ITEM ROLE`. Use `crx` for Chrome's RSA-4096
+key, `ed25519` or `ml-dsa-87` for the two release keys. The service checks
+that the item has one PKCS#8 private key of the right kind. Reservation
+does not grant permission to sign. An agent cannot reserve an item.
+
+The Vault service keeps the reservation when sharing ends and when it
+restarts. SSH omits the reserved item and other copies of the same
+public key, even in another project on that service. The service checks
+each SSH signature request again and logs refusals, so a connection
+that listed the key earlier cannot use it. When the item goes, the
+service keeps the SHA-256 fingerprint of the public SSH key to keep
+copies out of SSH. To clear that fingerprint, a person runs
+`oa vault allow-ssh SHA256:…` with the SSH fingerprint printed by
+`reserve`. The service requires that all projects have removed the
+reserved items. It records who cleared the fingerprint and which one.
+This applies only to that Vault service. Another SSH agent can use its
+own copy of the key. A program running as the
+daemon's account can bypass `oa` and claim to be a person on the
+service socket.
+
 The Vault tab offers Set Up on legacy hosts. One administrator approval
 creates the account and starts its systemd service. Set Up enables the
 move once the service is ready. The daemon verifies the
