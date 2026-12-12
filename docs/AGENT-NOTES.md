@@ -392,9 +392,11 @@ old time between showing the submitted text and reading the stored copy.
   outline (`class="o"`) there is uneven: outline a form in screen
   coordinates (`rounded`, `slab`) and draw only its faces in the plane.
   A shape `extrude`d and then mirrored needs its points reversed.
-- **Anything cargo runs keeps its rendered icons in
-  `/var/tmp/olo-test-cache/icons`**, not the person's cache
-  (`svg::kept_dir`): safe to delete.
+- **Cargo runs keep rendered icons in private scratch.** When Cargo
+  sets `CARGO_MANIFEST_DIR`, `olo_xdg::svg` makes a cache under
+  `TMPDIR` and removes it when the process exits. With no absolute
+  scratch path outside `/tmp` and `/var/tmp`, it draws from the SVG
+  without writing a cache.
 - **This computer's built-in display is usually in HDR**, where its
   backlight (`/sys/class/backlight/intel_backlight`) does nothing: a
   brightness that "doesn't change" there is SDR's white not moving, not

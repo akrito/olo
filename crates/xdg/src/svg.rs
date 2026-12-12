@@ -162,35 +162,73 @@ fn kept_at(cache: &Path, path: &Path, px: u32, theme: Option<(&str, u64)>) -> Op
 /// One of Olo's own drawings at `px` device pixels: read back if it was
 /// rendered before (by any program), else rendered and kept.
 pub fn own(path: &Path, px: u32) -> Option<Image> {
-    own_in(&kept_dir(), path, px)
+    cached(path, px, None)
 }
 
-/// Where renderings are kept: the person's cache. A test's (anything
-/// cargo runs: it sets `CARGO_MANIFEST_DIR`) are kept in scratch on
-/// disk instead: a test never writes in the person's folders.
-fn kept_dir() -> PathBuf {
-    if std::env::var_os("CARGO_MANIFEST_DIR").is_some() { PathBuf::from("/var/tmp/olo-test-cache/icons") } else { crate::cache_dir().join("icons") }
+/// Without private scratch, render from the SVG and skip the disk cache.
+fn test_cache() -> Option<PathBuf> {
+    use std::{io::Read, os::unix::fs::DirBuilderExt};
+
+    let root = PathBuf::from(std::env::var_os("TMPDIR")?);
+    if !root.is_absolute() {
+        return None;
+    }
+    let root = root.canonicalize().ok()?;
+    if root.starts_with("/tmp") || root.starts_with("/var/tmp") {
+        return None;
+    }
+    let mut bytes = [0; 16];
+    std::fs::File::open("/dev/urandom").ok()?.read_exact(&mut bytes).ok()?;
+    let dir = root.join(format!("icons-{:032x}", u128::from_ne_bytes(bytes)));
+    std::fs::DirBuilder::new().mode(0o700).create(&dir).ok()?;
+    Some(dir)
+}
+
+/// Cargo sets CARGO_MANIFEST_DIR for tests in every package. A rendering
+/// thread can outlive its test, so the process owns the scratch folder.
+/// Keep the lock through a write so no thread recreates it during exit.
+fn cached(path: &Path, px: u32, theme: Option<(&str, &Recolour)>) -> Option<Image> {
+    use std::sync::{LazyLock, Mutex};
+
+    if std::env::var_os("CARGO_MANIFEST_DIR").is_none() {
+        return kept(Some(&crate::cache_dir().join("icons")), path, px, theme);
+    }
+
+    static ICONS: LazyLock<Mutex<Option<PathBuf>>> = LazyLock::new(|| {
+        extern "C" fn clean() {
+            if let Some(dir) = ICONS.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        }
+        // SAFETY: clean has the C ABI, takes no arguments and uses only static data.
+        if unsafe { libc::atexit(clean) } != 0 {
+            return Mutex::new(None);
+        }
+        Mutex::new(test_cache())
+    });
+    let icons = ICONS.lock().unwrap_or_else(|e| e.into_inner());
+    kept(icons.as_deref(), path, px, theme)
 }
 
 /// [`own`], what's rendered kept in folder `cache`.
 pub fn own_in(cache: &Path, path: &Path, px: u32) -> Option<Image> {
-    kept(cache, path, px, None)
+    kept(Some(cache), path, px, None)
 }
 
 /// The classic set's drawing `path` at `px` device pixels in theme
 /// `theme`'s colours (`rules`: [`crate::themes::recolour`]), kept like
 /// [`own`].
 pub fn own_recoloured(path: &Path, px: u32, theme: &str, rules: &Recolour) -> Option<Image> {
-    own_recoloured_in(&kept_dir(), path, px, theme, rules)
+    cached(path, px, Some((theme, rules)))
 }
 
 /// [`own_recoloured`], what's rendered kept in folder `cache`.
 pub fn own_recoloured_in(cache: &Path, path: &Path, px: u32, theme: &str, rules: &Recolour) -> Option<Image> {
-    kept(cache, path, px, Some((theme, rules)))
+    kept(Some(cache), path, px, Some((theme, rules)))
 }
 
-fn kept(cache: &Path, path: &Path, px: u32, theme: Option<(&str, &Recolour)>) -> Option<Image> {
-    let kept = kept_at(cache, path, px, theme.map(|(id, rules)| (id, rules.key())));
+fn kept(cache: Option<&Path>, path: &Path, px: u32, theme: Option<(&str, &Recolour)>) -> Option<Image> {
+    let kept = cache.and_then(|dir| kept_at(dir, path, px, theme.map(|(id, rules)| (id, rules.key()))));
     let want = (px as usize).pow(2) * 4;
     if let Some((file, _)) = &kept
         && let Some(rgba) = crate::icon_bytes(file, want)
