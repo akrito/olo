@@ -1096,8 +1096,12 @@ impl<B: Backend> AnvilState<B> {
 
     fn keep_brightness(&mut self, o: &smithay::output::Output, level: f32) {
         let key = crate::desktop::display_key(o);
-        self.settings.display.config_mut(&key, &o.name()).brightness = Some(level);
-        // Saved on the next tick (keys repeat).
+        let name = o.name();
+        self.settings.display.config_mut(&key, &name).brightness = Some(level);
+        if let Some(r) = &mut self.rescue {
+            // GetSettings reads the person's own settings even while Rescue is open.
+            r.real.display.config_mut(&key, &name).brightness = Some(level);
+        }
         self.power.unsaved = true;
     }
 
@@ -1132,19 +1136,13 @@ impl<B: Backend> AnvilState<B> {
         if self.power.jobs.is_some() && !self.power.looked.0.is_empty() && self.power.looked.1.elapsed() <= LOOK_FOR + TICK {
             self.find_brightness();
         }
+        self.save_pending_brightness();
+    }
+
+    /// Batch slider drags and repeated key presses until the next power tick or a clean exit.
+    pub(crate) fn save_pending_brightness(&mut self) {
         if std::mem::take(&mut self.power.unsaved) {
-            match &mut self.rescue {
-                // In Rescue, into the person's own settings.
-                Some(r) => {
-                    for (key, c) in &self.settings.display.outputs {
-                        if c.brightness.is_some() {
-                            r.real.display.outputs.entry(key.clone()).or_default().brightness = c.brightness;
-                        }
-                    }
-                    crate::desktop::save_settings(&r.real);
-                }
-                None => crate::desktop::save_settings(&self.settings),
-            }
+            crate::desktop::save_settings(self.rescue.as_ref().map_or(&self.settings, |r| &r.real));
         }
     }
 
@@ -1451,6 +1449,67 @@ mod tests {
             assert!((sdr_level(sdr_nits_at(level)) - level).abs() < 0.008, "{level}");
         }
         assert!(off_at(sdr_level(MIN_SDR_NITS)) && !off_at(sdr_level(sdr_nits_at(STEP))));
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn brightness_survives_a_reload_before_the_power_tick() {
+        use crate::test_panels::{Rig, isolated_with_env};
+        use olo_protocol::{Reply, Request};
+
+        isolated_with_env("power::tests::brightness_survives_a_reload_before_the_power_tick", &[("WAYLAND_DISPLAY", "panels")], || {
+            let mut rig = Rig::start();
+            let state = &mut rig.state;
+            state.discover_brightness();
+            let (conn, _peer) = crate::ipc::Conn::test_pair();
+            let levels = [0.5, 0.625];
+            for (panel, level) in rig.panels.iter().zip(levels) {
+                assert!(matches!(state.handle_ipc(Request::SetOutputBrightness { name: panel.name(), level }, &conn), Some(Reply::Ok)));
+            }
+            let Some(Reply::Settings { settings }) = state.handle_ipc(Request::GetSettings, &conn) else { panic!("missing settings") };
+            let read = rig.panels.each_ref().map(|o| settings.display.brightness_for(&crate::desktop::display_key(o), &o.name()));
+            assert_eq!(read, levels);
+
+            // A reload can end the event loop before the next power tick.
+            state.save_layout();
+            state.save_handover();
+            drop(rig);
+            let mut next = Rig::start();
+            next.state.discover_brightness();
+            let restored = next.panels.each_ref().map(|panel| next.state.power.brightness_for(&panel.name()));
+            assert_eq!(restored, levels.map(Some), "levels after reload, GetSettings before reload gave {read:?}");
+        });
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn rescue_reports_brightness_before_the_power_tick() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_protocol::{Reply, Request};
+
+        isolated("power::tests::rescue_reports_brightness_before_the_power_tick", || {
+            let mut rig = Rig::start();
+            let state = &mut rig.state;
+            state.discover_brightness();
+            let (conn, _peer) = crate::ipc::Conn::test_pair();
+            let levels = |settings: &olo_protocol::Settings| rig.panels.each_ref().map(|panel| settings.display.brightness_for(&crate::desktop::display_key(panel), &panel.name()));
+            state.set_brightness(0.5);
+            state.power_displays_tick();
+
+            // Rescue uses a safe display layout. Clients still edit their own settings.
+            let real = state.settings.clone();
+            state.settings.display.main = Some(crate::desktop::display_key(&rig.panels[0]));
+            state.rescue = Some(crate::rescue::Rescue { real, workspace: 1, before: Default::default(), since: Instant::now() });
+            state.set_brightness(0.25);
+            state.set_output_brightness("DSI-2", 0.625).unwrap();
+            let Some(Reply::Settings { settings }) = state.handle_ipc(Request::GetSettings, &conn) else { panic!("missing settings") };
+            assert_eq!(levels(&settings), [0.25, 0.625]);
+            assert_eq!(levels(&crate::desktop::load_settings()), [0.5, 1.0], "slider changes should still be batched");
+            state.power_displays_tick();
+            let saved = crate::desktop::load_settings();
+            assert_eq!(levels(&saved), [0.25, 0.625]);
+            assert_eq!(saved.display.main, None, "Rescue's main panel leaked into the saved layout");
+        });
     }
 
     #[cfg(feature = "udev")]

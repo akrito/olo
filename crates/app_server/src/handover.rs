@@ -42,7 +42,8 @@ fn paths() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
 
 impl<B: Backend + 'static> AnvilState<B> {
     /// Written as this app_server exits (with the window layout).
-    pub fn save_handover(&self) {
+    pub fn save_handover(&mut self) {
+        self.save_pending_brightness();
         let Some((state_path, secret_path)) = paths() else { return };
         let (caffeinated, caffeinated_until, caffeinated_lid) = self.power.caffeine_handover();
         let approve = self.auto_approve_handover();

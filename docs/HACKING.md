@@ -13416,9 +13416,12 @@ through hidraw (`olo_system::hid_monitor`), matched to their connector
 by the EDID maker; `data/udev/70-olo-displays.rules` (installed by
 `tools/install-session.sh`) gives the session's user the device. DDC/CI
 isn't reachable on Apple Silicon. app_server keeps each display's level in
-`OutputConfig::brightness` and sets it when the display appears; with none
-kept, every display starts at full brightness. Brightness belongs to
-app_server: `SetSettings` keeps its own copy of these levels.
+`OutputConfig::brightness` and restores it when the display appears.
+A display with no saved level starts at full brightness. `SetSettings`
+preserves the levels app_server holds. `GetSettings` returns changes
+immediately, even in Rescue. app_server saves changes on the next
+five-second power tick. A normal exit or handover saves pending changes
+at once. A crash or `SIGKILL` can lose up to one tick of changes.
 
 The AYN Thor has two built-in panels. Each backlight sits under its DSI
 host in sysfs, so the path doesn't name the connector. Without that
