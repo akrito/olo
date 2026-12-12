@@ -567,6 +567,15 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     if settings.check_for_system_updates.is_none() {
         settings.check_for_system_updates = current.check_for_system_updates;
     }
+    let passwords = &mut settings.security.passwords;
+    if passwords.manager_omitted.0 {
+        passwords.manager = current.security.passwords.manager;
+        passwords.manager_omitted.0 = false;
+    }
+    if passwords.unlock_with_screen_omitted.0 {
+        passwords.unlock_with_screen = current.security.passwords.unlock_with_screen;
+        passwords.unlock_with_screen_omitted.0 = false;
+    }
     if settings.chrome.omitted.0 {
         settings.chrome.use_installed = current.chrome.use_installed;
         settings.chrome.omitted.0 = false;

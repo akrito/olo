@@ -2137,6 +2137,7 @@ pub struct Settings {
     pub keep_core: bool,
     #[serde(default = "TerminalSettings::deserialized_omitted")]
     pub terminal: TerminalSettings,
+    #[serde(default = "SecuritySettings::deserialized_omitted")]
     pub security: SecuritySettings,
     pub ai: AiSettings,
     /// Deskbar's live widgets (Preferences ▸ Deskbar).
@@ -2261,8 +2262,15 @@ pub const AI_EFFORTS: &[(&str, &str)] = &[("low", "Low"), ("medium", "Medium"), 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct SecuritySettings {
+    #[serde(default = "PasswordsSecurity::deserialized_omitted")]
     pub passwords: PasswordsSecurity,
     pub keys: SecurityKeySettings,
+}
+
+impl SecuritySettings {
+    fn deserialized_omitted() -> Self {
+        Self { passwords: PasswordsSecurity::deserialized_omitted(), ..Self::default() }
+    }
 }
 
 /// Security keys (a YubiKey): set up in Preferences ▸ Security, a touch
@@ -2281,10 +2289,28 @@ impl Default for SecurityKeySettings {
     }
 }
 
-/// How Passwords keeps its secrets.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
+/// The password manager chosen in Preferences, Security.
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum PasswordManager {
+    #[default]
+    #[serde(rename = "olo")]
+    Olo,
+    #[serde(rename = "1password")]
+    OnePassword,
+}
+
+/// Password Manager and Olo Passwords settings.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct PasswordsSecurity {
+    pub manager: PasswordManager,
+    /// Let Olo Passwords unlock when the screen unlocks.
+    pub unlock_with_screen: bool,
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub manager_omitted: OmittedFlag,
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub unlock_with_screen_omitted: OmittedFlag,
     /// Keep in step with 1Password on its own (on unlocking, every few
     /// minutes and soon after a change); off: only with File ▸ Sync Now.
     pub auto_sync: bool,
@@ -2308,7 +2334,70 @@ pub struct PasswordsSecurity {
 
 impl Default for PasswordsSecurity {
     fn default() -> Self {
-        PasswordsSecurity { auto_sync: true, lock_minutes: 10, lock_with_screen: true, clear_seconds: 90, op_cli: true, ssh_agent: true }
+        Self {
+            manager: PasswordManager::Olo,
+            unlock_with_screen: true,
+            manager_omitted: OmittedFlag(false),
+            unlock_with_screen_omitted: OmittedFlag(false),
+            auto_sync: true,
+            lock_minutes: 10,
+            lock_with_screen: true,
+            clear_seconds: 90,
+            op_cli: true,
+            ssh_agent: true,
+        }
+    }
+}
+
+impl PasswordsSecurity {
+    fn deserialized_omitted() -> Self {
+        Self { manager_omitted: OmittedFlag(true), unlock_with_screen_omitted: OmittedFlag(true), ..Self::default() }
+    }
+}
+
+impl<'de> Deserialize<'de> for PasswordsSecurity {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(default)]
+        struct Wire {
+            manager: Option<PasswordManager>,
+            unlock_with_screen: Option<bool>,
+            auto_sync: bool,
+            lock_minutes: u32,
+            lock_with_screen: bool,
+            clear_seconds: u32,
+            op_cli: bool,
+            ssh_agent: bool,
+        }
+        impl Default for Wire {
+            fn default() -> Self {
+                let p = PasswordsSecurity::default();
+                Self {
+                    manager: None,
+                    unlock_with_screen: None,
+                    auto_sync: p.auto_sync,
+                    lock_minutes: p.lock_minutes,
+                    lock_with_screen: p.lock_with_screen,
+                    clear_seconds: p.clear_seconds,
+                    op_cli: p.op_cli,
+                    ssh_agent: p.ssh_agent,
+                }
+            }
+        }
+        let w = Wire::deserialize(d)?;
+        let default = Self::default();
+        Ok(Self {
+            manager: w.manager.unwrap_or(default.manager),
+            unlock_with_screen: w.unlock_with_screen.unwrap_or(default.unlock_with_screen),
+            manager_omitted: OmittedFlag(w.manager.is_none()),
+            unlock_with_screen_omitted: OmittedFlag(w.unlock_with_screen.is_none()),
+            auto_sync: w.auto_sync,
+            lock_minutes: w.lock_minutes,
+            lock_with_screen: w.lock_with_screen,
+            clear_seconds: w.clear_seconds,
+            op_cli: w.op_cli,
+            ssh_agent: w.ssh_agent,
+        })
     }
 }
 
@@ -4345,6 +4434,24 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn preferences_can_tell_an_older_server_from_explicit_password_defaults() {
+        for settings in [r#"{}"#, r#"{"security":{}}"#, r#"{"security":{"passwords":{"ssh_agent":false}}}"#] {
+            let old: Settings = serde_json::from_str(settings).unwrap();
+            let p = &old.security.passwords;
+            assert!(p.manager_omitted.0 && p.unlock_with_screen_omitted.0);
+            assert_eq!(p.manager, PasswordManager::Olo);
+            assert!(p.unlock_with_screen);
+            let wire = serde_json::to_value(&old).unwrap();
+            let passwords = &wire["security"]["passwords"];
+            assert!(passwords.get("manager_omitted").is_none() && passwords.get("unlock_with_screen_omitted").is_none());
+            let back: Settings = serde_json::from_value(wire).unwrap();
+            assert_eq!(old, back);
+            let p = back.security.passwords;
+            assert!(!p.manager_omitted.0 && !p.unlock_with_screen_omitted.0);
+        }
+    }
 
     /// Tracker's columns: a settings file from before the width was
     /// saved has the width Tracker comes with; one that says anything

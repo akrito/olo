@@ -256,6 +256,44 @@ impl TestServer {
 }
 
 #[test]
+fn password_manager_settings_survive_older_clients() {
+    use serde_json::json;
+
+    let server = TestServer::start_with_settings("900x650", Some(r#"{"security":{"passwords":{"ssh_agent":false}}}"#));
+    let get = || {
+        let Reply::Settings { settings } = server.request(&Request::GetSettings) else { panic!("expected settings") };
+        serde_json::to_value(settings.security.passwords).unwrap()
+    };
+    let set = |settings| {
+        let request = json!({"type": "set_settings", "settings": settings});
+        assert_eq!(TestServer::ipc_request(&server.ipc_socket, &request).unwrap(), Reply::Ok);
+    };
+    let old = get();
+    assert_eq!(old["manager"], "olo");
+    assert_eq!(old["unlock_with_screen"], true);
+    assert_eq!(old["ssh_agent"], false);
+
+    set(json!({"security":{"passwords":{"manager":"1password", "unlock_with_screen":false}}}));
+    for settings in [json!({"security":{"passwords":{"lock_minutes":5}}}), json!({"security":{}}), json!({})] {
+        set(settings);
+        let saved = get();
+        assert_eq!(saved["manager"], "1password");
+        assert_eq!(saved["unlock_with_screen"], false);
+    }
+    let config = server.guard.dir.join("h/.config/olo/app_server.json");
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(config).unwrap()).unwrap();
+    assert_eq!(saved["security"]["passwords"], get());
+
+    set(json!({"security":{"passwords":{"manager":"olo"}}}));
+    assert_eq!(get()["manager"], "olo");
+    assert_eq!(get()["unlock_with_screen"], false);
+    set(json!({"security":{"passwords":{"manager":"1password"}}}));
+    set(json!({"security":{"passwords":{"unlock_with_screen":true}}}));
+    assert_eq!(get()["manager"], "1password");
+    assert_eq!(get()["unlock_with_screen"], true);
+}
+
+#[test]
 fn the_chrome_choice_survives_older_clients_and_reports_a_failed_save() {
     let server = TestServer::start_with_settings("900x650", Some(r#"{"workspace_count":4}"#));
     let get = || {
