@@ -143,31 +143,34 @@ pub fn watch_wake(woke: impl Fn() + Send + 'static) -> Result<()> {
 /// Follow logind's lid switch without taking over its sleep policy.
 pub fn watch_lid(changed: impl Fn(bool) + Send + 'static) -> Result<()> {
     std::thread::Builder::new().name("logind-lid".into()).spawn(move || {
-        let watch = || -> Result<()> {
-            let conn = bus::system()?;
-            let properties = zbus::blocking::Proxy::new(conn, DEST, PATH, "org.freedesktop.DBus.Properties")?;
-            let mut signals = properties.receive_signal("PropertiesChanged")?;
-            let report = || match bus::property::<bool>(conn, DEST, PATH, MANAGER, "LidClosed") {
-                Ok(closed) => changed(closed),
-                Err(e) => tracing::warn!("couldn't read the lid switch: {e}"),
-            };
-            report();
-            for msg in signals.by_ref() {
-                let Ok((interface, values, invalidated)) =
-                    msg.body().deserialize::<(String, std::collections::HashMap<String, zvariant::OwnedValue>, Vec<String>)>()
-                else {
-                    continue;
-                };
-                if interface == MANAGER && (values.contains_key("LidClosed") || invalidated.iter().any(|name| name == "LidClosed")) {
-                    report();
-                }
-            }
-            Ok(())
-        };
-        if let Err(e) = watch() {
+        if let Err(e) = bus::system().and_then(|conn| follow_lid(conn, changed)) {
             tracing::warn!("not watching the lid: {e}");
         }
     })?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod lid_watch;
+
+fn follow_lid(conn: &zbus::blocking::Connection, changed: impl Fn(bool)) -> Result<()> {
+    let properties = zbus::blocking::Proxy::new(conn, DEST, PATH, "org.freedesktop.DBus.Properties")?;
+    let mut signals = properties.receive_signal("PropertiesChanged")?;
+    let report = || match bus::property::<bool>(conn, DEST, PATH, MANAGER, "LidClosed") {
+        Ok(closed) => changed(closed),
+        Err(e) => tracing::warn!("couldn't read the lid switch: {e}"),
+    };
+    report();
+    for msg in signals.by_ref() {
+        let Ok((interface, values, invalidated)) =
+            msg.body().deserialize::<(String, std::collections::HashMap<String, zvariant::OwnedValue>, Vec<String>)>()
+        else {
+            continue;
+        };
+        if interface == MANAGER && (values.contains_key("LidClosed") || invalidated.iter().any(|name| name == "LidClosed")) {
+            report();
+        }
+    }
     Ok(())
 }
 

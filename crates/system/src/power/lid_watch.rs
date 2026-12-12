@@ -6,9 +6,9 @@ use std::{
     time::Duration,
 };
 
-const DEST: &str = "org.freedesktop.login1";
-const PATH: &str = "/org/freedesktop/login1";
-const MANAGER: &str = "org.freedesktop.login1.Manager";
+use super::{DEST, MANAGER, PATH};
+
+const HANG_GUARD: Duration = Duration::from_secs(75);
 
 struct FakeLid(Arc<AtomicBool>);
 
@@ -31,10 +31,8 @@ impl Drop for TestBus {
 
 #[test]
 fn follows_the_lid_without_accessing_the_host_bus() {
-    // Nix's isolated build has no /var/tmp; its TMPDIR is in its build
-    // directory, which the builder puts under /var/tmp on the host.
-    let parent = if std::path::Path::new("/var/tmp").is_dir() { "/var/tmp".into() } else { std::env::temp_dir() };
-    let dir = tempfile::Builder::new().prefix("olo-lid-test-").tempdir_in(parent).unwrap();
+    // Linux allows 107 bytes in a Unix socket path, including "/bus".
+    let dir = crate::test_dir::with_limit("lid-", 103);
     let address = format!("unix:path={}", dir.path().join("bus").display());
     let config = dir.path().join("bus.conf");
     std::fs::write(
@@ -49,16 +47,20 @@ fn follows_the_lid_without_accessing_the_host_bus() {
     let mut process = Command::new("dbus-daemon")
         .args(["--nofork", "--print-address=1"])
         .arg(format!("--config-file={}", config.display()))
+        .current_dir(dir.path())
         .stdout(Stdio::piped())
         .spawn()
         .expect("start the private D-Bus daemon");
     let stdout = process.stdout.take().unwrap();
     let _bus = TestBus(process);
-    let mut ready = String::new();
-    BufReader::new(stdout).read_line(&mut ready).unwrap();
-    assert!(ready.trim().starts_with(&address), "private bus address: {ready}");
-    // This integration test is a separate process and has one test.
-    unsafe { std::env::set_var("DBUS_SYSTEM_BUS_ADDRESS", &address) };
+    let (sent, ready) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        BufReader::new(stdout).read_line(&mut line).unwrap();
+        let _ = sent.send(line);
+    });
+    let line = ready.recv_timeout(HANG_GUARD).expect("private bus startup");
+    assert!(line.trim().starts_with(&address), "private bus address: {line}");
 
     let lid = Arc::new(AtomicBool::new(false));
     let server = zbus::blocking::connection::Builder::address(address.as_str())
@@ -70,8 +72,9 @@ fn follows_the_lid_without_accessing_the_host_bus() {
         .build()
         .unwrap();
     let (tx, rx) = mpsc::channel();
-    olo_system::power::watch_lid(move |closed| tx.send(closed).unwrap()).unwrap();
-    assert!(!rx.recv_timeout(Duration::from_secs(5)).expect("initial lid state"));
+    let client = zbus::blocking::connection::Builder::address(address.as_str()).unwrap().build().unwrap();
+    std::thread::spawn(move || super::follow_lid(&client, |closed| tx.send(closed).unwrap()).unwrap());
+    assert!(!rx.recv_timeout(HANG_GUARD).expect("initial lid state"));
 
     for closed in [true, false] {
         lid.store(closed, Ordering::SeqCst);
@@ -79,6 +82,6 @@ fn follows_the_lid_without_accessing_the_host_bus() {
         server
             .emit_signal(None::<&str>, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged", &(MANAGER, changed, Vec::<String>::new()))
             .unwrap();
-        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).expect("lid change"), closed);
+        assert_eq!(rx.recv_timeout(HANG_GUARD).expect("lid change"), closed);
     }
 }
