@@ -47,15 +47,39 @@ pub use olo_xdg::realtime::is_realtime;
 /// `RLIMIT_RTTIME` from Olo's 30 s guard, leaving `data-loop` at
 /// `SCHED_OTHER` unless promoted directly.
 pub fn promote_own_audio_threads() {
+    let first = try_promote_own_audio_threads();
+    let _ = std::thread::Builder::new().name("rt-audio".into()).spawn(move || {
+        let mut consecutive = usize::from(first);
+        for delay_ms in [10, 50, 150, 400, 1000, 2500] {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            if try_promote_own_audio_threads() {
+                consecutive += 1;
+                if consecutive >= 2 {
+                    return;
+                }
+            } else {
+                consecutive = 0;
+            }
+        }
+    });
+}
+
+fn try_promote_own_audio_threads() -> bool {
     let pid = std::process::id();
-    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return };
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return false };
+    let mut all_rt = false;
     for task in tasks.flatten() {
         let Ok(tid) = task.file_name().to_string_lossy().parse::<u32>() else { continue };
         let comm = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
-        if comm.trim().starts_with(olo_protocol::performance::AUDIO_THREAD) && !is_realtime(tid) {
-            let _ = realtime(pid, tid, olo_protocol::performance::AUDIO_RT_PRIORITY);
+        if comm.trim().starts_with(olo_protocol::performance::AUDIO_THREAD) {
+            if is_realtime(tid) {
+                all_rt = true;
+            } else {
+                all_rt = realtime(pid, tid, olo_protocol::performance::AUDIO_RT_PRIORITY).is_ok();
+            }
         }
     }
+    all_rt
 }
 
 /// The lowest nice rtkit gives (−15 by default), or None without it.

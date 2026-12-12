@@ -210,6 +210,7 @@ fn service() -> ExitCode {
             {
                 tracing::warn!("voice: can't make the processed microphone the default: {e}");
             }
+            olo_system::priority::promote_own_audio_threads();
             state.running = true;
             state.error = None;
             if let Some(m) = &microphone {
