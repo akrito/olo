@@ -1390,6 +1390,9 @@ Bereits sauber
 Already saved as “{}”.
 Bereits gespeichert als „{}“.
 
+Also applies to floating windows.
+Gilt auch für schwebende Fenster.
+
 Also copy your folder in /var/tmp ({})
 Auch Ihren Ordner in /var/tmp kopieren ({})
 
@@ -10437,11 +10440,11 @@ Neuer Tresor …
 New Window
 Neues Fenster
 
-New Windows Open
-Neue Fenster öffnen
-
 New Windows Open In
 Neue Fenster öffnen in
+
+New Windows in Standard Mode
+Neue Fenster im Standardmodus
 
 New Worktree…
 Neuer Worktree …

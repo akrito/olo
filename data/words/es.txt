@@ -1390,6 +1390,9 @@ Ya está limpio
 Already saved as “{}”.
 Ya guardada como «{}».
 
+Also applies to floating windows.
+También se aplica a las ventanas flotantes.
+
 Also copy your folder in /var/tmp ({})
 Copiar también tu carpeta de /var/tmp ({})
 
@@ -10437,11 +10440,11 @@ Nueva bóveda…
 New Window
 Nueva ventana
 
-New Windows Open
-Ventanas nuevas
-
 New Windows Open In
 Ventanas nuevas en
+
+New Windows in Standard Mode
+Ventanas nuevas en modo Estándar
 
 New Worktree…
 Nuevo worktree…

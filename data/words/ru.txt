@@ -1402,6 +1402,9 @@ Already clean
 Already saved as “{}”.
 Уже сохранён как «{}».
 
+Also applies to floating windows.
+Также действует для плавающих окон.
+
 Also copy your folder in /var/tmp ({})
 Скопировать и вашу папку в /var/tmp ({})
 
@@ -10531,11 +10534,11 @@ New Vault…
 New Window
 Создать окно
 
-New Windows Open
-Новые окна
-
 New Windows Open In
 Где открывать окна
+
+New Windows in Standard Mode
+Новые окна в режиме «Стандарт»
 
 New Worktree…
 Новое рабочее дерево…

@@ -1384,6 +1384,9 @@ Already clean
 Already saved as “{}”.
 「{}」として保存済みです。
 
+Also applies to floating windows.
+フローティングウィンドウにも適用します。
+
 Also copy your folder in /var/tmp ({})
 /var/tmpのフォルダーもコピー（{}）
 
@@ -10390,11 +10393,11 @@ New Vault…
 New Window
 新しいウィンドウ
 
-New Windows Open
-新しいウィンドウの位置
-
 New Windows Open In
 新しいウィンドウを開く位置
+
+New Windows in Standard Mode
+標準モードの新しいウィンドウ
 
 New Worktree…
 新しいワークツリー…

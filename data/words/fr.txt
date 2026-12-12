@@ -1390,6 +1390,9 @@ Déjà propre
 Already saved as “{}”.
 Déjà enregistrée sous « {} ».
 
+Also applies to floating windows.
+Ce réglage vaut aussi pour les fenêtres flottantes.
+
 Also copy your folder in /var/tmp ({})
 Copier aussi votre dossier de /var/tmp ({})
 
@@ -10437,11 +10440,11 @@ Nouveau coffre…
 New Window
 Nouvelle fenêtre
 
-New Windows Open
-Nouvelles fenêtres
-
 New Windows Open In
 Nouvelles fenêtres dans
+
+New Windows in Standard Mode
+Nouvelles fenêtres en mode Standard
 
 New Worktree…
 Nouveau worktree…

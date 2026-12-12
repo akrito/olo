@@ -1617,13 +1617,9 @@ pub struct TilingSettings {
     /// A window dragged by its tab snaps into the places shown while it's
     /// dragged (app_server's `shell::snap`; Preferences ▸ Windows).
     pub snap: bool,
-    /// Where a new window of its own size opens (Preferences ▸ Windows ▸
-    /// New Windows Open): cascaded from its display's top left, as on
-    /// BeOS, or in the display's middle. A window coming back where it
-    /// was, a dialog or an alert, and a window tiled, zoomed or full
-    /// screen go where they did. `None` from a client built before it
-    /// (app_server keeps its own); [`TilingSettings::new_window_place`]
-    /// reads it.
+    /// Preferences ▸ Windows ▸ New Windows in Standard Mode. Also applies
+    /// to floating windows. When an older client omits this field,
+    /// app_server keeps the current setting.
     #[serde(default = "omitted_new_window_place", skip_serializing_if = "Option::is_none")]
     pub new_window_place: Option<NewWindowPlace>,
 }
@@ -1760,12 +1756,10 @@ impl NewWindows {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NewWindowPlace {
-    /// BeOS's: the first free step of a cascade from the display's top
-    /// left.
+    /// Start at the top left and take the first free cascade step.
     #[default]
     Cascade,
-    /// In the middle of the display; a step down and to the right of a
-    /// window already there.
+    /// Start in the middle and step down and right if it is taken.
     Center,
 }
 

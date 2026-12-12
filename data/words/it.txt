@@ -1390,6 +1390,9 @@ Già pulito
 Already saved as “{}”.
 Già salvata come “{}”.
 
+Also applies to floating windows.
+Vale anche per le finestre mobili.
+
 Also copy your folder in /var/tmp ({})
 Copia anche la tua cartella in /var/tmp ({})
 
@@ -10437,11 +10440,11 @@ Nuova cassaforte…
 New Window
 Nuova finestra
 
-New Windows Open
-Apertura delle nuove finestre
-
 New Windows Open In
 Apri le nuove finestre in
+
+New Windows in Standard Mode
+Nuove finestre in modalità Standard
 
 New Worktree…
 Nuovo albero di lavoro…

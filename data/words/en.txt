@@ -460,6 +460,7 @@ Along the Top
 Along the top of the window
 Already clean
 Already saved as “{}”.
+Also applies to floating windows.
 Also copy your folder in /var/tmp ({})
 Also copy your folders in /var/tmp (you have none)
 Also copy your {} folders in /var/tmp ({})
@@ -3462,8 +3463,8 @@ New To-Do
 New To-Do in {}
 New Vault…
 New Window
-New Windows Open
 New Windows Open In
+New Windows in Standard Mode
 New Worktree…
 New connections
 New description

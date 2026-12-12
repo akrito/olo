@@ -1384,6 +1384,9 @@ Already clean
 Already saved as “{}”.
 이미 ‘{}’(으)로 저장되어 있습니다.
 
+Also applies to floating windows.
+플로팅 창에도 적용됩니다.
+
 Also copy your folder in /var/tmp ({})
 /var/tmp의 폴더도 복사({})
 
@@ -10390,11 +10393,11 @@ New Vault…
 New Window
 새 창
 
-New Windows Open
-새 창 위치
-
 New Windows Open In
 새 창을 열 위치
+
+New Windows in Standard Mode
+표준 모드의 새 창
 
 New Worktree…
 새 작업 트리…

@@ -1390,6 +1390,9 @@ Al schoon
 Already saved as “{}”.
 Al bewaard als ‘{}’.
 
+Also applies to floating windows.
+Geldt ook voor zwevende vensters.
+
 Also copy your folder in /var/tmp ({})
 Ook uw map in /var/tmp kopiëren ({})
 
@@ -10437,11 +10440,11 @@ Nieuwe kluis…
 New Window
 Nieuw venster
 
-New Windows Open
-Nieuwe vensters openen
-
 New Windows Open In
 Nieuwe vensters openen in
+
+New Windows in Standard Mode
+Nieuwe vensters in de standaardmodus
 
 New Worktree…
 Nieuwe werkboom…

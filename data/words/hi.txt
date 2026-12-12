@@ -1390,6 +1390,9 @@ Already clean
 Already saved as “{}”.
 पहले से “{}” के रूप में सहेजी गई है।
 
+Also applies to floating windows.
+यह सेटिंग तैरती विंडो पर भी लागू होती है।
+
 Also copy your folder in /var/tmp ({})
 /var/tmp में आपका फ़ोल्डर भी कॉपी करें ({})
 
@@ -10437,11 +10440,11 @@ New Vault…
 New Window
 नई विंडो
 
-New Windows Open
-नई विंडो कहाँ खुलें
-
 New Windows Open In
 नई विंडो यहाँ खुलें
+
+New Windows in Standard Mode
+मानक मोड में नई विंडो
 
 New Worktree…
 नई वर्कट्री…

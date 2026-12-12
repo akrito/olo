@@ -1,5 +1,5 @@
 //! Where a new window opens (`TilingSettings::new_window_place`,
-//! Preferences ▸ Windows ▸ New Windows Open), on a headless app_server
+//! Preferences ▸ Windows ▸ New Windows in Standard Mode), on a headless app_server
 //! with real Wayland clients:
 //!
 //! - By default, in BeOS's cascade from the display's top left: a second

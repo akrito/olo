@@ -129,16 +129,12 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
                 ui.menu("main-count", counts, i, |f| f.label("Number of main windows:").divider(divider), |s, i| s.tiling.main_count = i as u32 + 1);
             });
         });
-        // Where a new window of its own size opens: BeOS's cascade from
-        // the top left, or the display's middle (app_server's
-        // `place_in_middle`). (Beside the windowing mode, with no note:
-        // under the miniature, and in German with a note, the window was
-        // taller than the smallest screen.)
         let place = s.tiling.new_window_place();
-        ui.bbox("New Windows Open", |ui| {
+        ui.bbox("New Windows in Standard Mode", |ui| {
             for p in NewWindowPlace::ALL {
                 ui.radio(p.title(), place == p, move |s| s.tiling.new_window_place = Some(p));
             }
+            ui.note("Also applies to floating windows.");
         });
         // The apps whose windows always float, never tiled (a window's
         // menu ▸ Float ▸ Always Float Its App, there where windows tile),

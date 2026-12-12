@@ -243,7 +243,7 @@ const KNOWN_AS: &[(&str, &str, &str)] = &[
     ("touchpad", "Palms and Hovering Fingers", "palm rejection"),
     ("touchpad", "Ignore the touchpad while typing", "palm rejection disable while typing dwt"),
     ("windows", "Default mode", "tiling floating stacking"),
-    ("windows", "New Windows Open", "window placement position center centre middle cascade new window"),
+    ("windows", "New Windows in Standard Mode", "window placement position center centre middle cascade new window"),
 ];
 
 /// Whether `item` is another program's app (a desktop entry's, not

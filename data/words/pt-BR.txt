@@ -1390,6 +1390,9 @@ Já está limpo
 Already saved as “{}”.
 Já salva como “{}”.
 
+Also applies to floating windows.
+Também se aplica às janelas flutuantes.
+
 Also copy your folder in /var/tmp ({})
 Copiar também sua pasta em /var/tmp ({})
 
@@ -10437,11 +10440,11 @@ Novo cofre…
 New Window
 Nova janela
 
-New Windows Open
-Abrir novas janelas
-
 New Windows Open In
 Abrir novas janelas em
+
+New Windows in Standard Mode
+Novas janelas no modo Padrão
 
 New Worktree…
 Nova árvore de trabalho…

@@ -1384,6 +1384,9 @@ Already clean
 Already saved as “{}”.
 已保存为“{}”。
 
+Also applies to floating windows.
+也适用于浮动窗口。
+
 Also copy your folder in /var/tmp ({})
 同时复制 /var/tmp 中您的文件夹（{}）
 
@@ -10390,11 +10393,11 @@ New Vault…
 New Window
 新建窗口
 
-New Windows Open
-新窗口位置
-
 New Windows Open In
 新窗口打开位置
+
+New Windows in Standard Mode
+标准模式下的新窗口
 
 New Worktree…
 新建工作树…
