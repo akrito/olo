@@ -108,18 +108,50 @@ pub fn refresh(config: &Config, copy: &Path, progress: &mut dyn FnMut(Progress),
     Ok(())
 }
 
-/// `url` into `to` (through `to`.part, then in its place, its time the
-/// server's), unless it's no newer than `since`: whether it was fetched.
+// Allow room for repository growth without letting a mirror fill the disk.
+const MAX_LIST: u64 = 64 << 20;
+
+/// Replace a list only after the server has sent the whole file.
 fn fetch(url: &str, since: Option<SystemTime>, to: &Path, repo: &str, progress: &mut dyn FnMut(Progress), stop: &AtomicBool) -> Result<bool, String> {
-    let part = to.with_extension(format!("{}.part", to.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default()));
+    let mut save = |body: &mut dyn Read, total: Option<u64>, when| {
+        let limit = if url.ends_with(".sig") { 1 << 20 } else { MAX_LIST };
+        let too_large = || format!("{url}: the file exceeds {limit} bytes");
+        if total.is_some_and(|size| size > limit) {
+            return Err(too_large());
+        }
+        let mut out = tempfile::NamedTempFile::new_in(to.parent().unwrap()).map_err(|e| e.to_string())?;
+        let mut buf = vec![0u8; 64 << 10];
+        let mut done = 0u64;
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return Err("stopped".into());
+            }
+            let n = body.read(&mut buf).map_err(|e| format!("{url}: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            done += n as u64;
+            if done > limit {
+                return Err(too_large());
+            }
+            out.write_all(&buf[..n]).map_err(|e| format!("{}: {e}", to.display()))?;
+            progress(Progress::Fetching { repo: repo.to_owned(), done, total });
+        }
+        if let Some(size) = total && size != done {
+            return Err(format!("{url}: it ended early ({done} of {size} bytes)"));
+        }
+        let _ = out.as_file().set_modified(when);
+        out.persist(to).map_err(|e| format!("{}: {e}", to.display()))?;
+        Ok(true)
+    };
     if let Some(path) = url.strip_prefix("file://") {
-        let from = Path::new(path);
-        let when = modified(from).ok_or_else(|| format!("{path}: not there"))?;
+        let mut from = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+        let meta = from.metadata().map_err(|e| e.to_string())?;
+        let when = meta.modified().map_err(|e| e.to_string())?;
         if since.is_some_and(|s| when <= s) {
             return Ok(false);
         }
-        std::fs::copy(from, &part).map_err(|e| format!("{path}: {e}"))?;
-        return put(&part, to, when);
+        return save(&mut from, Some(meta.len()), when);
     }
     let agent = agent();
     let mut req = agent.get(url);
@@ -134,44 +166,7 @@ fn fetch(url: &str, since: Option<SystemTime>, to: &Path, repo: &str, progress: 
     }
     let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse().ok());
     let when = resp.headers().get("last-modified").and_then(|v| parse_http_date(v.to_str().ok()?)).unwrap_or_else(SystemTime::now);
-    let mut body = resp.into_body().into_reader();
-    let mut out = std::fs::File::create(&part).map_err(|e| format!("{}: {e}", part.display()))?;
-    let mut buf = vec![0u8; 64 << 10];
-    let mut done = 0u64;
-    loop {
-        if stop.load(Ordering::Relaxed) {
-            let _ = std::fs::remove_file(&part);
-            return Err("stopped".into());
-        }
-        let n = body.read(&mut buf).map_err(|e| {
-            let _ = std::fs::remove_file(&part);
-            format!("{url}: {e}")
-        })?;
-        if n == 0 {
-            break;
-        }
-        out.write_all(&buf[..n]).map_err(|e| format!("{}: {e}", part.display()))?;
-        done += n as u64;
-        progress(Progress::Fetching { repo: repo.to_owned(), done, total });
-    }
-    drop(out);
-    // (Cut short: the list kept as it was, not a part of the new one.)
-    if total.is_some_and(|t| t != done) {
-        let _ = std::fs::remove_file(&part);
-        return Err(format!("{url}: it ended early ({done} of {} bytes)", total.unwrap_or(0)));
-    }
-    put(&part, to, when)
-}
-
-/// `part` in `to`'s place (a link to pacman's there replaced), its time
-/// `when`.
-fn put(part: &Path, to: &Path, when: SystemTime) -> Result<bool, String> {
-    let f = std::fs::File::options().write(true).open(part).map_err(|e| e.to_string())?;
-    let _ = f.set_modified(when);
-    drop(f);
-    let _ = std::fs::remove_file(to);
-    std::fs::rename(part, to).map_err(|e| format!("{}: {e}", to.display()))?;
-    Ok(true)
+    save(&mut resp.into_body().into_reader(), total, when)
 }
 
 /// The HTTPS client, certificates as the computer has them.
@@ -246,6 +241,24 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 mod tests {
     use super::*;
     use crate::tests::{scratch, write};
+
+    #[test]
+    fn a_mirror_cannot_replace_the_list_with_an_oversized_download() {
+        let tmp = scratch("large");
+        let root = tmp.path();
+        let list = root.join("mirror/core.db");
+        write(root, "mirror/core.db", "");
+        std::fs::File::options().write(true).open(&list).unwrap().set_len((64 << 20) + 1).unwrap();
+        write(root, "etc/pacman.conf", &format!("[options]\n[core]\nServer = file://{}/mirror\n", root.display()));
+        write(root, "var/lib/pacman/sync/core.db", "old");
+        let old = root.join("var/lib/pacman/sync/core.db");
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(UNIX_EPOCH).unwrap();
+        let copy = root.join("copy");
+        let mut last = None;
+        refresh(&Config::read(root).unwrap(), &copy, &mut |p| last = Some(p), &AtomicBool::new(false)).unwrap();
+        assert!(matches!(last, Some(Progress::Failed { .. })));
+        assert_eq!(std::fs::read_link(copy.join("sync/core.db")).unwrap(), old);
+    }
 
     /// Checking for updates: each list fetched into Olo's copy from the
     /// first server that has it (here `file://` ones), its signature with

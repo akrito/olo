@@ -34319,7 +34319,8 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   Olo hasn't fetched newer than pacman's is a link to pacman's. pacman's
   own lists newer than the packages would make a later `pacman -S` a
   partial upgrade, which Arch doesn't support (`checkupdates` does the
-  same). Lists are fetched on File ▸ Check for Updates, or once they're
+  same). Each list is limited to 64 MiB and its signature to 1 MiB,
+  even when a mirror omits the length. Lists are fetched on File ▸ Check for Updates, or once they're
   an hour old.
 - **The review is the transaction that's carried out** (Ben, on #24:
   "It will use libalpm through a root helper that holds one transaction
