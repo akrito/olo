@@ -161,6 +161,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
 
 ![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
+### OS Updates on Arch: no Stop once the update begins
+
+*14:56* — On Arch, Install Now starts the transaction shown in the review. Stop disappears because libalpm must finish installing the packages.
+
+![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
+
+### OS Updates on Arch: the review names the replacing package
+
+*14:56* — The review lists all three changes. The Why column names wireplumber as the replacement for pipewire-media-session.
+
+![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
+
+### OS Updates on Arch: a question while the update is worked out
+
+*14:56* — OS Updates asks whether wireplumber can replace pipewire-media-session before it shows the plan.
+
+![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
 
 ### More room for counts in Agent Armada
 
@@ -204,6 +221,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Token Pool before the German labels fit](2026-12-12/110019-token-pool-before-the-german-labels-fit.png)
 
+### Choosing a provider on Arch
+
+*10:56* — OS Updates lists all 40 packages that provide the same library. Press End to select the last one. The full name appears below the list.
+
+![Choosing a provider on Arch](2026-12-12/105656-choosing-a-provider-on-arch.png)
+
 ### Armada fits the German Vault title and update
 
 *10:45* — The Vault sheet gives the screen name and instruction two lines in a quarter tile. The menu bar shows which component needs an update and keeps the full message in a tip.
@@ -227,29 +250,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
 
 ![Quota resets in the desktop language](2026-12-12/093926-quota-resets-in-the-desktop-language.png)
-### OS Updates on Arch: no Stop once the update begins
-
-*14:56* — On Arch, Install Now starts the transaction shown in the review. Stop disappears because libalpm must finish installing the packages.
-
-![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
-
-### OS Updates on Arch: the review names the replacing package
-
-*14:56* — The review lists all three changes. The Why column names wireplumber as the replacement for pipewire-media-session.
-
-![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
-
-### OS Updates on Arch: a question while the update is worked out
-
-*14:56* — OS Updates asks whether wireplumber can replace pipewire-media-session before it shows the plan.
-
-![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
-
-### Choosing a provider on Arch
-
-*10:56* — OS Updates lists all 40 packages that provide the same library. Press End to select the last one. The full name appears below the list.
-
-![Choosing a provider on Arch](2026-12-12/105656-choosing-a-provider-on-arch.png)
 
 ### Token Pool shows when clients use their own sign-ins
 
