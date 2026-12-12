@@ -847,7 +847,7 @@ impl Deskbar {
     /// (its number and name, left to right), its own checked; choosing
     /// one goes there.
     fn display_menu(&self, own: &str) -> Menu {
-        let mut displays: Vec<&OutputInfo> = self.outputs.iter().filter(|o| o.mirror_of.is_none()).collect();
+        let mut displays: Vec<&OutputInfo> = self.outputs.iter().filter(|o| o.in_desktop()).collect();
         displays.sort_by_key(|o| o.position);
         let mut m = Menu::new("Displays");
         for o in displays {
@@ -864,7 +864,7 @@ impl Deskbar {
     fn displays_from(&self, own: Option<&str>) -> Vec<Option<String>> {
         let mut out = vec![own.map(str::to_owned)];
         if own.is_some() {
-            let mut others: Vec<&OutputInfo> = self.outputs.iter().filter(|o| o.mirror_of.is_none() && Some(o.name.as_str()) != own).collect();
+            let mut others: Vec<&OutputInfo> = self.outputs.iter().filter(|o| o.in_desktop() && Some(o.name.as_str()) != own).collect();
             others.sort_by_key(|o| o.position);
             out.extend(others.into_iter().map(|o| Some(o.name.clone())));
         }
@@ -1223,7 +1223,7 @@ impl Deskbar {
         let any = self.windows_on(display).any(|w| w.workspace == ws);
         // (As an application's menu: Show and Hide, Move All ▸, Close last.)
         let mut m = Menu::new(self.workspace_name(display, ws)).item("Show All", format!("ws-show:{ws}")).enabled(any).item("Hide All", format!("ws-hide:{ws}")).enabled(any).separator();
-        let mut displays: Vec<&OutputInfo> = self.outputs.iter().filter(|o| o.mirror_of.is_none()).collect();
+        let mut displays: Vec<&OutputInfo> = self.outputs.iter().filter(|o| o.in_desktop()).collect();
         displays.sort_by_key(|o| o.position);
         let mut to = Menu::new("Move All");
         for (k, d) in displays.iter().enumerate() {
@@ -1315,7 +1315,7 @@ impl Deskbar {
         // Its windows to any workspace of any display, another display,
         // or an agent's screen, as their tabs' menus move one (Move ▸,
         // its items named for where: the verb is the menu's).
-        let mut displays: Vec<&OutputInfo> = self.outputs.iter().filter(|o| o.mirror_of.is_none()).collect();
+        let mut displays: Vec<&OutputInfo> = self.outputs.iter().filter(|o| o.in_desktop()).collect();
         displays.sort_by_key(|o| o.position);
         let mut to = Menu::new(if several { "Move All" } else { "Move" });
         for (k, d) in displays.iter().enumerate() {
@@ -5387,7 +5387,7 @@ impl Hub {
     /// list counts. Closed can arrive first and open a replacement
     /// for a display that has already gone.
     fn sync_bars(&mut self) {
-        let wanted: Vec<Option<String>> = self.model.read().outputs.iter().filter(|o| o.mirror_of.is_none()).map(|o| Some(o.name.clone())).collect();
+        let wanted: Vec<Option<String>> = self.model.read().outputs.iter().filter(|o| o.in_desktop()).map(|o| Some(o.name.clone())).collect();
         tracing::debug!(?wanted, have = ?self.bars.iter().map(|(o, _)| o.clone()).collect::<Vec<_>>(), "displays");
         // A bar whose window the compositor closed (its display went,
         // or came back as another) is no bar: its display gets a new

@@ -3037,6 +3037,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Caps Lockをもう1つのControlキーにする
 
+{} is switched off.
+{}はオフです。
+
 Capture Client Requests Again
 クライアントの要求を再度記録
 

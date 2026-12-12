@@ -3053,6 +3053,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Caps Lock को दूसरी Control कुंजी बनाएँ
 
+{} is switched off.
+{} बंद है।
+
 Capture Client Requests Again
 क्लाइंट के अनुरोध फिर रिकॉर्ड करें
 

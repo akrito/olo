@@ -3053,6 +3053,9 @@ Limitar los datos pendientes de escritura en memoria
 Caps Lock is another Control key
 Bloq Mayús es otra tecla Control
 
+{} is switched off.
+{} está apagada.
+
 Capture Client Requests Again
 Volver a capturar las solicitudes de los clientes
 

@@ -3053,6 +3053,9 @@ Limita i dati non ancora scritti in memoria
 Caps Lock is another Control key
 Usa Blocco maiuscole come secondo tasto Control
 
+{} is switched off.
+{} è spento.
+
 Capture Client Requests Again
 Cattura di nuovo le richieste dei client
 

@@ -124,7 +124,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let profile = &self.settings.keyboard.profile;
         let (name, mut own) = shortcuts::begun_by(chord, profile);
         let workspaces = self.settings.workspace_count.max(1);
-        let displays = self.output_infos().iter().filter(|o| o.mirror_of.is_none()).count();
+        let displays = self.output_infos().iter().filter(|o| o.in_desktop()).count();
         own.retain(|(_, info)| match info.id {
             "next-display" | "previous-display" => displays > 1,
             "window-to-next-workspace" | "window-to-previous-workspace" => workspaces > 1,

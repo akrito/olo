@@ -458,10 +458,13 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// toward new ones (see `night`).
     pub white_point: Option<[f64; 3]>,
     pub night_fade: Option<crate::night::Fade>,
-    /// Screens that mirror another (out of the Space; see `desktop`).
+    /// Screens out of the Space (see `desktop`): those that mirror
+    /// another, and those switched off.
     pub mirrors: Vec<Output>,
     /// Built-in displays temporarily removed while the lid is closed.
     pub lid_hidden: Vec<Output>,
+    /// Screens switched off (`OutputConfig::enabled`), among `mirrors`.
+    pub displays_off: Vec<Output>,
     /// Layer surfaces that came before any display (`new_layer_surface`),
     /// put on the main one when it comes (`displays_changed`).
     pub homeless_layers: Vec<smithay::desktop::LayerSurface>,
@@ -1922,6 +1925,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             night_fade: None,
             mirrors: Vec::new(),
             lid_hidden: Vec::new(),
+            displays_off: Vec::new(),
             homeless_layers: Vec::new(),
             desktop_shown: Vec::new(),
             arranged: Vec::new(),

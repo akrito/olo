@@ -1918,6 +1918,9 @@ pub struct OutputInfo {
     /// The display this one mirrors (its connector), if it does.
     #[serde(default)]
     pub mirror_of: Option<String>,
+    /// Switched off and out of the desktop (`OutputConfig::enabled`).
+    #[serde(default)]
+    pub off: bool,
     /// Its brightness, 0–1, when it can be set from here.
     #[serde(default)]
     pub brightness: Option<f32>,
@@ -1976,7 +1979,7 @@ pub struct OutputInfo {
 /// the main one. None with only one display, which needs no number, and
 /// for a mirror (it shows another's picture).
 pub fn display_number(outputs: &[OutputInfo], output: &str) -> Option<i32> {
-    let mut shown: Vec<&OutputInfo> = outputs.iter().filter(|o| o.mirror_of.is_none()).collect();
+    let mut shown: Vec<&OutputInfo> = outputs.iter().filter(|o| o.in_desktop()).collect();
     if shown.len() < 2 {
         return None;
     }
@@ -2007,6 +2010,12 @@ pub fn workspace_name(display: Option<i32>, index: u32) -> String {
 }
 
 impl OutputInfo {
+    /// Part of the desktop, with windows and a Deskbar of its own: not
+    /// mirroring another, nor switched off.
+    pub fn in_desktop(&self) -> bool {
+        self.mirror_of.is_none() && !self.off
+    }
+
     /// What people call this display: "Built-in Display", the monitor's
     /// model, or its connector.
     pub fn display_name(&self) -> String {
@@ -2077,6 +2086,12 @@ pub struct OutputConfig {
     /// they change it while it follows the light.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light_bias: Option<f32>,
+    /// Used at all: `Some(false)` switches the display off and takes it
+    /// out of the desktop (its windows go to the others), as a laptop's
+    /// screen beside a monitor. Never every display: with none other on,
+    /// it is used whatever this says. None: on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
 }
 
 impl OutputConfig {
@@ -2100,6 +2115,7 @@ impl OutputConfig {
             auto_rotate: self.auto_rotate.or(other.auto_rotate),
             auto_brightness: self.auto_brightness.or(other.auto_brightness),
             light_bias: self.light_bias.or(other.light_bias),
+            enabled: self.enabled.or(other.enabled),
         }
     }
 }
@@ -4710,6 +4726,7 @@ mod tests {
             rotation: 0,
             main: false,
             mirror_of: mirror.map(Into::into),
+            off: false,
             brightness: None,
             number: None,
             panel: None,

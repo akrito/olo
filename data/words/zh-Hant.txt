@@ -3037,6 +3037,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 將 Caps Lock 用作額外的 Control 鍵
 
+{} is switched off.
+{} 已關閉。
+
 Capture Client Requests Again
 重新擷取用戶端要求
 

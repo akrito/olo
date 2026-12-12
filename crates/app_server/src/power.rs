@@ -1093,7 +1093,9 @@ impl<B: Backend> AnvilState<B> {
         let panels: Vec<_> = self.connected_outputs().filter(|o| is_internal(&o.name())).cloned().collect();
         let default = panels.iter().find(|o| self.power.default_panel(&o.name()));
         for output in &panels {
-            let dark = self.power.lid_closed || (self.power.panel_off && Some(output) == default);
+            // (Dark, too, while switched off in Preferences ▸ Display:
+            // neither the lid opening nor the brightness brings it back.)
+            let dark = self.power.lid_closed || (self.power.panel_off && Some(output) == default) || self.displays_off.contains(output);
             self.set_output_on(output, !dark);
         }
     }

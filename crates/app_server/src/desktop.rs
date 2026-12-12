@@ -522,6 +522,10 @@ pub fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
     if let Some(m) = &config.mirror {
         entry.mirror = (!m.is_empty()).then(|| m.clone());
     }
+    // (Kept only when off: on is the default.)
+    if let Some(on) = config.enabled {
+        entry.enabled = (!on).then_some(false);
+    }
     // The panel's corrections; Unknown, Unknown and Auto give it back
     // to Olo's own.
     if let Some(s) = config.subpixel {
@@ -2375,6 +2379,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     rotation,
                     main: main.as_ref() == Some(o),
                     mirror_of: source.map(|s| s.name()),
+                    off: self.displays_off.contains(o),
                     // (In HDR: where SDR's white is, `power::sdr_level`.)
                     brightness: if crate::power::in_hdr(o) { Some(crate::power::sdr_level(crate::color::applied(o).sdr_nits)) } else { self.power.brightness_for(&o.name()) },
                     number: None,
@@ -2534,19 +2539,38 @@ impl<B: Backend + 'static> AnvilState<B> {
     fn remap_mirrors(&mut self) -> bool {
         let all: Vec<Output> = self.space.outputs().chain(self.mirrors.iter()).cloned().collect();
         let display = &self.settings.display;
+        // Screens switched off (`OutputConfig::enabled`): out of the
+        // desktop as a mirror is, drawing nothing. Never all of them: with
+        // every one off, the main display (else the first) stays on, so
+        // unplugging the monitor brings the laptop's screen back.
+        let mut off: Vec<Output> = all.iter().filter(|o| display.config(&display_key(o), &o.name()).is_some_and(|c| c.enabled == Some(false))).cloned().collect();
+        if !all.is_empty() && off.len() == all.len() {
+            let keep = all.iter().find(|o| display.is_main(&display_key(o), &o.name())).unwrap_or(&all[0]).clone();
+            off.retain(|o| *o != keep);
+        }
         let wanted = |o: &Output| display.config(&display_key(o), &o.name()).and_then(|c| c.mirror.clone()).filter(|k| !k.is_empty());
         let mut sources: Vec<(Output, Option<Output>)> = Vec::new();
         for o in &all {
-            let source = wanted(o).and_then(|key| all.iter().find(|s| *s != o && (display_key(s) == key || s.name() == key) && wanted(s).is_none()).cloned());
+            // (One switched off mirrors nothing, and nothing mirrors it.)
+            let source = if off.contains(o) {
+                None
+            } else {
+                wanted(o).and_then(|key| all.iter().find(|s| *s != o && !off.contains(s) && (display_key(s) == key || s.name() == key) && wanted(s).is_none()).cloned())
+            };
             sources.push((o.clone(), source));
         }
         let mut changed = Vec::new();
         for (o, source) in &sources {
-            if crate::render::mirror_source(o) == *source {
+            let (is_off, was_off) = (off.contains(o), self.displays_off.contains(o));
+            if crate::render::mirror_source(o) == *source && is_off == was_off {
                 continue;
             }
             crate::render::set_mirror_source(o, source.clone());
-            if source.is_some() {
+            if is_off != was_off {
+                self.backend_data.set_output_on(o, !is_off);
+                info!(output = o.name(), off = is_off, "display switched off or on");
+            }
+            if source.is_some() || is_off {
                 // Its windows go as an unplugged display's do, and come
                 // back as it stops mirroring.
                 if self.space.outputs().any(|x| x == o) {
@@ -2560,7 +2584,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             info!(output = o.name(), mirrors = ?source.as_ref().map(|s| s.name()), "mirroring");
             changed.push(o.clone());
         }
-        self.mirrors = sources.into_iter().filter(|(_, s)| s.is_some()).map(|(o, _)| o).collect();
+        self.mirrors = sources.into_iter().filter(|(o, s)| s.is_some() || off.contains(o)).map(|(o, _)| o).collect();
+        self.displays_off = off;
+        // The built-in panel's backlight as the lid and its brightness
+        // have it too: one switched on again behind a closed lid stays dark.
+        self.sync_lid_panel();
         if changed.is_empty() {
             return false;
         }
@@ -2667,6 +2695,25 @@ impl<B: Backend + 'static> AnvilState<B> {
         {
             config.auto_rotate = Some(false);
         }
+        // Never the last display on switched off: it would come on anyway
+        // (`apply_mirroring`), and its saved "off" switch it off later,
+        // as soon as another is on.
+        if config.enabled == Some(false) && !self.space.outputs().any(|o| *o != output) {
+            return Err(format!("{name} is the only display on, so it can't be switched off"));
+        }
+        // Switched off, it keeps its place and whether it's the main
+        // display, for when it's on again (with nothing saved, it would come
+        // back after the others, and the main display would have moved).
+        if config.enabled == Some(false) && !self.displays_off.contains(&output) {
+            let main = self.main_output().as_ref() == Some(&output);
+            let entry = self.settings.display.config_mut(&display_key(&output), name);
+            if let Some(at) = before {
+                entry.position.get_or_insert((at.loc.x, at.loc.y));
+            }
+            if main && self.settings.display.main.is_none() {
+                self.settings.display.main = Some(display_key(&output));
+            }
+        }
         // In Olo Rescue: the person's own settings, saved, applied as it
         // ends (the displays stay on Rescue's).
         if let Some(r) = &mut self.rescue {
@@ -2716,7 +2763,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.sensors.turned = None;
         }
         self.apply_output_settings(&output);
-        if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) {
+        if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) || config.enabled.is_some() {
             self.apply_mirroring();
             self.follow_sensors();
             save_settings(&self.settings);

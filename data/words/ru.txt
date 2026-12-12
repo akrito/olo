@@ -3085,6 +3085,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Использовать Caps Lock как ещё одну клавишу Control
 
+{} is switched off.
+{} выключен.
+
 Capture Client Requests Again
 Снова записать запросы клиентов
 

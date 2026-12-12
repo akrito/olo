@@ -79,7 +79,7 @@ impl Rescue {
     /// If the one that had Rescue has gone, every surface is made again
     /// for what it is now.
     fn cover(&mut self) {
-        let names: Vec<String> = self.outputs.iter().filter(|o| o.mirror_of.is_none()).map(|o| o.name.clone()).collect();
+        let names: Vec<String> = self.outputs.iter().filter(|o| o.in_desktop()).map(|o| o.name.clone()).collect();
         self.windows.retain(|name, w| {
             let keep = names.contains(name) && w.is_open();
             if !keep {
