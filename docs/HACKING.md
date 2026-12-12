@@ -19141,9 +19141,11 @@ host keys or the other files that the server reads. Doctor checks the
 installed programs directly, with an empty environment, a five-second
 guard and a 64 KiB limit on each output stream. It makes no connection.
 
-Fedora 44 can restrict `/etc/ssh/sshd_config.d` to root. If Doctor
-cannot read that folder, it asks an administrator to check it. It makes
-no claim about the file and requests no privileges during a scan.
+Doctor checks server preferences only when an SSH service or socket is
+active or enabled. Fedora 44 can restrict `/etc/ssh/sshd_config.d` to
+root. If Doctor cannot read that folder, it asks an administrator to
+check it. It makes no claim about the file and requests no privileges
+during a scan.
 
 The helper checks the file again under a lock on its folder. Doctor
 recognizes its two previous templates and the exact file it would write

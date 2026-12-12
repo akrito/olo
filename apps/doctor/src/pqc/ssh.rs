@@ -185,6 +185,9 @@ pub(super) fn check(roots: &Roots, out: &mut PqcAudit) {
         if !path.parent().unwrap().is_dir() {
             continue;
         }
+        if server && !SERVICES.into_iter().chain(["ssh.socket", "sshd.socket"]).any(|unit| (roots.units)(unit).is_ok_and(|u| u.active || u.enabled)) {
+            continue;
+        }
         let name = if server { "OpenSSH server" } else { "OpenSSH client" };
         let kind = if server { "server" } else { "client" };
         let mut manual = |why: &str| out.ssh_manual.push(super::SshReview { id: format!("pqc:openssh-{kind}-review"), name: name.into(), detail: why.into() });
@@ -195,9 +198,6 @@ pub(super) fn check(roots: &Roots, out: &mut PqcAudit) {
                 continue;
             }
         };
-        if server && before.is_none() && !SERVICES.into_iter().chain(["ssh.socket", "sshd.socket"]).any(|unit| (roots.units)(unit).is_ok_and(|u| u.active || u.enabled)) {
-            continue;
-        }
         let Some(body) = supported.get_or_init(|| fitted(root)) else {
             manual(UNKNOWN);
             continue;
@@ -465,13 +465,27 @@ esac"#,
         roots.units = Box::new(|name| Ok(crate::fix::UnitState { active: name == "ssh.socket", ..Default::default() }));
         assert!(audit(&roots).os_upgrades.iter().any(|u| u.id == "pqc:openssh-server"));
         fs::write(&path, LEGACY_SERVER).unwrap();
+        let folder = path.parent().unwrap();
+        roots.units = Box::new(|name| Ok(crate::fix::UnitState { enabled: name == "sshd.service", ..Default::default() }));
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o000)).unwrap();
+        let off = scan(root, false);
+        let enabled = audit(&roots);
+        let restricted = fs::read_dir(folder).is_err();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(off.ssh_manual.is_empty());
+        assert!(!off.os_upgrades.iter().any(|u| u.id.contains("server")));
+        if restricted {
+            assert_eq!(enabled.ssh_manual[0].detail, ADMIN);
+            assert!(!enabled.os_upgrades.iter().any(|u| u.id.contains("server")));
+        }
+
         fs::write(root.join("reject"), "").unwrap();
-        let no = scan(root, false);
+        let no = audit(&roots);
         assert_eq!(no.ssh_manual.len(), 1);
         assert!(!no.os_upgrades.iter().any(|u| u.id.contains("server")));
         assert!(root.join("parsed").exists());
         fs::remove_file(root.join("reject")).unwrap();
-        let yes = scan(root, false);
+        let yes = audit(&roots);
         assert!(yes.os_upgrades.iter().any(|u| u.id == "pqc:openssh-server-strict"));
         fs::write(root.join("invalid"), "").unwrap();
         for (previous, proposed) in [(Some(LEGACY_SERVER), Some(SSH_SERVER_PQC_CONF)), (Some(LEGACY_SERVER), None), (None, Some(SSH_SERVER_PQC_CONF))] {
