@@ -807,7 +807,10 @@ fn frames_due(state: &mut AnvilState<HeadlessData>) -> std::time::Instant {
         // (A resting look that found only the keep-warm pixel changed
         // rests on.)
         let output = screen.output.clone();
-        let new = new && !(was_asleep && crate::render::warm_changed(&output)) || crate::wallpaper::coming(&output) || awake;
+        // A disconnected output keeps its decoded picture. It cannot
+        // upload any strips until it returns, so let it sleep meanwhile.
+        let uploading = crate::wallpaper::coming(&output) && state.space.output_geometry(&output).is_some();
+        let new = new && !(was_asleep && crate::render::warm_changed(&output)) || uploading || awake;
         screen.idle_frames = if new { 0 } else { screen.idle_frames.saturating_add(1) };
         if new && was_asleep {
             // Something changed without waking it (worth a wake): where.

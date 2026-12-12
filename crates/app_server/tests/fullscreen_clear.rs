@@ -214,9 +214,9 @@ impl TestServer {
         }
     }
 
-    fn screenshot_pixel(&self, tag: &str, x: u32, y: u32) -> [u8; 3] {
+    fn screenshot_pixel(&self, tag: &str, x: u32, y: u32, as_shown: bool) -> [u8; 3] {
         let path = self.guard.dir.join(format!("shot-{tag}.png"));
-        match self.request(&Request::Screenshot { path: path.to_string_lossy().into_owned(), output: None, window: None, border: true, pointer: false, format: ImageFormat::Png, as_shown: true }) {
+        match self.request(&Request::Screenshot { path: path.to_string_lossy().into_owned(), output: None, window: None, border: true, pointer: false, format: ImageFormat::Png, as_shown }) {
             Reply::Ok => {}
             other => panic!("screenshot({tag}) failed: {other:?}"),
         }
@@ -452,7 +452,7 @@ fn wait_for(server: &TestServer, conn: &Connection, app: &mut ClientState, queue
 fn assert_background_not_fullscreen_black(server: &TestServer, tag: &str) {
     let deadline = Instant::now() + HANG_GUARD;
     loop {
-        let px = server.screenshot_pixel(tag, 1270, 790);
+        let px = server.screenshot_pixel(tag, 1270, 790, true);
         if px != [0, 0, 0] {
             return;
         }
@@ -466,7 +466,7 @@ fn assert_background_not_fullscreen_black(server: &TestServer, tag: &str) {
 fn assert_background_is_fullscreen_black(server: &TestServer, tag: &str) {
     let deadline = Instant::now() + HANG_GUARD;
     loop {
-        let px = server.screenshot_pixel(tag, 1270, 790);
+        let px = server.screenshot_pixel(tag, 1270, 790, true);
         if px == [0, 0, 0] {
             return;
         }
@@ -798,4 +798,48 @@ fn a_stop_during_startup_saves_the_returning_windows() {
         assert_eq!(saved[0]["title"], "Home");
         assert_eq!(saved[0]["workspace"], 2);
     }
+}
+
+/// The worker finishes the first display's picture while it is away.
+/// Once the second display shows its own copy, both loads have finished.
+#[test]
+fn wallpaper_finishes_while_its_display_is_unplugged() {
+    use rustix::fs::{CWD, FileType, Mode, OFlags, mknodat, open};
+
+    // One strip per display, so the first frame can show the whole picture.
+    let server = TestServer::start("1280x800,1280x800");
+    server.plug_display("HEADLESS-2", false);
+    let picture = server.guard.dir.join("picture.png");
+    let ready = server.guard.dir.join("ready.png");
+    let color = [213, 33, 97];
+    image::RgbImage::from_pixel(8, 8, image::Rgb(color)).save(&ready).unwrap();
+    // Hold the first read at the file boundary until the display leaves.
+    mknodat(CWD, &picture, FileType::Fifo, Mode::RUSR | Mode::WUSR, 0).unwrap();
+    let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+    settings.wallpaper = Some(picture.to_string_lossy().into_owned());
+    assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
+    let deadline = Instant::now() + HANG_GUARD;
+    let mut writer = loop {
+        match open(&picture, OFlags::WRONLY | OFlags::NONBLOCK, Mode::empty()) {
+            Ok(fd) => break File::from(fd),
+            Err(rustix::io::Errno::NXIO) => {
+                assert!(Instant::now() < deadline, "hang waiting for the wallpaper reader");
+                std::thread::yield_now();
+            }
+            Err(e) => panic!("open wallpaper pipe: {e}"),
+        }
+    };
+    server.plug_display("HEADLESS-1", false);
+    std::fs::rename(&ready, &picture).unwrap();
+    writer.write_all(&std::fs::read(&picture).unwrap()).unwrap();
+    drop(writer);
+
+    server.plug_display("HEADLESS-2", true);
+    while server.screenshot_pixel("second", 640, 400, false) != color {
+        assert!(Instant::now() < deadline, "hang waiting for the second display's wallpaper");
+    }
+    server.plug_display("HEADLESS-2", false);
+    server.plug_display("HEADLESS-1", true);
+    // Render on request. The last scanout buffer may predate the unplug.
+    assert_eq!(server.screenshot_pixel("returned", 640, 400, false), color);
 }
