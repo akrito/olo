@@ -8020,6 +8020,7 @@ version = "0.1.0"
 dependencies = [
  "ignore",
  "libc",
+ "olo-files",
  "olo-sync",
  "olo-watch",
  "rustix 1.1.5",

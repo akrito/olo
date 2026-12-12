@@ -16,6 +16,7 @@ mod test_dir;
 
 pub mod copy;
 pub mod file;
+pub mod mounts;
 pub mod names;
 pub mod progress;
 pub mod trash;

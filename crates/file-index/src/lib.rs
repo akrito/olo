@@ -18,6 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use olo_files::mounts::{MOUNTINFO, Mounts};
 use olo_sync::{Mutex, RwLock};
 
 /// At most this many files are indexed.
@@ -45,9 +46,6 @@ pub struct Index {
     /// gives a file of its own.
     mountinfo: Option<PathBuf>,
 }
-
-/// Network filesystems and triggers that can mount one on lookup.
-const REMOTE_OR_TRIGGER: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "afs", "ceph", "glusterfs", "lustre", "davfs", "ncpfs", "coda", "autofs", "orangefs"];
 
 /// Both walks use the ignore crate's patterns. Its walker opens a folder
 /// before applying its filter, so we list the children ourselves.
@@ -102,22 +100,8 @@ impl Index {
     /// searchable, even on NFS, and map kernel paths to the spelling
     /// used by the caller when home is a link.
     fn left_out(&mut self, home: &Path) -> HashSet<PathBuf> {
-        let Ok(info) = std::fs::read(self.mountinfo.as_deref().unwrap_or(Path::new("/proc/self/mountinfo"))) else {
-            return HashSet::new();
-        };
-        let real = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
-        let out: HashSet<_> = info
-            .split(|&b| b == b'\n')
-            .filter_map(|line| {
-                // "ID PARENT MAJ:MIN ROOT POINT OPTIONS [TAGS…] - TYPE SOURCE OPTIONS"
-                let dash = line.windows(3).position(|w| w == b" - ")?;
-                let point = unescape(line[..dash].split(|&b| b == b' ').nth(4)?);
-                let kind = line[dash + 3..].split(|&b| b == b' ').next()?;
-                let far = kind == b"fuse" || kind == b"fuseblk" || kind.starts_with(b"fuse.") || kind.starts_with(b"fuseblk.") || REMOTE_OR_TRIGGER.iter().any(|n| n.as_bytes() == kind);
-                let inside = point.strip_prefix(&real).ok().filter(|r| !r.as_os_str().is_empty())?;
-                far.then(|| home.join(inside))
-            })
-            .collect();
+        let table = self.mountinfo.as_deref().unwrap_or(Path::new(MOUNTINFO));
+        let out = Mounts::read(table).unwrap_or_default().below(home);
         // A mount can cover an indexed folder without changing its parent.
         for mount in &out {
             if self.files.contains(mount) {
@@ -239,24 +223,6 @@ impl Index {
     pub fn folders(&self, home: &Path) -> Vec<PathBuf> {
         std::iter::once(home.to_owned()).chain(self.dirs.iter().cloned()).collect()
     }
-}
-
-/// A path as mountinfo writes it, with a space, tab, newline or backslash
-/// as three octal digits ("Google\040Drive").
-fn unescape(field: &[u8]) -> PathBuf {
-    let mut out = Vec::with_capacity(field.len());
-    let mut i = 0;
-    while i < field.len() {
-        let octal = field.get(i + 1..i + 4).filter(|d| field[i] == b'\\' && (b'0'..=b'3').contains(&d[0]) && d[1..].iter().all(|b| (b'0'..=b'7').contains(b)));
-        if let Some(d) = octal {
-            out.push((d[0] - b'0') * 64 + (d[1] - b'0') * 8 + (d[2] - b'0'));
-            i += 4;
-        } else {
-            out.push(field[i]);
-            i += 1;
-        }
-    }
-    PathBuf::from(std::ffi::OsStr::from_bytes(&out))
 }
 
 /// The most folders the index follows however many watches the kernel

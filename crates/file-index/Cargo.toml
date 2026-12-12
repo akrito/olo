@@ -9,6 +9,7 @@ license.workspace = true
 # features across every package (`.cargo/config.toml`), so a feature any
 # app turned on would be on in every app's build.
 [dependencies]
+olo-files.workspace = true
 olo-sync.workspace = true
 olo-watch.workspace = true
 tracing.workspace = true
