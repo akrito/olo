@@ -285,11 +285,15 @@ delegate_noop!(ClientState: ignore zxdg_decoration_manager_v1::ZxdgDecorationMan
 delegate_noop!(ClientState: ignore zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1);
 delegate_noop!(ClientState: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
 
-fn make_buffer(dir: &Path, tag: &str, seq: u32, w: i32, h: i32, shm: &wl_shm::WlShm, qh: &QueueHandle<ClientState>) -> (File, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer) {
+fn make_buffer(dir: &Path, w: i32, h: i32, shm: &wl_shm::WlShm, qh: &QueueHandle<ClientState>) -> (File, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer) {
     let stride = w * 4;
     let len = (stride * h) as usize;
-    let path = dir.join(format!("shm-{tag}-{seq}.bin"));
-    let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
+    // A restarted client can reuse its title while the compositor
+    // still holds the old buffer.
+    static NEXT_BUFFER: AtomicU32 = AtomicU32::new(0);
+    let seq = NEXT_BUFFER.fetch_add(1, Ordering::Relaxed);
+    let path = dir.join(format!("shm-{seq}.bin"));
+    let mut file = OpenOptions::new().read(true).write(true).create_new(true).open(&path).unwrap();
     file.write_all(&vec![0xff; len]).unwrap();
     let pool = shm.create_pool(file.as_fd(), len as i32, qh, ());
     let buffer = pool.create_buffer(0, w, h, stride, wl_shm::Format::Argb8888, qh, ());
@@ -301,10 +305,8 @@ struct FloatWindow {
     queue: EventQueue<ClientState>,
     app: ClientState,
     dir: PathBuf,
-    title: String,
     default_size: (i32, i32),
     current_size: (i32, i32),
-    seq: u32,
     surface: wl_surface::WlSurface,
     _xdg_surface: xdg_surface::XdgSurface,
     _toplevel: xdg_toplevel::XdgToplevel,
@@ -344,12 +346,12 @@ impl FloatWindow {
             queue.roundtrip(&mut app).unwrap();
         }
         let dir = server.guard.dir.clone();
-        let (file, pool, buffer) = make_buffer(&dir, title, 0, w, h, &shm, &qh);
+        let (file, pool, buffer) = make_buffer(&dir, w, h, &shm, &qh);
         surface.attach(Some(&buffer), 0, 0);
         surface.commit();
         queue.roundtrip(&mut app).unwrap();
         app.commit_size = None;
-        Self { conn, queue, app, dir, title: title.into(), default_size: (w, h), current_size: (w, h), seq: 1, surface, _xdg_surface: xdg_surface, _toplevel: toplevel, _deco: deco, _pool: pool, buffer, _file: file }
+        Self { conn, queue, app, dir, default_size: (w, h), current_size: (w, h), surface, _xdg_surface: xdg_surface, _toplevel: toplevel, _deco: deco, _pool: pool, buffer, _file: file }
     }
 
     fn pump(&mut self) {
@@ -367,8 +369,7 @@ impl FloatWindow {
             let (w, h) = if cw > 0 && ch > 0 { (cw, ch) } else { self.default_size };
             if (w, h) != self.current_size {
                 let qh = self.queue.handle();
-                let (file, pool, buffer) = make_buffer(&self.dir, &self.title, self.seq, w, h, self.app.shm.as_ref().unwrap(), &qh);
-                self.seq += 1;
+                let (file, pool, buffer) = make_buffer(&self.dir, w, h, self.app.shm.as_ref().unwrap(), &qh);
                 self._file = file;
                 self._pool = pool;
                 self.buffer = buffer;
@@ -438,10 +439,7 @@ impl FakeLayer {
         let bh = if ch > 0 { ch as i32 } else { req_h as i32 };
         let qh = self.queue.handle();
         let shm = self.app.shm.as_ref().unwrap().clone();
-        // Several layers can own buffers at the same time.
-        static NEXT_BUFFER: AtomicU32 = AtomicU32::new(0);
-        let seq = NEXT_BUFFER.fetch_add(1, Ordering::Relaxed);
-        let (file, pool, buffer) = make_buffer(&self.dir, "layer", seq, bw, bh, &shm, &qh);
+        let (file, pool, buffer) = make_buffer(&self.dir, bw, bh, &shm, &qh);
         self.surface.attach(Some(&buffer), 0, 0);
         self.surface.commit();
         self.queue.roundtrip(&mut self.app).unwrap();
