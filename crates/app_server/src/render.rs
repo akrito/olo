@@ -735,6 +735,9 @@ where
         output_render_elements.extend(crate::identify::element(renderer, output).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
         add_indicator(&mut output_render_elements, indicator);
         add_indicator(&mut output_render_elements, tab_tip);
+        for e in crate::shell::bundles::preview::elements(output) {
+            add_indicator(&mut output_render_elements, Some(OutputRenderElements::Window(Wrap::from(WindowRenderElement::Decoration(e)))));
+        }
         for e in shown {
             add_indicator(&mut output_render_elements, Some(e));
         }

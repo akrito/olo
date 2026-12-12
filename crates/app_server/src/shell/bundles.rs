@@ -9,6 +9,7 @@ mod frames;
 pub mod panel;
 pub use frames::Bundles;
 pub(crate) use frames::Slot;
+pub(crate) use frames::preview;
 pub(crate) use frames::reload;
 
 use std::collections::{BTreeMap, BTreeSet};

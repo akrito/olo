@@ -12421,6 +12421,13 @@ Drag the bundle tab to move the whole frame. Escape puts it back.
 A click opens the panel. The server handles the press before it
 can start an app's own window drag, even with Command held.
 
+Drag a row beyond the frame to see a separate window's outline.
+Release on the desktop to take that tab out of the group, or on
+another strip's insertion line to join that group. The preview uses
+only geometry. Escape, an invalid destination or a change to the
+source group leaves the tab in place. Hold Shift to select a range
+instead. A drag from a check box can never detach a tab.
+
 Right-click the bundle tab and choose Rename Bundle… to edit the
 heading. From a row, Shift+Tab moves to the filter and Shift+F10
 opens the bundle menu. The field starts with the name selected.

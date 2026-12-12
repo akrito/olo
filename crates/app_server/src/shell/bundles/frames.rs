@@ -4,6 +4,8 @@
 
 mod display;
 mod menu;
+pub(crate) mod preview;
+mod rows;
 pub(crate) use menu::Offer;
 mod seat;
 pub(crate) use seat::Slot;
@@ -41,6 +43,7 @@ pub struct Bundles {
     dirty: bool,
     painter: Option<display::Painter>,
     menu: Option<menu::Pending>,
+    row_drag: Option<rows::RowDrag>,
     pending: Vec<std::rc::Weak<display::Face>>,
     look: (u64, u64, &'static str),
     pub(crate) keys: BTreeSet<u32>,

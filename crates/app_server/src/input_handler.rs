@@ -325,6 +325,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// that it left), a window being moved goes back where it was. False
     /// when nothing is.
     fn escape_drag(&mut self) -> bool {
+        if self.cancel_row() {
+            return true;
+        }
         let pointer = self.pointer.clone();
         let moving = pointer.with_grab(|_, g| g.downcast_ref::<crate::shell::PointerMoveSurfaceGrab<BackendData>>().is_some_and(|m| m.started || m.bundle_tab.is_some())).unwrap_or(false);
         if !(moving || self.dragging) {

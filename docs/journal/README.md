@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *19:57* — The Russian name for Performance needs 179 points with its icon and margins. The sidebar takes three more points from the page on a 1280 × 800 screen. The window still fits beside Deskbar.
 
 ![Olo Doctor Preferences shows the full Russian section name](2026-12-12/195755-olo-doctor-preferences-shows-the-full-russian-se.png)
+### Drag a tab out of a bundle
+
+*20:21* — The blue outline shows where Amber will open when you release the button. Press Escape to leave Amber in the bundle, or drag it to another window’s tab strip to join that group.
+
+![Drag a tab out of a bundle](2026-12-12/202110-drag-a-tab-out-of-a-bundle.png)
 
 ### Tell two tab bundles with the same name apart
 

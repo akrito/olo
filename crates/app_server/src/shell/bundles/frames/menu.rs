@@ -27,7 +27,7 @@ enum Source {
 }
 
 #[derive(PartialEq, Eq)]
-struct Snapshot {
+pub(super) struct Snapshot {
     place: Place,
     frame: Frame,
     bundle: Option<(u64, Target)>,
@@ -65,6 +65,10 @@ impl Snapshot {
 }
 
 impl<B: Backend + 'static> AnvilState<B> {
+    pub(super) fn row_snapshot(&self, w: &WindowElement, id: u64) -> Option<Snapshot> {
+        self.tab_snapshot(w, Source::Panel(Some(id)), TabRead::Command).ok()
+    }
+
     fn tab_snapshot(&self, window: &WindowElement, source: Source, purpose: TabRead) -> Result<Snapshot, Block> {
         let frame = self.frame_for_tabs(window, purpose).ok_or(Block::Changed)?;
         frame.can_open()?;

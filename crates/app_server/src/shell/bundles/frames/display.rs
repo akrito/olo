@@ -113,7 +113,6 @@ impl Face {
         }
     }
 
-    #[cfg(test)]
     pub fn layout(&self) -> std::cell::Ref<'_, Layout> {
         std::cell::Ref::map(self.scene.borrow(), |s| &s.as_ref().unwrap().layout)
     }

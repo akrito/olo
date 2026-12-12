@@ -937,6 +937,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// subscribers (Deskbar) when the window list changed.
     pub fn tick(&mut self) {
         self.check_previous_panels();
+        self.check_row_drag();
         let t = std::time::Instant::now();
         if self.last_tick.is_some_and(|last| t.duration_since(last) < TICK) {
             // Owed: the loop wakes for it when it's due (`loop_timeout`).

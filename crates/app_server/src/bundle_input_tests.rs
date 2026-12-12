@@ -671,6 +671,108 @@ fn a_window_drop_over_a_panel_cannot_reach_the_app_behind_it() {
         assert!(rig.state.own_window_under(&other, over).is_none(), "the panel offered an app drop");
         rig.state.restore(&panel);
         rig.state.sync_groups();
-        assert_eq!(rig.state.own_window_under(&other, over).map(|(w, _)| w), Some(panel));
+        assert_eq!(rig.state.own_window_under(&other, over).map(|(w, _)| w), Some(panel.clone()));
+
+        // Watch the kit socket in this fixture's private runtime directory.
+        // The app drew its insertion mark, then the panel covered the tab.
+        use std::{io::BufRead, os::unix::net::UnixListener};
+        let rt = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
+        let pid = std::process::id() as i32;
+        let socket = UnixListener::bind(rt.join(format!("olo-menus-{pid}.sock"))).unwrap();
+        other.meta().owner.borrow_mut().as_mut().unwrap().0 = pid;
+        let read = || {
+            let (stream, _) = socket.accept().unwrap();
+            let line = std::io::BufReader::new(stream).lines().next().unwrap().unwrap();
+            serde_json::from_str::<serde_json::Value>(&line).unwrap()
+        };
+        let on = Some((&panel, over));
+        crate::window_drop::tell(&other, on, false);
+        assert!(read()["window_over"]["onto"].is_number());
+        rig.state.open_bundle(&panel).unwrap();
+        crate::window_drop::tell(&other, on, true);
+        // The worker sends menu commands in order, so a missing leave
+        // fails on the next command without waiting for a timeout.
+        crate::window_drop::invoke(pid, 1, "next");
+        let leave = read();
+        assert!(leave.get("window_over").is_some_and(|msg| msg["onto"].is_null() && msg["x"] == 0.0 && msg["y"] == 0.0), "left the app's drop mark on screen: {leave}");
+    });
+}
+
+fn drag_first_row(rig: &mut Rig, to: (i32, i32), before_release: impl FnOnce(&mut Rig)) -> u64 {
+    use super::{InputTime, wl_pointer::ButtonState};
+    use smithay::utils::Point;
+
+    let front = rig.state.focused_bundle().unwrap();
+    let at = rig.state.space.element_location(&front).unwrap() + crate::shell::deco::content_offset();
+    let face = front.decoration().bundle.as_ref().unwrap().face.clone();
+    while !face.ready() {
+        rig.step();
+    }
+    let (id, row, _) = face.layout().rows[0];
+    rig.state.warp_pointer((at + Point::from((row.x + row.w / 2, row.y + row.h / 2))).to_f64());
+    rig.state.pointer_button(0x110, ButtonState::Pressed, InputTime::now());
+    rig.step();
+    rig.state.warp_pointer(Point::from(to).to_f64());
+    rig.step();
+    assert!(rig.state.bundles.of(id).unwrap().contains(id), "preview removed the tab before release");
+    before_release(rig);
+    rig.state.pointer_button(0x110, ButtonState::Released, InputTime::now());
+    rig.step();
+    rig.state.sync_groups();
+    rig.state.sync_bundles(&rig.state.window_infos(), true);
+    id
+}
+
+#[test]
+fn dragging_a_row_out_only_detaches_on_a_valid_drop() {
+    isolated("input_handler::bundle_input_tests::dragging_a_row_out_only_detaches_on_a_valid_drop", || {
+        use crate::test_panels::{HEIGHT, WIDTH};
+
+        let mut rig = Rig::start();
+        let (mut clients, windows) = bundle(&mut rig);
+        let far = (2 * WIDTH - 1, HEIGHT - 5);
+        for (point, cancel) in [((-100, 230), false), (far, true)] {
+            drag_first_row(&mut rig, point, |rig| {
+                if cancel {
+                    rig.state.press_physical(&[1]);
+                }
+            });
+            assert!(rig.state.focused_bundle().is_some(), "cancelling a row drag revealed a tab");
+            assert!(windows.iter().all(|w| rig.state.bundles.of(w.id()).unwrap().contains(w.id())));
+        }
+        drag_first_row(&mut rig, far, |rig| rig.state.pointer_constrained = true);
+        rig.state.pointer_constrained = false;
+        assert!(rig.state.focused_bundle().is_some(), "a new hold must invalidate the preview");
+        let id = drag_first_row(&mut rig, far, |_| {});
+        let w = rig.state.focused_window().expect("the detached window takes focus");
+        assert_eq!(w.id(), id);
+        assert_eq!(rig.state.space.element_location(&w).unwrap().x, WIDTH);
+        assert!(windows.iter().all(|w| !w.has_bundle()));
+        for client in &mut clients {
+            assert!(client.take_buttons(&mut rig).is_empty());
+            assert!(client.take_keys(&mut rig).is_empty());
+        }
+    });
+}
+
+#[test]
+fn dragging_a_row_to_another_strip_transfers_only_that_tab() {
+    isolated("input_handler::bundle_input_tests::dragging_a_row_to_another_strip_transfers_only_that_tab", || {
+        use crate::test_panels::WIDTH;
+
+        let mut rig = Rig::start();
+        let (_clients, windows) = bundle(&mut rig);
+        let front = rig.state.focused_bundle().unwrap();
+        let mut destination = Window::framed(&mut rig, 3);
+        let onto = rig.state.space.elements().find(|w| w.app_id() == "olo.test.touch-3").unwrap().clone();
+        rig.state.open_bundle(&front).unwrap();
+        let id = drag_first_row(&mut rig, (WIDTH + 42, 9), |_| {});
+        let w = rig.state.focused_window().expect("the transferred tab takes focus");
+        assert_eq!(w.id(), id);
+        let members = rig.state.groups.mates(&onto);
+        assert_eq!(members.len(), 2);
+        assert!(members.contains(&w));
+        assert!(windows.iter().all(|w| !w.has_bundle()));
+        assert!(destination.take_buttons(&mut rig).is_empty());
     });
 }

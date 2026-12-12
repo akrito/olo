@@ -75,10 +75,9 @@ pub fn invoke(pid: i32, surface: u32, command: &str) {
 /// Over window `onto` at `at` (its content's coordinates), or over none
 /// of its app's (`onto` None); or let go there.
 pub fn tell(moved: &WindowElement, onto: Option<(&WindowElement, Point<f64, Logical>)>, dropped: bool) {
-    // The panel can have opened since the last motion.
-    if moved.frame_keyboard() || onto.is_some_and(|(w, _)| w.frame_keyboard()) {
-        return;
-    }
+    // A panel can cover either tab after the app draws its drop mark.
+    // Clear that mark with the same leave the app gets on motion away.
+    let onto = onto.filter(|(w, _)| !w.frame_keyboard() && !moved.frame_keyboard());
     let Some(pid) = moved.meta().owner.borrow().as_ref().map(|(pid, _)| *pid) else { return };
     let id = |w: &WindowElement| w.wl_surface().map(|s| smithay::reexports::wayland_server::Resource::id(&*s).protocol_id());
     let Some(window) = id(moved) else { return };
@@ -86,6 +85,7 @@ pub fn tell(moved: &WindowElement, onto: Option<(&WindowElement, Point<f64, Logi
         Some((w, at)) => (id(w), at.x, at.y),
         None => (None, 0.0, 0.0),
     };
+    let dropped = dropped && onto.is_some();
     let what = if dropped { "window_dropped" } else { "window_over" };
     let line = serde_json::json!({ what: { "window": window, "onto": onto, "x": x, "y": y } }).to_string();
     send(Note { pid, line, dropped });

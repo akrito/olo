@@ -102,6 +102,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let cut = if part == Part::Tab { deco.cut_title(&title, content) } else { None };
         drop(deco);
         if window.decoration().pressed == Part::Panel {
+            if self.move_row(window, location) {
+                return;
+            }
             self.panel_pointer(window, Input::Motion);
         } else if left_panel {
             self.leave_panel(window);
@@ -125,7 +128,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         deco.hover = Part::None;
         deco.pressed = Part::None;
         drop(deco);
-        if cancel {
+        if cancel && !self.cancel_row() {
             self.bundle_input(window, Input::Cancel);
         }
         if left_panel || cancel {
@@ -145,7 +148,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if !pressed {
             let was = std::mem::take(&mut window.decoration().pressed);
             if was == Part::Panel {
-                self.panel_pointer(window, Input::Up);
+                if !self.release_row(window, button == BTN_LEFT) {
+                    self.panel_pointer(window, Input::Up);
+                }
                 if hover != Part::Panel {
                     self.leave_panel(window);
                 }
@@ -221,8 +226,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let Some((target, origin)) = pointer.current_focus_at() else { return };
         if let PointerFocusTarget::SSD(ssd) = &target {
             let w = &ssd.0;
-            if bundle
-                && w.decoration().hover == Part::Bundle
+            let part = w.decoration().hover;
+            if bundle && part == Part::Panel {
+                self.press_row(w);
+            } else if bundle
+                && part == Part::Bundle
                 && let Some(b) = self.bundles.of(w.id())
             {
                 let id = b.id();
