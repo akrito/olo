@@ -1665,9 +1665,6 @@ those 34 failing is the namespace, not the change.
 Whether a package's tests write the account's files (its home, XDG folders, runtime folder):
 `tools/dev/stay-home PKG…` runs each test program alone with those folders empty and names
 what is in them after. It found Rex's palette index (found-8).
-If the only files it finds for `olo-interface` are in `mesa_shader_cache`, run it
-again with `MESA_SHADER_CACHE_DISABLE=true`. Mesa writes compiled shaders there
-even when the test uses software rendering.
 
 stay-home sees what a test writes, not what it reads. A test that dials over SSH reads the
 account's `~/.ssh/config` as it resolves the target, and would start a `ProxyCommand` of

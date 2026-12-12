@@ -20,3 +20,17 @@ fn gpu_timings() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("OLO_GPU_TIMINGS").is_some())
 }
+
+// The atlas tests open Vulkan even with software rendering. Disable
+// Mesa's disk cache before libtest starts any worker threads.
+#[cfg(all(test, target_os = "linux"))]
+#[used]
+#[unsafe(link_section = ".init_array")]
+static NO_SHADER_CACHE: extern "C" fn() = {
+    extern "C" fn disable() {
+        // SAFETY: startup runs before main on the only thread, and
+        // setenv copies both terminated strings.
+        unsafe { libc::setenv(c"MESA_SHADER_CACHE_DISABLE".as_ptr(), c"true".as_ptr(), 1) };
+    }
+    disable
+};
