@@ -1,6 +1,6 @@
 [package]
 name = "olo-find"
-description = "Find, on ripgrep's walker and searcher: names, contents or both under a folder, each hit made the caller's own item; Tracker's Find window and the Armada daemon's"
+description = "Find, on the file index's rules and ripgrep's searcher: names, contents or both under a folder, each hit made the caller's own item; Tracker's Find window and the Armada daemon's"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,14 @@ license.workspace = true
 # app turned on would be on in every app's build.
 [dependencies]
 olo-sync.workspace = true
-ignore = "0.4"
+olo-file-index.workspace = true
+olo-files.workspace = true
+rayon = "1.12"
 grep-searcher = "0.1"
 grep-regex = "0.1"
 grep-matcher = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+libc = "0.2"
+rustix = { version = "1", features = ["fs"] }

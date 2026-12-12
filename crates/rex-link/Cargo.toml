@@ -28,7 +28,7 @@ agents = ["dep:tokio", "dep:tungstenite", "dep:tokio-tungstenite", "dep:futures-
 # (Moving an account to another host: its key made here, the copy over
 # an SSH connection of the helper's own; Codex's daemon asked which
 # conversations it has open, over its control socket's WebSocket.)
-move = ["sync", "agents", "dep:russh"]
+move = ["sync", "agents", "dep:russh", "dep:olo-files"]
 # `olo-rex-link screen`: Agent Screens of the host's own (`src/screens.rs`):
 # Olo's release fetched from GitHub, checked and unpacked under the
 # account (olo-release: TLS and zstd, C both, so built where zig is, as
@@ -37,6 +37,7 @@ move = ["sync", "agents", "dep:russh"]
 screens = ["dep:olo-release", "dep:olo-screen-codec", "dep:libc"]
 
 [dependencies]
+olo-files = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 # (Agents' screens read: `agents`, what the host's agents service and the
@@ -67,6 +68,7 @@ regex = { version = "1", optional = true }
 # of the test's own, spoken to as the app speaks to it. (The app's Rex
 # client depends on this crate; only this crate's tests on it.)
 [dev-dependencies]
+rustix = { version = "1", features = ["fs"] }
 tempfile = "3"
 olo-rex-client.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "io-util", "net"] }

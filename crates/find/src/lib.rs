@@ -1,4 +1,4 @@
-//! Find, powered by ripgrep's crates: `ignore` walks the tree in parallel
+//! Find walks folders in parallel with the file index's ignore rules
 //! (skipping hidden and .gitignored files unless asked not to) and
 //! `grep-searcher` reads file contents, skipping binary files. Matching
 //! follows ripgrep's defaults: a literal string, smart case (case-blind
@@ -23,7 +23,9 @@ use std::{
 use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
-use ignore::{WalkBuilder, WalkState};
+use olo_file_index::SearchRules;
+use olo_files::mounts::{MOUNTINFO, Mounts};
+use rayon::prelude::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -81,7 +83,24 @@ fn matcher(text: &str) -> Option<RegexMatcher> {
 /// the caller's item of each path found (None: it went meanwhile, and isn't
 /// a hit); `send` gets batches of hits (at most every 150 ms) and is called
 /// a last time with `done = true`.
-pub fn spawn<T: Send + 'static>(q: Query, cancel: Arc<AtomicBool>, progress: Arc<Progress>, make: impl Fn(&Path) -> Option<T> + Send + Sync + 'static, send: impl Fn(Vec<Hit<T>>, bool) + Send + 'static) {
+pub fn spawn<T: Send + 'static>(
+    q: Query,
+    cancel: Arc<AtomicBool>,
+    progress: Arc<Progress>,
+    make: impl Fn(&Path) -> Option<T> + Send + Sync + 'static,
+    send: impl Fn(Vec<Hit<T>>, bool) + Send + 'static,
+) {
+    spawn_with_table(q, cancel, progress, make, send, MOUNTINFO.into())
+}
+
+fn spawn_with_table<T: Send + 'static>(
+    q: Query,
+    cancel: Arc<AtomicBool>,
+    progress: Arc<Progress>,
+    make: impl Fn(&Path) -> Option<T> + Send + Sync + 'static,
+    send: impl Fn(Vec<Hit<T>>, bool) + Send + 'static,
+    table: PathBuf,
+) {
     std::thread::spawn(move || {
         let Some(m) = matcher(q.text.trim()) else {
             send(Vec::new(), true);
@@ -93,7 +112,7 @@ pub fn spawn<T: Send + 'static>(q: Query, cancel: Arc<AtomicBool>, progress: Arc
             let root = q.root.clone();
             let mode = q.mode;
             let everything = q.everything;
-            std::thread::spawn(move || walk(&root, mode, everything, &m, &cancel, &progress, &make, tx))
+            std::thread::spawn(move || walk(&root, mode, everything, &m, &cancel, &progress, &make, tx, &table))
         };
         // Batch results so the window redraws a few times a second, not
         // once per hit.
@@ -121,86 +140,108 @@ pub fn spawn<T: Send + 'static>(q: Query, cancel: Arc<AtomicBool>, progress: Arc
 }
 
 #[allow(clippy::too_many_arguments)]
-fn walk<T: Send>(root: &Path, mode: Mode, everything: bool, m: &RegexMatcher, cancel: &AtomicBool, progress: &Progress, make: &(impl Fn(&Path) -> Option<T> + Sync), tx: mpsc::Sender<Hit<T>>) {
-    let skip = skipped_mounts();
-    WalkBuilder::new(root).standard_filters(!everything).filter_entry(move |e| !skip.iter().any(|m| m == e.path())).follow_links(false).build_parallel().run(|| {
-        let tx = tx.clone();
-        let mut searcher = SearcherBuilder::new().binary_detection(BinaryDetection::quit(0)).line_number(true).build();
-        Box::new(move |result| {
+fn walk<T: Send>(
+    root: &Path,
+    mode: Mode,
+    everything: bool,
+    m: &RegexMatcher,
+    cancel: &AtomicBool,
+    progress: &Progress,
+    make: &(impl Fn(&Path) -> Option<T> + Sync),
+    tx: mpsc::Sender<Hit<T>>,
+    table: &Path,
+) {
+    let Ok(mounts) = Mounts::read_with(table, virtual_fs) else { return };
+    let out = mounts.below(root);
+    let boundary = if cfg!(test) { table.parent() } else { None };
+    let parents = (!everything).then(|| SearchRules::parents(root, &mounts, boundary));
+    let root = Entry { path: root.to_owned(), kind: None, rules: parents.map(Arc::new) };
+    let children = |dir: &Entry| {
+        if cancel.load(Ordering::Relaxed) || dir.kind.is_some_and(|kind| !kind.is_dir()) {
+            return Vec::new();
+        }
+        let Ok(entries) = std::fs::read_dir(&dir.path) else { return Vec::new() };
+        let rules = dir.rules.as_ref().map(|r| Arc::new(r.child(&dir.path, &out)));
+        let mut children = Vec::new();
+        for entry in entries.flatten() {
             if cancel.load(Ordering::Relaxed) {
-                return WalkState::Quit;
+                break;
             }
-            let Ok(dent) = result else { return WalkState::Continue };
-            if dent.depth() == 0 {
-                return WalkState::Continue;
+            let path = entry.path();
+            // Even file_type can stat a mount if readdir returned DT_UNKNOWN.
+            if out.contains(&path) {
+                continue;
             }
-            let path = dent.path();
-            progress.scanned.fetch_add(1, Ordering::Relaxed);
-            if dent.file_type().is_some_and(|t| t.is_dir())
-                && let Ok(mut f) = progress.folder.try_lock()
-            {
-                *f = path.to_owned();
+            let Ok(kind) = entry.file_type() else { continue };
+            if rules.as_ref().is_some_and(|r| !r.visible(&path, kind.is_dir())) {
+                continue;
             }
-            let name = dent.file_name().to_string_lossy();
-            let by_name = mode != Mode::Contents && m.is_match(name.as_bytes()).unwrap_or(false);
-            let is_file = dent.file_type().is_some_and(|t| t.is_file());
-            let line = if !by_name && mode != Mode::Names && is_file { first_match(&mut searcher, m, path) } else { None };
-            if (by_name || line.is_some())
-                && let Some(entry) = make(path)
-                && tx.send(Hit { entry, line }).is_err()
-            {
-                return WalkState::Quit;
-            }
-            WalkState::Continue
-        })
+            children.push(Entry { path, kind: Some(kind), rules: if kind.is_dir() { rules.clone() } else { None } });
+        }
+        children
+    };
+    // Keep the same upper bound as ignore's parallel walker. Each worker
+    // reuses its search buffer, and folders can be listed in parallel.
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(12);
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("Find worker threads");
+    pool.install(|| {
+        rayon::iter::walk_tree_prefix(root, children).for_each_init(
+            || SearcherBuilder::new().binary_detection(BinaryDetection::quit(0)).line_number(true).build(),
+            |searcher, entry| {
+                let Some(kind) = entry.kind else { return };
+                if cancel.load(Ordering::Relaxed) {
+                    return;
+                }
+                let path = &entry.path;
+                progress.scanned.fetch_add(1, Ordering::Relaxed);
+                if kind.is_dir()
+                    && let Ok(mut f) = progress.folder.try_lock()
+                {
+                    *f = path.to_owned();
+                }
+                let name = path.file_name().unwrap().to_string_lossy();
+                let by_name = mode != Mode::Contents && m.is_match(name.as_bytes()).unwrap_or(false);
+                let line = if !by_name && mode != Mode::Names && kind.is_file() { first_match(searcher, m, path) } else { None };
+                if (by_name || line.is_some())
+                    && let Some(entry) = make(path)
+                {
+                    let _ = tx.send(Hit { entry, line });
+                }
+            },
+        );
     });
 }
 
-/// Mount points not worth searching: kernel pseudo-filesystems (/proc,
-/// /sys, /dev…), runtime state and network mounts, which can be slow or
-/// hang. Real disks mounted anywhere (/home, /var, /run/media/…) are kept.
-fn skipped_mounts() -> Vec<PathBuf> {
-    const VIRTUAL: &[&str] = &[
-        "proc",
-        "sysfs",
-        "devtmpfs",
-        "devpts",
-        "cgroup",
-        "cgroup2",
-        "securityfs",
-        "debugfs",
-        "tracefs",
-        "fusectl",
-        "configfs",
-        "bpf",
-        "pstore",
-        "efivarfs",
-        "mqueue",
-        "hugetlbfs",
-        "autofs",
-        "binfmt_misc",
-        "rpc_pipefs",
-        "nfs",
-        "nfs4",
-        "cifs",
-        "smb3",
-        "9p",
-        "fuse.sshfs",
-        "fuse.gvfsd-fuse",
-        "fuse.portal",
-    ];
-    let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts") else { return Vec::new() };
-    mounts
-        .lines()
-        .filter_map(|l| {
-            let mut f = l.split_whitespace();
-            let (_, dir, kind) = (f.next()?, f.next()?, f.next()?);
-            // /proc/mounts escapes spaces as \040.
-            let dir = PathBuf::from(dir.replace("\\040", " "));
-            let runtime = kind == "tmpfs" && (dir.starts_with("/run") && !dir.starts_with("/run/media") || dir.starts_with("/dev"));
-            (VIRTUAL.contains(&kind) || runtime).then_some(dir)
-        })
-        .collect()
+struct Entry {
+    path: PathBuf,
+    kind: Option<std::fs::FileType>,
+    rules: Option<Arc<SearchRules>>,
+}
+
+/// In addition to the mounts the index skips, leave out kernel files
+/// and runtime state. Keep real disks under /run/media.
+fn virtual_fs(dir: &Path, kind: &[u8]) -> bool {
+    matches!(
+        kind,
+        b"proc"
+            | b"sysfs"
+            | b"devtmpfs"
+            | b"devpts"
+            | b"cgroup"
+            | b"cgroup2"
+            | b"securityfs"
+            | b"debugfs"
+            | b"tracefs"
+            | b"fusectl"
+            | b"configfs"
+            | b"bpf"
+            | b"pstore"
+            | b"efivarfs"
+            | b"mqueue"
+            | b"hugetlbfs"
+            | b"binfmt_misc"
+            | b"rpc_pipefs"
+    ) || kind == b"tmpfs" && (dir.starts_with("/run") && !dir.starts_with("/run/media") || dir.starts_with("/dev"))
 }
 
 /// The first line of `path` that matches, with its number.
@@ -229,18 +270,35 @@ impl Sink for First<'_> {
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_mounts.rs"]
+mod test_mounts;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     /// Each hit made as its path (the name and the path are what's asked).
-    fn run(root: &Path, text: &str, mode: Mode, everything: bool) -> Vec<Hit<PathBuf>> {
+    fn search(root: &Path, text: &str, mode: Mode, everything: bool, table: &Path) -> Vec<Hit<PathBuf>> {
         let (tx, rx) = mpsc::channel();
         let make = |p: &Path| Some(p.to_owned());
-        spawn(Query { root: root.into(), text: text.into(), mode, everything }, Arc::new(AtomicBool::new(false)), Arc::default(), make, move |hits, done| {
-            let _ = tx.send((hits, done));
-        });
+        spawn_with_table(
+            Query { root: root.into(), text: text.into(), mode, everything },
+            Arc::new(AtomicBool::new(false)),
+            Arc::default(),
+            make,
+            move |hits, done| {
+                let _ = tx.send((hits, done));
+            },
+            table.to_owned(),
+        );
         let mut all = Vec::new();
-        for (hits, done) in rx {
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let deadline = Instant::now() + HANG_GUARD;
+        loop {
+            let (hits, done) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).expect("Find did not finish");
             all.extend(hits);
             if done {
                 break;
@@ -252,8 +310,11 @@ mod tests {
 
     #[test]
     fn names_contents_and_filters() {
-        let dir = std::env::temp_dir().join(format!("olo-find-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = test_dir::new("olo-find-");
+        let dir = scratch.path().join("root");
+        let table = scratch.path().join("mountinfo");
+        test_mounts::write(&table, &[]);
+        let run = |root: &Path, text: &str, mode, all| search(root, text, mode, all, &table);
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::create_dir_all(dir.join(".hidden")).unwrap();
         std::fs::write(dir.join("Report.txt"), "nothing here\n").unwrap();
@@ -279,6 +340,77 @@ mod tests {
         // Hidden and ignored files only when asked.
         let all = names(&run(&dir, "report", Mode::Names, true));
         assert!(all.contains(&"report-old.txt".to_owned()) && all.contains(&"report.log".to_owned()));
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_an_explicit_search_enters_a_cloud_drive() {
+        use std::fs;
+        let scratch = test_dir::new("find-mounts-");
+        let home = scratch.path().join("home");
+        let table = scratch.path().join("mountinfo");
+        let drive = home.join("Cloud \t\n\\");
+        let disk = home.join("Disk");
+        let git = home.join("Git/.git");
+        let ignore = home.join("Ignore/.ignore");
+        let patterns = home.join("Patterns/.gitignore");
+        let exclude = home.join("Exclude/.git/info/exclude");
+        fs::create_dir_all(home.join("Patterns/.git")).unwrap();
+        let mounts = [&drive, &git, &ignore, &patterns, &exclude];
+        for dir in mounts.into_iter().chain([&disk]) {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("needle"), "find me").unwrap();
+        }
+        test_mounts::write(&table, &mounts.map(|p| (p.as_path(), "fuse.rclone")));
+        let opened = test_mounts::watch(&[&drive, &disk, &git, &ignore, &patterns, &exclude]);
+        for everything in [true, false] {
+            let hits = search(&home, "needle", Mode::Either, everything, &table);
+            assert_eq!(opened(), [disk.as_path()]);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].entry, disk.join("needle"));
+        }
+        // A link chosen as the root also names the drive. It gives no
+        // permission to open a second mount inside it.
+        let alias = scratch.path().join("link");
+        std::os::unix::fs::symlink(&drive, &alias).unwrap();
+        let nested = drive.join("nested");
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join("other"), "find me").unwrap();
+        test_mounts::write(&table, &[(&drive, "fuse.rclone"), (&nested, "nfs")]);
+        let selected = test_mounts::watch(&[&drive, &nested]);
+        for root in [&drive, &alias] {
+            let hits = search(root, "find me", Mode::Contents, false, &table);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].entry, root.join("needle"));
+            assert_eq!(selected(), [drive.as_path()]);
+        }
+    }
+
+    #[test]
+    fn searching_through_a_link_skips_the_same_mounted_parent_rules() {
+        use std::{fs, os::unix::fs::symlink};
+        let scratch = test_dir::new("find-link-");
+        let parent = scratch.path().join("parent");
+        let alias = scratch.path().join("alias");
+        let table = scratch.path().join("mountinfo");
+        let sub = parent.join("sub");
+        let remote = parent.join(".ignore");
+        let local = sub.join(".ignore");
+        let wanted = sub.join("wanted");
+        let skipped = sub.join("skipped");
+        fs::create_dir_all(&sub).unwrap();
+        symlink(&parent, &alias).unwrap();
+        fs::write(&remote, "wanted\n").unwrap();
+        fs::write(&local, "skipped\n").unwrap();
+        fs::write(&wanted, "needle").unwrap();
+        fs::write(&skipped, "needle").unwrap();
+        test_mounts::write(&table, &[(&remote, "fuse.rclone")]);
+        let opened = test_mounts::watch(&[&remote, &local, &wanted, &skipped]);
+        for dir in [parent, alias] {
+            let root = dir.join("sub");
+            let hits = search(&root, "needle", Mode::Contents, false, &table);
+            assert_eq!(opened(), [local.as_path(), wanted.as_path()], "through {}", dir.display());
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].entry, root.join("wanted"));
+        }
     }
 }

@@ -13,6 +13,7 @@
 //! path (`/home/ubuntu` in `/home/ubuntu-work` or `/mnt/x/home/ubuntu` is
 //! left as it is). Run once (`--once`: a file it writes when done).
 
+use olo_files::mounts::{MOUNTINFO, Mounts};
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -178,7 +179,7 @@ pub fn project_name(path: &str) -> String {
 fn project_cwd(dir: &Path) -> Option<String> {
     let files = std::fs::read_dir(dir).ok()?;
     for f in files.filter_map(|e| e.ok()).filter(|e| e.file_name().to_str().is_some_and(|n| n.ends_with(".jsonl"))) {
-        let reader = BufReader::new(std::fs::File::open(f.path()).ok()?);
+        let reader = BufReader::new(std::fs::File::options().read(true).custom_flags(libc::O_NOFOLLOW).open(f.path()).ok()?);
         for line in reader.split(b'\n').take(50).filter_map(|l| l.ok()) {
             if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&line)
                 && let Some(cwd) = v["cwd"].as_str()
@@ -290,7 +291,7 @@ const KEYED: &[&str] = &[
 const STARTUP: &[&str] = &[".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".config/fish/config.fish"];
 
 /// The files under `home` a pattern of [`KEYED`] names.
-fn expand(home: &Path, pattern: &str) -> Vec<PathBuf> {
+fn expand(home: &Path, pattern: &str, mounts: &Mounts) -> Vec<PathBuf> {
     let mut found = vec![home.to_path_buf()];
     let parts: Vec<&str> = pattern.split('/').collect();
     for (i, part) in parts.iter().enumerate() {
@@ -304,7 +305,7 @@ fn expand(home: &Path, pattern: &str) -> Vec<PathBuf> {
                     next.push(d.clone());
                     if let Ok(rd) = std::fs::read_dir(&d) {
                         for e in rd.filter_map(|e| e.ok()) {
-                            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                            if !mounts.points().contains(&e.path()) && e.file_type().is_ok_and(|t| t.is_dir()) {
                                 stack.push(e.path());
                             }
                         }
@@ -315,22 +316,37 @@ fn expand(home: &Path, pattern: &str) -> Vec<PathBuf> {
                     for e in rd.filter_map(|e| e.ok()) {
                         let name = e.file_name();
                         let Some(name) = name.to_str() else { continue };
-                        let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
-                        if name.starts_with(pre) && name.ends_with(post) && name.len() >= pre.len() + post.len() && (last || is_dir) {
+                        if name.starts_with(pre)
+                            && name.ends_with(post)
+                            && name.len() >= pre.len() + post.len()
+                            && !mounts.points().contains(&e.path())
+                            && (last || e.file_type().is_ok_and(|t| t.is_dir()))
+                        {
                             next.push(e.path());
                         }
                     }
                 }
             } else {
                 let p = at.join(part);
-                if std::fs::symlink_metadata(&p).is_ok() {
+                if mounts.points().contains(&p) {
+                    continue;
+                }
+                let Ok(md) = p.symlink_metadata() else { continue };
+                if !last && md.is_symlink() {
+                    // Match children against the spelling in mountinfo.
+                    if mounts.blocked(&p, Some(home)).is_none()
+                        && let Ok(dir) = p.canonicalize()
+                    {
+                        next.push(dir);
+                    }
+                } else {
                     next.push(p);
                 }
             }
         }
         found = next;
     }
-    found.retain(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file()));
+    found.retain(|p| p.symlink_metadata().is_ok_and(|md| md.is_file() || md.is_symlink() && mounts.blocked(p, Some(home)).is_none() && p.is_file()));
     found.sort();
     found.dedup();
     found
@@ -338,13 +354,17 @@ fn expand(home: &Path, pattern: &str) -> Vec<PathBuf> {
 
 /// Walks the home (one filesystem, never into what the move's own files
 /// are), calling `each` for every entry by its `lstat`.
-fn walk(home: &Path, each: &mut dyn FnMut(&Path, &std::fs::Metadata)) {
+fn walk(home: &Path, mounts: &Mounts, each: &mut dyn FnMut(&Path, &std::fs::Metadata)) {
+    let out = mounts.below(home);
     let dev = std::fs::symlink_metadata(home).map(|m| m.dev()).unwrap_or(0);
     let mut stack = vec![home.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         for e in rd.filter_map(|e| e.ok()) {
             let path = e.path();
+            if out.contains(&path) {
+                continue;
+            }
             let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
             each(&path, &meta);
             if meta.is_dir() && meta.dev() == dev && !path.ends_with(".local/state/olo-rex/move") {
@@ -359,17 +379,22 @@ fn walk(home: &Path, each: &mut dyn FnMut(&Path, &std::fs::Metadata)) {
 /// home and their git links made right too).
 #[cfg(test)]
 pub fn fix(home: &Path, old: &str, new: &str) -> Fixed {
-    fix_with(home, &[], old, new)
+    fix_with(home, &[], old, new, &Mounts::default())
 }
 
-pub fn fix_with(home: &Path, also: &[PathBuf], old: &str, new: &str) -> Fixed {
+fn fix_with(home: &Path, also: &[PathBuf], old: &str, new: &str, mounts: &Mounts) -> Fixed {
+    let real_home = home.canonicalize().unwrap_or_else(|_| home.to_owned());
+    let home = real_home.as_path();
     let mut done = Fixed::default();
     let rel = |p: &Path| p.strip_prefix(home).map(|r| r.display().to_string()).unwrap_or_else(|_| p.display().to_string());
     // Claude Code's project folders first (their transcripts are then
     // rewritten where they are).
     let projects = home.join(".claude/projects");
     let (old_name, new_name) = (project_name(old), project_name(new));
-    if let Ok(rd) = std::fs::read_dir(&projects) {
+    if mounts.blocked(&projects, Some(home)).is_none()
+        && let Ok(projects) = projects.canonicalize()
+        && let Ok(rd) = std::fs::read_dir(&projects)
+    {
         let mut names: Vec<String> = rd.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
         names.sort();
         for name in names {
@@ -380,12 +405,17 @@ pub fn fix_with(home: &Path, also: &[PathBuf], old: &str, new: &str) -> Fixed {
             // (Named as the old home's, but it may be a folder beside it:
             // `/home/ubuntu-work`. Its transcripts say.)
             let dir = projects.join(&name);
+            let target = projects.join(format!("{new_name}{rest}"));
+            // A rename would move a mount too. Keep both trees in place
+            // if either contains a mount we cannot visit.
+            if mounts.points().iter().any(|m| m.starts_with(&dir) || m.starts_with(&target)) || dir.is_symlink() || target.is_symlink() {
+                continue;
+            }
             if let Some(cwd) = project_cwd(&dir)
                 && !(cwd == old || cwd.starts_with(&format!("{old}/")))
             {
                 continue;
             }
-            let target = projects.join(format!("{new_name}{rest}"));
             let moved = if target.exists() { merge_into(&dir, &target) } else { std::fs::rename(&dir, &target) };
             match moved {
                 Ok(()) => done.projects.push(format!("{name} → {new_name}{rest}")),
@@ -420,11 +450,11 @@ pub fn fix_with(home: &Path, also: &[PathBuf], old: &str, new: &str) -> Fixed {
             gitdirs.push(path.to_path_buf());
         }
     };
-    walk(home, &mut each);
+    walk(home, mounts, &mut each);
     for root in also {
         if let Ok(meta) = std::fs::symlink_metadata(root) {
             if meta.is_dir() {
-                walk(root, &mut each);
+                walk(root, mounts, &mut each);
             } else {
                 each(root, &meta);
             }
@@ -444,7 +474,6 @@ pub fn fix_with(home: &Path, also: &[PathBuf], old: &str, new: &str) -> Fixed {
             }
         }
     }
-    let real_home = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
     for path in gitdirs {
         // (A git link of a folder of /var/tmp's is edited there: its own
         // root stands for the home's.)
@@ -457,7 +486,7 @@ pub fn fix_with(home: &Path, also: &[PathBuf], old: &str, new: &str) -> Fixed {
         }
     }
     for pattern in KEYED {
-        for path in expand(home, pattern) {
+        for path in expand(home, pattern, mounts) {
             match rewrite_file(&path, &real_home, old, new) {
                 Ok(Rewrite::Changed) => done.rewritten.push(rel(&path)),
                 Ok(Rewrite::Same) => {}
@@ -469,6 +498,9 @@ pub fn fix_with(home: &Path, also: &[PathBuf], old: &str, new: &str) -> Fixed {
     }
     for name in STARTUP {
         let path = home.join(name);
+        if mounts.blocked(&path, Some(home)).is_some() {
+            continue;
+        }
         let Ok(text) = std::fs::read(&path) else { continue };
         for (n, line) in text.split(|&b| b == b'\n').enumerate() {
             if rewritten(line, old.as_bytes(), new.as_bytes()).is_some() {
@@ -480,9 +512,14 @@ pub fn fix_with(home: &Path, also: &[PathBuf], old: &str, new: &str) -> Fixed {
 }
 
 /// Top-level entries in `/var/tmp` owned by `uid`.
-fn var_tmp_owned(uid: u32) -> Vec<PathBuf> {
-    let Ok(rd) = std::fs::read_dir("/var/tmp") else { return Vec::new() };
-    let mut out: Vec<PathBuf> = rd.filter_map(|e| e.ok()).filter(|e| std::fs::symlink_metadata(e.path()).is_ok_and(|m| m.uid() == uid)).map(|e| e.path()).collect();
+fn var_tmp_owned(uid: u32, mounts: &Mounts) -> Vec<PathBuf> {
+    let dir = Path::new("/var/tmp");
+    if mounts.blocked(dir, None).is_some() {
+        return Vec::new();
+    }
+    let out = mounts.below(dir);
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out: Vec<PathBuf> = rd.filter_map(|e| e.ok()).filter(|e| !out.contains(&e.path()) && std::fs::symlink_metadata(e.path()).is_ok_and(|m| m.uid() == uid)).map(|e| e.path()).collect();
     out.sort();
     out
 }
@@ -528,9 +565,16 @@ pub fn run(args: &[String]) -> i32 {
             }
         }
     }
+    let mounts = match Mounts::read(Path::new(MOUNTINFO)) {
+        Ok(mounts) => mounts,
+        Err(e) => {
+            eprintln!("olo-rex-link move fix: {MOUNTINFO}: {e}");
+            return 1;
+        }
+    };
     if var_tmp {
         // SAFETY: a getter.
-        also.extend(var_tmp_owned(unsafe { libc::getuid() }));
+        also.extend(var_tmp_owned(unsafe { libc::getuid() }, &mounts));
         also.sort();
         also.dedup();
     }
@@ -552,7 +596,7 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(&new));
-    let done = fix_with(&home, &also, &old, &new);
+    let done = fix_with(&home, &also, &old, &new, &mounts);
     let report = done.json().to_string();
     // (Kept, whole or not at all, only when nothing failed: a second run
     // tries again what didn't go.)
@@ -566,6 +610,12 @@ pub fn run(args: &[String]) -> i32 {
     0
 }
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_mounts.rs"]
+mod test_mounts;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -587,20 +637,14 @@ mod tests {
         assert_eq!(r("nothing here"), None);
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let d = PathBuf::from(format!("/var/tmp/olo-rex-link-fix-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
-
     /// A moved home made right: the agents' files rewritten (their times
     /// kept), Claude's project folders renamed and merged (one beside the
     /// home's left), symlinks into the old home retargeted, a worktree's
     /// links rewritten both ways, a startup file's mention said, not edited.
     #[test]
     fn a_moved_home_is_made_right() {
-        let home = scratch("home");
+        let scratch = test_dir::new("fix-home-");
+        let home = scratch.path().to_owned();
         let w = |p: &str, s: &str| {
             let path = home.join(p);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -636,7 +680,6 @@ mod tests {
         assert_eq!(r(".bashrc"), "export PATH=/home/ubuntu/bin:$PATH\n# fine\n", "said, not edited");
         assert_eq!(done.mentions, [".bashrc:1"]);
         assert_eq!(done.projects, ["-home-ubuntu-proj → -home-fedora-proj"]);
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// A dotfile linked into a folder of the old home's is found once its
@@ -646,7 +689,8 @@ mod tests {
     /// the one before it.
     #[test]
     fn linked_dotfiles_are_made_right_where_they_point() {
-        let root = scratch("linked");
+        let scratch = test_dir::new("fix-linked-");
+        let root = scratch.path().to_owned();
         // (The destination's home as the source's links name it: the old
         // home is `root/old`, which isn't there, the new `root/home`.)
         let home = root.join("home");
@@ -670,7 +714,6 @@ mod tests {
         assert_eq!(std::fs::metadata(home.join("ro")).unwrap().permissions().mode() & 0o777, 0o555);
         std::fs::set_permissions(home.join("ro"), std::fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(rewritten(b"/a+/a+/a+/x", b"/a+/a+", b"/b").map(|v| String::from_utf8(v).unwrap()), Some("/b/a+/x".to_owned()));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Two project folders merged lose nothing: the newer of two files in
@@ -678,7 +721,8 @@ mod tests {
     /// beside it.
     #[test]
     fn merging_loses_nothing() {
-        let root = scratch("merge");
+        let scratch = test_dir::new("fix-merge-");
+        let root = scratch.path().to_owned();
         let (from, to) = (root.join("from"), root.join("to"));
         for d in [&from, &to] {
             std::fs::create_dir_all(d.join("sub")).unwrap();
@@ -695,6 +739,43 @@ mod tests {
         assert_eq!(std::fs::read_to_string(to.join("s.jsonl.older")).unwrap(), "theirs");
         assert_eq!(std::fs::read_to_string(to.join("sub/a")).unwrap(), "a");
         assert_eq!(std::fs::read_to_string(to.join("x.moved")).unwrap(), "a file");
-        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fix_only_visits_drives_named_by_the_caller() {
+        use std::fs;
+        let scratch = test_dir::new("fix-drives-");
+        let home = scratch.path().join("home");
+        let table = scratch.path().join("mountinfo");
+        let cloud = home.join("Cloud\tDrive");
+        let projects = home.join(".claude/projects");
+        let sessions = home.join(".codex/sessions/remote");
+        let fish = home.join(".config/fish");
+        let local = home.join("local");
+        for path in [&cloud, &projects, &sessions, &fish, &local] {
+            fs::create_dir_all(path).unwrap();
+        }
+        let data = "/home/old/project";
+        fs::write(local.join(".git"), data).unwrap();
+        fs::write(cloud.join(".git"), data).unwrap();
+        fs::write(sessions.join("history.jsonl"), data).unwrap();
+        fs::write(fish.join("config.fish"), data).unwrap();
+        fs::create_dir(projects.join("-home-old")).unwrap();
+        std::os::unix::fs::symlink(cloud.join(".git"), home.join(".bashrc")).unwrap();
+        test_mounts::write(&table, &[(&cloud, "fuse.rclone"), (&projects, "nfs4"), (&sessions, "fuse.sshfs"), (&fish, "cifs")]);
+        let mounts = Mounts::read(&table).unwrap();
+        let opened = test_mounts::watch(&[&local, &cloud, &projects, &sessions, &fish]);
+        let done = fix_with(&home, &[], "/home/old", "/home/new", &mounts);
+        assert_eq!(opened(), [local.as_path()]);
+        assert!(done.failed.is_empty(), "{:?}", done.failed);
+        assert_eq!(done.worktrees, ["local/.git"]);
+        assert!(done.projects.is_empty() && done.rewritten.is_empty() && done.mentions.is_empty());
+        assert_eq!(fs::read_to_string(local.join(".git")).unwrap(), "/home/new/project");
+        assert_eq!(fs::read_to_string(cloud.join(".git")).unwrap(), data);
+        assert_eq!(fs::read_to_string(sessions.join("history.jsonl")).unwrap(), data);
+        assert!(projects.join("-home-old").is_dir());
+        let done = fix_with(&cloud, &[], "/home/old", "/home/new", &mounts);
+        assert_eq!(done.worktrees, [".git"]);
+        assert_eq!(fs::read_to_string(cloud.join(".git")).unwrap(), "/home/new/project");
     }
 }

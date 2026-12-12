@@ -79,11 +79,17 @@ impl Rules {
         Self { ignore: load(dir.join(".ignore")), git: if repo || in_repo { load(dir.join(".gitignore")) } else { None }, exclude, repo }
     }
 
-    fn visible(stack: &[Self], path: &Path, folder: bool) -> bool {
+    fn visible(stack: &[impl std::borrow::Borrow<Self>], path: &Path, folder: bool, global: Option<&Gitignore>) -> bool {
         // Closest rule first within each class. .ignore overrides Git,
         // and Git's rules stop at the nearest repository boundary.
-        let repo = stack.iter().rposition(|r| r.repo).unwrap_or(stack.len());
-        let patterns = stack.iter().rev().filter_map(|r| r.ignore.as_ref()).chain(stack[repo..].iter().rev().filter_map(|r| r.git.as_ref())).chain(stack.get(repo).and_then(|r| r.exclude.as_ref()));
+        let repo = stack.iter().rposition(|r| r.borrow().repo).unwrap_or(stack.len());
+        let patterns = stack
+            .iter()
+            .rev()
+            .filter_map(|r| r.borrow().ignore.as_ref())
+            .chain(stack[repo..].iter().rev().filter_map(|r| r.borrow().git.as_ref()))
+            .chain(stack.get(repo).and_then(|r| r.borrow().exclude.as_ref()))
+            .chain(global.filter(|_| repo < stack.len()));
         for pattern in patterns {
             let matched = pattern.matched(path, folder);
             if !matched.is_none() {
@@ -92,6 +98,66 @@ impl Rules {
         }
         !path.file_name().unwrap().as_bytes().starts_with(b".")
     }
+}
+
+/// Find can start inside a repository. It also shares a folder's rules
+/// between parallel searches of its children.
+#[derive(Clone, Default)]
+pub struct SearchRules {
+    stack: Vec<Arc<Rules>>,
+    global: Option<Arc<Gitignore>>,
+}
+
+impl SearchRules {
+    pub fn parents(root: &Path, mounts: &Mounts, boundary: Option<&Path>) -> Self {
+        let mut rules = Self::default();
+        if boundary.is_none() {
+            rules.global = global_ignore(mounts).map(Arc::new);
+        }
+        let parents: Vec<_> = root.ancestors().skip(1).take_while(|p| boundary.is_none_or(|base| p.starts_with(base))).collect();
+        for parent in parents.into_iter().rev() {
+            rules.push(parent, &mounts.below(parent));
+        }
+        rules
+    }
+
+    fn push(&mut self, dir: &Path, out: &HashSet<PathBuf>) {
+        let in_repo = self.stack.iter().any(|r| r.repo);
+        self.stack.push(Arc::new(Rules::read(dir, out, in_repo)));
+    }
+
+    pub fn child(&self, dir: &Path, out: &HashSet<PathBuf>) -> Self {
+        let mut next = self.clone();
+        next.push(dir, out);
+        next
+    }
+
+    pub fn visible(&self, path: &Path, folder: bool) -> bool {
+        Rules::visible(&self.stack, path, folder, self.global.as_deref())
+    }
+}
+
+/// Check the paths the ignore crate can open to find core.excludesFile,
+/// then check the named file before loading it.
+fn global_ignore(mounts: &Mounts) -> Option<Gitignore> {
+    let home = std::env::home_dir()?;
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
+    let configs = [
+        Some(home.join(".gitconfig")),
+        Some(xdg.join("git/config")),
+        std::env::var_os("GIT_CONFIG_GLOBAL").map(PathBuf::from),
+        Some(std::env::var_os("GIT_CONFIG_SYSTEM").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/etc/gitconfig".into())),
+    ];
+    if configs.iter().flatten().any(|path| mounts.blocked(path, None).is_some()) {
+        return None;
+    }
+    let file = ignore::gitignore::gitconfig_excludes_path()?;
+    if mounts.blocked(&file, None).is_some() || !file.is_file() {
+        return None;
+    }
+    let mut rules = GitignoreBuilder::new(std::env::current_dir().ok()?);
+    rules.add(file);
+    rules.build().ok()
 }
 
 impl Index {
@@ -155,7 +221,7 @@ impl Index {
             }
             let Ok(kind) = entry.file_type() else { continue };
             let folder = kind.is_dir();
-            if !Rules::visible(stack, &path, folder) {
+            if !Rules::visible(stack, &path, folder, None) {
                 continue;
             }
             if missing.remove(&path) {

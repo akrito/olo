@@ -8046,8 +8046,13 @@ dependencies = [
  "grep-matcher",
  "grep-regex",
  "grep-searcher",
- "ignore",
+ "libc",
+ "olo-file-index",
+ "olo-files",
  "olo-sync",
+ "rayon",
+ "rustix 1.1.5",
+ "tempfile",
 ]
 
 [[package]]
@@ -9018,6 +9023,7 @@ dependencies = [
  "memchr",
  "olo-agent-context",
  "olo-agent-screen",
+ "olo-files",
  "olo-pqc",
  "olo-release",
  "olo-rex-client",
@@ -9026,6 +9032,7 @@ dependencies = [
  "quinn",
  "regex",
  "russh",
+ "rustix 1.1.5",
  "rustls",
  "serde",
  "serde_json",

@@ -19,6 +19,11 @@ pub struct Mounts(HashSet<PathBuf>);
 
 impl Mounts {
     pub fn read(table: &Path) -> io::Result<Self> {
+        Self::read_with(table, |_, _| false)
+    }
+
+    /// Find also leaves out virtual filesystems and runtime state.
+    pub fn read_with(table: &Path, extra: impl Fn(&Path, &[u8]) -> bool) -> io::Result<Self> {
         let info = std::fs::read(table)?;
         let out = info
             .split(|&b| b == b'\n')
@@ -28,7 +33,7 @@ impl Mounts {
                 let point = unescape(line[..dash].split(|&b| b == b' ').nth(4)?);
                 let kind = line[dash + 3..].split(|&b| b == b' ').next()?;
                 let far = kind == b"fuse" || kind == b"fuseblk" || kind.starts_with(b"fuse.") || kind.starts_with(b"fuseblk.") || REMOTE_OR_TRIGGER.iter().any(|n| n.as_bytes() == kind);
-                far.then_some(point)
+                (far || extra(&point, kind)).then_some(point)
             })
             .collect();
         Ok(Self(out))
