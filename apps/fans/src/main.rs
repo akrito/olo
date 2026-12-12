@@ -958,6 +958,10 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1001,22 +1005,16 @@ mod tests {
         assert_eq!(level_for(61.0, board), FULL);
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = PathBuf::from(format!("/var/tmp/olo-fans-test-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     /// A level the fans don't take doesn't end the service: they're the
     /// firmware's, it's said (once), and tried again later; a level
     /// taken after that is as any other.
     #[test]
     fn a_level_not_taken_is_said_and_tried_again() {
-        let dir = scratch("refused");
+        let scratch = test_dir::new("fans-refused-");
+        let dir = scratch.path();
         // (A fan file that can't be written: a folder.)
         let now = Instant::now();
-        let mut fans = Fans::new(&dir, &dir.join("status"), now);
+        let mut fans = Fans::new(dir, &dir.join("status"), now);
         fans.note("");
         assert_eq!(std::fs::read_to_string(dir.join("status")).unwrap(), "level=auto why=\n");
         let e = fans.set(5, "19 W", now).unwrap_err();
@@ -1032,13 +1030,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("status")).unwrap(), "level=5 why=19 W\n");
         // (A plain file keeps the tail of the longer "watchdog 30" said first.)
         assert!(std::fs::read_to_string(dir.join("fan")).unwrap().starts_with("level 5"));
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// The driver is told to take levels at its next loading, once.
     #[test]
     fn the_driver_is_told_to_take_levels() {
-        let dir = scratch("conf");
+        let scratch = test_dir::new("fans-conf-");
+        let dir = scratch.path();
         let control = dir.join("fan_control");
         assert!(!takes_levels(&control));
         std::fs::write(&control, "N\n").unwrap();
@@ -1052,7 +1050,6 @@ mod tests {
         std::fs::write(&conf, "options thinkpad_acpi fan_control=0\n").unwrap();
         assert!(keep_levels(&conf).unwrap());
         assert_eq!(std::fs::read_to_string(&conf).unwrap(), CONF);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -212,8 +212,8 @@ mod tests {
     /// ThinkPad driver's option alone.
     #[test]
     fn an_asus_laptop_gets_the_service_without_a_driver_option() {
-        let root = PathBuf::from(format!("/var/tmp/olo-doctor-fans-asus-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = crate::test_dir::new("doctor-fans-asus-");
+        let root = scratch.path();
         let places = Places::under(&root.join("root"));
         put(root.join("root/sys/class/hwmon/hwmon8/name"), "asus_custom_fan_curve\n");
         let bin = root.join("bin");
@@ -223,7 +223,6 @@ mod tests {
         run(&first);
         let s = look(&places).unwrap();
         assert_eq!((s.profile, s.installed, s.control), (Profile::Cooler, true, true));
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

@@ -137,10 +137,14 @@ impl Places {
         self.at("/sys/module/thinkpad_acpi/parameters/fan_control")
     }
 
+    pub fn hwmon(&self) -> PathBuf {
+        self.at("/sys/class/hwmon")
+    }
+
     /// asus-wmi's fan curves (an ASUS laptop's: eight points a fan, which
     /// its firmware follows), if this computer has them.
     pub fn curves(&self) -> Option<PathBuf> {
-        std::fs::read_dir(self.at("/sys/class/hwmon"))
+        std::fs::read_dir(self.hwmon())
             .ok()?
             .flatten()
             .map(|e| e.path())
@@ -665,6 +669,12 @@ pub fn write_curve(dir: &Path, fan: u8, curve: &Curve) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    fn tree(name: &str) -> (tempfile::TempDir, Places) {
+        let root = crate::test_dir::new(&format!("fans-{name}-"));
+        let places = Places::under(root.path());
+        (root, places)
+    }
+
     fn put(path: PathBuf, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -700,7 +710,7 @@ mod tests {
         assert!(earlier(&tight, 3).windows(2).all(|w| w[1].0 > w[0].0));
 
         assert_eq!(look(&p), None);
-        let dir = root.join("sys/class/hwmon/hwmon8");
+        let dir = root.path().join("sys/class/hwmon/hwmon8");
         put(dir.join("name"), "asus_custom_fan_curve\n");
         for fan in [1, 2] {
             for (i, (t, pwm)) in px13.iter().enumerate() {
@@ -725,7 +735,6 @@ mod tests {
         let s = look(&p).unwrap();
         assert_eq!((s.profile, s.control, s.amiss()), (Profile::Cool, true, None));
         assert_eq!(s.now(), "Now: the computer follows Olo's curve.");
-        let _ = std::fs::remove_dir_all(root);
     }
 
     /// A stand-in for the PX13's firmware: putting one fan's own curve
@@ -821,8 +830,7 @@ mod tests {
     #[test]
     fn a_curve_left_at_the_end_is_given_back_after_a_restart() {
         let (root, _) = tree("marker");
-        std::fs::create_dir_all(&root).unwrap();
-        let marker = root.join("curves");
+        let marker = root.path().join("curves");
         let mut fw = Px13::new();
         let mut keeper = Keeper::marked(marker.clone());
         keeper.follow(&mut fw, Some(1)).unwrap();
@@ -841,7 +849,6 @@ mod tests {
         fw.stuck = false;
         assert_eq!(keeper.follow(&mut fw, None), Ok(vec![]));
         assert_eq!((fw.enable, fw.given, marker.exists()), ([2, 2], [None, None], false));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A curve read from the firmware that isn't one (falling, past the
@@ -863,9 +870,9 @@ mod tests {
 
     /// A tree with an ASUS laptop's curves and the service's files, as
     /// `look` reads them.
-    fn asus_tree(name: &str) -> (PathBuf, Places) {
+    fn asus_tree(name: &str) -> (tempfile::TempDir, Places) {
         let (root, places) = tree(name);
-        put(root.join("sys/class/hwmon/hwmon7/name"), "asus_custom_fan_curve\n");
+        put(root.path().join("sys/class/hwmon/hwmon7/name"), "asus_custom_fan_curve\n");
         put(places.program(), "");
         put(places.unit(), "");
         std::fs::create_dir_all(places.running()).unwrap();
@@ -885,7 +892,7 @@ mod tests {
         keeper.follow(&mut fw, Some(1)).unwrap();
         // Running: its pid names a live olo-fans.
         put(places.pid(), "4242\n");
-        put(root.join("proc/4242/comm"), "olo-fans\n");
+        put(root.path().join("proc/4242/comm"), "olo-fans\n");
         put(places.status(), "level=curve why=fan 1 82% by 64°\n");
         let s = look(&places).unwrap();
         assert_eq!((s.running, s.level()), (true, Some(("curve", "fan 1 82% by 64°"))));
@@ -912,7 +919,6 @@ mod tests {
         assert_eq!(keeper.follow(&mut fw, None), Ok(vec![]));
         let s = look(&places).unwrap();
         assert_eq!((s.running, s.level(), places.marker().exists()), (false, None, false));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A fan that goes from the files before it's given back stays
@@ -921,7 +927,7 @@ mod tests {
     /// fans pending, not the kernel's to keep.
     #[test]
     fn a_fan_that_goes_stays_pending_until_it_is_back() {
-        let (root, places) = tree("gone");
+        let (_root, places) = tree("gone");
         std::fs::create_dir_all(places.running()).unwrap();
         let mut fw = Px13::new();
         let mut keeper = Keeper::marked(places.marker());
@@ -942,7 +948,6 @@ mod tests {
         assert_eq!(keeper.follow(&mut fw, Some(3)), Err(CurveFault::NotBack(vec![1, 2])));
         assert_eq!(keeper.follow(&mut fw, None), Err(CurveFault::NotBack(vec![1, 2])));
         assert_eq!(std::fs::read_to_string(places.marker()).unwrap(), "1,2\n");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

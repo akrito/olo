@@ -8019,6 +8019,7 @@ dependencies = [
  "libc",
  "olo-crash",
  "olo-system",
+ "tempfile",
 ]
 
 [[package]]

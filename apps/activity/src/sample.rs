@@ -557,7 +557,7 @@ fn probe() -> Probe {
     }
 
     let mut sensors = Vec::new();
-    let mut hwmons: Vec<PathBuf> = std::fs::read_dir("/sys/class/hwmon").into_iter().flatten().flatten().map(|e| e.path()).collect();
+    let mut hwmons: Vec<PathBuf> = std::fs::read_dir(olo_system::fans::Places::here().hwmon()).into_iter().flatten().flatten().map(|e| e.path()).collect();
     hwmons.sort_by_key(|h| h.file_name().and_then(|n| n.to_str()?.strip_prefix("hwmon")?.parse::<u32>().ok()).unwrap_or(u32::MAX));
     let mut seen: HashMap<String, usize> = HashMap::new();
     for h in hwmons {
