@@ -25744,8 +25744,8 @@ Mostra in una finestra separata
 Hide Group
 Nascondi gruppo
 
-Tab Order
-Ordine delle schede
+In Tab Order
+In ordine di scheda
 
 Sort by Name
 Ordina per nome

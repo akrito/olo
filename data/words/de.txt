@@ -25739,8 +25739,8 @@ In eigenem Fenster anzeigen
 Hide Group
 Gruppe ausblenden
 
-Tab Order
-Tab-Reihenfolge
+In Tab Order
+In Tab-Reihenfolge
 
 Sort by Name
 Nach Namen sortieren

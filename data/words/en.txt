@@ -8497,7 +8497,7 @@ Put in Bundle
 Put Back in Bundle
 Show in Separate Window
 Hide Group
-Tab Order
+In Tab Order
 Sort by Name
 Group by App
 Use App Names Only

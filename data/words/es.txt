@@ -25744,8 +25744,8 @@ Mostrar en una ventana aparte
 Hide Group
 Ocultar grupo
 
-Tab Order
-Orden de pestañas
+In Tab Order
+En orden de pestañas
 
 Sort by Name
 Ordenar por nombre

@@ -13,7 +13,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 ![Tracker keeps short endings together](2026-12-12/184145-tracker-keeps-short-endings-together.png)
 ### Sort a tab bundle without moving its tabs
 
-*18:57* — Sort by Name keeps sam checked and selected when it moves to the last row. Choose Tab Order to see the windows in their original order. Use App Names Only hides titles for this bundle, or for one app if you choose it from a row.
+*18:57* — Sort by Name keeps sam checked and selected when it moves to the last row. Choose In Tab Order to see the windows in their original order. Use App Names Only hides titles for this bundle, or for one app if you choose it from a row.
 
 ![Sort a tab bundle without moving its tabs](2026-12-12/185736-sort-a-tab-bundle-without-moving-its-tabs.png)
 

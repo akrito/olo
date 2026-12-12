@@ -25495,8 +25495,8 @@ Show in Separate Window
 Hide Group
 グループを隠す
 
-Tab Order
-タブ順
+In Tab Order
+タブ順に並べる
 
 Sort by Name
 名前順に並べ替え

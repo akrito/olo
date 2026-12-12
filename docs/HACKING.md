@@ -12367,7 +12367,7 @@ During an upgrade, an older olo-palette ignores `--bundle-menu`
 both at startup and when the resident process receives it. No menu
 opens and no command runs.
 
-Tab Order follows the strip. Sort by Name and Group by App change
+In Tab Order follows the strip. Sort by Name and Group by App change
 the list until the bundle goes away or the server reloads. Ties
 keep their strip order. While the pointer is over the panel, title
 changes update the text in place. The list sorts again when the

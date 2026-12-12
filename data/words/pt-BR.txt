@@ -25744,8 +25744,8 @@ Mostrar em janela separada
 Hide Group
 Ocultar grupo
 
-Tab Order
-Ordem das abas
+In Tab Order
+Na ordem das abas
 
 Sort by Name
 Ordenar por nome

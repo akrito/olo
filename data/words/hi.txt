@@ -25742,8 +25742,8 @@ Show in Separate Window
 Hide Group
 समूह छिपाएँ
 
-Tab Order
-टैब का क्रम
+In Tab Order
+टैब के क्रम में
 
 Sort by Name
 नाम से क्रम में लगाएँ

@@ -25495,8 +25495,8 @@ Show in Separate Window
 Hide Group
 隱藏群組
 
-Tab Order
-分頁順序
+In Tab Order
+依分頁順序排列
 
 Sort by Name
 依名稱排序

@@ -25739,8 +25739,8 @@ In apart venster tonen
 Hide Group
 Groep verbergen
 
-Tab Order
-Tabvolgorde
+In Tab Order
+In tabvolgorde
 
 Sort by Name
 Sorteren op naam

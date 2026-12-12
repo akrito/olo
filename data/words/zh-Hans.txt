@@ -25495,8 +25495,8 @@ Show in Separate Window
 Hide Group
 隐藏组
 
-Tab Order
-标签页顺序
+In Tab Order
+按标签页顺序排列
 
 Sort by Name
 按名称排序

@@ -743,7 +743,7 @@ fn tab_items(mut menu: Menu, f: &Facts) -> Menu {
             }
             menu = put_item(menu, *put)
                 .separator()
-                .item("Tab Order", "order-strip")
+                .item("In Tab Order", "order-strip")
                 .checked(*order == TabOrder::Strip)
                 .item("Sort by Name", "order-name")
                 .checked(*order == TabOrder::Name)
@@ -1016,6 +1016,9 @@ mod tests {
 
         let ask = Ask::parse(&["--bundle-menu", "7", "100", "50", "HEADLESS-1", "256"].map(String::from)).unwrap();
         assert_eq!(ask.ticket, Some(256));
+        // An older server sent neither an order nor a privacy setting.
+        let old = serde_json::from_str(r#"{"Panel":{"count":2,"selected":false,"row":true,"undo":true,"put":null,"hide_blocked":null}}"#).unwrap();
+        assert!(matches!(old, Some(TabMenu::Panel { order: TabOrder::Strip, names_only: None, .. })));
         let tabs = Some(TabMenu::Panel { count: 2, selected: false, row: true, undo: true, put: None, hide_blocked: None, order: TabOrder::Strip, names_only: Some(false) });
         let mut items = Vec::new();
         commands(&build(&Facts { ask, tabs, ..facts.clone() }), &mut items);

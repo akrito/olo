@@ -76,6 +76,7 @@ pub enum TabMenu {
         undo: bool,
         put: Option<TabPut>,
         hide_blocked: Option<TabBlock>,
+        #[serde(default)]
         order: TabOrder,
         /// On a row this is the app's setting. An unidentified app has none.
         names_only: Option<bool>,
