@@ -400,7 +400,7 @@ mod tests {
     /// here fails with what that kernel's build printed.
     #[test]
     fn a_failed_build_says_the_compilers_error() {
-        let tmp = tempfile::Builder::new().prefix("olo-kmod-build-").tempdir().unwrap();
+        let tmp = crate::test_dir::new("olo-kmod-build-");
         let dir = tmp.path().to_path_buf();
         let headers = dir.join("headers");
         std::fs::create_dir_all(&headers).unwrap();
@@ -426,7 +426,7 @@ mod tests {
 
     impl Tree {
         fn new(name: &str) -> Tree {
-            let dir = tempfile::Builder::new().prefix(&format!("olo-kmod-{name}-")).tempdir().unwrap();
+            let dir = crate::test_dir::new(&format!("olo-kmod-{name}-"));
             let root = dir.path().to_owned();
             Tree { places: Places { root }, _dir: dir }
         }
@@ -524,3 +524,7 @@ mod tests {
         assert!(!release().is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;

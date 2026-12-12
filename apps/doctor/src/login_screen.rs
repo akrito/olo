@@ -261,7 +261,7 @@ mod tests {
     /// the fix writes Arch's.
     #[test]
     fn arch_gets_pam_services_of_its_own() {
-        let tmp = tempfile::Builder::new().prefix("olo-doctor-pam-arch-").tempdir().unwrap();
+        let tmp = crate::test_dir::new("olo-doctor-pam-arch-");
         let base = tmp.path().to_path_buf();
         let (fs, bin) = (base.join("fs"), base.join("bin"));
         std::fs::create_dir_all(fs.join("etc/pam.d")).unwrap();

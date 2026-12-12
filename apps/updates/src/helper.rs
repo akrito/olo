@@ -492,10 +492,8 @@ pub fn serve() -> std::process::ExitCode {
 mod tests {
     use super::*;
 
-    /// A test's own scratch folder on disk (never /tmp, which is RAM),
-    /// removed when it's dropped.
     fn scratch(what: &str) -> tempfile::TempDir {
-        tempfile::Builder::new().prefix(&format!("olo-updates-{what}-")).tempdir().unwrap()
+        crate::test_dir::new(&format!("olo-updates-{what}-"))
     }
 
     #[test]

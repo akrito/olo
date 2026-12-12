@@ -585,10 +585,8 @@ fn rpmvercmp(a: &str, b: &str) -> Ordering {
 pub(crate) mod tests {
     use super::*;
 
-    /// A test's own scratch folder, made afresh on disk (never /tmp, which
-    /// is RAM), readable only by this user and removed when it's dropped.
     pub fn scratch(what: &str) -> tempfile::TempDir {
-        tempfile::Builder::new().prefix(&format!("olo-pacman-{what}-")).tempdir().unwrap()
+        crate::test_dir::new(&format!("olo-pacman-{what}-"))
     }
 
     pub fn write(root: &Path, p: &str, text: &str) {
@@ -735,3 +733,7 @@ pub(crate) mod tests {
         assert!(package_info(&file).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;

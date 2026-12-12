@@ -514,7 +514,7 @@ mod tests {
     #[test]
     fn arch_installs_with_pacman() {
         use std::os::unix::fs::PermissionsExt as _;
-        let tmp = tempfile::Builder::new().prefix("olo-pacman-test-").tempdir().unwrap();
+        let tmp = crate::test_dir::new("olo-pacman-test-");
         let root = tmp.path().to_path_buf();
         std::fs::create_dir_all(root.join("usr/bin")).unwrap();
         let calls = root.join("calls");

@@ -34483,8 +34483,9 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   needs no root against a root the user owns; with no `DownloadUser`
   its downloads aren't sandboxed). `olo_pacman::fake` makes one with
   real package files in a `file://` repository, for the tests. Each
-  test makes its made-up Arch in a folder of its own under `/var/tmp`
-  (`tempfile`), readable only by the user and removed when it ends.
+  test gets a private directory from `tools/dev/test_dir.rs`. It uses
+  `TMPDIR` on disk, falling back to `/var/tmp` when unset or under `/tmp`.
+  The directory is removed when the test ends.
 
 ## Speed Test (apps/speedtest; olo_net::tcp_info)
 

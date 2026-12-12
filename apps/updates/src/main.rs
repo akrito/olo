@@ -816,3 +816,7 @@ mod tests {
         assert_eq!(plain_words("Failed to download metadata for repo 'updates'", false), "Failed to download metadata for repo 'updates'");
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;

@@ -6149,7 +6149,7 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Self {
-            let dir = tempfile::Builder::new().prefix(&format!("olo-doctor-{name}-")).tempdir().unwrap();
+            let dir = crate::test_dir::new(&format!("olo-doctor-{name}-"));
             Self { path: dir.path().to_owned(), _dir: dir }
         }
     }

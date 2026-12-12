@@ -255,7 +255,7 @@ mod tests {
 
     impl Tree {
         fn new(name: &str) -> Tree {
-            let dir = tempfile::Builder::new().prefix(&format!("olo-bbr3-{name}-")).tempdir().unwrap();
+            let dir = crate::test_dir::new(&format!("olo-bbr3-{name}-"));
             let root = dir.path().to_owned();
             let net = root.join("proc/sys/net/ipv4");
             std::fs::create_dir_all(&net).unwrap();
@@ -561,3 +561,7 @@ mod tests {
         assert!(has(&format!("vermagic={release} ")) && has("bbr3") && has("version=3"));
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
