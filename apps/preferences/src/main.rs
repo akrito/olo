@@ -220,6 +220,11 @@ impl Prefs {
         let before = s.clone();
         f(s);
         if *s != before {
+            // The panel and each box probe copies to decide whether to
+            // show Reset. Only a real edit reaches this point.
+            if s.language != before.language {
+                language::tell_others(&s.language);
+            }
             let change = undo::diff(&before, s);
             if !change.is_empty() {
                 if run.is_empty() {
@@ -241,6 +246,9 @@ impl Prefs {
         if let Some(s) = self.settings.as_mut()
             && let Some(new) = undo::apply(s, &step.change, redo)
         {
+            if s.language != new.language {
+                language::tell_others(&new.language);
+            }
             *s = new;
             self.server.set_settings(s.clone());
         }

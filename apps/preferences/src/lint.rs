@@ -809,3 +809,87 @@ fn ui_lint_settings_index() {
         assert!(now == out, "crates/xdg/src/settings.rs isn't the panels' settings as drawn now: OLO_WRITE_SETTINGS=1 cargo ui-lint writes it again");
     }
 }
+
+/// A drawing asks whether the Language box needs Reset. Only a change
+/// the person makes may replace LANGUAGE for programs started later.
+#[cfg(target_os = "linux")]
+#[test]
+fn opening_language_leaves_other_programs_alone() {
+    use std::{fs, io::Read, os::fd::FromRawFd, path::PathBuf, process::Command};
+
+    const CHILD: &str = "OLO_TEST_LANGUAGE_HOME";
+    const BEFORE: &str = "LANG=it_IT.UTF-8\nLANGUAGE=fr_FR:fr\n";
+    const HANG_GUARD: u32 = 75;
+    let Some(home) = std::env::var_os(CHILD) else {
+        let home = test_dir::new("language-");
+        let config = home.path().join("config");
+        fs::create_dir(&config).unwrap();
+        fs::write(config.join("locale.conf"), BEFORE).unwrap();
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "lint::opening_language_leaves_other_programs_alone", "--show-output"])
+            .env(CHILD, home.path())
+            .env("HOME", home.path())
+            .env("XDG_CONFIG_HOME", config)
+            .env("XDG_CACHE_HOME", home.path().join("cache"))
+            .env("XDG_STATE_HOME", home.path().join("state"))
+            .env("XDG_DATA_HOME", home.path().join("data"))
+            .env("XDG_RUNTIME_DIR", home.path())
+            .env("OLO_LANGUAGE", "en")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        assert!(result.status.success() && stdout.contains("test result: ok. 1 passed;"), "{stdout}\n{}", String::from_utf8_lossy(&result.stderr));
+        return;
+    };
+
+    let config = PathBuf::from(home).join("config");
+    assert_eq!(std::env::var_os("XDG_CONFIG_HOME").unwrap(), config);
+    let path = config.join("locale.conf");
+    assert_eq!(fs::read_to_string(&path).unwrap(), BEFORE);
+    let dir = std::ffi::CString::new(config.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: this child runs one test. The watch takes a terminated path
+    // and the File owns the new descriptor until the test ends.
+    let mut watch = unsafe {
+        libc::alarm(HANG_GUARD);
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        assert!(fd >= 0);
+        let watch = fs::File::from_raw_fd(fd);
+        assert!(libc::inotify_add_watch(fd, dir.as_ptr(), libc::IN_CREATE | libc::IN_MODIFY | libc::IN_MOVED_TO | libc::IN_DELETE) >= 0);
+        watch
+    };
+    let mut lint = Lint::new();
+    fresh();
+    let panel = Panel::Language;
+    let (w, h) = panel.design();
+    let options = WindowOptions::new(panel.title(), w, h).fits_content();
+    let trees = lint.trees(&options, move |cx| PanelView::new(panel, Settings::default(), cx));
+    assert!(trees.iter().flat_map(|(_, nodes)| nodes).any(|n| n.role == "ComboBox"));
+    let mut events = [0; 4096];
+    assert!(matches!(watch.read(&mut events), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock), "opening Language & Region wrote to the config folder");
+    assert_eq!(fs::read_to_string(&path).unwrap(), BEFORE);
+
+    crate::prefs().edit(|s| s.language = "de".into());
+    assert!(watch.read(&mut events).unwrap() > 0);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "LANG=it_IT.UTF-8\nLANGUAGE=\"de_DE:de\"\n");
+
+    let settings = crate::prefs().settings.clone().unwrap();
+    let window = olo_kit::open_window(options, move |cx| PanelView::new(panel, settings, cx));
+    let (tx, rx) = std::sync::mpsc::channel();
+    window.with(move |cx| {
+        cx.flush_now();
+        let reset = cx.agent_nodes().into_iter().find(|n| n.role == "Button" && n.name.as_ref().is_some_and(|name| name.as_ref() == "Reset")).expect("Language box Reset").bounds;
+        let point = olo_kit::point(reset.origin.x + reset.size.width / 2.0, reset.origin.y + reset.size.height / 2.0);
+        tx.send([true, false].map(|down| cx.headless_button(point, olo_kit::MouseButton::Left, down))).unwrap();
+    });
+    for queued in rx.recv().unwrap() {
+        queued.recv().unwrap();
+    }
+    let _ = olo_kit::lint::nodes(&window);
+    window.close();
+    assert_eq!(crate::prefs().settings.as_ref().unwrap().language, Settings::default().language);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "LANG=it_IT.UTF-8\nLANGUAGE=\"en_US:en\"\n");
+}
+
+#[cfg(target_os = "linux")]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;

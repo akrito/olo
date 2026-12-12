@@ -34,13 +34,16 @@ pub fn tell_others(code: &str) {
     // each on a thread of its own, wrote in whichever order they ran.)
     static WANTED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
     *WANTED.lock().unwrap() = for_others(code);
-    std::thread::spawn(move || {
+    let _writer = std::thread::spawn(move || {
         let wanted = WANTED.lock().unwrap();
         let value = wanted.clone();
         if let Err(e) = olo_xdg::locale::set_language(Some(&value)) {
             tracing::warn!("language: locale.conf: {e}");
         }
     });
+    // A test checks the file as soon as the edit returns.
+    #[cfg(test)]
+    _writer.join().unwrap();
 }
 
 pub fn ui(ui: &mut Ui) {
@@ -48,16 +51,13 @@ pub fn ui(ui: &mut Ui) {
     ui.bbox("Language", |ui| {
         // (Each in itself, as it would want to be found; never translated.)
         let names: Vec<SharedString> = words::LANGUAGES.iter().map(|l| SharedString::from(if l.name == l.english { l.name.to_owned() } else { format!("{} ({})", l.name, l.english) })).collect();
-        ui.menu(
+        let saved = ui.s.language.clone();
+        ui.menu_with_probe(
             "language",
-            names,
-            now,
+            (names, now),
             |f| f.label("Olo’s language:"),
-            |s, i| {
-                let code = if i == 0 { String::new() } else { words::LANGUAGES[i].code.to_owned() };
-                tell_others(&code);
-                s.language = code;
-            },
+            move |s| s.language = saved.clone(),
+            |s, i| s.language = if i == 0 { String::new() } else { words::LANGUAGES[i].code.to_owned() },
         );
         let l = &words::LANGUAGES[now];
         let (have, all) = words::covered(l, words::english().iter().copied());

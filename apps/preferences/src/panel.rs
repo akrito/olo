@@ -197,15 +197,10 @@ impl Page {
         self == Page::Rex(rex::Page::Hosts)
     }
 
-    /// Defaults or Revert pressed (`what`): this page's settings put
-    /// back to `from`'s, and what a change of them tells others told
-    /// (the language, to the programs Olo starts).
+    /// Defaults or Revert puts this page's settings back to `from`.
     pub fn reset_pressed(self, what: &'static str, from: &Settings) {
         let to_defaults = what == "Defaults";
         prefs().edit_as("", what, |s| self.reset(s, from, to_defaults));
-        if self == Page::Whole(Panel::Language) {
-            crate::language::tell_others(&from.language);
-        }
     }
 
     /// Put this page's part of `settings` back to `from` (the defaults,
@@ -783,12 +778,6 @@ impl Panel {
             }
             Panel::Workspaces => settings.workspace_count = from.workspace_count,
             Panel::DateTime => settings.clock = from.clock.clone(),
-            // (Only the setting: `reset` is also how the panel asks, at
-            // every drawing, whether Defaults and Revert would change
-            // anything, and it told other programs the language each
-            // time, the default's then the opened one's, on two threads:
-            // looking at Language & Region could leave locale.conf saying
-            // English. Said where they're pressed: `reset_pressed`.)
             Panel::Language => settings.language = from.language.clone(),
             Panel::Deskbar => settings.deskbar = from.deskbar.clone(),
             Panel::Power => settings.power = from.power.clone(),
