@@ -6,22 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
-### Tracker keeps short endings together
-
-*18:41* — Tracker and the desktop used to leave the p in Archive.desktop on a line by itself. Now the whole extension moves to the second line. Photographers keeps its last three letters together.
-
-![Tracker keeps short endings together](2026-12-12/184145-tracker-keeps-short-endings-together.png)
 ### Sort a tab bundle without moving its tabs
 
 *18:57* — Sort by Name keeps sam checked and selected when it moves to the last row. Choose In Tab Order to see the windows in their original order. Use App Names Only hides titles for this bundle, or for one app if you choose it from a row.
 
 ![Sort a tab bundle without moving its tabs](2026-12-12/185736-sort-a-tab-bundle-without-moving-its-tabs.png)
 
+### Tracker keeps short endings together
+
+*18:41* — Tracker and the desktop used to leave the p in Archive.desktop on a line by itself. Now the whole extension moves to the second line. Photographers keeps its last three letters together.
+
+![Tracker keeps short endings together](2026-12-12/184145-tracker-keeps-short-endings-together.png)
+
 ### Show a bundled tab in a separate window
 
 *18:05* — With Blue selected, Shift+F10 opens the row menu. Show returns Blue to the strip. Show in Separate Window takes it out of the group.
 
 ![Show a bundled tab in a separate window](2026-12-12/180541-show-a-bundled-tab-in-a-separate-window.png)
+
 ### Deskbar and the desktop return with the display
 
 *17:54* — When the last display disconnects, Tracker keeps the desktop and Deskbar stays running. Both accept clicks again when a display returns, even if it reconnects before the old bar finishes closing.
