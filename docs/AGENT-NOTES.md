@@ -13,6 +13,12 @@ Each note: what to do, then why (what happened), then how to apply it.
 
 ## Running and testing
 
+- **Use `Sidebar::sections()` for a list of pages.** In Olo Doctor
+  Preferences the tree gave the whole Russian name for Performance even
+  when the row ended in an ellipsis. The kit allows that for a list of
+  items. With `.sections()` the layout review reports a cut name as
+  `text-cut`. Measure the translated rows with `sidebar::width`.
+
 - **Use a short private path for the layout lint's self-test.** With
   `TSESSION_DIR="$TMPDIR/u"`, the nested sound sockets fit here. Four
   more bytes put one past the 107-byte limit. Read the daemon's socket

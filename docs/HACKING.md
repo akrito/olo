@@ -9408,9 +9408,12 @@ heading; Deskbar's Preferences menu the panels, then Applications ▸
 and what its own Preferences… opens (`Menu::app_items`, ⌘,). No app has
 a settings menu, window or second item of its own.
 
-A pane has **sections down its left** (`Panel::sections`: the kit's
-`Sidebar`, 176 points, `panel::SIDEBAR`) and the chosen section's page
-beside them, with Defaults and Revert for that page alone (`Page::reset`
+A pane lists **sections down its left** (`Panel::sections`). The sidebar
+starts at 176 points and grows to fit the widest translated row.
+`Panel::sidebar` measures the rows with `sidebar::width`. The window's
+design and minimum widths include that column, and `Ui::beside` reserves
+the same space when laying out the page. The chosen section has its
+own Defaults and Revert beside the list (`Page::reset`
 puts back what the page in sight shows and nothing of another
 section's). A section is a `panel::Page`: the app's own (`Page::Rex`,
 `Page::Terminal`, `Page::Tracker`, `Page::Chrome`), or one the desktop

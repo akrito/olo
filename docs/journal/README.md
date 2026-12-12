@@ -17,6 +17,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *19:36* — Mail now asks for the sender and subject separately from the preview. When an old row gains its missing subject, the message stays open.
 
 ![Mail finds the subject after long headers](2026-12-12/193608-mail-finds-the-subject-after-long-headers.png)
+### Olo Doctor Preferences shows the full Russian section name
+
+*19:57* — The Russian name for Performance needs 179 points with its icon and margins. The sidebar takes three more points from the page on a 1280 × 800 screen. The window still fits beside Deskbar.
+
+![Olo Doctor Preferences shows the full Russian section name](2026-12-12/195755-olo-doctor-preferences-shows-the-full-russian-se.png)
 
 ### Sort a tab bundle without moving its tabs
 

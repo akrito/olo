@@ -109,9 +109,8 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
         }
     }
 
-    /// The page is beside a sidebar `width` points across (a pane's
-    /// sections, `panel::SIDEBAR`): its own width is the window's less
-    /// that ([`Ui::width`]).
+    /// Reserve the width of the pane's translated section list.
+    /// [`Ui::width`] gives the page the remaining space.
     pub fn beside(&mut self, width: f32) {
         self.beside = width;
     }

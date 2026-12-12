@@ -115,10 +115,8 @@ pub enum Page {
     Passwords,
 }
 
-/// The width of a pane's sidebar of sections: its longest name whole
-/// ("Coding Agents", "Erscheinungsbild") after its icon, as Activity
-/// Monitor's.
-pub const SIDEBAR: f32 = 176.0;
+/// Keep the usual column when every translated section name fits.
+const SIDEBAR_MIN: f32 = 176.0;
 
 impl Page {
     /// The panel whose state it keeps (`State::new`), and whose settings
@@ -349,6 +347,16 @@ impl Panel {
         self.sections().len() > 1
     }
 
+    /// Measure the same rows the sidebar draws, whichever page is open.
+    fn sidebar(self) -> (Vec<Row>, f32) {
+        if !self.has_sidebar() {
+            return (Vec::new(), 0.0);
+        }
+        let rows: Vec<_> = self.sections().iter().map(|s| Row::new(s.icon, s.name)).collect();
+        let width = SIDEBAR_MIN.max(olo_kit::widgets::sidebar::width(&rows));
+        (rows, width)
+    }
+
     /// Its section called `name` (as its sidebar says it, whatever its
     /// case; a `-` for a space, as a command line has it:
     /// `rex --tab remote-access`).
@@ -374,7 +382,7 @@ impl Panel {
     pub fn design(self) -> (f32, f32) {
         let pages = || (0..self.sections().len().max(1)).map(|at| self.page(at).size());
         let (w, h) = (pages().map(|(w, _)| w).max().unwrap_or(0), pages().map(|(_, h)| h).max().unwrap_or(0));
-        (w as f32 + if self.has_sidebar() { SIDEBAR } else { 0.0 }, h as f32)
+        (w as f32 + self.sidebar().1, h as f32)
     }
 
     /// The narrowest its window can be laid out, if narrower than its
@@ -382,7 +390,7 @@ impl Panel {
     /// widest of their least.
     pub fn narrowest(self) -> Option<f32> {
         let least: Option<Vec<f32>> = (0..self.sections().len().max(1)).map(|at| self.page(at).least_width()).collect();
-        least?.into_iter().reduce(f32::max).map(|w| w + if self.has_sidebar() { SIDEBAR } else { 0.0 })
+        least?.into_iter().reduce(f32::max).map(|w| w + self.sidebar().1)
     }
 
     pub fn from_arg(s: &str) -> Option<Panel> {
@@ -908,10 +916,10 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
     }
     // A pane's sections, down its left: the chosen one's page is what
     // the rest of the window shows.
+    let (rows, sidebar_width) = panel.sidebar();
     let side = panel.has_sidebar().then(|| {
-        let rows: Vec<Row> = panel.sections().iter().map(|s| Row::new(s.icon, s.name)).collect();
         let choose = cx.listener(|v: &mut PanelView, at: &usize, cx| v.show_section(*at, cx));
-        div().w(px(SIDEBAR)).h_full().flex_shrink_0().child(Sidebar::new("pane-sections", rows, v.section).on_choose(choose).build(cx))
+        div().w(px(sidebar_width)).h_full().flex_shrink_0().child(Sidebar::new("pane-sections", rows, v.section).sections().on_choose(choose).build(cx))
     });
     let framed = |content: Element| match side {
         Some(side) => div().size_full().flex().flex_row().child(side).child(content.flex_1().min_w_0()),
@@ -935,7 +943,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
     }
     let items = {
         let mut ui = Ui::new(cx, &s, &mut v.fields);
-        ui.beside(if panel.has_sidebar() { SIDEBAR } else { 0.0 });
+        ui.beside(sidebar_width);
         ui.resets(resettable);
         let power = power.as_ref();
         match (page, &mut v.state) {
@@ -1109,12 +1117,12 @@ mod tests {
         assert!(!Panel::Weather.has_sidebar());
         assert_eq!(Panel::Weather.design().0, Panel::Weather.page(0).size().0 as f32);
         assert!(Panel::Rex.has_sidebar());
-        assert_eq!(Panel::Rex.design(), (rex::SIZE.0 as f32 + SIDEBAR, rex::SIZE.1 as f32));
+        assert_eq!(Panel::Rex.design(), (rex::SIZE.0 as f32 + SIDEBAR_MIN, rex::SIZE.1 as f32));
         // A pane is one size, with room for the largest of its sections:
         // Mail's accounts are wider and taller than its assistant's box.
         let (accounts, assistant) = (Panel::Mail.page(0).size(), Panel::Mail.page(1).size());
         assert!(accounts.0 > assistant.0 && accounts.1 > assistant.1);
-        assert_eq!(Panel::Mail.design(), (accounts.0 as f32 + SIDEBAR, accounts.1 as f32));
+        assert_eq!(Panel::Mail.design(), (accounts.0 as f32 + SIDEBAR_MIN, accounts.1 as f32));
         // No panel or pane is wider than the smallest screen has room for
         // beside Deskbar, but one that can be laid out narrower: it would
         // scroll across there. (AI's three columns were 1100 points, six

@@ -120,6 +120,43 @@ fn fresh_prefs() -> Prefs {
     }
 }
 
+/// Doctor cut the Russian Performance row while the tree still gave
+/// agents its whole name. Check the room the window gives that row.
+#[test]
+fn translated_sections_fit_beside_the_doctor_page() {
+    use olo_kit::widgets::sidebar::{Row, width};
+
+    // The language belongs to the process.
+    const CHILD: &str = "OLO_TEST_DOCTOR_SIDEBAR";
+    if std::env::var_os(CHILD).is_none() {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "lint::translated_sections_fit_beside_the_doctor_page", "--nocapture"])
+            .env(CHILD, "1")
+            .env("OLO_LANGUAGE", "ru")
+            .output()
+            .unwrap();
+        assert!(run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"), "{}", String::from_utf8_lossy(&run.stderr));
+        return;
+    }
+
+    let mut lint = Lint::new();
+    fresh();
+    assert_eq!(olo_kit::words::current().code, "ru");
+    let panel = Panel::Doctor;
+    let (w, h) = PanelView::design(panel);
+    let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
+    let nodes = lint.tree_after(&options, move |cx| PanelView::new(panel, Settings::default(), cx), |_, _| {});
+    let row = Row::new("performance", "Performance");
+    let shown = nodes.iter().find(|n| n.role == "ListItem" && n.name.as_deref() == Some(row.label.as_ref())).unwrap();
+    let needed = width(&[row]);
+    // The drawn row stops one pixel before the sidebar's edge at 1×.
+    assert!(shown.width + 1.0 >= needed, "{shown:?} needs {needed} pt with its edge");
+    assert!(panel.design().0 >= Panel::Power.size().0 as f32 + needed);
+    let least = panel.narrowest().unwrap();
+    assert!(least <= w && w <= olo_kit::screen_room_across());
+    assert!(least >= needed + Panel::Performance.least_width().unwrap());
+}
+
 #[test]
 fn the_pointer_menu_keeps_its_theme_while_appearance_reopens() {
     use std::{fs, sync::mpsc};
