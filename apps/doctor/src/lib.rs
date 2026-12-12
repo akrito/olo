@@ -2,6 +2,10 @@
 //! app of its own), the steps that fix or apply them, the privileged
 //! helper, the session's watch, and the window and command line (`run`).
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 mod app;
 pub mod applied;
 pub mod checks;

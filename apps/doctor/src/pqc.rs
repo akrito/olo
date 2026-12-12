@@ -367,22 +367,19 @@ fn check_crypto_policy(roots: &Roots, out: &mut PqcAudit) {
     }
 }
 
-/// The key exchanges, ciphers and MACs the installed OpenSSH has
-/// (`ssh -Q kex`, `cipher` and `mac`), or `None` where it can't be asked.
-/// The drop-ins are written with only these: OpenSSH takes a name it
-/// doesn't have in `KexAlgorithms` for a fatal mistake, not a preference to
-/// pass over, and with one in `ssh_config.d` no `ssh`, `scp` or `git` over
-/// SSH starts at all ("Bad SSH2 KexAlgorithms"; in `sshd_config.d`, no
-/// connection is taken). Ubuntu 26.04's OpenSSH 10.2 has
-/// `mlkem768x25519-sha256` and neither `mlkem1024nistp384-sha384` nor
-/// `mlkem768nistp256-sha256` (Inferno, 2026-12-11: the nightly pull from
-/// GitHub failed, and sshd refused its configuration at the next boot).
-/// A `Roots` test gives the names in `etc/olo-doctor-ssh-q`.
+/// Ubuntu 26.04 lacks two of the three ML-KEM exchanges Fedora accepts.
+/// A single unknown name stops OpenSSH from reading its configuration.
 fn openssh_names(roots: &Roots) -> Option<std::collections::HashSet<String>> {
-    if let Ok(text) = std::fs::read_to_string(roots.fs.join("etc/olo-doctor-ssh-q")) {
-        return Some(text.split_whitespace().map(str::to_owned).collect());
-    }
     if roots.fs != Path::new("/") {
+        #[cfg(test)]
+        {
+            let text = std::fs::read_to_string(roots.fs.join("etc/olo-doctor-ssh-q")).ok()?;
+            return Some(text.split_whitespace().map(str::to_owned).collect());
+        }
+        #[cfg(not(test))]
+        return None;
+    }
+    if cfg!(test) {
         return None;
     }
     let mut names = std::collections::HashSet::new();
@@ -1086,15 +1083,11 @@ mod tests {
         }
     }
 
-    /// Ubuntu 26.04's OpenSSH 10.2 has one of the three ML-KEM key
-    /// exchanges the drop-ins name. Written whole, the client's stopped
-    /// every `ssh` on Inferno and the server's was refused by sshd at the
-    /// next boot (2026-12-11): what is written names only what OpenSSH
-    /// has, and one already there that names more is a problem to repair.
+    /// Ubuntu accepts only one of the ML-KEM exchanges in the original files.
     #[test]
     fn ssh_dropins_name_only_what_this_openssh_has() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-pqc-ssh-q-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("doctor-ssh-");
+        let dir = scratch.path();
         std::fs::create_dir_all(dir.join("etc/ssh/ssh_config.d")).unwrap();
         std::fs::create_dir_all(dir.join("etc/ssh/sshd_config.d")).unwrap();
         // (`ssh -Q kex`, `cipher` and `mac` there, of what the drop-ins name.)
@@ -1102,7 +1095,7 @@ mod tests {
                    diffie-hellman-group-exchange-sha256 diffie-hellman-group16-sha512 diffie-hellman-group14-sha256 chacha20-poly1305@openssh.com aes256-gcm@openssh.com aes256-ctr aes128-gcm@openssh.com aes128-ctr \
                    hmac-sha2-512-etm@openssh.com hmac-sha2-256-etm@openssh.com hmac-sha2-512 hmac-sha2-256";
         std::fs::write(dir.join("etc/olo-doctor-ssh-q"), has).unwrap();
-        let roots = test_roots(&dir, true, false);
+        let roots = test_roots(dir, true, false);
         let missing = ["mlkem1024nistp384-sha384", "mlkem768nistp256-sha256"];
         let written = |a: &PqcAudit, id: &str| -> String {
             let fix = &a.os_upgrades.iter().find(|u| u.id == id).unwrap_or_else(|| panic!("{id} in {:?}", a.os_upgrades.iter().map(|u| &u.id).collect::<Vec<_>>())).fix;
@@ -1141,22 +1134,6 @@ mod tests {
         std::fs::write(dir.join("etc/ssh/sshd_config.d/05-olo-pqc.conf"), written(&broken, "pqc:openssh-server-unsupported")).unwrap();
         let mended = audit(&roots);
         assert!(!mended.os_upgrades.iter().any(|u| u.id.starts_with("pqc:openssh")), "{:?}", mended.os_upgrades.iter().map(|u| &u.id).collect::<Vec<_>>());
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// This computer's OpenSSH against the drop-ins
-    /// (`cargo test -p olo-doctor openssh_here -- --ignored --nocapture`).
-    #[test]
-    #[ignore = "asks this computer's ssh"]
-    fn openssh_here() {
-        let mut roots = test_roots(Path::new("/"), false, false);
-        roots.fs = PathBuf::from("/");
-        let has = openssh_names(&roots).expect("ssh -Q");
-        for (name, conf) in [("client", SSH_CLIENT_PQC_CONF), ("server", SSH_SERVER_PQC_CONF)] {
-            let left_out = unsupported_in_olo_ssh_dropin(conf, Some(&has));
-            eprintln!("{name}: left out {left_out:?}\n{}", ssh_conf_for(conf, Some(&has)));
-        }
     }
 
     #[test]
