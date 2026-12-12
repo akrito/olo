@@ -122,10 +122,10 @@ mod tests {
     /// and in UTC), and a package base made into GitLab's path for it.
     #[test]
     fn packaging_histories_read() {
-        let arch = r#"[{"id":"x","title":"upgpkg: 5.3.20-1: update to latest version","message":"upgpkg: 5.3.20-1: update to latest version\n","author_name":"Tobias Powalowski","committed_date":"2026-09-15T21:51:33.000+02:00"}]"#;
-        assert_eq!(read_arch(arch).unwrap(), [Commit { when: 1_789_501_893, author: "Tobias Powalowski".into(), text: "upgpkg: 5.3.20-1: update to latest version".into() }]);
-        let cachy = r#"[{"sha":"y","commit":{"author":{"name":"Robin Candau","email":"r@example.org","date":"2026-12-02T09:37:34Z"},"message":"Cachy-Update: Update to v4.5.1 (#2205)"}}]"#;
-        assert_eq!(read_cachyos(cachy).unwrap(), [Commit { when: 1_796_204_254, author: "Robin Candau".into(), text: "Cachy-Update: Update to v4.5.1 (#2205)".into() }]);
+        let arch = r#"[{"id":"x","title":"upgpkg: 5.3.20-1: update to latest version","message":"upgpkg: 5.3.20-1: update to latest version\n","author_name":"Sam","committed_date":"2026-09-15T21:51:33.000+02:00"}]"#;
+        assert_eq!(read_arch(arch).unwrap(), [Commit { when: 1_789_501_893, author: "Sam".into(), text: "upgpkg: 5.3.20-1: update to latest version".into() }]);
+        let cachy = r#"[{"sha":"y","commit":{"author":{"name":"Kim","email":"kim@example.org","date":"2026-12-02T09:37:34Z"},"message":"Cachy-Update: Update to v4.5.1 (#2205)"}}]"#;
+        assert_eq!(read_cachyos(cachy).unwrap(), [Commit { when: 1_796_204_254, author: "Kim".into(), text: "Cachy-Update: Update to v4.5.1 (#2205)".into() }]);
         assert!(read_arch(r#"{"message":"404 Project Not Found"}"#).is_err());
         assert!(arch_commits("libsigc++").contains("%2Flibsigcplusplus/"));
         assert!(arch_commits("gtk2+extra").contains("%2Fgtk2-extra/"));
