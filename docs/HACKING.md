@@ -7603,6 +7603,15 @@ of the package's default run.
 #[ignore = "live: rex, a real server over sockets"]
 ```
 
+If a live test needs a program from another package, list its module
+path and the program’s package and binary in `live_helpers` in
+`tools/dev/test-changed`. Deskbar’s return test needs `olo-app-server`
+and `olo-bus`, for example. After the fast tests, one `jato build` per
+workspace builds the selected helpers in the same dev target. Where
+none are needed, the tool skips that build. If the build fails, the
+tool reports failure, skips that workspace’s live tests and continues
+with the next workspace.
+
 `jato test -p PACKAGE` runs the fast tests alone (Ben, the same evening:
 "we shouldn't be doing a full suite of live tests each time, we should
 only run live tests for the changed area -- always focused"). A live

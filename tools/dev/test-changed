@@ -12,7 +12,8 @@ Jato with `--manifest-path`. A vendored change still runs the tests of
 the packages that use it.
 
 Run the fast tests first with `jato test --no-fail-fast -p A -p B …`.
-Then run the live tests marked in the changed modules with the same
+If the selected live tests need programs from other packages, build
+them together with `jato build`. Run those tests with the fast tests'
 command followed by `-- --ignored --show-output NAME…`.
 Use this marker on a live test.
 
@@ -24,7 +25,7 @@ suite of live tests each time, we should only run live tests for the
 changed area -- always focused"). If the journal changed, run
 `tools/journal.py check` once for the tree.
 
-**One run per workspace** (Ben, 2026-12-01:
+**One run per workspace for each step** (Ben, 2026-12-01:
 "why are we doing each package one at a time? it should do all in
 parallel"). A run a package builds each with its own set of features, so
 what they share is compiled again for every one of them, one after
@@ -41,6 +42,7 @@ counts those as not tried, each named with its reason, never as passed (one
 whose release was never at hand read `ok` in every run, 2026-12-08). The
 whole suite (`tools/dev/test-budget`) runs before a release, not per item.
 """
+import os
 import re
 import subprocess
 import sys
@@ -51,9 +53,16 @@ from pathlib import Path
 repo = Path(__file__).resolve().parent.parent.parent
 base = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
 
+# Each changed module runs all its marked live tests together. List the
+# programs they need from other packages as (package, binary) pairs.
+live_helpers = {
+    "apps/armada/src/host_setup.rs": [("olo-armadad", "olo-armadad")],
+    "apps/deskbar/src/return_test.rs": [("app_server", "olo-app-server"), ("olo-bus", "olo-bus")],
+    "apps/phone/tests/service.rs": [("olo-system", "phone-standin")],
+}
+
 def self_test():
-    """Run this tool in a small tree where the two commands on PATH only print."""
-    import os
+    """Check which builds and tests run in a small tree with stand-in commands."""
     import shutil
     import tempfile
 
@@ -74,18 +83,43 @@ def self_test():
             (root / path / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n{extra}\n')
             (root / path / "lib.rs").write_text(f'#[ignore = "live: fixture"]\nfn check_{name}() {{}}\n')
             changed.append(path + "/lib.rs")
-        for program, command in [("git", "printf '%s\\n' " + " ".join(changed)), ("jato", 'echo "jato $*"')]:
+        jato = """echo "jato $*"
+[ "$CARGO_TARGET_DIR" = "$PWD/dev" ] || exit 2
+if [ "$1" = build ] && [ "$FAIL" = yes ]; then exit 1; fi"""
+        for program, command in [("git", 'echo "$CHANGED"'), ("jato", jato)]:
             stub = root / program
             stub.write_text("#!/bin/sh\n" + command + "\n")
             stub.chmod(0o700)
-        out = subprocess.check_output([sys.executable, tool], cwd=root, env={"PATH": folder}, text=True)
-        commands = [line for line in out.splitlines() if line.startswith("jato ")]
-        print(*commands, sep="\n")
+
+        def check(expected, fail=False):
+            env = {"PATH": folder, "CHANGED": "\n".join(changed), "FAIL": "yes" if fail else "no", "CARGO_TARGET_DIR": "dev"}
+            run = subprocess.run([sys.executable, tool], cwd=root, env=env, capture_output=True, text=True)
+            commands = [line for line in run.stdout.splitlines() if line.startswith("jato ")]
+            print(*commands, sep="\n")
+            if run.returncode != int(fail) or commands != expected or "apps/alone/lib.rs" not in run.stdout:
+                sys.exit(f"test-changed self-test: wrong workspace, build or test\n{run.stdout}{run.stderr}")
+
         main = "jato test --no-fail-fast -p one"
         helper = "jato test --no-fail-fast --manifest-path tools/helper/Cargo.toml -p helper -p plugin"
         live = " -- --ignored --show-output "
-        if commands != [main, main + live + "check_one", helper, helper + live + "check_helper check_plugin"] or "apps/alone/lib.rs" not in out:
-            sys.exit("test-changed self-test: wrong workspace, package or live test")
+        other = [helper, helper + live + "check_helper check_plugin"]
+        check([main, main + live + "check_one", *other])
+        (root / "apps/one/lib.rs").write_text("#[test]\nfn fast() {}\n")
+        for name, path in [("deskbar", "src/return_test.rs"), ("phone", "tests/service.rs"), ("armada", "src/host_setup.rs")]:
+            module = root / "apps" / name / path
+            module.parent.mkdir(parents=True)
+            (root / "apps" / name / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n')
+            changed.append(str(module.relative_to(root)))
+            if name == "deskbar":
+                module.write_text("#[test]\nfn fast() {}\n")
+                check(["jato test --no-fail-fast -p deskbar -p one", *other])
+            module.write_text(f'#[ignore = "live: fixture"]\nfn check_{name}() {{}}\n')
+        with (root / "apps/armada/src/host_setup.rs").open("a") as f:
+            f.write('#[ignore = "live: another host"]\nfn another() {}\n')
+        tests = "jato test --no-fail-fast -p armada -p deskbar -p one -p phone"
+        build = "jato build -p app_server -p olo-armadad -p olo-bus -p olo-system --bin olo-app-server --bin olo-armadad --bin olo-bus --bin phone-standin"
+        check([tests, build, tests + live + "another check_armada check_deskbar check_phone", *other])
+        check([tests, build, *other], fail=True)
         print("test-changed self-test: PASS")
 
 if base == "--self-test":
@@ -200,6 +234,11 @@ if skipped:
 failed: list[str] = ["the journal (tools/journal.py check, above)"] if journal_off else []
 untried: dict[tuple[Path, str], str] = {}
 selected: set[tuple[Path, str]] = set()
+# Cargo runs tests in their package folders. Give them the same target
+# as the build even when the setting is relative to the repository.
+if target := os.environ.get("CARGO_TARGET_DIR"):
+    os.environ["CARGO_TARGET_DIR"] = str(repo / target)
+
 for root, packages in sorted(workspaces.items()):
     relative = (root / "Cargo.toml").relative_to(repo)
     print(f"\n== workspace: {relative}")
@@ -211,23 +250,33 @@ for root, packages in sorted(workspaces.items()):
     for package, name, why, rel in live:
         print(f"    {package} {name}  ({why}; {rel})")
 
-    command = ["jato", "test", "--no-fail-fast"]
-    if root != repo:
-        command.extend(["--manifest-path", str(relative)])
+    workspace = [] if root == repo else ["--manifest-path", str(relative)]
+    command = ["jato", "test", "--no-fail-fast", *workspace]
     for package in sorted(packages):
         command.extend(["-p", package])
     print(f"\n== fast tests: {', '.join(sorted(packages))}", flush=True)
     if subprocess.run(command, cwd=repo).returncode:
         failed.append(f"{relative} fast tests (which, above: cargo names each failing test and target)")
-    # (Each test's output follows "---- NAME stdout ----" in libtest's list of
-    # successes, its standard error with it.)
     if live:
+        helpers = {pair for _, _, _, rel in live for pair in live_helpers.get(rel, ())}
+        if helpers:
+            build = ["jato", "build", *workspace]
+            for package in sorted({package for package, _ in helpers}):
+                build.extend(["-p", package])
+            for binary in sorted({binary for _, binary in helpers}):
+                build.extend(["--bin", binary])
+            print(f"\n== live helpers: {' '.join(build)}", flush=True)
+            if subprocess.run(build, cwd=repo).returncode:
+                failed.append(f"{relative} live helpers (live tests skipped)")
+                continue
         names = sorted({name for _, name, _, _ in live})
         print(f"\n== live: {', '.join(names)}", flush=True)
         run = subprocess.Popen(
             [*command, "--", "--ignored", "--show-output", *names],
             cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
         )
+        # Each test's output follows "---- NAME stdout ----" in libtest's
+        # list of successes, its standard error with it.
         whose = None
         assert run.stdout is not None
         for line in run.stdout:
