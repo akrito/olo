@@ -291,7 +291,8 @@ mod tests {
 
     #[test]
     fn the_helper_runs_steps_in_order_and_stops_at_a_failure() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-doctor-helper-test-{}", std::process::id()));
+        let scratch = crate::test_dir::new("doctor-helper-test-");
+        let dir = scratch.path().to_owned();
         let file = dir.join("a");
         let steps = vec![
             Step::WriteFile { path: file.clone(), content: "hi".into(), mode: 0o600 },
@@ -325,6 +326,5 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "hi", "the removal after the failure didn't run");
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

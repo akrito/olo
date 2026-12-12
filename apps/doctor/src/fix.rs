@@ -1609,8 +1609,8 @@ mod tests {
     /// changed first, then what makes it take effect, once.
     #[test]
     fn a_fix_is_undone_to_how_things_stood() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-undo-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("doctor-undo-");
+        let dir = scratch.path().to_owned();
         std::fs::create_dir_all(dir.join("etc")).unwrap();
         // SAFETY: this test's own variable.
         unsafe { std::env::set_var("OLO_DOCTOR_KEPT", dir.join("kept")) };
@@ -1674,7 +1674,6 @@ mod tests {
         std::fs::write(dir.join("passwd"), "root:x:0:0:root:/root:/bin/bash\nmira:x:1000:1000:Mira:/home/mira:/usr/bin/zsh\n").unwrap();
         assert_eq!(login_shell(&dir.join("passwd"), "mira"), Some(PathBuf::from("/usr/bin/zsh")));
         assert_eq!(login_shell(&dir.join("passwd"), "nobody"), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// dracut's own words (Fedora 45's, `--verbose`) as the progress
@@ -1695,8 +1694,8 @@ mod tests {
 
     #[test]
     fn a_kernel_argument_everywhere_the_command_line_is_kept() {
-        let root = std::path::Path::new("/var/tmp").join(format!("olo-doctor-kargs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = crate::test_dir::new("doctor-kargs-");
+        let root = scratch.path().to_owned();
         let w = |p: &str, t: &str| {
             let p = root.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -1739,7 +1738,6 @@ mod tests {
         assert_eq!(r("boot/loader/entries/x-0-rescue.conf"), "title Rescue\noptions root=UUID=1 ro\n");
         assert_eq!(r("etc/kernel/cmdline"), "root=UUID=1 ro rhgb quiet\n");
         assert_eq!(r("etc/default/grub"), "GRUB_TIMEOUT=5\nGRUB_CMDLINE_LINUX=\"rhgb quiet\"\n");
-        let _ = std::fs::remove_dir_all(&root);
     }
     use super::*;
 
@@ -1766,13 +1764,12 @@ mod tests {
         assert_eq!(fstab_without_swap(&new), None);
         assert_eq!(fstab_without_swap("UUID=aa-bb / btrfs defaults 0 0\n"), None);
         // In a file: written back whole, with the mode it had.
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-fstab-swap-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("doctor-fstab-swap-");
+        let dir = scratch.path().to_owned();
         let file = dir.join("fstab");
         std::fs::write(&file, fstab).unwrap();
         fstab_swap_off(&file).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), new);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A zram swap made again: a device already reset is only started
@@ -1780,8 +1777,8 @@ mod tests {
     /// said; and nothing but a zram device is touched.
     #[test]
     fn a_zram_swap_is_made_again() {
-        let root = PathBuf::from(format!("/var/tmp/olo-doctor-remake-zram-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = crate::test_dir::new("doctor-remake-zram-");
+        let root = scratch.path().to_owned();
         std::fs::create_dir_all(root.join("sys/block/zram0")).unwrap();
         std::fs::create_dir_all(root.join("proc")).unwrap();
         let heading = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n";
@@ -1811,7 +1808,6 @@ mod tests {
         // Not a zram device: refused.
         assert_eq!(remake_zram_swap(&root, "nvme0n1p3", soon, &turns_on), Err("nvme0n1p3 isn't a zram device".into()));
         assert_eq!(Step::RemakeZramSwap { device: "zram0".into() }.describe(), "Making the swap on /dev/zram0 again at its new size");
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// The account's processes are found by who owns them; and letting
@@ -1843,8 +1839,8 @@ mod tests {
     /// (the kernel's list as a file: no real swap is touched).
     #[test]
     fn no_swap_to_turn_off() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-no-swap-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("doctor-no-swap-");
+        let dir = scratch.path().to_owned();
         let swaps = dir.join("swaps");
         std::fs::write(&swaps, "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n").unwrap();
         assert_eq!(swap_off(&swaps), Ok(()));
@@ -1852,14 +1848,14 @@ mod tests {
         // refused by the kernel, and said.
         std::fs::write(&swaps, format!("Filename Type Size Used Priority\n{} file 4 0 -2\n", dir.join("none").display())).unwrap();
         assert!(swap_off(&swaps).is_err_and(|e| e.contains("none")));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A kept build goes with its login entry, and only it: an odd name
     /// or a link is refused, a link's target left as it is.
     #[test]
     fn a_kept_build_and_its_entry_are_removed_and_nothing_else() {
-        let root = PathBuf::from(format!("/var/tmp/olo-doctor-remove-kept-{}", std::process::id()));
+        let scratch = crate::test_dir::new("doctor-remove-kept-");
+        let root = scratch.path().to_owned();
         let (home, sessions) = (root.join("home"), root.join("sessions"));
         let kept = home.join(KEPT_BUILDS);
         std::fs::create_dir_all(kept.join("old/bin")).unwrap();
@@ -1886,7 +1882,6 @@ mod tests {
         assert!(remove_kept_build(&home, "link", &[s]).is_err());
         assert!(elsewhere.join("precious").exists());
         assert!(remove_kept_build(Path::new("relative"), "old", &[s]).is_err());
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A release package from the first place that has one: a stale
@@ -1934,9 +1929,8 @@ mod tests {
 
     #[test]
     fn dirty_sysctl_inverse_restores_active_sibling() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-dirty-inv-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("doctor-dirty-inv-");
+        let dir = scratch.path().to_owned();
         let bytes = dir.join("dirty_bytes");
         let ratio = dir.join("dirty_ratio");
         std::fs::write(&bytes, "0\n").unwrap();
@@ -1948,12 +1942,12 @@ mod tests {
         std::fs::write(&ratio, "0\n").unwrap();
         let inv = Step::WriteSysfs { path: ratio, value: "20".into() }.inverse();
         assert_eq!(inv.restore, [Step::WriteSysfs { path: bytes, value: "1073741824".into() }]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn files_are_written_whole_and_removed() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-fix-test-{}", std::process::id()));
+        let scratch = crate::test_dir::new("doctor-fix-test-");
+        let dir = scratch.path().to_owned();
         let path = dir.join("rules.d/71.rules");
         Step::WriteFile { path: path.clone(), content: "x\n".into(), mode: 0o644 }.run().unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "x\n");
@@ -1961,7 +1955,6 @@ mod tests {
         Step::RemoveFile { path: path.clone() }.run().unwrap();
         assert!(!path.exists());
         Step::RemoveFile { path }.run().unwrap();
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -1976,8 +1969,8 @@ mod tests {
     /// `bind` fails with `ENOMEM`.
     #[test]
     fn restart_bluetooth_recovers_unbound_controller_and_oom_bind() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-bt-fix-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("doctor-bt-fix-");
+        let dir = scratch.path().to_owned();
         let device = dir.join("sys/devices/pci0000:00/0000:00:14.7");
         let driver = dir.join("sys/bus/pci/drivers/btintel_pcie");
         let proc = dir.join("proc");
@@ -2006,7 +1999,6 @@ mod tests {
         assert!(synced);
         assert_eq!(std::fs::read_to_string(proc.join("sys/vm/drop_caches")).unwrap(), "3\n");
         assert_eq!(std::fs::read_to_string(proc.join("sys/vm/compact_memory")).unwrap(), "1\n");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

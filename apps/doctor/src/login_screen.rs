@@ -185,7 +185,8 @@ mod tests {
 
     #[test]
     fn a_unit_not_this_builds_is_stale() {
-        let base = std::path::PathBuf::from(format!("/var/tmp/olo-doctor-unit-{}", std::process::id()));
+        let scratch = crate::test_dir::new("doctor-unit-");
+        let base = scratch.path().to_owned();
         let (fs, bin) = (base.join("fs"), base.join("bin"));
         std::fs::create_dir_all(fs.join("etc/systemd/system")).unwrap();
         std::fs::create_dir_all(&bin).unwrap();
@@ -195,7 +196,6 @@ mod tests {
         // The unit before the hand-over moved to systemd.
         std::fs::write(&unit, UNIT.replace("OnFailure=gdm.service sddm.service", "OnFailure=plymouth-quit.service")).unwrap();
         assert_eq!(stale(&fs, &bin), [SERVICE]);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// The module that opens the keyring with the login password, as an
@@ -205,7 +205,8 @@ mod tests {
     /// the fingerprint's services left from before: stale, and removed.
     #[test]
     fn the_keyring_module_and_old_services_are_stale_and_mended() {
-        let base = std::path::PathBuf::from(format!("/var/tmp/olo-doctor-pam-{}", std::process::id()));
+        let scratch = crate::test_dir::new("doctor-pam-");
+        let base = scratch.path().to_owned();
         let (fs, home) = (base.join("fs"), base.join("home/.local"));
         let bin = home.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
@@ -227,6 +228,5 @@ mod tests {
         let steps = steps(&bin, &base.join("share"), None);
         assert!(steps.iter().any(|s| matches!(s, Step::CopyFile { to, .. } if to == Path::new(PAM_MODULE))));
         assert!(steps.iter().any(|s| matches!(s, Step::RemoveFile { path } if path == Path::new("/etc/pam.d/olo-login-face"))));
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -156,9 +156,8 @@ mod tests {
 
     #[test]
     fn reports_are_read_and_told_as_a_person_would_say_them() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-crashes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("doctor-crashes-");
+        let dir = scratch.path().to_owned();
         std::fs::write(
             dir.join("olo-viewer-9-2000.json"),
             r#"{"program":"olo-viewer","pid":9,"started_ms":1000,"at_ms":2000,"kind":"panic","thread":"video","message":"PoisonError\nmore","place":"crates/preview/src/video.rs:262:27","backtrace":"0: x"}"#,
@@ -180,6 +179,5 @@ mod tests {
         assert_eq!((name("olo-viewer").as_str(), icon("olo-viewer")), ("Viewer", "show-image"));
         assert_eq!(name("olo-app-server"), "Olo's window server");
         assert_eq!(logs_query(&all[1], 2000 + 5 * 60_000), "program:olo-viewer since:7m");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

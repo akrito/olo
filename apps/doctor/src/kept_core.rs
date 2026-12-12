@@ -100,8 +100,8 @@ mod tests {
 
     #[test]
     fn the_drop_in_is_written_once_and_removed_to_undo() {
-        let fs = PathBuf::from(format!("/var/tmp/olo-doctor-kept-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&fs);
+        let scratch = crate::test_dir::new("doctor-kept-");
+        let fs = scratch.path().to_owned();
         let online: Vec<usize> = (0..16).collect();
         let first = steps(true, &[2], &online, &fs);
         assert!(matches!(&first[..], [Step::WriteFile { .. }, Step::KeepOffCores { on: true, .. }]), "{first:?}");
@@ -115,6 +115,5 @@ mod tests {
         assert!(matches!(&undo[..], [Step::RemoveFile { .. }, Step::KeepOffCores { on: false, .. }]), "{undo:?}");
         // Another core kept (a new computer's): written again.
         assert_eq!(steps(true, &[3], &online, &fs).len(), 2);
-        let _ = std::fs::remove_dir_all(&fs);
     }
 }

@@ -178,8 +178,8 @@ mod tests {
 
     #[test]
     fn lavd_is_installed_once_and_the_kernels_own_only_unchooses_it() {
-        let root = PathBuf::from(format!("/var/tmp/olo-doctor-scheduler-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = crate::test_dir::new("doctor-scheduler-");
+        let root = scratch.path().to_owned();
         let places = Places::under(&root.join("root"));
         put(places.sched_ext().join("state"), "disabled\n");
         let bin = root.join("bin");
@@ -211,6 +211,5 @@ mod tests {
         // A newer build's replaces it.
         put(bin.join(PROGRAM), "lavd, build two");
         assert!(steps(Choice::Lavd, &bin, &places).unwrap().iter().any(|s| matches!(s, Step::CopyFile { .. })));
-        let _ = std::fs::remove_dir_all(root);
     }
 }

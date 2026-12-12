@@ -9110,11 +9110,11 @@ mod tests {
         assert_eq!(session_tmpdir(None, None, Some("/srv/tmp".into())).as_deref(), Some("/srv/tmp"));
         assert_eq!(session_tmpdir(None, None, None), None);
         // The file as Doctor's fix writes it.
-        let dir = PathBuf::from(format!("/var/tmp/olo-tmpdir-file-{}", std::process::id()));
+        let scratch = crate::test_dir::new("tmpdir-file-");
+        let dir = scratch.path().to_owned();
         let _ = std::fs::create_dir_all(dir.join("environment.d"));
         std::fs::write(dir.join(olo_system::env::TMPDIR_FILE), "# Olo Doctor: …\nTMPDIR=/var/tmp\nTMP=/var/tmp\nTEMP=/var/tmp\n").unwrap();
         assert_eq!(olo_system::env::tmpdir_in_file(&dir).as_deref(), Some("/var/tmp"));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -9279,9 +9279,8 @@ mod tests {
     /// or one installed from before builds said: out of date.
     #[test]
     fn the_healer_is_current_by_its_source() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-test-{}-heal", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("doctor-test-heal-");
+        let dir = scratch.path().to_owned();
         let file = |name: &str, bytes: &[u8]| {
             let p = dir.join(name);
             std::fs::write(&p, bytes).unwrap();
@@ -9295,7 +9294,6 @@ mod tests {
         assert!(same_healer(&built, &same));
         assert!(!same_healer(&built, &other));
         assert!(!same_healer(&built, &before));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

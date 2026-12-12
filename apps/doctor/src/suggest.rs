@@ -390,7 +390,8 @@ mod tests {
     /// made after, the one running and what isn't a kept build aren't.
     #[test]
     fn builds_kept_from_before_the_kits_are_suggested_for_removal() {
-        let home = PathBuf::from(format!("/var/tmp/olo-doctor-kept-builds-{}", std::process::id()));
+        let scratch = crate::test_dir::new("doctor-kept-builds-");
+        let home = scratch.path().to_owned();
         let kept = home.join(crate::fix::KEPT_BUILDS);
         let make = |name: &str, label: &str, made: &str| {
             let d = kept.join(name);
@@ -414,7 +415,6 @@ mod tests {
         let fix = f.fix.as_ref().unwrap();
         assert!(fix.root);
         assert_eq!(fix.steps, [Step::RemoveKeptBuild { home: home.clone(), name: "before-kits".into() }]);
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

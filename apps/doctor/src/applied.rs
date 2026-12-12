@@ -141,8 +141,8 @@ mod tests {
     /// finding, gone once undone; one whose finding is back is dropped.
     #[test]
     fn what_was_applied_is_kept_until_undone() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-applied-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("doctor-applied-");
+        let dir = scratch.path().to_owned();
         // SAFETY: this test's own variable, read only by it.
         unsafe { std::env::set_var("OLO_DOCTOR_APPLIED", dir.join("applied.json")) };
         let entry = |id: &str, content: &str| Applied {
@@ -176,6 +176,5 @@ mod tests {
         assert_eq!(all().len(), 1);
         remove("a").unwrap();
         assert!(all().is_empty() && !dir.join("applied.json").exists());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

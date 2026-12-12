@@ -444,12 +444,11 @@ pub fn places(fs: &Path) -> Places {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
-    fn tree(name: &str) -> (PathBuf, Places) {
-        let root = PathBuf::from(format!("/var/tmp/olo-doctor-kernel-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        (root.clone(), Places::under(&root))
+    fn tree(name: &str) -> (tempfile::TempDir, Places) {
+        let scratch = crate::test_dir::new(&format!("doctor-kernel-{name}-"));
+        let places = Places::under(scratch.path());
+        (scratch, places)
     }
 
     fn put(places: &Places, path: &str, text: &str) {
@@ -476,7 +475,7 @@ mod tests {
 
     #[test]
     fn preemption_is_switched_now_and_kept_for_every_start_and_put_back() {
-        let (root, places) = tree("preempt");
+        let (_scratch, places) = tree("preempt");
         assert!(steps(Setting::Preemption, true, &places).is_empty(), "a kernel that can't be told: nothing to do");
         fedora(&places);
         let on = steps(Setting::Preemption, true, &places);
@@ -520,12 +519,11 @@ mod tests {
         assert!(said.contains("from the next restart"), "{said}");
         let p = tuning::preemption(&places).unwrap();
         assert_eq!((p.now(), p.next()), ("lazy", "full"));
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn short_turns_are_set_now_and_kept_by_a_unit_and_put_back() {
-        let (root, places) = tree("turns");
+        let (_scratch, places) = tree("turns");
         assert!(steps(Setting::ShortTurns, true, &places).is_empty(), "no processors to count: nothing to do");
         assert!(apply(Setting::ShortTurns, true, &places, &mut |_| {}).is_err());
         put(&places, "sys/devices/system/cpu/online", "0-15\n");
@@ -559,12 +557,11 @@ mod tests {
         let locked = steps(Setting::ShortTurns, true, &places);
         assert!(matches!(locked.as_slice(), [Step::WriteFile { .. }, Step::WriteFile { .. }, Step::WriteFile { .. }]), "{locked:?}");
         assert!(apply(Setting::ShortTurns, true, &places, &mut |_| {}).unwrap().contains("from the next restart"));
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn slow_disks_get_the_rule_and_those_here_their_limit_and_back() {
-        let (root, places) = tree("disks");
+        let (_scratch, places) = tree("disks");
         for (name, removable) in [("nvme0n1", "0"), ("sdb", "1")] {
             put(&places, &format!("sys/block/{name}/removable"), removable);
             put(&places, &format!("sys/block/{name}/size"), "60000");
@@ -595,12 +592,11 @@ mod tests {
         std::fs::remove_dir_all(places.at("sys/block/sdb")).unwrap();
         assert!(matches!(steps(Setting::SlowDisks, true, &places).as_slice(), [Step::WriteFile { .. }]));
         assert!(tuning::SLOW_DISK_RULE.contains("ATTR{bdi/strict_limit}=\"1\", ATTR{bdi/max_bytes}=\"16777216\""));
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn olos_pieces_are_chosen_and_unchosen_in_a_tree() {
-        let (root, places) = tree("pieces");
+        let (_scratch, places) = tree("pieces");
         put(&places, "proc/sys/net/ipv4/tcp_congestion_control", "cubic\n");
         put(&places, "sys/module/xe/refcnt", "1\n");
         for (setting, is_on) in [
@@ -615,12 +611,11 @@ mod tests {
             apply(setting, false, &places, &mut |_| {}).unwrap();
             assert!(!is_on(&places), "{}", setting.word());
         }
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn what_there_is_is_said_as_json_and_settings_are_named() {
-        let (root, places) = tree("status");
+        let (_scratch, places) = tree("status");
         fedora(&places);
         put(&places, "proc/sys/net/ipv4/tcp_congestion_control", "cubic\n");
         let s = status(&places);
@@ -634,12 +629,11 @@ mod tests {
         for setting in Setting::ALL {
             assert!(s.get(setting.word()).is_some(), "{}", setting.word());
         }
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn dirty_writeback_is_capped_now_and_kept_and_put_back() {
-        let (root, places) = tree("dirty-wb");
+        let (_scratch, places) = tree("dirty-wb");
         put(&places, "proc/meminfo", "MemTotal:       65260884 kB\n");
         put(&places, "proc/sys/vm/dirty_bytes", "0\n");
         put(&places, "proc/sys/vm/dirty_background_bytes", "0\n");
@@ -674,12 +668,11 @@ mod tests {
         put(&places, "proc/sys/vm/dirty_background_bytes", "0\n");
         assert!(!tuning::dirty_writeback(&places).unwrap().on());
         assert!(steps(Setting::DirtyWriteback, false, &places).is_empty());
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn nvme_scheduler_switches_to_kyber_now_and_at_every_start_and_back() {
-        let (root, places) = tree("nvme-sched");
+        let (_scratch, places) = tree("nvme-sched");
         put(&places, "sys/block/nvme0n1/size", "1000000\n");
         put(&places, "sys/block/nvme0n1/queue/rotational", "0\n");
         put(&places, "sys/block/nvme0n1/queue/scheduler", "[none] mq-deadline kyber bfq\n");
@@ -700,6 +693,5 @@ mod tests {
         put(&places, "sys/block/nvme0n1/queue/scheduler", "[none] mq-deadline kyber bfq\n");
         assert!(!tuning::nvme_scheduler(&places).unwrap().on());
         assert!(steps(Setting::NvmeScheduler, false, &places).is_empty());
-        let _ = std::fs::remove_dir_all(root);
     }
 }

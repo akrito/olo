@@ -1138,8 +1138,8 @@ mod tests {
 
     #[test]
     fn audit_detects_os_pqc_gaps_and_clears_when_hardened() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-pqc-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("doctor-pqc-test-");
+        let dir = scratch.path().to_owned();
         std::fs::create_dir_all(dir.join("etc/crypto-policies/back-ends")).unwrap();
         std::fs::create_dir_all(dir.join("usr/share/crypto-policies/DEFAULT")).unwrap();
         std::fs::create_dir_all(dir.join("etc/ssh/ssh_config.d")).unwrap();
@@ -1196,23 +1196,20 @@ mod tests {
         let ssh_s = strict.os_upgrades.iter().find(|u| u.id == "pqc:openssh-server-strict").expect("strict SSH server flagged");
         assert_eq!(ssh_s.severity, Severity::Problem);
         assert_eq!(ssh_s.fix.steps[0], Step::RemoveFile { path: PathBuf::from(SSH_SERVER_PQC_PATH) });
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn ssh_key_and_wireguard_psk_generators_produce_valid_outputs() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-pqc-gen-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let key = generate_ed25519_ssh_key(&dir, "id_ed25519_pqc", "ben@olo", "").unwrap();
+        let scratch = crate::test_dir::new("doctor-pqc-gen-");
+        let dir = scratch.path().to_owned();
+        let key = generate_ed25519_ssh_key(&dir, "id_ed25519_pqc", "dana@example.invalid", "").unwrap();
         assert!(key.public_openssh.starts_with("ssh-ed25519 "));
         assert!(key.fingerprint.starts_with("SHA256:"));
         // Refuses to overwrite an existing key file or accept traversal names.
-        assert!(generate_ed25519_ssh_key(&dir, "id_ed25519_pqc", "ben@olo", "").is_err());
-        assert!(generate_ed25519_ssh_key(&dir, "../evil", "ben@olo", "").is_err());
+        assert!(generate_ed25519_ssh_key(&dir, "id_ed25519_pqc", "dana@example.invalid", "").is_err());
+        assert!(generate_ed25519_ssh_key(&dir, "../evil", "dana@example.invalid", "").is_err());
 
         let psk = generate_wireguard_psk().unwrap();
         assert_eq!(base64::engine::general_purpose::STANDARD.decode(psk.as_bytes()).unwrap().len(), 32);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
