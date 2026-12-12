@@ -13,6 +13,155 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 19:37 UTC, 2026-12-12: Tab Bundles part 7b: a bundle's list in tab order, by name or by app
+
+- A bundle's menu orders its list three ways: In Tab Order, Sort by Name
+  and Group by App. Sorting changes the list only; the tabs in the strip
+  stay where they are, and the list waits to sort while the pointer is
+  over it so a row never moves from under it.
+- Use App Names Only shows a row by its app's name with no window title:
+  on the bundle's menu for that bundle, on a row for that app in every
+  bundle for this login. The window server applies it before it reads
+  titles to sort or filter, and a frame on a parked workspace loses its
+  old picture too. The login file keeps app ids only.
+- Names sort as Tracker's do (`olo_kit_base::files::name_comparison`)
+  through a `collation` feature of kit-base that only the window server
+  turns on. It brings ICU4X's collator: five packages from crates.io and
+  about 1.35 MB on the window server. My call, for Ben to overrule.
+- A newer Palette reading a menu from a window server without the order
+  still opens it (the order defaults to the strip's). No released window
+  server sends this menu.
+- Checked: I read both commits whole, the lock file, the English and
+  German catalogs, the journal picture and the German menu sheet at
+  1.5×. builder-15: 593 tests, the stay-home run of 11 programs, 180
+  Terminal reviews and 510 popup trees.
+
+### 19:37 UTC, 2026-12-12: Pull request #47: the desktop and Deskbar come back when the only display returns
+
+- With no display left, `move_auto_layers` returned before moving or
+  closing any layer, and the display that came back was a new object, so
+  the desktop and Deskbar's bar stayed gone until a reload. The
+  contributor's commit keeps the layers that follow the main display and
+  closes the named ones. Merged whole (merge d01da916b on the stack).
+- Ours on top: the old bar's space is released when its display leaves;
+  Deskbar retires a closing window by its id, so a display that returns
+  at once still gets a new bar; an empty display list is applied too, in
+  all three orders of the list and the close; HACKING says why.
+- WALLPAPER-STALE-RETURN (P2), found from this work's pictures and shown
+  on main: a wallpaper whose load finished while its display was away
+  was dropped, and the display came back stale or plain blue. The
+  finished picture now goes back to the exact output that asked for it,
+  even while it is disconnected; a new output of the same name cannot
+  take it, and a new choice cancels what is pending.
+- Checked: I read every line and the three picture sheets (nine sessions
+  in light, dark and night at 1×, 1.5× and 2×; the bars at the right
+  edge, nothing cut). pr-agent-4: the server test failed both ways on
+  the base; 256 same-name returns and nine more, 18 clicks opening the
+  right menus, six reloads with two bars each, nine wallpaper pairs
+  equal over every pixel; headless only. Not tested here: a real
+  monitor's sleep, and a physical connector returning under the same
+  name.
+
+### 19:37 UTC, 2026-12-12: Pull request #48: Doctor fits its SSH files to the installed OpenSSH
+
+- Ubuntu 26.04's OpenSSH has no `mlkem1024nistp384-sha384` or
+  `mlkem768nistp256-sha256`, so the file Doctor wrote could stop ssh and
+  sshd from starting. The contributor's commit fits the lists to what
+  the installed programs report. Merged whole (merge f239d380b on the
+  stack).
+- Ours on top: a failed probe stops the offer; the server's candidate is
+  checked with `sshd -t` before it is kept; only a running service is
+  restarted, with `TryRestartUnit`; if that restart fails Doctor puts
+  the old file back (or removes the new one) and starts the same unit
+  once, and says so either way; the server's folder is looked at only
+  when an SSH service or socket is active or enabled; the tests use
+  stand-in programs in their own folders.
+- DOCTOR-TESTS-VARTMP: Doctor's older tests (about 24 in 13 files) moved
+  off `/var/tmp` to `tools/dev/test_dir.rs`, as a test-only commit.
+- Checked: I read every line, and compared the branch moved to the new
+  main with the one I read, commit by commit. pr-agent-3: with recovery
+  taken out and the old scan condition back both new tests failed; in an
+  Ubuntu Server 26.04 guest a real restart made to fail left the server
+  running on its old settings and Doctor said so; 114 Doctor tests.
+  Nothing of it ran on this host's own ssh.
+
+### 19:37 UTC, 2026-12-12: The session keeps its services socket and open requests across an upgrade (SESSION-SERVICES-EXEC)
+
+- When the session replaced itself for an upgrade it closed its services
+  socket and the new one bound afresh, so a request sent at that moment
+  was refused or cut off, and a Restart of the window server that caused
+  the replacement never got its answer or the rest of its batch.
+- The listener now goes across with the display sockets, so a request
+  made during the replacement waits in the same queue. Accepted
+  connections go across too, with their partial lines, watches and
+  unanswered requests, written to an anonymous memfd only at that
+  moment: 64 connections and 256 KiB at most; past either, or with a
+  damaged record, those connections are dropped and the listener kept. A
+  Restart of the window server becomes a request for the new list before
+  the reload, so whichever session finishes answers it once.
+- An older session ignores what it is handed and would pass the socket
+  to every child, so the session looks for a marker in the replacement
+  before it hands anything over; without it both sides bind afresh as
+  before.
+- Checked: I read both commits whole. builder-16: on main a List during
+  the replacement got a refusal and Restart then List got end of file;
+  five forced faults each failed their own test; in a private desktop
+  one watch stayed up through a failed replacement and eight upgrades,
+  78,587 List replies with none failing, both windows back.
+
+### 19:37 UTC, 2026-12-12: The system crate's tests keep to their own folders (VARTMP-TESTS-SYSTEM)
+
+- Tests in 28 files of `crates/system` made folders under `/var/tmp` or
+  `/tmp` by process id or used the shared temp folder. Each now owns a
+  folder from `tools/dev/test_dir.rs`.
+- Three tests no longer go by the clock: the process sampler waits until
+  the kernel has counted a tick for the test, the kernel-tuning test
+  sets boot times on either side of the saved file's own time, and the
+  splash test dates the image before and after the theme's stamp.
+- The fake-disk test's stand-in holds the format job
+  (`--hold-first-format`) until the test has read it on the bus, in
+  place of catching a 1.5 s window. That test runs in a guest only.
+- Checked: I read the diff whole. builder-19: stay-home on nine programs
+  with nothing written outside; 120 seeded files under the old names all
+  survived (the old tests removed or overwrote 27); each of the three
+  clock changes failed on its own check when undone; the fake-disk test
+  passed in a Fedora guest and failed with the wrong job published.
+
+### 19:37 UTC, 2026-12-12: Test hygiene: Language & Region writes only on a change, and four test fixes (TEST-HYGIENE)
+
+- PREFS-LOCALE-WRITE (P2): opening Preferences ▸ Language & Region could
+  rewrite `locale.conf`, because the pane's menu used its setter to ask
+  whether Reset was needed and the setter told other programs. The menu
+  now probes a copy of the saved value, and other programs are told only
+  when the setting changes: a choice, the box's Reset, Defaults, Revert,
+  Undo and Redo. The new test watches a private config folder: nothing
+  is written on opening, a French value survives byte for byte, German
+  writes `de_DE:de` and a pressed Reset writes `en_US:en`. Of the 28
+  menus in Preferences only this one wrote outside Settings.
+- HOST-FIXTURE-CONTAINERS: the Set Up tests' Podman host is started and
+  owned by a small child in its own process group, which removes the
+  container by its full id when the test ends, panics or is signalled. A
+  later run clears only containers carrying this checkout's label whose
+  owning process is gone.
+- IFACE-SHADER-CACHE: the Interface library's test program turns Mesa's
+  disk cache off before its threads start, so stay-home on olo-interface
+  is clean.
+- HOST-SETUP-FIFO-RECORD: not a fault at the named pipe. `useradd` spent
+  the step waiting for the guest disk's flushes (27.4 s of 30 s on this
+  busy host, 0.25 s on a disk that ignores them). `tools/dev/armada-vm
+  up --disposable-disk` lets the Set Up tests' guests ignore flushes on
+  the boot disk; such a guest cannot be kept. No product limit changed.
+- CODEX-WAIT-COMPOSER-RACE: the Codex stand-in drew its prompt before it
+  rewrote its composer file, so a test could read the file empty. Both
+  tests that read it now wait for the stand-in's next barrier first.
+  Test only.
+- Checked: I read these five commits whole. builder-22: 555 fast and 32
+  live tests, both earlier timeouts passing in a three-guest run; ten
+  forced container cases all removed; the old language setter produced
+  inotify events on opening and the new one none. builder-18: the
+  composer read forced empty before and passing after, 399 package
+  tests.
+
 ### 19:08 UTC, 2026-12-12: A failed in-place upgrade no longer leaves SIGPIPE at its default (UPGRADE-SIGPIPE-DEFAULT, P2)
 
 - Before replacing themselves the daemon, the kit's apps and the session
@@ -17782,94 +17931,49 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **Deskbar and the desktop are gone after the only display leaves and
-  returns (P1, outside pull request #47)**: with no display left,
-  `move_auto_layers` returns before moving or closing any layer, and the
-  display that returns is a new object, so the desktop and the bar never
-  come back until a reload. The pull request keeps the layers that
-  follow the main display and closes the named ones. In integration with
-  a test on two headless displays. pr-agent-4.
 - **The mail list shows no subject or sender for a message with long
   headers (MAIL-SUMMARY-HEADERS, P2, GitHub issue #50, outside pull
   request #53)**: the summary asks for the first 12 KiB of each message
   (`crates/mail/src/imap.rs`, `SUMMARY_BYTES`), so headers longer than
   that (forwarded mail's Received, ARC and DKIM chains) are cut before
   Subject and From, and `whole_in` (`sync.rs`) saves the whole message
-  later without correcting the stored summary. Pull request #53 fixes it
-  by asking for the header fields and the start of the text apart and
-  healing old summaries; it is being read against our own plan (a larger
-  bounded prefix when the header's end is missing), nothing built yet.
-  The landing commit says `Fixes #50`. builder-20.
-- **The session drops its services socket when it replaces itself
-  (SESSION-SERVICES-EXEC, P2)** (found 2026-12-12 beside the upgrade
-  fault). The listener and its accepted clients are not handed over the
-  exec (`crates/session/src/lib.rs:1366`), and the new session binds
-  afresh (`services.rs:54`), so a request sent at that moment is reset,
-  and a Restart of the window server that causes the replacement never
-  gets its answer nor the rest of its batch. Hand the listener over as
-  the display sockets are, then carry the accepted clients and what is
-  owed them, bounded and unable to fail a resume. builder-16, in work,
-  two commits.
-- **A Codex wait test can read its stand-in's composer file empty
-  (CODEX-WAIT-COMPOSER-RACE, P2)**:
-  `codex_faster_model_leaves_the_composer_after_a_persons_key`
-  (`crates/armada-core/src/engine/tests/codex_wait_tests.rs:795`) failed
-  once in the lead's run on 2026-12-12 with the file empty where `2` was
-  expected, and passed in the same run minutes earlier. Find whether the
-  stand-in rewrites the file in two steps or the test reads before the
-  write, and make the order certain. Test only unless it shows a fault
-  in the daemon. builder-18, first.
-- **Opening Preferences ▸ Language & Region can write `locale.conf`
-  (PREFS-LOCALE-WRITE, P2)** (found 2026-12-12 from a test that wrote
-  the file). The pane's menu uses its setter as the probe for the
-  current choice (`apps/preferences/src/form.rs:470-486`), and the
-  language setter tells other programs and writes `LANGUAGE` to
-  `locale.conf`, so drawing the pane can replace a different value with
-  no click. Fix: the box reads a copy of the saved value, the write
-  happens on a change or a pressed Reset, with a test that watches the
-  private config folder; every other menu whose setter reaches a file or
-  a service is checked the same way. builder-22, in work.
+  later without correcting the stored summary. Pull request #53 asks for
+  the header fields and the start of the text apart and heals old
+  summaries. Its read found it sound; it is being integrated with ours
+  on top: a 256 KiB ceiling on the header fetch (a server that sends
+  more has the extra drained, and one such message never stops the
+  folder), cached bodies and the open message kept while a row heals,
+  local flags kept, and its two tests moved to private folders before
+  any test runs. The landing commit says `Fixes #50`. builder-20; the
+  lead reads every line at READY.
+- **A tile request right after a change of mode can be refused
+  (TILE-REQUEST-BEFORE-TICK, P2)**: found 2026-12-12 when the Palette's
+  new test failed once in the lead's run. `SetWindowingMode` marks
+  auto-tiling dirty and the tree is built up to 8 ms later, so a
+  `MakeMain` sent in the same breath (a script, an agent, the Palette's
+  shortcuts) finds no tree. A request that reads or changes the tiling
+  tree brings a dirty arrangement up to date before it answers. The test
+  sends mode, layout and the request in one write. builder-18, in work;
+  the push waits for it.
 - **Tests' icon cache is shared under `/var/tmp`
-  (XDG-ICON-TEST-CACHE)**: `crates/xdg/src/svg.rs:172` chooses
+  (XDG-ICON-TEST-CACHE)**: `crates/xdg/src/svg.rs` chooses
   `/var/tmp/olo-test-cache/icons` whenever `CARGO_MANIFEST_DIR` is set,
   even with a private `TMPDIR` and `XDG_CACHE_HOME`, so the layout lint,
-  Disk Backup's and Weather's tests write there. builder-22, after its
-  three.
+  Disk Backup's and Weather's tests write there. builder-22's commit
+  gives each test process a private folder removed at exit; sent back
+  once: it must not add `tempfile` to every shipped program, and the
+  cost of rendering afresh in each process is to be measured.
 - **The layout check's picture query refuses when nothing is owed
   (LINT-PICTURE-READY-IDLE)**: `Stage::picture_ready` answers false
   after an input that changed nothing, because the stage's answered
   count moves only while a draw is held. Confirm a current picture once
   the window has handled the input and owes no drawing; keep waiting on
   queued input and outstanding draws. builder-23, in work.
-- **Doctor's post-quantum SSH drop-ins name algorithms the installed
-  OpenSSH lacks (P1, outside pull request #48)**: Ubuntu 26.04's OpenSSH
-  has no `mlkem1024nistp384-sha384` or `mlkem768nistp256-sha256`, so the
-  drop-in Doctor writes can stop ssh and sshd from starting. The pull
-  request filters the lists by what the installed programs report. In
-  integration with our own commits on top: a failed probe stops the
-  offer, the server's candidate is checked before it is written, and
-  the tests use stand-in programs. pr-agent-3.
-- **Doctor's older tests write under `/var/tmp` by process id
-  (DOCTOR-TESTS-VARTMP)**: about 24 tests in 13 files. Moved to
-  `tools/dev/test_dir.rs` as a test-only commit with pull request #48.
-  pr-agent-3.
-- **A wallpaper can stay stale or blank when a display leaves during a
-  load and returns (WALLPAPER-STALE-RETURN, P2)**: found 2026-12-12 from
-  pull request #47's pictures and shown on main. `wallpaper.rs:305`
-  drops a finished decode when its output has left, and 339 and 352 do
-  not ask again when the same output is back with the same settings. A
-  display that is present must end with the wallpaper its settings ask
-  for. pr-agent-4, as a commit of its own on #47's branch.
-- **Pull request #49 (an optional Shelf along a screen edge)**: read
-  whole with nothing built; whether it belongs in Olo is with Ben.
+- **Pull request #49 (an optional Shelf along a screen edge)**: its
+  author pushed a new head on 2026-12-12 (four commits; the Shelf now
+  also keeps and starts launcher files and AppImages by path). Read
+  whole again with nothing built; whether it belongs in Olo is with Ben.
   pr-agent-2 holds it.
-- **A live host set-up case timed out in a Fedora guest
-  (HOST-SETUP-FIFO-RECORD)**: not a fault at the named pipe. `useradd`
-  spent the step in fsync on the guest's disk: 27.4 s of the step's 30 s
-  on this busy host, 11.2 s in a quiet guest, 0.25 s on a disk that does
-  not force writes. No product change. builder-22 adds a disposable-disk
-  option to `tools/dev/armada-vm` for the set-up test guests only, as
-  part of TEST-HYGIENE.
 - **One more test makes a folder under `/var/tmp`
   (VARTMP-TESTS-DESKBAR-WALLPAPER, second part)**:
   `crates/app_server/src/wallpaper.rs:434`. Move it to
@@ -17877,10 +17981,20 @@ spaces when another filter changes. Four tests, each failing on main
   builder-19.
 - **Pull requests #51 and #52 (ASUS fan curves; a convertible's display
   follows its light and tilt sensors)**: both split out of #34 by its
-  author on 2026-12-12, and #34 has a new head. #51 is read: changes are
-  needed before it can go on (what a fresh install selects, and what the
-  service reports when it could not give the fans back). #52 is being
-  read. Nothing built or run. pr-agent-2.
+  author on 2026-12-12, and #34 has a new head. Both are read and
+  changes are asked of their author. #51: when a fan cannot be given
+  back to the firmware as the service ends, remember the curve is Olo's
+  and say so; stop retrying without end; one overflow in the curve
+  points; a test across an end and a restart. #52: a window moved by
+  hand after a turn is not put back; the tilt sensor rests while the
+  display sleeps; the HDR slider's choice and a choice made before the
+  first light reading are kept; one timer a fade; the client's bias is
+  held to its range. Nothing built or run. pr-agent-2.
+- **`OLO_INTERNAL_OUTPUT` is honoured in a real session
+  (INTERNAL-OUTPUT-TEST-ONLY, P3)**: `crates/app_server/src/power.rs`
+  (near 105) lets the variable name the built-in display on every
+  backend. It is a test's stand-in; outside the headless backend it
+  should be ignored. Found reading #52, which widens it to a list.
 - **Window titles are written to the log and kept in the layout file for
   every window (LAYOUT-TITLES, P3)**: `crates/app_server/src/layout.rs`
   records a title in each Placement (near 365) and logs it (near 474,
@@ -17893,27 +18007,25 @@ spaces when another filter changes. Four tests, each failing on main
   (LAYOUT-TITLES-TILES, P3)**: `SavedNode::Like`
   (`crates/app_server/src/autotile.rs:359`) keeps the title of a closed
   window it could not match. After LAYOUT-TITLES.
-- **Tests in `crates/system` still make folders in shared places
-  (VARTMP-TESTS-SYSTEM)**: more than twenty files. Move them to
-  `tools/dev/test_dir.rs`; the fake-disk format test gets a gate in its
-  stand-in and runs in a guest. Test only. builder-19, in work.
+- **Ignored hardware tests still sleep (IGNORED-LIVE-TESTS-CLOCK)**:
+  `crates/system`'s ignored live tests in `audio.rs`, `fingerprint.rs`,
+  `priority.rs`, `recording.rs` and `keyring_prompt.rs` wait a fixed
+  time for the hardware. Wait on the event where there is one (the
+  output subscription, the reader's Ready, the prompt's Completed and
+  Close) under a named 75 s hang guard; the two that only print what
+  they observe stay. Recording gets a test-only gate at its playback
+  callback. Tried in a Fedora guest only. Test only. builder-19, in
+  work; `systemd.rs`'s goes last, after pull request #48 is on main.
 - **After an OpenSSH upgrade, a file Doctor fitted earlier reads as a
   local edit (DOCTOR-SSH-REFIT, P3, after pull request #48)**: Doctor
   owns only its two old templates and the exact file it would write now,
   so once the installed OpenSSH gains one of our names the earlier
   fitted file no longer matches and is left for manual review. Record
   what Doctor wrote so it can tell its own file from a person's edit.
-- **Armada's host set-up fixture can leave containers behind** when a
-  run is interrupted (three `olo-armada-host-test-*` containers were
-  found and removed by hand on 2026-12-12). Remove them on every exit
-  path and name them so a later run can clear its own.
+  builder-16, once #48 is on main.
 - **The kit's TabView demonstration fits eight pages in 560 points** and
   the layout review flags two of its labels (from pull request #20's
   checks). Give the demonstration room or fewer pages.
-- **`olo_interface`'s library tests write Mesa's shader cache under the
-  private `XDG_CACHE_HOME`**, so `tools/dev/stay-home olo-interface`
-  exits 1 (main f93f256e6 too). Turn the cache off for the test program
-  or give it a folder of the test's own. With TMPDIR group 7.
 - **Armada's host set-up live tests cannot pass on the build host
   outside a test machine**: ten of `apps/armada/src/host_setup.rs` fail
   under `tools/dev/test-changed` whenever that file changes (six ask for
