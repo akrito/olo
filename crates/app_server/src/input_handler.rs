@@ -395,9 +395,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 _ => {}
             }
         }
-        if let Some(w) = &focused {
-            w.meta().moved_on_purpose.set(true);
-        }
+        // On replug, the window goes back unless someone moved it while
+        // its display was away. A shortcut can leave it where it was.
+        let moved = |changed: bool| {
+            if changed && let Some(w) = &focused {
+                w.meta().moved_on_purpose.set(true);
+            }
+        };
         let workspaces = self.settings.workspace_count.max(1);
         // (A part zoom's own frame to go back to, taken before Focus or
         // full screen is left below: left first, the screen-sized buffer
@@ -542,6 +546,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 let here = self.workspace_of(&w);
                 let to = if shortcut == S::WindowToNextWorkspace { (here + 1).min(workspaces - 1) } else { here.saturating_sub(1) };
                 if to != here {
+                    w.meta().moved_on_purpose.set(true);
                     self.remember_moves(std::slice::from_ref(&w), &format!("Move to Workspace {}", to + 1));
                     self.move_to_workspace(&w, to);
                     self.restore(&w);
@@ -551,6 +556,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 let Some(w) = focused else { return };
                 let to = u32::from(i);
                 if to < workspaces && to != self.workspace_of(&w) {
+                    w.meta().moved_on_purpose.set(true);
                     self.remember_moves(std::slice::from_ref(&w), &format!("Move to Workspace {}", to + 1));
                     self.move_to_workspace(&w, to);
                     self.restore(&w);
@@ -595,16 +601,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.set_app_floating(&app_id, !always);
             }
             // Main and Stack's; nothing where the tiles aren't laid out so.
-            S::MakeMain => {
-                let Some(w) = focused else { return };
-                self.make_main(&w);
-            }
-            S::PinMain => {
-                let Some(w) = focused else { return };
-                self.pin_main(&w, None);
+            S::MakeMain | S::PinMain => {
+                let Some(w) = &focused else { return };
+                let was_main = self.is_main(w);
+                let made = if shortcut == S::MakeMain { self.make_main(w) } else { self.pin_main(w, None) };
+                moved(made && !was_main);
             }
             S::SwapMain => {
-                self.swap_main(output.or_else(|| focused.as_ref().and_then(|w| self.window_output(w))));
+                let was_main = focused.as_ref().is_some_and(|w| self.is_main(w));
+                if self.swap_main(output.or_else(|| focused.as_ref().and_then(|w| self.window_output(w)))) {
+                    moved(focused.as_ref().is_some_and(|w| self.is_main(w) != was_main));
+                }
             }
             // Auto-tiling's layouts round, on the active display's workspace.
             S::NextLayout | S::PreviousLayout => {
@@ -628,8 +635,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 }
             }
             S::ColumnWidth => {
-                if let Some(w) = focused {
-                    self.column_width(&w, None);
+                if let Some(w) = &focused {
+                    moved(self.column_width(w, None));
                 }
             }
             S::Preselect(dir) => {
@@ -641,10 +648,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.in_order_step(focused, crate::shell::autotile::OrderStep::Focus(forward), output);
             }
             S::SwapInOrder(forward) => {
-                self.in_order_step(focused, crate::shell::autotile::OrderStep::Swap(forward), None);
+                moved(self.in_order_step(focused.clone(), crate::shell::autotile::OrderStep::Swap(forward), None));
             }
             S::RotateWindows(on) => {
-                self.in_order_step(focused, crate::shell::autotile::OrderStep::Rotate(on), None);
+                if self.in_order_step(focused.clone(), crate::shell::autotile::OrderStep::Rotate(on), None) {
+                    moved(focused.as_ref().is_some_and(|w| self.auto_tiled(w)));
+                }
             }
             S::AllWorkspaces => {
                 if let Some(w) = focused {
@@ -674,8 +683,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.reshape_tiles(None, crate::shell::autotile::Reshape::EvenOut);
             }
             S::ToggleSplit => {
-                if let Some(w) = focused {
-                    self.toggle_split(&w);
+                if let Some(w) = &focused {
+                    moved(self.toggle_split(w));
                 }
             }
             // A step of the space between arranged windows, as Preferences'
@@ -693,13 +702,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.focus_toward(focused, dir, output);
             }
             S::Swap(dir) => {
-                if let Some(w) = focused {
-                    self.swap_toward(&w, dir);
+                if let Some(w) = &focused {
+                    moved(self.swap_toward(w, dir));
                 }
             }
             S::Resize(dir) => {
-                if let Some(w) = focused {
-                    self.resize_toward(&w, dir);
+                if let Some(w) = &focused {
+                    moved(self.resize_toward(w, dir));
                 }
             }
             S::Tile(_) | S::Zoom | S::ZoomVertical | S::ZoomHorizontal | S::ZoomTo75 | S::ZoomTo50 | S::Restore | S::RestoreOrHide | S::Center | S::Hide | S::NextDisplay | S::PreviousDisplay => {
@@ -711,14 +720,23 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     S::RestoreOrHide => S::Hide,
                     s => s,
                 };
-                if shortcut != S::Hide {
-                    self.front_of_group(&w);
+                if shortcut == S::Hide {
+                    return self.minimize_window(&w);
                 }
+                self.front_of_group(&w);
+                if matches!(shortcut, S::NextDisplay | S::PreviousDisplay) {
+                    return self.window_to_next_output(&w, shortcut == S::PreviousDisplay);
+                }
+                // The client may still be drawing the old size, or the
+                // window may have only started gliding to its new frame.
+                let destination = |s: &Self| s.glide_goal(&w).map(|(to, _)| to).or_else(|| s.heading_frame(&w));
+                let before = destination(self);
                 // Full screen: Restore leaves it (back where it was); the
                 // other arrangements leave it first. (Sent to another
                 // display, it fills that one; hidden, it stays so.)
-                if (w.meta().fullscreen.get() || crate::shell::autotile::fullscreen(&w)) && !matches!(shortcut, S::Hide | S::NextDisplay | S::PreviousDisplay) {
+                if w.meta().fullscreen.get() || crate::shell::autotile::fullscreen(&w) {
                     self.leave_fullscreen(&w);
+                    w.meta().moved_on_purpose.set(true);
                     if shortcut == S::Restore {
                         return;
                     }
@@ -726,7 +744,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 match shortcut {
                     // (Where a shortcut puts one window, it glides: `glide`.)
                     S::Tile(tile) => {
-                        if !self.auto_tile_window(&w, tile) {
+                        if self.auto_tile_window(&w, tile) {
+                            w.meta().moved_on_purpose.set(true);
+                        } else {
                             self.glided(|s| s.tile_window(&w, tile));
                         }
                     }
@@ -735,7 +755,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     S::Zoom => self.toggle_zoom(&w),
                     S::ZoomVertical | S::ZoomHorizontal => {
                         let axis = if shortcut == S::ZoomVertical { crate::shell::tiling::Axis::Vertical } else { crate::shell::tiling::Axis::Horizontal };
-                        if !self.auto_zoom_along(&w, axis) {
+                        if self.auto_zoom_along(&w, axis) {
+                            w.meta().moved_on_purpose.set(true);
+                        } else {
                             self.toggle_zoom_along(&w, axis);
                         }
                     }
@@ -765,10 +787,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                             self.glided(|s| s.center_window(&w));
                         }
                     }
-                    S::Hide => self.minimize_window(&w),
-                    S::NextDisplay => self.window_to_next_output(&w, false),
-                    S::PreviousDisplay => self.window_to_next_output(&w, true),
                     _ => {}
+                }
+                if destination(self) != before {
+                    w.meta().moved_on_purpose.set(true);
                 }
             }
         }

@@ -924,6 +924,56 @@ fn tile_requests_see_the_new_arrangement_in_the_same_batch() {
 }
 
 #[test]
+fn shortcuts_that_leave_a_window_in_place_let_it_return_on_replug() {
+    let server = TestServer::start("1280x800,1280x800");
+    let mut amber = DragWindow::open(&server, "Amber", "olo.test.amber", 320, 200);
+    let id = wait_until(&server, &mut [&mut amber], "Amber mapped", |s| s.list_windows().first().map(|w| w.id));
+    let apply = |request| assert_eq!(server.request(&request), Reply::Ok, "{request:?}");
+    let plug = |plugged| apply(Request::PlugDisplay { name: "HEADLESS-2".into(), plugged });
+    let shortcut = |action: &str| apply(Request::RunShortcut { id: action.into(), window: Some(id), output: None });
+    let keys = |down: &[u32]| {
+        let press = down.iter().map(|&key| SyntheticEvent::Key { key, pressed: true });
+        let release = down.iter().rev().map(|&key| SyntheticEvent::Key { key, pressed: false });
+        server.synth(press.chain(release).collect());
+    };
+    let Reply::UsableAreas { areas } = server.request(&Request::UsableAreas) else { panic!() };
+    let area = areas.iter().find(|a| a.output == "HEADLESS-2").unwrap().area;
+    let frame = Frame { x: area.x + 40, y: area.y + 40, width: 320, height: 200 };
+    let mut failures = Vec::new();
+    for action in ["control", "Ctrl+Tab", "Ctrl+Alt+Cmd+L", "next-tab", "focus-right", "next-display", "window-to-previous-workspace", "swap-left", "center"] {
+        apply(Request::Place { id, frame });
+        apply(Request::Activate { id });
+        let home = wait_settled(&server, &mut [&mut amber], id);
+        assert_eq!(home.output.as_deref(), Some("HEADLESS-2"));
+        plug(false);
+        let away = wait_settled(&server, &mut [&mut amber], id);
+        assert!(away.focused && away.output.as_deref() == Some("HEADLESS-1"));
+        match action {
+            "control" => {}
+            "Ctrl+Tab" => keys(&[29, 15]),
+            "Ctrl+Alt+Cmd+L" => keys(&[29, KEY_LEFT_ALT, 125, 38]),
+            _ => shortcut(action),
+        }
+        let after = wait_settled(&server, &mut [&mut amber], id);
+        let expected = if action == "center" {
+            assert_ne!(after.frame, away.frame);
+            // A later Next Tab must not undo the choice to move it.
+            shortcut("next-tab");
+            after
+        } else {
+            assert_eq!(after.frame, away.frame, "{action}");
+            home
+        };
+        plug(true);
+        let back = wait_settled(&server, &mut [&mut amber], id);
+        if back.output != expected.output || back.frame != expected.frame {
+            failures.push((action, back.output, back.frame));
+        }
+    }
+    assert!(failures.is_empty(), "wrong places after replug: {failures:?}");
+}
+
+#[test]
 fn palette_shortcuts_use_the_display_where_the_palette_opened_without_focus() {
     use olo_protocol::{TilingLayout, WindowingMode};
 
