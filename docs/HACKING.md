@@ -25688,7 +25688,14 @@ deferred so the Tracker can update the window back):
   since the system's folders can't be written) and opens in again in
   any window; Sort By ▸ Folders by Name, Files by Date goes back to
   Olo's and forgets it; icon and mini-icon views drawn in a canvas from what shows
-  only (items.rs: labels wrapped to two lines, four when selected,
+  only (items.rs: icon labels use at most two lines, selected or
+  not. The desktop uses the same breaks. A separator keeps
+  `test_` over `page.html`. Where a break would split an extension,
+  `Archive` over `.desktop` keeps it whole. A break inside a word
+  leaves at least three letters together when they fit, counting
+  accents with their letters. A whole word or number after a space,
+  hyphen or underscore can stand alone, as in `Documents-` over
+  `01`. Labels are
   kept by text, font, width and scale so a scroll or a band shapes no
   name it has shaped before; the selected icon tinted and its label
   inverted), the band, the keys and

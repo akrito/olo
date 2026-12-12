@@ -23,6 +23,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *17:36* — Typing “b” finds Amber and Blue among six Terminal windows. Shift and the Down arrow check both rows. Show Selected brings them back with Blue in front.
 
 ![Check a range of tabs in a bundle](2026-12-12/173639-check-a-range-of-tabs-in-a-bundle.png)
+### Tracker keeps short endings together
+
+*18:41* — Tracker and the desktop used to leave the p in Archive.desktop on a line by itself. Now the whole extension moves to the second line. Photographers keeps its last three letters together.
+
+![Tracker keeps short endings together](2026-12-12/184145-tracker-keeps-short-endings-together.png)
 
 ### Six Terminal windows in one tab bundle
 

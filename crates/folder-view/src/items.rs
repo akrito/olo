@@ -20,6 +20,7 @@ use olo_kit::{
 };
 use olo_sync::Mutex;
 use olo_theme::Palette;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::fs::{self, Entry};
 
@@ -206,13 +207,9 @@ fn label(text: &str, font: &Font, width: Pixels, rows: usize) -> Label {
 }
 
 /// `text` broken into at most `rows` lines `width` wide, the last cut
-/// short with "…" when it doesn't all fit. A name with no space to break
-/// at is broken after a "-" or "_" where one is in the line
-/// (`at_separator`), not mid-word, and never so that a line starts with
-/// its extension: "storage-disk-" over "backup-01", "test_" over
-/// "page.html" (they were "storage-disk-ba" over "ckup-01", then
-/// "test_page" over ".html", which read as a hidden file: QA and both
-/// visual reviews, 2026-11-28).
+/// short with "…" when it doesn't all fit. Prefer a word break, keeping
+/// "test_" over "page.html". Inside a word, move the extension or a few
+/// whole letters down to avoid leaving one or two letters alone.
 fn wrap(text: &str, font: &Font, width: Pixels, rows: usize) -> Vec<(SharedString, Pixels)> {
     let ts = olo_kit::thread_text_system();
     let mut wrapper = olo_kit::text_system().line_wrapper(font.clone(), px(style::PLAIN_SIZE));
@@ -228,6 +225,7 @@ fn wrap(text: &str, font: &Font, width: Pixels, rows: usize) -> Vec<(SharedStrin
         // (Whether the line after this one is the last: what's left after
         // the break must fit it, or it's cut short.)
         let cut = at_separator(rest, b, starts.len() + 1 == rows, fits);
+        let cut = if starts.len() < rows { keep_tail(rest, cut, fits) } else { cut };
         if cut == 0 {
             break;
         }
@@ -251,6 +249,28 @@ fn wrap(text: &str, font: &Font, width: Pixels, rows: usize) -> Vec<(SharedStrin
             (l, w)
         })
         .collect()
+}
+
+/// Count whole letters from the end, including their combining marks.
+/// Move the break only when the new last line fits and the first still
+/// has a name on it.
+fn keep_tail(line: &str, cut: usize, fits: impl Fn(&str) -> bool) -> usize {
+    // A whole token can be short. Keep "Documents-" over "01".
+    if line[..cut].ends_with(|c: char| c.is_whitespace() || matches!(c, '-' | '_')) || line[cut..].starts_with(char::is_whitespace) {
+        return cut;
+    }
+    let mut letters = line.grapheme_indices(true).rev().filter(|(_, g)| !matches!(*g, "." | "_" | "-") && !g.trim().is_empty());
+    let Some((third, _)) = letters.nth(2) else { return cut };
+    if let Some(dot) = line.rfind('.')
+        && dot < cut
+        && dot <= third
+        && !line[..dot].trim().is_empty()
+        && line[dot + 1..].chars().all(char::is_alphanumeric)
+        && fits(&line[dot..])
+    {
+        return dot;
+    }
+    if cut > third && !line[..third].trim().is_empty() && fits(&line[third..]) { third } else { cut }
 }
 
 /// Where to break `line`, which the wrapper broke at byte `b` (as much as
@@ -937,6 +957,34 @@ mod tests {
         assert_eq!(at(".bashrc_history_long", ".bashrc_hist"), ".bashrc_".len());
         // Letters of more than a byte.
         assert_eq!(at("日本語-ドキュメント", "日本語-ドキュ"), "日本語-".len());
+    }
+
+    #[test]
+    fn a_short_tail_stays_with_the_name() {
+        let font = name_font(false);
+        // Give the first line room for all but the last letter or two.
+        // A whole word or number can stand alone, even a single digit.
+        // A combining accent belongs to the letter before it.
+        for (first, tail, want) in [
+            ("Archive.deskto", "p", ".desktop"),
+            ("Photograph", "s", "phs"),
+            ("Documents-", "01", "01"),
+            ("Vacation-Album-", "01", "01"),
+            ("Vacation-Alb", "um-01", "Album-01"),
+            ("Chapter-", "7", "7"),
+            ("Chapter_", "7", "7"),
+            ("Chapter ", "7", "7"),
+            ("Календа", "рь", "арь"),
+            ("写真の整", "理", "の整理"),
+            ("Cafe\u{301}e\u{301}", "s", "e\u{301}e\u{301}s"),
+        ] {
+            let name = format!("{first}{tail}");
+            let width = style::text_width(first.to_owned(), style::PLAIN_SIZE, font.clone()) + px(1.);
+            let lines = wrap_lines(&name, &font, width, LABEL_ROWS);
+            assert_eq!(lines.len(), 2, "{name}: {lines:?}");
+            assert_eq!(lines[1].as_str(), want, "{name}: {lines:?}");
+            assert_eq!(lines[0].as_str(), name.strip_suffix(want).unwrap().trim_end(), "{name}: {lines:?}");
+        }
     }
 
     /// The names the reviews found broken badly, wrapped as a 96-point
