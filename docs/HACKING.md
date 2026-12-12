@@ -7123,10 +7123,13 @@ Olo's own login screen, in GDM's place, and its boot splash, in
 Plymouth's theme's. `tools/install-login.sh` installs the login screen
 beside GDM (programs into `/usr/local/libexec/olo`, Olo's data into
 `/usr/local/share/olo`, its PAM services, user and unit); `--switch`
-makes it the login screen from the next start and `--revert` gives GDM
-back; `--plymouth` installs the boot splash and `--revert-plymouth`
-takes it out. What the machine starts into is the person's to choose:
-nothing switches without those.
+makes Olo the login screen from the next start. Both the script and
+Doctor save the unit they replace in `/etc/olo/login-replaced`. They
+can switch from GDM or SDDM and leave any other manager alone.
+For `--revert` and Doctor's Go Back, the saved unit wins if installed.
+Otherwise they prefer the running manager, then GDM, then SDDM.
+The script installs the boot splash with `--plymouth` and removes it
+with `--revert-plymouth`.
 
 **The pieces.**
 
@@ -19644,7 +19647,7 @@ What it looks for:
   /etc/pam.d (`login_screen::missing_pam`), Doctor reports a problem,
   "Olo's login screen can't log anyone in" (`login:own-pam`), because
   without `/etc/pam.d/olo-login` PAM refuses every password. Its fix,
-  Repair the Login Screen, runs the same steps as the install.
+  Repair the Login Screen, restores only the missing PAM files.
 - **Olo's start-up screen as the computer starts** (`start_up_screen`;
   suggestion, Use Olo's Start-Up Screen; out of date, Update It; not in
   the start-up image, Make It Again; fine, Use the One Before) and

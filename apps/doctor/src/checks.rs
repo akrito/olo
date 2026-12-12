@@ -6023,6 +6023,9 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
         }
         return;
     }
+    if dm.as_deref().is_some_and(|unit| !ls::supported(unit)) {
+        return;
+    }
     let now = match dm.as_deref() {
         Some("gdm.service") => "GNOME's (GDM)".to_owned(),
         Some(u) => u.trim_end_matches(".service").to_owned(),
@@ -7880,10 +7883,15 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, c).unwrap();
         };
+        let stamp = |path: &Path, day: u64| {
+            let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(day * 86400_u64);
+            std::fs::File::open(path).unwrap().set_modified(time).unwrap();
+        };
         // Not installed: nothing said.
         assert!(scan(&roots).find("login:own").is_none());
         for name in crate::login_screen::PROGRAMS {
             w(&roots.bin.join(name), "program");
+            stamp(&roots.bin.join(name), 1);
         }
         w(&fs.join("usr/lib/systemd/system/gdm.service"), "[Unit]\n");
         std::fs::create_dir_all(fs.join("etc/systemd/system")).unwrap();
@@ -7898,13 +7906,19 @@ mod tests {
         assert!(fix.steps.iter().any(|s| matches!(s, Step::WriteFile { path, content, .. } if path == Path::new("/etc/olo/login-replaced") && content == "gdm.service\n")), "the one replaced, kept for the way back");
         assert!(matches!(fix.steps.last(), Some(Step::Unit { name, action: crate::fix::UnitAction::Enable }) if name == "olo-login.service"));
         assert_eq!(fix.steps.iter().filter(|s| matches!(s, Step::CopyFile { to, .. } if to.starts_with(crate::login_screen::LIBEXEC))).count(), 5);
+        // Doctor has no way to restore another manager.
+        let link = fs.join("etc/systemd/system/display-manager.service");
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink("/usr/lib/systemd/system/other.service", &link).unwrap();
+        assert!(scan(&roots).find("login:own").is_none());
         // Olo's in use, its copies made after the programs: fine, and the
         // way back to GDM.
-        std::fs::remove_file(fs.join("etc/systemd/system/display-manager.service")).unwrap();
-        std::os::unix::fs::symlink("/etc/systemd/system/olo-login.service", fs.join("etc/systemd/system/display-manager.service")).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink("/etc/systemd/system/olo-login.service", &link).unwrap();
         for name in crate::login_screen::PROGRAMS {
-            w(&fs.join("usr/local/libexec/olo").join(name), "copy");
+            let copy = fs.join("usr/local/libexec/olo").join(name);
+            w(&copy, "copy");
+            stamp(&copy, 2);
         }
         // With its PAM services missing nobody can log in, so Doctor
         // reports a problem instead of saying the login screen is fine.
@@ -7935,6 +7949,9 @@ mod tests {
         assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to GDM"));
         w(&fs.join("run/systemd/units/invocation:sddm.service"), "");
         assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to SDDM"));
+        w(&fs.join("usr/lib/systemd/system/other.service"), "[Unit]\n");
+        w(&fs.join(crate::login_screen::REPLACED), "other.service\n");
+        assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to SDDM"));
         w(&fs.join(crate::login_screen::REPLACED), "gdm.service\n");
         assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to GDM"));
         std::fs::remove_file(fs.join("run/systemd/units/invocation:sddm.service")).unwrap();
@@ -7944,8 +7961,8 @@ mod tests {
         assert_eq!(undo.fix.label, "Go Back to SDDM");
         assert!(matches!(&undo.fix.steps[1], Step::Unit { name, action: crate::fix::UnitAction::Enable } if name == "sddm.service"));
         // An upgrade writes the programs again: the copies are older.
-        std::thread::sleep(std::time::Duration::from_millis(20));
         w(&roots.bin.join("olo-greeter"), "newer");
+        stamp(&roots.bin.join("olo-greeter"), 3);
         let r = scan(&roots);
         let f = r.find("login:own-older").expect("its update offered");
         assert!(f.detail.contains("olo-greeter") && !f.detail.contains("olo-session"), "{}", f.detail);

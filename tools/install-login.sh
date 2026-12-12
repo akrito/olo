@@ -70,22 +70,25 @@ remake_initramfs() {
         exit 1
     fi
 }
-# The display manager Olo's took the place of, as --switch kept it (Olo
-# Doctor's fix keeps it there too), where it's still installed; else GDM
-# where it's installed, else SDDM.
+# Like Doctor, prefer the saved manager, then a running one, then
+# the first installed one. Only GDM and SDDM have a way back here.
 REPLACED=/etc/olo/login-replaced
 previous_dm() {
-    kept=$(basename "$(cat "$REPLACED" 2>/dev/null)" .service)
-    if [ -n "$kept" ] && systemctl cat "$kept.service" >/dev/null 2>&1; then
-        echo "$kept"
-        return
-    fi
+    kept=$(cat "$REPLACED" 2>/dev/null || :)
+    fallback=
+    running=
     for dm in gdm sddm; do
-        if systemctl cat "$dm.service" >/dev/null 2>&1; then
+        systemctl cat "$dm.service" >/dev/null 2>&1 || continue
+        if [ "$kept" = "$dm.service" ]; then
             echo "$dm"
             return
         fi
+        if [ -z "$running" ] && systemctl is-active --quiet "$dm.service"; then
+            running=$dm
+        fi
+        if [ -z "$fallback" ]; then fallback=$dm; fi
     done
+    echo "${running:-$fallback}"
 }
 
 PLYMOUTH_CONF=/etc/plymouth/plymouthd.conf
@@ -176,14 +179,18 @@ as_root systemctl daemon-reload
 echo "Olo's login screen is installed (not switched to)."
 
 if [ "${1:-}" = --switch ]; then
-    # (The display manager the system starts now, whichever it is.)
-    current=$(basename "$(readlink /etc/systemd/system/display-manager.service 2>/dev/null)" .service)
-    if [ -n "$current" ] && [ "$current" != olo-login ]; then
-        # (Kept, so --revert starts this one again, not another also
-        # installed.)
-        echo "$current.service" | as_root install -D -m 644 /dev/stdin "$REPLACED"
-        as_root systemctl disable "$current.service"
-    fi
+    current=$(readlink /etc/systemd/system/display-manager.service 2>/dev/null || :)
+    case "${current##*/}" in
+    gdm.service|sddm.service)
+        echo "${current##*/}" | as_root install -D -m 644 /dev/stdin "$REPLACED"
+        as_root systemctl disable "${current##*/}"
+        ;;
+    ""|olo-login.service) ;;
+    *)
+        echo "Olo can only switch back to GDM or SDDM. The current login screen stays enabled." >&2
+        exit 1
+        ;;
+    esac
     as_root systemctl enable olo-login.service
     echo "Olo's login screen starts from the next start; tools/install-login.sh --revert goes back."
 fi

@@ -104,7 +104,7 @@ pub fn steps(bin: &Path, share: &Path, instead: Option<&str>) -> Vec<Step> {
     });
     steps.push(Step::WriteFile { path: PathBuf::from("/etc/systemd/system").join(SERVICE), content: UNIT.to_owned(), mode: 0o644 });
     steps.push(Step::Unit { name: SERVICE.into(), action: UnitAction::Reload });
-    if let Some(other) = instead.filter(|u| *u != SERVICE) {
+    if let Some(other) = instead.filter(|u| supported(u)) {
         // (Kept, so going back starts this one again, not another also
         // installed.)
         steps.push(Step::WriteFile { path: PathBuf::from("/").join(REPLACED), content: format!("{other}\n"), mode: 0o644 });
@@ -162,6 +162,11 @@ pub const REPLACED: &str = "etc/olo/login-replaced";
 /// The display managers Olo's login screen can go back to: each unit and
 /// its name.
 const OTHERS: [(&str, &str); 2] = [("gdm.service", "GDM"), ("sddm.service", "SDDM")];
+
+/// Doctor offers a switch only when it can restore the old manager.
+pub fn supported(unit: &str) -> bool {
+    OTHERS.iter().any(|(name, _)| *name == unit)
+}
 
 /// The display manager to go back to from Olo's login screen, under the
 /// root `fs` (its unit and its name), of those installed: the one it took
