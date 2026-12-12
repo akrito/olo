@@ -1694,7 +1694,7 @@ impl Deskbar {
                     request(Request::SwitchWorkspace { index, output: self.menu_output.clone() });
                 }
             }
-            Some(("arrange", id)) => request(Request::RunShortcut { id: id.into(), window: self.focused_window() }),
+            Some(("arrange", id)) => request(Request::RunShortcut { id: id.into(), window: self.focused_window(), output: None }),
             Some(("notif", "history")) => spawn("olo-notifications --history"),
             Some(("notif", arg)) => self.do_not_disturb(arg),
             // An application chosen from the menu that is running already
@@ -1898,7 +1898,7 @@ impl Deskbar {
             return;
         }
         if let Some(shortcut) = cmd.strip_prefix("shortcut:") {
-            requests(ids.into_iter().map(|id| Request::RunShortcut { id: shortcut.to_owned(), window: Some(id) }).collect());
+            requests(ids.into_iter().map(|id| Request::RunShortcut { id: shortcut.to_owned(), window: Some(id), output: None }).collect());
             return;
         }
         for id in ids {

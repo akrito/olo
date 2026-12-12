@@ -3973,14 +3973,11 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.make_main(&w)
     }
 
-    /// Choose where Main and Stack's main window goes on `output` (the
-    /// active display unless given) on its workspace `workspace` (the one
-    /// showing unless given): its tiles are built again so.
     /// Focus by direction (⌃⌥⌘ H J K L, `directional`): the window beside
-    /// `from` (the focused one; else the active display's middle) that
+    /// `from` (else the named or active display's middle) that
     /// way, among those on screen on every display, takes the keyboard
     /// and comes to the front. Whether one did.
-    pub fn focus_toward(&mut self, from: Option<WindowElement>, dir: olo_protocol::Dir) -> bool {
+    pub fn focus_toward(&mut self, from: Option<WindowElement>, dir: olo_protocol::Dir, output: Option<Output>) -> bool {
         let frame = |s: &Self, w: &WindowElement| s.space.element_geometry(w).map(|g| (g.loc.x as f32, g.loc.y as f32, g.size.w as f32, g.size.h as f32));
         let outputs: Vec<Output> = self.space.outputs().cloned().collect();
         let windows: Vec<WindowElement> = outputs.iter().flat_map(|o| self.windows_on(o)).collect();
@@ -3988,7 +3985,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let start = match from.as_ref().and_then(|w| frame(self, w)) {
             Some(f) => f,
             None => {
-                let Some(g) = self.active_output().and_then(|o| self.space.output_geometry(&o)) else { return false };
+                let Some(g) = output.or_else(|| self.active_output()).and_then(|o| self.space.output_geometry(&o)) else { return false };
                 ((g.loc.x + g.size.w / 2) as f32, (g.loc.y + g.size.h / 2) as f32, 0.0, 0.0)
             }
         };
@@ -4150,15 +4147,14 @@ impl<B: Backend + 'static> AnvilState<B> {
         true
     }
 
-    /// In the auto-tiled windows' order on `w`'s display (else the active
-    /// display's): the keyboard to the next or previous one, `w` traded
-    /// with it, or every window one place on or back. Whether anything
-    /// changed.
-    pub fn in_order_step(&mut self, w: Option<WindowElement>, step: OrderStep) -> bool {
+    /// Step through the tiles on the window's display, falling back to
+    /// the named or active display. Focus the next or previous window,
+    /// swap with it or rotate all the tiles by one place.
+    pub fn in_order_step(&mut self, w: Option<WindowElement>, step: OrderStep, output: Option<Output>) -> bool {
         let key = match w.as_ref().and_then(|w| self.tree_of(w)) {
             Some(k) => k,
             None => {
-                let Some(o) = self.active_output() else { return false };
+                let Some(o) = output.or_else(|| self.active_output()) else { return false };
                 let ws = self.showing(&o);
                 if !self.auto_on(&o, ws) {
                     return false;

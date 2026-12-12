@@ -293,7 +293,7 @@ impl Fuzz {
     }
 
     pub fn shortcut(&mut self, id: &str, window: Option<u64>) -> Step {
-        self.req(Request::RunShortcut { id: id.into(), window })?;
+        self.req(Request::RunShortcut { id: id.into(), window, output: None })?;
         Ok(())
     }
 

@@ -1391,7 +1391,7 @@ mod tests {
         let terminal = Item::new(Kind::Application, "Terminal", Action::Spawn(vec!["olo-terminal".into()]));
         let gimp = Item::new(Kind::Application, "GNU Image Manipulation Program", Action::Launch("gimp-3.0 %U".into(), Default::default()));
         let setting = Item::new(Kind::Setting, "Pinch to zoom", Action::Spawn(vec!["olo-preferences".into()]));
-        let window = Item::new(Kind::Window, "Google Chrome", Action::Shortcut("1".into()));
+        let window = Item::new(Kind::Window, "Google Chrome", Action::Shortcut("1".into(), None));
         for olo in [&terminal, &setting, &window] {
             assert!(Scope::Olo.has(olo) && !Scope::Apps.has(olo), "{} is Olo's", olo.title);
         }

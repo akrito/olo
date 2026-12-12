@@ -25069,13 +25069,26 @@ put it away.
   Responses API streaming slowly (`OLO_AI_BASE_URL`), and through the
   Token Pool: "Asking Astra 6…" at once, words from ~4 s, the whole
   with two snippets after.
-* **Before opening**, a worker asks app_server for the windows and the
-  settings, so the window in front is known before the overlay takes the
-  keyboard (app_server's focus is then the overlay). Shortcuts are done
-  to that window through `Request::RunShortcut { id, window }`; text
-  editing's keys (`sheet::text_keys`: each line of the sheet's Text
+* **Before opening**, a worker asks app_server for `PaletteContext` and
+  the settings. `{"type":"palette_context"}` returns the same `windows`
+  as `list_windows` and the active display's connector (`output`) in one
+  compositor turn. With a window in front, the Palette sends its id in
+  `RunShortcut.window` as before.
+  With no window in front, closing the overlay can give the keyboard
+  to a window on another display before the worker sends the command.
+  The Palette keeps the opening display for the four focus directions,
+  Focus Next and Previous Tile, and Swap with the previous main window.
+  For example, `{"type":"run_shortcut","id":"focus-left","output":"DP-1"}`
+  searches left from the centre of DP-1. The server ignores `output`
+  for other commands or when given a window. If the named display has
+  gone, the command does nothing and returns `Ok`.
+  Older clients omit `output` and keep the usual shortcut behaviour.
+  If an older server rejects `PaletteContext`, the Palette asks for
+  `ListWindows`, sends focus commands without a display and keeps Swap
+  Main disabled when no window has focus.
+* **Text editing's keys** (`sheet::text_keys`: each line of the sheet's Text
   card, a command for each key, "Move to the end of the line" ⌘→, and
-  with ⇧ "Select to …") through `Request::PressKeys` (`Chord::physical`,
+  with ⇧ "Select to …") go through `Request::PressKeys` (`Chord::physical`,
   pressed once the overlay has let the keyboard go, through the profile
   as the person's own; nothing else is asked first, as an `Activate`
   then moved the keyboard after them and they were lost).

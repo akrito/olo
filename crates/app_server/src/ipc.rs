@@ -670,6 +670,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::Ping
                 | Request::OwnInput
                 | Request::ListWindows
+                | Request::PaletteContext
                 | Request::LayerClients
                 | Request::Subscribe
                 | Request::SubscribeTo { .. }
@@ -723,6 +724,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Ok
             }
             Request::ListWindows => Reply::Windows { windows: self.window_infos_with_frames() },
+            Request::PaletteContext => Reply::PaletteContext { windows: self.window_infos_with_frames(), output: self.active_output().map(|o| o.name()) },
             Request::LayerClients => {
                 use smithay::reexports::wayland_server::Resource;
                 let dh = self.display_handle.clone();
@@ -1349,10 +1351,19 @@ impl<B: Backend + 'static> AnvilState<B> {
                 (Some(_), Some(_)) => Reply::Error { message: "a window can't be tiled with itself".into() },
                 _ => Reply::Error { message: "no such window".into() },
             },
-            Request::RunShortcut { id, window } => match olo_protocol::shortcuts::by_id(&id) {
+            Request::RunShortcut { id, window, output } => match olo_protocol::shortcuts::by_id(&id) {
                 Some(info) => {
-                    let target = window.and_then(|w| self.window_by_id(w));
-                    self.run_shortcut(info.action, target);
+                    if let Some(name) = output.filter(|_| window.is_none() && info.uses_opening_output()) {
+                        // Closing the Palette can restore focus on another display.
+                        // If the original display went away, leave that one alone.
+                        let output = self.space.outputs().find(|o| o.name() == name).cloned();
+                        if let Some(output) = output {
+                            self.run_shortcut_at(info.action, None, Some(output));
+                        }
+                    } else {
+                        let target = window.and_then(|w| self.window_by_id(w));
+                        self.run_shortcut(info.action, target);
+                    }
                     Reply::Ok
                 }
                 None => Reply::Error { message: format!("no shortcut {id:?}") },

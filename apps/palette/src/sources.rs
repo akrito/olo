@@ -75,8 +75,9 @@ pub enum Action {
     Launch(String, std::sync::Arc<desktop_entry::DesktopEntry>),
     /// One of our programs, with arguments.
     Spawn(Vec<String>),
-    /// An app_server shortcut by id, done to the window that was in front.
-    Shortcut(String),
+    /// The shortcut id and, for Focus and Swap Main without a front
+    /// window, the display where the Palette opened.
+    Shortcut(String, Option<String>),
     Activate(u64),
     /// Keys pressed together in the window the palette was opened over
     /// (evdev codes, through the profile: `Request::PressKeys`), as text
@@ -111,7 +112,7 @@ impl Action {
         Some(match self {
             Action::Launch(c, _) => format!("launch:{c}"),
             Action::Spawn(a) => format!("spawn:{}", a.join(" ")),
-            Action::Shortcut(id) => format!("shortcut:{id}"),
+            Action::Shortcut(id, _) => format!("shortcut:{id}"),
             Action::Open(p) => format!("open:{}", p.display()),
             Action::Password { vault, id } => format!("password:{vault}/{id}"),
             Action::Theme(dark) => format!("theme:{dark}"),
@@ -320,9 +321,14 @@ fn deskbar_fold_item(spot: olo_protocol::deskbar::Spot, folded: bool, group: &st
 pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
     let mut items = Vec::new();
     let Ok(mut client) = Client::connect() else { return (None, items) };
-    let windows = match client.request(&Request::ListWindows) {
-        Ok(Reply::Windows { windows }) => windows,
-        _ => Vec::new(),
+    let (windows, output) = match client.request(&Request::PaletteContext) {
+        Ok(Reply::PaletteContext { windows, output }) => (windows, output),
+        // Older servers reject the new request but keep the connection open.
+        Err(olo_protocol::ClientError::Server(_)) => match client.request(&Request::ListWindows) {
+            Ok(Reply::Windows { windows }) => (windows, None),
+            _ => (Vec::new(), None),
+        },
+        _ => (Vec::new(), None),
     };
     let (profile, deskbar_spot, folded) = match client.request(&Request::GetSettings) {
         Ok(Reply::Settings { settings }) => (settings.keyboard.profile, settings.deskbar.spot(), settings.deskbar.is_folded()),
@@ -337,7 +343,8 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
             olo_protocol::Shortcut::ToggleDeskbar => deskbar_fold_item(deskbar_spot, folded, info.group),
             _ => (info.title, info.group.to_owned(), true),
         };
-        let mut item = Item::new(Kind::Shortcut, title, Action::Shortcut(info.id.into())).subtitle(subtitle).icon(shortcut_icon(info.group)).keywords(format!(
+        let display = output.as_ref().filter(|_| front.is_none() && info.uses_opening_output()).cloned();
+        let mut item = Item::new(Kind::Shortcut, title, Action::Shortcut(info.id.into(), display)).subtitle(subtitle).icon(shortcut_icon(info.group)).keywords(format!(
             "{} {}{}",
             info.id.replace('-', " "),
             info.group,
@@ -367,8 +374,10 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
             }
         ));
         item.keys = keys.first().map(|c| c.label(profile.platform));
-        // Window shortcuts need a window to act on; Deskbar fold needs TopRight.
-        item.enabled = fold_enabled && (front.is_some() || !info.acts_on_window());
+        // On an older server keep focus commands available as before.
+        // Swap Main needs a known target or it could change another display.
+        let needs_window = info.acts_on_window() || (info.action == olo_protocol::Shortcut::SwapMain && output.is_none());
+        item.enabled = fold_enabled && (front.is_some() || !needs_window);
         items.push(item);
     }
     items.extend(text_items(profile.platform, front.is_some()));
@@ -863,8 +872,8 @@ pub fn perform(action: Action, front: Option<u64>) {
                     .map_err(|e| e.to_string()),
                 None => Err(format!("{} isn’t installed", argv[0])),
             },
-            Action::Shortcut(id) => {
-                ipc(Request::RunShortcut { id, window: front });
+            Action::Shortcut(id, output) => {
+                ipc(Request::RunShortcut { id, window: front, output });
                 Ok(())
             }
             Action::Activate(id) => {
@@ -1083,7 +1092,7 @@ mod tests {
     #[test]
     fn ties_sort_without_a_panic_windows_first_in_their_order() {
         let w = |id, title: &str| Item::new(Kind::Window, title, Action::Activate(id));
-        let c = |title: &str| Item::new(Kind::Command, title, Action::Shortcut(title.into()));
+        let c = |title: &str| Item::new(Kind::Command, title, Action::Shortcut(title.into(), None));
         let mut items = Vec::new();
         for k in 0..12u64 {
             let t = ["b", "z", "m", "a", "q", "n"][k as usize % 6];
@@ -1131,7 +1140,7 @@ mod tests {
     #[test]
     #[ignore]
     fn ranking_cost_with_the_model() {
-        let others: Vec<Item> = (0..600).map(|i| Item::new(Kind::Command, format!("Command number {i} of the menus"), Action::Shortcut(i.to_string())).subtitle("App ▸ Menu")).collect();
+        let others: Vec<Item> = (0..600).map(|i| Item::new(Kind::Command, format!("Command number {i} of the menus"), Action::Shortcut(i.to_string(), None)).subtitle("App ▸ Menu")).collect();
         let text = text_items(olo_protocol::Platform::Mac, true);
         let items: Vec<&Item> = others.iter().chain(&text).collect();
         let r = crate::model::Ranker::load_from(crate::model::baseline());
@@ -1165,7 +1174,7 @@ mod tests {
         let text = text_items(olo_protocol::Platform::Mac, true);
         let apps = [
             Item::new(Kind::Application, "StyledEdit", Action::Launch("olo-styled-edit".into(), Default::default())).subtitle("Application"),
-            Item::new(Kind::Preference, "Keyboard", Action::Shortcut("prefs-keyboard".into())).subtitle("Preferences"),
+            Item::new(Kind::Preference, "Keyboard", Action::Shortcut("prefs-keyboard".into(), None)).subtitle("Preferences"),
             Item::new(Kind::Window, "notes.txt", Action::Activate(3)).subtitle("StyledEdit"),
             Item::new(Kind::Command, "Save As…", Action::Menu { pid: 9, command: "Save As…".into() }).subtitle("File"),
         ];
@@ -1188,7 +1197,7 @@ mod tests {
     #[test]
     #[ignore]
     fn ranking_cost() {
-        let others: Vec<Item> = (0..600).map(|i| Item::new(Kind::Command, format!("Command number {i} of the menus"), Action::Shortcut(i.to_string())).subtitle("App ▸ Menu")).collect();
+        let others: Vec<Item> = (0..600).map(|i| Item::new(Kind::Command, format!("Command number {i} of the menus"), Action::Shortcut(i.to_string(), None)).subtitle("App ▸ Menu")).collect();
         let text = text_items(olo_protocol::Platform::Mac, true);
         let words = crate::rank::words("end");
         let time = |items: &[&Item]| {
@@ -1262,7 +1271,7 @@ mod tests {
     }
 
     fn shortcut(id: &str, title: &str, group: &str, enabled: bool) -> Item {
-        let mut i = Item::new(Kind::Shortcut, title, Action::Shortcut(id.into())).subtitle(group).keywords(format!("{} {group}", id.replace('-', " ")));
+        let mut i = Item::new(Kind::Shortcut, title, Action::Shortcut(id.into(), None)).subtitle(group).keywords(format!("{} {group}", id.replace('-', " ")));
         i.enabled = enabled;
         i
     }
@@ -1314,7 +1323,7 @@ mod tests {
 
     #[test]
     fn recents_keys() {
-        assert_eq!(Action::Shortcut("tile-left".into()).key().as_deref(), Some("shortcut:tile-left"));
+        assert_eq!(Action::Shortcut("tile-left".into(), None).key().as_deref(), Some("shortcut:tile-left"));
         assert!(Action::Activate(3).key().is_none());
     }
 

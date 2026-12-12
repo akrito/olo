@@ -400,7 +400,7 @@ fn deskbar_returns_before_the_client_draws(horizontal_only: bool) {
     let bar = window.deskbar(200);
 
     if horizontal_only {
-        let reply = server.request(&Request::RunShortcut { id: "zoom-horizontal".into(), window: Some(server.window().id) });
+        let reply = server.request(&Request::RunShortcut { id: "zoom-horizontal".into(), window: Some(server.window().id), output: None });
         assert!(matches!(reply, Reply::Ok), "{reply:?}");
     } else {
         window.toplevel.set_maximized();
@@ -447,7 +447,7 @@ fn a_part_zoom_during_a_margin_change_glides_to_the_new_fit() {
     let mut narrow = original.clone();
     narrow.tiling.margin += 40;
     let narrowed = Request::SetSettings { settings: narrow };
-    let zoom = Request::RunShortcut { id: "zoom-75".into(), window: Some(id) };
+    let zoom = Request::RunShortcut { id: "zoom-75".into(), window: Some(id), output: None };
     assert!(matches!(server.request(&narrowed), Reply::Ok));
     assert!(matches!(server.request(&zoom), Reply::Ok));
     let expected = window.settle(&server);

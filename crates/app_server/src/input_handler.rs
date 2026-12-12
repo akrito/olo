@@ -371,8 +371,14 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     /// A shortcut, done to `target` (or the focused window).
     pub fn run_shortcut(&mut self, shortcut: olo_protocol::Shortcut, target: Option<crate::shell::WindowElement>) {
-        use olo_protocol::Shortcut as S;
         let focused = target.or_else(|| self.focused_window()).or_else(|| self.focused_bundle());
+        self.run_shortcut_at(shortcut, focused, None);
+    }
+
+    /// An explicit display takes the place of a focused window when the
+    /// Palette opened over the desktop.
+    pub(crate) fn run_shortcut_at(&mut self, shortcut: olo_protocol::Shortcut, focused: Option<crate::shell::WindowElement>, output: Option<Output>) {
+        use olo_protocol::Shortcut as S;
         if let Some(w) = focused.as_ref().filter(|w| w.has_bundle()) {
             match shortcut {
                 S::NextTab | S::PreviousTab => return self.cycle_bundle(w, shortcut == S::PreviousTab),
@@ -595,8 +601,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.pin_main(&w, None);
             }
             S::SwapMain => {
-                let output = focused.as_ref().and_then(|w| self.window_output(w));
-                self.swap_main(output);
+                self.swap_main(output.or_else(|| focused.as_ref().and_then(|w| self.window_output(w))));
             }
             // Auto-tiling's layouts round, on the active display's workspace.
             S::NextLayout | S::PreviousLayout => {
@@ -630,13 +635,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 }
             }
             S::FocusInOrder(forward) => {
-                self.in_order_step(focused, crate::shell::autotile::OrderStep::Focus(forward));
+                self.in_order_step(focused, crate::shell::autotile::OrderStep::Focus(forward), output);
             }
             S::SwapInOrder(forward) => {
-                self.in_order_step(focused, crate::shell::autotile::OrderStep::Swap(forward));
+                self.in_order_step(focused, crate::shell::autotile::OrderStep::Swap(forward), None);
             }
             S::RotateWindows(on) => {
-                self.in_order_step(focused, crate::shell::autotile::OrderStep::Rotate(on));
+                self.in_order_step(focused, crate::shell::autotile::OrderStep::Rotate(on), None);
             }
             S::AllWorkspaces => {
                 if let Some(w) = focused {
@@ -682,7 +687,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             // By direction (shell/directional.rs).
             S::Focus(dir) => {
-                self.focus_toward(focused, dir);
+                self.focus_toward(focused, dir, output);
             }
             S::Swap(dir) => {
                 if let Some(w) = focused {

@@ -356,7 +356,7 @@ mod tests {
     use crate::sources::Kind;
 
     fn item(kind: Kind, title: &str, key: &str) -> Item {
-        Item::new(kind, title, Action::Shortcut(key.into()))
+        Item::new(kind, title, Action::Shortcut(key.into(), None))
     }
 
     #[test]

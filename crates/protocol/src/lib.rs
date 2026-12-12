@@ -142,6 +142,8 @@ pub enum Request {
         keys: Vec<(String, String)>,
     },
     ListWindows,
+    /// The windows and active display before the Command Palette takes focus.
+    PaletteContext,
     /// Each layer surface's process and namespace ([`Reply::LayerClients`]):
     /// olo-session's check that Deskbar and the desktop came back after
     /// app_server did.
@@ -553,6 +555,10 @@ pub enum Request {
         id: String,
         #[serde(default)]
         window: Option<WindowId>,
+        /// With no window, start Focus or Swap Main on this connector.
+        /// If it has gone, leave focus and tiles alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<String>,
     },
     /// Tile window `id` beside window `with` (the window menu's Tile
     /// With): the one further left now on the left. Auto-tiled on the
@@ -1011,6 +1017,10 @@ pub enum Reply {
     },
     Windows {
         windows: Vec<WindowInfo>,
+    },
+    PaletteContext {
+        windows: Vec<WindowInfo>,
+        output: Option<String>,
     },
     /// Each layer surface (Deskbar's, the desktop's, a banner…): the
     /// process it's of (behind olo-wlproxy too) and its namespace.
@@ -1667,9 +1677,9 @@ pub struct WindowInfo {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub behind: bool,
     /// Where it is on screen, tab and border included (global logical
-    /// pixels), while it is on screen. Only in [`Reply::Windows`] (the
-    /// list [`Event::WindowsChanged`] carries leaves it out, or a window
-    /// being dragged would change it every frame).
+    /// pixels), while it is on screen. [`Reply::Windows`] and
+    /// [`Reply::PaletteContext`] include it. [`Event::WindowsChanged`]
+    /// omits it so dragging a window doesn't send an event every frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<Frame>,
     /// Where what the app draws is (inside the tab and border), likewise.

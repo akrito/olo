@@ -858,6 +858,55 @@ fn open_pair(server: &TestServer) -> (DragWindow, DragWindow, u64, u64, Frame) {
     (a, b, id_a, id_b, area)
 }
 
+#[test]
+fn palette_shortcuts_use_the_display_where_the_palette_opened_without_focus() {
+    use olo_protocol::{TilingLayout, WindowingMode};
+
+    let server = TestServer::start("1280x800,1280x800");
+    let (mut a, mut b, left, right, _) = open_pair(&server);
+    let tiled = Some("HEADLESS-1".to_owned());
+    let apply = |request| assert!(matches!(server.request(&request), Reply::Ok), "{request:?}");
+    let mode = Request::SetWindowingMode { mode: WindowingMode::AutoTiling, workspace: None, output: tiled.clone() };
+    assert!(matches!(server.request(&mode), Reply::WindowingMode { .. }));
+    apply(Request::SetTilingLayout { layout: TilingLayout::MainAndStack, workspace: None, output: tiled });
+    apply(Request::MakeMain { id: right });
+    apply(Request::MakeMain { id: left });
+    let main = || {
+        let Reply::WindowingMode { displays, .. } = server.request(&Request::WindowingMode { workspace: None }) else { panic!() };
+        let display = displays.iter().find(|d| d.output == "HEADLESS-1").unwrap();
+        (display.main, display.previous_main)
+    };
+    assert_eq!(main(), (Some(left), Some(right)));
+    wait_settled(&server, &mut [&mut a, &mut b], left);
+    wait_settled(&server, &mut [&mut a, &mut b], right);
+
+    // Open on the empty display. Let the layer close and focus return to
+    // the leftmost tile before the worker sends the chosen shortcut.
+    let Reply::UsableAreas { areas } = server.request(&Request::UsableAreas) else { panic!() };
+    let area = areas.iter().find(|a| a.output == "HEADLESS-2").unwrap().area;
+    server.synth(vec![SyntheticEvent::Move { x: (area.x + area.width / 2) as f64, y: (area.y + area.height / 2) as f64 }]);
+    assert!(matches!(server.request(&Request::PointerDisplay), Reply::Display { name: Some(n) } if n == "HEADLESS-2"), "{areas:?}");
+    server.synth(vec![SyntheticEvent::Button { button: BTN_LEFT, pressed: true }]);
+    release_left(&server);
+    let Reply::PaletteContext { windows, output: Some(output) } = server.request(&Request::PaletteContext) else { panic!() };
+    assert!(windows.iter().all(|w| !w.focused));
+    assert_eq!(output, "HEADLESS-2");
+    let run = |id: &str, name: &str| apply(Request::RunShortcut { id: id.into(), window: None, output: Some(name.into()) });
+    apply(Request::Activate { id: left });
+    assert!(find_win(&server, left).focused);
+    run("focus-left", &output);
+    let nearest = find_win(&server, right).focused;
+    apply(Request::Activate { id: left });
+    run("swap-main", &output);
+    assert_eq!((nearest, main()), (true, (Some(left), Some(right))));
+    run("focus-next-tile", &output);
+    assert!(find_win(&server, left).focused);
+    run("swap-main", "gone");
+    assert_eq!(main(), (Some(left), Some(right)));
+    run("swap-main", "HEADLESS-1");
+    assert_eq!(main(), (Some(right), Some(left)));
+}
+
 /// Moving the pointer through every place a hotspot pad used to live (all
 /// four corners, sides, top edge, top-half middle, bottom middle, another
 /// window's middle, and the guide panel itself) must never resize or place
@@ -1108,7 +1157,7 @@ fn drag_guide_keys_and_drop_in_auto_tiling() {
     wait_until(&server, &mut [&mut a, &mut b], "auto-tiling zoom S", |s| (s.snap().window.is_none() && find_arranged(s, id_a).zoomed).then_some(()));
     release_left(&server);
     // Unzoom via shortcut so both are tiles again.
-    let _ = server.request(&Request::RunShortcut { id: "zoom".into(), window: Some(id_a) });
+    let _ = server.request(&Request::RunShortcut { id: "zoom".into(), window: Some(id_a), output: None });
     wait_until(&server, &mut [&mut a, &mut b], "unzoomed", |s| (!find_arranged(s, id_a).zoomed).then_some(()));
     wait_settled(&server, &mut [&mut a, &mut b], id_a);
 

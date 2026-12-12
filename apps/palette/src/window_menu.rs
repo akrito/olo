@@ -635,7 +635,7 @@ pub fn perform(window: u64, app: &Owner, command: &str) {
         return;
     }
     let req = if let Some(id) = command.strip_prefix("shortcut:") {
-        Request::RunShortcut { id: id.to_owned(), window: Some(window) }
+        Request::RunShortcut { id: id.to_owned(), window: Some(window), output: None }
     } else if let Some(with) = command.strip_prefix("tile-with:").and_then(|w| w.parse().ok()) {
         Request::TileWith { id: window, with }
     } else if let Some(with) = command.strip_prefix("window-to:").and_then(|w| w.parse().ok()) {
