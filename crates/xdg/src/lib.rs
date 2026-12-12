@@ -431,12 +431,16 @@ pub const GIO_LOCAL: [(&str, &str); 2] = [("GIO_USE_VFS", "local"), ("GIO_USE_VO
 
 /// Replace this process with its next build. Only the program, arguments
 /// and individual environment changes (including removals) are used.
+/// A working directory is refused. Do not set stdio, credentials, arg0,
+/// env_clear or pre_exec. Command does not expose those settings here.
 /// Pass the executable's path. On Linux the session falls back to looking
 /// up its own name on the running process's PATH.
 ///
 /// Command::exec resets SIGPIPE across the process before it tries to exec.
 /// A write to a closed pipe on another thread can then kill the app, even
-/// if the upgrade fails. Our new build ignores SIGPIPE too.
+/// if the upgrade fails. Our new build ignores SIGPIPE too. The calling
+/// thread keeps its signal mask, as with Command::exec. In particular,
+/// the session needs SIGIO blocked from exec through startup.
 pub fn exec_self(cmd: &std::process::Command) -> std::io::Error {
     use std::{collections::BTreeMap, ffi::CString, os::unix::ffi::OsStrExt as _};
 
@@ -459,6 +463,9 @@ pub fn exec_self(cmd: &std::process::Command) -> std::io::Error {
         Ok((argv, envp))
     }
 
+    if cmd.get_current_dir().is_some() {
+        return std::io::Error::new(std::io::ErrorKind::InvalidInput, "a self-exec must keep the working directory");
+    }
     let (argv, envp) = match strings(cmd) {
         Ok(pair) => pair,
         Err(e) => return e,
