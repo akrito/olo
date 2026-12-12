@@ -22,6 +22,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *18:05* — With Blue selected, Shift+F10 opens the row menu. Show returns Blue to the strip. Show in Separate Window takes it out of the group.
 
 ![Show a bundled tab in a separate window](2026-12-12/180541-show-a-bundled-tab-in-a-separate-window.png)
+### Deskbar and the desktop return with the display
+
+*17:54* — When the last display disconnects, Tracker keeps the desktop and Deskbar stays running. Both accept clicks again when a display returns, even if it reconnects before the old bar finishes closing.
+
+![Deskbar and the desktop return with the display](2026-12-12/175457-deskbar-and-the-desktop-return-with-the-display.png)
 
 ### Focus a window from the Command Palette
 
