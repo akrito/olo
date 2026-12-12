@@ -373,7 +373,40 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         use olo_protocol::Shortcut as S;
         let focused = target.or_else(|| self.focused_window());
         if let Some(w) = &focused {
-            w.meta().moved_by_hand();
+            w.meta().moved_on_purpose.set(true);
+            // (Counted only where the shortcut moves or sizes the window:
+            // the Palette or a screenshot leaves a display's turn back
+            // free to give its frame back.)
+            if matches!(
+                shortcut,
+                S::Tile(_)
+                    | S::Zoom
+                    | S::ZoomVertical
+                    | S::ZoomHorizontal
+                    | S::ZoomTo75
+                    | S::ZoomTo50
+                    | S::Restore
+                    | S::Center
+                    | S::Float
+                    | S::FloatAlone
+                    | S::FloatApp
+                    | S::MakeMain
+                    | S::PinMain
+                    | S::SwapMain
+                    | S::Swap(_)
+                    | S::Resize(_)
+                    | S::SwapInOrder(_)
+                    | S::ColumnWidth
+                    | S::ToScratchpad
+                    | S::RollUp
+                    | S::NextDisplay
+                    | S::PreviousDisplay
+                    | S::WindowToNextWorkspace
+                    | S::WindowToPreviousWorkspace
+                    | S::WindowToWorkspace(_)
+            ) {
+                w.meta().counted_move();
+            }
         }
         let workspaces = self.settings.workspace_count.max(1);
         // (A part zoom's own frame to go back to, taken before Focus or

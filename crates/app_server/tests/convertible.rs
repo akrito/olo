@@ -408,6 +408,11 @@ fn each_display_gives_its_windows_their_frames_back_unless_moved_by_hand() {
     let put = Frame { x: x + 20, y: y + 300, width: 200, height: 140 };
     server.place(&b.app_id, put);
     let b_put = b.settle(&server);
+    // A shortcut that doesn't move the window (Caffeinate, as the Palette
+    // or a screenshot) isn't a move by hand: the turn back still gives it
+    // its frame.
+    let reply = server.request(&Request::RunShortcut { id: "caffeinate".into(), window: Some(server.window(&a.app_id).id) });
+    assert!(matches!(reply, Reply::Ok), "{reply:?}");
 
     server.turn(&one.name, 0);
     assert_eq!(a.settle(&server), a_landscape, "the first display's turn back gives its window its landscape frame");
@@ -452,6 +457,20 @@ fn the_light_moves_the_built_in_panel_alone_once_turned_on() {
     let (follows, bias) = settings.display.auto_brightness_for(&panel.key, &panel.name);
     assert!(follows, "the brightness follows the light once turned on");
     assert!((bias - 0.4).abs() < 0.01, "60% where the light gives 20% is kept as 40% above it, not {bias}");
+
+    // Preferences' "Everything else's brightness" in HDR (SDR's white, by
+    // ConfigureOutput) is the person's level too.
+    server.configure(&panel.name, OutputConfig { sdr_nits: Some(120.0), ..Default::default() });
+    let level = server.output(&panel.name).brightness.expect("the panel's level");
+    let Reply::Settings { settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+    let (_, slid) = settings.display.auto_brightness_for(&panel.key, &panel.name);
+    assert!((slid - (level - 0.2)).abs() < 0.01 && (slid - bias).abs() > 0.05, "the slider's {level} is kept as its own bias from the light's 20%, not {slid}");
+
+    // A client's bias is kept within the range Olo keeps its own in.
+    server.configure(&panel.name, OutputConfig { light_bias: Some(5.0), ..Default::default() });
+    let Reply::Settings { settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+    assert_eq!(settings.display.auto_brightness_for(&panel.key, &panel.name).1, 1.0, "a bias past 1 is kept at 1");
+    server.configure(&panel.name, OutputConfig { light_bias: Some(bias), ..Default::default() });
 
     // A client built before these settings sends its copy without them.
     let mut older = serde_json::to_value(&settings).unwrap();

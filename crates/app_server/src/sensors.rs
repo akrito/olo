@@ -6,7 +6,8 @@
 //! Each sensor is read on a thread of its own and only while it's
 //! wanted ([`AnvilState::follow_sensors`], run at every change of the
 //! power state and of the settings): the accelerometer in tablet mode
-//! (the tablet switch on, `SW_TABLET_MODE`), the light while the setting
+//! (the tablet switch on, `SW_TABLET_MODE`) while the display is awake,
+//! the light while the setting
 //! is on and the display is lit, not dimmed, not asleep. At rest in
 //! laptop mode, neither is read.
 //!
@@ -77,6 +78,13 @@ pub struct Sensors {
     /// The light's fade under way: the level it's at, and the one it's
     /// going to.
     fading: Option<(f32, f32)>,
+    /// The fade's timer: one at a time, removed as the person sets the
+    /// brightness, so it never runs beside the next fade.
+    fade_timer: Option<calloop::RegistrationToken>,
+    /// A brightness the person chose before the light was first read:
+    /// the first reading makes their bias from it, so the display stays
+    /// where they put it.
+    chosen_unread: Option<f32>,
     tilt_stop: Option<Arc<AtomicBool>>,
     light_stop: Option<Arc<AtomicBool>>,
     /// Where the readers tell the loop (the session's).
@@ -168,8 +176,13 @@ impl<B: Backend> AnvilState<B> {
         let rotates = internal.as_ref().is_some_and(|(k, n)| d.auto_rotate_for(k, n));
         let follows = internal.as_ref().is_some_and(|(k, n)| d.auto_brightness_for(k, n).0);
         let lit = self.power.lit();
+        // (Asleep or switched off, nobody sees which way it's turned: the
+        // accelerometer rests until the display wakes, and the rotation
+        // it gave is kept meanwhile. Ben's review of #52, 2026-12-13.)
+        let awake = self.power.awake();
+        let turning = self.sensors.tablet && rotates && self.sensors.turns.is_some();
 
-        let want_tilt = self.sensors.tablet && rotates && self.sensors.turns.is_some();
+        let want_tilt = turning && awake;
         match (&self.sensors.tilt, want_tilt, self.sensors.tilt_stop.is_some()) {
             (Some(sensor), true, false) => {
                 let stop = Arc::new(AtomicBool::new(false));
@@ -183,8 +196,8 @@ impl<B: Backend> AnvilState<B> {
                     stop.store(true, Ordering::Relaxed);
                 }
                 // (Back to the person's own rotation, and the windows'
-                // frames as they were in it.)
-                if self.sensors.turned.take().is_some() {
+                // frames as they were in it; not while it only rests.)
+                if !turning && self.sensors.turned.take().is_some() {
                     self.turn_panel();
                 }
             }
@@ -207,7 +220,7 @@ impl<B: Backend> AnvilState<B> {
                 // (Read afresh when it's followed again: the light may
                 // have changed meanwhile.)
                 self.sensors.lux = None;
-                self.sensors.fading = None;
+                self.end_fade();
             }
             _ => {}
         }
@@ -264,11 +277,29 @@ impl<B: Backend> AnvilState<B> {
             self.sensors.kept.push(Kept { output: name, landscape: was, frames });
         }
         self.outputs_resized();
+        // (Each only where it still fits the display: its size or place
+        // may have changed since the turn.)
+        let area = self.space.output_geometry(output);
+        let fits = |f: &Frame| area.is_some_and(|g| g.contains_rect(*f));
         for (w, frame, moves) in back.map(|k| k.frames).unwrap_or_default() {
-            if self.space.elements().any(|e| *e == w) && !self.arranged(&w) && w.meta().moves_by_hand.get() == moves {
+            if fits(&frame) && self.space.elements().any(|e| *e == w) && !self.arranged(&w) && w.meta().moves_by_hand.get() == moves {
                 self.set_frame(&w, frame, false);
             }
         }
+    }
+
+    /// `output` gone: the frames kept for its turn back with it.
+    pub fn forget_turn(&mut self, output: &smithay::output::Output) {
+        let name = output.name();
+        self.sensors.kept.retain(|k| k.output != name);
+    }
+
+    /// `window` closed: its frame kept for a turn back with it.
+    pub fn forget_kept_frame(&mut self, window: &crate::shell::WindowElement) {
+        for k in &mut self.sensors.kept {
+            k.frames.retain(|(w, ..)| w != window);
+        }
+        self.sensors.kept.retain(|k| !k.frames.is_empty());
     }
 
     /// The light, as it changed.
@@ -278,6 +309,9 @@ impl<B: Backend> AnvilState<B> {
         }
         self.sensors.lux = Some(lux);
         let Some((key, name)) = self.internal_key() else { return };
+        if let Some(level) = self.sensors.chosen_unread.take() {
+            self.keep_bias(&key, &name, level, lux);
+        }
         let (_, bias) = self.settings.display.auto_brightness_for(&key, &name);
         let to = olo_system::light::level(lux, bias);
         match &mut self.sensors.fading {
@@ -288,7 +322,8 @@ impl<B: Backend> AnvilState<B> {
                     return;
                 }
                 self.sensors.fading = Some((at, to));
-                let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(RAMP), |_, _, state| state.fade_step());
+                self.end_fade_timer();
+                self.sensors.fade_timer = self.handle.insert_source(calloop::timer::Timer::from_duration(RAMP), |_, _, state| state.fade_step()).ok();
             }
         }
     }
@@ -296,7 +331,10 @@ impl<B: Backend> AnvilState<B> {
     /// A step of the light's fade (its own count of where it is: in HDR
     /// the level is SDR's white, not the backlight's).
     fn fade_step(&mut self) -> calloop::timer::TimeoutAction {
-        let Some((at, to)) = self.sensors.fading else { return calloop::timer::TimeoutAction::Drop };
+        let Some((at, to)) = self.sensors.fading else {
+            self.sensors.fade_timer = None;
+            return calloop::timer::TimeoutAction::Drop;
+        };
         let next = if (to - at).abs() <= STEP { to } else { at + STEP * (to - at).signum() };
         self.sensors.fading = (next != to).then_some((next, to));
         // (The sensors' panel only, whichever display the brightness keys
@@ -308,9 +346,29 @@ impl<B: Backend> AnvilState<B> {
             None => self.sensors.fading = None,
         }
         if self.sensors.fading.is_none() {
+            self.sensors.fade_timer = None;
             return calloop::timer::TimeoutAction::Drop;
         }
         calloop::timer::TimeoutAction::ToDuration(RAMP)
+    }
+
+    /// The fade ended, its timer with it.
+    fn end_fade(&mut self) {
+        self.sensors.fading = None;
+        self.end_fade_timer();
+    }
+
+    fn end_fade_timer(&mut self) {
+        if let Some(timer) = self.sensors.fade_timer.take() {
+            self.handle.remove(timer);
+        }
+    }
+
+    /// The person's bias kept: `level`, what they chose, against what
+    /// `lux` gives.
+    fn keep_bias(&mut self, key: &str, name: &str, level: f32, lux: f32) {
+        let bias = olo_system::light::bias_for(level, lux);
+        crate::desktop::update_entry(self.settings.display.config_mut(key, name), &olo_protocol::OutputConfig { light_bias: Some(bias), ..Default::default() });
     }
 
     /// The person set `connector`'s brightness themselves: where it's the
@@ -318,10 +376,13 @@ impl<B: Backend> AnvilState<B> {
     /// level they like it is kept, and a fade under way ends.
     pub fn brightness_chosen(&mut self, connector: &str, level: f32) {
         let Some((key, name)) = self.internal_key().filter(|(_, n)| n == connector) else { return };
-        self.sensors.fading = None;
-        let Some(lux) = self.sensors.lux else { return };
-        let bias = olo_system::light::bias_for(level, lux);
-        crate::desktop::update_entry(self.settings.display.config_mut(&key, &name), &olo_protocol::OutputConfig { light_bias: Some(bias), ..Default::default() });
+        self.end_fade();
+        match self.sensors.lux {
+            Some(lux) => self.keep_bias(&key, &name, level, lux),
+            // (Before the first reading: that reading makes the bias.)
+            None if self.sensors.light_stop.is_some() => self.sensors.chosen_unread = Some(level),
+            None => {}
+        }
     }
 }
 

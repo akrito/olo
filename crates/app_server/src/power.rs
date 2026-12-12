@@ -300,6 +300,12 @@ impl Power {
         self.brightness.is_some() && !self.display_asleep && !self.dimmed && !self.panel_off
     }
 
+    /// Whether the displays are awake: not asleep, and the built-in one
+    /// not switched off (dimmed is still awake).
+    pub fn awake(&self) -> bool {
+        !self.display_asleep && !self.panel_off
+    }
+
     pub(crate) fn default_panel(&self, connector: &str) -> bool {
         self.primary.as_deref().map_or_else(|| is_internal(connector), |name| name == connector)
     }

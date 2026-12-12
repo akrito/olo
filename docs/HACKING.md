@@ -15129,7 +15129,8 @@ on and what doesn't:
   own: set only by `ConfigureOutput` and by app_server, and kept over a
   client's copy of the settings in `SetSettings` (`keep_sensor_choices`).
   Preferences from before them sends none, which would have put the
-  person's choices back to their defaults.
+  person's choices back to their defaults. A bias a client sends is
+  kept between −1 and 1, the range Olo keeps its own in.
 
 Both sensors are IIO devices anyone may read (`accel_3d`, `als`), read
 from their `_raw` files on a thread of their own, and only while
@@ -15155,15 +15156,27 @@ display dark.
   `apply_output_settings` for the sensors' panel), never saved:
   unfolded, the person's own rotation is back. The display is placed
   again as a rotation chosen in Preferences is (`refit_turned`, which
-  `configure_output` uses too).
+  `configure_output` uses too). While the display is asleep or switched
+  off the accelerometer isn't read, and the rotation it gave is kept
+  until it wakes (`Power::awake`). A rotation chosen in
+  Preferences while the accelerometer turns the display takes over: it
+  turns automatic rotation off for that display, and the check box goes
+  off with it (Ben's review of #52, 2026-12-13: the menu had done
+  nothing).
 - **Windows across a turn.** A turn of any display between landscape
   and portrait, the accelerometer's or one chosen in Preferences, keeps
   the frames of that display's windows that the arrangement doesn't fit
   (`arranged`), each display its own (`Sensors::kept`), and the turn
   back gives each its frame again, unless it was moved, sized or sent
   elsewhere on purpose meanwhile: by hand, a shortcut, the Overview or
-  an agent (`WindowMeta::moves_by_hand`, counted where
-  `moved_on_purpose` is set). Where a window is now is no sign, since
+  an agent (`WindowMeta::moves_by_hand`). A drag or a resize counts
+  once it ends with the window moved or sized, not when it's cancelled
+  (`counted_move`, in the move grabs' `unset` and in `end_resize`), and
+  a shortcut counts only where it moves or sizes the window (the
+  Palette or a screenshot doesn't). The kept frames go with their
+  display when it leaves (`forget_turn`) and with a window when it
+  closes (`forget_kept_frame`), and a frame is given back only where it
+  still fits the display. Where a window is now is no sign, since
   Olo moves a window whose app draws at a size other than the one asked
   (`keep_on_screen`): judged by position, Helium (a Chromium browser)
   stayed in portrait while Olo's own windows came back (the PX13's
@@ -15181,7 +15194,12 @@ display dark.
   `brightness_chosen`), which the curve then carries to other light;
   the light never sets the panel lower than 5%, so it never switches it
   off. In HDR the keys and the slider move SDR's white
-  (`set_sdr_level_chosen`), and that is kept as the bias too.
+  (`set_sdr_level_chosen`, and Preferences' "Everything else's
+  brightness", a `ConfigureOutput` of `sdr_nits`), and that is kept as
+  the bias too. A brightness set before the light's first reading
+  makes the bias from that reading, so the display stays where the
+  person put it. A fade has one timer, removed when the person sets
+  the brightness, so it can't run beside the next fade.
 - **Lux on AMD's Sensor Fusion Hub** is the raw reading itself, whatever
   `in_illuminance_scale` says (`light::whole_lux`, keyed by the HID
   device's bus, 0x20, in the sensor's path). The hub's driver
@@ -15198,8 +15216,10 @@ each display's turn to portrait and back over IPC, a window moved by
 hand while turned left where it was put; the light from a stand-in
 sensor (`OLO_LIGHT_SENSOR`, a folder the test writes, read in a test
 desktop as the session reads its own) moving the built-in panel's SDR
-white alone once turned on, the bias kept in HDR, and an older
-client's settings keeping both; and two built-in panels
+white alone once turned on, the bias kept in HDR from the keys and the
+slider, a client's bias kept within −1 to 1, and an older client's
+settings keeping both; a shortcut that doesn't move a window leaving
+its turn back alone; and two built-in panels
 (`OLO_INTERNAL_OUTPUT` takes a comma between two names) offered
 neither check box.
 

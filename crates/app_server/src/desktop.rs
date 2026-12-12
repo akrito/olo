@@ -239,6 +239,13 @@ impl WindowMeta {
     /// agent).
     pub fn moved_by_hand(&self) {
         self.moved_on_purpose.set(true);
+        self.counted_move();
+    }
+
+    /// A move or resize finished (a drag let go where it was taken,
+    /// not cancelled): counted, so a display's turn back leaves the
+    /// window where it was put (sensors.rs).
+    pub fn counted_move(&self) {
         self.moves_by_hand.set(self.moves_by_hand.get().wrapping_add(1));
     }
 
@@ -514,6 +521,8 @@ pub fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
         entry.auto_brightness = on.then_some(true);
     }
     if let Some(bias) = config.light_bias {
+        // (A client's, within the range Olo keeps its own in: −1 to 1.)
+        let bias = if bias.is_finite() { bias.clamp(-1.0, 1.0) } else { 0.0 };
         entry.light_bias = (bias.abs() > 0.005).then_some(bias);
     }
     // Its colours: Accurate isn't kept (the default); HDR only while on;
@@ -1933,6 +1942,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// tiling trees kept aside (`AutoTiler::leave`), so that plugged in
     /// again it has them back (`windows_back_home`).
     pub fn display_leaving(&mut self, gone: &Output) {
+        // (The frames kept for its turn back go with it: sensors.rs.)
+        self.forget_turn(gone);
         let rest: Vec<Output> = self.space.outputs().filter(|o| *o != gone).cloned().collect();
         let display = &self.settings.display;
         let Some(to) = rest.iter().find(|o| display.is_main(&display_key(o), &o.name())).or(rest.first()).cloned() else { return };
@@ -2399,9 +2410,17 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    pub fn configure_output(&mut self, name: &str, config: OutputConfig) -> Result<(), String> {
+    pub fn configure_output(&mut self, name: &str, mut config: OutputConfig) -> Result<(), String> {
         let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == name).cloned().ok_or_else(|| format!("no output named {name}"))?;
         let before = self.space.output_geometry(&output);
+        // A rotation chosen while the accelerometer turns this display:
+        // the person's choice takes over, and automatic rotation is off
+        // (Preferences' check box with it), rather than a menu that does
+        // nothing (Ben's review of #52, 2026-12-13).
+        if config.rotation.is_some() && config.auto_rotate.is_none() && self.sensors.turned.is_some() && self.sensor_panel().as_ref() == Some(&output) {
+            config.auto_rotate = Some(false);
+            self.sensors.turned = None;
+        }
         // In Olo Rescue: the person's own settings, saved, applied as it
         // ends (the displays stay on Rescue's).
         if let Some(r) = &mut self.rescue {
@@ -2440,6 +2459,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.apply_color(&output)?;
             if config.sdr_nits.is_some() {
                 self.sdr_white_set(&output);
+                // (Preferences' "Everything else's brightness" in HDR: the
+                // person's own level, kept as their bias from the light's.)
+                if let Some(level) = self.level_of(&output) {
+                    self.brightness_chosen(name, level);
+                }
             }
         }
         self.apply_output_settings(&output);
