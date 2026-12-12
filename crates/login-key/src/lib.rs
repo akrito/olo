@@ -49,3 +49,6 @@ mod tests {
         eprintln!("one derivation: {took:?}");
     }
 }
+
+mod vault;
+pub use vault::{vault_key, vault_salt};

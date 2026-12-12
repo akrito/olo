@@ -362,6 +362,7 @@ dependencies = [
  "blake2 0.10.6",
  "cpufeatures 0.2.17",
  "password-hash 0.5.0",
+ "zeroize",
 ]
 
 [[package]]
@@ -8426,7 +8427,10 @@ name = "olo-login-key"
 version = "0.1.0"
 dependencies = [
  "argon2 0.5.3",
+ "getrandom 0.3.4",
+ "libc",
  "sha2 0.10.9",
+ "tempfile",
  "zeroize",
 ]
 
