@@ -26229,3 +26229,15 @@ Show in Separate Window
 
 Hide Group
 Скрыть группу
+
+Tab Order
+Порядок вкладок
+
+Sort by Name
+Сортировать по имени
+
+Group by App
+Сгруппировать по приложениям
+
+Use App Names Only
+Только названия приложений

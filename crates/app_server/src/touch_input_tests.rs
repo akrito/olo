@@ -302,6 +302,12 @@ impl Window {
         std::mem::take(&mut self.client.received)
     }
 
+    pub(super) fn title(&mut self, rig: &mut Rig, title: &str) {
+        self._toplevel.set_title(title.into());
+        self._surface.commit();
+        self.sync(rig);
+    }
+
     pub(super) fn resize(&mut self, rig: &mut Rig, width: i32, height: i32) {
         self._xdg.set_window_geometry(0, 0, width, height);
         self._surface.commit();

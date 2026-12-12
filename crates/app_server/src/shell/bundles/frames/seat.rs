@@ -3,18 +3,44 @@
 
 use super::*;
 use crate::focus::KeyboardFocusTarget;
+use olo_protocol::TabOrder;
 use panel::{Input, Navigation, Response};
 use smithay::input::keyboard::Keysym;
 
 #[derive(Default)]
 pub(super) struct View {
+    pub(super) order: TabOrder,
+    displayed: Vec<u64>,
+    deferred: bool,
     pub(super) navigation: Navigation,
     pub(super) shown: Option<std::sync::Arc<super::display::Scene>>,
 }
 
 impl View {
     pub(super) fn clear(&mut self) {
-        *self = Self::default();
+        *self = Self { order: self.order, ..Default::default() };
+    }
+
+    pub(super) fn release_order(&mut self) {
+        self.displayed.clear();
+        self.deferred = false;
+    }
+
+    // Start from strip order every time. Both sorts are stable. While the
+    // pointer is over the list, keep the old slots even if a title changes.
+    pub(super) fn arrange(&mut self, rows: &mut [Row], pointed: bool) {
+        if self.order == TabOrder::Strip {
+            return;
+        }
+        let compare = olo_kit_base::files::name_comparison(olo_kit_base::words::current().code);
+        rows.sort_by(|a, b| if self.order == TabOrder::Name { compare(&a.name, &b.name) } else { compare(&a.app, &b.app) });
+        self.deferred = pointed && !self.displayed.is_empty() && self.displayed.iter().copied().ne(rows.iter().map(|r| r.id));
+        if self.deferred {
+            let positions: BTreeMap<_, _> = self.displayed.iter().enumerate().map(|(i, &id)| (id, i)).collect();
+            rows.sort_by_key(|r| positions.get(&r.id).copied().unwrap_or(usize::MAX));
+        }
+        self.displayed.clear();
+        self.displayed.extend(rows.iter().map(|r| r.id));
     }
 }
 
@@ -114,6 +140,13 @@ impl<B: Backend + 'static> AnvilState<B> {
         let input = event((p.x * scale).floor() as i32, (p.y * scale).floor() as i32);
         drop(d);
         self.bundle_input(w, input);
+    }
+
+    pub(crate) fn leave_panel(&mut self, w: &WindowElement) {
+        if self.bundles.record(w.id()).is_some_and(|r| r.view.deferred) {
+            self.attach_tabs(w);
+            self.backend_data.wake(None);
+        }
     }
 
     pub(crate) fn bundle_key(&mut self, w: &WindowElement, sym: Keysym, shift: bool) {

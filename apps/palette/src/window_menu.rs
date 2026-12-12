@@ -21,7 +21,7 @@ use olo_kit::{
     menu::{self, Menu, MenuPopup},
     point, px, tracker,
 };
-use olo_protocol::{Client, KeyboardProfile, Pin, Reply, Request, TabBlock, TabChoice, TabMenu, TabPut, Tile, app_keys, shortcuts};
+use olo_protocol::{Client, KeyboardProfile, Pin, Reply, Request, TabBlock, TabChoice, TabMenu, TabOrder, TabPut, Tile, app_keys, shortcuts};
 
 /// What `--window-menu` asked for.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -729,7 +729,7 @@ fn tab_items(mut menu: Menu, f: &Facts) -> Menu {
             put_item(menu, *put)
         }
         Some(TabMenu::Show { count, selected }) => show_items(menu, *count, *selected),
-        Some(TabMenu::Panel { count, selected, row, undo, put, hide_blocked }) => {
+        Some(TabMenu::Panel { count, selected, row, undo, put, hide_blocked, order, names_only }) => {
             if *row {
                 let show = if *count == 1 { "Show Last Tab" } else { "Show" };
                 menu = menu.item(show, "bundle-row").item("Show in Separate Window", "bundle-separate").separator();
@@ -741,7 +741,21 @@ fn tab_items(mut menu: Menu, f: &Facts) -> Menu {
             if !undo {
                 menu = menu.note(olo_kit::tr!("Nothing to undo"));
             }
-            menu = put_item(menu, *put).separator().item("Hide Group", "bundle-hide");
+            menu = put_item(menu, *put)
+                .separator()
+                .item("Tab Order", "order-strip")
+                .checked(*order == TabOrder::Strip)
+                .item("Sort by Name", "order-name")
+                .checked(*order == TabOrder::Name)
+                .item("Group by App", "order-app")
+                .checked(*order == TabOrder::App)
+                .separator()
+                .item("Use App Names Only", "names-only")
+                .checked(names_only == &Some(true));
+            if names_only.is_none() {
+                menu = menu.enabled(false).note(olo_kit::tr!("Unknown app"));
+            }
+            menu = menu.separator().item("Hide Group", "bundle-hide");
             if let Some(why) = hide_blocked {
                 menu = menu.enabled(false).note(reason(*why));
             }
@@ -770,6 +784,10 @@ fn tab_choice(command: &str) -> Option<TabChoice> {
         "bundle-separate" => TabChoice::Separate,
         "bundle-undo" => TabChoice::Undo,
         "bundle-put" => TabChoice::Put,
+        "order-strip" => TabChoice::Order(TabOrder::Strip),
+        "order-name" => TabChoice::Order(TabOrder::Name),
+        "order-app" => TabChoice::Order(TabOrder::App),
+        "names-only" => TabChoice::NamesOnly,
         "bundle-hide" => TabChoice::HideGroup,
         _ => return None,
     })
@@ -998,17 +1016,27 @@ mod tests {
 
         let ask = Ask::parse(&["--bundle-menu", "7", "100", "50", "HEADLESS-1", "256"].map(String::from)).unwrap();
         assert_eq!(ask.ticket, Some(256));
-        let tabs = Some(TabMenu::Panel { count: 2, selected: false, row: true, undo: true, put: None, hide_blocked: None });
+        let tabs = Some(TabMenu::Panel { count: 2, selected: false, row: true, undo: true, put: None, hide_blocked: None, order: TabOrder::Strip, names_only: Some(false) });
         let mut items = Vec::new();
         commands(&build(&Facts { ask, tabs, ..facts.clone() }), &mut items);
         assert_eq!(
             items.iter().map(|s| tab_choice(s).expect("a row must never offer an app command")).collect::<Vec<_>>(),
-            [TabChoice::ShowRow, TabChoice::Separate, TabChoice::ShowAll, TabChoice::Undo, TabChoice::HideGroup]
+            [
+                TabChoice::ShowRow,
+                TabChoice::Separate,
+                TabChoice::ShowAll,
+                TabChoice::Undo,
+                TabChoice::Order(TabOrder::Strip),
+                TabChoice::Order(TabOrder::Name),
+                TabChoice::Order(TabOrder::App),
+                TabChoice::NamesOnly,
+                TabChoice::HideGroup
+            ]
         );
-        let tabs = Some(TabMenu::Panel { count: 1, selected: true, row: true, undo: false, put: None, hide_blocked: None });
+        let tabs = Some(TabMenu::Panel { count: 1, selected: true, row: true, undo: false, put: None, hide_blocked: None, order: TabOrder::Strip, names_only: Some(false) });
         items.clear();
         commands(&build(&Facts { ask: Ask { ticket: Some(7), ..Default::default() }, tabs, ..facts.clone() }), &mut items);
-        items.retain(|command| !command.is_empty());
+        items.retain(|command| command.starts_with("bundle-"));
         assert_eq!(items, ["bundle-row", "bundle-separate", "bundle-undo", "bundle-hide"], "the last row needs only one Show action");
         // Others and All, of Close and of Hide, only for a window in one:
         // alone, a plain Hide first and a plain Close before Quit.

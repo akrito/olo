@@ -5,7 +5,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+collation = ["dep:icu_collator", "dep:icu_locale_core"]
+
 [dependencies]
+icu_collator = { version = "~2.2.0", features = ["compiled_data"], optional = true }
+icu_locale_core = { version = "2", optional = true }
 olo-sync.workspace = true
 olo-boot-gpu.workspace = true
 olo-watch.workspace = true

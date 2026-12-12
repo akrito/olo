@@ -2,7 +2,7 @@
 //! available actions and excluded apps. The server keeps the row ID.
 
 use super::*;
-use olo_protocol::{TabChoice, TabMenu, TabPut};
+use olo_protocol::{TabChoice, TabMenu, TabOrder, TabPut};
 use panel::Hit;
 
 pub(crate) struct Offer {
@@ -36,6 +36,8 @@ struct Snapshot {
     source: Source,
     undo: Option<Undo>,
     put: Option<TabPut>,
+    order: TabOrder,
+    names_only: Option<bool>,
 }
 
 impl Snapshot {
@@ -48,7 +50,16 @@ impl Snapshot {
                 TabMenu::Bundle { count, outside, put: self.put }
             }
             Source::Show => TabMenu::Show { count, selected },
-            Source::Panel(row) => TabMenu::Panel { count, selected, row: row.is_some(), undo: self.undo.is_some(), put: self.put, hide_blocked: self.frame.tabs.iter().find_map(|t| t.keep_out) },
+            Source::Panel(row) => TabMenu::Panel {
+                count,
+                selected,
+                row: row.is_some(),
+                undo: self.undo.is_some(),
+                put: self.put,
+                hide_blocked: self.frame.tabs.iter().find_map(|t| t.keep_out),
+                order: self.order,
+                names_only: self.names_only,
+            },
         }
     }
 }
@@ -105,7 +116,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                 None => TabPut::In,
             });
         }
-        Ok(Snapshot { place, frame, bundle: bundle.map(|b| (b.id(), b.target())), members, checked, source, undo, put })
+        let names_only = match source {
+            Source::Panel(Some(id)) => frame.tabs.iter().find(|t| t.id == id && !t.app.is_empty()).map(|t| self.bundles.session.masked.contains(&t.app)),
+            Source::Panel(None) => active.map(|b| b.app_only),
+            _ => None,
+        };
+        let order = record.map(|r| r.view.order).unwrap_or_default();
+        Ok(Snapshot { place, frame, bundle: bundle.map(|b| (b.id(), b.target())), members, checked, source, undo, put, order, names_only })
     }
 
     pub(crate) fn offer_tabs(&self, window: &WindowElement, show: bool) -> Result<(Offer, TabMenu), Block> {
@@ -158,6 +175,26 @@ impl<B: Backend + 'static> AnvilState<B> {
             (_, TabChoice::Put) if before.put.is_some() => {
                 record.bundle.put(&before.frame, w.id())?;
                 record.bundle.target()
+            }
+            (Source::Panel(_), TabChoice::Order(order)) => {
+                record.view.order = order;
+                record.view.release_order();
+                self.attach_tabs(w);
+                self.backend_data.wake(None);
+                return Ok(());
+            }
+            (Source::Panel(row), TabChoice::NamesOnly) => {
+                let on = !before.names_only.ok_or(Block::Changed)?;
+                if let Some(id) = row {
+                    let app = &before.frame.tabs.iter().find(|t| t.id == id).ok_or(Block::Changed)?.app;
+                    self.bundles.session.use_app_names_only(app, on);
+                    self.restrict_panels(Some(app), None);
+                } else {
+                    record.bundle.use_app_names_only(on);
+                    let bundle = record.bundle.id;
+                    self.restrict_panels(None, Some(bundle));
+                }
+                return Ok(());
             }
             (Source::Panel(_), TabChoice::Undo) => record.bundle.undo().ok_or(Block::Changed)?,
             (Source::Panel(_), TabChoice::HideGroup) => return self.hide_bundle_group(w),

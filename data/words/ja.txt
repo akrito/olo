@@ -25494,3 +25494,15 @@ Show in Separate Window
 
 Hide Group
 グループを隠す
+
+Tab Order
+タブ順
+
+Sort by Name
+名前順に並べ替え
+
+Group by App
+アプリ別にグループ化
+
+Use App Names Only
+アプリ名のみを使用

@@ -25741,3 +25741,15 @@ Show in Separate Window
 
 Hide Group
 समूह छिपाएँ
+
+Tab Order
+टैब का क्रम
+
+Sort by Name
+नाम से क्रम में लगाएँ
+
+Group by App
+ऐप के अनुसार समूह बनाएँ
+
+Use App Names Only
+सिर्फ़ ऐप के नाम दिखाएँ

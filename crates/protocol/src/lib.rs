@@ -76,6 +76,9 @@ pub enum TabMenu {
         undo: bool,
         put: Option<TabPut>,
         hide_blocked: Option<TabBlock>,
+        order: TabOrder,
+        /// On a row this is the app's setting. An unidentified app has none.
+        names_only: Option<bool>,
     },
     Show {
         count: u64,
@@ -101,8 +104,18 @@ pub enum TabPut {
     Blocked(TabBlock),
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum TabOrder {
+    #[default]
+    Strip,
+    Name,
+    App,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TabChoice {
+    Order(TabOrder),
+    NamesOnly,
     Put,
     Undo,
     ShowRow,

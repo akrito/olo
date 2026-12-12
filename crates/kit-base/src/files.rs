@@ -150,6 +150,20 @@ pub fn in_handing_order(paths: &mut [std::path::PathBuf]) {
     }
 }
 
+/// Make one comparator for a list in the chosen language. A stable sort
+/// preserves the order of equal names, including “2” and “02”.
+#[cfg(feature = "collation")]
+pub fn name_comparison(language: &str) -> impl Fn(&str, &str) -> std::cmp::Ordering {
+    use icu_collator::{Collator, CollatorPreferences, preferences::CollationNumericOrdering};
+    let mut prefs = language.parse::<icu_locale_core::Locale>().map(CollatorPreferences::from).unwrap_or_default();
+    prefs.numeric_ordering = Some(CollationNumericOrdering::True);
+    let collator = Collator::try_new(prefs, Default::default()).ok();
+    move |a, b| match &collator {
+        Some(c) => c.compare(a, b),
+        None => natural_cmp(a, b),
+    }
+}
+
 /// Names in the order people expect: ignoring case, and runs of digits
 /// by their value ("file-2" before "file-10", "cpuhp/9" before
 /// "cpuhp/10"), as Finder and modern file managers sort. Equal names
@@ -272,6 +286,19 @@ pub fn format_time(t: Option<SystemTime>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "collation")]
+    #[test]
+    fn name_comparison_follows_the_language_and_keeps_numeric_ties_in_place() {
+        let sorted = |language, mut names: [&'static str; 4]| {
+            let compare = super::name_comparison(language);
+            names.sort_by(|a, b| compare(a, b));
+            names
+        };
+        let letters = ["Ö", "Z", "Ä", "Å"];
+        assert_eq!([sorted("de", letters), sorted("sv", letters), sorted("ja", ["い", "ア", "う", "え"])], [["Å", "Ä", "Ö", "Z"], ["Z", "Å", "Ä", "Ö"], ["ア", "い", "う", "え"]]);
+        assert_eq!(sorted("de", ["A10", "A2", "A02", "A1"]), ["A1", "A2", "A02", "A10"]);
+    }
+
     #[test]
     fn progress_and_expected_sizes() {
         assert_eq!(super::format_progress(3 * 1024 * 1024 + 100_000, 10 * 1024 * 1024), "3.1 of 10 MB");

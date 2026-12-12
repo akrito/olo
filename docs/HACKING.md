@@ -12363,6 +12363,27 @@ on the same connection. The menu gets counts, available actions
 and the app IDs of excluded tabs. The compositor checks the group,
 row, selection, undo history and input grabs again before acting.
 A different menu or a changed group cancels the offer.
+During an upgrade, an older olo-palette ignores `--bundle-menu`
+both at startup and when the resident process receives it. No menu
+opens and no command runs.
+
+Tab Order follows the strip. Sort by Name and Group by App change
+the list until the bundle goes away or the server reloads. Ties
+keep their strip order. While the pointer is over the panel, title
+changes update the text in place. The list sorts again when the
+pointer leaves. The keyboard focus and checks follow window IDs.
+
+Use App Names Only on the bundle menu covers this bundle. On a row
+it covers that app in every bundle for this login. Either check
+hides the title. The compositor applies both before it reads titles
+for sorting or filtering. A parked frame loses the old picture too.
+The menu sees the check and the current order. The login file keeps
+the app IDs. The layout keeps the bundle's check with its placement.
+
+Only app_server enables the `collation` feature in olo-kit-base.
+`files::name_comparison` sets up ICU4X once per sort with the current
+language and compares runs of digits by value. Tracker can use
+the same comparison without depending on the compositor.
 
 The bundle tab uses the same outline and bevel as a window tab.
 `shell/bundles/panel.rs` measures the panel in device pixels. A

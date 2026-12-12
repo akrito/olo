@@ -25743,3 +25743,15 @@ Mostrar em janela separada
 
 Hide Group
 Ocultar grupo
+
+Tab Order
+Ordem das abas
+
+Sort by Name
+Ordenar por nome
+
+Group by App
+Agrupar por aplicativo
+
+Use App Names Only
+Usar só nomes de aplicativos

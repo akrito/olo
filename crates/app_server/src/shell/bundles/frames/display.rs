@@ -92,7 +92,9 @@ impl Scene {
 pub(crate) struct Face {
     pub width: i32,
     pub backdrop: smithay::backend::renderer::element::Id,
-    scene: Arc<Scene>,
+    // A parked decoration still guards the client against input. It
+    // can lose its picture without losing that guard.
+    scene: RefCell<Option<Arc<Scene>>>,
     previous: RefCell<Option<Arc<Scene>>>,
 }
 
@@ -100,19 +102,19 @@ impl Face {
     fn painted(&self) -> Option<Arc<Scene>> {
         if self.ready() {
             self.previous.take();
-            Some(self.scene.clone())
+            self.scene.borrow().clone()
         } else {
             self.previous.borrow().clone()
         }
     }
 
     #[cfg(test)]
-    pub fn layout(&self) -> &Layout {
-        &self.scene.layout
+    pub fn layout(&self) -> std::cell::Ref<'_, Layout> {
+        std::cell::Ref::map(self.scene.borrow(), |s| &s.as_ref().unwrap().layout)
     }
 
     pub fn ready(&self) -> bool {
-        self.scene.pictures.get().is_some()
+        self.scene.borrow().as_ref().is_some_and(|s| s.pictures.get().is_some())
     }
 
     pub fn tab(&self, focused: bool) -> Option<twitcher::Picture> {
@@ -124,7 +126,7 @@ impl Face {
     }
 
     pub fn scale(&self) -> f64 {
-        self.scene.scale
+        self.scene.borrow().as_ref().map_or(1., |s| s.scale)
     }
 }
 
@@ -160,7 +162,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             if face.previous.borrow().is_none() {
                 return false;
             }
-            let frame = &face.scene.frame;
+            let scene = face.scene.borrow();
+            let Some(frame) = scene.as_ref().map(|s| &s.frame) else { return false };
             if face.ready() || self.window_by_id(frame.front).and_then(|w| self.frame_for_tabs(&w, TabRead::Picture)).as_ref() != Some(frame) {
                 face.previous.take();
                 return false;
@@ -168,6 +171,32 @@ impl<B: Backend + 'static> AnvilState<B> {
             true
         });
         self.bundles.pending = pending;
+    }
+
+    // An app setting reaches other frames, even on parked workspaces.
+    // Revoke the old picture before queuing a replacement. A worker
+    // finishing a superseded request can no longer publish its result.
+    pub(super) fn restrict_panels(&mut self, app: Option<&str>, bundle: Option<u64>) {
+        self.bundles.discard_previous_panels();
+        let affected = |s: &Scene| app.is_some_and(|app| s.frame.tabs.iter().any(|t| t.app == app));
+        let mut windows = BTreeSet::new();
+        for r in &mut self.bundles.records {
+            if Some(r.bundle.id) == bundle || r.view.shown.as_deref().is_some_and(affected) {
+                windows.extend(r.bundle.places.keys().copied());
+                r.view.shown = None;
+                r.view.release_order();
+            }
+        }
+        for w in self.space.elements().chain(self.parked.0.borrow().iter()) {
+            if let Some(slot) = &w.decoration().bundle {
+                let mut scene = slot.face.scene.borrow_mut();
+                if windows.contains(&w.id()) || scene.as_deref().is_some_and(affected) {
+                    scene.take();
+                }
+            }
+        }
+        self.refresh_panels(true);
+        self.backend_data.wake(None);
     }
 
     pub(crate) fn bundle_language(&mut self, language: &str) {
@@ -247,7 +276,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                 } else {
                     let previous = {
                         let d = front.decoration();
-                        let scene = &d.bundle.as_ref()?.face.scene;
+                        let scene = d.bundle.as_ref()?.face.scene.borrow();
+                        let Some(scene) = scene.as_ref() else { return Some(front.clone()) };
                         (scene.scale, scene.size)
                     };
                     if previous == self.panel_geometry(front) {
@@ -311,7 +341,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let take = slots[0].1;
         let tab = if take == width { size.0 + 2 * px(BORDER) } else { px(take).max(1) };
         let open = b.target() == Target::Bundle;
-        let rows = if open {
+        let mut rows = if open {
             let windows: BTreeMap<_, _> = mates.iter().map(|m| (m.id(), m)).collect();
             b.rows(&frame, &self.bundles.session, twitcher::app_label, |id| windows[&id].title())
         } else {
@@ -321,16 +351,20 @@ impl<B: Backend + 'static> AnvilState<B> {
         let prior = front.decoration().bundle.as_ref().map(|s| s.face.clone());
         let look = look();
         let fits = |s: &Scene| s.look == look && s.open == open && s.size == size && s.scale == scale && s.tab == tab && s.label == label && s.frame == frame && s.members == members;
-        let previous = prior.as_ref().and_then(|f| f.painted()).filter(|s| fits(s) && s.still_permitted(&rows));
         let record = self.bundles.record_mut(w.id()).unwrap();
         let b = &record.bundle;
         let view = &mut record.view;
+        if open {
+            let d = front.decoration();
+            view.arrange(&mut rows, d.hover == crate::shell::deco::Part::Panel || d.pressed == crate::shell::deco::Part::Panel);
+        }
+        let previous = prior.as_ref().and_then(|f| f.painted()).filter(|s| fits(s) && s.still_permitted(&rows));
         let (panel, layout) = view.navigation.view(heading, label.app.is_none(), rows, size, scale);
         let old = view.shown.as_ref().filter(|s| fits(s) && s.panel == panel);
         let paint = old.is_none();
         let scene = old.cloned().unwrap_or_else(|| Arc::new(Scene { frame, members, label, panel, layout, look, size, scale, tab, open, pictures: OnceLock::new() }));
         view.shown = Some(scene.clone());
-        let reused = prior.filter(|f| Arc::ptr_eq(&scene, &f.scene) && f.width == take);
+        let reused = prior.filter(|f| f.width == take && f.scene.borrow().as_ref().is_some_and(|s| Arc::ptr_eq(&scene, s)));
         let track = reused.is_none() && previous.is_some();
         let face = if let Some(face) = reused {
             if previous.is_none() {
@@ -338,7 +372,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
             face
         } else {
-            Rc::new(Face { width: take, scene: scene.clone(), previous: RefCell::new(previous), backdrop: smithay::backend::renderer::element::Id::new() })
+            Rc::new(Face { width: take, scene: RefCell::new(Some(scene.clone())), previous: RefCell::new(previous), backdrop: smithay::backend::renderer::element::Id::new() })
         };
         let mut exposed = slots.into_iter().skip(1);
         for m in tabs {

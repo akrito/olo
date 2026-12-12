@@ -25743,3 +25743,15 @@ Mostra in una finestra separata
 
 Hide Group
 Nascondi gruppo
+
+Tab Order
+Ordine delle schede
+
+Sort by Name
+Ordina per nome
+
+Group by App
+Raggruppa per app
+
+Use App Names Only
+Usa solo i nomi delle app

@@ -25494,3 +25494,15 @@ Show in Separate Window
 
 Hide Group
 隐藏组
+
+Tab Order
+标签页顺序
+
+Sort by Name
+按名称排序
+
+Group by App
+按应用分组
+
+Use App Names Only
+仅使用应用名称

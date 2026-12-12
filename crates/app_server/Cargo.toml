@@ -23,7 +23,7 @@ olo-boot-gpu.workspace = true
 # Which GPU's drivers a program is given (`gpu`: `egl_vendor`), and, in
 # tests, the kit's measures, which the boot splash's field keeps
 # (plymouth.rs).
-olo-kit-base.workspace = true
+olo-kit-base = { workspace = true, features = ["collation"] }
 olo-color.workspace = true
 # HDR wallpapers' half floats.
 half = "2"

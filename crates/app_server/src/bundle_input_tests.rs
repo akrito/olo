@@ -444,3 +444,93 @@ fn a_row_menu_detaches_only_the_window_at_the_press() {
         }
     });
 }
+
+fn panel_choice(rig: &mut Rig, row: Option<u64>, choice: olo_protocol::TabChoice) {
+    let state = &mut rig.state;
+    let front = state.focused_bundle().unwrap();
+    let ticket = state.reserve_bundle_menu(&front, row);
+    let (offer, _) = state.claim_bundle_menu(&front, ticket).unwrap();
+    state.menus.begun(None);
+    state.choose_tabs(offer, choice, Some(1)).unwrap();
+}
+
+#[test]
+fn a_title_change_cannot_move_the_pointed_row_or_reassign_its_check() {
+    isolated("input_handler::bundle_input_tests::a_title_change_cannot_move_the_pointed_row_or_reassign_its_check", || {
+        use crate::shell::{deco, groups};
+        use olo_protocol::{TabChoice::Order, TabOrder};
+        let mut rig = Rig::start();
+        let (mut clients, windows) = bundle(&mut rig);
+        let strip = groups::in_tab_order(&windows);
+        let front = rig.state.focused_bundle().unwrap();
+        let face = || front.decoration().bundle.as_ref().unwrap().face.clone();
+        let shown = || face().layout().rows.iter().map(|r| r.0).collect::<Vec<_>>();
+        let amber = windows.iter().find(|w| w.title() == "Amber").unwrap();
+        let blue = windows.iter().find(|w| w.title() == "Blue").unwrap();
+        panel_choice(&mut rig, None, Order(TabOrder::Name));
+        assert_eq!(shown(), [amber.id(), blue.id()]);
+        rig.state.press_physical(&[102]); // Home
+        rig.state.press_physical(&[57]); // Space
+        let row = face().layout().rows[0].1;
+        let at = deco::content_offset() + smithay::utils::Point::from((row.x + 12, row.y + 10));
+        rig.state.deco_motion(&front, at.to_f64());
+        clients[0].title(&mut rig, "zoe");
+        rig.state.tick();
+        assert_eq!(shown(), [amber.id(), blue.id()], "the pointer moved to a different window");
+        rig.state.deco_leave(&front);
+        assert_eq!(shown(), [blue.id(), amber.id()]);
+        panel_choice(&mut rig, None, Order(TabOrder::App));
+        assert_eq!(shown(), [amber.id(), blue.id()]);
+        clients[0].title(&mut rig, "Blue");
+        panel_choice(&mut rig, None, Order(TabOrder::Name));
+        assert_eq!(shown(), strip.iter().map(|w| w.id()).collect::<Vec<_>>());
+        assert_eq!(groups::in_tab_order(&windows), strip);
+        rig.state.press_physical(&[28]);
+        rig.step();
+        assert_eq!(rig.state.focused_window().as_ref(), Some(amber));
+    });
+}
+
+#[test]
+fn an_app_mask_reaches_parked_frames_and_survives_removing_a_bundle_mask() {
+    isolated("input_handler::bundle_input_tests::an_app_mask_reaches_parked_frames_and_survives_removing_a_bundle_mask", || {
+        use olo_protocol::TabChoice::{HideGroup, NamesOnly};
+        let mut rig = Rig::start();
+        let (_parked, _) = bundle(&mut rig);
+        let old = rig.state.focused_bundle().unwrap();
+        let parked = old.decoration().bundle.as_ref().unwrap().face.clone();
+        while !parked.ready() {
+            rig.step();
+        }
+        assert!(parked.body().is_some());
+        panel_choice(&mut rig, None, HideGroup);
+        rig.step();
+        let (_clients, windows) = bundle(&mut rig);
+        let front = rig.state.focused_bundle().unwrap();
+        let amber = windows.iter().find(|w| w.title() == "Amber").unwrap();
+        let blue = windows.iter().find(|w| w.title() == "Blue").unwrap();
+        let face = || front.decoration().bundle.as_ref().unwrap().face.clone();
+        while !face().ready() {
+            rig.step();
+        }
+        let painting = rig.state.pause_bundle_painter();
+        panel_choice(&mut rig, Some(amber.id()), NamesOnly);
+        assert!(parked.body().is_none(), "a parked panel kept the old app title");
+        assert!(face().body().is_none(), "the visible panel kept the old app title");
+        assert!(old.frame_keyboard());
+        panel_choice(&mut rig, None, NamesOnly);
+        rig.state.press_physical(&[48]); // b
+        rig.state.press_physical(&[38]); // l in Blue
+        assert!(face().layout().rows.is_empty());
+        panel_choice(&mut rig, None, NamesOnly);
+        assert_eq!(face().layout().rows[0].0, blue.id());
+        rig.state.press_physical(&[1]);
+        rig.state.press_physical(&[50]); // m in Amber
+        assert!(face().layout().rows.is_empty(), "the app setting was lost");
+        rig.state.press_physical(&[1]);
+        panel_choice(&mut rig, Some(amber.id()), NamesOnly);
+        rig.state.press_physical(&[50]);
+        assert_eq!(face().layout().rows[0].0, amber.id());
+        drop(painting);
+    });
+}

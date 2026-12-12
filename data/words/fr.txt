@@ -25742,3 +25742,15 @@ Afficher dans une fenêtre séparée
 
 Hide Group
 Masquer le groupe
+
+Tab Order
+Ordre des onglets
+
+Sort by Name
+Trier par nom
+
+Group by App
+Grouper par application
+
+Use App Names Only
+Utiliser uniquement les noms des apps

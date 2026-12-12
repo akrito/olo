@@ -95,12 +95,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let (title, content) = (window.title(), window.content_size());
         let mut deco = window.decoration();
         let part = deco.hit(&title, content, location);
+        let left_panel = deco.hover == Part::Panel && part != Part::Panel;
         deco.hover = part;
         deco.pointer = location;
         let cut = if part == Part::Tab { deco.cut_title(&title, content) } else { None };
         drop(deco);
         if window.decoration().pressed == Part::Panel {
             self.panel_pointer(window, Input::Motion);
+        } else if left_panel {
+            self.leave_panel(window);
         }
         self.cursor_status = CursorImageStatus::Named(cursor_for(part));
         // On a title the tab cuts short: its tip. (Where it is on screen
@@ -112,12 +115,16 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn deco_leave(&mut self, window: &WindowElement) {
         self.tab_tip_hover(window, String::new(), None);
         let mut deco = window.decoration();
+        let left_panel = deco.hover == Part::Panel;
         let cancel = deco.pressed == Part::Panel;
         deco.hover = Part::None;
         deco.pressed = Part::None;
         drop(deco);
         if cancel {
             self.bundle_input(window, Input::Cancel);
+        }
+        if left_panel || cancel {
+            self.leave_panel(window);
         }
         self.cursor_status = CursorImageStatus::default_named();
     }
@@ -131,6 +138,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             let was = std::mem::take(&mut window.decoration().pressed);
             if was == Part::Panel {
                 self.panel_pointer(window, Input::Up);
+                if hover != Part::Panel {
+                    self.leave_panel(window);
+                }
             }
             if was == hover {
                 match was {

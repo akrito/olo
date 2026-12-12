@@ -25494,3 +25494,15 @@ Show in Separate Window
 
 Hide Group
 그룹 가리기
+
+Tab Order
+탭 순서
+
+Sort by Name
+이름순 정렬
+
+Group by App
+앱별 그룹화
+
+Use App Names Only
+앱 이름만 사용

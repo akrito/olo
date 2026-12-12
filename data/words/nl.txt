@@ -25738,3 +25738,15 @@ In apart venster tonen
 
 Hide Group
 Groep verbergen
+
+Tab Order
+Tabvolgorde
+
+Sort by Name
+Sorteren op naam
+
+Group by App
+Groeperen op app
+
+Use App Names Only
+Alleen appnamen gebruiken

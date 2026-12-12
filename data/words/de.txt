@@ -11500,7 +11500,7 @@ Nothing to tune for its driver ({}) yet.
 Für seinen Treiber ({}) gibt es noch nichts einzustellen.
 
 Nothing to undo
-Nichts zum Widerrufen
+Nichts rückgängig zu machen
 
 Nothing typed in it yet
 Noch nichts darin eingegeben
@@ -25738,3 +25738,15 @@ In eigenem Fenster anzeigen
 
 Hide Group
 Gruppe ausblenden
+
+Tab Order
+Tab-Reihenfolge
+
+Sort by Name
+Nach Namen sortieren
+
+Group by App
+Nach App gruppieren
+
+Use App Names Only
+Nur App-Namen verwenden
