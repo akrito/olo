@@ -662,6 +662,11 @@ fn accept<B: Backend + 'static>(state: &mut AnvilState<B>, stream: UnixStream) {
 impl<B: Backend + 'static> AnvilState<B> {
     /// Handle one request. `None` means the reply is sent later (screenshots).
     pub fn handle_ipc(&mut self, req: Request, conn: &Rc<Conn>) -> Option<Reply> {
+        // Several requests can arrive in one read, with no desktop tick
+        // between them. Even a window list or a shortcut can use the tree.
+        if self.auto.dirty {
+            self.auto_tick();
+        }
         let not_found = || Reply::Error { message: "no such window".into() };
         // A request may change what shows (or want a screenshot); one only
         // asking doesn't.
@@ -987,6 +992,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 };
                 let ws = workspace.or_else(|| o.clone().or_else(|| self.active_output()).map(|o| self.showing(&o))).unwrap_or(0);
                 self.set_windowing_mode(mode, workspace, o);
+                // This reply itself names the main window on each display.
+                if self.auto.dirty {
+                    self.auto_tick();
+                }
                 Reply::WindowingMode { workspace: ws, displays: self.windowing_mode_infos(workspace) }
             }
             Request::SetTilingLayout { layout, workspace, output } => {

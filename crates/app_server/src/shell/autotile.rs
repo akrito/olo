@@ -2210,9 +2210,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     pub fn auto_tick(&mut self) {
-        let t = &self.settings.tiling;
-        let auto = olo_protocol::WindowingMode::AutoTiling;
-        if self.auto.trees.is_empty() && t.default_mode != auto && !t.modes.iter().any(|m| m.mode == auto) {
+        if !self.auto_tiling() {
+            // Turning auto-tiling on marks the arrangement dirty again.
+            self.auto.dirty = false;
             return;
         }
         let now = Instant::now();

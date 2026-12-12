@@ -11852,6 +11852,13 @@ that window takes its tile back). Tried headless: pinned, windows
 opened (it stayed), another made main (let go, and the next window took
 the place), pinned again, the server restarted in place (still pinned,
 and the next window left it).
+
+An IPC client can send `SetWindowingMode`, `SetTilingLayout` and
+`MakeMain` in one write. The server updates a dirty tiling tree before
+handling the next request, even when no desktop tick falls between
+them. `SetWindowingMode` also updates it before reporting which window
+is main.
+
 **Pin ▸, an app's windows always in one place** (the window menu's Pin
 submenu; Ben, 2026-11-17: "i often have some windows like telegram
 where i want it to always open in the top-left quarter, and phone in

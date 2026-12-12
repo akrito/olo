@@ -859,6 +859,45 @@ fn open_pair(server: &TestServer) -> (DragWindow, DragWindow, u64, u64, Frame) {
 }
 
 #[test]
+fn tile_requests_see_the_new_arrangement_in_the_same_batch() {
+    use olo_protocol::{TilingLayout, WindowingMode};
+
+    let server = TestServer::start("1280x800");
+    let (_a, _b, left, right, _) = open_pair(&server);
+    let output = Some("HEADLESS-1".to_owned());
+    // One write lets the server handle the whole script before its next tick.
+    let mut bytes = Vec::new();
+    for request in [
+        Request::SetWindowingMode { mode: WindowingMode::AutoTiling, workspace: None, output: output.clone() },
+        Request::SetTilingLayout { layout: TilingLayout::MainAndStack, workspace: None, output: output.clone() },
+        Request::MakeMain { id: right },
+        Request::SetWindowingMode { mode: WindowingMode::Standard, workspace: None, output: output.clone() },
+        Request::SetAutoTiling { on: Some(true), workspace: None, output },
+        Request::PinMain { id: left, on: Some(true) },
+        Request::WindowingMode { workspace: None },
+    ] {
+        serde_json::to_writer(&mut bytes, &request).unwrap();
+        bytes.push(b'\n');
+    }
+    let mut stream = UnixStream::connect(&server.ipc_socket).unwrap();
+    stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+    stream.set_write_timeout(Some(HANG_GUARD)).unwrap();
+    stream.write_all(&bytes).unwrap();
+    let mut lines = BufReader::new(stream).lines();
+    let mut reply = || serde_json::from_str::<Reply>(&lines.next().unwrap().unwrap()).unwrap();
+    let mode = reply();
+    assert_eq!(reply(), Reply::Ok, "SetTilingLayout");
+    assert_eq!(reply(), Reply::Ok, "MakeMain");
+    assert!(matches!(mode, Reply::WindowingMode { displays, .. } if displays[0].main.is_some()));
+    assert!(matches!(reply(), Reply::WindowingMode { displays, .. } if displays[0].main.is_none()));
+    assert!(matches!(reply(), Reply::AutoTiling { .. }));
+    assert_eq!(reply(), Reply::Ok, "PinMain");
+    let Reply::WindowingMode { displays, .. } = reply() else { panic!() };
+    assert_eq!(displays[0].main, Some(left));
+    assert!(displays[0].main_pinned);
+}
+
+#[test]
 fn palette_shortcuts_use_the_display_where_the_palette_opened_without_focus() {
     use olo_protocol::{TilingLayout, WindowingMode};
 
