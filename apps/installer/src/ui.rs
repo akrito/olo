@@ -98,11 +98,15 @@ pub enum Msg {
 
 const LICENCE: &str = include_str!("licence.txt");
 
-/// `OLO_SETUP_DEMO`: Begin installs nothing and plays an install's
-/// events instead (`done`, `restart`, `fail`), Log Out and Restart only
-/// say what they would do, and the computer is a made-up stock Fedora.
-/// For looking at the window (a test, the layout review, a picture of
-/// it) on a computer that mustn't be changed.
+/// `OLO_SETUP_DEMO` sets the demonstration mode:
+/// - Begin does not install. It shows the events of an installation
+///   (`done`, `restart`, `fail`).
+/// - Log Out and Restart only show what they will do.
+/// - The computer is an imaginary stock Fedora. With
+///   `OLO_SETUP_DEMO_SYSTEM=arch`, it is an imaginary CachyOS.
+///
+/// Use this mode to examine the window on a computer that must not
+/// change: for a test, for the layout review, or for a picture.
 fn demo() -> Option<String> {
     std::env::var("OLO_SETUP_DEMO").ok().filter(|v| !v.is_empty())
 }
@@ -110,10 +114,15 @@ fn demo() -> Option<String> {
 impl Setup {
     pub fn new(given: Option<String>, auto: bool, choices: Choices) -> Setup {
         let computer = match demo() {
-            // (A made-up one, as it comes from Fedora: what's shown doesn't
-            // depend on, or tell of, the computer it's shown on.)
+            // Use an imaginary computer with a stock Fedora or CachyOS.
+            // Then the window does not change with the real computer and
+            // does not show data about it.
+            Some(_) if std::env::var("OLO_SETUP_DEMO_SYSTEM").as_deref() == Ok("arch") => {
+                Computer { arch: true, variant: "CachyOS Linux".into(), user: "sam".into(), home: "/home/sam".into(), free: 212 << 30, ..Computer::default() }
+            }
             Some(_) => Computer {
                 fedora: Some(45),
+                arch: false,
                 variant: "Workstation Edition".into(),
                 atomic: false,
                 user: "sam".into(),
@@ -372,6 +381,8 @@ impl Setup {
             (Page::Done, Some(Outcome::Done { version, restart })) => {
                 let how = if *restart {
                     "Restart the computer: Olo's login screen greets you, and Olo starts when you log in."
+                } else if self.computer.arch {
+                    "Log out, then choose “Olo Desktop” from the login screen's session menu before you log in again. Your other desktop stays there too."
                 } else {
                     "Log out, then choose “Olo Desktop” from the login screen's session menu (the gear by Sign In) before you log in again. Fedora's GNOME stays there too."
                 };
@@ -396,9 +407,11 @@ impl Setup {
                     if matches!(self.outcome, Some(Outcome::Stopped)) {
                         c = c.child(words("Installation stopped. Olo isn't installed yet: what was done and downloaded is kept, and Begin goes on from there."));
                     } else {
-                        c = c.child(words(
-                            "Olo is a desktop in the spirit of BeOS. It is installed onto this computer beside Fedora's own desktop, in your home folder (~/.local), and added to the login screen's session menu: you choose Olo or GNOME each time you log in.",
-                        ));
+                        c = c.child(words(if self.computer.arch {
+                            "Olo is a desktop in the spirit of BeOS. It is installed onto this computer beside the desktop it has, in your home folder (~/.local), and added to the login screen's session menu: you choose Olo or the other desktop each time you log in."
+                        } else {
+                            "Olo is a desktop in the spirit of BeOS. It is installed onto this computer beside Fedora's own desktop, in your home folder (~/.local), and added to the login screen's session menu: you choose Olo or GNOME each time you log in."
+                        }));
                         if let Some(v) = &self.computer.installed {
                             c = c.child(words(format!("Olo {v} is installed already: the newest takes its place.")));
                         }
@@ -425,28 +438,43 @@ impl Setup {
         let had = self.computer.had;
         let updated = |on: bool, words: &str| if on { format!("{words} Installed already: it's brought up to date.") } else { words.to_owned() };
         let gb = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
-        div()
+        let space = StringView::new(format!("Disk space required: about 9 GB. {:.0} GB are free in your home folder.", gb(self.computer.free)));
+        // (On Arch, the login screen and the boot splash as on Fedora, in
+        // place of the system's own; RPM Fusion is Fedora's alone, and
+        // Arch's repositories have what it adds.)
+        let arch = self.computer.arch;
+        let mut pane = div()
             .flex()
             .flex_col()
             .gap(px(m::STACK))
             .child(choice(
                 CheckBox::new("Olo's login screen", ch.login_screen).id("login-screen").enabled(can).on_toggle(cx.msg_with(|on: &bool| Msg::LoginScreen(*on))),
-                &updated(had.login_screen, "Olo's own login screen in place of GNOME's (GDM, which stays installed). Your password there also opens Olo's keyring."),
+                &updated(
+                    had.login_screen,
+                    if arch {
+                        "Olo's own login screen in place of the one this computer has, which stays installed. Your password there also opens Olo's keyring."
+                    } else {
+                        "Olo's own login screen in place of GNOME's (GDM, which stays installed). Your password there also opens Olo's keyring."
+                    },
+                ),
             ))
             .child(choice(
                 CheckBox::new("Olo's boot splash", ch.boot_splash).id("boot-splash").enabled(can).on_toggle(cx.msg_with(|on: &bool| Msg::BootSplash(*on))),
-                &updated(had.boot_splash, "Olo's picture while the computer starts, in place of Fedora's."),
-            ))
-            .child(choice(
+                &updated(had.boot_splash, if arch { "Olo's picture while the computer starts, in place of the system's." } else { "Olo's picture while the computer starts, in place of Fedora's." }),
+            ));
+        if !arch {
+            pane = pane.child(choice(
                 CheckBox::new("RPM Fusion", ch.rpm_fusion).id("rpm-fusion").enabled(can).on_toggle(cx.msg_with(|on: &bool| Msg::RpmFusion(*on))),
                 &if had.rpm_fusion {
                     "Fedora's companion repositories: NVIDIA's own driver and more video formats. Added already.".to_owned()
                 } else {
                     format!("Fedora's companion repositories: NVIDIA's own driver and more video formats.{nvidia}")
                 },
-            ))
+            ));
+        }
+        pane
             // (As BeOS's pane ended: what it takes, and what there is.)
-            .child(StringView::new(format!("Disk space required: about 9 GB. {:.0} GB are free in your home folder.", gb(self.computer.free))))
+            .child(space)
             .into_element()
     }
 
@@ -487,6 +515,7 @@ impl Setup {
         };
         let onto: SharedString = match self.computer.fedora {
             Some(v) => format!("Fedora {v} on this computer, for {}", self.computer.user).into(),
+            None if self.computer.arch => format!("{} on this computer, for {}", self.computer.variant, self.computer.user).into(),
             None => "This computer".into(),
         };
         let can = !self.working() && self.page != Page::Done;

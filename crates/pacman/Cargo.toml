@@ -1,0 +1,25 @@
+[package]
+name = "olo-pacman"
+description = "Arch Linux's packages read natively: pacman.conf, the installed packages and the repositories' lists, versions compared as pacman compares them, the updates, pacman's log; the lists fetched afresh into a copy of Olo's own; updates worked out and carried out by libalpm in one transaction (OS Updates on Arch)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-net = { workspace = true, features = ["ureq"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+serde.workspace = true
+serde_json.workspace = true
+# The repositories' lists: tar, compressed with gzip (Arch's) or zstd
+# (CachyOS's).
+tar = "0.4"
+flate2 = "1"
+zstd = "0.14"
+# The lists fetched from the mirrors, and Arch's news.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
+quick-xml = "0.42"
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

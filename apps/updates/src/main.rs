@@ -1,5 +1,5 @@
-//! OS Updates: Fedora's packages kept up to date, for people who want to
-//! see and choose everything (Ben, 2026-11-14: "a GUI manager for fedora
+//! OS Updates: Fedora's packages (and Arch's: arch.rs) kept up to date,
+//! for people who want to see and choose everything (Ben, 2026-11-14: "a GUI manager for fedora
 //! dnf for upgrading to the latest available fedora packages. design it
 //! for power users where you can drill into all the relevant details and
 //! take all the actions you might want to take either one thing at a time
@@ -26,13 +26,21 @@
 //!   each download's and package's progress, cancellable while it
 //!   downloads, a repository's key asked about when one is.
 //! - helper.rs: writing and removing .repo files, as root, through
-//!   pkexec (the daemon has no call for it).
+//!   pkexec (the daemon has no call for it); on Arch, pacman's changes.
+//! - arch.rs: the same sections on Arch and the systems made from it,
+//!   from pacman's own files (`olo_pacman`); its repositories shown as
+//!   pacman.conf says them, Undo and Reinstall from pacman's cache, no
+//!   release upgrade (Arch has none), and care.rs's Maintenance section
+//!   instead.
 //!
 //! `olo-updates --list` prints the updates as JSON (from the cache, with
 //! no window), for agents and scripts. Tests point it at `dnf-fake` with
 //! `OLO_DNF_BUS`; packages are only ever changed from the person's own
 //! session at the computer (`dnf::may_change`).
 
+mod arch;
+mod care;
+mod check;
 mod helper;
 mod history;
 mod release;
@@ -98,7 +106,7 @@ pub fn list_and_details(at: DetailsAt, list: Element, details: impl FnOnce() -> 
     }
 }
 
-/// The four sections.
+/// The sections: Fedora's four; on Arch, Maintenance where Upgrade is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Section {
     #[default]
@@ -106,16 +114,23 @@ pub enum Section {
     Repos,
     History,
     Upgrade,
+    Care,
 }
 
 impl Section {
-    pub const ALL: [Section; 4] = [Section::Updates, Section::Repos, Section::History, Section::Upgrade];
+    const FEDORA: [Section; 4] = [Section::Updates, Section::Repos, Section::History, Section::Upgrade];
+    const ARCH: [Section; 4] = [Section::Updates, Section::Repos, Section::History, Section::Care];
+    /// The sections this system has, in order.
+    pub fn shown() -> &'static [Section] {
+        if arch::active() { &Section::ARCH } else { &Section::FEDORA }
+    }
     pub fn name(self) -> &'static str {
         match self {
             Section::Updates => "Updates",
             Section::Repos => "Repositories",
             Section::History => "History",
             Section::Upgrade => "Upgrade Fedora",
+            Section::Care => "Maintenance",
         }
     }
     fn icon(self) -> &'static str {
@@ -124,6 +139,7 @@ impl Section {
             Section::Repos => "database",
             Section::History => "logs",
             Section::Upgrade => "installer",
+            Section::Care => "system",
         }
     }
     fn command(self) -> &'static str {
@@ -132,20 +148,23 @@ impl Section {
             Section::Repos => "section:repos",
             Section::History => "section:history",
             Section::Upgrade => "section:upgrade",
+            Section::Care => "section:maintenance",
         }
     }
     fn of(word: &str) -> Option<Section> {
-        Section::ALL.into_iter().find(|s| s.command()[8..] == *word || s.name().eq_ignore_ascii_case(word))
+        Section::shown().iter().copied().find(|s| s.command()[8..] == *word || s.name().eq_ignore_ascii_case(word))
     }
 }
 
-/// What a load read, and the session it read it with (kept for details).
+/// What a load read, and the session it read it with (kept for details),
+/// or what it read of Arch's.
 pub struct Loaded {
     pub updates: dnf::Updates,
     pub repos: Vec<Repo>,
     pub history: Vec<Transaction>,
     pub offline: Offline,
-    pub session: Arc<Session>,
+    pub session: Option<Arc<Session>>,
+    pub arch: Option<Arc<arch::Arch>>,
 }
 
 /// A load under way: its number and what it's doing.
@@ -166,6 +185,10 @@ pub enum Msg {
     Repos(repos::Msg),
     History(history::Msg),
     Release(release::Msg),
+    ArchRepos(arch::Msg),
+    Care(care::Msg),
+    /// Services still running a library an update replaced (Arch).
+    Services(Vec<String>),
     /// A change ran (from the review; whether it went through): read
     /// everything again.
     Changed(bool),
@@ -189,6 +212,8 @@ pub struct OsUpdates {
     notes: olo_kit_base::notify::Notifier,
     pub section: Section,
     pub session: Option<Arc<Session>>,
+    /// What was read of Arch's (on Arch, where `session` is None).
+    pub arch: Option<Arc<arch::Arch>>,
     pub updates: Rc<dnf::Updates>,
     pub repos: Rc<Vec<Repo>>,
     pub history: Rc<Vec<Transaction>>,
@@ -205,16 +230,20 @@ pub struct OsUpdates {
     pub r: repos::State,
     pub h: history::State,
     pub rel: release::State,
+    pub ar: arch::Repos,
+    pub care: care::State,
 }
 
 impl OsUpdates {
     fn new(cx: &mut Cx<Self>) -> OsUpdates {
         let saved: Saved = olo_kit::restored_state().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let u = updates::State::new(cx, &saved.search, saved.chosen, saved.selected);
+        let section = if Section::shown().contains(&saved.section) { saved.section } else { Section::Updates };
         let mut app = OsUpdates {
             notes: olo_kit_base::notify::Notifier::with_events("OS Updates", "olo-updates", |_| {}),
-            section: saved.section,
+            section,
             session: None,
+            arch: None,
             updates: Rc::default(),
             repos: Rc::default(),
             history: Rc::default(),
@@ -229,10 +258,20 @@ impl OsUpdates {
             r: repos::State::default(),
             h: history::State::default(),
             rel: release::State::default(),
+            ar: arch::Repos::default(),
+            care: care::State::default(),
         };
         app.load(false, cx);
-        release::check(&mut app, cx);
+        if !arch::active() {
+            release::check(&mut app, cx);
+        }
         app
+    }
+
+    /// Whether the packages have been read (on Fedora by the package
+    /// service, on Arch from pacman's files).
+    pub fn read(&self) -> bool {
+        self.session.is_some() || self.arch.is_some()
     }
 
     /// Read everything again, on a worker (`fresh`: the repositories'
@@ -242,20 +281,25 @@ impl OsUpdates {
         // tried again; kept, the window said it over "Checking…", and its
         // search and details came back for the try: Neon's review,
         // 2026-11-28.)
-        if self.session.is_none() {
+        if !self.read() {
             self.error = None;
         }
         self.loads += 1;
         let n = self.loads;
         self.loading =
             Some(Loading { n, what: if fresh { olo_kit::words::tr("Checking for updates…").into() } else { olo_kit::words::tr("Reading the packages…").into() }, fraction: None, fresh });
-        let progress = cx.messenger();
+        let to = cx.messenger();
         cx.work(
             move || {
-                load(fresh, &mut |what, f| {
-                    progress.send(Msg::Progress(n, what, f));
-                })
-                .map(|l| Arc::new(std::sync::Mutex::new(Some(l))))
+                let mut progress = |what, f| {
+                    to.send(Msg::Progress(n, what, f));
+                };
+                let loaded = if arch::active() {
+                    arch::load(fresh, &mut progress).map(|(updates, repos, history, a)| Loaded { updates, repos, history, offline: Offline::default(), session: None, arch: Some(Arc::new(a)) })
+                } else {
+                    load(fresh, &mut progress)
+                };
+                loaded.map(|l| Arc::new(std::sync::Mutex::new(Some(l))))
             },
             move |r| Msg::Loaded(n, r),
         );
@@ -268,14 +312,11 @@ impl OsUpdates {
 
     pub fn menus(&self) -> Vec<Menu> {
         let busy = self.loading.is_some();
+        let on_arch = arch::active();
         let mut update = Menu::new("Updates");
-        update = chosen::menu(update, "update-chosen", &self.u.counts(&self.updates), !busy && self.session.is_some());
-        update = update
-            .separator()
-            .item("Update Selected Only…", "update-selected")
-            .enabled(!busy && !self.u.selected_keys(&self.updates).is_empty())
-            .item("Reinstall Selected…", "reinstall-selected")
-            .enabled(!busy && !self.u.selected_keys(&self.updates).is_empty());
+        update = chosen::menu(update, "update-chosen", &self.u.counts(&self.updates), !busy && self.read());
+        update = update.separator().item("Update Selected Only…", "update-selected").enabled(!busy && !self.u.selected_keys(&self.updates).is_empty());
+        update = update.item("Reinstall Selected…", "reinstall-selected").enabled(!busy && !self.u.selected_keys(&self.updates).is_empty());
         let edit =
             Menu::new("Edit").item("Copy", "copy").key("c").enabled(self.section == Section::Updates && !self.u.selected_keys(&self.updates).is_empty()).separator().item("Find…", "find").key("f");
         let repo = self.r.selected(&self.repos);
@@ -291,38 +332,51 @@ impl OsUpdates {
             .separator()
             .item("Show File in Tracker", "repo-file")
             .enabled(repo.is_some_and(|r| !r.repofile.is_empty()));
-        let history = Menu::new("History").item("Undo Transaction…", "undo-transaction").enabled(self.h.selected(&self.history).is_some_and(history::undoable));
+        let history = Menu::new("History").item("Undo Transaction…", "undo-transaction").enabled(self.can_undo());
         let mut view = Menu::new("View");
-        for s in Section::ALL {
-            view = view.item(s.name(), s.command()).checked(self.section == s);
+        for s in Section::shown() {
+            view = view.item(s.name(), s.command()).checked(self.section == *s);
         }
-        vec![
-            Menu::new("File").app_items(None).item("Check for Updates", "check").key("r").enabled(!busy).separator().item("Restart Now…", "restart").enabled(self.offline.pending).close_quit(),
-            edit,
-            update,
-            repos,
-            history,
-            view,
-        ]
+        let restart = self.offline.pending || self.arch.as_ref().is_some_and(|a| a.care.kernel_replaced);
+        let file = Menu::new("File").app_items(None).item("Check for Updates", "check").key("r").enabled(!busy).separator().item("Restart Now…", "restart").enabled(restart).close_quit();
+        if on_arch {
+            let c = self.arch.as_ref().map(|a| &a.care);
+            let repos = Menu::new("Repositories").item("Show File in Tracker", "repo-file");
+            let care = Menu::new("Maintenance")
+                .item("Remove Packages Nothing Needs…", "remove-orphans")
+                .enabled(!busy && c.is_some_and(|c| !c.orphans.is_empty()))
+                .item("Clean Package Cache…", "clean-cache")
+                .enabled(!busy && c.is_some_and(|c| !c.cache.is_empty()))
+                .item("Restart Services", "restart-services")
+                .enabled(!busy && !self.care.services.is_empty());
+            return vec![file, edit, update, repos, history, care, view];
+        }
+        vec![file, edit, update, repos, history, view]
     }
 
     /// The sidebar: the sections, each with its count.
     fn sidebar(&mut self, cx: &mut Cx<Self>) -> Element {
-        let mut rows: Vec<Row> = vec![Row::heading("Fedora")];
-        for s in Section::ALL {
+        let heading = if arch::active() { arch::system_name() } else { "Fedora".to_owned() };
+        let mut rows: Vec<Row> = vec![Row::heading(heading)];
+        for s in Section::shown().iter().copied() {
             let value = match s {
-                Section::Updates if self.session.is_some() => self.updates.updates.len().to_string(),
+                Section::Updates if self.read() => self.updates.updates.len().to_string(),
+                Section::Repos if self.arch.is_some() => self.repos.len().to_string(),
                 Section::Repos if self.session.is_some() => format!("{} on", self.repos.iter().filter(|r| r.enabled).count()),
+                Section::Care if self.arch.is_some() => match care::State::needing(self) {
+                    0 => String::new(),
+                    n => n.to_string(),
+                },
                 _ => String::new(),
             };
             let row = Row::new(s.icon(), s.name());
             rows.push(if value.is_empty() { row } else { row.value(value) });
         }
-        let chosen = Section::ALL.iter().position(|s| *s == self.section).unwrap_or(0) + 1;
+        let chosen = Section::shown().iter().position(|s| *s == self.section).unwrap_or(0) + 1;
         Sidebar::new("updates-sections", rows, chosen)
             .bare()
             .on_choose(cx.listener(|v: &mut OsUpdates, i: &usize, cx| {
-                if let Some(s) = i.checked_sub(1).and_then(|i| Section::ALL.get(i)) {
+                if let Some(s) = i.checked_sub(1).and_then(|i| Section::shown().get(i)) {
                     v.section = *s;
                     cx.invalidate();
                 }
@@ -368,7 +422,7 @@ impl OsUpdates {
                 .into_element();
         }
         let _ = cx;
-        let (text, failed) = status_words(self.note.as_ref(), self.error.as_deref(), self.session.is_some(), self.section, || self.checked_words());
+        let (text, failed) = status_words(self.note.as_ref(), self.error.as_deref(), self.read(), self.section, || self.checked_words());
         let p = theme::palette();
         let mut s = StringView::new(text).cut(true);
         s = if failed { s.color(style::c(p.failure)) } else { s.dim(true) };
@@ -376,7 +430,7 @@ impl OsUpdates {
     }
 
     fn checked_words(&self) -> String {
-        match (self.fresh_at.or(self.read_at), self.session.is_some()) {
+        match (self.fresh_at.or(self.read_at), self.read()) {
             (Some(t), true) => olo_kit::tr!("Checked {}.", words::ago(t)),
             _ => String::new(),
         }
@@ -384,7 +438,7 @@ impl OsUpdates {
 
     /// Restart the computer (what waits for the next start is done then).
     pub fn restart(&mut self, cx: &mut Cx<Self>) {
-        if !(dnf::real() && olo_system::env::at_the_computer()) {
+        if !(dnf::real() && arch::real() && olo_system::env::at_the_computer()) {
             self.say("This isn't the session at the computer, so the computer isn't restarted.", true);
             cx.invalidate();
             return;
@@ -411,6 +465,7 @@ impl OsUpdates {
                 self.load(true, cx);
             }
             "restart" => self.restart(cx),
+            "repo-file" if arch::active() => arch::show_file(self),
             "close" | "quit" => olo_kit::quit(),
             c if c.starts_with("section:") => match Section::of(&c[8..]) {
                 Some(s) => {
@@ -420,6 +475,9 @@ impl OsUpdates {
                 None => return false,
             },
             c => {
+                if arch::active() {
+                    return updates::command(self, c, cx) || care::command(self, c, cx);
+                }
                 return updates::command(self, c, cx) || repos::command(self, c, cx) || history::command(self, c, cx) || release::command(self, c, cx);
             }
         }
@@ -512,7 +570,7 @@ fn load(fresh: bool, progress: &mut dyn FnMut(String, Option<f32>)) -> Result<Lo
     let repos = s.repos().map_err(text)?;
     let history = s.history(500).map_err(text)?;
     let offline = s.offline().map_err(text)?;
-    Ok(Loaded { updates, repos, history, offline, session: Arc::new(s) })
+    Ok(Loaded { updates, repos, history, offline, session: Some(Arc::new(s)), arch: None })
 }
 
 /// A sunken well of `background` with `content` inside its lines.
@@ -565,10 +623,15 @@ impl View for OsUpdates {
                         self.repos = Rc::new(loaded.repos);
                         self.history = Rc::new(loaded.history);
                         self.offline = loaded.offline;
-                        self.session = Some(loaded.session);
+                        self.session = loaded.session;
+                        self.arch = loaded.arch;
                         self.u.took(&self.updates, cx);
                         self.r.took(&self.repos);
+                        self.ar.took(&self.repos);
                         self.h.took(&self.history);
+                        // (What pacman's cache can undo, read again.)
+                        history::message(self, history::Msg::Selected, cx);
+                        care::State::took(self);
                         updates::details_for_selected(self, cx);
                     }
                     Err(e) => self.error = Some(e),
@@ -578,6 +641,12 @@ impl View for OsUpdates {
             Msg::Repos(m) => repos::message(self, m, cx),
             Msg::History(m) => history::message(self, m, cx),
             Msg::Release(m) => release::message(self, m, cx),
+            Msg::ArchRepos(m) => arch::message(self, m, cx),
+            Msg::Care(m) => care::message(self, m, cx),
+            Msg::Services(s) => {
+                self.care.services = s;
+                care::State::took(self);
+            }
             Msg::Changed(ok) => {
                 // What was chosen was done: the next time, what's left
                 // goes by its kind again.
@@ -585,7 +654,9 @@ impl View for OsUpdates {
                     self.u.chosen = olo_kit::chosen::Chosen::default();
                 }
                 self.load(false, cx);
-                release::check(self, cx);
+                if !arch::active() {
+                    release::check(self, cx);
+                }
             }
             Msg::Note(text, failed) => self.say(text, failed),
         }
@@ -602,19 +673,21 @@ impl View for OsUpdates {
         let sidebar = self.sidebar(cx);
         let content = match self.section {
             Section::Updates => updates::body(self, cx),
+            Section::Repos if arch::active() => arch::repos_body(self, cx),
             Section::Repos => repos::body(self, cx),
             Section::History => history::body(self, cx),
             Section::Upgrade => release::body(self, cx),
+            Section::Care => care::body(self, cx),
         };
         // The sidebar gives way where the section would have less than
         // its least beside it: the section's name over it instead, a
         // menu of each (View has them too), as kache has it.
         let shows = self.sidebar_shows(cx);
         let section = (!shows).then(|| {
-            let names: Vec<olo_kit::SharedString> = Section::ALL.iter().map(|s| olo_kit::SharedString::from(s.name())).collect();
-            let at = Section::ALL.iter().position(|s| *s == self.section).unwrap_or(0);
+            let names: Vec<olo_kit::SharedString> = Section::shown().iter().map(|s| olo_kit::SharedString::from(s.name())).collect();
+            let at = Section::shown().iter().position(|s| *s == self.section).unwrap_or(0);
             div().flex().flex_shrink_0().child(MenuField::new("updates-section", names, at).name("Section").on_change(cx.listener(|v: &mut OsUpdates, i: &usize, cx| {
-                if let Some(s) = Section::ALL.get(*i) {
+                if let Some(s) = Section::shown().get(*i) {
                     v.section = *s;
                     cx.invalidate();
                 }
@@ -640,6 +713,23 @@ impl View for OsUpdates {
     }
 }
 
+/// The updates as `--list` prints them, on Fedora and Arch alike.
+fn listed(u: &dnf::Updates) -> Vec<serde_json::Value> {
+    u.updates
+        .iter()
+        .map(|x| {
+            serde_json::json!({
+                "name": x.new.name, "arch": x.new.arch, "installed": x.installed.evr, "new": x.new.evr,
+                "repository": x.new.repo_id, "download_size": x.new.download_size, "kind": x.kind(&u.advisories),
+                "advisories": x.advisories.iter().filter_map(|id| u.advisories.get(id)).map(|a| serde_json::json!({
+                    "id": a.id, "type": a.kind, "severity": a.severity, "title": a.title,
+                    "references": a.references.iter().map(|r| &r.id).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            })
+        })
+        .collect()
+}
+
 /// `olo-updates --list`: the updates as JSON, from what's cached (no
 /// window): each one's installed and new versions, repository, sizes and
 /// advisories.
@@ -653,21 +743,7 @@ fn list() -> std::process::ExitCode {
     };
     match s.updates() {
         Ok(u) => {
-            let out: Vec<serde_json::Value> = u
-                .updates
-                .iter()
-                .map(|x| {
-                    serde_json::json!({
-                        "name": x.new.name, "arch": x.new.arch, "installed": x.installed.evr, "new": x.new.evr,
-                        "repository": x.new.repo_id, "download_size": x.new.download_size, "kind": x.kind(&u.advisories),
-                        "advisories": x.advisories.iter().filter_map(|id| u.advisories.get(id)).map(|a| serde_json::json!({
-                            "id": a.id, "type": a.kind, "severity": a.severity, "title": a.title,
-                            "references": a.references.iter().map(|r| &r.id).collect::<Vec<_>>(),
-                        })).collect::<Vec<_>>(),
-                    })
-                })
-                .collect();
-            println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+            println!("{}", serde_json::to_string_pretty(&listed(&u)).unwrap_or_default());
             std::process::ExitCode::SUCCESS
         }
         Err(e) => {
@@ -681,8 +757,10 @@ fn main() -> std::process::ExitCode {
     olo_crash::install();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("--list") if arch::active() => return arch::list(),
         Some("--list") => return list(),
         Some("--helper") => return helper::serve(),
+        Some("--check") => return check::run(),
         _ => {}
     }
     if instance::forward(APP_ID, &args) {
@@ -716,7 +794,7 @@ mod tests {
         let said = "The package service (dnf5daemon) isn’t installed, or couldn’t be started.";
         let e = Some(said);
         assert_eq!(status_words(None, e, false, Section::Updates, checked), (String::new(), false));
-        for section in [Section::Repos, Section::History, Section::Upgrade] {
+        for section in [Section::Repos, Section::History, Section::Upgrade, Section::Care] {
             assert_eq!(status_words(None, e, false, section, checked), (said.to_owned(), true), "{section:?}");
         }
         assert_eq!(status_words(None, e, true, Section::Updates, checked), (said.to_owned(), true));

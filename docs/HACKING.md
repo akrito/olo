@@ -1429,6 +1429,7 @@ after a burst it says a change).
 | `crates/preview` | `olo-preview`: native previews of every file kind (text, images, PDF, audio, video, archives, office documents, fonts). Its decoding needs no toolkit (pictures are `Bitmap`s, premultiplied RGBA; token classes are `olo_theme::Syntax`, coloured by `Palette::syntax`)); its views (`PreviewView`, `rich::RichView`, `table::TableView`) are `kit`, on olo-kit, behind its `kit` feature (what the loader finds comes as messages, `kit::Msg`; a document is laid out as its `body` runs, for the width layout says, and draws only what `Painter::visible_bounds` shows; pictures let go leave the GPU's atlas by themselves). Either turns on `gpu`: pictures as planes for a window's GPU (`olo_yuv::YuvFrame`) and video decoded on GPUs. Source code is coloured by `olo-syntax` (`text.rs`: the one table of languages and the one highlighter StyledEdit and the palette have, so a file reads the same in each; "Source code" below): the file's language by `olo_syntax::detect`, its text parsed as it is (tabs and all: a Makefile's mean something) and coloured in one call on the loader's worker (`olo_syntax::colour`, given up when the preview is cancelled), each line's ranges then moved to where they are once its tabs are shown as four spaces; the first 20,000 lines of at most 4 MB. Spreadsheets and CSV (`table.rs`, sheets shared as `Arc`s): every column, scrolled sideways; the first row as the columns' names when it looks like a header (all text, with numbers or blanks below); number columns lined up on the right; a bar with Search (every word, in all columns or the one chosen beside it; Escape clears, then lets go) and how many rows show ("14 of 120 rows"); a header click sorts (again to reverse): numbers as numbers (a thousands comma, a currency sign or a percent allowed) before text, text naturally and without case ("file2" before "file10"), empty cells last, ties in the file's order. A sheet of more than 40,000 cells is searched and sorted on a worker (cancelled when asked again), the rows shown until then staying put and the bar saying "Searching…". Quick Look's own keys (Space, the arrows, F) stand aside while a field has the keyboard. Formatted documents (Markdown, and Word, OpenDocument and RTF text; PowerPoint presentations are drawn, "Presentations" under Viewer) are blocks (`doc::Block`) set as a page by `rich.rs`: Word, OpenDocument text and RTF are read by `olo-richtext` (`doc::rich`: headings, lists numbered as they count, quotations, neighbouring code lines as one block, tables as tables; empty paragraphs are spacing, left out), an OpenDocument presentation's text by `doc.rs`'s own zip and XML; Markdown is CommonMark with GitHub's tables (their alignment, and styled cells), task lists, strikethrough and alerts (`> [!NOTE]` and the rest, a bar and title in the alert's hue), typographer's quotes and dashes; raw HTML keeps its text (`<br>` breaks, `<img>` is an image, comments go); code blocks are coloured by their fence's language (`text::fenced`: `olo_syntax::by_name`, as the text preview colours a file); pictures beside the document are shown (local files only, never fetched; a remote one's alt text shows instead), resampled exactly to their device size. The page is at most 680 points wide, centred, body text 13 points on a 20-point line, headings 26 to 13 points with room above them (rules under the first two), lists with hanging indents (bullets drawn, numbers lined up on the right, tasks as `check_box_look`s), inline code on a tint with a small no-break space either side (a line doesn't break between "(" and code), and links in the link hue, underlined under the pointer; they open with `olo_xdg::open` (a relative one beside the document) and a `#heading` scrolls to it (GitHub's anchors). Blocks are laid out once for a width, scale, look and font generation: those in view first (at most 5 ms), the rest 3 ms a frame after, and a spinner shows over a part not laid out yet; only blocks in view are drawn. Agents read each block (`Heading`, `Paragraph`, `ListItem`, `Code`, `Table`, `Image`) and click its links (`Link`). Text and formatted documents' text is selected as anywhere in Olo (a drag; a word with a double-click, a line with a triple; ⇧ extends; an I-beam over it), drawn behind the text in the kit's selection (`style::selection_behind`, the text fields' too): the text preview's places are a line and a byte, hit by each line shaped as drawn (any characters, not only monospaced ASCII), a whole line's selection taking its line break; a document's are a block, one of its texts, a line and a byte (`WrappedLine::closest_index_for_position`, painted row by row from `position_for_index`, just behind each text so a code block's ground stays under it). `PreviewView::copy` gives what's selected (a document's partial selection: paragraphs apart, a list's items a line apart, a table's cells by tabs and its rows by lines; Select All: every block's own text, laid out yet or not), and `open_find` the kit's find bar (`widgets::find_bar`, Viewer's PDFs' too): a text's matches by line, a document's over what's laid out (found again as more is, "…" until it all is), each marked, the one shown selected and centred. With nothing selected or found the views do nothing more a frame (TODO.md in the rich view scrolling at 60 frames a second: 484 to 535 µs a frame before, 499 to 522 after; the text view's listeners cost about 25 µs a frame). Used by Tracker's Quick Look (`PreviewView::new(item, generation, false, cx)`, images capped at 3200 px; a PDF shows its first page as a picture, in the same `ImageView`, the card until it comes, the rest the Viewer's, and its arrows step through the folder as a picture's do: it had shown only its card, and Up and Down did nothing on it) and the Viewer (zoomable: full resolution up to the GPU texture limit, zoom and pan through its `ImageView`). Video (`video.rs`, H.264 in mp4 or Matroska, AV1 and VP9 in Matroska/WebM or mp4, HEVC in mp4 (`hvc1` and `hev1`: `media::mp4_hevc` walks the boxes to its `hvcC` and `colr`, which the mp4 crate skips) or Matroska (`V_MPEGH/ISO/HEVC`, the record in its CodecPrivate, its `Colour`), with `media.playable` set; the mp4 crate doesn't know AV1's `av01` sample entry, so `media::mp4_av1` walks the boxes to it for the track and its `av1C` sequence header, sent before each key frame): a worker demuxes and decodes (OpenH264, rav1d through `olo_images::av1::Decoder`, filmcraft-vp9 through `olo_images::vp9::Decoder`, or rust_h265 through `olo_images::hevc::Decoder`, whose pictures are `av1::Frame`s too: HEVC's from its decoder configuration record's parameter sets, on four threads in display order, its matrix and range the container's, else BT.709 from 720 lines and BT.601 under) up to six frames ahead, giving each picture the earliest outstanding presentation time (VP9's carry their sample's own, and times left behind by samples that showed nothing are dropped) (OpenH264 returns display order; it must be made with `Flush::NoFlush`, as the crate's default flush after every packet breaks B-frame reordering and every B-frame then fails), mp4 times shifted by the track's edit list; `Video::tick` shows frames against a clock that follows the sound's reported position when an `audio::Player` is playing it and runs alone otherwise (no sound server in tests, silent files). Seeks go to the key frame before the target (Matroska: scans back for one, further each time) and drop pictures before it, all but the one still showing at the target (a still screen in a screen recording is one picture, seconds long: seeking into it showed the next change; `seeks_into_a_long_picture`): the last before it is held (made) unless its sample's duration (an MP4's, a Matroska block's own) says it ended first, and queued at the target's time when the next starts after it; past the last picture's end, that one is decoded again (`Lead`). Holding every picture cost a 4K H.264 seek a sixth more (`seek_cost`: 386 ms against 329; with durations, 317); a paused seek still shows its frame. `OLO_SAMPLES=dir cargo test --release -p olo-preview video -- --ignored` checks seeking on test.mp4/mkv (one key frame) and gop.mp4/mkv (one a second), made with ffmpeg's testsrc2, plus av1.webm (svt-av1, Opus sound), vp9.webm (libvpx with `-auto-alt-ref 1 -lag-in-frames 25`, so hidden frames in superframes), av1.mp4 (`av1_in_mp4`: 4 s of testsrc2 through libsvtav1, a key frame a second), vp9.mp4 and vp9-10bit.webm (`vp9_plays`: profile 0 in mp4, profile 2 in WebM; every picture, posters, facts), hevc.mp4, hvc1.mp4, hevc.mkv and hevc-10bit.mp4 (`hevc_plays`: 1080p HEVC with B-frames as `hev1`, `hvc1` and Matroska, remuxed by `ffmpeg -c copy`, and JCT-VC's Main 10 WPP_D in an mp4; every picture, seeks, posters, facts) and bframes.mp4 (any x264-made H.264 High clip with B-frames; `b_frames` checks every picture comes out, in order); `keeps_up` needs av1-1080.mkv (1080p AV1), vp9-1080.webm (1080p VP9), gop.mp4 and av1.mp4 to decode at well over 30 frames a second (72 on the M2 Max, 195 now; VP9 120; av1.mp4 600; `OLO_ONLY=a,b` picks samples; the YUV to RGB fast path is fixed-point with tables, checked against the float path by `yuv_fast_path`). Drawn by the GPU from its planes (Ben, 2026-11-06: "the viewer app can't even play 4k video at 60fps smoothly"): a window's player asks for `Options::yuv`, and each SDR 4:2:0 picture comes as `Picture::Yuv`, an `olo_yuv::YuvFrame` made on the worker (luma packed, Cb and Cr interleaved; 10-bit samples in the high bits of 16; H.264's limited-range BT.601 as OpenH264's, the others' matrix and range as `olo_images::av1::Frame::yuv420` says), which the window paints with `Painter::paint_yuv`: the renderer keeps two pairs of textures a stream (R8/RG8, or R16/RG16 unorm, added to blade), uploads each new picture into the pair the frame before isn't reading, and the surface shader makes RGB with the picture's own matrix (`YuvFrame::rgb_matrix`). A 4K picture is 12 MB rather than 33 of RGBA, and nothing converts it on the CPU; HDR, wide-gamut and 4:2:2/4:4:4 pictures keep the RGBA path. Measured on 4K60 clips (`make_4k60`: 10 s of 3840 × 2160 through NVENC) on a headless 4K screen: H.264 29.6 frames a second before, 60.0 after; HEVC 24.4 to 59.8; AV1 52.2 to 60.0; the window's own work 18 to 25 ms a frame before (making the picture BGRA and a texture of it), 0.5 ms after. Decoded on NVIDIA's GPU where there is one (`olo_video::nvdec`: NVDEC's API through vendor/nvdec-sys's declarations, `libnvcuvid.so.1` and `libcuda.so.1` opened at run time, nothing linked; its parser takes the stream, HEVC as Annex B with its parameter sets before each key frame; each picture NV12 or P016, copied from the GPU into a `YuvFrame`; its colour from the stream's own H.273 numbers): H.264, HEVC (8- and 10-bit), VP9 and AV1, each asked of the GPU first (`cuvidGetDecoderCaps`). What decodes is chosen by `video::Device` (`Options::device`): `Default` follows Viewer ▸ View ▸ Decode With (`settings.video.decoder`: `auto`, `nvidia`, `intel`, `cpu`), `Automatic` is the built-in GPU where it decodes the video, else NVIDIA's (on battery too, unless `settings.video.nvidia_on_battery` is off: Ben, 2026-11-06), else the processor, or one named; a decoder that fails mid-stream hands over to the processor at the last key frame, the video playing on. `Video::decoding` says what is decoding ("NVIDIA's GPU (NVDEC)", "the processor"), `PreviewEvent::Decoding` when it changes, and `PreviewView::set_decode_with` starts the video again on another at the same place, playing or not (the Viewer's View ▸ Decode With). Measured on the 4K60 clips: all at 60 frames a second either way; the process's CPU HEVC 246% of a core on the processor to 41.6% on NVDEC, H.264 100% to 29%, AV1 368% to 26%. Every codec decodes on Intel's (or AMD's) GPU too (`olo_vaapi::decode`: VA-API through vendor/va-sys, libva opened at run time). Fedora's iHD (and Mesa) leave out H.264 and HEVC for their patents, and its Mesa compiles them out of Vulkan Video too (ANV shows AV1 and VP9 decoding only with `ANV_DEBUG=video-decode`); RPM Fusion's `intel-media-driver` (nonfree) has them all, in `/usr/lib64/dri-nonfree`, which libva reads before Fedora's folder, and Olo Doctor installs it (`intel_video`: an Intel GPU on Fedora without it; the fix adds RPM Fusion's free and nonfree repositories by their release packages, as rpmfusion.org says, `Step::InstallRepository`, then the driver through PackageKit). H.264 and HEVC go through cros-codecs' stateless decoders (vendor/cros-codecs: its parsers and what a decoder keeps between pictures, the decoded picture buffer, picture order, reference lists and marking, bumping; its own backends and encoders, which link libva and libgbm, gated off) driving a backend of ours (`decode/stateless.rs`: a picture in one of the session's surfaces, back in the free list when nothing holds its handle; `h264.rs` and `h265.rs` fill VA-API's picture, scaling list and slice parameters as ChromeOS's backend does, HEVC's slices a slice behind so the last says so). AV1 and VP9: cros-codecs' parsers read the OBUs and frames, and each picture's parameters are filled as FFmpeg's and ChromeOS's decoders fill them; references are eight slots of surfaces; AV1's film grain is applied by the driver into a display surface of its own; VP9's superframes and shown-again frames are decoded as libvpx does. A picture comes back by the driver's copy engine (`vaCopy`) into a linear surface in memory of ours (`USER_PTR`, the chroma right after the luma rows, as iHD lays it whatever offset it's given), then into planes: mapping the decoder's own (tiled) surface had the processor untile it, 7.5 ms a 4K picture, and `vaGetImage` 7 ms, so 4K60 dropped to 58; the video processor isn't a copy (it changed pictures). A GPU decoder's pictures are held, not copied out (`Decoder::hold`, `Nvdec::hold`; `OLO_VIDEO_HELD=0` copies, to compare): each decoder keeps up to 16 pieces of page-aligned memory (VA-API's linear surfaces, NVDEC's buffers), copies a picture into one nothing holds, and hands it on as it is (`Picture::held`: its planes' offsets and row pitch), as an `olo_yuv::YuvMemory` on the `YuvFrame`; the renderer imports that memory as a Vulkan buffer (blade's `import_host_buffer`, VK_EXT_external_memory_host) and copies it into the stream's textures on the GPU, letting both go once the GPU is past that frame (a picture it can't import is staged as before, at its pitch). NVDEC's memory is registered with its CUDA context (`cuMemHostRegister`: its copy goes by DMA, not through the processor as into pageable memory), the context shared with that memory and destroyed when the last of it goes (`Cuda`), and made with blocking sync (waiting for a copy, the thread sleeps rather than spins). 4K60 AV1, the Viewer's share of a core, copied → held: Intel's GPU 21.9% → 7.1%, NVIDIA's 30.3% → 21.9%, pinned 13.8%, blocking 7.0% (its video thread 19.9% → 1.1%; 4K60 VP9 7.0%; nothing dropped). `crates/video/tests/reference.rs` decodes reference streams on every device here, each picture against the reference decoder's MD5 (libvpx's VP9 profile 2 and 1080p in tiles, libaom's AV1 10-bit, the HEVC conformance suite's Main 10 in wavefronts; NVDEC takes VP9 only from 128 × 128, said before trying); cros-codecs' per-picture HEVC reference-set warnings are debug notes (ordinary streams do it). `crates/vaapi/tests/decode.rs` checks every picture's MD5 against the reference decoder's (cros-codecs' AV1, VP9, H.264 and HEVC streams: B-frames, H.264 High, HEVC films, VP9's shown-again frames, a reset; a codec no GPU here decodes is said and passed: `LIBVA_DRIVERS_PATH=DIR` points the test alone at RPM Fusion's driver unpacked there). `Automatic` takes the built-in GPU where it decodes the video, else NVIDIA's (on battery too); `Video::decoders` says which GPUs could (the Viewer's menu enables those). 4K60 on the ThinkPad's Intel GPU (Panther Lake, RPM Fusion's iHD 26.3.5), the process's share of a core: H.264 25% (NVDEC 29%, the processor 100%), HEVC 21% (41.6%, 246%), AV1 22% (26%, 368%); a minute of each, with six ahead and the clock waiting for the first picture, played every picture but one (H.264 3600 of 3600, HEVC 3599, AV1 3600, none late; NVDEC's H.264 5 dropped, all at the switch to it), where at two ahead NVDEC had dropped 155, 68 and 176. On the processor, rav1d's and OpenH264's x86 assembly (SSE4 and AVX2, chosen at run time) is built in: nasm assembles it (tools/setup.sh installs it; OpenH264 leaves its assembly out without saying so when there's no nasm, and rav1d's `asm` feature fails the build). `keeps_up` on the 4K60 clips (`OLO_SAMPLES=/var/tmp/olo-4k OLO_ONLY=…`): AV1 32 → 85 pictures a second, H.264 45 → 53–98 (OpenH264 decodes on one thread, as fast as the core the scheduler gives it; its threads crash it), HEVC 108 → 140 (rust_h265, no assembly; the machine was busier for the first); the Viewer playing 4K60 AV1 on the processor 368% → 175% of a core. A frame keeps 8-bit video's samples as bytes (`av1::Planes`, words only deeper; every conversion runs over either through one macro): it had widened them to 16 bits and the queue counted each 4K picture 50 MB, one ahead, so 4K60 AV1 on the processor dropped 1,510 of 3,600 pictures in a minute, now 3 (its video thread 57% of a core → 17.5%). The worker keeps up to six pictures ahead within 80 MB (`QUEUE_BYTES`: six 4K pictures as planes; at 24 MB a 4K picture had two, 33 ms at 60 frames a second, and every hiccup of a decoder's dropped pictures, NVDEC's H.264 150 a minute), and with no sound to follow the clock waits for a late decoder up to 200 ms (`HOLD`: starting, a stall), so a picture shows late rather than the ones after it being passed over; one that can't keep up at all is caught up with by passing pictures over. How smoothly a video played is counted (`Video::playback`: pictures shown, dropped, already late when their turn came, and shown late, more than 25 ms after their time) and logged when the player goes ("video: 3600 pictures shown, 0 dropped, 0 late; decoded on Intel's GPU (VA-API)"); `make_4k60` makes longer clips with `OLO_SECONDS`. Audio decodes with symphonia plus `opus.rs` (opus-decoder, OpusHead parsing and pre-skip trim) for Ogg Opus. `audio::Player` speaks the PulseAudio protocol itself, and its client says who is playing as libpulse does (`application.process.id`, `.binary`, `.user`, `.host`, beside the app's name and icon): Fedora's uresourced follows the programs playing sound by their process, and crashed at every Olo login on the start-up sound's stream (a null process id). Picture editing (`edit.rs`): an `Editor` keeps a list of `Op`s (rotate, flip, crop, resize) with undo/redo and a saved mark, and a worker that loads the full picture once, applies new steps to its last result, sends `EditEvent::Shown` (downscaled for the screen) for `PreviewView::show_edited`, and writes PNG, JPEG (quality 92), WebP, BMP, TIFF or GIF atomically (`write`, through a hidden `.name.saving` file); `edit::editable` says which files it can write back. The Viewer's crop overlay (`crop.rs`: drag a frame, move it or its edges) sits where `ImageView::picture_bounds` says the picture is, `set_still` stopping pan and zoom while it is up. The Viewer's Image menu and File ▸ Save / Save As / Revert use it; Quick Look's footer has Rotate Left / Right (⌘L / ⌘R), which save at once. |
 | `crates/fakesound` | `olo-fakesound`: a sound server for tests (enough of the PulseAudio protocol for Olo's players, the sound panel and the AirPods service; it plays nothing and says what it hears: HACKING, "To test sound"). A package of its own with only what it uses (`pulseaudio`, `olo-crash`, `olo-sync`): as a binary of olo-preview it was built again, to the same bytes, for every change to anything olo-preview depends on. |
 | `crates/dnf-fake` | `olo-dnf-fake` (`dnf-fake`): a stand-in PackageKit for tests, OS Updates' updates and repositories on a bus of the test's own ("OS Updates", Testing). A package of its own for the same reason as olo-fakesound (it was olo-system's, which it doesn't use); its test drives olo-system's own client of it. |
+| `crates/pacman` | `olo-pacman`: Arch's packages read natively for OS Updates ("OS Updates on Arch"): pacman.conf and what it includes, the local database, a repository's list (tar, gzip's or zstd's), `vercmp` as pacman's, the updates as `pacman -Qu` finds them, the lists fetched into Olo's own copy (`refresh`), pacman's log as transactions (`history`), changes made through libalpm, opened with `dlopen` (`alpm`), Arch's security tracker read and matched (`security`), packaging histories from Arch's GitLab and CachyOS's GitHub (`changes`), and what follows an update (`care`: Arch's news, `.pacnew` files, orphans, the cache, services on replaced libraries). Nothing links libalpm: releases are built on Fedora. |
 | `crates/richtext` | `olo-richtext`: formatted text documents in and out, natively (zip and quick-xml): Word (`.docx`: styles, numbering, hyperlinks' relationships), OpenDocument text (`.odt`: automatic and named styles, nested lists, `text:s` for runs of spaces) and RTF (`rtf.rs`: a reader of groups and control words — font and colour tables, the style sheet's names for kinds or else `\outlinelevel`, lists from the list table or Word 95's `\pn`, links from `HYPERLINK` fields, tables from `\intbl` paragraphs, `\cell` and `\row` (`\trhdr` a header), any Windows code page by `\ansicpg` or a font's `\fcharset`, `\u` with its fallbacks skipped, surrogate pairs; pictures, headers, footers, notes, hidden text and unknown `\*` destinations left out — and a writer of plain ASCII with a style sheet, a list table per numbered list and every paragraph's look spelled out, as RTF readers take a paragraph's look from its own words, not its style; the reader takes each kind's look off again). A `Document` of `Paragraph`s (kind: body, title, heading 1–3, quote, code; a list, bulleted or numbered, and its level; an indent; alignment; or a `Table` in the flow: rows of cells of paragraphs, the first row maybe a header, and the columns' widths if they have their own (`widths`, shares of the table after `tidy`: Word's `w:gridCol`s, OpenDocument's column styles, RTF's first row's `\cellx` edges), written ruled across the page in each format) of `Span`s (bold, italic, underline, struck out, size, colour, font, monospace, link), indents beyond the levels in points (`left`, `first`, `right`; read as whole levels and the rest) and tab stops (`Tab`: left, centre, right, decimal), and the document's font. `read`/`write` go by the file's extension; `Document::tidy` runs same-styled spans together and makes a line break a new paragraph (in cells too), and gives every row a cell for each column and every cell a paragraph. Light on purpose (StyledEdit links it; `preview` is far heavier), and round-trip tested; its files open in LibreOffice as they look in StyledEdit (`OLO_RICHTEXT_OUT=dir cargo test -p olo-richtext writes_samples` writes a sample of each; `OLO_RICHTEXT_READ=file cargo test -p olo-richtext reads_named_file -- --nocapture` prints how another program's file reads). |
 | `crates/syntax` | `olo-syntax`: source code coloured by syntax, in process, for every place Olo shows code (StyledEdit, Quick Look and the Viewer, the palette's answers: one table, so a file is the same language and the same colours in each; Ben, 2026-12-02: "unify them to use the same probably tree sitter is best"). Tree-sitter's grammars for 79 languages and formats, each compiled in, with its highlight query (its crate's, or `queries/`: `queries/README.md` says whose each is) whose captures map to the palette's token classes (`class_of`: `function.method.call` a function, `variable` plain inside a string). Most grammars are crates; those with no crate Olo can use are kept in `grammars/` and compiled by `build.rs`: Olo's own (Alloy `.al`, EBNF `.ebnf`, `gitignore`, `gitattributes`, `dotenv`, `gherkin`, `udev`: a `grammar.js` each, its generated `src/parser.c` checked in, made again by `tools/dev/grammars` with tree-sitter's CLI of the crate's version) and casey's `just` as published. `LANGUAGES`; `detect(path, first_line)`: a whole name (`Makefile`, `.gitignore`), the extension, the longest the table has (`project.nuget.cache` is JSON by `nuget.cache`; a dot file's name is its extension), a name with more to it (`file_names` with a `*`: `Dockerfile.*`, `.env.*`, `requirements*.txt`), where it is (`.git/config`), then its first line (a `#!` line's interpreter, `env -S` and versions too; `<?xml`); an extension two languages share is told by the first line or the folder (`shared`: `.m` MATLAB or Objective-C, `.cls` LaTeX or Apex, `.pod` Perl's documentation or a Podman unit, `.rules` polkit's JavaScript or udev's). `by_name` (an id, alias or extension: what a Markdown fence says). A `Highlighter` keeps one text's tree: `edit(&Edit)` per change (`Edit::new` with the lines it's on, or `Edit::in_text` counting them), `job(text)` the parse to run on a worker (one out at a time; a language's query compiles in its first, up to half a second for Swift's; `run_unless(stop)` gives up when told), `done(parsed)` takes the tree (edits made meanwhile applied to it; what changed: `Changed`), `classes(text, range)` the query over just those bytes. `colour(lang, text, most, stop)` is all of that in one call, for a text shown whole and never edited (a preview, a snippet): each line's stretches. **Which rule wins**: what's inside paints over what it's in, and of two rules for the same node the later wins, as in tree-sitter's own highlighter and Neovim's (a query begins `(identifier) @variable` and goes on to the particular); a few grammars' queries were written when the first won (the rule for any name comes last in them), and the table marks those `first_wins` (Go, Nix, Pascal, Device Tree, JSON, Batch, Emacs Lisp); `queries/README.md` says how to tell. Until 2026-12-02 the first won for every language, so in Python, JavaScript, C, Java, Ruby, C# and Zig a function's name showed plain: read a new grammar's query for where its rule for any name sits, and give its sample a function's name to hold it (`samples_colour_in_each_language`). **A rule's own conditions**: `#eq?`, `#match?` and `#any-of?` are tree-sitter's; `#lua-match?` (a Lua pattern, made a regular expression), `#has-ancestor?` and `#has-parent?` are Neovim's, which many queries are written with, and are checked here (`Test`); a condition Olo doesn't know colours nothing rather than everything; `#set! priority` is kept. Joined queries go base first (C's, then C++'s; JavaScript's, then TypeScript's; HTML's, then Svelte's; CSS's, then SCSS's; C's, then what GLSL's file adds after its `; inherits: c`). The data formats (TOML, YAML, INI, properties, JSON, XML, `.env`) read alike: a key is an attribute, a section a heading (a few rules of Olo's after their own). **Adding a language**: its crate in `Cargo.toml` (it must build against the `tree-sitter` here: one that depends on an older `tree-sitter` can't be used, since two can't be linked; `tree-sitter-language` is fine), a line in `LANGUAGES` in its place by id, a sample with what must be coloured in the test, its names in `detect`'s test if they're unusual. With no crate: a grammar in `grammars/` (`grammars/README.md`). Each grammar is in every program that colours code (StyledEdit, the palette, Tracker, the Viewer): 79 come to some 80 MB of tables in each, read from disk only where used. 100,000 lines of Rust: parsed in a second, a keystroke's reparse 16 ms (both on the worker), a screenful coloured in 0.35 ms. The kit's `code` module puts it in the editor. |
 | `crates/print` | `olo-print`: printing, natively. `Page`s of `Item`s (text at a baseline with its font, size, colour, width and lines; rectangles; lines; pictures, a PNG, JPEG, GIF or WebP file's bytes in a box), in points from the top left, made into a PDF by `pdf` (krilla: fonts found by fontdb, Olo's own for text naming none, embedded and subset, text stays text; a character the font lacks drawn from a face that has it, `ttf-parser` telling; bold from a variable font's default instance stroked as well as filled, as browsers print it). `ipp`: CUPS spoken to over IPP on `/run/cups/cups.sock` (else `localhost:631`; `OLO_CUPS_SOCKET` for a test's stand-in, as `talks_to_cups` has): `printers()` (name, description, state, paper), `default_printer()`, `print(printer, pdf, &Job)` (copies, paper, pages, sides). `panel::PrintPanel`: the Print window (printer or PDF File, paper, copies, pages; the printers asked for on a worker); `Paper`, `PAPERS` and `local_paper()` (US Letter where it is used, else A4). |
@@ -6698,7 +6699,15 @@ GitHub, a few minutes), installs the toolchain
 `rust-toolchain.toml` pins through rustup (see "The toolchain"), builds and installs (`tools/install-session.sh`: GDM's and
 SDDM's session menus), and turns on the sweep, the hooks and kache's
 daemon; `--check` only reports. Every package it names was checked
-against Fedora 45's x86_64 repository (2026-11-03). `tools/dev/x86-check` type-checks the workspace for x86_64
+against Fedora 45's x86_64 repository (2026-11-03). On Arch Linux and
+the systems made from it (`ID` or `ID_LIKE` of `arch`: CachyOS,
+EndeavourOS) it installs with `pacman -S --needed`, each of
+`needs.txt`'s checks given its Arch package by `tools/needs-arch.txt`
+(and its own check where Arch puts a thing elsewhere: `/usr/lib` for
+`/usr/lib64` and `/usr/libexec`; lavapipe, `vulkan-swrast`, for the
+Vulkan drivers Fedora packs together); a check `needs-arch.txt` has no
+line for stops it, so a need added to one is added to both. Every
+package there was checked against CachyOS's repositories (2026-12-10). `tools/dev/x86-check` type-checks the workspace for x86_64
 from an aarch64 machine (x86 headers unpacked under ~/.cache; nothing
 installed).
 
@@ -14430,7 +14439,14 @@ network namespace made later begins with the system's. Where the
 kernel's own `bbr` is BBRv3 already (a kernel built with Google's
 patches: told by what it answers for a socket,
 `olo_net::tcp_info::kernels_bbr_version`), that one is chosen and
-nothing is built. A module built from another source (Olo upgraded)
+nothing is built. Where the kernel comes with a `tcp_bbr3` module of its
+own (under its `kernel/net/ipv4`; Olo's goes in `extra/olo`), `bbr3` is
+chosen and the kernel loads its own: CachyOS's zen kernel has one, and
+its TCP carries Google's patches, so Olo's module didn't even build
+there (`min_tso_segs` became `tso_segs`; an ASUS PX13, 2026-12-12, which
+failed at every start until then). A failed build says the compiler's
+errors (`olo_kmod::Running::build`), not only make's last lines,
+which named only the object. A module built from another source (Olo upgraded)
 while the old one is loaded is built at once and loaded from the next
 start: a module can't be changed under the connections that run it. It
 says how it went in `/run/olo-bbr3/status` ("bbr3", "bbr", or "failed: "
@@ -14447,8 +14463,11 @@ started; what building needs installed first where it's missing). Its
 text says what the congestion control in use does and what was measured.
 Fine once new connections use it and its service is this build's;
 "only until the next start" where it's in use without the service.
-Nothing is offered with Secure Boot on (unless the kernel has BBRv3
-itself). The default qdisc is left as it is: BBR paces by TCP's own
+Where the kernel comes with its own `tcp_bbr3` (`Places::ships`, as
+the service checks), Doctor says so in the suggestion and in what's
+fine, and installs nothing to build with. Nothing is offered with
+Secure Boot on, unless the kernel has BBRv3 itself (as its `bbr` or
+as its own `tcp_bbr3` module, which the kernel's key signs). The default qdisc is left as it is: BBR paces by TCP's own
 timers where the qdisc doesn't (`fq`), which Wi-Fi's has none of
 anyway, and the measurements with and without `fq` don't differ.
 
@@ -19582,11 +19601,12 @@ What it looks for:
   (`OLO_POOL_KEEPER` in its environment), a copy finishing after handing
   over, a launch younger than 15 s, the command line's own (`--status`),
   nor one on a port of its own (a test's). Else which serves, as fine.
-- **Software can't be installed here** (`package_services`, on Fedora):
-  PackageKit or dnf's service (`dnf5daemon-server`) missing, as on a
-  minimal Fedora, so Olo's fixes that install something and OS Updates
-  can't; a problem; Install Them puts them in place with Fedora's own
-  dnf, this once (`Step::InstallPackageServices`; every package step
+- **Software can't be installed here** (`package_services`, on Fedora
+  and Arch): PackageKit or dnf's service (`dnf5daemon-server`, only
+  where dnf is) missing, as on a minimal Fedora. Without them Olo's
+  fixes that install something can't, and neither can OS Updates, so
+  this is a problem. Install Them installs them once with the system's
+  own dnf or pacman (`Step::InstallPackageServices`; every package step
   does it first where they're missing).
 - **The build cache** (`kache`, where kache is used: its store,
   `~/.cache/kache`, there). Its daemon not running (no `kache-engine
@@ -19620,7 +19640,11 @@ What it looks for:
   (`login:own-undo`), unless a copy in libexec is older than the build
   in ~/.local/bin (an upgrade replaces those, not the copies:
   `login_screen::stale`), which is advice, Update the Login Screen
-  (`login:own-older`).
+  (`login:own-older`). When its PAM services are missing from
+  /etc/pam.d (`login_screen::missing_pam`), Doctor reports a problem,
+  "Olo's login screen can't log anyone in" (`login:own-pam`), because
+  without `/etc/pam.d/olo-login` PAM refuses every password. Its fix,
+  Repair the Login Screen, runs the same steps as the install.
 - **Olo's start-up screen as the computer starts** (`start_up_screen`;
   suggestion, Use Olo's Start-Up Screen; out of date, Update It; not in
   the start-up image, Make It Again; fine, Use the One Before) and
@@ -20141,6 +20165,92 @@ named as the display manager to turn off where there's none; and Olo
 not made the person's session (the test-run guard took the console's
 `OLO_SETUP_HELPER=sudo` for a test's `direct`).
 
+**On Arch Linux and CachyOS** (`plan::Computer::arch`: `ID` or
+`ID_LIKE` of `arch`), the Installer and Olo Doctor do what they do on
+Fedora, each step with Arch's own tools (2026-12-11: "we need to
+maintain feature parity with the original"; `olo_doctor::distro`). The
+Installer installs Olo and puts it on the login screen's session menu
+(SDDM's, on CachyOS), with Arch's names for what it needs
+(`olo_doctor::needs::ARCH_PACKAGES`). Among them is `pipewire-audio`,
+which has PipeWire's ALSA plugin (Fedora's `pipewire-libs` carries it);
+without it PipeWire has no sinks or sources. When the system has no
+Vulkan driver (no file in `/usr/share/vulkan/icd.d`, as on a minimal
+Arch, where `vulkan-icd-loader` alone gives the greeter
+`NoSupportedDeviceFound`), the Installer adds Mesa's driver for each AMD
+or Intel card and `vulkan-swrast` (`needs::arch_vulkan_drivers`).
+Doctor's `packages:needed` asks for the same packages. It offers Olo's login screen and boot splash as on Fedora;
+RPM Fusion is Fedora's alone and isn't offered (Arch's repositories
+have what it adds). Where Fedora's tool or name differs, Arch's is used:
+
+- **Packages** by Arch's names (`distro::package`: the running
+  kernel's headers, `{pkgbase}-headers`, from the `pkgbase` file Arch's
+  kernels keep beside their modules; NVIDIA's `nvidia-open-dkms` with
+  them, or on one of CachyOS's own kernels the modules CachyOS builds
+  for it, `{pkgbase}-nvidia-open`; Plymouth's two-step plugin is in `plymouth`; SELinux's tools are
+  never needed), installed and removed with pacman
+  (`olo_system::packages::install`, `remove`: `-S --needed`, `-Rs`),
+  where Fedora's go through PackageKit. Nothing is updated alone:
+  Arch updates the whole system at once, so `packages::update` refuses
+  there, and where Fedora's Doctor offers a newer kernel or firmware
+  (built-in sound with no driver) Arch's names the packages and opens
+  OS Updates, whose `-Syu` is reviewed first. PackageKit's alpm
+  backend reads `Architecture = auto` as `x86_64` alone, where
+  CachyOS's pacman also takes the processor's levels, so it refuses
+  every CachyOS build for `x86_64_v3` and `x86_64_v4` ("package
+  architecture is not valid", for the package asked for and every
+  installed one the change touches). It still answers what's installed
+  and what's waiting, and is put in place where it's missing with
+  `pacman -S --needed` (`olo_system::packages::bootstrap`), as Fedora's
+  with dnf.
+- **Start-up images** made by `mkinitcpio -P` (`limine-mkinitcpio`
+  where Limine starts the computer; dracut wherever it's installed), its
+  progress read from its words (`fix::initramfs_progress`). Arch's
+  images are `/boot/initramfs-{pkgbase}.img`, and its /boot can be
+  closed to the person (CachyOS's is 700): an image whose age can't be
+  read is taken as made.
+- **The boot splash** also puts Plymouth's hook in mkinitcpio's HOOKS
+  (`HOOKS=(…)` or `HOOKS="…"`, after `systemd`, else `udev`, else
+  `base`) and `splash` on the kernel's command line where they're
+  missing: Fedora's dracut and `rhgb` do both.
+- **The kernel's command line** in GRUB's defaults, put where the
+  argument is already (Arch keeps its own in
+  GRUB_CMDLINE_LINUX_DEFAULT), else in GRUB_CMDLINE_LINUX, never both,
+  then `grub-mkconfig -o /boot/grub/grub.cfg` (Arch's GRUB reads no
+  boot entries); in CachyOS's Limine settings (`/etc/default/limine`,
+  `KERNEL_CMDLINE[default]` lines), then `limine-update`; systemd-boot's
+  entries as on Fedora, and where a mkinitcpio preset makes unified
+  kernel images (`…_uki=`), which carry the command line inside them,
+  `mkinitcpio -P` after /etc/kernel/cmdline changes
+  (`fix::boot_tools`). pacman's failures are said as what to do where
+  it can be: package lists older than the mirrors ("bring the system up
+  to date", never a `-Sy` alone, which Arch doesn't support) and another
+  program installing. `kernel_tuning::kept_in_boot_files` reads it
+  back from either.
+- **The login screen's PAM services** are Arch's (`data/pam/arch`:
+  system-local-login, as SDDM's), chosen by `login_screen::pam`:
+  Fedora's include password-auth and postlogin, which Arch hasn't, and
+  would let no one in.
+- **Swappiness**: CachyOS's `30-zram.rules` sets `vm.swappiness` to 150
+  as its compressed swap starts, after the sysctl files are read, so
+  Keep Programs in Memory also writes `99-olo-swappiness.rules`, read
+  after it, wherever a rule of the system's sets it.
+- **Intel video**: Arch's `intel-media-driver` has every codec, so
+  Doctor installs it where it's missing, with no other repository.
+
+The release, built in Fedora 44, runs as it is: every library its
+programs link or open was found on CachyOS (2026-12-10, `ldd` and the
+names in its programs, release v2026.12.10.2).
+`OLO_SETUP_DEMO_SYSTEM=arch` with `OLO_SETUP_DEMO` shows the window for
+a made-up CachyOS. OS Updates runs on Arch from pacman's own files
+("OS Updates on Arch"), so Deskbar's menu and the command palette offer
+it on Fedora and Arch alike (`olo_xdg::apps::FEDORA_OR_ARCH_ONLY`,
+`offered`, `is_arch`: os-release's ID or ID_LIKE says `arch`). On a
+system that is neither,
+Olo Doctor says what it finds but offers no fix that needs the system's
+own tools (`checks::fixes_this_system_makes`). `olo-nvidia` changes
+nothing on a real system anywhere yet (only test roots), and CachyOS
+ships NVIDIA's open modules built for its kernels.
+
 One program a person downloads from Olo's releases and runs on a stock
 Fedora Workstation (Ben, 2026-11-06: "a full screen gui app that
 \"olo-fies\" their fedora"; first made as Windows 95's Setup in BeOS's
@@ -20217,7 +20327,9 @@ PackageKit; RPM Fusion's two repositories if chosen (Olo Doctor's
 the upgrader: the newest GitHub
 release's `olo-VERSION-ARCH.tar.zst` of `benmyles/olo`, or `--bundle
 URL|FILE`, downloaded into `~/.cache/olo-installer` and kept, its
-published SHA-256 checked, unpacked (zstd, tar; nothing outside `olo/`)
+published SHA-256 checked, with its wallpapers (`olo-wallpapers-*.tar.zst`,
+1.6 GB, left out with `--without-wallpapers`: `olo_release::left_out`
+counts them as had), unpacked (zstd, tar; nothing outside `olo/`)
 and put in place as tools/install-session.sh does: each program beside
 its old self then renamed over it, the data copied over, `op`, `pbcopy`
 and `pbpaste` linked, the version in `~/.local/share/olo/version`);
@@ -34170,6 +34282,205 @@ runs it against the fake on the session's bus (`@session-bus`).
 2×). Moving down the list: two frames a step (the selection, then its
 details from a worker), 1.4 ms on average, the slowest 3.7 ms.
 Reviewed at 1×, 1.25×, 1.5×, 1.75× and 2×, light and dark.
+
+### OS Updates on Arch (arch.rs, care.rs, olo_pacman)
+
+On Arch and the systems made from it (CachyOS, EndeavourOS) OS Updates
+shows the same Updates, Repositories and History, read from pacman's
+own files by `olo_pacman`, and Maintenance where Upgrade Fedora is
+(Derek, 2026-12-11: "for the OS updates, we should actually support
+both Arch and then Cachy supplies its own updater"). `arch::active()`:
+pacman is there and dnf isn't (`olo_pacman::here`), or a test's
+made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
+
+- **Reading in Rust, changing through libalpm.** Releases are built on
+  Fedora, where libalpm can't be linked, so pacman.conf (with
+  `Include`s, `$repo`, `$arch`, CachyOS's `$arch_v4`), the local
+  database (`local/*/desc`), each repository's list (a tar, gzip's for
+  Arch's, zstd's for CachyOS's) and `vercmp` (alpm's, its answers
+  checked against pacman's own `vercmp` in the test) are read in Rust.
+  An update is the first repository's newer version, as pacman takes it
+  (CachyOS's znver4 repositories come before Arch's). What changes the
+  packages is libalpm itself (`olo_pacman::alpm`), opened with `dlopen`
+  the first time it's needed (`libalpm.so.16`, pacman 7.1; the
+  structures it hands back are read as that version lays them out, from
+  its `alpm.h`), set up from pacman.conf as pacman sets it up: cache and
+  hook folders, `GPGDir`, `SigLevel` (and the local and remote files'
+  and each repository's, merged as pacman merges them), `IgnorePkg`,
+  `IgnoreGroup`, `NoUpgrade`, `NoExtract`, `ParallelDownloads`,
+  `DownloadUser`, `CheckSpace`, each repository's servers and `Usage`.
+- **Checking never touches pacman's lists.** `refresh` fetches each
+  list (`If-Modified-Since` the copy's, each server in turn) into
+  `~/.cache/olo/pacman/sync`, `local` there a link to pacman's; a list
+  Olo hasn't fetched newer than pacman's is a link to pacman's. pacman's
+  own lists newer than the packages would make a later `pacman -S` a
+  partial upgrade, which Arch doesn't support (`checkupdates` does the
+  same). Lists are fetched on File ▸ Check for Updates, or once they're
+  an hour old.
+- **The review is the transaction that's carried out** (Ben, on #24:
+  "It will use libalpm through a root helper that holds one transaction
+  from the review to the commit, so the update you review is exactly the
+  one committed, and Stop works only before the commit starts"). Opening
+  the review starts the helper (pkexec, one password), which takes
+  pacman's lock, fetches the lists (`alpm_db_update`, as `pacman -Sy`),
+  and works the change out: `alpm_sync_sysupgrade` for an update,
+  `alpm_remove_pkg` with `RECURSE | NOSAVE` for a removal (`-Rns`),
+  `alpm_pkg_load` and `alpm_add_pkg` for files of the cache (a package
+  added is the transaction's to free; one it refuses is freed at once).
+  Every question libalpm asks on the way is put to the person while it
+  waits, in the review window as it's being worked out: a package
+  another replaces (asked in `alpm_sync_sysupgrade`), one to remove for
+  a conflict, a held-back one the update needs, packages to leave out
+  whose dependencies can't be met, which of several packages provides
+  what's needed. Each is answered with the person's choice, its default
+  button pacman's own default; nobody to ask (the window closed) is no.
+  A removal that takes a package pacman.conf holds (`HoldPkg`) can't be
+  done, as pacman refuses it. Every setting from pacman.conf is checked
+  as it's applied (`DownloadUser`, the signature levels, the servers):
+  one libalpm refuses stops it there, naming the setting. Its plan
+  (`alpm_trans_prepare`, then `alpm_trans_get_add` and `_remove`) is
+  sent up (`Reply::Plan`) and is the review: every package added with
+  old → new version and its download, and every package taken away,
+  with why (chosen, needed, replaced by or conflicting with the package
+  named, as the person agreed; no longer needed).
+  The helper then waits with the transaction held. Install Now sends
+  `Down::Go`, and the same transaction is committed: nothing is worked
+  out again, so what was reviewed is what happens. The window closed or
+  Cancel closes the helper's input, and the transaction is dropped and
+  the lock let go. libalpm's warnings and errors are the review's
+  problems; a plan that can't be done, or with nothing to do, is dropped
+  at once. Choosing some updates holds the rest back (`IgnorePkg`), and
+  the review says that's a partial upgrade and what it can break. Arch's
+  news since the last whole update (`pacman -Syu` in the log) is listed
+  above it, linked: Arch says there when an update needs something done
+  by hand. Install Now only (Arch has no updates at the next start).
+  Where this session can't change the system (not at the computer), the
+  review is a preview instead (`arch::preview`): the same libalpm
+  transaction worked out as the person, without the lock (`NOLOCK`, as
+  `pacman -Sup` takes none), against Olo's copy of the lists for an
+  update; a preview can't be committed.
+- **The commit** reports each step from libalpm's callbacks, sent up as
+  `Reply::Heard`: each download (`dlcb`), the bytes downloaded of the
+  total libalpm gives as downloads start, the checks (keys, integrity,
+  file conflicts, disk space), each package (`PACKAGE_OPERATION_START`),
+  each hook, a package script's lines and each `.pacnew` written. The
+  questions asked during the commit (a key to import, with its owner
+  and fingerprint; a damaged download to delete) are asked inline, as
+  dnf's keys are, the answer going down as `Down::Answer`. Once Install
+  Now is pressed the commit runs to its end, its downloads included:
+  Stop is off and the window says so (the maintainers' review,
+  2026-12-12; libalpm can only be stopped by ending its download
+  process or interrupting between packages). The helper writes to OS
+  Updates on a descriptor of its own, the output it was started with;
+  its own output and error output go to the error output OS Updates
+  doesn't read, so nothing libalpm or a hook writes can pass for one of
+  its replies. Done counts the packages libalpm said it
+  changed, which match its log. The failures a person can act on (the
+  lock taken, a download that failed, a key not trusted, no disk space)
+  are said plainly, in the person's language. The helper, still root,
+  lists the services with an executable mapping of a deleted file (as
+  `checkservices` does, login managers left out) before the commit and
+  again after. It names only services running a file this update
+  replaced (`care::stale_since`), so a service still running a library
+  an earlier update replaced isn't credited to this one. Restart Now is
+  offered when the running kernel's modules are gone or a kernel,
+  firmware, glibc, systemd, D-Bus, Mesa, microcode or NVIDIA changed
+  (`arch::needs_restart`).
+- **Security advisories** are Arch's security tracker's
+  (`olo_pacman::security`: security.archlinux.org's `issues/all.json`,
+  every group of issues, about 900 KB), fetched with the lists and kept
+  in the copy (`security.json`; what it said last where it can't be
+  fetched). An update fixes a group (`AVG-2843`) when the group names
+  the package, what's installed is older than its fix and the update
+  is the fix or newer, by `vercmp` (so CachyOS's `2.4.72-1.1` counts for
+  Arch's `2.4.72-1`). Each group is an advisory as Fedora's are
+  (`dnf::Advisory`, kind `security`, Arch's severity words: Critical,
+  High, Medium, Low; its CVEs and ASAs linked to the tracker), so the
+  Security and Other filters, the severity filter, a search by CVE and
+  the advisory in the details are Fedora's. The list's fourth column is
+  Security (the severity, or Yes where the tracker gives none), there
+  only while some update fixes a group: most days none does (the
+  tracker is slow to record fixes), and the column's room goes to the
+  repository's name (`cachyos-extra-znver4`). The details show three
+  advisories in full and the rest as links (`openssl` can fix a dozen
+  groups).
+- **What changed** is the packaging's history, as pacman's packages
+  carry no changelog (`olo_pacman::changes`), fetched on a worker when
+  an update is selected and kept while OS Updates runs; the commits made
+  since what's installed are listed, each its first line: those above
+  the one that released it (`upgpkg: 1:4.1.0-2`, a CachyOS rebuild's
+  `-2.1` read as `-2`), or, with no such commit, those after it was
+  built.
+  Arch's packages and CachyOS's rebuilds of them (a release with a dot,
+  `2.4.72-1.1`) are Arch's GitLab's (`archlinux/packaging/packages/BASE`,
+  the base made into GitLab's path as Arch's devtools make it:
+  `libsigc++` is `libsigcplusplus`); CachyOS's own packaging (its
+  repositories, a release of its own) is its CachyOS-PKGBUILDS
+  repository's on GitHub, the package base's folder (GitHub answers 60
+  of these an hour without an account). Another repository's packages
+  have none.
+- **Reinstall and Undo** install files of pacman's cache (as `pacman
+  -U`, `helper::Pacman::Install`; the helper takes only a package's file
+  directly in a `CacheDir`, a plain file, loaded with `LocalFileSigLevel`).
+  Reinstall is the installed version's file; Undo is the version each
+  package had before the transaction, for what it updated, downgraded or
+  removed: what it newly installed stays installed, and the review says
+  so. Each package is marked as a downgrade, reinstall or update by its
+  version.
+  Where a file isn't in the cache any more (Clean Package Cache took it,
+  or `paccache`), Reinstall says which and Undo is off, the History
+  details saying which.
+- **Repositories** are pacman.conf's, in its order, read-only: each
+  one's servers in the order tried, its mirror list, packages, when its
+  list was fetched; Show File in Tracker opens the mirror list or
+  pacman.conf.
+- **History** is pacman's log (`[ALPM] transaction started` …
+  `completed` or `failed`, each `installed`, `upgraded (a -> b)`,
+  `removed` between, the `[PACMAN] Running '…'` before as its command),
+  newest first; a transaction with no end logged shows as Started.
+- **Maintenance** does what CachyOS's updater (`cachy-update`, Antiz96's
+  arch-update) does after an update: Arch's news (its RSS feed, kept an
+  hour), the kernel replaced, `.pacnew` and `.pacsave` files beside
+  what each package backs up (`%BACKUP%`; shown, with Show in Tracker:
+  merging is the person's), packages nothing needs (`pacman -Qdt`'s: no package depends on
+  them or names them as optional,
+  removed through the review, as `-Rns`), the cache
+  (what `paccache -rk3` and `-ruk0` would take, removed by the helper
+  only where it is a package's file directly in a `CacheDir`, never a
+  link), services to restart (systemd's `RestartUnit`, polkit asking),
+  and cachy-update's own timer (`arch-update.timer`, a check two
+  minutes after login and once a day, with a notice) turned off on
+  request. With it off, OS Updates' own check says when updates are
+  waiting ("The check in the background", below). cachy-update's tray
+  never starts in Olo: Olo's session runs no autostart files. Rows that
+  need something come first (the timer's row never counts: it's a
+  choice).
+- **The check in the background**, on Fedora and Arch alike. Olo's
+  session (`olo_session::os_updates`) starts `olo-updates --check`
+  ten minutes after login and once an hour after (nice 10, its output
+  thrown away); it looks at most every 12 hours (when it last did is in
+  `~/.local/state/olo/os-updates-check.json`), reads the updates as
+  OS Updates does (on Arch fetching the lists into Olo's copy when
+  they're an hour old, with the security tracker; on Fedora from
+  dnf's daemon), and sends a notice ("3 updates are waiting", the
+  security fixes among them counted, an Important notice where there
+  are any) only when an update it hasn't told of is there: what it told
+  of is kept, by name and version. Its click opens OS Updates
+  (`--show updates`, in the Notifications app's `RELAUNCHES`). A look
+  that failed, or a notice the Notifications server didn't take, isn't
+  recorded, so the next hour's start looks again. It runs only in a
+  person's session at the computer (not a test's, nor the login
+  screen's).
+- **Tests and pictures.** `OLO_PACMAN_ROOT=DIR` is a made-up Arch
+  (`DIR/etc/pacman.conf` with `SigLevel = Never` and `file://`
+  servers, `DIR/var/lib/pacman`, `DIR/var/log/pacman.log`), its copy in
+  `DIR/var/lib/olo-pacman`; `OLO_UPDATES_HELPER=direct` runs the
+  change as the user, with libalpm in OS Updates' own process (libalpm
+  needs no root against a root the user owns; with no `DownloadUser`
+  its downloads aren't sandboxed). `olo_pacman::fake` makes one with
+  real package files in a `file://` repository, for the tests. Each
+  test makes its made-up Arch in a folder of its own under `/var/tmp`
+  (`tempfile`), readable only by the user and removed when it ends.
 
 ## Speed Test (apps/speedtest; olo_net::tcp_info)
 

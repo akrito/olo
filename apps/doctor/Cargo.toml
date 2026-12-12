@@ -24,6 +24,8 @@ olo-kit-base.workspace = true
 olo-xdg.workspace = true
 olo-system.workspace = true
 olo-boot-gpu.workspace = true
+# Where a kernel keeps its own modules (a kernel that comes with BBRv3).
+olo-kmod.workspace = true
 olo-fido.workspace = true
 olo-theme.workspace = true
 serde.workspace = true
@@ -48,6 +50,3 @@ ssh-key = { version = "=0.7.0-rc.11", default-features = false, features = ["std
 base64 = "0.22"
 getrandom = "0.3"
 zeroize = "1"
-
-[dev-dependencies]
-olo-kmod.workspace = true

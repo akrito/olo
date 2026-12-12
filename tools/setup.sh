@@ -1,6 +1,7 @@
 #!/bin/bash
 # Set up Olo on a Fedora machine (Fedora 44 or 45, x86_64 or aarch64;
-# Workstation, or an atomic desktop such as Silverblue or Aurora), from a
+# Workstation, or an atomic desktop such as Silverblue or Aurora), or on
+# Arch Linux and the systems made from it (CachyOS, EndeavourOS), from a
 # fresh clone:
 #
 #   git clone https://github.com/benmyles/olo && cd olo && tools/setup.sh
@@ -21,6 +22,9 @@
 # Olo needs to run (apps/doctor/src/needs.rs and tools/needs.txt's `run`
 # section). `--toolbox[=NAME]` builds in one elsewhere too; `--no-toolbox`
 # layers everything with rpm-ostree instead, as before.
+#
+# On Arch, what tools/needs.txt lists is installed with pacman by Arch's
+# names (tools/needs-arch.txt), and Olo is built on the computer itself.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CHECK=0
@@ -68,6 +72,15 @@ while IFS= read -r line; do
     SECTIONS+=("$section")
 done < tools/needs.txt
 [ ${#NEEDS[@]} -gt 0 ] || { echo "tools/needs.txt lists nothing" >&2; exit 1; }
+# Arch's package for each check, and its own check where Arch keeps the
+# file elsewhere (tools/needs-arch.txt).
+declare -A ARCH_PACKAGE ARCH_CHECK
+while read -r check package arch_check; do
+    ARCH_PACKAGE[$check]=$package
+    ARCH_CHECK[$check]=${arch_check:-$check}
+done < <(grep -Ev '^[[:space:]]*(#|$)' tools/needs-arch.txt)
+# Fedora's, unless /etc/os-release says Arch ("This machine", below).
+FAMILY=fedora
 have_it() {
     local what=${1#*:}
     case $1 in
@@ -87,9 +100,14 @@ missing_here() {
     for i in "${!NEEDS[@]}"; do
         [ $# = 0 ] || [[ " $* " == *" ${SECTIONS[$i]} "* ]] || continue
         read -r check package <<< "${NEEDS[$i]}"
+        if [ $FAMILY = arch ]; then
+            package=${ARCH_PACKAGE[$check]}
+            check=${ARCH_CHECK[$check]}
+        fi
         have_it "$check" && continue
         echo "${package:-pkgconfig(${check#pc:})}"
-    done
+    done | awk '!seen[$0]++'
+    # (On Arch one package can answer several checks: each asked for once.)
 }
 if [ $MISSING_ONLY = 1 ]; then
     missing_here ${MISSING_SECTIONS[@]+"${MISSING_SECTIONS[@]}"}
@@ -107,15 +125,24 @@ say "This machine"
 . /etc/os-release
 case " ${ID:-} ${ID_LIKE:-} " in
     *" fedora "*) ok "${PRETTY_NAME:-Fedora} on $(uname -m)" ;;
-    *) fail "Olo is set up for Fedora; this is ${PRETTY_NAME:-unknown}" ;;
+    *" arch "*) FAMILY=arch && ok "${PRETTY_NAME:-Arch Linux} on $(uname -m)" ;;
+    *) fail "Olo is set up for Fedora and Arch Linux; this is ${PRETTY_NAME:-unknown}" ;;
 esac
+if [ $FAMILY = arch ]; then
+    for need in "${NEEDS[@]}"; do
+        read -r check _ <<< "$need"
+        [ -n "${ARCH_PACKAGE[$check]:-}" ] || fail "tools/needs-arch.txt has no package for $check (tools/needs.txt's): add it there"
+    done
+fi
 case $(uname -m) in
     x86_64 | aarch64) ;;
     *) fail "Olo builds for x86_64 and aarch64; this is $(uname -m)" ;;
 esac
-# (A remix numbers its releases as Fedora does.)
-release=${VERSION_ID%%.*}
-if [[ $release =~ ^[0-9]+$ ]] && [ "$release" -lt 44 ]; then
+# (A remix numbers its releases as Fedora does; Arch has none, as it
+# updates continuously.)
+release=${VERSION_ID:-}
+release=${release%%.*}
+if [ $FAMILY = fedora ] && [[ $release =~ ^[0-9]+$ ]] && [ "$release" -lt 44 ]; then
     todo "Fedora $release is older than Olo is set up for (44 and 45): its libraries may be too old to build it"
 fi
 cpu=$(grep -m1 '^model name' /proc/cpuinfo 2> /dev/null | cut -d: -f2- | sed 's/^ *//' || true)
@@ -135,6 +162,8 @@ fi
 # Where Olo is built: here, or in a toolbox (the computer then layers
 # only what Olo needs to run).
 TOOLBOX=""
+# (A toolbox is Fedora's: on Arch, Olo is built on the computer.)
+[ $FAMILY = arch ] && [ "$TOOLBOX_WANTED" = yes ] && fail "--toolbox builds in a Fedora toolbox, on Fedora only"
 if [ "$TOOLBOX_WANTED" = yes ] || { [ "$TOOLBOX_WANTED" = auto ] && [ $ATOMIC = 1 ] && command -v toolbox > /dev/null 2>&1; }; then
     command -v toolbox > /dev/null 2>&1 || fail "--toolbox needs toolbox (dnf install toolbox)"
     [[ $release =~ ^[0-9]+$ ]] || fail "Fedora's release isn't known here (VERSION_ID: ${VERSION_ID:-}), so neither is the toolbox's"
@@ -260,6 +289,10 @@ else
         echo
         echo "Restart into the new deployment, then run tools/setup.sh again."
         exit 0
+    elif [ $FAMILY = arch ]; then
+        echo "  installing ${#missing[@]} packages: ${missing[*]}"
+        sudo pacman -S --needed --noconfirm "${missing[@]}"
+        ok "installed"
     else
         echo "  installing ${#missing[@]} packages: ${missing[*]}"
         sudo dnf install -y "${missing[@]}"
@@ -330,7 +363,10 @@ elif build_has rustup && in_build rustup toolchain list | grep -q "^$PINNED"; th
 elif [ $CHECK = 1 ]; then
     todo "needs Rust $PINNED through rustup (rust-toolchain.toml)"
 else
-    if ! build_has rustup; then
+    if ! build_has rustup && [ $FAMILY = arch ]; then
+        # (Arch's rustup package is rustup itself, no rustup-init.)
+        sudo pacman -S --needed --noconfirm rustup
+    elif ! build_has rustup; then
         build_has rustup-init || in_build sudo dnf install -y rustup
         in_build rustup-init -y --profile minimal --default-toolchain none --no-modify-path
         [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"

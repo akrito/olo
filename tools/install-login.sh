@@ -4,9 +4,13 @@
 #   tools/install-login.sh            install it beside GDM (asks for sudo)
 #   tools/install-login.sh --switch   ...and make it the login screen from
 #                                     the next start (GDM stays installed)
-#   tools/install-login.sh --revert   GDM the login screen again
+#   tools/install-login.sh --revert   GDM (or SDDM) the login screen again
 #   tools/install-login.sh --plymouth          Olo's boot splash too
-#   tools/install-login.sh --revert-plymouth   Fedora's boot splash again
+#   tools/install-login.sh --revert-plymouth   the system's boot splash again
+#
+# On Fedora and on Arch (and the systems made from it, such as CachyOS):
+# Arch gets its own PAM services (data/pam/arch, on its
+# system-local-login) and its own tool for the start-up image.
 #
 # Installs, as root, what a login screen's user (olo-greeter, not the
 # person) can run and read: the programs its session and the person's
@@ -41,14 +45,59 @@ as_root() {
 BUILD=cargo
 command -v jato >/dev/null 2>&1 && BUILD=jato
 
+# Arch, or a system made from it (os-release's ID or ID_LIKE), as Olo
+# Doctor tells them apart (apps/doctor/src/distro.rs).
+ARCH=0
+if [ -r /etc/os-release ]; then
+    case " $(. /etc/os-release && echo "${ID:-} ${ID_LIKE:-}") " in
+    *" arch "*) ARCH=1 ;;
+    esac
+fi
+PAM_DIR=data/pam
+[ $ARCH = 1 ] && PAM_DIR=data/pam/arch
+# The start-up images made again, by the tool the system has, in the
+# order Olo Doctor's fix looks for them (apps/doctor/src/fix.rs,
+# rebuild_initramfs): dracut, then Limine's mkinitcpio, then mkinitcpio.
+remake_initramfs() {
+    if command -v dracut >/dev/null 2>&1; then
+        as_root dracut --force --regenerate-all
+    elif command -v limine-mkinitcpio >/dev/null 2>&1; then
+        as_root limine-mkinitcpio
+    elif command -v mkinitcpio >/dev/null 2>&1; then
+        as_root mkinitcpio -P
+    else
+        echo "Neither dracut nor mkinitcpio is installed: the start-up image wasn't made again." >&2
+        exit 1
+    fi
+}
+# The display manager Olo's took the place of, as --switch kept it (Olo
+# Doctor's fix keeps it there too), where it's still installed; else GDM
+# where it's installed, else SDDM.
+REPLACED=/etc/olo/login-replaced
+previous_dm() {
+    kept=$(basename "$(cat "$REPLACED" 2>/dev/null)" .service)
+    if [ -n "$kept" ] && systemctl cat "$kept.service" >/dev/null 2>&1; then
+        echo "$kept"
+        return
+    fi
+    for dm in gdm sddm; do
+        if systemctl cat "$dm.service" >/dev/null 2>&1; then
+            echo "$dm"
+            return
+        fi
+    done
+}
+
 PLYMOUTH_CONF=/etc/plymouth/plymouthd.conf
 PLYMOUTH_THEME=/usr/share/plymouth/themes/olo
 
 case "${1:-}" in
 --revert)
+    dm=$(previous_dm)
+    [ -n "$dm" ] || { echo "Neither GDM nor SDDM is installed: Olo's login screen stays." >&2; exit 1; }
     as_root systemctl disable olo-login.service
-    as_root systemctl enable gdm.service
-    echo "GDM is the login screen again from the next start."
+    as_root systemctl enable "$dm.service"
+    echo "$(echo "$dm" | tr a-z A-Z) is the login screen again from the next start."
     exit 0
     ;;
 --plymouth)
@@ -66,7 +115,7 @@ case "${1:-}" in
     printf '%s\n' "# Olo's boot splash (tools/install-login.sh --plymouth;" \
         "# --revert-plymouth puts back what was here)." \
         "[Daemon]" "Theme=olo" "DeviceScale=1" | as_root tee "$PLYMOUTH_CONF" >/dev/null
-    as_root dracut --force --regenerate-all
+    remake_initramfs
     echo "Olo's boot splash shows from the next start; tools/install-login.sh --revert-plymouth goes back."
     exit 0
     ;;
@@ -77,8 +126,8 @@ case "${1:-}" in
         as_root rm -f "$PLYMOUTH_CONF"
     fi
     as_root rm -rf "$PLYMOUTH_THEME"
-    as_root dracut --force --regenerate-all
-    echo "Fedora's boot splash shows again from the next start."
+    remake_initramfs
+    echo "The system's boot splash shows again from the next start."
     exit 0
     ;;
 esac
@@ -104,7 +153,7 @@ done
 # The login password unlocks Olo's keyring (olo-login's PAM service names it).
 as_root install -D -m 755 target/release/libpam_olo_keyring.so /usr/lib64/security/pam_olo_keyring.so
 for service in olo-login olo-login-greeter; do
-    as_root install -D -m 644 "data/pam/$service" "/etc/pam.d/$service"
+    as_root install -D -m 644 "$PAM_DIR/$service" "/etc/pam.d/$service"
 done
 # (Only the password logs in now: it opens the keyring.)
 as_root rm -f /etc/pam.d/olo-login-face /etc/pam.d/olo-login-fingerprint
@@ -127,7 +176,14 @@ as_root systemctl daemon-reload
 echo "Olo's login screen is installed (not switched to)."
 
 if [ "${1:-}" = --switch ]; then
-    as_root systemctl disable gdm.service
+    # (The display manager the system starts now, whichever it is.)
+    current=$(basename "$(readlink /etc/systemd/system/display-manager.service 2>/dev/null)" .service)
+    if [ -n "$current" ] && [ "$current" != olo-login ]; then
+        # (Kept, so --revert starts this one again, not another also
+        # installed.)
+        echo "$current.service" | as_root install -D -m 644 /dev/stdin "$REPLACED"
+        as_root systemctl disable "$current.service"
+    fi
     as_root systemctl enable olo-login.service
-    echo "Olo's login screen starts from the next start; tools/install-login.sh --revert goes back to GDM."
+    echo "Olo's login screen starts from the next start; tools/install-login.sh --revert goes back."
 fi

@@ -592,6 +592,9 @@ A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 在 Chrome 和其他程式中，滾輪每捲動一格的距離與 Olo 應用程式一致。
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+某個套件的簽章金鑰不受信任，所以沒有做任何變更。
+
 A palm, ignored ({} so far)
 已忽略的手掌（目前 {} 次）
 
@@ -1620,6 +1623,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 手機的訊息服務已被其他程式佔用（BlueFerry 或 GNOME 的 obexd）。可用 Olo Doctor 移除 BlueFerry。
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+另一個程式正在變更套件（pacman，可能在終端機裡）。等它完成後再試。
 
 Another skill of this name is there
 那裡已有同名的其他技能
@@ -8223,6 +8229,72 @@ The Vault service and its passwords and keys stay on this host.
 
 The provider account selection will be cleared.
 將取消選取供應商帳號。
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+有些套件無法下載：鏡像無法連線，或者落後了。請稍後再試。
+
+Stopped before anything was changed.
+在做任何變更之前已停止。
+
+Install {}, which is held back?
+要安裝被保留的 {} 嗎？
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+更新需要 {}，但 pacman.conf（IgnorePkg 或 IgnoreGroup）或此審查保留了它。沒有它，更新無法完成。
+
+Don’t Install
+不安裝
+
+Replace {} with {}?
+要將 {} 取代為 {} 嗎？
+
+{} from {} replaces {}, which is removed.
+來自 {1} 的 {0} 取代 {2}，被取代的套件將被移除。
+
+Don’t Replace
+不取代
+
+Remove {}?
+要移除 {} 嗎？
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} 與已安裝的 {} 衝突。如果保留 {}，更新無法完成。
+
+Don’t Remove
+不移除
+
+Delete a damaged download?
+要刪除損壞的下載嗎？
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} 已損壞（{}），因此更新在做出任何變更前已停止。刪除後，下次更新會重新下載它。
+
+Update without these packages?
+不帶這些套件更新嗎？
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+這些套件需要的內容找不到：{}。其餘部分可以不帶它們更新，Arch 稱之為部分升級。
+
+Don’t Update
+不更新
+
+Update the Rest
+更新其餘部分
+
+Which package should provide {}?
+由哪個套件提供 {}？
+
+The update needs {}, and several packages provide it. Choose the one to install.
+更新需要 {}，而有多個套件提供它。請選擇要安裝的那個。
+
+Once begun, an update on Arch can’t be stopped.
+Arch 上的更新一旦開始就無法停止。
+
+Replaced by {}
+被 {} 取代
+
+Conflicts with {}
+與 {} 衝突
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 螢幕的歷史紀錄和擷取畫面將被刪除。Chrome 設定檔和其他檔案將移至主機的垃圾桶。
@@ -17914,6 +17986,9 @@ There is no limit “{}”.
 There is nothing to share.
 沒有可共享的內容。
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+磁碟可用空間不足，無法更新。請清理套件快取（維護），然後再試。
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 {} 上沒有足夠空間。請選擇較短的時間範圍，或在該主機上清出空間。
 
@@ -24091,6 +24166,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} was already removed.
 {} 已被移除。
 
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} 保留了你修改後的樣子；套件的新版本放在旁邊，名為 {}.pacnew。
+
 {} was made again since you were asked.
 詢問你之後，{} 又被重新建立了。
 
@@ -25611,3 +25689,273 @@ Redone: {}.
 
 {}. ⌘Z takes it back.
 {}。按 ⌘Z 還原。
+
+A security problem
+一個安全問題
+
+Arch news
+Arch 新聞
+
+Architecture
+架構
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+Arch 的安全追蹤器將 {} 列為受影響版本，將 {} 列為修正版本。
+
+Asking for permission…
+正在要求權限…
+
+CachyOS’s updater
+CachyOS 更新程式
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+無法關閉 CachyOS 更新程式的檢查：{}
+
+Changing the packages…
+正在變更套件…
+
+Checked after each update
+每次更新後檢查
+
+Checks once a day
+每天檢查一次
+
+Clean Package Cache
+清除套件快取
+
+Clean Package Cache…
+清除套件快取…
+
+Cleaning the cache…
+正在清除快取…
+
+Couldn’t be read
+無法讀取
+
+Downloading {}
+正在下載 {}
+
+Downloading: {} of {}
+正在下載：{} / {}
+
+Error: {}
+錯誤：{}
+
+Fetched
+取得時間
+
+Fetching Arch’s security advisories…
+正在取得 Arch 的安全公告…
+
+Fetching the repositories’ lists…
+正在取得套件來源清單…
+
+It now also changes: {}.
+現在也會變更：{}。
+
+It now also removes: {}.
+現在也會移除：{}。
+
+It only installed packages: nothing older to put back.
+它只安裝了套件：沒有可還原的舊版本。
+
+Its checks are off
+它的檢查已關閉
+
+Its packaging’s whole history
+其打包的完整歷史
+
+Its page on archlinux.org
+它在 archlinux.org 上的頁面
+
+Maintenance
+維護
+
+Mirror List
+鏡像清單
+
+Needs
+相依
+
+No longer in it: {}.
+不再包含：{}。
+
+None now.
+目前沒有。
+
+None since the last update
+自上次更新以來沒有
+
+None to merge
+沒有需要合併的
+
+Not needed
+不需要
+
+Nothing read yet.
+尚未讀取任何內容。
+
+Nothing to clean
+沒有可清除的
+
+Nothing to do: everything is up to date.
+無需動作：一切都是最新的。
+
+OS Updates reads what’s installed and what each repository has.
+系統更新會讀取已安裝的內容與每個套件來源提供的內容。
+
+Open OS Updates to review them.
+開啟系統更新以檢閱它們。
+
+Order
+順序
+
+Package cache
+套件快取
+
+Packages nothing needs
+沒有任何相依的套件
+
+Read Arch’s news first: it says when an update needs something done by hand.
+請先閱讀 Arch 新聞：其中會說明更新何時需要手動操作。
+
+Reading Arch’s news…
+正在讀取 Arch 新聞…
+
+Reading its packaging’s history…
+正在讀取其打包歷史…
+
+Remove Packages Nothing Needs…
+移除沒有任何相依的套件…
+
+Remove These Packages…
+移除這些套件…
+
+Remove {n} Packages Nothing Needs
+other: 移除 {n} 個沒有任何相依的套件
+
+Restart Services
+重新啟動服務
+
+Restart These Services
+重新啟動這些服務
+
+Restarting the services…
+正在重新啟動服務…
+
+Select a repository to see where its packages come from.
+選取一個套件來源，查看其套件的來源。
+
+Select a row to see what it is and what can be done.
+選取一列，查看它是什麼以及可以做什麼。
+
+Settings files
+設定檔
+
+Since the review
+自檢閱以來
+
+The cache was cleaned: {} freed.
+快取已清除：釋放了 {}。
+
+The cache wasn’t cleaned: {}
+快取未清除：{}
+
+The installed packages can’t be read: {}
+無法讀取已安裝的套件：{}
+
+The kernel was updated: restart to use it
+核心已更新：重新啟動以使用新核心
+
+The mirrors have newer lists than when you reviewed it.
+鏡像上的清單比你檢閱時更新。
+
+The news couldn’t be read: {}
+無法讀取新聞：{}
+
+The update has changed since you reviewed it
+自你檢閱以來，更新內容已變更
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+這些服務仍在使用已被更新取代的程式庫：{}。請在「維護」中重新啟動它們，或重新啟動電腦。
+
+Trust this packager’s key?
+信任此打包者的金鑰嗎？
+
+Turn Off Its Checks
+關閉它的檢查
+
+Turning off CachyOS’s updater’s checks…
+正在關閉 CachyOS 更新程式的檢查…
+
+Waiting for your answer
+等待你的回答
+
+Warning: {}
+警告：{}
+
+What Changed
+變更內容
+
+cache
+快取
+
+fetched {}
+取得於 {}
+
+pacman asks this before changing anything.
+pacman 在變更任何內容之前都會詢問這個問題。
+
+pacman couldn’t be asked: {}
+無法詢問 pacman：{}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman 會保留它下載的每個套件，以便無需重新下載即可回到舊版本。清除會保留每個已安裝套件的最新 {} 個版本。
+
+pacman.conf names no repositories.
+pacman.conf 中沒有列出任何套件來源。
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+無法讀取 pacman 的設定（/etc/pacman.conf）：{}
+
+{n} More Advisories
+other: 另外 {n} 則公告
+
+{n} Packages
+other: {n} 個套件
+
+{n} files to merge
+other: {n} 個待合併的檔案
+
+{n} of them fix security problems. Open OS Updates to review them.
+other: 其中 {n} 個修正了安全問題。開啟系統更新以檢閱它們。
+
+{n} run replaced libraries
+other: {n} 個仍在使用被取代的程式庫
+
+{n} services restarted.
+other: 已重新啟動 {n} 個服務。
+
+{n} since the last update
+other: 自上次更新以來 {n} 則
+
+{n} updates are waiting
+other: {n} 個更新等待安裝
+
+{} can go
+可釋放 {}
+
+{} couldn’t be restarted: {}
+無法重新啟動 {}：{}
+
+{} of {} (a package in two repositories comes from the earlier one)
+第 {} 個，共 {} 個（同時出現在兩個套件來源中的套件取自較前面的那個）
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{} 個套件來源，依 /etc/pacman.conf 列出的順序搜尋。
+
+{} {} isn’t in pacman’s cache any more.
+{} {} 已不在 pacman 的快取中。
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {} 不在 pacman 的快取中，因此無法重新安裝。

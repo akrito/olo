@@ -15,6 +15,7 @@ olo-kit-base.workspace = true
 olo-theme.workspace = true
 olo-xdg.workspace = true
 olo-system.workspace = true
+olo-pacman.workspace = true
 olo-net = { workspace = true, features = ["ureq"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -25,3 +26,9 @@ libc = "0.2"
 olo-pqc = { workspace = true, features = ["tls"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip"] }
+
+[dev-dependencies]
+# (A test's own scratch folder.)
+tempfile = "3"
+# (A repository list made for a test, as pacman keeps one.)
+tar = "0.4"

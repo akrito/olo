@@ -6,7 +6,10 @@
 //! Each call is one transaction, waited on (call it off the UI thread),
 //! telling how it goes as it goes ([`Progress`]).
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use zvariant::{DynamicType, OwnedObjectPath, OwnedValue};
 
@@ -130,10 +133,13 @@ where
     }
 }
 
-/// Whether a package is for this computer (its architecture, or none).
+/// Whether a package is for this computer: its architecture, a level of
+/// it (CachyOS's `x86_64_v3`, `x86_64_v4`, as PackageKit names them), or
+/// none (Fedora's `noarch`, Arch's `any`); not another's (`i686`).
 fn native(p: &Package) -> bool {
     let arch = p.id.split(';').nth(2).unwrap_or("");
-    arch == std::env::consts::ARCH || arch == "noarch"
+    let here = std::env::consts::ARCH;
+    arch == here || arch == "noarch" || arch == "any" || arch.strip_prefix(here).is_some_and(|level| level.starts_with("_v"))
 }
 
 /// Packages of which every Linux system has at least one installed:
@@ -299,7 +305,92 @@ pub fn refresh(progress: &mut dyn FnMut(Progress)) -> Result<()> {
 /// trusted sources. Those already installed are left; none there: an
 /// error naming them.
 pub fn install(names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    if let Some(pacman) = pacman(Path::new("/")) {
+        return pacman_install(&pacman, names, progress);
+    }
     install_with(&mut SystemClient, names, progress)
+}
+
+/// Arch's pacman, under `root`, where it installs rather than
+/// PackageKit (a system with pacman and no dnf). PackageKit's alpm
+/// backend reads `Architecture = auto` as the processor's base name
+/// alone (`x86_64`), where CachyOS's pacman also takes the levels the
+/// processor has (`x86_64_v3`, `x86_64_v4`): every CachyOS build for
+/// them, the one asked for and every installed one a change touches,
+/// is refused there ("package architecture is not valid"), so nothing
+/// installs through it. PackageKit still answers what's installed and
+/// what's waiting (`resolve`, `updates`).
+fn pacman(root: &Path) -> Option<PathBuf> {
+    let has = |p: &str| root.join(p).exists();
+    (!has("usr/bin/dnf5") && !has("usr/bin/dnf") && has("usr/bin/pacman")).then(|| root.join("usr/bin/pacman"))
+}
+
+/// `names` installed with `pacman` (those installed already left).
+fn pacman_install(pacman: &Path, names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    if names.is_empty() {
+        return Ok(());
+    }
+    run_manager(pacman, "installing", &["-S", "--needed", "--noconfirm"], names, progress)
+}
+
+/// `names` taken out with `pacman`, with what was installed only for
+/// them (`-Rs`); those not installed passed over. Nothing else that
+/// needs them goes: pacman refuses then, and says what needs them.
+fn pacman_remove(pacman: &Path, names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    let installed: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| std::process::Command::new(pacman).args(["-Q", "--", n]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success()))
+        .collect();
+    if installed.is_empty() {
+        return Ok(());
+    }
+    run_manager(pacman, "removing", &["-Rs", "--noconfirm"], &installed, progress)
+}
+
+/// `program` (dnf, pacman) run as root with `args` and `names`, what it
+/// says going to `progress` line by line; failing, its last error, as
+/// what it was `doing` ("installing").
+fn run_manager(program: &Path, doing: &str, args: &[&str], names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .args(names)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| zbus::Error::Failure(format!("{} couldn't start: {e}", program.display())))?;
+    // (Its errors kept to say; what it does said as it goes.)
+    let err = child.stderr.take().map(|e| std::thread::spawn(move || std::io::read_to_string(e).unwrap_or_default()));
+    if let Some(out) = child.stdout.take() {
+        use std::io::BufRead as _;
+        for line in std::io::BufReader::new(out).lines().map_while(std::result::Result::ok) {
+            let line = line.trim();
+            if !line.is_empty() {
+                progress(Progress::Package(line.to_owned()));
+            }
+        }
+    }
+    let status = child.wait().map_err(|e| zbus::Error::Failure(e.to_string()))?;
+    let said = err.and_then(|t| t.join().ok()).unwrap_or_default();
+    if status.success() {
+        return Ok(());
+    }
+    // (pacman's own errors begin "error: "; its warnings don't count.)
+    let lines: Vec<&str> = said.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let has = |words: &str| lines.iter().any(|l| l.contains(words));
+    // Two of pacman's said as what to do: lists older than the mirrors
+    // (a package they name is gone from them; syncing them alone, -Sy,
+    // would install it against older libraries, which Arch doesn't
+    // support), and another program installing.
+    let why = if has("failed retrieving file") || has("failed to retrieve some files") {
+        "this computer's package lists are older than its mirrors. Bring the system up to date (sudo pacman -Syu), then try again"
+    } else if has("unable to lock database") {
+        "another program is installing software (pacman, or the software service). Try again once it's done"
+    } else {
+        lines.iter().rev().find_map(|l| l.strip_prefix("error: ")).or(lines.last().copied()).unwrap_or("it stopped")
+    };
+    Err(zbus::Error::Failure(format!("{doing} {} didn't work: {why}", names.join(", "))))
 }
 
 /// Remove the installed packages called `names`, and what was installed
@@ -307,6 +398,9 @@ pub fn install(names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()>
 /// that needs them is taken with them: PackageKit refuses then, and the
 /// error says what would go.
 pub fn remove(names: &[&str], progress: &mut dyn FnMut(Progress)) -> Result<()> {
+    if let Some(pacman) = pacman(Path::new("/")) {
+        return pacman_remove(&pacman, names, progress);
+    }
     remove_with(&mut SystemClient, names, progress)
 }
 
@@ -327,6 +421,11 @@ pub fn update(ids: Vec<String>, progress: &mut dyn FnMut(Progress)) -> Result<()
     if ids.is_empty() {
         return Ok(());
     }
+    // (Never some packages alone on Arch: a partial upgrade, which Arch
+    // doesn't support. Its updates are the whole system's, OS Updates'.)
+    if pacman(Path::new("/")).is_some() {
+        return Err(zbus::Error::Failure("on Arch, packages are updated with the whole system: update it in OS Updates".into()));
+    }
     transaction("UpdatePackages", &(ONLY_TRUSTED, ids), progress).map(|_| ())
 }
 
@@ -343,9 +442,18 @@ fn on_the_bus(name: &str) -> bool {
     has("ListActivatableNames").iter().chain(has("ListNames").iter()).any(|n| n == name)
 }
 
+/// Whether dnf is installed (Fedora): only there is dnf's service one
+/// of [`SERVICES`] that [`bootstrap`] installs. On another system (Arch),
+/// PackageKit uses that system's package manager and needs no other
+/// service.
+pub fn dnf_installed() -> bool {
+    ["/usr/bin/dnf5", "/usr/bin/dnf"].iter().any(|p| std::path::Path::new(p).exists())
+}
+
 /// The services of [`SERVICES`] that aren't here, by package.
 pub fn missing_services() -> Vec<&'static str> {
-    SERVICES.iter().filter(|(_, name)| !on_the_bus(name)).map(|(package, _)| *package).collect()
+    let dnf = dnf_installed();
+    SERVICES.iter().filter(|(package, _)| dnf || *package == "PackageKit").filter(|(_, name)| !on_the_bus(name)).map(|(package, _)| *package).collect()
 }
 
 /// PackageKit and dnf's service put in place where they aren't (root): a
@@ -353,45 +461,26 @@ pub fn missing_services() -> Vec<&'static str> {
 /// software, so this one step runs Fedora's own dnf (Ben, 2026-11-15:
 /// "just have olo installer and olo doctor install the needed
 /// packagekit/dnf stuff", choosing one dnf call over a package manager
-/// of Olo's own). Everything after goes through the services. Then the
-/// bus is told to read its activation files again, and the services
-/// waited for (ten seconds at most). What dnf says goes to `progress`
-/// line by line.
+/// of Olo's own); on Arch, pacman, this once, the same. Everything
+/// after goes through the services. Then the bus is told to read its
+/// activation files again, and the services waited for (ten seconds at
+/// most). What dnf or pacman says goes to `progress` line by line.
 pub fn bootstrap(progress: &mut dyn FnMut(Progress)) -> Result<()> {
     let missing = missing_services();
     if missing.is_empty() {
         return Ok(());
     }
-    let dnf = ["/usr/bin/dnf5", "/usr/bin/dnf"]
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists())
-        .ok_or_else(|| zbus::Error::Failure("neither PackageKit nor dnf is installed: nothing here can install software".into()))?;
+    // Fedora's dnf, else Arch's pacman (whose package is `packagekit`;
+    // PackageKit there needs no other service).
+    let dnf = ["/usr/bin/dnf5", "/usr/bin/dnf"].into_iter().find(|p| std::path::Path::new(p).exists());
+    let (program, args, names): (&str, &[&str], Vec<String>) = match dnf {
+        Some(dnf) => (dnf, &["install", "-y", "--setopt=install_weak_deps=False"], missing.iter().map(|n| (*n).to_owned()).collect()),
+        None if std::path::Path::new("/usr/bin/pacman").exists() => ("/usr/bin/pacman", &["-S", "--needed", "--noconfirm"], missing.iter().map(|n| n.to_lowercase()).collect()),
+        None => return Err(zbus::Error::Failure("neither PackageKit nor a package manager Olo knows (dnf, pacman) is installed: nothing here can install software".into())),
+    };
     progress(Progress::Status("Installing the software service"));
-    let mut child = std::process::Command::new(dnf)
-        .args(["install", "-y", "--setopt=install_weak_deps=False"])
-        .args(&missing)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| zbus::Error::Failure(format!("dnf couldn't start: {e}")))?;
-    // (Its errors kept to say; what it does said as it goes.)
-    let err = child.stderr.take().map(|e| std::thread::spawn(move || std::io::read_to_string(e).unwrap_or_default()));
-    if let Some(out) = child.stdout.take() {
-        use std::io::BufRead as _;
-        for line in std::io::BufReader::new(out).lines().map_while(std::result::Result::ok) {
-            let line = line.trim();
-            if !line.is_empty() {
-                progress(Progress::Package(line.to_owned()));
-            }
-        }
-    }
-    let status = child.wait().map_err(|e| zbus::Error::Failure(e.to_string()))?;
-    let said = err.and_then(|t| t.join().ok()).unwrap_or_default();
-    if !status.success() {
-        let last = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it stopped").trim().to_owned();
-        return Err(zbus::Error::Failure(format!("installing {} didn't work: {last}", missing.join(" and "))));
-    }
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    run_manager(Path::new(program), "installing", args, &names, progress)?;
     if let Ok(conn) = bus::system() {
         let _ = bus::call::<_, ()>(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig", &());
     }
@@ -414,6 +503,47 @@ pub fn installed(name: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On Arch, software is installed, removed and updated with pacman,
+    /// never PackageKit, which refuses CachyOS's builds for the
+    /// processor's level ("package architecture is not valid", every
+    /// fix that installs something failing): the names given to pacman
+    /// as asked, those not installed not removed, and pacman's own
+    /// error said when it fails. Where there's dnf, it's Fedora: no
+    /// pacman, though one is there.
+    #[test]
+    fn arch_installs_with_pacman() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let tmp = tempfile::Builder::new().prefix("olo-pacman-test-").tempdir_in("/var/tmp").unwrap();
+        let root = tmp.path().to_path_buf();
+        std::fs::create_dir_all(root.join("usr/bin")).unwrap();
+        let calls = root.join("calls");
+        // (As pacman: `-Q` answers for what's installed, bash; an unknown
+        // name is its error, on its errors' stream.)
+        let script = format!(
+            "#!/bin/sh\necho \"$*\" >> {}\ncase \"$1\" in\n-Q) [ \"$3\" = bash ];;\n*) for a; do [ \"$a\" = nope ] && {{ echo 'warning: something' >&2; echo 'error: target not found: nope' >&2; exit 1; }}; [ \"$a\" = stale ] && {{ echo 'error: failed retrieving file '\\''stale-1-1-x86_64.pkg.tar.zst'\\'' from mirror : The requested URL returned error: 404' >&2; echo 'error: failed to commit transaction (failed to retrieve some files)' >&2; exit 1; }}; done; echo '(1/1) installing just';;\nesac\n",
+            calls.display()
+        );
+        std::fs::write(root.join("usr/bin/pacman"), script).unwrap();
+        std::fs::set_permissions(root.join("usr/bin/pacman"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let program = pacman(&root).expect("Arch: pacman and no dnf");
+        let mut said = Vec::new();
+        pacman_install(&program, &["just", "uv"], &mut |p| said.push(p)).unwrap();
+        assert!(said.iter().any(|p| matches!(p, Progress::Package(l) if l == "(1/1) installing just")));
+        let e = pacman_install(&program, &["nope"], &mut |_| {}).unwrap_err().to_string();
+        assert!(e.contains("target not found: nope") && !e.contains("warning"), "{e}");
+        let e = pacman_install(&program, &["stale"], &mut |_| {}).unwrap_err().to_string();
+        assert!(e.contains("package lists are older") && e.contains("pacman -Syu"), "{e}");
+        pacman_remove(&program, &["bash", "notthere"], &mut |_| {}).unwrap();
+        pacman_remove(&program, &["notthere"], &mut |_| {}).unwrap();
+        let calls = std::fs::read_to_string(&calls).unwrap();
+        assert_eq!(
+            calls.lines().filter(|l| !l.starts_with("-Q")).collect::<Vec<_>>(),
+            ["-S --needed --noconfirm just uv", "-S --needed --noconfirm nope", "-S --needed --noconfirm stale", "-Rs --noconfirm bash"]
+        );
+        std::fs::write(root.join("usr/bin/dnf5"), "").unwrap();
+        assert!(pacman(&root).is_none(), "Fedora (dnf there) goes through PackageKit");
+    }
 
     #[test]
     fn ids() {
@@ -505,6 +635,24 @@ mod tests {
         remove_with(&mut pk, &["akmod-nvidia"], &mut |_| {}).unwrap();
         assert_eq!(pk.refreshes, 0);
         assert!(pk.removed.is_empty());
+    }
+
+    /// CachyOS's packages through PackageKit (alpm), whose architecture is
+    /// a level (`x86_64_v4`) or `any`: those installed left as they are,
+    /// the one missing installed, another architecture's passed over.
+    #[test]
+    fn cachyos_packages_are_this_computer_s() {
+        let here = std::env::consts::ARCH;
+        let pkg = |id: String, installed| Package { id, installed, summary: String::new() };
+        let packages = vec![
+            pkg(format!("wayland;1.26.0-1.1;{here}_v4;installed"), true),
+            pkg("noto-fonts-cjk;20240730-1;any;installed".into(), true),
+            pkg(format!("seatd;0.9.1-1.1;{here}_v4;cachyos-extra-znver4"), false),
+            pkg("seatd;0.9.1-1;i686;fedora".into(), false),
+        ];
+        let mut pk = FakePk { loaded: true, refresh_heals: false, packages, refreshes: 0, installed: vec![], removed: vec![] };
+        install_with(&mut pk, &["wayland", "noto-fonts-cjk", "seatd"], &mut |_| {}).expect("all three are this computer's");
+        assert_eq!(pk.installed, [[format!("seatd;0.9.1-1.1;{here}_v4;cachyos-extra-znver4")]]);
     }
 
     /// This machine's PackageKit (`cargo test -- --ignored`).

@@ -196,6 +196,7 @@ A newer Token Pool came with this Olo. Update hands over to it; nothing it’s a
 A newer release
 A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
+A package’s signing key wasn’t trusted, so nothing was changed.
 A palm, ignored ({} so far)
 A pane
 A path: /…, ~/… or a name here
@@ -539,6 +540,7 @@ Another Window
 Another account
 Another program has the phone
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Another skill of this name is there
 Answer
 Answer 1Password’s op command
@@ -2740,6 +2742,28 @@ Share For
 Share with project’s agents
 The Vault service and its passwords and keys stay on this host.
 The provider account selection will be cleared.
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+Stopped before anything was changed.
+Install {}, which is held back?
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+Don’t Install
+Replace {} with {}?
+{} from {} replaces {}, which is removed.
+Don’t Replace
+Remove {}?
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+Don’t Remove
+Delete a damaged download?
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+Update without these packages?
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Don’t Update
+Update the Rest
+Which package should provide {}?
+The update needs {}, and several packages provide it. Choose the one to install.
+Once begun, an update on Arch can’t be stopped.
+Replaced by {}
+Conflicts with {}
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 Its id, for oa, is made from its name.
 Its id, for oa, stays {}.
@@ -5970,6 +5994,7 @@ There are no network interfaces.
 There is no journal for this user to read (in /var/log/journal or /run/log/journal).
 There is no limit “{}”.
 There is nothing to share.
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 There's no Bluetooth adapter.
 There's no Ethernet adapter. A USB or Thunderbolt one shows here once it's plugged in.
@@ -8029,6 +8054,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} wants your attention
 {} was added.
 {} was already removed.
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} was made again since you were asked.
 {} was moved, but part of the original stayed behind.
 {} was removed.
@@ -8536,3 +8562,93 @@ Move to Inbox
 Taken back: {}.
 Redone: {}.
 {}. ⌘Z takes it back.
+A security problem
+Arch news
+Architecture
+Arch’s security tracker lists {} as affected and {} as the fix.
+Asking for permission…
+CachyOS’s updater
+CachyOS’s updater’s checks couldn’t be turned off: {}
+Changing the packages…
+Checked after each update
+Checks once a day
+Clean Package Cache
+Clean Package Cache…
+Cleaning the cache…
+Couldn’t be read
+Downloading {}
+Downloading: {} of {}
+Error: {}
+Fetched
+Fetching Arch’s security advisories…
+Fetching the repositories’ lists…
+It now also changes: {}.
+It now also removes: {}.
+It only installed packages: nothing older to put back.
+Its checks are off
+Its packaging’s whole history
+Its page on archlinux.org
+Maintenance
+Mirror List
+Needs
+No longer in it: {}.
+None now.
+None since the last update
+None to merge
+Not needed
+Nothing read yet.
+Nothing to clean
+Nothing to do: everything is up to date.
+OS Updates reads what’s installed and what each repository has.
+Open OS Updates to review them.
+Order
+Package cache
+Packages nothing needs
+Read Arch’s news first: it says when an update needs something done by hand.
+Reading Arch’s news…
+Reading its packaging’s history…
+Remove Packages Nothing Needs…
+Remove These Packages…
+Remove {n} Packages Nothing Needs
+Restart Services
+Restart These Services
+Restarting the services…
+Select a repository to see where its packages come from.
+Select a row to see what it is and what can be done.
+Settings files
+Since the review
+The cache was cleaned: {} freed.
+The cache wasn’t cleaned: {}
+The installed packages can’t be read: {}
+The kernel was updated: restart to use it
+The mirrors have newer lists than when you reviewed it.
+The news couldn’t be read: {}
+The update has changed since you reviewed it
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+Trust this packager’s key?
+Turn Off Its Checks
+Turning off CachyOS’s updater’s checks…
+Waiting for your answer
+Warning: {}
+What Changed
+cache
+fetched {}
+pacman asks this before changing anything.
+pacman couldn’t be asked: {}
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman.conf names no repositories.
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+{n} More Advisories
+{n} Packages
+{n} files to merge
+{n} of them fix security problems. Open OS Updates to review them.
+{n} run replaced libraries
+{n} services restarted.
+{n} since the last update
+{n} updates are waiting
+{} can go
+{} couldn’t be restarted: {}
+{} of {} (a package in two repositories comes from the earlier one)
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{} {} isn’t in pacman’s cache any more.
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.

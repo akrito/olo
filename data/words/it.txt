@@ -594,6 +594,9 @@ Dopo l’avvio di {} è stata installata una versione più recente. Riavvialo pe
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 Uno scatto della rotella scorre della stessa distanza in Chrome, negli altri programmi e nelle app di Olo.
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+La chiave di firma di un pacchetto non era attendibile, quindi non è stato cambiato nulla.
+
 A palm, ignored ({} so far)
 Un palmo ignorato ({} finora)
 
@@ -1627,6 +1630,9 @@ Un altro programma sta usando il telefono
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Un altro programma gestisce i profili dei messaggi del telefono (obexd di BlueFerry o di GNOME). Olo Doctor può rimuovere BlueFerry.
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Un altro programma sta modificando i pacchetti (pacman, forse in un terminale). Riprova quando ha finito.
 
 Another skill of this name is there
 Lì c’è un’altra skill con questo nome
@@ -8268,6 +8274,72 @@ Il servizio della cassaforte, le password e le chiavi restano su questo host.
 
 The provider account selection will be cleared.
 La selezione dell’account del fornitore verrà annullata.
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+Alcuni pacchetti non sono stati scaricati: i mirror non erano raggiungibili o sono in ritardo. Riprova più tardi.
+
+Stopped before anything was changed.
+Fermato prima che venisse cambiato qualcosa.
+
+Install {}, which is held back?
+Installare {}, che è trattenuto?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+L’aggiornamento ha bisogno di {}, che pacman.conf (IgnorePkg o IgnoreGroup) o questa revisione trattiene. Senza, l’aggiornamento non si può fare.
+
+Don’t Install
+Non installare
+
+Replace {} with {}?
+Sostituire {} con {}?
+
+{} from {} replaces {}, which is removed.
+{} da {} sostituisce {}, che viene rimosso.
+
+Don’t Replace
+Non sostituire
+
+Remove {}?
+Rimuovere {}?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} è in conflitto con {}, che è installato. Se {} resta, l’aggiornamento non si può fare.
+
+Don’t Remove
+Non rimuovere
+
+Delete a damaged download?
+Eliminare un download danneggiato?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} è danneggiato ({}), quindi l’aggiornamento si è fermato prima di cambiare qualcosa. Se lo elimini, il prossimo aggiornamento lo scarica di nuovo.
+
+Update without these packages?
+Aggiornare senza questi pacchetti?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Questi pacchetti hanno bisogno di qualcosa che non si trova: {}. Il resto si può aggiornare senza di loro, cosa che Arch chiama aggiornamento parziale.
+
+Don’t Update
+Non aggiornare
+
+Update the Rest
+Aggiorna il resto
+
+Which package should provide {}?
+Quale pacchetto deve fornire {}?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+L’aggiornamento ha bisogno di {}, e più pacchetti lo forniscono. Scegli quello da installare.
+
+Once begun, an update on Arch can’t be stopped.
+Una volta iniziato, un aggiornamento su Arch non si può fermare.
+
+Replaced by {}
+Sostituito da {}
+
+Conflicts with {}
+In conflitto con {}
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 La cronologia e le immagini dello schermo verranno eliminate. Il profilo Chrome e gli altri file andranno nel cestino dell’host.
@@ -17979,6 +18051,9 @@ Il limite “{}” non esiste.
 There is nothing to share.
 Non c’è nulla da condividere.
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+Non c’è abbastanza spazio libero su disco per l’aggiornamento. Pulisci la cache dei pacchetti (Manutenzione), poi riprova.
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 Non c’è abbastanza spazio su {}. Scegli un periodo più breve o libera spazio lì.
 
@@ -24327,6 +24402,9 @@ Rimasto nel cestino: {}.
 {} was already removed.
 {} era già stato rimosso.
 
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} è stato mantenuto come l’hai modificato; la nuova versione del pacchetto è accanto, come {}.pacnew.
+
 {} was made again since you were asked.
 {} è stato creato di nuovo da quando le è stato chiesto.
 
@@ -25860,3 +25938,282 @@ Azione ripetuta: {}.
 
 {}. ⌘Z takes it back.
 {}. Premi ⌘Z per annullare.
+
+A security problem
+Un problema di sicurezza
+
+Arch news
+Notizie di Arch
+
+Architecture
+Architettura
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+Il tracker di sicurezza di Arch indica {} come interessata e {} come correzione.
+
+Asking for permission…
+Richiesta di autorizzazione…
+
+CachyOS’s updater
+Strumento di aggiornamento di CachyOS
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+Impossibile disattivare i controlli dello strumento di aggiornamento di CachyOS: {}
+
+Changing the packages…
+Modifica dei pacchetti…
+
+Checked after each update
+Controllato dopo ogni aggiornamento
+
+Checks once a day
+Controlla una volta al giorno
+
+Clean Package Cache
+Svuota cache dei pacchetti
+
+Clean Package Cache…
+Svuota cache dei pacchetti…
+
+Cleaning the cache…
+Svuotamento della cache…
+
+Couldn’t be read
+Illeggibile
+
+Downloading {}
+Download di {}
+
+Downloading: {} of {}
+Download: {} di {}
+
+Error: {}
+Errore: {}
+
+Fetched
+Scaricata
+
+Fetching Arch’s security advisories…
+Recupero degli avvisi di sicurezza di Arch…
+
+Fetching the repositories’ lists…
+Recupero degli elenchi dei repository…
+
+It now also changes: {}.
+Ora cambia anche: {}.
+
+It now also removes: {}.
+Ora rimuove anche: {}.
+
+It only installed packages: nothing older to put back.
+Ha solo installato pacchetti: niente di precedente da ripristinare.
+
+Its checks are off
+I suoi controlli sono disattivati
+
+Its packaging’s whole history
+Tutta la cronologia del suo pacchetto
+
+Its page on archlinux.org
+La sua pagina su archlinux.org
+
+Maintenance
+Manutenzione
+
+Mirror List
+Elenco dei mirror
+
+Needs
+Richiede
+
+No longer in it: {}.
+Non più incluso: {}.
+
+None now.
+Nessuno per ora.
+
+None since the last update
+Nessuna dall’ultimo aggiornamento
+
+None to merge
+Niente da unire
+
+Not needed
+Non serve
+
+Nothing read yet.
+Ancora niente letto.
+
+Nothing to clean
+Niente da svuotare
+
+Nothing to do: everything is up to date.
+Niente da fare: è tutto aggiornato.
+
+OS Updates reads what’s installed and what each repository has.
+Aggiornamenti di sistema legge ciò che è installato e ciò che ha ogni repository.
+
+Open OS Updates to review them.
+Apri Aggiornamenti di sistema per esaminarli.
+
+Order
+Ordine
+
+Package cache
+Cache dei pacchetti
+
+Packages nothing needs
+Pacchetti superflui
+
+Read Arch’s news first: it says when an update needs something done by hand.
+Leggi prima le notizie di Arch: indicano quando un aggiornamento richiede un intervento manuale.
+
+Reading Arch’s news…
+Lettura delle notizie di Arch…
+
+Reading its packaging’s history…
+Lettura della cronologia del suo pacchetto…
+
+Remove Packages Nothing Needs…
+Rimuovi pacchetti di cui nulla ha bisogno…
+
+Remove These Packages…
+Rimuovi questi pacchetti…
+
+Remove {n} Packages Nothing Needs
+one: Rimuovi {n} pacchetto di cui nulla ha bisogno
+other: Rimuovi {n} pacchetti di cui nulla ha bisogno
+
+Restart Services
+Riavvia servizi
+
+Restart These Services
+Riavvia questi servizi
+
+Restarting the services…
+Riavvio dei servizi…
+
+Select a repository to see where its packages come from.
+Seleziona un repository per vedere da dove vengono i suoi pacchetti.
+
+Select a row to see what it is and what can be done.
+Seleziona una riga per vedere cos’è e cosa si può fare.
+
+Settings files
+File di impostazioni
+
+Since the review
+Dall’esame
+
+The cache was cleaned: {} freed.
+Cache svuotata: {} liberati.
+
+The cache wasn’t cleaned: {}
+La cache non è stata svuotata: {}
+
+The installed packages can’t be read: {}
+Impossibile leggere i pacchetti installati: {}
+
+The kernel was updated: restart to use it
+Il kernel è stato aggiornato: riavvia per usarlo
+
+The mirrors have newer lists than when you reviewed it.
+I mirror hanno elenchi più recenti di quando l’hai esaminato.
+
+The news couldn’t be read: {}
+Impossibile leggere le notizie: {}
+
+The update has changed since you reviewed it
+L’aggiornamento è cambiato da quando l’hai esaminato
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+Questi servizi usano ancora librerie sostituite dall’aggiornamento: {}. Riavviali da Manutenzione o riavvia il computer.
+
+Trust this packager’s key?
+Fidarsi della chiave di questo pacchettizzatore?
+
+Turn Off Its Checks
+Disattiva i suoi controlli
+
+Turning off CachyOS’s updater’s checks…
+Disattivazione dei controlli dello strumento di aggiornamento di CachyOS…
+
+Waiting for your answer
+In attesa della tua risposta
+
+Warning: {}
+Avviso: {}
+
+What Changed
+Cosa è cambiato
+
+cache
+cache
+
+fetched {}
+scaricata {}
+
+pacman asks this before changing anything.
+pacman lo chiede prima di cambiare qualsiasi cosa.
+
+pacman couldn’t be asked: {}
+Impossibile interrogare pacman: {}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman conserva ogni pacchetto che scarica, per tornare a una versione precedente senza scaricarla. Lo svuotamento conserva le {} versioni più recenti di ogni pacchetto installato.
+
+pacman.conf names no repositories.
+pacman.conf non nomina alcun repository.
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+Impossibile leggere le impostazioni di pacman (/etc/pacman.conf): {}
+
+{n} More Advisories
+one: {n} altro avviso
+other: {n} altri avvisi
+
+{n} Packages
+one: {n} pacchetto
+other: {n} pacchetti
+
+{n} files to merge
+one: {n} file da unire
+other: {n} file da unire
+
+{n} of them fix security problems. Open OS Updates to review them.
+one: {n} di essi corregge un problema di sicurezza. Apri Aggiornamenti di sistema per esaminarli.
+other: {n} di essi correggono problemi di sicurezza. Apri Aggiornamenti di sistema per esaminarli.
+
+{n} run replaced libraries
+one: {n} usa librerie sostituite
+other: {n} usano librerie sostituite
+
+{n} services restarted.
+one: {n} servizio riavviato.
+other: {n} servizi riavviati.
+
+{n} since the last update
+one: {n} dall’ultimo aggiornamento
+other: {n} dall’ultimo aggiornamento
+
+{n} updates are waiting
+one: {n} aggiornamento in attesa
+other: {n} aggiornamenti in attesa
+
+{} can go
+{} liberabili
+
+{} couldn’t be restarted: {}
+Impossibile riavviare {}: {}
+
+{} of {} (a package in two repositories comes from the earlier one)
+{} di {} (un pacchetto presente in due repository viene dal primo)
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{} repository, consultati in quest’ordine, come li elenca /etc/pacman.conf.
+
+{} {} isn’t in pacman’s cache any more.
+{} {} non è più nella cache di pacman.
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {} non è nella cache di pacman, quindi non si può reinstallare.

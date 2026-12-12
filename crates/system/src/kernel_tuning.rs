@@ -261,15 +261,46 @@ fn argument(line: &str, key: &str) -> Option<String> {
 
 /// The command line the next start gets, where it's kept for anyone to
 /// read, and the file it's in: /etc/kernel/cmdline (what new kernels'
-/// entries get), else GRUB's defaults.
+/// entries get), else GRUB's defaults, else Limine's.
 fn kept_command_line(places: &Places) -> Option<(String, PathBuf)> {
     let file = places.at("/etc/kernel/cmdline");
     if let Some(line) = read(&file) {
         return Some((line, file));
     }
-    let file = places.at("/etc/default/grub");
-    let grub = read(&file)?;
-    grub.lines().find_map(|l| l.strip_prefix("GRUB_CMDLINE_LINUX=\"")?.strip_suffix('"')).map(|line| (line.to_owned(), file.clone()))
+    let root = places.at("/");
+    let line = kept_in_boot_files(&root)?;
+    let file = ["etc/default/grub", "etc/default/limine"].into_iter().map(|f| root.join(f)).find(|f| f.exists())?;
+    Some((line, file))
+}
+
+/// The command line the boot loader's settings under `root` give every
+/// entry: GRUB's defaults (GRUB_CMDLINE_LINUX, then _DEFAULT: Arch keeps
+/// its own arguments in the second), else Limine's (CachyOS's
+/// /etc/default/limine: `KERNEL_CMDLINE[default]="…"`, and `+=` adding
+/// to it).
+pub fn kept_in_boot_files(root: &Path) -> Option<String> {
+    if let Ok(grub) = std::fs::read_to_string(root.join("etc/default/grub")) {
+        let value = |name: &str| grub.lines().rev().find_map(|l| l.strip_prefix(&format!("{name}=\""))?.strip_suffix('"')).map(str::to_owned);
+        let parts: Vec<String> = [value("GRUB_CMDLINE_LINUX"), value("GRUB_CMDLINE_LINUX_DEFAULT")].into_iter().flatten().filter(|v| !v.trim().is_empty()).collect();
+        if value("GRUB_CMDLINE_LINUX").is_some() || !parts.is_empty() {
+            return Some(parts.join(" "));
+        }
+    }
+    let limine = std::fs::read_to_string(root.join("etc/default/limine")).ok()?;
+    let mut line: Option<String> = None;
+    for l in limine.lines() {
+        let Some((lhs, rhs)) = l.split_once('=') else { continue };
+        let add = lhs.ends_with('+');
+        if lhs.trim_end_matches('+').trim() != "KERNEL_CMDLINE[default]" {
+            continue;
+        }
+        let v = rhs.trim().trim_matches('"').to_owned();
+        line = Some(match (add, line) {
+            (true, Some(before)) => format!("{before} {v}"),
+            _ => v,
+        });
+    }
+    line
 }
 
 /// When the computer started, in seconds since 1970 (/proc/stat's

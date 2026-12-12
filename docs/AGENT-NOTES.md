@@ -5830,6 +5830,129 @@ their host's"):
   `tools/build-ghostty-vt.sh` (Zig 0.15+, `ghostty` commit
   `6d244209978e599277904ff3ced7b8a2ebcc528d`, MIT), tracked in Git LFS.
 
+### Olo on CachyOS: what was found trying it there (2026-12-11)
+
+- **PackageKit's alpm backend names an architecture Fedora's never
+  does.** CachyOS builds its repositories for `x86_64_v3` and
+  `x86_64_v4`, and an arch-independent package is `any`
+  (`noto-fonts-cjk;20240730-1;any;installed`,
+  `wayland;1.26.0-1.1;x86_64_v4;installed`). `packages::native` took
+  only `x86_64` and `noarch`, so the Installer would have stopped at
+  "not in any repository: wayland, mesa, …" (16 of its 22 packages;
+  found before a run, by resolving them on this computer). Ask the daemon itself before trusting a
+  name: Resolve over D-Bus from the system Python (`dbus` and `gi` are
+  there; no `pkcon` on CachyOS), filter 4 for installed.
+- **PackageKit there resolves but can't install.** Its alpm backend
+  (1.4.1, `pk-alpm-config.c`) turns `Architecture = auto` into
+  `uname -m` alone; CachyOS's patched pacman takes `auto` to include
+  `x86_64_v3`/`x86_64_v4`. Installing `just` (only the `x86_64_v4`
+  build is offered) failed with a list of every installed v4 package
+  "…: package architecture is not valid (300)". An explicit
+  `Architecture = x86_64,x86_64_v3,x86_64_v4` for PackageKit isn't a
+  way round: it puts the whole value into the mirrors' `$arch`. So Olo
+  installs with pacman on Arch. Try one without changing anything:
+  `PackageKitGlib` from the system Python, `install_packages` with the
+  SIMULATE flag.
+- **The release built on Fedora runs here unchanged** (v2026.12.10.2:
+  `ldd` of every binary, and a whole desktop in a test session from
+  its `bin`). For a test session from an unpacked release, link its
+  `bin` as `debug` in a folder of your own and give that as
+  `CARGO_TARGET_DIR`, with `TSESSION_TREE_ONLY=1`.
+- **The lock screen's PAM service** is `password-auth` on Fedora;
+  Arch has none, so `auth::service` takes `login`, the stack swaylock
+  and gtklock use there too.
+- **Helpers are in `/usr/lib`, not `/usr/libexec`** (bluetoothd,
+  xdg-desktop-portal, polkit's agent helper); `/usr/lib64` is a link
+  to `/usr/lib`, so paths there still resolve.
+- **CachyOS sets `vm.swappiness` to 150 from a udev rule**
+  (`/usr/lib/udev/rules.d/30-zram.rules`, cachyos-settings), as its
+  zram swap starts, which is after systemd-sysctl has read
+  `/etc/sysctl.d`: a sysctl file alone is undone at every start. Its
+  own `70-cachyos-settings.conf` says 100; what runs is 150. A later
+  udev rule (Olo's `99-olo-swappiness.rules`) sets it last.
+- **`/boot` is mode 700** there, so nothing run as the person can see
+  the start-up images or boot entries (`ls /boot`: permission denied);
+  read the boot loader's settings in `/etc/default` instead (GRUB's on
+  this computer, `GRUB_CMDLINE_LINUX_DEFAULT` holding Arch's arguments
+  and `GRUB_CMDLINE_LINUX` empty), and its kernel's package from
+  `/usr/lib/modules/$(uname -r)/pkgbase` (`linux-zen`). Its mkinitcpio
+  has Plymouth's hook already; its command line has `quiet` but no
+  `splash`.
+- **libalpm plans without root, and without the lock.** A
+  transaction begun with `ALPM_TRANS_FLAG_NOLOCK` (what `pacman -Sup`
+  uses) prepares as the person against a database folder whose `local`
+  is a link to pacman's and whose `sync` holds the lists (OS Updates'
+  copy, `~/.cache/olo/pacman`), and `alpm_trans_commit` refuses it, so
+  a preview can't change anything (`arch::preview`). libalpm also does a
+  whole update as the person against a root the person owns: a test's
+  made-up Arch with `SigLevel = Never`, a `file://` server and plain
+  `.pkg.tar` files (no compression needed) holding `.PKGINFO` and the
+  files (`olo_pacman::fake`).
+- **cachy-update is arch-update** (`/usr/share/arch-update/lib`): a
+  user timer, `arch-update.timer`, and a tray started from
+  `/etc/xdg/autostart` with no `OnlyShowIn` (Olo's session doesn't run
+  autostart files). OS Updates' Maintenance offers to turn the timer
+  off; Olo's own check (`olo-updates --check`, every 12 hours from the
+  session) tells of updates then.
+- **Arch's security tracker and packaging histories** (2026-12-11):
+  `https://security.archlinux.org/issues/all.json` is every group
+  (2,444, 900 KB): `packages`, `status`, `severity` (Critical, High,
+  Medium, Low, Unknown), `type`, `affected`, `fixed` (null while
+  Vulnerable), `issues` (CVEs), `advisories` (ASAs). Arch's GitLab
+  answers a package base's commits with no account
+  (`api/v4/projects/archlinux%2Fpackaging%2Fpackages%2FBASE/repository/commits`).
+  CachyOS's packaging is `CachyOS/CachyOS-PKGBUILDS` (branch `master`,
+  a folder a base) only for what it packages itself (`bash` in
+  `cachyos-znver4`, `5.3.20-3`); its rebuilds of Arch's (`apache`
+  `2.4.72-1.1` in `cachyos-extra-znver4`) aren't there and are Arch's.
+  GitHub gives 60 requests an hour without an account.
+- **Read libalpm's numbers from its header, not by counting.**
+  `alpm.h` (pacman 7.1, libalpm 16.0.1) numbers its errors and events
+  with gaps a count from the top gets wrong (`ALPM_ERR_UNSATISFIED_DEPS`
+  is 45, `ALPM_ERR_RETRIEVE` 49). Print them and the structures'
+  offsets with a small C program (`#include <alpm.h>`, `offsetof`,
+  `cc … -lalpm`) before writing them into `olo_pacman::alpm`.
+- **To try OS Updates' Arch side headless**, give it a made-up root:
+  `OLO_PACMAN_ROOT=DIR` (an `etc/pacman.conf` with `SigLevel = Never`
+  and `file://` servers, a `var/lib/pacman/local`, the lists,
+  `etc/os-release`) and `OLO_UPDATES_HELPER=direct`, which runs
+  libalpm in OS Updates' own process against it (`olo_pacman::fake`
+  makes the packages and the repository). `olo-xdg`'s
+  `what_olos_apps_open` fails on this computer whatever the change: WPS
+  Office claims .docx here.
+- **When libalpm asks, and what it owns** (pacman 7.1's source,
+  2026-12-12). It asks whether to replace a package in
+  `alpm_sync_sysupgrade`, before `alpm_trans_prepare`; about conflicts,
+  held-back packages, packages to leave out and providers in prepare;
+  about a key to import and a damaged download in `alpm_trans_commit`.
+  A question callback with nobody to hear must answer no, and a
+  provider question -1: 0 there chooses the first provider. A package
+  `alpm_add_pkg` takes is the transaction's, freed by
+  `alpm_trans_release`; free only one it refuses. `alpm_trans_interrupt`
+  works only once the transaction is committing (just before
+  `ALPM_EVENT_TRANSACTION_START`), and the downloads before that run in
+  a forked process (with `DownloadUser`) that only a signal ends, which
+  libalpm then sends to its own process too. OS Updates doesn't stop a
+  commit at all.
+- **What a transaction takes away is in its plan, not pacman's print.**
+  `pacman -Sp --print-format` prints only what a transaction adds; a
+  package it removes (another's `replaces`, a conflict) never appears,
+  and pacman 7.1 under `--noconfirm` doesn't print a "Replace" line
+  either. libalpm's `alpm_trans_get_remove` after `alpm_trans_prepare`
+  lists them, and OS Updates' review reads it.
+- **`olo_kit::store::save` writes on a thread of its own.** A program
+  that returns from `main` without going through `olo_kit::run`
+  (a `--check` or `--list` subcommand) loses what it saved unless it
+  calls `olo_kit::store::flush()` first. `olo-updates --check` never
+  wrote its state, so it notified the same updates every hour.
+- **A minimal Arch lacks libraries a Workstation always has.**
+  libxkbcommon isn't there. Every kit program linked it, so the
+  Installer exited 127 before `main`, even for `--check`, until
+  `vendor/xkbcommon` began opening it on first use. `readelf -d BINARY | grep NEEDED`
+  shows what a program needs before it starts. `vulkan-icd-loader` comes
+  with no driver, and `pipewire` without its ALSA plugin
+  (`pipewire-audio`).
+
 ## Rex over a slow link, tried here (2026-11-22)
 
 - **The rig** is `tools/dev/rex-slow`: `rig.py` starts a scratch Rex

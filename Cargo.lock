@@ -8398,6 +8398,7 @@ name = "olo-kmod"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "tempfile",
 ]
 
 [[package]]
@@ -8594,6 +8595,24 @@ dependencies = [
  "olo-keychain",
  "olo-xdg",
  "serde_json",
+]
+
+[[package]]
+name = "olo-pacman"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "libc",
+ "olo-net",
+ "olo-pqc",
+ "quick-xml 0.42.0",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "ureq",
+ "zstd 0.14.3",
 ]
 
 [[package]]
@@ -9737,6 +9756,7 @@ dependencies = [
  "olo-kit",
  "olo-kit-base",
  "olo-net",
+ "olo-pacman",
  "olo-pqc",
  "olo-system",
  "olo-theme",
@@ -9744,6 +9764,8 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tar",
+ "tempfile",
  "tracing",
  "ureq",
 ]
@@ -16838,8 +16860,6 @@ checksum = "163b33ed8786455e2fa5d72f554057ce3f3182425434f756cd39c99839d88e23"
 [[package]]
 name = "xkbcommon"
 version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d66ca9352cbd4eecbbc40871d8a11b4ac8107cfc528a6e14d7c19c69d0e1ac9"
 dependencies = [
  "libc",
  "memmap2",

@@ -1,13 +1,20 @@
 //! olo-installer: the Installer (Olo Setup, as it was first called).
-//! One program, downloaded from Olo's releases and run on a stock
-//! Fedora Workstation, that makes it Olo: full screen, BeOS's Installer
-//! for Olo (ui.rs: the licence to agree to, then one window with Begin
-//! in it); what Olo needs installed from Fedora through PackageKit,
-//! Olo itself downloaded, checked and put in the home folder, Olo on the
-//! login screen's menu, and, if chosen, Olo's login screen, boot splash
-//! and RPM Fusion (plan.rs). What needs root is Olo Doctor's privileged
-//! helper, this program run again through pkexec. It can be stopped and
-//! run again: each stage does only what isn't done.
+//! This program comes from the Olo releases. It changes a stock Fedora
+//! Workstation into Olo. It also runs on Arch Linux and CachyOS, without
+//! the parts that are made for Fedora. It does these steps:
+//! - It shows the BeOS Installer for Olo in full screen (ui.rs): first
+//!   the licence, then one window with the Begin button.
+//! - It installs the packages that Olo needs from the repositories of the
+//!   system, through PackageKit.
+//! - It downloads Olo, checks it and puts it in the home folder.
+//! - It adds Olo to the menu of the login screen.
+//! - If the person selects them, it installs the Olo login screen, the
+//!   boot splash and RPM Fusion (plan.rs).
+//!
+//! For the work that needs root, the program uses the privileged helper
+//! of Olo Doctor: it runs this program again through pkexec. You can stop
+//! the program and run it again. Each stage does only the work that is
+//! not done.
 //!
 //! ```text
 //! olo-installer                    the window
@@ -16,6 +23,9 @@
 //!                                  those chosen (tests; an agent)
 //! olo-installer --bundle URL|FILE  that archive (its .sha256 beside it),
 //!                                  not the newest release's
+//! olo-installer --without-wallpapers
+//!                                  do not download the Olo wallpapers
+//!                                  (1.6 GB); use with the other options
 //! olo-installer --console [--yes] [--login-screen] [--boot-splash] [--rpm-fusion]
 //!                                  the same, in the terminal, with no
 //!                                  window: a Fedora with no desktop (a
@@ -48,12 +58,13 @@ fn main() {
     if args.iter().any(|a| a == "--check") {
         let c = plan::look();
         let why = plan::unsuitable(&c);
-        let v = serde_json::json!({"fedora": c.fedora, "variant": c.variant, "user": c.user, "arch": bundle::arch(), "free": c.free, "nvidia": c.nvidia, "installed": c.installed, "suitable": why.is_none(), "why": why});
+        let v = serde_json::json!({"fedora": c.fedora, "arch_linux": c.arch, "variant": c.variant, "user": c.user, "arch": bundle::arch(), "free": c.free, "nvidia": c.nvidia, "installed": c.installed, "suitable": why.is_none(), "why": why});
         println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
         std::process::exit(if why.is_none() { 0 } else { 1 });
     }
     let given = args.iter().position(|a| a == "--bundle").and_then(|i| args.get(i + 1).cloned());
     let auto = args.iter().any(|a| a == "--yes");
+    plan::WITHOUT_WALLPAPERS.store(args.iter().any(|a| a == "--without-wallpapers"), std::sync::atomic::Ordering::Relaxed);
     let choices =
         plan::Choices { login_screen: args.iter().any(|a| a == "--login-screen"), boot_splash: args.iter().any(|a| a == "--boot-splash"), rpm_fusion: args.iter().any(|a| a == "--rpm-fusion") };
     if args.iter().any(|a| a == "--console") {

@@ -22,9 +22,10 @@ use olo_doctor::{
 
 use crate::bundle;
 
-/// What Olo needs to run, from Fedora's own repositories: Olo Doctor's
-/// list, which it also checks (`olo_doctor::needs`).
-pub use olo_doctor::needs::PACKAGES;
+/// The packages that Olo needs to run (`olo_doctor::needs`): one list for
+/// the Fedora repositories and one list for the Arch repositories. Olo
+/// Doctor also checks the Fedora list.
+pub use olo_doctor::needs::{ARCH_PACKAGES, PACKAGES};
 
 /// What the person chose (the Choose page).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +67,11 @@ impl Choices {
     }
 }
 
+/// `--without-wallpapers`: the Installer does not download the Olo
+/// wallpapers (1.6 GB of each release). Without them, the desktop has one
+/// plain colour.
+pub static WITHOUT_WALLPAPERS: AtomicBool = AtomicBool::new(false);
+
 /// What the window is told.
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -104,6 +110,11 @@ pub enum Event {
 #[derive(Debug, Clone, Default)]
 pub struct Computer {
     pub fedora: Option<u32>,
+    /// True on Arch Linux and on systems made from it (CachyOS,
+    /// EndeavourOS). On these systems the Installer installs Olo without
+    /// the parts that are made for Fedora: the login screen, the boot
+    /// splash and RPM Fusion.
+    pub arch: bool,
     pub variant: String,
     pub atomic: bool,
     pub user: String,
@@ -123,6 +134,7 @@ pub fn look() -> Computer {
     let field = |k: &str| os.lines().find_map(|l| l.strip_prefix(&format!("{k}="))).map(|v| v.trim_matches('"').to_owned());
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let fedora = (field("ID").as_deref() == Some("fedora")).then(|| field("VERSION_ID").and_then(|v| v.parse().ok())).flatten();
+    let arch = fedora.is_none() && olo_xdg::apps::is_arch(Path::new("/"));
     // SAFETY: statvfs into a zeroed struct.
     let free = unsafe {
         let mut s: libc::statvfs = std::mem::zeroed();
@@ -132,6 +144,7 @@ pub fn look() -> Computer {
     let nvidia = std::fs::read_dir("/sys/bus/pci/devices").into_iter().flatten().flatten().any(|d| std::fs::read_to_string(d.path().join("vendor")).is_ok_and(|v| v.trim() == "0x10de"));
     Computer {
         fedora,
+        arch,
         variant: field("VARIANT").or_else(|| field("NAME")).unwrap_or_default(),
         atomic: Path::new("/run/ostree-booted").exists(),
         user: std::env::var("USER").unwrap_or_default(),
@@ -150,7 +163,8 @@ pub fn unsuitable(c: &Computer) -> Option<String> {
         return Some("The Installer runs as you, not as root: it asks for the administrator's password when it needs it.".into());
     }
     match c.fedora {
-        None => return Some("Olo installs on Fedora (44 or 45); this isn't Fedora.".into()),
+        None if c.arch => {}
+        None => return Some("Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.".into()),
         Some(v) if v < 44 => return Some(format!("Olo needs Fedora 44 or newer; this is Fedora {v}. Upgrade Fedora first.")),
         _ => {}
     }
@@ -285,6 +299,10 @@ impl Root {
 pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, tell: impl Fn(Event) + Send + Sync + 'static) {
     let tell: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(tell);
     let c = look();
+    // RPM Fusion is Fedora's alone (Arch's own repositories have what it
+    // adds); the login screen and the boot splash are installed on Arch
+    // as on Fedora, with Arch's tools (olo_doctor::distro).
+    let choices = if c.arch { Choices { rpm_fusion: false, ..choices } } else { choices };
     let fail = |what: &str, why: String, advice: &str| Event::Failed { what: what.to_owned(), why, advice: advice.to_owned() };
     let mut stages = vec!["Checking this computer", "Getting what Olo needs", "Downloading Olo", "Unpacking Olo", "Copying files", "Adding Olo to the login screen"];
     if choices.rpm_fusion {
@@ -308,13 +326,18 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
 
     stage(stages[0]);
     if let Some(why) = unsuitable(&c) {
-        return say(fail("This computer", why, "The Installer installs on Fedora Workstation 44 or newer."));
+        return say(fail("This computer", why, "The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS."));
     }
-    say(Event::Note(format!("Fedora {} {}, {}; {:.0} GB free.", c.fedora.unwrap_or(0), c.variant, bundle::arch(), c.free as f64 / (1u64 << 30) as f64)));
+    let system = match c.fedora {
+        Some(v) => format!("Fedora {v} {}", c.variant),
+        None => c.variant.clone(),
+    };
+    say(Event::Note(format!("{system}, {}; {:.0} GB free.", bundle::arch(), c.free as f64 / (1u64 << 30) as f64)));
 
     stage("Getting what Olo needs");
-    // (A minimal Fedora has no PackageKit, which the rest installs
-    // through: put in place first, with Fedora's own dnf, this once.)
+    // (A minimal Fedora, or an Arch without it, has no PackageKit, which
+    // the rest installs through: put in place first, with the system's
+    // own dnf or pacman, this once.)
     let missing = olo_system::packages::missing_services();
     if !missing.is_empty() {
         say(Event::Note(format!("Installing {} first, which Olo installs software through.", missing.join(" and "))));
@@ -322,12 +345,15 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
             return say(fail("Getting what Olo needs", e, "Check the network connection, then try again."));
         }
     }
-    let mut packages: Vec<String> = PACKAGES.iter().map(|s| (*s).to_owned()).collect();
+    let mut packages: Vec<String> = if c.arch { ARCH_PACKAGES } else { PACKAGES }.iter().map(|s| (*s).to_owned()).collect();
+    if c.arch {
+        packages.extend(olo_doctor::needs::arch_vulkan_drivers(Path::new("/")).into_iter().map(str::to_owned));
+    }
     if choices.boot_splash {
-        packages.push("plymouth-plugin-two-step".into());
+        packages.extend(olo_doctor::distro::package(Path::new("/"), olo_system::splash::PLUGIN_PACKAGE));
     }
     if let Err(e) = root.run(vec![Step::InstallPackages { names: packages }], &say) {
-        return say(fail("Getting what Olo needs", e, "Check the network connection, then try again. If Fedora's software was updating, let it finish first."));
+        return say(fail("Getting what Olo needs", e, "Check the network connection, then try again. If the system's software was updating, let it finish first."));
     }
     if stopped() {
         return say(Event::Stopped);
@@ -351,8 +377,16 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
         Err(e) => return say(fail("Finding Olo", e, "Check the network connection, then try again.")),
     };
     say(Event::Note(format!("Olo: {}", source.name)));
+    let skip = if WITHOUT_WALLPAPERS.load(Ordering::Relaxed) {
+        match bundle::left_out(&source, &["olo-wallpapers-"]) {
+            Ok(hashes) => hashes,
+            Err(e) => return say(fail("Finding Olo", e, "Check the network connection, then try again.")),
+        }
+    } else {
+        Vec::new()
+    };
     let mut last = -1i64;
-    let archives = bundle::fetch(&source, &[], &stop, &mut |file, files, got, total| {
+    let archives = bundle::fetch(&source, &skip, &stop, &mut |file, files, got, total| {
         let mb = (got >> 20) as i64 + ((file as i64) << 40);
         if mb != last {
             last = mb;
@@ -437,7 +471,7 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
         match root.run(steps, &say) {
             Ok(()) => restart = true,
             Err(e) if none => return say(fail("Installing Olo's login screen", e, "Try again: this computer has no other login screen, so Olo needs its own.")),
-            Err(e) => return say(fail("Installing Olo's login screen", e, "Try again, or leave it out: Olo is on GDM's session menu either way.")),
+            Err(e) => return say(fail("Installing Olo's login screen", e, "Try again, or leave it out: Olo is on the login screen's session menu either way.")),
         }
     }
     if choices.boot_splash {
@@ -485,6 +519,17 @@ fn default_session(session: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The Installer starts on a system without libxkbcommon (a minimal
+    /// Arch), so `--check` and `--console` run and it can install it: the
+    /// kit it's built with opens the library when a keyboard is first
+    /// used, never as the program loads. Linked, the program exited 127
+    /// before `main`. (This test program is built with the same kit.)
+    #[test]
+    fn starts_without_libxkbcommon() {
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+        assert!(!maps.contains("libxkbcommon"), "libxkbcommon was loaded with the program");
+    }
+
     /// Run again, Setup chooses what it installed before (and updates it).
     #[test]
     fn what_was_installed_is_chosen_again() {
@@ -507,6 +552,17 @@ mod tests {
         assert_eq!(Choices::default().and(had), had);
         assert_eq!(Choices { login_screen: true, ..Choices::default() }.and(Choices::default()).login_screen, true);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Olo can install on CachyOS and on the other systems made from
+    /// Arch. On a system that is not Fedora or Arch, the Installer tells
+    /// the person why it cannot install.
+    #[test]
+    fn arch_can_have_olo() {
+        let arch = Computer { arch: true, variant: "CachyOS Linux".into(), free: 20 << 30, ..Computer::default() };
+        assert_eq!(unsuitable(&arch), None);
+        let other = Computer { free: 20 << 30, ..Computer::default() };
+        assert!(unsuitable(&other).is_some_and(|why| why.contains("Arch Linux")), "{:?}", unsuitable(&other));
     }
 
     #[test]

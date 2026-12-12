@@ -1,0 +1,73 @@
+# tools/needs.txt on Arch Linux and the systems made from it (CachyOS,
+# EndeavourOS, Manjaro): each of its checks with the Arch package that
+# answers it, and, where Arch keeps the file elsewhere (/usr/lib, not
+# /usr/lib64 or /usr/libexec), the check to make there instead:
+#
+#   CHECK PACKAGE [ARCH-CHECK]
+#
+# tools/setup.sh reads it on Arch, and stops at a check of needs.txt's
+# with no line here: a check added there is added here too.
+
+cmd:cc gcc
+cmd:c++ gcc
+cmd:clang clang
+lib:libclang.so clang
+cmd:nasm nasm
+cmd:mold mold
+cmd:pkg-config pkgconf
+cmd:make make
+cmd:perl perl
+cmd:python3 python
+cmd:m4 m4
+cmd:git git
+cmd:git-lfs git-lfs
+cmd:zig zig
+
+pc:wayland-server wayland
+pc:xkbcommon libxkbcommon
+pc:libinput libinput
+pc:libudev systemd-libs
+pc:gbm mesa
+pc:egl libglvnd
+pc:libdrm libdrm
+pc:libseat seatd
+pc:pixman-1 pixman
+pc:libdisplay-info libdisplay-info
+pc:freetype2 freetype2
+pc:harfbuzz harfbuzz
+pc:fontconfig fontconfig
+pc:zlib zlib
+pc:liblzma xz
+pc:bzip2 bzip2
+pc:libpipewire-0.3 libpipewire
+pc:libspa-0.2 libpipewire
+pc:libelf libelf
+
+# On Fedora, mesa-vulkan-drivers contains all the Vulkan drivers. On
+# Arch, each driver is a separate package. The test desktops use the
+# software driver, lavapipe.
+glob:/usr/lib64/dri/*.so mesa glob:/usr/lib/dri/*.so
+lib:libvulkan.so.1 vulkan-icd-loader
+glob:/usr/share/vulkan/icd.d/*.json vulkan-swrast glob:/usr/share/vulkan/icd.d/lvp_icd*.json
+file:/usr/libexec/fprintd fprintd file:/usr/lib/fprintd
+cmd:pipewire pipewire
+lib:spa-0.2/alsa/libspa-alsa.so pipewire-audio
+cmd:wireplumber wireplumber
+file:/usr/libexec/xdg-desktop-portal xdg-desktop-portal file:/usr/lib/xdg-desktop-portal
+cmd:pkexec polkit
+cmd:NetworkManager networkmanager
+file:/usr/libexec/bluetooth/bluetoothd bluez file:/usr/lib/bluetooth/bluetoothd
+font:Nimbus_Sans gsfonts
+font:Noto_Sans noto-fonts
+font:Noto_Sans_Mono noto-fonts
+font:Noto_Sans_CJK_JP noto-fonts-cjk
+font:Noto_Sans_Symbols noto-fonts
+font:DejaVu_Sans ttf-dejavu
+font:DejaVu_Sans_Mono ttf-dejavu
+font:Liberation_Sans ttf-liberation
+font:Liberation_Mono ttf-liberation
+font:JetBrains_Mono ttf-jetbrains-mono
+
+py:PIL python-pillow
+cmd:bwrap bubblewrap
+cmd:passt passt

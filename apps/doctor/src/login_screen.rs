@@ -13,8 +13,18 @@ use std::path::{Path, PathBuf};
 
 use crate::fix::{Step, UnitAction};
 
-/// Its PAM services (/etc/pam.d), by name.
+/// Its PAM services (/etc/pam.d), by name: Fedora's (with its
+/// password-auth, postlogin and SELinux's modules), and Arch's (with its
+/// system-local-login, as SDDM's are), which [`pam`] chooses between.
 pub const PAM: &[(&str, &str)] = &[("olo-login", include_str!("../../../data/pam/olo-login")), ("olo-login-greeter", include_str!("../../../data/pam/olo-login-greeter"))];
+pub const PAM_ARCH: &[(&str, &str)] = &[("olo-login", include_str!("../../../data/pam/arch/olo-login")), ("olo-login-greeter", include_str!("../../../data/pam/arch/olo-login-greeter"))];
+
+/// The PAM services for the system under `fs`: Fedora's stacks are
+/// nowhere else, and a service that includes one that isn't there lets
+/// no one in.
+pub fn pam(fs: &Path) -> &'static [(&'static str, &'static str)] {
+    if crate::distro::of(fs) == crate::distro::System::Arch { PAM_ARCH } else { PAM }
+}
 /// Its PAM services no longer: the login screen logs in by the password
 /// alone (it opens the keyring; a face or a fingerprint left it locked).
 pub const PAM_GONE: &[&str] = &["olo-login-face", "olo-login-fingerprint"];
@@ -65,7 +75,7 @@ pub fn steps(bin: &Path, share: &Path, instead: Option<&str>) -> Vec<Step> {
             steps.push(Step::CopyTree { from: share.join(d), to: PathBuf::from(SHARE).join(d), mode: 0o644 });
         }
     }
-    for (name, text) in PAM {
+    for (name, text) in pam(Path::new("/")) {
         steps.push(Step::WriteFile { path: PathBuf::from("/etc/pam.d").join(name), content: (*text).to_owned(), mode: 0o644 });
     }
     for name in PAM_GONE {
@@ -95,6 +105,9 @@ pub fn steps(bin: &Path, share: &Path, instead: Option<&str>) -> Vec<Step> {
     steps.push(Step::WriteFile { path: PathBuf::from("/etc/systemd/system").join(SERVICE), content: UNIT.to_owned(), mode: 0o644 });
     steps.push(Step::Unit { name: SERVICE.into(), action: UnitAction::Reload });
     if let Some(other) = instead.filter(|u| *u != SERVICE) {
+        // (Kept, so going back starts this one again, not another also
+        // installed.)
+        steps.push(Step::WriteFile { path: PathBuf::from("/").join(REPLACED), content: format!("{other}\n"), mode: 0o644 });
         steps.push(Step::Unit { name: other.into(), action: UnitAction::Disable });
     }
     // (A computer that starts to its console, a minimal Fedora's
@@ -141,6 +154,45 @@ pub fn display_manager(fs: &Path) -> Option<String> {
     link.file_name().map(|n| n.to_string_lossy().into_owned())
 }
 
+/// Where the display manager Olo's login screen took the place of is
+/// kept (its unit's name, a line), under the root: by Olo Doctor's fix
+/// and by tools/install-login.sh --switch.
+pub const REPLACED: &str = "etc/olo/login-replaced";
+
+/// The display managers Olo's login screen can go back to: each unit and
+/// its name.
+const OTHERS: [(&str, &str); 2] = [("gdm.service", "GDM"), ("sddm.service", "SDDM")];
+
+/// The display manager to go back to from Olo's login screen, under the
+/// root `fs` (its unit and its name), of those installed: the one it took
+/// the place of, as kept; else one running now (systemd started it after
+/// Olo's failed); else the only one installed, or GDM where both are.
+pub fn previous(fs: &Path) -> Option<(&'static str, &'static str)> {
+    let installed: Vec<(&str, &str)> = OTHERS.into_iter().filter(|(u, _)| ["usr/lib/systemd/system", "etc/systemd/system"].iter().any(|d| fs.join(d).join(u).exists())).collect();
+    let kept = std::fs::read_to_string(fs.join(REPLACED)).unwrap_or_default();
+    let running = |u: &str| fs.join("run/systemd/units").join(format!("invocation:{u}")).symlink_metadata().is_ok();
+    installed.iter().find(|(u, _)| kept.trim() == *u).or_else(|| installed.iter().find(|(u, _)| running(u))).or(installed.first()).copied()
+}
+
+/// The steps that put back Olo's login screen's PAM services missing
+/// under `fs` (`missing_pam`), and nothing else.
+pub fn pam_repair(fs: &Path) -> Vec<Step> {
+    let missing = missing_pam(fs);
+    pam(fs)
+        .iter()
+        .filter(|(name, _)| missing.contains(name))
+        .map(|(name, text)| Step::WriteFile { path: PathBuf::from("/etc/pam.d").join(name), content: (*text).to_owned(), mode: 0o644 })
+        .collect()
+}
+
+/// Olo's login screen's PAM services (`pam`) not in `/etc/pam.d` under
+/// `fs`, by name. Without `olo-login`, PAM has no rules for the service
+/// olo-login asks it to check the password with, and refuses every
+/// password.
+pub fn missing_pam(fs: &Path) -> Vec<&'static str> {
+    pam(fs).iter().map(|(name, _)| *name).filter(|name| !fs.join("etc/pam.d").join(name).exists()).collect()
+}
+
 /// The login screen's copies older than the programs in `bin` (by when
 /// each was written: an upgrade writes `bin`'s after the copies), by name;
 /// the PAM module that opens the keyring, missing or older than the
@@ -173,7 +225,7 @@ pub fn stale(fs: &Path, bin: &Path) -> Vec<&'static str> {
         old.push(SERVICE);
     }
     let pam = fs.join("etc/pam.d");
-    if PAM.iter().any(|(name, text)| std::fs::read_to_string(pam.join(name)).is_ok_and(|t| t != *text)) || PAM_GONE.iter().any(|name| pam.join(name).exists()) {
+    if self::pam(fs).iter().any(|(name, text)| std::fs::read_to_string(pam.join(name)).is_ok_and(|t| t != *text)) || PAM_GONE.iter().any(|name| pam.join(name).exists()) {
         old.push("its PAM services");
     }
     old
@@ -196,6 +248,35 @@ mod tests {
         // The unit before the hand-over moved to systemd.
         std::fs::write(&unit, UNIT.replace("OnFailure=gdm.service sddm.service", "OnFailure=plymouth-quit.service")).unwrap();
         assert_eq!(stale(&fs, &bin), [SERVICE]);
+    }
+
+    /// On Arch, the PAM services are Arch's (its system-local-login, as
+    /// SDDM's): Fedora's include password-auth and postlogin, which Arch
+    /// hasn't, and would let no one in. Fedora's there are stale, and
+    /// the fix writes Arch's.
+    #[test]
+    fn arch_gets_pam_services_of_its_own() {
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-pam-arch-").tempdir_in("/var/tmp").unwrap();
+        let base = tmp.path().to_path_buf();
+        let (fs, bin) = (base.join("fs"), base.join("bin"));
+        std::fs::create_dir_all(fs.join("etc/pam.d")).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(fs.join("etc/os-release"), "ID=cachyos\nID_LIKE=arch\n").unwrap();
+        assert_eq!(pam(&fs), PAM_ARCH);
+        for (name, text) in PAM_ARCH {
+            assert!(!text.contains("password-auth") && !text.contains("postlogin") && !text.contains("pam_selinux"), "{name}");
+        }
+        assert!(PAM_ARCH[0].1.lines().any(|l| l.split_whitespace().collect::<Vec<_>>() == ["auth", "include", "system-local-login"]));
+        for (name, text) in PAM {
+            std::fs::write(fs.join("etc/pam.d").join(name), text).unwrap();
+        }
+        assert_eq!(stale(&fs, &bin), ["its PAM services"], "Fedora's on Arch");
+        for (name, text) in PAM_ARCH {
+            std::fs::write(fs.join("etc/pam.d").join(name), text).unwrap();
+        }
+        assert!(stale(&fs, &bin).is_empty());
+        std::fs::write(fs.join("etc/os-release"), "ID=fedora\n").unwrap();
+        assert_eq!(pam(&fs), PAM);
     }
 
     /// The module that opens the keyring with the login password, as an

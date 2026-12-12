@@ -257,7 +257,7 @@ pub fn other_app(item: &Item) -> bool {
 pub fn fixed() -> Vec<Item> {
     let mut items = Vec::new();
     let mut ours = Vec::new();
-    for (bin, name, icon) in OUR_APPS.iter().filter(|(bin, _, _)| olo_xdg::find_program(bin).is_some()) {
+    for (bin, name, icon) in OUR_APPS.iter().filter(|(bin, _, _)| olo_xdg::apps::offered(bin)) {
         ours.push(*bin);
         items.push(Item::new(Kind::Application, *name, Action::Spawn(vec![bin.to_string()])).icon(*icon).keywords(bin.trim_start_matches("olo-")));
     }

@@ -592,6 +592,9 @@ A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 ホイール1目盛りでスクロールする距離を、ChromeなどでもOloのアプリと同じにします。
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+パッケージの署名鍵が信頼されなかったため、何も変更していません。
+
 A palm, ignored ({} so far)
 手のひらとして無視（これまでに{}）
 
@@ -1620,6 +1623,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 別のプログラム（BlueFerryまたはGNOMEのobexd）が電話のメッセージ用プロファイルを使用中です。Olo DoctorでBlueFerryを削除できます。
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+別のプログラムがパッケージを変更しています（pacman。ターミナルで動いているかもしれません）。終わってからもう一度試してください。
 
 Another skill of this name is there
 同じ名前の別のスキルがあります
@@ -8223,6 +8229,72 @@ The Vault service and its passwords and keys stay on this host.
 
 The provider account selection will be cleared.
 プロバイダーのアカウントの選択が解除されます。
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+一部のパッケージをダウンロードできませんでした。ミラーに接続できないか、更新が遅れています。後でもう一度試してください。
+
+Stopped before anything was changed.
+何も変更しないうちに停止しました。
+
+Install {}, which is held back?
+保留中の {} をインストールしますか?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+更新には {} が必要ですが、pacman.conf (IgnorePkg または IgnoreGroup) またはこの確認画面で保留されています。これがないと更新できません。
+
+Don’t Install
+インストールしない
+
+Replace {} with {}?
+{} を {} に置き換えますか?
+
+{} from {} replaces {}, which is removed.
+{1} の {0} が {2} を置き換えます。置き換えられるパッケージは削除されます。
+
+Don’t Replace
+置き換えない
+
+Remove {}?
+{} を削除しますか?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} はインストール済みの {} と競合します。{} を残すと更新できません。
+
+Don’t Remove
+削除しない
+
+Delete a damaged download?
+破損したダウンロードを削除しますか?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} は破損しているため ({})、更新は何も変更せずに停止しました。削除すると、次の更新で再びダウンロードされます。
+
+Update without these packages?
+これらのパッケージなしで更新しますか?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+これらのパッケージに必要なものが見つかりません: {}。残りはこれらなしで更新できますが、Arch ではこれを部分アップグレードと呼びます。
+
+Don’t Update
+更新しない
+
+Update the Rest
+残りを更新
+
+Which package should provide {}?
+{} を提供するパッケージはどれにしますか?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+更新には {} が必要で、複数のパッケージがこれを提供しています。インストールするものを選んでください。
+
+Once begun, an update on Arch can’t be stopped.
+Arch の更新は、一度始まると停止できません。
+
+Replaced by {}
+{} に置き換え
+
+Conflicts with {}
+{} と競合
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 画面の履歴と画像を削除します。Chrome のプロファイルと残りのファイルはホストのゴミ箱に移します。
@@ -17914,6 +17986,9 @@ There is no limit “{}”.
 There is nothing to share.
 共有するものがありません。
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+更新に必要な空きディスク容量がありません。パッケージのキャッシュを整理（メンテナンス）してから、もう一度試してください。
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 {}の空き容量が足りません。期間を短くするか、空き容量を確保してください。
 
@@ -24091,6 +24166,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} was already removed.
 {} はすでに削除されていました。
 
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} は変更したとおりに残しました。パッケージの新しい版はその隣に {}.pacnew として置かれています。
+
 {} was made again since you were asked.
 確認のあとで {} が作り直されました。
 
@@ -25611,3 +25689,273 @@ Redone: {}.
 
 {}. ⌘Z takes it back.
 {}。⌘Z で取り消せます。
+
+A security problem
+セキュリティの問題
+
+Arch news
+Archのニュース
+
+Architecture
+アーキテクチャ
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+Archのセキュリティトラッカーは、影響を受けるバージョンを{}、修正を{}としています。
+
+Asking for permission…
+許可を求めています…
+
+CachyOS’s updater
+CachyOSのアップデーター
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+CachyOSのアップデーターの確認をオフにできませんでした: {}
+
+Changing the packages…
+パッケージを変更しています…
+
+Checked after each update
+更新のたびに確認
+
+Checks once a day
+1日に1回確認
+
+Clean Package Cache
+パッケージキャッシュを消去
+
+Clean Package Cache…
+パッケージキャッシュを消去…
+
+Cleaning the cache…
+キャッシュを消去しています…
+
+Couldn’t be read
+読み取れません
+
+Downloading {}
+{}をダウンロードしています
+
+Downloading: {} of {}
+ダウンロード中: {}／{}
+
+Error: {}
+エラー: {}
+
+Fetched
+取得日時
+
+Fetching Arch’s security advisories…
+Archのセキュリティ勧告を取得しています…
+
+Fetching the repositories’ lists…
+リポジトリの一覧を取得しています…
+
+It now also changes: {}.
+さらに変更されるもの: {}。
+
+It now also removes: {}.
+さらに削除されるもの: {}。
+
+It only installed packages: nothing older to put back.
+パッケージをインストールしただけです。戻す古いものはありません。
+
+Its checks are off
+確認はオフです
+
+Its packaging’s whole history
+パッケージングの全履歴
+
+Its page on archlinux.org
+archlinux.orgのページ
+
+Maintenance
+メンテナンス
+
+Mirror List
+ミラーリスト
+
+Needs
+依存
+
+No longer in it: {}.
+含まれなくなったもの: {}。
+
+None now.
+現在はありません。
+
+None since the last update
+前回の更新以降なし
+
+None to merge
+マージするものはありません
+
+Not needed
+不要
+
+Nothing read yet.
+まだ何も読んでいません。
+
+Nothing to clean
+消去するものはありません
+
+Nothing to do: everything is up to date.
+何もすることはありません。すべて最新です。
+
+OS Updates reads what’s installed and what each repository has.
+OSアップデートは、インストール済みのものと各リポジトリにあるものを読み取ります。
+
+Open OS Updates to review them.
+OSアップデートを開いて確認してください。
+
+Order
+順序
+
+Package cache
+パッケージキャッシュ
+
+Packages nothing needs
+何にも必要とされないパッケージ
+
+Read Arch’s news first: it says when an update needs something done by hand.
+まずArchのニュースを読んでください。更新に手作業が必要なときはそこに書かれています。
+
+Reading Arch’s news…
+Archのニュースを読んでいます…
+
+Reading its packaging’s history…
+パッケージングの履歴を読んでいます…
+
+Remove Packages Nothing Needs…
+何にも必要とされないパッケージを削除…
+
+Remove These Packages…
+これらのパッケージを削除…
+
+Remove {n} Packages Nothing Needs
+other: 何にも必要とされない{n}個のパッケージを削除
+
+Restart Services
+サービスを再起動
+
+Restart These Services
+これらのサービスを再起動
+
+Restarting the services…
+サービスを再起動しています…
+
+Select a repository to see where its packages come from.
+リポジトリを選ぶと、そのパッケージの取得元が表示されます。
+
+Select a row to see what it is and what can be done.
+行を選ぶと、その内容とできることが表示されます。
+
+Settings files
+設定ファイル
+
+Since the review
+確認後
+
+The cache was cleaned: {} freed.
+キャッシュを消去しました: {}を解放。
+
+The cache wasn’t cleaned: {}
+キャッシュを消去できませんでした: {}
+
+The installed packages can’t be read: {}
+インストール済みのパッケージを読み取れません: {}
+
+The kernel was updated: restart to use it
+カーネルが更新されました。使うには再起動してください
+
+The mirrors have newer lists than when you reviewed it.
+確認したときよりも新しい一覧がミラーにあります。
+
+The news couldn’t be read: {}
+ニュースを読み取れませんでした: {}
+
+The update has changed since you reviewed it
+確認した後で更新内容が変わりました
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+これらのサービスは、更新で置き換えられたライブラリをまだ使っています: {}。メンテナンスから再起動するか、コンピュータを再起動してください。
+
+Trust this packager’s key?
+このパッケージャーの鍵を信頼しますか?
+
+Turn Off Its Checks
+確認をオフにする
+
+Turning off CachyOS’s updater’s checks…
+CachyOSのアップデーターの確認をオフにしています…
+
+Waiting for your answer
+回答を待っています
+
+Warning: {}
+警告: {}
+
+What Changed
+変更内容
+
+cache
+キャッシュ
+
+fetched {}
+{}に取得
+
+pacman asks this before changing anything.
+pacmanは何かを変更する前にこれを尋ねます。
+
+pacman couldn’t be asked: {}
+pacmanに問い合わせできませんでした: {}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacmanはダウンロードしたパッケージをすべて保持し、再ダウンロードせずに古いバージョンに戻せるようにします。消去しても、インストール済みの各パッケージの最新{}バージョンは残ります。
+
+pacman.conf names no repositories.
+pacman.confにリポジトリが指定されていません。
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+pacmanの設定(/etc/pacman.conf)を読み取れません: {}
+
+{n} More Advisories
+other: ほか{n}件の勧告
+
+{n} Packages
+other: {n}個のパッケージ
+
+{n} files to merge
+other: マージする{n}個のファイル
+
+{n} of them fix security problems. Open OS Updates to review them.
+other: そのうち{n}件はセキュリティの問題を修正します。OSアップデートを開いて確認してください。
+
+{n} run replaced libraries
+other: {n}個が置き換えられたライブラリを使用中
+
+{n} services restarted.
+other: {n}個のサービスを再起動しました。
+
+{n} since the last update
+other: 前回の更新以降{n}件
+
+{n} updates are waiting
+other: {n}件のアップデートが待機中です
+
+{} can go
+{}を削除できます
+
+{} couldn’t be restarted: {}
+{}を再起動できませんでした: {}
+
+{} of {} (a package in two repositories comes from the earlier one)
+{}／{}(2つのリポジトリにあるパッケージは先のリポジトリから取得されます)
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{}個のリポジトリ。/etc/pacman.confに記載された順に検索されます。
+
+{} {} isn’t in pacman’s cache any more.
+{} {}はもうpacmanのキャッシュにありません。
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {}はpacmanのキャッシュにないため、再インストールできません。

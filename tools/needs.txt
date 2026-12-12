@@ -87,6 +87,9 @@ font:JetBrains_Mono jetbrains-mono-fonts
 # that builds Olo has no need of them).
 file:/usr/libexec/fprintd fprintd
 cmd:pipewire pipewire
+# (PipeWire's ALSA plugin, without which it has no sinks or sources:
+# Fedora's is in pipewire-libs, Arch's in pipewire-audio.)
+lib:spa-0.2/alsa/libspa-alsa.so pipewire-libs
 cmd:wireplumber wireplumber
 file:/usr/libexec/xdg-desktop-portal xdg-desktop-portal
 cmd:pkexec polkit

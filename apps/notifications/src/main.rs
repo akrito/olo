@@ -1732,6 +1732,8 @@ const RELAUNCHES: &[(&str, &str, usize)] = &[
     ("olo-todo", "--show", 1),
     ("olo-mail", "--show", 1),
     ("olo-terminal", "--show-shell", 1),
+    // `--show updates`: what OS Updates' check in the background found.
+    ("olo-updates", "--show", 1),
     ("olo-rex", "--focus-block", 3),
     ("olo-rex", "--session", 2),
     ("olo-rex", "--focus-host", 1),

@@ -50,6 +50,15 @@ impl Places {
         self.root.join("lib/modules")
     }
 
+    /// Whether kernel `release` comes with a module named `name` of its
+    /// own, in `dir` of its tree (`kernel/net/ipv4`): `NAME.ko`, or that
+    /// compressed as the kernel's build compresses modules (`.zst`, `.xz`,
+    /// `.gz`). Olo's modules go in `extra/olo`, so they never count.
+    pub fn ships(&self, release: &str, dir: &str, name: &str) -> bool {
+        let dir = self.kernels().join(release).join(dir);
+        ["", ".zst", ".xz", ".gz"].iter().any(|ext| dir.join(format!("{name}.ko{ext}")).is_file())
+    }
+
     pub fn headers(&self, release: &str) -> PathBuf {
         self.kernels().join(release).join("build")
     }
@@ -235,6 +244,19 @@ pub trait Kernel {
 
 pub struct Running;
 
+/// What a failed build said that tells why: the compiler's errors (up to
+/// three), else make's last four lines. make's alone named only the
+/// object that failed (an ASUS PX13, 2026-12-12: "tcp_bbr3.o] Error 1",
+/// with the compiler's "has no member named 'min_tso_segs'" above it).
+fn why_it_failed(said: &str) -> String {
+    let lines: Vec<&str> = said.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let errors: Vec<&str> = lines.iter().copied().filter(|l| l.contains(": error:") || l.contains(": fatal error:")).take(3).collect();
+    if !errors.is_empty() {
+        return errors.join(" | ");
+    }
+    lines[lines.len().saturating_sub(4)..].join(" | ")
+}
+
 impl Kernel for Running {
     fn build(&mut self, headers: &Path, dir: &Path) -> Result<(), String> {
         // The kernel's own build system: the one program this runs.
@@ -252,9 +274,7 @@ impl Kernel for Running {
         if out.status.success() {
             return Ok(());
         }
-        let said = String::from_utf8_lossy(&out.stderr);
-        let last: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).rev().take(4).collect();
-        Err(format!("the kernel's build failed: {}", last.into_iter().rev().collect::<Vec<_>>().join(" | ")))
+        Err(format!("the kernel's build failed: {}", why_it_failed(&String::from_utf8_lossy(&out.stderr))))
     }
 
     fn load(&mut self, module: &Path) -> Result<(), String> {
@@ -375,6 +395,26 @@ pub fn release() -> String {
 
 #[cfg(test)]
 mod tests {
+    /// A failed build reports the compiler's error, which is what Olo
+    /// Doctor shows. On the PX13's zen kernel (2026-12-12) make's last
+    /// lines named only the object that failed. The headers' Makefile
+    /// here fails with what that kernel's build printed.
+    #[test]
+    fn a_failed_build_says_the_compilers_error() {
+        let tmp = tempfile::Builder::new().prefix("olo-kmod-build-").tempdir_in("/var/tmp").unwrap();
+        let dir = tmp.path().to_path_buf();
+        let headers = dir.join("headers");
+        std::fs::create_dir_all(&headers).unwrap();
+        std::fs::write(headers.join("Makefile"), "modules:\n\t@cat said >&2; exit 1\n").unwrap();
+        std::fs::write(
+            headers.join("said"),
+            "warning: the compiler differs from the one used to build the kernel\n  The kernel was built by: gcc 15.2.1\ntcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?\n 2800 |         .min_tso_segs   = bbr_min_tso_segs,\nmake[3]: *** [Makefile.build:290: tcp_bbr3.o] Error 1\nmake[2]: *** [Makefile:2233: .] Error 2\n",
+        )
+        .unwrap();
+        let said = Running.build(&headers, &dir);
+        assert_eq!(said, Err("the kernel's build failed: tcp_bbr3.c:2800:10: error: 'struct tcp_congestion_ops' has no member named 'min_tso_segs'; did you mean 'tso_segs'?".to_owned()));
+    }
+
     use super::*;
 
     const MODULE: Module = Module { name: "olo_test", state: "olo-test", files: &[("Kbuild", "obj-m := olo_test.o\n"), ("olo_test.c", "the source"), ("olo_test.h", "its header")] };

@@ -594,6 +594,9 @@ Er is een nieuwere versie geïnstalleerd nadat {} was gestart. Herstart het om d
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 Eén stap van het muiswiel scrolt in Chrome en andere programma’s even ver als in Olo-apps.
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+De ondertekeningssleutel van een pakket werd niet vertrouwd, dus er is niets gewijzigd.
+
 A palm, ignored ({} so far)
 Een handpalm, genegeerd ({} tot nu toe)
 
@@ -1627,6 +1630,9 @@ Een ander programma heeft de telefoon
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Een ander programma beheert de berichtprofielen van de telefoon (obexd van BlueFerry of GNOME). Olo Doctor kan BlueFerry verwijderen.
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Een ander programma wijzigt pakketten (pacman, misschien in een terminal). Probeer het opnieuw als het klaar is.
 
 Another skill of this name is there
 Daar staat een andere skill met deze naam
@@ -8268,6 +8274,72 @@ De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host 
 
 The provider account selection will be cleared.
 De keuze van het provideraccount wordt gewist.
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+Sommige pakketten konden niet worden gedownload: de mirrors waren niet bereikbaar of lopen achter. Probeer het later opnieuw.
+
+Stopped before anything was changed.
+Gestopt voordat er iets werd gewijzigd.
+
+Install {}, which is held back?
+{} installeren, dat wordt tegengehouden?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+De update heeft {} nodig, dat pacman.conf (IgnorePkg of IgnoreGroup) of dit overzicht tegenhoudt. Zonder dat pakket kan de update niet worden uitgevoerd.
+
+Don’t Install
+Niet installeren
+
+Replace {} with {}?
+{} vervangen door {}?
+
+{} from {} replaces {}, which is removed.
+{} uit {} vervangt {}, dat wordt verwijderd.
+
+Don’t Replace
+Niet vervangen
+
+Remove {}?
+{} verwijderen?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} conflicteert met {}, dat geïnstalleerd is. Als {} blijft, kan de update niet worden uitgevoerd.
+
+Don’t Remove
+Niet verwijderen
+
+Delete a damaged download?
+Beschadigde download verwijderen?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} is beschadigd ({}), dus de update is gestopt voordat er iets veranderde. Als het wordt verwijderd, downloadt de volgende update het opnieuw.
+
+Update without these packages?
+Bijwerken zonder deze pakketten?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Deze pakketten hebben iets nodig dat niet te vinden is: {}. De rest kan zonder ze worden bijgewerkt, wat Arch een gedeeltelijke upgrade noemt.
+
+Don’t Update
+Niet bijwerken
+
+Update the Rest
+De rest bijwerken
+
+Which package should provide {}?
+Welk pakket moet {} leveren?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+De update heeft {} nodig, en meerdere pakketten leveren het. Kies het pakket dat wordt geïnstalleerd.
+
+Once begun, an update on Arch can’t be stopped.
+Een begonnen update op Arch kan niet worden gestopt.
+
+Replaced by {}
+Vervangen door {}
+
+Conflicts with {}
+Conflicteert met {}
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 De geschiedenis en afbeeldingen van het scherm worden verwijderd. Het Chrome-profiel en de overige bestanden gaan naar de prullenmand op de host.
@@ -17979,6 +18051,9 @@ Er is geen limiet ‘{}’.
 There is nothing to share.
 Er is niets om te delen.
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+Er is niet genoeg vrije schijfruimte voor de update. Maak de pakketcache leeg (Onderhoud) en probeer het opnieuw.
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 Er is niet genoeg ruimte op {}. Kies een kortere periode of maak daar ruimte vrij.
 
@@ -24327,6 +24402,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} was already removed.
 {} was al verwijderd.
 
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} is gehouden zoals u het hebt gewijzigd; de nieuwe versie van het pakket staat ernaast, als {}.pacnew.
+
 {} was made again since you were asked.
 {} is opnieuw gemaakt sinds u het werd gevraagd.
 
@@ -25855,3 +25933,282 @@ Opnieuw uitgevoerd: {}.
 
 {}. ⌘Z takes it back.
 {}. Druk op ⌘Z om dit ongedaan te maken.
+
+A security problem
+Een beveiligingsprobleem
+
+Arch news
+Arch-nieuws
+
+Architecture
+Architectuur
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+De beveiligingstracker van Arch noemt {} als getroffen en {} als oplossing.
+
+Asking for permission…
+Toestemming vragen…
+
+CachyOS’s updater
+Updater van CachyOS
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+De controles van de CachyOS-updater konden niet worden uitgeschakeld: {}
+
+Changing the packages…
+Pakketten wijzigen…
+
+Checked after each update
+Na elke update gecontroleerd
+
+Checks once a day
+Controleert één keer per dag
+
+Clean Package Cache
+Pakketcache opschonen
+
+Clean Package Cache…
+Pakketcache opschonen…
+
+Cleaning the cache…
+Cache opschonen…
+
+Couldn’t be read
+Niet te lezen
+
+Downloading {}
+{} downloaden
+
+Downloading: {} of {}
+Downloaden: {} van {}
+
+Error: {}
+Fout: {}
+
+Fetched
+Opgehaald
+
+Fetching Arch’s security advisories…
+Beveiligingsadviezen van Arch ophalen…
+
+Fetching the repositories’ lists…
+Lijsten van de pakketbronnen ophalen…
+
+It now also changes: {}.
+Het wijzigt nu ook: {}.
+
+It now also removes: {}.
+Het verwijdert nu ook: {}.
+
+It only installed packages: nothing older to put back.
+Het installeerde alleen pakketten: er is niets ouders om terug te zetten.
+
+Its checks are off
+De controles staan uit
+
+Its packaging’s whole history
+De hele geschiedenis van de verpakking
+
+Its page on archlinux.org
+De pagina op archlinux.org
+
+Maintenance
+Onderhoud
+
+Mirror List
+Mirrorlijst
+
+Needs
+Vereist
+
+No longer in it: {}.
+Niet meer inbegrepen: {}.
+
+None now.
+Nu geen.
+
+None since the last update
+Geen sinds de laatste update
+
+None to merge
+Niets samen te voegen
+
+Not needed
+Niet nodig
+
+Nothing read yet.
+Nog niets gelezen.
+
+Nothing to clean
+Niets op te schonen
+
+Nothing to do: everything is up to date.
+Niets te doen: alles is bijgewerkt.
+
+OS Updates reads what’s installed and what each repository has.
+Systeemupdates leest wat er geïnstalleerd is en wat elke pakketbron heeft.
+
+Open OS Updates to review them.
+Open Systeemupdates om ze te bekijken.
+
+Order
+Volgorde
+
+Package cache
+Pakketcache
+
+Packages nothing needs
+Overbodige pakketten
+
+Read Arch’s news first: it says when an update needs something done by hand.
+Lees eerst het nieuws van Arch: daar staat wanneer een update handwerk vraagt.
+
+Reading Arch’s news…
+Nieuws van Arch lezen…
+
+Reading its packaging’s history…
+Geschiedenis van de verpakking lezen…
+
+Remove Packages Nothing Needs…
+Pakketten verwijderen die niets nodig heeft…
+
+Remove These Packages…
+Deze pakketten verwijderen…
+
+Remove {n} Packages Nothing Needs
+one: {n} pakket verwijderen dat niets nodig heeft
+other: {n} pakketten verwijderen die niets nodig heeft
+
+Restart Services
+Diensten herstarten
+
+Restart These Services
+Deze diensten herstarten
+
+Restarting the services…
+Diensten herstarten…
+
+Select a repository to see where its packages come from.
+Kies een pakketbron om te zien waar de pakketten vandaan komen.
+
+Select a row to see what it is and what can be done.
+Kies een rij om te zien wat het is en wat er kan.
+
+Settings files
+Instellingenbestanden
+
+Since the review
+Sinds het nakijken
+
+The cache was cleaned: {} freed.
+De cache is opgeschoond: {} vrijgemaakt.
+
+The cache wasn’t cleaned: {}
+De cache is niet opgeschoond: {}
+
+The installed packages can’t be read: {}
+De geïnstalleerde pakketten zijn niet te lezen: {}
+
+The kernel was updated: restart to use it
+De kernel is bijgewerkt: herstart om hem te gebruiken
+
+The mirrors have newer lists than when you reviewed it.
+De mirrors hebben nieuwere lijsten dan toen u het nakeek.
+
+The news couldn’t be read: {}
+Het nieuws is niet te lezen: {}
+
+The update has changed since you reviewed it
+De update is veranderd sinds u hem nakeek
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+Deze diensten gebruiken nog bibliotheken die de update heeft vervangen: {}. Herstart ze vanuit Onderhoud, of herstart de computer.
+
+Trust this packager’s key?
+De sleutel van deze verpakker vertrouwen?
+
+Turn Off Its Checks
+De controles uitschakelen
+
+Turning off CachyOS’s updater’s checks…
+Controles van de CachyOS-updater uitschakelen…
+
+Waiting for your answer
+Wacht op uw antwoord
+
+Warning: {}
+Waarschuwing: {}
+
+What Changed
+Wat er veranderd is
+
+cache
+cache
+
+fetched {}
+opgehaald {}
+
+pacman asks this before changing anything.
+pacman vraagt dit voordat het iets wijzigt.
+
+pacman couldn’t be asked: {}
+pacman kon niet worden gevraagd: {}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman bewaart elk pakket dat het downloadt, om zonder downloaden terug te gaan naar een oudere versie. Opschonen bewaart de nieuwste {} versies van elk geïnstalleerd pakket.
+
+pacman.conf names no repositories.
+pacman.conf noemt geen pakketbronnen.
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+De instellingen van pacman (/etc/pacman.conf) zijn niet te lezen: {}
+
+{n} More Advisories
+one: Nog {n} advies
+other: Nog {n} adviezen
+
+{n} Packages
+one: {n} pakket
+other: {n} pakketten
+
+{n} files to merge
+one: {n} bestand om samen te voegen
+other: {n} bestanden om samen te voegen
+
+{n} of them fix security problems. Open OS Updates to review them.
+one: {n} daarvan lost een beveiligingsprobleem op. Open Systeemupdates om ze te bekijken.
+other: {n} daarvan lossen beveiligingsproblemen op. Open Systeemupdates om ze te bekijken.
+
+{n} run replaced libraries
+one: {n} gebruikt vervangen bibliotheken
+other: {n} gebruiken vervangen bibliotheken
+
+{n} services restarted.
+one: {n} dienst herstart.
+other: {n} diensten herstart.
+
+{n} since the last update
+one: {n} sinds de laatste update
+other: {n} sinds de laatste update
+
+{n} updates are waiting
+one: {n} update wacht
+other: {n} updates wachten
+
+{} can go
+{} kan weg
+
+{} couldn’t be restarted: {}
+{} kon niet worden herstart: {}
+
+{} of {} (a package in two repositories comes from the earlier one)
+{} van {} (een pakket in twee pakketbronnen komt uit de eerste)
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+{} pakketbronnen, in deze volgorde doorzocht, zoals /etc/pacman.conf ze noemt.
+
+{} {} isn’t in pacman’s cache any more.
+{} {} staat niet meer in de cache van pacman.
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {} staat niet in de cache van pacman en kan dus niet opnieuw worden geïnstalleerd.

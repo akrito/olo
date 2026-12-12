@@ -598,6 +598,9 @@ A newer version was installed after {} started. Restart it to use the new one.
 A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 Один шаг колеса прокручивает страницу в Chrome и других программах на то же расстояние, что и в приложениях Olo.
 
+A package’s signing key wasn’t trusted, so nothing was changed.
+Ключу подписи пакета не было доверия, поэтому ничего не изменено.
+
 A palm, ignored ({} so far)
 Ладонь, касание пропущено (всего: {})
 
@@ -1641,6 +1644,9 @@ Another program has the phone
 
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Профили сообщений телефона заняты другой программой (BlueFerry или obexd из GNOME). Через Olo Doctor можно удалить BlueFerry.
+
+Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Другая программа изменяет пакеты (pacman, возможно, в терминале). Попробуйте снова, когда она закончит.
 
 Another skill of this name is there
 Там уже есть другой навык с этим именем
@@ -8358,6 +8364,72 @@ The Vault service and its passwords and keys stay on this host.
 
 The provider account selection will be cleared.
 Выбор учётной записи провайдера будет отменён.
+
+Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
+Некоторые пакеты не удалось загрузить: зеркала недоступны или отстают. Попробуйте позже.
+
+Stopped before anything was changed.
+Остановлено до каких-либо изменений.
+
+Install {}, which is held back?
+Установить {}, который удерживается?
+
+The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
+Обновлению нужен {}, но pacman.conf (IgnorePkg или IgnoreGroup) или этот просмотр его удерживает. Без него обновление выполнить нельзя.
+
+Don’t Install
+Не устанавливать
+
+Replace {} with {}?
+Заменить {} на {}?
+
+{} from {} replaces {}, which is removed.
+{} из {} заменяет {}, который будет удалён.
+
+Don’t Replace
+Не заменять
+
+Remove {}?
+Удалить {}?
+
+{} conflicts with {}, which is installed. If {} stays, the update can’t be done.
+{} конфликтует с установленным {}. Если {} останется, обновление выполнить нельзя.
+
+Don’t Remove
+Не удалять
+
+Delete a damaged download?
+Удалить повреждённую загрузку?
+
+{} is damaged ({}), so the update stopped before changing anything. If it’s deleted, the next update downloads it again.
+{} повреждён ({}), поэтому обновление остановилось, ничего не изменив. Если удалить его, следующее обновление загрузит его снова.
+
+Update without these packages?
+Обновить без этих пакетов?
+
+These packages need something that can’t be found: {}. The rest can be updated without them, which Arch calls a partial upgrade.
+Этим пакетам нужно то, что не найдено: {}. Остальное можно обновить без них, что в Arch называется частичным обновлением.
+
+Don’t Update
+Не обновлять
+
+Update the Rest
+Обновить остальное
+
+Which package should provide {}?
+Какой пакет должен предоставлять {}?
+
+The update needs {}, and several packages provide it. Choose the one to install.
+Обновлению нужен {}, и его предоставляют несколько пакетов. Выберите, какой установить.
+
+Once begun, an update on Arch can’t be stopped.
+Начатое обновление в Arch остановить нельзя.
+
+Replaced by {}
+Заменён на {}
+
+Conflicts with {}
+Конфликтует с {}
 
 The screen’s history and pictures will be deleted. Its Chrome profile and other files will go to Trash on the host.
 История и снимки экрана будут удалены. Профиль Chrome и остальные файлы попадут в корзину на хосте.
@@ -18109,6 +18181,9 @@ There is no limit “{}”.
 There is nothing to share.
 Нечем поделиться.
 
+There isn’t enough free disk space for the update. Clean the package cache (Maintenance), then try again.
+Для обновления не хватает свободного места на диске. Очистите кэш пакетов (Обслуживание) и попробуйте снова.
+
 There isn’t room for them on {}. Choose a shorter time, or make room there.
 На {} недостаточно места. Выберите меньший период или освободите место там.
 
@@ -24802,6 +24877,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} was already removed.
 {} уже был удалён.
 
+{} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
+{} оставлен в том виде, в каком вы его изменили; новая версия из пакета лежит рядом, как {}.pacnew.
+
 {} was made again since you were asked.
 {} создан заново после того, как вас спросили.
 
@@ -26346,3 +26424,300 @@ Redone: {}.
 
 {}. ⌘Z takes it back.
 {}. Нажмите ⌘Z, чтобы отменить действие.
+
+A security problem
+Проблема безопасности
+
+Arch news
+Новости Arch
+
+Architecture
+Архитектура
+
+Arch’s security tracker lists {} as affected and {} as the fix.
+Трекер безопасности Arch указывает {} как уязвимую версию и {} как исправление.
+
+Asking for permission…
+Запрос разрешения…
+
+CachyOS’s updater
+Средство обновления CachyOS
+
+CachyOS’s updater’s checks couldn’t be turned off: {}
+Не удалось отключить проверки средства обновления CachyOS: {}
+
+Changing the packages…
+Изменение пакетов…
+
+Checked after each update
+Проверяется после каждого обновления
+
+Checks once a day
+Проверяет раз в день
+
+Clean Package Cache
+Очистить кэш пакетов
+
+Clean Package Cache…
+Очистить кэш пакетов…
+
+Cleaning the cache…
+Очистка кэша…
+
+Couldn’t be read
+Не удалось прочитать
+
+Downloading {}
+Загрузка {}
+
+Downloading: {} of {}
+Загрузка: {} из {}
+
+Error: {}
+Ошибка: {}
+
+Fetched
+Получен
+
+Fetching Arch’s security advisories…
+Получение рекомендаций безопасности Arch…
+
+Fetching the repositories’ lists…
+Получение списков репозиториев…
+
+It now also changes: {}.
+Теперь также изменяет: {}.
+
+It now also removes: {}.
+Теперь также удаляет: {}.
+
+It only installed packages: nothing older to put back.
+Она только устанавливала пакеты: возвращать нечего.
+
+Its checks are off
+Проверки отключены
+
+Its packaging’s whole history
+Вся история сборки пакета
+
+Its page on archlinux.org
+Страница на archlinux.org
+
+Maintenance
+Обслуживание
+
+Mirror List
+Список зеркал
+
+Needs
+Зависит от
+
+No longer in it: {}.
+Больше не входит: {}.
+
+None now.
+Сейчас нет.
+
+None since the last update
+Нет с последнего обновления
+
+None to merge
+Нечего объединять
+
+Not needed
+Не требуется
+
+Nothing read yet.
+Пока ничего не прочитано.
+
+Nothing to clean
+Нечего очищать
+
+Nothing to do: everything is up to date.
+Делать нечего: всё обновлено.
+
+OS Updates reads what’s installed and what each repository has.
+Обновления ОС читают, что установлено и что есть в каждом репозитории.
+
+Open OS Updates to review them.
+Откройте «Обновления ОС», чтобы просмотреть их.
+
+Order
+Порядок
+
+Package cache
+Кэш пакетов
+
+Packages nothing needs
+Ненужные пакеты
+
+Read Arch’s news first: it says when an update needs something done by hand.
+Сначала прочитайте новости Arch: в них сказано, когда обновлению нужны действия вручную.
+
+Reading Arch’s news…
+Чтение новостей Arch…
+
+Reading its packaging’s history…
+Чтение истории сборки пакета…
+
+Remove Packages Nothing Needs…
+Удалить пакеты, которые ничему не нужны…
+
+Remove These Packages…
+Удалить эти пакеты…
+
+Remove {n} Packages Nothing Needs
+one: Удалить {n} пакет, который ничему не нужен
+few: Удалить {n} пакета, которые ничему не нужны
+many: Удалить {n} пакетов, которые ничему не нужны
+other: Удалить пакеты, которые ничему не нужны: {n}
+
+Restart Services
+Перезапустить службы
+
+Restart These Services
+Перезапустить эти службы
+
+Restarting the services…
+Перезапуск служб…
+
+Select a repository to see where its packages come from.
+Выберите репозиторий, чтобы увидеть, откуда берутся его пакеты.
+
+Select a row to see what it is and what can be done.
+Выберите строку, чтобы увидеть, что это и что можно сделать.
+
+Settings files
+Файлы настроек
+
+Since the review
+После просмотра
+
+The cache was cleaned: {} freed.
+Кэш очищен: освобождено {}.
+
+The cache wasn’t cleaned: {}
+Кэш не очищен: {}
+
+The installed packages can’t be read: {}
+Не удалось прочитать установленные пакеты: {}
+
+The kernel was updated: restart to use it
+Ядро обновлено: перезагрузите компьютер, чтобы его использовать
+
+The mirrors have newer lists than when you reviewed it.
+На зеркалах более новые списки, чем при вашем просмотре.
+
+The news couldn’t be read: {}
+Не удалось прочитать новости: {}
+
+The update has changed since you reviewed it
+Обновление изменилось после вашего просмотра
+
+These services still run libraries the update replaced: {}. Restart them from Maintenance, or restart the computer.
+Эти службы всё ещё используют библиотеки, заменённые обновлением: {}. Перезапустите их в разделе «Обслуживание» или перезагрузите компьютер.
+
+Trust this packager’s key?
+Доверять ключу этого сборщика пакетов?
+
+Turn Off Its Checks
+Отключить проверки
+
+Turning off CachyOS’s updater’s checks…
+Отключение проверок средства обновления CachyOS…
+
+Waiting for your answer
+Ожидание вашего ответа
+
+Warning: {}
+Предупреждение: {}
+
+What Changed
+Что изменилось
+
+cache
+кэш
+
+fetched {}
+получен {}
+
+pacman asks this before changing anything.
+pacman спрашивает об этом, прежде чем что-либо изменить.
+
+pacman couldn’t be asked: {}
+Не удалось обратиться к pacman: {}
+
+pacman keeps every package it downloads, to go back to an older version without downloading it. Cleaning keeps the newest {} versions of each installed package.
+pacman хранит каждый загруженный пакет, чтобы вернуться к старой версии без повторной загрузки. Очистка оставляет {} самых новых версий каждого установленного пакета.
+
+pacman.conf names no repositories.
+В pacman.conf не указано ни одного репозитория.
+
+pacman’s settings (/etc/pacman.conf) can’t be read: {}
+Не удалось прочитать настройки pacman (/etc/pacman.conf): {}
+
+{n} More Advisories
+one: Ещё {n} рекомендация
+few: Ещё {n} рекомендации
+many: Ещё {n} рекомендаций
+other: Ещё рекомендаций: {n}
+
+{n} Packages
+one: {n} пакет
+few: {n} пакета
+many: {n} пакетов
+other: Пакетов: {n}
+
+{n} files to merge
+one: {n} файл для объединения
+few: {n} файла для объединения
+many: {n} файлов для объединения
+other: Файлов для объединения: {n}
+
+{n} of them fix security problems. Open OS Updates to review them.
+one: {n} из них исправляет проблему безопасности. Откройте «Обновления ОС», чтобы просмотреть их.
+few: {n} из них исправляют проблемы безопасности. Откройте «Обновления ОС», чтобы просмотреть их.
+many: {n} из них исправляют проблемы безопасности. Откройте «Обновления ОС», чтобы просмотреть их.
+other: Исправляют проблемы безопасности: {n}. Откройте «Обновления ОС», чтобы просмотреть их.
+
+{n} run replaced libraries
+one: {n} использует заменённые библиотеки
+few: {n} используют заменённые библиотеки
+many: {n} используют заменённые библиотеки
+other: Используют заменённые библиотеки: {n}
+
+{n} services restarted.
+one: Перезапущена {n} служба.
+few: Перезапущены {n} службы.
+many: Перезапущено {n} служб.
+other: Перезапущено служб: {n}.
+
+{n} since the last update
+one: {n} с последнего обновления
+few: {n} с последнего обновления
+many: {n} с последнего обновления
+other: {n} с последнего обновления
+
+{n} updates are waiting
+one: Ожидает {n} обновление
+few: Ожидают {n} обновления
+many: Ожидают {n} обновлений
+other: Ожидающих обновлений: {n}
+
+{} can go
+Можно освободить {}
+
+{} couldn’t be restarted: {}
+Не удалось перезапустить {}: {}
+
+{} of {} (a package in two repositories comes from the earlier one)
+{} из {} (пакет, который есть в двух репозиториях, берётся из первого)
+
+{} repositories, searched in this order, as /etc/pacman.conf lists them.
+Репозиториев: {}; поиск идёт в этом порядке, как они указаны в /etc/pacman.conf.
+
+{} {} isn’t in pacman’s cache any more.
+{} {} больше нет в кэше pacman.
+
+{} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+{} {} нет в кэше pacman, поэтому его нельзя переустановить.

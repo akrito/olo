@@ -43,3 +43,68 @@ pub const PACKAGES: &[&str] = &[
     "accountsservice",
     "google-noto-sans-cjk-vf-fonts",
 ];
+
+/// The same, by the names Arch Linux and the systems made from it
+/// (CachyOS, EndeavourOS) give them, as the Installer installs them
+/// there. Arch splits what Fedora's packages hold: PipeWire's ALSA and
+/// Bluetooth plugins are in `pipewire-audio` (without it PipeWire has no
+/// sinks or sources), and each Vulkan driver is a package of its own
+/// ([`arch_vulkan_drivers`]).
+pub const ARCH_PACKAGES: &[&str] = &[
+    "wayland",
+    "mesa",
+    "vulkan-icd-loader",
+    "libglvnd",
+    "seatd",
+    "libdisplay-info",
+    "libinput",
+    "libwacom",
+    "pixman",
+    "lua",
+    "libgudev",
+    "kmod",
+    "pipewire",
+    "libpipewire",
+    "pipewire-audio",
+    "wireplumber",
+    "xdg-desktop-portal",
+    "polkit",
+    "networkmanager",
+    "bluez",
+    "upower",
+    "accountsservice",
+    "noto-fonts-cjk",
+];
+
+/// The Vulkan drivers Arch needs under `fs` ("/"; a test's folder) when
+/// it has none (no file in `/usr/share/vulkan/icd.d`): with the loader
+/// alone, Olo's login screen and apps find no device to draw with
+/// (`NoSupportedDeviceFound`). Mesa's driver for each AMD and Intel
+/// graphics card, and lavapipe (`vulkan-swrast`), which draws on the
+/// processor anywhere, as tools/setup.sh installs it. Where the system
+/// has a driver it chose for its hardware (CachyOS's chwd, NVIDIA's own),
+/// nothing.
+pub fn arch_vulkan_drivers(fs: &std::path::Path) -> Vec<&'static str> {
+    let mut icds = std::fs::read_dir(fs.join("usr/share/vulkan/icd.d")).into_iter().flatten().flatten();
+    if icds.any(|e| e.path().extension().is_some_and(|x| x == "json")) {
+        return Vec::new();
+    }
+    let read = |p: std::path::PathBuf| std::fs::read_to_string(p).map(|s| s.trim().to_owned()).unwrap_or_default();
+    let mut drivers = Vec::new();
+    for card in std::fs::read_dir(fs.join("sys/bus/pci/devices")).into_iter().flatten().flatten() {
+        // (A display controller: PCI class 0x03.)
+        if !read(card.path().join("class")).starts_with("0x03") {
+            continue;
+        }
+        let driver = match read(card.path().join("vendor")).as_str() {
+            "0x1002" => "vulkan-radeon",
+            "0x8086" => "vulkan-intel",
+            _ => continue,
+        };
+        if !drivers.contains(&driver) {
+            drivers.push(driver);
+        }
+    }
+    drivers.push("vulkan-swrast");
+    drivers
+}

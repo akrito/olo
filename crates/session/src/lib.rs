@@ -32,6 +32,7 @@
 mod autostart;
 mod graphical;
 mod keyd;
+mod os_updates;
 mod own_bus;
 mod services;
 mod skills;
@@ -402,6 +403,8 @@ struct Session {
     /// On the machine's own screens (not nested or headless).
     real: bool,
     upgrades: Option<upgrade::Watcher>,
+    /// OS Updates' look in the background (the person's own session).
+    os_checks: os_updates::Checks,
     /// When keyd was last asked to leave our keys alone.
     keyd_at: Instant,
     /// Our socket and lock files as made (device, inode): removed at the
@@ -498,6 +501,7 @@ impl Session {
             real: false,
             upgrades: None,
             keyd_at: Instant::now(),
+            os_checks: os_updates::Checks::new(),
             files: Vec::new(),
             proxy: None,
             proxy_binary: None,
@@ -651,6 +655,7 @@ impl Session {
             real,
             upgrades: None,
             keyd_at: Instant::now(),
+            os_checks: os_updates::Checks::new(),
             files: Vec::new(),
             proxy,
             proxy_binary,
@@ -952,6 +957,13 @@ impl Session {
             // A release's install, done: switched to as a build's is.
             if let Some(done) = self.upgrades.as_mut().and_then(|w| w.release_installed()) {
                 self.upgraded(done);
+            }
+            if self.real
+                && !self.greeter
+                && !self.stopping
+                && let Some(dir) = exe().parent()
+            {
+                self.os_checks.when_due(dir);
             }
             // `keyd reload` forgets what we asked.
             if self.real && self.keyd_at.elapsed() > Duration::from_secs(60) {

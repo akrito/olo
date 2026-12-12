@@ -88,8 +88,9 @@ pub fn kind(kind: &str) -> &'static str {
 pub fn severity_rank(s: &str) -> u8 {
     match s.to_ascii_lowercase().as_str() {
         "critical" => 0,
-        "important" => 1,
-        "moderate" => 2,
+        // (Arch's tracker says High and Medium.)
+        "important" | "high" => 1,
+        "moderate" | "medium" => 2,
         "low" => 3,
         _ => 4,
     }

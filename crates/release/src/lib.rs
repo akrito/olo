@@ -661,6 +661,14 @@ pub fn parts(sums: &str, name: &str) -> Vec<(String, String)> {
     sums_of(sums).into_iter().filter(|(_, n)| *n != name && n.ends_with(".tar.zst") && !n.contains(['/', '\\']) && !n.starts_with('.')).map(|(h, n)| (n.to_owned(), h)).collect()
 }
 
+/// The SHA-256 sums of `src`'s parts whose names begin with one of
+/// `prefixes` (`olo-wallpapers-`): handed to [`fetch`] as parts had, so
+/// it doesn't download them (the Installer's `--without-wallpapers`).
+pub fn left_out(src: &Source, prefixes: &[&str]) -> Result<Vec<String>, String> {
+    let sums = read_sums(&src.sums)?;
+    Ok(parts(&sums, &src.name).into_iter().filter(|(name, _)| prefixes.iter().any(|p| name.starts_with(p))).map(|(_, hash)| hash).collect())
+}
+
 impl Origin {
     /// The file `name` beside this one.
     fn beside(&self, name: &str) -> Origin {
@@ -1242,6 +1250,12 @@ mod tests {
         assert!(!cache.join("upgrade").exists(), "what was unpacked is cleared away");
         // Again: nothing differs, nothing is put.
         assert_eq!(install_with(&host, &ask, &cache, &stop, &mut |_, _, _| {}).unwrap().0, Vec::<String>::new());
+        // As the Installer's `--without-wallpapers`: the wallpapers' part
+        // taken as had, only Olo's downloaded.
+        let src = find(from.as_deref()).unwrap();
+        let had = left_out(&src, &["olo-wallpapers-"]).unwrap();
+        assert_eq!(had, std::slice::from_ref(&walls));
+        assert_eq!(fetch_into(&src, &had, &cache, &stop, &mut |_, _, _, _| {}).unwrap(), [dir.join("olo-9-x86_64.tar.zst")]);
 
         // With every part: the wallpapers too (and asked for: without
         // their file it fails, saying which).

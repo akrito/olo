@@ -1,0 +1,11 @@
+#%PAM-1.0
+# Olo's login screen's own session (olo-greeter, as the olo-greeter
+# user) on Arch Linux and the systems made from it: in without a
+# question, as SDDM's sddm-greeter.
+auth       required    pam_env.so
+auth       required    pam_permit.so
+account    required    pam_permit.so
+password   required    pam_deny.so
+session    optional    pam_keyinit.so force revoke
+session    required    pam_unix.so
+session    optional    pam_systemd.so

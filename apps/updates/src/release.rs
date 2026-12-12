@@ -82,7 +82,7 @@ pub fn message(app: &mut OsUpdates, msg: Msg, cx: &mut Cx<OsUpdates>) {
         }
         Msg::Prepare(to) => {
             let title = olo_kit::tr!("Upgrade to Fedora {}", to);
-            review::open(Plan { title: title.clone(), ops: vec![(Op::SystemUpgrade, Vec::new())], release: Some(to.to_string()), offline_only: true, comment: title }, cx.messenger());
+            review::open(Plan { title: title.clone(), ops: vec![(Op::SystemUpgrade, Vec::new())], release: Some(to.to_string()), offline_only: true, comment: title, arch: None }, cx.messenger());
         }
         Msg::CancelWaiting => {
             let Some(s) = app.session.clone() else { return };

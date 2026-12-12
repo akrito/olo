@@ -776,12 +776,48 @@ pub fn look() -> Report {
     }
     let mut report = scan(&Roots::real());
     report.merge(crate::suggest::scan());
+    fixes_this_system_makes(&mut report, Path::new("/"));
     report.set_aside(&crate::ignored::all());
     // What was applied and can be undone (applied.rs).
     crate::applied::into_report(&mut report);
     report.sort();
     tell_tray(&report);
     report
+}
+
+/// Whether `step` needs a system's own tools: its package names and
+/// manager, its start-up images' maker, where it keeps the kernel's
+/// command line, or the PAM stacks the login screen's services include.
+/// Fedora's and Arch's are known (`crate::distro`); another's aren't.
+fn needs_the_systems_tools(step: &Step) -> bool {
+    match step {
+        Step::InstallPackages { .. }
+        | Step::InstallPackageServices
+        | Step::UpdatePackages { .. }
+        | Step::InstallRepository { .. }
+        | Step::RebuildInitramfs
+        | Step::AddKernelArgument { .. }
+        | Step::RemoveKernelArgument { .. } => true,
+        Step::WriteFile { path, .. } => path.parent() == Some(Path::new("/etc/pam.d")) && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("olo-login")),
+        _ => false,
+    }
+}
+
+/// Every fix is offered on Fedora and on Arch (and the systems made from
+/// it), each made with that system's tools (2026-12-11: "we need to
+/// maintain feature parity with the original"). On another system the
+/// fixes that need its own tools are taken away: the findings stay, to
+/// be mended with that system's tools.
+pub fn fixes_this_system_makes(report: &mut Report, fs: &Path) {
+    if crate::distro::of(fs) != crate::distro::System::Other {
+        return;
+    }
+    for f in &mut report.findings {
+        if f.fix.as_ref().is_some_and(|fix| fix.steps.iter().any(needs_the_systems_tools)) {
+            f.fix = None;
+            f.detail.push_str(" Olo Doctor makes this change on Fedora and Arch Linux only; on this system, make it with the system's own tools.");
+        }
+    }
 }
 
 /// What Deskbar's tray shows (its bag) from `report`: the problems, and
@@ -897,8 +933,20 @@ pub fn splash_drawn(cache: &Path) -> PathBuf {
 pub fn splash_steps(fs: &Path, theme: &Path, packages: &dyn Fn(&[&str]) -> Option<Vec<(String, bool)>>) -> Vec<Step> {
     use olo_system::splash;
     let mut steps = Vec::new();
-    if !fs.join(splash::PLUGIN).exists() && packages(&[splash::PLUGIN_PACKAGE]).is_some_and(|p| p.iter().any(|(n, _)| n == splash::PLUGIN_PACKAGE)) {
-        steps.push(Step::InstallPackages { names: vec![splash::PLUGIN_PACKAGE.into()] });
+    let plugin = crate::distro::package(fs, splash::PLUGIN_PACKAGE).unwrap_or_else(|| splash::PLUGIN_PACKAGE.to_owned());
+    if !fs.join(splash::PLUGIN).exists() && packages(&[plugin.as_str()]).is_some_and(|p| p.iter().any(|(n, _)| *n == plugin)) {
+        steps.push(Step::InstallPackages { names: vec![plugin] });
+    }
+    // On Arch, Plymouth shows only from a start-up image made with its
+    // hook (mkinitcpio's), and only when the kernel is told `splash`
+    // (Fedora's dracut and its `rhgb` do both already).
+    if crate::distro::of(fs) == crate::distro::System::Arch {
+        if let Some(conf) = with_plymouth_hook(fs) {
+            steps.push(Step::WriteFile { path: PathBuf::from("/").join(MKINITCPIO_CONF), content: conf, mode: 0o644 });
+        }
+        if !read(&fs.join("proc/cmdline")).is_some_and(|l| l.split_whitespace().any(|a| a == "splash")) {
+            steps.push(Step::AddKernelArgument { arg: "splash".into(), root: "/".into() });
+        }
     }
     steps.push(Step::CopyTree { from: theme.to_owned(), to: PathBuf::from(splash::THEME_DIR), mode: 0o644 });
     let conf = fs.join(splash::CONF.trim_start_matches('/'));
@@ -908,6 +956,42 @@ pub fn splash_steps(fs: &Path, theme: &Path, packages: &dyn Fn(&[&str]) -> Optio
     steps.push(Step::WriteFile { path: PathBuf::from(splash::CONF), content: splash::OLO_CONF.into(), mode: 0o644 });
     steps.push(Step::RebuildInitramfs);
     steps
+}
+
+/// mkinitcpio's settings, where Arch's start-up images are made from.
+const MKINITCPIO_CONF: &str = "etc/mkinitcpio.conf";
+
+/// mkinitcpio's settings under `fs` with Plymouth's hook in its HOOKS
+/// (`HOOKS=(…)`, or the older `HOOKS="…"`), after the one that starts
+/// udev (`systemd`, else `udev`, else `base`) as Arch's wiki says, before
+/// a disk's password is asked (so it's asked in Plymouth's field); None
+/// where it's there already or there are no settings (or no HOOKS line)
+/// to change.
+fn with_plymouth_hook(fs: &Path) -> Option<String> {
+    // (Whole, as it is: `read` trims.)
+    let text = std::fs::read_to_string(fs.join(MKINITCPIO_CONF)).ok()?;
+    let mut changed = false;
+    let lines: Vec<String> = text
+        .lines()
+        .map(|l| {
+            let (inner, open, close) = match l.strip_prefix("HOOKS=(").and_then(|v| v.trim_end().strip_suffix(')')) {
+                Some(inner) => (inner, "(", ")"),
+                None => match l.strip_prefix("HOOKS=\"").and_then(|v| v.trim_end().strip_suffix('"')) {
+                    Some(inner) => (inner, "\"", "\""),
+                    None => return l.to_owned(),
+                },
+            };
+            let mut hooks: Vec<&str> = inner.split_whitespace().collect();
+            if hooks.contains(&"plymouth") {
+                return l.to_owned();
+            }
+            let after = ["systemd", "udev", "base"].iter().find_map(|h| hooks.iter().position(|x| x == h)).map_or(0, |i| i + 1);
+            hooks.insert(after, "plymouth");
+            changed = true;
+            format!("HOOKS={open}{}{close}", hooks.join(" "))
+        })
+        .collect();
+    changed.then(|| lines.join("\n") + if text.ends_with('\n') { "\n" } else { "" })
 }
 
 /// Olo's start-up screen as the computer starts (Ben, 2026-11-13: "olo
@@ -1100,15 +1184,20 @@ pub fn prepare(id: &str) -> Result<(), String> {
 /// finished for days (Back Up Now), its key only on this computer (Keep
 /// Key in Passwords: without it, the backups can't be read elsewhere);
 /// else when it last backed up, as fine.
-/// What Olo needs from Fedora's repositories to run (`crate::needs`),
-/// where it's missing: on Fedora, Olo installed (its session there), and
-/// PackageKit answering.
+/// What Olo needs from the system's repositories to run (`crate::needs`:
+/// Fedora's names, or Arch's), where it's missing: on Fedora or Arch,
+/// Olo installed (its session there), and PackageKit answering.
 fn needed_packages(roots: &Roots, r: &mut Report) {
-    let fedora = read(&roots.fs.join("etc/os-release")).is_some_and(|t| t.lines().any(|l| l.trim() == "ID=fedora"));
-    if !fedora || !roots.bin.join("olo-session").exists() {
+    let needs: Vec<&str> = match crate::distro::of(&roots.fs) {
+        crate::distro::System::Fedora => crate::needs::PACKAGES.to_vec(),
+        // (With a Vulkan driver where the system has none.)
+        crate::distro::System::Arch => [crate::needs::ARCH_PACKAGES, &crate::needs::arch_vulkan_drivers(&roots.fs)].concat(),
+        crate::distro::System::Other => return,
+    };
+    if !roots.bin.join("olo-session").exists() {
         return;
     }
-    let Some(found) = (roots.packages)(crate::needs::PACKAGES) else { return };
+    let Some(found) = (roots.packages)(&needs) else { return };
     if found.is_empty() {
         // None of the 25 standard Fedora packages resolved as either
         // installed or available in any repository: PackageKit's sack
@@ -1117,7 +1206,7 @@ fn needed_packages(roots: &Roots, r: &mut Report) {
         // repository".
         return;
     }
-    let missing: Vec<String> = crate::needs::PACKAGES.iter().filter(|n| !found.iter().any(|(f, installed)| f == *n && *installed)).map(|n| (*n).to_owned()).collect();
+    let missing: Vec<String> = needs.iter().filter(|n| !found.iter().any(|(f, installed)| f == *n && *installed)).map(|n| (*n).to_owned()).collect();
     if missing.is_empty() {
         return;
     }
@@ -1126,7 +1215,7 @@ fn needed_packages(roots: &Roots, r: &mut Report) {
         severity: Severity::Problem,
         title: if missing.len() == 1 { format!("Olo needs {}", missing[0]) } else { format!("Olo needs {} packages that aren't installed", missing.len()) },
         detail: format!(
-            "{} {} from Fedora's repositories, which Olo's programs need to run (a computer set up without a desktop comes without {}).",
+            "{} {} from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without {}).",
             missing.join(", "),
             if missing.len() == 1 { "isn't installed" } else { "aren't installed" },
             if missing.len() == 1 { "it" } else { "them" }
@@ -1139,17 +1228,20 @@ fn needed_packages(roots: &Roots, r: &mut Report) {
 /// minimal Fedora has neither, so Olo's fixes that install packages, OS
 /// Updates and the Installer couldn't (Ben, 2026-11-15: "just have olo
 /// installer and olo doctor install the needed packagekit/dnf stuff").
-/// Only on Fedora, where they'd be.
+/// On Fedora and Arch, whose own package managers (dnf, pacman) install
+/// them, once.
 fn package_services(roots: &Roots, r: &mut Report) {
-    let fedora = read(&roots.fs.join("etc/os-release")).is_some_and(|t| t.lines().any(|l| l.trim() == "ID=fedora"));
-    if !fedora {
+    let system = crate::distro::of(&roots.fs);
+    if system == crate::distro::System::Other {
         return;
     }
     let missing = (roots.package_services)();
     let Some((last, others)) = missing.split_last() else { return };
     // Keep the list in the English report. The window translates the whole
     // sentence, including the word between the package names.
-    let detail = if others.is_empty() {
+    let detail = if system == crate::distro::System::Arch {
+        olo_kit::en!("Olo Doctor can install {} with pacman.", missing.join(", "))
+    } else if others.is_empty() {
         olo_kit::en!("Olo Doctor and OS Updates need {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.", last)
     } else {
         olo_kit::en!(
@@ -2823,6 +2915,23 @@ fn memory_kept(roots: &Roots, procs: &[Proc], r: &mut Report) {
 const SWAPPINESS_PATH: &str = "proc/sys/vm/swappiness";
 pub const MEMORY_SYSCTL_PATH: &str = "etc/sysctl.d/80-olo-memory.conf";
 pub const MEMORY_SYSCTL: &str = "# Olo: when memory fills, files' cache goes before programs' own memory is moved to swap (Olo Doctor,\n# Keep Programs in Memory). Swap is still there for when memory is truly short.\nvm.swappiness = 1\n";
+/// Olo's rule that keeps it so where a rule of the system's sets it again
+/// as compressed swap (zram) starts: CachyOS's `30-zram.rules` sets 150
+/// then, after the sysctl files are read, at every start. Udev reads its
+/// rules in their names' order, so this one is read last and sets it
+/// last; the system's rule is kept, with what else it does (CachyOS's
+/// turns zswap off).
+pub const SWAPPINESS_RULE_PATH: &str = "etc/udev/rules.d/99-olo-swappiness.rules";
+pub const SWAPPINESS_RULE: &str = "# Olo: keep vm.swappiness at 1 (Olo Doctor, Keep Programs in Memory) when compressed swap starts: a rule\n# of the system's sets it again then (CachyOS's 30-zram.rules), and this one is read after it.\nACTION==\"change\", KERNEL==\"zram[0-9]*\", ATTR{initstate}==\"1\", SYSCTL{vm.swappiness}=\"1\"\n";
+
+/// Whether a udev rule of the system's under `fs` sets vm.swappiness (as
+/// CachyOS's does when its compressed swap starts), other than Olo's.
+fn swappiness_set_by_rule(fs: &Path) -> bool {
+    ["usr/lib/udev/rules.d", "etc/udev/rules.d"]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(fs.join(d)).into_iter().flatten().flatten())
+        .any(|e| e.path() != fs.join(SWAPPINESS_RULE_PATH) && read(&e.path()).is_some_and(|t| t.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("SYSCTL{vm.swappiness}"))))
+}
 
 /// Programs' own memory moved to swap while there is file cache to drop
 /// (`vm.swappiness`, 60 as the kernel has it: how readily it takes
@@ -2856,10 +2965,14 @@ fn swappiness(roots: &Roots, r: &mut Report) {
         fix: Some(Fix {
             label: "Keep Programs in Memory".into(),
             root: true,
-            steps: vec![
-                Step::WriteFile { path: PathBuf::from("/").join(MEMORY_SYSCTL_PATH), content: MEMORY_SYSCTL.into(), mode: 0o644 },
-                Step::WriteSysfs { path: PathBuf::from("/").join(SWAPPINESS_PATH), value: "1".into() },
-            ],
+            steps: {
+                let mut steps = vec![Step::WriteFile { path: PathBuf::from("/").join(MEMORY_SYSCTL_PATH), content: MEMORY_SYSCTL.into(), mode: 0o644 }];
+                if swappiness_set_by_rule(fs) {
+                    steps.push(Step::WriteFile { path: PathBuf::from("/").join(SWAPPINESS_RULE_PATH), content: SWAPPINESS_RULE.into(), mode: 0o644 });
+                }
+                steps.push(Step::WriteSysfs { path: PathBuf::from("/").join(SWAPPINESS_PATH), value: "1".into() });
+                steps
+            },
         }),
     });
 }
@@ -3253,7 +3366,12 @@ fn phone_class(roots: &Roots, procs: &[Proc], r: &mut Report) {
             b.exe.clone().map(|e| e.trim_end_matches(" (deleted)").to_owned()).or_else(|| cmdline.split(|c| *c == 0).next().map(|a| String::from_utf8_lossy(a).into_owned()))
         })
         .filter(|e| e.starts_with('/'))
-        .unwrap_or_else(|| "/usr/libexec/bluetooth/bluetoothd".to_owned());
+        // When bluetoothd does not run, use the path of the system:
+        // the Arch path or the Fedora path.
+        .unwrap_or_else(|| {
+            let arch = "/usr/lib/bluetooth/bluetoothd";
+            if roots.fs.join(&arch[1..]).exists() { arch } else { "/usr/libexec/bluetooth/bluetoothd" }.to_owned()
+        });
     if !drop_in_hands_free(roots) {
         steps.push(Step::WriteFile { path: format!("/{BLUETOOTH_DROP_IN}").into(), content: bluetooth_drop_in(&program, true), mode: 0o644 });
         steps.push(Step::Unit { name: "bluetooth.service".into(), action: UnitAction::Reload });
@@ -4051,11 +4169,14 @@ fn gpu_driver(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Report) {
     if nvidia.is_empty() {
         return;
     }
-    // NVIDIA's driver, built for the running kernel (akmod: again for
-    // each new one), from the system's repositories (Fedora's NVIDIA
-    // repository, RPM Fusion's).
-    let found = (roots.packages)(&[NVIDIA_DRIVER]);
-    let package = found.as_ref().and_then(|ps| ps.iter().find(|(n, _)| n == NVIDIA_DRIVER));
+    // NVIDIA's driver, built for the running kernel (akmod on Fedora,
+    // DKMS on Arch: again for each new one), from the system's
+    // repositories (Fedora's NVIDIA repository, RPM Fusion's; Arch's
+    // own), by the name it has there.
+    let arch = crate::distro::of(&roots.fs) == crate::distro::System::Arch;
+    let driver = crate::distro::package(&roots.fs, NVIDIA_DRIVER).unwrap_or_else(|| NVIDIA_DRIVER.to_owned());
+    let found = (roots.packages)(&[driver.as_str()]);
+    let package = found.as_ref().and_then(|ps| ps.iter().find(|(n, _)| *n == driver));
     let secure_boot = read_bytes(&roots.fs.join(SECURE_BOOT_VAR)).is_some_and(|b| b.last() == Some(&1));
     for p in nvidia {
         let tried = roots.fs.join("sys/module/nouveau").exists();
@@ -4069,14 +4190,16 @@ fn gpu_driver(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Report) {
             Some((_, true)) => (format!("{why} NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer)."), None),
             Some((_, false)) => (
                 format!(
-                    "{why} {uses} The fix installs NVIDIA's driver ({NVIDIA_DRIVER}, from the system's NVIDIA repository), built for this kernel; restart when it's done{}.",
+                    "{why} {uses} The fix installs NVIDIA's driver ({driver}, from the system's {}), built for this kernel; restart when it's done{}.",
+                    if arch { "repositories, with the kernel's headers to build it" } else { "NVIDIA repository" },
                     if secure_boot { ", and enrol its signing key when the computer asks (Secure Boot)" } else { "" }
                 ),
-                Some(Fix { label: "Install NVIDIA's Driver".into(), root: true, steps: vec![Step::InstallPackages { names: vec![NVIDIA_DRIVER.into()] }] }),
+                Some(Fix { label: "Install NVIDIA's Driver".into(), root: true, steps: vec![Step::InstallPackages { names: crate::distro::packages(&roots.fs, &[NVIDIA_DRIVER]) }] }),
             ),
             None => (
                 format!(
-                    "{why} {uses} NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it."
+                    "{why} {uses} NVIDIA's driver isn't in any repository this computer uses: {}, and Olo Doctor can install it.",
+                    if arch { "turn on Arch's extra repository in /etc/pacman.conf" } else { "on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's)" }
                 ),
                 None,
             ),
@@ -4191,7 +4314,7 @@ fn service_steps(roots: &Roots, piece: &PieceService, can_build: bool, in_kernel
     let fs = &roots.fs;
     let mut steps = Vec::new();
     if !can_build {
-        steps.push(Step::InstallPackages { names: KERNEL_BUILD_PACKAGES.iter().map(|n| (*n).to_owned()).collect() });
+        steps.push(Step::InstallPackages { names: crate::distro::packages(&roots.fs, KERNEL_BUILD_PACKAGES) });
     }
     let (from, program, unit) = (roots.bin.join(piece.program), PathBuf::from("/").join(piece.program_path), PathBuf::from("/").join(piece.unit_path));
     let mut changed = false;
@@ -4495,6 +4618,14 @@ const TCP_CONGESTION_PATH: &str = "proc/sys/net/ipv4/tcp_congestion_control";
 
 /// New connections use BBRv3: Olo's module's, loaded; or the kernel's
 /// own "bbr" where that is BBRv3.
+/// Whether the running kernel comes with BBRv3 as a module of its own
+/// (`tcp_bbr3`, as CachyOS's kernels do). olo-bbr3 then chooses it and
+/// builds nothing.
+fn kernels_bbr3_module(fs: &Path) -> bool {
+    let release = read(&fs.join("proc/sys/kernel/osrelease")).map(|r| r.trim().to_owned()).unwrap_or_default();
+    !release.is_empty() && olo_kmod::Places { root: fs.to_path_buf() }.ships(&release, "kernel/net/ipv4", "tcp_bbr3")
+}
+
 fn bbr3_in_use(roots: &Roots) -> bool {
     let now = read(&roots.fs.join(TCP_CONGESTION_PATH));
     match now.as_deref() {
@@ -4511,7 +4642,7 @@ fn bbr3_in_use(roots: &Roots) -> bool {
 /// where it's missing; nothing to build where the kernel's own "bbr" is
 /// BBRv3, which the service then chooses).
 pub(crate) fn bbr3_steps(roots: &Roots) -> Vec<Step> {
-    let can_build = roots.kernels_bbr.is_some_and(|v| v >= 3) || can_build_modules(&roots.fs);
+    let can_build = roots.kernels_bbr.is_some_and(|v| v >= 3) || kernels_bbr3_module(&roots.fs) || can_build_modules(&roots.fs);
     service_steps(roots, &BBR3, can_build, bbr3_in_use(roots))
 }
 
@@ -4539,7 +4670,7 @@ pub(crate) fn ec_guard_steps(roots: &Roots) -> Vec<Step> {
     let release = read(&fs.join("proc/sys/kernel/osrelease")).map(|r| r.trim().to_owned()).unwrap_or_default();
     let can_build = fs.join("lib/modules").join(&release).join("build/Makefile").is_file() && fs.join("usr/bin/make").is_file() && fs.join("usr/bin/gcc").is_file();
     if !can_build {
-        steps.push(Step::InstallPackages { names: KERNEL_BUILD_PACKAGES.iter().map(|n| (*n).to_owned()).collect() });
+        steps.push(Step::InstallPackages { names: crate::distro::packages(&roots.fs, KERNEL_BUILD_PACKAGES) });
     }
     let (from, program, unit) = (roots.bin.join(EC_STORM_PROGRAM), PathBuf::from("/").join(EC_STORM_PROGRAM_PATH), PathBuf::from("/").join(EC_STORM_UNIT_PATH));
     let mut changed = false;
@@ -4647,6 +4778,7 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
     let fs = &roots.fs;
     let Some(now) = read(&fs.join(TCP_CONGESTION_PATH)).filter(|n| !n.is_empty()) else { return };
     let kernels = roots.kernels_bbr.is_some_and(|v| v >= 3);
+    let kernels_module = kernels_bbr3_module(fs);
     // (Without the service's program beside ours, an Olo from before it
     // or a build tree's, there's nothing to install it from.)
     let ours = roots.bin.join(BBR3_PROGRAM).is_file();
@@ -4658,6 +4790,8 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
             title: "TCP sends with BBRv3".into(),
             detail: if now == "bbr" {
                 "New connections use this kernel's own bbr, which is BBRv3.".into()
+            } else if kernels_module {
+                "New connections use bbr3, the BBRv3 module that comes with this kernel.".into()
             } else {
                 // (Built for whatever kernel an update brings: said where
                 // that kernel's series is one it hasn't been checked on.)
@@ -4688,7 +4822,7 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
         return;
     }
     let secure_boot = read_bytes(&fs.join(SECURE_BOOT_VAR)).is_some_and(|b| b.last() == Some(&1));
-    if !ours || (secure_boot && !kernels) {
+    if !ours || (secure_boot && !kernels && !kernels_module) {
         return;
     }
     let does = match now.as_str() {
@@ -4700,6 +4834,8 @@ fn tcp_bbr3(roots: &Roots, r: &mut Report) {
     let failed = read(&fs.join(BBR3_SAID)).and_then(|s| s.strip_prefix("failed: ").map(str::to_owned));
     let how = if kernels {
         "This kernel has it as its own bbr; the fix has new connections use it, now and at every start.".to_owned()
+    } else if kernels_module {
+        "This kernel comes with it as a module of its own (tcp_bbr3); the fix has new connections use it, now and at every start.".to_owned()
     } else {
         format!(
             "Linux doesn't have it, so the fix puts in Olo's module (tcp_bbr3: Google's BBRv3, made for the kernel as it comes) and a service that builds it for each new kernel at its first start (a few seconds), loads it at every start and has new connections use it{}.{}",
@@ -4910,6 +5046,9 @@ fn scheduled_by_another(fs: &Path) -> bool {
 /// (libva looks there before its own folder).
 const INTEL_MEDIA: &str = "intel-media-driver";
 const FULL_VIDEO_DRIVERS: &[&str] = &["usr/lib64/dri-nonfree/iHD_drv_video.so", "usr/lib64/dri-freeworld/iHD_drv_video.so"];
+/// Where Arch's package puts it (the full driver: Arch's is built with
+/// every codec).
+const ARCH_VIDEO_DRIVER: &str = "usr/lib/dri/iHD_drv_video.so";
 
 /// The system's name and version (`/etc/os-release`'s ID, and ID_LIKE's
 /// names, and VERSION_ID).
@@ -4929,6 +5068,23 @@ fn os_release(fs: &Path) -> (Vec<String>, Option<String>) {
 /// and installing it.
 fn intel_video(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     if !pcis.iter().any(|p| p.display() && p.vendor == 0x8086) {
+        return;
+    }
+    // On Arch, Intel's driver is the full one (every codec) in Arch's own
+    // repositories, and nothing else decodes on the Intel GPU: missing,
+    // it's installed from there.
+    if crate::distro::of(&roots.fs) == crate::distro::System::Arch {
+        if roots.fs.join(ARCH_VIDEO_DRIVER).exists() {
+            r.fine.push(Fine { title: "Intel graphics decodes every video".into(), detail: "Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.".into() });
+            return;
+        }
+        r.findings.push(Finding {
+            id: "video:intel".into(),
+            severity: Severity::Advice,
+            title: "Intel graphics can't decode videos".into(),
+            detail: format!("Intel's video driver ({INTEL_MEDIA}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core."),
+            fix: Some(Fix { label: "Install the Video Driver".into(), root: true, steps: vec![Step::InstallPackages { names: vec![INTEL_MEDIA.into()] }] }),
+        });
         return;
     }
     let (ids, version) = os_release(&roots.fs);
@@ -5569,10 +5725,29 @@ fn builtin_sound(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let chips =
         if parts.is_empty() { "its sound chips".to_string() } else { format!("its sound chips ({}{})", parts.join(", "), if amps > 1 { format!("; {amps} amplifiers") } else { String::new() }) };
     // A newer kernel and firmware waiting: they may know it.
-    let waiting: Vec<String> = (roots.updates)().unwrap_or_default().into_iter().filter(|n| DRIVER_PACKAGES.contains(&n.as_str())).collect();
-    let kernel = waiting.iter().any(|n| n.starts_with("kernel"));
+    // (By the names they have here: on Arch, the running kernel's own
+    // package and the firmware's, which Arch splits by maker.)
+    let kernel_package = crate::distro::kernel_package(&roots.fs);
+    let drivers: Vec<String> = DRIVER_PACKAGES.iter().filter_map(|n| crate::distro::package(&roots.fs, n)).collect();
+    let is_driver = |n: &str| drivers.iter().any(|d| d == n) || (kernel_package.is_some() && n.starts_with("linux-firmware"));
+    let waiting: Vec<String> = (roots.updates)().unwrap_or_default().into_iter().filter(|n| is_driver(n)).collect();
+    let kernel = waiting.iter().any(|n| n.starts_with("kernel") || Some(n) == kernel_package.as_ref());
     let (then, fix) = if waiting.is_empty() {
         ("It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.".to_string(), None)
+    } else if crate::distro::of(&roots.fs) == crate::distro::System::Arch {
+        // On Arch, never these alone: Arch updates every package together
+        // (a kernel or firmware updated alone runs against libraries
+        // older than it was built with), so OS Updates updates them, with
+        // the rest and pacman's review.
+        (
+            format!(
+                "A newer {} waiting, which may know it ({}): update the whole system in OS Updates{}.",
+                if kernel { "kernel and firmware are" } else { "firmware is" },
+                if waiting.len() > 3 { format!("{} and {} more", waiting[..3].join(", "), waiting.len() - 3) } else { waiting.join(", ") },
+                if kernel { ", then restart to use the new kernel" } else { "" }
+            ),
+            Some(Fix { label: "Open OS Updates".into(), root: false, steps: vec![Step::StartProgram { argv: vec!["olo-updates".into(), "--show".into(), "updates".into()] }] }),
+        )
     } else {
         (
             format!(
@@ -5787,6 +5962,23 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
     let share = roots.bin.parent().map(|p| p.join("share/olo")).unwrap_or_default();
     let dm = ls::display_manager(&roots.fs);
     if dm.as_deref() == Some(ls::SERVICE) {
+        // (With its PAM services gone nobody can log in, so this comes first.)
+        let missing = ls::missing_pam(&roots.fs);
+        if !missing.is_empty() {
+            let files: Vec<String> = missing.iter().map(|n| format!("/etc/pam.d/{n}")).collect();
+            r.findings.push(Finding {
+                id: "login:own-pam".into(),
+                severity: Severity::Problem,
+                title: "Olo's login screen can't log anyone in".into(),
+                detail: format!(
+                    "{} {}, so PAM has no rules for checking the password typed at Olo's login screen, and refuses it. The fix puts back what's missing and changes nothing else.",
+                    files.join(" and "),
+                    if files.len() == 1 { "is missing" } else { "are missing" }
+                ),
+                fix: Some(Fix { label: "Repair the Login Screen".into(), root: true, steps: ls::pam_repair(&roots.fs) }),
+            });
+            return;
+        }
         let old = ls::stale(&roots.fs, &roots.bin);
         if !old.is_empty() {
             // (Without the module, the password typed at login opens no
@@ -5811,10 +6003,14 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
             return;
         }
         let title = "Olo's own login screen greets you";
-        r.fine.push(Fine { title: title.into(), detail: "In GDM's place, running the installed version of Olo.".into() });
         // The way back, to the login screen it took the place of.
-        let units = |u: &str| ["usr/lib/systemd/system", "etc/systemd/system"].iter().any(|d| roots.fs.join(d).join(u).exists());
-        if let Some((other, name)) = [("gdm.service", "GDM"), ("sddm.service", "SDDM")].into_iter().find(|(u, _)| units(u)) {
+        let previous = ls::previous(&roots.fs);
+        let detail = match previous {
+            Some((_, name)) => format!("In {name}'s place, running the installed version of Olo."),
+            None => "Running the installed version of Olo.".to_owned(),
+        };
+        r.fine.push(Fine { title: title.into(), detail });
+        if let Some((other, name)) = previous {
             r.undo.push(Undo {
                 id: "login:own-undo".into(),
                 title: title.into(),
@@ -6934,6 +7130,18 @@ mod tests {
             ]
         );
         assert!(MEMORY_SYSCTL.lines().any(|l| l == "vm.swappiness = 1"));
+        // A rule of the system's that sets it again as compressed swap
+        // starts (CachyOS's, at every start after the sysctl files): Olo's
+        // rule, read after it, keeps it at 1.
+        w(
+            "usr/lib/udev/rules.d/30-zram.rules",
+            "ACTION==\"change\", KERNEL==\"zram0\", ATTR{initstate}==\"1\", SYSCTL{vm.swappiness}=\"150\", \\\n    RUN+=\"/bin/sh -c 'echo N > /sys/module/zswap/parameters/enabled'\"\n",
+        );
+        w("proc/sys/vm/swappiness", "150\n");
+        let r = look(&roots);
+        let steps = &r.find("swappiness").unwrap().fix.as_ref().unwrap().steps;
+        assert_eq!(steps[1], Step::WriteFile { path: "/etc/udev/rules.d/99-olo-swappiness.rules".into(), content: SWAPPINESS_RULE.into(), mode: 0o644 });
+        assert!(SWAPPINESS_RULE.lines().any(|l| l.starts_with("ACTION==\"change\", KERNEL==\"zram[0-9]*\"") && l.ends_with("SYSCTL{vm.swappiness}=\"1\"")));
         w("proc/sys/vm/swappiness", "1\n");
         let r = look(&roots);
         assert!(r.findings.is_empty() && r.fine[0].detail.starts_with("vm.swappiness is 1: "));
@@ -7123,6 +7331,21 @@ mod tests {
         assert!(scan(&roots).find("packages:needed").is_none(), "PackageKit not answering: nothing said");
         roots.packages = Box::new(|_| Some(Vec::new()));
         assert!(scan(&roots).find("packages:needed").is_none(), "PackageKit returned an empty sack: nothing said");
+        // Arch with Vulkan's loader and no driver (a minimal install): the
+        // login screen can't draw, so the AMD card's driver and lavapipe
+        // are needed; once the system has a driver of its own, nothing.
+        std::fs::write(fs.join("etc/os-release"), "ID=arch\n").unwrap();
+        for (file, text) in [("class", "0x030000\n"), ("vendor", "0x1002\n")] {
+            let card = fs.join("sys/bus/pci/devices/0000:03:00.0");
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::write(card.join(file), text).unwrap();
+        }
+        roots.packages = Box::new(|names| Some(names.iter().map(|n| ((*n).to_owned(), !matches!(*n, "vulkan-radeon" | "vulkan-swrast"))).collect()));
+        let f = scan(&roots).find("packages:needed").cloned().expect("said");
+        assert_eq!(f.fix.unwrap().steps, [Step::InstallPackages { names: vec!["vulkan-radeon".into(), "vulkan-swrast".into()] }]);
+        std::fs::create_dir_all(fs.join("usr/share/vulkan/icd.d")).unwrap();
+        std::fs::write(fs.join("usr/share/vulkan/icd.d/nvidia_icd.json"), "{}").unwrap();
+        assert!(scan(&roots).find("packages:needed").is_none(), "the system's own driver: nothing said");
     }
 
     /// No PackageKit or dnf's service (a minimal Fedora): said, and the fix
@@ -7358,6 +7581,40 @@ mod tests {
         assert_eq!(f.severity, Severity::Suggestion);
         assert!(f.detail.contains("(150%)"), "{}", f.detail);
         assert_eq!(f.fix.as_ref().unwrap().steps, install(true));
+        // On Arch (CachyOS): offered as on Fedora, made with Arch's tools:
+        // Plymouth's hook put in mkinitcpio's settings after systemd's,
+        // and the kernel told `splash`, before the image is made again.
+        w("etc/os-release", "ID=cachyos\nID_LIKE=arch\n");
+        w("etc/mkinitcpio.conf", "MODULES=()\nHOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck)\n");
+        w("proc/cmdline", "root=UUID=1 rw quiet\n");
+        let mut arch = look();
+        fixes_this_system_makes(&mut arch, &fs.0);
+        let steps = &arch.find(START_UP_SCREEN).expect("offered").fix.as_ref().expect("with its fix").steps;
+        let hooked = "MODULES=()\nHOOKS=(base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck)\n";
+        assert!(steps.contains(&Step::WriteFile { path: "/etc/mkinitcpio.conf".into(), content: hooked.into(), mode: 0o644 }), "{steps:?}");
+        assert!(steps.contains(&Step::AddKernelArgument { arg: "splash".into(), root: "/".into() }), "{steps:?}");
+        assert_eq!(steps.last(), Some(&Step::RebuildInitramfs));
+        // The older way of writing HOOKS, kept as it's written.
+        w("etc/mkinitcpio.conf", "HOOKS=\"base udev autodetect block filesystems\"\n");
+        let steps = look().find(START_UP_SCREEN).unwrap().fix.clone().unwrap().steps;
+        assert!(steps.contains(&Step::WriteFile { path: "/etc/mkinitcpio.conf".into(), content: "HOOKS=\"base udev plymouth autodetect block filesystems\"\n".into(), mode: 0o644 }), "{steps:?}");
+        // Its hook there already and `splash` given: neither again.
+        w("etc/mkinitcpio.conf", hooked);
+        w("proc/cmdline", "root=UUID=1 rw quiet splash\n");
+        let steps = look().find(START_UP_SCREEN).unwrap().fix.clone().unwrap().steps;
+        assert!(!steps.iter().any(|s| matches!(s, Step::AddKernelArgument { .. }) || matches!(s, Step::WriteFile { path, .. } if path.ends_with("mkinitcpio.conf"))), "{steps:?}");
+        // Another system: found, but its tools aren't known.
+        w("etc/os-release", "ID=debian\n");
+        let mut other = look();
+        fixes_this_system_makes(&mut other, &fs.0);
+        assert!(other.find(START_UP_SCREEN).expect("still found").fix.is_none());
+        w("etc/os-release", "ID=fedora\n");
+        let mut fedora = look();
+        fixes_this_system_makes(&mut fedora, &fs.0);
+        assert_eq!(fedora.find(START_UP_SCREEN).unwrap().fix.as_ref().unwrap().steps, install(true));
+        for f in ["etc/os-release", "etc/mkinitcpio.conf", "proc/cmdline"] {
+            std::fs::remove_file(fs.join(f)).unwrap();
+        }
         // Olo's, from before the stamp: drawn again (what was there kept
         // already).
         w("etc/plymouth/plymouthd.conf", splash::OLO_CONF);
@@ -7638,6 +7895,7 @@ mod tests {
         assert!(fix.root);
         assert!(fix.steps.iter().any(|s| matches!(s, Step::WriteFile { path, .. } if path == Path::new("/etc/systemd/system/olo-login.service"))));
         assert!(fix.steps.iter().any(|s| matches!(s, Step::Unit { name, action: crate::fix::UnitAction::Disable } if name == "gdm.service")));
+        assert!(fix.steps.iter().any(|s| matches!(s, Step::WriteFile { path, content, .. } if path == Path::new("/etc/olo/login-replaced") && content == "gdm.service\n")), "the one replaced, kept for the way back");
         assert!(matches!(fix.steps.last(), Some(Step::Unit { name, action: crate::fix::UnitAction::Enable }) if name == "olo-login.service"));
         assert_eq!(fix.steps.iter().filter(|s| matches!(s, Step::CopyFile { to, .. } if to.starts_with(crate::login_screen::LIBEXEC))).count(), 5);
         // Olo's in use, its copies made after the programs: fine, and the
@@ -7648,11 +7906,43 @@ mod tests {
         for name in crate::login_screen::PROGRAMS {
             w(&fs.join("usr/local/libexec/olo").join(name), "copy");
         }
+        // With its PAM services missing nobody can log in, so Doctor
+        // reports a problem instead of saying the login screen is fine.
         let r = scan(&roots);
-        assert!(r.find("login:own").is_none() && r.find("login:own-older").is_none());
+        let f = r.find("login:own-pam").expect("said");
+        assert_eq!(f.severity, Severity::Problem);
+        assert!(f.detail.starts_with("/etc/pam.d/olo-login and /etc/pam.d/olo-login-greeter are missing"), "{}", f.detail);
+        assert!(!r.fine.iter().any(|f| f.title == "Olo's own login screen greets you"));
+        // Only what's missing is put back: the greeter's service there,
+        // the fix writes olo-login's alone.
+        let (_, greeter) = crate::login_screen::pam(&fs)[1];
+        w(&fs.join("etc/pam.d/olo-login-greeter"), greeter);
+        let r = scan(&roots);
+        let steps = &r.find("login:own-pam").expect("said").fix.as_ref().unwrap().steps;
+        assert!(matches!(steps.as_slice(), [Step::WriteFile { path, .. }] if path == Path::new("/etc/pam.d/olo-login")), "{steps:?}");
+        for (name, text) in crate::login_screen::pam(&fs) {
+            w(&fs.join("etc/pam.d").join(name), text);
+        }
+        let r = scan(&roots);
+        assert!(r.find("login:own").is_none() && r.find("login:own-older").is_none() && r.find("login:own-pam").is_none());
         assert!(r.fine.iter().any(|f| f.title == "Olo's own login screen greets you"));
         let back = r.undo.iter().find(|u| u.id == "login:own-undo").expect("a way back");
         assert_eq!(back.fix.label, "Go Back to GDM");
+        // SDDM installed too: the one Olo's took the place of is the way
+        // back, as its fix kept it; or, kept nowhere, the one running.
+        w(&fs.join("usr/lib/systemd/system/sddm.service"), "[Unit]\n");
+        let back = |r: &Report| r.undo.iter().find(|u| u.id == "login:own-undo").map(|u| u.fix.label.clone());
+        assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to GDM"));
+        w(&fs.join("run/systemd/units/invocation:sddm.service"), "");
+        assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to SDDM"));
+        w(&fs.join(crate::login_screen::REPLACED), "gdm.service\n");
+        assert_eq!(back(&scan(&roots)).as_deref(), Some("Go Back to GDM"));
+        std::fs::remove_file(fs.join("run/systemd/units/invocation:sddm.service")).unwrap();
+        w(&fs.join(crate::login_screen::REPLACED), "sddm.service\n");
+        let r = scan(&roots);
+        let undo = r.undo.iter().find(|u| u.id == "login:own-undo").unwrap();
+        assert_eq!(undo.fix.label, "Go Back to SDDM");
+        assert!(matches!(&undo.fix.steps[1], Step::Unit { name, action: crate::fix::UnitAction::Enable } if name == "sddm.service"));
         // An upgrade writes the programs again: the copies are older.
         std::thread::sleep(std::time::Duration::from_millis(20));
         w(&roots.bin.join("olo-greeter"), "newer");
@@ -8602,6 +8892,18 @@ mod tests {
         std::fs::create_dir_all(fs.join(SECURE_BOOT_VAR).parent().unwrap()).unwrap();
         std::fs::write(fs.join(SECURE_BOOT_VAR), [6u8, 0, 0, 0, 1]).unwrap();
         assert!(scan(&roots).find("tcp-bbr3").is_none());
+        // A kernel that comes with its own tcp_bbr3 (CachyOS's zen kernel):
+        // offered under Secure Boot too, since the kernel's module is
+        // signed, with nothing to build and nothing installed to build with.
+        w("lib/modules/7.2.15-300.fc45.x86_64/kernel/net/ipv4/tcp_bbr3.ko.zst", "");
+        let f = scan(&roots).find("tcp-bbr3").unwrap().clone();
+        assert!(f.detail.ends_with("This kernel comes with it as a module of its own (tcp_bbr3); the fix has new connections use it, now and at every start."), "{}", f.detail);
+        assert_eq!(said(&roots).unwrap(), ["Restarting olo-bbr3.service"]);
+        // In use: said as the kernel's module, not as one Olo built.
+        w("proc/sys/net/ipv4/tcp_congestion_control", "bbr3\n");
+        std::fs::create_dir_all(fs.join("sys/module/tcp_bbr3")).unwrap();
+        let r = scan(&roots);
+        assert!(r.find("tcp-bbr3").is_none() && r.fine.iter().any(|f| f.detail == "New connections use bbr3, the BBRv3 module that comes with this kernel."));
     }
 
     /// Intel's xe driver, on a kernel build Olo's module was checked on:
@@ -8898,9 +9200,19 @@ mod tests {
         std::fs::remove_file(fs.join("usr/lib64/dri-nonfree/iHD_drv_video.so")).unwrap();
         w("run/ostree-booted", "");
         assert!(scan(&roots).find("video:intel").unwrap().fix.is_none());
-        // Not Fedora: nothing.
+        // Arch: its own driver has every codec, so it's installed from
+        // Arch's repositories where it's missing, with no other
+        // repository; there, fine.
         std::fs::remove_file(fs.join("run/ostree-booted")).unwrap();
-        w("etc/os-release", "ID=arch\n");
+        w("etc/os-release", "ID=cachyos\nID_LIKE=arch\n");
+        let fix = scan(&roots).find("video:intel").expect("offered on Arch").fix.clone().expect("with its fix");
+        assert_eq!(fix.steps, vec![Step::InstallPackages { names: vec!["intel-media-driver".into()] }]);
+        w("usr/lib/dri/iHD_drv_video.so", "");
+        let r = scan(&roots);
+        assert!(r.find("video:intel").is_none() && r.fine.iter().any(|f| f.title == "Intel graphics decodes every video"));
+        // Another system: nothing.
+        w("etc/os-release", "ID=debian\n");
+        std::fs::remove_file(fs.join("usr/lib/dri/iHD_drv_video.so")).unwrap();
         assert!(scan(&roots).find("video:intel").is_none());
     }
 
@@ -9085,6 +9397,22 @@ mod tests {
         let sound = r.find("sound:builtin").unwrap();
         assert!(sound.detail.contains("installs kernel, cirrus-audio-firmware; restart afterwards"), "{}", sound.detail);
         assert_eq!(sound.fix.as_ref().unwrap().steps, vec![Step::UpdatePackages { names: vec!["kernel".into(), "cirrus-audio-firmware".into()] }]);
+        // On Arch, never the kernel and firmware alone (a partial upgrade,
+        // which Arch doesn't support): OS Updates, which updates them with
+        // everything else.
+        w("etc/os-release", "ID=cachyos\nID_LIKE=arch\n");
+        w("proc/sys/kernel/osrelease", "7.3.6-zen1-1-zen\n");
+        w("usr/lib/modules/7.3.6-zen1-1-zen/pkgbase", "linux-zen\n");
+        let arch = Roots { updates: Box::new(|| Some(vec!["linux-zen".into(), "firefox".into(), "linux-firmware-cirrus".into()])), ..roots };
+        let sound = scan(&arch).find("sound:builtin").unwrap().clone();
+        assert!(sound.detail.contains("(linux-zen, linux-firmware-cirrus): update the whole system in OS Updates, then restart"), "{}", sound.detail);
+        let fix = sound.fix.unwrap();
+        assert_eq!((fix.label.as_str(), fix.root), ("Open OS Updates", false));
+        assert_eq!(fix.steps, vec![Step::StartProgram { argv: vec!["olo-updates".into(), "--show".into(), "updates".into()] }]);
+        let roots = arch;
+        for f in ["etc/os-release", "proc/sys/kernel/osrelease", "usr/lib/modules/7.3.6-zen1-1-zen/pkgbase"] {
+            std::fs::remove_file(fs.join(f)).unwrap();
+        }
         // Fixed: the rule there and the card allowed to sleep.
         w("etc/udev/rules.d/72-olo-idle-gpu.rules", &rule);
         w(&format!("{pci}/0000:01:00.0/power/control"), "auto\n");

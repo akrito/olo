@@ -1798,6 +1798,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                     log::error!("Received keymap format {:?}, expected XkbV1", format);
                     return;
                 }
+                // (Olo: without libxkbcommon no key can be read; the window
+                // goes on without a keymap, and the reason is logged.)
+                if let Err(e) = xkbcommon::loaded() {
+                    log::error!("{e}");
+                    return;
+                }
                 let xkb_context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
                 let keymap =
                     unsafe { xkb::Keymap::new_from_fd(&xkb_context, fd, size as usize, XKB_KEYMAP_FORMAT_TEXT_V1, KEYMAP_COMPILE_NO_FLAGS).log_err().flatten().expect("Failed to create keymap") };

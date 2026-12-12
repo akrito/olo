@@ -159,7 +159,7 @@ fn remove(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) {
     let others: Vec<String> = app.repos.iter().filter(|o| o.repofile == r.repofile && o.id != r.id).map(|o| o.id.clone()).collect();
     if let Some(Some(pkg)) = app.r.owners.get(&r.repofile).cloned() {
         let title = format!("Remove {pkg}");
-        review::open(Plan { title: title.clone(), ops: vec![(Op::Remove, vec![pkg])], release: None, offline_only: false, comment: title }, cx.messenger());
+        review::open(Plan { title: title.clone(), ops: vec![(Op::Remove, vec![pkg])], release: None, offline_only: false, comment: title, arch: None }, cx.messenger());
         return;
     }
     let mut message = olo_kit::tr!("Its file, {}, is removed", r.repofile);
@@ -476,7 +476,17 @@ pub fn fetch(url: &str) -> Result<String, String> {
     let mut reply = agent().get(url).call().map_err(|e| olo_kit::tr!("It couldn’t be fetched: {}", e))?;
     let status = reply.status().as_u16();
     if status != 200 {
-        return Err(olo_kit::tr!("The server answered {}{}.", status, if status == 404 { ": nothing’s there (for this Fedora release?)" } else { "" }));
+        return Err(olo_kit::tr!(
+            "The server answered {}{}.",
+            status,
+            if status == 404 && !crate::arch::active() {
+                ": nothing’s there (for this Fedora release?)"
+            } else if status == 404 {
+                ": nothing’s there"
+            } else {
+                ""
+            }
+        ));
     }
     reply.body_mut().with_config().limit(64 * 1024).read_to_string().map_err(|e| olo_kit::tr!("It couldn’t be read: {}", e))
 }
@@ -635,7 +645,7 @@ impl View for AddRepo {
                             return;
                         }
                         let title = olo_kit::words::tr("Add RPM Fusion").to_owned();
-                        review::open(Plan { title: title.clone(), ops: vec![(Op::Install, urls)], release: None, offline_only: false, comment: title }, self.to_main.clone());
+                        review::open(Plan { title: title.clone(), ops: vec![(Op::Install, urls)], release: None, offline_only: false, comment: title, arch: None }, self.to_main.clone());
                     }
                     _ => {
                         let Some((name, text, _)) = self.found.clone() else { return };

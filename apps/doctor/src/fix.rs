@@ -354,7 +354,9 @@ impl Step {
             Step::SetLoginShell { user, shell } => format!("Making {} {user}'s login shell", shell.display()),
             Step::InstallPackages { names } => format!("Installing {}", short_list(names)),
             Step::RemovePackages { names } => format!("Removing {}", short_list(names)),
-            Step::InstallPackageServices => "Installing PackageKit and dnf's service".into(),
+            Step::InstallPackageServices => {
+                if olo_system::packages::dnf_installed() { "Installing PackageKit and dnf's service" } else { "Installing PackageKit" }.into()
+            }
             Step::UpdatePackages { names } => format!("Updating {}", short_list(names)),
             Step::InstallRelease { name, release, .. } => format!("Installing {name} from github.com/{}", release.repo),
             Step::InstallRepository { name, .. } => format!("Adding the {name} repository"),
@@ -657,14 +659,18 @@ fn put_back(path: &Path) -> Option<Vec<Step>> {
 
 /// The kernel's argument for `key` as it's kept under `root` now
 /// ("preempt=full"; a bare "quiet"): from /etc/kernel/cmdline, else the
-/// first boot entry's options.
+/// first boot entry's options, else GRUB's defaults (both its lines),
+/// else Limine's (CachyOS's /etc/default/limine).
 fn kernel_argument(root: &Path, key: &str) -> Option<String> {
-    let cmdline = std::fs::read_to_string(root.join("etc/kernel/cmdline")).ok().or_else(|| {
-        let mut entries: Vec<PathBuf> = std::fs::read_dir(root.join("boot/loader/entries")).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "conf")).collect();
-        entries.sort();
-        let text = std::fs::read_to_string(entries.first()?).ok()?;
-        text.lines().find_map(|l| l.strip_prefix("options ").map(str::to_owned))
-    })?;
+    let cmdline = std::fs::read_to_string(root.join("etc/kernel/cmdline"))
+        .ok()
+        .or_else(|| {
+            let mut entries: Vec<PathBuf> = std::fs::read_dir(root.join("boot/loader/entries")).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "conf")).collect();
+            entries.sort();
+            let text = std::fs::read_to_string(entries.first()?).ok()?;
+            text.lines().find_map(|l| l.strip_prefix("options ").map(str::to_owned))
+        })
+        .or_else(|| olo_system::kernel_tuning::kept_in_boot_files(root))?;
     cmdline.split_whitespace().find(|a| a.split('=').next() == Some(key)).map(str::to_owned)
 }
 
@@ -839,7 +845,7 @@ impl Step {
             Step::FstabSwapOff => put_back(Path::new("/etc/fstab")).map(Inverse::restore).unwrap_or_default(),
             // What can't be put back, said.
             Step::UpdatePackages { .. } => cant("The packages stay updated: an update can't be taken back."),
-            Step::InstallPackageServices => cant("PackageKit and dnf's service stay installed."),
+            Step::InstallPackageServices => cant(if olo_system::packages::dnf_installed() { "PackageKit and dnf's service stay installed." } else { "PackageKit stays installed." }),
             Step::InstallRepository { name, .. } => cant(&format!("The {name} repository stays added (its release package can be removed in OS Updates).")),
             Step::AllowThunderbolt { .. } => cant("The Thunderbolt device stays let in (boltctl forget takes it out)."),
             Step::SelinuxLabels { .. } => cant("The SELinux labels stay recorded."),
@@ -941,44 +947,88 @@ fn make_dir(path: &Path, mode: u32, owner: Option<&str>) -> std::io::Result<()> 
     Ok(())
 }
 
-/// Every file of `from` copied into `to`, each over its old self.
-/// Every installed kernel's start-up image made again (dracut, the one
-/// program this shells out to: the image is the distribution's to make),
-/// telling how it goes from what dracut says as it goes (`--verbose`:
-/// Fedora's dracut says only warnings without it): each kernel's image
-/// as it begins and each module it takes in ("6.17.7: plymouth"), each
-/// image done. Its last words say why, when it fails.
+/// Every installed kernel's start-up image made again by the program the
+/// system makes them with (the image is the distribution's to make):
+/// dracut (Fedora's, and some Arch systems'), else Arch's mkinitcpio
+/// (`limine-mkinitcpio` where Limine starts the computer, which makes
+/// them and brings Limine's entries up to date), telling how it goes
+/// from what the program says as it goes (dracut's `--verbose`: Fedora's
+/// dracut says only warnings without it): each kernel's image as it
+/// begins and each module or hook it takes in ("6.17.7: plymouth"),
+/// each image done. Its last words say why, when it fails.
 fn rebuild_initramfs(progress: &mut dyn FnMut(String)) -> Result<(), String> {
     use std::io::BufRead as _;
-    let mut child = std::process::Command::new("dracut")
-        .args(["--force", "--regenerate-all", "--verbose"])
+    let found = |p: &'static str| Path::new(p).exists().then_some(p);
+    let (program, args, name): (&str, &[&str], &str) = match (found("/usr/bin/dracut"), found("/usr/bin/limine-mkinitcpio"), found("/usr/bin/mkinitcpio")) {
+        (Some(dracut), ..) => (dracut, &["--force", "--regenerate-all", "--verbose"], "dracut"),
+        (None, Some(limine), _) => (limine, &[], "limine-mkinitcpio"),
+        (None, None, Some(mkinitcpio)) => (mkinitcpio, &["-P"], "mkinitcpio"),
+        _ => return Err("neither dracut nor mkinitcpio is installed: nothing here makes start-up images".into()),
+    };
+    // (dracut says what it does on its errors' stream, mkinitcpio on its
+    // output: both read, together.)
+    let mut child = std::process::Command::new(program)
+        .args(args)
         .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|e| format!("dracut: {e}"))?;
+        .map_err(|e| format!("{name}: {e}"))?;
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let readers: Vec<_> = [child.stdout.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|e| Box::new(e) as Box<dyn std::io::Read + Send>)]
+        .into_iter()
+        .flatten()
+        .map(|from| {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                for line in std::io::BufReader::new(from).lines().map_while(Result::ok) {
+                    if tx.send(line).is_err() {
+                        break;
+                    }
+                }
+            })
+        })
+        .collect();
+    drop(tx);
     let mut last = String::new();
     let mut kernel = String::new();
-    if let Some(err) = child.stderr.take() {
-        for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
-            if let Some(said) = initramfs_progress(&line, &mut kernel) {
-                progress(said);
-            }
-            if !line.trim().is_empty() {
-                last = line;
-            }
+    for line in rx {
+        if let Some(said) = initramfs_progress(&line, &mut kernel) {
+            progress(said);
+        }
+        if !line.trim().is_empty() {
+            last = line;
         }
     }
+    for r in readers {
+        let _ = r.join();
+    }
+    let why = |last: &str| last.trim().trim_start_matches("dracut").trim_start_matches("==> ERROR:").trim_start_matches(['[', 'F', 'E', ']', ':', ' ']).to_owned();
     match child.wait() {
         Ok(s) if s.success() => Ok(()),
-        Ok(_) => Err(format!("dracut: {}", last.trim().trim_start_matches("dracut").trim_start_matches(['[', 'F', 'E', ']', ':', ' ']))),
-        Err(e) => Err(format!("dracut: {e}")),
+        Ok(_) => Err(format!("{name}: {}", why(&last))),
+        Err(e) => Err(format!("{name}: {e}")),
     }
 }
 
 /// What a line of dracut's says of how it goes (`kernel`: the image
 /// being made now, from its file's name).
 fn initramfs_progress(line: &str, kernel: &mut String) -> Option<String> {
+    // (mkinitcpio's: "==> Building image from preset:
+    // /etc/mkinitcpio.d/linux-zen.preset: 'default'", then "  -> Running
+    // build hook: [plymouth]" for each, then "==> Image generation
+    // successful".)
+    if let Some(preset) = line.strip_prefix("==> Building image from preset: ") {
+        let file = preset.split(':').next().unwrap_or(preset);
+        *kernel = Path::new(file.trim()).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        return Some(format!("{kernel}: starting"));
+    }
+    if let Some(hook) = line.trim_start().strip_prefix("-> Running build hook: [").and_then(|h| h.strip_suffix(']')) {
+        return Some(if kernel.is_empty() { format!("including {hook}") } else { format!("{kernel}: including {hook}") });
+    }
+    if line.starts_with("==> Image generation successful") {
+        return Some(if kernel.is_empty() { "made".to_owned() } else { format!("{kernel}: made") });
+    }
     // (Each kernel's run begins "Executing: /usr/bin/dracut --kver=…".)
     if line.contains("Executing:")
         && let Some(k) = line.split_whitespace().find_map(|w| w.strip_prefix("--kver="))
@@ -1000,6 +1050,7 @@ fn initramfs_progress(line: &str, kernel: &mut String) -> Option<String> {
     None
 }
 
+/// Every file of `from` copied into `to`, each over its old self.
 fn copy_tree(from: &Path, to: &Path, mode: u32) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)? {
@@ -1313,18 +1364,26 @@ fn add_shell(path: &Path) -> std::io::Result<()> {
 /// `arg` ("key=value") in every place the kernel's command line is kept
 /// under `root` (see `Step::AddKernelArgument`).
 fn add_kernel_argument(root: &Path, arg: &str) -> std::io::Result<()> {
-    edit_kernel_arguments(root, &|line| with_argument(line, arg))
+    let key = arg.split('=').next().unwrap_or(arg);
+    edit_kernel_arguments(root, Some(key), &|line| with_argument(line, arg))
 }
 
 /// `key`'s argument out of every place the kernel's command line is kept
 /// under `root` (see `Step::RemoveKernelArgument`).
 fn remove_kernel_argument(root: &Path, key: &str) -> std::io::Result<()> {
-    edit_kernel_arguments(root, &|line| without_argument(line, key))
+    edit_kernel_arguments(root, None, &|line| without_argument(line, key))
 }
 
 /// Every place the kernel's command line is kept under `root`, each as
-/// `edit` makes it.
-fn edit_kernel_arguments(root: &Path, edit: &dyn Fn(&str) -> String) -> std::io::Result<()> {
+/// `edit` makes it. `adding` is the key of an argument being added (None:
+/// one taken out): where a file keeps the line in two parts (GRUB's
+/// GRUB_CMDLINE_LINUX and _DEFAULT, Arch's own arguments being in the
+/// second; Limine's KERNEL_CMDLINE lines), it's put in the one that has
+/// it already, else in one only. Where the boot loader is set up from
+/// those files rather than read from them (Arch's GRUB, CachyOS's
+/// Limine), its own program then writes it again, on the computer's own
+/// root.
+fn edit_kernel_arguments(root: &Path, adding: Option<&str>, edit: &dyn Fn(&str) -> String) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let mode = |p: &Path| std::fs::metadata(p).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o644);
     let entries = root.join("boot/loader/entries");
@@ -1357,23 +1416,68 @@ fn edit_kernel_arguments(root: &Path, edit: &dyn Fn(&str) -> String) -> std::io:
     let written = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let older = |a: &Path, b: &Path| matches!((written(a), written(b)), (Some(a), Some(b)) if a < b);
     let was_older = older(&cmdline, &grub);
+    let has = |v: &str, key: &str| v.split_whitespace().any(|t| t.split('=').next() == Some(key));
+    let mut grub_changed = false;
     if let Ok(text) = std::fs::read_to_string(&grub) {
+        // (An argument added goes where it is already, else in
+        // GRUB_CMDLINE_LINUX, which every entry gets.)
+        let in_default = adding.is_some_and(|key| text.lines().any(|l| l.strip_prefix("GRUB_CMDLINE_LINUX_DEFAULT=\"").and_then(|v| v.strip_suffix('"')).is_some_and(|v| has(v, key))));
         let new: Vec<String> = text
             .lines()
-            .map(|l| match l.strip_prefix("GRUB_CMDLINE_LINUX=\"").and_then(|v| v.strip_suffix('"')) {
-                Some(v) => format!("GRUB_CMDLINE_LINUX=\"{}\"", edit(v)),
-                None => l.to_owned(),
+            .map(|l| {
+                for name in ["GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"] {
+                    let Some(v) = l.strip_prefix(&format!("{name}=\"")).and_then(|v| v.strip_suffix('"')) else { continue };
+                    let here = match adding {
+                        None => true,
+                        Some(key) if name == "GRUB_CMDLINE_LINUX_DEFAULT" => has(v, key),
+                        Some(key) => !in_default || has(v, key),
+                    };
+                    return if here { format!("{name}=\"{}\"", edit(v)) } else { l.to_owned() };
+                }
+                l.to_owned()
             })
             .collect();
         let new = new.join("\n") + if text.ends_with('\n') { "\n" } else { "" };
         if new != text {
             write_file(&grub, &new, mode(&grub))?;
+            grub_changed = true;
         }
     }
+    // Limine's, as CachyOS sets it up (/etc/default/limine:
+    // `KERNEL_CMDLINE[default]="…"`, or `+=` adding to it): an argument
+    // added goes in the line that has it, else the last; none taken out
+    // of any.
+    let limine = root.join("etc/default/limine");
+    let mut limine_changed = false;
+    if let Ok(text) = std::fs::read_to_string(&limine) {
+        let line_of = |l: &str| -> Option<(String, String)> {
+            let (lhs, rhs) = l.split_once('=')?;
+            let lhs = lhs.trim_end_matches('+');
+            (lhs.trim() == "KERNEL_CMDLINE[default]").then(|| (l[..l.len() - rhs.len()].to_owned(), rhs.trim().trim_matches('"').to_owned()))
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        let ours: Vec<usize> = (0..lines.len()).filter(|i| line_of(lines[*i]).is_some()).collect();
+        let target = adding.map(|key| ours.iter().copied().find(|i| line_of(lines[*i]).is_some_and(|(_, v)| has(&v, key))).or(ours.last().copied()));
+        let new: Vec<String> = lines
+            .iter()
+            .enumerate()
+            .map(|(i, l)| match line_of(l) {
+                Some((head, v)) if target.is_none() || target == Some(Some(i)) => format!("{head}\"{}\"", edit(&v)),
+                _ => (*l).to_owned(),
+            })
+            .collect();
+        let new = new.join("\n") + if text.ends_with('\n') { "\n" } else { "" };
+        if new != text {
+            write_file(&limine, &new, mode(&limine))?;
+            limine_changed = true;
+        }
+    }
+    let mut cmdline_changed = false;
     if let Ok(text) = std::fs::read_to_string(&cmdline) {
         let new = format!("{}\n", edit(text.trim()));
         if new != text {
             write_file(&cmdline, &new, mode(&cmdline))?;
+            cmdline_changed = true;
         }
         if !was_older
             && older(&cmdline, &grub)
@@ -1382,7 +1486,63 @@ fn edit_kernel_arguments(root: &Path, edit: &dyn Fn(&str) -> String) -> std::io:
             std::fs::File::options().write(true).open(&cmdline)?.set_modified(at)?;
         }
     }
+    if root == Path::new("/") {
+        for args in boot_tools(root, grub_changed, limine_changed, cmdline_changed) {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            run_boot_tool(&args).map_err(std::io::Error::other)?;
+        }
+    }
     Ok(())
+}
+
+/// The boot loader's own programs that write again what it reads, under
+/// `root`, after the kernel's command line changed in GRUB's defaults,
+/// Limine's settings or /etc/kernel/cmdline: Fedora's GRUB reads its
+/// entries, written already, but Arch's has its own made from the
+/// defaults (grub-mkconfig); CachyOS's Limine has its entries made from
+/// its settings (limine-update); and a unified kernel image (a preset of
+/// mkinitcpio's with `…_uki=`) has the command line inside it, taken from
+/// /etc/kernel/cmdline when it's made (mkinitcpio -P; Limine's own tool
+/// makes them where it ran).
+fn boot_tools(root: &Path, grub: bool, limine: bool, cmdline: bool) -> Vec<Vec<String>> {
+    let at = |p: &str| root.join(p.trim_start_matches('/'));
+    let found = |p: &str| at(p).exists().then(|| at(p).to_string_lossy().into_owned());
+    let mut tools = Vec::new();
+    if grub
+        && let Some(mkconfig) = found("/usr/bin/grub-mkconfig")
+        && at("/boot/grub/grub.cfg").exists()
+    {
+        tools.push(vec![mkconfig, "-o".into(), at("/boot/grub/grub.cfg").to_string_lossy().into_owned()]);
+    }
+    let mut images = false;
+    if limine && let Some(update) = found("/usr/bin/limine-update").or_else(|| found("/usr/bin/limine-mkinitcpio")) {
+        images = update.ends_with("limine-mkinitcpio");
+        tools.push(vec![update]);
+    }
+    let ukis =
+        std::fs::read_dir(at("/etc/mkinitcpio.d")).into_iter().flatten().flatten().any(|e| {
+            e.path().extension().is_some_and(|x| x == "preset") && std::fs::read_to_string(e.path()).is_ok_and(|t| t.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("_uki=")))
+        });
+    if cmdline
+        && ukis
+        && !images
+        && !at("/usr/bin/dracut").exists()
+        && let Some(mkinitcpio) = found("/usr/bin/mkinitcpio")
+    {
+        tools.push(vec![mkinitcpio, "-P".into()]);
+    }
+    tools
+}
+
+/// A boot loader's own program (grub-mkconfig, limine-update), run to
+/// its end: what it said last, when it fails.
+fn run_boot_tool(args: &[&str]) -> Result<(), String> {
+    let out = std::process::Command::new(args[0]).args(&args[1..]).stdin(std::process::Stdio::null()).output().map_err(|e| format!("{}: {e}", args[0]))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&out.stderr);
+    Err(format!("{}: {}", args[0], said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it stopped").trim()))
 }
 
 /// A command line with `arg`: its key's value replaced, else added.
@@ -1675,10 +1835,10 @@ mod tests {
         assert_eq!(login_shell(&dir.join("passwd"), "nobody"), None);
     }
 
-    /// dracut's own words (Fedora 45's, `--verbose`) as the progress
-    /// said under the finding.
+    /// dracut's own words (Fedora 45's, `--verbose`) and mkinitcpio's
+    /// (Arch's) as the progress said under the finding.
     #[test]
-    fn dracut_says_how_it_goes() {
+    fn the_image_maker_says_how_it_goes() {
         let mut kernel = String::new();
         let lines = [
             "dracut[I]: Executing: /usr/bin/dracut --kver=7.2.15-300.fc45.x86_64 --force --verbose",
@@ -1689,6 +1849,81 @@ mod tests {
         ];
         let said: Vec<String> = lines.iter().filter_map(|l| super::initramfs_progress(l, &mut kernel)).collect();
         assert_eq!(said, ["7.2.15-300.fc45.x86_64: starting", "7.2.15-300.fc45.x86_64: including plymouth", "7.2.15-300.fc45.x86_64: writing the image", "7.2.15-300.fc45.x86_64: made",]);
+        let mut kernel = String::new();
+        let lines = [
+            "==> Building image from preset: /etc/mkinitcpio.d/linux-zen.preset: 'default'",
+            "==> Using configuration file: '/etc/mkinitcpio.conf'",
+            "  -> Running build hook: [base]",
+            "  -> Running build hook: [plymouth]",
+            "==> WARNING: Possibly missing firmware for module: 'ast'",
+            "==> Image generation successful",
+        ];
+        let said: Vec<String> = lines.iter().filter_map(|l| super::initramfs_progress(l, &mut kernel)).collect();
+        assert_eq!(said, ["linux-zen: starting", "linux-zen: including base", "linux-zen: including plymouth", "linux-zen: made"]);
+    }
+
+    /// On Arch: an argument goes in GRUB's defaults where it is already
+    /// (GRUB_CMDLINE_LINUX_DEFAULT, Arch's own), else in
+    /// GRUB_CMDLINE_LINUX, never in both; in CachyOS's Limine settings,
+    /// in the line that has it, else the last; taken out of every line
+    /// of both. What the next start gets is read back from them.
+    #[test]
+    fn arch_boot_loaders_keep_the_argument() {
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-arch-kargs-").tempdir_in("/var/tmp").unwrap();
+        let root = tmp.path().to_path_buf();
+        let w = |p: &str, t: &str| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        let r = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+        w("etc/default/grub", "GRUB_TIMEOUT=5\nGRUB_CMDLINE_LINUX_DEFAULT=\"loglevel=3 quiet preempt=none\"\nGRUB_CMDLINE_LINUX=\"\"\n");
+        add_kernel_argument(&root, "preempt=full").unwrap();
+        add_kernel_argument(&root, "splash").unwrap();
+        assert_eq!(r("etc/default/grub"), "GRUB_TIMEOUT=5\nGRUB_CMDLINE_LINUX_DEFAULT=\"loglevel=3 quiet preempt=full\"\nGRUB_CMDLINE_LINUX=\"splash\"\n");
+        assert_eq!(kernel_argument(&root, "preempt").as_deref(), Some("preempt=full"));
+        assert_eq!(kernel_argument(&root, "splash").as_deref(), Some("splash"));
+        remove_kernel_argument(&root, "preempt").unwrap();
+        assert_eq!(r("etc/default/grub"), "GRUB_TIMEOUT=5\nGRUB_CMDLINE_LINUX_DEFAULT=\"loglevel=3 quiet\"\nGRUB_CMDLINE_LINUX=\"splash\"\n");
+        std::fs::remove_file(root.join("etc/default/grub")).unwrap();
+        // CachyOS's Limine.
+        w("etc/default/limine", "TIMEOUT=5\nKERNEL_CMDLINE[default]=\"root=UUID=1 rw\"\nKERNEL_CMDLINE[default]+=\"quiet nowatchdog\"\n");
+        add_kernel_argument(&root, "splash").unwrap();
+        add_kernel_argument(&root, "nowatchdog=0").unwrap();
+        assert_eq!(r("etc/default/limine"), "TIMEOUT=5\nKERNEL_CMDLINE[default]=\"root=UUID=1 rw\"\nKERNEL_CMDLINE[default]+=\"quiet nowatchdog=0 splash\"\n");
+        assert_eq!(kernel_argument(&root, "splash").as_deref(), Some("splash"));
+        remove_kernel_argument(&root, "splash").unwrap();
+        assert_eq!(r("etc/default/limine"), "TIMEOUT=5\nKERNEL_CMDLINE[default]=\"root=UUID=1 rw\"\nKERNEL_CMDLINE[default]+=\"quiet nowatchdog=0\"\n");
+    }
+
+    /// What's run on Arch after the command line changes, so the next
+    /// start has it: grub-mkconfig for GRUB's defaults (Arch's GRUB reads
+    /// no entries), limine-update for Limine's settings, and mkinitcpio
+    /// -P where a preset makes unified kernel images, which carry the
+    /// command line inside them (none where the presets make plain images,
+    /// as this computer's, nor on Fedora, whose dracut's are made by
+    /// kernel-install).
+    #[test]
+    fn the_boot_loader_is_told() {
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-boot-tools-").tempdir_in("/var/tmp").unwrap();
+        let root = tmp.path().to_path_buf();
+        let w = |p: &str, t: &str| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        let r = |p: &str| root.join(p).to_string_lossy().into_owned();
+        for p in ["usr/bin/grub-mkconfig", "boot/grub/grub.cfg", "usr/bin/limine-update", "usr/bin/mkinitcpio"] {
+            w(p, "");
+        }
+        w("etc/mkinitcpio.d/linux-zen.preset", "PRESETS=('default')\ndefault_image=\"/boot/initramfs-linux-zen.img\"\n#default_uki=\"/efi/EFI/Linux/arch-linux-zen.efi\"\n");
+        assert_eq!(super::boot_tools(&root, true, false, true), [vec![r("usr/bin/grub-mkconfig"), "-o".into(), r("boot/grub/grub.cfg")]]);
+        assert_eq!(super::boot_tools(&root, false, true, false), [vec![r("usr/bin/limine-update")]]);
+        w("etc/mkinitcpio.d/linux-zen.preset", "PRESETS=('default')\ndefault_uki=\"/efi/EFI/Linux/arch-linux-zen.efi\"\n");
+        assert_eq!(super::boot_tools(&root, false, false, true), [vec![r("usr/bin/mkinitcpio"), "-P".into()]]);
+        assert!(super::boot_tools(&root, false, false, false).is_empty());
+        w("usr/bin/dracut", "");
+        assert!(super::boot_tools(&root, false, false, true).is_empty(), "Fedora's are dracut's, made by kernel-install");
     }
 
     #[test]

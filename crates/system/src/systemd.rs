@@ -235,6 +235,25 @@ pub fn user_job(name: &str, method: &str) -> Result<UserUnit> {
     }
 }
 
+/// Whether user unit `name` starts on its own ("enabled": a timer that
+/// runs, a service at login); false for one that isn't there.
+pub fn user_unit_enabled(name: &str) -> Result<bool> {
+    let conn = bus::session()?;
+    let state: String = bus::call(conn, SYSTEMD, MANAGER, MANAGER_IFACE, "GetUnitFileState", &(name,)).unwrap_or_default();
+    Ok(state == "enabled")
+}
+
+/// Stop user unit `name` and have it not start again on its own
+/// (`systemctl --user disable --now`).
+pub fn user_disable(name: &str) -> Result<()> {
+    let conn = bus::session()?;
+    bus::call::<_, Vec<(String, String, String)>>(conn, SYSTEMD, MANAGER, MANAGER_IFACE, "DisableUnitFiles", &(vec![name], false))?;
+    bus::call::<_, ()>(conn, SYSTEMD, MANAGER, MANAGER_IFACE, "Reload", &())?;
+    // (Stopped too, where it's running: a timer that isn't is fine.)
+    let _ = bus::call::<_, zvariant::OwnedObjectPath>(conn, SYSTEMD, MANAGER, MANAGER_IFACE, "StopUnit", &(name, "replace"));
+    Ok(())
+}
+
 /// Have the person's own (user) manager read its unit files again: what
 /// changed in them of a running unit's resource settings (a drop-in's
 /// `MemorySwapMax`) is in force without the unit starting again.

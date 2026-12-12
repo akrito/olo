@@ -59,7 +59,7 @@ pub fn theme(root: &Path) -> Option<String> {
 
 /// How Olo's boot splash is installed under `root`, against one made now
 /// at `scale`, for the kernel running (`release`, its start-up image
-/// /boot/initramfs-<release>.img).
+/// /boot/initramfs-<release>.img, or Arch's /boot/initramfs-<package>.img).
 pub fn installed(root: &Path, scale: f64, release: &str) -> Installed {
     let named = theme(root);
     let dir = root.join(THEME_DIR.trim_start_matches('/'));
@@ -73,7 +73,11 @@ pub fn installed(root: &Path, scale: f64, release: &str) -> Installed {
     // (The theme's and the settings' newest change, against the image's.)
     let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let changed = [dir.join(STAMP), root.join(CONF.trim_start_matches('/'))].iter().filter_map(|p| modified(p)).max();
-    let image = modified(&root.join(format!("boot/initramfs-{release}.img")));
+    // (Fedora's by the kernel's release; Arch's by the kernel's package,
+    // which it writes beside its modules. Where /boot can't be read, as
+    // Arch keeps it, the image's age isn't known and it's taken as made.)
+    let package = std::fs::read_to_string(root.join(format!("usr/lib/modules/{release}/pkgbase"))).ok().map(|p| p.trim().to_owned());
+    let image = [Some(release.to_owned()), package].into_iter().flatten().find_map(|name| modified(&root.join(format!("boot/initramfs-{name}.img"))));
     match (changed, image) {
         (Some(c), Some(i)) if c > i => Installed::NotInImage,
         _ => Installed::Current,

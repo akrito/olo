@@ -412,7 +412,8 @@ fn run(model: &Model, cmd: &str, _: &mut WindowCx) {
 #[derive(Default)]
 struct Installed {
     entries: Vec<DesktopEntry>,
-    /// Which of `OUR_APPS` are installed.
+    /// Returns the apps in `OUR_APPS` that are installed and that this
+    /// system offers (`olo_xdg::apps::offered`).
     ours: Vec<&'static str>,
     preferences: bool,
 }
@@ -420,7 +421,7 @@ struct Installed {
 /// Look for what is installed on a worker, and tell the app.
 fn scan_installed(proxy: olo_kit::Proxy) {
     std::thread::spawn(move || {
-        let ours = OUR_APPS.iter().map(|(bin, _, _)| *bin).filter(|bin| olo_xdg::find_program(bin).is_some()).collect();
+        let ours = OUR_APPS.iter().map(|(bin, _, _)| *bin).filter(|bin| olo_xdg::apps::offered(bin)).collect();
         let preferences = olo_xdg::find_program("olo-preferences").is_some();
         proxy.send(Msg::Installed(Installed { entries: desktop_entry::all(), ours, preferences }));
     });

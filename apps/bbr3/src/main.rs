@@ -19,6 +19,10 @@
 //! (`net.ipv4.tcp_congestion_control`; what it was before is kept, for
 //! `--remove`). Where the kernel's own "bbr" is BBRv3 already (a kernel
 //! built with Google's patches), that one is chosen and no module is
+//! built. Where the kernel comes with a BBRv3 module of its own, named as
+//! Olo's (`tcp_bbr3`, "bbr3": CachyOS's zen kernel, whose TCP has
+//! Google's patches, so Olo's module doesn't even build there: an ASUS
+//! PX13, 2026-12-12), that one is chosen, which loads it, and none is
 //! built. Where it can't (no headers, Secure Boot refusing an unsigned
 //! module, a kernel whose TCP has changed under the module) it says why
 //! and ends failed, which Olo Doctor shows; connections go on with the
@@ -92,6 +96,15 @@ enum Done {
     BuiltAndLoaded,
     /// The kernel's own "bbr" is BBRv3: chosen, no module.
     Kernels,
+    /// The kernel comes with a "bbr3" of its own: chosen, no module
+    /// built.
+    KernelsModule,
+}
+
+/// Whether kernel `release` comes with a BBRv3 module of its own, among
+/// its own TCP's modules (Olo's goes in `extra/olo`).
+fn kernels_module(places: &Places, release: &str) -> bool {
+    places.ships(release, "kernel/net/ipv4", MODULE.name)
 }
 
 /// BBRv3 as what new connections get, in the kernel `release`: the
@@ -102,6 +115,11 @@ fn ensure(places: &Places, release: &str, kernel: &mut dyn Kernel, kernels: Opti
     if kernels.is_some_and(|v| v >= 3) {
         choose(places, KERNELS)?;
         return Ok(Done::Kernels);
+    }
+    if kernels_module(places, release) {
+        // (Choosing it has the kernel load its module: modprobe.)
+        choose(places, NAME)?;
+        return Ok(Done::KernelsModule);
     }
     let loaded = places.loaded(&MODULE).is_dir();
     let had = olo_kmod::built(places, &MODULE, release);
@@ -188,6 +206,7 @@ fn main() -> ExitCode {
                 Ok(Done::Loaded) => format!("the module loaded for {release}"),
                 Ok(Done::BuiltAndLoaded) => format!("the module built for {release} and loaded"),
                 Ok(Done::Kernels) => "this kernel's own bbr is BBRv3; chosen".to_owned(),
+                Ok(Done::KernelsModule) => format!("{release} comes with its own bbr3 module; chosen"),
                 Err(e) => {
                     eprintln!("olo-bbr3: TCP goes on with {}: {e}", default(&places).unwrap_or_else(|| "its congestion control".into()));
                     return ExitCode::FAILURE;
@@ -430,6 +449,31 @@ mod tests {
         kernel.refuses = 2;
         assert_eq!(ensure(places, K, &mut kernel, None), Err("refused".into()));
         assert_eq!(default(places).as_deref(), Some("cubic"));
+    }
+
+    /// A kernel that comes with a "bbr3" module of its own (the PX13's
+    /// zen kernel, 2026-12-12, whose patched TCP Olo's module doesn't
+    /// build against) has it chosen, with nothing built or loaded by
+    /// hand, headers or not. Only the module's own file counts, as is
+    /// or compressed: a file whose name merely starts with it doesn't.
+    #[test]
+    fn the_kernels_own_bbr3_module_is_chosen() {
+        let tree = Tree::new("kernels-module");
+        let places = &tree.0;
+        let mut kernel = Fake::new(&tree);
+        let ipv4 = places.kernels().join(K).join("kernel/net/ipv4");
+        std::fs::create_dir_all(&ipv4).unwrap();
+        std::fs::write(ipv4.join("tcp_bbr.ko.zst"), "").unwrap();
+        // (A file only named like one is no module: a backup, a signature.)
+        std::fs::write(ipv4.join("tcp_bbr3.ko.orig"), "").unwrap();
+        std::fs::write(ipv4.join("tcp_bbr3.ko.zst.sig"), "").unwrap();
+        assert!(!kernels_module(places, K));
+        std::fs::write(ipv4.join("tcp_bbr3.ko.zst"), "").unwrap();
+        tree.headers(K);
+        assert_eq!(ensure(places, K, &mut kernel, None), Ok(Done::KernelsModule));
+        assert_eq!((kernel.built, kernel.loaded, default(places).as_deref()), (0, 0, Some("bbr3")));
+        say(places, &Ok(Done::KernelsModule));
+        assert_eq!(read(&places.said(&MODULE)).as_deref(), Some("bbr3\n"));
     }
 
     /// A kernel whose own "bbr" is BBRv3 has that chosen, and nothing
