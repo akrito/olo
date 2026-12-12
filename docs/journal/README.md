@@ -197,6 +197,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
 
 ![Quota resets in the desktop language](2026-12-12/093926-quota-resets-in-the-desktop-language.png)
+### Mail: conversations checked together
+
+*14:40* — Mail's list chooses several conversations as every Olo list does: ⌘-click, ⇧-click and ⇧ with the arrows. Choosing several, or moving with ⌘ and the arrows, turns on check boxes in the rows' gutter (the kit's sunken BeOS box, a check box's gap before the subject); the highlight stays on the keyboard's row alone, and ⌘Space or X checks it. A frame and then an underline on the keyboard's row came first: the frame is a drop's mark in Olo's lists, and the underline read as a link. The reader says how many are checked and names the profile's keys.
+
+![Mail: conversations checked together](2026-12-12/144000-mail-conversations-checked-together.png)
 
 ### Token Pool shows when clients use their own sign-ins
 

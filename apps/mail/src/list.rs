@@ -8,13 +8,23 @@
 //! same (Opus's look). Rows are made as they come into view, each drawn
 //! again only when what it shows changes (`row_key`). A click chooses
 //! one; twice, or Return, opens it in front where the window is too
-//! narrow for both.
+//! narrow for both. Several are chosen together as in any list
+//! (`Choice`): ⌘-click adds one or takes it away, ⇧-click every row from
+//! the last chosen, ⇧ with the arrows grows a range (⌘⇧ adds one to
+//! those chosen); ⌘ with the arrows moves the keyboard alone, and ⌘Space
+//! or X checks that row or unchecks it. With several chosen, or the
+//! keyboard moved alone, the list is checking (`Mail::checking`): each
+//! row has a check box in its gutter, BeOS's sunken one, checked where
+//! it's chosen, and the highlight is only where the keyboard is. A click
+//! on a box checks it or unchecks it. ⌘ is the profile's command key:
+//! Ctrl with Windows' keys, the left Alt with BeOS's.
 
 use olo_kit::{
     Bounds, ClickEvent, Cx, Element, Font, FontWeight, InteractiveElement as _, IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, Pixels, SharedString, Styled as _, agent, canvas,
     div, metrics as m, point, px, style, theme,
     widgets::{Button, EmptyState, ScrollView, StringView},
 };
+use olo_kit::list::{ListState, Mods};
 use olo_mail::book::{Gathered, Place};
 
 use crate::{Action, Mail, Msg, words};
@@ -35,14 +45,65 @@ fn tops(n: usize, scale: f32) -> std::rc::Rc<[f32]> {
     olo_kit::row_tops(std::iter::repeat_n(row, n))
 }
 
+/// The conversations chosen together, by key (the rows move as mail
+/// comes and goes; a key stays): those chosen, where a ⇧ range starts
+/// and where the keyboard is. Changed through the kit's `ListState`
+/// over the rows shown (`Mail::choose`), so a click, an arrow and a
+/// range behave here as in every list of Olo's. One chosen is the one
+/// open (`Mail::selected`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Choice {
+    pub keys: std::collections::BTreeSet<String>,
+    pub anchor: Option<String>,
+    pub cursor: Option<String>,
+    /// The keyboard moved alone (⌘ with an arrow): its row may not be
+    /// chosen.
+    pub roving: bool,
+}
+
+impl Choice {
+    /// `key` alone (or nothing).
+    pub fn one(key: Option<String>) -> Choice {
+        Choice { keys: key.iter().cloned().collect(), anchor: key.clone(), cursor: key, roving: false }
+    }
+
+    /// As the kit's list selection over `v`'s rows: those not shown left
+    /// out; with nothing chosen, the one `open`.
+    pub fn state(&self, v: &Mail, open: Option<&str>) -> ListState {
+        let at: std::collections::HashMap<&str, usize> = v.rows.iter().enumerate().map(|(i, &t)| (v.book.threads[t].key.as_str(), i)).collect();
+        let find = |k: Option<&str>| k.and_then(|k| at.get(k).copied());
+        let mut selected: std::collections::BTreeSet<usize> = self.keys.iter().filter_map(|k| at.get(k.as_str()).copied()).collect();
+        if selected.is_empty()
+            && let Some(o) = find(open)
+        {
+            selected.insert(o);
+        }
+        let open = find(open);
+        ListState {
+            selected,
+            anchor: find(self.anchor.as_deref()).or(open),
+            cursor: find(self.cursor.as_deref()).or(open),
+            roving: self.roving,
+            multiple: true,
+            sort: None,
+        }
+    }
+
+    /// The kit's list selection `l` over `v`'s rows, by key.
+    pub fn of(v: &Mail, l: &ListState) -> Choice {
+        let key = |i: usize| v.rows.get(i).map(|&t| v.book.threads[t].key.clone());
+        Choice { keys: l.selected.iter().filter_map(|&i| key(i)).collect(), anchor: l.anchor.and_then(key), cursor: l.cursor.and_then(key), roving: l.roving }
+    }
+}
+
 /// A row's look, for it to be drawn again only when it changes. (Nothing
 /// on it follows the place: what did, the account's name, is gone.)
 pub fn row_key(v: &Mail, i: usize) -> u64 {
     let Some(&ti) = v.rows.get(i) else { return 0 };
     let t = &v.book.threads[ti];
     let newest = v.book.newest(t);
-    let selected = v.selected.as_deref() == Some(t.key.as_str());
-    style::key(((&t.key, t.unread, t.flagged, t.attachments, t.letters.len(), t.latest), (&newest.s.snippet, newest.s.flags.draft, selected, v.h24, t.snoozed, v.rows_version, &v.finding)))
+    let looks = (v.checking(), v.is_chosen(&t.key), v.is_highlighted(&t.key));
+    style::key(((&t.key, t.unread, t.flagged, t.attachments, t.letters.len(), t.latest), (&newest.s.snippet, newest.s.flags.draft, looks, v.h24, t.snoozed, v.rows_version, &v.finding)))
 }
 
 /// What a search looks for, as a row marks it (in bold, why it was
@@ -157,7 +218,7 @@ fn paint_row(v: &Mail, g: &mut olo_kit::Painter, r: Bounds<Pixels>, i: usize, fo
     let p = theme::palette();
     let t = &v.book.threads[ti];
     let newest = v.book.newest(t);
-    let selected = v.selected.as_deref() == Some(t.key.as_str());
+    let selected = v.is_highlighted(&t.key);
     let ground = if selected { style::selection_ground(&p, p.document_background, focused) } else { p.document_background };
     let ink = |c: olo_theme::Rgba| style::c(if selected { style::selection_text(&p, c, focused) } else { c });
     // (Quiet words quiet on the row chosen too, as readable there: in
@@ -224,6 +285,14 @@ fn paint_row(v: &Mail, g: &mut olo_kit::Painter, r: Bounds<Pixels>, i: usize, fo
         // mark.)
         style::dot(g, c.center(), 8.0, style::c(olo_theme::readable(p.notice, ground, 3.0)));
     }
+    let checked = v.checking().then(|| v.is_chosen(&t.key));
+    if let Some(on) = checked {
+        // (While checking, a box in the gutter by the subject, a check
+        // box's gap from its words, as BeOS's beside its label. A frame
+        // round the keyboard's row was a drop's mark in Olo's lists, and
+        // its sender underlined read as a link.)
+        olo_kit::widgets::buttons::check_box_look(g, check_well(g, r), &p, on);
+    }
     // Second line: the subject, its marks after it (a star, a clip).
     let b1 = base(g, 1.0);
     let subject = if t.subject.is_empty() { olo_kit::words::tr("(No Subject)").to_owned() } else { t.subject.clone() };
@@ -261,8 +330,20 @@ fn paint_row(v: &Mail, g: &mut olo_kit::Painter, r: Bounds<Pixels>, i: usize, fo
     if newest.s.flags.draft {
         said.push_str(", draft");
     }
-    g.agent(agent::Node { role: "Row", name: Some(said.into()), value: Some(t.key.clone().into()), bounds: r, enabled: true, clickable: true, selected: Some(selected), ..Default::default() });
+    g.agent(agent::Node { role: "Row", name: Some(said.into()), value: Some(t.key.clone().into()), bounds: r, enabled: true, clickable: true, checked, selected: Some(selected), ..Default::default() });
 }
+
+/// Where row `r`'s check box goes: `MARK_GAP` before its words, its
+/// middle on the subject's line, on the device grid.
+fn check_well(g: &olo_kit::Painter, r: Bounds<Pixels>) -> Bounds<Pixels> {
+    let middle = f32::from(r.top()) + ROW / 2.0;
+    let top = style::snap_coord(g, px((middle - m::MARK_SIZE / 2.0).round()));
+    let left = style::snap_coord(g, r.left() + px(CHECK_X));
+    Bounds { origin: point(left, top), size: olo_kit::size(px(m::MARK_SIZE), px(m::MARK_SIZE)) }
+}
+
+/// Where a row's check box starts: `MARK_GAP` before its words.
+const CHECK_X: f32 = TEXT_X - m::MARK_GAP - m::MARK_SIZE;
 
 /// A clock face 11 points across about `c`, its hands at ten past twelve
 /// (a snoozed conversation's time), every line on whole device pixels.
@@ -450,7 +531,27 @@ fn search_more(v: &Mail, cx: &mut Cx<Mail>) -> Element {
 
 fn press(v: &mut Mail, e: &MouseDownEvent, cx: &mut Cx<Mail>) {
     v.focus.focus(cx);
+    // (A click in the list: Select All is the list's again, not the
+    // reader's words.)
+    v.reading.selection = None;
     let Some(row) = row_at(v, e.position) else { return };
+    let mods = Mods { command: e.modifiers.control || e.modifiers.platform, shift: e.modifiers.shift };
+    // (A click on a row's check box, or beside it in the gutter, while
+    // checking: that row checked or unchecked, the keyboard moved to it.)
+    if v.checking() && !mods.shift && e.position.x < v.list_scroll.bounds().left() + px(TEXT_X) {
+        v.choose(
+            |l, _| {
+                l.move_cursor(row);
+                l.toggle_cursor();
+            },
+            cx,
+        );
+        return;
+    }
+    if mods.command || mods.shift {
+        v.choose(|l, _| l.click(row, mods), cx);
+        return;
+    }
     let key = v.book.threads[v.rows[row]].key.clone();
     v.select(Some(key.clone()), cx);
     // (Once in a narrow window, twice anywhere: it's opened in front.)
@@ -465,6 +566,11 @@ fn press(v: &mut Mail, e: &MouseDownEvent, cx: &mut Cx<Mail>) {
 fn menu(v: &mut Mail, e: &MouseDownEvent, cx: &mut Cx<Mail>) {
     let Some(row) = row_at(v, e.position) else { return };
     let t = v.book.threads[v.rows[row]].clone();
+    // (On one of several chosen: for all of them, as in Tracker.)
+    if v.checking() && v.choice.keys.contains(&t.key) {
+        many_menu(v, e, cx);
+        return;
+    }
     // (Chosen to look at: not marked read by it, or "Mark as Read",
     // made while it was unread, marked it unread again: Astra's review.
     // Each item says its conversation and what it makes it, not "the
@@ -498,14 +604,83 @@ fn menu(v: &mut Mail, e: &MouseDownEvent, cx: &mut Cx<Mail>) {
     });
 }
 
+/// The menu of a secondary click on one of several conversations chosen:
+/// what the Message menu does to them all, said as what any of them is.
+fn many_menu(v: &mut Mail, e: &MouseDownEvent, cx: &mut Cx<Mail>) {
+    let ts = v.chosen_threads();
+    let unread = ts.iter().any(|t| t.unread > 0);
+    let starred = ts.iter().all(|t| t.flagged);
+    let in_inbox = ts.iter().any(|t| v.book.in_role(t, olo_mail::Role::Inbox));
+    let in_trash = v.trash_shown() && ts.iter().any(|t| v.book.in_role(t, olo_mail::Role::Trash));
+    let mut snooze = olo_kit::Menu::new("Snooze");
+    for (name, at) in words::snooze_times(crate::now()) {
+        snooze = snooze.item(name, format!("snooze:{at}"));
+    }
+    let menu = olo_kit::Menu::new("Conversations")
+        .item(if unread { "Mark as Read" } else { "Mark as Unread" }, format!("read:{unread}"))
+        .item(if starred { "Unstar" } else { "Star" }, format!("star:{}", !starred))
+        .submenu(snooze)
+        .separator()
+        .item("Archive", "archive")
+        .enabled(in_inbox)
+        .item(if in_trash { "Delete for Good…" } else { "Move to Trash" }, "trash");
+    let view = cx.view_ref();
+    olo_kit::menu::context_menu(cx, menu, e.position, move |cmd, cx| {
+        let cmd = cmd.to_owned();
+        view.update(cx, move |v: &mut Mail, cx| {
+            use olo_kit::View as _;
+            v.command(&cmd, cx);
+        });
+    });
+}
+
+/// The keys that choose, with ⇧ or ⌘ (the profile's command key, which
+/// reaches apps as Ctrl): ⇧ with an arrow, Home or End grows a range from
+/// the last chosen, ⌘⇧ adds that range to those chosen; ⌘ with an arrow,
+/// Home or End moves the keyboard alone, and ⌘Space chooses its row or
+/// takes it away. Plain, they're `key`'s.
+pub fn choose_key(v: &mut Mail, key: &str, shift: bool, command: bool, cx: &mut Cx<Mail>) -> bool {
+    let n = v.rows.len();
+    if command && !shift && key == "space" {
+        use olo_kit::View as _;
+        v.command("choose-cursor", cx);
+        return true;
+    }
+    let to = |l: &ListState| match key {
+        "down" => l.step(1, n),
+        "up" => l.step(-1, n),
+        "home" => n.checked_sub(1).map(|_| 0),
+        "end" => n.checked_sub(1),
+        _ => None,
+    };
+    if !matches!(key, "down" | "up" | "home" | "end") || n == 0 {
+        return false;
+    }
+    match (shift, command) {
+        (true, false) => v.choose(|l, _| if let Some(r) = to(l) { l.move_to(r, true) }, cx),
+        (false, true) => v.choose(|l, _| if let Some(r) = to(l) { l.move_cursor(r) }, cx),
+        // (Windows Explorer's: the range from the last chosen added to
+        // those chosen, as ⌘⇧-click adds it.)
+        (true, true) => v.choose(|l, _| if let Some(r) = to(l) { l.click(r, Mods { command: true, shift: true }) }, cx),
+        _ => return false,
+    }
+    true
+}
+
 /// The keys of the list (and the reader), where nothing typed in has
 /// the keyboard: Gmail's and Superhuman's triage.
 pub fn key(v: &mut Mail, key: &str, cx: &mut Cx<Mail>) -> bool {
     use olo_kit::View as _;
-    let chosen = v.selected.clone().into_iter().collect::<Vec<_>>();
+    let chosen = v.chosen_threads().iter().map(|t| t.key.clone()).collect::<Vec<_>>();
     match key {
         "j" | "down" => v.step(1, cx),
         "k" | "up" => v.step(-1, cx),
+        "home" => v.choose(|l, n| if n > 0 { l.move_to(0, false) }, cx),
+        "end" => v.choose(|l, n| if let Some(last) = n.checked_sub(1) { l.move_to(last, false) }, cx),
+        // (Gmail's: the row the keyboard is on chosen too, or not.)
+        "x" => {
+            v.command("choose-cursor", cx);
+        }
         "enter" | "o" => {
             if let Some(k) = v.selected.clone() {
                 cx.send(Msg::Open(k));
@@ -536,7 +711,9 @@ pub fn key(v: &mut Mail, key: &str, cx: &mut Cx<Mail>) -> bool {
         }
         "/" => v.search.update(cx, |f, cx| f.focus(cx)),
         "escape" => {
-            if v.list_pane.alone() && !v.list_pane.showing() {
+            if v.checking() {
+                v.command("select-none", cx);
+            } else if v.list_pane.alone() && !v.list_pane.showing() {
                 v.list_pane.show_pane();
                 cx.invalidate();
             } else if !v.finding.is_empty() {

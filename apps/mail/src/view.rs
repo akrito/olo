@@ -152,7 +152,17 @@ pub fn body(v: &mut Mail, cx: &mut Cx<Mail>) -> Element {
     let w = f32::from(vs.width);
     let bar = MenuBar::of(v, cx, |v, _| v.menus());
     let keys = cx.listener(|v: &mut Mail, e: &KeyDownEvent, cx| {
-        if e.keystroke.modifiers.modified() {
+        let mods = &e.keystroke.modifiers;
+        // (⇧ or ⌘ with the arrows, Home, End and Space choose: list.rs.
+        // ⌘ is the profile's command key, Ctrl to an app.)
+        let (shift, command) = (mods.shift, mods.control || mods.platform);
+        if (shift || command) && !mods.alt && !mods.function && !(v.search.read(cx).is_focused(cx) || v.question.read(cx).is_focused()) {
+            if list::choose_key(v, e.keystroke.key.as_str(), shift, command, cx) {
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if mods.modified() {
             return;
         }
         if e.keystroke.key == "escape" && v.answering.is_some() {

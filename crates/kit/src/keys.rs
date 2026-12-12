@@ -122,6 +122,10 @@ pub fn evdev(key: &str) -> u32 {
     }
 }
 
+/// Which platform's keys the person's profile follows (a Mac's outside
+/// Olo): for an app that names a key in its words ("Ctrl+Space").
+pub use olo_kit_base::keys::platform;
+
 /// Whether `k` presses `s` (the command key is Ctrl to an app). ⇧= types
 /// + (and a terminal's ⌘ always brings Shift), so one on = takes + too,
 /// as ⌘+ zooms in on a Mac.

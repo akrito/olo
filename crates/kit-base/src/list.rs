@@ -1,8 +1,11 @@
 //! A list's selection and sort, for the kit's list views (its
-//! `ColumnListView`, Tracker's icon view): the selection every file
-//! manager has ([`ListState::click`], [`ListState::move_to`] for the
-//! keyboard, [`ListState::band`] for a selection band, select all,
-//! invert), and type to select ([`TypeSelect`]).
+//! `ColumnListView`, Tracker's icon view, Mail's conversations): the
+//! selection every file manager has ([`ListState::click`],
+//! [`ListState::move_to`] for the keyboard, [`ListState::band`] for a
+//! selection band, select all, invert), the keyboard moved on alone and
+//! a row added or taken away where it is ([`ListState::move_cursor`],
+//! [`ListState::toggle_cursor`]: Windows' Ctrl with the arrows and Ctrl+
+//! Space), and type to select ([`TypeSelect`]).
 
 use std::{collections::BTreeSet, time::Instant};
 
@@ -32,6 +35,9 @@ pub struct ListState {
     pub sort: Option<(usize, bool)>,
     /// Whether more than one row may be selected.
     pub multiple: bool,
+    /// The cursor was moved on alone ([`move_cursor`](Self::move_cursor)),
+    /// so it may be on a row that isn't selected.
+    pub roving: bool,
 }
 
 impl ListState {
@@ -45,12 +51,43 @@ impl ListState {
         self.selected.insert(row);
         self.anchor = Some(row);
         self.cursor = Some(row);
+        self.roving = false;
     }
 
     /// The row the keyboard moves on from: the last clicked or moved to,
     /// else the anchor (when the selection was set some other way).
     pub fn cursor(&self) -> Option<usize> {
-        self.cursor.filter(|c| self.selected.contains(c)).or(self.anchor)
+        self.cursor.filter(|c| self.roving || self.selected.contains(c)).or(self.anchor)
+    }
+
+    /// The keyboard moved to `row` with the selection left as it is
+    /// (Windows' Ctrl with an arrow): [`toggle_cursor`](Self::toggle_cursor)
+    /// then adds it or takes it away. In a list of one row only, it is
+    /// selected, as [`move_to`](Self::move_to) does.
+    pub fn move_cursor(&mut self, row: usize) {
+        if !self.multiple {
+            self.select(row);
+            return;
+        }
+        self.cursor = Some(row);
+        self.roving = true;
+    }
+
+    /// The row the keyboard is on added to the selection, or taken from
+    /// it (Ctrl+Space), and the anchor of the next ⇧ range; with nothing
+    /// to be on, nothing.
+    pub fn toggle_cursor(&mut self) {
+        let Some(row) = self.cursor() else { return };
+        if !self.multiple {
+            self.select(row);
+            return;
+        }
+        if !self.selected.remove(&row) {
+            self.selected.insert(row);
+        }
+        self.anchor = Some(row);
+        self.cursor = Some(row);
+        self.roving = true;
     }
 
     /// A click on `row`: it alone; with ⌘ it added or taken away; with ⇧
@@ -70,12 +107,14 @@ impl ListState {
             }
             self.anchor = Some(a);
             self.cursor = Some(row);
+            self.roving = false;
         } else {
             if !self.selected.remove(&row) {
                 self.selected.insert(row);
             }
             self.anchor = Some(row);
             self.cursor = Some(row);
+            self.roving = false;
         }
     }
 
@@ -88,6 +127,7 @@ impl ListState {
             self.selected = (a.min(row)..=a.max(row)).collect();
             self.anchor = Some(a);
             self.cursor = Some(row);
+            self.roving = false;
         } else {
             self.select(row);
         }
@@ -278,6 +318,34 @@ mod tests {
         l.selected = set(&[0, 2]);
         l.invert(4);
         assert_eq!(l.selected, set(&[1, 3]));
+    }
+
+    /// Windows' Ctrl with the arrows moves the keyboard alone, and Ctrl+
+    /// Space picks rows apart from each other where it goes; ⇧ then
+    /// ranges from the last picked.
+    #[test]
+    fn selection_by_the_cursor() {
+        let mut l = list(&[]);
+        l.select(2);
+        l.move_cursor(l.step(1, 10).unwrap());
+        l.move_cursor(l.step(1, 10).unwrap());
+        assert_eq!((l.selected.clone(), l.cursor()), (set(&[2]), Some(4)));
+        l.toggle_cursor();
+        assert_eq!(l.selected, set(&[2, 4]));
+        // Moved on again from the row picked, and that one taken away.
+        l.move_cursor(l.step(-2, 10).unwrap());
+        l.toggle_cursor();
+        assert_eq!(l.selected, set(&[4]));
+        l.move_to(l.step(2, 10).unwrap(), true);
+        assert_eq!(l.selected, set(&[2, 3, 4]));
+        // A plain arrow: one again, from where the keyboard was.
+        l.move_to(l.step(1, 10).unwrap(), false);
+        assert_eq!((l.selected.clone(), l.roving), (set(&[5]), false));
+        // One row only: the keyboard's row is it.
+        let mut one = ListState::default();
+        one.select(1);
+        one.move_cursor(3);
+        assert_eq!(one.selected, set(&[3]));
     }
 
     #[test]

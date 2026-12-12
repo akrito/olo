@@ -229,9 +229,13 @@ pub fn select_all(v: &mut crate::Mail) {
 /// from each side, past `bar` at the right): the actions sat at the far
 /// edge, far from what they act on (Opus's look).
 fn header(v: &mut crate::Mail, width: f32, margin: f32, bar: f32, alone: bool, cx: &mut Cx<crate::Mail>) -> Element {
+    // (Reply and its kind for the one open; Archive and Trash for it or
+    // for several chosen together.)
     let has = v.thread().is_some();
-    let in_trash = v.thread().is_some_and(|t| v.book.in_role(t, olo_mail::Role::Trash));
-    let in_inbox = v.thread().is_some_and(|t| v.book.in_role(t, olo_mail::Role::Inbox));
+    let ts = v.chosen_threads();
+    let some = !ts.is_empty();
+    let in_trash = v.trash_shown() && ts.iter().any(|t| v.book.in_role(t, olo_mail::Role::Trash));
+    let in_inbox = ts.iter().any(|t| v.book.in_role(t, olo_mail::Role::Inbox));
     let right_bar = if margin > 0.0 { bar } else { 0.0 };
     let width = width - 2.0 * margin - right_bar;
     let mut row =
@@ -245,7 +249,7 @@ fn header(v: &mut crate::Mail, width: f32, margin: f32, bar: f32, alone: bool, c
         used += 24.0 + m::TIGHT;
     }
     let first: [(&str, &str, bool); 3] = [("Reply", "reply", has), ("Reply All", "reply-all", has), ("Forward", "forward-message", has)];
-    let after: [(&str, &str, bool); 2] = [("Archive", "archive", has && in_inbox), (if in_trash { "Delete" } else { "Trash" }, "trash", has)];
+    let after: [(&str, &str, bool); 2] = [("Archive", "archive", in_inbox), (if in_trash { "Delete" } else { "Trash" }, "trash", some)];
     let w = |label: &str| button_width(label, false);
     let button = |label: &'static str, command: &'static str, on: bool, cx: &mut Cx<crate::Mail>| {
         Button::new(label).id(command.to_owned()).enabled(on).on_click(cx.listener(move |v: &mut crate::Mail, _: &ClickEvent, cx| {
@@ -288,7 +292,7 @@ fn header(v: &mut crate::Mail, width: f32, margin: f32, bar: f32, alone: bool, c
     if !hidden.is_empty() {
         let items: Vec<(String, String, bool)> = hidden.iter().map(|(l, c, on)| ((*l).to_owned(), (*c).to_owned(), *on)).collect();
         let view = cx.view_ref();
-        row = row.child(Button::new("»").min_width(more_width()).id("more-actions").enabled(has).tip(olo_kit::words::tr("More")).on_click(move |e: &ClickEvent, cx| {
+        row = row.child(Button::new("»").min_width(more_width()).id("more-actions").enabled(some).tip(olo_kit::words::tr("More")).on_click(move |e: &ClickEvent, cx| {
             let mut menu = olo_kit::Menu::new("More");
             for (label, command, on) in &items {
                 menu = menu.item(label.clone(), command.clone()).enabled(*on);
@@ -340,6 +344,18 @@ fn letter_recipients<'a>(l: &'a Letter, read: Option<&'a Read>) -> (&'a [Person]
     }
 }
 
+/// What's said under several conversations chosen: what to do with
+/// them, and the profile's own keys for choosing more from the keyboard
+/// (⌘Space and BeOS's Alt+Space are the palette's: X there).
+fn several_keys() -> &'static str {
+    use olo_protocol::Platform;
+    match olo_kit::keys::platform() {
+        Platform::Windows => "Archive, star or move the checked conversations together from the Message menu. Ctrl+↓ moves the highlight, and Ctrl+Space checks or unchecks the highlighted one.",
+        Platform::Mac => "Archive, star or move the checked conversations together from the Message menu. ⌘↓ moves the highlight, and X checks or unchecks the highlighted one.",
+        Platform::Beos => "Archive, star or move the checked conversations together from the Message menu. Alt+↓ moves the highlight, and X checks or unchecks the highlighted one.",
+    }
+}
+
 /// The reader: `width` wide; `alone`, in front of the list (a back arrow
 /// to it).
 pub fn pane(v: &mut crate::Mail, width: f32, alone: bool, cx: &mut Cx<crate::Mail>) -> Element {
@@ -353,8 +369,15 @@ pub fn pane(v: &mut crate::Mail, width: f32, alone: bool, cx: &mut Cx<crate::Mai
     let head = header(v, width, margin, bar, alone, cx);
     let Some(t) = v.thread().cloned() else {
         // (In sentence case, as Olo's empty states are: Neon's look.)
-        let title = if v.rows.is_empty() { olo_kit::words::tr("Nothing to read") } else { olo_kit::words::tr("No message selected") };
-        let empty = EmptyState::new(title).icon("mail").compact(f32::from(cx.viewport_size().height) < 420.0);
+        // (Several chosen together: how many, and what's done to them.)
+        let many = v.choice.keys.len();
+        let mut empty = if v.checking() {
+            let title = if many == 0 { olo_kit::words::tr("No conversations checked").to_owned() } else { olo_kit::words::count(many as u64, "1 conversation checked", "{n} conversations checked") };
+            EmptyState::new(title).detail(several_keys())
+        } else {
+            EmptyState::new(if v.rows.is_empty() { olo_kit::words::tr("Nothing to read") } else { olo_kit::words::tr("No message selected") })
+        };
+        empty = empty.icon("mail").compact(f32::from(cx.viewport_size().height) < 420.0);
         return div().size_full().flex().flex_col().child(head).child(crate::view::rule_top(div().flex_1().min_h_0().child(empty.into_element()))).into_element();
     };
     let scale = cx.scale_factor();

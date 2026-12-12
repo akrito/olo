@@ -2695,7 +2695,10 @@ mods)` alone; ⌘ adds or takes away; ⇧ everything from the `anchor`,
 which stays, so another ⇧-click makes the range again from there; ⌘⇧
 that range added. `move_to(row, extend)` is the keyboard's (⇧ grows or
 shrinks the range from the anchor; `cursor` is where the keyboard is),
-and `band(mods)` a selection band's (⇧ adds what it covers, ⌘ flips
+`move_cursor(row)` moves the keyboard alone, the selection left as it
+is (Windows' Ctrl with an arrow; `roving` says it may be on a row not
+selected), and `toggle_cursor()` adds the keyboard's row or takes it
+away (Ctrl+Space), the anchor of the next ⇧ range. `band(mods)` a selection band's (⇧ adds what it covers, ⌘ flips
 it; near the edges it scrolls on). The keys: the arrows, Page Up and
 Down, Home and End (⇧ extends), Return opens; ⌘ and Alt with them are
 left to the menus. Typing goes to the row whose name starts with what's
@@ -30999,8 +31002,42 @@ every layout, light and dark.
   as Gmail's own undo is); what's taken out of the place shown chooses
   the next below. A change the server refuses is said, and what's kept
   read again.
+- **Several conversations at once** (`list::Choice`: by key, as rows
+  move when mail comes; changed through the kit's `ListState` over the
+  rows shown, `Mail::choose`, so it selects as every Olo list does).
+  ⌘-click adds a conversation or takes it away, ⇧-click chooses every
+  one from the last chosen, ⌘⇧-click adds that range; ⇧ with the
+  arrows, Home or End grows a range from there, and ⌘⇧ with them adds
+  it to those chosen (Windows Explorer's). ⌘ with the arrows, Home or
+  End moves the keyboard alone, and ⌘Space or X (Gmail's; Message ▸
+  Check Conversation) checks that row or unchecks it. With several
+  chosen, or the keyboard moved alone, the list is checking
+  (`Mail::checking`): every row has a check box in its gutter (the
+  kit's sunken one, `buttons::check_box_look`, `MARK_GAP` before the
+  subject), checked on those chosen, and the highlight is on the
+  keyboard's row alone, checked or not. A click on a box checks or
+  unchecks its row and leaves the list checking; a plain click or arrow
+  opens one and ends it. (A frame round the keyboard's row came first,
+  then its sender underlined: the frame is a drop's mark in Olo's
+  lists, the line read as a link, and both drew two marks of one
+  selection.) Agents read a row's box as its node's `checked`. ⌘ is the profile's
+  command key, which reaches the app as Ctrl: Ctrl with Windows' keys,
+  the left Alt with BeOS's. ⌘Space and BeOS's Alt+Space are the
+  palette's, so X is the key there; the reader names the profile's keys
+  under several chosen.
+  Select All (⌘A) chooses every conversation shown, unless words in
+  the reader are selected (a drag there: then those words; a click in
+  the list gives it back to the list); Deselect All and Escape go back
+  to the keyboard's row alone, opened. One chosen is the one open; while
+  checking the reader says how many, its Archive and Trash act on them all, and
+  so does every Message item but Reply, Reply All and Forward (Mark as
+  Read where any is unread, Star where any isn't, Move To while they're
+  one account's), as do the keys (E, S, U, H, ⌫) and a right click on
+  one of them. What's taken out of the place chooses the row after the
+  keyboard's.
 - **Keys** (where nothing typed in has the keyboard; the menus show
-  them): J and K (or the arrows) step, Return opens, E archives, S
+  them): J and K (or the arrows) step, Home and End go to the first and
+  last, Return opens, E archives, S
   stars, U marks read or unread, H snoozes until tomorrow morning, R,
   A and F reply, reply to all and forward, C writes, / searches, ⌫ to
   the trash, Escape back to the list; Go ▸ Back and Forward (⌘[ ⌘],
@@ -31086,7 +31123,8 @@ every layout, light and dark.
   unread, starred; its key as its value), each message's words as a
   Document, the cards' buttons by name; its commands: `place:ID`
   (`inboxes`, `unread`… or `ADDRESS/MAILBOX`), `select:KEY`,
-  `search:WORDS`, `archive`, `trash`, `to-inbox`, `toggle-read`,
+  `choose:KEY` (a ⌘-click on its row), `choose-to:KEY` (a ⇧-click),
+  `select-all`, `select-none`, `search:WORDS`, `archive`, `trash`, `to-inbox`, `toggle-read`,
   `toggle-star`, `snooze:UNIX`, `move:MAILBOX`, `reply`, `reply-all`,
   `forward-message`, `compose:TO`, `draft:ID`, `refresh`,
   `search-servers`, `ask:QUESTION`, `dismiss:N` (a card: never
@@ -31106,8 +31144,8 @@ every layout, light and dark.
   demo's Deskbar widget reads and follows that store as the person's
   follows theirs (the demo's own mail until a window has kept any), so
   what's read or archived in the window leaves the widget too.
-- **In-place reload**: the place, the conversation open, its messages
-  open, what's searched and the assistant's conversation come back
+- **In-place reload**: the place, the conversation open (or those
+  chosen together), its messages open, what's searched and the assistant's conversation come back
   (`save_state`).
 
 ## Passwords (apps/passwords, crates/onepassword)
