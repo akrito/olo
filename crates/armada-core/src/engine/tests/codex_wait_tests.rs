@@ -40,6 +40,7 @@ def prompt():
              "\n  GPT-5.5 default · /made-up/work", "\x1b[2;%dH" % (3 + len(draft)))
     else:
         draw(Path("prompt").read_text())
+    # The tests wait for the barrier after the redraw before reading this file.
     Path("composer").write_bytes(draft)
 
 prompt()
@@ -765,9 +766,10 @@ fn codex_faster_model_one_stray_digit_is_erased_if_the_picker_closed() {
     until("Codex at its empty composer", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
     rig.close_picker_before_reading_key("race");
     until("Codex processed Backspace and redrew its empty composer", HANG_GUARD_SECS, &|| {
-        rig.keys().len() >= 2 && std::fs::read(rig.dir.join("work/composer")).is_ok_and(|draft| draft.is_empty()) && rig.visible(|screen| screen.contains("Ask Codex to do anything"))
+        rig.keys().len() >= 2 && rig.visible(|screen| screen.contains("Ask Codex to do anything"))
     });
-    assert_eq!(rig.keys(), b"2\x7f");
+    assert_eq!(rig.all_queued_bytes(), b"2\x7f");
+    assert!(std::fs::read(rig.dir.join("work/composer")).unwrap().is_empty());
     assert_eq!(rig.count(), 0);
 }
 
@@ -788,10 +790,10 @@ fn codex_faster_model_leaves_the_composer_after_a_persons_key() {
         Request::PtyInput { tree_id: "site".into(), handle: "builder".into(), bytes: right.to_vec(), writer: Some("test-writer".into()), seq: 1, typed: true, pty_id: None, keys: Vec::new() },
     );
     assert!(pressed.ok, "{:?}", pressed.error);
-    until("Codex received Dana's key", HANG_GUARD_SECS, &|| rig.keys().len() > 1);
+    until("Codex received Dana's key", HANG_GUARD_SECS, &|| rig.keys().len() > right.len());
     rig.draw("prompt");
     until("watcher saw the composer with a draft", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle) && rig.visible(|screen| screen.contains("› 2")));
-    assert_eq!(rig.keys(), b"2\x1b[C");
+    assert_eq!(rig.all_queued_bytes(), b"2\x1b[C");
     assert_eq!(std::fs::read(rig.dir.join("work/composer")).unwrap(), b"2");
     assert_eq!(rig.count(), 0);
 }
