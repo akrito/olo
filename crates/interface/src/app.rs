@@ -202,14 +202,41 @@ pub fn wait_for_display_input(guard: std::time::Duration) -> bool {
 
 /// Confirm that a window's latest commit has reached the compositor before a test captures it.
 pub fn wait_for_window_picture(id: WindowId, guard: std::time::Duration) -> bool {
-    wait_for_display(Some(id), guard)
+    let deadline = std::time::Instant::now() + guard;
+    picture_after_flush(move |cx| cx.window_id() == id, guard).is_some_and(|picture| wait_for_display(Some(picture), deadline.saturating_duration_since(std::time::Instant::now())))
 }
 
-fn wait_for_display(picture: Option<WindowId>, guard: std::time::Duration) -> bool {
+/// The layout lint knows the window by the surface app_server gave it.
+/// Check that it still owns that surface after drawing.
+pub fn wait_for_surface_picture(surface: u32, window_guard: std::time::Duration, display_guard: std::time::Duration) -> bool {
+    picture_after_flush(move |cx| cx.surface_id() == Some(surface), window_guard).is_some_and(|picture| wait_for_display(Some(picture), display_guard))
+}
+
+fn picture_after_flush(matches: impl Fn(&WindowCx) -> bool + Copy + Send + Sync + 'static, guard: std::time::Duration) -> Option<(WindowId, u64)> {
+    ask_windows_with(guard, move |cx, reply| {
+        if matches(cx) {
+            cx.flush_then(move |cx| {
+                if !matches(cx) || cx.commit_is_held() {
+                    return;
+                }
+                // A flush can leave work for the next frame. Only a settled
+                // window can confirm that an input changed nothing.
+                let core = &cx.core;
+                if !core.needs_commit && core.dirty_views.is_empty() && core.paint_queue.is_empty() && core.at_frame.is_empty() {
+                    let _ = reply.send((cx.window_id(), core.answered));
+                }
+            });
+        }
+    })
+    .into_iter()
+    .next()
+}
+
+fn wait_for_display(picture: Option<(WindowId, u64)>, guard: std::time::Duration) -> bool {
     debug_assert!(!Looper::on_looper_thread());
     let (reply, answer) = std::sync::mpsc::channel();
     crate::display::display().post(move |on| {
-        if picture.is_some_and(|id| !on.stage(id).is_some_and(|stage| stage.picture_ready())) {
+        if picture.is_some_and(|(id, answered)| !on.stage(id).is_some_and(|stage| stage.picture_ready(answered))) {
             return;
         }
         if let Some(client) = on.client.wayland() {

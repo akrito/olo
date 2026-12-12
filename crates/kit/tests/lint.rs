@@ -645,6 +645,37 @@ impl View for Moves {
     }
 }
 
+/// Moving inside a field can leave the last picture current. A change
+/// held for the next commit must still prevent a stale screenshot.
+#[test]
+fn window_picture_distinguishes_an_idle_move_from_a_held_draw() {
+    use olo_kit::{Modifiers, point};
+    use std::time::Duration;
+
+    const GUARD: Duration = Duration::from_secs(30);
+    let _lint = Lint::new();
+    let window = olo_kit::open_window(WindowOptions::new("Picture", 200.0, 100.0), |_| Moves { heard: Default::default(), over: Default::default(), drawn: Default::default(), top: 20.0 });
+    let ready = || olo_interface::wait_for_window_picture(window.id(), GUARD);
+    ask(&window, |_, _| ());
+    assert!(ready(), "the initial picture");
+    for n in 1..=2 {
+        let sent = ask(&window, |_, cx| cx.headless_move(point(px(120.0), px(30.0)), None, Modifiers::default()));
+        sent.recv_timeout(GUARD).expect("the display thread queued the move");
+        assert_eq!(ask(&window, |v, _| v.heard.get()), n);
+    }
+    let idle = ready();
+    ask(&window, |v, cx| {
+        cx.hold_commit(GUARD);
+        v.top = 50.0;
+        cx.invalidate();
+    });
+    let held = ready();
+    ask(&window, |_, cx| cx.release_commit());
+    let released = ready();
+    window.close();
+    assert_eq!((idle, held, released), (true, false, true), "after the move, with the new drawing held, then released");
+}
+
 /// A window's looper is sent the pointer's moves only where they mean
 /// something: across the edges of what lights under it (and of what a
 /// drawing notes), every move over what follows it, every move while a

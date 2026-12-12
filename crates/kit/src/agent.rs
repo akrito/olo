@@ -249,16 +249,7 @@ fn answer(query: Query) {
             let _ = reply.send(answer);
         }
         Query::WindowPicture(surface, reply) => {
-            let windows = olo_interface::ask_windows_with(WAIT, move |cx, reply| {
-                if cx.surface_id() == Some(surface) {
-                    cx.flush_then(move |cx| {
-                        if cx.surface_id() == Some(surface) {
-                            let _ = reply.send(cx.window_id());
-                        }
-                    });
-                }
-            });
-            let _ = reply.send(windows.first().is_some_and(|&id| olo_interface::wait_for_window_picture(id, Duration::from_millis(400))));
+            let _ = reply.send(olo_interface::wait_for_surface_picture(surface, WAIT, Duration::from_millis(400)));
         }
         Query::FieldLabels(surface, reply) => {
             let _ = reply.send(field_labels(surface));

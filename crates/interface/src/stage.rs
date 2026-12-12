@@ -994,9 +994,11 @@ impl Stage {
     }
 
     /// For a screenshot requested by a test, submit any drawing the window still owes.
-    pub(crate) fn picture_ready(&self) -> bool {
+    pub(crate) fn picture_ready(&self, answered: u64) -> bool {
         let showing = self.showing.borrow();
-        if showing.commit.is_none() || showing.resized_at.is_some() || self.answering() {
+        // A move that changed nothing may never have produced a commit.
+        // Use the window's answer to this query. A later input needs a new one.
+        if showing.commit.is_none() || showing.resized_at.is_some() || answered != self.sent.get() {
             return false;
         }
         let needs_draw = showing.dirty;

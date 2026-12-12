@@ -8887,10 +8887,15 @@ two replies with `settling` clear. Tile placement, `snap-check`, and
 has handled the input. The selected tab or opened menu determines the
 result. When Section replaces the tabs, the lint moves the pointer to
 the arrow before clicking the middle of the field. That movement tells
-the kit the click belongs to the new control. The lint uses
-`window_picture` to confirm that app_server has the drawing before
-that click and before each capture with `--shots`. These two socket
-requests run only when the lint or a test asks for them.
+the kit the click belongs to the new control. The lint checks the
+field again in the `tree_after_input` reply before it clicks.
+
+Before each capture with `--shots`, the lint asks `window_picture`
+whether app_server has the current drawing. After the window flushes,
+it reports the number of the last input it handled. The stage compares
+it with the last number it sent. A move that changed nothing can leave the
+last picture current. A later input or a pending draw prevents capture.
+These checks run only on request.
 
 The lint uses named hang guards for missing input, frame, and review
 replies. Other process waits use `Deadline`, which includes time spent

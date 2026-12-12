@@ -1566,6 +1566,14 @@ Run `tools/dev/ui-lint --dev --no-cache --tiles --screen 2560x1600
 --scales 1 --layouts 'a vertical third' "Armada's Settings Unread"`
 without `--shots` to check the first click.
 
+To check `window_picture` with an idle pointer, park it over the Section
+arrow in a vertical third of Armada's Remove Agent entry and send
+another move to the same point.
+Ask for `tree_after_input`, then the picture, before requesting a review.
+A review can force a redraw and hide a stale input count. The window
+records the input number even if the move changes no pixels. The stage
+can still have the number from the previous commit.
+
 `list_windows` can report a window before its first buffer, when `place`
 still refuses it. `chord-check` waits for both fixture windows' frames and
 checks the placement replies before testing Zoom.
