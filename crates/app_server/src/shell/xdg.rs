@@ -1178,10 +1178,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
         let Some(output) = self.display_of(window) else { return };
-        let (Some(screen), Some(usable)) = (self.space.output_geometry(&output), self.usable_area(&output)) else { return };
+        let Some(usable) = self.usable_area(&output) else { return };
         let size = SpaceElement::geometry(window).size;
-        let half = size.downscale(2).to_point();
-        let centred = screen.loc + screen.size.downscale(2).to_point() - half;
+        // Match Center Window (center_window_at). The extra point of
+        // an odd gap goes on the right or bottom.
+        let centre = |size: Size<i32, Logical>| usable.loc + Point::from(((usable.size.w - size.w) / 2, (usable.size.h - size.h) / 2));
+        let centred = centre(size);
         let at = |i: i32| kept_in(Rectangle::new(centred + Point::from((i * CASCADE, i * CASCADE)), size), usable);
         let mapped = self.space.element_location(window).is_some();
         let others: Vec<_> = if mapped {
@@ -1195,9 +1197,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 .map(|w| Rectangle::new(w.meta().saved_location.get(), SpaceElement::geometry(w).size))
                 .collect()
         };
-        // Step past a window with the same corner or centre, even if
-        // the two windows have different sizes.
-        let free = |p: Point<i32, Logical>| !others.iter().any(|o| o.loc == p || o.loc + o.size.downscale(2).to_point() == p + half);
+        // Compare offsets from each frame's own centred position.
+        // Rounding their half heights separately made an odd and an
+        // even window miss each other by a point.
+        let free = |p: Point<i32, Logical>| !others.iter().any(|o| o.loc == p || o.loc - centre(o.size) == p - centred);
         let steps = ((usable.size.h / 3) / CASCADE).max(1);
         let to = at((0..steps).find(|&i| free(at(i))).unwrap_or(0));
         window.meta().centred.set(Some(Centred { on: Centre::Display, frame: Rectangle::new(to, size) }));

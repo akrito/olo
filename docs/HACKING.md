@@ -10966,12 +10966,14 @@ Each occupied corner moves the next window 24 points down and right.
 
 With `"center"`, app_server waits for the first content and applies any
 launch token or workspace rule before `place_in_middle` chooses a spot.
-It centres the frame, including the tab and borders, on the destination
-display and keeps it clear of Deskbar. If another window on that
-workspace has the same centre or top left, it tries the next 24-point
-step. A window that changes its own size keeps its centre until the
-user moves or resizes it. `keep_centred` checks the size before looking
-up the location. Dialogs follow their parent while they have one.
+It centres the frame, including the tab and borders, in the space
+left by Deskbar and other panels on the destination display. As in
+Center Window, an odd point goes to the right or bottom. If another
+window on that workspace has the same centre or top left, it tries
+the next 24-point step. A window that changes its own size keeps its
+centre until the user moves or resizes it. `keep_centred` checks the
+size before looking up the location. Dialogs follow their parent while
+they have one.
 
 Saved frames, alerts, torn-off tabs, groups, tiles, zoom and full screen
 keep their own placement rules. An older client can omit the field

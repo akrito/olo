@@ -780,3 +780,24 @@ fn desktop_and_deskbar_return_after_the_last_display_leaves() {
         drop(done);
     });
 }
+
+#[test]
+fn new_windows_open_in_the_middle_of_the_space_between_panels() {
+    let mut positions = Vec::new();
+    let mut centres = Vec::new();
+    for (deskbar, panel, width) in [(true, false, 1104), (false, true, 1200), (true, true, 1024)] {
+        let server = TestServer::start("2560x1600");
+        let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+        settings.tiling.new_window_place = Some(olo_protocol::NewWindowPlace::Center);
+        assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
+        let _bar = deskbar.then(|| FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200));
+        let _panel = panel.then(|| FakeLayer::open_layer(&server, Layer::Top, "panel", Anchor::Right, 80, 80, 600));
+        let area = server.usable_area();
+        assert_eq!(area.width, width);
+        let _window = FloatWindow::open(&server, "Amber", "olo.test.amber", 400, 300);
+        let frame = find_win(&server, "Amber").frame.unwrap();
+        positions.push((frame.x, frame.y));
+        centres.push((area.x + (width - frame.width) / 2, area.y + (area.height - frame.height) / 2));
+    }
+    assert_eq!(positions, centres);
+}

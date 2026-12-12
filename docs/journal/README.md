@@ -17,6 +17,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *22:17* — Each pair shows the lower right corner of the first frame, before the fix above and after it below. The screen and region recordings on the left started without a countdown. Both missed the bubble until Screenshot began waiting for app_server to receive its first image. The recording on the right used a countdown and showed the test camera both times.
 
 ![The camera bubble in the first recorded frame](2026-12-12/221709-the-camera-bubble-in-the-first-recorded-frame.png)
+### Centre new windows between panels
+
+*23:06* — Above, Tracker opens in the middle of the whole screen. Below, it opens 128 points farther left, halfway across the space left by Deskbar and the grey test panel.
+
+![Centre new windows between panels](2026-12-12/230603-centre-new-windows-between-panels.png)
 
 ### Recording after a camera disconnects
 

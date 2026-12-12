@@ -370,7 +370,10 @@ fn new_windows_open_where_the_setting_says() {
     // second's: a step further.
     app.open("olo.test.nwp.wide", (room.width / 3, room.height / 6), None);
     let c = server.frame("olo.test.nwp.wide");
-    assert_eq!(middle(&c), (mx + 2 * STEP, my + 2 * STEP), "a window of another size steps off both: {c:?}");
+    // The spare point below the odd-height frame belongs below it
+    // after both steps too.
+    let at = (room.x + (room.width - c.width) / 2, room.y + (room.height - c.height) / 2);
+    assert_eq!((c.x, c.y), (at.0 + 2 * STEP, at.1 + 2 * STEP), "a window of another size steps off both: {c:?}");
 
     // A dialog opens over its window, a quarter of the way down, not in
     // the screen's middle.
