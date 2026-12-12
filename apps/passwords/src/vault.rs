@@ -7,12 +7,10 @@
 //! 1Password's SDK has them (`onepassword::fields`: a card's expiry is
 //! 08/2029), whoever made or changed the item.
 //!
-//! The file is `passwords.vault` in the config directory: "TABV", a
-//! format byte, a 24-byte nonce, then the JSON sealed with
-//! XChaCha20-Poly1305 (the header as associated data). The key is 32
-//! random bytes kept in the login keyring (`olo_system::secrets`),
-//! which PAM unlocks at login, so Touch ID can open Passwords;
-//! `OLO_PASSWORDS_KEYFILE` keeps it in a file instead (tests).
+//! The local store has a password-sealed working key (TABV 2).
+//! See `migrate` for the switch from a login keyring and `sealed` for
+//! the authenticated header. Shared copies and keyfile fixtures retain
+//! the original TABV 1 format.
 //!
 //! Vaults are made, renamed, described and deleted here too (Ben,
 //! 2026-11-14: "olo passwords should support creating/managing new
@@ -47,9 +45,12 @@ use onepassword::{Error, Item, ItemCreateParams, ItemOverview, ItemState, Result
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
+pub(crate) mod migrate;
+mod sealed;
+
 const MAGIC: &[u8; 4] = b"TABV";
 const FORMAT: u8 = 1;
-// (Kept with every other secret of Olo's, which Backup takes along.)
+// TABV 1 only. A migrated vault no longer uses this item.
 const KEY_ATTRS: &[(&str, &str)] = olo_system::secrets::PASSWORDS_KEY.attributes;
 /// Vaults that live only here (before any account syncs) have ids
 /// starting with this.
@@ -285,6 +286,7 @@ pub struct Snapshot {
 }
 
 pub struct Vault {
+    protected: Option<sealed::Store>,
     key: Zeroizing<[u8; 32]>,
     file: PathBuf,
     pub data: Data,
@@ -417,6 +419,17 @@ fn local_vault() -> VaultOverview {
     }
 }
 
+impl Data {
+    fn attribute_vaults(&mut self) {
+        // A single-account store recorded the owner once for all synced vaults.
+        if let Some(account) = self.account.take() {
+            for v in self.vaults.iter().filter(|v| !v.id.starts_with(LOCAL)) {
+                self.vault_account.entry(v.id.clone()).or_insert_with(|| account.clone());
+            }
+        }
+    }
+}
+
 impl Vault {
     /// Open the store (making it the first time). Blocks on the keyring.
     /// On an agent screen, what's shared with it instead.
@@ -439,7 +452,7 @@ impl Vault {
         let own = shared::copy_path_in(dir, Some(screen));
         let file = if own.exists() { own } else { shared::copy_path_in(dir, None) };
         if !file.exists() {
-            return Ok(Vault { key: Zeroizing::new(random::<32>()), file: PathBuf::new(), data: Data::default() });
+            return Ok(Vault { protected: None, key: Zeroizing::new(random::<32>()), file: PathBuf::new(), data: Data::default() });
         }
         let keyfile = shared::key_path(&file);
         Self::open_at(file, Some(&keyfile))
@@ -513,7 +526,11 @@ impl Vault {
 
     /// The store in `file`, its key in `keyfile` or else the keyring.
     pub fn open_at(file: PathBuf, keyfile: Option<&Path>) -> Result<Vault> {
-        let existing = std::fs::read(&file).ok();
+        let existing = match std::fs::read(&file) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(fail(e.to_string())),
+        };
         let key = key(existing.is_some(), keyfile)?;
         let data = match existing {
             Some(bytes) => {
@@ -523,13 +540,8 @@ impl Vault {
             None => Data { vaults: vec![local_vault()], ..Default::default() },
         };
         let mut data = data;
-        // From when there was one account: its vaults are its.
-        if let Some(account) = data.account.take() {
-            for v in data.vaults.iter().filter(|v| !v.id.starts_with(LOCAL)) {
-                data.vault_account.entry(v.id.clone()).or_insert_with(|| account.clone());
-            }
-        }
-        let v = Vault { key, file, data };
+        data.attribute_vaults();
+        let v = Vault { protected: None, key, file, data };
         if !v.file.exists() {
             v.save()?;
         }
@@ -541,6 +553,9 @@ impl Vault {
             return Err(fail("These are shared from your Passwords: change them there."));
         }
         let plain = Zeroizing::new(serde_json::to_vec(&self.data).map_err(|e| fail(e.to_string()))?);
+        if let Some(store) = &self.protected {
+            return migrate::save(&self.file, &store.header.encode(&self.key, &plain)).map_err(|e| fail(olo_kit::tr!("Couldn’t save your passwords: {}", e)));
+        }
         write_private(&self.file, &seal(&self.key, &plain)).map_err(|e| fail(olo_kit::tr!("Couldn’t save your passwords: {}", e)))
     }
 
@@ -1114,7 +1129,10 @@ impl Vault {
     /// 1Password's id for it. Not in the store itself, which is written
     /// whole at each change: a document can be large.
     fn files_dir(&self) -> PathBuf {
-        self.file.with_file_name("passwords-files")
+        match &self.protected {
+            Some(store) => store.header.files_dir(&self.file),
+            None => self.file.with_file_name("passwords-files"),
+        }
     }
 
     /// The ids of the files kept here.
@@ -1128,12 +1146,22 @@ impl Vault {
             return None;
         }
         let bytes = std::fs::read(self.files_dir().join(id)).ok()?;
-        open(&self.key, &bytes).ok()
+        match &self.protected {
+            Some(store) => sealed::decrypt(&self.key, &store.header.attachment(id), &bytes),
+            None => open(&self.key, &bytes).ok(),
+        }
     }
 
     fn keep_file(&self, id: &str, content: &[u8]) -> std::io::Result<()> {
         if !file_id_ok(id) {
             return Err(std::io::Error::other("not a file's id"));
+        }
+        if let Some(store) = &self.protected {
+            use std::os::unix::fs::DirBuilderExt;
+            let dir = self.files_dir();
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
+            std::fs::File::open(dir.parent().unwrap())?.sync_all()?;
+            return migrate::save(&dir.join(id), &sealed::encrypt(&self.key, &store.header.attachment(id), content));
         }
         write_private(&self.files_dir().join(id), &seal(&self.key, content))
     }
@@ -1175,6 +1203,7 @@ impl Vault {
     /// Erase everything kept here (items, pending changes, which account
     /// was synced) for a fresh start. Nothing is sent to 1Password.
     pub fn reset(&mut self) -> Result<()> {
+        self.data.zeroize();
         self.data = Data { vaults: vec![local_vault()], ..Default::default() };
         self.prune_files();
         self.save()
@@ -1361,10 +1390,19 @@ impl Vault {
 
 impl Drop for Vault {
     fn drop(&mut self) {
+        self.data.zeroize();
+    }
+}
+
+impl Zeroize for Data {
+    fn zeroize(&mut self) {
         // Best effort: the secrets' strings go when the entries do.
-        for e in &mut self.data.entries {
+        for e in &mut self.entries {
             for f in &mut e.item.fields {
                 f.value.zeroize();
+                if let Some(onepassword::ItemFieldDetails::Otp(otp)) = &mut f.details {
+                    otp.code.zeroize();
+                }
             }
             e.item.notes.zeroize();
         }
@@ -1433,7 +1471,7 @@ mod tests {
         (Vault::open_at(dir.join("passwords.vault"), Some(&dir.join("key"))).unwrap(), dir)
     }
 
-    fn login(v: &mut Vault, title: &str) -> Item {
+    pub(super) fn login(v: &mut Vault, title: &str) -> Item {
         let vault = v.data.vaults[0].id.clone();
         let mut p = ItemCreateParams::new(ItemCategory::Login, vault, title);
         p.fields = vec![ItemField::new("password", "password", ItemFieldType::Concealed, "hunter2")];
@@ -1871,6 +1909,8 @@ mod tests {
         v.apply_undo_steps(&undo_merge).unwrap();
         assert_eq!(v.get("", &i1.id).unwrap().title, "GitHub");
         assert_eq!(v.entry(&i2.id).unwrap().state, ItemState::Active);
-
     }
 }
+
+#[cfg(test)]
+mod migration_tests;

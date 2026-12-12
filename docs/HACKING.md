@@ -31502,6 +31502,48 @@ time, archive state), whether it changed here, and a revision; deletions
 of synced items leave tombstones. Without an account (Keep Only on This
 Computer) items are stored in a local "Personal" vault.
 
+**Passwords file formats** (`apps/passwords/src/vault`). The first
+five bytes are `TABV` and a version byte. Version 1 seals JSON with a
+key from the login keyring or an explicit key file. Copies shared with
+Agent Screens and isolated test fixtures use their own key files.
+
+In version 2, the next 16 bytes are the random salt. The next 16 identify
+the vault and its attachment directory, `passwords-files-<id>` (32 lower
+case hex digits). The next 32 are zero, or the SHA-256 digest of the
+random v1 key while Passwords is retiring it. A 24-byte nonce and a
+48-byte authenticated box follow. The box holds the 32-byte working
+key and authenticates the preceding 69 bytes. The rest is a fresh
+24-byte nonce and the encrypted JSON with its tag. It authenticates
+the entire 141-byte header. Attachments authenticate the vault id and
+their file name. All use XChaCha20-Poly1305.
+
+`olo_login_key::vault_key` fixes the password key profile for the
+49-byte private message. Version 1 uses Argon2id v19 with 65,536 KiB,
+three passes and four lanes. It prefixes the salt with
+`olo-passwords-v2\0`. The message holds the version byte, the original
+16 bytes of salt and the derived 32-byte key. A missing or v1 file has
+no such salt. The first writer to install the file fixes it. Any
+opener that used another salt has to read the prefix and derive again.
+
+`Vault::verified` holds the store lock. Before reading the store it
+reserves the v1 save path `passwords.tmp` as a permanent empty directory
+(0700) so older copies cannot replace the vault. If a file occupies that
+path, Passwords waits for confirmation before atomically exchanging it
+with the directory and recovering any complete save whose revision is
+at least as recent as the committed one.
+
+When migrating, Passwords decrypts
+the old data and each local attachment, writes them under a fresh key,
+syncs and reads them back. It compares the plaintext before replacing
+passwords.vault. That single rename switches both the vault and its
+attachment directory. A restart before the rename uses v1 and an
+authenticated marker to discard unfinished copies. After the rename,
+Passwords syncs the parent, reopens v2 and verifies remaining old files
+against their replacements before removing them. It retires the one
+matching keyring item, confirms it has gone, then rewrites the header
+with a zero digest. If cleanup fails, the vault opens with the digest
+still in place. Passwords retries cleanup at the next open.
+
 **Syncing with 1Password** (`sync.rs`, optional: the setup panel or File ▸
 1Password Accounts…) never changes anything, on either side, without the
 person's approval. It runs in two steps, each on its own thread:

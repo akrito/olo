@@ -12,6 +12,7 @@ path = "src/main.rs"
 olo-crash.workspace = true
 olo-protocol.workspace = true
 olo-kit.workspace = true
+olo-login-key = { path = "../../crates/login-key" }
 olo-kit-base.workspace = true
 olo-theme.workspace = true
 olo-system.workspace = true
@@ -48,8 +49,11 @@ zeroize = "1"
 chacha20poly1305 = "0.11"
 rqrr = "0.10"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+tempfile = "3"
 
 [dev-dependencies]
+olo-bus = { path = "../../crates/bus" }
+smol = "2"
+zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
 olo-ssh-sign = { workspace = true, features = ["test-keys"] }
 qrcode = { version = "0.14", default-features = false }
-tempfile = "3"

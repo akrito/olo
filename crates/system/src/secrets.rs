@@ -574,6 +574,70 @@ fn create_login(conn: &Connection, keyring: &str, svc: &Proxy<'_>) -> Result<Str
     Ok(alias.as_str().to_string())
 }
 
+/// The one item that opened the original Passwords store. A service
+/// that cannot answer must never count as confirmation of deletion.
+pub fn legacy_passwords_key() -> Result<Option<zeroize::Zeroizing<Vec<u8>>>> {
+    let conn = bus::session()?;
+    with_keyring(conn, |owner| Ok(passwords_item(conn, owner)?.map(|(_, key)| key)))
+}
+
+/// Retire only the key which actually opened the old store. Another
+/// store may have been restored since the previous attempt.
+pub fn retire_passwords_key(expected: &[u8; 32]) -> Result<()> {
+    use sha2::Digest;
+    let conn = bus::session()?;
+    // Do not retry a failed deletion against a replacement service.
+    // It could answer that the item was absent all along.
+    let owner = pinned(conn)?;
+    if let Some((path, key)) = passwords_item(conn, &owner)? {
+        if sha2::Sha256::digest(&key[..]).as_slice() != expected {
+            return Err(zbus::Error::Failure("the Passwords key changed".into()));
+        }
+        let item = Proxy::new(conn, owner.clone(), path, ITEM)?;
+        let prompt: OwnedObjectPath = item.call("Delete", &())?;
+        if !run_prompt(conn, &owner, &prompt)? || passwords_item(conn, &owner)?.is_some() {
+            return Err(zbus::Error::Failure("the Passwords key is still present".into()));
+        }
+    }
+    if pinned(conn)? != owner {
+        return Err(zbus::Error::Failure(LEFT.into()));
+    }
+    Ok(())
+}
+
+type LegacyItem = (OwnedObjectPath, zeroize::Zeroizing<Vec<u8>>);
+
+fn passwords_item(conn: &Connection, owner: &str) -> Result<Option<LegacyItem>> {
+    let svc = service(conn, owner)?;
+    let attrs: HashMap<&str, &str> = PASSWORDS_KEY.attributes.iter().copied().collect();
+    let (mut found, locked): (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>) = svc.call("SearchItems", &(&attrs,))?;
+    if found.len() + locked.len() > 1 {
+        return Err(zbus::Error::Failure("more than one Passwords key".into()));
+    }
+    if !locked.is_empty() {
+        let (_, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) = svc.call("Unlock", &(&locked,))?;
+        if !run_prompt(conn, owner, &prompt)? {
+            return Err(zbus::Error::Failure("the keyring stayed locked".into()));
+        }
+        found = locked;
+    }
+    let Some(path) = found.pop() else { return Ok(None) };
+    // Olo and GNOME add this schema to an item stored without one.
+    // SearchItems matches subsets, so refuse any other extra fields.
+    let item = Proxy::new(conn, owner.to_owned(), &path, ITEM)?;
+    let mut stored: HashMap<String, String> = item.get_property("Attributes")?;
+    if stored.get("xdg:schema").is_some_and(|s| s == "org.freedesktop.Secret.Generic") {
+        stored.remove("xdg:schema");
+    }
+    if stored.len() != attrs.len() || attrs.iter().any(|(k, v)| stored.get(*k).map(String::as_str) != Some(*v)) {
+        return Err(zbus::Error::Failure("the Passwords item changed".into()));
+    }
+    let session = open_session(conn, &svc)?;
+    let key = zeroize::Zeroizing::new(secret_of(conn, &path, &session, 32)?);
+    drop(item);
+    Ok(Some((path, key)))
+}
+
 /// Delete every secret stored with these attributes; how many went.
 pub fn delete(attributes: &[(&str, &str)]) -> Result<usize> {
     let conn = bus::session()?;
