@@ -26224,3 +26224,6 @@ Replaced by another
 
 Nothing to change.
 बदलने के लिए कुछ नहीं है।
+
+Setup kept your login screen because it can only restore GDM or SDDM.
+सेटअप ने आपकी लॉगिन स्क्रीन रखी है क्योंकि वह केवल GDM या SDDM को बहाल कर सकता है।

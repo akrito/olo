@@ -26730,3 +26730,6 @@ Replaced by another
 
 Nothing to change.
 Изменений нет.
+
+Setup kept your login screen because it can only restore GDM or SDDM.
+Установщик сохранил ваш экран входа, поскольку может восстановить только GDM или SDDM.

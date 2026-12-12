@@ -26221,3 +26221,6 @@ Vervangen door een ander
 
 Nothing to change.
 Er hoeft niets te veranderen.
+
+Setup kept your login screen because it can only restore GDM or SDDM.
+Het installatieprogramma heeft uw aanmeldscherm behouden omdat het alleen GDM of SDDM kan herstellen.

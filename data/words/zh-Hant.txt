@@ -25968,3 +25968,6 @@ Replaced by another
 
 Nothing to change.
 沒有需要變更的內容。
+
+Setup kept your login screen because it can only restore GDM or SDDM.
+安裝程式只能還原 GDM 或 SDDM，因此保留了目前的登入畫面。

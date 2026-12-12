@@ -8225,6 +8225,7 @@ dependencies = [
  "olo-theme",
  "olo-xdg",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
  "zbus",

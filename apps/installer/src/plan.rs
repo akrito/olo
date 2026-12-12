@@ -239,6 +239,17 @@ fn boot_splash_steps(theme: &Path) -> Result<Vec<Step>, String> {
     Ok(olo_doctor::checks::splash_steps(Path::new("/"), theme, &|_| None))
 }
 
+fn login_steps(root: &Path, olo: &Path) -> (Vec<Step>, bool) {
+    let dm = olo_doctor::login_screen::display_manager(root);
+    if dm.as_deref().is_some_and(|unit| unit != "olo-login.service" && !olo_doctor::login_screen::supported(unit)) {
+        return (Vec::new(), false);
+    }
+    let none = dm.is_none() && !root.join("usr/lib/systemd/system/gdm.service").exists();
+    let instead = dm.or_else(|| (!none).then(|| "gdm.service".into()));
+    let steps = olo_doctor::login_screen::steps(&olo.join("bin"), &olo.join("share/olo"), instead.as_deref());
+    (steps, none)
+}
+
 /// The root helper, started the first time it's needed.
 struct Root {
     helper: Option<(Helper, mpsc::Receiver<Option<FromHelper>>)>,
@@ -464,14 +475,15 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
         // place of whichever display manager the system starts.)
         // (GDM where it's installed but not the display manager; none on
         // a computer with no login screen, a minimal Fedora.)
-        let dm = olo_doctor::login_screen::display_manager(Path::new("/"));
-        let none = dm.is_none() && !Path::new("/usr/lib/systemd/system/gdm.service").exists();
-        let instead = dm.or_else(|| (!none).then(|| "gdm.service".into()));
-        let steps = olo_doctor::login_screen::steps(&olo.join("bin"), &olo.join("share/olo"), instead.as_deref());
-        match root.run(steps, &say) {
-            Ok(()) => restart = true,
-            Err(e) if none => return say(fail("Installing Olo's login screen", e, "Try again: this computer has no other login screen, so Olo needs its own.")),
-            Err(e) => return say(fail("Installing Olo's login screen", e, "Try again, or leave it out: Olo is on the login screen's session menu either way.")),
+        let (steps, none) = login_steps(Path::new("/"), &olo);
+        if steps.is_empty() {
+            say(Event::Note(olo_kit::tr!("Setup kept your login screen because it can only restore GDM or SDDM.")));
+        } else {
+            match root.run(steps, &say) {
+                Ok(()) => restart = true,
+                Err(e) if none => return say(fail("Installing Olo's login screen", e, "Try again: this computer has no other login screen, so Olo needs its own.")),
+                Err(e) => return say(fail("Installing Olo's login screen", e, "Try again, or leave it out: Olo is on the login screen's session menu either way.")),
+            }
         }
     }
     if choices.boot_splash {
@@ -528,6 +540,16 @@ mod tests {
     fn starts_without_libxkbcommon() {
         let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
         assert!(!maps.contains("libxkbcommon"), "libxkbcommon was loaded with the program");
+    }
+
+    #[test]
+    fn setup_leaves_other_login_screens_in_place() {
+        let tmp = crate::test_dir::new("olo-setup-login-");
+        let root = tmp.path();
+        let manager = root.join("etc/systemd/system/display-manager.service");
+        std::fs::create_dir_all(manager.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("/usr/lib/systemd/system/lightdm.service", manager).unwrap();
+        assert!(login_steps(root, root).0.is_empty());
     }
 
     /// Run again, Setup chooses what it installed before (and updates it).

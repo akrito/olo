@@ -40,6 +40,9 @@ mod assets;
 mod bundle;
 mod console;
 mod plan;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 mod session;
 mod ui;
 

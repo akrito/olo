@@ -25968,3 +25968,6 @@ Replaced by another
 
 Nothing to change.
 変更はありません。
+
+Setup kept your login screen because it can only restore GDM or SDDM.
+セットアップで復元できるのは GDM と SDDM だけなので、現在のログイン画面を残しました。

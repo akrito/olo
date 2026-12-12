@@ -26221,3 +26221,6 @@ Durch ein anderes Paket ersetzt
 
 Nothing to change.
 Es gibt nichts zu ändern.
+
+Setup kept your login screen because it can only restore GDM or SDDM.
+Setup behält Ihren Anmeldebildschirm bei, da es nur GDM oder SDDM wiederherstellen kann.

@@ -26225,3 +26225,6 @@ Remplacé par un autre
 
 Nothing to change.
 Aucune modification à apporter.
+
+Setup kept your login screen because it can only restore GDM or SDDM.
+Le programme d’installation a conservé votre écran de connexion, car il ne peut rétablir que GDM ou SDDM.

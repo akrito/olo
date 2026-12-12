@@ -8655,3 +8655,4 @@ pacman’s settings (/etc/pacman.conf) can’t be read: {}
 Olo Doctor can install {} with pacman.
 Replaced by another
 Nothing to change.
+Setup kept your login screen because it can only restore GDM or SDDM.

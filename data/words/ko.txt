@@ -25968,3 +25968,6 @@ Replaced by another
 
 Nothing to change.
 변경할 내용이 없습니다.
+
+Setup kept your login screen because it can only restore GDM or SDDM.
+설치 프로그램은 GDM과 SDDM만 복원할 수 있어 기존 로그인 화면을 유지했습니다.
