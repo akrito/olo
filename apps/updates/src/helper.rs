@@ -299,6 +299,17 @@ fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> i32
         }
         return serde_json::to_string(&Ended { services: Vec::new(), freed }).map_err(|e| e.to_string());
     }
+    if let Pacman::Install { files } = &what {
+        if files.is_empty() {
+            return Err("Nothing to install.".into());
+        }
+        for f in files {
+            // (A package, not its signature; there to install.)
+            if f.ends_with(".sig") || !in_cache(&config.cache_dirs, f)? {
+                return Err(format!("{f} isn’t a package in pacman’s cache."));
+            }
+        }
+    }
     // The services running what was replaced before it runs, so those it
     // leaves stale are told apart from an earlier update's (this
     // computer's only: a test's made-up Arch has no services).
@@ -317,18 +328,7 @@ fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> i32
             }
             t.remove(&names, &mut |h| hear(Said::Heard(h)))?
         }
-        Pacman::Install { files } => {
-            if files.is_empty() {
-                return Err("Nothing to install.".into());
-            }
-            for f in &files {
-                // (A package, not its signature; there to install.)
-                if f.ends_with(".sig") || !in_cache(&config.cache_dirs, f)? {
-                    return Err(format!("{f} isn’t a package in pacman’s cache."));
-                }
-            }
-            t.install(&files.iter().map(PathBuf::from).collect::<Vec<_>>(), &mut |h| hear(Said::Heard(h)))?
-        }
+        Pacman::Install { files } => t.install(&files.iter().map(PathBuf::from).collect::<Vec<_>>(), &mut |h| hear(Said::Heard(h)))?,
         Pacman::Clean { .. } => unreachable!(),
     };
     let can = planned.ok && !planned.changes.is_empty();
@@ -588,9 +588,10 @@ mod tests {
         // never a file elsewhere, a link or a signature.
         for f in [elsewhere.display().to_string(), path("evil-1-1-x86_64.pkg.tar.zst"), path("bash-5.2-1-x86_64.pkg.tar.zst.sig"), path("gone-1-1-x86_64.pkg.tar.zst")] {
             let r = run(Pacman::Install { files: vec![f.clone()] });
-            assert!(r.is_err(), "{f}");
+            let why = if f == path("evil-1-1-x86_64.pkg.tar.zst") { "isn’t a plain file." } else { "isn’t a package in pacman’s cache." };
+            assert_eq!(r, Err(format!("{f} {why}")));
         }
-        assert!(run(Pacman::Install { files: vec![] }).is_err());
+        assert_eq!(run(Pacman::Install { files: vec![] }), Err("Nothing to install.".into()));
         let r = run(Pacman::Clean { files: vec![path("bash-5.2-1-x86_64.pkg.tar.zst")] });
         assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap().freed, 5);
         assert!(!cache.join("bash-5.2-1-x86_64.pkg.tar.zst").exists() && cache.join("notes.txt").exists());
