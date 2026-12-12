@@ -143,7 +143,7 @@ pub fn watch_wake(woke: impl Fn() + Send + 'static) -> Result<()> {
 /// Follow logind's lid switch without taking over its sleep policy.
 pub fn watch_lid(changed: impl Fn(bool) + Send + 'static) -> Result<()> {
     std::thread::Builder::new().name("logind-lid".into()).spawn(move || {
-        if let Err(e) = bus::system().and_then(|conn| follow_lid(conn, changed)) {
+        if let Err(e) = zbus::blocking::Connection::system().and_then(|conn| follow_lid(&conn, changed)) {
             tracing::warn!("not watching the lid: {e}");
         }
     })?;
@@ -154,20 +154,42 @@ pub fn watch_lid(changed: impl Fn(bool) + Send + 'static) -> Result<()> {
 mod lid_watch;
 
 fn follow_lid(conn: &zbus::blocking::Connection, changed: impl Fn(bool)) -> Result<()> {
-    let properties = zbus::blocking::Proxy::new(conn, DEST, PATH, "org.freedesktop.DBus.Properties")?;
-    let mut signals = properties.receive_signal("PropertiesChanged")?;
-    let report = || match bus::property::<bool>(conn, DEST, PATH, MANAGER, "LidClosed") {
-        Ok(closed) => changed(closed),
-        Err(e) => tracing::warn!("couldn't read the lid switch: {e}"),
+    // Subscribe on the watcher's own connection before reading the switch.
+    // A new owner of the name or a wake can recover a missed lid change.
+    let messages = zbus::blocking::MessageIterator::from(conn);
+    for rule in [
+        format!("type='signal',sender='{DEST}',path='{PATH}',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='{MANAGER}'"),
+        format!("type='signal',sender='{DEST}',path='{PATH}',interface='{MANAGER}',member='PrepareForSleep'"),
+        format!("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{DEST}'"),
+    ] {
+        bus::call::<_, ()>(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", &(rule,))?;
+    }
+    let mut last = None;
+    let mut report = || {
+        // Retry a transient failure once. After that only another signal
+        // starts a read, even if the service stays unavailable.
+        let read = || bus::property::<bool>(conn, DEST, PATH, MANAGER, "LidClosed");
+        match read().or_else(|_| read()) {
+            Ok(closed) if last.replace(closed) != Some(closed) => changed(closed),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("couldn't read the lid switch: {e}"),
+        }
     };
     report();
-    for msg in signals.by_ref() {
-        let Ok((interface, values, invalidated)) =
-            msg.body().deserialize::<(String, std::collections::HashMap<String, zvariant::OwnedValue>, Vec<String>)>()
-        else {
+    for message in messages {
+        let msg = message?;
+        if msg.message_type() != zbus::message::Type::Signal {
             continue;
+        }
+        let read = match msg.header().member().map(|m| m.as_str()) {
+            Some("PropertiesChanged") => msg.body().deserialize::<(String, std::collections::HashMap<String, zvariant::OwnedValue>, Vec<String>)>().is_ok_and(|(interface, values, invalidated)| {
+                interface == MANAGER && (values.contains_key("LidClosed") || invalidated.iter().any(|name| name == "LidClosed"))
+            }),
+            Some("PrepareForSleep") => msg.body().deserialize::<bool>().is_ok_and(|start| !start),
+            Some("NameOwnerChanged") => msg.body().deserialize::<(String, String, String)>().is_ok_and(|(name, _, owner)| name == DEST && !owner.is_empty()),
+            _ => false,
         };
-        if interface == MANAGER && (values.contains_key("LidClosed") || invalidated.iter().any(|name| name == "LidClosed")) {
+        if read {
             report();
         }
     }
