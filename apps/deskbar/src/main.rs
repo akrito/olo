@@ -33,6 +33,8 @@ mod test_dir;
 mod approve;
 mod coming;
 mod glances;
+#[cfg(test)]
+mod return_test;
 mod sni;
 mod status;
 mod widgets;
@@ -234,9 +236,9 @@ enum Msg {
     Changed,
     /// The clock's next minute (or second) came.
     Tick,
-    /// A display came, went or is known to this connection now; a bar
-    /// was closed under it.
+    /// A display came, went or is known to this connection now.
     Displays,
+    BarClosing(olo_kit::WindowId),
     /// Something to ask the person, in a window of the main bar's.
     Effect(Effect),
     /// Approve Without Asking, for so many minutes: its window.
@@ -270,6 +272,7 @@ impl Msg {
             Msg::Changed => "changed",
             Msg::Tick => "tick",
             Msg::Displays => "displays",
+            Msg::BarClosing(_) => "bar closing",
             Msg::Effect(_) => "effect",
             Msg::Approve(_) => "approve",
         }
@@ -2045,7 +2048,7 @@ impl Deskbar {
                 self.badges = tray.badges;
             }
             // (The app's own: not the model's.)
-            Msg::PowerButton(_) | Msg::Changed | Msg::Tick | Msg::Displays | Msg::Effect(_) | Msg::Approve(_) => {}
+            Msg::PowerButton(_) | Msg::Changed | Msg::Tick | Msg::Displays | Msg::BarClosing(_) | Msg::Effect(_) | Msg::Approve(_) => {}
         }
         Taken::Changed
     }
@@ -3377,8 +3380,8 @@ impl View for BarView {
 
     /// Closed under it (the compositor took its display's surface): the
     /// app opens another as soon as its display is listed again.
-    fn window_closing(&mut self, _: &mut Cx<Self>) {
-        tell(Msg::Displays);
+    fn window_closing(&mut self, cx: &mut Cx<Self>) {
+        tell(Msg::BarClosing(cx.window_id()));
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
@@ -5363,6 +5366,8 @@ impl Hub {
     }
 
     fn message(&mut self, message: Box<dyn std::any::Any + Send>, app: &mut olo_kit::AppCx) {
+        #[cfg(test)]
+        return_test::observe(self, &*message);
         let Ok(m) = message.downcast::<Msg>() else { return };
         tracing::debug!(what = m.name(), "told");
         match *m {
@@ -5375,7 +5380,12 @@ impl Hub {
                     self.tell_bars(|| BarMsg::Meters(None));
                 }
             }
-            Msg::Displays => {
+            Msg::Displays | Msg::BarClosing(_) => {
+                // The display can return before the closing window's looper
+                // ends. Retire that window now, even if is_open still holds.
+                if let Msg::BarClosing(id) = *m {
+                    self.bars.retain(|(_, bar)| bar.id() != id);
+                }
                 self.sync_bars();
                 self.tell_bars(|| BarMsg::Changed);
             }
