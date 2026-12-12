@@ -28,6 +28,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip"] }
 
 [dev-dependencies]
+olo-kit = { workspace = true, features = ["lint"] }
 # (A test's own scratch folder.)
 tempfile = "3"
 # (A repository list made for a test, as pacman keeps one.)

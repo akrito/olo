@@ -34330,13 +34330,13 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   `alpm_remove_pkg` with `RECURSE | NOSAVE` for a removal (`-Rns`),
   `alpm_pkg_load` and `alpm_add_pkg` for files of the cache (a package
   added is the transaction's to free; one it refuses is freed at once).
-  Every question libalpm asks on the way is put to the person while it
-  waits, in the review window as it's being worked out: a package
-  another replaces (asked in `alpm_sync_sysupgrade`), one to remove for
-  a conflict, a held-back one the update needs, packages to leave out
-  whose dependencies can't be met, which of several packages provides
-  what's needed. Each is answered with the person's choice, its default
-  button pacman's own default; nobody to ask (the window closed) is no.
+  The review answers libalpm's questions while loading cached files,
+  fetching lists and preparing the transaction. The window asks about
+  replacements, conflicts, ignored packages and missing dependencies.
+  If several packages provide a dependency, the review lists them in
+  pacman's order and selects its default. The list scrolls and shows
+  the full name of the selected package below it. Closing the window
+  cancels the review.
   After libalpm resolves conflicts and replacements, Olo checks every
   removal against `HoldPkg`. If the plan would remove a held package,
   the review names it and the helper refuses to commit. This applies

@@ -783,7 +783,7 @@ impl Transaction {
             let mut p: *mut c_void = std::ptr::null_mut();
             // SAFETY: the handle we own; a NUL-terminated path; where to put
             // the package.
-            let r = unsafe { (self.lib.alpm_pkg_load)(self.handle, cstring(f).as_ptr(), 1, self.local_file_level, &mut p) };
+            let r = self.hearing(hear, |t| unsafe { (t.lib.alpm_pkg_load)(t.handle, cstring(f).as_ptr(), 1, t.local_file_level, &mut p) });
             if r < 0 || p.is_null() {
                 return Err(format!("{}: {}", f.display(), self.error()));
             }

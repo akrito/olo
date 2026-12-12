@@ -130,14 +130,14 @@ struct Run {
     did: Vec<(String, String)>,
 }
 
-/// A question libalpm asks, put to the person while it waits: its
-/// buttons, each with the answer it gives, and the one that's the
-/// default (pacman's own).
+/// The answer to a provider question is a row number. Other questions
+/// take yes or no. In both cases pacman chooses the default.
 #[derive(Clone, Debug)]
 pub struct Asked {
     title: String,
     detail: String,
     choices: Vec<(String, i32)>,
+    providers: bool,
     default: usize,
 }
 
@@ -149,6 +149,7 @@ impl Asked {
             title,
             detail,
             choices: vec![(word(no).to_owned(), NO), (word(yes).to_owned(), YES)],
+            providers: false,
             default: usize::from(default_yes),
         };
         match q {
@@ -201,6 +202,7 @@ impl Asked {
             Question::Provider { needed, choices } => Asked {
                 title: tr!("Which package should provide {}?", needed),
                 detail: tr!("The update needs {}, and several packages provide it. Choose the one to install.", needed),
+                providers: true,
                 choices: choices.into_iter().zip(0..).collect(),
                 default: 0,
             },
@@ -253,6 +255,7 @@ pub struct Review {
     /// libalpm's questions go, and the question waiting for one.
     arch: Option<ArchSession>,
     asked: Option<Asked>,
+    providers: ListModel,
 }
 
 struct ArchSession {
@@ -288,6 +291,10 @@ impl Review {
         } else {
             cx.work(move || resolve(&p), |r| Msg::Resolved(r.map(|(s, r, left)| (s, Arc::new(r), left))));
         }
+        Review::waiting(plan, to_main, session)
+    }
+
+    fn waiting(plan: Plan, to_main: Messenger<AppMsg>, session: Option<ArchSession>) -> Review {
         Review {
             plan,
             to_main,
@@ -301,6 +308,7 @@ impl Review {
             services: Vec::new(),
             arch: session,
             asked: None,
+            providers: ListModel::new(false),
         }
     }
 
@@ -657,9 +665,44 @@ impl Review {
         }
     }
 
-    /// A question put to the person: its title, what it means, and its
-    /// buttons (the one at `default` the default), each sending its
-    /// message.
+    fn pacman_question(&self, cx: &mut Cx<Self>, a: &Asked) -> Element {
+        if !a.providers {
+            let buttons = a.choices.iter().map(|(label, answer)| (label.clone(), Msg::Answer(*answer))).collect();
+            return Self::question(cx, a.title.clone(), a.detail.clone(), buttons, a.default);
+        }
+        // Keep pacman's order. Show the full selection below the list
+        // so even names with the same long prefix are distinguishable.
+        let list = ColumnListView::new(cx, "providers", &self.providers, vec![Column::new("Package", 160.0)], a.choices.len(), |v: &Review, cell, g| {
+            if let Some((name, _)) = v.asked.as_ref().and_then(|q| q.choices.get(cell.row)) {
+                cell.text(g, name.clone());
+            }
+        })
+        .no_header()
+        .type_select(|v, i| v.asked.as_ref().and_then(|q| q.choices.get(i)).map(|(s, _)| s.clone().into()).unwrap_or_default())
+        .on_select(cx.listener(|_: &mut Review, _: &(), cx| cx.invalidate()));
+        let selected = self.providers.selected_row().and_then(|i| a.choices.get(i));
+        let mut choose = Button::new("Choose").default(true).enabled(selected.is_some());
+        if let Some((_, answer)) = selected {
+            choose = choose.on_click(cx.msg(Msg::Answer(*answer)));
+        }
+        let mut actions = button_row();
+        if matches!(self.stage, Stage::Resolving) {
+            actions = actions.child(Button::new("Cancel").on_click(cx.msg(Msg::Close)));
+        }
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap(px(m::TIGHT))
+            .child(StringView::new(a.title.clone()).bold(true).wrap(true))
+            .child(StringView::new(a.detail.clone()).wrap(true))
+            .child(div().flex_1().min_h_0().child(list))
+            .child(StringView::new(selected.map(|(name, _)| name.clone()).unwrap_or_default()).wrap(true))
+            .child(actions.child(choose))
+            .into_element()
+    }
+
     fn question(cx: &mut Cx<Self>, title: String, detail: String, choices: Vec<(String, Msg)>, default: usize) -> Element {
         let p = theme::palette();
         let mut buttons = button_row();
@@ -684,7 +727,7 @@ impl Review {
             Column::new("Package", 168.0),
             Column::new("Version", 160.0),
             Column::new("From", 76.0),
-            Column::new("Size", 62.0).right(),
+            Column::new("Size", 84.0).right(),
             // (Room for the package that replaces one: "Replaced by wireplumber".)
             Column::new("Why", 150.0),
         ]);
@@ -811,6 +854,10 @@ impl View for Review {
                 if let Stage::Running(run) = &mut self.stage {
                     run.now = olo_kit::words::tr("Waiting for your answer").into();
                 }
+                if a.providers {
+                    self.providers = ListModel::new(false);
+                    self.providers.select_row(a.default);
+                }
                 self.asked = Some(a);
             }
             Msg::Answer(answer) => {
@@ -934,11 +981,12 @@ impl View for Review {
                     .child(title(self.plan.title.clone()))
                     .child(StringView::new("Working out what it comes to: every package it needs, and what it replaces…").dim(true).wrap(true))
                     .child(div().w(px(240.0)).child(StatusBar::new(0.0).bar_height(10.0)));
-                // (libalpm asks as it works it out: a package to replace, …)
                 if let Some(a) = &self.asked {
-                    col = col.child(Self::question(cx, a.title.clone(), a.detail.clone(), a.choices.iter().map(|(label, answer)| (label.clone(), Msg::Answer(*answer))).collect(), a.default));
+                    col = col.child(self.pacman_question(cx, a));
                 }
-                col = col.child(div().flex_1()).child(button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::Close))));
+                if !self.asked.as_ref().is_some_and(|a| a.providers) {
+                    col = col.child(div().flex_1()).child(button_row().child(Button::new("Cancel").on_click(cx.msg(Msg::Close))));
+                }
             }
             Stage::Failed(e) => {
                 col = col
@@ -1009,22 +1057,22 @@ impl View for Review {
                 col = col.child(title(self.plan.title.clone())).child(StringView::new(run.now.clone()).cut(true)).child(StatusBar::new(run.fraction).bar_height(12.0));
                 // A question asked as it runs: a repository's key (dnf), or
                 // pacman's.
-                let asked = if let Some(k) = &run.key {
+                if let Some(k) = &run.key {
                     let who = if k.user_ids.is_empty() { k.key_id.clone() } else { k.user_ids.join(", ") };
                     let detail =
                         format!("To install its packages, the key that signs them has to be trusted:\n{who}\nFingerprint: {}\nFrom: {}\nMade on {}", k.fingerprint, k.url, words::date(k.created));
-                    Some(("Trust this repository’s key?".to_owned(), detail, vec![("Don’t Trust".to_owned(), Msg::Trust(false)), ("Trust".to_owned(), Msg::Trust(true))], 1))
-                } else {
-                    self.asked.as_ref().map(|a| (a.title.clone(), a.detail.clone(), a.choices.iter().map(|(label, answer)| (label.clone(), Msg::Answer(*answer))).collect(), a.default))
-                };
-                if let Some((t, detail, choices, default)) = asked {
-                    col = col.child(Self::question(cx, t, detail, choices, default));
+                    let choices = vec![("Don’t Trust".to_owned(), Msg::Trust(false)), ("Trust".to_owned(), Msg::Trust(true))];
+                    col = col.child(Self::question(cx, "Trust this repository’s key?".into(), detail, choices, 1));
+                } else if let Some(a) = &self.asked {
+                    col = col.child(self.pacman_question(cx, a));
                 }
-                let mut log = div().w_full().flex().flex_col().p(px(m::TIGHT));
-                for l in &run.log {
-                    log = log.child(StringView::new(l.clone()).small(true).cut(true));
+                if !self.asked.as_ref().is_some_and(|a| a.providers) {
+                    let mut log = div().w_full().flex().flex_col().p(px(m::TIGHT));
+                    for l in &run.log {
+                        log = log.child(StringView::new(l.clone()).small(true).cut(true));
+                    }
+                    col = col.child(div().flex_1().min_h_0().child(crate::well(cx, p.document_background, ScrollView::new(&self.log_scroll).border(false).background(p.document_background).child(log))));
                 }
-                col = col.child(div().flex_1().min_h_0().child(crate::well(cx, p.document_background, ScrollView::new(&self.log_scroll).border(false).background(p.document_background).child(log))));
                 let stop = Button::new(if run.stopping { "Stopping…" } else { "Stop" }).id("stop").enabled(run.stoppable && !run.installing && !run.stopping).on_click(cx.msg(Msg::Stop));
                 let note = if !run.stoppable {
                     "Once begun, an update on Arch can’t be stopped."
@@ -1066,6 +1114,30 @@ impl View for Review {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[ignore = "live: rendering, headless windows"]
+    #[test]
+    fn ui_lint_choosing_a_provider() {
+        let mut lint = olo_kit::lint::Lint::new();
+        for width in [780.0, 407.0] {
+            let window = WindowOptions::new("OS Updates", width, 440.0);
+            let found = lint.window(&window, |cx: &mut Cx<Review>| {
+                let plan = Plan {
+                    title: "Update garden".into(),
+                    ops: vec![(Op::Upgrade, vec!["garden".into()])],
+                    release: None,
+                    offline_only: false,
+                    comment: String::new(),
+                    arch: Some(ArchPlan::default()),
+                };
+                let mut review = Review::waiting(plan, cx.messenger().map(|_| Msg::Close), None);
+                let choices = (1..=40).map(|i| format!("garden-colour-library-provider-{i:02}-with-the-full-set-of-colours")).collect();
+                review.message(Msg::Asked(Asked::of(Question::Provider { needed: "colour-library".into(), choices })), cx);
+                review
+            });
+            olo_kit::lint::assert_clean("Choose a package", &found);
+        }
+    }
 
     /// dnf refusing one argument (a whole transaction empty, as \"Update
     /// 517 packages\" was): resolved again without it, and it's said.
