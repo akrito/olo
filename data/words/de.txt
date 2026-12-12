@@ -26227,3 +26227,9 @@ Setup behält Ihren Anmeldebildschirm bei, da es nur GDM oder SDDM wiederherstel
 
 Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
 Olo konnte den Hook plymouth nicht hinzufügen. Fügen Sie plymouth in der aktiven HOOKS-Liste von mkinitcpio nach systemd oder udev ein und versuchen Sie es erneut.
+
+It can’t be worked out
+Die Änderungen lassen sich nicht ermitteln
+
+It didn’t finish
+Der Vorgang wurde nicht abgeschlossen

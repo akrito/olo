@@ -26227,3 +26227,9 @@ Het installatieprogramma heeft uw aanmeldscherm behouden omdat het alleen GDM of
 
 Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
 Olo kon de hook plymouth niet toevoegen. Voeg plymouth na systemd of udev toe aan de actieve HOOKS-lijst van mkinitcpio en probeer het opnieuw.
+
+It can’t be worked out
+De wijzigingen kunnen niet worden bepaald
+
+It didn’t finish
+De bewerking is niet voltooid

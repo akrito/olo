@@ -25974,3 +25974,9 @@ Setup kept your login screen because it can only restore GDM or SDDM.
 
 Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
 Olo 無法加入 plymouth 掛鉤。請在 mkinitcpio 使用中的 HOOKS 清單中將 plymouth 加在 systemd 或 udev 之後，然後再試一次。
+
+It can’t be worked out
+無法確定變更內容
+
+It didn’t finish
+操作未完成

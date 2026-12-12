@@ -26232,3 +26232,9 @@ L’installazione ha mantenuto la schermata di accesso perché può ripristinare
 
 Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
 Olo non ha potuto aggiungere l’hook plymouth. Aggiungi plymouth dopo systemd o udev nell’elenco HOOKS attivo di mkinitcpio e riprova.
+
+It can’t be worked out
+Impossibile determinare le modifiche
+
+It didn’t finish
+Operazione non completata

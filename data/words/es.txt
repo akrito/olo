@@ -26232,3 +26232,9 @@ El instalador conservó su pantalla de inicio de sesión porque solo puede resta
 
 Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
 Olo no pudo añadir el gancho plymouth. Añada plymouth tras systemd o udev en la lista HOOKS activa de mkinitcpio e inténtelo de nuevo.
+
+It can’t be worked out
+No se pueden determinar los cambios
+
+It didn’t finish
+La operación no se completó

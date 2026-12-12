@@ -26232,3 +26232,9 @@ O instalador manteve a tela de login porque só pode restaurar o GDM ou o SDDM.
 
 Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
 O Olo não conseguiu adicionar o gancho plymouth. Adicione plymouth depois de systemd ou udev na lista HOOKS ativa do mkinitcpio e tente novamente.
+
+It can’t be worked out
+Não foi possível determinar as alterações
+
+It didn’t finish
+A operação não foi concluída
