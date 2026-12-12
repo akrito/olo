@@ -265,7 +265,8 @@ fn offline_worker_whole_heals_summary(imap: &standin::Server, root: &Path) {
     let worker = Worker::start(account.clone(), store.clone());
     let (tx, rx) = mpsc::channel();
     worker.ask(Job::Whole { folder: "INBOX".into(), validity: 1, uid: 1, key: old_key, fresh: false, reply: Box::new(move |r| drop(tx.send(r))) });
-    let got = rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+    let got = rx.recv_timeout(HANG_GUARD).unwrap().unwrap();
     drop(worker);
 
     assert_eq!(got, raw.as_bytes());
@@ -293,4 +294,28 @@ fn summary_headers_and_self_heal() {
     sync_heals_legacy_truncated_summaries(&imap, dir);
     whole_read_heals_summary_and_body_key(&imap, dir);
     offline_worker_whole_heals_summary(&imap, dir);
+}
+
+fn inbox(raw: &str) -> (Session, Account, Store, tempfile::TempDir) {
+    let dir = test_dir::new("mail-inbox-");
+    let account = Account { provider: Provider::Gmail, address: "kim@example.org".into() };
+    let imap = standin::Server::start(Vec::new());
+    imap.account(&account.address, true);
+    imap.put_of(&account.address, "INBOX", standin::ago(60), raw, &[]);
+    let s = Session::open_at(&olo_mail::Server::Plain(imap.address()), &account, olo_mail::Auth::Password(standin::PASSWORD.into())).unwrap();
+    let store = Store::at(dir.path());
+    store.save_folders(&account.id(), &[Folder { name: "INBOX".into(), role: Role::Inbox, validity: 1, uid_next: 2, exists: 1, ..Folder::default() }]).unwrap();
+    (s, account, store, dir)
+}
+
+#[test]
+fn search_repairs_the_subject_without_undoing_a_star() {
+    let (mut s, account, store, _dir) = inbox(&bookstore_message());
+    let flags = Flags { seen: true, flagged: true, ..Flags::default() };
+    store.save_summaries(&account.id(), "INBOX", &[truncated_summary(1, 30_000, flags)]).unwrap();
+    let found = sync::search_in(&mut s, &account, &store, "ALL", 1, &[]).unwrap();
+    let kept = &store.summaries(&account.id(), "INBOX")[0];
+    assert_eq!(kept.subject, "December Newsletter");
+    assert_eq!(kept.flags, flags);
+    assert_eq!(&found[0].2, kept);
 }

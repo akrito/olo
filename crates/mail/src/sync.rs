@@ -721,13 +721,17 @@ pub fn search_in(s: &mut Session, account: &Account, store: &Store, criteria: &s
             continue;
         }
         let mut kept = store.summaries(&id, &f.name);
-        for m in &found {
+        for mut m in found {
             match kept.iter_mut().find(|k| k.uid == m.uid) {
-                Some(existing) if existing.needs_heal() => *existing = m.clone(),
+                Some(existing) if existing.needs_heal() => {
+                    // The search reply may predate a local flag change.
+                    m.flags = existing.flags;
+                    *existing = m.clone();
+                }
                 Some(_) => {}
                 None => kept.push(m.clone()),
             }
-            out.push((f.name.clone(), opened.validity, m.clone()));
+            out.push((f.name.clone(), opened.validity, m));
         }
         kept.sort_by_key(|m| m.uid);
         store.save_summaries(&id, &f.name, &kept).map_err(|e| e.to_string())?;
