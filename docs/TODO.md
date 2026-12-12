@@ -13,6 +13,34 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 18:49 UTC, 2026-12-12: The layout review no longer reads Armada's notice button as crowded (P3-NOTICE-BUTTON)
+
+- Start Fresh… is a 20 pt button centred in the 26 pt menu bar, 3 pt
+  above and below. The review's `crowded-lines` check counts an edge as
+  a panel's from 120 pt, so the button passed at 80 pt in English and
+  was reported at 120 in Italian and 122 in Dutch. The look is right, so
+  the check now allows the frame and inner bevel of a small button
+  centred in a menu bar against that bar's own edges, whatever the
+  label's length. A panel at the same distance, a button 1 pt off centre
+  and a 24 pt bar are still reported. The kit and the review share the
+  two heights.
+- Checked: I read the diff whole. builder-23's kit test drew a 148 pt
+  button and got 24 reports before the fix and none after, at each
+  scale; the stock layout runs passed 130 entries in English and German,
+  and the Italian and Dutch pictures are unchanged.
+
+### 18:49 UTC, 2026-12-12: The home-files pipe test checks what was read, not how long it took (HOME-FILES-PIPE-CLOCK)
+
+- `a_pipe_or_a_socket_is_listed_and_never_read` asserted that each
+  refusal came within five seconds. It now leaves text in a pipe with
+  its writer closed and a listening socket in the test home, asks for
+  both, and checks that the text is still there for its reader and that
+  nobody connected to the socket. Replies wait under one named 75 s hang
+  guard. Test only.
+- Checked: I read the diff whole. builder-19 forced each fault (one byte
+  read from the pipe, a connection made to the socket) and each failed
+  at its own assertion.
+
 ### 18:15 UTC, 2026-12-12: Disk Backup, Find and Rex's move repair leave cloud drives and network shares alone (P2-BACKUP-MOUNTS, FIND-MOUNTS, P2-BACKUP-EMPTY)
 
 - From pull request #44's read: an hourly backup of home, a search in
@@ -17693,12 +17721,6 @@ spaces when another filter changes. Four tests, each failing on main
   come back until a reload. The pull request keeps the layers that
   follow the main display and closes the named ones. In integration with
   a test on two headless displays. pr-agent-4.
-- **A home-files test still judges by five seconds
-  (HOME-FILES-PIPE-CLOCK)**:
-  `a_pipe_or_a_socket_is_listed_and_never_read` at
-  `crates/armada-core/src/home_files.rs:1223` asserts `asked.elapsed() <
-  Duration::from_secs(5)`. Check what is read from the pipe and socket
-  instead, with a named hang guard. Test only. builder-19.
 - **Opening Preferences ▸ Language & Region can write `locale.conf`
   (PREFS-LOCALE-WRITE, P2)** (found 2026-12-12 from a test that wrote
   the file). The pane's menu uses its setter as the probe for the
@@ -17730,8 +17752,7 @@ spaces when another filter changes. Four tests, each failing on main
   after an input that changed nothing, because the stage's answered
   count moves only while a draw is held. Confirm a current picture once
   the window has handled the input and owes no drawing; keep waiting on
-  queued input and outstanding draws. builder-23, after
-  P3-NOTICE-BUTTON.
+  queued input and outstanding draws. builder-23, in work.
 - **Doctor's post-quantum SSH drop-ins name algorithms the installed
   OpenSSH lacks (P1, outside pull request #48)**: Ubuntu 26.04's OpenSSH
   has no `mlkem1024nistp384-sha384` or `mlkem768nistp256-sha256`, so the
@@ -17778,18 +17799,11 @@ spaces when another filter changes. Four tests, each failing on main
   seen with pull request #21): a name's last letter goes to a line of
   its own. Break before the extension or keep at least a few letters
   together. builder-20, in work (TRACKER-NAME-WRAP).
-- **Armada's compact notice button reads as crowded in Italian and Dutch
-  (P3-NOTICE-BUTTON)**: Start Fresh… is a 20 pt button centred in the 26
-  pt menu bar row, 3 pt each side. `crowded_lines`
-  (`crates/kit/src/layout_review.rs:894`) counts an edge as a panel's
-  when it is 120 pt or longer, so the same button passes at 80 pt in
-  English and fails at 120 in Italian and 122 in Dutch. Decide whether
-  the look or the check is wrong (a control's verdict shouldn't depend
-  on its label's length). builder-23, PLAN first.
 - **Three more tests make folders under `/var/tmp`
   (VARTMP-TESTS-DESKBAR-WALLPAPER)**: `apps/deskbar/src/status.rs:1384`
   and `1402`, and `crates/app_server/src/wallpaper.rs:434`. Move them to
-  `tools/dev/test_dir.rs`. Test only.
+  `tools/dev/test_dir.rs`. Test only. builder-19: Deskbar's two now,
+  the wallpaper's once pull request #47 has landed.
 - **Armada's host set-up fixture can leave containers behind** when a
   run is interrupted (three `olo-armada-host-test-*` containers were
   found and removed by hand on 2026-12-12). Remove them on every exit
