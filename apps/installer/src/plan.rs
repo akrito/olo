@@ -477,7 +477,7 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
         // a computer with no login screen, a minimal Fedora.)
         let (steps, none) = login_steps(Path::new("/"), &olo);
         if steps.is_empty() {
-            say(Event::Note(olo_kit::tr!("Setup kept your login screen because it can only restore GDM or SDDM.")));
+            say(Event::Note(olo_kit::tr!("Setup kept your login screen because it can only restore GDM or SDDM.").into()));
         } else {
             match root.run(steps, &say) {
                 Ok(()) => restart = true,
