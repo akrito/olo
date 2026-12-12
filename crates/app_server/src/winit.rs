@@ -83,7 +83,7 @@ impl Backend for WinitData {
     fn update_led_state(&mut self, _led_state: LedState) {}
 }
 
-pub fn run_winit() {
+pub fn run_winit(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     let mut event_loop = EventLoop::try_new().unwrap();
     let display = Display::new().unwrap();
     let mut display_handle = display.handle();
@@ -162,7 +162,7 @@ pub fn run_winit() {
             fps: fps_ticker::Fps::default(),
         }
     };
-    let mut state = AnvilState::init(display, event_loop.handle(), data, true);
+    let mut state = AnvilState::init(display, event_loop.handle(), data, true, running);
     state.shm_state.update_formats(state.backend_data.backend.renderer().shm_formats());
     state.apply_output_settings(&output);
     state.space.map_output(&output, (0, 0));

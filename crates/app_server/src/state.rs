@@ -1565,7 +1565,13 @@ impl<BackendData: Backend> ImageCopyCaptureHandler for AnvilState<BackendData> {
 delegate_dispatch2!(@<BackendData: Backend + 'static> AnvilState<BackendData>);
 
 impl<BackendData: Backend + 'static> AnvilState<BackendData> {
-    pub fn init(display: Display<AnvilState<BackendData>>, handle: LoopHandle<'static, AnvilState<BackendData>>, backend_data: BackendData, listen_on_socket: bool) -> AnvilState<BackendData> {
+    pub fn init(
+        display: Display<AnvilState<BackendData>>,
+        handle: LoopHandle<'static, AnvilState<BackendData>>,
+        backend_data: BackendData,
+        listen_on_socket: bool,
+        running: Arc<AtomicBool>,
+    ) -> AnvilState<BackendData> {
         let dh = display.handle();
 
         let clock = Clock::new();
@@ -1733,7 +1739,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             num_lock_applied: None,
             display_handle: dh,
             socket_name,
-            running: Arc::new(AtomicBool::new(true)),
+            running,
             handle,
             space: Space::default(),
             popups: PopupManager::default(),
@@ -1947,7 +1953,6 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 Err(e) => warn!(?e, "IPC disabled"),
             }
         }
-        crate::stop_on_signals(state.running.clone());
         state.apply_input_settings();
         state.start_pointer_worker();
         state.update_appearance(true);

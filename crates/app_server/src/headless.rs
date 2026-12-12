@@ -389,7 +389,7 @@ fn headless_display() -> Result<(EGLDisplay, Option<std::path::PathBuf>), String
     Ok((egl, Some(node)))
 }
 
-pub fn run_headless(size_arg: Option<&str>) {
+pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     let sizes = parse_sizes(size_arg);
 
     let mut event_loop = EventLoop::<AnvilState<HeadlessData>>::try_new().unwrap();
@@ -519,7 +519,7 @@ pub fn run_headless(size_arg: Option<&str>) {
         readbacks: Vec::new(),
         readbacks_waiting: false,
     };
-    let mut state = AnvilState::init(display, event_loop.handle(), data, true);
+    let mut state = AnvilState::init(display, event_loop.handle(), data, true, running);
     state.captures.dma = capture_dma;
     let shm_formats = state.backend_data.renderer.shm_formats();
     state.shm_state.update_formats(shm_formats);

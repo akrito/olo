@@ -78,7 +78,7 @@ impl TestServer {
         Self::start_in(size, false)
     }
 
-    fn start_in(size: &str, agent_screen: bool) -> Self {
+    fn launch(size: &str, agent_screen: bool, prepare: impl FnOnce(&mut Command, &Path)) -> ServerGuard {
         static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
         let scratch = std::env::var_os("TMPDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/var/tmp"));
         let mut dir = None;
@@ -122,9 +122,15 @@ impl TestServer {
         if agent_screen {
             cmd.env("OLO_SCREEN", "samples");
         }
+        prepare(&mut cmd, &runtime);
         let child = cmd.spawn().expect("spawn headless olo-app-server");
-        let mut guard = ServerGuard { child, dir };
+        ServerGuard { child, dir }
+    }
 
+    fn start_in(size: &str, agent_screen: bool) -> Self {
+        let mut guard = Self::launch(size, agent_screen, |_, _| {});
+        let runtime = guard.dir.join("r");
+        let stderr_path = guard.dir.join("stderr.log");
         let deadline = Instant::now() + HANG_GUARD;
         let (wayland_socket, ipc_socket) = loop {
             if let Ok(Some(status)) = guard.child.try_wait() {
@@ -745,4 +751,51 @@ fn bound_output_takeover_destroy_and_single_display_unplug_replug() {
     server.ping();
 
     win_a.destroy(&conn, &mut app, &mut queue);
+}
+
+// On a second reload the session can ask app_server to stop while it is
+// still reading the previous layout. Keep that read open until the signal
+// has been sent. No client has had a chance to reclaim its window yet.
+#[test]
+fn a_stop_during_startup_saves_the_returning_windows() {
+    use rustix::fs::{CWD, Mode, mkfifoat};
+    use std::os::unix::fs::OpenOptionsExt;
+
+    for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        let file = "olo-layout-reload.json";
+        let mut guard = TestServer::launch("1280x800", false, |cmd, runtime| {
+            cmd.env("WAYLAND_DISPLAY", "reload");
+            mkfifoat(CWD, runtime.join(file), Mode::RUSR | Mode::WUSR).unwrap();
+        });
+        let layout = guard.dir.join("r").join(file);
+        let deadline = Instant::now() + HANG_GUARD;
+        let mut writer = loop {
+            match OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&layout) {
+                Ok(writer) => break writer,
+                Err(e) if e.raw_os_error() == Some(libc::ENXIO) => (),
+                Err(e) => panic!("opening the layout pipe: {e}"),
+            }
+            assert_eq!(guard.child.try_wait().unwrap(), None, "app_server quit before reading the layout");
+            assert!(Instant::now() < deadline, "app_server never opened its layout");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        let places = serde_json::json!([{"app_id":"olo.tracker","title":"Home","x":200,"y":100,"workspace":2,"minimized":false,"focused":true,"at":at}]);
+        writer.write_all(places.to_string().as_bytes()).unwrap();
+        // SAFETY: our child cannot have its PID reused until we reap it.
+        assert_eq!(unsafe { libc::kill(guard.child.id() as i32, signal) }, 0);
+        drop(writer);
+        loop {
+            if let Some(status) = guard.child.try_wait().unwrap() {
+                assert!(status.success(), "signal {signal} during reload: {status}");
+                break;
+            }
+            assert!(Instant::now() < deadline, "app_server ignored signal {signal}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(layout.is_file(), "app_server did not replace the layout pipe");
+        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(layout).unwrap()).unwrap();
+        assert_eq!(saved[0]["title"], "Home");
+        assert_eq!(saved[0]["workspace"], 2);
+    }
 }

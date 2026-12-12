@@ -18,6 +18,15 @@ static GLOBAL: profiling::tracy_client::ProfiledAllocator<std::alloc::System> = 
 // Allow in this function because of existing usage
 #[allow(clippy::uninlined_format_args)]
 fn main() {
+    // A second reload can arrive while we read the first one's layout.
+    // Keep that stop request through startup and save the windows still
+    // due back, even if the main loop never runs.
+    let args: Vec<String> = std::env::args().collect();
+    let backend = args.get(1).map(String::as_str);
+    let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    if matches!(backend, Some("--headless" | "--tty-udev" | "--winit")) {
+        app_server::stop_on_signals(&running).expect("install app_server stop handlers");
+    }
     olo_crash::install();
     // What a thread needed for a moment (the wallpaper's decoding: 35 MiB
     // to show 5) goes back to the system when it is freed, on every
@@ -42,11 +51,10 @@ fn main() {
     // NVIDIA's EGL library kept out of this program where its card only
     // sits beside the GPU everything is drawn on (`egl_vendor`).
     // SAFETY: no other thread yet.
-    let egl_vendor = unsafe { app_server::egl_vendor::choose(::std::env::args().nth(1).as_deref() == Some("--headless")) };
+    let egl_vendor = unsafe { app_server::egl_vendor::choose(backend == Some("--headless")) };
     // A session or install from before the rename (Tabula) carries on.
     olo_xdg::legacy::adopt();
     // The boot splash made (no compositor: nothing below runs).
-    let args: Vec<String> = ::std::env::args().collect();
     if args.iter().any(|a| a == "--plymouth-theme") {
         std::process::exit(app_server::plymouth::run(&args));
     }
@@ -64,7 +72,7 @@ fn main() {
     if let Some((was, now)) = olo_crash::open_files() {
         tracing::info!(files = now, was, "the most files this may keep open (every window's buffers and every program's connection are files)");
     }
-    let headless = ::std::env::args().nth(1).as_deref() == Some("--headless");
+    let headless = backend == Some("--headless");
     if headless {
         tracing::info!("the main thread stays at its nice: headless, beside the person's desktop");
     } else {
@@ -108,26 +116,24 @@ fn main() {
 
     profiling::register_thread!("Main Thread");
 
-    let arg = ::std::env::args().nth(1);
-    match arg.as_ref().map(|s| &s[..]) {
+    match backend {
         #[cfg(feature = "winit")]
         Some("--winit") => {
             tracing::info!("Starting app_server with winit backend");
-            app_server::winit::run_winit();
+            app_server::winit::run_winit(running);
         }
         #[cfg(feature = "udev")]
         Some("--tty-udev") => {
             tracing::info!("Starting app_server on a tty using udev");
-            app_server::udev::run_udev();
+            app_server::udev::run_udev(running);
         }
         #[cfg(feature = "udev")]
         Some("--probe-gpus") => app_server::udev::probe_gpus(),
         #[cfg(feature = "udev")]
-        Some("--probe-shared") => app_server::udev::probe_shared(::std::env::args().nth(2).as_deref(), ::std::env::args().nth(3).as_deref()),
+        Some("--probe-shared") => app_server::udev::probe_shared(args.get(2).map(String::as_str), args.get(3).map(String::as_str)),
         #[cfg(feature = "udev")]
         Some("--headless") => {
-            let size = ::std::env::args().nth(2);
-            app_server::headless::run_headless(size.as_deref());
+            app_server::headless::run_headless(args.get(2).map(String::as_str), running);
         }
         Some(other) => {
             tracing::error!("Unknown backend: {}", other);

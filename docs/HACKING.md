@@ -6460,6 +6460,12 @@ for a 3-second `sleep`.
   place to `$XDG_RUNTIME_DIR/olo-layout-<display>.json`) and starts the
   one now on disk, which puts returning windows back (same app id and
   title within 60 s; position, size, workspace, minimized, focus).
+  A second reload can arrive during startup. Before it sets its
+  priority or starts a thread, app_server installs handlers for
+  SIGTERM, SIGINT and SIGHUP. They clear the flag that runs the
+  backend loop. Startup finishes, the loop sees the stop request
+  and skips straight to saving the layout, including windows still
+  due back. With no saved or open windows the layout is empty.
   `layout.rs` decides what is returning: the same process on a new
   connection (title, else app id, within a minute), or an app started
   again after its old process ended, with the very same app id and title

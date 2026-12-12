@@ -43,7 +43,8 @@ pub(crate) struct Rig {
 impl Rig {
     pub(crate) fn start() -> Self {
         let events = EventLoop::try_new().unwrap();
-        let mut state = AnvilState::init(Display::new().unwrap(), events.handle(), TestBackend, false);
+        let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let mut state = AnvilState::init(Display::new().unwrap(), events.handle(), TestBackend, false, running);
         state.ipc = crate::ipc::init(&events.handle(), "panels").unwrap();
         let panels = std::array::from_fn(|n| {
             let output = Output::new(format!("DSI-{}", n + 1), PhysicalProperties {

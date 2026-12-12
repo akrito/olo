@@ -1445,7 +1445,7 @@ where
     Ok(state)
 }
 
-pub fn run_udev() {
+pub fn run_udev(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     // Where each frame's time goes inside Smithay's compositor, for the
     // timings and the record of dropped frames (frames.rs).
     let _ = smithay::backend::renderer::PHASE_HOOK.set(crate::render::add_part);
@@ -1532,7 +1532,7 @@ pub fn run_udev() {
                 thread_senders,
                 dormant: HashMap::new(),
             };
-            let mut state = AnvilState::init(display, event_loop.handle(), data, true);
+            let mut state = AnvilState::init(display, event_loop.handle(), data, true, running);
 
             // The pads libinput opens, each watched for its contacts while anyone
             // asks (`contacts`).

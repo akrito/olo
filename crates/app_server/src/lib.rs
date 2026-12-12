@@ -101,10 +101,11 @@ pub fn set_cloexec(fd: i32) {
 /// Stop the main loop cleanly on SIGTERM/SIGINT/SIGHUP (olo-session asks
 /// us to stop this way before starting a new app_server), so the window
 /// layout is saved for it.
-pub fn stop_on_signals(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+pub fn stop_on_signals(running: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> std::io::Result<()> {
     for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
         let running = running.clone();
         // SAFETY: the handler only stores to an atomic.
-        let _ = unsafe { signal_hook::low_level::register(sig, move || running.store(false, std::sync::atomic::Ordering::SeqCst)) };
+        unsafe { signal_hook::low_level::register(sig, move || running.store(false, std::sync::atomic::Ordering::SeqCst)) }?;
     }
+    Ok(())
 }
