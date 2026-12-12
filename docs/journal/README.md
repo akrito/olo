@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Desktop icons stay clear of panels
+
+*23:31* — On the left, Deskbar covers System and the grey test panel covers Trash. On the right, Tracker moves both icons into view.
+
+![Desktop icons stay clear of panels](2026-12-12/233153-desktop-icons-stay-clear-of-panels.png)
+
 ### Centre new windows between panels
 
 *23:06* — Above, Tracker opens in the middle of the whole screen. Below, it opens 128 points farther left, halfway across the space left by Deskbar and the grey test panel.
