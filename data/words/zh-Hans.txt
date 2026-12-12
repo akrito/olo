@@ -10210,6 +10210,9 @@ Names:
 Narrower than sRGB ({}% of it)
 色域小于 sRGB（覆盖 {}%）
 
+Natural scrolling (content follows the wheel)
+自然滚动（内容随滚轮移动）
+
 Natural scrolling (content follows your fingers)
 自然滚动（内容随手指移动）
 

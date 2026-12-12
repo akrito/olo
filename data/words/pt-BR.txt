@@ -10257,6 +10257,9 @@ Nomes:
 Narrower than sRGB ({}% of it)
 Mais estreito que sRGB ({}% de cobertura)
 
+Natural scrolling (content follows the wheel)
+Rolagem natural (o conteúdo acompanha a roda)
+
 Natural scrolling (content follows your fingers)
 Rolagem natural (o conteúdo acompanha os dedos)
 

@@ -10210,6 +10210,9 @@ Names:
 Narrower than sRGB ({}% of it)
 sRGBより狭い（カバー率{}%）
 
+Natural scrolling (content follows the wheel)
+ナチュラルスクロール（ホイールに合わせて内容を動かす）
+
 Natural scrolling (content follows your fingers)
 ナチュラルスクロール（指に合わせて内容を動かす）
 

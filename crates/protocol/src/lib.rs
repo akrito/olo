@@ -3757,6 +3757,17 @@ pub struct TouchpadSettings {
     pub pointing_stick_scroll: bool,
     /// Mice: "adaptive" or "flat".
     pub mouse_accel_profile: String,
+    /// Mice and pointing sticks scroll naturally, apart from the
+    /// touchpad; `None` (and a client that predates it) follows
+    /// `natural_scroll`, as every device did before.
+    pub mouse_natural_scroll: Option<bool>,
+}
+
+impl TouchpadSettings {
+    /// Whether mice scroll naturally: their own setting, or the touchpad's.
+    pub fn mouse_natural(&self) -> bool {
+        self.mouse_natural_scroll.unwrap_or(self.natural_scroll)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -4043,6 +4054,7 @@ impl Default for TouchpadSettings {
             off_with_mouse: false,
             pointing_stick_scroll: true,
             mouse_accel_profile: "adaptive".into(),
+            mouse_natural_scroll: None,
         }
     }
 }

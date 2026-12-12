@@ -556,9 +556,13 @@ fn every_mouse(ui: &mut Ui, devices: Option<&[InputDeviceInfo]>, none: bool) {
 /// How far a wheel's notch scrolls, every program alike.
 fn wheel(ui: &mut Ui) {
     let speed = ui.s.wheel_speed as f32;
+    let natural = ui.s.touchpad.mouse_natural();
     ui.bbox("Wheel", |ui| {
         ui.slider("wheel-speed", speed, 0.25..=3.0, |sl| sl.step(0.05).label("Scrolling speed").value_text(format!("{speed:.2}×")).limits("Slow", "Fast"), |s, v| s.wheel_speed = v as f64);
         ui.note("A notch scrolls as far in Chrome and other programs as in Olo’s apps.");
+        // Apart from the touchpad's: a pad scrolled naturally and a wheel
+        // the usual way is a common pairing.
+        ui.check("Natural scrolling (content follows the wheel)", natural, |s, v| s.touchpad.mouse_natural_scroll = Some(v));
     });
 }
 

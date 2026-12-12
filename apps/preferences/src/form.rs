@@ -35,6 +35,8 @@ thread_local! {
         // A reset must send Off. An omitted field leaves the server's
         // setting in place for clients built before this option.
         d.keyboard.drag_windows = Some(olo_protocol::DragKey::Off);
+        // The same for mice's natural scrolling: Reset turns it off.
+        d.touchpad.mouse_natural_scroll = Some(false);
         let json = rounded(&d);
         (Rc::new(d), Rc::new(json))
     };

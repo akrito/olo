@@ -10257,6 +10257,9 @@ Namen:
 Narrower than sRGB ({}% of it)
 Kleiner dan sRGB ({}% dekking)
 
+Natural scrolling (content follows the wheel)
+Natuurlijk scrollen (de inhoud volgt het wieltje)
+
 Natural scrolling (content follows your fingers)
 Natuurlijk scrollen (de inhoud volgt uw vingers)
 

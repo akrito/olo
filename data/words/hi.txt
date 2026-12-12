@@ -10257,6 +10257,9 @@ Names:
 Narrower than sRGB ({}% of it)
 sRGB से कम (उसका {}%)
 
+Natural scrolling (content follows the wheel)
+स्वाभाविक स्क्रॉल (सामग्री व्हील के साथ चले)
+
 Natural scrolling (content follows your fingers)
 स्वाभाविक स्क्रॉल (सामग्री उँगलियों के साथ चले)
 
