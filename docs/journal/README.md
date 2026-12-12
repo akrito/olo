@@ -263,6 +263,65 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *04:34* — A refusal in a quarter tile pushed Cancel and Type It below the window and cut off Check Focused Field.
 
 ![Armada’s Vault sheet before the fix](2026-12-12/043420-armada-s-vault-sheet-before-the-fix.png)
+### OS Updates on Arch: no Stop once the update begins
+
+*14:56* — Install Now commits the transaction shown in the review. Stop stays disabled while libalpm downloads and installs the packages.
+
+![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
+
+### OS Updates on Arch: the review names the replacing package
+
+*14:56* — The review lists all three changes. The Why column names wireplumber as the replacement for pipewire-media-session.
+
+![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
+
+### OS Updates on Arch: a question while the update is worked out
+
+*14:56* — OS Updates asks whether wireplumber can replace pipewire-media-session before it shows the plan.
+
+![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
+
+### Choosing a provider on Arch
+
+*10:56* — OS Updates lists all 40 packages that provide the same library. Press End to select the last one. The full name appears below the list.
+
+![Choosing a provider on Arch](2026-12-12/105656-choosing-a-provider-on-arch.png)
+
+### OS Updates on Arch: the review, dark at 2x
+
+*06:39* — The same review in dark mode at 2x, with the scale changed while it ran.
+
+![OS Updates on Arch: the review, dark at 2x](2026-12-12/063934-os-updates-on-arch-the-review-dark-at-2x.png)
+
+### OS Updates on Arch: Done, after the held transaction
+
+*06:39* — Install Now committed the reviewed transaction on a made-up Arch: the nine changes libalpm reported match pacman's log, and the lock is gone.
+
+![OS Updates on Arch: Done, after the held transaction](2026-12-12/063934-os-updates-on-arch-done-after-the-held-transacti.png)
+
+### OS Updates on Arch: the review is libalpm's transaction
+
+*06:39* — The review is the plan of the one libalpm transaction the root helper holds, pacman's lock taken, so Install Now carries out exactly this. It lists the package wireplumber replaces as a removal, which pacman's printed plan left out.
+
+![OS Updates on Arch: the review is libalpm's transaction](2026-12-12/063934-os-updates-on-arch-the-review-is-libalpm-s-trans.png)
+
+### Olo Doctor: Olo's login screen with its PAM services missing
+
+*04:28* — Doctor used to say Olo's login screen was fine while /etc/pam.d/olo-login was missing, so nobody could log in. It now reports a problem and offers Repair the Login Screen. (Shown in the demo report, dark and light, at 1x, 1.5x and 2x.)
+
+![Olo Doctor: Olo's login screen with its PAM services missing](2026-12-12/042802-olo-doctor-olo-s-login-screen-with-its-pam-servi.png)
+
+### OS Updates on Arch: Stop pressed after pacman began changing packages
+
+*04:28* — Stop now interrupts pacman's whole process group, so a download in pacman 7's child process stops too. If pacman has already begun changing packages, the window says it's too late to stop and lets pacman finish, where it used to say Stopping.
+
+![OS Updates on Arch: Stop pressed after pacman began changing packages](2026-12-12/042802-os-updates-on-arch-stop-pressed-after-pacman-beg.png)
+
+### OS Updates on Arch: the review lists what a replacement removes
+
+*04:28* — Here wireplumber replaces pipewire-media-session. pacman prints only what it adds, so the review used to leave the removal out. It now reads each new package's replaces field from the lists, shows the removal as Replaced by another, and counts it in the summary and the disk figure.
+
+![OS Updates on Arch: the review lists what a replacement removes](2026-12-12/042801-os-updates-on-arch-the-review-lists-what-a-repla.png)
 
 ### Separate brightness levels for two built-in screens
 
@@ -307,6 +366,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *23:16* — Activity translates who made the project, renamed it and started each agent. The project names and notes on the files stay as their authors wrote them.
 
 ![Armada shows project and agent events in German](2026-12-11/231611-armada-shows-project-and-agent-events-in-german.png)
+### OS Updates on Arch Linux
+
+*23:55* — OS Updates on Arch and the systems made from it (CachyOS, EndeavourOS): updates read from pacman's own databases, a full -Syu run only after the review, and History and Maintenance sections. With no security fix waiting, as here, the updates are one kind (Update 12 Packages); Arch's security tracker adds Security Updates when one is.
+
+![OS Updates on Arch Linux](2026-12-11/235509-os-updates-on-arch-linux.png)
 
 ### Armada explains how to retry elevation
 
@@ -463,67 +527,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *16:11* — The Bildschirm window shows German automatic and manual choices for panel technology, colour stripes and text rendering.
 
 ![Display choices in German](2026-12-11/161153-display-choices-in-german.png)
-### OS Updates on Arch: no Stop once the update begins
-
-*14:56* — Install Now begins one libalpm commit that runs to its end, so Stop is disabled from that moment and a note says why (the maintainers' review, 2026-12-12). Dark, 2x.
-
-![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
-
-### OS Updates on Arch: the review names the replacing package
-
-*14:56* — The removed package's reason names what replaces it (Replaced by wireplumber), and the Why column now has room for it. Light, 1.5x.
-
-![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
-
-### OS Updates on Arch: a question while the update is worked out
-
-*14:56* — libalpm asks whether wireplumber may replace pipewire-media-session while it works out the update, and the review shows the question in place with Replace as the default, as pacman's. Every question libalpm asks there (held-back packages, conflicts, providers, a partial upgrade) is shown the same way and answered before the plan is made. Dark, 2x.
-
-![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
-
-### OS Updates on Arch: the review, dark at 2x
-
-*06:39* — The same review in dark mode at 2x, with the scale changed while it ran.
-
-![OS Updates on Arch: the review, dark at 2x](2026-12-12/063934-os-updates-on-arch-the-review-dark-at-2x.png)
-
-### OS Updates on Arch: Done, after the held transaction
-
-*06:39* — Install Now committed the reviewed transaction on a made-up Arch: the nine changes libalpm reported match pacman's log, and the lock is gone.
-
-![OS Updates on Arch: Done, after the held transaction](2026-12-12/063934-os-updates-on-arch-done-after-the-held-transacti.png)
-
-### OS Updates on Arch: the review is libalpm's transaction
-
-*06:39* — The review is the plan of the one libalpm transaction the root helper holds, pacman's lock taken, so Install Now carries out exactly this. It lists the package wireplumber replaces as a removal, which pacman's printed plan left out.
-
-![OS Updates on Arch: the review is libalpm's transaction](2026-12-12/063934-os-updates-on-arch-the-review-is-libalpm-s-trans.png)
-
-### Olo Doctor: Olo's login screen with its PAM services missing
-
-*04:28* — Doctor used to say Olo's login screen was fine while /etc/pam.d/olo-login was missing, so nobody could log in. It now reports a problem and offers Repair the Login Screen. (Shown in the demo report, dark and light, at 1x, 1.5x and 2x.)
-
-![Olo Doctor: Olo's login screen with its PAM services missing](2026-12-12/042802-olo-doctor-olo-s-login-screen-with-its-pam-servi.png)
-
-### OS Updates on Arch: Stop pressed after pacman began changing packages
-
-*04:28* — Stop now interrupts pacman's whole process group, so a download in pacman 7's child process stops too. If pacman has already begun changing packages, the window says it's too late to stop and lets pacman finish, where it used to say Stopping.
-
-![OS Updates on Arch: Stop pressed after pacman began changing packages](2026-12-12/042802-os-updates-on-arch-stop-pressed-after-pacman-beg.png)
-
-### OS Updates on Arch: the review lists what a replacement removes
-
-*04:28* — Here wireplumber replaces pipewire-media-session. pacman prints only what it adds, so the review used to leave the removal out. It now reads each new package's replaces field from the lists, shows the removal as Replaced by another, and counts it in the summary and the disk figure.
-
-![OS Updates on Arch: the review lists what a replacement removes](2026-12-12/042801-os-updates-on-arch-the-review-lists-what-a-repla.png)
-
-## 2026-12-11
-
-### OS Updates on Arch Linux
-
-*23:55* — OS Updates on Arch and the systems made from it (CachyOS, EndeavourOS): updates read from pacman's own databases, a full -Syu run only after the review, and History and Maintenance sections. With no security fix waiting, as here, the updates are one kind (Update 12 Packages); Arch's security tracker adds Security Updates when one is.
-
-![OS Updates on Arch Linux](2026-12-11/235509-os-updates-on-arch-linux.png)
 
 ### German labels in narrow windows
 
