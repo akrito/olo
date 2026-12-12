@@ -25723,3 +25723,18 @@ other: {n} Tabs bündeln
 
 The tabs changed. Open the menu again.
 Die Tabs haben sich geändert. Öffnen Sie das Menü erneut.
+
+Undo Bundle
+Bündeln rückgängig machen
+
+Put in Bundle
+Zum Bündel hinzufügen
+
+Put Back in Bundle
+Zurück ins Bündel legen
+
+Show in Separate Window
+In eigenem Fenster anzeigen
+
+Hide Group
+Gruppe ausblenden

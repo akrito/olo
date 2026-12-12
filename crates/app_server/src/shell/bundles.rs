@@ -188,6 +188,7 @@ pub enum Target {
     Window(u64),
 }
 
+#[derive(Clone, PartialEq, Eq)]
 struct Undo {
     added: BTreeSet<u64>,
     previous: Target,
@@ -204,6 +205,8 @@ pub struct Bundle {
     last_number: u64,
     places: BTreeMap<u64, u64>,
     inside: BTreeSet<u64>,
+    // Only a tab taken out of this bundle offers Put Back.
+    revealed: BTreeSet<u64>,
     former_front: u64,
     target: Target,
     undo: Option<Undo>,
@@ -248,6 +251,7 @@ impl Frame {
             last_number: 0,
             places: BTreeMap::new(),
             inside: BTreeSet::new(),
+            revealed: BTreeSet::new(),
             former_front: self.front,
             target: Target::Window(self.front),
             undo: None,
@@ -301,6 +305,7 @@ impl Bundle {
             }
         }
         self.inside.retain(|id| self.places.contains_key(id));
+        self.revealed.retain(|id| self.places.contains_key(id) && !self.inside.contains(id));
         if let Some(undo) = &mut self.undo {
             undo.added.retain(|id| self.inside.contains(id));
         }
@@ -316,6 +321,7 @@ impl Bundle {
             self.former_front = id;
         }
         self.inside.extend(&ids);
+        self.revealed.retain(|id| !self.inside.contains(id));
         self.undo = Some(Undo { added: ids.into_iter().collect(), previous: self.target });
         self.target = Target::Bundle;
     }
@@ -340,6 +346,7 @@ impl Bundle {
         if self.inside.is_empty() || !self.places.contains_key(&id) || !self.inside.insert(id) {
             return Err(Block::TooFew);
         }
+        self.revealed.remove(&id);
         if self.target == Target::Window(id) {
             self.target = Target::Bundle;
         }
@@ -373,7 +380,9 @@ impl Bundle {
         if !self.places.contains_key(&id) {
             return None;
         }
-        self.inside.remove(&id);
+        if self.inside.remove(&id) {
+            self.revealed.insert(id);
+        }
         if let Some(undo) = &mut self.undo {
             undo.added.remove(&id);
         }
@@ -398,6 +407,7 @@ impl Bundle {
         }
         let id = self.preferred(recent);
         self.inside.clear();
+        self.revealed.clear();
         self.undo = None;
         self.target = Target::Window(id);
         self.target

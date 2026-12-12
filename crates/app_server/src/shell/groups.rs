@@ -1028,6 +1028,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         {
             let mut d = w.decoration();
+            // A detached member takes its own keyboard focus immediately.
+            d.bundle = None;
             d.tab_width = None;
             d.tab_offset = 0;
         }

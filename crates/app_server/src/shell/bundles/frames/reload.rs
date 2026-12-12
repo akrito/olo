@@ -199,6 +199,7 @@ impl Bundles {
                         last_number: saved.last_number,
                         places: BTreeMap::new(),
                         inside: BTreeSet::new(),
+                        revealed: BTreeSet::new(),
                         former_front: frame.front,
                         target: Target::Window(frame.front),
                         undo: None,

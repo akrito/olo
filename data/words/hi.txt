@@ -25726,3 +25726,18 @@ other: {n} टैब का बंडल बनाएँ
 
 The tabs changed. Open the menu again.
 टैब बदल गए हैं। मेन्यू फिर से खोलें।
+
+Undo Bundle
+बंडल बनाना पहले जैसा करें
+
+Put in Bundle
+बंडल में डालें
+
+Put Back in Bundle
+वापस बंडल में डालें
+
+Show in Separate Window
+अलग विंडो में दिखाएँ
+
+Hide Group
+समूह छिपाएँ

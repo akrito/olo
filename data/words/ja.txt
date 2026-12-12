@@ -25479,3 +25479,18 @@ other: {n} 個のタブを束ねる
 
 The tabs changed. Open the menu again.
 タブが変更されました。メニューを開き直してください。
+
+Undo Bundle
+束ねる操作を取り消す
+
+Put in Bundle
+束に追加
+
+Put Back in Bundle
+束に戻す
+
+Show in Separate Window
+別のウインドウで表示
+
+Hide Group
+グループを隠す

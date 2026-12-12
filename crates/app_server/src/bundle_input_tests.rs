@@ -222,7 +222,7 @@ fn a_tab_menu_cannot_substitute_a_different_window_or_hide_a_new_screen_share() 
         assert!(state.focused_window().is_some());
         let front = state.focused_window().unwrap();
         let (offer, menu) = state.offer_tabs(&front, false).unwrap();
-        assert_eq!(menu, TabMenu::Bundle { count: 2, outside: vec![] });
+        assert_eq!(menu, TabMenu::Bundle { count: 2, outside: vec![], put: None });
         state.menus.begun(None);
         state.shared_windows.push(amber.id());
         assert!(state.choose_tabs(offer, TabChoice::Bundle, Some(1)).is_err());
@@ -361,6 +361,83 @@ fn shift_click_checks_a_range_and_return_gives_the_last_window_focus() {
         rig.step();
         assert_eq!(rig.state.focused_window().unwrap().id(), last);
         assert!(tabs.iter().all(|w| !w.has_bundle()));
+        for client in &mut clients {
+            assert!(client.take_keys(&mut rig).is_empty());
+            assert!(client.take_buttons(&mut rig).is_empty());
+        }
+    });
+}
+
+#[test]
+fn a_bundle_menu_returns_one_tab_and_undo_leaves_it_alone() {
+    isolated("input_handler::bundle_input_tests::a_bundle_menu_returns_one_tab_and_undo_leaves_it_alone", || {
+        use olo_protocol::{TabChoice, TabMenu, TabPut};
+        let mut rig = Rig::start();
+        let (_clients, [amber, blue]) = bundle(&mut rig);
+        let state = &mut rig.state;
+        let front = state.focused_bundle().unwrap();
+        let ticket = state.reserve_bundle_menu(&front, Some(amber.id()));
+        let (show, menu) = state.claim_bundle_menu(&front, ticket).unwrap();
+        assert!(matches!(menu, TabMenu::Panel { row: true, count: 2, undo: true, .. }));
+        assert!(state.claim_bundle_menu(&front, ticket).is_err());
+        state.menus.begun(None);
+        state.choose_tabs(show, TabChoice::ShowRow, Some(1)).unwrap();
+        assert_eq!(state.focused_window().as_ref(), Some(&amber));
+
+        let (put, menu) = state.offer_tabs(&amber, false).unwrap();
+        assert!(matches!(menu, TabMenu::Bundle { put: Some(TabPut::Back), .. }));
+        state.menus.begun(None);
+        state.choose_tabs(put, TabChoice::Put, Some(1)).unwrap();
+        let front = state.focused_bundle().unwrap();
+        let ticket = state.reserve_bundle_menu(&front, None);
+        let (undo, _) = state.claim_bundle_menu(&front, ticket).unwrap();
+        state.menus.begun(None);
+        state.choose_tabs(undo, TabChoice::Undo, Some(1)).unwrap();
+        assert_eq!(state.focused_window().as_ref(), Some(&blue));
+        let b = state.bundles.of(amber.id()).unwrap();
+        assert!(b.contains(amber.id()) && !b.contains(blue.id()));
+        assert!(!b.can_undo());
+
+        let ticket = state.reserve_bundle_menu(&blue, None);
+        let (hide, menu) = state.claim_bundle_menu(&blue, ticket).unwrap();
+        assert!(matches!(menu, TabMenu::Panel { row: false, undo: false, count: 1, .. }));
+        state.menus.begun(None);
+        state.choose_tabs(hide, TabChoice::HideGroup, Some(1)).unwrap();
+        assert!(amber.meta().minimized.get() && blue.meta().minimized.get());
+        state.restore(&blue);
+        assert!(!amber.meta().minimized.get() && !blue.meta().minimized.get());
+        assert!(state.bundles.of(amber.id()).unwrap().contains(amber.id()));
+    });
+}
+
+#[test]
+fn a_row_menu_detaches_only_the_window_at_the_press() {
+    isolated("input_handler::bundle_input_tests::a_row_menu_detaches_only_the_window_at_the_press", || {
+        use olo_protocol::TabChoice;
+        let mut rig = Rig::start();
+        let (mut clients, [amber, blue]) = bundle(&mut rig);
+        let state = &mut rig.state;
+        let front = state.focused_bundle().unwrap();
+        let old = state.reserve_bundle_menu(&front, Some(blue.id()));
+        let ticket = state.reserve_bundle_menu(&front, Some(amber.id()));
+        assert!(state.claim_bundle_menu(&front, old).is_err());
+        let (separate, _) = state.claim_bundle_menu(&front, ticket).unwrap();
+        state.menus.begun(None);
+        state.shared_windows.push(amber.id());
+        assert!(state.choose_tabs(separate, TabChoice::Separate, Some(1)).is_err());
+        assert_eq!(state.focused_bundle().as_ref(), Some(&front));
+        assert_eq!(state.bundles.of(amber.id()).unwrap().count(), 2);
+        state.shared_windows.clear();
+
+        let ticket = state.reserve_bundle_menu(&front, Some(amber.id()));
+        let (separate, _) = state.claim_bundle_menu(&front, ticket).unwrap();
+        state.menus.begun(None);
+        state.choose_tabs(separate, TabChoice::Separate, Some(1)).unwrap();
+        assert_eq!(state.focused_window().as_ref(), Some(&amber));
+        state.sync_groups();
+        state.sync_bundles(&state.window_infos(), true);
+        assert!(!amber.has_bundle() && !blue.has_bundle());
+        assert!(state.bundle_frame(&blue).is_none());
         for client in &mut clients {
             assert!(client.take_keys(&mut rig).is_empty());
             assert!(client.take_buttons(&mut rig).is_empty());

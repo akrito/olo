@@ -40,6 +40,7 @@ pub struct Bundles {
     returns: reload::Returns,
     dirty: bool,
     painter: Option<display::Painter>,
+    menu: Option<menu::Pending>,
     pending: Vec<std::rc::Weak<display::Face>>,
     look: (u64, u64, &'static str),
     pub(crate) keys: BTreeSet<u32>,

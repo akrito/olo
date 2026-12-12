@@ -117,7 +117,11 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     pub(crate) fn bundle_key(&mut self, w: &WindowElement, sym: Keysym, shift: bool) {
-        self.bundle_input(w, Input::Key(sym, shift));
+        if sym == Keysym::Menu || (shift && sym == Keysym::F10) {
+            self.bundle_context(w, true);
+        } else {
+            self.bundle_input(w, Input::Key(sym, shift));
+        }
     }
 
     pub(crate) fn bundle_input(&mut self, w: &WindowElement, input: Input) {

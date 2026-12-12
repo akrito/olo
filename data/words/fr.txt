@@ -25727,3 +25727,18 @@ other: Mettre {n} onglets en lot
 
 The tabs changed. Open the menu again.
 Les onglets ont changé. Rouvrez le menu.
+
+Undo Bundle
+Annuler la mise en lot
+
+Put in Bundle
+Ajouter au lot
+
+Put Back in Bundle
+Remettre dans le lot
+
+Show in Separate Window
+Afficher dans une fenêtre séparée
+
+Hide Group
+Masquer le groupe

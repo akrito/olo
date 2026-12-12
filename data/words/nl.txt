@@ -25723,3 +25723,18 @@ other: {n} tabbladen bundelen
 
 The tabs changed. Open the menu again.
 De tabbladen zijn gewijzigd. Open het menu opnieuw.
+
+Undo Bundle
+Bundelen ongedaan maken
+
+Put in Bundle
+In bundel plaatsen
+
+Put Back in Bundle
+Terug in bundel plaatsen
+
+Show in Separate Window
+In apart venster tonen
+
+Hide Group
+Groep verbergen

@@ -12324,13 +12324,22 @@ The server accepts it only with the layout from the same
 Older builds ignore the optional `bundle` field on each placement.
 They can still use the window positions and show every tab.
 
-A right-click on a grouped window tab opens the window menu.
-Bundle counts only exposed tabs that the frame can put away. A
-narrow panel uses the same menu for Show Selected and Show All.
-The server keeps the offer on the palette's connection. The menu
-gets counts and the app IDs of excluded tabs. When the user chooses
-an action, the server checks the frame, selection and input grabs
-again. An intervening menu or a changed group cancels the offer.
+Right-click an exposed tab to put it in an existing bundle.
+Put Back in Bundle returns a tab you took out. Both commands work
+with one exposed tab. Bundle Tabs still needs at least two. Undo
+Bundle leaves tabs put back individually where they are.
+
+Right-click the bundle tab for Undo Bundle, Show All and Hide Group.
+Right-click a row for Show or Show in Separate Window. With the panel
+focused, press Menu or Shift+F10 for the same choices. A narrow panel
+uses the folded Show menu for Show Selected and Show All.
+
+The compositor binds the row to its window ID at the press. The
+palette claims that offer once with a ticket and sends the choice
+on the same connection. The menu gets counts, available actions
+and the app IDs of excluded tabs. The compositor checks the group,
+row, selection, undo history and input grabs again before acting.
+A different menu or a changed group cancels the offer.
 
 The bundle tab uses the same outline and bevel as a window tab.
 `shell/bundles/panel.rs` measures the panel in device pixels. A

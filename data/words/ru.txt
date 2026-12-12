@@ -26214,3 +26214,18 @@ other: Собрать {n} вкладки в связку
 
 The tabs changed. Open the menu again.
 Вкладки изменились. Откройте меню ещё раз.
+
+Undo Bundle
+Отменить сбор в связку
+
+Put in Bundle
+Добавить в связку
+
+Put Back in Bundle
+Вернуть в связку
+
+Show in Separate Window
+Показать в отдельном окне
+
+Hide Group
+Скрыть группу

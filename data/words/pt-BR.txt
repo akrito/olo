@@ -25728,3 +25728,18 @@ other: Reunir {n} abas
 
 The tabs changed. Open the menu again.
 As abas mudaram. Abra o menu novamente.
+
+Undo Bundle
+Desfazer criação do conjunto
+
+Put in Bundle
+Adicionar ao conjunto
+
+Put Back in Bundle
+Devolver ao conjunto
+
+Show in Separate Window
+Mostrar em janela separada
+
+Hide Group
+Ocultar grupo

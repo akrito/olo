@@ -63,8 +63,24 @@ pub type WindowId = u64;
 /// titles and the selection stay with the server on this connection.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum TabMenu {
-    Bundle { count: u64, outside: Vec<String> },
-    Show { count: u64, selected: bool },
+    Bundle {
+        count: u64,
+        outside: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        put: Option<TabPut>,
+    },
+    Panel {
+        count: u64,
+        selected: bool,
+        row: bool,
+        undo: bool,
+        put: Option<TabPut>,
+        hide_blocked: Option<TabBlock>,
+    },
+    Show {
+        count: u64,
+        selected: bool,
+    },
     Blocked(TabBlock),
 }
 
@@ -79,7 +95,19 @@ pub enum TabBlock {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum TabPut {
+    In,
+    Back,
+    Blocked(TabBlock),
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TabChoice {
+    Put,
+    Undo,
+    ShowRow,
+    Separate,
+    HideGroup,
     Bundle,
     ShowSelected,
     ShowAll,
@@ -194,6 +222,8 @@ pub enum Request {
     TabMenu {
         id: WindowId,
         show: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ticket: Option<u64>,
     },
     ChooseTabs {
         choice: TabChoice,

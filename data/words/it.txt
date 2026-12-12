@@ -25728,3 +25728,18 @@ other: Riunisci {n} schede
 
 The tabs changed. Open the menu again.
 Le schede sono cambiate. Riapri il menu.
+
+Undo Bundle
+Annulla creazione pacchetto
+
+Put in Bundle
+Aggiungi al pacchetto
+
+Put Back in Bundle
+Rimetti nel pacchetto
+
+Show in Separate Window
+Mostra in una finestra separata
+
+Hide Group
+Nascondi gruppo

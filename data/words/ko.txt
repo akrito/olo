@@ -25479,3 +25479,18 @@ other: 탭 {n}개 묶기
 
 The tabs changed. Open the menu again.
 탭이 변경되었습니다. 메뉴를 다시 여세요.
+
+Undo Bundle
+탭 묶기 실행 취소
+
+Put in Bundle
+묶음에 넣기
+
+Put Back in Bundle
+묶음에 다시 넣기
+
+Show in Separate Window
+별도 창에서 보기
+
+Hide Group
+그룹 가리기

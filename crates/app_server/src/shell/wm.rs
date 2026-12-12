@@ -156,6 +156,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 self.panel_pointer(window, if shift { Input::RangeDown } else { Input::Down });
             }
             (BTN_LEFT, Part::Bundle | Part::Close | Part::Zoom) => window.decoration().pressed = hover,
+            (BTN_RIGHT, Part::Bundle | Part::Panel) => self.bundle_context(window, false),
             (BTN_RIGHT, Part::Tab) => self.window_menu(window),
             (BTN_LEFT, Part::Tab) => {
                 if double_click(window, hover) {

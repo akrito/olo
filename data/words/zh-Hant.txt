@@ -25479,3 +25479,18 @@ other: 組合 {n} 個分頁
 
 The tabs changed. Open the menu again.
 分頁已變更。請重新開啟選單。
+
+Undo Bundle
+還原組合分頁
+
+Put in Bundle
+加入分頁組合
+
+Put Back in Bundle
+放回分頁組合
+
+Show in Separate Window
+在獨立視窗中顯示
+
+Hide Group
+隱藏群組

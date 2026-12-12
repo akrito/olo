@@ -828,13 +828,17 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
                 None => not_found(),
             },
-            Request::TabMenu { id, show } => {
+            Request::TabMenu { id, show, ticket } => {
                 conn.tabs.take();
                 if !conn.peer_is_ours("olo-palette") {
                     return Some(Reply::Error { message: "Only the window menu can ask about tabs.".into() });
                 }
                 let Some(w) = self.window_by_id(id) else { return Some(not_found()) };
-                let menu = match self.offer_tabs(&w, show) {
+                let offered = match ticket {
+                    Some(ticket) => self.claim_bundle_menu(&w, ticket),
+                    None => self.offer_tabs(&w, show),
+                };
+                let menu = match offered {
                     Ok((offer, menu)) => {
                         conn.tabs.replace(Some(Box::new(offer)));
                         menu

@@ -8492,3 +8492,8 @@ This window must stay visible.
 This window is being shared.
 Bundle {n} Tabs
 The tabs changed. Open the menu again.
+Undo Bundle
+Put in Bundle
+Put Back in Bundle
+Show in Separate Window
+Hide Group
