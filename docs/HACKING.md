@@ -34290,9 +34290,8 @@ Reviewed at 1×, 1.25×, 1.5×, 1.75× and 2×, light and dark.
 
 On Arch and the systems made from it (CachyOS, EndeavourOS) OS Updates
 shows the same Updates, Repositories and History, read from pacman's
-own files by `olo_pacman`, and Maintenance where Upgrade Fedora is
-(Derek, 2026-12-11: "for the OS updates, we should actually support
-both Arch and then Cachy supplies its own updater"). `arch::active()`:
+own files by `olo_pacman`. Maintenance takes the place of Upgrade Fedora.
+`arch::active()` checks whether
 pacman is there and dnf isn't (`olo_pacman::here`), or a test's
 made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
 
