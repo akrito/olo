@@ -34334,8 +34334,10 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   whose dependencies can't be met, which of several packages provides
   what's needed. Each is answered with the person's choice, its default
   button pacman's own default; nobody to ask (the window closed) is no.
-  A removal that takes a package pacman.conf holds (`HoldPkg`) can't be
-  done, as pacman refuses it. Every setting from pacman.conf is checked
+  After libalpm resolves conflicts and replacements, Olo checks every
+  removal against `HoldPkg`. If the plan would remove a held package,
+  the review names it and the helper refuses to commit. This applies
+  to updates, removals and installs from the cache. Every setting from pacman.conf is checked
   as it's applied (`DownloadUser`, the signature levels, the servers):
   one libalpm refuses stops it there, naming the setting. Its plan
   (`alpm_trans_prepare`, then `alpm_trans_get_add` and `_remove`) is

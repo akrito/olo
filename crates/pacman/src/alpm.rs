@@ -263,10 +263,12 @@ fn merge(base: c_int, words: &[String]) -> c_int {
 
 type Cb = *mut c_void;
 
+type NetworkOption = unsafe extern "C" fn(*mut c_void, c_ushort) -> c_int;
+
 macro_rules! alpm {
     ($( fn $name:ident($($arg:ty),*) $(-> $ret:ty)?; )*) => {
         #[allow(non_snake_case)]
-        struct Lib { $( $name: unsafe extern "C" fn($($arg),*) $(-> $ret)?, )* }
+        struct Lib { disable_network: Option<NetworkOption>, $( $name: unsafe extern "C" fn($($arg),*) $(-> $ret)?, )* }
         fn load() -> Result<Lib, String> {
             // SAFETY: a library name, NUL-terminated; the handle is kept for
             // good.
@@ -274,7 +276,13 @@ macro_rules! alpm {
             if lib.is_null() {
                 return Err("pacman’s library (libalpm.so.16, pacman 7.1) couldn’t be opened.".into());
             }
-            Ok(Lib { $( $name: {
+            // This setter arrived after pacman 7.1.0. Look it up on the
+            // same handle as the required symbols, once per process.
+            // SAFETY: dlopen returned this handle. The name ends in NUL.
+            let setter = unsafe { libc::dlsym(lib, c"alpm_option_set_disable_sandbox_network".as_ptr()) };
+            // SAFETY: NetworkOption matches the setter in alpm.h.
+            let disable_network = (!setter.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, NetworkOption>(setter) });
+            Ok(Lib { disable_network, $( $name: {
                 // SAFETY: the handle dlopen gave; a NUL-terminated name.
                 let f = unsafe { libc::dlsym(lib, concat!(stringify!($name), "\0").as_ptr().cast()) };
                 if f.is_null() {
@@ -568,6 +576,7 @@ pub struct Transaction {
     local_file_level: c_int,
     /// Packages never removed (`HoldPkg`; `*` and `?` as a shell's).
     hold: Vec<String>,
+    held_removal: Option<String>,
     /// A preview: no lock, never committed.
     preview: bool,
 }
@@ -596,7 +605,7 @@ impl Transaction {
         if handle.is_null() {
             return Err(format!("pacman’s databases couldn’t be opened: {}", text(unsafe { (lib.alpm_strerror)(err) })));
         }
-        let mut t = Transaction { lib, handle, shared: Box::default(), begun: false, chosen: Vec::new(), local_file_level: sig_levels(config).local_file, hold: config.hold.clone(), preview };
+        let mut t = Transaction { lib, handle, shared: Box::default(), begun: false, chosen: Vec::new(), local_file_level: sig_levels(config).local_file, hold: config.hold.clone(), held_removal: None, preview };
         t.configure(root, config)?;
         if preview {
             // (Nothing is logged by a preview.)
@@ -637,7 +646,7 @@ impl Transaction {
         self.set("DisableSandboxSyscalls", |l, h| unsafe { (l.alpm_option_set_disable_sandbox_syscalls)(h, c_ushort::from(config.disable_sandbox_syscalls)) })?;
         if config.disable_sandbox_network {
             // (Newer than 7.1.0: refused where the library hasn't it.)
-            let Some(set) = lib_network() else {
+            let Some(set) = self.lib.disable_network else {
                 return Err("pacman.conf’s DisableSandboxNetwork needs a newer pacman than this one.".into());
             };
             self.set("DisableSandboxNetwork", |_, h| unsafe { set(h, 1) })?;
@@ -763,13 +772,7 @@ impl Transaction {
             }
             self.chosen.push(name.clone());
         }
-        let mut plan = self.prepare(hear)?;
-        let held: Vec<&str> = plan.changes.iter().filter(|c| c.action == Action::Remove && self.hold.iter().any(|h| matches(h, &c.name))).map(|c| c.name.as_str()).collect();
-        if !held.is_empty() {
-            plan.problems.push(format!("pacman.conf holds {} (HoldPkg), so it isn’t removed.", held.join(", ")));
-            plan.ok = false;
-        }
-        Ok(plan)
+        self.prepare(hear)
     }
 
     /// Package `files` installed (`pacman -U`: an older version put back,
@@ -812,7 +815,17 @@ impl Transaction {
             problems.extend(self.failed_with(data));
             return Ok(Planned { changes: Vec::new(), problems, ok: false });
         }
-        Ok(Planned { changes: self.changes(), problems, ok: true })
+        // Only the prepared transaction tells us all the removals,
+        // including conflicts and replacements accepted during an upgrade.
+        let mut plan = Planned { changes: self.changes(), problems, ok: true };
+        let held: Vec<&str> = plan.changes.iter().filter(|c| c.action == Action::Remove && self.hold.iter().any(|h| matches(h, &c.name))).map(|c| c.name.as_str()).collect();
+        if !held.is_empty() {
+            let why = format!("pacman.conf holds {} (HoldPkg), so it isn’t removed.", held.join(", "));
+            self.held_removal = Some(why.clone());
+            plan.problems.push(why);
+            plan.ok = false;
+        }
+        Ok(plan)
     }
 
     /// What the transaction, prepared, adds and takes away.
@@ -895,6 +908,9 @@ impl Transaction {
     /// goes to `hear`. Once begun, it runs to its end: nothing stops a
     /// commit, its downloads included.
     pub fn commit(&mut self, hear: &mut Hear<'_>) -> Result<(), String> {
+        if let Some(why) = &self.held_removal {
+            return Err(why.clone());
+        }
         if self.preview {
             return Err("A preview isn’t carried out.".into());
         }
@@ -1021,24 +1037,6 @@ impl Drop for Transaction {
 fn matches(pattern: &str, name: &str) -> bool {
     // SAFETY: two NUL-terminated strings.
     unsafe { libc::fnmatch(cstring(pattern).as_ptr(), cstring(name).as_ptr(), 0) == 0 }
-}
-
-/// libalpm's `alpm_option_set_disable_sandbox_network`, where the
-/// library has it (pacman newer than 7.1.0).
-fn lib_network() -> Option<unsafe extern "C" fn(*mut c_void, c_ushort) -> c_int> {
-    lib().ok()?;
-    // SAFETY: the library is open already (`lib`): this takes another
-    // reference to it, kept for good as `lib`'s is, and looks up a
-    // NUL-terminated name.
-    let f = unsafe {
-        let own = libc::dlopen(c"libalpm.so.16".as_ptr(), libc::RTLD_NOW | libc::RTLD_NOLOAD);
-        if own.is_null() {
-            return None;
-        }
-        libc::dlsym(own, c"alpm_option_set_disable_sandbox_network".as_ptr())
-    };
-    // SAFETY: that function, whose C type this is (alpm.h).
-    (!f.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, c_ushort) -> c_int>(f) })
 }
 
 /// The shared state behind a callback's context.
@@ -1301,6 +1299,14 @@ mod tests {
         assert_eq!(plan.changes.iter().map(|c| (c.name.as_str(), c.action)).collect::<Vec<_>>(), [("nano", Action::Upgrade)]);
         drop(t);
         assert!(!lock.exists());
+        // Even an accepted replacement cannot remove a held package.
+        let mut held = config.clone();
+        held.hold.push("pipewire-*".into());
+        let mut t = Transaction::open(&root, &held).unwrap();
+        let plan = t.upgrade(&[], &mut |h| if matches!(h, Heard::Asked(Question::Replace { .. })) { YES } else { NO }).unwrap();
+        assert!(!plan.ok && plan.problems.iter().any(|p| p.contains("HoldPkg") && p.contains("pipewire-media-session")), "{plan:?}");
+        assert!(t.commit(&mut |_| YES).unwrap_err().contains("HoldPkg"));
+        drop(t);
         // Accepted: in the plan, by the package that replaces it.
         let mut t = Transaction::open(&root, &config).unwrap();
         let mut plan = t.upgrade(&[], &mut |h| if matches!(h, Heard::Asked(Question::Replace { .. })) { YES } else { NO }).unwrap();
