@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Recording after a camera disconnects
+
+*21:46* — In the same window recording, the camera disconnects as the demo switches from Ethernet to Service Order. The next frame shows the window and background where the camera was. The recorder leaves the camera off for the rest of the recording.
+
+![Recording after a camera disconnects](2026-12-12/214658-recording-after-a-camera-disconnects.png)
+
 ### All eight Network tabs fit in the kit example
 
 *20:29* — The example measures both tab rows and gives each panel enough room for the wider row. Ethernet and Service Order now fit in full without widening the window.

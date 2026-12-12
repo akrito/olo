@@ -1489,8 +1489,10 @@ fn encode_copied(
         Some(b) => {
             let (anew, window) = b.compose(&w.data, w.stride, w.width, w.height, canvas);
             // The camera on the background's corner.
-            if let Some(i) = inset.as_mut() {
-                i.draw(canvas, vw as usize, window, anew);
+            if let Some(i) = inset.as_mut()
+                && !i.draw(canvas, vw as usize, window, anew)
+            {
+                *inset = None;
             }
         }
         None if whole => {}

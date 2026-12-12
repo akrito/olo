@@ -81,8 +81,11 @@ impl View for Bubble {
                 }
             }
             Msg::Failed(e) => {
-                println!("{e}");
-                let _ = std::io::stdout().flush();
+                // The recorder closes the pipe after the first reply.
+                if self.frame.is_none() {
+                    println!("{e}");
+                    let _ = std::io::stdout().flush();
+                }
                 olo_kit::quit();
             }
         }

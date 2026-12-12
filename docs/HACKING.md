@@ -16154,8 +16154,11 @@ Screens' Export Video uses too).
   background's bottom right corner over the window's, ringed as the
   bubble is, the latest frame scaled to it once on a worker as it comes;
   what it covers outside the window is kept from when the background
-  was made and put back each frame, so its soft edge never piles up. A
-  window alone has none (`camera_note` says so). Dragged, it moves: its layer
+  was made and put back each frame, so its soft edge never piles up.
+  If the stream fails, the bubble closes or the next recorded window
+  frame restores the background under the disc. Recording continues
+  without a camera, even if the same device returns.
+  A window alone has none (`camera_note` says so). Dragged, it moves: its layer
   surface's margins (`WindowCx::set_layer_margin`), kept on the
   screen. Frames on a worker: the camera's middle square mirrored (as a
   mirror shows you), only the latest waiting for the window (a

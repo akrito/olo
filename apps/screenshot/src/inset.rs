@@ -9,7 +9,8 @@
 //! The backdrop keeps the background between frames and copies in only
 //! the window, so what the disc covers outside the window is kept from
 //! when the background was made (`under`) and put back each frame before
-//! the disc is drawn again: its soft edge never piles up on itself.
+//! the disc is drawn again. If the camera stops, the next frame restores
+//! those pixels once and drops the inset.
 
 use std::sync::{
     Arc, Mutex,
@@ -53,7 +54,10 @@ impl Inset {
     pub fn start(id: &str, w: u32, h: u32) -> Result<Inset, String> {
         let id = (id != "auto").then_some(id);
         let mut camera = olo_camera::open(id, (640, 480))?;
-        let name = camera.info.name.clone();
+        Self::from_frames(camera.info.name.clone(), w, h, move || camera.frame())
+    }
+
+    fn from_frames(name: String, w: u32, h: u32, mut next: impl FnMut() -> Result<olo_camera::Frame, String> + Send + 'static) -> Result<Inset, String> {
         let side = side_for(w, h);
         let ring = (side / 64).max(2);
         let latest: Arc<Mutex<Option<Disc>>> = Arc::default();
@@ -67,7 +71,7 @@ impl Inset {
                     let mask = mask(side, ring);
                     let mut told = false;
                     while !stop.load(Ordering::Relaxed) {
-                        match camera.frame() {
+                        match next() {
                             Ok(f) => {
                                 let Some(sq) = crate::bubble::square(&f) else { continue };
                                 let small = image::imageops::resize(&sq, side as u32, side as u32, image::imageops::FilterType::Triangle);
@@ -78,6 +82,7 @@ impl Inset {
                                 }
                             }
                             Err(e) => {
+                                *latest.lock().unwrap_or_else(|e| e.into_inner()) = None;
                                 if !told {
                                     let _ = first_tx.send(Err(e));
                                 }
@@ -104,10 +109,11 @@ impl Inset {
     /// Draw the latest frame onto `canvas` (`cw` wide, BGRA), the window
     /// at `window` (x, y, w, h) on it; `anew`: the background was just
     /// made again (what's under the disc is taken then).
-    pub fn draw(&mut self, canvas: &mut [u8], cw: usize, window: [usize; 4], anew: bool) {
+    /// Return false once the camera has stopped and the disc is gone.
+    pub fn draw(&mut self, canvas: &mut [u8], cw: usize, window: [usize; 4], anew: bool) -> bool {
         let (s, (ax, ay)) = (self.side, self.at);
         if ay + s > canvas.len() / (cw * 4) || ax + s > cw {
-            return;
+            return true;
         }
         let row = cw * 4;
         let inside = |x: usize, y: usize| x >= window[0] && x < window[0] + window[2] && y >= window[1] && y < window[1] + window[3];
@@ -129,7 +135,7 @@ impl Inset {
             }
         }
         let latest = self.latest.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(d) = latest.as_ref().filter(|d| d.side == s) else { return };
+        let Some(d) = latest.as_ref().filter(|d| d.side == s) else { return false };
         for y in 0..s {
             for x in 0..s {
                 let p = (y * s + x) * 4;
@@ -144,6 +150,7 @@ impl Inset {
                 canvas[c + 3] = 255;
             }
         }
+        true
     }
 }
 
@@ -205,6 +212,36 @@ fn disc(bgra: &[u8], side: usize, _ring: usize, mask: &[(u8, u8)]) -> Disc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recording_camera_loss_uncovers_the_background_and_the_next_window_frame() {
+        const WORKER_HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(75);
+        let (send, frames) = std::sync::mpsc::channel();
+        let (live, closed) = std::sync::mpsc::channel::<()>();
+        send.send(Ok(olo_camera::Frame { width: 8, height: 8, bgra: vec![120; 8 * 8 * 4] })).unwrap();
+        let mut inset = Inset::from_frames("Test Camera".into(), 160, 120, move || {
+            let _keep = &live;
+            frames.recv().unwrap()
+        })
+        .unwrap();
+        let mut canvas = vec![32; 160 * 120 * 4];
+        let window = [0, 0, 100, 120];
+        assert!(inset.draw(&mut canvas, 160, window, true));
+        let pixel = |x: usize| (60 * 160 + x) * 4;
+        assert_eq!((canvas[pixel(90)], canvas[pixel(110)]), (120, 120));
+        send.send(Err("unplugged".to_owned())).unwrap();
+        drop(send);
+        assert_eq!(closed.recv_timeout(WORKER_HANG_GUARD), Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
+        let mut expected = vec![32; canvas.len()];
+        for image in [&mut expected, &mut canvas] {
+            for row in image.chunks_mut(160 * 4) {
+                row[..100 * 4].fill(75);
+            }
+        }
+        let keep = inset.draw(&mut canvas, 160, window, false);
+        assert!(canvas == expected, "the camera still covers the new window frame or its background");
+        assert!(!keep);
+    }
 
     #[test]
     fn the_disc_is_round_and_ringed() {
