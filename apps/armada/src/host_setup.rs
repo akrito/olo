@@ -10313,7 +10313,11 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
 
         /// `script` run by `/bin/sh`, its PATH the fakes alone.
         fn run(&self, script: &str) -> std::process::Output {
-            let out = Command::new("/bin/sh").arg("-c").arg(script).env("PATH", &*self.0).output().unwrap();
+            // Even shell builtins and redirections must stay in the test's tree.
+            let root = self.0.join("root");
+            std::fs::create_dir_all(&root).unwrap();
+            let script = script.replace("/dev/null", "./null").replace("/run/user/$(id -u)", "./run/user/$(id -u)");
+            let out = Command::new("/bin/sh").arg("-c").arg(script).current_dir(&root).env("PATH", &*self.0).env("XDG_RUNTIME_DIR", &root).output().unwrap();
             let said = String::from_utf8_lossy(&out.stderr);
             assert!(!said.contains("not found"), "the script ran a command the test didn't fake: {said}");
             out
@@ -10374,8 +10378,10 @@ step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; 
             ],
         );
         let script = render_deprovision_script(&DeprovisionAction::RemoveDedicatedUser { user: "olo-test-gone".into(), delete_home: true }, false);
-        let out = fakes.run(&script);
-        assert!(!out.status.success(), "RemoveDedicatedUser MUST fail when userdel fails");
+        // The Vault script assigns its paths before checking them with [ -e ].
+        // A fake PATH alone still let the shell find this computer's Vault.
+        let out = fakes.run(&script.replace("=/", "=./"));
+        assert_eq!(out.status.code(), Some(8), "RemoveDedicatedUser must return userdel's failure: {}", String::from_utf8_lossy(&out.stderr));
         // (Its lingering turned off before it goes: its own services end with it.)
         let calls = fakes.calls();
         let at = |call: &str| calls.iter().position(|c| c == call);
