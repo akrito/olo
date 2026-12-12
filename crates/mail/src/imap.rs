@@ -247,7 +247,7 @@ impl<'a> Items<'a> {
 }
 
 /// One FETCH response, read.
-fn fetched(u: &Untagged) -> Option<Fetched> {
+fn fetched(u: &Untagged, summary: bool) -> Option<Fetched> {
     let rest = u.text.strip_prefix("* ")?;
     let (seq, rest) = rest.split_once(' ')?;
     let seq: u32 = seq.parse().ok()?;
@@ -255,7 +255,7 @@ fn fetched(u: &Untagged) -> Option<Fetched> {
     let inner = rest.trim_start().strip_prefix('(')?;
     let mut items = Items { s: inner.as_bytes(), i: 0 };
     let mut f = Fetched { seq, ..Fetched::default() };
-    let mut literal = 0;
+    let mut literals = u.literals.iter();
     while let Some(key) = items.key() {
         let Some(value) = items.value() else { break };
         let key = key.to_ascii_uppercase();
@@ -272,19 +272,22 @@ fn fetched(u: &Untagged) -> Option<Fetched> {
             ("RFC822.SIZE", _) => f.size = text.parse().ok(),
             ("X-GM-THRID", _) => f.thread = text.parse().ok(),
             ("X-GM-MSGID", _) => f.gm_id = text.parse().ok(),
-            (k, Value::Literal) => {
-                let bytes = u.literals.get(literal).cloned();
-                literal += 1;
-                if k.starts_with("BODY[HEADER") {
-                    f.header = bytes;
-                } else if k.starts_with("BODY[") || k.starts_with("RFC822") || k.starts_with("BINARY[") {
-                    f.body = bytes;
+            (k, value) => {
+                let bytes = match value {
+                    Value::Literal => literals.next().cloned(),
+                    Value::Quoted(q) => Some(q.into_bytes()),
+                    _ => continue,
+                };
+                // A partial FETCH echoes only the origin. Some servers
+                // omit zero. A later slice cannot start a preview.
+                match k.strip_suffix("<0>").unwrap_or(k) {
+                    "BODY[HEADER]" => f.header = bytes,
+                    name if name.starts_with("BODY[HEADER.FIELDS (") && name.ends_with(")]") => f.header = bytes,
+                    "BODY[TEXT]" if summary => f.body = bytes,
+                    "BODY[]" | "RFC822" | "BINARY[]" if !summary => f.body = bytes,
+                    _ => {}
                 }
             }
-            (k, Value::Quoted(q)) if k.starts_with("BODY[HEADER") => f.header = Some(q.into_bytes()),
-            (k, Value::Quoted(q)) if k.starts_with("BODY[") || k.starts_with("RFC822") || k.starts_with("BINARY[") => f.body = Some(q.into_bytes()),
-            (k, Value::Atom(a)) if k.starts_with("BODY[HEADER") && a.eq_ignore_ascii_case("NIL") => f.header = Some(Vec::new()),
-            _ => {}
         }
     }
     Some(f)
@@ -387,6 +390,7 @@ impl Session {
         if set.is_empty() {
             return Ok(Vec::new());
         }
+        let summary = items.contains("BODY.PEEK[HEADER.FIELDS");
         let verb = if by_uid { "UID FETCH" } else { "FETCH" };
         let answers = self.command(&format!("{verb} {set} ({items})"))?;
         // (A server may tell of a message's flags changing, unasked, in
@@ -395,7 +399,7 @@ impl Session {
         // whole read found nothing and a summary was kept blank: Astra's
         // review.)
         let mut out: Vec<Fetched> = Vec::new();
-        for f in answers.iter().filter_map(fetched).filter(|f| f.uid > 0) {
+        for f in answers.iter().filter_map(|u| fetched(u, summary)).filter(|f| f.uid > 0) {
             match out.iter_mut().find(|o| o.uid == f.uid) {
                 Some(o) => {
                     o.flags = f.flags.or(o.flags.take());
@@ -407,6 +411,15 @@ impl Session {
                     o.gm_id = o.gm_id.or(f.gm_id);
                 }
                 None => out.push(f),
+            }
+        }
+        // Keep a UID whose header did not arrive so sync can retry it.
+        // TEXT alone may start with words that look like headers.
+        if summary {
+            for row in &mut out {
+                if row.header.is_none() {
+                    row.body = None;
+                }
             }
         }
         out.sort_by_key(|f| f.uid);
@@ -705,19 +718,19 @@ mod tests {
             text: "* 12 FETCH (UID 345 FLAGS (\\Seen \\Flagged $Forwarded) INTERNALDATE \"17-Nov-2026 13:45:02 +0000\" RFC822.SIZE 2345 X-GM-THRID 1784 X-GM-MSGID 99 BODY[HEADER.FIELDS (FROM SUBJECT)]<0> {12} BODY[]<0> {5})".into(),
             literals: vec![b"From: a\r\n\r\n".to_vec(), b"hello".to_vec()],
         };
-        let f = fetched(&u).unwrap();
+        let f = fetched(&u, false).unwrap();
         assert_eq!((f.seq, f.uid, f.size, f.thread, f.gm_id), (12, 345, Some(2345), Some(1784), Some(99)));
         assert_eq!(f.flags.unwrap(), ["\\Seen", "\\Flagged", "$Forwarded"]);
         assert_eq!(f.internal, Some(1_794_923_102));
         assert_eq!(f.header.as_deref(), Some(&b"From: a\r\n\r\n"[..]));
         assert_eq!(f.body.as_deref(), Some(&b"hello"[..]));
         let nil_body = Untagged { text: "* 2 FETCH (UID 42 BODY[HEADER.FIELDS (FROM SUBJECT)] {11} BODY[TEXT]<0> NIL)".into(), literals: vec![b"From: a\r\n\r\n".to_vec()] };
-        let f = fetched(&nil_body).unwrap();
+        let f = fetched(&nil_body, true).unwrap();
         assert_eq!(f.uid, 42);
         assert_eq!(f.header.as_deref(), Some(&b"From: a\r\n\r\n"[..]));
         assert_eq!(f.body, None);
         let quoted = Untagged { text: "* 4 FETCH (UID 43 BODY[HEADER.FIELDS (FROM)] \"From: b\" BODY[TEXT]<0> \"hi\")".into(), literals: vec![] };
-        let f = fetched(&quoted).unwrap();
+        let f = fetched(&quoted, true).unwrap();
         assert_eq!(f.header.as_deref(), Some(&b"From: b"[..]));
         assert_eq!(f.body.as_deref(), Some(&b"hi"[..]));
         let plain_items = summary_items_for(false);
@@ -730,23 +743,60 @@ mod tests {
         let gmail_items = summary_items_for(true);
         assert!(gmail_items.contains("X-GM-THRID X-GM-MSGID"));
         let flags_only = Untagged { text: "* 3 FETCH (FLAGS () UID 7)".into(), literals: vec![] };
-        let f = fetched(&flags_only).unwrap();
+        let f = fetched(&flags_only, true).unwrap();
         assert_eq!((f.uid, f.flags), (7, Some(vec![])));
-        assert!(fetched(&Untagged { text: "* 3 EXISTS".into(), literals: vec![] }).is_none());
+        assert!(fetched(&Untagged { text: "* 3 EXISTS".into(), literals: vec![] }, true).is_none());
     }
 
     #[test]
     fn nil_header_and_reordered_body_items() {
         let nil_header = Untagged { text: "* 5 FETCH (UID 50 BODY[HEADER.FIELDS (FROM SUBJECT)] NIL BODY[TEXT]<0> {5})".into(), literals: vec![b"hello".to_vec()] };
-        let f = fetched(&nil_header).unwrap();
-        assert_eq!(f.header.as_deref(), Some(&b""[..]));
+        let f = fetched(&nil_header, true).unwrap();
+        assert_eq!(f.header, None);
         assert_eq!(f.body.as_deref(), Some(&b"hello"[..]));
-        let summary = crate::sync::summary_of(&f);
-        assert_eq!(summary.snippet, "hello");
 
         let reordered = Untagged { text: "* 6 FETCH (UID 51 BODY[TEXT]<0> {5} BODY[HEADER.FIELDS (FROM SUBJECT)] {11})".into(), literals: vec![b"hello".to_vec(), b"From: a\r\n\r\n".to_vec()] };
-        let f = fetched(&reordered).unwrap();
+        let f = fetched(&reordered, true).unwrap();
         assert_eq!(f.header.as_deref(), Some(&b"From: a\r\n\r\n"[..]));
         assert_eq!(f.body.as_deref(), Some(&b"hello"[..]));
+    }
+
+    // Send the replies as bytes. The server's own FETCH parser only
+    // sends complete answers, in the order Mail asked for them.
+    fn summary_reply(reply: &'static [u8]) -> Result<Vec<Fetched>, String> {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = crate::Server::Plain(listener.local_addr().unwrap().to_string());
+        let peer = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket.set_read_timeout(Some(crate::PATIENCE)).unwrap();
+            socket.write_all(b"* OK ready\r\n").unwrap();
+            let mut line = String::new();
+            BufReader::new(&socket).read_line(&mut line).unwrap();
+            assert!(line.starts_with("o1 UID FETCH "));
+            socket.write_all(reply).unwrap();
+        });
+        let result = Session::greeted(&server).unwrap().summaries("1:4");
+        peer.join().unwrap();
+        result
+    }
+
+    #[test]
+    fn only_headers_from_the_start_can_supply_the_sender() {
+        let rows = summary_reply(concat!(
+            "* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] NIL BODY[TEXT]<0> \"From: wrong\")\r\n",
+            "* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)]<0> {13}\r\nFrom: a@b\r\n\r\n)\r\n",
+            "* 2 FETCH (UID 2 BODY[HEADER.FIELDS (FROM)]<7> \"From: wrong\" BODY[TEXT] \"words\")\r\n",
+            "* 3 FETCH (UID 3 BODY[TEXT]<0> \"From: wrong\")\r\n",
+            "* 4 FETCH (UID 4 BODY[TEXT]<9> \"wrong offset\" BODY[HEADER.FIELDS (FROM)] {2}\r\n\r\n)\r\n",
+            "o1 OK done\r\n",
+        ).as_bytes()).unwrap();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(crate::sync::summary_of(&rows[0]).from.address, "a@b");
+        for row in &rows[1..3] {
+            assert!(row.header.is_none() && row.body.is_none(), "keep the UID for a retry: {row:?}");
+        }
+        assert_eq!(rows[3].header.as_deref(), Some(&b"\r\n"[..]));
+        assert_eq!(rows[3].body, None);
     }
 }

@@ -1252,4 +1252,17 @@ mod tests {
         assert_eq!(super::body_section(b"From: a@b\n\nLF body\n", "TEXT"), b"LF body\n");
         assert_eq!(super::body_section(b"From: a@b\r\n", "TEXT"), b"");
     }
+
+    #[test]
+    fn a_partial_character_does_not_swallow_the_next_literal_or_command() {
+        let imap = super::Server::start(vec![(super::ago(60), "Subject: Test\r\n\r\né!\r\n".into())]);
+        let account = crate::Account { provider: crate::Provider::Fastmail, address: "kim@example.org".into() };
+        let mut s = crate::Session::open_at(&crate::Server::Plain(imap.address()), &account, crate::Auth::Password(super::PASSWORD.into())).unwrap();
+        s.open_box("INBOX", false).unwrap();
+        let rows = s.command("UID FETCH 1 (UID BODY.PEEK[TEXT]<0.1> BODY.PEEK[HEADER.FIELDS (SUBJECT)])").unwrap();
+        assert_eq!(rows[0].literals, [vec![0xc3], b"Subject: Test\r\n\r\n".to_vec()]);
+        assert!(s.flags_between(1, 1).unwrap()[0].1.is_empty());
+        s.command("UID FETCH 1 (BODY.PEEK[TEXT]<0.1> BODY[HEADER])").unwrap();
+        assert_eq!(s.flags_between(1, 1).unwrap()[0].1, ["\\Seen"]);
+    }
 }

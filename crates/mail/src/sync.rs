@@ -225,7 +225,7 @@ fn deleted(flags: &[String]) -> bool {
 }
 
 fn usable_summary_fetch(m: &Fetched) -> bool {
-    (m.header.is_some() || m.body.is_some()) && !m.flags.as_deref().is_some_and(deleted)
+    m.header.is_some() && !m.flags.as_deref().is_some_and(deleted)
 }
 
 fn merge_healed(now_kept: &mut [Summary], healed: &[Fetched], locally_changed: &[u32]) {
@@ -315,7 +315,7 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
     // it: read again next time.)
     let mut cursor = opened.uid_next;
     fetched.retain(|m| {
-        let whole = m.header.is_some() || m.body.is_some() || m.flags.as_deref().is_some_and(deleted);
+        let whole = m.header.is_some() || m.flags.as_deref().is_some_and(deleted);
         if !whole && m.uid >= known_next {
             cursor = cursor.min(m.uid);
         }
