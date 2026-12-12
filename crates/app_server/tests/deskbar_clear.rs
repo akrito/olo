@@ -851,23 +851,38 @@ fn a_panel_clears_only_the_edge_it_newly_reserves() {
 }
 
 #[test]
-fn a_returning_output_has_no_old_panel_reservation() {
+fn a_window_opens_between_panels_and_clears_a_returning_one() {
     with_server("2560x1600", |server| {
-        FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Right, 80, 80, 600).destroy();
+        let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+        settings.tiling.new_window_place = Some(olo_protocol::NewWindowPlace::Center);
+        assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
+        let first = FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Right, 80, 80, 600);
+        let _window = FloatWindow::open(server, "Side", "olo.test.side", 400, 300);
+        let side = find_win(server, "Side");
+        let frame = side.frame.unwrap();
+        assert_eq!(server.usable_area().width, 1200);
+        assert_eq!((frame.x, frame.y), ((1200 - frame.width) / 2, (800 - frame.height) / 2));
+        first.destroy();
+
+        // A wider panel now covers the window's right edge.
+        let replacement = FakeLayer::open_layer(server, Layer::Top, "replacement", Anchor::Right, 520, 520, 600);
+        let clear = Frame { x: 760 - frame.width, ..frame };
+        assert_eq!(find_win(server, "Side").frame, Some(clear));
+        replacement.destroy();
+
+        // The connector returns at twice the logical size. Move the
+        // window to its edge before the same panel starts there.
         server.plug_display("HEADLESS-1", false);
         server.plug_display("HEADLESS-1", true);
         let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
         settings.display.scale = 1.0;
         assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
         assert_eq!(server.usable_area().width, 2560);
-        let _window = FloatWindow::open(server, "Side", "olo.test.side", 400, 300);
-        let side = find_win(server, "Side");
-        let frame = side.frame.unwrap();
-        let at = Frame { x: 2560 - frame.width, y: 260, ..frame };
+        let at = Frame { x: 2560 - frame.width, ..frame };
         server.place(side.id, at);
         assert_eq!(find_win(server, "Side").frame, Some(at));
-        let _panel = FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Right, 80, 80, 600);
-        assert_eq!(find_win(server, "Side").frame, Some(Frame { x: at.x - 80, ..at }));
+        let _panel = FakeLayer::open_layer(server, Layer::Top, "replacement", Anchor::Right, 520, 520, 600);
+        assert_eq!(find_win(server, "Side").frame, Some(Frame { x: at.x - 520, ..at }));
     });
 }
 
