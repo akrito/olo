@@ -19152,8 +19152,11 @@ file beside the old one and keeps a private link to the original until
 the checks finish.
 Even for a stopped service, `sshd -t` checks the full server configuration
 and host keys. If that fails, Doctor restores the old file or removes
-the new one. Only a running service gets a restart. A listening socket
-can start the server on demand as before. Undo removes a new preference.
+the new one. Only a running service gets a restart. If that restart fails,
+Doctor restores the file first and tries once to start the same unit
+with the old settings. If the server stays down, Doctor says so.
+A listening socket can start the server on demand as before.
+Undo removes a new preference.
 Doctor never offers to put a broken file back after a successful repair.
 
 `olo-doctor --pqc-audit` lists manual checks in `ssh_manual` and offers

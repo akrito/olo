@@ -25551,3 +25551,9 @@ Doctor 需要管理員權限才能讀取 /etc/ssh/sshd_config.d，無法確定�
 
 Check in step 2
 在第 2 步中檢查
+
+SSH failed to restart. Doctor restored the previous settings and started the server again.
+SSH 重新啟動失敗。Doctor 已還原先前的設定並再次啟動伺服器。
+
+The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
+SSH 伺服器已停止。Doctor 已還原先前的設定，但無法啟動伺服器。請聯絡管理員啟動伺服器。

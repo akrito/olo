@@ -43,12 +43,22 @@ pub fn unit_state(name: &str) -> Result<UnitState> {
     })
 }
 
+fn active_state(name: &str) -> Result<String> {
+    let conn = bus::system()?;
+    let path: zvariant::OwnedObjectPath = bus::call(conn, SYSTEMD, MANAGER, MANAGER_IFACE, "LoadUnit", &(name,))?;
+    bus::property(conn, SYSTEMD, path.as_str(), UNIT_IFACE, "ActiveState")
+}
+
+/// A service waiting for an automatic retry can still be activating
+/// after a failed start. Only count a service that reached active.
+pub fn running(name: &str) -> bool {
+    active_state(name).is_ok_and(|s| matches!(s.as_str(), "active" | "reloading"))
+}
+
 /// Whether a unit stands failed (its last start or run went wrong).
 /// False where it can't be asked.
 pub fn failed(name: &str) -> bool {
-    let Ok(conn) = bus::system() else { return false };
-    let Ok(path) = bus::call::<_, zvariant::OwnedObjectPath>(conn, SYSTEMD, MANAGER, MANAGER_IFACE, "LoadUnit", &(name,)) else { return false };
-    bus::property::<String>(conn, SYSTEMD, path.as_str(), UNIT_IFACE, "ActiveState").is_ok_and(|s| s == "failed")
+    active_state(name).is_ok_and(|s| s == "failed")
 }
 
 /// Start (`start` true) or stop a unit, and wait (up to five seconds)

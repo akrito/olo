@@ -239,14 +239,31 @@ pub(crate) fn validate_server(root: &Path) -> Result<(), String> {
     query(&root.join(SERVER), &["-t"], "").map(|_| ()).map_err(|_| REJECTED.to_string())
 }
 
-fn restart() -> Result<(), String> {
+const RECOVERED: &str = "SSH failed to restart. Doctor restored the previous settings and started the server again.";
+const STOPPED: &str = "The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Service {
+    Active,
+    TryRestart,
+    Start,
+}
+
+fn systemd(name: &str, action: Service) -> bool {
+    let active = || olo_system::systemd::running(name);
+    match action {
+        Service::Active => active(),
+        Service::TryRestart => olo_system::systemd::try_restart(name).is_ok() && active(),
+        Service::Start => olo_system::systemd::start_afresh(name, Duration::from_secs(10)).is_ok() && active(),
+    }
+}
+
+// Remember the exact unit that was running. A failed restart can leave
+// it inactive, so a second TryRestartUnit would do nothing.
+fn restart(service: &mut impl FnMut(&'static str, Service) -> bool) -> Result<(), &'static str> {
     for name in SERVICES {
-        if crate::fix::unit_state(name).is_ok_and(|u| u.active) {
-            olo_system::systemd::try_restart(name).map_err(|e| e.to_string())?;
-            if olo_system::systemd::failed(name) {
-                return Err(format!("{name} failed to start"));
-            }
-            break;
+        if service(name, Service::Active) {
+            return if service(name, Service::TryRestart) { Ok(()) } else { Err(name) };
         }
     }
     Ok(())
@@ -256,10 +273,10 @@ pub(crate) fn apply(server: bool, before: Option<&str>, after: Option<&str>) -> 
     if cfg!(test) {
         return Err(CHECK.into());
     }
-    change(Path::new("/"), server, before, after, restart)
+    change(Path::new("/"), server, before, after, systemd)
 }
 
-fn change(root: &Path, server: bool, before: Option<&str>, after: Option<&str>, restart_active: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+fn change(root: &Path, server: bool, before: Option<&str>, after: Option<&str>, mut service: impl FnMut(&'static str, Service) -> bool) -> Result<(), String> {
     let path = location(root, server);
     let dir = path.parent().unwrap();
     let candidate = format!("{}{}", header(server), fitted(root).ok_or(CHECK)?);
@@ -299,15 +316,26 @@ fn change(root: &Path, server: bool, before: Option<&str>, after: Option<&str>, 
     } else {
         fs::remove_file(&path).map_err(io_err)?;
     }
-    if server && let Err(reason) = validate_server(root).and_then(|_| restart_active()) {
-        let restored = if before.is_some() { fs::rename(old, &path) } else { fs::remove_file(&path) };
-        if restored.is_err() {
-            let _ = backup.keep();
-            return Err(RESTORE_FAILED.into());
-        }
-        return Err(reason);
+    if !server {
+        return Ok(());
     }
-    Ok(())
+    let failed_unit = match validate_server(root) {
+        Err(_) => None,
+        Ok(()) => match restart(&mut service) {
+            Ok(()) => return Ok(()),
+            Err(unit) => Some(unit),
+        },
+    };
+    let restored = if before.is_some() { fs::rename(old, &path) } else { fs::remove_file(&path) };
+    if restored.is_err() {
+        let _ = backup.keep();
+        return Err(RESTORE_FAILED.into());
+    }
+    match failed_unit {
+        None => Err(REJECTED.into()),
+        Some(unit) if service(unit, Service::Start) => Err(RECOVERED.into()),
+        Some(_) => Err(STOPPED.into()),
+    }
 }
 
 #[cfg(test)]
@@ -391,7 +419,7 @@ esac"#,
                 assert_eq!(text, &without(template(server)));
                 if repair {
                     assert_eq!(item.severity, Severity::Problem);
-                    change(root, server, before.as_deref(), Some(text), || Ok(())).unwrap();
+                    change(root, server, before.as_deref(), Some(text), |_, _| true).unwrap();
                 } else {
                     fs::write(location(root, server), template(server)).unwrap();
                 }
@@ -450,10 +478,42 @@ esac"#,
             if previous.is_none() {
                 fs::remove_file(&path).unwrap();
             }
-            assert!(change(root, true, previous, proposed, || panic!("invalid configuration restarted")).is_err());
+            assert!(change(root, true, previous, proposed, |_, _| panic!("invalid configuration restarted")).is_err());
             assert_eq!(read(&path).unwrap().as_deref(), previous);
         }
         assert_eq!(fs::read_to_string(root.join("validated")).unwrap().lines().count(), 3);
+    }
+
+    #[test]
+    fn a_failed_restart_starts_only_the_previous_server_after_restoring_its_file() {
+        let dir = fixture();
+        let root = dir.path();
+        let path = location(root, true);
+        for (running, recovers) in [(Some("sshd.service"), true), (Some("ssh.service"), false), (None, false)] {
+            fs::write(&path, LEGACY_SERVER).unwrap();
+            let mut actions = Vec::new();
+            let result = change(root, true, Some(LEGACY_SERVER), Some(SSH_SERVER_PQC_CONF), |unit, action| {
+                if action == Service::Active {
+                    return Some(unit) == running;
+                }
+                actions.push((unit, action));
+                if action == Service::TryRestart {
+                    assert_eq!(fs::read_to_string(&path).unwrap(), SSH_SERVER_PQC_CONF);
+                    return false;
+                }
+                assert_eq!(fs::read_to_string(&path).unwrap(), LEGACY_SERVER);
+                recovers
+            });
+            if let Some(unit) = running {
+                assert_eq!(actions, [(unit, Service::TryRestart), (unit, Service::Start)]);
+                assert_eq!(result.unwrap_err(), if recovers { RECOVERED } else { STOPPED });
+                assert_eq!(fs::read_to_string(&path).unwrap(), LEGACY_SERVER);
+            } else {
+                result.unwrap();
+                assert!(actions.is_empty());
+                assert_eq!(fs::read_to_string(&path).unwrap(), SSH_SERVER_PQC_CONF);
+            }
+        }
     }
 
     #[test]
@@ -464,13 +524,13 @@ esac"#,
         let shortened = SSH_CLIENT_PQC_CONF.replace(",aes128-ctr", "");
         fs::write(&path, &shortened).unwrap();
         assert!(scan(root, false).os_upgrades.is_empty());
-        assert!(change(root, false, Some(&shortened), Some(SSH_CLIENT_PQC_CONF), || unreachable!()).is_err());
+        assert!(change(root, false, Some(&shortened), Some(SSH_CLIENT_PQC_CONF), |_, _| unreachable!()).is_err());
         let local = format!("{SSH_CLIENT_PQC_CONF}Host *\n  ConnectTimeout 20\n");
         fs::write(&path, &local).unwrap();
         let report = scan(root, false);
         assert!(report.os_upgrades.is_empty());
         assert_eq!(report.ssh_manual.len(), 1);
-        assert!(change(root, false, Some(SSH_CLIENT_PQC_CONF), None, || unreachable!()).is_err());
+        assert!(change(root, false, Some(SSH_CLIENT_PQC_CONF), None, |_, _| unreachable!()).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), local);
         let outside = root.join("outside");
         fs::rename(&path, &outside).unwrap();

@@ -26286,3 +26286,9 @@ Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tel
 
 Check in step 2
 Проверьте на шаге 2
+
+SSH failed to restart. Doctor restored the previous settings and started the server again.
+Не удалось перезапустить SSH. Doctor восстановил прежние настройки и снова запустил сервер.
+
+The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
+Сервер SSH остановлен. Doctor восстановил прежние настройки, но не смог запустить сервер. Попросите администратора запустить его.

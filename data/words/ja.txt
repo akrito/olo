@@ -25551,3 +25551,9 @@ Doctor が /etc/ssh/sshd_config.d を読み取るには管理者権限が必要�
 
 Check in step 2
 手順 2 で確認する項目
+
+SSH failed to restart. Doctor restored the previous settings and started the server again.
+SSH を再起動できませんでした。Doctor が以前の設定を復元し、サーバーを再び起動しました。
+
+The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
+SSH サーバーは停止しています。Doctor は以前の設定を復元しましたが、サーバーを起動できませんでした。管理者に起動を依頼してください。

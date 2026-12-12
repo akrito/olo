@@ -25800,3 +25800,9 @@ O Doctor precisa de permissão de administrador para ler /etc/ssh/sshd_config.d.
 
 Check in step 2
 Verificar na etapa 2
+
+SSH failed to restart. Doctor restored the previous settings and started the server again.
+O SSH não reiniciou. O Doctor restaurou as configurações anteriores e iniciou o servidor novamente.
+
+The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
+O servidor SSH está parado. O Doctor restaurou as configurações anteriores, mas não conseguiu iniciar o servidor. Peça a um administrador para iniciá-lo.

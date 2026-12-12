@@ -25798,3 +25798,9 @@ Doctor को /etc/ssh/sshd_config.d पढ़ने के लिए प्र�
 
 Check in step 2
 चरण 2 में जाँचें
+
+SSH failed to restart. Doctor restored the previous settings and started the server again.
+SSH फिर से शुरू नहीं हो सका। Doctor ने पिछली सेटिंग बहाल करके सर्वर दोबारा शुरू किया।
+
+The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
+SSH सर्वर बंद है। Doctor ने पिछली सेटिंग बहाल की, लेकिन सर्वर शुरू नहीं कर सका। किसी प्रशासक से सर्वर शुरू करने को कहें।
