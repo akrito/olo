@@ -238,6 +238,7 @@ enum Msg {
     Tick,
     /// A display came, went or is known to this connection now.
     Displays,
+    /// This bar is closing even if its display is already back.
     BarClosing(olo_kit::WindowId),
     /// Something to ask the person, in a window of the main bar's.
     Effect(Effect),
