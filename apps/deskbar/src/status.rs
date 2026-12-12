@@ -1381,16 +1381,15 @@ mod tests {
     /// folder is watched for it); one in a folder of Olo's own always.
     #[test]
     fn a_runtime_path_is_followed_only_with_its_writer() {
-        let root = PathBuf::from(format!("/var/tmp/olo-deskbar-follow-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("olo-state")).unwrap();
+        let scratch = crate::test_dir::new("deskbar-follow-");
+        let root = scratch.path();
+        std::fs::create_dir(root.join("olo-state")).unwrap();
         let phone = root.join("olo-phone.json");
-        assert!(!worth_following(&phone, &root, false), "not there, nothing to write it");
-        assert!(worth_following(&phone, &root, true), "its writer runs");
+        assert!(!worth_following(&phone, root, false), "not there, nothing to write it");
+        assert!(worth_following(&phone, root, true), "its writer runs");
         std::fs::write(&phone, b"{}").unwrap();
-        assert!(worth_following(&phone, &root, false), "there already");
-        assert!(worth_following(&root.join("olo-state/sharing-wayland-1.json"), &root, false), "a folder of Olo's own");
-        let _ = std::fs::remove_dir_all(&root);
+        assert!(worth_following(&phone, root, false), "there already");
+        assert!(worth_following(&root.join("olo-state/sharing-wayland-1.json"), root, false), "a folder of Olo's own");
     }
 
     /// DiskBackup's state is followed while it shows here and not
@@ -1398,42 +1397,42 @@ mod tests {
     /// flag saying so each time (a write to it heard, or not).
     #[test]
     fn diskbackups_state_is_followed_only_while_it_shows() {
-        use std::sync::mpsc;
-        let root = PathBuf::from(format!("/var/tmp/olo-deskbar-backup-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        use std::{io::Write as _, sync::mpsc};
+        const MARKER_HANG_GUARD: Duration = Duration::from_secs(75);
+        let scratch = crate::test_dir::new("deskbar-backup-");
+        let root = scratch.path();
         let (settings, state) = (root.join("settings.json"), root.join("state.json"));
-        std::fs::write(&settings, b"{}").unwrap();
+        let mut marker = std::fs::File::create(&settings).unwrap();
+        marker.write_all(b"{}").unwrap();
         std::fs::write(&state, b"{}").unwrap();
         let (tx, heard) = mpsc::channel::<Vec<PathBuf>>();
-        let tx = Mutex::new(tx);
-        let watch = olo_kit::watch::watch([settings], move |paths| {
-            let _ = tx.lock().unwrap().send(paths.to_vec());
+        let watch = olo_kit::watch::watch([settings.clone()], move |paths| {
+            let _ = tx.send(paths.to_vec());
         })
         .expect("a watch");
-        let written_and_heard = |within: Duration| {
-            while heard.try_recv().is_ok() {}
+        // Both files share one inotify queue. The state write must come
+        // before the settings write or in the same batch. Keep settings
+        // open so a late close can't mark the next batch.
+        let mut written_and_heard = || {
             std::fs::write(&state, b"{}").unwrap();
-            let until = std::time::Instant::now() + within;
-            while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
-                match heard.recv_timeout(left) {
-                    Ok(paths) if paths.contains(&state) => return true,
-                    Ok(_) => continue,
-                    Err(_) => return false,
+            marker.write_all(b" ").unwrap();
+            let mut saw_state = false;
+            loop {
+                let paths = heard.recv_timeout(MARKER_HANG_GUARD).expect("the watch missed the settings write");
+                saw_state |= paths.contains(&state);
+                if paths.contains(&settings) {
+                    return saw_state;
                 }
             }
-            false
         };
         let following = Mutex::new(false);
-        assert!(!written_and_heard(Duration::from_millis(400)), "followed before it showed");
+        assert!(!written_and_heard(), "followed before it showed");
         follow_while(&watch, &following, || true, &state);
         assert!(*following.lock().unwrap());
-        assert!(written_and_heard(Duration::from_secs(5)), "not followed once it shows");
+        assert!(written_and_heard(), "not followed once it shows");
         follow_while(&watch, &following, || false, &state);
         assert!(!*following.lock().unwrap());
-        assert!(!written_and_heard(Duration::from_millis(400)), "still followed once it doesn't show");
-        drop(watch);
-        let _ = std::fs::remove_dir_all(&root);
+        assert!(!written_and_heard(), "still followed once it doesn't show");
     }
 
     /// What the supervisor writes every few seconds and the bar doesn't

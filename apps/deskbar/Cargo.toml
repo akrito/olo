@@ -27,3 +27,4 @@ image = { version = "0.25", default-features = false }
 
 [dev-dependencies]
 olo-kit = { workspace = true, features = ["lint"] }
+tempfile = "3"

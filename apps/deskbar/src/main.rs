@@ -26,6 +26,10 @@
 //! widgets are a view of their own over the bar (`widgets::Layer`): a
 //! reading draws only them.
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 mod approve;
 mod coming;
 mod glances;
