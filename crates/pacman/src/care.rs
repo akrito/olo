@@ -242,20 +242,29 @@ pub fn cached(cache_dirs: &[PathBuf]) -> HashMap<(String, String), PathBuf> {
     kept
 }
 
-/// The image OS Updates found for the running kernel before an update.
-/// A custom kernel may never have put an image in the modules folder.
+/// Watch the running kernel's image if we saw it before the update.
+/// If OS Updates opened later, a kernel that supports modules still
+/// needs its modules folder. A custom kernel may keep its image elsewhere.
 pub struct RunningKernel(Option<PathBuf>);
 
 impl RunningKernel {
     pub fn observe(root: &Path) -> Self {
         let release = std::fs::read_to_string(root.join("proc/sys/kernel/osrelease")).unwrap_or_default();
         let release = release.trim();
-        let image = root.join("usr/lib/modules").join(release).join("vmlinuz");
-        Self((!release.is_empty() && image.is_file()).then_some(image))
+        if release.is_empty() {
+            return Self(None);
+        }
+        let modules = root.join("usr/lib/modules").join(release);
+        let image = modules.join("vmlinuz");
+        if image.is_file() {
+            Self(Some(image))
+        } else {
+            Self(root.join("proc/modules").is_file().then_some(modules))
+        }
     }
 
     pub fn replaced(&self) -> bool {
-        self.0.as_ref().is_some_and(|image| matches!(image.try_exists(), Ok(false)))
+        self.0.as_ref().is_some_and(|path| matches!(path.try_exists(), Ok(false)))
     }
 }
 
@@ -328,7 +337,7 @@ mod tests {
     use crate::tests::{scratch, write};
 
     #[test]
-    fn a_restart_requires_a_kernel_image_that_was_there() {
+    fn a_restart_follows_the_loss_of_a_previously_installed_image() {
         let tmp = scratch("kernel");
         let root = tmp.path();
         write(root, "proc/sys/kernel/osrelease", "custom\n");
@@ -340,6 +349,34 @@ mod tests {
         std::fs::remove_file(root.join("usr/lib/modules/custom/vmlinuz")).unwrap();
         assert!(packaged.replaced());
         assert!(!custom.replaced());
+    }
+
+    #[test]
+    fn reopening_updates_after_the_running_kernels_modules_were_removed() {
+        let tmp = scratch("kernel");
+        let root = tmp.path();
+        write(root, "proc/sys/kernel/osrelease", "old\n");
+        write(root, "proc/modules", "");
+        write(root, "usr/lib/modules/new/vmlinuz", "kernel");
+        assert!(RunningKernel::observe(root).replaced());
+    }
+
+    #[test]
+    fn a_custom_kernel_can_keep_its_image_outside_the_modules_folder() {
+        let tmp = scratch("kernel");
+        let root = tmp.path();
+        write(root, "proc/sys/kernel/osrelease", "custom\n");
+        write(root, "proc/modules", "");
+        write(root, "usr/lib/modules/custom/modules.dep", "");
+        assert!(!RunningKernel::observe(root).replaced());
+    }
+
+    #[test]
+    fn a_kernel_built_without_modules_needs_no_modules_folder() {
+        let tmp = scratch("kernel");
+        let root = tmp.path();
+        write(root, "proc/sys/kernel/osrelease", "builtin\n");
+        assert!(!RunningKernel::observe(root).replaced());
     }
 
     /// The Maintenance section's lists: Arch's news read from its feed
