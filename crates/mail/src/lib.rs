@@ -963,6 +963,10 @@ impl Session {
 
     /// [`Session::command`], with what its OK said (a COPYUID's UIDs).
     fn command_said(&mut self, cmd: &str) -> Result<(Vec<Untagged>, String), String> {
+        self.read_command(cmd, false)
+    }
+
+    fn read_command(&mut self, cmd: &str, summary: bool) -> Result<(Vec<Untagged>, String), String> {
         self.tag += 1;
         let tag = format!("o{}", self.tag);
         self.send(&format!("{tag} {cmd}"))?;
@@ -1012,8 +1016,20 @@ impl Session {
                         }
                         held += n;
                         one.text.push_str(trimmed);
-                        let mut bytes = vec![0u8; n];
+                        let keep = if summary { n.min(imap::summary_limit(trimmed)) } else { n };
+                        let mut bytes = vec![0u8; keep];
                         self.stream.read_exact(&mut bytes).map_err(lost)?;
+                        // Some servers send the whole section. Count every
+                        // byte against the command but keep only the prefix.
+                        // Consume the rest before reading the next UID.
+                        if keep < n {
+                            let extra = (n - keep) as u64;
+                            let mut tail = io::Read::by_ref(&mut self.stream).take(extra);
+                            if io::copy(&mut tail, &mut io::sink()).map_err(lost)? != extra {
+                                self.broken = true;
+                                return Err("the server closed the connection".into());
+                            }
+                        }
                         one.literals.push(bytes);
                         line = self.line().map_err(lost)?;
                     }

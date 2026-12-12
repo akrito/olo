@@ -138,6 +138,7 @@ struct State {
     said: Vec<String>,
     /// It lists with what each mailbox has (LIST-STATUS).
     list_status: bool,
+    ignore_count: bool,
     /// It has MOVE (else a client copies and expunges).
     moves: bool,
     /// It says UIDPLUS (a server without it can't take only some
@@ -196,7 +197,7 @@ impl Server {
         for (at, raw) in messages {
             any.boxes[0].add(at, &raw, Vec::new());
         }
-        let state = Arc::new(Mutex::new(State { any, accounts: HashMap::new(), logins: Vec::new(), said: Vec::new(), list_status: true, moves: true, uidplus: true }));
+        let state = Arc::new(Mutex::new(State { any, accounts: HashMap::new(), logins: Vec::new(), said: Vec::new(), list_status: true, ignore_count: false, moves: true, uidplus: true }));
         let bell = Arc::new(Bell { rung: Mutex::new(0), cv: std::sync::Condvar::new() });
         let (st, b) = (state.clone(), bell.clone());
         let _ = std::thread::Builder::new().name("standin-imap".into()).spawn(move || {
@@ -278,6 +279,11 @@ impl Server {
     /// It asks each mailbox's STATUS, not listing them with it.
     pub fn without_list_status(&self) {
         self.lock().list_status = false;
+    }
+
+    /// Send the entire section even when a client asks for a prefix.
+    pub fn without_partial_fetch(&self) {
+        self.lock().ignore_count = true;
     }
 
     /// It has no MOVE: a client copies, flags deleted and expunges.
@@ -566,6 +572,7 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
         } else {
             lock().said.push(cmd.clone());
             let mut st = lock();
+            let ignore_count = st.ignore_count;
             let (list_status, moves, st_uidplus) = (st.list_status, st.moves, st.uidplus);
             let b = st.boxes(&user);
             let current = c.current.min(b.boxes.len() - 1);
@@ -682,7 +689,7 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
                     let _ = write!(out, "* {} FETCH ({}", p + 1, parts.join(" "));
                     for spec in &specs {
                         let whole = body_section(m.raw.as_bytes(), spec.section);
-                        let (piece, origin) = match spec.range {
+                        let (piece, origin) = match spec.range.filter(|_| !ignore_count) {
                             Some((from, most)) => {
                                 let start = from.min(whole.len());
                                 let end = from.saturating_add(most).min(whole.len());

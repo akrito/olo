@@ -297,10 +297,27 @@ fn fetched(u: &Untagged, summary: bool) -> Option<Fetched> {
 /// first words and attachment indicators.
 pub const SUMMARY_BYTES: usize = 12 * 1024;
 
+// One extra byte distinguishes an exact fit from a cut field.
+const HEADER_BYTES: usize = 256 * 1024;
+const HEADER_READ: usize = HEADER_BYTES + 1;
+
+/// How much of a summary literal to keep if the server ignores our
+/// count. The last section name precedes the literal length.
+pub(super) fn summary_limit(line: &str) -> usize {
+    let section = line.rsplit_once('[').map_or("", |(_, s)| s);
+    if section.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("TEXT]")) { SUMMARY_BYTES } else { HEADER_READ }
+}
+
+/// A continuation at the cut belongs to the preceding field. A field
+/// is complete once the first byte of the following line says so.
+fn complete_fields(header: &[u8]) -> usize {
+    header[..HEADER_READ].windows(2).rposition(|pair| pair[0] == b'\n' && !matches!(pair[1], b' ' | b'\t')).map_or(0, |i| i + 1)
+}
+
 fn summary_items_for(gmail: bool) -> String {
     let fields = crate::mime::summary_header_fields();
     let gmail = if gmail { " X-GM-THRID X-GM-MSGID" } else { "" };
-    format!("UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS ({fields})] BODY.PEEK[TEXT]<0.{SUMMARY_BYTES}>{gmail}")
+    format!("UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS ({fields})]<0.{HEADER_READ}> BODY.PEEK[TEXT]<0.{SUMMARY_BYTES}>{gmail}")
 }
 
 impl Session {
@@ -392,7 +409,7 @@ impl Session {
         }
         let summary = items.contains("BODY.PEEK[HEADER.FIELDS");
         let verb = if by_uid { "UID FETCH" } else { "FETCH" };
-        let answers = self.command(&format!("{verb} {set} ({items})"))?;
+        let (answers, _) = self.read_command(&format!("{verb} {set} ({items})"), summary)?;
         // (A server may tell of a message's flags changing, unasked, in
         // the middle of what was asked: two rows of one UID, one of its
         // flags alone. Merged, not the first kept: a flags row first, a
@@ -417,8 +434,18 @@ impl Session {
         // TEXT alone may start with words that look like headers.
         if summary {
             for row in &mut out {
-                if row.header.is_none() {
-                    row.body = None;
+                match &mut row.header {
+                    None => row.body = None,
+                    Some(head) if head.len() > HEADER_BYTES => {
+                        head.truncate(complete_fields(head));
+                        // The cut may have hidden the MIME type or encoding.
+                        row.body = None;
+                    }
+                    Some(_) => {
+                        if let Some(body) = &mut row.body {
+                            body.truncate(SUMMARY_BYTES);
+                        }
+                    }
                 }
             }
         }
@@ -735,6 +762,7 @@ mod tests {
         assert_eq!(f.body.as_deref(), Some(&b"hi"[..]));
         let plain_items = summary_items_for(false);
         assert!(plain_items.contains("BODY.PEEK[HEADER.FIELDS ("));
+        assert!(plain_items.contains(&format!(")]<0.{HEADER_READ}>")));
         assert!(plain_items.contains(&format!("BODY.PEEK[TEXT]<0.{SUMMARY_BYTES}>")));
         assert!(!plain_items.contains("X-GM-THRID"));
         for &h in crate::mime::Header::ALL {

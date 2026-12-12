@@ -319,3 +319,43 @@ fn search_repairs_the_subject_without_undoing_a_star() {
     assert_eq!(kept.flags, flags);
     assert_eq!(&found[0].2, kept);
 }
+
+#[test]
+fn a_long_field_does_not_cost_the_folder_its_other_messages() {
+    let raw = format!(
+        "From: Sam <sam@example.org>\r\nSubject: Forwarded\r\nTo: jo@example.org,\r\n{}Message-ID: <late@example.org>\r\n\r\nBody.",
+        "\tzoe@example.org,\r\n".repeat(15_000)
+    );
+    for ignores_count in [false, true] {
+        let dir = test_dir::new("mail-budget-");
+        let store = Store::at(dir.path());
+        let account = Account { provider: Provider::Gmail, address: "jo@example.org".into() };
+        let id = account.id();
+        let imap = standin::Server::start(Vec::new());
+        imap.account(&account.address, true);
+        if ignores_count {
+            imap.without_partial_fetch();
+        }
+        for message in ["Subject: First\r\n\r\nOne", &raw, "Subject: Last\r\n\r\nThree"] {
+            imap.put_of(&account.address, "INBOX", standin::ago(60), message, &[]);
+        }
+        let mut s = Session::open_at(&olo_mail::Server::Plain(imap.address()), &account, olo_mail::Auth::Password(standin::PASSWORD.into())).unwrap();
+        let sync = |s: &mut Session| sync::sync_in(s, &account, &store, None, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        sync(&mut s);
+        let rows = store.summaries(&id, "INBOX");
+        assert_eq!(rows.iter().map(|r| r.subject.as_str()).collect::<Vec<_>>(), ["First", "Forwarded", "Last"]);
+        let row = &rows[1];
+        assert_eq!(row.from.address, "sam@example.org");
+        assert!(row.to.is_empty(), "the list must not show half a To field");
+        assert!(row.id.is_empty() && row.snippet.is_empty());
+        assert!(row.gm_id.is_some() && row.thread.is_some());
+        let said = imap.said().len();
+        assert!(!sync(&mut s).changed);
+        assert!(!imap.said()[said..].iter().any(|line| line.contains("BODY.PEEK")));
+        let key = key_of(&id, "", "INBOX", 1, 2);
+        sync::whole_in(&mut s, &account, &store, "INBOX", 1, 2, &key, false).unwrap();
+        let repaired = &store.summaries(&id, "INBOX")[1];
+        assert_eq!(repaired.id, "late@example.org");
+        assert_eq!(repaired.snippet, "Body.");
+    }
+}
