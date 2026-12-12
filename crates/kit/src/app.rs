@@ -871,7 +871,7 @@ impl Frame {
                     // (Only where the app can be quit from its menus:
                     // `menu::app_quits`.)
                     Some(crate::keys::Leave::Quit) if crate::menu::app_quits() => {
-                        olo_interface::quit();
+                        crate::menu::quit_from_shortcut();
                         cx.stop_propagation();
                     }
                     _ => {}

@@ -741,6 +741,8 @@ static SCHEDULING: AtomicBool = AtomicBool::new(false);
 enum Tell {
     /// Look at what's next due, and set a timer for it.
     Schedule,
+    /// Quit from a dialog goes through the main window's discard check.
+    Quit,
     /// A timer came due.
     Tick,
 }
@@ -2889,40 +2891,38 @@ impl Passwords {
         self.changed();
     }
 
-    /// Passwords ends (its main window closed, or Quit): the generator's
-    /// recipe kept. While it is the SSH agent only its windows go, and it
-    /// stays as locked or unlocked as it was: ended, olo-session would
-    /// start it again at once, locked, and the next ssh, `op` or login
-    /// in Chrome would ask for the password again. With a secret it
-    /// copied still on the clipboard it runs on without its windows until
-    /// that has left (so it can still be pasted), and ends then; opened
-    /// meanwhile, it carries on.
+    /// Close the windows. Keep serving SSH if we own the socket, or
+    /// stay until a copied secret expires. A launch can reopen the window.
     fn quit(&mut self) {
+        use zeroize::Zeroize as _;
+
         self.save_settings();
         let agent = self.agent && self.security.ssh_agent;
-        if agent || self.secret_until.is_some_and(|t| t > Instant::now()) {
-            // (Its windows go; nothing else of it does.)
-            olo_kit::stay_resident();
-            self.leaving = !agent;
-            if let Some(w) = self.main.take() {
-                w.close();
-            }
-            if let Some(w) = self.generator.take() {
-                w.messenger().send(GeneratorMsg::Close);
-            }
-            if let Some(w) = self.problems.take().and_then(|p| p.window) {
-                w.close();
-            }
-            if let Some(w) = self.review.as_mut().and_then(|r| r.window.take()) {
-                w.close();
-            }
-            if let Some(w) = self.merge_window.take() {
-                w.close();
-            }
-            self.changed();
-            return;
+        if !agent && self.secret_until.is_none_or(|t| t <= Instant::now()) {
+            return self.end();
         }
-        self.end();
+        olo_kit::stay_resident();
+        self.leaving = !agent;
+        self.lock.focus(false);
+        self.lock.password.zeroize();
+        self.revealed.clear();
+        self.close_editor();
+        // Keep the sync plan. Only closing Review Sync itself declines it.
+        if let Some(review) = &mut self.review {
+            review.window = None;
+        }
+
+        // The main window has already asked about edits. Give dialogs
+        // their usual close request so a prompt answers with no choice.
+        let main = self.main.take().map(|w| w.id());
+        olo_kit::all_windows(move |cx| {
+            if Some(cx.window_id()) == main {
+                cx.close_window();
+            } else {
+                cx.request_close();
+            }
+        });
+        self.changed();
     }
 
     /// Quit: let go of the sockets it serves first, then end. (The kit
@@ -2951,7 +2951,6 @@ impl Passwords {
 
     fn open_main(&mut self) {
         self.leaving = false;
-        // (Gone if it was closed while we hold the clipboard.)
         if let Some(w) = self.main.as_ref().filter(|w| w.is_open()) {
             olo_kit::raise(Some(w));
             return;
@@ -2960,8 +2959,7 @@ impl Passwords {
         self.main = Some(olo_kit::open_window(WindowOptions::new("Passwords", w as f32, h as f32).min_size(MIN_WIDTH, MIN_HEIGHT).keep_size("main"), MainView::new));
     }
 
-    /// The main window's close: asks about an edit first; else Passwords
-    /// ends (and so do its other windows).
+    /// Ask about unsaved changes before closing the windows.
     pub fn close_requested(&mut self) -> bool {
         if self.editor.as_ref().is_some_and(|e| e.changed()) {
             self.ask_discard(Then::Close);
@@ -3637,7 +3635,15 @@ impl Passwords {
                 if !security.auto_sync {
                     self.sync_due = None;
                 }
+                let changed_agent = self.agent && self.security.ssh_agent != security.ssh_agent;
                 self.security = *security;
+                if changed_agent && self.main.is_none() {
+                    if !self.security.ssh_agent {
+                        return self.quit();
+                    }
+                    // Turned back on before the clipboard cleared.
+                    self.leaving = false;
+                }
                 self.changed();
                 return;
             }
@@ -3931,6 +3937,7 @@ fn main() {
     olo_kit::run(APP_ID, move |cx| {
         let proxy = olo_kit::proxy();
         instance::listen(APP_ID, proxy.clone());
+        olo_kit::menu::on_quit_shortcut(|| olo_kit::proxy().send(Tell::Quit));
         // Logins for Chrome's pages, the palette's search and op.
         let keychain = proxy.clone();
         let mut served = Vec::new();
@@ -4114,6 +4121,9 @@ fn main() {
             let message = match message.downcast::<Tell>() {
                 Ok(tell) => {
                     match *tell {
+                        Tell::Quit => {
+                            crate::app().close_requested();
+                        }
                         Tell::Tick => {
                             timer = None;
                             crate::app().tick();

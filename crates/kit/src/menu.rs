@@ -2224,6 +2224,20 @@ pub fn app_quits() -> bool {
     QUITS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+static QUIT_SHORTCUT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// Register once at startup to handle Quit in windows without their own
+/// Quit menu item. The handler runs on the window's looper. A resident
+/// app can close its windows here and keep serving requests.
+pub fn on_quit_shortcut(quit: fn()) {
+    QUIT_SHORTCUT.set(quit).expect("Quit shortcut already registered");
+}
+
+pub(crate) fn quit_from_shortcut() {
+    let quit = QUIT_SHORTCUT.get().copied().unwrap_or(olo_interface::quit);
+    quit();
+}
+
 /// The command of the window's menu bar that keystroke `k` chooses, if
 /// any (for a view that takes the keys for itself, to let one through).
 /// From a view's key handler, the menus are as they were said as the

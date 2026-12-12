@@ -5003,9 +5003,12 @@ it.
   on the profile's Quit where some window of the app has Quit in its
   bar (`menu::app_quits`: so never Deskbar, the login screen, an
   agent-only Passwords), as BeOS's Alt+Q went to the app from any of
-  its windows (`keys::closes_or_quits`). Both matched as the bar's keys
-  are, by the profile and with a terminal app's added Shift: matched as
-  a plain ⌘W, neither did anything in Rex's dialogs (Ben, 2026-11-23,
+  its windows (`keys::closes_or_quits`). An app that needs to handle
+  Quit itself can register `menu::on_quit_shortcut` once at startup.
+  The handler runs on the dialog's looper. Passwords sends its app
+  looper the request so it can ask about edits before closing.
+  Both keys follow the profile and include Shift in terminal apps.
+  With a fixed ⌘W, neither worked in Rex's dialogs (Ben, 2026-11-23,
   "in a floating window like the edit repository one i don't seem to
   be able to press cmd+q or cmd+w"). A key without the command key
   returns at once (1 ns; 167 ns a chord, opt-level 1). With no
@@ -31261,10 +31264,10 @@ codes count down), an editor with templates per category, a Password
 Generator panel, and File/Edit/Item/View menus (⌘C username, ⇧⌘C password,
 ⇧⌘O one-time code, ⌘0 All Items, ⌘1–⌘9 the vaults by place, as
 `app_keys` has them). Secrets go to the clipboard with
-`olo_kit::copy::secret` and leave after `clear_seconds` (quit before,
-Passwords runs on without its windows until they do: `Passwords::quit`
-closes them and ends at the next thing due, the secret's time; opened
-meanwhile, it carries on). A field (or website) drags out as text onto
+`olo_kit::copy::secret` and leave after `clear_seconds`. If the windows
+close before then, Passwords keeps the clipboard until the secret
+expires. It then exits unless it still serves SSH or the user reopened
+the window. A field (or website) drags out as text onto
 another app's field (`Detail::drag`, what goes `Passwords::dragged_field`:
 a one-time password's current code;
 the picture shows the field's name, never the value). It opens locked and locks after
@@ -31628,13 +31631,22 @@ and locking refused, Passwords keeps the keys) on
 `olo_xdg::ssh_agent_socket()` (one a display), which olo-session puts in
 `SSH_AUTH_SOCK` as a login starts (unless the login gave one) and
 exports to systemd and D-Bus activation. olo-session starts `olo-passwords
---agent` at login (`REAL_SHELL`): Passwords without a window, staying
-when its window closes or it is quit (`stay_resident`; `Passwords::quit`
-closes its windows only), as locked or unlocked as it was, and opened by
-a launch as before. Ended, olo-session would start it again at once,
-locked, and the next ssh or login would ask for the password again. With
-the agent turned off, it exits `SERVICE_NOT_WANTED` and isn't started again. Each request
-of a program of the person's own (`SO_PEERCRED`) is a keychain request
+--agent` at login (`REAL_SHELL`). While Passwords serves that socket
+and the setting is on, closing the main window or choosing Quit closes
+the windows and keeps the process running. A launch reopens the window.
+The vault keeps its lock state and the usual lock rules still apply.
+Passwords hides any revealed fields and clears unfinished password input.
+
+Turning off the SSH agent with the window closed lets Passwords exit
+after any clipboard delay. With the window open, it waits for Quit or
+Close. A new `--agent` process with the setting off exits with
+`SERVICE_NOT_WANTED`, so olo-session stops restarting it. A process that
+could not bind the socket does not stay open for SSH. The live test in
+`apps/passwords/tests/resident.rs` uses a private desktop and a disposable
+store.
+
+Passwords handles requests from programs running as the same user
+(`SO_PEERCRED`) as keychain requests
 (`Request::SshKeys`, `SshSign`, made in process with
 `Incoming::local` and the program's pid), so it's answered as `op`'s:
 once unlocked (an agent-only Passwords opens its window to be unlocked),
@@ -31790,7 +31802,7 @@ connection, and only for our own uid running an `olo-*` program
 screens"). `olo_keychain::call` blocks, so call
 it from a thread. One Passwords serves a display: `serve` refuses ("already
 served") where another answers, and takes a socket nothing answers. So
-a Passwords that quits lets go of its sockets first, the keychain's and
+before the process exits, Passwords releases both sockets, the keychain's and
 the SSH agent's (`Served` in main.rs: removed if still the files it
 bound, never another's): the kit runs a program on after it quits for
 what it copied, giving up its launch name, and a Passwords opened
