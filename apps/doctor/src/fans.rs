@@ -27,6 +27,9 @@ pub const SERVICE: &str = "olo-fans.service";
 /// Its program, beside ours.
 pub const PROGRAM: &str = "olo-fans";
 
+/// Where there is nothing to set.
+const CANT: &str = "This computer's fans can't be set (a ThinkPad's can, through thinkpad_acpi, and an ASUS laptop's, through its firmware's fan curves).";
+
 /// Whether two files hold the same bytes (neither missing).
 fn same(a: &Path, b: &Path) -> bool {
     match (std::fs::read(a), std::fs::read(b)) {
@@ -83,8 +86,9 @@ pub fn steps_with(profile: Profile, bin: &Path, places: &Places, units: &dyn Fn(
     // Kept whether or not the driver takes levels now: it may only do so
     // because someone loaded it again by hand, which the computer's next
     // start undoes (Ben's P1, 2026-11-12: Cool chosen, the service
-    // running, and nothing set since that morning's restart).
-    if std::fs::read_to_string(places.modprobe()).ok().as_deref() != Some(CONF) {
+    // running, and nothing set since that morning's restart). A
+    // ThinkPad's alone: an ASUS laptop's curves need no driver option.
+    if places.fan().exists() && std::fs::read_to_string(places.modprobe()).ok().as_deref() != Some(CONF) {
         steps.push(Step::WriteFile { path: places.modprobe(), content: CONF.to_owned(), mode: 0o644 });
     }
     word(&mut steps);
@@ -109,7 +113,7 @@ pub fn steps_with(profile: Profile, bin: &Path, places: &Places, units: &dyn Fn(
 /// password is asked once), and not at all where nothing is to change.
 pub fn apply(profile: Profile, places: &Places, progress: &mut dyn FnMut(String)) -> Result<String, String> {
     if look(places).is_none() {
-        return Err("This computer's fans can't be set (a ThinkPad's can, through thinkpad_acpi).".into());
+        return Err(CANT.into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
@@ -141,7 +145,7 @@ pub fn from_the_command_line(args: &[String]) -> i32 {
     match args.first().map(String::as_str) {
         None => {
             match look(&places) {
-                None => println!("This computer's fans can't be set (a ThinkPad's can, through thinkpad_acpi)."),
+                None => println!("{CANT}"),
                 Some(s) => {
                     println!("profile: {}", s.profile.word());
                     println!("service: {}", if s.installed { "installed" } else { "not installed" });
@@ -201,6 +205,25 @@ mod tests {
         for r in helper::run_steps(steps) {
             r.unwrap();
         }
+    }
+
+    /// An ASUS laptop (its firmware's curves, no thinkpad_acpi): Cool
+    /// installs the service and says the word, and leaves the
+    /// ThinkPad driver's option alone.
+    #[test]
+    fn an_asus_laptop_gets_the_service_without_a_driver_option() {
+        let root = PathBuf::from(format!("/var/tmp/olo-doctor-fans-asus-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let places = Places::under(&root.join("root"));
+        put(root.join("root/sys/class/hwmon/hwmon8/name"), "asus_custom_fan_curve\n");
+        let bin = root.join("bin");
+        put(bin.join(PROGRAM), "the program");
+        let first = steps(Profile::Cooler, &bin, &places);
+        assert!(!first.iter().any(|s| matches!(s, Step::WriteFile { path, .. } if *path == places.modprobe())), "{first:?}");
+        run(&first);
+        let s = look(&places).unwrap();
+        assert_eq!((s.profile, s.installed, s.control), (Profile::Cooler, true, true));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

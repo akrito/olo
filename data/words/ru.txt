@@ -2344,6 +2344,9 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 Автопрофиль · кривая вентиляторов из прошивки
 
+Auto profile · {}
+Профиль Авто · {}
+
 Auto-Tiling
 Автомозаика
 
@@ -6547,6 +6550,9 @@ Firmer
 Firmware curve
 Кривая из прошивки
 
+Firmware curve · {}
+Кривая из прошивки · {}
+
 First Page
 Первая страница
 
@@ -7975,6 +7981,9 @@ Install just
 Install olo-armadad and the “oa” command
 Установить olo-armadad и команду «oa»
 
+Install the Fan Service
+Установить службу вентиляторов
+
 Install the Helper…
 Установить помощник…
 
@@ -8323,11 +8332,23 @@ Moving the Vault
 New items are shared with this project’s agents.
 Новые элементы доступны агентам проекта.
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo может запускать вентиляторы этого компьютера раньше, чем придёт нагрев, с профилем для каждого режима питания (Настройки ▸ Питание), чтобы процессор не замедлялся из-за перегрева под нагрузкой. Его служба вентиляторов (olo-fans) не установлена. Исправление устанавливает её, и тогда ранние кривые вентиляторов действуют в каждом режиме питания с профилем Прохладно, Прохладнее или Минимальный нагрев: по умолчанию в Olo это Сбалансированный (Прохладно) и Производительность (Прохладнее). Энергосбережение и любой режим с профилем Авто сохраняют собственные кривые прошивки.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo не удалось сохранить ваш выбор Chrome. Повторите попытку или выберите «Скачать копию Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo сохранил ваш выбор, но не смог запустить установленный Chrome.
+
+Olo’s curve still on fan {}
+На вентиляторе {} всё ещё кривая Olo
+
+Olo’s curve still on fans {}
+На вентиляторах {} всё ещё кривая Olo
+
+Olo’s fan curve
+Кривая вентиляторов Olo
 
 Remove Items
 Удалить элементы
@@ -8361,6 +8382,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 Служба сейфа, пароли и ключи останутся на этом хосте.
+
+The power modes can't set the fans
+Режимы питания не могут управлять вентиляторами
 
 The provider account selection will be cleared.
 Выбор учётной записи провайдера будет отменён.
@@ -21298,6 +21322,9 @@ other: и ещё {n} панели
 and {} more
 и ещё {}
 
+another program set the fans’ curves
+кривые вентиляторов задала другая программа
+
 answered
 отвечено
 
@@ -21567,6 +21594,18 @@ exit code {}
 
 exited
 завершён
+
+fan {} couldn’t be given back to the firmware
+вентилятор {} не удалось вернуть прошивке
+
+fan {} refused Olo’s curve
+вентилятор {} не принял кривую Olo
+
+fans {} couldn’t be given back to the firmware
+вентиляторы {} не удалось вернуть прошивке
+
+fans {} refused Olo’s curve
+вентиляторы {} не приняли кривую Olo
 
 fields
 поля
@@ -21865,6 +21904,9 @@ last seen recently
 left to the firmware for now
 пока управляет прошивка
 
+left to the firmware: {}
+управляет прошивка: {}
+
 less than a minute
 меньше минуты
 
@@ -22095,6 +22137,9 @@ olo-termd работает (процесс {}, время работы {}).
 
 on
 вкл.
+
+on Olo’s fan curve
+по кривой вентиляторов Olo
 
 on a fast core at a high clock
 на быстром ядре при высокой частоте
@@ -22611,6 +22656,9 @@ this event
 
 this host
 этот хост
+
+this kernel can’t give the fans back to the firmware
+это ядро не может вернуть вентиляторы прошивке
 
 this site
 этот сайт
@@ -24924,6 +24972,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} {}, {}, {}
 {1} {0} {2} г., {3}
+
+{} · the fan service is stopped
+{} · служба вентиляторов остановлена
 
 {}, {} there
 {}, местное время {}

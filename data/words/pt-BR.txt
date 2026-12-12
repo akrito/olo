@@ -2320,6 +2320,9 @@ Recusado pelo modo automático: {}
 Auto profile · the firmware's own curve
 Perfil automático · curva do firmware
 
+Auto profile · {}
+Perfil Automático · {}
+
 Auto-Tiling
 Organização automática
 
@@ -6465,6 +6468,9 @@ Mais firme
 Firmware curve
 Curva do firmware
 
+Firmware curve · {}
+Curva do firmware · {}
+
 First Page
 Primeira página
 
@@ -7885,6 +7891,9 @@ Instalar só
 Install olo-armadad and the “oa” command
 Instalar o olo-armadad e o comando “oa”
 
+Install the Fan Service
+Instalar o serviço de ventoinhas
+
 Install the Helper…
 Instalar componente auxiliar…
 
@@ -8233,11 +8242,23 @@ Movendo o cofre
 New items are shared with this project’s agents.
 Os novos itens são compartilhados com os agentes do projeto.
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+O Olo pode girar as ventoinhas deste computador à frente do calor, com um perfil para cada modo de energia (Preferências ▸ Energia), para que o processador não fique lento pelo calor sob carga. O serviço de ventoinhas (olo-fans) não está instalado. A correção o instala, e as curvas de ventoinha antecipadas passam a valer em todo modo de energia cujo perfil seja Fresco, Mais frio ou O mais frio: como o Olo vem, Equilibrado (Fresco) e Desempenho (Mais frio). Economia de energia, e qualquer modo em Automático, mantêm as curvas próprias do firmware.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 O Olo não conseguiu salvar sua escolha do Chrome. Tente de novo ou selecione «Baixar a do Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 O Olo salvou sua escolha, mas não conseguiu abrir o Chrome instalado.
+
+Olo’s curve still on fan {}
+Curva do Olo ainda na ventoinha {}
+
+Olo’s curve still on fans {}
+Curva do Olo ainda nas ventoinhas {}
+
+Olo’s fan curve
+Curva de ventoinha do Olo
 
 Remove Items
 Remover itens
@@ -8271,6 +8292,9 @@ Compartilhar com os agentes do projeto
 
 The Vault service and its passwords and keys stay on this host.
 O serviço do cofre, suas senhas e chaves permanecem neste host.
+
+The power modes can't set the fans
+Os modos de energia não conseguem ajustar as ventoinhas
 
 The provider account selection will be cleared.
 A seleção da conta do provedor será desfeita.
@@ -21132,6 +21156,9 @@ other: e mais {n} painéis
 and {} more
 e mais {}
 
+another program set the fans’ curves
+outro programa definiu as curvas das ventoinhas
+
 answered
 respondido
 
@@ -21397,6 +21424,18 @@ código de saída {}
 
 exited
 encerrado
+
+fan {} couldn’t be given back to the firmware
+não foi possível devolver a ventoinha {} ao firmware
+
+fan {} refused Olo’s curve
+a ventoinha {} recusou a curva do Olo
+
+fans {} couldn’t be given back to the firmware
+não foi possível devolver as ventoinhas {} ao firmware
+
+fans {} refused Olo’s curve
+as ventoinhas {} recusaram a curva do Olo
 
 fields
 campos
@@ -21689,6 +21728,9 @@ visto recentemente
 left to the firmware for now
 por enquanto, a cargo do firmware
 
+left to the firmware: {}
+a cargo do firmware: {}
+
 less than a minute
 menos de um minuto
 
@@ -21917,6 +21959,9 @@ olo-termd em execução (processo {}, ativo há {}).
 
 on
 ativado
+
+on Olo’s fan curve
+na curva de ventoinha do Olo
 
 on a fast core at a high clock
 em um núcleo rápido, em alta frequência
@@ -22413,6 +22458,9 @@ este evento
 
 this host
 este host
+
+this kernel can’t give the fans back to the firmware
+este kernel não consegue devolver as ventoinhas ao firmware
 
 this site
 este site
@@ -24449,6 +24497,9 @@ Ficou na lixeira: {}.
 
 {} {}, {}, {}
 {1} de {0} de {2}, {3}
+
+{} · the fan service is stopped
+{} · o serviço de ventoinhas está parado
 
 {}, {} there
 {}, {} no local

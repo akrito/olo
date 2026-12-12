@@ -1,6 +1,6 @@
 [package]
 name = "olo-fans"
-description = "Keeps a ThinkPad cool ahead of its firmware's own fan curve, so nothing is throttled for heat (a root service)"
+description = "Keeps a ThinkPad cool ahead of its firmware's own fan curve, and gives an ASUS laptop's firmware earlier curves, so nothing is throttled for heat (a root service)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,4 +11,5 @@ path = "src/main.rs"
 
 [dependencies]
 olo-crash.workspace = true
+olo-system.workspace = true
 libc = "0.2"

@@ -2320,6 +2320,9 @@ Geweigerd door de automatische modus: {}
 Auto profile · the firmware's own curve
 Automatisch profiel · curve van de firmware
 
+Auto profile · {}
+Profiel Automatisch · {}
+
 Auto-Tiling
 Automatisch tegelen
 
@@ -6465,6 +6468,9 @@ Steviger
 Firmware curve
 Firmwarecurve
 
+Firmware curve · {}
+Firmwarecurve · {}
+
 First Page
 Eerste pagina
 
@@ -7885,6 +7891,9 @@ Alleen installeren
 Install olo-armadad and the “oa” command
 olo-armadad en de opdracht ‘oa’ installeren
 
+Install the Fan Service
+Ventilatordienst installeren
+
 Install the Helper…
 Hulpprogramma installeren…
 
@@ -8233,11 +8242,23 @@ Kluis wordt verplaatst
 New items are shared with this project’s agents.
 Nieuwe items worden gedeeld met de projectagenten.
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo kan de ventilatoren van deze computer de warmte voor laten zijn, met een profiel voor elke energiemodus (Voorkeuren ▸ Energie), zodat de processor onder belasting niet door hitte wordt afgeremd. De ventilatordienst (olo-fans) is niet geïnstalleerd. De oplossing installeert hem, en daarna gelden de vroegere ventilatorcurves in elke energiemodus met als profiel Koel, Koeler of Koelst: zoals Olo wordt geleverd, Gebalanceerd (Koel) en Prestaties (Koeler). Energiebesparing, en elke modus op Automatisch, houden de eigen curves van de firmware.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
+
+Olo’s curve still on fan {}
+Olo’s curve nog op ventilator {}
+
+Olo’s curve still on fans {}
+Olo’s curve nog op ventilatoren {}
+
+Olo’s fan curve
+Olo’s ventilatorcurve
 
 Remove Items
 Items verwijderen
@@ -8271,6 +8292,9 @@ Delen met projectagenten
 
 The Vault service and its passwords and keys stay on this host.
 De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host staan.
+
+The power modes can't set the fans
+De energiemodi kunnen de ventilatoren niet instellen
 
 The provider account selection will be cleared.
 De keuze van het provideraccount wordt gewist.
@@ -21132,6 +21156,9 @@ other: en nog {n} panelen
 and {} more
 en nog {}
 
+another program set the fans’ curves
+een ander programma heeft de ventilatorcurves ingesteld
+
 answered
 beantwoord
 
@@ -21397,6 +21424,18 @@ afsluitcode {}
 
 exited
 afgesloten
+
+fan {} couldn’t be given back to the firmware
+ventilator {} kon niet aan de firmware worden teruggegeven
+
+fan {} refused Olo’s curve
+ventilator {} weigerde Olo’s curve
+
+fans {} couldn’t be given back to the firmware
+ventilatoren {} konden niet aan de firmware worden teruggegeven
+
+fans {} refused Olo’s curve
+ventilatoren {} weigerden Olo’s curve
 
 fields
 velden
@@ -21689,6 +21728,9 @@ onlangs nog gezien
 left to the firmware for now
 voorlopig door de firmware geregeld
 
+left to the firmware: {}
+door de firmware geregeld: {}
+
 less than a minute
 minder dan een minuut
 
@@ -21917,6 +21959,9 @@ olo-termd is actief (proces {}, draait al {}).
 
 on
 aan
+
+on Olo’s fan curve
+op Olo’s ventilatorcurve
 
 on a fast core at a high clock
 op een snelle kern met hoge klokfrequentie
@@ -22413,6 +22458,9 @@ deze afspraak
 
 this host
 deze host
+
+this kernel can’t give the fans back to the firmware
+deze kernel kan de ventilatoren niet aan de firmware teruggeven
 
 this site
 deze site
@@ -24449,6 +24497,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} {}, {}, {}
 {1} {0} {2}, {3}
+
+{} · the fan service is stopped
+{} · de ventilatordienst is gestopt
 
 {}, {} there
 {}, {} plaatselijke tijd

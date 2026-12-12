@@ -5399,7 +5399,7 @@ fn power_modes(roots: &Roots, r: &mut Report) {
             }
         }
         let places = if roots.fs == std::path::Path::new("/") { olo_system::fans::Places::here() } else { olo_system::fans::Places::under(&roots.fs) };
-        if places.fan().is_file() && roots.bin.join(crate::fans::PROGRAM).is_file() {
+        if olo_system::fans::look(&places).is_some() && roots.bin.join(crate::fans::PROGRAM).is_file() {
             steps.extend(crate::fans::steps_with(olo_system::fans::Profile::Cool, &roots.bin, &places, &*roots.units));
         }
         for action in [UnitAction::Reload, UnitAction::Enable, UnitAction::Restart] {
@@ -6084,6 +6084,26 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
     // asked after the profiles became three, and "cool" as kept before
     // reads as Cooler, so the service went unchecked: a test found it,
     // 2026-11-19.)
+    // Not installed: the power modes can't choose the fans' profile, and
+    // Preferences shows no fan menu. It came only with the power modes'
+    // own first install, so an ASUS PX13 whose follower was there before
+    // Olo could set its fans was never offered it (2026-12-12).
+    // (Where the follower isn't installed, "power-modes:missing" offers
+    // it, the fan service with it.)
+    let follower = roots.fs.join(olo_system::gpu_tuning::FOLLOWER_UNIT_PATH.trim_start_matches('/')).is_file();
+    if !state.installed && follower && roots.bin.join(crate::fans::PROGRAM).is_file() {
+        let mut steps = crate::fans::steps_with(olo_system::fans::Profile::Cool, &roots.bin, &places, &*roots.units);
+        // (The follower writes the profile the mode wants, at once.)
+        steps.push(Step::Unit { name: olo_system::gpu_tuning::FOLLOWER_SERVICE.into(), action: UnitAction::Restart });
+        r.findings.push(Finding {
+            id: "fans:missing".into(),
+            severity: Severity::Advice,
+            title: "The power modes can't set the fans".into(),
+            detail: "Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.".into(),
+            fix: Some(Fix { label: "Install the Fan Service".into(), root: true, steps }),
+        });
+        return;
+    }
     if !state.installed || !state.profile.ours() {
         return;
     }
@@ -8026,13 +8046,28 @@ mod tests {
         w(places.fan(), "status:\t\tenabled\nspeed:\t\t2880\nlevel:\t\tauto\n");
         w(places.fan_control(), "Y\n");
         w(roots.bin.join(crate::fans::PROGRAM), "the program");
+        // The service not installed, nor the power modes' follower: the
+        // follower's own finding offers both, so nothing here.
         assert!(ids(&scan(&roots)).is_empty());
+        // The follower installed before the fans could be set (an ASUS
+        // PX13's, 2026-12-12): the service offered, the follower told.
+        let follower = roots.fs.join(olo_system::gpu_tuning::FOLLOWER_UNIT_PATH.trim_start_matches('/'));
+        w(follower.clone(), "the follower's unit");
+        let r = scan(&roots);
+        assert_eq!(ids(&r), ["fans:missing"]);
+        let steps = &r.find("fans:missing").unwrap().fix.as_ref().unwrap().steps;
+        assert!(steps.iter().any(|s| matches!(s, Step::CopyFile { to, .. } if *to == places.program())));
+        assert!(steps.iter().any(|s| matches!(s, Step::Unit { name, action: UnitAction::Restart } if name == olo_system::gpu_tuning::FOLLOWER_SERVICE)));
+        std::fs::remove_file(follower).unwrap();
         // Cool, as Preferences puts it there, the service running.
         w(places.program(), "the program");
         w(places.unit(), crate::fans::UNIT);
         w(places.profile(), "cool\n");
         w(places.modprobe(), CONF);
         w(places.status(), "level=auto why=\n");
+        // (Running: its pid names a live olo-fans.)
+        w(places.pid(), "77\n");
+        w(roots.fs.join("proc/77/comm"), "olo-fans\n");
         let r = scan(&roots);
         assert!(ids(&r).is_empty(), "{:?}", ids(&r));
         assert!(r.fine.iter().any(|f| f.title == "The fans run ahead of the heat"));
@@ -8052,11 +8087,12 @@ mod tests {
         assert!(r.find("fans:next-start").unwrap().fix.is_none());
         // The driver takes levels and the service isn't running.
         w(places.fan_control(), "Y\n");
-        std::fs::remove_dir_all(places.running()).unwrap();
+        std::fs::remove_file(places.pid()).unwrap();
         let r = scan(&roots);
         assert_eq!(ids(&r), ["fans:stopped"]);
         assert!(matches!(r.find("fans:stopped").unwrap().fix.as_ref().unwrap().steps.as_slice(), [Step::Unit { action: UnitAction::Restart, .. }]));
         // Running, and older than the installed Olo.
+        w(places.pid(), "77\n");
         w(places.status(), "level=4 why=19 W\n");
         w(roots.bin.join(crate::fans::PROGRAM), "the program, a newer build's");
         let r = scan(&roots);

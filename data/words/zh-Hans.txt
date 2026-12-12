@@ -2308,6 +2308,9 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 自动配置 · 使用固件风扇曲线
 
+Auto profile · {}
+自动配置文件 · {}
+
 Auto-Tiling
 自动平铺
 
@@ -6424,6 +6427,9 @@ Firmer
 Firmware curve
 固件曲线
 
+Firmware curve · {}
+固件曲线 · {}
+
 First Page
 第一页
 
@@ -7840,6 +7846,9 @@ Install just
 Install olo-armadad and the “oa” command
 安装 olo-armadad 和“oa”命令
 
+Install the Fan Service
+安装风扇服务
+
 Install the Helper…
 安装辅助程序…
 
@@ -8188,11 +8197,23 @@ Moving the Vault
 New items are shared with this project’s agents.
 新条目会与项目智能体共享。
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo 可以按每种电源模式的配置文件（偏好设置 ▸ 电源）让这台电脑的风扇先于热量转起来，使处理器在负载下不因过热而降速。它的风扇服务 (olo-fans) 尚未安装。修复会安装它，之后在配置文件为凉爽、更凉爽或最凉爽的每种电源模式中，更早的风扇曲线都会生效：按 Olo 的默认设置，即平衡（凉爽）和性能（更凉爽）。省电，以及设为自动的任何模式，保持固件自己的曲线。
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo 无法保存你选择的 Chrome 版本。请重试，或选择“下载 Olo 自己的副本”。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo 已保存你的选择，但无法启动已安装的 Chrome。
+
+Olo’s curve still on fan {}
+风扇 {} 仍在使用 Olo 的曲线
+
+Olo’s curve still on fans {}
+风扇 {} 仍在使用 Olo 的曲线
+
+Olo’s fan curve
+Olo 的风扇曲线
 
 Remove Items
 移除条目
@@ -8226,6 +8247,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 保险库服务及其中的密码和密钥将保留在此主机上。
+
+The power modes can't set the fans
+电源模式无法设置风扇
 
 The provider account selection will be cleared.
 将取消选择提供商账户。
@@ -21049,6 +21073,9 @@ other: 以及另外 {n} 个窗格
 and {} more
 以及另外 {} 项
 
+another program set the fans’ curves
+另一个程序设置了风扇曲线
+
 answered
 已答复
 
@@ -21312,6 +21339,18 @@ exit code {}
 
 exited
 已退出
+
+fan {} couldn’t be given back to the firmware
+无法把风扇 {} 交还给固件
+
+fan {} refused Olo’s curve
+风扇 {} 拒绝了 Olo 的曲线
+
+fans {} couldn’t be given back to the firmware
+无法把风扇 {} 交还给固件
+
+fans {} refused Olo’s curve
+风扇 {} 拒绝了 Olo 的曲线
 
 fields
 字段
@@ -21601,6 +21640,9 @@ last seen recently
 left to the firmware for now
 暂由固件控制
 
+left to the firmware: {}
+由固件控制：{}
+
 less than a minute
 不足 1 分钟
 
@@ -21828,6 +21870,9 @@ olo-termd 正在运行（进程 {}，已运行 {}）。
 
 on
 开
+
+on Olo’s fan curve
+使用 Olo 的风扇曲线
 
 on a fast core at a high clock
 在高频率的高性能核心上
@@ -22314,6 +22359,9 @@ this event
 
 this host
 此主机
+
+this kernel can’t give the fans back to the firmware
+此内核无法把风扇交还给固件
 
 this site
 此网站
@@ -24213,6 +24261,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} {}, {}, {}
 {2}年{0}{1}日 {3}
+
+{} · the fan service is stopped
+{} · 风扇服务已停止
 
 {}, {} there
 当地时间：{} {}

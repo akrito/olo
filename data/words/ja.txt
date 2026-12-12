@@ -2308,6 +2308,9 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 自動プロファイル · ファームウェアの制御曲線
 
+Auto profile · {}
+自動プロファイル · {}
+
 Auto-Tiling
 自動タイル表示
 
@@ -6424,6 +6427,9 @@ Firmer
 Firmware curve
 ファームウェアの制御曲線
 
+Firmware curve · {}
+ファームウェアの制御曲線 · {}
+
 First Page
 最初のページ
 
@@ -7840,6 +7846,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad と “oa” コマンドをインストール
 
+Install the Fan Service
+ファンサービスをインストール
+
 Install the Helper…
 補助プログラムをインストール…
 
@@ -8188,11 +8197,23 @@ Moving the Vault
 New items are shared with this project’s agents.
 新しい項目はプロジェクトのエージェントと共有されます。
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo は、電源モードごとのプロファイル（環境設定 ▸ 電源）で、このコンピューターのファンを熱より先に回せます。負荷がかかっても、プロセッサーが熱で遅くなりません。ファンサービス (olo-fans) がインストールされていません。修正するとインストールされ、プロファイルが冷却、より低温、冷却優先の電源モードでは早めのファン曲線が有効になります。Olo の初期設定では、バランス（冷却）とパフォーマンス（より低温）です。省電力と、自動に設定したモードでは、ファームウェア自身の曲線のままです。
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 起動するChromeの選択を保存できませんでした。もう一度試すか、「Olo独自のものをダウンロード」を選んでください。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 選択を保存しましたが、インストール済みのChromeを起動できませんでした。
+
+Olo’s curve still on fan {}
+ファン {} はまだ Olo の曲線
+
+Olo’s curve still on fans {}
+ファン {} はまだ Olo の曲線
+
+Olo’s fan curve
+Olo のファン曲線
 
 Remove Items
 項目を削除
@@ -8226,6 +8247,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 保管庫サービスと保管庫内のパスワードと鍵はこのホストに残ります。
+
+The power modes can't set the fans
+電源モードでファンを設定できません
 
 The provider account selection will be cleared.
 プロバイダーのアカウントの選択が解除されます。
@@ -21049,6 +21073,9 @@ other: ほか{n}個のペイン
 and {} more
 ほか{}件
 
+another program set the fans’ curves
+別のプログラムがファン曲線を設定しています
+
 answered
 回答済み
 
@@ -21312,6 +21339,18 @@ exit code {}
 
 exited
 終了
+
+fan {} couldn’t be given back to the firmware
+ファン {} をファームウェアに戻せませんでした
+
+fan {} refused Olo’s curve
+ファン {} が Olo の曲線を受け付けませんでした
+
+fans {} couldn’t be given back to the firmware
+ファン {} をファームウェアに戻せませんでした
+
+fans {} refused Olo’s curve
+ファン {} が Olo の曲線を受け付けませんでした
 
 fields
 フィールド
@@ -21601,6 +21640,9 @@ last seen recently
 left to the firmware for now
 現在はファームウェアに任せています
 
+left to the firmware: {}
+ファームウェアに任せています: {}
+
 less than a minute
 1分未満
 
@@ -21828,6 +21870,9 @@ olo-termdは実行中です（プロセス{}、稼働時間{}）。
 
 on
 オン
+
+on Olo’s fan curve
+Olo のファン曲線で動作中
 
 on a fast core at a high clock
 高速コアで高クロック動作
@@ -22314,6 +22359,9 @@ this event
 
 this host
 このホスト
+
+this kernel can’t give the fans back to the firmware
+このカーネルはファンをファームウェアに戻せません
 
 this site
 このサイト
@@ -24213,6 +24261,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} {}, {}, {}
 {2}年{0}{1}日 {3}
+
+{} · the fan service is stopped
+{} · ファンサービスは停止しています
 
 {}, {} there
 現地時刻：{} {}

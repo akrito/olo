@@ -2320,6 +2320,9 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 स्वचालित प्रोफ़ाइल · फ़र्मवेयर का अपना पंखा नियंत्रण
 
+Auto profile · {}
+स्वतः प्रोफ़ाइल · {}
+
 Auto-Tiling
 अपने आप टाइल करें
 
@@ -6465,6 +6468,9 @@ Firmer
 Firmware curve
 फ़र्मवेयर का वक्र
 
+Firmware curve · {}
+फ़र्मवेयर का वक्र · {}
+
 First Page
 पहला पेज
 
@@ -7885,6 +7891,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad और “oa” कमांड इंस्टॉल करें
 
+Install the Fan Service
+पंखा सेवा इंस्टॉल करें
+
 Install the Helper…
 सहायक इंस्टॉल करें…
 
@@ -8233,11 +8242,23 @@ Moving the Vault
 New items are shared with this project’s agents.
 नए आइटम प्रोजेक्ट के एजेंटों के साथ साझा होते हैं।
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo इस कंप्यूटर के पंखों को गर्मी से पहले चला सकता है, हर पावर मोड के लिए एक प्रोफ़ाइल के साथ (वरीयताएँ ▸ पावर), ताकि भार में प्रोसेसर गर्मी के कारण धीमा न हो। इसकी पंखा सेवा (olo-fans) इंस्टॉल नहीं है। सुधार इसे इंस्टॉल करता है, और फिर हर उस पावर मोड में जिसकी प्रोफ़ाइल ठंडा, और ठंडा या सबसे ठंडा है, पहले शुरू होने वाले पंखा वक्र लागू होते हैं: Olo जैसा आता है, उसमें संतुलित (ठंडा) और प्रदर्शन (और ठंडा)। ऊर्जा बचत, और स्वतः पर सेट कोई भी मोड, फ़र्मवेयर के अपने वक्र रखते हैं।
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo आपका Chrome का चुनाव सहेज नहीं सका। फिर कोशिश करें या «Olo की अपनी डाउनलोड करें» चुनें।
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ने आपका चुनाव सहेज लिया, लेकिन इंस्टॉल किया हुआ Chrome नहीं चला सका।
+
+Olo’s curve still on fan {}
+पंखा {} पर अब भी Olo का वक्र
+
+Olo’s curve still on fans {}
+पंखों {} पर अब भी Olo का वक्र
+
+Olo’s fan curve
+Olo का पंखा वक्र
 
 Remove Items
 आइटम हटाएँ
@@ -8271,6 +8292,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।
+
+The power modes can't set the fans
+पावर मोड पंखों को सेट नहीं कर सकते
 
 The provider account selection will be cleared.
 प्रदाता के खाते का चयन हट जाएगा।
@@ -21132,6 +21156,9 @@ other: और {n} पैनल
 and {} more
 और {} अन्य
 
+another program set the fans’ curves
+किसी दूसरे प्रोग्राम ने पंखों के वक्र तय किए हैं
+
 answered
 जवाब दिया गया
 
@@ -21397,6 +21424,18 @@ exit code {}
 
 exited
 बाहर निकला
+
+fan {} couldn’t be given back to the firmware
+पंखा {} वापस फ़र्मवेयर को नहीं सौंपा जा सका
+
+fan {} refused Olo’s curve
+पंखा {} ने Olo का वक्र नहीं लिया
+
+fans {} couldn’t be given back to the firmware
+पंखे {} वापस फ़र्मवेयर को नहीं सौंपे जा सके
+
+fans {} refused Olo’s curve
+पंखे {} ने Olo का वक्र नहीं लिया
 
 fields
 फ़ील्ड
@@ -21689,6 +21728,9 @@ last seen recently
 left to the firmware for now
 फ़िलहाल फ़र्मवेयर के हवाले
 
+left to the firmware: {}
+फ़र्मवेयर के हवाले: {}
+
 less than a minute
 एक मिनट से कम
 
@@ -21917,6 +21959,9 @@ olo-termd चल रहा है (प्रक्रिया {}, अवधि 
 
 on
 चालू
+
+on Olo’s fan curve
+Olo के पंखा वक्र पर
 
 on a fast core at a high clock
 तेज़ कोर पर ऊँची क्लॉक गति से
@@ -22413,6 +22458,9 @@ this event
 
 this host
 यह होस्ट
+
+this kernel can’t give the fans back to the firmware
+यह कर्नेल पंखों को वापस फ़र्मवेयर को नहीं सौंप सकता
 
 this site
 यह साइट
@@ -24447,6 +24495,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} {}, {}, {}
 {1} {0} {2}, {3}
+
+{} · the fan service is stopped
+{} · पंखा सेवा बंद है
 
 {}, {} there
 वहाँ {}, {} बजे

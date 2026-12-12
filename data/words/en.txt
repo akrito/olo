@@ -768,6 +768,7 @@ Auto mode refused {} {n} actions
 Auto mode refused {} {n} commands
 Auto mode refused: {}
 Auto profile · the firmware's own curve
+Auto profile · {}
 Auto-Tiling
 Auto-Tiling Layout
 Auto-tiling layout:
@@ -2140,6 +2141,7 @@ Finnish
 Firm
 Firmer
 Firmware curve
+Firmware curve · {}
 First Page
 First folder
 First, as the main window
@@ -2612,6 +2614,7 @@ Install brush and make it olo-agent-armada’s shell
 Install from:
 Install just
 Install olo-armadad and the “oa” command
+Install the Fan Service
 Install the Helper…
 Install the Rule
 Install the Vault service again if it doesn’t start.
@@ -2728,8 +2731,12 @@ Its harness says it is in this one
 Launch options to remove · {}
 Moving the Vault
 New items are shared with this project’s agents.
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo saved your choice but couldn’t start the installed Chrome.
+Olo’s curve still on fan {}
+Olo’s curve still on fans {}
+Olo’s fan curve
 Remove Items
 Remove Items…
 Remove the olo-agent-armada account, its home and the Vault
@@ -2741,6 +2748,7 @@ Setting up the Vault service…
 Share For
 Share with project’s agents
 The Vault service and its passwords and keys stay on this host.
+The power modes can't set the fans
 The provider account selection will be cleared.
 Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
 Stopped before anything was changed.
@@ -7015,6 +7023,7 @@ and the {n} items in it
 and {n} more
 and {n} more panes
 and {} more
+another program set the fans’ curves
 answered
 answered by Auto Approve
 answered by an allow rule
@@ -7103,6 +7112,10 @@ every hour
 every {n} minutes
 exit code {}
 exited
+fan {} couldn’t be given back to the firmware
+fan {} refused Olo’s curve
+fans {} couldn’t be given back to the firmware
+fans {} refused Olo’s curve
 fields
 files
 filtered
@@ -7199,6 +7212,7 @@ key file not found at {}
 last resort
 last seen recently
 left to the firmware for now
+left to the firmware: {}
 less than a minute
 less than a minute left
 level {} of 7
@@ -7275,6 +7289,7 @@ olo-complete didn't answer while learning.
 olo-complete didn’t start: Deskbar’s Upgrade installs it.
 olo-termd is running (process {}, up {}).
 on
+on Olo’s fan curve
 on a fast core at a high clock
 on battery
 on battery: it waits for power
@@ -7437,6 +7452,7 @@ this computer
 this connection still uses it
 this event
 this host
+this kernel can’t give the fans back to the firmware
 this site
 through QUIC
 through SSH
@@ -8070,6 +8086,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} words a minute · {}% right
 {} {}, {}
 {} {}, {}, {}
+{} · the fan service is stopped
 {}, {} there
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} µs a report typically, the longest {} µs

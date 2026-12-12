@@ -2320,6 +2320,9 @@ Denegado por el modo automático: {}
 Auto profile · the firmware's own curve
 Perfil automático · la curva propia del firmware
 
+Auto profile · {}
+Perfil Automático · {}
+
 Auto-Tiling
 Mosaico automático
 
@@ -6465,6 +6468,9 @@ Más firme
 Firmware curve
 Curva del firmware
 
+Firmware curve · {}
+Curva del firmware · {}
+
 First Page
 Primera página
 
@@ -7885,6 +7891,9 @@ Instalar solo
 Install olo-armadad and the “oa” command
 Instalar olo-armadad y el comando «oa»
 
+Install the Fan Service
+Instalar el servicio de ventiladores
+
 Install the Helper…
 Instalar el ayudante…
 
@@ -8233,11 +8242,23 @@ Trasladando la bóveda
 New items are shared with this project’s agents.
 Los elementos nuevos se comparten con los agentes del proyecto.
 
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo puede adelantar los ventiladores de este ordenador al calor, con un perfil para cada modo de energía (Preferencias ▸ Energía), para que el procesador no se ralentice por el calor bajo carga. Su servicio de ventiladores (olo-fans) no está instalado. La solución lo instala, y desde entonces las curvas de ventilador más tempranas se aplican en cada modo de energía cuyo perfil sea Fresco, Más fresco o Lo más fresco: tal como viene Olo, Equilibrado (Fresco) y Rendimiento (Más fresco). Ahorro de energía, y cualquier modo en Automático, mantienen las curvas propias del firmware.
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo no pudo guardar tu elección de Chrome. Vuelve a intentarlo o elige «Descargar la de Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo guardó tu elección, pero no pudo abrir el Chrome instalado.
+
+Olo’s curve still on fan {}
+Curva de Olo aún en el ventilador {}
+
+Olo’s curve still on fans {}
+Curva de Olo aún en los ventiladores {}
+
+Olo’s fan curve
+Curva de ventilador de Olo
 
 Remove Items
 Quitar elementos
@@ -8271,6 +8292,9 @@ Compartir con los agentes del proyecto
 
 The Vault service and its passwords and keys stay on this host.
 El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este host.
+
+The power modes can't set the fans
+Los modos de energía no pueden ajustar los ventiladores
 
 The provider account selection will be cleared.
 Se borrará la selección de la cuenta del proveedor.
@@ -21132,6 +21156,9 @@ other: y {n} paneles más
 and {} more
 y {} más
 
+another program set the fans’ curves
+otro programa fijó las curvas de los ventiladores
+
 answered
 respondido
 
@@ -21397,6 +21424,18 @@ código de salida {}
 
 exited
 terminado
+
+fan {} couldn’t be given back to the firmware
+el ventilador {} no se pudo devolver al firmware
+
+fan {} refused Olo’s curve
+el ventilador {} rechazó la curva de Olo
+
+fans {} couldn’t be given back to the firmware
+los ventiladores {} no se pudieron devolver al firmware
+
+fans {} refused Olo’s curve
+los ventiladores {} rechazaron la curva de Olo
 
 fields
 campos
@@ -21689,6 +21728,9 @@ visto recientemente
 left to the firmware for now
 en manos del firmware por ahora
 
+left to the firmware: {}
+en manos del firmware: {}
+
 less than a minute
 menos de un minuto
 
@@ -21917,6 +21959,9 @@ olo-termd se está ejecutando (proceso {}, activo desde hace {}).
 
 on
 activado
+
+on Olo’s fan curve
+con la curva de ventilador de Olo
 
 on a fast core at a high clock
 en un núcleo rápido a alta frecuencia
@@ -22413,6 +22458,9 @@ este evento
 
 this host
 este host
+
+this kernel can’t give the fans back to the firmware
+este kernel no puede devolver los ventiladores al firmware
 
 this site
 este sitio
@@ -24449,6 +24497,9 @@ No se importaron {}. «{}»: {}
 
 {} {}, {}, {}
 {1} {0} {2}, {3}
+
+{} · the fan service is stopped
+{} · el servicio de ventiladores está detenido
 
 {}, {} there
 {}, {} allí
