@@ -397,3 +397,59 @@ fn an_old_prefix_without_a_reported_size_is_repaired_only_once() {
         assert!(kept.subject.is_empty() && !kept.needs_heal());
     }
 }
+
+#[test]
+fn offline_after_search_or_sync_finds_both_bodies_with_a_shared_id() {
+    use olo_mail::book::Book;
+    let raw = bookstore_message();
+    for search in [true, false] {
+        let (mut s, account, store, _dir) = inbox(&raw);
+        let id = account.id();
+        let mut folders = store.folders(&id);
+        folders.push(Folder { name: "Copies".into(), validity: 2, ..Folder::default() });
+        store.save_folders(&id, &folders).unwrap();
+        let other = Summary { uid: 3, id: "bookstore-dec@example.com".into(), gm_id: Some(123), ..Summary::default() };
+        let plain = key_of(&id, &other.id, "Copies", 2, 3);
+        store.save_summaries(&id, "Copies", &[other]).unwrap();
+        store.save_body(&id, &plain, b"Other copy").unwrap();
+        let mut stale = truncated_summary(1, raw.len() as u32, Flags::default());
+        if search {
+            stale.id = "bookstore-dec@exam".into();
+        }
+        let old = key_of(&id, &stale.id, "INBOX", 1, 1);
+        store.save_body(&id, &old, raw.as_bytes()).unwrap();
+        store.save_summaries(&id, "INBOX", &[stale]).unwrap();
+        if search {
+            sync::search_in(&mut s, &account, &store, "ALL", 1, &["INBOX".into()]).unwrap();
+        } else {
+            let got = sync::sync_in(&mut s, &account, &store, Some(&[Role::Inbox]), &AtomicBool::new(false), &mut |_| {}).unwrap();
+            assert!(got.new.is_empty());
+        }
+        s.close();
+        let book = Book::new(store.load(&[account]), &[], 0);
+        assert_eq!(book.letters.len(), 2);
+        for letter in book.letters {
+            assert_eq!(letter.s.id, "bookstore-dec@example.com");
+            let bytes = store.body(&id, &letter.key).expect("body still available offline under its new key");
+            if letter.s.gm_id == Some(123) {
+                assert_eq!(bytes, b"Other copy");
+            } else {
+                assert_eq!(bytes, raw.as_bytes());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_whole_read_started_before_sync_finishes_under_the_repaired_key() {
+    let raw = bookstore_message();
+    let (mut s, account, store, _dir) = inbox(&raw);
+    let id = account.id();
+    let stale = truncated_summary(1, raw.len() as u32, Flags::default());
+    store.save_summaries(&id, "INBOX", &[stale]).unwrap();
+    let old = key_of(&id, "", "INBOX", 1, 1);
+    sync::sync_in(&mut s, &account, &store, None, &AtomicBool::new(false), &mut |_| {}).unwrap();
+    sync::whole_in(&mut s, &account, &store, "INBOX", 1, 1, &old, false).unwrap();
+    let new = key_of(&id, "bookstore-dec@example.com", "INBOX", 1, 1);
+    assert_eq!(store.body(&id, &new).as_deref(), Some(raw.as_bytes()));
+}

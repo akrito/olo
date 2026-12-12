@@ -505,6 +505,16 @@ impl Store {
         self.write(&path, raw)
     }
 
+    /// Give an offline body its repaired key before publishing the row.
+    /// Body writes replace the file, so a reader of the old key can
+    /// finish even if the new copy changes later.
+    pub(crate) fn link_body(&self, account: &str, old: &str, new: &str) -> io::Result<()> {
+        match std::fs::hard_link(self.body_path(account, old), self.body_path(account, new)) {
+            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::AlreadyExists) => Ok(()),
+            result => result,
+        }
+    }
+
     /// A message's body let go of: it changed on its server (a draft
     /// saved again keeps its Message-ID, so its key).
     pub fn forget_body(&self, account: &str, key: &str) {

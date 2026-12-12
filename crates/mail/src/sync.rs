@@ -20,6 +20,7 @@
 //! of the server), one at a time, each told back when it's done.
 
 use std::{
+    collections::HashMap,
     net::{Shutdown, TcpStream},
     sync::{
         Arc, Condvar, Mutex,
@@ -232,27 +233,85 @@ fn usable_summary_fetch(m: &Fetched) -> bool {
     m.header.is_some() && !m.flags.as_deref().is_some_and(deleted)
 }
 
-/// Refresh the message, keeping the flags already merged under the
-/// account lock and any server details missing from the reply.
-fn repair(existing: &mut Summary, mut new: Summary) {
-    new.flags = existing.flags;
-    new.gm_id = new.gm_id.or(existing.gm_id);
-    new.thread = new.thread.or(existing.thread);
-    if new.date == 0 {
-        new.date = existing.date;
-    }
-    if new.size == 0 {
-        new.size = existing.size;
-    }
-    *existing = new;
+/// Old identities of repaired rows, only for the duration of an
+/// account-locked update. A corrected Message-ID can change the key
+/// of another Gmail message with the same ID, even in another folder.
+#[derive(Default)]
+struct Repairs {
+    previous: HashMap<u32, Summary>,
+    read_as: Option<(u32, String)>,
 }
 
-fn merge_healed(now_kept: &mut [Summary], healed: &[Fetched]) {
-    for fm in healed {
-        if let Some(existing) = now_kept.iter_mut().find(|m| m.uid == fm.uid && m.needs_heal()) {
-            repair(existing, summary_of(fm));
+impl Repairs {
+    fn merge(&mut self, existing: &mut Summary, mut new: Summary) {
+        // Sync already merged flags under the lock. A search reply
+        // can predate a star or a read in another window.
+        new.flags = existing.flags;
+        new.gm_id = new.gm_id.or(existing.gm_id);
+        new.thread = new.thread.or(existing.thread);
+        if new.date == 0 {
+            new.date = existing.date;
+        }
+        if new.size == 0 {
+            new.size = existing.size;
+        }
+        let old = std::mem::replace(existing, new);
+        if existing.id != old.id || existing.gm_id != old.gm_id {
+            self.previous.insert(old.uid, old);
         }
     }
+
+    fn keep_bodies(&self, store: &Store, id: &str, folder: &str, validity: u32, kept: &[Summary]) -> std::io::Result<()> {
+        use crate::book::{letter_key, shared_ids};
+        if self.previous.is_empty() {
+            return Ok(());
+        }
+        let mut others = Vec::new();
+        if kept.iter().any(|m| m.gm_id.is_some() && self.previous.contains_key(&m.uid)) {
+            for f in store.folders(id).into_iter().filter(|f| f.name != folder) {
+                let messages = store.summaries(id, &f.name);
+                others.push((f, messages));
+            }
+        }
+        let siblings = others.iter().flat_map(|(_, rows)| rows);
+        let before = shared_ids(siblings.clone().chain(kept.iter().map(|m| self.previous.get(&m.uid).unwrap_or(m))));
+        let after = shared_ids(siblings.chain(kept));
+        let link = |name: &str, numbering, old: &Summary, new: &Summary| -> std::io::Result<()> {
+            let from = match &self.read_as {
+                Some((uid, key)) if folder == name && *uid == new.uid => key.clone(),
+                _ => letter_key(id, old, name, numbering, &before),
+            };
+            let to = letter_key(id, new, name, numbering, &after);
+            if from != to {
+                store.link_body(id, &from, &to)?;
+            }
+            Ok(())
+        };
+        let changed = |m: &Summary| before.contains(&m.id) != after.contains(&m.id);
+        for m in kept {
+            if let Some(old) = self.previous.get(&m.uid) {
+                link(folder, validity, old, m)?;
+            } else if changed(m) {
+                link(folder, validity, m, m)?;
+            }
+        }
+        for (f, rows) in others {
+            for m in rows.iter().filter(|m| changed(m)) {
+                link(&f.name, f.validity, m, m)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn merge_healed(now_kept: &mut [Summary], healed: &[Fetched]) -> Repairs {
+    let mut repairs = Repairs::default();
+    for fm in healed {
+        if let Some(existing) = now_kept.iter_mut().find(|m| m.uid == fm.uid && m.needs_heal()) {
+            repairs.merge(existing, summary_of(fm));
+        }
+    }
+    repairs
 }
 
 /// One mailbox looked at with `s`, what's kept of it brought up to date:
@@ -355,7 +414,7 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
             }
         }
     }
-    merge_healed(&mut now_kept, &healed);
+    let repairs = merge_healed(&mut now_kept, &healed);
     let t = now();
     let mut shared: Option<std::collections::HashSet<String>> = None;
     for fm in &fetched {
@@ -397,6 +456,7 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
         now_kept.drain(..extra);
     }
     if now_kept != before || !same {
+        repairs.keep_bodies(store, &id, &f.name, opened.validity, &now_kept).map_err(|e| e.to_string())?;
         store.save_summaries(&id, &f.name, &now_kept).map_err(|e| e.to_string())?;
         out.changed = true;
     }
@@ -630,38 +690,26 @@ pub fn kept_body(account: &Account, store: &Store, key: &str) -> Option<Vec<u8>>
 fn heal_summary_from_raw(account: &Account, store: &Store, folder: &str, validity: u32, uid: u32, key: &str, raw: &[u8]) {
     let id = account.id();
     let new = from_mail(&Fetched { uid, ..Fetched::default() }, mime::read(raw), false, raw.len() as u32);
-    let save_under_new_key = {
-        let Ok(_held) = store.lock(&id) else { return };
-        let folders = store.folders(&id);
-        if validity == 0 || !folders.iter().any(|f| f.name == folder && f.validity == validity) {
-            return;
-        }
-        let mut kept = store.summaries(&id, folder);
-        let Some(existing) = kept.iter_mut().find(|s| s.uid == uid) else { return };
-        let was = existing.clone();
-        repair(existing, new);
-        if *existing != was {
-            let repaired = existing.clone();
-            let _ = store.save_summaries(&id, folder, &kept);
-            if was.id.is_empty() && !repaired.id.is_empty() {
-                let new_key = if repaired.gm_id.is_some() {
-                    let mut all: Vec<Summary> = folders.iter().filter(|k| k.name != folder).flat_map(|k| store.summaries(&id, &k.name)).collect();
-                    all.extend(kept.iter().cloned());
-                    let shared = crate::book::shared_ids(all.iter());
-                    crate::book::letter_key(&id, &repaired, folder, validity, &shared)
-                } else {
-                    key_of(&id, &repaired.id, folder, validity, uid)
-                };
-                (new_key != key).then_some(new_key)
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    };
-    if let Some(new_key) = save_under_new_key {
-        let _ = store.save_body(&id, &new_key, raw);
+    let Ok(_held) = store.lock(&id) else { return };
+    if validity == 0 || !store.folders(&id).iter().any(|f| f.name == folder && f.validity == validity) {
+        return;
+    }
+    let mut kept = store.summaries(&id, folder);
+    let Some(existing) = kept.iter_mut().find(|s| s.uid == uid) else { return };
+    let was = existing.clone();
+    let mut repairs = Repairs::default();
+    repairs.merge(existing, new);
+    let changed = *existing != was;
+    // The read may have started under a UID key before another
+    // worker repaired the row. The body arrived under that old key.
+    if key != key_of(&id, &existing.id, folder, validity, uid) {
+        repairs.read_as = Some((uid, key.to_owned()));
+        repairs.previous.entry(uid).or_insert(was);
+    }
+    if let Err(e) = repairs.keep_bodies(store, &id, folder, validity, &kept) {
+        tracing::warn!("mail: could not keep the body under its new key ({e})");
+    } else if changed && let Err(e) = store.save_summaries(&id, folder, &kept) {
+        tracing::warn!("mail: could not keep the corrected summary ({e})");
     }
 }
 
@@ -711,10 +759,11 @@ pub fn search_in(s: &mut Session, account: &Account, store: &Store, criteria: &s
             continue;
         }
         let mut kept = store.summaries(&id, &f.name);
+        let mut repairs = Repairs::default();
         for mut m in found {
             match kept.iter_mut().find(|k| k.uid == m.uid) {
                 Some(existing) if existing.needs_heal() => {
-                    repair(existing, m);
+                    repairs.merge(existing, m);
                     m = existing.clone();
                 }
                 Some(_) => {}
@@ -723,6 +772,7 @@ pub fn search_in(s: &mut Session, account: &Account, store: &Store, criteria: &s
             out.push((f.name.clone(), opened.validity, m));
         }
         kept.sort_by_key(|m| m.uid);
+        repairs.keep_bodies(store, &id, &f.name, opened.validity, &kept).map_err(|e| e.to_string())?;
         store.save_summaries(&id, &f.name, &kept).map_err(|e| e.to_string())?;
     }
     Ok(out)
@@ -1151,8 +1201,8 @@ mod tests {
         let before = Summary { uid: 1, size: 20_000, ..Summary::default() };
         store.save_summaries(&fid, "INBOX", std::slice::from_ref(&before)).unwrap();
 
-        let key = key_of(&fid, "", "INBOX", 0, 1);
         let raw = b"From: <a@example.com>\r\nSubject: Should not heal\r\nMessage-ID: <z@example.com>\r\n\r\nBody.\r\n";
+        let key = key_of(&fid, "", "INBOX", 0, 1);
         heal_summary_from_raw(&account, &store, "INBOX", 0, 1, &key, raw);
 
         assert_eq!(store.summaries(&fid, "INBOX"), [before]);
