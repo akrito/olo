@@ -323,6 +323,8 @@ struct Resume {
     wayland_fd: RawFd,
     ipc_fd: RawFd,
     lock_fd: RawFd,
+    #[serde(default)]
+    services_fd: Option<RawFd>,
     backend: Vec<String>,
     server: Child,
     shell: Vec<Child>,
@@ -603,6 +605,15 @@ impl Session {
         for fd in [r.wayland_fd, r.ipc_fd, r.lock_fd] {
             set_cloexec(fd, true);
         }
+        let path = olo_protocol::services::socket_path(&runtime_dir(), &r.display);
+        let control = match r.services_fd {
+            Some(fd) => {
+                set_cloexec(fd, true);
+                // SAFETY: our own listener, handed over with the display sockets.
+                Some(services::Control::new(path, unsafe { UnixListener::from_raw_fd(fd) }))
+            }
+            None => services::Control::bind(&path),
+        };
         let (proxy_binary, retired) = r.proxy.as_ref().map_or((None, Vec::new()), |p| (p.binary, p.retired.clone()));
         // SAFETY: as above.
         let proxy = r.proxy.map(|p| unsafe {
@@ -641,10 +652,9 @@ impl Session {
             no_proxy: std::env::var_os("OLO_NO_WAYLAND_PROXY").is_some(),
             starting: false,
             greeter,
-            control: None,
+            control,
         };
         s.own_files();
-        s.control = services::Control::bind(&olo_protocol::services::socket_path(&runtime_dir(), &s.display));
         // (A session from before the mark says so from this upgrade on:
         // programs it started without the variable are at the computer
         // from now.)
@@ -715,6 +725,8 @@ impl Session {
         {
             w.nudge(&[std::process::id() as i32, s.server.pid]);
         }
+        // A request could already be waiting, with no new signal to come.
+        s.serve_services();
         s
     }
 
@@ -953,7 +965,8 @@ impl Session {
     /// those watching it, if it changed.
     fn serve_services(&mut self) {
         use olo_protocol::services::{Ask, Said};
-        let Some(mut control) = self.control.take() else { return };
+        // Restart can exec inside the loop. Keep the listener on the session.
+        let Some(control) = &mut self.control else { return };
         for (i, asked) in control.take() {
             let done = match &asked {
                 Err(message) => Err(message.clone()),
@@ -966,12 +979,15 @@ impl Session {
                 Ok(()) => Said::Services { services: self.services() },
                 Err(message) => Said::Error { message },
             };
-            control.answer(i, &said, matches!(asked, Ok(Ask::Watch)));
+            if let Some(control) = &mut self.control {
+                control.answer(i, &said, matches!(asked, Ok(Ask::Watch)));
+            }
         }
-        control.done_with_askers();
-        let now = control.watched().then(|| self.services());
-        control.changed(now.as_deref());
-        self.control = Some(control);
+        let now = self.control.as_ref().is_some_and(services::Control::watched).then(|| self.services());
+        if let Some(control) = &mut self.control {
+            control.done_with_askers();
+            control.changed(now.as_deref());
+        }
     }
 
     /// The shell service run by `program`.
@@ -1374,11 +1390,14 @@ impl Session {
         if let Some(p) = &proxy {
             fds.extend([p.direct_fd, p.proxied_fd]);
         }
+        let services_fd = self.control.as_ref().filter(|_| services::supports(exe(), services::LISTENER)).map(services::Control::fd);
+        fds.extend(services_fd);
         let resume = Resume {
             display: self.display.clone(),
             wayland_fd: fds[0],
             ipc_fd: fds[1],
             lock_fd: fds[2],
+            services_fd,
             backend: self.backend.clone(),
             server: self.server.clone(),
             shell: self.shell.clone(),

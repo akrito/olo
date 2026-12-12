@@ -7069,6 +7069,14 @@ the olo services and their status and lets me manage/restart them".
   Measured at rest, release builds, 10 s: 14,050 instructions before,
   16,560 after (one non-blocking accept a turn of a loop that already
   wakes every two seconds).
+- An upgraded session inherits the services listener along with the
+  display sockets. A request made during exec waits in the same accept
+  queue. An older session hands over no listener, so the new one binds
+  afresh. In the other direction the session checks the replacement for
+  the listener marker before it clears close-on-exec. An older build
+  would ignore the extra descriptor, unlink the socket and pass an
+  unused listener to every child. Without the marker it binds afresh
+  too. Requests during either change of version can lose the connection.
 - **For people and agents alike**: `olo-session services [--json]`,
   `olo-session restart|stop|start PROGRAM` (`olo-pool`, `olo-passwords`),
   and Preferences ▸ Services: the list (each service by the name a

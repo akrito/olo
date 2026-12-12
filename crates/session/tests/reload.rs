@@ -16,8 +16,83 @@ pub mod test_dir;
 
 const HANG_GUARD: Duration = Duration::from_secs(75);
 
-#[test]
-fn services_during_reload_report_the_replacement_server() {
+struct Session {
+    pid: i32,
+    home: std::path::PathBuf,
+    display: String,
+    server: i32,
+    gate: std::process::ChildStdin,
+    lines: std::io::Lines<BufReader<std::process::ChildStdout>>,
+}
+
+impl Session {
+    fn signal(&self, sig: i32) {
+        // Address our child's main thread so even the version with
+        // unmasked workers reaches reload before the first SIGIO.
+        // SAFETY: the child is ours and has not been reaped.
+        unsafe { assert_eq!(libc::syscall(libc::SYS_tgkill, self.pid, self.pid, sig), 0) }
+    }
+
+    fn connect(&self) -> UnixStream {
+        UnixStream::connect(socket_path(&self.home, &self.display)).unwrap()
+    }
+
+    fn line(&mut self) -> String {
+        self.lines.next().expect("session or server stopped").unwrap()
+    }
+
+    fn stop_server(&mut self) {
+        assert_eq!(self.line(), "stopping");
+        writeln!(self.gate, "go").unwrap();
+    }
+
+    fn replacement(&mut self) {
+        self.stop_server();
+        self.started();
+    }
+
+    fn started(&mut self) {
+        let line = self.line();
+        let (display, server) = line.split_once(' ').unwrap();
+        assert_eq!(display, self.display);
+        let next = server.parse().unwrap();
+        assert_ne!(self.server, next);
+        self.server = next;
+        // This server gets the Wayland and IPC sockets alone.
+        let sockets = fs::read_dir(format!("/proc/{next}/fd")).unwrap().filter_map(|e| fs::read_link(e.ok()?.path()).ok()).filter(|p| p.as_os_str().as_encoded_bytes().starts_with(b"socket:")).count();
+        assert_eq!(sockets, 2, "a session socket leaked to the window server");
+    }
+
+    // The replacement tells us it reached exec. It cannot run the
+    // session's resume code until we write to a separate pipe.
+    fn install(&self, marker: &str, mode: u32) {
+        let session = self.home.join("olo-session");
+        fs::rename(&session, self.home.join("next")).unwrap();
+        let pipe = std::ffi::CString::new(self.home.join("go").as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: a terminated path in our private runtime folder.
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        fs::write(&session, format!("#!/bin/sh\n# {marker}\necho replacing\nread -r go < \"$HOME/go\"\nexec \"$HOME/next\" \"$@\"\n")).unwrap();
+        fs::set_permissions(session, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    fn resume(&mut self) {
+        fs::write(self.home.join("go"), "resume\n").unwrap();
+        self.replacement();
+    }
+}
+
+fn answer(reader: &mut BufReader<UnixStream>) -> Said {
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    serde_json::from_str(&line).expect("a complete services reply")
+}
+
+fn server(reader: &mut BufReader<UnixStream>) -> i32 {
+    let Said::Services { services } = answer(reader) else { panic!("expected services") };
+    services.iter().find(|s| s.window_server).unwrap().pid
+}
+
+fn with_session(check: impl FnOnce(&mut Session) + Send + 'static) {
     let dir = test_dir::with_limit("reload-", 107 - "/olo-session-wayland-256.sock".len());
     let home = dir.path();
     // Give the real session a stand-in for its sibling olo-app-server.
@@ -46,38 +121,18 @@ fn services_during_reload_report_the_replacement_server() {
         .spawn()
         .unwrap();
     let pid = child.id() as i32;
-    let mut gate = child.stdin.take().unwrap();
-    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines().map(Result::unwrap);
+    let gate = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let (tx, rx) = mpsc::channel();
-    let socket_dir = home.to_owned();
+    let home = home.to_owned();
     let worker = std::thread::spawn(move || {
-        let line = lines.find(|s| s.starts_with("wayland-")).expect("the first server");
+        let line = lines.by_ref().map(Result::unwrap).find(|s| s.starts_with("wayland-")).expect("the first server");
         let (display, old) = line.split_once(' ').unwrap();
-        // Address the session's main thread so even the faulty version
-        // gets as far as reload before the process-wide SIGIO.
-        // SAFETY: this is our child and we have not reaped it.
-        assert_eq!(unsafe { libc::syscall(libc::SYS_tgkill, pid, pid, libc::SIGHUP) }, 0);
-        assert_eq!(lines.next().as_deref(), Some("stopping"));
-
-        let exposed = exposed_threads(pid);
-        let mut request = UnixStream::connect(socket_path(&socket_dir, display)).unwrap();
-        let sent = writeln!(request, "{}", serde_json::to_string(&Ask::List).unwrap());
-        writeln!(gate, "go").unwrap();
-        let next = lines.next();
-        assert!(exposed.is_empty(), "session threads left signals unblocked: {exposed:?}, next server {next:?}");
-        sent.unwrap();
-        let next = next.expect("the replacement server");
-        let (same, new) = next.split_once(' ').unwrap();
-        assert_eq!(same, display);
-        assert_ne!(new, old);
-        let reply = BufReader::new(request).lines().next().expect("services reply").unwrap();
-        let Said::Services { services } = serde_json::from_str(&reply).unwrap() else { panic!("{reply}") };
-        assert_eq!(services.iter().find(|s| s.window_server).unwrap().pid, new.parse::<i32>().unwrap());
-        // SAFETY: ask our child to stop, then release the replacement.
-        assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
-        assert_eq!(lines.next().as_deref(), Some("stopping"));
-        writeln!(gate, "go").unwrap();
-        assert!(lines.next().is_none());
+        let mut s = Session { pid, home, display: display.to_owned(), server: old.parse().unwrap(), gate, lines };
+        check(&mut s);
+        s.signal(libc::SIGTERM);
+        s.stop_server();
+        assert!(s.lines.next().is_none());
         tx.send(()).unwrap();
     });
     let done = rx.recv_timeout(HANG_GUARD);
@@ -86,8 +141,65 @@ fn services_during_reload_report_the_replacement_server() {
     }
     let status = child.wait().unwrap();
     assert_ne!(done, Err(mpsc::RecvTimeoutError::Timeout), "session stalled");
-    assert!(status.success(), "session ended with {status}");
     worker.join().unwrap();
+    assert!(status.success(), "session ended with {status}");
+}
+
+#[test]
+fn services_during_reload_report_the_replacement_server() {
+    with_session(|s| {
+        s.signal(libc::SIGHUP);
+        assert_eq!(s.line(), "stopping");
+        let exposed = exposed_threads(s.pid);
+        let mut request = s.connect();
+        let sent = writeln!(request, "{}", serde_json::to_string(&Ask::List).unwrap());
+        writeln!(s.gate, "go").unwrap();
+        s.started();
+        assert!(exposed.is_empty(), "session threads left signals unblocked: {exposed:?}");
+        sent.unwrap();
+        assert_eq!(server(&mut BufReader::new(request)), s.server);
+    });
+}
+
+const LISTENER: &str = "olo-session/services-listener/1";
+
+#[test]
+fn a_request_between_exec_and_resume_reaches_the_new_server() {
+    with_session(|s| {
+        s.install(LISTENER, 0o700);
+        s.signal(libc::SIGHUP);
+        assert_eq!(s.line(), "replacing");
+        let mut during = s.connect();
+        during.write_all(b"{\"do\":\"list\"}\n").unwrap();
+        s.resume();
+        assert_eq!(server(&mut BufReader::new(during)), s.server);
+    });
+}
+
+#[test]
+fn a_failed_exec_keeps_the_listener_private_and_working() {
+    with_session(|s| {
+        s.install(LISTENER, 0o600);
+        s.signal(libc::SIGHUP);
+        s.replacement();
+        let mut after = s.connect();
+        after.write_all(b"{\"do\":\"list\"}\n").unwrap();
+        assert_eq!(server(&mut BufReader::new(after)), s.server);
+    });
+}
+
+#[test]
+fn an_older_replacement_binds_without_inheriting_a_stale_socket() {
+    with_session(|s| {
+        s.install("", 0o700);
+        s.signal(libc::SIGHUP);
+        assert_eq!(s.line(), "replacing");
+        assert!(UnixStream::connect(socket_path(&s.home, &s.display)).is_err());
+        s.resume();
+        let mut after = s.connect();
+        after.write_all(b"{\"do\":\"list\"}\n").unwrap();
+        assert_eq!(server(&mut BufReader::new(after)), s.server);
+    });
 }
 
 // The listener is armed. Outside sigtimedwait even the main

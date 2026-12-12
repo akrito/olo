@@ -11,7 +11,7 @@
 use std::{
     io::{ErrorKind, Read, Write},
     os::{
-        fd::AsRawFd,
+        fd::{AsRawFd, RawFd},
         unix::net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
@@ -50,7 +50,45 @@ fn signalled(fd: i32) -> bool {
     }
 }
 
+/// A session from before the handoff ignores extra fields in Resume.
+/// It would pass the socket on to every child it starts. Look for the
+/// reader in the replacement only when we are about to exec it.
+pub fn supports(program: &Path, marker: &[u8]) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+    let Ok(mut file) = std::fs::File::options().read(true).custom_flags(libc::O_NONBLOCK).open(program) else { return false };
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return false;
+    }
+    let mut buf = [0u8; 32768];
+    let mut kept = 0;
+    while let Ok(n) = file.read(&mut buf[kept..]) {
+        if n == 0 {
+            break;
+        }
+        let end = kept + n;
+        // SAFETY: both slices are readable for the lengths given.
+        if !unsafe { libc::memmem(buf.as_ptr().cast(), end, marker.as_ptr().cast(), marker.len()) }.is_null() {
+            return true;
+        }
+        kept = end.min(marker.len() - 1);
+        buf.copy_within(end - kept..end, 0);
+    }
+    false
+}
+
+pub const LISTENER: &[u8] = b"olo-session/services-listener/1";
+
 impl Control {
+    pub fn fd(&self) -> RawFd {
+        self.listener.as_raw_fd()
+    }
+
+    // Exec keeps the socket's open file description and its SIGIO owner
+    // (our pid). Leaving the path alone keeps the accept queue, too.
+    pub fn new(path: PathBuf, listener: UnixListener) -> Control {
+        Control { listener, path, clients: Vec::new() }
+    }
+
     /// Listening at `path` (one left from a session before is replaced).
     pub fn bind(path: &Path) -> Option<Control> {
         let _ = std::fs::remove_file(path);
@@ -65,7 +103,7 @@ impl Control {
             eprintln!("olo-session: can't be signalled for its services' requests");
             return None;
         }
-        Some(Control { listener, path: path.to_owned(), clients: Vec::new() })
+        Some(Self::new(path.to_owned(), listener))
     }
 
     /// What's been asked since last time, without waiting: each request
