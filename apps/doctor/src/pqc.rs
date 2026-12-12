@@ -367,6 +367,83 @@ fn check_crypto_policy(roots: &Roots, out: &mut PqcAudit) {
     }
 }
 
+/// The key exchanges, ciphers and MACs the installed OpenSSH has
+/// (`ssh -Q kex`, `cipher` and `mac`), or `None` where it can't be asked.
+/// The drop-ins are written with only these: OpenSSH takes a name it
+/// doesn't have in `KexAlgorithms` for a fatal mistake, not a preference to
+/// pass over, and with one in `ssh_config.d` no `ssh`, `scp` or `git` over
+/// SSH starts at all ("Bad SSH2 KexAlgorithms"; in `sshd_config.d`, no
+/// connection is taken). Ubuntu 26.04's OpenSSH 10.2 has
+/// `mlkem768x25519-sha256` and neither `mlkem1024nistp384-sha384` nor
+/// `mlkem768nistp256-sha256` (Inferno, 2026-12-11: the nightly pull from
+/// GitHub failed, and sshd refused its configuration at the next boot).
+/// A `Roots` test gives the names in `etc/olo-doctor-ssh-q`.
+fn openssh_names(roots: &Roots) -> Option<std::collections::HashSet<String>> {
+    if let Ok(text) = std::fs::read_to_string(roots.fs.join("etc/olo-doctor-ssh-q")) {
+        return Some(text.split_whitespace().map(str::to_owned).collect());
+    }
+    if roots.fs != Path::new("/") {
+        return None;
+    }
+    let mut names = std::collections::HashSet::new();
+    for what in ["kex", "cipher", "mac"] {
+        let output = std::process::Command::new("ssh").args(["-Q", what]).output().ok().filter(|o| o.status.success())?;
+        names.extend(String::from_utf8_lossy(&output.stdout).split_whitespace().map(str::to_owned));
+    }
+    (!names.is_empty()).then_some(names)
+}
+
+/// The names a line of an SSH configuration lists, if it is one of the
+/// three lists the drop-ins set.
+fn ssh_list(line: &str) -> Option<(&str, &str)> {
+    let t = line.trim();
+    ["KexAlgorithms", "Ciphers", "MACs"].into_iter().find_map(|key| {
+        let rest = t.get(..key.len()).filter(|k| k.eq_ignore_ascii_case(key)).and(t.get(key.len()..))?;
+        rest.starts_with(|c: char| c.is_whitespace() || c == '=').then(|| (key, rest.trim_start_matches(|c: char| c.is_whitespace() || c == '=')))
+    })
+}
+
+/// `conf` with each of its lists keeping only what this OpenSSH has
+/// (`openssh_names`), in the order given; as it is where that isn't known.
+fn ssh_conf_for(conf: &str, has: Option<&std::collections::HashSet<String>>) -> String {
+    let Some(has) = has else { return conf.to_owned() };
+    let mut out = String::new();
+    for line in conf.lines() {
+        match ssh_list(line) {
+            Some((key, names)) => {
+                let kept: Vec<&str> = names.split(',').map(str::trim).filter(|n| has.contains(*n)).collect();
+                // (A list with nothing left is left to OpenSSH's own.)
+                if !kept.is_empty() {
+                    out.push_str(&format!("{key} {}\n", kept.join(",")));
+                }
+            }
+            None => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
+
+/// What an Olo-managed drop-in lists that this OpenSSH doesn't have: with
+/// any, OpenSSH refuses the whole configuration.
+fn unsupported_in_olo_ssh_dropin(content: &str, has: Option<&std::collections::HashSet<String>>) -> Vec<String> {
+    let Some(has) = has else { return Vec::new() };
+    if !content.contains("# Managed by Olo Doctor") {
+        return Vec::new();
+    }
+    content
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(ssh_list)
+        .flat_map(|(_, names)| names.split(','))
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && !has.contains(*n))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Whether an existing Olo-managed SSH drop-in contains overly strict settings
 /// from an earlier release (`RequiredRSASize 3072`, or missing 128-bit cipher /
 /// classical KEX fallbacks) that can lock users out of servers or 2048-bit keys.
@@ -421,7 +498,30 @@ fn check_openssh_client(roots: &Roots, home: &Path, out: &mut PqcAudit) {
         let dropin = roots.fs.join(SSH_CLIENT_PQC_PATH.trim_start_matches('/'));
         let current = std::fs::read_to_string(&dropin).ok();
         let os_has_pq = system_openssh_prefers_pq(roots, false);
-        if let Some(text) = current.as_deref()
+        let has = openssh_names(roots);
+        let conf = ssh_conf_for(SSH_CLIENT_PQC_CONF, has.as_ref());
+        let unsupported = current.as_deref().map(|t| unsupported_in_olo_ssh_dropin(t, has.as_ref())).unwrap_or_default();
+        if !unsupported.is_empty() {
+            // Written by an Olo Doctor whose list was not fitted to this
+            // OpenSSH: nothing that uses `ssh` starts until it is.
+            let steps = if os_has_pq {
+                vec![Step::RemoveFile { path: PathBuf::from(SSH_CLIENT_PQC_PATH) }]
+            } else {
+                vec![Step::WriteFile { path: PathBuf::from(SSH_CLIENT_PQC_PATH), content: conf, mode: 0o644 }]
+            };
+            out.os_upgrades.push(OsUpgrade {
+                id: "pqc:openssh-client-unsupported".into(),
+                severity: Severity::Problem,
+                title: "OpenSSH client config stops ssh from starting".into(),
+                summary: format!("Rewrite {SSH_CLIENT_PQC_PATH} with only what this computer's OpenSSH has."),
+                detail: format!(
+                    "{SSH_CLIENT_PQC_PATH} lists {} that this computer's OpenSSH does not have ({}). OpenSSH refuses a configuration that names one, so `ssh`, `scp` and `git` over SSH stop with \"Bad SSH2 KexAlgorithms\" before connecting anywhere.\n\nRewriting it keeps post-quantum key exchange first, from the ones this OpenSSH does have.",
+                    if unsupported.len() == 1 { "an algorithm" } else { "algorithms" },
+                    unsupported.join(", ")
+                ),
+                fix: Fix { label: "Repair OpenSSH Client Config".into(), root: true, steps },
+            });
+        } else if let Some(text) = current.as_deref()
             && is_blocking_olo_ssh_dropin(text)
         {
             // Fix forward: earlier Olo Doctor drop-in enforced RequiredRSASize 3072
@@ -436,7 +536,7 @@ fn check_openssh_client(roots: &Roots, home: &Path, out: &mut PqcAudit) {
                 (
                     "Relax OpenSSH Client Config".into(),
                     format!("Replace {SSH_CLIENT_PQC_PATH} with non-blocking ML-KEM-first preferences (keeps 2048-bit RSA and legacy server fallbacks)."),
-                    vec![Step::WriteFile { path: PathBuf::from(SSH_CLIENT_PQC_PATH), content: SSH_CLIENT_PQC_CONF.into(), mode: 0o644 }],
+                    vec![Step::WriteFile { path: PathBuf::from(SSH_CLIENT_PQC_PATH), content: conf, mode: 0o644 }],
                 )
             };
             out.os_upgrades.push(OsUpgrade {
@@ -447,7 +547,7 @@ fn check_openssh_client(roots: &Roots, home: &Path, out: &mut PqcAudit) {
                 detail: "An earlier Olo Doctor SSH drop-in (/etc/ssh/ssh_config.d/05-olo-pqc.conf) set RequiredRSASize 3072 and dropped 128-bit cipher and classical key-exchange fallbacks, which can lock you out of servers using 2048-bit RSA keys or older SSH daemons.\n\nOlo now keeps post-quantum ML-KEM and 256-bit ciphers preferred first without blocking weaker keys or servers — warning via a notification instead when a legacy key or server is used.".into(),
                 fix: Fix { label, root: true, steps },
             });
-        } else if os_has_pq || current.as_deref() == Some(SSH_CLIENT_PQC_CONF) {
+        } else if os_has_pq || current.as_deref() == Some(conf.as_str()) {
             out.os_protected.push(ProtectedLayer {
                 name: "System OpenSSH client prefers post-quantum key exchange".into(),
                 detail: "Prioritizes mlkem768x25519-sha256 and 256-bit AEAD ciphers first while keeping compatibility with 2048-bit RSA keys and older servers.".into(),
@@ -462,7 +562,7 @@ fn check_openssh_client(roots: &Roots, home: &Path, out: &mut PqcAudit) {
                 fix: Fix {
                     label: "Prefer Post-Quantum SSH".into(),
                     root: true,
-                    steps: vec![Step::WriteFile { path: PathBuf::from(SSH_CLIENT_PQC_PATH), content: SSH_CLIENT_PQC_CONF.into(), mode: 0o644 }],
+                    steps: vec![Step::WriteFile { path: PathBuf::from(SSH_CLIENT_PQC_PATH), content: conf, mode: 0o644 }],
                 },
             });
         }
@@ -494,6 +594,37 @@ fn check_openssh_server(roots: &Roots, out: &mut PqcAudit) {
     let sshd_unit = (roots.units)("sshd.service").ok();
     let sshd_running = sshd_unit.as_ref().is_some_and(|u| u.active || u.enabled);
     let os_has_pq = system_openssh_prefers_pq(roots, true);
+    let has = openssh_names(roots);
+    let conf = ssh_conf_for(SSH_SERVER_PQC_CONF, has.as_ref());
+
+    // One that names what this OpenSSH doesn't have: sshd refuses its whole
+    // configuration, at its next start if not sooner (found even with sshd
+    // stopped, as below).
+    let unsupported = current.as_deref().map(|t| unsupported_in_olo_ssh_dropin(t, has.as_ref())).unwrap_or_default();
+    if !unsupported.is_empty() {
+        let mut steps = if os_has_pq {
+            vec![Step::RemoveFile { path: PathBuf::from(SSH_SERVER_PQC_PATH) }]
+        } else {
+            vec![Step::WriteFile { path: PathBuf::from(SSH_SERVER_PQC_PATH), content: conf, mode: 0o644 }]
+        };
+        if sshd_running {
+            steps.push(Step::ValidateSshdConfig);
+            steps.push(Step::Unit { name: "sshd.service".into(), action: UnitAction::Restart });
+        }
+        out.os_upgrades.push(OsUpgrade {
+            id: "pqc:openssh-server-unsupported".into(),
+            severity: Severity::Problem,
+            title: "OpenSSH server config stops sshd from starting".into(),
+            summary: format!("Rewrite {SSH_SERVER_PQC_PATH} with only what this computer's OpenSSH has, and validate with sshd -t."),
+            detail: format!(
+                "{SSH_SERVER_PQC_PATH} lists {} that this computer's OpenSSH does not have ({}). sshd refuses a configuration that names one: it takes no connection from its next start on, which can lock you out of this computer over SSH.\n\nRewriting it keeps post-quantum key exchange first, from the ones this OpenSSH does have.",
+                if unsupported.len() == 1 { "an algorithm" } else { "algorithms" },
+                unsupported.join(", ")
+            ),
+            fix: Fix { label: "Repair OpenSSH Server Config".into(), root: true, steps },
+        });
+        return;
+    }
 
     // Fix forward even if sshd is currently stopped, so enabling sshd later
     // doesn't inherit a strict drop-in that rejects 2048-bit keys.
@@ -503,7 +634,7 @@ fn check_openssh_server(roots: &Roots, out: &mut PqcAudit) {
         let mut steps = if os_has_pq {
             vec![Step::RemoveFile { path: PathBuf::from(SSH_SERVER_PQC_PATH) }]
         } else {
-            vec![Step::WriteFile { path: PathBuf::from(SSH_SERVER_PQC_PATH), content: SSH_SERVER_PQC_CONF.into(), mode: 0o644 }]
+            vec![Step::WriteFile { path: PathBuf::from(SSH_SERVER_PQC_PATH), content: conf, mode: 0o644 }]
         };
         if sshd_running {
             steps.push(Step::ValidateSshdConfig);
@@ -527,7 +658,7 @@ fn check_openssh_server(roots: &Roots, out: &mut PqcAudit) {
     if !sshd_running {
         return;
     }
-    if os_has_pq || current.as_deref() == Some(SSH_SERVER_PQC_CONF) {
+    if os_has_pq || current.as_deref() == Some(conf.as_str()) {
         out.os_protected.push(ProtectedLayer {
             name: "OpenSSH server prefers post-quantum key exchange".into(),
             detail: "Prioritizes ML-KEM hybrid KEX and 256-bit ciphers on sshd without blocking older clients.".into(),
@@ -543,7 +674,7 @@ fn check_openssh_server(roots: &Roots, out: &mut PqcAudit) {
                 label: "Prefer Post-Quantum sshd".into(),
                 root: true,
                 steps: vec![
-                    Step::WriteFile { path: PathBuf::from(SSH_SERVER_PQC_PATH), content: SSH_SERVER_PQC_CONF.into(), mode: 0o644 },
+                    Step::WriteFile { path: PathBuf::from(SSH_SERVER_PQC_PATH), content: conf, mode: 0o644 },
                     Step::ValidateSshdConfig,
                     Step::Unit { name: "sshd.service".into(), action: UnitAction::Restart },
                 ],
@@ -952,6 +1083,79 @@ mod tests {
             temp: Default::default(),
             pool_port: 17891,
             kernels_bbr: None,
+        }
+    }
+
+    /// Ubuntu 26.04's OpenSSH 10.2 has one of the three ML-KEM key
+    /// exchanges the drop-ins name. Written whole, the client's stopped
+    /// every `ssh` on Inferno and the server's was refused by sshd at the
+    /// next boot (2026-12-11): what is written names only what OpenSSH
+    /// has, and one already there that names more is a problem to repair.
+    #[test]
+    fn ssh_dropins_name_only_what_this_openssh_has() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-doctor-pqc-ssh-q-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("etc/ssh/ssh_config.d")).unwrap();
+        std::fs::create_dir_all(dir.join("etc/ssh/sshd_config.d")).unwrap();
+        // (`ssh -Q kex`, `cipher` and `mac` there, of what the drop-ins name.)
+        let has = "mlkem768x25519-sha256 sntrup761x25519-sha512 sntrup761x25519-sha512@openssh.com curve25519-sha256 curve25519-sha256@libssh.org ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521 \
+                   diffie-hellman-group-exchange-sha256 diffie-hellman-group16-sha512 diffie-hellman-group14-sha256 chacha20-poly1305@openssh.com aes256-gcm@openssh.com aes256-ctr aes128-gcm@openssh.com aes128-ctr \
+                   hmac-sha2-512-etm@openssh.com hmac-sha2-256-etm@openssh.com hmac-sha2-512 hmac-sha2-256";
+        std::fs::write(dir.join("etc/olo-doctor-ssh-q"), has).unwrap();
+        let roots = test_roots(&dir, true, false);
+        let missing = ["mlkem1024nistp384-sha384", "mlkem768nistp256-sha256"];
+        let written = |a: &PqcAudit, id: &str| -> String {
+            let fix = &a.os_upgrades.iter().find(|u| u.id == id).unwrap_or_else(|| panic!("{id} in {:?}", a.os_upgrades.iter().map(|u| &u.id).collect::<Vec<_>>())).fix;
+            match &fix.steps[0] {
+                Step::WriteFile { content, .. } => content.clone(),
+                other => panic!("{id} writes no file: {other:?}"),
+            }
+        };
+
+        // Nothing there yet: what is offered leaves the two out, and keeps
+        // the rest as it was, ML-KEM first.
+        let a = audit(&roots);
+        for (id, whole) in [("pqc:openssh-client", SSH_CLIENT_PQC_CONF), ("pqc:openssh-server", SSH_SERVER_PQC_CONF)] {
+            let conf = written(&a, id);
+            assert!(missing.iter().all(|m| !conf.contains(m)), "{id}: {conf}");
+            assert_eq!(conf, whole.replace("mlkem1024nistp384-sha384,mlkem768nistp256-sha256,", ""), "{id}: only the two are left out");
+            assert!(conf.contains("\nKexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,"), "{id}: {conf}");
+        }
+
+        // The whole lists there, as an Olo Doctor before wrote them: a
+        // problem each, repaired by the fitted ones, sshd's checked.
+        std::fs::write(dir.join("etc/ssh/ssh_config.d/05-olo-pqc.conf"), SSH_CLIENT_PQC_CONF).unwrap();
+        std::fs::write(dir.join("etc/ssh/sshd_config.d/05-olo-pqc.conf"), SSH_SERVER_PQC_CONF).unwrap();
+        let broken = audit(&roots);
+        for id in ["pqc:openssh-client-unsupported", "pqc:openssh-server-unsupported"] {
+            let u = broken.os_upgrades.iter().find(|u| u.id == id).unwrap_or_else(|| panic!("{id} flagged"));
+            assert_eq!(u.severity, Severity::Problem);
+            assert!(missing.iter().all(|m| u.detail.contains(m)), "names what is wrong: {}", u.detail);
+            assert!(missing.iter().all(|m| !written(&broken, id).contains(m)));
+        }
+        let server = &broken.os_upgrades.iter().find(|u| u.id == "pqc:openssh-server-unsupported").unwrap().fix.steps;
+        assert!(server.contains(&Step::ValidateSshdConfig), "{server:?}");
+
+        // Repaired: nothing more to do for either.
+        std::fs::write(dir.join("etc/ssh/ssh_config.d/05-olo-pqc.conf"), written(&broken, "pqc:openssh-client-unsupported")).unwrap();
+        std::fs::write(dir.join("etc/ssh/sshd_config.d/05-olo-pqc.conf"), written(&broken, "pqc:openssh-server-unsupported")).unwrap();
+        let mended = audit(&roots);
+        assert!(!mended.os_upgrades.iter().any(|u| u.id.starts_with("pqc:openssh")), "{:?}", mended.os_upgrades.iter().map(|u| &u.id).collect::<Vec<_>>());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// This computer's OpenSSH against the drop-ins
+    /// (`cargo test -p olo-doctor openssh_here -- --ignored --nocapture`).
+    #[test]
+    #[ignore = "asks this computer's ssh"]
+    fn openssh_here() {
+        let mut roots = test_roots(Path::new("/"), false, false);
+        roots.fs = PathBuf::from("/");
+        let has = openssh_names(&roots).expect("ssh -Q");
+        for (name, conf) in [("client", SSH_CLIENT_PQC_CONF), ("server", SSH_SERVER_PQC_CONF)] {
+            let left_out = unsupported_in_olo_ssh_dropin(conf, Some(&has));
+            eprintln!("{name}: left out {left_out:?}\n{}", ssh_conf_for(conf, Some(&has)));
         }
     }
 
