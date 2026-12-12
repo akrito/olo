@@ -7591,7 +7591,7 @@ mod tests {
         w("etc/mkinitcpio.conf", "MODULES=()\nHOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck)\n");
         w("proc/cmdline", "root=UUID=1 rw quiet\n");
         let mut arch = look();
-        fixes_this_system_makes(&mut arch, &fs.0);
+        fixes_this_system_makes(&mut arch, &fs);
         let steps = &arch.find(START_UP_SCREEN).expect("offered").fix.as_ref().expect("with its fix").steps;
         let hooked = "MODULES=()\nHOOKS=(base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck)\n";
         assert!(steps.contains(&Step::WriteFile { path: "/etc/mkinitcpio.conf".into(), content: hooked.into(), mode: 0o644 }), "{steps:?}");
@@ -7609,11 +7609,11 @@ mod tests {
         // Another system: found, but its tools aren't known.
         w("etc/os-release", "ID=debian\n");
         let mut other = look();
-        fixes_this_system_makes(&mut other, &fs.0);
+        fixes_this_system_makes(&mut other, &fs);
         assert!(other.find(START_UP_SCREEN).expect("still found").fix.is_none());
         w("etc/os-release", "ID=fedora\n");
         let mut fedora = look();
-        fixes_this_system_makes(&mut fedora, &fs.0);
+        fixes_this_system_makes(&mut fedora, &fs);
         assert_eq!(fedora.find(START_UP_SCREEN).unwrap().fix.as_ref().unwrap().steps, install(true));
         for f in ["etc/os-release", "etc/mkinitcpio.conf", "proc/cmdline"] {
             std::fs::remove_file(fs.join(f)).unwrap();
