@@ -344,18 +344,6 @@ fn letter_recipients<'a>(l: &'a Letter, read: Option<&'a Read>) -> (&'a [Person]
     }
 }
 
-/// What's said under several conversations chosen: what to do with
-/// them, and the profile's own keys for choosing more from the keyboard
-/// (⌘Space and BeOS's Alt+Space are the palette's: X there).
-fn several_keys() -> &'static str {
-    use olo_protocol::Platform;
-    match olo_kit::keys::platform() {
-        Platform::Windows => "Archive, star or move the checked conversations together from the Message menu. Ctrl+↓ moves the highlight, and Ctrl+Space checks or unchecks the highlighted one.",
-        Platform::Mac => "Archive, star or move the checked conversations together from the Message menu. ⌘↓ moves the highlight, and X checks or unchecks the highlighted one.",
-        Platform::Beos => "Archive, star or move the checked conversations together from the Message menu. Alt+↓ moves the highlight, and X checks or unchecks the highlighted one.",
-    }
-}
-
 /// The reader: `width` wide; `alone`, in front of the list (a back arrow
 /// to it).
 pub fn pane(v: &mut crate::Mail, width: f32, alone: bool, cx: &mut Cx<crate::Mail>) -> Element {
@@ -369,11 +357,9 @@ pub fn pane(v: &mut crate::Mail, width: f32, alone: bool, cx: &mut Cx<crate::Mai
     let head = header(v, width, margin, bar, alone, cx);
     let Some(t) = v.thread().cloned() else {
         // (In sentence case, as Olo's empty states are: Neon's look.)
-        // (Several chosen together: how many, and what's done to them.)
         let many = v.choice.keys.len();
-        let mut empty = if v.checking() {
-            let title = if many == 0 { olo_kit::words::tr("No conversations checked").to_owned() } else { olo_kit::words::count(many as u64, "1 conversation checked", "{n} conversations checked") };
-            EmptyState::new(title).detail(several_keys())
+        let mut empty = if many > 1 {
+            EmptyState::new(olo_kit::tr!("Selected conversations: {}", many)).detail("Choose an action from the Message menu.")
         } else {
             EmptyState::new(if v.rows.is_empty() { olo_kit::words::tr("Nothing to read") } else { olo_kit::words::tr("No message selected") })
         };
@@ -515,7 +501,13 @@ pub fn pane(v: &mut crate::Mail, width: f32, alone: bool, cx: &mut Cx<crate::Mai
         col = col.child(div().h(px(m::SPACING)));
     }
     let scroller = ScrollView::new(&v.reader_scroll).border(false).auto_hide(true).background(p.document_background).child(col);
-    div().size_full().flex().flex_col().child(head).child(crate::view::rule_top(div().flex_1().min_h_0().child(scroller))).into_element()
+    let body = div()
+        .flex_1()
+        .min_h_0()
+        .track_focus(&v.reader_focus)
+        .on_mouse_down(MouseButton::Left, cx.listener(|v: &mut crate::Mail, _: &MouseDownEvent, cx| v.reader_focus.focus(cx)))
+        .child(scroller);
+    div().size_full().flex().flex_col().child(head).child(crate::view::rule_top(body)).into_element()
 }
 
 /// A message's words, drawn from what's laid out; the pointer selects,

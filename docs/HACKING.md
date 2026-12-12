@@ -2695,11 +2695,11 @@ mods)` alone; ⌘ adds or takes away; ⇧ everything from the `anchor`,
 which stays, so another ⇧-click makes the range again from there; ⌘⇧
 that range added. `move_to(row, extend)` is the keyboard's (⇧ grows or
 shrinks the range from the anchor; `cursor` is where the keyboard is),
-`move_cursor(row)` moves the keyboard alone, the selection left as it
-is (Windows' Ctrl with an arrow; `roving` says it may be on a row not
-selected), and `toggle_cursor()` adds the keyboard's row or takes it
-away (Ctrl+Space), the anchor of the next ⇧ range. `band(mods)` a selection band's (⇧ adds what it covers, ⌘ flips
-it; near the edges it scrolls on). The keys: the arrows, Page Up and
+`move_cursor(row)` moves the keyboard cursor without changing the
+selection. When `roving` is set, the cursor can sit on an unselected
+row. `toggle_cursor()` toggles that row and makes it the anchor of
+the next ⇧ range. With `band(mods)`, ⇧ adds the rows in the band
+and ⌘ toggles them. The list scrolls near the edges. The keys: the arrows, Page Up and
 Down, Home and End (⇧ extends), Return opens; ⌘ and Alt with them are
 left to the menus. Typing goes to the row whose name starts with what's
 typed (`TypeSelect`: within `TYPE_SELECT_PAUSE`, 0.9 s; else the first
@@ -31002,39 +31002,26 @@ every layout, light and dark.
   as Gmail's own undo is); what's taken out of the place shown chooses
   the next below. A change the server refuses is said, and what's kept
   read again.
-- **Several conversations at once** (`list::Choice`: by key, as rows
-  move when mail comes; changed through the kit's `ListState` over the
-  rows shown, `Mail::choose`, so it selects as every Olo list does).
-  ⌘-click adds a conversation or takes it away, ⇧-click chooses every
-  one from the last chosen, ⌘⇧-click adds that range; ⇧ with the
-  arrows, Home or End grows a range from there, and ⌘⇧ with them adds
-  it to those chosen (Windows Explorer's). ⌘ with the arrows, Home or
-  End moves the keyboard alone, and ⌘Space or X (Gmail's; Message ▸
-  Check Conversation) checks that row or unchecks it. With several
-  chosen, or the keyboard moved alone, the list is checking
-  (`Mail::checking`): every row has a check box in its gutter (the
-  kit's sunken one, `buttons::check_box_look`, `MARK_GAP` before the
-  subject), checked on those chosen, and the highlight is on the
-  keyboard's row alone, checked or not. A click on a box checks or
-  unchecks its row and leaves the list checking; a plain click or arrow
-  opens one and ends it. (A frame round the keyboard's row came first,
-  then its sender underlined: the frame is a drop's mark in Olo's
-  lists, the line read as a link, and both drew two marks of one
-  selection.) Agents read a row's box as its node's `checked`. ⌘ is the profile's
-  command key, which reaches the app as Ctrl: Ctrl with Windows' keys,
-  the left Alt with BeOS's. ⌘Space and BeOS's Alt+Space are the
-  palette's, so X is the key there; the reader names the profile's keys
-  under several chosen.
-  Select All (⌘A) chooses every conversation shown, unless words in
-  the reader are selected (a drag there: then those words; a click in
-  the list gives it back to the list); Deselect All and Escape go back
-  to the keyboard's row alone, opened. One chosen is the one open; while
-  checking the reader says how many, its Archive and Trash act on them all, and
-  so does every Message item but Reply, Reply All and Forward (Mark as
-  Read where any is unread, Star where any isn't, Move To while they're
-  one account's), as do the keys (E, S, U, H, ⌫) and a right click on
-  one of them. What's taken out of the place chooses the row after the
-  keyboard's.
+- **Several conversations at once.** Archive, Star, Mark as Read,
+  Snooze, Move To and Trash act on the highlighted rows. One Undo
+  takes the change back. Move To requires a single account, even
+  when two accounts have folders with the same name.
+  - ⌘-click adds or removes a row. ⇧-click selects a range from
+    the last row you picked. ⇧ with an arrow, Home or End extends
+    that range. Hold ⌘ with ⇧ to add the range to your selection.
+  - ⌘ with an arrow, Home or End moves the keyboard cursor alone.
+    An outline shows where X (Message ▸ Toggle Selection) will add
+    or remove a row. Ctrl+Space also works under the Windows profile.
+    Escape clears a group or a separate cursor without reading mail.
+  - Select All follows the keyboard. It selects the conversations
+    shown in the list, the open message’s words in the reader or
+    the text of the search or assistant field. If no pane has focus,
+    an open message takes precedence.
+  - Mail applies the kit’s `ListState` to the rows on screen.
+    `list::Choice` keeps the selected keys, range anchor and cursor
+    across syncs and reloads. A row’s `selected` field tells agents
+    whether an action will include it. Its `focused` field locates
+    the keyboard cursor.
 - **Keys** (where nothing typed in has the keyboard; the menus show
   them): J and K (or the arrows) step, Home and End go to the first and
   last, Return opens, E archives, S
@@ -31144,9 +31131,9 @@ every layout, light and dark.
   demo's Deskbar widget reads and follows that store as the person's
   follows theirs (the demo's own mail until a window has kept any), so
   what's read or archived in the window leaves the widget too.
-- **In-place reload**: the place, the conversation open (or those
-  chosen together), its messages open, what's searched and the assistant's conversation come back
-  (`save_state`).
+- **In-place reload.** Mail restores the folder, selection, keyboard
+  cursor, open messages, search and assistant conversation from
+  `save_state`.
 
 ## Passwords (apps/passwords, crates/onepassword)
 

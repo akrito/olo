@@ -1,0 +1,140 @@
+//! Mouse, keyboard and agent commands against Mail's two stand-in accounts.
+//! Each case starts a private copy of the test program so a window can claim
+//! its saved state at startup, as it would after an upgrade.
+
+use super::*;
+use olo_kit::{Modifiers, MouseButton, commands::UiNode};
+use std::{process::Command, sync::mpsc, time::Instant};
+
+const HANG_GUARD: Duration = Duration::from_secs(75);
+
+fn ask<T: Send + 'static>(window: &WindowHandle<Mail>, f: impl FnOnce(&mut Mail, &mut Cx<Mail>) -> T + Send + 'static) -> T {
+    let (tx, rx) = mpsc::channel();
+    window.update(move |v, cx| {
+        let result = f(v, cx);
+        cx.after_flush(move |_| { let _ = tx.send(result); });
+    });
+    rx.recv_timeout(HANG_GUARD).expect("Mail's window stopped answering")
+}
+
+fn rows(window: &WindowHandle<Mail>) -> Vec<UiNode> {
+    olo_kit::lint::nodes(window).into_iter().filter(|n| n.role == "Row" && n.selected.is_some()).collect()
+}
+
+fn click(window: &WindowHandle<Mail>, x: f32, y: f32, mods: Modifiers) {
+    for down in [true, false] {
+        ask(window, move |_, cx| cx.headless_button_with(olo_kit::point(olo_kit::px(x), olo_kit::px(y)), MouseButton::Left, down, mods))
+            .recv_timeout(HANG_GUARD).expect("the display did not deliver the click");
+    }
+}
+
+fn key(window: &WindowHandle<Mail>, key: &'static str) {
+    ask(window, move |_, cx| cx.headless_key(key)).recv_timeout(HANG_GUARD).expect("the display did not deliver the key");
+    ask(window, |_, _| ());
+}
+
+fn selected(window: &WindowHandle<Mail>) -> Vec<usize> {
+    rows(window).iter().enumerate().filter_map(|(i, n)| (n.selected == Some(true)).then_some(i)).collect()
+}
+
+#[test]
+fn conversation_selection() {
+    const CASE: &str = "OLO_MAIL_SELECTION_TEST";
+    let Ok(case) = std::env::var(CASE) else {
+        let dir = crate::test_dir::new("mail-rows-");
+        let mut failed = Vec::new();
+        for name in ["clicks", "move", "escape", "focus", "save", "restore"] {
+            let mut cmd = Command::new(std::env::current_exe().unwrap());
+            cmd.args(["--exact", "tests::selection::conversation_selection", "--nocapture"])
+                .env_clear()
+                .env("HOME", dir.path())
+                .env("TMPDIR", dir.path())
+                .env("XDG_RUNTIME_DIR", dir.path())
+                .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")
+                .env("OLO_MAIL_DEMO", "1")
+                .env(CASE, name);
+            if name == "restore" {
+                cmd.env("OLO_RESTORE", dir.path().join("saved"));
+            }
+            let out = cmd.output().unwrap();
+            if !out.status.success() || !String::from_utf8_lossy(&out.stdout).contains("1 passed") {
+                failed.push(format!("{name}: {}", String::from_utf8_lossy(&out.stderr)));
+            }
+        }
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
+        return;
+    };
+    assert!(demo());
+    let _lint = olo_kit::lint::Lint::new();
+    let window = olo_kit::open_window(WindowOptions::new("Mail", 1180.0, 740.0), Mail::new);
+    let w = &window;
+    let until = Instant::now() + HANG_GUARD;
+    while !ask(w, |v, _| !v.loading && v.rows.len() >= 5) {
+        assert!(Instant::now() < until, "the inbox never loaded");
+    }
+    let items = rows(w);
+    let on = |i: usize, mods| click(w, items[i].x + 48.0, items[i].y + 20.0, mods);
+    match case.as_str() {
+        "clicks" => {
+            on(0, Modifiers::default());
+            on(2, Modifiers { shift: true, ..Default::default() });
+            assert_eq!(selected(w), [0, 1, 2]);
+            on(1, Modifiers { control: true, ..Default::default() });
+            assert_eq!(selected(w), [0, 2]);
+            assert!(rows(w).iter().all(|n| n.checked.is_none()));
+            key(w, "ctrl-down");
+            key(w, "x");
+            assert_eq!(selected(w), [0]);
+        }
+        "move" => {
+            let (accepted, jobs) = ask(w, |v, cx| {
+                v.focus.focus(cx);
+                v.command("select-all", cx);
+                assert!(v.chosen_threads().iter().any(|t| t.account != v.chosen_threads()[0].account));
+                let before = v.jobs;
+                (v.command("move:Receipts", cx), v.jobs - before)
+            });
+            assert_eq!((accepted, jobs), (false, 0), "a folder in one account cannot take another account’s mail");
+        }
+        "escape" => {
+            let (i, unread) = ask(w, |v, _| {
+                v.rows.iter().enumerate().skip(1).map(|(i, &t)| (i, v.book.threads[t].unread)).find(|(_, count)| *count > 0).unwrap()
+            });
+            for _ in 0..i { key(w, "ctrl-down"); }
+            key(w, "escape");
+            assert_eq!(ask(w, move |v, _| v.book.threads[v.rows[i]].unread), unread);
+            assert!(selected(w).is_empty());
+        }
+        "focus" => {
+            on(0, Modifiers::default());
+            let letter = loop {
+                if let Some(n) = olo_kit::lint::nodes(w).into_iter().find(|n| n.role == "Document") {
+                    break n;
+                }
+                assert!(Instant::now() < until, "the reader never showed the letter");
+            };
+            click(w, letter.x + 2.0, letter.y + 4.0, Modifiers::default());
+            assert!(ask(w, |v, cx| v.command("select-all", cx)));
+            assert_eq!(ask(w, |v, _| v.chosen_threads().len()), 1, "Select All in the letter selected conversations");
+            assert!(ask(w, |v, _| reader::selected_text(v).is_some()));
+            on(0, Modifiers::default());
+            key(w, "ctrl-a");
+            assert!(ask(w, |v, _| v.chosen_threads().len() == v.rows.len()));
+        }
+        "save" => {
+            let third = items[2].value.clone().unwrap();
+            assert!(ask(w, move |v, cx| v.command(&format!("choose:{third}"), cx)));
+            key(w, "ctrl-down");
+            let state = ask(w, |v, cx| v.save_state(cx).unwrap());
+            std::fs::write(std::env::temp_dir().join("saved"), state).unwrap();
+        }
+        "restore" => {
+            assert_eq!(ask(w, |v, _| v.choice.cursor.clone()), items[3].value, "the keyboard row changed on reload");
+            assert_eq!(selected(w), [0, 2]);
+            key(w, "shift-down");
+            assert_eq!(selected(w), [2, 3, 4], "the range lost its anchor or keyboard row");
+        }
+        _ => unreachable!(),
+    }
+    window.close();
+}

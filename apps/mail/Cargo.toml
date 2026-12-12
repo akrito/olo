@@ -26,3 +26,4 @@ jiff = "0.2"
 [dev-dependencies]
 libc = "0.2"
 tempfile = "3"
+olo-kit = { workspace = true, features = ["lint"] }

@@ -126,3 +126,5 @@ fn steps_together() {
     let both = What::batch(vec![a.clone(), b.clone()]);
     assert_eq!(both.steps(), vec![a, b]);
 }
+
+mod selection;

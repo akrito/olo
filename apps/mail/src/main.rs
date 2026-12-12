@@ -446,6 +446,9 @@ pub struct Mail {
     /// The conversations shown (their places in the book), and a count
     /// that goes up whenever that's another list.
     pub rows: Rc<Vec<usize>>,
+    /// From a thread in the book back to its row. An arrow need only
+    /// look up the selected keys, even in a mailbox with years of mail.
+    row_of: Vec<Option<usize>>,
     pub rows_version: u64,
     /// Where each row starts, for the display's scale.
     pub tops: Rc<[f32]>,
@@ -479,6 +482,7 @@ pub struct Mail {
     /// Whether the conversation had its scroll bar when last drawn.
     pub chat_bar: bool,
     pub focus: FocusHandle,
+    pub reader_focus: FocusHandle,
     /// Each account's watch and worker, by its id; whether the session's
     /// service keeps them in step (the window's watches let go of then,
     /// started again when it stops: its lock file's watched).
@@ -614,6 +618,8 @@ struct Saved {
     /// The conversations chosen together (several: the one open alone
     /// isn't said again here).
     chosen: Vec<String>,
+    anchor: Option<String>,
+    cursor: Option<String>,
     finding: String,
     expanded: Vec<String>,
     /// The assistant's conversation: each question, its answer, whether
@@ -631,7 +637,8 @@ impl Mail {
         let demo = demo();
         let mut settings: Settings = if demo { Settings::default() } else { olo_kit::store::load(&settings_path()).unwrap_or_default() };
         let mut selected = None;
-        let mut chosen = Vec::new();
+        let mut choice = list::Choice::default();
+        let mut restored = false;
         let mut finding = String::new();
         let mut turns = Vec::new();
         let mut expanded = Vec::new();
@@ -642,7 +649,11 @@ impl Mail {
         if let Some(saved) = carried.and_then(|c| c.main).and_then(|s| serde_json::from_str::<Saved>(&s).ok()) {
             settings.place = saved.place;
             selected = saved.selected;
-            chosen = saved.chosen;
+            restored = true;
+            choice.keys.extend(saved.chosen);
+            choice.keys.extend(selected.iter().cloned());
+            choice.anchor = saved.anchor.or_else(|| selected.clone());
+            choice.cursor = saved.cursor.or_else(|| selected.clone());
             finding = saved.finding;
             expanded = saved.expanded;
             turns = saved.turns.into_iter().map(|(question, answer, failed)| assistant::Turn { question, answer, failed, ..Default::default() }).collect();
@@ -710,11 +721,12 @@ impl Mail {
             snoozed: Vec::new(),
             drafts: Vec::new(),
             rows: Rc::new(Vec::new()),
+            row_of: Vec::new(),
             rows_version: 0,
             tops: Rc::from(vec![0.0f32]),
             tops_scale: 0.0,
             // (Checked as they were, the keyboard on the first of them.)
-            choice: list::Choice { cursor: chosen.first().cloned(), roving: !chosen.is_empty(), keys: chosen.into_iter().collect(), ..list::Choice::default() },
+            choice,
             selected,
             reading: reader::Reading::default(),
             search,
@@ -732,6 +744,7 @@ impl Mail {
             chat_scroll: ScrollHandle::new(),
             chat_bar: false,
             focus: FocusHandle::new(),
+            reader_focus: FocusHandle::new(),
             lives: Vec::new(),
             workers: HashMap::new(),
             served: false,
@@ -768,7 +781,7 @@ impl Mail {
             deleting: None,
             loaded_n: 0,
             book_edits: 0,
-            quiet_open: false,
+            quiet_open: restored,
             _watch: None,
             due: Due::default(),
             active: true,
@@ -885,56 +898,50 @@ impl Mail {
             rows
         };
         if *self.rows != rows {
+            self.row_of.clear();
+            self.row_of.resize(self.book.threads.len(), None);
+            for (i, &thread) in rows.iter().enumerate() {
+                self.row_of[thread] = Some(i);
+            }
             self.rows = Rc::new(rows);
             self.rows_version += 1;
         }
-        // (The one chosen, gone from the book, or not among what's found:
-        // nothing is. A search left the reader on a message it hadn't
-        // found.)
-        if let Some(key) = &self.selected
-            && !self.loading
-            && (self.book.thread(key).is_none() || !self.finding.is_empty() && !self.rows.iter().any(|&t| self.book.threads[t].key == *key))
-        {
-            self.selected = None;
-            self.reading.thread = None;
-        }
-        // (Those checked that are no longer shown: not checked. With
-        // none left, nor the keyboard's row, the list stops checking. One
-        // left, the keyboard not moved alone, is open, to look at only:
-        // archiving several takes them out one by one, each step shown,
-        // and the last of them was opened here and marked read before it
-        // went too.)
-        let mut look = false;
-        if self.checking() && !self.loading {
-            let shown: std::collections::HashSet<&str> = self.rows.iter().map(|&t| self.book.threads[t].key.as_str()).collect();
-            self.choice.keys.retain(|k| shown.contains(k.as_str()));
-            if self.choice.cursor.as_ref().is_some_and(|c| !shown.contains(c.as_str())) {
-                self.choice.cursor = self.choice.keys.first().cloned();
-            }
-            if self.choice.keys.is_empty() && self.choice.cursor.is_none() {
-                self.choice = list::Choice::default();
-            } else if self.choice.keys.len() == 1 && !self.choice.roving {
-                self.selected = self.choice.keys.first().cloned();
+        // After a search, sync or move, only rows still shown can be
+        // acted on. Seeing the last remaining row doesn't mark it read.
+        let quiet = self.quiet_open;
+        if !self.loading {
+            let mut choice = std::mem::take(&mut self.choice);
+            choice.retain(self);
+            self.choice = choice;
+            let open = self.choice.single();
+            if self.selected != open {
+                self.selected = open;
                 self.reading.thread = None;
-                look = !self.quiet_open;
+                self.quiet_open = true;
             }
         }
-        self.quiet_open |= look;
         self.read_open(cx);
-        self.quiet_open &= !look;
+        self.quiet_open = quiet;
         self.wake_when_due(cx);
         cx.invalidate();
     }
 
     /// The conversation chosen.
     pub fn thread(&self) -> Option<&Thread> {
-        self.selected.as_ref().and_then(|k| self.book.thread(k)).map(|i| &self.book.threads[i])
+        self.selected.as_ref().and_then(|k| self.thread_index(k)).map(|i| &self.book.threads[i])
     }
 
-    /// The conversation chosen's place among the rows.
+    fn thread_index(&self, key: &str) -> Option<usize> {
+        self.book.thread_of(self.book.letter(key)?)
+    }
+
+    fn row(&self, key: &str) -> Option<usize> {
+        let t = self.thread_index(key)?;
+        self.row_of.get(t).copied().flatten()
+    }
+
     fn row_of_selected(&self) -> Option<usize> {
-        let key = self.selected.as_ref()?;
-        self.rows.iter().position(|&t| self.book.threads[t].key == *key)
+        self.row(self.selected.as_ref()?)
     }
 
     /// Choose `place` (a visit, for Go ▸ Back).
@@ -964,52 +971,32 @@ impl Mail {
     pub fn select(&mut self, key: Option<String>, cx: &mut Cx<Self>) {
         self.choice = list::Choice::one(key.clone());
         self.open(key, cx);
+        cx.invalidate();
     }
 
-    /// What's chosen changed by `f`, given the kit's list selection over
-    /// the rows shown and how many there are (a ⌘- or ⇧-click, ⇧ or ⌘
-    /// with the arrows, Select All). One chosen is opened, as a click
-    /// opens it; several, or any while the keyboard moves alone, none is:
-    /// the list checks them and the reader says how many. The row the
-    /// keyboard is on is brought into view.
+    /// Apply the kit's selection rules to the rows on screen. Moving
+    /// the cursor or narrowing a range to one row never marks mail read.
     pub fn choose(&mut self, f: impl FnOnce(&mut olo_kit::list::ListState, usize), cx: &mut Cx<Self>) {
-        let mut l = self.choice.state(self, self.selected.as_deref());
+        let mut l = self.choice.state(self);
         f(&mut l, self.rows.len());
         self.choice = list::Choice::of(self, &l);
-        let open = if self.checking() { None } else { self.choice.keys.first().cloned() };
-        self.open(open, cx);
+        self.focus.focus(cx);
+        self.reading.selection = None;
+        let quiet = self.quiet_open;
+        self.quiet_open = true;
+        self.open(self.choice.single(), cx);
+        self.quiet_open = quiet;
         if let Some(row) = l.cursor {
             list::reveal(self, row);
         }
         cx.invalidate();
     }
 
-    /// The conversations an action is for: those chosen together, in the
-    /// list's order, else the one open.
+    /// In list order, including when just one row is highlighted.
     pub fn chosen_threads(&self) -> Vec<&Thread> {
-        if self.checking() {
-            return self.rows.iter().map(|&t| &self.book.threads[t]).filter(|t| self.choice.keys.contains(&t.key)).collect();
-        }
-        self.thread().into_iter().collect()
-    }
-
-    /// Whether the conversation of `key` is chosen (checked, or the one
-    /// open).
-    pub fn is_chosen(&self, key: &str) -> bool {
-        if self.checking() { self.choice.keys.contains(key) } else { self.selected.as_deref() == Some(key) }
-    }
-
-    /// Whether the list is checking conversations: several are chosen,
-    /// or the keyboard moved alone (⌘ with an arrow). Each row has a check
-    /// box then, and the highlight is where the keyboard is.
-    pub fn checking(&self) -> bool {
-        self.choice.keys.len() > 1 || self.choice.roving
-    }
-
-    /// Whether the highlight is on the row of `key`: the keyboard's row
-    /// while checking, else the one open.
-    pub fn is_highlighted(&self, key: &str) -> bool {
-        if self.checking() { self.choice.cursor.as_deref() == Some(key) } else { self.selected.as_deref() == Some(key) }
+        let mut rows: Vec<_> = self.choice.keys.iter().filter_map(|k| self.row(k)).collect();
+        rows.sort_unstable();
+        rows.into_iter().map(|i| &self.book.threads[self.rows[i]]).collect()
     }
 
     /// The conversation of `key` opened in the reader (None: none), what's
@@ -1469,7 +1456,6 @@ impl Mail {
         if !ops.is_empty() {
             self.pending.push((jobs.clone(), ops));
         }
-        self.refresh(cx);
         Ok(jobs)
     }
 
@@ -1567,11 +1553,23 @@ impl Mail {
             self.ask_delete(keys, cx);
             return Ok(Vec::new());
         }
-        let threads: Vec<Thread> = keys.iter().filter_map(|k| self.book.thread(k)).map(|i| self.book.threads[i].clone()).collect();
+        let threads: Vec<Thread> = keys.iter().filter_map(|k| self.thread_index(k)).map(|i| self.book.threads[i].clone()).collect();
         if threads.is_empty() {
             return Err(olo_kit::words::tr("That conversation isn’t here any more.").into());
         }
         let mut steps = Vec::new();
+        // A folder name belongs to one account. A command can arrive
+        // after the menu opened, or directly from an agent.
+        if let Action::MoveTo(to) = &action {
+            let account = threads[0].account;
+            if threads.iter().any(|t| t.account != account)
+                || !self.book.accounts[account].folders.iter().any(|f| f.name == *to && !matches!(f.role, Role::Drafts | Role::Sent))
+            {
+                let why = olo_kit::words::tr("Choose a folder in the same account as the selected conversations.").to_owned();
+                self.say(why.clone(), cx);
+                return Err(why);
+            }
+        }
         for t in &threads {
             match self.plan(t, &action) {
                 Ok(s) => steps.extend(s),
@@ -1585,7 +1583,7 @@ impl Mail {
             return Ok(Vec::new());
         }
         // (The next one chosen, where this one leaves the place.)
-        let chose = |t: &Thread| Some(&t.key) == self.selected.as_ref() || self.checking() && self.choice.keys.contains(&t.key);
+        let chose = |t: &Thread| self.choice.keys.contains(&t.key);
         let next = if action.removes() && threads.iter().any(chose) { self.next_after(keys) } else { None };
         let left = threads.iter().any(chose);
         let mut jobs = Vec::new();
@@ -1624,7 +1622,12 @@ impl Mail {
             self.say(e.clone(), cx);
             return Err(e);
         }
-        let name = if threads.len() == 1 { format!("{} “{}”", action.name(), threads[0].subject) } else { olo_kit::tr!("{} {} Conversations", action.name(), threads.len()) };
+        let verb = olo_kit::words::tr(action.name());
+        let name = if threads.len() == 1 {
+            format!("{verb} “{}”", threads[0].subject)
+        } else {
+            olo_kit::tr!("{} ({})", verb, threads.len())
+        };
         let back: Vec<What> = done.iter().rev().map(|s| self.inverse(s)).collect();
         self.record(olo_kit::undo::Purpose::Do, name.clone(), What::batch(back));
         if action.removes() {
@@ -1661,6 +1664,7 @@ impl Mail {
             for s in &steps {
                 let _ = self.perform(s, cx);
             }
+            self.refresh(cx);
         }
     }
 
@@ -1671,7 +1675,8 @@ impl Mail {
             let key = self.choice.cursor.as_ref()?;
             self.rows.iter().position(|&t| self.book.threads[t].key == *key)
         })?;
-        let gone = |i: usize| keys.contains(&self.book.threads[i].key);
+        let gone: std::collections::HashSet<_> = keys.iter().collect();
+        let gone = |i: usize| gone.contains(&self.book.threads[i].key);
         self.rows[at + 1..].iter().find(|&&t| !gone(t)).or_else(|| self.rows[..at].iter().rev().find(|&&t| !gone(t))).map(|&t| self.book.threads[t].key.clone())
     }
 
@@ -1732,7 +1737,7 @@ impl Mail {
             }
         }
         // (The next to look at: nothing marked read by it: Neon's review.)
-        if keys.iter().any(|k| Some(k) == self.selected.as_ref() || self.checking() && self.choice.keys.contains(k)) {
+        if keys.iter().any(|k| self.choice.keys.contains(k)) {
             let next = self.next_after(keys);
             self.look(next, cx);
         }
@@ -1781,6 +1786,7 @@ impl Mail {
             self.say(olo_kit::tr!("It couldn’t be taken back: {}", wrong.unwrap_or_default()), cx);
             return None;
         }
+        self.refresh(cx);
         let back: Vec<What> = done.iter().rev().map(|s| self.inverse(s)).collect();
         self.record(if redo { Purpose::Redo } else { Purpose::Undo }, step.name.clone(), What::batch(back));
         match wrong {
@@ -2448,9 +2454,8 @@ impl Mail {
                 .enabled(self.reading.selection.is_some())
                 .item("Select All", "select-all")
                 .key("a")
-                .enabled(rows || self.reading.selection.is_some())
-                .item("Deselect All", "select-none")
-                .enabled(self.checking())
+                .item("Deselect All Conversations", "select-none")
+                .enabled(some || self.choice.cursor.is_some())
                 .separator()
                 .item("Find…", "find")
                 .key("f")
@@ -2496,7 +2501,7 @@ impl Mail {
                 .enabled(some)
                 .submenu(snooze)
                 .separator()
-                .item("Check Conversation", "choose-cursor")
+                .item("Toggle Selection", "choose-cursor")
                 .keys("X")
                 .enabled(rows),
             go,
@@ -2531,17 +2536,9 @@ impl Mail {
         if self.rows.is_empty() {
             return;
         }
-        // (With none open, the first row either way, as before: the kit's
-        // lists start Up from the last.)
-        self.choose(
-            |l, n| {
-                let row = if l.cursor().is_none() { Some(0) } else { l.step(by as isize, n) };
-                if let Some(row) = row {
-                    l.move_to(row, false);
-                }
-            },
-            cx,
-        );
+        let row = self.choice.cursor.as_deref().and_then(|key| self.row(key)).map_or(0, |i| i.saturating_add_signed(by as isize).min(self.rows.len() - 1));
+        self.focus.focus(cx);
+        self.select(Some(self.book.threads[self.rows[row]].key.clone()), cx);
     }
 }
 
@@ -2608,6 +2605,7 @@ impl View for Mail {
                     && book.letter(key).is_none()
                     && let Some(repaired) = self.reading.follow(key, &self.book, &book)
                 {
+                    self.choice.replace(key, &repaired);
                     self.selected = Some(repaired);
                     self.places.update(Visit { place: self.settings.place.clone(), thread: self.selected.clone() });
                 }
@@ -2631,7 +2629,9 @@ impl View for Mail {
                 if changed_accounts || first {
                     self.connect(cx);
                 }
+                let restored = first && self.quiet_open;
                 self.refresh(cx);
+                self.quiet_open = false;
                 if let Some(key) = self.reveal.clone() {
                     self.reveal(&key, false, cx);
                 }
@@ -2644,7 +2644,7 @@ impl View for Mail {
                     // conversation, the assistant's conversation made of
                     // its mail: what the pictures show.)
                     if self.demo && !empty_demo() {
-                        if self.selected.is_none() {
+                        if !restored && self.selected.is_none() {
                             self.quiet_open = true;
                             self.step(0, cx);
                             self.quiet_open = false;
@@ -2794,6 +2794,7 @@ impl View for Mail {
                             self.say(e, cx);
                         }
                     }
+                    self.refresh(cx);
                 }
                 self.proposal_jobs(job, &result);
                 if let Err(e) = result {
@@ -3056,21 +3057,18 @@ impl View for Mail {
                     olo_kit::clipboard::write(olo_kit::ClipboardItem::new_string(text));
                 }
             }
-            // (The reader's words where some of them are selected (a drag
-            // there); else every conversation shown, as Select All in a
-            // list is.)
             "select-all" => {
-                if self.reading.selection.is_some() {
-                    reader::select_all(self);
-                } else {
+                if self.search.read(cx).is_focused(cx) {
+                    self.search.update(cx, |field, cx| field.focus(cx));
+                } else if self.question.read(cx).is_focused() {
+                    self.question.update(cx, |field, cx| field.select_all_text(cx));
+                } else if self.focus.is_focused(cx) || self.selected.is_none() {
                     self.choose(|l, n| l.select_all(n), cx);
+                } else {
+                    reader::select_all(self);
                 }
             }
-            "select-none" => {
-                // (The highlighted one opened, its check boxes gone.)
-                let open = self.choice.cursor.clone();
-                self.select(open, cx);
-            }
+            "select-none" => self.select(None, cx),
             "choose-cursor" => self.choose(|l, n| {
                 if l.cursor().is_none() && n > 0 {
                     l.move_cursor(0);
@@ -3211,7 +3209,7 @@ impl View for Mail {
             // every row from the last chosen to it.)
             c if c.starts_with("choose:") || c.starts_with("choose-to:") => {
                 let (range, key) = c.split_once(':').map(|(how, k)| (how == "choose-to", k)).unwrap_or_default();
-                let Some(row) = self.rows.iter().position(|&t| self.book.threads[t].key == key) else { return false };
+                let Some(row) = self.row(key) else { return false };
                 let mods = olo_kit::list::Mods { command: !range, shift: range };
                 self.choose(|l, _| l.click(row, mods), cx);
             }
@@ -3282,7 +3280,9 @@ impl View for Mail {
         serde_json::to_string(&Saved {
             place: self.settings.place.clone(),
             selected: self.selected.clone(),
-            chosen: if self.checking() { self.choice.keys.iter().cloned().collect() } else { Vec::new() },
+            chosen: if self.selected.is_none() { self.choice.keys.iter().cloned().collect() } else { Vec::new() },
+            anchor: self.choice.anchor.clone(),
+            cursor: self.choice.cursor.clone(),
             finding: self.finding.clone(),
             expanded: self.reading.expanded.iter().cloned().collect(),
             turns,
