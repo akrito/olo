@@ -4,6 +4,7 @@
 
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
+mod sources;
 
 use std::sync::{Arc, atomic::AtomicBool};
 
@@ -25,7 +26,7 @@ fn versions_and_marks() {
     let store: Arc<dyn Store> = Arc::new(LocalStore::new(base.join("store")));
     let mut repo = Repo::init(store, Key::generate(), Some(base.join("cache"))).unwrap();
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
     let (id1, s1) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
     // (A second later: the snapshots' times apart.)

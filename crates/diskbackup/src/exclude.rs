@@ -3,7 +3,10 @@
 //! person's own patterns, and any folder marked a cache (a `CACHEDIR.TAG`,
 //! as Cargo's `target/` has).
 
-use std::path::Path;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use globset::{Glob, GlobSet, GlobSetBuilder};
 
@@ -135,18 +138,23 @@ impl Excludes {
     }
 
     /// Whether `path` (a folder if `dir`) is left out.
-    pub fn excluded(&self, path: &Path, dir: bool) -> bool {
+    pub fn excluded(&self, path: &Path, dir: bool, out: &HashSet<PathBuf>) -> bool {
         if self.set.is_match(path) {
             return true;
         }
-        dir && self.cache_tags && is_cache(path)
+        dir && self.cache_tags && is_cache(path, out)
     }
 }
 
 /// A folder marked as a cache (the Cache Directory Tagging Specification).
-fn is_cache(dir: &Path) -> bool {
-    use std::io::Read;
-    let Ok(mut f) = std::fs::File::open(dir.join("CACHEDIR.TAG")) else { return false };
+fn is_cache(dir: &Path, out: &HashSet<PathBuf>) -> bool {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let tag = dir.join("CACHEDIR.TAG");
+    if out.contains(&tag) {
+        return false;
+    }
+    // A link could lead straight back into a drive we left out.
+    let Ok(mut f) = std::fs::File::options().read(true).custom_flags(libc::O_NOFOLLOW).open(tag) else { return false };
     let mut head = [0u8; 43];
     f.read_exact(&mut head).is_ok() && &head == b"Signature: 8a477f597d28d172789f06886806bc55"
 }
@@ -168,10 +176,10 @@ mod tests {
             "/home/a/dl/f.iso",
             "/home/a/.local/share/Trash/files/x",
         ] {
-            assert!(e.excluded(Path::new(p), false), "{p}");
+            assert!(e.excluded(Path::new(p), false, &HashSet::new()), "{p}");
         }
         for p in ["/home/a/Documents/x.txt", "/home/a/src/p/target", "/home/a/src/p/src/main.rs", "/home/a/Videos/raw.mov"] {
-            assert!(!e.excluded(Path::new(p), false), "{p}");
+            assert!(!e.excluded(Path::new(p), false, &HashSet::new()), "{p}");
         }
         assert!(GROUPS.iter().all(|g| !g.patterns.is_empty() && !g.about.is_empty()));
     }

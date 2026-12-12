@@ -789,7 +789,8 @@ fn reporting<T>(st: &mut State, doing: Doing, progress: &Progress, f: impl FnOnc
 fn once(settings: &Settings, st: &mut State, open: &mut Option<Opened>, limits: &Limits, cancel: &AtomicBool, forgotten: &mut u32) -> bool {
     let progress = Progress::default();
     BACKING_UP.store(true, Relaxed);
-    let result = reporting(st, Doing::BackingUp, &progress, || back_up(settings, open, limits, cancel, &progress));
+    let sources = olo_diskbackup::backup::Sources::new(&settings.paths, target::expand);
+    let result = reporting(st, Doing::BackingUp, &progress, || back_up(settings, open, limits, cancel, &progress, sources));
     BACKING_UP.store(false, Relaxed);
     if result.is_err() {
         // What it got through, said (kept as an unfinished snapshot); then
@@ -973,7 +974,14 @@ fn opened<'a>(settings: &Settings, open: &'a mut Option<Opened>, limits: &Limits
 
 /// Open and back up; how many snapshots there are then, what this one did,
 /// and how many were forgotten after it.
-fn back_up(settings: &Settings, open: &mut Option<Opened>, limits: &Limits, cancel: &AtomicBool, progress: &Progress) -> Result<(u32, olo_diskbackup::Summary, u32, Option<Check>), String> {
+fn back_up(
+    settings: &Settings,
+    open: &mut Option<Opened>,
+    limits: &Limits,
+    cancel: &AtomicBool,
+    progress: &Progress,
+    sources: olo_diskbackup::backup::Sources,
+) -> Result<(u32, olo_diskbackup::Summary, u32, Option<Check>), String> {
     let host = host();
     let o = opened(settings, open, limits)?;
     // Held while it backs up (and forgets): nobody tidies meanwhile.
@@ -989,8 +997,7 @@ fn back_up(settings: &Settings, open: &mut Option<Opened>, limits: &Limits, canc
         own.push(target::expand(path).display().to_string());
     }
     let excludes = Excludes::new(&groups, &own, &home);
-    let paths = settings.paths.iter().map(|p| target::expand(p)).filter(|p| p.exists()).collect();
-    let opts = Options { paths, excludes: &excludes, host, one_file_system: settings.one_file_system };
+    let opts = Options { sources, excludes: &excludes, host, one_file_system: settings.one_file_system };
     let parent = o.parent.as_ref().map(|(id, s)| (*id, s));
     // The plan: the last backup's size to go by (it changes little), else
     // counted first.
@@ -1044,6 +1051,8 @@ fn back_up(settings: &Settings, open: &mut Option<Opened>, limits: &Limits, canc
     // they used is freed when it's next tidied.
     let all = o.repo.snapshots().map_err(|e| e.to_string())?;
     let mine: Vec<(Id, Snapshot)> = all.iter().filter(|(_, s)| s.host == host).cloned().collect();
+    #[cfg(test)]
+    no_sources::FORGET.set(no_sources::FORGET.get() + 1);
     let forget = keep::to_forget(&mine, policy(settings.keep));
     for f in &forget {
         o.repo.forget(f).map_err(|e| e.to_string())?;
@@ -1408,4 +1417,13 @@ mod tests {
         olo_net::pretend_wired(false);
         assert_eq!(super::ready(&Settings { wired_only: false, ..s }), Ok(()));
     }
+}
+
+#[cfg(test)]
+#[path = "../../../crates/diskbackup/tests/no_sources/mod.rs"]
+mod no_sources;
+
+#[cfg(test)]
+fn try_backup(settings: &Settings, open: &mut Option<Opened>, sources: olo_diskbackup::backup::Sources) -> Result<(), String> {
+    back_up(settings, open, &Limits::new(), &AtomicBool::new(false), &Progress::default(), sources).map(|_| ())
 }

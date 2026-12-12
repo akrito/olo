@@ -16,6 +16,8 @@ fn main() {
     for changed in [
         "crates/diskbackup/src",
         "crates/diskbackup/Cargo.toml",
+        "crates/files/src",
+        "crates/files/Cargo.toml",
         "crates/google/src",
         "crates/google/Cargo.toml",
         "crates/pqc/src",

@@ -4,6 +4,7 @@
 
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
+mod sources;
 
 use std::{
     path::{Path, PathBuf},
@@ -80,7 +81,7 @@ fn forget_then_prune() {
     let cache = base.join("cache");
     let mut repo = Repo::init(store.clone(), key.clone(), Some(cache.clone())).unwrap();
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
 
     let lock = repo.lock(false).unwrap();
@@ -206,7 +207,7 @@ fn stopped_backup_goes_on() {
     let key = Key::generate();
     let mut repo = small(Repo::init(trip, key.clone(), None).unwrap());
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let progress = Progress::default();
     assert!(matches!(backup(&mut repo, &opts, None, &cancel, &progress), Err(Error::Cancelled)));
     drop(repo);
@@ -237,7 +238,7 @@ fn index_lost_found_again() {
     let key = Key::generate();
     let mut repo = Repo::init(store.clone(), key.clone(), Some(base.join("cache"))).unwrap();
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
     backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
     drop(repo);
@@ -277,7 +278,7 @@ fn index_lost_then_back_up() {
     let key = Key::generate();
     let mut repo = Repo::init(store.clone(), key.clone(), None).unwrap();
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
     let (id, s) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
     drop(repo);
@@ -307,7 +308,7 @@ fn index_damaged_healed() {
     let key = Key::generate();
     let mut repo = Repo::init(store.clone(), key.clone(), Some(base.join("cache"))).unwrap();
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
     let (id, s) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
     drop(repo);
@@ -407,7 +408,7 @@ fn stopped_backup_kept_and_resumed() {
     let key = Key::generate();
     let mut repo = small(Repo::init(trip, key.clone(), Some(base.join("cache"))).unwrap());
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let progress = Progress::default();
     assert!(matches!(backup(&mut repo, &opts, None, &cancel, &progress), Err(Error::Cancelled)));
     drop(repo);
@@ -467,7 +468,7 @@ fn checked_damaged_repaired() {
     let key = Key::generate();
     let mut repo = small(Repo::init(store.clone(), key.clone(), Some(base.join("cache"))).unwrap());
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
     let (_, s1) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
     let c = check(&repo, &s1, false, &cancel, &progress).unwrap();

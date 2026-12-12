@@ -2,8 +2,11 @@
 //! was there; the second backup reads only what changed and keeps only
 //! what's new; what's left out stays out; nothing in the store is readable.
 
+mod sources;
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
+#[path = "../../../tools/dev/test_mounts.rs"]
+mod test_mounts;
 
 use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
@@ -79,7 +82,7 @@ fn back_up_change_back_up_restore_both() {
     let key = Key::generate();
     let mut repo = Repo::init(store.clone(), key.clone(), Some(base.join("cache"))).unwrap();
     let excludes = Excludes::new(&default_groups(), &[], &src);
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
 
     // The first: everything read; the twin files kept once.
@@ -148,7 +151,7 @@ fn throughput() {
     let mut repo = Repo::init(store, Key::generate(), Some(base.join("cache"))).unwrap();
     let home = std::env::var("HOME").map(PathBuf::from).unwrap();
     let excludes = Excludes::new(&default_groups(), &[], &home);
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
     let t = std::time::Instant::now();
     let (id, s1) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
@@ -169,4 +172,141 @@ fn throughput() {
         s2.summary.unchanged_files,
         mb(s2.summary.stored_bytes)
     );
+}
+
+#[test]
+fn backup_and_restore_leave_unselected_mounts_alone() {
+    use olo_diskbackup::backup::{Sources, count};
+    use std::{fs, sync::atomic::Ordering::Relaxed};
+    let scratch = test_dir::new("backup-mounts-");
+    let base = scratch.path();
+    let home = base.join("home");
+    let drive = home.join("Cloud Drive");
+    let local = home.join("Disk");
+    let nested = drive.join("Share");
+    for folder in [&local, &drive, &nested] {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("note"), "original").unwrap();
+    }
+    let table = base.join("mountinfo");
+    test_mounts::write(&table, &[(&drive, "fuse.rclone"), (&nested, "nfs4"), (&local, "ext4")]);
+    let excludes = Excludes::new(&[], &[], &home);
+    let cancel = AtomicBool::new(false);
+    let mut repo = Repo::init(Arc::new(LocalStore::new(base.join("store"))), Key::generate(), Some(base.join("cache"))).unwrap();
+    let sources = |paths: &[String]| Sources::new(paths, |s| olo_diskbackup::host::expand(s, &home)).with_table(table.clone());
+    let opened = test_mounts::watch(&[&local, &drive, &nested]);
+    for one_file_system in [true, false] {
+        let opts = Options { sources: sources(&["~".into()]), excludes: &excludes, host: "test".into(), one_file_system };
+        let progress = Progress::default();
+        count(&opts, &cancel, &progress).unwrap();
+        assert_eq!(opened(), [local.as_path()]);
+        assert_eq!(progress.total_files.load(Relaxed), 1);
+        let (_, snap) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
+        assert_eq!(opened(), [local.as_path()]);
+        assert_eq!(snap.summary.errors.len(), 1);
+        assert!(snap.summary.errors[0].contains("FUSE"));
+        assert!(snap.summary.errors[0].contains(&drive.display().to_string()));
+        assert!(find(&repo, &snap.tree, &drive).unwrap().is_none());
+        fs::remove_file(local.join("note")).unwrap();
+        restore(&repo, &snap.tree, &home, &home, &cancel, &progress).unwrap();
+        assert_eq!(opened(), [local.as_path()]);
+        assert_eq!(fs::read(local.join("note")).unwrap(), b"original");
+        assert_eq!(fs::read(drive.join("note")).unwrap(), b"original");
+        assert_eq!(fs::read(nested.join("note")).unwrap(), b"original");
+        opened();
+    }
+    let opts = Options { sources: sources(&["~".into(), "~/Cloud Drive".into()]), excludes: &excludes, host: "test".into(), one_file_system: true };
+    let progress = Progress::default();
+    count(&opts, &cancel, &progress).unwrap();
+    assert_eq!(progress.total_files.load(Relaxed), 2);
+    let (_, snap) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
+    let seen = opened();
+    assert!(seen.contains(&drive.as_path()) && !seen.contains(&nested.as_path()));
+    assert!(find(&repo, &snap.tree, &drive.join("note")).unwrap().is_some());
+    assert_eq!(snap.summary.errors.len(), 1);
+    assert!(snap.summary.errors[0].contains(&nested.display().to_string()));
+
+    // If the default source itself becomes a mount, neither pass probes it.
+    test_mounts::write(&table, &[(&home, "nfs")]);
+    let opened = test_mounts::watch(&[&home]);
+    let opts = Options { sources: sources(&["~".into()]), ..opts };
+    let before = repo.snapshots().unwrap().len();
+    assert!(count(&opts, &cancel, &Progress::default()).is_err());
+    let error = backup(&mut repo, &opts, None, &cancel, &progress).unwrap_err().to_string();
+    assert!(opened().is_empty());
+    assert_eq!(repo.snapshots().unwrap().len(), before);
+    assert!(error.contains(&home.display().to_string()) && error.contains("source"), "{error}");
+}
+
+#[test]
+fn back_up_only_the_named_folder_on_a_drive() {
+    use olo_diskbackup::backup::{Sources, count};
+    use std::{fs, os::unix::fs::symlink, sync::atomic::Ordering::Relaxed};
+    let scratch = test_dir::new("backup-folder-");
+    let base = scratch.path();
+    let home = base.join("home");
+    let drive = home.join("Drive");
+    let photos = drive.join("Albums/Photos");
+    let sibling = drive.join("Other");
+    let nested = photos.join("Share");
+    let alias = home.join("Link");
+    let table = base.join("mountinfo");
+    for dir in [&home, &photos, &sibling, &nested] {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(dir.join("note"), "original").unwrap();
+    }
+    let cancel = AtomicBool::new(false);
+    let mut repo = Repo::init(Arc::new(LocalStore::new(base.join("store"))), Key::generate(), Some(base.join("cache"))).unwrap();
+    let excludes = Excludes::none();
+    let options = |paths: &[String]| Options {
+        sources: Sources::new(paths, |s| olo_diskbackup::host::expand(s, &home)).with_table(table.clone()),
+        excludes: &excludes,
+        host: "test".into(),
+        one_file_system: true,
+    };
+    test_mounts::write(&table, &[(&drive, "fuseblk"), (&nested, "nfs")]);
+    let opened = test_mounts::watch(&[&drive, &photos, &sibling, &nested]);
+    for with_home in [false, true] {
+        let mut paths = vec!["~/Drive/Albums/Photos".into()];
+        if with_home {
+            paths.push("~".into());
+        }
+        let opts = options(&paths);
+        let progress = Progress::default();
+        count(&opts, &cancel, &progress).unwrap();
+        assert_eq!(opened(), [photos.as_path()]);
+        let expected = if with_home { 2 } else { 1 };
+        assert_eq!(progress.total_files.load(Relaxed), expected);
+        let (_, snap) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
+        assert_eq!(opened(), [photos.as_path()]);
+        assert_eq!(snap.summary.files, expected);
+        assert_eq!(find(&repo, &snap.tree, &home.join("note")).unwrap().is_some(), with_home);
+        assert!(find(&repo, &snap.tree, &sibling).unwrap().is_none());
+        assert!(find(&repo, &snap.tree, &nested).unwrap().is_none());
+        let errors = &snap.summary.errors;
+        assert_eq!(errors.len(), expected as usize, "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains(&nested.display().to_string())));
+        if with_home {
+            assert!(errors.iter().any(|e| e.contains(&drive.display().to_string()) && e.contains(&photos.display().to_string()) && e.contains("only")), "{errors:?}");
+        }
+        fs::remove_file(photos.join("note")).unwrap();
+        restore(&repo, &snap.tree, &photos, &photos, &cancel, &progress).unwrap();
+        assert_eq!(fs::read(photos.join("note")).unwrap(), b"original");
+        assert_eq!(opened(), [photos.as_path()]);
+    }
+    symlink(&photos, &alias).unwrap();
+    let opts = options(&["~/Link".into()]);
+    let progress = Progress::default();
+    for error in [count(&opts, &cancel, &progress).unwrap_err(), backup(&mut repo, &opts, None, &cancel, &progress).unwrap_err()] {
+        let message = error.to_string();
+        assert!(message.contains(&alias.display().to_string()) && message.contains(&drive.display().to_string()), "{message}");
+    }
+    assert!(opened().is_empty());
+
+    fs::remove_file(&table).unwrap();
+    for error in [count(&opts, &cancel, &progress).unwrap_err(), backup(&mut repo, &opts, None, &cancel, &progress).unwrap_err()] {
+        let message = error.to_string();
+        assert!(message.contains(&table.display().to_string()) && message.contains("mount table"), "{message}");
+    }
+    assert!(opened().is_empty());
 }

@@ -34,6 +34,46 @@ impl Mounts {
         Ok(Self(out))
     }
 
+    pub fn points(&self) -> &HashSet<PathBuf> {
+        &self.0
+    }
+
+    /// Check a probe outside a directory walk, such as a startup file.
+    /// canonicalize alone can enter a mount through a link before we
+    /// get its answer. Allow a mount containing an explicitly chosen root.
+    pub fn blocked(&self, path: &Path, selected: Option<&Path>) -> Option<PathBuf> {
+        use std::path::Component;
+        if self.0.is_empty() {
+            return None;
+        }
+        let mut path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+        'resolve: for _ in 0..=40 {
+            let mut at = PathBuf::new();
+            let mut parts = path.components();
+            while let Some(part) = parts.next() {
+                match part {
+                    Component::ParentDir => {
+                        at.pop();
+                    }
+                    Component::Normal(name) => {
+                        at.push(name);
+                        if self.0.contains(&at) && !selected.is_some_and(|root| root.starts_with(&at)) {
+                            return Some(at);
+                        }
+                        if let Ok(link) = std::fs::read_link(&at) {
+                            at.pop();
+                            path = at.join(link).join(parts.as_path());
+                            continue 'resolve;
+                        }
+                    }
+                    _ => at.push(part),
+                }
+            }
+            return None;
+        }
+        Some(path)
+    }
+
     /// Keep the selected root itself, and return the mounts below it in
     /// the spelling the caller will get from read_dir.
     pub fn below(&self, root: &Path) -> HashSet<PathBuf> {

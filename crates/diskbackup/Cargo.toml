@@ -19,6 +19,7 @@ path = "src/bin/olo-diskbackup-host.rs"
 required-features = ["host-bin"]
 
 [dependencies]
+olo-files.workspace = true
 olo-net.workspace = true
 olo-google = { workspace = true, default-features = false }
 olo-protocol.workspace = true
@@ -42,4 +43,5 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
 [dev-dependencies]
+rustix = { version = "1", features = ["fs"] }
 tempfile = "3"

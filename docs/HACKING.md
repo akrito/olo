@@ -29139,6 +29139,18 @@ in layers; done so far, **the engine** (crates/diskbackup):
   moment's tree of `/` holding the folders backed up, every version
   whole, sharing what didn't change; with a summary (files, new and
   changed and unchanged, new bytes, stored bytes, time, errors).
+- **Mounted drives.** Before counting files and again before backing up,
+  DiskBackup reads `/proc/self/mountinfo` through `olo_files::mounts`.
+  It leaves out FUSE drives, network shares and automounts before asking
+  for metadata, even with One file system off. The log and the snapshot's
+  summary name each mount it skips. List a drive or a folder on it as a
+  source to back it up. With both home and a folder on a drive selected,
+  DiskBackup follows the folder's path without listing the drive. It skips
+  links into other drives. Mounts below a source need their own
+  entries. The default `~` alone never opts into a drive. When this rules
+  out every source, both services stop before saving a snapshot or
+  deciding which older backups to forget. Restore writes
+  only the entries the snapshot contains, so an omitted drive stays put.
 - **Backing up** (`backup.rs`): a file whose size, times and inode are as
   in the last snapshot isn't read (its chunks taken as they were); the
   rest are read with O_NOATIME and let go of from the page cache after

@@ -7,6 +7,7 @@
 
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
+mod sources;
 
 use std::{
     io::{Read, Write},
@@ -105,7 +106,7 @@ fn sign_in_then_back_up_restore_and_tidy() {
     let key = Key::generate();
     let mut repo = Repo::init(store.clone(), key.clone(), Some(base.join("cache"))).unwrap();
     let excludes = Excludes::none();
-    let opts = Options { paths: vec![src.clone()], excludes: &excludes, host: "test".into(), one_file_system: true };
+    let opts = Options { sources: sources::home(base, &src), excludes: &excludes, host: "test".into(), one_file_system: true };
     let (cancel, progress) = (AtomicBool::new(false), Progress::default());
     let lock = repo.lock(false).unwrap();
     let (_, s1) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
