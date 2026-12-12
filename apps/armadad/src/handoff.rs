@@ -301,7 +301,7 @@ impl Next {
     /// build was executed.
     /// Returns only where it couldn't be.
     pub fn exec(&self, handing: bool, env: &[(&str, std::ffi::OsString)]) -> std::io::Error {
-        if handing { exec_by_descriptor(&self.file, &self.path, env) } else { exec_by_path(&self.path, env) }
+        exec_next(handing.then_some(&self.file), &self.path, env)
     }
 }
 
@@ -309,16 +309,13 @@ impl Next {
 /// and environment and `env` set, as every build executed its next. Returns only where it
 /// couldn't be.
 pub fn exec_by_path(path: &Path, env: &[(&str, std::ffi::OsString)]) -> std::io::Error {
-    let mut next = std::process::Command::new(path);
-    next.args(std::env::args_os().skip(1)).envs(env.iter().map(|(k, v)| (k, v)));
-    std::os::unix::process::CommandExt::exec(&mut next)
+    exec_next(None, path, env)
 }
 
-/// `file` executed in place of this process, as `Command::exec` executes a program by its
-/// path: `argv[0]` its path, this process's arguments after it, its environment with `env`
-/// set, no signal blocked and `SIGPIPE` as the system leaves it (Rust's runtime ignores it).
-/// What went wrong where it couldn't be, everything as it was.
-fn exec_by_descriptor(file: &std::fs::File, path: &Path, env: &[(&str, std::ffi::OsString)]) -> std::io::Error {
+/// Keep SIGPIPE ignored through the exec. Resetting it even for the duration
+/// of fexecve lets a write to a closed pipe on any thread end the daemon.
+/// Command::exec resets it too and leaves it reset on failure.
+fn exec_next(file: Option<&std::fs::File>, path: &Path, env: &[(&str, std::ffi::OsString)]) -> std::io::Error {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt as _;
     let c = |bytes: &[u8]| CString::new(bytes).map_err(|_| std::io::Error::other("an argument or a variable of the environment holds a NUL"));
@@ -340,17 +337,19 @@ fn exec_by_descriptor(file: &std::fs::File, path: &Path, env: &[(&str, std::ffi:
     };
     let argv_ptrs: Vec<*const libc::c_char> = argv.iter().map(|a| a.as_ptr()).chain(std::iter::once(std::ptr::null())).collect();
     let envp_ptrs: Vec<*const libc::c_char> = envp.iter().map(|e| e.as_ptr()).chain(std::iter::once(std::ptr::null())).collect();
-    // SAFETY: the signal mask and one disposition of this thread and process, put back where
-    // the exec fails; the arrays are NUL-terminated strings ending in a null, alive here.
+    // SAFETY: both arrays of live C strings end in a null pointer. Only the
+    // calling thread changes its mask for the descriptor handoff.
     unsafe {
+        let Some(file) = file else {
+            libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), envp_ptrs.as_ptr());
+            return std::io::Error::last_os_error();
+        };
         let mut none: libc::sigset_t = std::mem::zeroed();
         let mut was: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut none);
         libc::pthread_sigmask(libc::SIG_SETMASK, &none, &mut was);
-        let pipe = libc::signal(libc::SIGPIPE, libc::SIG_DFL);
         libc::fexecve(file.as_raw_fd(), argv_ptrs.as_ptr(), envp_ptrs.as_ptr());
         let err = std::io::Error::last_os_error();
-        libc::signal(libc::SIGPIPE, pipe);
         libc::pthread_sigmask(libc::SIG_SETMASK, &was, std::ptr::null_mut());
         err
     }

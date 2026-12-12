@@ -33,8 +33,7 @@ mod tests {
     fn every_program_the_daemon_starts_is_made_by_fds_command() {
         let found = crate::starts_read::starts_otherwise(std::path::Path::new(env!("CARGO_MANIFEST_DIR")));
         assert_eq!(found, [
-            "src/handoff.rs: let mut next = std::process::Command::new(path);",
-            "src/handoff.rs: std::os::unix::process::CommandExt::exec(&mut next)",
+            "src/handoff.rs: libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), envp_ptrs.as_ptr());",
             "src/handoff.rs: libc::fexecve(file.as_raw_fd(), argv_ptrs.as_ptr(), envp_ptrs.as_ptr());",
             "src/job_cmd.rs: let mut command = std::process::Command::new(&cmd[0]);",
             "src/job_cmd.rs: let status = std::process::Command::new(&cmd[0]).args(&cmd[1..]).status();",
