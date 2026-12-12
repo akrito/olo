@@ -25801,3 +25801,6 @@ SSH konnte nicht neu starten. Doctor hat die vorherigen Einstellungen wiederherg
 
 The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
 Der SSH-Server ist gestoppt. Doctor hat die vorherigen Einstellungen wiederhergestellt, konnte den Server aber nicht starten. Bitten Sie einen Administrator, ihn zu starten.
+
+Rename Bundle…
+Bündel umbenennen…

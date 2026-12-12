@@ -1,6 +1,7 @@
 //! Each frame owns its current drawing request. The worker can skip
 //! superseded requests, and a late picture cannot replace a newer one.
 
+mod tips;
 use super::*;
 use crate::{theme, twitcher};
 use olo_theme::deco::BORDER;
@@ -52,6 +53,8 @@ pub(super) struct Scene {
 }
 
 struct Pictures {
+    cuts: panel::Cuts,
+    tab_cut: bool,
     tabs: [twitcher::Picture; 2],
     body: Option<twitcher::Picture>,
 }
@@ -76,16 +79,17 @@ impl Scene {
                 })
                 .clone()
         };
+        let mut cuts = panel::Cuts::default();
         let body = if self.open {
             let mut pm = Pixmap::new(self.size.0 as u32, self.size.1 as u32)?;
-            self.layout.paint(&mut pm, &palette, &self.panel, icon);
+            cuts = self.layout.paint(&mut pm, &palette, &self.panel, icon);
             Some(twitcher::gpu(&pm))
         } else {
             None
         };
         let image = self.label.app.as_deref().and_then(|app| icon(app, (16.0 * self.scale).round() as u32));
         let tabs = [false, true].map(|on| twitcher::gpu(&self.label.strip().paint(&palette, self.tab, self.scale, on, image.clone())));
-        Some(Pictures { tabs, body })
+        Some(Pictures { tabs, body, cuts, tab_cut: self.label.strip().cut(self.tab, self.scale) })
     }
 }
 
@@ -96,6 +100,7 @@ pub(crate) struct Face {
     // can lose its picture without losing that guard.
     scene: RefCell<Option<Arc<Scene>>>,
     previous: RefCell<Option<Arc<Scene>>>,
+    tip: RefCell<Option<Arc<tips::Tip>>>,
 }
 
 impl Face {
@@ -144,6 +149,7 @@ enum Work {
     Pause(mpsc::Receiver<()>),
     Language(String),
     Paint(Weak<Scene>),
+    Tip(Weak<tips::Tip>),
 }
 
 pub(super) struct Painter(mpsc::Sender<Work>);
@@ -191,6 +197,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             if let Some(slot) = &w.decoration().bundle {
                 let mut scene = slot.face.scene.borrow_mut();
                 if windows.contains(&w.id()) || scene.as_deref().is_some_and(affected) {
+                    slot.face.tip.take();
                     scene.take();
                 }
             }
@@ -233,6 +240,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                                 let _ = rx.recv();
                             }
                             Work::Language(language) => olo_kit_base::words::start(&language),
+                            Work::Tip(request) => {
+                                let Some(tip) = request.upgrade() else { continue };
+                                tip.draw();
+                                if tip.picture.get().is_none() {
+                                    continue;
+                                }
+                            }
                             Work::Paint(request) => {
                                 let Some(scene) = request.upgrade() else { continue };
                                 if generation != Some(scene.look) || icons.borrow().len() > 256 {
@@ -323,7 +337,6 @@ impl<B: Backend + 'static> AnvilState<B> {
         let duplicate = !b.custom.is_empty() && self.bundles.records.iter().any(|r| r.bundle.id != b.id && r.bundle.custom == b.custom);
         let suffix = duplicate.then(|| b.automatic_name(twitcher::app_label));
         let name = if b.custom.is_empty() { b.automatic_name(twitcher::app_label) } else { b.custom.clone() };
-        let heading = suffix.as_ref().map_or_else(|| name.clone(), |s| tr!("{} ({})", name, s));
         let label = Label {
             name,
             suffix,
@@ -337,6 +350,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         };
         let tabs = groups::in_tab_order(&mates);
         let widths: Vec<_> = tabs.iter().filter(|m| !b.contains(m.id())).map(|m| m.decoration().wanted_tab_width(&m.title())).collect();
+        let heading = label.strip().full_name();
         let slots = label.strip().slots(&widths, width, scale);
         let take = slots[0].1;
         let tab = if take == width { size.0 + 2 * px(BORDER) } else { px(take).max(1) };
@@ -358,6 +372,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             let d = front.decoration();
             view.arrange(&mut rows, d.hover == crate::shell::deco::Part::Panel || d.pressed == crate::shell::deco::Part::Panel);
         }
+        if !open {
+            view.navigation.end_edit();
+        }
         let previous = prior.as_ref().and_then(|f| f.painted()).filter(|s| fits(s) && s.still_permitted(&rows));
         let (panel, layout) = view.navigation.view(heading, label.app.is_none(), rows, size, scale);
         let old = view.shown.as_ref().filter(|s| fits(s) && s.panel == panel);
@@ -372,7 +389,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
             face
         } else {
-            Rc::new(Face { width: take, scene: RefCell::new(Some(scene.clone())), previous: RefCell::new(previous), backdrop: smithay::backend::renderer::element::Id::new() })
+            Rc::new(Face { width: take, tip: RefCell::default(), scene: RefCell::new(Some(scene.clone())), previous: RefCell::new(previous), backdrop: smithay::backend::renderer::element::Id::new() })
         };
         let mut exposed = slots.into_iter().skip(1);
         for m in tabs {
@@ -389,5 +406,6 @@ impl<B: Backend + 'static> AnvilState<B> {
         if paint {
             self.queue_paint(Work::Paint(Arc::downgrade(&scene)));
         }
+        self.bundle_tip(front);
     }
 }

@@ -534,3 +534,73 @@ fn an_app_mask_reaches_parked_frames_and_survives_removing_a_bundle_mask() {
         drop(painting);
     });
 }
+
+#[test]
+fn renaming_a_bundle_keeps_the_keys_and_the_draft_in_the_frame() {
+    isolated("input_handler::bundle_input_tests::renaming_a_bundle_keeps_the_keys_and_the_draft_in_the_frame", || {
+        use olo_protocol::TabChoice::Rename;
+        let mut rig = Rig::start();
+        let (mut clients, _) = bundle(&mut rig);
+        let front = rig.state.focused_bundle().unwrap();
+        let name = |r: &Rig| r.state.bundles.of(front.id()).unwrap().name(crate::twitcher::app_label, &[]);
+        let automatic = name(&rig);
+        panel_choice(&mut rig, None, Rename);
+        for k in [31, 30, 50] {
+            // sam replaces the selected name
+            rig.state.press_physical(&[k]);
+        }
+        assert_eq!(name(&rig), automatic);
+        rig.state.press_physical(&[28]);
+        assert_eq!(name(&rig), "sam");
+        panel_choice(&mut rig, None, Rename);
+        rig.state.press_physical(&[14]);
+        rig.state.press_physical(&[1]);
+        assert_eq!(name(&rig), "sam");
+        panel_choice(&mut rig, None, Rename);
+        rig.state.press_physical(&[14]);
+        rig.state.press_physical(&[28]);
+        assert_eq!(name(&rig), automatic);
+        assert_eq!(rig.state.focused_bundle(), Some(front.clone()));
+        for client in &mut clients {
+            assert!(client.take_keys(&mut rig).is_empty());
+        }
+    });
+}
+
+#[test]
+fn a_cut_row_shows_its_full_label_until_the_app_is_masked() {
+    isolated("input_handler::bundle_input_tests::a_cut_row_shows_its_full_label_until_the_app_is_masked", || {
+        use crate::shell::deco;
+        let mut rig = Rig::start();
+        let (mut clients, [amber, _]) = bundle(&mut rig);
+        let front = rig.state.focused_bundle().unwrap();
+        clients[0].title(&mut rig, &"Amber ".repeat(45));
+        rig.state.tick();
+        let face = || front.decoration().bundle.as_ref().unwrap().face.clone();
+        let tip = || face().tip((0, 0).into(), true);
+        let guard = std::time::Instant::now() + std::time::Duration::from_secs(75);
+        let row = face().layout().rows.iter().find(|r| r.0 == amber.id()).unwrap().1;
+        let p = deco::content_offset() + smithay::utils::Point::from((row.x + 25, row.y + 6));
+        rig.state.deco_motion(&front, p.to_f64());
+        while tip().is_none() {
+            assert!(std::time::Instant::now() < guard, "waiting for the pointed row's full label");
+            rig.step();
+        }
+        let (_, (_, size)) = tip().unwrap();
+        assert!(size.h > 30, "the tip cut a long title at the display edge");
+        rig.state.deco_leave(&front);
+        assert!(tip().is_none());
+        rig.state.press_physical(&[107]); // End
+        rig.state.press_physical(&[102]); // Home
+        while tip().is_none() {
+            assert!(std::time::Instant::now() < guard, "waiting for the focused row's full label");
+            rig.step();
+        }
+        let old = face();
+        let paint = rig.state.pause_bundle_painter();
+        panel_choice(&mut rig, Some(amber.id()), olo_protocol::TabChoice::NamesOnly);
+        assert!(old.tip((0, 0).into(), true).is_none(), "the old tip still names the masked window");
+        assert!(tip().is_none());
+        drop(paint);
+    });
+}

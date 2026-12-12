@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Tell two tab bundles with the same name apart
+
+*19:44* — Both bundles are named “amber”. The tabs and headings include Terminal 1 and Terminal 2 until you change one of the names.
+
+![Tell two tab bundles with the same name apart](2026-12-12/194430-tell-two-tab-bundles-with-the-same-name-apart.png)
+
 ### Mail finds the subject after long headers
 
 *19:36* — Mail now asks for the sender and subject separately from the preview. When an old row gains its missing subject, the message stays open.

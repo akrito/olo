@@ -821,6 +821,12 @@ impl Decoration {
             && !self.behind
             && !self.docked
         {
+            if !self.rolled
+                && self.pressed == Part::None
+                && let Some((at, (buffer, size))) = slot.face.tip(location, self.focused && slot.panel)
+            {
+                tabs.extend(crate::render::exact(renderer, Rectangle::new(at, size), &buffer, (size.w, size.h), Some(alpha), Kind::Unspecified));
+            }
             if let Some((buffer, size)) = slot.face.tab(self.focused && slot.panel)
                 && size.h == frame_top
                 && size.w == tx(slot.face.width)

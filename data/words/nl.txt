@@ -25801,3 +25801,6 @@ Het herstarten van SSH is mislukt. Doctor heeft de vorige instellingen hersteld 
 
 The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
 De SSH-server is gestopt. Doctor heeft de vorige instellingen hersteld, maar kon de server niet starten. Vraag een beheerder de server te starten.
+
+Rename Bundle…
+Bundel hernoemen…

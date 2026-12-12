@@ -115,6 +115,7 @@ pub enum TabOrder {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TabChoice {
+    Rename,
     Order(TabOrder),
     NamesOnly,
     Put,

@@ -25806,3 +25806,6 @@ SSH no pudo reiniciarse. Doctor restauró los ajustes anteriores y volvió a ini
 
 The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
 El servidor SSH está detenido. Doctor restauró los ajustes anteriores, pero no pudo iniciar el servidor. Pida a un administrador que lo inicie.
+
+Rename Bundle…
+Cambiar nombre del paquete…

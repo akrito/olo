@@ -4,6 +4,7 @@
 //! their display size. Nothing here opens a file or talks to a client.
 
 mod controls;
+mod edit;
 mod navigation;
 pub use navigation::{Input, Navigation, Response};
 
@@ -83,6 +84,7 @@ pub enum Hit {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Panel {
     pub name: String,
+    edit: Option<edit::Edit>,
     pub mixed: bool,
     pub rows: Vec<Row>,
     pub total: usize,
@@ -90,6 +92,18 @@ pub struct Panel {
     pub checked: Vec<u64>,
     pub focus: Option<Hit>,
     pub first: usize,
+}
+
+impl Panel {
+    pub(super) fn editing(&self) -> bool {
+        self.edit.is_some()
+    }
+}
+
+#[derive(Default)]
+pub struct Cuts {
+    pub heading: bool,
+    pub rows: Vec<u64>,
 }
 
 /// All areas are relative to the same top left physical pixel.
@@ -149,7 +163,7 @@ impl Panel {
         if wanted > room.w {
             actions = vec![(Hit::Show, tr!("Show").to_owned())];
         }
-        if room.h >= minimum + gap + control && (self.focus != Some(Hit::Filter) || room.h >= minimum + 2 * (gap + control)) {
+        if room.h >= minimum + gap + control && ((self.edit.is_none() && self.focus != Some(Hit::Filter)) || room.h >= minimum + 2 * (gap + control)) {
             let mut end = room.right();
             for (action, label) in actions.into_iter().rev() {
                 let size = button_w(&label).min(room.w);
@@ -161,9 +175,11 @@ impl Panel {
             hint = Area::new(room.x, bottom - control, end - room.x, control);
             bottom -= gap + control;
         }
-        if bottom - top >= minimum + gap + control {
+        if self.edit.is_some() || bottom - top >= minimum + gap + control {
             let head = Area::new(room.x, top, room.w, control);
-            if room.w >= filter_min + gap + px(90.) {
+            if self.edit.is_some() {
+                heading = head;
+            } else if room.w >= filter_min + gap + px(90.) {
                 heading = Area::new(head.x, top, head.w - gap - filter_w, control);
                 filter = Area::new(head.right() - filter_w, top, filter_w, control);
             } else if self.focus == Some(Hit::Filter) || !self.filter.is_empty() {
@@ -266,9 +282,9 @@ fn middle(value: &str, size: f32, bold: bool, available: i32) -> String {
     both(lo)
 }
 
-fn label(image: &mut Pixmap, area: Area, value: &str, ink: Rgba, size: f32, bold: bool, centre: bool) {
+fn label(image: &mut Pixmap, area: Area, value: &str, ink: Rgba, size: f32, bold: bool, centre: bool) -> bool {
     if area.w <= 0 || area.h < size.ceil() as i32 || value.is_empty() {
-        return;
+        return !value.is_empty();
     }
     // A client can put newlines in a public title. Each cell owns one line.
     let clean;
@@ -281,6 +297,7 @@ fn label(image: &mut Pixmap, area: Area, value: &str, ink: Rgba, size: f32, bold
     let said = middle(value, size, bold, area.w);
     let x = if centre { area.x + (area.w - width(&said, size, bold)) / 2 } else { area.x };
     text::draw(image, &said, x as f32, text::top_for_centre(area.y as f32 + area.h as f32 / 2., size, bold), size, bold, ink);
+    said != value
 }
 
 fn icon(image: &mut Pixmap, at: Area, picture: Option<Arc<Pixmap>>) {
@@ -292,7 +309,8 @@ fn icon(image: &mut Pixmap, at: Area, picture: Option<Arc<Pixmap>>) {
 impl Layout {
     /// Paint into exactly the content size passed to layout. The icon
     /// lookup is a cache read. Its argument is the requested pixel size.
-    pub fn paint(&self, image: &mut Pixmap, p: &Palette, data: &Panel, lookup: impl Fn(&str, u32) -> Option<Arc<Pixmap>>) {
+    pub fn paint(&self, image: &mut Pixmap, p: &Palette, data: &Panel, lookup: impl Fn(&str, u32) -> Option<Arc<Pixmap>>) -> Cuts {
+        let mut cuts = Cuts::default();
         let px = |v: f32| (self.scale * v as f64).round() as i32;
         let font = PLAIN_SIZE * self.scale as f32;
         let (line, _) = lines(self.scale);
@@ -301,7 +319,11 @@ impl Layout {
         let faint = |ink, bg| readable(mix(ink, bg, 0.3), bg, 4.5);
         let bg = p.panel_background;
         Area::new(0, 0, image.width() as i32, image.height() as i32).paint(image, p.panel_background);
-        label(image, self.heading, &data.name, p.panel_text, 1.25 * font, true, false);
+        if let Some(edit) = &data.edit {
+            edit.paint(self, image, p);
+        } else {
+            cuts.heading = label(image, self.heading, &data.name, p.panel_text, 1.25 * font, true, false);
+        }
         if self.filter.w > 0 {
             let focused = data.focus == Some(Hit::Filter);
             self.filter.paint(image, p.document_background);
@@ -338,7 +360,7 @@ impl Layout {
             label(image, second(h), two, p.panel_text, font, false, false);
         }
         for (&(id, at, check), row) in self.rows.iter().zip(data.rows.iter().skip(self.first)) {
-            let selected = data.focus == Some(Hit::Row(id)) || data.focus == Some(Hit::Check(id));
+            let selected = data.edit.is_none() && matches!(data.focus, Some(Hit::Row(n) | Hit::Check(n)) if n == id);
             let (ink, bg) = if selected {
                 at.paint(image, p.list_selected_background);
                 (p.list_selected_item_text, p.list_selected_background)
@@ -366,8 +388,10 @@ impl Layout {
                 who.x += icon_px + gap;
                 who.w -= icon_px + gap;
             }
-            label(image, caption, &row.name, ink, font, false, false);
-            label(image, who, &row.app, if self.narrow { faint(ink, bg) } else { ink }, font, false, false);
+            let cut = label(image, caption, &row.name, ink, font, false, false);
+            if label(image, who, &row.app, if self.narrow { faint(ink, bg) } else { ink }, font, false, false) || cut {
+                cuts.rows.push(id);
+            }
         }
         if self.scroll.w != 0 {
             self.scrollbar(image, p);
@@ -406,6 +430,7 @@ impl Layout {
         if width(&hint, font, false) <= self.hint.w {
             label(image, self.hint, &hint, faint(p.panel_text, p.panel_background), font, false, false);
         }
+        cuts
     }
 }
 
@@ -423,9 +448,13 @@ pub struct Strip<'a> {
 }
 
 impl Strip<'_> {
+    pub(super) fn full_name(&self) -> String {
+        self.distinguish.map_or_else(|| self.name.to_owned(), |suffix| tr!("{} ({})", self.name, suffix))
+    }
+
     pub fn slots(&self, exposed: &[i32], frame: i32, scale: f64) -> Vec<(i32, i32)> {
         let compact = format!("{} ({})", self.number, self.count);
-        let full = format!("{} ({})", self.name, self.count);
+        let full = format!("{} ({})", self.full_name(), self.count);
         // Each edge can round outwards at an odd frame origin.
         let pads = 30 + if self.attention { 12 } else { 0 };
         let points = |s: &str| (width(s, TAB_SIZE * scale as f32, true) as f64 / scale).ceil() as i32;
@@ -442,7 +471,7 @@ impl Strip<'_> {
     fn caption(&self, room: i32, scale: f64) -> (String, bool) {
         let size = TAB_SIZE * scale as f32;
         let count = format!(" ({})", self.count);
-        let full = format!("{}{count}", self.name);
+        let full = format!("{}{count}", self.full_name());
         let needed = width(&full, size, true);
         if needed <= room {
             return (full, self.has_icon && needed + (20. * scale).round() as i32 <= room);
@@ -455,6 +484,11 @@ impl Strip<'_> {
             return (brief, false);
         }
         (format!("{short}{count}"), false)
+    }
+
+    pub(super) fn cut(&self, w: i32, scale: f64) -> bool {
+        let pads = [22, 6, if self.attention { 12 } else { 0 }].map(|v| (v as f64 * scale).round() as i32);
+        width(&format!("{} ({})", self.full_name(), self.count), TAB_SIZE * scale as f32, true) > w - pads.iter().sum::<i32>()
     }
 
     pub fn paint(&self, palette: &Palette, w: i32, scale: f64, focused: bool, picture: Option<Arc<Pixmap>>) -> Pixmap {
@@ -529,7 +563,7 @@ mod tests {
 
     #[test]
     fn a_short_strip_keeps_the_identity_and_count_and_leaves_each_exposed_tab_a_slot() {
-        let strip = Strip { distinguish: Some("Terminal 23"), name: "Amber notes for the review (Terminal 23)", number: 23, count: 18, has_icon: true, attention: true };
+        let strip = Strip { distinguish: Some("Terminal 23"), name: "Amber notes for the review", number: 23, count: 18, has_icon: true, attention: true };
         for s in SCALES {
             for w in [304, 570, 1070] {
                 let slots = strip.slots(&[142, 142, 142], w, s);
@@ -540,6 +574,9 @@ mod tests {
                 assert!(title.contains("23") && title.ends_with("(18)"), "{title}");
                 assert!(width(&title, TAB_SIZE * s as f32, true) <= room);
                 assert_eq!(with_icon, w == 1070);
+                if w == 1070 {
+                    assert_eq!(title, "Amber notes for the review (Terminal 23) (18)");
+                }
                 if w == 570 {
                     assert_eq!(title, "Terminal 23 (18)");
                 }

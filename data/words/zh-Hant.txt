@@ -25557,3 +25557,6 @@ SSH 重新啟動失敗。Doctor 已還原先前的設定並再次啟動伺服器
 
 The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
 SSH 伺服器已停止。Doctor 已還原先前的設定，但無法啟動伺服器。請聯絡管理員啟動伺服器。
+
+Rename Bundle…
+重新命名分頁組合…

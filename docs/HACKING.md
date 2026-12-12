@@ -12414,6 +12414,22 @@ During an upgrade, an older olo-palette ignores `--bundle-menu`
 both at startup and when the resident process receives it. No menu
 opens and no command runs.
 
+Right-click the bundle tab and choose Rename Bundle… to edit the
+heading. From a row, Shift+Tab moves to the filter and Shift+F10
+opens the bundle menu. The field starts with the name selected.
+Return accepts it. Escape cancels. Clear the field and press Return
+to use the automatic name again. The draft stays in the compositor.
+The menu process receives neither the label nor the keys you type.
+
+The frame keeps the accepted name through Show All. On reload,
+`SavedTab.name` restores it with the frame during the same login.
+While two groups have the same custom name, the strip and the
+heading add each group’s automatic name. The suffix stays out of
+the editor. Point at a shortened label or move the keyboard focus
+to a shortened row to see its full text. The painter wraps long
+tips to fit the display. A change in which titles the panel can
+show discards the old tip along with the old picture.
+
 In Tab Order follows the strip. Sort by Name and Group by App change
 the list until the bundle goes away or the server reloads. Ties
 keep their strip order. While the pointer is over the panel, title

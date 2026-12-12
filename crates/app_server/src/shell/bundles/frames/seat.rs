@@ -10,6 +10,7 @@ use smithay::input::keyboard::Keysym;
 #[derive(Default)]
 pub(super) struct View {
     pub(super) order: TabOrder,
+    pub(super) keyboard_tip: bool,
     displayed: Vec<u64>,
     deferred: bool,
     pub(super) navigation: Navigation,
@@ -167,10 +168,16 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         let Some(scene) = &view.shown else { return };
+        view.keyboard_tip = matches!(input, Input::Key(..));
         let response = view.navigation.input(&scene.panel, &scene.layout, input);
         // Pointer and touch dispatch hold the seat lock until the event
         // returns. Check the group and take focus outside that lock.
-        if matches!(response, Response::Show(_) | Response::All | Response::Escape | Response::Menu) {
+        if matches!(response, Response::Rename(_)) {
+            // Only Return commits. Its keyboard callback has already
+            // released the seat lock. Finish before the next keystroke.
+            let id = record.bundle.id;
+            self.finish_bundle_input(w, id, response);
+        } else if matches!(response, Response::Show(_) | Response::All | Response::Escape | Response::Menu) {
             let id = record.bundle.id;
             let window = w.clone();
             self.handle.insert_idle(move |state| state.finish_bundle_input(&window, id, response));
@@ -191,6 +198,21 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         let target = match response {
             Response::None | Response::Redraw => return,
+            Response::Rename(name) => {
+                if !record.view.navigation.editing() {
+                    return;
+                }
+                record.view.navigation.end_edit();
+                // Accepting the initial automatic name leaves it automatic.
+                if !record.bundle.custom.is_empty() || name.trim() != record.bundle.automatic_name(crate::twitcher::app_label) {
+                    record.bundle.rename(&name);
+                }
+                // The other frame with this name may need a suffix now,
+                // or may have lost its last namesake.
+                self.refresh_panels(true);
+                self.backend_data.wake(None);
+                return;
+            }
             Response::Menu => return self.show_tabs_menu(w),
             Response::Escape => record.bundle.escape(&self.recent),
             Response::All => record.bundle.show_all(&self.recent),

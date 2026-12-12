@@ -25557,3 +25557,6 @@ SSH를 다시 시작하지 못했습니다. Doctor가 이전 설정을 복원하
 
 The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
 SSH 서버가 중지되었습니다. Doctor가 이전 설정을 복원했지만 서버를 시작하지 못했습니다. 관리자에게 서버 시작을 요청하세요.
+
+Rename Bundle…
+묶음 이름 바꾸기…

@@ -25804,3 +25804,6 @@ SSH फिर से शुरू नहीं हो सका। Doctor ने
 
 The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
 SSH सर्वर बंद है। Doctor ने पिछली सेटिंग बहाल की, लेकिन सर्वर शुरू नहीं कर सका। किसी प्रशासक से सर्वर शुरू करने को कहें।
+
+Rename Bundle…
+बंडल का नाम बदलें…

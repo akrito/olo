@@ -25806,3 +25806,6 @@ SSH non si è riavviato. Doctor ha ripristinato le impostazioni precedenti e ha 
 
 The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
 Il server SSH è fermo. Doctor ha ripristinato le impostazioni precedenti, ma non ha potuto avviare il server. Chiedi a un amministratore di avviarlo.
+
+Rename Bundle…
+Rinomina pacchetto…

@@ -25557,3 +25557,6 @@ SSH を再起動できませんでした。Doctor が以前の設定を復元し
 
 The SSH server is stopped. Doctor restored the previous settings but couldn’t start the server. Ask an administrator to start it.
 SSH サーバーは停止しています。Doctor は以前の設定を復元しましたが、サーバーを起動できませんでした。管理者に起動を依頼してください。
+
+Rename Bundle…
+束の名前を変更…

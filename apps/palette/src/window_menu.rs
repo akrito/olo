@@ -755,6 +755,9 @@ fn tab_items(mut menu: Menu, f: &Facts) -> Menu {
             if names_only.is_none() {
                 menu = menu.enabled(false).note(olo_kit::tr!("Unknown app"));
             }
+            if !row {
+                menu = menu.item("Rename Bundle…", "bundle-rename");
+            }
             menu = menu.separator().item("Hide Group", "bundle-hide");
             if let Some(why) = hide_blocked {
                 menu = menu.enabled(false).note(reason(*why));
@@ -788,6 +791,7 @@ fn tab_choice(command: &str) -> Option<TabChoice> {
         "order-name" => TabChoice::Order(TabOrder::Name),
         "order-app" => TabChoice::Order(TabOrder::App),
         "names-only" => TabChoice::NamesOnly,
+        "bundle-rename" => TabChoice::Rename,
         "bundle-hide" => TabChoice::HideGroup,
         _ => return None,
     })
@@ -1019,6 +1023,10 @@ mod tests {
         // An older server sent neither an order nor a privacy setting.
         let old = serde_json::from_str(r#"{"Panel":{"count":2,"selected":false,"row":true,"undo":true,"put":null,"hide_blocked":null}}"#).unwrap();
         assert!(matches!(old, Some(TabMenu::Panel { order: TabOrder::Strip, names_only: None, .. })));
+        let tabs = Some(TabMenu::Panel { count: 2, selected: false, row: false, undo: true, put: None, hide_blocked: None, order: TabOrder::Strip, names_only: Some(false) });
+        let mut panel = Vec::new();
+        commands(&build(&Facts { ask: ask.clone(), tabs, ..facts.clone() }), &mut panel);
+        assert!(panel.iter().any(|s| tab_choice(s) == Some(TabChoice::Rename)));
         let tabs = Some(TabMenu::Panel { count: 2, selected: false, row: true, undo: true, put: None, hide_blocked: None, order: TabOrder::Strip, names_only: Some(false) });
         let mut items = Vec::new();
         commands(&build(&Facts { ask, tabs, ..facts.clone() }), &mut items);

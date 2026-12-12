@@ -89,6 +89,9 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Err(why) => return Err(why),
             }
         } else {
+            if record.is_some_and(|r| r.view.navigation.editing()) {
+                return Err(Block::Changed);
+            }
             let b = active.filter(|_| frame.front == window.id()).ok_or(Block::Changed)?;
             if b.target() == Target::Bundle {
                 let scene = record.and_then(|r| r.view.shown.as_ref()).ok_or(Block::Changed)?;
@@ -176,6 +179,11 @@ impl<B: Backend + 'static> AnvilState<B> {
                 record.bundle.put(&before.frame, w.id())?;
                 record.bundle.target()
             }
+            (Source::Panel(None), TabChoice::Rename) => {
+                record.bundle.open(&before.frame)?;
+                record.view.navigation.rename(record.bundle.name(crate::twitcher::app_label, &[]));
+                Target::Bundle
+            }
             (Source::Panel(_), TabChoice::Order(order)) => {
                 record.view.order = order;
                 record.view.release_order();
@@ -229,6 +237,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         let d = w.decoration();
         let Some(slot) = &d.bundle else { return };
         let Some(b) = self.bundles.record(w.id()) else { return };
+        if b.view.navigation.editing() {
+            return;
+        }
         let Some(scene) = &b.view.shown else { return };
         let scale = slot.face.scale();
         let mut at = d.pointer;

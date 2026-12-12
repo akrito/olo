@@ -6,6 +6,7 @@ use smithay::input::keyboard::Keysym;
 
 #[derive(Default)]
 pub struct Navigation {
+    edit: Option<super::edit::Edit>,
     filter: String,
     checked: Vec<u64>,
     anchor: Option<u64>,
@@ -41,6 +42,7 @@ pub enum Input {
 pub enum Response {
     None,
     Redraw,
+    Rename(String),
     Show(Vec<u64>),
     All,
     Escape,
@@ -48,6 +50,19 @@ pub enum Response {
 }
 
 impl Navigation {
+    pub fn rename(&mut self, name: String) {
+        self.cancel();
+        self.edit = Some(super::edit::Edit::selected(name));
+    }
+
+    pub fn editing(&self) -> bool {
+        self.edit.is_some()
+    }
+
+    pub fn end_edit(&mut self) {
+        self.edit = None;
+    }
+
     /// Call with the current permitted rows, in display order. A title
     /// change can remove the focused row from the filtered list.
     pub fn view(&mut self, name: String, mixed: bool, mut rows: Vec<Row>, size: (i32, i32), scale: f64) -> (Panel, Layout) {
@@ -68,7 +83,7 @@ impl Navigation {
         if self.focus.is_none() || matches!(self.focus, Some(Hit::Row(_))) {
             self.focus = self.current.map(Hit::Row).or(Some(Hit::Filter));
         }
-        let mut panel = Panel { name, mixed, rows, total, filter: self.filter.clone(), checked: self.checked.clone(), focus: self.focus, first: self.first };
+        let mut panel = Panel { name, edit: self.edit.clone(), mixed, rows, total, filter: self.filter.clone(), checked: self.checked.clone(), focus: self.focus, first: self.first };
         let mut layout = panel.layout(size.0, size.1, scale);
         // Resizing can take the focused row off the bottom of the list.
         if let Some(Hit::Row(id)) = self.focus
@@ -90,6 +105,13 @@ impl Navigation {
     }
 
     pub fn input(&mut self, panel: &Panel, layout: &Layout, input: Input) -> Response {
+        if let Some(edit) = &mut self.edit {
+            if let Some(response) = edit.input(layout, input) {
+                return response;
+            }
+            self.end_edit();
+            return Response::Redraw;
+        }
         let last = panel.rows.len().saturating_sub(layout.capacity);
         match input {
             Input::Down(x, y) | Input::RangeDown(x, y) => {

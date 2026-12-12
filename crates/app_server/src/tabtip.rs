@@ -104,6 +104,31 @@ pub(crate) fn plate(p: &Palette, title: &str, max_w: i32, s: f64) -> Option<Pixm
     Some(pm)
 }
 
+/// The bundle can be narrower than a single title. Let the tip wrap
+/// across the display before falling back to a cut at its last line.
+pub(crate) fn bundle_plate(p: &Palette, title: &str, max_w: i32, max_h: i32, s: f64) -> Option<Pixmap> {
+    let size = FONT * s as f32;
+    let pad = (PAD * s).round() as i32;
+    let line = (PLATE_H * s).round() as i32;
+    let limit = (max_h / line).max(1) as usize;
+    let room = (max_w - 2 * pad).max(1) as f32;
+    let lines = text::wrap_label(title, size, room, limit);
+    if lines.len() < 2 {
+        return plate(p, title, max_w, s);
+    }
+    let h = line * lines.len() as i32;
+    let u = (s.floor() as i32).max(1);
+    let mut pm = Pixmap::new(max_w as u32, h as u32)?;
+    fill(&mut pm, 0, 0, max_w, h, p.control_border);
+    fill(&mut pm, u, u, max_w - 2 * u, h - 2 * u, p.tooltip_background);
+    let top = text::top_for_centre(line as f32 / 2., size, false);
+    for (i, value) in lines.iter().enumerate() {
+        let shown = text::ellipsize(value, size, false, room);
+        text::draw(&mut pm, &shown, pad as f32, top + (i as i32 * line) as f32, size, false, p.tooltip_text);
+    }
+    Some(pm)
+}
+
 impl<B: Backend + 'static> AnvilState<B> {
     /// The pointer is on `window`'s tab (titled `name`), on its title at
     /// `title` (in the window) if the tab cuts it short, else not on a

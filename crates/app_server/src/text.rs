@@ -99,6 +99,38 @@ fn shaped(fonts: &mut Fonts, text: &str, size: f32, bold: bool) -> Buffer {
     buffer
 }
 
+/// Hit a single line after shaping it once, including ligatures.
+pub(crate) fn hit_line(text: &str, size: f32, x: f32) -> usize {
+    with_fonts(|fonts| shaped(fonts, text, size, false).hit(x, size / 2.).map_or(text.len(), |c| c.index))
+}
+
+/// Break a single public label at the display edge. The caller paints
+/// the lines independently so the tip can never grow past the screen.
+pub(crate) fn wrap_label(text: &str, size: f32, width: f32, limit: usize) -> Vec<&str> {
+    with_fonts(|fonts| {
+        let mut buffer = shaped(fonts, text, size, false);
+        let mut b = buffer.borrow_with(&mut fonts.system);
+        b.set_size(Some(width), None);
+        b.shape_until_scroll(true);
+        let mut lines = Vec::new();
+        let mut start = 0;
+        for run in buffer.layout_runs() {
+            if lines.len() + 1 == limit {
+                break;
+            }
+            let Some(end) = run.glyphs.iter().map(|g| g.end).max() else { continue };
+            if end > start {
+                lines.push(text[start..end].trim_end());
+                start = end;
+            }
+        }
+        if start < text.len() {
+            lines.push(&text[start..]);
+        }
+        lines
+    })
+}
+
 /// Width in pixels of `text` at `size` pixels.
 pub fn measure(text: &str, size: f32, bold: bool) -> f32 {
     with_fonts(|fonts| {
