@@ -2,16 +2,28 @@ use super::*;
 use std::process::Command;
 
 const HANG_GUARD: Duration = Duration::from_secs(75);
-static CHILD: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+static CHILD: std::sync::OnceLock<Order> = std::sync::OnceLock::new();
+
+#[derive(Debug, PartialEq)]
+enum Order {
+    StillListed,
+    EmptyFirst,
+    CloseFirst,
+}
 
 /// Run the actual Deskbar on a private desktop. Its window looper must
 /// stay alive until the app has handled both Closed and the return.
 #[test]
 #[ignore = "live: Deskbar on one headless output, with app_server and olo-bus built"]
 fn bar_returns_while_the_old_window_is_still_closing() {
-    if std::env::var_os("OLO_DESKBAR_RETURN_CHILD").is_some() {
+    if let Ok(order) = std::env::var("OLO_DESKBAR_RETURN_CHILD") {
         assert_eq!(std::env::var("OLO_TEST_DESKTOP").as_deref(), Ok("bar"));
-        CHILD.set(()).unwrap();
+        CHILD.set(match order.as_str() {
+            "still-listed" => Order::StillListed,
+            "empty-first" => Order::EmptyFirst,
+            "close-first" => Order::CloseFirst,
+            _ => panic!("unknown display event order"),
+        }).unwrap();
         let (done, wait) = mpsc::channel::<()>();
         std::thread::spawn(move || {
             if let Err(mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(HANG_GUARD) {
@@ -21,6 +33,9 @@ fn bar_returns_while_the_old_window_is_still_closing() {
         });
         main();
         drop(done);
+        if CHILD.get() != Some(&Order::StillListed) {
+            assert_eq!(GAP.get(), Some(&true), "{order} kept a bar after the empty display list");
+        }
         assert!(REPLACED.load(std::sync::atomic::Ordering::Acquire), "Deskbar kept the closing window instead of opening its replacement");
         return;
     }
@@ -61,7 +76,6 @@ fn bar_returns_while_the_old_window_is_still_closing() {
     child.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("TMPDIR", &dir)
-        .env("OLO_DESKBAR_RETURN_CHILD", "1")
         .env("OLO_REALTIME", "0")
         .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/no-bus", dir.display()))
         .env("PULSE_SERVER", format!("unix:{}/no-sound", dir.display()));
@@ -70,10 +84,13 @@ fn bar_returns_while_the_old_window_is_still_closing() {
             child.env(key, value);
         }
     }
-    let status = child.args(["--ignored", "--exact", std::thread::current().name().unwrap()]).status().unwrap();
+    child.args(["--ignored", "--exact", std::thread::current().name().unwrap()]);
+    // A close can also reach the app while the display stays listed.
+    // The window ID must rule out that closing bar on its own.
+    let results = ["still-listed", "empty-first", "close-first"].map(|order| child.env("OLO_DESKBAR_RETURN_CHILD", order).status().unwrap());
     drop(stop);
     std::fs::remove_dir_all(dir).unwrap();
-    assert!(status.success());
+    assert!(results.iter().all(|s| s.success()), "{results:?}");
 }
 
 static REPLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -83,11 +100,22 @@ static REPLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 #[derive(Default)]
 struct Return(Vec<OutputInfo>);
 
+struct Gap;
+static GAP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+fn depart() {
+    tell(Msg::Outputs(Vec::new()));
+    olo_kit::proxy().send(Gap);
+}
+
 struct Check(olo_kit::WindowId, mpsc::Sender<()>);
 
 impl Drop for Return {
     fn drop(&mut self) {
         let (done, wait) = mpsc::channel();
+        if CHILD.get() == Some(&Order::CloseFirst) {
+            depart();
+        }
         tell(Msg::Outputs(std::mem::take(&mut self.0)));
         olo_kit::proxy().send(Check(*OLD.get().unwrap(), done));
         wait.recv().unwrap();
@@ -100,7 +128,9 @@ pub(super) fn observe(hub: &Hub, message: &dyn std::any::Any) {
     if CHILD.get().is_none() {
         return;
     }
-    if let Some(Check(old, done)) = message.downcast_ref::<Check>() {
+    if message.is::<Gap>() {
+        GAP.set(hub.bars.is_empty()).unwrap();
+    } else if let Some(Check(old, done)) = message.downcast_ref::<Check>() {
         if let [(_, bar)] = hub.bars.as_slice()
             && bar.id() != *old
         {
@@ -124,7 +154,9 @@ pub(super) fn observe(hub: &Hub, message: &dyn std::any::Any) {
         let outputs = outputs.clone();
         bar.with(move |cx| {
             cx.window_state::<Return>().0 = outputs;
-            tell(Msg::Outputs(Vec::new()));
+            if CHILD.get() == Some(&Order::EmptyFirst) {
+                depart();
+            }
             cx.close_window();
         });
     }

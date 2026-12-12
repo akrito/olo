@@ -5302,27 +5302,18 @@ impl Hub {
         }
     }
 
-    /// A Deskbar on each display that isn't a mirror, and none where
-    /// there's no display any more. With no displays known yet
-    /// (reconnecting to an app_server still finding them), as it is:
-    /// they come as app_server lists them and this connection learns
-    /// them.
+    /// Keep a bar on each display that isn't a mirror. Even an empty
+    /// list counts. Closed can arrive first and open a replacement
+    /// for a display that has already gone.
     fn sync_bars(&mut self) {
         let wanted: Vec<Option<String>> = self.model.read().outputs.iter().filter(|o| o.mirror_of.is_none()).map(|o| Some(o.name.clone())).collect();
-        if wanted.is_empty() {
-            return;
-        }
         tracing::debug!(?wanted, have = ?self.bars.iter().map(|(o, _)| o.clone()).collect::<Vec<_>>(), "displays");
         // A bar whose window the compositor closed (its display went,
         // or came back as another) is no bar: its display gets a new
         // one below. (Kept, it hid the Dell's missing Deskbar, 2026-11-01.)
         self.bars.retain(|(_, bar)| bar.is_open());
-        // (The new ones first, so the app always has one. Only on a
-        // display this connection has learned of: app_server lists one a
-        // moment before the connection hears of it, a bar asked for then
-        // is refused, and the log had an error for it at each display
-        // plugged in. It's asked for when the connection says its
-        // displays changed, which comes here again.)
+        // The server can list a display before Wayland offers it to
+        // this connection. Try again when the display arrives.
         let known = olo_kit::display_names();
         for output in &wanted {
             if !self.bars.iter().any(|(o, _)| o == output) && known.contains(output) {
