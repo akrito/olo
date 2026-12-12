@@ -40,6 +40,10 @@ impl Edit {
                     Keysym::Delete | Keysym::BackSpace => {}
                     _ => {
                         let Some(ch) = key.key_char().filter(|c| !c.is_control()) else { return Some(Response::None) };
+                        const NAME_LIMIT: usize = 100;
+                        if self.text[..range.start].chars().count() + self.text[range.end..].chars().count() >= NAME_LIMIT {
+                            return Some(Response::None);
+                        }
                         insert = Some(ch);
                     }
                 }

@@ -560,6 +560,18 @@ fn renaming_a_bundle_keeps_the_keys_and_the_draft_in_the_frame() {
         rig.state.press_physical(&[14]);
         rig.state.press_physical(&[28]);
         assert_eq!(name(&rig), automatic);
+        // A held key stops at 100 characters. Replacing a selection
+        // still works there, even with multibyte letters on both sides.
+        use smithay::input::keyboard::Keysym;
+        panel_choice(&mut rig, None, Rename);
+        for _ in 0..110 {
+            rig.state.bundle_key(&front, Keysym::eacute, false);
+        }
+        rig.state.bundle_key(&front, Keysym::Left, false);
+        rig.state.bundle_key(&front, Keysym::Left, true);
+        rig.state.press_physical(&[31]);
+        rig.state.press_physical(&[28]);
+        assert_eq!(name(&rig), format!("{}sé", "é".repeat(98)));
         assert_eq!(rig.state.focused_bundle(), Some(front.clone()));
         for client in &mut clients {
             assert!(client.take_keys(&mut rig).is_empty());
@@ -602,5 +614,63 @@ fn a_cut_row_shows_its_full_label_until_the_app_is_masked() {
         assert!(old.tip((0, 0).into(), true).is_none(), "the old tip still names the masked window");
         assert!(tip().is_none());
         drop(paint);
+    });
+}
+
+#[test]
+fn dragging_the_bundle_tab_moves_the_frame_and_escape_puts_it_back() {
+    isolated("input_handler::bundle_input_tests::dragging_the_bundle_tab_moves_the_frame_and_escape_puts_it_back", || {
+        use super::{InputTime, wl_pointer::ButtonState};
+        use smithay::utils::Point;
+        let mut rig = Rig::start();
+        let (mut clients, windows) = bundle(&mut rig);
+        let front = rig.state.focused_bundle().unwrap();
+        let start = rig.state.space.element_location(&front).unwrap();
+        let delta = Point::from((42, 33));
+        for cancel in [false, true] {
+            let from = rig.state.space.element_location(&front).unwrap();
+            let press = from + Point::from((12, 8));
+            rig.state.warp_pointer(press.to_f64());
+            rig.state.pointer_button(0x110, ButtonState::Pressed, InputTime::now());
+            rig.step();
+            rig.state.warp_pointer((press + delta).to_f64());
+            rig.step();
+            assert_eq!(rig.state.space.element_location(&front), Some(from + delta), "the bundle tab did not move the frame");
+            if cancel {
+                rig.state.press_physical(&[1]);
+            }
+            rig.state.pointer_button(0x110, ButtonState::Released, InputTime::now());
+            rig.step();
+            rig.state.glide_finish(&front);
+            rig.state.sync_groups();
+            for w in &windows {
+                assert_eq!(rig.state.space.element_location(w), Some(start + delta));
+                assert!(rig.state.bundles.of(front.id()).unwrap().contains(w.id()));
+            }
+            assert_eq!(rig.state.focused_bundle().as_ref(), Some(&front));
+        }
+        for client in &mut clients {
+            assert!(client.take_buttons(&mut rig).is_empty());
+            assert!(client.take_keys(&mut rig).is_empty());
+        }
+    });
+}
+
+#[test]
+fn a_window_drop_over_a_panel_cannot_reach_the_app_behind_it() {
+    isolated("input_handler::bundle_input_tests::a_window_drop_over_a_panel_cannot_reach_the_app_behind_it", || {
+        let mut rig = Rig::start();
+        let (_clients, _) = bundle(&mut rig);
+        let panel = rig.state.focused_bundle().unwrap();
+        let _other = Window::framed(&mut rig, 3);
+        let other = rig.state.space.elements().find(|w| w.app_id() == "olo.test.touch-3").unwrap().clone();
+        // Give the third window the same owner as the front one, as
+        // when one app opens another window on its connection.
+        *other.meta().owner.borrow_mut() = panel.meta().owner.borrow().clone();
+        let over = (32., 70.).into();
+        assert!(rig.state.own_window_under(&other, over).is_none(), "the panel offered an app drop");
+        rig.state.restore(&panel);
+        rig.state.sync_groups();
+        assert_eq!(rig.state.own_window_under(&other, over).map(|(w, _)| w), Some(panel));
     });
 }

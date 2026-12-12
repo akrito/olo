@@ -268,6 +268,8 @@ impl Window {
             }
             assert!(Instant::now() < deadline, "hit the hang guard waiting for the Wayland surface to map");
         };
+        // The fixture has two outputs. Further windows share those panels.
+        let n = n % 2;
         rig.state.space.map_element(mapped, (n * WIDTH, 0), false);
         let center = (f64::from(n * WIDTH + WIDTH / 2), f64::from(HEIGHT / 2)).into();
         let target = rig.state.surface_under(center);

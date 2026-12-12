@@ -12417,9 +12417,14 @@ During an upgrade, an older olo-palette ignores `--bundle-menu`
 both at startup and when the resident process receives it. No menu
 opens and no command runs.
 
+Drag the bundle tab to move the whole frame. Escape puts it back.
+A click opens the panel. The server handles the press before it
+can start an app's own window drag, even with Command held.
+
 Right-click the bundle tab and choose Rename Bundle… to edit the
 heading. From a row, Shift+Tab moves to the filter and Shift+F10
 opens the bundle menu. The field starts with the name selected.
+It accepts up to 100 Unicode characters, counting each scalar once.
 Return accepts it. Escape cancels. Clear the field and press Return
 to use the automatic name again. The draft stays in the compositor.
 The menu process receives neither the label nor the keys you type.

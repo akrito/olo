@@ -959,18 +959,20 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if !pressed_on_it {
             start_data.location = pointer.current_location();
         }
-        self.begin_pointer_move(&pointer, window, start_data, serial);
+        self.begin_pointer_move(&pointer, window, start_data, serial, None);
     }
 
-    pub(super) fn begin_pointer_move(&mut self, pointer: &PointerHandle<Self>, window: WindowElement, start_data: PointerGrabStartData<Self>, serial: Serial) {
+    pub(super) fn begin_pointer_move(&mut self, pointer: &PointerHandle<Self>, window: WindowElement, start_data: PointerGrabStartData<Self>, serial: Serial, bundle_tab: Option<u64>) {
         // The grab unzooms once the pointer moves past the drag threshold.
         // Pressing and releasing a zoomed window leaves it zoomed.
         let Some(initial_window_location) = self.space.element_location(&window) else { return };
         // Taken in hand: no longer on its way to a tile it was asked into.
-        self.unfollow(&window);
-        window.meta().moved_on_purpose.set(true);
+        if bundle_tab.is_none() {
+            self.unfollow(&window);
+            window.meta().moved_on_purpose.set(true);
+        }
         let last_location = start_data.location;
-        let grab = PointerMoveSurfaceGrab { start_data, window, initial_window_location, last_location, over: None, started: false, unzoomed: false, back_to: None };
+        let grab = PointerMoveSurfaceGrab { bundle_tab, start_data, window, initial_window_location, last_location, over: None, started: false, unzoomed: false, back_to: None };
 
         pointer.set_grab(self, grab, serial, Focus::Clear);
     }

@@ -157,10 +157,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                         self.close_window(window);
                     }
                     Part::Zoom => self.toggle_zoom(window),
-                    Part::Bundle => {
-                        let w = window.clone();
-                        self.handle.insert_idle(move |state| { let _ = state.open_bundle(&w); });
-                    }
                     _ => {}
                 }
             }
@@ -173,7 +169,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 let shift = seat.get_keyboard().is_some_and(|k| k.modifier_state().shift);
                 self.panel_pointer(window, if shift { Input::RangeDown } else { Input::Down });
             }
-            (BTN_LEFT, Part::Bundle | Part::Close | Part::Zoom) => window.decoration().pressed = hover,
+            (BTN_LEFT, Part::Close | Part::Zoom) => window.decoration().pressed = hover,
             (BTN_RIGHT, Part::Bundle | Part::Panel) => self.bundle_context(window, false),
             (BTN_RIGHT, Part::Tab) => self.window_menu(window),
             (BTN_LEFT, Part::Tab) => {
@@ -212,15 +208,35 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     /// Use the press's actual client target after repointing. The grab
     /// clears pointer focus before dispatch so the app receives no click.
-    pub(crate) fn begin_content_drag(&mut self, button: u32, serial: Serial) {
-        if !matches!(button, BTN_LEFT | BTN_RIGHT) || !self.keymap.drag_key_held(self.settings.keyboard.drag_key()) || self.lock.locked() {
+    pub(crate) fn begin_press_drag(&mut self, button: u32, serial: Serial) {
+        let content = self.keymap.drag_key_held(self.settings.keyboard.drag_key());
+        let bundle = button == BTN_LEFT && self.bundles.active();
+        if !(bundle || content && matches!(button, BTN_LEFT | BTN_RIGHT)) || self.lock.locked() {
             return;
         }
         let pointer = self.pointer.clone();
         if pointer.is_grabbed() {
             return;
         }
-        let Some((PointerFocusTarget::WlSurface(surface), origin)) = pointer.current_focus_at() else { return };
+        let Some((target, origin)) = pointer.current_focus_at() else { return };
+        if let PointerFocusTarget::SSD(ssd) = &target {
+            let w = &ssd.0;
+            if bundle
+                && w.decoration().hover == Part::Bundle
+                && let Some(b) = self.bundles.of(w.id())
+            {
+                let id = b.id();
+                let window = w.clone();
+                let start = PointerGrabStartData { focus: Some((target, origin)), button, location: pointer.current_location() };
+                self.tab_tip_pressed();
+                self.begin_pointer_move(&pointer, window, start, serial, Some(id));
+            }
+            return;
+        }
+        let PointerFocusTarget::WlSurface(surface) = target else { return };
+        if !content {
+            return;
+        }
         let mut root = surface.clone();
         while let Some(parent) = smithay::wayland::compositor::get_parent(&root) {
             root = parent;
@@ -232,7 +248,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let location = pointer.current_location();
         let start_data = PointerGrabStartData { focus: Some((PointerFocusTarget::WlSurface(surface), origin)), button, location };
         if button == BTN_LEFT {
-            self.begin_pointer_move(&pointer, window, start_data, serial);
+            self.begin_pointer_move(&pointer, window, start_data, serial, None);
         } else {
             let edges = nearest_edges(geometry, location);
             self.glide_finish(&window);

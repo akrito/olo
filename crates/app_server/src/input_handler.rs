@@ -326,7 +326,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// when nothing is.
     fn escape_drag(&mut self) -> bool {
         let pointer = self.pointer.clone();
-        let moving = pointer.with_grab(|_, g| g.downcast_ref::<crate::shell::PointerMoveSurfaceGrab<BackendData>>().is_some_and(|m| m.started)).unwrap_or(false);
+        let moving = pointer.with_grab(|_, g| g.downcast_ref::<crate::shell::PointerMoveSurfaceGrab<BackendData>>().is_some_and(|m| m.started || m.bundle_tab.is_some())).unwrap_or(false);
         if !(moving || self.dragging) {
             return false;
         }
@@ -938,7 +938,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // A ⌘-click: letting go of ⌘ after isn't a tap of it.
             self.keymap.command_used();
             self.update_keyboard_focus(self.pointer.current_location(), serial);
-            self.begin_content_drag(button, serial);
+            self.begin_press_drag(button, serial);
         };
         let pointer = self.pointer.clone();
         pointer.button(self, &ButtonEvent { button, state: state.try_into().unwrap(), serial, time });
