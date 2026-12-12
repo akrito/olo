@@ -5597,6 +5597,10 @@ chmod 0700 "$r/olo-armadad"
 }
 
 #[cfg(test)]
+#[path = "test_container.rs"]
+mod test_container;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -7655,6 +7659,8 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
     /// for it (`tools/dev/armada-vm`: a kernel, systemd and sshd of its own, and QUIC
     /// reaching it), whatever image the test names.
     struct TestHost {
+        // Remove the container before its temporary files.
+        _container: Option<test_container::Container>,
         name: String,
         port: u16,
         dir: crate::test_dir::TestDir,
@@ -7725,7 +7731,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
                 let id = olo_armada_proto::new_id();
                 let name = format!("t{}", &id[id.len() - 12..]);
                 let dir = crate::test_dir::TestDir::new(tag);
-                let mut host = Self { name, port: tcp, dir, known: Self::known_hosts(), login: "sam", key: Self::vm_root().join("key"), vm: true };
+                let mut host = Self { _container: None, name, port: tcp, dir, known: Self::known_hosts(), login: "sam", key: Self::vm_root().join("key"), vm: true };
                 let out = Command::new(Self::vm_tool())
                     // (Down with this run however it ends: killed, its VMs ran on for hours.)
                     .args([
@@ -7820,12 +7826,12 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             assert!(built, "the test host's image did not build:\n{said}");
 
             let dir = crate::test_dir::TestDir::new(tag);
-            let name = dir.file_name().unwrap().to_str().unwrap().to_owned();
             let key = dir.join("key");
             let unmask: &[&str] = if own_proc { &["--security-opt", "unmask=ALL"] } else { &[] };
-            let (ran, said) = podman(&[&["run", "-d", "--rm", "--systemd=always", "--http-proxy=false", "--name", &name, "-p", "127.0.0.1::22"][..], unmask, &[named]].concat(), None);
-            assert!(ran, "the test host did not start:\n{said}");
-            let mut host = Self { name, port: 0, dir, known: Self::known_hosts(), login: "admin", key, vm: false };
+            let args = [&["--systemd=always", "-p", "127.0.0.1::22"][..], unmask, &[named]].concat();
+            let container = test_container::Container::start(dir.file_name().unwrap().to_str().unwrap(), &args);
+            let name = container.id.clone();
+            let mut host = Self { _container: Some(container), name, port: 0, dir, known: Self::known_hosts(), login: "admin", key, vm: false };
 
             let deadline = std::time::Instant::now() + Duration::from_secs(40);
             // (Debian's is `ssh.service`.)
@@ -8050,8 +8056,6 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             }
             if self.vm {
                 let _ = Command::new(Self::vm_tool()).args(["down", &self.name]).status();
-            } else {
-                let _ = podman(&["rm", "-f", "-t", "0", &self.name], None);
             }
         }
     }
