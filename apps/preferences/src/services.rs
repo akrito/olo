@@ -75,9 +75,8 @@ fn link() -> &'static Link {
     })
 }
 
-/// The session's list, followed: told each change while connected; when
-/// the connection ends (the session re-executing for an upgrade), again
-/// as soon as its socket is made again, its folder watched meanwhile.
+/// The session keeps this watch through an upgrade. If an older build
+/// closes it, watch the folder and reconnect as soon as the socket returns.
 fn follow(shared: &Arc<Mutex<Shared>>, out: &olo_kit::Proxy) {
     let path = socket();
     loop {

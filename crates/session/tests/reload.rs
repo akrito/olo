@@ -179,9 +179,13 @@ fn a_request_between_exec_and_resume_reaches_the_new_server() {
 #[test]
 fn a_failed_exec_keeps_the_listener_private_and_working() {
     with_session(|s| {
-        s.install(LISTENER, 0o600);
+        let mut watch = BufReader::new(s.connect());
+        watch.get_mut().write_all(b"{\"do\":\"watch\"}\n").unwrap();
+        assert_eq!(server(&mut watch), s.server);
+        s.install(CLIENTS, 0o600);
         s.signal(libc::SIGHUP);
         s.replacement();
+        assert_eq!(server(&mut watch), s.server);
         let mut after = s.connect();
         after.write_all(b"{\"do\":\"list\"}\n").unwrap();
         assert_eq!(server(&mut BufReader::new(after)), s.server);
@@ -196,6 +200,53 @@ fn an_older_replacement_binds_without_inheriting_a_stale_socket() {
         assert_eq!(s.line(), "replacing");
         assert!(UnixStream::connect(socket_path(&s.home, &s.display)).is_err());
         s.resume();
+        let mut after = s.connect();
+        after.write_all(b"{\"do\":\"list\"}\n").unwrap();
+        assert_eq!(server(&mut BufReader::new(after)), s.server);
+    });
+}
+
+const CLIENTS: &str = "olo-session/services-listener/1 olo-session/services-clients/1";
+
+#[test]
+fn restarting_the_server_answers_the_batch_and_keeps_the_watch_and_partial_line() {
+    with_session(|s| {
+        let mut watch = BufReader::new(s.connect());
+        watch.get_mut().write_all(b"{\"do\":\"watch\"}\n{\"do\":\"li").unwrap();
+        assert_eq!(server(&mut watch), s.server);
+
+        s.install(CLIENTS, 0o700);
+        let mut batch = BufReader::new(s.connect());
+        batch.get_mut().write_all(b"{\"do\":\"restart\",\"program\":\"olo-app-server\"}\n{\"do\":\"list\"}\n").unwrap();
+        assert_eq!(s.line(), "replacing");
+        s.resume();
+        assert_eq!(server(&mut batch), s.server);
+        assert_eq!(server(&mut batch), s.server);
+        assert_eq!(batch.read_line(&mut String::new()).unwrap(), 0, "duplicate reply");
+        assert_eq!(server(&mut watch), s.server);
+        watch.get_mut().write_all(b"st\"}\n").unwrap();
+        assert_eq!(server(&mut watch), s.server);
+    });
+}
+
+#[test]
+fn a_damaged_record_drops_the_old_clients_but_keeps_the_session() {
+    with_session(|s| {
+        let mut watch = BufReader::new(s.connect());
+        watch.get_mut().write_all(b"{\"do\":\"watch\"}\n").unwrap();
+        assert_eq!(server(&mut watch), s.server);
+        s.install(CLIENTS, 0o700);
+        s.signal(libc::SIGHUP);
+        assert_eq!(s.line(), "replacing");
+        let state = fs::read_dir(format!("/proc/{}/fd", s.pid))
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .find(|p| fs::read_link(p).is_ok_and(|l| l.to_string_lossy().starts_with("/memfd:olo-services ")))
+            .expect("client handoff");
+        fs::OpenOptions::new().write(true).open(state).unwrap().set_len(1).unwrap();
+        s.resume();
+        assert_eq!(watch.read_line(&mut String::new()).unwrap(), 0);
         let mut after = s.connect();
         after.write_all(b"{\"do\":\"list\"}\n").unwrap();
         assert_eq!(server(&mut BufReader::new(after)), s.server);

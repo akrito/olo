@@ -325,6 +325,8 @@ struct Resume {
     lock_fd: RawFd,
     #[serde(default)]
     services_fd: Option<RawFd>,
+    #[serde(default)]
+    services_clients: Option<services::Inherited>,
     backend: Vec<String>,
     server: Child,
     shell: Vec<Child>,
@@ -610,7 +612,11 @@ impl Session {
             Some(fd) => {
                 set_cloexec(fd, true);
                 // SAFETY: our own listener, handed over with the display sockets.
-                Some(services::Control::new(path, unsafe { UnixListener::from_raw_fd(fd) }))
+                let mut control = services::Control::new(path, unsafe { UnixListener::from_raw_fd(fd) });
+                if let Some(clients) = r.services_clients {
+                    control.restore(clients);
+                }
+                Some(control)
             }
             None => services::Control::bind(&path),
         };
@@ -725,6 +731,9 @@ impl Session {
         {
             w.nudge(&[std::process::id() as i32, s.server.pid]);
         }
+        // Answer the restart that brought us here and finish its batch
+        // before taking new requests. Refresh the watches here too.
+        s.answer_services();
         // A request could already be waiting, with no new signal to come.
         s.serve_services();
         s
@@ -964,13 +973,26 @@ impl Session {
     /// What's been asked about the services, answered; and the list, to
     /// those watching it, if it changed.
     fn serve_services(&mut self) {
-        use olo_protocol::services::{Ask, Said};
-        // Restart can exec inside the loop. Keep the listener on the session.
         let Some(control) = &mut self.control else { return };
-        for (i, asked) in control.take() {
+        control.receive();
+        self.answer_services();
+    }
+
+    fn answer_services(&mut self) {
+        use olo_protocol::services::{Ask, Said};
+        while let Some(control) = &mut self.control {
+            let Some((i, asked)) = control.pending.pop_front() else { break };
             let done = match &asked {
                 Err(message) => Err(message.clone()),
                 Ok(Ask::List | Ask::Watch) => Ok(()),
+                Ok(Ask::Restart { program }) if program == "olo-app-server" => {
+                    // Reload may exec. Either we or our replacement
+                    // owe the caller the new list, never another restart.
+                    control.pending.push_front((i, Ok(Ask::List)));
+                    log("restarting app_server, as asked (a reload)");
+                    self.reload();
+                    continue;
+                }
                 Ok(Ask::Restart { program }) => self.restart_service(program),
                 Ok(Ask::Stop { program }) => self.stop_service(program),
                 Ok(Ask::Start { program }) => self.start_service(program),
@@ -997,13 +1019,8 @@ impl Session {
     }
 
     /// End it and start it again as soon as it has ended (one not
-    /// running is started); the window server's is the session's reload.
+    /// running is started).
     fn restart_service(&mut self, program: &str) -> Result<(), String> {
-        if program == "olo-app-server" {
-            log("restarting app_server, as asked (a reload)");
-            self.reload();
-            return Ok(());
-        }
         let i = self.service_index(program)?;
         let c = &mut self.shell[i];
         if c.pid <= 0 {
@@ -1392,12 +1409,19 @@ impl Session {
         }
         let services_fd = self.control.as_ref().filter(|_| services::supports(exe(), services::LISTENER)).map(services::Control::fd);
         fds.extend(services_fd);
+        let saved = services_fd.and_then(|_| self.control.as_ref()?.save(exe()));
+        // The record file must stay open until exec, including on error.
+        let (services_clients, _record) = saved.unzip();
+        if let Some(clients) = &services_clients {
+            fds.extend(clients.descriptors());
+        }
         let resume = Resume {
             display: self.display.clone(),
             wayland_fd: fds[0],
             ipc_fd: fds[1],
             lock_fd: fds[2],
             services_fd,
+            services_clients,
             backend: self.backend.clone(),
             server: self.server.clone(),
             shell: self.shell.clone(),

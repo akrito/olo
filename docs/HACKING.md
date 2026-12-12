@@ -7077,6 +7077,17 @@ the olo services and their status and lets me manage/restart them".
   would ignore the extra descriptor, unlink the socket and pass an
   unused listener to every child. Without the marker it binds afresh
   too. Requests during either change of version can lose the connection.
+- When both builds can pass on accepted connections, the session
+  keeps the sockets, partial lines, watches and unanswered requests.
+  Restart of the window server becomes a request for the new list
+  before reload. Whichever session finishes the reload answers it
+  once, then takes the rest of that batch in order.
+  The session passes the descriptor numbers in `Resume` and writes
+  the requests and the state of each connection to an anonymous
+  `memfd` only at exec. It carries up to 64 connections and 256 KiB
+  of encoded state. If either limit is exceeded or the record is bad,
+  the session drops those connections and keeps listening. An action
+  whose reply was lost may already have run.
 - **For people and agents alike**: `olo-session services [--json]`,
   `olo-session restart|stop|start PROGRAM` (`olo-pool`, `olo-passwords`),
   and Preferences ▸ Services: the list (each service by the name a
@@ -7086,9 +7097,10 @@ the olo services and their status and lets me manage/restart them".
   program), Stop or Start, Restart (the window server's asked first).
   One running a program an upgrade has since replaced (the kernel names
   its `/proc/PID/exe` "(deleted)") says "Running an older version", and
-  Restart is the cure. The pane follows the session's watch; when the
-  session re-executes (an upgrade), it connects again as the socket is
-  made again, its folder watched, never asked over and over.
+  Restart is the cure. The pane keeps its watch through an upgrade.
+  If the connection breaks, the pane watches the socket's folder and
+  connects again when the socket returns. Neither client repeats an
+  action automatically.
 
 ## The login screen and boot splash (apps/login, apps/greeter, crates/greet; app_server plymouth.rs)
 

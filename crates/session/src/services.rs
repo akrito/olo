@@ -9,15 +9,23 @@
 //! list changes.
 
 use std::{
+    collections::VecDeque,
+    fs::File,
     io::{ErrorKind, Read, Write},
     os::{
-        fd::{AsRawFd, RawFd},
-        unix::net::{UnixListener, UnixStream},
+        fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
+        unix::{
+            fs::FileExt,
+            net::{UnixListener, UnixStream},
+        },
     },
     path::{Path, PathBuf},
 };
 
 use olo_protocol::services::{Ask, Said, Service};
+use serde::{Deserialize, Serialize};
+
+const MAX_LINE: usize = 64 * 1024;
 
 /// What one connection has sent and is.
 struct Client {
@@ -39,6 +47,7 @@ pub struct Control {
     listener: UnixListener,
     path: PathBuf,
     clients: Vec<Client>,
+    pub pending: VecDeque<Request>,
 }
 
 /// SIGIO for this fd, to this process, and nothing it does blocks.
@@ -78,6 +87,114 @@ pub fn supports(program: &Path, marker: &[u8]) -> bool {
 
 pub const LISTENER: &[u8] = b"olo-session/services-listener/1";
 
+/// A listener-only build would leave the clients open in its children.
+const CLIENTS: &[u8] = b"olo-session/services-clients/1";
+const VERSION: u8 = 1;
+const MAX_CLIENTS: usize = 64;
+const MAX_BYTES: usize = 256 * 1024;
+
+type Request = (usize, Result<Ask, String>);
+
+/// Keep the descriptor list in Resume, separate from the record. Even
+/// if the record is unreadable we know exactly which sockets to close.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Inherited {
+    record: RawFd,
+    bytes: usize,
+    streams: Vec<RawFd>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Conversation<B> {
+    partial: B,
+    watching: bool,
+    answered: bool,
+    gone: bool,
+}
+
+impl Control {
+    /// Only for exec. If there is too much to pass on, the replacement
+    /// still has its listener and clients can connect again as before.
+    pub fn save(&self, program: &Path) -> Option<(Inherited, File)> {
+        if self.clients.is_empty() || self.clients.len() > MAX_CLIENTS || !supports(program, CLIENTS) {
+            return None;
+        }
+        let clients: Vec<_> = self.clients.iter().map(|c| Conversation { partial: &c.partial, watching: c.watching, answered: c.answered, gone: c.gone }).collect();
+        let mut buf = vec![0; MAX_BYTES];
+        let mut out = buf.as_mut_slice();
+        serde_json::to_writer(&mut out, &(VERSION, clients, &self.pending)).ok()?;
+        let bytes = MAX_BYTES - out.len();
+
+        // SAFETY: a terminated name. We own the new file on success.
+        let fd = unsafe { libc::memfd_create(c"olo-services".as_ptr(), libc::MFD_CLOEXEC) };
+        if fd < 0 {
+            return None;
+        }
+        // SAFETY: take ownership once and keep the file open until exec.
+        let mut file = unsafe { File::from_raw_fd(fd) };
+        file.write_all(&buf[..bytes]).ok()?;
+        let streams = self.clients.iter().map(|c| c.stream.as_raw_fd()).collect();
+        Some((Inherited { record: fd, bytes, streams }, file))
+    }
+
+    /// Restore all the clients or none. A watch gets a fresh list once
+    /// the server is up, so there is no need to carry its previous list.
+    pub fn restore(&mut self, inherited: Inherited) {
+        let Some((clients, pending)) = inherited.read(&self.path) else {
+            eprintln!("olo-session: could not restore services connections");
+            return;
+        };
+        self.clients = clients;
+        self.pending = pending;
+    }
+}
+
+impl Inherited {
+    pub fn descriptors(&self) -> impl Iterator<Item = RawFd> + '_ {
+        std::iter::once(self.record).chain(self.streams.iter().copied())
+    }
+
+    fn read(self, path: &Path) -> Option<(Vec<Client>, VecDeque<Request>)> {
+        // Take ownership before checking the record so every error
+        // closes the whole set. No fd number comes from the record.
+        let adopt = |fd| {
+            // SAFETY: Resume names our inherited descriptors. A missing
+            // fd, one opened since exec or a duplicate is not ours to take.
+            unsafe {
+                if fd < 3 || libc::fcntl(fd, libc::F_GETFD) != 0 {
+                    return None;
+                }
+                let owned = OwnedFd::from_raw_fd(fd);
+                (libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) == 0).then_some(owned)
+            }
+        };
+        let file = adopt(self.record);
+        let streams: Vec<_> = self.streams.iter().copied().filter_map(adopt).collect();
+        let file = File::from(file?);
+        if streams.len() != self.streams.len() || streams.len() > MAX_CLIENTS || self.bytes > MAX_BYTES || file.metadata().ok()?.len() != self.bytes as u64 {
+            return None;
+        }
+        let mut buf = vec![0; self.bytes];
+        file.read_exact_at(&mut buf, 0).ok()?;
+        let (version, states, pending): (u8, Vec<Conversation<Vec<u8>>>, VecDeque<Request>) = serde_json::from_slice(&buf).ok()?;
+        if version != VERSION || states.len() != streams.len() || pending.iter().any(|(i, _)| *i >= streams.len()) {
+            return None;
+        }
+        let mut clients = Vec::with_capacity(streams.len());
+        for (fd, state) in streams.into_iter().zip(states) {
+            let stream = UnixStream::from(fd);
+            if stream.local_addr().ok()?.as_pathname() != Some(path) || stream.peer_addr().is_err() || !signalled(stream.as_raw_fd()) {
+                return None;
+            }
+            if state.partial.len() > MAX_LINE || state.partial.contains(&b'\n') {
+                return None;
+            }
+            clients.push(Client { stream, partial: state.partial, watching: state.watching, answered: state.answered, gone: state.gone, seen: None });
+        }
+        Some((clients, pending))
+    }
+}
+
 impl Control {
     pub fn fd(&self) -> RawFd {
         self.listener.as_raw_fd()
@@ -86,7 +203,7 @@ impl Control {
     // Exec keeps the socket's open file description and its SIGIO owner
     // (our pid). Leaving the path alone keeps the accept queue, too.
     pub fn new(path: PathBuf, listener: UnixListener) -> Control {
-        Control { listener, path, clients: Vec::new() }
+        Control { listener, path, clients: Vec::new(), pending: VecDeque::new() }
     }
 
     /// Listening at `path` (one left from a session before is replaced).
@@ -108,7 +225,7 @@ impl Control {
 
     /// What's been asked since last time, without waiting: each request
     /// with the connection to answer it on.
-    pub fn take(&mut self) -> Vec<(usize, Result<Ask, String>)> {
+    pub fn receive(&mut self) {
         loop {
             match self.listener.accept() {
                 Ok((stream, _)) => {
@@ -120,7 +237,6 @@ impl Control {
                 Err(_) => break,
             }
         }
-        let mut asked = Vec::new();
         let mut buf = [0u8; 4096];
         for (i, c) in self.clients.iter_mut().enumerate().filter(|(_, c)| !c.gone) {
             loop {
@@ -134,7 +250,7 @@ impl Control {
                     Err(_) => break,
                 }
                 // (No request is anywhere near this long.)
-                if c.partial.len() > 64 * 1024 {
+                if c.partial.len() > MAX_LINE {
                     c.gone = true;
                     break;
                 }
@@ -143,11 +259,10 @@ impl Control {
                 let line: Vec<u8> = c.partial.drain(..=end).collect();
                 let line = String::from_utf8_lossy(&line[..end]).trim().to_owned();
                 if !line.is_empty() {
-                    asked.push((i, serde_json::from_str::<Ask>(&line).map_err(|e| format!("not a request: {e}"))));
+                    self.pending.push_back((i, serde_json::from_str::<Ask>(&line).map_err(|e| format!("not a request: {e}"))));
                 }
             }
         }
-        asked
     }
 
     /// `said` to connection `i`; a watcher keeps being sent the list.
@@ -326,7 +441,8 @@ mod tests {
         asker.write_all(b"{\"do\":\"list\"}\n{\"do\":\"stop\",\"program\":\"olo-pool\"}\nnonsense\n").unwrap();
         let mut asked = Vec::new();
         for _ in 0..50 {
-            asked.extend(control.take());
+            control.receive();
+            asked.extend(control.pending.drain(..));
             if asked.len() >= 3 {
                 break;
             }
