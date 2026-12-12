@@ -8104,7 +8104,11 @@ a tile, a window hanging over onto another display), then each round it
 snapshots every window (showing each workspace of each display in turn),
 upgrades as olo-session does (every Olo binary touched, every Olo
 program of that session sent SIGURG to re-execute, app_server restarted
-at once, so windows close and return while it goes) and compares. Run it
+at once, so windows close and return while it goes) and compares.
+Before sending SIGURG through a pidfd, the tool checks the program's
+`OLO_TEST_DESKTOP_ID` against the ID from `tsession env`. Run
+`tools/dev/upgrade-check --self-test` to check two desktops with the
+same display name and config folder. Run the upgrade check
 after changing `layout.rs`, `autotile.rs`, the kit's reconnecting or
 anything an upgrade goes through, at 1×, 1.5× and 2×, and with
 `OLO_HEADLESS_LATE_MS=600` in the environment the session starts with:

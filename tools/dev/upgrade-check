@@ -4,6 +4,7 @@ they were (display, workspace, frame, minimized, and which is over
 which), auto-tiled ones too.
 
   upgrade-check NAME [--times N] [--reload-only] [--no-touch] [--auto-tiled]
+  upgrade-check --self-test
 
 NAME is a tsession under olo-session (`--session`, with `--shell` for
 Deskbar). Arrange its windows first (auto-tiling with edges dragged,
@@ -33,11 +34,15 @@ Kit's Wayland platform too).
 
 --reload-only restarts app_server without the SIGURGs (the apps
 re-execute as they reconnect: windows all come back at once);
---no-touch also leaves the binaries alone (they just reconnect). Only
-this session's programs are signalled: by WAYLAND_DISPLAY and
-XDG_CONFIG_HOME in their environment, never anyone else's.
+--no-touch also leaves the binaries alone (they just reconnect). The
+desktop ID selects this session's programs even if another desktop
+uses the same display name and config folder. --self-test checks
+this with two private clients.
 """
-import json, os, subprocess, sys, time
+import json, os, shlex, signal, subprocess, sys, time
+
+DESKTOP_ID = "OLO_TEST_DESKTOP_ID"
+HANG_GUARD = 75
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # (As tsession finds the build it runs.)
@@ -120,30 +125,81 @@ def diff(a, b):
     return [f"  {k[0]} “{k[1]}”:\n    before {a.get(k)}\n    after  {b.get(k)}" for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
 
 
-def nudge(name):
-    env = dict(l.replace("export ", "", 1).split("=", 1) for l in subprocess.run(TS + ["env", name], capture_output=True, text=True).stdout.splitlines() if "=" in l)
-    want = {f"WAYLAND_DISPLAY={env['WAYLAND_DISPLAY']}", f"XDG_CONFIG_HOME={env['XDG_CONFIG_HOME']}"}
-    for pid in os.listdir("/proc"):
+def desktop_id(name):
+    output = subprocess.check_output(TS + ["env", name], text=True, timeout=HANG_GUARD)
+    for word in shlex.split(output):
+        key, _, value = word.partition("=")
+        if key == DESKTOP_ID and value:
+            return value
+    sys.exit(f"{name}: stop and restart this desktop so tsession gives it an ID")
+
+
+def nudge(identity, programs, pids):
+    marker = os.fsencode(f"{DESKTOP_ID}={identity}")
+    for pid in pids:
         if not pid.isdigit():
             continue
         try:
-            exe = os.readlink(f"/proc/{pid}/exe").replace(" (deleted)", "")
-            envs = set(open(f"/proc/{pid}/environ", "rb").read().decode(errors="replace").split("\0"))
-        except OSError:
+            # Pin the process before checking its desktop. If the PID is
+            # reused, the handle still refers to the process that exited.
+            with os.fdopen(os.pidfd_open(int(pid)), "rb") as handle:
+                exe = os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")
+                if exe not in programs:
+                    continue
+                with open(f"/proc/{pid}/environ", "rb") as env:
+                    if marker in env.read().split(b"\0"):
+                        signal.pidfd_send_signal(handle.fileno(), signal.SIGURG)
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue
-        prog = os.path.basename(exe)
-        if exe.startswith(os.path.join(TARGET, "")) and prog.startswith("olo-") and prog not in ("olo-app-server", "olo-session", "olo-wlproxy") and want <= envs:
-            os.kill(int(pid), 23)  # SIGURG, as olo-session's nudge
+
+
+def self_test():
+    import select
+    import tempfile
+    from contextlib import ExitStack
+    from pathlib import Path
+
+    # Block SIGURG so each client can report pending signals as soon as
+    # the parent has finished sending them, even on a busy machine.
+    child = """
+import signal, sys
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGURG])
+print("ready", flush=True)
+sys.stdin.readline()
+print("nudged" if signal.SIGURG in signal.sigpending() else "quiet")
+"""
+    with tempfile.TemporaryDirectory(prefix="upgrade-", dir=os.environ.get("TMPDIR") or "/var/tmp") as folder, ExitStack() as stack:
+        os.environ["TSESSION_DIR"] = folder
+        record = Path(folder) / "desks" / "test" / "env.json"
+        record.parent.mkdir(parents=True)
+        env = {"WAYLAND_DISPLAY": "wayland-1", "XDG_CONFIG_HOME": folder, DESKTOP_ID: "Sam's test = 1"}
+        record.write_text(json.dumps(env))
+        clients = []
+        for identity in (env[DESKTOP_ID], "other"):
+            proc = stack.enter_context(subprocess.Popen(
+                [sys.executable, "-I", "-c", child], cwd=folder, env={**env, DESKTOP_ID: identity},
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            ))
+            if not select.select([proc.stdout], [], [], HANG_GUARD)[0] or proc.stdout.readline() != "ready\n":
+                sys.exit("upgrade-check: test client did not start")
+            clients.append(proc)
+        nudge(desktop_id("test"), {os.path.realpath(sys.executable)}, [str(p.pid) for p in clients])
+        replies = [p.communicate("\n", timeout=HANG_GUARD)[0].strip() for p in clients]
+        if replies != ["nudged", "quiet"]:
+            sys.exit(f"upgrade-check: wrong clients signalled {replies}")
+        print("upgrade-check: only the client of the selected desktop received SIGURG")
 
 
 def main():
     a = sys.argv[1:]
+    if a == ["--self-test"]:
+        return self_test()
     if not a or a[0].startswith("-"):
         sys.exit(__doc__)
     name = a[0]
     times = int(a[a.index("--times") + 1]) if "--times" in a else 3
     touch = "--no-touch" not in a
-    signal = touch and "--reload-only" not in a
+    identity = desktop_id(name)
     if "--auto-tiled" in a:
         ipc(name, {"type": "set_windowing_mode", "mode": "auto_tiling"})
         for app, args in [("olo-terminal", []), ("olo-styled-edit", ["--new-window"]), ("olo-tracker", ["/usr"])]:
@@ -159,13 +215,16 @@ def main():
     bad = 0
     for i in range(times):
         if touch:
-            d = BUILD
+            programs = set()
+            d = os.path.realpath(BUILD)
             for f in os.listdir(d):
                 p = os.path.join(d, f)
                 if f.startswith("olo-") and "." not in f and os.path.isfile(p):
                     os.utime(p)
-        if signal:
-            nudge(name)
+                    if f not in ("olo-app-server", "olo-session", "olo-wlproxy"):
+                        programs.add(p)
+            if "--reload-only" not in a:
+                nudge(identity, programs, os.listdir("/proc"))
         subprocess.run(TS + ["reload", name], capture_output=True)
         ok = settled(name, len(ws))
         after, ws2, showing2 = snapshot(name)
