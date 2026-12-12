@@ -323,8 +323,8 @@ mod tests {
 
     #[test]
     fn a_vendor_polkit_service_follows_the_local_auth_stack() {
-        let local = tempfile::tempdir().unwrap();
-        let vendor = tempfile::tempdir().unwrap();
+        let local = crate::test_dir::new("fingerprint-");
+        let vendor = crate::test_dir::new("fingerprint-");
         let uses_reader = || pam_fprintd("polkit-1", [local.path(), vendor.path()], 0);
         std::fs::write(vendor.path().join("polkit-1"), "auth include system-auth\n").unwrap();
         std::fs::write(local.path().join("system-auth"), "auth sufficient pam_fprintd.so\n").unwrap();

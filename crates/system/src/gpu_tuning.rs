@@ -1160,26 +1160,25 @@ mod tests {
     #[test]
     fn nvidias_idle_option_is_kept_as_the_plan_says() {
         use crate::power_profile::Mode;
-        let root = std::path::PathBuf::from(format!("/var/tmp/olo-nvidia-idle-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = crate::test_dir::new("nvidia-idle-");
+        let root = scratch.path();
         let file = root.join(NVIDIA_IDLE_CONF);
         let mut plan = Plan::default();
         assert!(!plan.nvidia_sleeps());
-        assert!(!keep_nvidia_idle(&root, plan.nvidia_sleeps()).unwrap() && !file.exists(), "written though never chosen");
+        assert!(!keep_nvidia_idle(root, plan.nvidia_sleeps()).unwrap() && !file.exists(), "written though never chosen");
         plan.set_nvidia_sleeps(true);
         assert!(!plan.customized(Mode::Balanced));
         plan.revert(Mode::Balanced);
         assert!(plan.nvidia_sleeps(), "a mode's Restore Defaults took the computer's choice");
-        assert!(keep_nvidia_idle(&root, plan.nvidia_sleeps()).unwrap());
+        assert!(keep_nvidia_idle(root, plan.nvidia_sleeps()).unwrap());
         let kept = std::fs::read_to_string(&file).unwrap();
         assert!(kept.lines().any(|l| l == "options nvidia NVreg_DynamicPowerManagement=0x02"), "{kept}");
         assert!(kept.lines().all(|l| l.starts_with('#') || l.starts_with("options nvidia ")), "{kept}");
-        assert!(!keep_nvidia_idle(&root, true).unwrap(), "written again though it is as chosen");
+        assert!(!keep_nvidia_idle(root, true).unwrap(), "written again though it is as chosen");
         // (Through its saved form, as root's file holds the plan.)
         let plan: Plan = serde_json::from_str(&serde_json::to_string(&plan).unwrap()).unwrap();
         assert!(plan.nvidia_sleeps());
-        assert!(keep_nvidia_idle(&root, false).unwrap() && !file.exists());
-        let _ = std::fs::remove_dir_all(&root);
+        assert!(keep_nvidia_idle(root, false).unwrap() && !file.exists());
     }
 
     /// A mode is as it comes until something of it is chosen; a choice is
@@ -1238,8 +1237,8 @@ mod tests {
     /// never lowered, and nothing written where there is nothing to raise.
     #[test]
     fn xe_waits_as_long_as_it_can_for_a_job_to_start() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-gpu-tuning-patience-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("gpu-tuning-patience-");
+        let dir = scratch.path();
         for (engine, now, most) in [("gt0/engines/rcs", "5000", "10000"), ("gt0/engines/ccs", "10000", "10000"), ("gt1/engines/vcs", "5000", "10000"), ("gt1/engines/odd", "5000", "")] {
             let at = dir.join("tile0").join(engine);
             std::fs::create_dir_all(&at).unwrap();
@@ -1248,13 +1247,12 @@ mod tests {
                 std::fs::write(at.join("job_timeout_max"), most).unwrap();
             }
         }
-        let done = xe_patience(&dir);
+        let done = xe_patience(dir);
         assert_eq!(done.len(), 2, "{done:?}");
         assert!(done.iter().all(Result::is_ok));
         let read = |engine: &str| std::fs::read_to_string(dir.join("tile0").join(engine).join("job_timeout_ms")).unwrap();
         assert_eq!((read("gt0/engines/rcs"), read("gt0/engines/ccs"), read("gt1/engines/vcs"), read("gt1/engines/odd")), ("10000".into(), "10000".into(), "10000".into(), "5000".into()));
-        assert!(xe_patience(&dir).is_empty());
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(xe_patience(dir).is_empty());
     }
 
     fn xe() -> Caps {
@@ -1275,19 +1273,19 @@ mod tests {
 
     #[test]
     fn latency_tail_only_extends_short_delays_and_restores_its_own_value() {
-        let dir = std::path::Path::new("/var/tmp").join(format!("olo-power-tail-{}", std::process::id()));
+        let scratch = crate::test_dir::new("power-tail-");
+        let dir = scratch.path();
         std::fs::create_dir_all(dir.join("power")).unwrap();
         let file = dir.join("power/autosuspend_delay_ms");
         for (start, ret) in [("0", Some(0)), ("2000", None), ("-1", None)] {
             std::fs::write(&file, start).unwrap();
-            assert_eq!(runtime_tail(&dir, true, None).unwrap(), ret);
-            assert_eq!(runtime_tail(&dir, false, ret).unwrap(), None);
+            assert_eq!(runtime_tail(dir, true, None).unwrap(), ret);
+            assert_eq!(runtime_tail(dir, false, ret).unwrap(), None);
             assert_eq!(std::fs::read_to_string(&file).unwrap(), start);
         }
         std::fs::write(&file, "700").unwrap();
-        runtime_tail(&dir, false, Some(0)).unwrap();
+        runtime_tail(dir, false, Some(0)).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "700");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

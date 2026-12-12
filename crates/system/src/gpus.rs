@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn pci_ids_in_every_data_directory() {
         use std::fs;
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::test_dir::new("gpus-");
         let roots = ["home", "profile", "system"].map(|dir| tmp.path().join(dir));
         for root in &roots {
             fs::create_dir_all(root.join("hwdata")).unwrap();
@@ -312,7 +312,7 @@ mod tests {
         use std::sync::mpsc::channel;
         use std::time::Duration;
         const HANG_GUARD: Duration = Duration::from_secs(75);
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::test_dir::new("gpus-");
         let sys = tmp.path();
         let card = sys.join("class/drm/card0");
         let device = sys.join("bus/pci/devices/0000:01:00.0");
@@ -404,7 +404,7 @@ mod tests {
     /// Terminal's summary), and the order stays the directory's.
     #[test]
     fn a_macs_gpu_and_display_controller() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = crate::test_dir::new("gpus-");
         let root = scratch.path();
         let (drm, soc) = (root.join("class/drm"), root.join("devices/platform/soc"));
         let card = |n: &str, dir: &str, compatible: &str, nodes: &[&str], connectors: &[&str]| {
@@ -444,7 +444,7 @@ mod tests {
 
     #[test]
     fn gpu_list_separates_display_order_from_boot_evidence() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = crate::test_dir::new("gpus-");
         let sys = scratch.path();
         let drm = sys.join("class/drm");
         for (name, pci, vendor) in [("card0", "0000:01:00.0", "0x10de"), ("card1", "0000:02:00.0", "0x1002")] {

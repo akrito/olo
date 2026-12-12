@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn the_choice_is_the_owners_file_and_nothing_else() {
         use std::os::unix::fs::PermissionsExt as _;
-        let scratch = tempfile::Builder::new().prefix("olo-caps-choice-").tempdir_in("/var/tmp").unwrap();
+        let scratch = crate::test_dir::new("caps-choice-");
         let root = scratch.path();
         // SAFETY: getuid has no preconditions.
         let me = unsafe { libc::getuid() };

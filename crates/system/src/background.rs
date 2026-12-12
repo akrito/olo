@@ -1544,7 +1544,7 @@ mod tests {
 
     #[test]
     fn the_next_look_with_the_same_high_supersedes_queued_work() {
-        let dir = tempfile::Builder::new().prefix("olo-background-revision-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("background-revision-");
         fs::write(dir.path().join("memory.high"), (64 * MB).to_string()).unwrap();
         let (notes, _) = mpsc::channel();
         let taker = Taker::start(dir.path(), notes).unwrap();
@@ -1648,7 +1648,7 @@ mod tests {
     /// read isn't taken for none.
     #[test]
     fn the_swap_ceiling_is_closed_unless_a_look_opens_it() {
-        let dir = tempfile::Builder::new().prefix("olo-background-swap-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("background-swap-");
         // (Neither file there: nothing to keep whole with.)
         assert!(SwapCeiling::of(dir.path()).is_none());
         assert!(swap_free(dir.path()), "no file, no ceiling");
@@ -1937,7 +1937,7 @@ mod tests {
     /// as the kernel's do: the keeper is woken by hand here.)
     #[test]
     fn keeps_while_something_is_in_the_group_and_only_one_does() {
-        let dir = tempfile::Builder::new().prefix("olo-background-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("background-");
         let (desk, bg) = (dir.path().join("desk"), dir.path().join("bg"));
         for d in [&desk, &bg] {
             fs::create_dir(d).unwrap();
@@ -2020,7 +2020,7 @@ mod tests {
     #[test]
     #[ignore = "a timing, to read"]
     fn what_a_keepers_look_costs() {
-        let dir = tempfile::Builder::new().prefix("olo-background-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("background-");
         fs::write(dir.path().join("memory.high"), "8589934592\n").unwrap();
         fs::write(dir.path().join("memory.current"), (6 * GB).to_string()).unwrap();
         fs::write(dir.path().join("memory.stat"), "anon 4294967296\nfile 2147483648\nkernel 1\nshmem 0\nfile_mapped 0\ninactive_anon 0\nactive_anon 0\ninactive_file 1073741824\nactive_file 0\n")
@@ -2050,7 +2050,7 @@ mod tests {
     /// straight after a start that failed, it was told another kept.
     #[test]
     fn a_lock_let_go_is_free_though_a_child_is_still_being_born_with_its_copy() {
-        let dir = tempfile::Builder::new().prefix("olo-background-lock-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("background-lock-");
         let lock_file = dir.path().join("lock");
         let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
         // Programs started all the while, from other threads.
@@ -2092,7 +2092,7 @@ mod tests {
     /// nobody keeps, and said as it came out.
     #[test]
     fn what_is_left_is_cleared_only_where_nobody_keeps() {
-        let dir = tempfile::Builder::new().prefix("olo-background-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("background-");
         let (desk, bg) = (dir.path().join("desk"), dir.path().join("bg"));
         for d in [&desk, &bg] {
             fs::create_dir(d).unwrap();
@@ -2144,7 +2144,8 @@ mod tests {
         // A guard that can't be started: no keeping.
         fs::write(bg.join("cgroup.procs"), "").unwrap();
         let (notes, _said) = mpsc::channel();
-        let (none, silent) = (Some((Path::new("/var/tmp/no-such-guard"), &[][..])), Some((Path::new("/usr/bin/true"), &[][..])));
+        let missing = dir.path().join("no-such-guard");
+        let (none, silent) = (Some((missing.as_path(), &[][..])), Some((Path::new("/usr/bin/true"), &[][..])));
         for (guard, says) in [(none, "guard couldn't start"), (silent, "didn't say it was there")] {
             let Err(why) = Keeper::start(groups.clone(), 12.0, &lock_file, guard, notes.clone()) else { panic!("kept without its guard") };
             assert!(why.contains(says), "{why}");
@@ -2178,7 +2179,7 @@ mod tests {
     fn a_process_moved_is_the_one_seen() {
         let me = std::process::id();
         let start = started(me).unwrap();
-        let dir = tempfile::Builder::new().prefix("olo-background-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("background-");
         let (to, back) = (dir.path().join("to"), dir.path().join("back"));
         for d in [&to, &back] {
             fs::create_dir(d).unwrap();

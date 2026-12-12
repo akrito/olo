@@ -270,16 +270,14 @@ mod tests {
 
     #[test]
     fn nocow_round_trip_on_btrfs_or_graceful_skip() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-btrfs-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("btrfs-");
+        let dir = scratch.path();
         let file = dir.join("index.db");
         let payload: Vec<u8> = (0..(256 * 1024)).map(|i| (i % 251) as u8).collect();
         std::fs::write(&file, &payload).unwrap();
         if !is_btrfs(&file) {
             // Non-Btrfs test host: verify unsupported is returned cleanly.
             assert_eq!(rewrite_nocow(&file, true, &mut |_, _| {}).unwrap_err().kind(), io::ErrorKind::Unsupported);
-            let _ = std::fs::remove_dir_all(&dir);
             return;
         }
         assert!(!is_nocow(&file).unwrap(), "fresh file starts copy-on-write");
@@ -304,6 +302,5 @@ mod tests {
         let link = dir.join("link.db");
         std::os::unix::fs::symlink(&file, &link).unwrap();
         assert_eq!(rewrite_nocow(&link, true, &mut |_, _| {}).unwrap_err().kind(), io::ErrorKind::InvalidInput);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

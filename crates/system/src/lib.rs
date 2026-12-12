@@ -5,6 +5,10 @@
 //! PipeWire speaks too). Everything here blocks, so call it from a worker
 //! thread, never the UI thread.
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 pub mod accounts;
 pub mod airpods;
 pub mod audio;

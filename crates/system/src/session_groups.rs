@@ -302,7 +302,7 @@ mod tests {
     /// (What the kernel does at each write is tried in a guest, as root:
     /// `tools/dev/kernel-check session-groups`.)
     fn tree(procs: &str, controllers: &str) -> (tempfile::TempDir, String) {
-        let dir = tempfile::Builder::new().prefix("olo-session-groups-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("session-groups-");
         let own = "/user.slice/user-1000.slice/session-7.scope";
         let scope = dir.path().join(own.trim_start_matches('/'));
         fs::create_dir_all(&scope).unwrap();
@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn finds_the_groups_only_from_a_divided_sessions_desk() {
-        let dir = tempfile::Builder::new().prefix("olo-session-groups-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::new("session-groups-");
         let olo = dir.path().join("user.slice/user-1000.slice/session-7.scope/olo");
         for leaf in ["desk", "bg"] {
             fs::create_dir_all(olo.join(leaf)).unwrap();

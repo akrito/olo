@@ -301,9 +301,7 @@ pub fn apply(preset: CpuPreset, top: u8, on_battery: bool) -> Vec<Result<String,
 mod tests {
     use super::*;
 
-    fn fake() -> (PathBuf, Sys) {
-        let root = Path::new("/var/tmp").join(format!("olo-cpu-tuning-{}-{:?}", std::process::id(), std::thread::current().id()));
-        let _ = std::fs::remove_dir_all(&root);
+    fn fake(root: &Path) -> Sys {
         let w = |p: &str, t: &str| {
             let p = root.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -323,13 +321,13 @@ mod tests {
         w("cpu/intel_pstate/max_perf_pct", "100\n");
         w("firmware/platform_profile", "performance\n");
         w("firmware/platform_profile_choices", "low-power balanced performance\n");
-        let sys = Sys { cpu: root.join("cpu"), firmware: root.join("firmware") };
-        (root, sys)
+        Sys { cpu: root.join("cpu"), firmware: root.join("firmware") }
     }
 
     #[test]
     fn each_preset_sets_what_the_daemon_s_modes_do() {
-        let (root, sys) = fake();
+        let scratch = crate::test_dir::new("cpu-");
+        let sys = fake(scratch.path());
         let c = sys.caps().unwrap();
         assert_eq!((c.driver.as_str(), c.governor.as_str(), c.turbo, c.platform.as_str()), ("intel_pstate", "performance", true, "performance"));
         let all_ok = |r: Vec<Result<String, String>>| r.iter().all(Result::is_ok);
@@ -347,12 +345,12 @@ mod tests {
         // (The performance governor holds the preference at performance
         // itself: it's left alone.)
         assert_eq!((c.governor.as_str(), c.turbo, c.platform.as_str(), c.top), ("powersave", true, "performance", Some(100)));
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn dynamic_profiles_release_the_old_floor_and_select_short_latency_boost() {
-        let (root, sys) = fake();
+        let scratch = crate::test_dir::new("cpu-");
+        let sys = fake(scratch.path());
         assert!(sys.apply(CpuPreset::Fastest, 100, false).iter().all(Result::is_ok));
         assert_eq!(sys.caps().unwrap().floor, Some(0)); // Hardware clamps this to its native floor.
         assert_eq!(sys.caps().unwrap().preference, "performance");
@@ -360,7 +358,6 @@ mod tests {
         assert!(sys.apply(CpuPreset::Balanced, 100, true).iter().all(Result::is_ok));
         assert_eq!(read(sys.cpu.join("intel_pstate/hwp_dynamic_boost")), "0");
         assert_eq!(CpuPreset::Balanced.governor("acpi-cpufreq", "performance powersave schedutil", false), Some("schedutil"));
-        std::fs::remove_dir_all(root).unwrap();
     }
     /// An Apple silicon Mac's processors (a MacBook Pro 14", M1 Pro, as
     /// read on 2026-12-11): apple-cpufreq, one efficiency cluster and two
@@ -369,7 +366,7 @@ mod tests {
     /// wrote what Balanced did (schedutil, boost on) before.
     #[test]
     fn apple_silicons_three_presets_differ() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = crate::test_dir::new("cpu-");
         let root = scratch.path();
         let w = |p: &str, t: &str| {
             let p = root.join(p);
@@ -416,7 +413,9 @@ mod tests {
     /// each processor's highest clock allowed.
     #[test]
     fn a_top_speed_without_intel_pstate() {
-        let (root, sys) = fake();
+        let scratch = crate::test_dir::new("cpu-");
+        let root = scratch.path();
+        let sys = fake(root);
         std::fs::remove_dir_all(root.join("cpu/intel_pstate")).unwrap();
         for k in 0..2 {
             std::fs::write(root.join(format!("cpu/cpufreq/policy{k}/cpuinfo_max_freq")), "4800000\n").unwrap();
@@ -425,6 +424,5 @@ mod tests {
         assert!(sys.apply(CpuPreset::Balanced, 75, false).iter().all(Result::is_ok));
         assert_eq!(read(root.join("cpu/cpufreq/policy1/scaling_max_freq")), "3600000");
         assert_eq!(sys.caps().unwrap().top, Some(75));
-        std::fs::remove_dir_all(root).unwrap();
     }
 }

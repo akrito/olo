@@ -173,9 +173,9 @@ mod tests {
 
     #[test]
     fn what_is_chosen_and_what_is_loaded() {
-        let root = PathBuf::from(format!("/var/tmp/olo-system-scheduler-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let p = Places::under(&root);
+        let scratch = crate::test_dir::new("system-scheduler-");
+        let root = scratch.path();
+        let p = Places::under(root);
         // No sched_ext: nothing to choose.
         assert_eq!(look(&p), None);
         put(p.sched_ext().join("state"), "disabled\n");
@@ -200,7 +200,6 @@ mod tests {
         // Its link without its program chooses nothing.
         std::fs::remove_file(p.program()).unwrap();
         assert_eq!(look(&p).unwrap().chosen, Choice::Kernel);
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

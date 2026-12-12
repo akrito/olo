@@ -241,7 +241,7 @@ mod tests {
     /// A stand-in for the AYN Thor: two DSI panels, each backlight under
     /// its DSI host (no `cardN-CONNECTOR` to read), named by udev rules.
     fn thor(marks: bool) -> (tempfile::TempDir, PathBuf, PathBuf) {
-        let root = tempfile::tempdir().unwrap();
+        let root = crate::test_dir::new("backlight-");
         let class = root.path().join("sys/class/backlight");
         let run = root.path().join("run/udev");
         std::fs::create_dir_all(run.join("data")).unwrap();

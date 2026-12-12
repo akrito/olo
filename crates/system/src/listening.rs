@@ -68,8 +68,8 @@ mod tests {
     /// another port's), and the processes holding it.
     #[test]
     fn who_listens_on_a_port() {
-        let root = std::path::PathBuf::from(format!("/var/tmp/olo-listening-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = crate::test_dir::new("listening-");
+        let root = scratch.path();
         let w = |p: &str, c: &str| {
             let path = root.join(p);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -89,11 +89,10 @@ mod tests {
             }
         }
         std::os::unix::fs::symlink("/home/me/.local/bin/olo-pool (deleted)", root.join("proc/10/exe")).unwrap();
-        assert_eq!(inodes(&root, 17891), [555]);
-        assert_eq!(holders(&root, 17891, |_| true), [10, 13]);
-        assert_eq!(holders(&root, 17891, |p| p != 13), [10]);
-        assert!(holders(&root, 17893, |_| true).is_empty());
-        assert_eq!(program(&root, 10).as_deref(), Some("olo-pool"));
-        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(inodes(root, 17891), [555]);
+        assert_eq!(holders(root, 17891, |_| true), [10, 13]);
+        assert_eq!(holders(root, 17891, |p| p != 13), [10]);
+        assert!(holders(root, 17893, |_| true).is_empty());
+        assert_eq!(program(root, 10).as_deref(), Some("olo-pool"));
     }
 }

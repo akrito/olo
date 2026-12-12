@@ -582,6 +582,10 @@ fn follow() -> i32 {
 }
 
 #[cfg(test)]
+#[path = "../../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -611,9 +615,9 @@ mod tests {
     #[test]
     fn the_fans_follow_the_plan() {
         use olo_system::fans::{Places, Profile};
-        let root = std::path::PathBuf::from(format!("/var/tmp/olo-gpu-tune-fans-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let places = Places::under(&root);
+        let scratch = crate::test_dir::new("gpu-tune-fans-");
+        let root = scratch.path();
+        let places = Places::under(root);
         let put = |path: std::path::PathBuf, text: &str| {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
@@ -634,7 +638,6 @@ mod tests {
         assert_eq!(follow_fans(Profile::Coolest, &places), Ok("Coolest".to_owned()));
         assert_eq!(follow_fans(Profile::Auto, &places), Ok("Auto".to_owned()));
         assert_eq!(std::fs::read_to_string(places.profile()).unwrap(), "auto\n");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn ms(n: u64) -> Duration {

@@ -611,7 +611,7 @@ mod tests {
     /// 2026-11-28).
     #[test]
     fn a_status_is_read_without_waiting() {
-        let scratch = tempfile::Builder::new().prefix("olo-secrets-status-").tempdir_in("/var/tmp").unwrap();
+        let scratch = crate::test_dir::new("secrets-status-");
         let dir = scratch.path();
         let at = dir.join("olo-secrets.json");
         std::fs::write(&at, r#"{"locked":true}"#).unwrap();
@@ -855,18 +855,18 @@ mod tests {
 
     #[test]
     fn a_test_bus_is_one_private_socket() {
-        let dir = tempfile::Builder::new().prefix("olo-bus-check-").tempdir_in("/var/tmp").unwrap();
+        let dir = crate::test_dir::with_limit("bus-check-", 107 - "/bus".len());
         let socket = dir.path().join("bus");
         let _listening = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         let file = dir.path().join("file");
         std::fs::write(&file, "").unwrap();
-        let held = |address: String| private_bus_at(&address, "/var/tmp/olo-bus-check-").is_ok();
+        let prefix = format!("{}/", dir.path().display());
+        let held = |address: String| private_bus_at(&address, &prefix).is_ok();
         let s = socket.display();
         assert!(held(format!("unix:path={s}")));
         assert!(held(format!("unix:path={s},guid=0123456789abcdef0123456789abcdef")));
         // (A folder named as the fixture's, a link to another's socket.)
-        let linked = std::path::PathBuf::from(format!("/var/tmp/olo-bus-check-link-{}", std::process::id()));
-        let _ = std::fs::remove_file(&linked);
+        let linked = dir.path().join("link");
         std::os::unix::fs::symlink(dir.path(), &linked).unwrap();
         for not in [
             format!("unix:path=/run/user/1000/bus;unix:path={s}"),
@@ -874,16 +874,15 @@ mod tests {
             format!("unix:path={s},guid=0123456789abcdef0123456789abcdef;unix:path=/run/user/1000/bus"),
             format!("unix:path={s},guid=xyz"),
             format!("unix:path={}/bus", linked.display()),
-            "unix:abstract=/var/tmp/olo-bus-check-x".to_owned(),
+            format!("unix:abstract={s}"),
             format!("tcp:host=127.0.0.1,port=1;unix:path={s}"),
-            "unix:path=/run/user/1000/bus,x=/var/tmp/olo-bus-check-".to_owned(),
+            format!("unix:path=/run/user/1000/bus,x={s}"),
             format!("unix:path={}/../../../run/user/1000/bus", dir.path().display()),
             format!("unix:path={}", file.display()),
             String::new(),
         ] {
             assert!(!held(not.clone()), "{not}");
         }
-        let _ = std::fs::remove_file(&linked);
     }
 
     /// Stores, finds and replaces a secret. Needs a private session bus

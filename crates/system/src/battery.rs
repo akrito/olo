@@ -252,8 +252,8 @@ mod tests {
 
     #[test]
     fn reads_a_fake_battery() {
-        let dir = std::env::temp_dir().join(format!("olo-battery-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("battery-");
+        let dir = scratch.path();
         for (k, v) in [
             ("capacity", "57"),
             ("status", "Discharging"),
@@ -265,7 +265,7 @@ mod tests {
         ] {
             std::fs::write(dir.join(k), v).unwrap();
         }
-        let b = from_dir(&dir).unwrap();
+        let b = from_dir(dir).unwrap();
         assert_eq!(b.percent, 57);
         assert_eq!(b.state, State::Discharging);
         assert_eq!(b.time_to_empty, Some(Duration::from_secs(5400)));
@@ -273,7 +273,6 @@ mod tests {
         assert_eq!(b.health, Some(80));
         assert_eq!(b.cycle_count, Some(465));
         assert_eq!(b.power_watts, Some(12.5));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }
 

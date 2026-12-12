@@ -209,8 +209,8 @@ mod tests {
     /// the password the module was asked for, one that refuses.
     #[test]
     fn conversation_with_private_services() {
-        let dir = std::env::temp_dir().join(format!("olo-pam-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("pam-");
+        let dir = scratch.path();
         std::fs::write(dir.join("allow"), "auth required pam_permit.so\naccount required pam_permit.so\n").unwrap();
         std::fs::write(dir.join("deny"), "auth required pam_deny.so\naccount required pam_permit.so\n").unwrap();
         // pam_exec asks for the password through our conversation and
@@ -220,12 +220,11 @@ mod tests {
         std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         std::fs::write(dir.join("exec"), format!("auth required pam_exec.so expose_authtok quiet {}\naccount required pam_permit.so\n", script.display())).unwrap();
         let user = current_user().unwrap();
-        assert_eq!(check("allow", Some(&dir), &user, "pw"), Ok(()));
-        assert!(matches!(check("deny", Some(&dir), &user, "pw"), Err(AuthError::Denied(_))));
-        assert!(matches!(check("allow", Some(&dir), &user, "nul\0inside"), Err(AuthError::Denied(_))));
-        assert_eq!(check("exec", Some(&dir), &user, "open sesame"), Ok(()));
-        assert!(matches!(check("exec", Some(&dir), &user, "open sesame!"), Err(AuthError::Denied(_))));
-        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(check("allow", Some(dir), &user, "pw"), Ok(()));
+        assert!(matches!(check("deny", Some(dir), &user, "pw"), Err(AuthError::Denied(_))));
+        assert!(matches!(check("allow", Some(dir), &user, "nul\0inside"), Err(AuthError::Denied(_))));
+        assert_eq!(check("exec", Some(dir), &user, "open sesame"), Ok(()));
+        assert!(matches!(check("exec", Some(dir), &user, "open sesame!"), Err(AuthError::Denied(_))));
     }
 
     #[test]

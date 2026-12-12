@@ -272,12 +272,6 @@ impl State {
 mod tests {
     use super::*;
 
-    fn tree(name: &str) -> (PathBuf, Places) {
-        let root = PathBuf::from(format!("/var/tmp/olo-system-fans-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        (root.clone(), Places::under(&root))
-    }
-
     fn put(path: PathBuf, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -285,14 +279,15 @@ mod tests {
 
     #[test]
     fn nothing_to_choose_without_a_thinkpads_fan() {
-        let (root, places) = tree("none");
+        let scratch = crate::test_dir::new("fans-");
+        let places = Places::under(scratch.path());
         assert_eq!(look(&places), None);
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn the_profile_is_the_firmwares_until_the_service_is_there() {
-        let (root, p) = tree("look");
+        let scratch = crate::test_dir::new("fans-");
+        let p = Places::under(scratch.path());
         put(p.fan(), "status:\t\tenabled\nspeed:\t\t2880\nlevel:\t\tauto\n");
         put(p.fan_control(), "Y\n");
         // (A word left by an install since removed means nothing.)
@@ -335,7 +330,6 @@ mod tests {
         assert_eq!(s.now(), "Starts with the computer's next start.");
         put(p.profile(), "auto\n");
         assert_eq!(look(&p).unwrap().profile, Profile::Auto);
-        let _ = std::fs::remove_dir_all(root);
     }
 
     /// What a look costs (Activity Monitor takes one with each sample,

@@ -368,8 +368,8 @@ mod tests {
     /// low-power ones; no SMT.
     #[test]
     fn the_fastest_core_is_kept_never_cpu_0() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-cores-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("cores-");
+        let dir = scratch.path();
         put(dir.join("online"), "0-15\n");
         for c in 0..16 {
             let perf = match c {
@@ -381,19 +381,18 @@ mod tests {
             put(dir.join(format!("cpu{c}/acpi_cppc/highest_perf")), &format!("{perf}\n"));
             put(dir.join(format!("cpu{c}/topology/thread_siblings_list")), &format!("{c}\n"));
         }
-        assert_eq!(kept_in(&dir), Some(vec![2]));
+        assert_eq!(kept_in(dir), Some(vec![2]));
         // CPU 0 the fastest: the next.
         put(dir.join("cpu0/acpi_cppc/highest_perf"), "60\n");
         put(dir.join("cpu2/acpi_cppc/highest_perf"), "52\n");
-        assert_eq!(kept_in(&dir), Some(vec![3]), "ties: the highest numbered");
+        assert_eq!(kept_in(dir), Some(vec![3]), "ties: the highest numbered");
         // SMT: a core's two threads together.
         put(dir.join("cpu3/topology/thread_siblings_list"), "3,7\n");
         put(dir.join("cpu7/topology/thread_siblings_list"), "3,7\n");
-        assert_eq!(kept_in(&dir), Some(vec![3, 7]));
+        assert_eq!(kept_in(dir), Some(vec![3, 7]));
         // Too few to keep one.
         put(dir.join("online"), "0-2\n");
-        assert_eq!(kept_in(&dir), None);
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(kept_in(dir), None);
     }
 
     /// A program started from a thread pinned to one processor (as

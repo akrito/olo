@@ -676,7 +676,7 @@ mod tests {
         let owner = Arc::new(OnceLock::from(authority.unique_name().unwrap().to_string()));
         // A stand-in compositor receives only the cookie. With no
         // eligible request the agent must leave the socket alone.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_dir::with_limit("polkit-", 107 - "/app.sock".len());
         let path = dir.path().join("app.sock");
         let listener = UnixListener::bind(&path).unwrap();
         let server = std::thread::spawn(move || {
@@ -804,7 +804,7 @@ mod tests {
 
     #[test]
     fn fake_helper() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_dir::new("polkit-");
         let script = script_fixture(
             &dir,
             r#"
@@ -828,7 +828,7 @@ read pw
 
     #[test]
     fn helper_through_polkits_socket() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_dir::with_limit("polkit-", 107 - "/helper.sock".len());
         let (path, listener) = socket_fixture(&dir);
         let uid = unsafe { libc::geteuid() };
         let (reports, report) = mpsc::channel();
@@ -868,7 +868,7 @@ read pw
 
     #[test]
     fn an_unexpected_peer_gets_no_handshake() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_dir::with_limit("polkit-", 107 - "/helper.sock".len());
         let (path, listener) = socket_fixture(&dir);
         let other_uid = if unsafe { libc::geteuid() } == 0 { 1 } else { 0 };
         let (tx, rx) = mpsc::channel();
@@ -880,7 +880,7 @@ read pw
 
     #[test]
     fn a_setuid_program_is_used_even_when_the_socket_is_listening() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_dir::with_limit("polkit-", 107 - "/helper.sock".len());
         let (socket, _listener) = socket_fixture(&dir);
         let script = script_fixture(&dir, "read cookie\necho 'PAM_TEXT_INFO started through the program'\necho SUCCESS\n");
         std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o4700)).unwrap();
@@ -894,7 +894,7 @@ read pw
 
     #[test]
     fn a_program_without_setuid_cannot_replace_a_missing_socket() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_dir::with_limit("polkit-", 107 - "/missing.sock".len());
         let socket = dir.path().join("missing.sock");
         let script = script_fixture(&dir, "echo SUCCESS\n");
         let owner = script.metadata().unwrap().uid();
@@ -912,7 +912,7 @@ read pw
             ("read cookie\necho 'not a PAM message'\n", false),
             ("read cookie\necho 'PAM_PROMPT_ECHO_OFF Password: '\nread pw\n", true),
         ] {
-            let dir = tempfile::tempdir().unwrap();
+            let dir = crate::test_dir::new("polkit-");
             let script = script_fixture(&dir, body);
             let (tx, rx) = mpsc::channel();
             let h = start_program(&script, move |e| tx.send(e).unwrap());

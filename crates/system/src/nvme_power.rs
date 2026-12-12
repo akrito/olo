@@ -327,8 +327,8 @@ mod tests {
 
     #[test]
     fn drives_from_sys() {
-        let root = Path::new("/var/tmp").join(format!("olo-nvme-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = crate::test_dir::new("nvme-");
+        let root = scratch.path();
         let w = |p: &str, t: &str| {
             let p = root.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -342,11 +342,10 @@ mod tests {
         // Its namespace's size (this ThinkPad's): 2 TB.
         w("nvme0/nvme0n1/size", "4000797360\n");
         w("nvme-fabrics/transport", "");
-        let d = drives_under(&root);
+        let d = drives_under(root);
         assert_eq!(d.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["nvme0", "nvme1"]);
         assert_eq!((d[0].label(), d[0].serial.as_str()), ("SKHynix HFS002TFM9X179N".to_owned(), "Snvme0"));
         assert_eq!((d[0].size, d[1].size), (4_000_797_360 * 512, 0));
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// Drives by their model; two alike told apart by size, then by

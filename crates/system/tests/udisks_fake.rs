@@ -4,7 +4,12 @@
 //! `OLO_TEST_BUS=unix:path=/var/tmp/olo-dev/notes/bus.sock cargo test -p olo-system --test udisks_fake`.
 //! Without it the test does nothing.
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use std::{
+    io::{Read as _, Write as _},
+    os::{fd::OwnedFd, unix::net::UnixStream},
     process::{Child, Command},
     sync::atomic::AtomicBool,
     time::{Duration, Instant},
@@ -12,13 +17,14 @@ use std::{
 
 use olo_system::disks::{self, Format, Status};
 
+const HANG_GUARD: Duration = Duration::from_secs(75);
+
 struct Fake(Child);
 
 impl Drop for Fake {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("udisks-fake-{}", self.0.id())));
     }
 }
 
@@ -30,7 +36,7 @@ fn wait_for(what: &str, mut ok: impl FnMut(&Status) -> bool) -> Status {
         {
             return s;
         }
-        assert!(start.elapsed() < Duration::from_secs(10), "timed out waiting for {what}");
+        assert!(start.elapsed() < HANG_GUARD, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -40,13 +46,23 @@ fn against_the_fake() {
     let Ok(address) = std::env::var("OLO_TEST_BUS") else { return };
     // SAFETY: set before any other thread reads the environment.
     unsafe { std::env::set_var("OLO_UDISKS_BUS", &address) };
-    let _fake = Fake(Command::new(env!("CARGO_BIN_EXE_udisks-fake")).args(["--address", &address]).spawn().expect("udisks-fake"));
+    let scratch = test_dir::new("udisks-");
+    let (mut gate, child) = UnixStream::pair().unwrap();
+    gate.set_read_timeout(Some(HANG_GUARD)).unwrap();
+    let _fake = Fake(
+        Command::new(env!("CARGO_BIN_EXE_udisks-fake"))
+            .args(["--address", &address, "--hold-first-format"])
+            .env("TMPDIR", scratch.path())
+            .stdin(OwnedFd::from(child))
+            .spawn()
+            .expect("udisks-fake"),
+    );
     // A call to the name before the fake has it may wait for good.
     let bus = zbus::blocking::connection::Builder::address(address.as_str()).unwrap().build().unwrap();
     let dbus = zbus::blocking::fdo::DBusProxy::new(&bus).unwrap();
     let start = Instant::now();
     while !dbus.name_has_owner("org.freedesktop.UDisks2".try_into().unwrap()).unwrap_or(false) {
-        assert!(start.elapsed() < Duration::from_secs(10), "udisks-fake didn't start");
+        assert!(start.elapsed() < HANG_GUARD, "udisks-fake didn't start");
         std::thread::sleep(Duration::from_millis(50));
     }
     let s = wait_for("the disks", |s| s.disks.len() == 4);
@@ -83,10 +99,15 @@ fn against_the_fake() {
     disks::unmount(&clear).unwrap();
     disks::lock(&luks).unwrap();
 
-    // Format the stick, watching the job.
-    let watcher = std::thread::spawn(|| wait_for("the job", |s| s.jobs.iter().any(|j| j.title() == "Formatting")));
+    // The fake holds the format job until we have read it on the bus.
+    let watcher = std::thread::spawn(move || {
+        gate.read_exact(&mut [0]).expect("the fake never announced the format job");
+        let status = disks::status().unwrap();
+        gate.write_all(b"!").unwrap();
+        assert!(status.jobs.iter().any(|j| j.title() == "Formatting"));
+    });
     disks::format(&stick, &Format { kind: "ext4".into(), label: "Linux".into(), ..Default::default() }).unwrap();
-    assert!(watcher.join().is_ok());
+    watcher.join().unwrap();
     let s = wait_for("the format", |s| s.volume(&stick).is_some_and(|(_, v)| v.content == "ext4"));
     assert_eq!(s.volume(&stick).unwrap().1.label, "Linux");
 
@@ -106,11 +127,10 @@ fn against_the_fake() {
     wait_for("the delete", |s| s.disk(&card).is_some_and(|d| d.volumes.is_empty()));
 
     // Write an image to the card and read it back with the benchmark.
-    let image = std::env::temp_dir().join(format!("udisks-fake-test-{}.img", std::process::id()));
+    let image = scratch.path().join("image.img");
     std::fs::write(&image, vec![7u8; 3 << 20]).unwrap();
     let mut last = disks::Progress::default();
     disks::write_image(&card, &image, &AtomicBool::new(false), &mut |p| last = p).unwrap();
-    let _ = std::fs::remove_file(&image);
     assert_eq!(last.done, 3 << 20);
     let b = disks::benchmark(&card, 64 << 30, 3, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
     assert_eq!(b.samples.len(), 3);

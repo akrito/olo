@@ -266,7 +266,7 @@ pub fn xe_gt_name(gt: &Path) -> &'static str {
 mod tests {
     #[test]
     fn the_preferred_gpu_keeps_the_first_meter() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = crate::test_dir::new("gpu-");
         let sys = scratch.path();
         let drm = sys.join("class/drm");
         for (name, pci, vendor, driver) in [("card0", "0000:01:00.0", "0x10de", "nvidia"), ("card1", "0000:02:00.0", "0x1002", "amdgpu")] {
@@ -309,21 +309,22 @@ mod tests {
     /// (before NVIDIA's library is touched: a made-up card has none).
     #[test]
     fn a_card_whose_power_management_failed_isnt_asked() {
-        let dir = std::env::temp_dir().join(format!("olo-gpu-failed-{}", std::process::id()));
+        let scratch = crate::test_dir::new("gpu-failed-");
+        let dir = scratch.path();
         std::fs::create_dir_all(dir.join("power")).unwrap();
         let status = dir.join("power/runtime_status");
         for (said, asleep, failed) in [("active", false, false), ("suspended", true, false), ("error", false, true), ("suspending", false, false), ("resuming", false, false)] {
             std::fs::write(&status, format!("{said}\n")).unwrap();
-            assert_eq!((super::asleep(&dir), super::failed(&dir)), (asleep, failed), "{said}");
+            assert_eq!((super::asleep(dir), super::failed(dir)), (asleep, failed), "{said}");
             // (Only "active" is asked; a made-up card has no library to
             // ask, so none of these may get as far as asking.)
             if said != "active" {
-                assert!(super::nvidia_now(&dir, "00000000:ff:1f.7").is_none(), "{said}");
+                assert!(super::nvidia_now(dir, "00000000:ff:1f.7").is_none(), "{said}");
             }
         }
         // Its status unreadable: not asked.
         std::fs::remove_file(&status).unwrap();
-        assert!(super::nvidia_now(&dir, "00000000:ff:1f.7").is_none());
+        assert!(super::nvidia_now(dir, "00000000:ff:1f.7").is_none());
         // A module of NVIDIA's on its way out, in a made-up /sys.
         let sys = dir.join("sys");
         std::fs::create_dir_all(sys.join("module/nvidia_uvm")).unwrap();
@@ -331,7 +332,6 @@ mod tests {
         assert!(!super::unloading(&sys));
         std::fs::write(sys.join("module/nvidia_uvm/initstate"), "going\n").unwrap();
         assert!(super::unloading(&sys));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// This computer's GPUs (`cargo test -- --ignored`).

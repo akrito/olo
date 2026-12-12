@@ -7,11 +7,13 @@
 //! mounting, formatting (as a job with progress that can be cancelled),
 //! partitioning, labels, unlocking, ejecting, SMART, and the restore and
 //! benchmark file descriptors (onto sparse files in its directory). Point
-//! apps at it with `OLO_UDISKS_BUS=ADDRESS`.
+//! apps at it with `OLO_UDISKS_BUS=ADDRESS`. With `--hold-first-format`,
+//! the integration test uses a socket on stdin to inspect the running job.
 
 use olo_sync::Mutex;
 use std::{
     collections::HashMap,
+    os::{fd::AsFd as _, unix::net::UnixStream},
     path::PathBuf,
     sync::{
         Arc,
@@ -127,6 +129,7 @@ struct Model {
     jobs: Vec<Job>,
     next_job: u32,
     dir: PathBuf,
+    format_gate: Option<UnixStream>,
 }
 
 /// Where a block path points in the model.
@@ -405,7 +408,7 @@ fn sample(dir: PathBuf) -> Model {
         parts: Vec::new(),
         content: Content::default(),
     };
-    Model { disks: vec![ssd, stick, backup, card], jobs: Vec::new(), next_job: 1, dir }
+    Model { disks: vec![ssd, stick, backup, card], jobs: Vec::new(), next_job: 1, dir, format_gate: None }
 }
 
 type Shared = Arc<Mutex<Model>>;
@@ -419,16 +422,23 @@ async fn changed(conn: &zbus::Connection) {
 /// cancelled.
 async fn job(model: &Shared, conn: &zbus::Connection, operation: &str, object: &str, secs: f64) -> std::result::Result<(), Error> {
     let cancel = Arc::new(AtomicBool::new(false));
-    let id = {
+    let (id, gate) = {
         let mut m = model.lock().unwrap();
         let id = m.next_job;
         m.next_job += 1;
         m.jobs.push(Job { id, operation: operation.into(), progress: 0.0, objects: vec![object.into()] });
-        id
+        (id, if operation.starts_with("format-") { m.format_gate.take() } else { None })
     };
     let path = format!("{ROOT}/jobs/{id}");
     let _ = conn.object_server().at(path.as_str(), JobObject { cancel: cancel.clone() }).await;
     changed(conn).await;
+    if let Some(socket) = gate {
+        use futures_lite::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        // Leave the bus free to answer GetManagedObjects while we wait.
+        let mut gate = async_io::Async::new(socket).expect("format gate");
+        gate.write_all(b"?").await.expect("announce the format job");
+        gate.read_exact(&mut [0]).await.expect("release the format job");
+    }
     let steps = (secs * 10.0).max(1.0) as u32;
     let mut stopped = false;
     for i in 1..=steps {
@@ -853,19 +863,23 @@ impl Ata {
 fn main() {
     olo_crash::install();
     let mut address = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
+    let mut gate = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--address" => address = args.next().expect("--address ADDRESS"),
+            "--hold-first-format" => gate = Some(UnixStream::from(std::io::stdin().as_fd().try_clone_to_owned().expect("format gate on stdin"))),
             _ => {
-                eprintln!("usage: udisks-fake [--address ADDRESS]");
+                eprintln!("usage: udisks-fake [--address ADDRESS] [--hold-first-format]");
                 std::process::exit(2);
             }
         }
     }
     let dir = std::env::temp_dir().join(format!("udisks-fake-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
-    let model: Shared = Arc::new(Mutex::new(sample(dir.clone())));
+    let mut disks = sample(dir.clone());
+    disks.format_gate = gate;
+    let model: Shared = Arc::new(Mutex::new(disks));
     let conn = match zbus::blocking::connection::Builder::address(address.as_str()).and_then(|b| b.name("org.freedesktop.UDisks2")).and_then(|b| b.build()) {
         Ok(c) => c,
         Err(e) => {

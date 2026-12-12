@@ -244,14 +244,13 @@ mod tests {
         assert!(!waiting_worker("77 (kec_query) D 1 0 0"), "a program of that name");
         assert!(!waiting_worker("nonsense"));
         // Counted from a folder laid out as /proc is.
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-ec-storm-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("ec-storm-");
+        let dir = scratch.path();
         for (pid, stat) in [("10", "10 (kworker/1:1+kec_query) D 2"), ("11", "11 (kworker/2:1+kec_query) D 2"), ("12", "12 (bash) S 1"), ("self", "13 (kworker/9:9+kec_query) D 2")] {
             std::fs::create_dir_all(dir.join(pid)).unwrap();
             std::fs::write(dir.join(pid).join("stat"), stat).unwrap();
         }
-        assert_eq!(waiting(&dir), 2);
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(waiting(dir), 2);
     }
 
     /// A storm is both at once, held: the interrupt many times a second

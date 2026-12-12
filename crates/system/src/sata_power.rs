@@ -137,8 +137,8 @@ mod tests {
     /// a USB stick and an NVMe drive's block device: only the SSD.
     #[test]
     fn sata_ssds_found() {
-        let root = PathBuf::from(format!("/var/tmp/olo-sata-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = crate::test_dir::new("sata-");
+        let root = scratch.path();
         let w = |p: &str, c: &[u8]| {
             let path = root.join(p);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -172,6 +172,5 @@ mod tests {
         set_in(&root.join("hosts"), "host2", policy(NvmePreset::Coolest).unwrap()).unwrap();
         assert_eq!(current_in(&root.join("hosts"), "host2").unwrap(), "min_power");
         assert_eq!(policy(NvmePreset::AsIs), None);
-        let _ = std::fs::remove_dir_all(&root);
     }
 }
