@@ -785,6 +785,7 @@ impl Panel {
                 // app_server to keep the current one for an older client.
                 settings.touchpad.mouse_natural_scroll = Some(from.touchpad.mouse_natural());
                 settings.mouse_speed = from.mouse_speed;
+                settings.wheel_speed = from.wheel_speed;
                 settings.focus_follows_mouse = from.focus_follows_mouse;
                 settings.tip_delay_ms = from.tip_delay_ms;
             }
@@ -1045,6 +1046,19 @@ mod tests {
         page.reset(&mut settings, &old, false);
         assert_eq!(settings.touchpad.mouse_natural_scroll, Some(true));
         assert!(settings.touchpad.natural_scroll);
+    }
+
+    #[test]
+    fn mouse_defaults_and_revert_restore_wheel_speed() {
+        let defaults = Settings::default();
+        let mut opened = defaults.clone();
+        opened.wheel_speed = 1.75;
+        let mut settings = opened.clone();
+        let page = Page::Whole(Panel::Touchpad);
+        page.reset(&mut settings, &defaults, true);
+        assert_eq!(settings.wheel_speed, defaults.wheel_speed);
+        page.reset(&mut settings, &opened, false);
+        assert_eq!(settings.wheel_speed, 1.75);
     }
 
     #[test]
