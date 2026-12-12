@@ -759,7 +759,7 @@ impl Review {
         // still gives the total download and disk space.
         let room = f32::from(cx.viewport_size().width) - 2.0 * m::WINDOW_INSET - olo_kit::widgets::SCROLL_BAR - 4.0;
         let total: f32 = self.columns.iter().map(|c| c.width).sum();
-        let compact = self.plan.arch.is_some() && total > room && total - self.columns[4].width <= room;
+        let compact = self.plan.arch.is_some() && self.columns.len() == 6 && total > room && total - self.columns[4].width <= room;
         let columns = if compact {
             let mut columns = self.columns.to_vec();
             columns.remove(4);
