@@ -13,6 +13,37 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 18:15 UTC, 2026-12-12: Disk Backup, Find and Rex's move repair leave cloud drives and network shares alone (P2-BACKUP-MOUNTS, FIND-MOUNTS, P2-BACKUP-EMPTY)
+
+- From pull request #44's read: an hourly backup of home, a search in
+  Tracker and Rex's move repair each asked a mount point for its
+  metadata before checking what it was, so a cloud drive or network
+  share whose server had frozen could hang them. All three now read the
+  mount table first, through one list in `olo-files` shared with the
+  file index, and leave out FUSE drives, network shares and automounts
+  before touching them, even with One file system off.
+- Disk Backup: the default home source never takes in a drive. A drive
+  you list, or a folder on it, is backed up; with home listed too, the
+  walk reaches that folder by name and never lists the rest of the
+  drive. Mounts below a source need their own entries. The log and the
+  snapshot's summary name each mount left out, a link from outside into
+  a drive is refused with both paths named, and an unreadable mount
+  table says which file and whether the service was counting or backing
+  up. Restore writes only what the snapshot holds, so a drive left out
+  stays as it is.
+- Find walks with the index's own rules and enters a drive only when the
+  search starts in it. Rex's move repair visits only the drives its
+  caller names.
+- A backup that could read none of its sources no longer saves an empty
+  snapshot: it fails before saving with every failure named and forgets
+  nothing, and older records with no paths are left out of the count
+  that decides what to keep.
+- Checked: I read all four commits whole, asked for one correction (a
+  listed folder on a drive was refused) and read it; my own range-diff
+  of the rebased commits matches what I accepted. The tests use a mount
+  table of their own and watch a private folder for opens; nothing was
+  mounted on this host.
+
 ### 18:09 UTC, 2026-12-12: The folder-watch swap test waits for the replacement's watch (FV-WATCH-SWAP-RACE)
 
 - `watch::tests::a_folder_swapped_for_another_is_still_followed` gave up
@@ -17656,16 +17687,6 @@ spaces when another filter changes. Four tests, each failing on main
   `crates/armada-core/src/home_files.rs:1223` asserts `asked.elapsed() <
   Duration::from_secs(5)`. Check what is read from the pipe and socket
   instead, with a named hang guard. Test only. builder-19.
-- **Disk Backup reads a mount point's metadata before it compares
-  devices (P2-BACKUP-MOUNTS)** (from pull request #44's read,
-  2026-12-12). `crates/diskbackup/src/backup.rs:86` and `456` call
-  `symlink_metadata` before the device check at 94 and 487, so an hourly
-  backup of home can wait on a cloud drive or network share whose server
-  is frozen, the fault that hung suspend through the Palette's index.
-  Turning off "one filesystem" also lets it walk in. Leave out FUSE and
-  network mounts before touching them, with a test that watches a
-  private folder for opens. With FIND-MOUNTS below, on one shared mount
-  list in `olo-files`. builder-20, in work.
 - **Opening Preferences ▸ Language & Region can write `locale.conf`
   (PREFS-LOCALE-WRITE, P2)** (found 2026-12-12 from a test that wrote
   the file). The pane's menu uses its setter as the probe for the
@@ -17682,15 +17703,6 @@ spaces when another filter changes. Four tests, each failing on main
   even with a private `TMPDIR` and `XDG_CACHE_HOME`, so the layout lint,
   Disk Backup's and Weather's tests write there. builder-22, after its
   three.
-- **A backup that could read none of its sources saves an empty snapshot
-  (P2-BACKUP-EMPTY)**: when every source is missing, or vanishes or
-  refuses to be listed after the plan was made, Disk Backup saves a
-  snapshot with nothing in it, and repeated ones can age the last useful
-  copy out of what is kept (`keep::to_forget`, from the desktop service
-  and from the host). Fail before saving with every failure named,
-  forget nothing, count a readable empty folder as read, and leave older
-  records with no paths out of the count without deleting them.
-  builder-20, after P2-BACKUP-MOUNTS.
 - **A Palette command run with no window in front can act on another
   display (PALETTE-NO-FOCUS-TARGET)**: when the Palette closes, focus
   goes back to the topmost window, which can be on another display,
@@ -17734,11 +17746,11 @@ spaces when another filter changes. Four tests, each failing on main
   and HUP handlers (`state.rs:1945`) after the priority lookup, the
   renderer and the IPC listener are up, so a TERM that arrives sooner
   takes the default action and skips `save_layout`. Install them first.
-  After UPGRADE-SIGPIPE-DEFAULT.
+  builder-20, after TRACKER-NAME-WRAP.
 - **Tracker wraps `Archive.desktop` as `Archive.deskto` and `p`** (P3,
   seen with pull request #21): a name's last letter goes to a line of
   its own. Break before the extension or keep at least a few letters
-  together.
+  together. builder-20, in work (TRACKER-NAME-WRAP).
 - **Armada's compact notice button reads as crowded in Italian and Dutch
   (P3-NOTICE-BUTTON)**: Start Fresh… is a 20 pt button centred in the 26
   pt menu bar row, 3 pt each side. `crowded_lines`
@@ -17747,11 +17759,10 @@ spaces when another filter changes. Four tests, each failing on main
   English and fails at 120 in Italian and 122 in Dutch. Decide whether
   the look or the check is wrong (a control's verdict shouldn't depend
   on its label's length). builder-23, PLAN first.
-- **Tracker's Find and Rex's move repair near frozen mounts** (from pull
-  request #44's read): `crates/find/src/lib.rs:126,162` has a narrower
-  mount list than the file index (it misses `fuse.rclone`) and decodes
-  only spaces in mountinfo; `crates/rex-link/src/fix.rs:341` examines
-  metadata before its device check. Both run on demand.
+- **Three more tests make folders under `/var/tmp`
+  (VARTMP-TESTS-DESKBAR-WALLPAPER)**: `apps/deskbar/src/status.rs:1384`
+  and `1402`, and `crates/app_server/src/wallpaper.rs:434`. Move them to
+  `tools/dev/test_dir.rs`. Test only.
 - **Armada's host set-up fixture can leave containers behind** when a
   run is interrupted (three `olo-armada-host-test-*` containers were
   found and removed by hand on 2026-12-12). Remove them on every exit
