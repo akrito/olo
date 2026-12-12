@@ -18146,16 +18146,20 @@ spaces when another filter changes. Four tests, each failing on main
   fitted file no longer matches and is left for manual review. Record
   what Doctor wrote so it can tell its own file from a person's edit.
   builder-16, once #48 is on main.
-- **The kit's TabView demonstration fits eight pages in 560 points** and
-  the layout review flags two of its labels (from pull request #20's
-  checks). Give the demonstration room or fewer pages.
+- **The kit's TabView demonstration fits eight pages in 560 points
+  (KIT-TABVIEW-DEMO-ROOM, P3)** and the layout review flags two of its
+  labels (from pull request #20's checks). First decide from the kit's
+  rule for tabs that do not fit whether the fault is the demonstration's
+  or the widget's. builder-23, in work.
 - **Armada's host set-up live tests cannot pass on the build host
-  outside a test machine**: ten of `apps/armada/src/host_setup.rs` fail
-  under `tools/dev/test-changed` whenever that file changes (six ask for
-  `OLO_ARMADA_TEST_VM`, four run in a container that cannot set file
-  limits or show the daemon's program). They pass in the push's machine
-  lanes. Make them say "not tried" here, as the other live tests do, or
-  keep them out of test-changed's live run with a reason.
+  outside a test machine (HOST-SETUP-LIVE-NOT-TRIED)**: ten of
+  `apps/armada/src/host_setup.rs` fail under `tools/dev/test-changed`
+  whenever that file changes, as in the lead's run of 2026-12-12. Seven
+  need `OLO_ARMADA_TEST_VM`; three run in a container that cannot raise
+  its file limit or read another account's program. Each says "not
+  tried:" from a check made before the test changes anything; a failed
+  check or a failed Set Up stays a failure. They still run in a Fedora
+  guest. Test only. builder-22, in work.
 - **The command palette's focus when no window is in front** (from pull
   request #22's read): say where the keyboard goes when the palette
   closes with nothing to return to.
@@ -18173,11 +18177,6 @@ spaces when another filter changes. Four tests, each failing on main
   is next made, upgrade `zstd` with the list and have the machine's
   preparation run `zstd --version` once. Check the install-check
   container too, which runs `zstd -dc` after a `dnf install`.
-- **The Vault sheet's two buttons are not aligned in Russian**
-  (builder-23, 2026-12-12): the focused-field check's button starts 2 pt
-  left of Cancel in the quarter tile and the untiled window, and the
-  layout check reports control-edges at 1×, 1.5× and 2×. English passes
-  every tile.
 - **1Password's unlock is answered by Approve Without Asking (request
   169, Ben's choice of 12:46 AM Dec 12: "Unlock Only").** builder-19's
   evidence in a test machine (signed 1Password 8.12.48, no account): its
@@ -18237,18 +18236,6 @@ spaces when another filter changes. Four tests, each failing on main
       folders first, then the six that name the test desktop or a
       shared work area. Keep each tool's isolation checks and opt-in
       paths.
-- **A reset date's month is English in every language.** Armada's
-  Fleet turns a provider's reset deadline into local time with the
-  kit's `when::ahead`, which formats the month and day with `%b %-d`.
-  Format it from the catalog as the kit's other dates are, with a test
-  in German. Found in WORDS-3's pictures (2026-12-12).
-- **Preferences' sidebar cuts a long translated row.** The sidebar is
-  fixed at 176 pt (`apps/preferences/src/panel.rs`), and the Russian
-  Performance row ends in an ellipsis. Measure the translated rows with
-  `olo_kit::widgets::sidebar::width` and use that for the window's
-  design size, its least width, its drawing and the page's allowance.
-  Check Russian and German at 1×, 1.5× and 2×. Found in WORDS-3's
-  pictures (2026-12-12).
 - **Armada's Activity shows the daemon's own lines in English in every
   language** (found in German pictures, 2026-12-12): "dana changed
   studio from Claude Code (claude-sonnet-5-5) to Pi (CLI default)",
@@ -18262,9 +18249,6 @@ spaces when another filter changes. Four tests, each failing on main
   Deskbar clock's 12 or 24 hour choice; Token Pool writes `%H:%M`
   whatever that choice is. One kit road for a date and a time, in the
   person's language and clock choice.
-- **Preferences' sidebar has one fixed width of 176**
-  (`apps/preferences/src/panel.rs`), which cuts the Russian Performance
-  row in Olo Doctor Preferences. Size it from the translated rows.
 - **Smaller things found 2026-12-11 and 12**: fold the Vault service's
   update into the host update, so the Vault tab doesn't offer Update
   after every Armada update; the layout lint's work folders and menu
