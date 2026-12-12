@@ -1,5 +1,5 @@
 use std::{
-    path::{Path, PathBuf},
+    path::Path,
     sync::{atomic::AtomicBool, mpsc},
     time::Duration,
 };
@@ -12,6 +12,9 @@ use olo_mail::{
     store::key_of,
     sync::{self, Job, Worker},
 };
+
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 
 fn session(account: &Account) -> Session {
     Session::open(account, auth_of(account).unwrap()).unwrap()
@@ -279,17 +282,15 @@ fn offline_worker_whole_heals_summary(imap: &standin::Server, root: &Path) {
 
 #[test]
 fn summary_headers_and_self_heal() {
-    let dir = PathBuf::from(format!("/var/tmp/olo-mail-summary-headers-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let folder = test_dir::new("mail-summary-");
+    let dir = folder.path();
 
     let imap = standin::Server::start(Vec::new());
     let smtp = standin::Smtp::start_with(Some(imap.clone()));
     olo_mail::use_standins(imap.address(), smtp.address());
 
-    synced_oversized_headers(&imap, &dir);
-    sync_heals_legacy_truncated_summaries(&imap, &dir);
-    whole_read_heals_summary_and_body_key(&imap, &dir);
-    offline_worker_whole_heals_summary(&imap, &dir);
-
-    let _ = std::fs::remove_dir_all(&dir);
+    synced_oversized_headers(&imap, dir);
+    sync_heals_legacy_truncated_summaries(&imap, dir);
+    whole_read_heals_summary_and_body_key(&imap, dir);
+    offline_worker_whole_heals_summary(&imap, dir);
 }

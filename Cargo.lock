@@ -8454,6 +8454,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "encoding_rs",
+ "libc",
  "olo-fastmail",
  "olo-google",
  "olo-pqc",
@@ -8463,6 +8464,7 @@ dependencies = [
  "rustls-platform-verifier 0.7.1",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 

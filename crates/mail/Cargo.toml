@@ -18,3 +18,7 @@ encoding_rs = "0.8"
 olo-pqc = { workspace = true, features = ["tls"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 rustls-platform-verifier = "0.7"
+
+[dev-dependencies]
+libc = "0.2"
+tempfile = "3"

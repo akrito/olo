@@ -1140,21 +1140,18 @@ fn work(account: &Account, store: &Store, stop: &Stop, rx: mpsc::Receiver<Job>) 
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 
+#[cfg(test)]
+mod tests {
     use super::*;
     use crate::Provider;
 
-    fn temp_store(tag: &str) -> (Store, PathBuf) {
-        let dir = PathBuf::from(format!("/tmp/olo-mail-sync-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        (Store::at(&dir), dir)
-    }
-
     #[test]
     fn heal_summary_rejects_zero_validity() {
-        let (store, dir) = temp_store("zero-validity");
+        let dir = test_dir::new("mail-zero-validity-");
+        let store = Store::at(dir.path());
         let account = Account { provider: Provider::Fastmail, address: "zero@example.com".into() };
         let fid = account.id();
         store.save_folders(&fid, &[Folder { name: "INBOX".into(), role: Role::Inbox, delimiter: Some('/'), validity: 0, uid_next: 2, exists: 1 }]).unwrap();
@@ -1166,12 +1163,12 @@ mod tests {
         heal_summary_from_raw(&account, &store, "INBOX", 0, 1, &key, raw);
 
         assert_eq!(store.summaries(&fid, "INBOX"), [before]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn heal_summary_uses_gmail_shared_id_key() {
-        let (store, dir) = temp_store("gmail-shared-id");
+        let dir = test_dir::new("mail-gmail-shared-id-");
+        let store = Store::at(dir.path());
         let account = Account { provider: Provider::Gmail, address: "ada@example.com".into() };
         let fid = account.id();
         store.save_folders(&fid, &[Folder { name: "INBOX".into(), role: Role::Inbox, delimiter: Some('/'), validity: 1, uid_next: 3, exists: 2 }]).unwrap();
@@ -1195,7 +1192,6 @@ mod tests {
         assert_ne!(expected_key, plain_key);
         assert_eq!(store.body(&fid, &expected_key).as_deref(), Some(&raw[..]));
         assert_eq!(store.body(&fid, &plain_key), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
