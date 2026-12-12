@@ -378,3 +378,22 @@ fn a_full_preview_does_not_imply_an_attachment() {
     s.open_box("INBOX", true).unwrap();
     assert_eq!(sync::summary_of(&s.newest(1, 1).unwrap()[0]).attachments, 1);
 }
+
+#[test]
+fn an_old_prefix_without_a_reported_size_is_repaired_only_once() {
+    use olo_mail::imap::SUMMARY_BYTES;
+    let (mut s, account, store, _dir) = inbox(&no_subject_message());
+    let id = account.id();
+    let old: Summary = serde_json::from_value(serde_json::json!({
+        "uid":1, "subject":"partial", "size":SUMMARY_BYTES
+    })).unwrap();
+    store.save_summaries(&id, "INBOX", &[old]).unwrap();
+    for first in [true, false] {
+        let result = sync::sync_in(&mut s, &account, &store, None, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        assert!(result.new.is_empty());
+        assert_eq!(result.changed, first);
+        let kept = &store.summaries(&id, "INBOX")[0];
+        assert_eq!(kept.id, "nosubj@example.com");
+        assert!(kept.subject.is_empty() && !kept.needs_heal());
+    }
+}

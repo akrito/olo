@@ -196,7 +196,7 @@ impl Summary {
     /// truncated, so sync should re-fetch it once.
     pub fn needs_heal(&self) -> bool {
         self.version < SUMMARY_VERSION
-            && (self.size > crate::imap::SUMMARY_BYTES as u32 || (self.from.address.is_empty() && self.subject.is_empty() && self.id.is_empty()))
+            && (self.size >= crate::imap::SUMMARY_BYTES as u32 || (self.from.address.is_empty() && self.subject.is_empty() && self.id.is_empty()))
             && (self.subject.is_empty() || self.from.address.is_empty() || self.id.is_empty() || self.snippet.is_empty())
     }
 }

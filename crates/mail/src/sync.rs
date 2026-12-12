@@ -92,6 +92,10 @@ pub fn summary_of(f: &Fetched) -> Summary {
             (m, truncated, raw.len() as u32)
         }
     };
+    from_mail(f, m, truncated_mixed, fallback_size)
+}
+
+fn from_mail(f: &Fetched, m: mime::Mail, truncated_mixed: bool, fallback_size: u32) -> Summary {
     let mut attachments = m.attachments.iter().filter(|a| !a.inline).count().min(u16::MAX as usize) as u16;
     // Show a clip for a mixed message only if more parts may follow.
     if attachments == 0 && truncated_mixed {
@@ -228,17 +232,26 @@ fn usable_summary_fetch(m: &Fetched) -> bool {
     m.header.is_some() && !m.flags.as_deref().is_some_and(deleted)
 }
 
-fn merge_healed(now_kept: &mut [Summary], healed: &[Fetched], locally_changed: &[u32]) {
+/// Refresh the message, keeping the flags already merged under the
+/// account lock and any server details missing from the reply.
+fn repair(existing: &mut Summary, mut new: Summary) {
+    new.flags = existing.flags;
+    new.gm_id = new.gm_id.or(existing.gm_id);
+    new.thread = new.thread.or(existing.thread);
+    if new.date == 0 {
+        new.date = existing.date;
+    }
+    if new.size == 0 {
+        new.size = existing.size;
+    }
+    *existing = new;
+}
+
+fn merge_healed(now_kept: &mut [Summary], healed: &[Fetched]) {
     for fm in healed {
-        let Some(existing) = now_kept.iter_mut().find(|m| m.uid == fm.uid) else { continue };
-        if !existing.needs_heal() {
-            continue;
+        if let Some(existing) = now_kept.iter_mut().find(|m| m.uid == fm.uid && m.needs_heal()) {
+            repair(existing, summary_of(fm));
         }
-        let mut repaired = summary_of(fm);
-        if locally_changed.contains(&fm.uid) || fm.flags.is_none() {
-            repaired.flags = existing.flags;
-        }
-        *existing = repaired;
     }
 }
 
@@ -332,7 +345,6 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
     }
     let mut now_kept: Vec<Summary> = if same { store.summaries(&id, &f.name) } else { Vec::new() };
     let before = now_kept.clone();
-    let mut locally_changed: Vec<u32> = Vec::new();
     if let Some(flags) = &flags {
         now_kept.retain(|m| !uids.contains(&m.uid) || flags.iter().any(|(u, fl)| *u == m.uid && !deleted(fl)));
         for m in &mut now_kept {
@@ -340,12 +352,10 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
             let then = kept.iter().find(|k| k.uid == m.uid).map(|k| k.flags);
             if then.is_none_or(|then| then == m.flags) {
                 m.flags = Flags::of(fl);
-            } else {
-                locally_changed.push(m.uid);
             }
         }
     }
-    merge_healed(&mut now_kept, &healed, &locally_changed);
+    merge_healed(&mut now_kept, &healed);
     let t = now();
     let mut shared: Option<std::collections::HashSet<String>> = None;
     for fm in &fetched {
@@ -619,9 +629,7 @@ pub fn kept_body(account: &Account, store: &Store, key: &str) -> Option<Vec<u8>>
 
 fn heal_summary_from_raw(account: &Account, store: &Store, folder: &str, validity: u32, uid: u32, key: &str, raw: &[u8]) {
     let id = account.id();
-    let m = mime::read(raw);
-    let attachments = m.attachments.iter().filter(|a| !a.inline).count().min(u16::MAX as usize) as u16;
-    let snippet = mime::snippet(&m.text, 180);
+    let new = from_mail(&Fetched { uid, ..Fetched::default() }, mime::read(raw), false, raw.len() as u32);
     let save_under_new_key = {
         let Ok(_held) = store.lock(&id) else { return };
         let folders = store.folders(&id);
@@ -630,30 +638,12 @@ fn heal_summary_from_raw(account: &Account, store: &Store, folder: &str, validit
         }
         let mut kept = store.summaries(&id, folder);
         let Some(existing) = kept.iter_mut().find(|s| s.uid == uid) else { return };
-        let old_id_empty = existing.id.is_empty();
-        let repaired = Summary {
-            uid: existing.uid,
-            id: m.id,
-            in_reply_to: m.in_reply_to,
-            references: m.references,
-            from: m.from,
-            to: m.to,
-            cc: m.cc,
-            reply_to: m.reply_to,
-            subject: m.subject,
-            date: m.date.unwrap_or(existing.date),
-            snippet,
-            flags: existing.flags,
-            attachments,
-            size: if existing.size > 0 { existing.size } else { raw.len() as u32 },
-            thread: existing.thread,
-            gm_id: existing.gm_id,
-            version: SUMMARY_VERSION,
-        };
-        if repaired != *existing {
-            *existing = repaired.clone();
+        let was = existing.clone();
+        repair(existing, new);
+        if *existing != was {
+            let repaired = existing.clone();
             let _ = store.save_summaries(&id, folder, &kept);
-            if old_id_empty && !repaired.id.is_empty() {
+            if was.id.is_empty() && !repaired.id.is_empty() {
                 let new_key = if repaired.gm_id.is_some() {
                     let mut all: Vec<Summary> = folders.iter().filter(|k| k.name != folder).flat_map(|k| store.summaries(&id, &k.name)).collect();
                     all.extend(kept.iter().cloned());
@@ -724,9 +714,8 @@ pub fn search_in(s: &mut Session, account: &Account, store: &Store, criteria: &s
         for mut m in found {
             match kept.iter_mut().find(|k| k.uid == m.uid) {
                 Some(existing) if existing.needs_heal() => {
-                    // The search reply may predate a local flag change.
-                    m.flags = existing.flags;
-                    *existing = m.clone();
+                    repair(existing, m);
+                    m = existing.clone();
                 }
                 Some(_) => {}
                 None => kept.push(m.clone()),
@@ -1234,7 +1223,7 @@ mod tests {
                 ..Fetched::default()
             },
         ];
-        merge_healed(&mut kept, &healed, &[3]);
+        merge_healed(&mut kept, &healed);
 
         assert_eq!(kept[0].subject, "Full");
         assert_eq!(kept[0].attachments, 3);
