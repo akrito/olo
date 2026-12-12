@@ -47,7 +47,7 @@ pub mod workspaces;
 
 use std::{any::Any, sync::Arc};
 
-pub use olo_xdg::{apps, config_dir, find_program, open};
+pub use olo_xdg::{apps, config_dir, exec_self, find_program, open};
 
 /// Send messages to the app (`App::message`) from any thread.
 #[derive(Clone)]

@@ -381,8 +381,7 @@ fn on_signals(tx: mpsc::Sender<Event>) {
                 let exe = std::fs::read_link("/proc/self/exe").unwrap_or_default();
                 let Some(path) = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")) else { continue };
                 tracing::info!("voice: upgraded: starting again as the new version");
-                use std::os::unix::process::CommandExt;
-                let e = std::process::Command::new(path).args(std::env::args_os().skip(1)).exec();
+                let e = olo_kit_base::exec_self(std::process::Command::new(path).args(std::env::args_os().skip(1)));
                 tracing::warn!("voice: couldn't start the new version: {e}");
             }
         })

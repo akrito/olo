@@ -476,7 +476,7 @@ enum HandOverError {
 }
 
 fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
-    use std::os::{fd::AsRawFd as _, unix::process::CommandExt as _};
+    use std::os::fd::AsRawFd as _;
     let here = std::env::current_exe().map_err(|e| HandOverError::Failed(e.to_string()))?;
     let next = PathBuf::from(here.to_string_lossy().trim_end_matches(" (deleted)")).with_file_name("olo-pool-host");
     if !next.is_file() {
@@ -533,7 +533,7 @@ fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
         if kept {
             std::process::exit(0);
         }
-        let e = std::process::Command::new(&next).arg("keep").exec();
+        let e = olo_xdg::exec_self(std::process::Command::new(&next).arg("keep"));
         eprintln!("olo-pool-host: couldn’t become the keeper ({e}); ending");
         std::process::exit(0);
     });

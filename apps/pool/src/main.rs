@@ -264,7 +264,6 @@ fn clients_now(as_json: bool) -> std::process::ExitCode {
 /// olo-session never sees an old program). Nothing else: about 8 MB
 /// resident, asleep in poll.
 fn keeper() -> std::process::ExitCode {
-    use std::os::unix::process::CommandExt as _;
     // (Its pid waited for the copy before it handed over: not any more.)
     olo_kit::restore::mark_waiting(false);
     let port = gateway::port();
@@ -326,7 +325,7 @@ fn keeper() -> std::process::ExitCode {
                         // mask, and what's pending, carry across).
                         if let Ok(exe) = std::env::current_exe() {
                             let exe = std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
-                            let e = std::process::Command::new(exe).env(ui::KEEPER_ENV, "1").exec();
+                            let e = olo_xdg::exec_self(std::process::Command::new(exe).env(ui::KEEPER_ENV, "1"));
                             eprintln!("olo-pool: the keeper couldn’t become the new version: {e}");
                         }
                     }
@@ -352,12 +351,11 @@ fn keeper() -> std::process::ExitCode {
 /// Become the keeper (`keeper`), as a program of its own (its environment
 /// says so, for Olo Doctor to know it by); returns only if it couldn't.
 fn become_keeper() -> std::io::Error {
-    use std::os::unix::process::CommandExt as _;
     let exe = match std::env::current_exe() {
         Ok(e) => std::path::PathBuf::from(e.to_string_lossy().trim_end_matches(" (deleted)")),
         Err(e) => return e,
     };
-    std::process::Command::new(exe).env(ui::KEEPER_ENV, "1").env_remove(ui::KEPT_ENV).env_remove(olo_kit::restore::ENV).exec()
+    olo_xdg::exec_self(std::process::Command::new(exe).env(ui::KEEPER_ENV, "1").env_remove(ui::KEPT_ENV).env_remove(olo_kit::restore::ENV))
 }
 
 /// Whether the version before this one (re-executing in place) had its

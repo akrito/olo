@@ -46,8 +46,7 @@ pub fn upgrade_on_signal() {
                 let Some(path) = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")) else { continue };
                 tracing::info!("phone: upgraded: starting again as the new version");
                 let _ = std::fs::remove_file(PhoneState::socket());
-                use std::os::unix::process::CommandExt;
-                let e = std::process::Command::new(path).args(std::env::args_os().skip(1)).exec();
+                let e = olo_xdg::exec_self(std::process::Command::new(path).args(std::env::args_os().skip(1)));
                 tracing::warn!("phone: couldn't start the new version: {e}");
             }
         })

@@ -34,10 +34,7 @@ use std::{
     io::{Read, Write},
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
-        unix::{
-            net::{UnixListener, UnixStream},
-            process::CommandExt,
-        },
+        unix::net::{UnixListener, UnixStream},
     },
     path::PathBuf,
     sync::{
@@ -1297,7 +1294,7 @@ fn upgrade(st: &St, binary: &Binary, listener: &UnixListener, lock: &File) {
     log(format!("upgraded: re-executing with {} shells", carried.shells.len()));
     let mut cmd = std::process::Command::new(&binary.path);
     olo_xdg::upgrade_env(&mut cmd);
-    let e = cmd.env(RESTORE_ENV, &file).exec();
+    let e = olo_xdg::exec_self(cmd.env(RESTORE_ENV, &file));
     log(format!("could not re-execute: {e}"));
     for &fd in &fds {
         set_cloexec(fd, true);

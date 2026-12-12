@@ -5667,7 +5667,6 @@ fn wait_to_finish(shared: &std::sync::Weak<Shared>, open: &Open, ending: &[u64],
 }
 
 fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
-    use std::os::unix::process::CommandExt as _;
     let Ok(exe) = std::env::current_exe() else { return false };
     let exe = std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
     let mut cmd = std::process::Command::new(&exe);
@@ -5752,7 +5751,7 @@ fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
             std::process::exit(0);
         }
         tracing::info!("pool: finished; staying as the keeper of the new version");
-        let e = std::process::Command::new(&exe).env(KEEPER_ENV, "1").env_remove(KEPT_ENV).exec();
+        let e = olo_xdg::exec_self(std::process::Command::new(&exe).env(KEEPER_ENV, "1").env_remove(KEPT_ENV));
         tracing::warn!("pool: couldn’t become the keeper ({e}); ending");
         std::process::exit(0);
     });
