@@ -990,7 +990,7 @@ impl View for Review {
             }
             Stage::Failed(e) => {
                 col = col
-                    .child(Banner::new(Tone::Failure, "It can’t be worked out", e.clone()))
+                    .child(Banner::inline(Tone::Failure, olo_kit::tr!("Error"), e.clone()))
                     .child(div().flex_1())
                     .child(button_row().child(Button::new("Close").default(true).on_click(cx.msg(Msg::Close))));
             }
@@ -1086,7 +1086,7 @@ impl View for Review {
             Stage::Done(r) => {
                 col = col.child(match r {
                     Ok(said) => Banner::new(Tone::Success, if said.contains("downloaded") { "Ready for the restart" } else { "Done" }, said.clone()),
-                    Err(e) => Banner::new(Tone::Failure, "It didn’t finish", e.clone()),
+                    Err(e) => Banner::inline(Tone::Failure, olo_kit::tr!("Error"), e.clone()),
                 });
                 if r.is_ok() && self.restart {
                     col = col.child(StringView::new("Some of what changed takes effect only once the computer starts again.").wrap(true));
