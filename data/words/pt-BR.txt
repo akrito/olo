@@ -26218,9 +26218,6 @@ Não foi possível reiniciar {}: {}
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 {} {} não está no cache do pacman, então não pode ser reinstalado.
 
-Olo Doctor can install {} with pacman.
-Olo Doctor pode instalar {} com o pacman.
-
 Replaced by another
 Substituído por outro
 

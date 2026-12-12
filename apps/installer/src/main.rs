@@ -5,7 +5,7 @@
 //! - It shows the BeOS Installer for Olo in full screen (ui.rs): first
 //!   the licence, then one window with the Begin button.
 //! - It installs the packages that Olo needs from the repositories of the
-//!   system, through PackageKit.
+//!   system, through PackageKit on Fedora and libalpm on Arch.
 //! - It downloads Olo, checks it and puts it in the home folder.
 //! - It adds Olo to the menu of the login screen.
 //! - If the person selects them, it installs the Olo login screen, the

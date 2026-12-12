@@ -1,5 +1,5 @@
 //! What Setup does, in order, on a worker thread (it waits on the
-//! network, PackageKit and disks): each stage told to the window as it
+//! network, packages and disks): each stage told to the window as it
 //! goes (`Event`), each one doing only what isn't done (a second run, or
 //! one after a failure, picks up where the first stopped). What needs
 //! root goes to Olo Doctor's privileged helper, this program run again
@@ -346,10 +346,8 @@ pub fn install(choices: Choices, given: Option<String>, stop: Arc<AtomicBool>, t
     say(Event::Note(format!("{system}, {}; {:.0} GB free.", bundle::arch(), c.free as f64 / (1u64 << 30) as f64)));
 
     stage("Getting what Olo needs");
-    // (A minimal Fedora, or an Arch without it, has no PackageKit, which
-    // the rest installs through: put in place first, with the system's
-    // own dnf or pacman, this once.)
-    let missing = olo_system::packages::missing_services();
+    // A minimal Fedora needs the package services first.
+    let missing = if c.arch { Vec::new() } else { olo_system::packages::missing_services() };
     if !missing.is_empty() {
         say(Event::Note(format!("Installing {} first, which Olo installs software through.", missing.join(" and "))));
         if let Err(e) = root.run(vec![Step::InstallPackageServices], &say) {

@@ -25960,9 +25960,6 @@ other: {n} 个更新等待安装
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 {} {} 不在 pacman 的缓存中，因此无法重新安装。
 
-Olo Doctor can install {} with pacman.
-Olo Doctor 可以使用 pacman 安装 {}。
-
 Replaced by another
 由其他软件包替代
 

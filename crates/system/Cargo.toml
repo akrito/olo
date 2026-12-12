@@ -10,6 +10,7 @@ olo-crash.workspace = true
 olo-boot-gpu.workspace = true
 olo-pqc = { workspace = true, features = ["kem"] }
 olo-kmod.workspace = true
+olo-pacman.workspace = true
 olo-sync.workspace = true
 olo-protocol.workspace = true
 olo-color.workspace = true
@@ -44,6 +45,7 @@ nvml-wrapper = "0.13"
 
 [dev-dependencies]
 olo-bus = { path = "../bus" }
+olo-pacman = { workspace = true, features = ["fixtures"] }
 tempfile = "3"
 # (The secrets tests' private bus: `Builder::p2p`/`server`, as olo-xdg's.)
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io", "p2p"] }

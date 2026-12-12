@@ -64,9 +64,8 @@ pub fn package(fs: &Path, fedora: &str) -> Option<String> {
         "alsa-sof-firmware" => same("sof-firmware"),
         "google-noto-sans-cjk-vf-fonts" => same("noto-fonts-cjk"),
         "NetworkManager" => same("networkmanager"),
-        "PackageKit" => same("packagekit"),
         // Fedora's own packages, with no counterpart to install.
-        "kernel-modules" | "kernel-modules-core" | "kernel-modules-extra" | "linux-firmware-whence" => None,
+        "kernel-modules" | "kernel-modules-core" | "kernel-modules-extra" | "linux-firmware-whence" | "PackageKit" => None,
         other => same(other),
     }
 }

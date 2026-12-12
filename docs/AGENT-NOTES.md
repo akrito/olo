@@ -5832,27 +5832,14 @@ their host's"):
 
 ### Olo on CachyOS: what was found trying it there (2026-12-11)
 
-- **PackageKit's alpm backend names an architecture Fedora's never
-  does.** CachyOS builds its repositories for `x86_64_v3` and
-  `x86_64_v4`, and an arch-independent package is `any`
-  (`noto-fonts-cjk;20240730-1;any;installed`,
-  `wayland;1.26.0-1.1;x86_64_v4;installed`). `packages::native` took
-  only `x86_64` and `noarch`, so the Installer would have stopped at
-  "not in any repository: wayland, mesa, …" (16 of its 22 packages;
-  found before a run, by resolving them on this computer). Ask the daemon itself before trusting a
-  name: Resolve over D-Bus from the system Python (`dbus` and `gi` are
-  there; no `pkcon` on CachyOS), filter 4 for installed.
-- **PackageKit there resolves but can't install.** Its alpm backend
-  (1.4.1, `pk-alpm-config.c`) turns `Architecture = auto` into
-  `uname -m` alone; CachyOS's patched pacman takes `auto` to include
-  `x86_64_v3`/`x86_64_v4`. Installing `just` (only the `x86_64_v4`
-  build is offered) failed with a list of every installed v4 package
-  "…: package architecture is not valid (300)". An explicit
-  `Architecture = x86_64,x86_64_v3,x86_64_v4` for PackageKit isn't a
-  way round: it puts the whole value into the mirrors' `$arch`. So Olo
-  installs with pacman on Arch. Try one without changing anything:
-  `PackageKitGlib` from the system Python, `install_packages` with the
-  SIMULATE flag.
+- **CachyOS package architectures.** PackageKit 1.4.1 could resolve
+  `x86_64_v4` packages but refused to install them. Its alpm backend
+  read `Architecture = auto` as `x86_64` alone. Listing several
+  architectures by hand put the whole value in the mirrors' `$arch`.
+  Olo now reads the lists directly on Arch. Doctor, the Installer and
+  OS Updates use the same libalpm configuration, with the processor's
+  supported levels added separately. An installed package can also
+  provide a name that Olo needs, as `zlib-ng-compat` does for `zlib`.
 - **The release built on Fedora runs here unchanged** (v2026.12.10.2:
   `ldd` of every binary, and a whole desktop in a test session from
   its `bin`). For a test session from an unpacked release, link its

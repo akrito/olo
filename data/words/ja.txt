@@ -25960,9 +25960,6 @@ other: {n}件のアップデートが待機中です
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 {} {}はpacmanのキャッシュにないため、再インストールできません。
 
-Olo Doctor can install {} with pacman.
-Olo Doctor は pacman で {} をインストールできます。
-
 Replaced by another
 別のパッケージで置き換え
 

@@ -1,7 +1,7 @@
 //! What Olo needs installed from Fedora's own repositories to run: what
 //! its programs link or open (dlopen), the services a session talks to,
 //! and the fonts it doesn't carry. The Installer installs those missing
-//! (through PackageKit); Olo Doctor says when one is missing on a
+//! (PackageKit on Fedora, libalpm on Arch); Olo Doctor says when one is missing on a
 //! computer Olo is on, and installs it (`checks::needed_packages`).
 //!
 //! Checked against a minimal Fedora 45 (2026-11-15: a `@core` install,

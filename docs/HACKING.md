@@ -19604,13 +19604,10 @@ What it looks for:
   (`OLO_POOL_KEEPER` in its environment), a copy finishing after handing
   over, a launch younger than 15 s, the command line's own (`--status`),
   nor one on a port of its own (a test's). Else which serves, as fine.
-- **Software can't be installed here** (`package_services`, on Fedora
-  and Arch): PackageKit or dnf's service (`dnf5daemon-server`, only
-  where dnf is) missing, as on a minimal Fedora. Without them Olo's
-  fixes that install something can't, and neither can OS Updates, so
-  this is a problem. Install Them installs them once with the system's
-  own dnf or pacman (`Step::InstallPackageServices`; every package step
-  does it first where they're missing).
+- **Software can't be installed here** (`package_services`, Fedora).
+  Install Them asks dnf to install PackageKit and `dnf5daemon-server`
+  where either is missing. Each Fedora package step checks for them
+  first. Arch needs neither service.
 - **The build cache** (`kache`, where kache is used: its store,
   `~/.cache/kache`, there). Its daemon not running (no `kache-engine
   daemon` process of this user's) with its service installed
@@ -19804,7 +19801,7 @@ What it looks for:
   systemd reloaded. It's what lets Preferences ▸ Keyboard ▸ Power
   Button's "immediately" restart or shut down at once.
 
-Drivers and firmware come through PackageKit (`olo_system::packages`,
+On Fedora, drivers and firmware come through PackageKit (`olo_system::packages`,
 its D-Bus API: resolve, refresh, install, update, install a package
 file; each a transaction waited on off the UI thread, its progress
 followed): `Step::InstallPackages`, `Step::UpdatePackages` and
@@ -20190,21 +20187,27 @@ have what it adds). Where Fedora's tool or name differs, Arch's is used:
   kernels keep beside their modules; NVIDIA's `nvidia-open-dkms` with
   them, or on one of CachyOS's own kernels the modules CachyOS builds
   for it, `{pkgbase}-nvidia-open`; Plymouth's two-step plugin is in `plymouth`; SELinux's tools are
-  never needed), installed and removed with pacman
-  (`olo_system::packages::install`, `remove`: `-S --needed`, `-Rs`),
-  where Fedora's go through PackageKit. Nothing is updated alone:
-  Arch updates the whole system at once, so `packages::update` refuses
-  there, and where Fedora's Doctor offers a newer kernel or firmware
-  (built-in sound with no driver) Arch's names the packages and opens
-  OS Updates, whose `-Syu` is reviewed first. PackageKit's alpm
-  backend reads `Architecture = auto` as `x86_64` alone, where
-  CachyOS's pacman also takes the processor's levels, so it refuses
-  every CachyOS build for `x86_64_v3` and `x86_64_v4` ("package
-  architecture is not valid", for the package asked for and every
-  installed one the change touches). It still answers what's installed
-  and what's waiting, and is put in place where it's missing with
-  `pacman -S --needed` (`olo_system::packages::bootstrap`), as Fedora's
-  with dnf.
+  never needed).
+- **Installing and removing packages.** On Arch, Doctor and the Installer
+  use `olo_system::packages::arch`. Doctor reads installed packages,
+  providers, repository lists and pending updates with `olo_pacman`.
+  Neither program needs PackageKit. Their existing helper runs through
+  pkexec, or sudo for the console Installer. The helper takes package
+  names. It reads the system's pacman.conf and opens one libalpm
+  transaction per step, as OS Updates does. With `Architecture = auto`
+  it includes the x86_64 levels the processor supports, so CachyOS's
+  v3 and v4 packages work on those processors.
+
+  Under the database lock, the helper skips installed packages and
+  providers. It takes missing names from the first repository enabled
+  for installation that has them. It leaves the lists alone and refuses
+  upgrades, conflicts and questions that need a decision. Use OS Updates
+  to review a full system update. Removal skips absent names, respects
+  HoldPkg and keeps modified settings as .pacsave files. It can remove
+  unused dependencies. Undo reverses only the requested names that
+  changed. If the caller goes away before commit, the helper drops the
+  plan. Once commit starts, libalpm runs to completion. After a failure,
+  scan again to see what changed. Earlier successful steps keep their Undo.
 - **Start-up images** made by `mkinitcpio -P` (`limine-mkinitcpio`
   where Limine starts the computer; dracut wherever it's installed), its
   progress read from its words (`fix::initramfs_progress`). Arch's
@@ -20325,7 +20328,7 @@ The work (`plan.rs`) runs on a worker, each stage told to the window
 (Stop) and begun again: checking the computer; what Olo needs from
 Fedora (`PACKAGES`: what its programs link, `ldd` on every program,
 22 packages, and the services and fonts a session uses) through
-PackageKit; RPM Fusion's two repositories if chosen (Olo Doctor's
+PackageKit on Fedora or libalpm on Arch; RPM Fusion's two repositories if chosen (Olo Doctor's
 `InstallRepository`); Olo itself (`olo_release`, `crates/release`, shared with
 the upgrader: the newest GitHub
 release's `olo-VERSION-ARCH.tar.zst` of `benmyles/olo`, or `--bundle
@@ -34494,6 +34497,7 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   Other runs report these tests as ignored.
 
   ```sh
+  jato test -p olo-system --lib -- --ignored undo_only_removes_what_doctor_installed
   jato test -p olo-pacman --lib -- --ignored what_is_reviewed_is_what_is_committed pacman_applies_the_requested_sandbox_options
   jato test -p olo-updates --bin olo-updates -- --ignored the_preview_lists_what_is_replaced changes_wait_for_the_review
   ```

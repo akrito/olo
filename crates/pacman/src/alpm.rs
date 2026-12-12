@@ -169,6 +169,7 @@ pub const STOPPED: &str = "Stopped before anything was changed.";
 // libalpm 16's numbers (alpm.h).
 const SIG_PACKAGE: c_int = 1;
 const SIG_DATABASE: c_int = 1 << 10;
+const DB_USAGE_INSTALL: c_int = 1 << 2;
 const FLAG_NOSAVE: c_int = 1 << 2;
 const FLAG_RECURSE: c_int = 1 << 5;
 const FLAG_NOLOCK: c_int = 1 << 17;
@@ -330,6 +331,10 @@ alpm! {
     fn alpm_get_syncdbs(*mut c_void) -> *mut List;
     fn alpm_get_localdb(*mut c_void) -> *mut c_void;
     fn alpm_db_update(*mut c_void, *mut List, c_int) -> c_int;
+    fn alpm_db_get_usage(*mut c_void, *mut c_int) -> c_int;
+    fn alpm_db_get_pkgcache(*mut c_void) -> *mut List;
+    fn alpm_find_satisfier(*mut List, *const c_char) -> *mut c_void;
+    fn alpm_pkg_should_ignore(*mut c_void, *mut c_void) -> c_int;
     fn alpm_db_get_pkg(*mut c_void, *const c_char) -> *mut c_void;
     fn alpm_db_get_name(*const c_void) -> *const c_char;
     fn alpm_trans_init(*mut c_void, c_int) -> c_int;
@@ -761,18 +766,80 @@ impl Transaction {
         self.prepare(hear)
     }
 
+    /// Install missing names from the configured repositories, in order.
+    /// Use the lists that go with the installed system. Refreshing them
+    /// alone would risk a partial upgrade.
+    pub fn install_missing(&mut self, names: &[String], hear: &mut Hear<'_>) -> Result<Planned, String> {
+        self.begin(0)?;
+        let l = self.lib;
+        // SAFETY: our handle owns the databases, the lists and their packages.
+        let (local, repos) = unsafe { ((l.alpm_db_get_pkgcache)((l.alpm_get_localdb)(self.handle)), items((l.alpm_get_syncdbs)(self.handle))) };
+        for name in names {
+            let key = cstring(name);
+            // An installed provider counts too (zlib-ng-compat for zlib).
+            // SAFETY: the local cache and a NUL-terminated dependency.
+            if !unsafe { (l.alpm_find_satisfier)(local, key.as_ptr()) }.is_null() {
+                continue;
+            }
+            let mut found = false;
+            for &db in &repos {
+                let mut usage = 0;
+                // SAFETY: a registered database, a writable int and a
+                // NUL-terminated name. The package belongs to the database.
+                unsafe {
+                    if (l.alpm_db_get_usage)(db, &mut usage) < 0 {
+                        return Err(self.error());
+                    }
+                    if usage & DB_USAGE_INSTALL == 0 {
+                        continue;
+                    }
+                    let p = (l.alpm_db_get_pkg)(db, key.as_ptr());
+                    if p.is_null() {
+                        continue;
+                    }
+                    if (l.alpm_pkg_should_ignore)(self.handle, p) != 0 {
+                        return Err(format!("pacman.conf excludes {name}."));
+                    }
+                    if (l.alpm_add_pkg)(self.handle, p) < 0 {
+                        return Err(format!("{name}: {}", self.error()));
+                    }
+                }
+                self.chosen.push(name.clone());
+                found = true;
+                break;
+            }
+            if !found {
+                return Err(format!("The configured repositories have no package named {name}."));
+            }
+        }
+        self.prepare(hear)
+    }
+
+    /// Doctor removes only installed targets and unused dependencies.
+    /// Keep modified configuration files as .pacsave.
+    pub fn remove_installed(&mut self, names: &[String], hear: &mut Hear<'_>) -> Result<Planned, String> {
+        self.removal(names, true, hear)
+    }
+
     /// `names` removed, with what only they needed and their saved
     /// settings (`pacman -Rns`), worked out. A plan that would remove a
     /// package pacman.conf holds (`HoldPkg`) can't be done, as pacman
     /// refuses it unless told otherwise.
     pub fn remove(&mut self, names: &[String], hear: &mut Hear<'_>) -> Result<Planned, String> {
-        self.begin(FLAG_RECURSE | FLAG_NOSAVE)?;
+        self.removal(names, false, hear)
+    }
+
+    fn removal(&mut self, names: &[String], keep_settings: bool, hear: &mut Hear<'_>) -> Result<Planned, String> {
+        self.begin(if keep_settings { FLAG_RECURSE } else { FLAG_RECURSE | FLAG_NOSAVE })?;
         // SAFETY: the handle we own.
         let local = unsafe { (self.lib.alpm_get_localdb)(self.handle) };
         for name in names {
             // SAFETY: the local database, a NUL-terminated name.
             let p = unsafe { (self.lib.alpm_db_get_pkg)(local, cstring(name).as_ptr()) };
             if p.is_null() {
+                if keep_settings {
+                    continue;
+                }
                 return Err(format!("{name} isn’t installed."));
             }
             // SAFETY: the handle we own, its transaction begun; a package of
@@ -1021,7 +1088,7 @@ fn usage(words: &[String]) -> c_int {
         u |= match w.as_str() {
             "Sync" => 1,
             "Search" => 2,
-            "Install" => 4,
+            "Install" => DB_USAGE_INSTALL,
             "Upgrade" => 8,
             "All" => 15,
             _ => 0,

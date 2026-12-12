@@ -87,10 +87,12 @@ pub struct Ran {
     pub kept: Vec<String>,
 }
 
-/// [`run_steps_with`], keeping what undoes each step that runs (asked of
-/// it just before it does: `Step::inverse`). A step that fails changed
-/// nothing to undo; those before it did, and their undo is kept.
+/// Keep Undo for the steps that finished before the first failure.
 pub fn run_steps_keeping(steps: &[Step], progress: &mut dyn FnMut(String)) -> Ran {
+    run_until_closed(steps, progress, &|| false)
+}
+
+fn run_until_closed(steps: &[Step], progress: &mut dyn FnMut(String), closed: &dyn Fn() -> bool) -> Ran {
     // (A request that holds a step no longer done is refused whole,
     // before its first step: `fix::refused`.)
     if let Some(why) = crate::fix::refused(steps) {
@@ -101,14 +103,19 @@ pub fn run_steps_keeping(steps: &[Step], progress: &mut dyn FnMut(String)) -> Ra
     for s in steps {
         let what = s.describe();
         progress(what.clone());
-        let inverse = s.inverse();
-        let r = s.run_with(&mut |p| progress(format!("{what}: {p}")));
-        let failed = r.is_err();
-        results.push(r);
-        if failed {
+        if closed() {
             break;
         }
-        done.push(inverse);
+        match s.run_recorded(&mut |p| progress(format!("{what}: {p}")), closed) {
+            Ok(inverse) => {
+                done.push(inverse);
+                results.push(Ok(()));
+            }
+            Err(e) => {
+                results.push(Err(e));
+                break;
+            }
+        }
     }
     let (undo, kept) = crate::fix::undo_of(done);
     Ran { results, undo, kept }
@@ -153,12 +160,26 @@ pub fn run_as_root_keeping(steps: &[Step], progress: &mut dyn FnMut(String)) -> 
 
 /// Be the helper for the app on the other end of stdin and stdout.
 pub fn serve() -> ! {
-    serve_on(BufReader::new(std::io::stdin()), std::io::stdout());
+    use std::os::fd::{AsFd, AsRawFd};
+    // Keep the protocol out of package hooks. A hook writing to stdout
+    // must never be able to finish a step on the helper’s behalf.
+    let Ok(out) = std::io::stdout().as_fd().try_clone_to_owned() else { std::process::exit(1) };
+    // SAFETY: these are the helper’s standard descriptors.
+    if unsafe { libc::dup2(2, 1) < 0 || libc::fcntl(0, libc::F_SETFD, libc::FD_CLOEXEC) < 0 } {
+        std::process::exit(1);
+    }
+    let out = std::fs::File::from(out);
+    let closed = || {
+        let mut fd = libc::pollfd { fd: out.as_raw_fd(), events: 0, revents: 0 };
+        // SAFETY: one live descriptor. Check only at a step or commit boundary.
+        unsafe { libc::poll(&mut fd, 1, 0) > 0 && fd.revents != 0 }
+    };
+    serve_on(BufReader::new(std::io::stdin()), &out, &closed);
     std::process::exit(0)
 }
 
 /// Answer what comes in on `input` until it closes (or `out` does).
-fn serve_on(input: impl BufRead, out: impl Write) {
+fn serve_on(input: impl BufRead, out: impl Write, closed: &dyn Fn() -> bool) {
     let out = std::cell::RefCell::new(out);
     let say = |m: &FromHelper| {
         let Ok(mut line) = serde_json::to_string(m) else { return true };
@@ -174,7 +195,7 @@ fn serve_on(input: impl BufRead, out: impl Write) {
         let Ok(msg) = serde_json::from_str::<ToHelper>(&line) else { continue };
         let answer = match msg {
             ToHelper::Run { id, steps } => {
-                let ran = run_steps_keeping(&steps, &mut |text| _ = say(&FromHelper::Progress { id, text }));
+                let ran = run_until_closed(&steps, &mut |text| _ = say(&FromHelper::Progress { id, text }), closed);
                 FromHelper::Done { id, results: ran.results, undo: ran.undo, kept: ran.kept }
             }
         };
@@ -301,7 +322,7 @@ mod tests {
         ];
         let input = format!("not json\n{}\n", serde_json::to_string(&ToHelper::Run { id: 7, steps }).unwrap());
         let mut out = Vec::new();
-        serve_on(input.as_bytes(), &mut out);
+        serve_on(input.as_bytes(), &mut out, &|| false);
         let said: Vec<FromHelper> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert!(matches!(said[0], FromHelper::Ready));
         // Each step said as it begins, then the outcomes.

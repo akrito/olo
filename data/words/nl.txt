@@ -26213,9 +26213,6 @@ other: {n} updates wachten
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 {} {} staat niet in de cache van pacman en kan dus niet opnieuw worden geïnstalleerd.
 
-Olo Doctor can install {} with pacman.
-Olo Doctor kan {} installeren met pacman.
-
 Replaced by another
 Vervangen door een ander
 

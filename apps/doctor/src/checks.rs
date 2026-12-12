@@ -324,11 +324,10 @@ pub struct Roots {
     /// Bluetooth controllers that don't answer (BlueZ's adapter powered
     /// and its power off, or the other way round), by name ("hci0").
     pub bluetooth_stuck: Vec<String>,
-    /// The system's packages (PackageKit's word): which of these names
-    /// there are, newest, and whether installed. None: no PackageKit.
+    /// The system's packages: which of these names
+    /// there are, newest, and whether installed. None if the list is unavailable.
     pub packages: Box<dyn Fn(&[&str]) -> Option<Vec<(String, bool)>> + Send + Sync>,
-    /// The names of the packages with an update waiting (None: no
-    /// PackageKit).
+    /// Names of packages with updates, if the list is available.
     pub updates: Box<dyn Fn() -> Option<Vec<String>> + Send + Sync>,
     /// The services software is installed through that aren't here
     /// (`olo_system::packages::missing_services`: PackageKit, dnf's), by
@@ -410,7 +409,7 @@ impl TempFiles {
     }
 }
 
-/// PackageKit's answers, for [`Roots::real`].
+/// The system's answers, for [`Roots::real`].
 fn real_packages(names: &[&str]) -> Option<Vec<(String, bool)>> {
     olo_system::packages::resolve(names).ok().map(|ps| ps.into_iter().map(|p| (p.name().to_owned(), p.installed)).collect())
 }
@@ -1226,7 +1225,7 @@ pub fn prepare(id: &str) -> Result<(), String> {
 /// else when it last backed up, as fine.
 /// What Olo needs from the system's repositories to run (`crate::needs`:
 /// Fedora's names, or Arch's), where it's missing: on Fedora or Arch,
-/// Olo installed (its session there), and PackageKit answering.
+/// Olo installed (its session there), and the package list available.
 fn needed_packages(roots: &Roots, r: &mut Report) {
     let needs: Vec<&str> = match crate::distro::of(&roots.fs) {
         crate::distro::System::Fedora => crate::needs::PACKAGES.to_vec(),
@@ -1261,24 +1260,17 @@ fn needed_packages(roots: &Roots, r: &mut Report) {
     });
 }
 
-/// The services software is installed through (PackageKit, dnf's): a
-/// minimal Fedora has neither, so Olo's fixes that install packages, OS
-/// Updates and the Installer couldn't (Ben, 2026-11-15: "just have olo
-/// installer and olo doctor install the needed packagekit/dnf stuff").
-/// On Fedora and Arch, whose own package managers (dnf, pacman) install
-/// them, once.
+/// On minimal Fedora, offer to install the services before a package
+/// step needs one. Arch reads the databases directly.
 fn package_services(roots: &Roots, r: &mut Report) {
-    let system = crate::distro::of(&roots.fs);
-    if system == crate::distro::System::Other {
+    if crate::distro::of(&roots.fs) != crate::distro::System::Fedora {
         return;
     }
     let missing = (roots.package_services)();
     let Some((last, others)) = missing.split_last() else { return };
     // Keep the list in the English report. The window translates the whole
     // sentence, including the word between the package names.
-    let detail = if system == crate::distro::System::Arch {
-        olo_kit::en!("Olo Doctor can install {} with pacman.", missing.join(", "))
-    } else if others.is_empty() {
+    let detail = if others.is_empty() {
         olo_kit::en!("Olo Doctor and OS Updates need {} to install software and updates. Olo Doctor uses Fedora’s dnf to install the missing packages.", last)
     } else {
         olo_kit::en!(
@@ -7409,9 +7401,8 @@ mod tests {
         std::fs::write(fs.join("etc/os-release"), "ID=debian\n").unwrap();
         assert!(scan(&roots).find("packages:services").is_none(), "no installer for Debian");
         std::fs::write(fs.join("etc/os-release"), "ID=arch\n").unwrap();
-        roots.package_services = Box::new(|| vec!["PackageKit"]);
-        let f = scan(&roots).find("packages:services").cloned().expect("offer PackageKit on Arch");
-        assert!(f.detail.contains("PackageKit") && f.detail.contains("pacman") && !f.detail.contains("dnf"), "{}", f.detail);
+        roots.package_services = Box::new(|| panic!("Arch does not need PackageKit"));
+        assert!(scan(&roots).find("packages:services").is_none());
     }
 
     /// The build cache: nothing said where kache isn't used; its daemon

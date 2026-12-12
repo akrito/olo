@@ -26217,9 +26217,6 @@ Impossible de redémarrer {} : {}
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 {} {} n’est pas dans le cache de pacman : impossible de le réinstaller.
 
-Olo Doctor can install {} with pacman.
-Olo Doctor peut installer {} avec pacman.
-
 Replaced by another
 Remplacé par un autre
 

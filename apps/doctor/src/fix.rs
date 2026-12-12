@@ -127,11 +127,11 @@ pub enum Step {
         shell: PathBuf,
     },
     /// Install packages by name, from the system's trusted repositories
-    /// (through PackageKit: `olo_system::packages`), with what they need.
+    /// (through `olo_system::packages`), with what they need.
     InstallPackages {
         names: Vec<String>,
     },
-    /// Remove installed packages by name (through PackageKit), with what
+    /// Remove installed packages by name, with what
     /// was installed only for them.
     RemovePackages {
         names: Vec<String>,
@@ -384,17 +384,37 @@ impl Step {
         }
     }
 
-    /// Do it, telling how it goes (a package download's progress) as it
-    /// goes.
+    /// An Arch transaction tells us which targets changed while it holds
+    /// the lock. A separate check before the lock could undo a package
+    /// another program installed in between.
+    pub(crate) fn run_recorded(&self, progress: &mut dyn FnMut(String), stopped: &dyn Fn() -> bool) -> Result<Inverse, String> {
+        use olo_system::packages::arch::{self, Operation};
+        if let Step::InstallPackages { names } | Step::RemovePackages { names } = self
+            && arch::here()
+        {
+            let op = if matches!(self, Step::InstallPackages { .. }) { Operation::Install } else { Operation::Remove };
+            let names: Vec<_> = names.iter().map(String::as_str).collect();
+            let names = arch::change(op, &names, &mut |p| progress(package_progress(p)), stopped).map_err(|e| format!("{}: {e}", self.describe()))?;
+            return Ok(if names.is_empty() {
+                Inverse::default()
+            } else {
+                Inverse::restore(vec![match op {
+                    Operation::Install => Step::RemovePackages { names },
+                    Operation::Remove => Step::InstallPackages { names },
+                }])
+            });
+        }
+        let inverse = self.inverse();
+        self.run_with(progress)?;
+        Ok(inverse)
+    }
+
+    /// Run the step and report progress.
     pub fn run_with(&self, progress: &mut dyn FnMut(String)) -> Result<(), String> {
-        let mut said = |p: olo_system::packages::Progress| {
-            use olo_system::packages::Progress as P;
-            match p {
-                P::Percent(n) => progress(format!("{n}%")),
-                P::Status(s) => progress(s.to_owned()),
-                P::Package(name) => progress(name),
-            }
-        };
+        let mut said = |p| progress(package_progress(p));
+        if matches!(self, Step::InstallRepository { .. } | Step::UpdatePackages { .. }) && olo_system::packages::arch::here() {
+            return Err("On Arch, update the whole system in OS Updates.".into());
+        }
         // (A system with no PackageKit yet, a minimal Fedora: put in place
         // first, so a package step works there too.)
         if matches!(self, Step::InstallPackages { .. } | Step::RemovePackages { .. } | Step::UpdatePackages { .. } | Step::InstallRepository { .. } | Step::InstallPackageServices)
@@ -1162,6 +1182,15 @@ pub(crate) const GPU_RESTART_GONE: &str =
 /// programs quit and the services stopped ahead of a card's restart).
 pub(crate) fn refused(steps: &[Step]) -> Option<&'static str> {
     steps.iter().any(|s| matches!(s, Step::RestartGpu { .. })).then_some(GPU_RESTART_GONE)
+}
+
+fn package_progress(p: olo_system::packages::Progress) -> String {
+    use olo_system::packages::Progress as P;
+    match p {
+        P::Percent(n) => format!("{n}%"),
+        P::Status(s) => s.to_owned(),
+        P::Package(name) => name,
+    }
 }
 
 fn short_list(names: &[String]) -> String {

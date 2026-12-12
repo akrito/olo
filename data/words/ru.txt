@@ -26722,9 +26722,6 @@ other: Ожидающих обновлений: {n}
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 {} {} нет в кэше pacman, поэтому его нельзя переустановить.
 
-Olo Doctor can install {} with pacman.
-Olo Doctor может установить {} с помощью pacman.
-
 Replaced by another
 Заменён другим пакетом
 
