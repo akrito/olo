@@ -71,6 +71,17 @@ pub struct Centred {
     pub frame: Rectangle<i32, Logical>,
 }
 
+impl Centred {
+    /// The new frame if the client changed its size. Looking up a
+    /// location walks the windows in stacking order.
+    pub fn resized(self, size: Size<i32, Logical>, locate: impl FnOnce() -> Option<Point<i32, Logical>>) -> Option<Rectangle<i32, Logical>> {
+        if size == self.frame.size {
+            return None;
+        }
+        Some(Rectangle::new(locate()?, size))
+    }
+}
+
 /// Per-window bookkeeping that isn't decoration.
 pub struct WindowMeta {
     pub id: u64,
@@ -3100,6 +3111,25 @@ mod settings_tests {
         let mut off = serde_json::to_value(&current).unwrap();
         off["keyboard"]["drag_windows"] = serde_json::json!("off");
         assert_eq!(set(off), olo_protocol::DragKey::Off);
+    }
+
+    #[test]
+    fn repainting_a_centred_window_never_searches_the_stack() {
+        let frame = Rectangle::new((80, 60).into(), (640, 360).into());
+        let mut lookups = 0;
+        for on in [Centre::Display, Centre::Parent] {
+            let window = Centred { on, frame };
+            let mut locate = || {
+                lookups += 1;
+                Some(frame.loc)
+            };
+            for _ in 0..3 {
+                assert_eq!(window.resized(frame.size, &mut locate), None);
+            }
+            let larger = Rectangle::new(frame.loc, (800, 600).into());
+            assert_eq!(window.resized(larger.size, locate), Some(larger));
+        }
+        assert_eq!(lookups, 2, "only the two resizes need the window location");
     }
 
     /// Every kit app writes the whole settings back (Tracker grouping its

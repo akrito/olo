@@ -1189,7 +1189,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         } else {
             let parked = self.parked.0.borrow();
             let workspace = window.meta().workspace.get();
-            parked.iter()
+            parked
+                .iter()
                 .filter(|w| *w != window && !w.meta().minimized.get() && w.meta().workspace.get() == workspace && self.display_of(w).as_ref() == Some(&output))
                 .map(|w| Rectangle::new(w.meta().saved_location.get(), SpaceElement::geometry(w).size))
                 .collect()
@@ -1211,16 +1212,14 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
-    /// A window opened in the middle of its display (`place_in_middle`)
-    /// that sized itself since, from `was` (its frame then) to `now`: its
-    /// middle where it was, kept in the room beside Deskbar.
-    pub(crate) fn keep_in_middle(&mut self, window: &WindowElement, was: Rectangle<i32, Logical>, now: Rectangle<i32, Logical>) {
-        let Some(loc) = self.space.element_location(window) else { return };
+    /// Keep the old centre when a window resizes itself, within the
+    /// space beside Deskbar.
+    pub(crate) fn keep_in_middle(&mut self, window: &WindowElement, was: Rectangle<i32, Logical>, size: Size<i32, Logical>) {
         let Some(area) = self.window_output(window).and_then(|o| self.usable_area(&o)) else { return };
         let middle = was.loc + was.size.downscale(2).to_point();
-        let to = kept_in(Rectangle::new(middle - now.size.downscale(2).to_point(), now.size), area);
-        window.meta().centred.set(Some(Centred { on: Centre::Display, frame: Rectangle::new(to, now.size) }));
-        self.space.relocate_element(window, loc + (to - now.loc));
+        let to = kept_in(Rectangle::new(middle - size.downscale(2).to_point(), size), area);
+        window.meta().centred.set(Some(Centred { on: Centre::Display, frame: Rectangle::new(to, size) }));
+        self.space.relocate_element(window, to);
     }
 
     /// The proxy replays window geometry before the first empty commit.

@@ -387,6 +387,20 @@ fn new_windows_open_where_the_setting_says() {
     let after = server.frame("olo.test.nwp.grows");
     assert!(after.width > before.width && after.height > before.height, "it drew bigger: {before:?} to {after:?}");
     assert_eq!(middle(&after), middle(&before), "a window sizing itself keeps its middle: {before:?} to {after:?}");
+
+    // Moving the window takes precedence over keeping its middle.
+    let Reply::Windows { windows } = server.request(&Request::ListWindows) else { panic!("no windows") };
+    let id = windows.iter().find(|w| w.app_id == "olo.test.nwp.grows").unwrap().id;
+    let frame = Frame { x: 92, y: 128, ..after };
+    assert!(matches!(server.request(&Request::Place { id, frame }), Reply::Ok));
+    // Place sends a configure even when only the position changed.
+    app.draw(grows, (room.width / 4, room.height / 5));
+    let moved = server.frame("olo.test.nwp.grows");
+    assert_eq!((moved.x, moved.y), (92, 128));
+    app.draw(grows, (room.width / 5, room.height / 6));
+    let smaller = server.frame("olo.test.nwp.grows");
+    assert!(smaller.width < moved.width && smaller.height < moved.height);
+    assert_eq!((smaller.x, smaller.y), (moved.x, moved.y));
 }
 
 #[test]

@@ -1004,9 +1004,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             .space
             .elements()
             .filter(|w| w.0.toplevel().and_then(|t| t.parent()).as_ref() == Some(parent))
-            .filter(|w| {
-                matches!(w.meta().centred.get(), Some(Centred { on: Centre::Parent, frame }) if self.space.element_location(w) == Some(frame.loc))
-            })
+            .filter(|w| matches!(w.meta().centred.get(), Some(Centred { on: Centre::Parent, frame }) if self.space.element_location(w) == Some(frame.loc)))
             .filter_map(|w| w.wl_surface().map(std::borrow::Cow::into_owned))
             .collect();
         // (Moved, not raised or made active: placed again as its parent
@@ -1069,10 +1067,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// keeps its middle the same way.
     pub fn keep_centred(&mut self, surface: &WlSurface, window: &WindowElement) {
         let Some(anchor) = window.meta().centred.get() else { return };
-        let Some(g) = self.space.element_geometry(window) else { return };
-        if g.size == anchor.frame.size {
-            return;
-        }
+        let size = smithay::desktop::space::SpaceElement::geometry(window).size;
+        let Some(g) = anchor.resized(size, || self.space.element_location(window)) else { return };
         let resizing = smithay::wayland::compositor::with_states(surface, |s| {
             s.data_map.get::<std::cell::RefCell<crate::shell::SurfaceData>>().is_some_and(|d| !matches!(d.borrow().resize_state, crate::shell::ResizeState::NotResizing))
         });
@@ -1082,7 +1078,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         match (anchor.on, window.0.toplevel().is_some_and(|t| t.parent().is_some())) {
             (Centre::Parent, true) => self.place_over_parent_as(surface, false),
-            (Centre::Display, false) => self.keep_in_middle(window, anchor.frame, g),
+            (Centre::Display, false) => self.keep_in_middle(window, anchor.frame, g.size),
             // Losing a parent does not turn a dialog into a window that
             // opened in the middle of the display.
             _ => window.meta().centred.set(None),
