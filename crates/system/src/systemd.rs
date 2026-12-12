@@ -96,6 +96,40 @@ pub fn restart(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Leave a stopped service stopped, including one that stopped since the caller
+/// last checked its state. Only the manager can make that choice atomically.
+pub fn try_restart(name: &str) -> Result<()> {
+    let job = request_try_restart(bus::system()?, name)?;
+    wait_for_job(&job, Duration::from_secs(60));
+    Ok(())
+}
+
+fn request_try_restart(conn: &zbus::blocking::Connection, name: &str) -> Result<zvariant::OwnedObjectPath> {
+    bus::call(conn, SYSTEMD, MANAGER, MANAGER_IFACE, "TryRestartUnit", &(name, "replace"))
+}
+
+#[cfg(test)]
+#[test]
+fn restarting_an_inactive_service_does_not_start_it() {
+    use zbus::blocking::connection::Builder;
+    struct Manager;
+
+    #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
+    impl Manager {
+        fn try_restart_unit(&self, name: &str, mode: &str) -> zvariant::OwnedObjectPath {
+            assert_eq!((name, mode), ("ssh.service", "replace"));
+            zvariant::OwnedObjectPath::try_from("/job/1").unwrap()
+        }
+    }
+
+    // Only TryRestartUnit may be sent. RestartUnit would start an idle service.
+    let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
+    let server = std::thread::spawn(move || Builder::async_io_unix_stream(a).server(zbus::Guid::generate()).unwrap().p2p().serve_at(MANAGER, Manager).unwrap().build().unwrap());
+    let client = Builder::async_io_unix_stream(b).p2p().build().unwrap();
+    let _server = server.join().unwrap();
+    assert_eq!(request_try_restart(&client, "ssh.service").unwrap().as_str(), "/job/1");
+}
+
 /// Wait (at most `limit`) for systemd's job `job` to be done: its object
 /// is gone once it has.
 fn wait_for_job(job: &zvariant::OwnedObjectPath, limit: Duration) {
