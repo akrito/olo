@@ -13,6 +13,130 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:11 UTC, 2026-12-12: Pull request #53: Mail shows the subject and sender of a message with long headers (MAIL-SUMMARY-HEADERS, issue #50)
+
+- Mail read the first 12 KiB of each message for its list. A message
+  whose delivery and signature headers ran past that showed no sender,
+  subject or preview. The contributor's commit asks the server for the
+  header fields Mail reads and for the start of the text as two separate
+  sections, and falls back to the whole message in the reader. Fixes
+  #50.
+- Ours on top, nine commits: the tests get private stores; a row whose
+  header section did not come is asked for again and never kept blank;
+  up to 256 KiB of the selected fields are kept, and a longer field is
+  cut at the last complete one so the rest of the mailbox still syncs; a
+  server that sends a whole section where a prefix was asked is drained
+  and counted; one byte past the preview tells an exact fit from a cut
+  one, so a full preview no longer shows an attachment clip; a row saved
+  by an older Mail is repaired once by sync or search, keeping its star
+  and read state and never counting as new mail; reading a message
+  whole, offline too, corrects its row; when a corrected Message-ID
+  changes a message's key its kept body is linked to the new key first
+  and the open message stays open.
+- Checked: I read the final diff against main whole (2,165 lines) and
+  the contributor's commit by itself, and opened five pictures. I
+  checked that the other reader of message bytes does not pass through
+  the stricter matching and that sync makes no network call under the
+  store's lock. builder-20: stay-home on five programs, 83 tests,
+  clippy, the layout check with no errors, and a live private session
+  against the stand-in server. No real account, server or mail store was
+  used.
+
+### 20:11 UTC, 2026-12-12: A tile request right after a change of mode finds the new arrangement (TILE-REQUEST-BEFORE-TICK, P2)
+
+- A change to auto-tiling marked the arrangement as owed and built it at
+  the next tick, up to 8 ms later. A tile request in that gap was
+  refused with "not a tile of Main and Stack's"; the Palette's command
+  test met it once.
+- The window server now builds an owed arrangement before it answers any
+  request, and again before it answers the change of mode itself.
+  `auto_tick` clears the mark when auto-tiling is off.
+- Checked: I read the commit whole. builder-18: seven requests in one
+  socket write fail on the old server at the third and pass on the new;
+  391 tests, clippy.
+
+### 20:11 UTC, 2026-12-12: The layout check's picture query answers for a window that owes nothing (LINT-PICTURE-READY-IDLE)
+
+- `Stage::picture_ready` answered false whenever a pointer move had been
+  sent, so a move that changed nothing left the layout check waiting for
+  a frame that never came. It now compares what the window has answered
+  with what was sent, after a flush, and refuses only while a draw is
+  held or owed.
+- Checked: I read the commit whole. builder-23: none of nine picture
+  queries were ready on main and all nine on the fix; the new test fails
+  on main and with the hold checks removed; 338 tests, 18 layout runs
+  with no errors.
+
+### 20:11 UTC, 2026-12-12: Tests keep their rendered icons in a private folder (XDG-ICON-TEST-CACHE)
+
+- Anything Cargo ran kept rendered icons in one shared folder under
+  `/var/tmp`. Each test process now makes a folder of its own under its
+  private `TMPDIR` with the standard library, removes it at exit, and
+  draws without a disk cache when it has no private scratch. No shipped
+  program gains a dependency.
+- Checked: I read the commit whole, after sending back a first version
+  that added `tempfile` to every program using olo-xdg. builder-22: no
+  `/var/tmp` call under strace, stay-home on 16 programs, 54 tests,
+  clippy.
+
+### 20:11 UTC, 2026-12-12: Six hardware tests wait for their device's events (IGNORED-LIVE-TESTS-CLOCK)
+
+- Six ignored live tests in `crates/system` (the sound output, the
+  fingerprint reader, two thread priority tests, the keyring prompt and
+  recording) slept for a fixed time and then looked. Each now waits for
+  the event it checks, under a 75 s hang guard. The two hooks in
+  `recording.rs` are compiled for tests only. The systemd test is next,
+  now that pull request #48 is gathered.
+- Checked: I read the commit whole. builder-19: all six and a forced
+  failure of each in a Fedora 44 guest with private sound, fingerprint
+  and keyring services; on the host 194 library tests and stay-home on
+  nine programs.
+
+### 20:11 UTC, 2026-12-12: Window titles stay out of the log and out of keyed layout entries (LAYOUT-TITLES, P3)
+
+- The window server logged window titles in six places and saved every
+  window's title in its layout file. A title can hold a document's or a
+  page's name. The log lines now carry ids, app ids, slots and depths. A
+  window that returns by its restore key is saved with an empty title; a
+  window without a key keeps its title, which is how it returns.
+- Without a saved tile tree two keyed windows of one app could take each
+  other's tiles once their titles were empty; each keyed tile is now
+  held by its slot.
+- An older server reads the new file and the new server the old one.
+- Checked: I read the commit whole and searched the window server for
+  any log line still carrying a title. builder-18: both new tests fail
+  on main; 387 tests, clippy; private headless servers with made-up
+  titles only.
+
+### 20:11 UTC, 2026-12-12: Face Unlock's Remove leaves other files in the model folder (FACE-REMOVE-OWN-FILES, P2)
+
+- Remove deleted the whole of `/usr/local/share/olo/face`, with anything
+  an administrator had put there. It now removes only the two models
+  Install copies (`yunet.onnx`, `sface.onnx`), removes the folder only
+  if that leaves it empty, and leaves a linked folder alone. Install and
+  Remove share the two names.
+- A model that cannot be removed no longer stops Remove before systemd
+  and the bus read their files again: the unit and bus files are already
+  gone by then. I sent the first version back for that.
+- Checked: I read both commits whole. builder-22: the test fails on
+  main's recursive removal with "Remove deleted a local model"; the
+  reload case failed before its fix; stay-home on two programs, clippy.
+  Nothing ran against this computer's `/usr/local`, PAM or the real
+  helper.
+
+### 20:11 UTC, 2026-12-12: upgrade-check signals only its own desktop's programs, through pidfds (UPGRADE-CHECK-PIDFD, P3)
+
+- `tools/dev/upgrade-check` chose processes by display name and config
+  folder and signalled them by number. Two test desktops can share both.
+  It now reads the desktop's ID from `tsession env` with `shlex`, opens
+  a pidfd, checks the program and the ID, and signals through the pidfd.
+- `--self-test` starts two clients with the same display and config and
+  checks that only the selected one gets the signal. It needs a private
+  `TMPDIR` and says so.
+- Checked: I read both commits whole. builder-22: main's matcher
+  signalled both clients; the fixed run one; strace shows `pidfd_open`
+  twice, `pidfd_send_signal` once and no `kill`.
+
 ### 19:37 UTC, 2026-12-12: Tab Bundles part 7b: a bundle's list in tab order, by name or by app
 
 - A bundle's menu orders its list three ways: In Tab Order, Sort by Name
@@ -17931,54 +18055,48 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **The mail list shows no subject or sender for a message with long
-  headers (MAIL-SUMMARY-HEADERS, P2, GitHub issue #50, outside pull
-  request #53)**: the summary asks for the first 12 KiB of each message
-  (`crates/mail/src/imap.rs`, `SUMMARY_BYTES`), so headers longer than
-  that (forwarded mail's Received, ARC and DKIM chains) are cut before
-  Subject and From, and `whole_in` (`sync.rs`) saves the whole message
-  later without correcting the stored summary. Pull request #53 asks for
-  the header fields and the start of the text apart and heals old
-  summaries. Its read found it sound; it is being integrated with ours
-  on top: a 256 KiB ceiling on the header fetch (a server that sends
-  more has the extra drained, and one such message never stops the
-  folder), cached bodies and the open message kept while a row heals,
-  local flags kept, and its two tests moved to private folders before
-  any test runs. The landing commit says `Fixes #50`. builder-20; the
-  lead reads every line at READY.
-- **A tile request right after a change of mode can be refused
-  (TILE-REQUEST-BEFORE-TICK, P2)**: found 2026-12-12 when the Palette's
-  new test failed once in the lead's run. `SetWindowingMode` marks
-  auto-tiling dirty and the tree is built up to 8 ms later, so a
-  `MakeMain` sent in the same breath (a script, an agent, the Palette's
-  shortcuts) finds no tree. A request that reads or changes the tiling
-  tree brings a dirty arrangement up to date before it answers. The test
-  sends mode, layout and the request in one write. builder-18, in work;
-  the push waits for it.
-- **Tests' icon cache is shared under `/var/tmp`
-  (XDG-ICON-TEST-CACHE)**: `crates/xdg/src/svg.rs` chooses
-  `/var/tmp/olo-test-cache/icons` whenever `CARGO_MANIFEST_DIR` is set,
-  even with a private `TMPDIR` and `XDG_CACHE_HOME`, so the layout lint,
-  Disk Backup's and Weather's tests write there. builder-22's commit
-  gives each test process a private folder removed at exit; sent back
-  once: it must not add `tempfile` to every shipped program, and the
-  cost of rendering afresh in each process is to be measured.
-- **The layout check's picture query refuses when nothing is owed
-  (LINT-PICTURE-READY-IDLE)**: `Stage::picture_ready` answers false
-  after an input that changed nothing, because the stage's answered
-  count moves only while a draw is held. Confirm a current picture once
-  the window has handled the input and owes no drawing; keep waiting on
-  queued input and outstanding draws. builder-23, in work.
 - **Pull request #49 (an optional Shelf along a screen edge)**: its
-  author pushed a new head on 2026-12-12 (four commits; the Shelf now
-  also keeps and starts launcher files and AppImages by path). Read
-  whole again with nothing built; whether it belongs in Olo is with Ben.
-  pr-agent-2 holds it.
+  author pushed a third head on 2026-12-12 (history rewritten, four
+  commits). Read whole again with nothing built; what was found before
+  still stands. Whether it belongs in Olo is with Ben. pr-agent-2 holds
+  it.
 - **One more test makes a folder under `/var/tmp`
-  (VARTMP-TESTS-DESKBAR-WALLPAPER, second part)**:
-  `crates/app_server/src/wallpaper.rs:434`. Move it to
-  `tools/dev/test_dir.rs` once pull request #47 has landed. Test only.
-  builder-19.
+  (VARTMP-TESTS-DESKBAR-WALLPAPER, second part)**: the wallpaper test in
+  `crates/app_server/src/wallpaper.rs`. Move it to
+  `tools/dev/test_dir.rs`. Test only. builder-19, in work on the stack,
+  with the systemd test below.
+- **Three session reload tests fail together with "Text file busy"
+  (SESSION-RELOAD-TEXT-BUSY, blocks the push)**: found in my stay-home
+  run on the stack. `crates/session/tests/reload.rs` copies the session
+  program into each test's folder when a hard link fails; a copy still
+  open for writing in one test thread is inherited by another thread's
+  fork, and the first thread's spawn finds its file busy. Fix in the
+  test without a retry or the clock. Test only. builder-16.
+- **Deskbar's return test fails unless two other programs were built by
+  hand (DESKBAR-RETURN-TEST-BUILD, blocks the push)**:
+  `apps/deskbar/src/return_test.rs` (from pull request #47's
+  integration) asserts that `olo-app-server` and `olo-bus` are at
+  `target/debug`; under `tools/dev/test-changed` in a clean tree they
+  are not. Follow the tree's convention for a test that needs a sibling
+  program, and use `tools/dev/test_dir.rs` for its folder. Test only.
+  pr-agent-4.
+- **Pull request #54 (closing the lid with an outside display)**: its
+  code read passed with nothing built. pr-agent-2 is integrating it on
+  the stack with our additions: lid power state apart from brightness,
+  unplugging while closed, several built-in panels as one change, tests
+  of many display cases, and the lid watcher's test on a private bus.
+  Two display calls are the lead's and Ben may overrule them: one lid
+  hides every built-in panel; a built-in panel that is the only display
+  stays on and dark.
+- **A keyboard shortcut that moves nothing marks its window as moved on
+  purpose (SHORTCUT-DELIBERATE-MOVE)**: found reading #54.
+  `run_shortcut_at` in `crates/app_server/src/input_handler.rs` sets the
+  mark for every shortcut, Next Tab among them, so a window sent to
+  another display on unplug can stay there on replug. To be shown on
+  main first; pr-agent-2 has a control and a Next Tab case ready.
+- **Pull request #51 was pushed again on 2026-12-12** (one more commit
+  and a comment). Read with nothing built; the lead reads the verdict
+  before anything is posted. pr-agent-2.
 - **Pull requests #51 and #52 (ASUS fan curves; a convertible's display
   follows its light and tilt sensors)**: both split out of #34 by its
   author on 2026-12-12, and #34 has a new head. Both are read and
@@ -17995,27 +18113,17 @@ spaces when another filter changes. Four tests, each failing on main
   (near 105) lets the variable name the built-in display on every
   backend. It is a test's stand-in; outside the headless backend it
   should be ignored. Found reading #52, which widens it to a list.
-- **Window titles are written to the log and kept in the layout file for
-  every window (LAYOUT-TITLES, P3)**: `crates/app_server/src/layout.rs`
-  records a title in each Placement (near 365) and logs it (near 474,
-  610, 868 and 1181), as do `ipc.rs:789` and `shell/wm.rs:300`. A title
-  can hold a document's or a page's name. Stop logging them, and write
-  an empty title for a window that returns by its restore key; a window
-  with no key still needs its title to return. builder-18, plan
-  approved, after the Codex wait test.
 - **A closed tile's title can stay in `.tiles.json`
-  (LAYOUT-TITLES-TILES, P3)**: `SavedNode::Like`
-  (`crates/app_server/src/autotile.rs:359`) keeps the title of a closed
-  window it could not match. After LAYOUT-TITLES.
-- **Ignored hardware tests still sleep (IGNORED-LIVE-TESTS-CLOCK)**:
-  `crates/system`'s ignored live tests in `audio.rs`, `fingerprint.rs`,
-  `priority.rs`, `recording.rs` and `keyring_prompt.rs` wait a fixed
-  time for the hardware. Wait on the event where there is one (the
-  output subscription, the reader's Ready, the prompt's Completed and
-  Close) under a named 75 s hang guard; the two that only print what
-  they observe stay. Recording gets a test-only gate at its playback
-  callback. Tried in a Fedora guest only. Test only. builder-19, in
-  work; `systemd.rs`'s goes last, after pull request #48 is on main.
+  (LAYOUT-TITLES-TILES, P3)**: `SavedNode::Like` keeps the title of a
+  closed window it could not match. Plan approved: find the slot by the
+  closed window's id at save time, keep titles for the 20 s hold in
+  memory only, and write a title no window can have for an unmatched
+  tile so an older server does not take it for a keyed window's.
+  builder-18, in work.
+- **One ignored hardware test still sleeps (IGNORED-LIVE-TESTS-CLOCK,
+  last part)**: the live test in `crates/system/src/systemd.rs`, left
+  until pull request #48 was gathered. Same treatment as the six done.
+  Test only. builder-19, in work.
 - **After an OpenSSH upgrade, a file Doctor fitted earlier reads as a
   local edit (DOCTOR-SSH-REFIT, P3, after pull request #48)**: Doctor
   owns only its two old templates and the exact file it would write now,
@@ -18055,11 +18163,6 @@ spaces when another filter changes. Four tests, each failing on main
   left of Cancel in the quarter tile and the untiled window, and the
   layout check reports control-edges at 1×, 1.5× and 2×. English passes
   every tile.
-- **A Preferences test writes `locale.conf`** (found with pull request
-  #18, 2026-12-12): the ignored test `lint::ui_lint_settings_index`, run
-  alone in a fresh private HOME, writes `XDG_CONFIG_HOME/locale.conf`.
-  Find whether the test or the pane it opens writes it, and whether a
-  person opening the pane gets the same write.
 - **1Password's unlock is answered by Approve Without Asking (request
   169, Ben's choice of 12:46 AM Dec 12: "Unlock Only").** builder-19's
   evidence in a test machine (signed 1Password 8.12.48, no account): its
@@ -18131,23 +18234,12 @@ spaces when another filter changes. Four tests, each failing on main
   design size, its least width, its drawing and the page's allowance.
   Check Russian and German at 1×, 1.5× and 2×. Found in WORDS-3's
   pictures (2026-12-12).
-- **`tools/dev/upgrade-check` picks processes by display name and config
-  folder** (found with LINT-EARLY, 2026-12-12). Its `nudge()` chooses
-  processes the way `tsession stop` did and signals them with `os.kill`:
-  match by the desktop's ID and signal through pidfds. It also reads
-  `tsession env` by splitting each line at "=", so a value that had to
-  be quoted (a folder with a space) keeps its quotes: read it with
-  shlex.
 - **Armada's Activity shows the daemon's own lines in English in every
   language** (found in German pictures, 2026-12-12): "dana changed
   studio from Claude Code (claude-sonnet-5-5) to Pi (CLI default)",
   "dana added a reminder for studio: …". The daemon writes them as text.
   The app needs each line's kind and parts to say it in the person's
   language.
-- **Face Unlock's Remove deletes the whole of
-  `/usr/local/share/olo/face`** with `remove_dir_all` (found while
-  integrating pull request #33). It should remove what install put there
-  and leave anything else.
 - **Dates and times aren't said the same way in every app** (found in
   the German pictures, 2026-12-12). `crates/kit/src/when.rs` `ahead`
   writes the month with a fixed `%b %-d`, so German Armada says "Kein
