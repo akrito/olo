@@ -159,6 +159,10 @@ def self_test():
     from contextlib import ExitStack
     from pathlib import Path
 
+    parent = os.environ.get("TMPDIR")
+    if not parent:
+        sys.exit("upgrade-check: the self-test needs a private TMPDIR")
+
     # Block SIGURG so each client can report pending signals as soon as
     # the parent has finished sending them, even on a busy machine.
     child = """
@@ -168,7 +172,7 @@ print("ready", flush=True)
 sys.stdin.readline()
 print("nudged" if signal.SIGURG in signal.sigpending() else "quiet")
 """
-    with tempfile.TemporaryDirectory(prefix="upgrade-", dir=os.environ.get("TMPDIR") or "/var/tmp") as folder, ExitStack() as stack:
+    with tempfile.TemporaryDirectory(prefix="upgrade-", dir=parent) as folder, ExitStack() as stack:
         os.environ["TSESSION_DIR"] = folder
         record = Path(folder) / "desks" / "test" / "env.json"
         record.parent.mkdir(parents=True)
