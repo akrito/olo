@@ -332,7 +332,7 @@ fn carry_out_pacman(root: &Path, what: Pacman, hear: &mut dyn FnMut(Said) -> i32
         Pacman::Clean { .. } => unreachable!(),
     };
     let can = planned.ok && !planned.changes.is_empty();
-    let problems = planned.problems.join("\n");
+    let problems = if planned.problems.is_empty() && !can { "Nothing to change.".to_owned() } else { planned.problems.join("\n") };
     // The plan reviewed; dropped (and pacman's lock let go) unless it's to
     // be carried out.
     if hear(Said::Plan(planned)) != alpm::YES || !can || stop.asked() {
@@ -552,6 +552,9 @@ mod tests {
         let (r, _) = run(Pacman::Upgrade { held: Vec::new() }, true);
         assert_eq!(serde_json::from_str::<Ended>(&r.unwrap()).unwrap(), Ended::default());
         assert_eq!(installed(), ["8.7-1"]);
+        let (r, plans) = run(Pacman::Upgrade { held: Vec::new() }, true);
+        assert_eq!(plans, [Vec::<String>::new()]);
+        assert_eq!(r, Err("Nothing to change.".to_owned()));
         // Undo: the older one, from the cache.
         std::fs::copy(root.join("repo/nano-8.6-1-x86_64.pkg.tar"), cache.join("nano-8.6-1-x86_64.pkg.tar")).unwrap();
         let file = path("nano-8.6-1-x86_64.pkg.tar");

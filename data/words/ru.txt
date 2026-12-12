@@ -26727,3 +26727,6 @@ Olo Doctor может установить {} с помощью pacman.
 
 Replaced by another
 Заменён другим пакетом
+
+Nothing to change.
+Изменений нет.

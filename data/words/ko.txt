@@ -25965,3 +25965,6 @@ Olo Doctor에서 pacman으로 {} 패키지를 설치할 수 있습니다.
 
 Replaced by another
 다른 패키지로 대체됨
+
+Nothing to change.
+변경할 내용이 없습니다.

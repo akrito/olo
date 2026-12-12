@@ -25965,3 +25965,6 @@ Olo Doctor は pacman で {} をインストールできます。
 
 Replaced by another
 別のパッケージで置き換え
+
+Nothing to change.
+変更はありません。

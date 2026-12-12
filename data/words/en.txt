@@ -8654,3 +8654,4 @@ pacman’s settings (/etc/pacman.conf) can’t be read: {}
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 Olo Doctor can install {} with pacman.
 Replaced by another
+Nothing to change.

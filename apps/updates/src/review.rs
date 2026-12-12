@@ -747,7 +747,7 @@ impl Review {
 /// plain ones.
 fn plainly(e: String) -> String {
     use olo_pacman::alpm;
-    [alpm::LOCKED, alpm::NOT_DOWNLOADED, alpm::UNTRUSTED, alpm::NO_SPACE, alpm::STOPPED].into_iter().find(|w| *w == e).map_or(e, |w| olo_kit::words::tr(w).to_owned())
+    [alpm::LOCKED, alpm::NOT_DOWNLOADED, alpm::UNTRUSTED, alpm::NO_SPACE, alpm::STOPPED, "Nothing to change."].into_iter().find(|w| *w == e).map_or(e, |w| olo_kit::words::tr(w).to_owned())
 }
 
 /// What a run changed, said when it's done: each package by the

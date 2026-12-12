@@ -26221,3 +26221,6 @@ Olo Doctor, pacman से {} इंस्टॉल कर सकता है।
 
 Replaced by another
 दूसरे पैकेज ने इसकी जगह ली
+
+Nothing to change.
+बदलने के लिए कुछ नहीं है।

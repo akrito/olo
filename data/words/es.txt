@@ -26223,3 +26223,6 @@ Olo Doctor puede instalar {} con pacman.
 
 Replaced by another
 Sustituido por otro
+
+Nothing to change.
+No hay nada que cambiar.

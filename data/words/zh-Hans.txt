@@ -25965,3 +25965,6 @@ Olo Doctor 可以使用 pacman 安装 {}。
 
 Replaced by another
 由其他软件包替代
+
+Nothing to change.
+没有需要更改的内容。
