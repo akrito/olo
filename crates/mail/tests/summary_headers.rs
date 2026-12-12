@@ -359,3 +359,22 @@ fn a_long_field_does_not_cost_the_folder_its_other_messages() {
         assert_eq!(repaired.snippet, "Body.");
     }
 }
+
+#[test]
+fn a_full_preview_does_not_imply_an_attachment() {
+    use olo_mail::imap::{Fetched, SUMMARY_BYTES};
+    let head = "Content-Type: multipart/mixed; boundary=x\r\n\r\n";
+    let text = "--x\r\nContent-Type: text/plain\r\n\r\n";
+    let end = "\r\n--x--\r\n";
+    let body = format!("{text}{}{end}", "a".repeat(SUMMARY_BYTES - text.len() - end.len()));
+    let raw = format!("{head}{body}");
+    let (mut s, _, _store, _dir) = inbox(&raw);
+    s.open_box("INBOX", true).unwrap();
+    assert_eq!(sync::summary_of(&s.summaries("1").unwrap()[0]).attachments, 0);
+    let whole = Fetched { body: Some(raw.as_bytes().to_vec()), size: Some(raw.len() as u32), ..Fetched::default() };
+    assert_eq!(sync::summary_of(&whole).attachments, 0);
+    let later = format!("{head}{text}{}\r\n--x\r\nContent-Type: application/pdf\r\n\r\nmore{end}", "a".repeat(SUMMARY_BYTES));
+    let (mut s, _, _store, _dir) = inbox(&later);
+    s.open_box("INBOX", true).unwrap();
+    assert_eq!(sync::summary_of(&s.newest(1, 1).unwrap()[0]).attachments, 1);
+}

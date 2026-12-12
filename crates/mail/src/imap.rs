@@ -300,12 +300,13 @@ pub const SUMMARY_BYTES: usize = 12 * 1024;
 // One extra byte distinguishes an exact fit from a cut field.
 const HEADER_BYTES: usize = 256 * 1024;
 const HEADER_READ: usize = HEADER_BYTES + 1;
+const TEXT_READ: usize = SUMMARY_BYTES + 1;
 
 /// How much of a summary literal to keep if the server ignores our
 /// count. The last section name precedes the literal length.
 pub(super) fn summary_limit(line: &str) -> usize {
     let section = line.rsplit_once('[').map_or("", |(_, s)| s);
-    if section.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("TEXT]")) { SUMMARY_BYTES } else { HEADER_READ }
+    if section.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("TEXT]")) { TEXT_READ } else { HEADER_READ }
 }
 
 /// A continuation at the cut belongs to the preceding field. A field
@@ -317,7 +318,7 @@ fn complete_fields(header: &[u8]) -> usize {
 fn summary_items_for(gmail: bool) -> String {
     let fields = crate::mime::summary_header_fields();
     let gmail = if gmail { " X-GM-THRID X-GM-MSGID" } else { "" };
-    format!("UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS ({fields})]<0.{HEADER_READ}> BODY.PEEK[TEXT]<0.{SUMMARY_BYTES}>{gmail}")
+    format!("UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS ({fields})]<0.{HEADER_READ}> BODY.PEEK[TEXT]<0.{TEXT_READ}>{gmail}")
 }
 
 impl Session {
@@ -443,7 +444,7 @@ impl Session {
                     }
                     Some(_) => {
                         if let Some(body) = &mut row.body {
-                            body.truncate(SUMMARY_BYTES);
+                            body.truncate(TEXT_READ);
                         }
                     }
                 }
@@ -763,7 +764,7 @@ mod tests {
         let plain_items = summary_items_for(false);
         assert!(plain_items.contains("BODY.PEEK[HEADER.FIELDS ("));
         assert!(plain_items.contains(&format!(")]<0.{HEADER_READ}>")));
-        assert!(plain_items.contains(&format!("BODY.PEEK[TEXT]<0.{SUMMARY_BYTES}>")));
+        assert!(plain_items.contains(&format!("BODY.PEEK[TEXT]<0.{TEXT_READ}>")));
         assert!(!plain_items.contains("X-GM-THRID"));
         for &h in crate::mime::Header::ALL {
             assert!(plain_items.contains(h.wire_name()), "missing {} in {plain_items}", h.wire_name());

@@ -81,19 +81,19 @@ pub fn summary_of(f: &Fetched) -> Summary {
     let (m, truncated_mixed, fallback_size) = match f.header.as_deref() {
         Some(head) => {
             let body = f.body.as_deref().unwrap_or_default();
-            let m = mime::read_parts(head, body);
-            let truncated = body.len() >= SUMMARY_BYTES && mime::kind_of_headers(head) == "multipart/mixed";
+            let m = mime::read_parts(head, &body[..body.len().min(SUMMARY_BYTES)]);
+            let truncated = body.len() > SUMMARY_BYTES && mime::kind_of_headers(head) == "multipart/mixed";
             (m, truncated, (head.len() + body.len()) as u32)
         }
         None => {
             let raw = f.body.as_deref().unwrap_or_default();
             let m = mime::read(raw);
-            let truncated = raw.len() >= SUMMARY_BYTES && mime::kind(raw) == "multipart/mixed";
+            let truncated = f.size.is_some_and(|size| size as usize > raw.len()) && mime::kind(raw) == "multipart/mixed";
             (m, truncated, raw.len() as u32)
         }
     };
     let mut attachments = m.attachments.iter().filter(|a| !a.inline).count().min(u16::MAX as usize) as u16;
-    // (A message of parts cut short before any showed: it has some.)
+    // Show a clip for a mixed message only if more parts may follow.
     if attachments == 0 && truncated_mixed {
         attachments = 1;
     }
