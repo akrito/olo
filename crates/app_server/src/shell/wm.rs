@@ -575,9 +575,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             let zone = display_zone(geo, map.non_exclusive_zone());
             let free = Rectangle::new(geo.loc + zone.loc, zone.size);
             let was = self.layer_areas.entry(output.clone()).or_default();
-            if was.geometry != Some(geo) {
-                *was = crate::state::LayerAreas { geometry: Some(geo), ..Default::default() };
-            }
             moved |= was.usable.unwrap_or(geo) != area;
             new |= was.usable.replace(area) != Some(area);
             let free_changed = was.free.replace(free) != Some(free);

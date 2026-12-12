@@ -137,7 +137,6 @@ pub(crate) struct LayerAreas {
     pub usable: Option<Rectangle<i32, Logical>>,
     pub free: Option<Rectangle<i32, Logical>>,
     pub deskbar: Option<olo_protocol::deskbar::Spot>,
-    pub geometry: Option<Rectangle<i32, Logical>>,
     pub panels: [Vec<(String, i32)>; 4],
     pub gone: [Option<(String, i32)>; 4],
 }

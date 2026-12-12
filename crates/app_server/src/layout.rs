@@ -1095,9 +1095,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.sync_lid_panel();
         self.refresh_touch_outputs();
         self.discover_brightness();
-        // An output can come back with the same name and a different
-        // layer map. Only a panel on the same display can be restarting.
-        self.layer_areas.retain(|output, last| self.space.output_geometry(output) == last.geometry);
+        // A display that moved or changed scale still has its panels.
+        // Forget their places only when the display leaves the space.
+        self.layer_areas.retain(|output, _| self.space.output_geometry(output).is_some());
         // Layer surfaces that came before any display: on the main one.
         if !self.homeless_layers.is_empty()
             && let Some(main) = self.main_output()

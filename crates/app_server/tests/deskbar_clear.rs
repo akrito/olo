@@ -397,7 +397,7 @@ struct FakeLayer {
 
 impl FakeLayer {
     fn open(server: &TestServer, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
-        Self::open_layer(server, Layer::Top, "deskbar", anchor, exclusive_zone, w, h)
+        Self::connect(server, Layer::Top, "deskbar", anchor, exclusive_zone, (w, h), true)
     }
 
     fn desktop(server: &TestServer) -> Self {
@@ -405,6 +405,10 @@ impl FakeLayer {
     }
 
     fn open_layer(server: &TestServer, plane: Layer, name: &str, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
+        Self::connect(server, plane, name, anchor, exclusive_zone, (w, h), false)
+    }
+
+    fn connect(server: &TestServer, plane: Layer, name: &str, anchor: Anchor, exclusive_zone: i32, (w, h): (u32, u32), bind_output: bool) -> Self {
         let stream = UnixStream::connect(&server.wayland_socket).expect("connect wayland");
         let conn = Connection::from_socket(stream).unwrap();
         let mut queue = conn.new_event_queue::<ClientState>();
@@ -415,8 +419,8 @@ impl FakeLayer {
 
         let compositor = app.compositor.as_ref().unwrap().clone();
         let layer_shell = app.layer_shell.as_ref().unwrap().clone();
-        // Tracker follows the main display. Deskbar names the display it belongs to.
-        let output = (name == "deskbar").then(|| app.output.as_ref().expect("Deskbar needs an output"));
+        // An unbound layer follows the main display.
+        let output = bind_output.then(|| app.output.as_ref().expect("Deskbar needs an output"));
         let surface = compositor.create_surface(&qh, ());
         let layer = layer_shell.get_layer_surface(&surface, output, plane, name.into(), &qh, ());
         let mut bar = Self { conn, queue, app, dir: server.guard.dir.clone(), surface, layer, _pool: None, _buffer: None, _file: None };
@@ -879,6 +883,44 @@ fn panel_margins_cannot_extend_the_display() {
             widths.push((areas[0].area.width, areas[0].free.unwrap().width));
         }
         assert_eq!(widths, [(0, 0), (1280, 1280), (1240, 1240)]);
+    });
+}
+
+#[test]
+fn moving_a_display_keeps_windows_left_under_its_panels() {
+    with_server("2560x1600,2560x1600", |server| {
+        let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+        settings.display.main = Some("HEADLESS-2".into());
+        assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
+        let mut bar = FakeLayer::open_layer(server, Layer::Top, "deskbar", Anchor::Top | Anchor::Left, 0, 172, 200);
+        let mut panel = FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Bottom, 80, 600, 80);
+        let _top = FloatWindow::open(server, "Top", "olo.test.top", 400, 300);
+        let _low = FloatWindow::open(server, "Low", "olo.test.low", 400, 300);
+        let top = find_win(server, "Top");
+        let low = find_win(server, "Low");
+        let a = Frame { x: 24, y: 40, ..top.frame.unwrap() };
+        let b = Frame { x: 400, y: 800 - low.frame.unwrap().height, ..low.frame.unwrap() };
+        let on_second = |f: Frame| Frame { x: 1280 + f.x, ..f };
+        server.place(top.id, on_second(a));
+        server.place(low.id, on_second(b));
+        let frames = || (find_win(server, "Top").frame.unwrap(), find_win(server, "Low").frame.unwrap());
+        assert_eq!(frames(), (on_second(a), on_second(b)));
+
+        // Neither a change of origin nor a change of scale means
+        // Deskbar or the bottom panel has taken a new edge.
+        let mut redraw = || {
+            bar.set_place(Anchor::Top | Anchor::Left, 0, 172, 200);
+            panel.set_place(Anchor::Bottom, 80, 600, 80);
+            frames()
+        };
+        server.plug_display("HEADLESS-1", false);
+        let moved = redraw();
+        let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+        settings.display.scale = 2.25;
+        assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
+        let scaled = redraw();
+        assert!(server.usable_area().height < 720);
+        assert_eq!((moved, scaled), ((a, b), (a, b)));
     });
 }
 
