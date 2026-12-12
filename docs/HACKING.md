@@ -10111,11 +10111,14 @@ lint at a time).
   clockwise (`desktop::rotation_transform`). The main display
   (`DisplaySettings::main`, else the first) gets layer surfaces that name
   no output (the desktop): they carry `shell::AutoOutput` and move when
-  the main display changes or their output is unplugged. One that comes
-  before any display (DRM finds them after the clients are back from a
-  restart) waits in `homeless_layers` for the first, not closed (Deskbar
-  and the desktop, with no window left, quit, and olo-session gave up
-  restarting them). A display coming or going is told at once
+  the main display changes or their output is unplugged.
+  When the last display disconnects, app_server keeps the desktop and
+  other layers that follow the main display in `homeless_layers`. Layers
+  that arrive before any display at startup wait there too. The first
+  display to connect gets those layers. The server closes layers that
+  requested the disconnected display. Deskbar stays running and opens
+  a new bar when it learns of the returning display. The server reports
+  display changes at once
   (`OutputsChanged` from `displays_changed`; before, only the power
   tick's next look at the external displays told it, up to 5 s on, and
   Deskbar's bar on a display back after an upgrade came that late, with
@@ -10150,15 +10153,6 @@ lint at a time).
   tray and menus and its workspaces' names (`workspace_name`: "D−1
   Workspace 2") all use it; `display_label` and `display_number_text`
   spell it, with a minus sign.
-  So is one that follows the main display when the last display leaves
-  (`move_auto_layers`; a monitor that drops its link as it sleeps, the
-  only one, comes back as a new display with no layers of its own): left
-  on the one that went, the desktop was on no display from then on, and
-  Deskbar's bar, which names its display, was never closed, so Deskbar
-  opened none on the new one (`sync_bars`): a wake showed the wallpaper
-  and a pointer with nothing to click (Inferno, 2026-12-11). Now the
-  desktop waits, and the bar is closed as when another display remains
-  (`tests/deskbar_clear.rs` holds the waiting).
   render.rs draws the layers itself, front to back: Overlay, the menus
   of the Top, Bottom and Background layers (Deskbar's, the desktop's
   right-click menu: `shell::layer_menus`), the windows' menus (their

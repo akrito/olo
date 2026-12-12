@@ -2327,10 +2327,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.tell_usable_areas();
     }
 
-    /// Layer surfaces that didn't ask for an output (Deskbar, the desktop)
-    /// live on the main display: move them there when it changes.
-    /// After displays came, went or changed: Deskbar and the like to the
-    /// main display, and windows onto displays that are there, fitted.
+    /// Move the desktop and other layers that follow the main display,
+    /// then fit windows to the displays still connected.
     pub fn follow_main_output(&mut self) {
         let Some(main) = self.main_output() else { return };
         let others: Vec<Output> = self.space.outputs().filter(|o| **o != main).cloned().collect();
@@ -2338,59 +2336,40 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.rehome_windows();
     }
 
-    /// Move the auto-placed layer surfaces on `from` to the main display;
-    /// ones that named an output close when it is gone from the space.
+    /// Move layers that follow the main display, or keep them for the
+    /// first display to return. Close named layers only on a lost output.
     pub fn move_auto_layers(&mut self, from: &[Output]) {
-        let Some(main) = self.main_output() else {
-            // The last display left (a monitor that drops its link as it
-            // sleeps, the only one): there is no main display to move
-            // them to, and the display that comes back is a new one, with
-            // no layers of its own (`connector_connected`). Kept as those
-            // that came before any display are, for the first to come
-            // (`displays_changed`), and those that named the one that
-            // went closed, as below. Left on it, the desktop was on no
-            // display from then on, and Deskbar's bar, never closed, was
-            // not opened on the new one: the wallpaper and the pointer,
-            // nothing to click, till app_server was restarted (Inferno's
-            // monitor, at each sleep, 2026-12-11).
-            for output in from {
-                let (auto, named): (Vec<_>, Vec<_>) = layer_map_for_output(output).layers().cloned().partition(|l| l.user_data().get::<crate::shell::AutoOutput>().is_some());
-                for l in &named {
-                    l.layer_surface().send_close();
-                }
-                if auto.is_empty() {
-                    continue;
-                }
-                let mut map = layer_map_for_output(output);
-                for l in &auto {
-                    map.unmap_layer(l);
-                }
-                drop(map);
-                info!(display = output.name(), layers = auto.len(), "the last display left: those that follow the main display kept for the next");
-                self.homeless_layers.extend(auto);
-            }
-            return;
-        };
-        for output in from.iter().filter(|o| **o != main) {
-            if self.space.output_geometry(output).is_none() {
-                for l in layer_map_for_output(output).layers() {
-                    if l.user_data().get::<crate::shell::AutoOutput>().is_none() {
-                        l.layer_surface().send_close();
-                    }
+        let main = self.main_output();
+        for output in from.iter().filter(|o| Some(*o) != main.as_ref()) {
+            let gone = self.space.output_geometry(output).is_none();
+            let mut map = layer_map_for_output(output);
+            let mut moving = Vec::new();
+            let mut closing = Vec::new();
+            for layer in map.layers() {
+                if layer.user_data().get::<crate::shell::AutoOutput>().is_some() {
+                    moving.push(layer.clone());
+                } else if gone {
+                    closing.push(layer.clone());
                 }
             }
-            let moving: Vec<smithay::desktop::LayerSurface> = layer_map_for_output(output).layers().filter(|l| l.user_data().get::<crate::shell::AutoOutput>().is_some()).cloned().collect();
+            // A returning output can reuse this map before the old bar
+            // answers Closed. Release its space now.
+            for layer in moving.iter().chain(&closing) {
+                map.unmap_layer(layer);
+            }
+            drop(map);
+            for layer in closing {
+                layer.layer_surface().send_close();
+            }
             if moving.is_empty() {
                 continue;
             }
-            {
-                let mut map = layer_map_for_output(output);
-                for l in &moving {
-                    map.unmap_layer(l);
-                }
-                map.arrange();
-            }
-            let mut map = layer_map_for_output(&main);
+            let Some(main) = &main else {
+                // The same connector can come back as a new Output.
+                self.homeless_layers.extend(moving);
+                continue;
+            };
+            let mut map = layer_map_for_output(main);
             for l in moving {
                 if let Err(e) = map.map_layer(&l) {
                     warn!("can't move a layer surface to the main display: {e}");

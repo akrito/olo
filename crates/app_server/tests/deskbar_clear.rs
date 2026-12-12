@@ -12,9 +12,8 @@
 //!    leaves an untouched window on the left completely unmoved.
 //! 4. When a row Deskbar first takes its edge on a display with an already-open
 //!    floating window at that edge, the window lifts clear at once.
-//! 5. The only display leaving and coming back (a monitor that drops its link
-//!    as it sleeps) leaves a layer surface that named no display one
-//!    throughout, on the display again once it is back.
+//! 5. When the last display leaves, the desktop waits for the next display
+//!    and the old bar gives up its place to a new one.
 
 use std::{
     fs::{File, OpenOptions},
@@ -25,7 +24,11 @@ use std::{
     },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicU32, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -43,15 +46,18 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{self, Anchor},
 };
 
+const HANG_GUARD: Duration = Duration::from_secs(75);
+
 struct ServerGuard {
-    child: Child,
+    child: Mutex<Child>,
     dir: PathBuf,
 }
 
 impl Drop for ServerGuard {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let child = self.child.get_mut().unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -113,8 +119,8 @@ impl TestServer {
             cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", manifest);
         }
         let child = cmd.spawn().expect("spawn olo-app-server");
-        let guard = ServerGuard { child, dir: dir.clone() };
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let guard = ServerGuard { child: Mutex::new(child), dir: dir.clone() };
+        let deadline = Instant::now() + HANG_GUARD;
         let (wayland_socket, ipc_socket) = loop {
             if let Ok(entries) = std::fs::read_dir(&runtime) {
                 let mut wl = None;
@@ -142,13 +148,25 @@ impl TestServer {
 
     fn request(&self, req: &Request) -> Reply {
         let mut stream = UnixStream::connect(&self.ipc_socket).expect("connect ipc");
-        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        stream.set_write_timeout(Some(HANG_GUARD)).unwrap();
         let line = serde_json::to_string(req).unwrap();
         writeln!(stream, "{line}").unwrap();
         stream.flush().unwrap();
         let mut buf = String::new();
         BufReader::new(stream).read_line(&mut buf).unwrap();
         serde_json::from_str(&buf).unwrap()
+    }
+
+    fn plug_display(&self, name: &str, plugged: bool) {
+        assert!(matches!(self.request(&Request::PlugDisplay { name: name.to_owned(), plugged }), Reply::Ok));
+    }
+
+    fn layers(&self) -> Vec<String> {
+        let Reply::LayerClients { clients } = self.request(&Request::LayerClients) else { panic!("missing layer clients") };
+        let mut names: Vec<_> = clients.into_iter().map(|(_, name)| name).collect();
+        names.sort();
+        names
     }
 
     fn list_windows(&self) -> Vec<WindowInfo> {
@@ -168,27 +186,6 @@ impl TestServer {
     fn place(&self, id: u64, frame: Frame) {
         let _ = self.request(&Request::Place { id, frame });
     }
-
-    fn only_display(&self) -> String {
-        match self.request(&Request::Outputs) {
-            Reply::Outputs { outputs } => outputs.first().expect("a display").name.clone(),
-            other => panic!("unexpected Outputs reply: {other:?}"),
-        }
-    }
-
-    fn plug_display(&self, name: &str, plugged: bool) {
-        match self.request(&Request::PlugDisplay { name: name.to_owned(), plugged }) {
-            Reply::Ok => {}
-            other => panic!("unexpected PlugDisplay reply: {other:?}"),
-        }
-    }
-
-    fn has_layer(&self, namespace: &str) -> bool {
-        match self.request(&Request::LayerClients) {
-            Reply::LayerClients { clients } => clients.iter().any(|(_, n)| n == namespace),
-            other => panic!("unexpected LayerClients reply: {other:?}"),
-        }
-    }
 }
 
 #[derive(Default)]
@@ -203,6 +200,7 @@ struct ClientState {
     commit_size: Option<(i32, i32)>,
     configured: bool,
     layer_configured: Option<(u32, u32)>,
+    layer_closes: usize,
     presses: usize,
 }
 
@@ -264,9 +262,13 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for ClientState {
 
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for ClientState {
     fn event(state: &mut Self, ls: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, event: zwlr_layer_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let zwlr_layer_surface_v1::Event::Configure { serial, width, height } = event {
-            ls.ack_configure(serial);
-            state.layer_configured = Some((width, height));
+        match event {
+            zwlr_layer_surface_v1::Event::Configure { serial, width, height } => {
+                ls.ack_configure(serial);
+                state.layer_configured = Some((width, height));
+            }
+            zwlr_layer_surface_v1::Event::Closed => state.layer_closes += 1,
+            _ => {}
         }
     }
 }
@@ -378,12 +380,11 @@ impl FloatWindow {
     }
 }
 
-struct FakeDeskbar {
+struct FakeLayer {
     conn: Connection,
     queue: EventQueue<ClientState>,
     app: ClientState,
     dir: PathBuf,
-    seq: u32,
     surface: wl_surface::WlSurface,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     _pool: Option<wl_shm_pool::WlShmPool>,
@@ -391,18 +392,16 @@ struct FakeDeskbar {
     _file: Option<File>,
 }
 
-impl FakeDeskbar {
+impl FakeLayer {
     fn open(server: &TestServer, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
-        Self::open_on(server, true, anchor, exclusive_zone, w, h)
+        Self::open_layer(server, Layer::Top, "deskbar", anchor, exclusive_zone, w, h)
     }
 
-    /// As Deskbar itself asks: for no display by name, so on the main one
-    /// and following it.
-    fn open_following(server: &TestServer, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
-        Self::open_on(server, false, anchor, exclusive_zone, w, h)
+    fn desktop(server: &TestServer) -> Self {
+        Self::open_layer(server, Layer::Background, "desktop", Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right, -1, 0, 0)
     }
 
-    fn open_on(server: &TestServer, named: bool, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
+    fn open_layer(server: &TestServer, plane: Layer, name: &str, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
         let stream = UnixStream::connect(&server.wayland_socket).expect("connect wayland");
         let conn = Connection::from_socket(stream).unwrap();
         let mut queue = conn.new_event_queue::<ClientState>();
@@ -413,10 +412,11 @@ impl FakeDeskbar {
 
         let compositor = app.compositor.as_ref().unwrap().clone();
         let layer_shell = app.layer_shell.as_ref().unwrap().clone();
-        let output = app.output.clone().filter(|_| named);
+        // Tracker follows the main display. Deskbar names the display it belongs to.
+        let output = (name == "deskbar").then(|| app.output.as_ref().expect("Deskbar needs an output"));
         let surface = compositor.create_surface(&qh, ());
-        let layer = layer_shell.get_layer_surface(&surface, output.as_ref(), Layer::Top, "deskbar".into(), &qh, ());
-        let mut bar = Self { conn, queue, app, dir: server.guard.dir.clone(), seq: 0, surface, layer, _pool: None, _buffer: None, _file: None };
+        let layer = layer_shell.get_layer_surface(&surface, output, plane, name.into(), &qh, ());
+        let mut bar = Self { conn, queue, app, dir: server.guard.dir.clone(), surface, layer, _pool: None, _buffer: None, _file: None };
         bar.set_place(anchor, exclusive_zone, w, h);
         bar
     }
@@ -436,8 +436,10 @@ impl FakeDeskbar {
         let bh = if ch > 0 { ch as i32 } else { req_h as i32 };
         let qh = self.queue.handle();
         let shm = self.app.shm.as_ref().unwrap().clone();
-        let (file, pool, buffer) = make_buffer(&self.dir, "deskbar", self.seq, bw, bh, &shm, &qh);
-        self.seq += 1;
+        // Several layers can own buffers at the same time.
+        static NEXT_BUFFER: AtomicU32 = AtomicU32::new(0);
+        let seq = NEXT_BUFFER.fetch_add(1, Ordering::Relaxed);
+        let (file, pool, buffer) = make_buffer(&self.dir, "layer", seq, bw, bh, &shm, &qh);
         self.surface.attach(Some(&buffer), 0, 0);
         self.surface.commit();
         self.queue.roundtrip(&mut self.app).unwrap();
@@ -485,7 +487,7 @@ fn wait_until<T>(server: &TestServer, wins: &mut [&mut FloatWindow], desc: &str,
 #[ignore = "live: app_server routes clicks at the screen edge to Deskbar"]
 fn bottom_row_gets_clicks_against_the_screen_edges() {
     let server = TestServer::start("2560x1600");
-    let mut bar = FakeDeskbar::open(&server, Anchor::Bottom | Anchor::Left | Anchor::Right, 30, 1280, 30);
+    let mut bar = FakeLayer::open(&server, Anchor::Bottom | Anchor::Left | Anchor::Right, 30, 1280, 30);
     // A mouse pushed past the bottom stops at 799.999. At 2× the last
     // device pixel on the right starts at 1279.5 points.
     for (x, y) in [(640.0, 799.999), (1279.5, 785.0)] {
@@ -502,7 +504,7 @@ fn deskbar_reaches_the_last_pixel_without_losing_a_row() {
         let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
         settings.display.scale = scale;
         assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
-        let mut bar = FakeDeskbar::open(&server, Anchor::Bottom | Anchor::Right, 0, 172, 110);
+        let mut bar = FakeLayer::open(&server, Anchor::Bottom | Anchor::Right, 0, 172, 110);
         let path = server.guard.dir.join("bar.png");
         let shot = Request::Screenshot { path: path.to_string_lossy().into_owned(), format: olo_protocol::ImageFormat::Png, output: None, window: None, border: true, pointer: false, as_shown: false };
         assert!(matches!(server.request(&shot), Reply::Ok));
@@ -522,7 +524,7 @@ fn deskbar_reaches_the_last_pixel_without_losing_a_row() {
 #[test]
 fn moving_deskbar_clears_covered_floating_windows_and_leaves_untouched_alone() {
     let server = TestServer::start("2560x1600");
-    let mut deskbar = FakeDeskbar::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
+    let mut deskbar = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
     let mut alpha = FloatWindow::open(&server, "Alpha", "olo.test.alpha", 560, 360);
     let mut beta = FloatWindow::open(&server, "Beta", "olo.test.beta", 460, 340);
 
@@ -628,7 +630,7 @@ fn bottom_row_first_taking_edge_lifts_covered_window_and_shrinks_tall_window() {
     });
 
     // Bottom row Deskbar appears for the first time and takes the bottom 30 pt edge.
-    let _deskbar = FakeDeskbar::open(&server, Anchor::Bottom | Anchor::Left | Anchor::Right, 30, 1280, 30);
+    let _deskbar = FakeLayer::open(&server, Anchor::Bottom | Anchor::Left | Anchor::Right, 30, 1280, 30);
 
     let (ff_after, ft_after) = wait_until(&server, &mut [&mut foot, &mut tall], "Foot lifted and Tall shrunk", |s| {
         let ff = find_win(s, "Foot").frame?;
@@ -643,7 +645,7 @@ fn bottom_row_first_taking_edge_lifts_covered_window_and_shrinks_tall_window() {
 #[test]
 fn fold_unfold_leaves_window_alone_and_subsequent_move_still_clears() {
     let server = TestServer::start("2560x1600");
-    let mut deskbar = FakeDeskbar::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
+    let mut deskbar = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
     let mut right_win = FloatWindow::open(&server, "RightWin", "olo.test.right", 440, 320);
     let mut left_win = FloatWindow::open(&server, "LeftWin", "olo.test.left", 440, 320);
 
@@ -690,7 +692,7 @@ fn fold_unfold_leaves_window_alone_and_subsequent_move_still_clears() {
 #[test]
 fn deskbar_restart_at_same_spot_leaves_covered_window_alone() {
     let server = TestServer::start("2560x1600");
-    let deskbar = FakeDeskbar::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
+    let deskbar = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
     let mut win = FloatWindow::open(&server, "UnderBar", "olo.test.under", 440, 320);
 
     let id = wait_until(&server, &mut [&mut win], "mapped", |s| s.list_windows().into_iter().find(|w| w.title == "UnderBar" && w.frame.is_some()).map(|w| w.id));
@@ -709,33 +711,72 @@ fn deskbar_restart_at_same_spot_leaves_covered_window_alone() {
     deskbar.destroy();
     wait_until(&server, &mut [&mut win], "Deskbar layer gone", |s| (s.usable_area().width == 1280).then_some(()));
 
-    let _deskbar_restarted = FakeDeskbar::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
+    let _deskbar_restarted = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
     wait_until(&server, &mut [&mut win], "Deskbar layer back at TopRight", |s| (s.usable_area().width == 1104).then_some(()));
 
     assert_eq!(find_win(&server, "UnderBar").frame.unwrap(), before, "Deskbar restarting at the same spot must not move a window placed under it");
 }
 
-/// Inferno's monitor drops its link two and a half minutes into each sleep
-/// and comes back as a new display: the desktop, which names no display,
-/// was left on the one that went and on none from then on (the wallpaper
-/// and the pointer, nothing to click, at every wake: 2026-12-11). With no
-/// display such a layer surface is kept, and is on the next to come.
+/// A real connector returns with a fresh layer map. Use a second headless
+/// output for that case, then reuse it to check for a stale reservation.
 #[test]
-fn deskbar_outlives_the_only_display_leaving() {
-    let server = TestServer::start("2560x1600");
-    let mut deskbar = FakeDeskbar::open_following(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
-    wait_until(&server, &mut [], "Deskbar at Top Right", |s| (s.usable_area().width == 1104).then_some(()));
-    let display = server.only_display();
+fn desktop_and_deskbar_return_after_the_last_display_leaves() {
+    let server = TestServer::start("2560x1600,2880x1800");
+    std::thread::scope(|scope| {
+        // A Wayland round trip blocks if the compositor stops answering.
+        let (done, wait) = mpsc::channel::<()>();
+        let child = &server.guard.child;
+        scope.spawn(move || {
+            if let Err(mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(HANG_GUARD) {
+                let _ = child.lock().unwrap().kill();
+                panic!("hang guard waiting for the display change");
+            }
+        });
 
-    server.plug_display(&display, false);
-    assert!(server.has_layer("deskbar"), "with no display left Deskbar must still be a layer surface, kept for the next");
+        server.plug_display("HEADLESS-2", false);
+        let mut desktop = FakeLayer::desktop(&server);
+        let mut bar = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
+        assert_eq!(desktop.app.layer_configured, Some((1280, 800)));
+        assert_eq!(server.usable_area().width, 1104);
 
-    server.plug_display(&display, true);
-    let deadline = Instant::now() + Duration::from_secs(8);
-    while server.usable_area().width != 1104 {
-        assert!(Instant::now() < deadline, "Deskbar must be on the display again once it is back");
-        deskbar.queue.roundtrip(&mut deskbar.app).unwrap();
-        std::thread::sleep(Duration::from_millis(12));
-    }
-    assert!(server.has_layer("deskbar"));
+        for (leaving, width) in [("HEADLESS-1", 172), ("HEADLESS-2", 144)] {
+            server.plug_display(leaving, false);
+            bar.queue.roundtrip(&mut bar.app).unwrap();
+            desktop.queue.roundtrip(&mut desktop.app).unwrap();
+            let Reply::Outputs { outputs } = server.request(&Request::Outputs) else { panic!("missing outputs") };
+            let waiting = server.layers();
+            desktop.app.layer_configured = None;
+
+            // Keep the old client alive until after the new bar draws.
+            server.plug_display("HEADLESS-2", true);
+            desktop.queue.roundtrip(&mut desktop.app).unwrap();
+            let before = server.usable_area().width;
+            let mut replacement = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, width, 200);
+            bar.queue.roundtrip(&mut bar.app).unwrap();
+            let layers = server.layers();
+            let after = server.usable_area().width;
+            use olo_protocol::SyntheticEvent::{Button, Move};
+            for x in [640.0, 1400.0] {
+                let events = vec![Move { x, y: 100.0 }, Button { button: 0x110, pressed: true }, Button { button: 0x110, pressed: false }];
+                assert!(matches!(server.request(&Request::Synthetic { events }), Reply::Ok));
+            }
+            desktop.queue.roundtrip(&mut desktop.app).unwrap();
+            replacement.queue.roundtrip(&mut replacement.app).unwrap();
+            let desktop_clicks = std::mem::take(&mut desktop.app.presses);
+            let bar_clicks = replacement.app.presses;
+
+            assert!(outputs.is_empty());
+            assert_eq!(waiting, ["desktop"]);
+            assert_eq!(bar.app.layer_closes, 1);
+            assert_eq!(desktop.app.layer_closes, 0);
+            assert_eq!(desktop.app.layer_configured, Some((1440, 900)));
+            assert_eq!(before, 1440, "the closed bar still reserves space");
+            assert_eq!(layers, ["deskbar", "desktop"]);
+            assert_eq!(after, 1440 - width as i32 - 4);
+            assert_eq!((desktop_clicks, bar_clicks), (1, 1));
+            bar.destroy();
+            bar = replacement;
+        }
+        drop(done);
+    });
 }
