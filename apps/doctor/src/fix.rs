@@ -1869,7 +1869,7 @@ mod tests {
     /// of both. What the next start gets is read back from them.
     #[test]
     fn arch_boot_loaders_keep_the_argument() {
-        let tmp = tempfile::Builder::new().prefix("olo-doctor-arch-kargs-").tempdir_in("/var/tmp").unwrap();
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-arch-kargs-").tempdir().unwrap();
         let root = tmp.path().to_path_buf();
         let w = |p: &str, t: &str| {
             let p = root.join(p);
@@ -1905,7 +1905,7 @@ mod tests {
     /// kernel-install).
     #[test]
     fn the_boot_loader_is_told() {
-        let tmp = tempfile::Builder::new().prefix("olo-doctor-boot-tools-").tempdir_in("/var/tmp").unwrap();
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-boot-tools-").tempdir().unwrap();
         let root = tmp.path().to_path_buf();
         let w = |p: &str, t: &str| {
             let p = root.join(p);

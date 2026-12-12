@@ -495,7 +495,7 @@ mod tests {
     /// A test's own scratch folder on disk (never /tmp, which is RAM),
     /// removed when it's dropped.
     fn scratch(what: &str) -> tempfile::TempDir {
-        tempfile::Builder::new().prefix(&format!("olo-updates-{what}-")).tempdir_in("/var/tmp").unwrap()
+        tempfile::Builder::new().prefix(&format!("olo-updates-{what}-")).tempdir().unwrap()
     }
 
     #[test]

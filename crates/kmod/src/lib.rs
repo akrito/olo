@@ -198,15 +198,15 @@ pub mod builds {
             assert_eq!(build_id(gnu).as_deref(), Some(KERNEL));
             assert_eq!(build_id(&[gnu, gnu].concat()), None);
             assert_eq!(build_id(&notes_for_tests("")), None);
-            let root = std::path::PathBuf::from(format!("/var/tmp/olo-kmod-builds-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
-            assert_eq!(running(&root, "ttm"), None);
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            assert_eq!(running(root, "ttm"), None);
             std::fs::create_dir_all(root.join("sys/kernel")).unwrap();
             std::fs::create_dir_all(root.join("sys/module/ttm/notes")).unwrap();
             std::fs::write(root.join("sys/kernel/notes"), notes_for_tests(KERNEL)).unwrap();
-            assert_eq!(running(&root, "ttm"), None, "the module doesn't say");
+            assert_eq!(running(root, "ttm"), None, "the module doesn't say");
             std::fs::write(root.join("sys/module/ttm/notes/.note.gnu.build-id"), notes_for_tests(TTM)).unwrap();
-            let builds = running(&root, "ttm").unwrap();
+            let builds = running(root, "ttm").unwrap();
             assert_eq!(builds, (KERNEL.to_owned(), TTM.to_owned()));
             let (k, next) = ("7.3.4-300.fc45.x86_64", "7.3.5-300.fc45.x86_64");
             let list = format!("# {k} {KERNEL} {TTM}\n\n  {next} {KERNEL} {TTM}  \n{k} {KERNEL}\n");
@@ -217,7 +217,6 @@ pub mod builds {
             let list = format!("{k} {KERNEL} {TTM} 5cb978 more\n");
             assert_eq!(entry(&list, k, &builds), Some(vec!["5cb978", "more"]));
             assert_eq!(entry(&list, next, &builds), None);
-            let _ = std::fs::remove_dir_all(root);
         }
     }
 }
@@ -401,7 +400,7 @@ mod tests {
     /// here fails with what that kernel's build printed.
     #[test]
     fn a_failed_build_says_the_compilers_error() {
-        let tmp = tempfile::Builder::new().prefix("olo-kmod-build-").tempdir_in("/var/tmp").unwrap();
+        let tmp = tempfile::Builder::new().prefix("olo-kmod-build-").tempdir().unwrap();
         let dir = tmp.path().to_path_buf();
         let headers = dir.join("headers");
         std::fs::create_dir_all(&headers).unwrap();
@@ -420,27 +419,23 @@ mod tests {
     const MODULE: Module = Module { name: "olo_test", state: "olo-test", files: &[("Kbuild", "obj-m := olo_test.o\n"), ("olo_test.c", "the source"), ("olo_test.h", "its header")] };
     const K: &str = "7.2.15-300.fc45.x86_64";
 
-    struct Tree(Places);
+    struct Tree {
+        places: Places,
+        _dir: tempfile::TempDir,
+    }
 
     impl Tree {
         fn new(name: &str) -> Tree {
-            let root = PathBuf::from(format!("/var/tmp/olo-kmod-test-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
-            std::fs::create_dir_all(&root).unwrap();
-            Tree(Places { root })
+            let dir = tempfile::Builder::new().prefix(&format!("olo-kmod-{name}-")).tempdir().unwrap();
+            let root = dir.path().to_owned();
+            Tree { places: Places { root }, _dir: dir }
         }
 
         fn headers(&self, release: &str) {
-            let dir = self.0.headers(release);
+            let dir = self.places.headers(release);
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("Makefile"), "").unwrap();
-            std::fs::write(self.0.kernels().join(release).join("vmlinuz"), "").unwrap();
-        }
-    }
-
-    impl Drop for Tree {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0.root);
+            std::fs::write(self.places.kernels().join(release).join("vmlinuz"), "").unwrap();
         }
     }
 
@@ -477,7 +472,7 @@ mod tests {
     #[test]
     fn built_from_its_source_and_installed() {
         let tree = Tree::new("built");
-        let places = &tree.0;
+        let places = &tree.places;
         let mut kernel = Fake { fails: false, built: 0 };
         assert_eq!(build(places, &MODULE, K, &mut kernel), Err(format!("this kernel's headers aren't installed (the kernel-devel package for {K})")));
         tree.headers(K);
@@ -500,7 +495,7 @@ mod tests {
     #[test]
     fn old_kernels_builds_are_removed() {
         let tree = Tree::new("tidy");
-        let places = &tree.0;
+        let places = &tree.places;
         tree.headers(K);
         tree.headers("7.2.14-300.fc45.x86_64");
         let (kept, gone, shared, ours_too) = ("7.2.14-300.fc45.x86_64", "7.1.9-200.fc44.x86_64", "7.1.8-200.fc44.x86_64", "7.1.7-200.fc44.x86_64");
@@ -523,9 +518,9 @@ mod tests {
     #[test]
     fn how_it_went_is_said() {
         let tree = Tree::new("said");
-        say(&tree.0, &MODULE, "failed: no compiler");
-        assert_eq!(read(&tree.0.said(&MODULE)).as_deref(), Some("failed: no compiler\n"));
-        assert!(tree.0.said(&MODULE).ends_with("run/olo-test/status"));
+        say(&tree.places, &MODULE, "failed: no compiler");
+        assert_eq!(read(&tree.places.said(&MODULE)).as_deref(), Some("failed: no compiler\n"));
+        assert!(tree.places.said(&MODULE).ends_with("run/olo-test/status"));
         assert!(!release().is_empty());
     }
 }

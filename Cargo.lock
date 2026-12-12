@@ -7540,6 +7540,7 @@ dependencies = [
  "olo-crash",
  "olo-kmod",
  "olo-net",
+ "tempfile",
 ]
 
 [[package]]

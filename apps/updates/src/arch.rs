@@ -744,7 +744,7 @@ mod tests {
         if !Path::new("/usr/lib/libalpm.so.16").exists() {
             return;
         }
-        let tmp = tempfile::Builder::new().prefix("olo-updates-replaced-").tempdir_in("/var/tmp").unwrap();
+        let tmp = tempfile::Builder::new().prefix("olo-updates-replaced-").tempdir().unwrap();
         let root = tmp.path().to_path_buf();
         pac::fake::installed(&root, &[("pipewire-media-session", "1:0.4.2-3", &["usr/bin/pipewire-media-session"]), ("nano", "8.6-1", &["usr/bin/nano"])]);
         pac::fake::repository(&root, &[("wireplumber", "0.5.12-1", "pipewire-media-session", &["usr/bin/wireplumber"]), ("nano", "8.7-1", "", &["usr/bin/nano"])]);

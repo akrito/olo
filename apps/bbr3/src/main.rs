@@ -248,31 +248,28 @@ mod tests {
     use std::path::Path;
 
     /// A computer in a folder, removed when the test is over.
-    struct Tree(Places);
+    struct Tree {
+        places: Places,
+        _dir: tempfile::TempDir,
+    }
 
     impl Tree {
         fn new(name: &str) -> Tree {
-            let root = PathBuf::from(format!("/var/tmp/olo-bbr3-test-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
+            let dir = tempfile::Builder::new().prefix(&format!("olo-bbr3-{name}-")).tempdir().unwrap();
+            let root = dir.path().to_owned();
             let net = root.join("proc/sys/net/ipv4");
             std::fs::create_dir_all(&net).unwrap();
             std::fs::write(net.join("tcp_congestion_control"), "cubic\n").unwrap();
             std::fs::write(net.join("tcp_available_congestion_control"), "reno cubic\n").unwrap();
-            Tree(Places { root })
+            Tree { places: Places { root }, _dir: dir }
         }
 
         /// A kernel installed, with its headers.
         fn headers(&self, release: &str) {
-            let dir = self.0.headers(release);
+            let dir = self.places.headers(release);
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("Makefile"), "").unwrap();
-            std::fs::write(self.0.kernels().join(release).join("vmlinuz"), "").unwrap();
-        }
-    }
-
-    impl Drop for Tree {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0.root);
+            std::fs::write(self.places.kernels().join(release).join("vmlinuz"), "").unwrap();
         }
     }
 
@@ -288,7 +285,7 @@ mod tests {
 
     impl Fake {
         fn new(tree: &Tree) -> Fake {
-            Fake { places: tree.0.clone(), built: 0, loaded: 0, refuses: 0, in_use: false }
+            Fake { places: tree.places.clone(), built: 0, loaded: 0, refuses: 0, in_use: false }
         }
     }
 
@@ -332,7 +329,7 @@ mod tests {
     #[test]
     fn built_once_a_kernel_loaded_and_chosen_at_each_start() {
         let tree = Tree::new("built-once");
-        let places = &tree.0;
+        let places = &tree.places;
         tree.headers(K);
         let mut kernel = Fake::new(&tree);
         assert_eq!(ensure(places, K, &mut kernel, None), Ok(Done::BuiltAndLoaded));
@@ -377,7 +374,7 @@ mod tests {
     fn built_for_the_kernel_an_update_brings_at_its_first_start() {
         const NEXT: &str = "7.3.3-300.fc45.x86_64";
         let tree = Tree::new("update");
-        let places = &tree.0;
+        let places = &tree.places;
         tree.headers(K);
         let mut kernel = Fake::new(&tree);
         assert_eq!(ensure(places, K, &mut kernel, None), Ok(Done::BuiltAndLoaded));
@@ -424,7 +421,7 @@ mod tests {
     #[test]
     fn built_again_for_a_new_source_or_a_changed_kernel() {
         let tree = Tree::new("built-again");
-        let places = &tree.0;
+        let places = &tree.places;
         tree.headers(K);
         let mut kernel = Fake::new(&tree);
         std::fs::create_dir_all(places.module(&MODULE, K).parent().unwrap()).unwrap();
@@ -459,7 +456,7 @@ mod tests {
     #[test]
     fn the_kernels_own_bbr3_module_is_chosen() {
         let tree = Tree::new("kernels-module");
-        let places = &tree.0;
+        let places = &tree.places;
         let mut kernel = Fake::new(&tree);
         let ipv4 = places.kernels().join(K).join("kernel/net/ipv4");
         std::fs::create_dir_all(&ipv4).unwrap();
@@ -481,7 +478,7 @@ mod tests {
     #[test]
     fn the_kernels_own_bbrv3_is_chosen() {
         let tree = Tree::new("kernels");
-        let places = &tree.0;
+        let places = &tree.places;
         let mut kernel = Fake::new(&tree);
         assert_eq!(ensure(places, K, &mut kernel, Some(3)), Ok(Done::Kernels));
         assert_eq!((kernel.built, kernel.loaded, default(places).as_deref()), (0, 0, Some("bbr")));
@@ -497,7 +494,7 @@ mod tests {
     #[test]
     fn what_it_cant_do_is_said() {
         let tree = Tree::new("cant");
-        let places = &tree.0;
+        let places = &tree.places;
         let mut kernel = Fake::new(&tree);
         let e = ensure(places, K, &mut kernel, None).unwrap_err();
         assert_eq!(e, format!("this kernel's headers aren't installed (the kernel-devel package for {K})"));
@@ -532,15 +529,15 @@ mod tests {
         let release = release();
         let real = Places::here().headers(&release);
         assert!(real.join("Makefile").is_file(), "kernel-devel for {release} isn't installed");
-        std::fs::create_dir_all(tree.0.kernels().join(&release)).unwrap();
-        std::os::unix::fs::symlink(std::fs::canonicalize(&real).unwrap(), tree.0.headers(&release)).unwrap();
-        olo_kmod::build(&tree.0, &MODULE, &release, &mut Running).unwrap();
-        let module = std::fs::read(tree.0.module(&MODULE, &release)).unwrap();
+        std::fs::create_dir_all(tree.places.kernels().join(&release)).unwrap();
+        std::os::unix::fs::symlink(std::fs::canonicalize(&real).unwrap(), tree.places.headers(&release)).unwrap();
+        olo_kmod::build(&tree.places, &MODULE, &release, &mut Running).unwrap();
+        let module = std::fs::read(tree.places.module(&MODULE, &release)).unwrap();
         let has = |what: &str| module.windows(what.len()).any(|w| w == what.as_bytes());
         assert!(has(&format!("vermagic={release} ")) && has("bbr3") && has("version=3"));
         // (Not the self-checking build: no probe on every packet sent.)
         assert!(!has("__tcp_transmit_skb"));
-        assert!(olo_kmod::built(&tree.0, &MODULE, &release));
+        assert!(olo_kmod::built(&tree.places, &MODULE, &release));
     }
 
     /// The real build for another kernel than the running one: the one
@@ -556,10 +553,10 @@ mod tests {
         let (release, headers) = next.split_once('=').expect("RELEASE=HEADERS");
         assert_ne!(release, olo_kmod::release(), "another kernel than the running one");
         let tree = Tree::new("next-build");
-        std::fs::create_dir_all(tree.0.kernels().join(release)).unwrap();
-        std::os::unix::fs::symlink(std::fs::canonicalize(headers).unwrap(), tree.0.headers(release)).unwrap();
-        olo_kmod::build(&tree.0, &MODULE, release, &mut Running).unwrap();
-        let module = std::fs::read(tree.0.module(&MODULE, release)).unwrap();
+        std::fs::create_dir_all(tree.places.kernels().join(release)).unwrap();
+        std::os::unix::fs::symlink(std::fs::canonicalize(headers).unwrap(), tree.places.headers(release)).unwrap();
+        olo_kmod::build(&tree.places, &MODULE, release, &mut Running).unwrap();
+        let module = std::fs::read(tree.places.module(&MODULE, release)).unwrap();
         let has = |what: &str| module.windows(what.len()).any(|w| w == what.as_bytes());
         assert!(has(&format!("vermagic={release} ")) && has("bbr3") && has("version=3"));
     }

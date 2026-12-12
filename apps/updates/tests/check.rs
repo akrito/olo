@@ -8,7 +8,7 @@ use std::process::Command;
 /// run looked again and told the same updates again.
 #[test]
 fn the_check_keeps_when_it_looked() {
-    let tmp = tempfile::Builder::new().prefix("olo-updates-check-").tempdir_in("/var/tmp").unwrap();
+    let tmp = tempfile::Builder::new().prefix("olo-updates-check-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     // An Arch with nothing installed and no repositories: nothing waits,
     // so the check notifies nothing and only writes what it keeps.

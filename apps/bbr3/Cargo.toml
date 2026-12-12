@@ -13,3 +13,6 @@ path = "src/main.rs"
 olo-crash.workspace = true
 olo-kmod.workspace = true
 olo-net.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

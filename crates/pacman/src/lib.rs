@@ -588,7 +588,7 @@ pub(crate) mod tests {
     /// A test's own scratch folder, made afresh on disk (never /tmp, which
     /// is RAM), readable only by this user and removed when it's dropped.
     pub fn scratch(what: &str) -> tempfile::TempDir {
-        tempfile::Builder::new().prefix(&format!("olo-pacman-{what}-")).tempdir_in("/var/tmp").unwrap()
+        tempfile::Builder::new().prefix(&format!("olo-pacman-{what}-")).tempdir().unwrap()
     }
 
     pub fn write(root: &Path, p: &str, text: &str) {

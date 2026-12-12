@@ -100,7 +100,7 @@ mod tests {
     /// DKMS modules with them), none for what Arch doesn't need.
     #[test]
     fn packages_are_named_as_the_system_names_them() {
-        let tmp = tempfile::Builder::new().prefix("olo-doctor-distro-").tempdir_in("/var/tmp").unwrap();
+        let tmp = tempfile::Builder::new().prefix("olo-doctor-distro-").tempdir().unwrap();
         let fs = tmp.path().to_path_buf();
         let w = |p: &str, t: &str| {
             let p = fs.join(p);
