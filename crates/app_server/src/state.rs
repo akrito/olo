@@ -130,6 +130,18 @@ impl ClientData for ClientState {
     }
 }
 
+/// A layer commit can change the room for icons without changing the
+/// room for windows. Deskbar's column takes space only from windows.
+#[derive(Debug, Default)]
+pub(crate) struct LayerAreas {
+    pub usable: Option<Rectangle<i32, Logical>>,
+    pub free: Option<Rectangle<i32, Logical>>,
+    pub deskbar: Option<olo_protocol::deskbar::Spot>,
+    pub geometry: Option<Rectangle<i32, Logical>>,
+    pub panels: [Vec<(String, i32)>; 4],
+    pub gone: [Option<(String, i32)>; 4],
+}
+
 #[derive(Debug)]
 pub struct AnvilState<BackendData: Backend + 'static> {
     pub backend_data: BackendData,
@@ -143,23 +155,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     // desktop
     pub space: Space<WindowElement>,
     pub popups: PopupManager,
-    /// Each display's room for windows as it was when its Deskbar last
-    /// drew (`usable_area`, by the display's name): Deskbar folding away,
-    /// or back, changes it, and windows arranged in it follow
-    /// (`deskbar_drew`).
-    pub usable_was: std::collections::HashMap<String, Rectangle<i32, Logical>>,
-    /// Each display's free area as last told (`free_area`, by the
-    /// display's name): the Shelf's strip changing tells the desktop.
-    pub free_was: std::collections::HashMap<String, Option<Rectangle<i32, Logical>>>,
-    /// How deep the strips other layer surfaces than Deskbar keep along
-    /// each display's edges were last known (`newly_kept`): only a strip
-    /// that is new moves floating windows clear of it.
-    pub panel_insets_was: std::collections::HashMap<String, [i32; 4]>,
-    /// Each display's last active unfolded Deskbar spot (`usable_maybe_changed`):
-    /// when Deskbar moves to a new spot (or first appears on a display), floating
-    /// windows covered by it move clear once, while folds, restarts at the same
-    /// spot, and windows dragged under it afterwards never shove windows aside.
-    pub deskbar_spot_was: std::collections::HashMap<String, olo_protocol::deskbar::Spot>,
+    /// Last layout on each connector. Folding or restarting a panel in
+    /// the same place leaves windows put there by hand alone.
+    pub(crate) layer_areas: HashMap<Output, LayerAreas>,
     /// Where windows go on each display, as last told
     /// (`Event::UsableAreasChanged`, `tell_usable_areas`).
     pub usable_told: Vec<olo_protocol::UsableArea>,
@@ -1753,10 +1751,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             handle,
             space: Space::default(),
             popups: PopupManager::default(),
-            usable_was: Default::default(),
-            free_was: Default::default(),
-            panel_insets_was: Default::default(),
-            deskbar_spot_was: Default::default(),
+            layer_areas: HashMap::new(),
             usable_told: Vec::new(),
             menus: Default::default(),
             popup_grab: None,

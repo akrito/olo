@@ -340,7 +340,7 @@ impl FloatWindow {
             d
         });
         surface.commit();
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + HANG_GUARD;
         while !app.configured {
             assert!(Instant::now() < deadline, "xdg configure timeout for {title}");
             queue.roundtrip(&mut app).unwrap();
@@ -461,7 +461,7 @@ impl FakeLayer {
     fn destroy(mut self) {
         self.layer.destroy();
         self.surface.destroy();
-        let _ = self.queue.roundtrip(&mut self.app);
+        self.queue.roundtrip(&mut self.app).unwrap();
     }
 }
 
@@ -717,11 +717,8 @@ fn deskbar_restart_at_same_spot_leaves_covered_window_alone() {
     assert_eq!(find_win(&server, "UnderBar").frame.unwrap(), before, "Deskbar restarting at the same spot must not move a window placed under it");
 }
 
-/// A real connector returns with a fresh layer map. Use a second headless
-/// output for that case, then reuse it to check for a stale reservation.
-#[test]
-fn desktop_and_deskbar_return_after_the_last_display_leaves() {
-    let server = TestServer::start("2560x1600,2880x1800");
+fn with_server(size: &str, check: impl FnOnce(&TestServer)) {
+    let server = TestServer::start(size);
     std::thread::scope(|scope| {
         // A Wayland round trip blocks if the compositor stops answering.
         let (done, wait) = mpsc::channel::<()>();
@@ -729,13 +726,23 @@ fn desktop_and_deskbar_return_after_the_last_display_leaves() {
         scope.spawn(move || {
             if let Err(mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(HANG_GUARD) {
                 let _ = child.lock().unwrap().kill();
-                panic!("hang guard waiting for the display change");
+                panic!("app_server stopped answering");
             }
         });
 
+        check(&server);
+        drop(done);
+    });
+}
+
+/// A real connector returns with a fresh layer map. Use a second headless
+/// output for that case, then reuse it to check for a stale reservation.
+#[test]
+fn desktop_and_deskbar_return_after_the_last_display_leaves() {
+    with_server("2560x1600,2880x1800", |server| {
         server.plug_display("HEADLESS-2", false);
-        let mut desktop = FakeLayer::desktop(&server);
-        let mut bar = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
+        let mut desktop = FakeLayer::desktop(server);
+        let mut bar = FakeLayer::open(server, Anchor::Top | Anchor::Right, 0, 172, 200);
         assert_eq!(desktop.app.layer_configured, Some((1280, 800)));
         assert_eq!(server.usable_area().width, 1104);
 
@@ -751,7 +758,7 @@ fn desktop_and_deskbar_return_after_the_last_display_leaves() {
             server.plug_display("HEADLESS-2", true);
             desktop.queue.roundtrip(&mut desktop.app).unwrap();
             let before = server.usable_area().width;
-            let mut replacement = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, width, 200);
+            let mut replacement = FakeLayer::open(server, Anchor::Top | Anchor::Right, 0, width, 200);
             bar.queue.roundtrip(&mut bar.app).unwrap();
             let layers = server.layers();
             let after = server.usable_area().width;
@@ -777,59 +784,102 @@ fn desktop_and_deskbar_return_after_the_last_display_leaves() {
             bar.destroy();
             bar = replacement;
         }
-        drop(done);
     });
 }
 
 #[test]
-fn the_shelf_moving_edge_clears_windows_under_its_new_strip() {
-    // 2560 × 1600 at 2×: 1280 × 800 points, Deskbar in the top right.
-    let server = TestServer::start("2560x1600");
-    let _deskbar = FakeLayer::open(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
-    let mut low = FloatWindow::open(&server, "Low", "olo.test.low", 400, 300);
-    let mut side = FloatWindow::open(&server, "Side", "olo.test.side", 400, 300);
-    let low_id = wait_until(&server, &mut [&mut low, &mut side], "Low mapped", |s| s.list_windows().into_iter().find(|w| w.title == "Low" && w.frame.is_some()).map(|w| w.id));
-    let side_id = wait_until(&server, &mut [&mut low, &mut side], "Side mapped", |s| s.list_windows().into_iter().find(|w| w.title == "Side" && w.frame.is_some()).map(|w| w.id));
-    wait_until(&server, &mut [&mut low, &mut side], "Deskbar's column", |s| (s.usable_area().width == 1104).then_some(()));
-    let place = |s: &TestServer, wins: &mut [&mut FloatWindow], id: u64, title: &str, x: i32, y: i32| {
-        let f = find_win(s, title).frame.unwrap();
-        s.place(id, Frame { x, y, width: f.width, height: f.height });
-        wait_until(s, wins, "placed", |s| find_win(s, title).frame.filter(|f| f.x == x && f.y == y))
-    };
-    // Low's foot at the screen's bottom, in the middle; Side at the right
-    // edge, under Deskbar's column but below Deskbar.
-    let low_h = find_win(&server, "Low").frame.unwrap().height;
-    let low_at = place(&server, &mut [&mut low, &mut side], low_id, "Low", 400, 800 - low_h);
-    let side_w = find_win(&server, "Side").frame.unwrap().width;
-    let side_at = place(&server, &mut [&mut low, &mut side], side_id, "Side", 1280 - side_w, 260);
-    assert!(side_at.y + side_at.height < 720, "Side must be clear of the bottom strip");
+fn a_panel_clears_only_the_edge_it_newly_reserves() {
+    with_server("2560x1600", |server| {
+        let _bar = FakeLayer::open(server, Anchor::Top | Anchor::Right, 0, 172, 200);
+        let _low = FloatWindow::open(server, "Low", "olo.test.low", 400, 300);
+        let _side = FloatWindow::open(server, "Side", "olo.test.side", 400, 300);
+        let low = find_win(server, "Low");
+        let side = find_win(server, "Side");
+        let foot = low.frame.unwrap();
+        let edge = side.frame.unwrap();
+        let foot = Frame { x: 400, y: 800 - foot.height, ..foot };
+        let edge = Frame { x: 1280 - edge.width, y: 260, ..edge };
+        let place = |id, frame| assert!(matches!(server.request(&Request::Place { id, frame }), Reply::Ok));
+        place(low.id, foot);
+        place(side.id, edge);
+        let frames = || (find_win(server, "Low").frame.unwrap(), find_win(server, "Side").frame.unwrap());
+        assert_eq!(frames(), (foot, edge));
 
-    // The Shelf along the bottom keeps 80 points there: Low lifts above it,
-    // Side stays.
-    let mut shelf = FakeLayer::open_layer(&server, Layer::Top, "shelf", Anchor::Bottom, 80, 600, 80);
-    let lifted = wait_until(&server, &mut [&mut low, &mut side], "Low lifted above the Shelf", |s| find_win(s, "Low").frame.filter(|f| f.y + f.height == 720));
-    assert_eq!((lifted.x, lifted.width, lifted.height), (low_at.x, low_at.width, low_at.height));
-    assert_eq!(find_win(&server, "Side").frame.unwrap(), side_at);
+        // Each layer commit has made a Wayland round trip before we ask for
+        // the frames. Neither window needs a resize to clear the panel.
+        let mut panel = FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Bottom, 80, 600, 80);
+        let lifted = Frame { y: foot.y - 80, ..foot };
+        assert_eq!(frames(), (lifted, edge));
 
-    // Moved to the right edge: Side moves just clear of it, still under
-    // Deskbar's column, where the person had it; Low stays where it went
-    // (the bottom is free again, but nothing moves back).
-    shelf.set_place(Anchor::Right, 80, 80, 600);
-    let cleared = wait_until(&server, &mut [&mut low, &mut side], "Side clear of the Shelf", |s| find_win(s, "Side").frame.filter(|f| f.x != side_at.x));
-    assert_eq!(cleared.x + cleared.width, 1200, "Side moves just clear of the Shelf's strip, not of Deskbar's column too");
-    assert_eq!((cleared.y, cleared.width, cleared.height), (side_at.y, side_at.width, side_at.height));
-    assert_eq!(find_win(&server, "Low").frame.unwrap(), lifted);
+        // Side is below Deskbar. It clears the strip but stays in the column.
+        panel.set_place(Anchor::Right, 80, 80, 600);
+        let clear = Frame { x: edge.x - 80, ..edge };
+        assert_eq!(frames(), (lifted, clear));
+        assert_eq!(server.usable_area().width, 1024);
 
-    // The Shelf quits; the person puts Side back at the edge; the Shelf
-    // comes back at the right edge as before: Side stays where they put it.
-    shelf.destroy();
-    wait_until(&server, &mut [&mut low, &mut side], "the Shelf's strip gone", |s| (s.usable_area().width == 1104).then_some(()));
-    let side_back = place(&server, &mut [&mut low, &mut side], side_id, "Side", 1280 - side_w, 260);
-    let _shelf = FakeLayer::open_layer(&server, Layer::Top, "shelf", Anchor::Right, 80, 80, 600);
-    // (app_server moves windows clear in the step that changes the usable
-    // area, so once the area is back, any move has been made.)
-    wait_until(&server, &mut [&mut low, &mut side], "the Shelf's strip back", |s| (s.usable_area().width == 1024).then_some(()));
-    assert_eq!(find_win(&server, "Side").frame.unwrap(), side_back, "the Shelf coming back where it was must not move a window put under it");
+        panel.destroy();
+        assert_eq!(server.usable_area().width, 1104);
+        place(side.id, edge);
+        let mut panel = FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Right, 80, 80, 600);
+        assert_eq!(server.usable_area().width, 1024);
+        assert_eq!(frames(), (lifted, edge), "a restart moved a window left there by hand");
+
+        panel.set_place(Anchor::Right, 96, 96, 600);
+        assert_eq!(frames(), (lifted, Frame { x: edge.x - 96, ..edge }));
+
+        panel.set_place(Anchor::Right, 40, 40, 600);
+        assert_eq!(frames(), (lifted, Frame { x: edge.x - 96, ..edge }), "a shrink moved a window");
+        place(side.id, edge);
+        let second = FakeLayer::open_layer(server, Layer::Top, "second", Anchor::Right, 40, 40, 600);
+        assert_eq!(frames(), (lifted, clear));
+        second.destroy();
+        place(side.id, edge);
+        let again = FakeLayer::open_layer(server, Layer::Top, "second", Anchor::Right, 40, 40, 600);
+        assert_eq!(frames(), (lifted, edge), "the second panel restarted beside the first");
+        again.destroy();
+        // A different panel can take the same space as the one that quit.
+        panel.destroy();
+        place(side.id, edge);
+        let replacement = FakeLayer::open_layer(server, Layer::Top, "replacement", Anchor::Right, 40, 40, 600);
+        assert_eq!(frames(), (lifted, Frame { x: edge.x - 40, ..edge }), "another panel took the edge");
+        replacement.destroy();
+    });
+}
+
+#[test]
+fn a_returning_output_has_no_old_panel_reservation() {
+    with_server("2560x1600", |server| {
+        FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Right, 80, 80, 600).destroy();
+        server.plug_display("HEADLESS-1", false);
+        server.plug_display("HEADLESS-1", true);
+        let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
+        settings.display.scale = 1.0;
+        assert!(matches!(server.request(&Request::SetSettings { settings }), Reply::Ok));
+        assert_eq!(server.usable_area().width, 2560);
+        let _window = FloatWindow::open(server, "Side", "olo.test.side", 400, 300);
+        let side = find_win(server, "Side");
+        let frame = side.frame.unwrap();
+        let at = Frame { x: 2560 - frame.width, y: 260, ..frame };
+        server.place(side.id, at);
+        assert_eq!(find_win(server, "Side").frame, Some(at));
+        let _panel = FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Right, 80, 80, 600);
+        assert_eq!(find_win(server, "Side").frame, Some(Frame { x: at.x - 80, ..at }));
+    });
+}
+
+#[test]
+fn panel_margins_cannot_extend_the_display() {
+    with_server("2560x1600", |server| {
+        let mut panel = FakeLayer::open_layer(server, Layer::Top, "panel", Anchor::Right, 80, 80, 600);
+        let mut widths = Vec::new();
+        for margin in [1, i32::MIN, -40] {
+            panel.layer.set_margin(0, margin, 0, 0);
+            panel.set_place(Anchor::Right, if margin == 1 { i32::MAX } else { 80 }, 80, 600);
+            let Reply::UsableAreas { areas } = server.request(&Request::UsableAreas) else { panic!("no areas") };
+            widths.push((areas[0].area.width, areas[0].free.unwrap().width));
+        }
+        assert_eq!(widths, [(0, 0), (1280, 1280), (1240, 1240)]);
+    });
 }
 
 #[test]
