@@ -43873,9 +43873,13 @@ and caller type to the service. A project's agents can list and use its
 shared items. A share can end at a chosen time. People can use unshared
 items and change sharing.
 
+Never import a release key on a host with a legacy Vault. It offers
+every usable key to SSH. Set up the Vault service first.
+
 Before sharing a release key, a person imports it with sharing off and
-runs `oa vault reserve TREE ITEM ROLE`. Use `crx` for Chrome's RSA-4096
-key, `ed25519` or `ml-dsa-87` for the two release keys. The service checks
+runs `oa vault reserve TREE ITEM ROLE`. Olo requires a 4096-bit RSA key
+for its Chrome extension (`crx`). Use `ed25519` or `ml-dsa-87` for the
+two release keys. The service checks
 that the item has one PKCS#8 private key of the right kind. Reservation
 does not grant permission to sign. An agent cannot reserve an item.
 

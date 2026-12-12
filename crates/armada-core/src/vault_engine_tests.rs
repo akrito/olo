@@ -32,6 +32,20 @@ mod vault_service_tests {
         }
     }
 
+    #[test]
+    fn a_legacy_host_warns_that_it_cannot_keep_release_keys_out_of_ssh() {
+        let (eng, _dir) = two_projects();
+        let person = person("sam");
+        let reserve = Request::VaultReserve { tree_id: "website".into(), item_id: "key".into(), role: olo_armada_proto::VaultReleaseRole::Crx };
+        let clear = Request::VaultAllowSsh { fingerprint: "SHA256:sample".into() };
+        for request in [reserve, clear] {
+            let reply = ask(&eng, &person, request);
+            assert_eq!(reply.error_code.as_deref(), Some("vault_setup_required"));
+            let why = reply.error.unwrap();
+            assert!(why.contains("Vault service") && why.contains("release key") && why.contains("SSH"), "{why}");
+        }
+    }
+
     struct Service {
         socket: PathBuf,
         clock: Arc<AtomicI64>,

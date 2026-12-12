@@ -77,7 +77,14 @@ impl Backend {
             Self::Service(installation) => call(installation, request),
             Self::Moving(_) => Err(("vault_moving".into(), "Armada is moving this host’s Vault. Try again when the move finishes.".into())),
             Self::Unavailable => Err(unavailable()),
-            Self::Legacy(_) => Err(("vault_setup_required".into(), "Set up the Vault service to share individual items.".into())),
+            Self::Legacy(_) => {
+                let why = match request {
+                    Call::Reserve { .. } => "Set up the Vault service before importing a release key. A legacy Vault cannot keep it out of SSH.",
+                    Call::AllowSsh { .. } => "Only the Vault service keeps release key fingerprints for SSH. This host still uses the legacy Vault.",
+                    _ => "Set up the Vault service to share individual items.",
+                };
+                Err(("vault_setup_required".into(), why.into()))
+            }
         }
     }
 }

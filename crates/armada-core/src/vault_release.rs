@@ -30,7 +30,7 @@ pub(super) fn ssh_identity(fields: &[VaultFieldPayload], role: VaultReleaseRole)
             let public = key.public_key();
             let n = public.modulus().big_endian_without_leading_zero();
             if n.len() != 512 || n[0] < 128 {
-                return Err(VaultError::Invalid("Chrome extensions need a 4096-bit RSA key."));
+                return Err(VaultError::Invalid("Olo requires a 4096-bit RSA key for its Chrome extension."));
             }
             put(&mut blob, b"ssh-rsa");
             // SSH encodes both positive integers as signed mpints.
