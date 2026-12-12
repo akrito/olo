@@ -242,13 +242,21 @@ pub fn cached(cache_dirs: &[PathBuf]) -> HashMap<(String, String), PathBuf> {
     kept
 }
 
-/// Whether the running kernel's files are gone (an update replaced it):
-/// a restart is needed to use the new one, and modules not loaded yet
-/// won't load until then.
-pub fn kernel_replaced(root: &Path) -> bool {
-    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-    let release = release.trim();
-    !release.is_empty() && !root.join("usr/lib/modules").join(release).join("vmlinuz").exists()
+/// The image OS Updates found for the running kernel before an update.
+/// A custom kernel may never have put an image in the modules folder.
+pub struct RunningKernel(Option<PathBuf>);
+
+impl RunningKernel {
+    pub fn observe(root: &Path) -> Self {
+        let release = std::fs::read_to_string(root.join("proc/sys/kernel/osrelease")).unwrap_or_default();
+        let release = release.trim();
+        let image = root.join("usr/lib/modules").join(release).join("vmlinuz");
+        Self((!release.is_empty() && image.is_file()).then_some(image))
+    }
+
+    pub fn replaced(&self) -> bool {
+        self.0.as_ref().is_some_and(|image| matches!(image.try_exists(), Ok(false)))
+    }
 }
 
 /// Each system service whose processes still run a program or library
@@ -318,6 +326,21 @@ fn deleted_mappings(maps: &str) -> BTreeSet<String> {
 mod tests {
     use super::*;
     use crate::tests::{scratch, write};
+
+    #[test]
+    fn a_restart_requires_a_kernel_image_that_was_there() {
+        let tmp = scratch("kernel");
+        let root = tmp.path();
+        write(root, "proc/sys/kernel/osrelease", "custom\n");
+        let custom = RunningKernel::observe(root);
+        assert!(!custom.replaced());
+        write(root, "usr/lib/modules/custom/vmlinuz", "kernel");
+        let packaged = RunningKernel::observe(root);
+        assert!(!packaged.replaced());
+        std::fs::remove_file(root.join("usr/lib/modules/custom/vmlinuz")).unwrap();
+        assert!(packaged.replaced());
+        assert!(!custom.replaced());
+    }
 
     /// The Maintenance section's lists: Arch's news read from its feed
     /// (titles unescaped, dates as times); `.pacnew` and `.pacsave` files

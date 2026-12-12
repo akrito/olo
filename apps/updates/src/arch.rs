@@ -64,6 +64,12 @@ pub fn real() -> bool {
     std::env::var_os("OLO_PACMAN_ROOT").is_none()
 }
 
+/// Keep the original observation across refreshes in this process.
+pub fn kernel_replaced() -> bool {
+    static KERNEL: OnceLock<care::RunningKernel> = OnceLock::new();
+    real() && KERNEL.get_or_init(|| care::RunningKernel::observe(Path::new("/"))).replaced()
+}
+
 /// Where pacman.conf and the rest are ("/", or a test's).
 pub fn root() -> PathBuf {
     std::env::var_os("OLO_PACMAN_ROOT").map_or_else(|| PathBuf::from("/"), PathBuf::from)
@@ -147,7 +153,7 @@ pub fn load(fresh: bool, progress: &mut dyn FnMut(String, Option<f32>)) -> Resul
         pacnew: care::pacnew(&root, &config.db_path),
         orphans: care::orphans(&installed),
         cache: care::cache_to_clean(&config.cache_dirs, &installed, CACHE_KEEPS),
-        kernel_replaced: real() && care::kernel_replaced(&root),
+        kernel_replaced: kernel_replaced(),
         cachy_timer: real() && olo_system::systemd::user_unit_enabled(CACHY_TIMER).unwrap_or(false),
     };
     Ok((updates, repos, history, Arch { config, available, care }))

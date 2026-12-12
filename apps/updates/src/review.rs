@@ -222,7 +222,7 @@ pub enum Msg {
     Step(Step),
     /// On Arch: it ran (the services still running a library it
     /// replaced), or why not; or the review ended without it.
-    ArchRan(Result<Vec<String>, String>),
+    ArchRan(Result<(Vec<String>, bool), String>),
     /// On Arch: a question libalpm asks, put to the person; their answer;
     /// bytes downloaded, of how many.
     Asked(Asked),
@@ -330,6 +330,8 @@ impl Review {
         cx.work(
             move || {
                 let root = arch::root();
+                // A direct install can open the review before the first refresh.
+                let _ = arch::kernel_replaced();
                 let mut went = false;
                 // (Progress at most twenty times a second.)
                 let mut last = Instant::now() - Duration::from_secs(1);
@@ -372,9 +374,9 @@ impl Review {
                     // The main window reads again, open or not.
                     to_main.send(AppMsg::Changed(r.is_ok()));
                 }
-                r
+                r.map(|e| (e.services, arch::kernel_replaced()))
             },
-            |r| Msg::ArchRan(r.map(|e| e.services)),
+            Msg::ArchRan,
         );
         ArchSession { go: Some(go), answers }
     }
@@ -886,12 +888,10 @@ impl View for Review {
                 }
             }
             Msg::ArchRan(r) => {
-                let r = r.map_err(plainly).map(|services| {
+                let r = r.map_err(plainly).map(|(services, replaced)| {
                     self.services = services;
+                    self.restart |= replaced;
                 });
-                if r.is_ok() && arch::real() && olo_pacman::care::kernel_replaced(std::path::Path::new("/")) {
-                    self.restart = true;
-                }
                 cx.send(Msg::Ran(r));
             }
             Msg::Event(e) => {
