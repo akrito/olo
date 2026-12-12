@@ -236,7 +236,7 @@ fn session_steps(c: &Computer, olo: &Path) -> Result<Vec<Step>, String> {
 /// at their screen's scale) into `theme`: Olo Doctor's
 /// (`checks::splash_steps`; its plugin is among the packages already).
 fn boot_splash_steps(theme: &Path) -> Result<Vec<Step>, String> {
-    Ok(olo_doctor::checks::splash_steps(Path::new("/"), theme, &|_| None))
+    olo_doctor::checks::splash_steps(Path::new("/"), theme, &|_| None).map_err(|e| olo_kit::words::of_said(&e))
 }
 
 fn login_steps(root: &Path, olo: &Path) -> (Vec<Step>, bool) {

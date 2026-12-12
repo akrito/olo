@@ -25971,3 +25971,6 @@ Nothing to change.
 
 Setup kept your login screen because it can only restore GDM or SDDM.
 설치 프로그램은 GDM과 SDDM만 복원할 수 있어 기존 로그인 화면을 유지했습니다.
+
+Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
+plymouth 훅을 추가하지 못했습니다. mkinitcpio에서 사용 중인 HOOKS 목록의 systemd 또는 udev 뒤에 plymouth를 추가하고 다시 시도하세요.

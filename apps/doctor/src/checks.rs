@@ -930,7 +930,7 @@ pub fn splash_drawn(cache: &Path) -> PathBuf {
 /// the system under `fs` (Olo Doctor's and Olo Setup's): its plugin if
 /// it's missing, the theme, Plymouth's settings (what was there kept the
 /// first time, for the way back) and the start-up images made again.
-pub fn splash_steps(fs: &Path, theme: &Path, packages: &dyn Fn(&[&str]) -> Option<Vec<(String, bool)>>) -> Vec<Step> {
+pub fn splash_steps(fs: &Path, theme: &Path, packages: &dyn Fn(&[&str]) -> Option<Vec<(String, bool)>>) -> Result<Vec<Step>, String> {
     use olo_system::splash;
     let mut steps = Vec::new();
     let plugin = crate::distro::package(fs, splash::PLUGIN_PACKAGE).unwrap_or_else(|| splash::PLUGIN_PACKAGE.to_owned());
@@ -941,7 +941,7 @@ pub fn splash_steps(fs: &Path, theme: &Path, packages: &dyn Fn(&[&str]) -> Optio
     // hook (mkinitcpio's), and only when the kernel is told `splash`
     // (Fedora's dracut and its `rhgb` do both already).
     if crate::distro::of(fs) == crate::distro::System::Arch {
-        if let Some(conf) = with_plymouth_hook(fs) {
+        if let Some(conf) = with_plymouth_hook(fs)? {
             steps.push(Step::WriteFile { path: PathBuf::from("/").join(MKINITCPIO_CONF), content: conf, mode: 0o644 });
         }
         if !read(&fs.join("proc/cmdline")).is_some_and(|l| l.split_whitespace().any(|a| a == "splash")) {
@@ -955,43 +955,62 @@ pub fn splash_steps(fs: &Path, theme: &Path, packages: &dyn Fn(&[&str]) -> Optio
     }
     steps.push(Step::WriteFile { path: PathBuf::from(splash::CONF), content: splash::OLO_CONF.into(), mode: 0o644 });
     steps.push(Step::RebuildInitramfs);
-    steps
+    Ok(steps)
 }
 
 /// mkinitcpio's settings, where Arch's start-up images are made from.
 const MKINITCPIO_CONF: &str = "etc/mkinitcpio.conf";
 
-/// mkinitcpio's settings under `fs` with Plymouth's hook in its HOOKS
-/// (`HOOKS=(…)`, or the older `HOOKS="…"`), after the one that starts
-/// udev (`systemd`, else `udev`, else `base`) as Arch's wiki says, before
-/// a disk's password is asked (so it's asked in Plymouth's field); None
-/// where it's there already or there are no settings (or no HOOKS line)
-/// to change.
-fn with_plymouth_hook(fs: &Path) -> Option<String> {
-    // (Whole, as it is: `read` trims.)
-    let text = std::fs::read_to_string(fs.join(MKINITCPIO_CONF)).ok()?;
-    let mut changed = false;
-    let lines: Vec<String> = text
-        .lines()
-        .map(|l| {
-            let (inner, open, close) = match l.strip_prefix("HOOKS=(").and_then(|v| v.trim_end().strip_suffix(')')) {
-                Some(inner) => (inner, "(", ")"),
-                None => match l.strip_prefix("HOOKS=\"").and_then(|v| v.trim_end().strip_suffix('"')) {
-                    Some(inner) => (inner, "\"", "\""),
-                    None => return l.to_owned(),
-                },
-            };
-            let mut hooks: Vec<&str> = inner.split_whitespace().collect();
-            if hooks.contains(&"plymouth") {
-                return l.to_owned();
+/// Edit a literal HOOKS list in place. Leave shell expressions and local
+/// overrides to the administrator. A later assignment can undo our edit.
+fn with_plymouth_hook(fs: &Path) -> Result<Option<String>, String> {
+    let manual = || olo_kit::en!("Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.").to_owned();
+    let conf = fs.join(MKINITCPIO_CONF);
+    let mut files = vec![conf.clone()];
+    match std::fs::read_dir(fs.join("etc/mkinitcpio.conf.d")) {
+        Ok(entries) => {
+            for entry in entries {
+                let path = entry.map_err(|_| manual())?.path();
+                if path.extension().is_some_and(|e| e == "conf") {
+                    files.push(path);
+                }
             }
-            let after = ["systemd", "udev", "base"].iter().find_map(|h| hooks.iter().position(|x| x == h)).map_or(0, |i| i + 1);
-            hooks.insert(after, "plymouth");
-            changed = true;
-            format!("HOOKS={open}{}{close}", hooks.join(" "))
-        })
-        .collect();
-    changed.then(|| lines.join("\n") + if text.ends_with('\n') { "\n" } else { "" })
+            files[1..].sort();
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(manual()),
+    }
+    for file in files.iter().rev() {
+        let mut text = match std::fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(e) if *file == conf && e.kind() == std::io::ErrorKind::NotFound && !fs.join("usr/bin/mkinitcpio").exists() => return Ok(None),
+            Err(_) => return Err(manual()),
+        };
+        let Some(line) = text.lines().rev().map(str::trim_start).find(|l| l.starts_with("HOOKS")) else { continue };
+        let start = line.as_ptr() as usize - text.as_ptr() as usize;
+        let value = text[start..].strip_prefix("HOOKS=").ok_or_else(manual)?;
+        let close = match value.as_bytes().first() {
+            Some(b'(') => ')',
+            Some(b'"') => '"',
+            _ => return Err(manual()),
+        };
+        let (hooks, rest) = value[1..].split_once(close).ok_or_else(manual)?;
+        let tail = rest.lines().next().unwrap_or("").trim();
+        if (!tail.is_empty() && !tail.starts_with('#')) || !hooks.chars().all(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || "_-.".contains(c)) {
+            return Err(manual());
+        }
+        if hooks.split_whitespace().any(|h| h == "plymouth") {
+            return Ok(None);
+        }
+        if file != &conf {
+            return Err(manual());
+        }
+        let after = ["systemd", "udev", "base"].iter().find_map(|name| hooks.split_whitespace().find(|h| h == name)).ok_or_else(manual)?;
+        let at = after.as_ptr() as usize - text.as_ptr() as usize + after.len();
+        text.insert_str(at, " plymouth");
+        return Ok(Some(text));
+    }
+    Err(manual())
 }
 
 /// Olo's start-up screen as the computer starts (Ben, 2026-11-13: "olo
@@ -1012,9 +1031,30 @@ fn start_up_screen(roots: &Roots, r: &mut Report) {
     let scale = splash::boot_scale(&splash::display_settings(&roots.temp.config), &roots.fs.join("sys"));
     let release = read(&roots.fs.join("proc/sys/kernel/osrelease")).map(|s| s.trim().to_owned()).unwrap_or_default();
     let theme = splash_drawn(&roots.temp.cache);
-    let install = || splash_steps(&roots.fs, &theme, &*roots.packages);
+    let installed = splash::installed(&roots.fs, scale, &release);
+    let steps = if matches!(&installed, Installed::Current) {
+        Vec::new()
+    } else {
+        match splash_steps(&roots.fs, &theme, &*roots.packages) {
+            Ok(steps) if matches!(&installed, Installed::NotInImage) => steps.into_iter().filter(|step| {
+                matches!(step, Step::RebuildInitramfs | Step::AddKernelArgument { .. })
+                    || matches!(step, Step::WriteFile { path, .. } if path.ends_with("mkinitcpio.conf"))
+            }).collect(),
+            Ok(steps) => steps,
+            Err(detail) => {
+                r.findings.push(Finding {
+                    id: START_UP_SCREEN.into(),
+                    severity: Severity::Advice,
+                    title: "Show Olo's start-up screen as the computer starts".into(),
+                    detail,
+                    fix: None,
+                });
+                return;
+            }
+        }
+    };
     let pct = |s: f64| format!("{}%", (s * 100.0).round());
-    match splash::installed(&roots.fs, scale, &release) {
+    match installed {
         Installed::Not(_) => r.findings.push(Finding {
             id: START_UP_SCREEN.into(),
             severity: Severity::Suggestion,
@@ -1023,7 +1063,7 @@ fn start_up_screen(roots: &Roots, r: &mut Report) {
                 "From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.",
                 pct(scale)
             ),
-            fix: Some(Fix { label: "Use Olo's Start-Up Screen".into(), root: true, steps: install() }),
+            fix: Some(Fix { label: "Use Olo's Start-Up Screen".into(), root: true, steps }),
         }),
         Installed::Old(made) => r.findings.push(Finding {
             id: START_UP_SCREEN_OLD.into(),
@@ -1033,14 +1073,14 @@ fn start_up_screen(roots: &Roots, r: &mut Report) {
                 Some(m) if m.format == splash::FORMAT => format!("It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.", pct(m.scale), pct(scale)),
                 _ => "It was drawn by an older version of Olo: drawn again as this one draws it.".into(),
             },
-            fix: Some(Fix { label: "Update It".into(), root: true, steps: install() }),
+            fix: Some(Fix { label: "Update It".into(), root: true, steps }),
         }),
         Installed::NotInImage => r.findings.push(Finding {
             id: "start-up-screen:image".into(),
             severity: Severity::Advice,
             title: "Olo's start-up screen isn't in the start-up image yet".into(),
             detail: "It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.".into(),
-            fix: Some(Fix { label: "Make It Again".into(), root: true, steps: vec![Step::RebuildInitramfs] }),
+            fix: Some(Fix { label: "Make It Again".into(), root: true, steps }),
         }),
         Installed::Current => {
             let title = "Olo's start-up screen shows as the computer starts";
@@ -7602,6 +7642,14 @@ mod tests {
         w("etc/mkinitcpio.conf", "HOOKS=\"base udev autodetect block filesystems\"\n");
         let steps = look().find(START_UP_SCREEN).unwrap().fix.clone().unwrap().steps;
         assert!(steps.contains(&Step::WriteFile { path: "/etc/mkinitcpio.conf".into(), content: "HOOKS=\"base udev plymouth autodetect block filesystems\"\n".into(), mode: 0o644 }), "{steps:?}");
+        w("etc/mkinitcpio.conf", "HOOKS=(base systemd\n  filesystems) # keep this\n");
+        let steps = look().find(START_UP_SCREEN).unwrap().fix.clone().unwrap().steps;
+        assert!(steps.contains(&Step::WriteFile { path: "/etc/mkinitcpio.conf".into(), content: "HOOKS=(base systemd plymouth\n  filesystems) # keep this\n".into(), mode: 0o644 }));
+        w("etc/mkinitcpio.conf.d/90-local.conf", "HOOKS=(base udev filesystems)\n");
+        let report = look();
+        let manual = report.find(START_UP_SCREEN).unwrap();
+        assert!(manual.fix.is_none() && manual.detail.contains("HOOKS") && manual.detail.contains("plymouth"));
+        std::fs::remove_file(fs.join("etc/mkinitcpio.conf.d/90-local.conf")).unwrap();
         // Its hook there already and `splash` given: neither again.
         w("etc/mkinitcpio.conf", hooked);
         w("proc/cmdline", "root=UUID=1 rw quiet splash\n");

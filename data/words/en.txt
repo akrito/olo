@@ -8656,3 +8656,4 @@ Olo Doctor can install {} with pacman.
 Replaced by another
 Nothing to change.
 Setup kept your login screen because it can only restore GDM or SDDM.
+Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.

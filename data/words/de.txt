@@ -26224,3 +26224,6 @@ Es gibt nichts zu ändern.
 
 Setup kept your login screen because it can only restore GDM or SDDM.
 Setup behält Ihren Anmeldebildschirm bei, da es nur GDM oder SDDM wiederherstellen kann.
+
+Olo couldn’t add the plymouth hook. Add plymouth after systemd or udev in the active mkinitcpio HOOKS list, then try again.
+Olo konnte den Hook plymouth nicht hinzufügen. Fügen Sie plymouth in der aktiven HOOKS-Liste von mkinitcpio nach systemd oder udev ein und versuchen Sie es erneut.
