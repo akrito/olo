@@ -11,7 +11,7 @@
 //! may wait for the windows' loopers: no looper waits for another.
 
 use std::{
-    os::{fd::FromRawFd, unix::process::CommandExt as _},
+    os::fd::FromRawFd,
     path::PathBuf,
     sync::{
         Arc, OnceLock,
@@ -443,7 +443,7 @@ impl Binary {
         // before it's replaced.
         crate::kept::write();
         olo_kit_base::store::flush();
-        let e = cmd.exec();
+        let e = olo_xdg::exec_self(&cmd);
         tracing::warn!(?e, "could not start the upgraded binary; carrying on");
     }
 }

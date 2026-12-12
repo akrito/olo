@@ -429,6 +429,54 @@ pub const CURRENT_DESKTOP: &str = "Olo:GNOME";
 /// starts, never exported to systemd, so a GNOME login after has gvfs.
 pub const GIO_LOCAL: [(&str, &str); 2] = [("GIO_USE_VFS", "local"), ("GIO_USE_VOLUME_MONITOR", "unix")];
 
+/// Replace this process with its next build. Only the program, arguments
+/// and individual environment changes (including removals) are used.
+/// Pass the executable's path. On Linux the session falls back to looking
+/// up its own name on the running process's PATH.
+///
+/// Command::exec resets SIGPIPE across the process before it tries to exec.
+/// A write to a closed pipe on another thread can then kill the app, even
+/// if the upgrade fails. Our new build ignores SIGPIPE too.
+pub fn exec_self(cmd: &std::process::Command) -> std::io::Error {
+    use std::{collections::BTreeMap, ffi::CString, os::unix::ffi::OsStrExt as _};
+
+    fn strings(cmd: &std::process::Command) -> std::io::Result<(Vec<CString>, Vec<CString>)> {
+        let argv = std::iter::once(cmd.get_program()).chain(cmd.get_args()).map(|s| CString::new(s.as_bytes())).collect::<Result<Vec<_>, _>>()?;
+        let mut env = std::env::vars_os().collect::<BTreeMap<_, _>>();
+        for (key, value) in cmd.get_envs() {
+            if let Some(value) = value {
+                env.insert(key.to_owned(), value.to_owned());
+            } else {
+                env.remove(key);
+            }
+        }
+        let mut envp = Vec::with_capacity(env.len());
+        for (mut key, value) in env {
+            key.push("=");
+            key.push(value);
+            envp.push(CString::new(key.as_bytes())?);
+        }
+        Ok((argv, envp))
+    }
+
+    let (argv, envp) = match strings(cmd) {
+        Ok(pair) => pair,
+        Err(e) => return e,
+    };
+    let pointers = |strings: &[CString]| strings.iter().map(|s| s.as_ptr()).chain(std::iter::once(std::ptr::null())).collect::<Vec<_>>();
+    let args = pointers(&argv);
+    let vars = pointers(&envp);
+    // SAFETY: both arrays end in a null pointer and their C strings
+    // stay alive until exec returns or replaces this process.
+    unsafe {
+        #[cfg(target_os = "linux")]
+        libc::execvpe(args[0], args.as_ptr(), vars.as_ptr());
+        #[cfg(not(target_os = "linux"))]
+        libc::execve(args[0], args.as_ptr(), vars.as_ptr());
+    }
+    std::io::Error::last_os_error()
+}
+
 /// For an Olo program re-executing in place after an upgrade: bring up to
 /// date what the environment kept from a session started on an older build
 /// (`XDG_CURRENT_DESKTOP` said only "Olo"; no [`GIO_LOCAL`]), so the

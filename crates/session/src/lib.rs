@@ -1412,7 +1412,7 @@ impl Session {
         let cap = FOR_THE_COMPOSITOR.load(std::sync::atomic::Ordering::Relaxed).then_some(olo_system::caps::SYS_NICE);
         cmd.env(RESUME_ENV, state);
         let e = match cap.map(olo_system::caps::for_exec).transpose() {
-            Ok(_) => cmd.exec(),
+            Ok(_) => olo_xdg::exec_self(&cmd),
             Err(e) => e,
         };
         if cap.is_some()

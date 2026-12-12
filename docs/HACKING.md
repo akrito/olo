@@ -6537,6 +6537,11 @@ for a 3-second `sleep`.
   starts): each within 30 s of the start before it, the third ends it,
   the error logged. app_server going away isn't a protocol error, and
   reconnects as ever.
+* For an upgrade in place, give `olo_xdg::exec_self` the program, arguments
+  and environment changes. It keeps SIGPIPE ignored. `Command::exec` resets
+  SIGPIPE for the whole process, so any thread writing to a closed pipe can
+  end the app during an upgrade or after a failed one. Keep the normal
+  child signal handling when starting other programs.
 * A re-executed app keeps its pid, so the children its previous self
   started are its own still, but nothing in it waits for them: Activity
   Monitor's helper, its input pipe closed with the exec, ended and
