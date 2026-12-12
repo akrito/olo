@@ -13,6 +13,55 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:20 UTC, 2026-12-12: Preferences' sidebar fits its translated rows (PREFS-SIDEBAR-WIDTH)
+
+- The sidebar of a pane's sections was fixed at 176 points. In Russian,
+  Olo Doctor's Performance row needs 179 and ended in an ellipsis;
+  Italian Terminal and Screens rows need 206. `Panel::sidebar` now
+  measures the translated rows with the kit's `sidebar::width` and keeps
+  176 as the least. The window's design width, its least width, the
+  drawn column and the page's allowance all use that one figure.
+- The rows are marked as sections, so the layout review reports a cut
+  name; before, the tree gave agents the whole name while the window
+  showed an ellipsis.
+- Checked: I read the diff whole and opened the Russian picture: the row
+  is whole in light, dark and night at 1×, 1.5× and 2×. builder-23:
+  thirteen catalogs measured; the new test fails with the fixed width;
+  stay-home, test-changed, clippy, journal check.
+
+### 20:20 UTC, 2026-12-12: Tab Bundles part 8a: the whole frame moves by its bundle tab (request 185)
+
+- A press on the bundle tab that moves past the drag threshold moves the
+  frame; a click still opens the bundle's panel, now from the release.
+  Escape cancels the move. A bundle's name is held to 100 characters as
+  it is typed.
+- An app is not told a window is over it while a panel has the keyboard,
+  and a panel's own keyboard target is not counted as the window under
+  the pointer.
+- Checked: I read the diff whole. The first picture showed the exposed
+  tab yellow in six of fifteen drag cells and plain in nine, so I sent
+  it back; the capture had only waited for Terminal's content. The new
+  one checks the keyboard target and the yellow tab before the press,
+  during the drag and after the release in all fifteen combinations, and
+  I opened it. builder-15 moved the commit onto the stack; its code
+  lines equal the commit I read. Part 8's journal entry comes with 8b or
+  8c.
+
+### 20:20 UTC, 2026-12-12: Deskbar's return test says which program is missing (DESKBAR-RETURN-TEST-BUILD)
+
+- `apps/deskbar/src/return_test.rs` (from pull request #47's
+  integration) asserted that `olo-app-server` and `olo-bus` were at
+  `target/debug` and failed my run in a clean tree. It now prints "not
+  tried:" naming the missing program before it makes a desktop, as
+  HACKING asks of a live test, and keeps its folder with
+  `tools/dev/test_dir.rs`. With both programs there, a failed start or a
+  wrong order of events still fails it.
+- Checked: I read the diff whole. pr-agent-4: on an empty target
+  `test-changed` counts it not tried; with both built and the old early
+  return put back, two of the three orders fail; restored, it passes.
+- None of the push's own checks builds both programs for it, so it runs
+  only where someone built them. Queued.
+
 ### 20:12 UTC, 2026-12-12: Tab Bundles part 7c: renaming a bundle, and tips for cut names (request 185)
 
 - Rename Bundle… on a bundle's menu edits the name in place: Return
@@ -18085,16 +18134,21 @@ spaces when another filter changes. Four tests, each failing on main
   run on the stack. `crates/session/tests/reload.rs` copies the session
   program into each test's folder when a hard link fails; a copy still
   open for writing in one test thread is inherited by another thread's
-  fork, and the first thread's spawn finds its file busy. Fix in the
-  test without a retry or the clock. Test only. builder-16.
-- **Deskbar's return test fails unless two other programs were built by
-  hand (DESKBAR-RETURN-TEST-BUILD, blocks the push)**:
-  `apps/deskbar/src/return_test.rs` (from pull request #47's
-  integration) asserts that `olo-app-server` and `olo-bus` are at
-  `target/debug`; under `tools/dev/test-changed` in a clean tree they
-  are not. Follow the tree's convention for a test that needs a sibling
-  program, and use `tools/dev/test_dir.rs` for its folder. Test only.
-  pr-agent-4.
+  fork, and the first thread's spawn finds its file busy. builder-16's
+  fix (one lock over the copy, the script writes and the spawn) is read;
+  it is finding why a cold run shows a third socket at each server
+  before it is taken.
+- **Live tests that need another package's program never run in the
+  push's checks (TEST-CHANGED-LIVE-HELPERS)**: Deskbar's return test and
+  the Palette's chord check need `olo-app-server` and `olo-bus` at the
+  dev target and say "not tried" without them. `tools/dev/test-changed`
+  builds only the changed packages, and the pre-push checks build
+  release programs. Let a live test name the programs it needs and have
+  test-changed build them first, so the case runs when its file changes.
+- **The upgrade check's self-test fails under a umask of 022 (blocks the
+  push)**: it makes its `desks` folder with the umask's mode and
+  tsession refuses a folder that is not 0700. Found in the lead's run.
+  builder-22.
 - **Pull request #54 (closing the lid with an outside display)**: its
   code read passed with nothing built. pr-agent-2 is integrating it on
   the stack with our additions: lid power state apart from brightness,
