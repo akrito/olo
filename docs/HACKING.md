@@ -7912,6 +7912,15 @@ with its parent: killed outright, a run leaves nothing running.
 test checks it's sealed). Each session there has a home of its own with
 a few folders and files for Tracker to show.
 
+Set `OLO_FUZZ_ROOT` to an absolute path to keep runs and results in a
+private folder on disk. For example, with a private `TMPDIR`, run
+`OLO_FUZZ_ROOT="$TMPDIR" olo-fuzz sandbox-probe`. If you leave
+`OLO_FUZZ_ROOT` unset, olo-fuzz uses `/var/tmp`. It creates its backing
+folder under the chosen root and sweeps only that root for
+`olo-fuzz-sandbox-PID` folders left by dead runs. It keeps results in
+the root's `olo-fuzz` folder, which the sandbox sees as
+`/var/tmp/olo-fuzz`.
+
 Each fuzzer talks to app_server over one connection kept open
 (`olo_protocol::Client`) and starts the session's programs itself, and
 a sweep runs many seeds at once as threads of one process. Each takes

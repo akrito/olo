@@ -8080,7 +8080,9 @@ dependencies = [
  "libc",
  "olo-crash",
  "olo-protocol",
+ "rustix 1.1.5",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

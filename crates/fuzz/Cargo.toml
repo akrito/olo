@@ -14,3 +14,7 @@ olo-crash.workspace = true
 olo-protocol.workspace = true
 serde_json.workspace = true
 libc = "0.2"
+
+[dev-dependencies]
+rustix = { version = "1", features = ["fs"] }
+tempfile = "3"

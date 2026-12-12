@@ -20,9 +20,10 @@
 //! `target/release` (and `target/debug`), `data` and `tools`; busd for
 //! the sessions' buses; with `--chrome`, the installed Chrome. Its own:
 //! /proc, ptys (a devpts of its own), /run with its runtime directory,
-//! /dev/shm, and a home, /tmp and /var/tmp backed by a folder on disk
-//! (`/var/tmp/olo-fuzz-sandbox-PID`, removed after); the one place shared
-//! with the machine is /var/tmp/olo-fuzz, where results go. No network
+//! /dev/shm, and a home, /tmp and /var/tmp backed by a folder on disk.
+//! Under OLO_FUZZ_ROOT (default /var/tmp), olo-fuzz removes its
+//! olo-fuzz-sandbox-PID folder on exit and keeps results in olo-fuzz.
+//! Only the results folder is shared with the machine. No network
 //! (a network namespace with nothing in it). The environment is a short
 //! list made afresh (no WAYLAND_DISPLAY, no D-Bus address, no agent
 //! sockets of the person's).
@@ -38,7 +39,7 @@ use crate::session::root;
 /// Set in the environment of olo-fuzz run inside the sandbox.
 pub const INSIDE: &str = "OLO_FUZZ_SANDBOX";
 
-/// Where results go, the one folder shared with the machine.
+/// Where the sandbox sees the host's results folder.
 pub const OUT: &str = "/var/tmp/olo-fuzz";
 
 pub fn inside() -> bool {
@@ -49,6 +50,7 @@ pub fn inside() -> bool {
 struct Plan {
     /// The folder on disk behind its home, /tmp and /var/tmp.
     backing: PathBuf,
+    results: PathBuf,
     uid: u32,
     gid: u32,
     /// The person's home's path (the sandbox's home is at the same path,
@@ -103,8 +105,14 @@ pub fn run(args: &[String]) -> i32 {
 }
 
 fn plan(args: &[String]) -> Result<Plan, String> {
+    let parent = std::env::var_os("OLO_FUZZ_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/var/tmp"));
+    if !parent.is_absolute() {
+        return Err("set OLO_FUZZ_ROOT to an absolute path".into());
+    }
+    let results = parent.join("olo-fuzz");
+    dir(&results)?;
     // Folders a run killed before it could remove them.
-    if let Ok(entries) = std::fs::read_dir("/var/tmp") {
+    if let Ok(entries) = std::fs::read_dir(&parent) {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             if let Some(pid) = name.strip_prefix("olo-fuzz-sandbox-").and_then(|p| p.parse::<u32>().ok())
@@ -114,11 +122,10 @@ fn plan(args: &[String]) -> Result<Plan, String> {
             }
         }
     }
-    let backing = PathBuf::from(format!("/var/tmp/olo-fuzz-sandbox-{}", std::process::id()));
+    let backing = parent.join(format!("olo-fuzz-sandbox-{}", std::process::id()));
     for d in ["root", "home", "tmp", "vartmp"] {
-        std::fs::create_dir_all(backing.join(d)).map_err(|e| format!("{}: {e}", backing.display()))?;
+        dir(&backing.join(d))?;
     }
-    std::fs::create_dir_all(OUT).map_err(|e| format!("{OUT}: {e}"))?;
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("no HOME")?);
     let busd = std::env::var_os("TSESSION_BUSD")
         .map(PathBuf::from)
@@ -129,6 +136,7 @@ fn plan(args: &[String]) -> Result<Plan, String> {
     let chrome = args.iter().any(|a| a == "--chrome").then(|| std::fs::canonicalize(home.join(".local/share/olo/chrome/current")).ok()).flatten();
     Ok(Plan {
         backing,
+        results,
         // SAFETY: plain getters.
         uid: unsafe { libc::getuid() },
         gid: unsafe { libc::getgid() },
@@ -418,7 +426,7 @@ fn build(plan: &Plan) -> Result<(), String> {
     let b = |p: &str| plan.backing.join(p);
     bind(&b("tmp"), &at("/tmp"))?;
     bind(&b("vartmp"), &at("/var/tmp"))?;
-    bind(Path::new(OUT), &at(OUT))?;
+    bind(&plan.results, &at(OUT))?;
     if Path::new("/var/cache/fontconfig").is_dir() {
         bind_ro(Path::new("/var/cache/fontconfig"), &at("/var/cache/fontconfig"))?;
     }
