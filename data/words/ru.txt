@@ -24799,6 +24799,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} {}, {}, {}
 {1} {0} {2} г., {3}
 
+{} · the fan service is stopped
+{} · служба вентиляторов остановлена
+
 {}, {} there
 {}, местное время {}
 

@@ -18364,9 +18364,13 @@ restore all fans and show what failed"):
 - Cool leaves the fans alone where another program set their curves
   (`enable` 1 before Olo gave any), and where the kernel refuses
   `enable` 3, since there the firmware's own curve can't be put back.
-- `/run/olo-fans/curves` says Olo's curve is on some fan
-  (`Keeper::marked`). It is removed only once every fan is back on the
-  firmware's own, and the unit keeps it when it stops or restarts
+- `/run/olo-fans/curves` names the fans on Olo's curve ("1,2";
+  `Keeper::marked`), each from when Olo gives it a curve until it is
+  back on the firmware's own. A fan that goes from the files before it
+  is given back, or whose driver stops putting the firmware's curve
+  back, stays on the list, and nothing more is given while one is
+  gone (Ben's review of #51, 2026-12-13). The file is removed only once
+  every fan is back on the firmware's own, and the unit keeps it when it stops or restarts
   (`RuntimeDirectoryPreserve=yes`; the computer's next start clears
   it, and the firmware with it). So a service that couldn't give a fan
   back as it ended gives it back when it starts again, even on Auto,
@@ -18381,6 +18385,12 @@ restore all fans and show what failed"):
   puts every fan back on the firmware's own where it can. The service
   tries again after 30 seconds, 2 minutes and 8 minutes, then waits
   for the profile, the power mode or a wake from sleep to ask again.
+
+The service writes its pid to `/run/olo-fans/pid` while it runs, and
+that, a live process called `olo-fans`, is what says it runs: the
+folder outlives it. Stopped with fans on the marker's list, the state
+is still `stuck` with their numbers, and Preferences and Activity add
+that the fan service is stopped.
 
 The faults are statuses whose `why` names them
 (`olo_system::fans::CurveFault`: `others`, `kernel`, `failed:2`,

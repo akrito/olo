@@ -24324,6 +24324,9 @@ Rimasto nel cestino: {}.
 {} {}, {}, {}
 {1} {0} {2}, {3}
 
+{} · the fan service is stopped
+{} · il servizio delle ventole è fermo
+
 {}, {} there
 {}, {} ora locale
 

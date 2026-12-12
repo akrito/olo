@@ -24324,6 +24324,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} {}, {}, {}
 {1} {0} {2}, {3}
 
+{} · the fan service is stopped
+{} · de ventilatordienst is gestopt
+
 {}, {} there
 {}, {} plaatselijke tijd
 

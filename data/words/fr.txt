@@ -24324,6 +24324,9 @@ Resté dans la corbeille : {}.
 {} {}, {}, {}
 {1} {0} {2}, {3}
 
+{} · the fan service is stopped
+{} · le service de ventilation est arrêté
+
 {}, {} there
 {}, {} là-bas
 

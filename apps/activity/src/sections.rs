@@ -1578,6 +1578,14 @@ fn fan_words(cool: &crate::sample::Cooling) -> (String, Option<&'static str>, Op
         _ => "Coolest: at the first sign of work, the loudest",
     };
     match (ours, cool.profile.as_str()) {
+        // Fans Olo couldn't give back to the firmware, on any profile,
+        // the service running or not: which ones, said first.
+        (_, profile) if cool.level == olo_system::fans::STUCK => {
+            let still = if cool.amiss.is_empty() { still_on(&cool.why) } else { olo_kit::tr!("{} · the fan service is stopped", still_on(&cool.why)) };
+            let label = ours.map_or_else(|| olo_kit::tr!("Auto profile · {}", still.clone()), |p| format!("{} profile · {still}", p.label()));
+            let fact = ours.map(fact).or((!profile.is_empty()).then_some("Auto: the firmware's own curve"));
+            (label, fact, Some(still))
+        }
         // Chosen and not what the fans are doing: said, with why.
         (Some(p), _) if !cool.amiss.is_empty() => (olo_kit::tr!("{} profile · not in force: {}", p.label(), cool.amiss), Some(fact(p)), Some(olo_kit::tr!("Not in force: {}", cool.amiss))),
         (Some(p), _) => {
@@ -1585,15 +1593,12 @@ fn fan_words(cool: &crate::sample::Cooling) -> (String, Option<&'static str>, Op
                 "auto" if let Some(fault) = olo_system::fans::CurveFault::parse(&cool.why) => (olo_kit::tr!("left to the firmware: {}", curve_fault(&fault)), olo_kit::words::tr("Left to the firmware for now").to_owned()),
                 "" | "auto" => (olo_kit::words::tr("left to the firmware for now").to_owned(), olo_kit::words::tr("Left to the firmware for now").to_owned()),
                 "curve" => (olo_kit::words::tr("on Olo’s fan curve").to_owned(), olo_kit::words::tr("Olo’s fan curve").to_owned()),
-                olo_system::fans::STUCK => (still_on(&cool.why), still_on(&cool.why)),
                 "full-speed" => (olo_kit::words::tr("full speed").to_owned(), olo_kit::words::tr("Full speed").to_owned()),
                 n => (olo_kit::tr!("level {} of 7", n), format!("{n} of 7")),
             };
             (format!("{} profile · {short}", p.label()), Some(fact(p)), Some(level))
         }
         (None, "") => (String::new(), None, None),
-        // (Auto, with fans Olo couldn't give back to the firmware.)
-        (None, _) if cool.level == olo_system::fans::STUCK => (olo_kit::tr!("Auto profile · {}", still_on(&cool.why)), Some("Auto: the firmware's own curve"), Some(still_on(&cool.why))),
         (None, _) => (olo_kit::words::tr("Auto profile · the firmware's own curve").to_owned(), Some("Auto: the firmware's own curve"), None),
     }
 }

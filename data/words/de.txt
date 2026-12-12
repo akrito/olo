@@ -24324,6 +24324,9 @@ Im Papierkorb geblieben: {}.
 {} {}, {}, {}
 {1}. {0} {2}, {3}
 
+{} · the fan service is stopped
+{} · der Lüfterdienst ist gestoppt
+
 {}, {} there
 {}, {} dort
 

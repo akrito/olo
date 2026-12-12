@@ -795,6 +795,25 @@ fn curves(dir: &Path) {
     let _ = std::fs::remove_file(STATUS);
 }
 
+/// The service's process id in `/run/olo-fans/pid`, removed as it ends
+/// (`olo_system::fans::Places::pid`).
+struct Pid(PathBuf);
+
+impl Pid {
+    fn write() -> Pid {
+        let path = olo_system::fans::Places::here().pid();
+        let _ = std::fs::create_dir_all("/run/olo-fans");
+        let _ = std::fs::write(&path, format!("{}\n", std::process::id()));
+        Pid(path)
+    }
+}
+
+impl Drop for Pid {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 fn main() -> std::process::ExitCode {
     olo_crash::install();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -806,6 +825,9 @@ fn main() -> std::process::ExitCode {
         println!("usage: olo-fans [--status]\n  (none)    run the service (root; systemd's olo-fans.service)\n  --status  what it reads and would do, changing nothing");
         return std::process::ExitCode::SUCCESS;
     }
+    // (While this runs: Preferences, Activity and Olo Doctor tell a
+    // running service from a stopped one by it, the folder being kept.)
+    let _pid = Pid::write();
     if !Path::new(FAN).exists() {
         if let Some(dir) = olo_system::fans::Places::here().curves() {
             curves(&dir);

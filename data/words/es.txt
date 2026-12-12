@@ -24324,6 +24324,9 @@ No se importaron {}. «{}»: {}
 {} {}, {}, {}
 {1} {0} {2}, {3}
 
+{} · the fan service is stopped
+{} · el servicio de ventiladores está detenido
+
 {}, {} there
 {}, {} allí
 

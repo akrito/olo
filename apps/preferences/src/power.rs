@@ -210,7 +210,9 @@ impl Facts {
             .and_then(|f| {
                 f.level().map(|(l, w)| {
                     let fault = fans::CurveFault::parse(w);
-                    if l == fans::STUCK {
+                    if l == fans::STUCK && !f.running {
+                        olo_kit::tr!("{} · the fan service is stopped", still_on(w))
+                    } else if l == fans::STUCK {
                         still_on(w)
                     } else if l == "curve" {
                         olo_kit::words::tr("Olo’s fan curve").to_owned()

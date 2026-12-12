@@ -24324,6 +24324,9 @@ Ficou na lixeira: {}.
 {} {}, {}, {}
 {1} de {0} de {2}, {3}
 
+{} · the fan service is stopped
+{} · o serviço de ventoinhas está parado
+
 {}, {} there
 {}, {} no local
 

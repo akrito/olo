@@ -7718,6 +7718,9 @@ mod tests {
         w(places.profile(), "cool\n");
         w(places.modprobe(), CONF);
         w(places.status(), "level=auto why=\n");
+        // (Running: its pid names a live olo-fans.)
+        w(places.pid(), "77\n");
+        w(roots.fs.join("proc/77/comm"), "olo-fans\n");
         let r = scan(&roots);
         assert!(ids(&r).is_empty(), "{:?}", ids(&r));
         assert!(r.fine.iter().any(|f| f.title == "The fans run ahead of the heat"));
@@ -7737,11 +7740,12 @@ mod tests {
         assert!(r.find("fans:next-start").unwrap().fix.is_none());
         // The driver takes levels and the service isn't running.
         w(places.fan_control(), "Y\n");
-        std::fs::remove_dir_all(places.running()).unwrap();
+        std::fs::remove_file(places.pid()).unwrap();
         let r = scan(&roots);
         assert_eq!(ids(&r), ["fans:stopped"]);
         assert!(matches!(r.find("fans:stopped").unwrap().fix.as_ref().unwrap().steps.as_slice(), [Step::Unit { action: UnitAction::Restart, .. }]));
         // Running, and older than the installed Olo.
+        w(places.pid(), "77\n");
         w(places.status(), "level=4 why=19 W\n");
         w(roots.bin.join(crate::fans::PROGRAM), "the program, a newer build's");
         let r = scan(&roots);
