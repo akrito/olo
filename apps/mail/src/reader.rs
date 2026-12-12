@@ -140,6 +140,38 @@ impl Reading {
         self.fresh.insert(key.to_owned());
     }
 
+    /// A repaired Message-ID can change both the letter key and the
+    /// conversation it belongs to. Follow a copy only while the server
+    /// still uses the same UID numbering for that account and mailbox.
+    pub fn follow(&mut self, key: &str, old: &Book, next: &Book) -> Option<String> {
+        let letter = &old.letters[old.letter(key)?];
+        let account = &old.accounts[letter.account];
+        let (index, mailbox) = next.accounts.iter().enumerate().find(|(_, a)| a.account == account.account)?;
+        let pos = next.letters.iter().position(|l| {
+            l.account == index
+                && l.s.gm_id.zip(letter.s.gm_id).is_none_or(|(a, b)| a == b)
+                && l.copies.iter().any(|c| {
+                    let folder = &mailbox.folders[c.folder];
+                    c.uid != 0 && folder.validity != 0 && letter.copies.iter().any(|before| {
+                        let was = &account.folders[before.folder];
+                        before.uid == c.uid && was.name == folder.name && was.validity == folder.validity
+                    })
+                })
+        })?;
+        let thread = &next.threads[next.thread_of(pos)?];
+        let repaired = &next.letters[pos].key;
+        if self.expanded.remove(key) {
+            self.expanded.insert(repaired.clone());
+        }
+        if let Some(read) = self.bodies.remove(key) {
+            self.order.retain(|k| k != key);
+            self.keep(repaired.clone(), read);
+        }
+        // A reload must not mark a message read on a quiet look.
+        self.open(next, thread);
+        Some(thread.key.clone())
+    }
+
     /// Opened for `t`: its newest message and those unread shown whole.
     pub fn open(&mut self, book: &Book, t: &Thread) {
         self.thread = Some(t.key.clone());
@@ -785,5 +817,30 @@ mod tests {
         let (full_to, full_cc) = letter_recipients(&full_book.letters[0], Some(read.as_ref()));
         assert_eq!(full_to, [Person::new("Cy", "cy@example.org")].as_slice());
         assert_eq!(full_cc, [Person::new("Dee", "dee@example.org")].as_slice());
+    }
+
+    #[test]
+    fn a_repaired_letter_stays_open_only_in_the_same_mailbox() {
+        let book = |address: &str, name: &str, validity, uid, id: &str| {
+            let account = olo_mail::Account { provider: olo_mail::Provider::Gmail, address: address.into() };
+            let folder = olo_mail::Folder { name: name.into(), validity, role: olo_mail::Role::Inbox, ..Default::default() };
+            let letter = olo_mail::Summary { uid, id: id.into(), ..Default::default() };
+            Book::new(vec![olo_mail::store::Kept { account, folders: vec![(folder, vec![letter])] }], &[], 0)
+        };
+        let old = book("jo@example.org", "INBOX", 1, 7, "");
+        let old_key = old.threads[0].key.clone();
+        let mut reading = Reading::default();
+        reading.open(&old, &old.threads[0]);
+        for other in [
+            book("zoe@example.org", "INBOX", 1, 7, "new@example.org"),
+            book("jo@example.org", "Copies", 1, 7, "new@example.org"),
+            book("jo@example.org", "INBOX", 2, 7, "new@example.org"),
+            book("jo@example.org", "INBOX", 1, 8, "new@example.org"),
+        ] {
+            assert!(reading.follow(&old_key, &old, &other).is_none());
+        }
+        let next = book("jo@example.org", "INBOX", 1, 7, "new@example.org");
+        assert_eq!(reading.follow(&old_key, &old, &next).as_deref(), Some(next.threads[0].key.as_str()));
+        assert!(reading.expanded.contains(&next.letters[0].key));
     }
 }

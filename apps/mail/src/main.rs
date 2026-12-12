@@ -2485,6 +2485,13 @@ impl View for Mail {
                 // a big store was copied whole on the window's thread at
                 // each sync.)
                 self.book_edits += 1;
+                if let Some(key) = &self.selected
+                    && book.letter(key).is_none()
+                    && let Some(repaired) = self.reading.follow(key, &self.book, &book)
+                {
+                    self.selected = Some(repaired);
+                    self.places.update(Visit { place: self.settings.place.clone(), thread: self.selected.clone() });
+                }
                 self.book = if self.pending.is_empty() {
                     book
                 } else {
