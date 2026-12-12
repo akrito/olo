@@ -2,13 +2,16 @@
 
 use std::process::Command;
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 /// The check writes down that it looked before it exits, so the next
 /// hour's check waits 12 hours. It saved on the store's thread and
 /// returned from `main` first, so nothing was written and every hourly
 /// run looked again and told the same updates again.
 #[test]
 fn the_check_keeps_when_it_looked() {
-    let tmp = tempfile::Builder::new().prefix("olo-updates-check-").tempdir().unwrap();
+    let tmp = test_dir::new("olo-updates-check-");
     let dir = tmp.path().to_path_buf();
     // An Arch with nothing installed and no repositories: nothing waits,
     // so the check notifies nothing and only writes what it keeps.

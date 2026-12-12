@@ -198,7 +198,7 @@ pub mod builds {
             assert_eq!(build_id(gnu).as_deref(), Some(KERNEL));
             assert_eq!(build_id(&[gnu, gnu].concat()), None);
             assert_eq!(build_id(&notes_for_tests("")), None);
-            let dir = tempfile::tempdir().unwrap();
+            let dir = crate::test_dir::new("olo-kmod-notes-");
             let root = dir.path();
             assert_eq!(running(root, "ttm"), None);
             std::fs::create_dir_all(root.join("sys/kernel")).unwrap();
