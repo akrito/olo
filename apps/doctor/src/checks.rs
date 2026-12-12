@@ -5871,7 +5871,7 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
             id: "fans:missing".into(),
             severity: Severity::Advice,
             title: "The power modes can't set the fans".into(),
-            detail: "Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.".into(),
+            detail: "Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.".into(),
             fix: Some(Fix { label: "Install the Fan Service".into(), root: true, steps }),
         });
         return;

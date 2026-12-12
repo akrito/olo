@@ -210,7 +210,9 @@ impl Facts {
             .and_then(|f| {
                 f.level().map(|(l, w)| {
                     let fault = fans::CurveFault::parse(w);
-                    if l == "curve" {
+                    if l == fans::STUCK {
+                        still_on(w)
+                    } else if l == "curve" {
                         olo_kit::words::tr("Olo’s fan curve").to_owned()
                     } else if let (Some(fault), "auto") = (&fault, l) {
                         olo_kit::tr!("Firmware curve · {}", curve_fault(fault))
@@ -883,6 +885,17 @@ fn presence_box(ui: &mut Ui, sensor: Option<bool>) {
 }
 
 /// Why an ASUS laptop's fans aren't on Olo's curve, for people.
+/// Which fans are still on Olo's curve, for a "stuck" level (its `why`:
+/// `not-back:2`), in words.
+fn still_on(why: &str) -> String {
+    use olo_system::fans::CurveFault;
+    match CurveFault::parse(why) {
+        Some(CurveFault::NotBack(f)) if f.len() == 1 => olo_kit::tr!("Olo’s curve still on fan {}", f[0]),
+        Some(CurveFault::NotBack(f)) => olo_kit::tr!("Olo’s curve still on fans {}", f.iter().map(u8::to_string).collect::<Vec<_>>().join(", ")),
+        _ => olo_kit::words::tr("Olo’s fan curve").to_owned(),
+    }
+}
+
 fn curve_fault(fault: &olo_system::fans::CurveFault) -> String {
     use olo_system::fans::CurveFault;
     let list = |fans: &[u8]| fans.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");

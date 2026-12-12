@@ -261,8 +261,16 @@ impl State {
 
     /// The level held, as the service says it; "auto" where it's
     /// running and has said nothing (an older one, until its first
-    /// change), None where Cool isn't in force.
+    /// change), None where Cool isn't in force. "stuck", fans left on
+    /// Olo's curve because they couldn't be given back to the firmware
+    /// (`why` names them: `not-back:2`), is said whatever the profile.
     pub fn level(&self) -> Option<(&str, &str)> {
+        if let Some((level, why)) = &self.held
+            && level == STUCK
+            && self.running
+        {
+            return Some((level.as_str(), why.as_str()));
+        }
         if !self.profile.ours() || self.amiss().is_some() {
             return None;
         }
@@ -271,6 +279,13 @@ impl State {
 
     /// What the fans are doing now, in a line.
     pub fn now(&self) -> String {
+        if let Some((STUCK, why)) = self.level() {
+            let fans = match CurveFault::parse(why) {
+                Some(CurveFault::NotBack(f)) => f.iter().map(u8::to_string).collect::<Vec<_>>().join(", "),
+                _ => why.to_owned(),
+            };
+            return format!("Now: Olo's curve is still on fan {fans}, which couldn't be given back to the firmware.");
+        }
         if self.profile == Profile::Auto {
             return "Now: left to the computer.".to_owned();
         }
@@ -294,6 +309,22 @@ impl State {
 /// each a temperature (°C) and a speed (0 to 255), both rising.
 pub type Curve = [(u8, u8); 8];
 
+/// The service's level while fans it couldn't give back to the firmware
+/// are still on Olo's curve (`why` is `not-back:` and the fans).
+pub const STUCK: &str = "stuck";
+
+/// The hottest point a curve Olo reads from the firmware may have (°C):
+/// past it the curve read is taken for a fault, not a curve.
+pub const HOTTEST_POINT: u8 = 110;
+
+/// Whether `curve`, read from the firmware, is one Olo can make an
+/// earlier one from: its temperatures rising, each above 0 °C and none
+/// past [`HOTTEST_POINT`], and its speeds never falling. (All eight
+/// points are there: `read_curve` reads none without them.)
+pub fn valid(curve: &Curve) -> bool {
+    curve.iter().all(|&(t, _)| (1..=HOTTEST_POINT).contains(&t)) && curve.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1)
+}
+
 /// Olo's curve at `strength` (1 Cool, 2 Cooler, 3 Coolest) from the
 /// firmware's own for the power mode in force. The first point is the
 /// firmware's, so an idle computer is as quiet as it was. Each point
@@ -308,6 +339,9 @@ pub type Curve = [(u8, u8); 8];
 /// Raised by a third, as Cool first was, Olo's curve ran them at 5,700,
 /// slower than the firmware's own and the processor 5% slower with it;
 /// Cool is now what Cooler was, which held 6,600.
+///
+/// `firmware` is a [`valid`] curve: the service checks it before it
+/// calls this, and takes a fan whose curve isn't for one that failed.
 pub fn earlier(firmware: &Curve, strength: u8) -> Curve {
     let strength = usize::from(strength.clamp(1, 3)) - 1;
     let (most, sooner) = ([2.0 / 3.0, 5.0 / 6.0, 1.0][strength], [4, 5, 6][strength]);
@@ -318,7 +352,7 @@ pub fn earlier(firmware: &Curve, strength: u8) -> Curve {
         let pwm = (f32::from(pwm) + reach * (255.0 - f32::from(pwm))).round() as u8;
         let t = t.saturating_sub(sooner);
         // (Both still rising, as the firmware takes them.)
-        out[i] = (t.max(out[i - 1].0 + 1), pwm.max(out[i - 1].1));
+        out[i] = (t.max(out[i - 1].0.saturating_add(1)), pwm.max(out[i - 1].1));
     }
     out
 }
@@ -448,13 +482,24 @@ fn put_back(firmware: &mut dyn Firmware) -> Vec<u8> {
 /// the service must leave the curves untouched").
 pub struct Keeper {
     ours: bool,
+    /// The file whose being there says Olo's curve is in force on some
+    /// fan (`/run/olo-fans/curves`), kept as `ours` changes: a service
+    /// started again (after it couldn't give a fan back as it ended)
+    /// knows the curve written is its own, not another program's.
+    marker: Option<PathBuf>,
 }
 
 impl Keeper {
-    /// `ours`: Olo's curve is in force already (the service started again
-    /// while it was).
+    /// `ours`: Olo's curve is in force already. No marker.
     pub fn new(ours: bool) -> Keeper {
-        Keeper { ours }
+        Keeper { ours, marker: None }
+    }
+
+    /// Olo's curve in force where `marker` is there, and the marker kept
+    /// as that changes: written while any fan is on Olo's curve, removed
+    /// only once every fan is back on the firmware's.
+    pub fn marked(marker: PathBuf) -> Keeper {
+        Keeper { ours: marker.exists(), marker: Some(marker) }
     }
 
     /// Whether Olo's curve is in force, so ending must give it back.
@@ -473,6 +518,14 @@ impl Keeper {
     /// second's was read (2026-12-12). A fan that fails puts every fan
     /// back, and the fault names it.
     pub fn follow(&mut self, firmware: &mut dyn Firmware, strength: Option<u8>) -> Result<Vec<(u8, Curve)>, CurveFault> {
+        let out = self.follow_unmarked(firmware, strength);
+        if let Some(marker) = &self.marker {
+            let _ = if self.ours { std::fs::write(marker, "") } else { std::fs::remove_file(marker) };
+        }
+        out
+    }
+
+    fn follow_unmarked(&mut self, firmware: &mut dyn Firmware, strength: Option<u8>) -> Result<Vec<(u8, Curve)>, CurveFault> {
         let Some(strength) = strength else {
             if self.ours {
                 let not_back = put_back(firmware);
@@ -491,7 +544,9 @@ impl Keeper {
         let mut failed = Vec::new();
         for &fan in &fans {
             match firmware.own(fan) {
-                Ok(curve) => own.push((fan, earlier(&curve, strength))),
+                Ok(curve) if valid(&curve) => own.push((fan, earlier(&curve, strength))),
+                // (A curve that isn't one: that fan failed.)
+                Ok(_) => failed.push(fan),
                 Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
                     self.ours = false;
                     return Err(CurveFault::Kernel);
@@ -597,11 +652,15 @@ mod tests {
         writes: usize,
         refuses: Option<u8>,
         old_kernel: bool,
+        /// Its own curves can't be put back (`enable` 3 fails).
+        stuck: bool,
+        /// The curve it reads back as its own.
+        own: Curve,
     }
     const OWN: Curve = [(47, 2), (49, 15), (51, 30), (57, 51), (60, 66), (63, 86), (66, 102), (70, 122)];
     impl Px13 {
         fn new() -> Px13 {
-            Px13 { enable: [2, 2], given: [None, None], writes: 0, refuses: None, old_kernel: false }
+            Px13 { enable: [2, 2], given: [None, None], writes: 0, refuses: None, old_kernel: false, stuck: false, own: OWN }
         }
     }
     impl Firmware for Px13 {
@@ -615,9 +674,12 @@ mod tests {
             if self.old_kernel {
                 return Err(std::io::ErrorKind::Unsupported.into());
             }
+            if self.stuck {
+                return Err(std::io::Error::other("EIO"));
+            }
             self.writes += 1;
             (self.enable, self.given) = ([2, 2], [None, None]);
-            Ok(OWN)
+            Ok(self.own)
         }
         fn give(&mut self, fan: u8, curve: &Curve) -> std::io::Result<()> {
             if self.refuses == Some(fan) {
@@ -664,6 +726,53 @@ mod tests {
         let mut fw = Px13 { refuses: Some(2), ..Px13::new() };
         assert_eq!(keeper.follow(&mut fw, Some(2)), Err(CurveFault::Failed(vec![2])));
         assert_eq!((fw.given, fw.enable, keeper.ours()), ([None, None], [2, 2], false));
+    }
+
+    /// A fan that can't be given back as the service ends keeps the
+    /// marker, so the service started again on Auto knows the curve is
+    /// its own (not another program's), gives every fan back once the
+    /// firmware takes it, and only then removes the marker.
+    #[test]
+    fn a_curve_left_at_the_end_is_given_back_after_a_restart() {
+        let (root, _) = tree("marker");
+        std::fs::create_dir_all(&root).unwrap();
+        let marker = root.join("curves");
+        let mut fw = Px13::new();
+        let mut keeper = Keeper::marked(marker.clone());
+        keeper.follow(&mut fw, Some(1)).unwrap();
+        assert!(marker.exists());
+        // Ending: the firmware won't take its own curves back.
+        fw.stuck = true;
+        assert_eq!(keeper.follow(&mut fw, None), Err(CurveFault::NotBack(vec![1, 2])));
+        assert!(marker.exists(), "Olo's curve is still on the fans");
+        drop(keeper);
+
+        // Started again, on Auto: still refused, then taken.
+        let mut keeper = Keeper::marked(marker.clone());
+        assert!(keeper.ours());
+        assert_eq!(keeper.follow(&mut fw, None), Err(CurveFault::NotBack(vec![1, 2])));
+        assert!(marker.exists());
+        fw.stuck = false;
+        assert_eq!(keeper.follow(&mut fw, None), Ok(vec![]));
+        assert_eq!((fw.enable, fw.given, marker.exists()), ([2, 2], [None, None], false));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A curve read from the firmware that isn't one (falling, past the
+    /// hottest point, or at 255 °C, where adding a degree would overflow)
+    /// is a fan that failed: every fan goes back to the firmware.
+    #[test]
+    fn a_curve_that_isnt_one_puts_every_fan_back() {
+        let falling = [(47, 2), (49, 15), (48, 30), (57, 51), (60, 66), (63, 86), (66, 102), (70, 122)];
+        let hot = [(47, 2), (49, 15), (51, 30), (57, 51), (60, 66), (63, 86), (66, 102), (255, 122)];
+        let slower = [(47, 2), (49, 15), (51, 30), (57, 51), (60, 40), (63, 86), (66, 102), (70, 122)];
+        for own in [falling, hot, slower] {
+            let mut fw = Px13 { own, ..Px13::new() };
+            let mut keeper = Keeper::new(false);
+            assert_eq!(keeper.follow(&mut fw, Some(3)), Err(CurveFault::Failed(vec![1, 2])), "{own:?}");
+            assert_eq!((fw.given, fw.enable, keeper.ours()), ([None, None], [2, 2], false));
+        }
+        assert!(valid(&OWN) && valid(&earlier(&OWN, 3)));
     }
 
     #[test]

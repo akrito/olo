@@ -663,11 +663,18 @@ fn watchers() -> (i32, i32) {
     }
 }
 
-/// Where the service notes that Olo's curve is in force, so that started
-/// again (after a crash: the unit keeps its runtime folder across a
-/// restart) it knows the curves written are its own, not another
-/// program's.
+/// Where the service notes that Olo's curve is in force on some fan, so
+/// that started again (after a crash, or after it couldn't give a fan
+/// back as it ended: the unit keeps its runtime folder across a stop) it
+/// knows the curves written are its own, not another program's. Removed
+/// only once every fan is back on the firmware's own
+/// (`olo_system::fans::Keeper::marked`).
 const OURS: &str = "/run/olo-fans/curves";
+
+/// How long the service waits before trying a fan that failed again,
+/// each time: then it waits for the profile, the power mode or a wake
+/// from sleep to ask again.
+const TRY_AGAIN: [Duration; 3] = [AGAIN, Duration::from_secs(120), Duration::from_secs(480)];
 
 /// The service for an ASUS laptop's curves (`dir`): Olo's curve given as
 /// the profile, the power mode (the firmware's own curves are the
@@ -697,9 +704,14 @@ fn curves(dir: &Path) {
     };
     say("auto", "");
     let mut firmware = AsusWmi(dir.to_owned());
-    let mut keeper = Keeper::new(Path::new(OURS).exists());
+    let mut keeper = Keeper::marked(PathBuf::from(OURS));
     let mut followed: Option<(Profile, String)> = None;
     let mut retry = None;
+    // (What was last tried, and how many times again since: a new
+    // profile, mode or wake starts the count afresh.)
+    let mut tried: Option<(Profile, String)> = None;
+    let mut tries = 0;
+    let mut faulted = false;
     loop {
         let p = profile();
         let now_mode = read_trim(&mode_file).unwrap_or_default();
@@ -708,13 +720,13 @@ fn curves(dir: &Path) {
                 Profile::Cool(s) => Some(s),
                 Profile::Auto => None,
             };
-            let result = keeper.follow(&mut firmware, strength);
-            if keeper.ours() {
-                let _ = std::fs::write(OURS, "");
-            } else {
-                let _ = std::fs::remove_file(OURS);
+            if tried.as_ref() != Some(&(p, now_mode.clone())) {
+                tries = 0;
             }
+            tried = Some((p, now_mode.clone()));
+            let result = keeper.follow(&mut firmware, strength);
             retry = None;
+            faulted = result.is_err();
             match result {
                 Ok(given) if strength.is_some() => {
                     let why = given.iter().map(|(fan, c)| format!("fan {fan} {}% by {}°", (u32::from(c[7].1) * 100 + 127) / 255, c[7].0)).collect::<Vec<_>>().join(", ");
@@ -723,12 +735,17 @@ fn curves(dir: &Path) {
                 }
                 Ok(_) => say("auto", ""),
                 Err(fault) => {
-                    eprintln!("olo-fans: profile {p:?} in {now_mode}: the fans follow the firmware's own curves ({fault:?})");
-                    say("auto", &fault.word());
-                    // (A fan that failed may take it later; another
-                    // program's curves and an old kernel stay as they are.)
+                    // (Fans that couldn't be given back are still on Olo's
+                    // curve, and the status says which.)
+                    let level = if matches!(fault, CurveFault::NotBack(_)) { olo_system::fans::STUCK } else { "auto" };
+                    eprintln!("olo-fans: profile {p:?} in {now_mode}: {level} ({fault:?})");
+                    say(level, &fault.word());
+                    // (A fan that failed may take it later, tried a few
+                    // times further apart; another program's curves and
+                    // an old kernel stay as they are.)
                     if matches!(fault, CurveFault::Failed(_) | CurveFault::NotBack(_)) {
-                        retry = Some(AGAIN);
+                        retry = TRY_AGAIN.get(tries).copied();
+                        tries += 1;
                     }
                 }
             }
@@ -752,9 +769,11 @@ fn curves(dir: &Path) {
             while libc::read(inotify, buf.as_mut_ptr().cast(), buf.len()) > 0 {}
             if fds[2].revents != 0 {
                 libc::read(woke, buf.as_mut_ptr().cast(), 8);
-                // (The firmware may have lost Olo's curve in sleep.)
-                if keeper.ours() {
+                // (The firmware may have lost Olo's curve in sleep, or
+                // take now what it refused.)
+                if keeper.ours() || faulted {
                     followed = None;
+                    tried = None;
                 }
             }
             if fds[3].revents != 0
@@ -768,10 +787,11 @@ fn curves(dir: &Path) {
     if keeper.ours() {
         match keeper.follow(&mut firmware, None) {
             Ok(_) => eprintln!("olo-fans: ending; the fans follow the firmware's own curves again"),
-            Err(fault) => eprintln!("olo-fans: ending; {fault:?}"),
+            // (The marker stays: started again, the service gives them
+            // back once the firmware takes them.)
+            Err(fault) => eprintln!("olo-fans: ending with Olo's curve still on some fans; {fault:?}"),
         }
     }
-    let _ = std::fs::remove_file(OURS);
     let _ = std::fs::remove_file(STATUS);
 }
 

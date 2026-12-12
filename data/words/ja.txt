@@ -2299,6 +2299,9 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 自動プロファイル · ファームウェアの制御曲線
 
+Auto profile · {}
+自動プロファイル · {}
+
 Auto-Tiling
 自動タイル表示
 
@@ -8149,14 +8152,20 @@ Moving the Vault
 New items are shared with this project’s agents.
 新しい項目はプロジェクトのエージェントと共有されます。
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
-Olo は電源モードごとのプロファイル（環境設定 ▸ 電源）で、熱が上がる前にこのコンピュータのファンを回し、負荷時にプロセッサが熱で減速しないようにできます。そのファンサービス（olo-fans）がインストールされていません。修正でインストールされ、その後は電源モードがプロファイルを選びます。
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo は、電源モードごとのプロファイル（環境設定 ▸ 電源）で、このコンピューターのファンを熱より先に回せます。負荷がかかっても、プロセッサーが熱で遅くなりません。ファンサービス (olo-fans) がインストールされていません。修正するとインストールされ、プロファイルが冷却、より低温、冷却優先の電源モードでは早めのファン曲線が有効になります。Olo の初期設定では、バランス（冷却）とパフォーマンス（より低温）です。省電力と、自動に設定したモードでは、ファームウェア自身の曲線のままです。
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 起動するChromeの選択を保存できませんでした。もう一度試すか、「Olo独自のものをダウンロード」を選んでください。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 選択を保存しましたが、インストール済みのChromeを起動できませんでした。
+
+Olo’s curve still on fan {}
+ファン {} はまだ Olo の曲線
+
+Olo’s curve still on fans {}
+ファン {} はまだ Olo の曲線
 
 Olo’s fan curve
 Olo のファン曲線

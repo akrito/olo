@@ -2299,6 +2299,9 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 자동 프로필 · 펌웨어 기본 곡선
 
+Auto profile · {}
+자동 프로필 · {}
+
 Auto-Tiling
 자동 타일 배치
 
@@ -8149,14 +8152,20 @@ Moving the Vault
 New items are shared with this project’s agents.
 새 항목은 프로젝트 에이전트와 공유됩니다.
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
-Olo는 전원 모드마다 프로필을 두어(환경설정 ▸ 전원) 열이 오르기 전에 이 컴퓨터의 팬을 돌릴 수 있으므로, 부하가 걸려도 프로세서가 열 때문에 느려지지 않습니다. 팬 서비스(olo-fans)가 설치되어 있지 않습니다. 수정하면 설치되고, 그다음부터 전원 모드가 프로필을 고릅니다.
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo는 전원 모드마다 프로필(환경설정 ▸ 전원)을 두어 이 컴퓨터의 팬을 열보다 먼저 돌릴 수 있으므로, 부하가 걸려도 프로세서가 열 때문에 느려지지 않습니다. 팬 서비스(olo-fans)가 설치되어 있지 않습니다. 수정하면 서비스가 설치되고, 프로필이 시원하게, 더 시원하게, 가장 시원하게인 전원 모드에서는 더 이른 팬 곡선이 켜집니다. Olo 기본 설정에서는 균형(시원하게)과 성능(더 시원하게)입니다. 절전과 자동으로 설정한 모드는 펌웨어 자체 곡선을 유지합니다.
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo가 Chrome 선택을 저장하지 못했습니다. 다시 시도하거나 ‘Olo 자체 사본 다운로드’를 선택하세요.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 선택을 저장했지만 설치된 Chrome을 실행하지 못했습니다.
+
+Olo’s curve still on fan {}
+팬 {}에 아직 Olo 곡선
+
+Olo’s curve still on fans {}
+팬 {}에 아직 Olo 곡선
 
 Olo’s fan curve
 Olo 팬 곡선

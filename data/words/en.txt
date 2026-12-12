@@ -765,6 +765,7 @@ Auto mode refused {} {n} actions
 Auto mode refused {} {n} commands
 Auto mode refused: {}
 Auto profile · the firmware's own curve
+Auto profile · {}
 Auto-Tiling
 Auto-Tiling Layout
 Auto-tiling layout:
@@ -2715,9 +2716,11 @@ Its harness says it is in this one
 Launch options to remove · {}
 Moving the Vault
 New items are shared with this project’s agents.
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo saved your choice but couldn’t start the installed Chrome.
+Olo’s curve still on fan {}
+Olo’s curve still on fans {}
 Olo’s fan curve
 Remove Items
 Remove Items…

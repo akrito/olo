@@ -19,8 +19,11 @@ ExecStart=/usr/local/libexec/olo/olo-fans
 Restart=on-failure
 RestartSec=5
 RuntimeDirectory=olo-fans
-# (Kept across a restart: it notes an ASUS laptop's curves as Olo's.)
-RuntimeDirectoryPreserve=restart
+# (Kept when the service stops or restarts, until the computer starts
+# again: its marker says Olo's curve is still on an ASUS laptop's fans,
+# so the service started again gives them back rather than taking the
+# curve for another program's.)
+RuntimeDirectoryPreserve=yes
 NoNewPrivileges=yes
 ProtectHome=yes
 PrivateNetwork=yes

@@ -18362,18 +18362,36 @@ restore all fans and show what failed"):
   mode. Where Olo's curve was in force, Auto and the service's end put
   the firmware's own back (`enable` 3 on every fan).
 - Cool leaves the fans alone where another program set their curves
-  (`enable` 1 before Olo gave any; `/run/olo-fans/curves` says the
-  curves in force are Olo's, kept across a restart of the unit by
-  `RuntimeDirectoryPreserve=restart`), and where the kernel refuses
+  (`enable` 1 before Olo gave any), and where the kernel refuses
   `enable` 3, since there the firmware's own curve can't be put back.
-- A fan that refuses Olo's curve puts every fan back on the firmware's
-  own, and the service tries again in 30 seconds.
+- `/run/olo-fans/curves` says Olo's curve is on some fan
+  (`Keeper::marked`). It is removed only once every fan is back on the
+  firmware's own, and the unit keeps it when it stops or restarts
+  (`RuntimeDirectoryPreserve=yes`; the computer's next start clears
+  it, and the firmware with it). So a service that couldn't give a fan
+  back as it ended gives it back when it starts again, even on Auto,
+  rather than taking the curve for another program's (Ben's review of
+  #51, 2026-12-13).
+- A curve read from the firmware is checked before Olo makes an
+  earlier one from it (`fans::valid`): its temperatures rising, from
+  1 °C to `HOTTEST_POINT` (110 °C), its speeds never falling. A fan
+  whose curve fails the check failed, and every fan goes back to the
+  firmware, as for any other failure.
+- A fan that refuses Olo's curve, or one that can't be given back,
+  puts every fan back on the firmware's own where it can. The service
+  tries again after 30 seconds, 2 minutes and 8 minutes, then waits
+  for the profile, the power mode or a wake from sleep to ask again.
 
-Each of these is a `level=auto` status whose `why` names it
+The faults are statuses whose `why` names them
 (`olo_system::fans::CurveFault`: `others`, `kernel`, `failed:2`,
-`not-back:1,2`). Preferences ▸ Power and Activity Monitor say it in words
-("Firmware curve · fan 2 refused Olo's curve"), and show Olo's curve in
-force as "Olo's fan curve".
+`not-back:1,2`). The level is `auto` where the firmware has every fan,
+and `stuck` where fans couldn't be given back and still follow Olo's
+curve, whatever the profile. Preferences ▸ Power and Activity Monitor
+say it in words: "Firmware curve · fan 2 refused Olo’s curve", "Olo’s
+curve still on fan 2", and "Olo’s fan curve" while Olo's curve is in
+force. Olo Doctor's offer of the service says that installing it turns
+the earlier curves on in every power mode whose profile is Cool or
+stronger (as Olo comes, Balanced and Performance).
 
 The first point is the firmware's, so an
 idle computer is as quiet; each point after it comes sooner (4, 5 and

@@ -2311,6 +2311,9 @@ Rifiutato dalla modalità automatica: {}
 Auto profile · the firmware's own curve
 Profilo automatico · curva del firmware
 
+Auto profile · {}
+Profilo Automatico · {}
+
 Auto-Tiling
 Affiancamento automatico
 
@@ -8194,14 +8197,20 @@ Spostamento della cassaforte
 New items are shared with this project’s agents.
 I nuovi elementi sono condivisi con gli agenti del progetto.
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
-Olo può far girare le ventole di questo computer in anticipo sul calore, con un profilo per ogni modalità energetica (Preferenze ▸ Alimentazione), così il processore non viene rallentato dal calore sotto carico. Il suo servizio delle ventole (olo-fans) non è installato. La correzione lo installa, e poi le modalità energetiche ne scelgono il profilo.
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo può far girare le ventole di questo computer in anticipo sul calore, con un profilo per ogni modalità di alimentazione (Preferenze ▸ Alimentazione), così il processore non viene rallentato dal calore sotto carico. Il suo servizio delle ventole (olo-fans) non è installato. La correzione lo installa, e da allora le curve delle ventole anticipate valgono in ogni modalità il cui profilo è Fresco, Più fresco o Massimo raffreddamento: come arriva Olo, Bilanciato (Fresco) e Prestazioni (Più fresco). Risparmio energetico, e ogni modalità impostata su Automatico, mantengono le curve proprie del firmware.
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo non è riuscito a salvare la tua scelta di Chrome. Riprova o scegli «Scarica quella di Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ha salvato la tua scelta, ma non è riuscito ad avviare il Chrome installato.
+
+Olo’s curve still on fan {}
+Curva di Olo ancora sulla ventola {}
+
+Olo’s curve still on fans {}
+Curva di Olo ancora sulle ventole {}
 
 Olo’s fan curve
 Curva delle ventole di Olo

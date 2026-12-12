@@ -2311,6 +2311,9 @@ Geweigerd door de automatische modus: {}
 Auto profile · the firmware's own curve
 Automatisch profiel · curve van de firmware
 
+Auto profile · {}
+Profiel Automatisch · {}
+
 Auto-Tiling
 Automatisch tegelen
 
@@ -8194,14 +8197,20 @@ Kluis wordt verplaatst
 New items are shared with this project’s agents.
 Nieuwe items worden gedeeld met de projectagenten.
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the power modes then choose its profile.
-Olo kan de ventilatoren van deze computer vóór de warmte uit laten lopen, met een profiel voor elke energiemodus (Voorkeuren ▸ Energie), zodat de processor onder belasting niet door warmte wordt afgeremd. De ventilatordienst (olo-fans) is niet geïnstalleerd. De reparatie installeert hem, en daarna kiezen de energiemodi zijn profiel.
+Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
+Olo kan de ventilatoren van deze computer de warmte voor laten zijn, met een profiel voor elke energiemodus (Voorkeuren ▸ Energie), zodat de processor onder belasting niet door hitte wordt afgeremd. De ventilatordienst (olo-fans) is niet geïnstalleerd. De oplossing installeert hem, en daarna gelden de vroegere ventilatorcurves in elke energiemodus met als profiel Koel, Koeler of Koelst: zoals Olo wordt geleverd, Gebalanceerd (Koel) en Prestaties (Koeler). Energiebesparing, en elke modus op Automatisch, houden de eigen curves van de firmware.
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
+
+Olo’s curve still on fan {}
+Olo’s curve nog op ventilator {}
+
+Olo’s curve still on fans {}
+Olo’s curve nog op ventilatoren {}
 
 Olo’s fan curve
 Olo’s ventilatorcurve
