@@ -1199,11 +1199,8 @@ fn needed_packages(roots: &Roots, r: &mut Report) {
     }
     let Some(found) = (roots.packages)(&needs) else { return };
     if found.is_empty() {
-        // None of the 25 standard Fedora packages resolved as either
-        // installed or available in any repository: PackageKit's sack
-        // isn't loaded (e.g. libpk_backend_dnf5 after a mid-transaction
-        // start), and "Install Them" would fail with "not in any
-        // repository".
+        // If the package service found none of this system's requirements,
+        // it may still be loading its lists. Wait for a usable answer.
         return;
     }
     let missing: Vec<String> = needs.iter().filter(|n| !found.iter().any(|(f, installed)| f == *n && *installed)).map(|n| (*n).to_owned()).collect();
