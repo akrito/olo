@@ -227,6 +227,29 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
 
 ![Quota resets in the desktop language](2026-12-12/093926-quota-resets-in-the-desktop-language.png)
+### OS Updates on Arch: no Stop once the update begins
+
+*14:56* — On Arch, Install Now starts the transaction shown in the review. Stop disappears because libalpm must finish installing the packages.
+
+![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
+
+### OS Updates on Arch: the review names the replacing package
+
+*14:56* — The review lists all three changes. The Why column names wireplumber as the replacement for pipewire-media-session.
+
+![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
+
+### OS Updates on Arch: a question while the update is worked out
+
+*14:56* — OS Updates asks whether wireplumber can replace pipewire-media-session before it shows the plan.
+
+![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
+
+### Choosing a provider on Arch
+
+*10:56* — OS Updates lists all 40 packages that provide the same library. Press End to select the last one. The full name appears below the list.
+
+![Choosing a provider on Arch](2026-12-12/105656-choosing-a-provider-on-arch.png)
 
 ### Token Pool shows when clients use their own sign-ins
 
@@ -252,41 +275,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Terminal shows which style replaces a missing one](2026-12-12/074533-terminal-shows-which-style-replaces-a-missing-on.png)
 
-### Armada keeps the Vault buttons in view
-
-*04:34* — The menus and the reply scroll between the title and the buttons. When the screen refuses a fill, the sheet shows the reason and the confirmed character count.
-
-![Armada keeps the Vault buttons in view](2026-12-12/043420-armada-keeps-the-vault-buttons-in-view.png)
-
-### Armada’s Vault sheet before the fix
-
-*04:34* — A refusal in a quarter tile pushed Cancel and Type It below the window and cut off Check Focused Field.
-
-![Armada’s Vault sheet before the fix](2026-12-12/043420-armada-s-vault-sheet-before-the-fix.png)
-### OS Updates on Arch: no Stop once the update begins
-
-*14:56* — Install Now commits the transaction shown in the review. Stop stays disabled while libalpm downloads and installs the packages.
-
-![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
-
-### OS Updates on Arch: the review names the replacing package
-
-*14:56* — The review lists all three changes. The Why column names wireplumber as the replacement for pipewire-media-session.
-
-![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
-
-### OS Updates on Arch: a question while the update is worked out
-
-*14:56* — OS Updates asks whether wireplumber can replace pipewire-media-session before it shows the plan.
-
-![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
-
-### Choosing a provider on Arch
-
-*10:56* — OS Updates lists all 40 packages that provide the same library. Press End to select the last one. The full name appears below the list.
-
-![Choosing a provider on Arch](2026-12-12/105656-choosing-a-provider-on-arch.png)
-
 ### OS Updates on Arch: the review, dark at 2x
 
 *06:39* — The same review in dark mode at 2x, with the scale changed while it ran.
@@ -304,6 +292,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *06:39* — The review is the plan of the one libalpm transaction the root helper holds, pacman's lock taken, so Install Now carries out exactly this. It lists the package wireplumber replaces as a removal, which pacman's printed plan left out.
 
 ![OS Updates on Arch: the review is libalpm's transaction](2026-12-12/063934-os-updates-on-arch-the-review-is-libalpm-s-trans.png)
+
+### Armada keeps the Vault buttons in view
+
+*04:34* — The menus and the reply scroll between the title and the buttons. When the screen refuses a fill, the sheet shows the reason and the confirmed character count.
+
+![Armada keeps the Vault buttons in view](2026-12-12/043420-armada-keeps-the-vault-buttons-in-view.png)
+
+### Armada’s Vault sheet before the fix
+
+*04:34* — A refusal in a quarter tile pushed Cancel and Type It below the window and cut off Check Focused Field.
+
+![Armada’s Vault sheet before the fix](2026-12-12/043420-armada-s-vault-sheet-before-the-fix.png)
 
 ### Olo Doctor: Olo's login screen with its PAM services missing
 
@@ -354,6 +354,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *23:17* — On the Shortcuts tab, type “tab” to find matching window commands and app shortcuts. Click a result to change its keys.
 
 ![Search shortcuts in Keyboard Preferences](2026-12-11/231718-preferences-a-search-field-above-the-shortcuts.png)
+### OS Updates on Arch Linux
+
+*23:55* — OS Updates on Arch and the systems made from it (CachyOS, EndeavourOS): updates read from pacman's own databases, a full -Syu run only after the review, and History and Maintenance sections. With no security fix waiting, as here, the updates are one kind (Update 12 Packages); Arch's security tracker adds Security Updates when one is.
+
+![OS Updates on Arch Linux](2026-12-11/235509-os-updates-on-arch-linux.png)
 
 ### A stopped screen on this computer in German
 
@@ -366,11 +371,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *23:16* — Activity translates who made the project, renamed it and started each agent. The project names and notes on the files stay as their authors wrote them.
 
 ![Armada shows project and agent events in German](2026-12-11/231611-armada-shows-project-and-agent-events-in-german.png)
-### OS Updates on Arch Linux
-
-*23:55* — OS Updates on Arch and the systems made from it (CachyOS, EndeavourOS): updates read from pacman's own databases, a full -Syu run only after the review, and History and Maintenance sections. With no security fix waiting, as here, the updates are one kind (Update 12 Packages); Arch's security tracker adds Security Updates when one is.
-
-![OS Updates on Arch Linux](2026-12-11/235509-os-updates-on-arch-linux.png)
 
 ### Armada explains how to retry elevation
 
