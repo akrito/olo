@@ -13,6 +13,73 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:34 UTC, 2026-12-12: Three session reload tests no longer fail side by side (SESSION-RELOAD-TEXT-BUSY)
+
+- Found in my stay-home run on the stack: three of the six tests in
+  `crates/session/tests/reload.rs` failed together at the session's
+  spawn with "Text file busy". Each test copies the session program into
+  its own folder when a hard link fails; a test thread that forks
+  meanwhile gives its child the open writer until exec, and starting the
+  copy then fails even after the writer closed it.
+- One lock in the test file now covers the copy, both script writes and
+  the spawn, and ends before the test waits for its first server, so the
+  reloads still run together. Nothing retries.
+- The count of sockets at the window server also failed on a cold Jato
+  run: Jato passes its own observation socket to the test and everything
+  below it. The count now leaves out a socket only when the test itself
+  holds the same inode at the same descriptor number, and still expects
+  two from the session.
+- Checked: I read both versions whole. builder-16: 20 of 20 forced-copy
+  batches failed before; 100 forced-copy and 50 normal batches pass; a
+  cold and a warm Jato run pass; a fresh extra socket given to each
+  session still fails all six.
+
+### 20:34 UTC, 2026-12-12: The upgrade check's self-test passes under any umask
+
+- Found in my run on the stack: `tools/dev/upgrade-check --self-test`
+  made its `desks` folder with the umask's mode, and tsession refuses
+  one that is not 0700. Under a umask of 022 it exited 1. It now sets
+  077 while it makes its folders and puts the caller's mask back. Its
+  stand-in clients leave quietly when the parent ends early.
+- Checked: I read the diff whole. builder-22: red at 022 before; passes
+  at 022, 077 and 777.
+
+### 20:34 UTC, 2026-12-12: The last tests off `/var/tmp` and off the clock in the window server and the system crate
+
+- VARTMP-TESTS-DESKBAR-WALLPAPER, second part: two wallpaper tests in
+  `crates/app_server/src/wallpaper.rs` made folders named by the process
+  ID, one under `/var/tmp` and one in the temporary folder. Both use
+  `tools/dev/test_dir.rs` now.
+- IGNORED-LIVE-TESTS-CLOCK, last part: the live test in
+  `crates/system/src/systemd.rs` slept 300 ms after starting its scope.
+  It now listens for systemd's own JobRemoved for that job under a 75 s
+  hang guard. Its child is held by a pipe, not a sleep. A one-CPU quota
+  on the test's own scope keeps the CPU controller on: in a fresh Fedora
+  44 login, clearing the last weight in the slice removed `cpu.idle`.
+- Checked: I read both diffs whole. builder-19: with the old code both
+  planted files under the old names vanished, with the new both stayed;
+  the systemd test passed twice in a Fedora 44 guest and fails when the
+  idle request is dropped. Test only.
+
+### 20:34 UTC, 2026-12-12: Tab Bundles part 8b: a row dragged out of the bundle's panel (request 185)
+
+- Dragging a row beyond the bundle's frame shows a blue outline where
+  its window would open, or an insertion line on another window's tab
+  strip. Release on the desktop takes that tab out of the group; release
+  on the line joins that group at that place. The window stays in its
+  group until release, and the preview carries no picture of any
+  window's content.
+- Escape, a new hold, an invalid place or a change to the source group
+  leaves the tab where it was. The release is checked again against the
+  same frame and the same destination once the pointer is free. Shift
+  still selects a range; a drag from a check box never detaches.
+- An app that had drawn its own insertion mark is now told the window
+  left when a panel opens over it; before, the mark could stay.
+- Checked: I read the diff whole and opened the journal picture and the
+  grid of every theme and scale. builder-15: both new tests fail on 8a;
+  the leave test fails without the fix; no key or button reached either
+  client.
+
 ### 20:20 UTC, 2026-12-12: Preferences' sidebar fits its translated rows (PREFS-SIDEBAR-WIDTH)
 
 - The sidebar of a pane's sections was fixed at 176 points. In Russian,
@@ -18124,31 +18191,38 @@ spaces when another filter changes. Four tests, each failing on main
   commits). Read whole again with nothing built; what was found before
   still stands. Whether it belongs in Olo is with Ben. pr-agent-2 holds
   it.
-- **One more test makes a folder under `/var/tmp`
-  (VARTMP-TESTS-DESKBAR-WALLPAPER, second part)**: the wallpaper test in
-  `crates/app_server/src/wallpaper.rs`. Move it to
-  `tools/dev/test_dir.rs`. Test only. builder-19, in work on the stack,
-  with the systemd test below.
-- **Three session reload tests fail together with "Text file busy"
-  (SESSION-RELOAD-TEXT-BUSY, blocks the push)**: found in my stay-home
-  run on the stack. `crates/session/tests/reload.rs` copies the session
-  program into each test's folder when a hard link fails; a copy still
-  open for writing in one test thread is inherited by another thread's
-  fork, and the first thread's spawn finds its file busy. builder-16's
-  fix (one lock over the copy, the script writes and the spawn) is read;
-  it is finding why a cold run shows a third socket at each server
-  before it is taken.
 - **Live tests that need another package's program never run in the
-  push's checks (TEST-CHANGED-LIVE-HELPERS)**: Deskbar's return test and
-  the Palette's chord check need `olo-app-server` and `olo-bus` at the
-  dev target and say "not tried" without them. `tools/dev/test-changed`
-  builds only the changed packages, and the pre-push checks build
-  release programs. Let a live test name the programs it needs and have
-  test-changed build them first, so the case runs when its file changes.
-- **The upgrade check's self-test fails under a umask of 022 (blocks the
-  push)**: it makes its `desks` folder with the umask's mode and
-  tsession refuses a folder that is not 0700. Found in the lead's run.
-  builder-22.
+  push's checks (TEST-CHANGED-LIVE-HELPERS)**: Deskbar's return test
+  needs `olo-app-server` and `olo-bus` at the dev target and says "not
+  tried" without them. `tools/dev/test-changed` builds only the changed
+  packages, and the pre-push checks build release programs. Plan
+  approved: one table in test-changed names what a live module needs,
+  and the union for the selected modules is built once through jato
+  before the live tests; nothing is built when no such test is selected.
+  builder-19, in work.
+- **`tools/dev/chord-check` looks for Kache and Weather at a fixed
+  `target/PROFILE`** and is selected by nothing when the Palette's
+  `chord.rs` files change. Make it honour `CARGO_TARGET_DIR` and decide
+  whether test-changed should run it. After TEST-CHANGED-LIVE-HELPERS.
+- **Request 192 (Ben, 12:29 PM Dec 12): the password manager's settings
+  in one place, and the screen's unlock opening it.** His answer to PW1
+  and SEC1. Preferences, Security gets a Password Manager section: Olo
+  Passwords or 1Password as password manager and SSH agent, the lock and
+  unlock settings that apply to either, and a link to the Passwords
+  pane, which keeps what is specific to Olo Passwords. The screen
+  saver's password lock moves to Security, with links left where a
+  person would look. Unlocking the screen opens the password manager by
+  default, with a switch, and only the lock screen's own authentication
+  counts. Two hardening items in Passwords come with it; their detail
+  stays out of this file until they are fixed. Design first: design-1
+  writes a short plan with a full set of mocks for Ben's review, and
+  nothing is built before that. The window fix from pull request #45
+  goes ahead on its own.
+- **Pull request #45 (Passwords stays running when its window closes)**:
+  Ben ruled on 2026-12-12. The window fix is taken, with three additions
+  of ours (the agent turned off while the window is closed, Quit from a
+  dialog, a test). Its author is asked to reduce the pull request to
+  that. pr-agent-4.
 - **Pull request #54 (closing the lid with an outside display)**: its
   code read passed with nothing built. pr-agent-2 is integrating it on
   the stack with our additions: lid power state apart from brightness,
@@ -18189,10 +18263,6 @@ spaces when another filter changes. Four tests, each failing on main
   memory only, and write a title no window can have for an unmatched
   tile so an older server does not take it for a keyed window's.
   builder-18, in work.
-- **One ignored hardware test still sleeps (IGNORED-LIVE-TESTS-CLOCK,
-  last part)**: the live test in `crates/system/src/systemd.rs`, left
-  until pull request #48 was gathered. Same treatment as the six done.
-  Test only. builder-19, in work.
 - **After an OpenSSH upgrade, a file Doctor fitted earlier reads as a
   local edit (DOCTOR-SSH-REFIT, P3, after pull request #48)**: Doctor
   owns only its two old templates and the exact file it would write now,
