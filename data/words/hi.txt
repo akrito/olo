@@ -26320,3 +26320,145 @@ Olo Passwords सेटिंग…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} सुरक्षा ▸ कोड और गोपनीय जानकारी में चुनें कि कोड कहाँ खोजें।
+
+Auto Approve’s countdown
+अपने आप मंज़ूर करने की उलटी गिनती
+
+CLI default
+CLI का डिफ़ॉल्ट
+
+Keep It Going’s most in a row
+काम जारी रखने की सीमा
+
+Keep It Going’s wait
+काम जारी रखने से पहले का इंतज़ार
+
+denied tools
+रोके गए टूल
+
+effort
+प्रयास
+
+environment
+एनवायरनमेंट वेरिएबल
+
+flags
+कमांड लाइन के विकल्प
+
+kept prompt
+सहेजा गया निर्देश
+
+model
+मॉडल
+
+the account’s MCP servers
+खाते के MCP सर्वर
+
+the section “{}” of “{}”
+“{1}” में “{0}”
+
+use of the Token Pool
+Token Pool का उपयोग करें
+
+{n} sections
+one: {n} अनुभाग
+other: {n} अनुभाग
+
+{} answered {}’s approval
+{} ने {} के मंज़ूरी के अनुरोध का जवाब दिया
+
+{} answered {}’s approval: {}
+{} ने {} के मंज़ूरी के अनुरोध का जवाब दिया: {}
+
+{} answered {}’s question
+{} ने {} के सवाल का जवाब दिया
+
+{} asked {} to wind down and save its work
+{} ने {} से काम पूरा करके सहेजने को कहा
+
+{} changed Keep It Going’s words for {}
+{} ने {} के लिए “काम जारी रखें” के शब्द बदले
+
+{} changed a reminder of {}’s: {}
+{} ने {} के लिए एक रिमाइंडर बदला: {}
+
+{} changed the project “{}” from a manifest
+{} ने मैनिफ़ेस्ट से “{}” प्रोजेक्ट बदला
+
+{} changed {} from {} to {}
+{} ने {} को {} से बदलकर {} किया
+
+{} changed {}’s {}
+{} ने {} की सेटिंग बदलीं: {}
+
+{} chose a new conversation for {}
+{} ने {} के लिए नई बातचीत चुनी
+
+{} collapsed {}
+{} ने {} समेट दिया
+
+{} elevated {} for {}, until {}
+{} ने {} को {} के लिए sudo का अधिकार दिया, {} तक
+
+{} ended {}’s elevation
+{} ने {} का sudo अधिकार खत्म किया
+
+{} expanded {}
+{} ने {} खोल दिया
+
+{} gave {} its own command: {}
+{} ने {} को यह कमांड दी: {}
+
+{} gave {} its reminder: {}
+{} ने {} को यह रिमाइंडर दिया: {}
+
+{} let fold as its view suggests {}
+{} ने {} का डिफ़ॉल्ट दृश्य बहाल किया
+
+{} made the fork {} the project’s lead
+{} ने फ़ोर्क {} को प्रोजेक्ट की ज़िम्मेदारी दी
+
+{} made {} the project’s lead
+{} ने {} को प्रोजेक्ट की ज़िम्मेदारी दी
+
+{} of “{}”
+“{1}” में {0}
+
+{} paused {}
+{} ने {} का काम रोका
+
+{} pressed “{}” on the pin “{}”
+{0} ने “{2}” पिन पर “{1}” दबाया
+
+{} removed a reminder of {}’s: {}
+{} ने {} के लिए एक रिमाइंडर हटाया: {}
+
+{} removed {}
+{} ने {} को हटाया
+
+{} reset {}’s elevation until {}
+{} ने {} के sudo अधिकार का समाप्ति समय बदलकर {} किया
+
+{} resumed {}
+{} ने {} का काम फिर शुरू किया
+
+{} said Got It to “{}”
+{} ने “{}” की पुष्टि की
+
+{} sent {} a message
+{} ने {} को एक संदेश भेजा
+
+{} stopped Auto Approve’s countdown on {}
+{} ने {} के लिए अपने आप मंज़ूर करने की उलटी गिनती रोकी
+
+{} stopped {}
+{} ने {} को रोक दिया
+
+{} took “{}” off the Status Board, from {}
+{0} ने स्थिति बोर्ड पर “{2}” से “{1}” हटाया
+
+{} turned {} off for {}
+{0} ने {2} के लिए “{1}” बंद किया
+
+{} turned {} on for {}
+{0} ने {2} के लिए “{1}” चालू किया

@@ -26322,3 +26322,145 @@ Ajustes de Olo Passwords…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} Elija dónde buscar códigos en Seguridad ▸ Códigos y secretos.
+
+Auto Approve’s countdown
+Cuenta atrás de «Aprobar solo»
+
+CLI default
+Predeterminado de la CLI
+
+Keep It Going’s most in a row
+Límite de «Que siga»
+
+Keep It Going’s wait
+Espera de «Que siga»
+
+denied tools
+Herramientas bloqueadas
+
+effort
+Esfuerzo
+
+environment
+Variables de entorno
+
+flags
+Opciones de la línea de órdenes
+
+kept prompt
+Instrucción guardada
+
+model
+Modelo
+
+the account’s MCP servers
+Servidores MCP de la cuenta
+
+the section “{}” of “{}”
+«{}» en «{}»
+
+use of the Token Pool
+Usar Token Pool
+
+{n} sections
+one: {n} sección
+other: {n} secciones
+
+{} answered {}’s approval
+{} respondió a la solicitud de aprobación de {}
+
+{} answered {}’s approval: {}
+{} respondió a la solicitud de aprobación de {}: {}
+
+{} answered {}’s question
+{} respondió a la pregunta de {}
+
+{} asked {} to wind down and save its work
+{} pidió a {} que terminara y guardara su trabajo
+
+{} changed Keep It Going’s words for {}
+{} cambió las palabras de «Que siga» para {}
+
+{} changed a reminder of {}’s: {}
+{} editó un recordatorio para {}: {}
+
+{} changed the project “{}” from a manifest
+{} modificó el proyecto «{}» a partir de un manifiesto
+
+{} changed {} from {} to {}
+{} cambió la configuración de {} de {} a {}
+
+{} changed {}’s {}
+{} cambió ajustes de {}: {}
+
+{} chose a new conversation for {}
+{} eligió una conversación nueva para {}
+
+{} collapsed {}
+{} contrajo {}
+
+{} elevated {} for {}, until {}
+{} concedió a {} acceso a sudo durante {}, hasta las {}
+
+{} ended {}’s elevation
+{} retiró a {} el acceso a sudo
+
+{} expanded {}
+{} expandió {}
+
+{} gave {} its own command: {}
+{} dio una orden a {}: {}
+
+{} gave {} its reminder: {}
+{} le recordó a {} lo siguiente: {}
+
+{} let fold as its view suggests {}
+{} restauró la vista predeterminada de {}
+
+{} made the fork {} the project’s lead
+{} puso la bifurcación {} al frente del proyecto
+
+{} made {} the project’s lead
+{} puso a {} al frente del proyecto
+
+{} of “{}”
+{} en «{}»
+
+{} paused {}
+{} puso en pausa a {}
+
+{} pressed “{}” on the pin “{}”
+{} pulsó «{}» en la chincheta «{}»
+
+{} removed a reminder of {}’s: {}
+{} quitó un recordatorio para {}: {}
+
+{} removed {}
+{} eliminó a {}
+
+{} reset {}’s elevation until {}
+{} cambió la hora de fin del acceso a sudo de {} a las {}
+
+{} resumed {}
+{} reanudó la actividad de {}
+
+{} said Got It to “{}”
+{} confirmó «{}»
+
+{} sent {} a message
+{} envió un mensaje a {}
+
+{} stopped Auto Approve’s countdown on {}
+{} detuvo la cuenta atrás de «Aprobar solo» para {}
+
+{} stopped {}
+{} detuvo a {}
+
+{} took “{}” off the Status Board, from {}
+{} quitó «{}» de la sección «{}» del tablero de estado
+
+{} turned {} off for {}
+{} desactivó «{}» para {}
+
+{} turned {} on for {}
+{} activó «{}» para {}

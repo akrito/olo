@@ -8687,3 +8687,50 @@ Change wake and dim settings in Power.
 Olo Passwords
 Olo Passwords Settings…
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
+Auto Approve’s countdown
+CLI default
+Keep It Going’s most in a row
+Keep It Going’s wait
+denied tools
+effort
+environment
+flags
+kept prompt
+model
+the account’s MCP servers
+the section “{}” of “{}”
+use of the Token Pool
+{n} sections
+{} answered {}’s approval
+{} answered {}’s approval: {}
+{} answered {}’s question
+{} asked {} to wind down and save its work
+{} changed Keep It Going’s words for {}
+{} changed a reminder of {}’s: {}
+{} changed the project “{}” from a manifest
+{} changed {} from {} to {}
+{} changed {}’s {}
+{} chose a new conversation for {}
+{} collapsed {}
+{} elevated {} for {}, until {}
+{} ended {}’s elevation
+{} expanded {}
+{} gave {} its own command: {}
+{} gave {} its reminder: {}
+{} let fold as its view suggests {}
+{} made the fork {} the project’s lead
+{} made {} the project’s lead
+{} of “{}”
+{} paused {}
+{} pressed “{}” on the pin “{}”
+{} removed a reminder of {}’s: {}
+{} removed {}
+{} reset {}’s elevation until {}
+{} resumed {}
+{} said Got It to “{}”
+{} sent {} a message
+{} stopped Auto Approve’s countdown on {}
+{} stopped {}
+{} took “{}” off the Status Board, from {}
+{} turned {} off for {}
+{} turned {} on for {}

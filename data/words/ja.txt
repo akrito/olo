@@ -26064,3 +26064,144 @@ Olo Passwords の設定…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} 「セキュリティ ▸ コードとシークレット」でコードの検索先を選びます。
+
+Auto Approve’s countdown
+自動承認のカウントダウン
+
+CLI default
+CLI の既定
+
+Keep It Going’s most in a row
+作業の連続再開回数の上限
+
+Keep It Going’s wait
+作業再開までの待ち時間
+
+denied tools
+ブロックしたツール
+
+effort
+エフォート
+
+environment
+環境変数
+
+flags
+コマンドラインオプション
+
+kept prompt
+保存したプロンプト
+
+model
+モデル
+
+the account’s MCP servers
+アカウントの MCP サーバー
+
+the section “{}” of “{}”
+「{1}」の「{0}」
+
+use of the Token Pool
+Token Pool を使う
+
+{n} sections
+other: {n} 個のセクション
+
+{} answered {}’s approval
+{} が {} の承認リクエストに回答しました
+
+{} answered {}’s approval: {}
+{} が {} の承認リクエストに回答しました：{}
+
+{} answered {}’s question
+{} が {} の質問に回答しました
+
+{} asked {} to wind down and save its work
+{} が {} に作業を終えて保存するよう依頼しました
+
+{} changed Keep It Going’s words for {}
+{} が {} の「作業を続けさせる」の文言を変更しました
+
+{} changed a reminder of {}’s: {}
+{} が {} のリマインダーを編集しました：{}
+
+{} changed the project “{}” from a manifest
+{} がマニフェストを使ってプロジェクト「{}」を変更しました
+
+{} changed {} from {} to {}
+{} が {} を {} から {} に変更しました
+
+{} changed {}’s {}
+{} が {} の設定を変更しました：{}
+
+{} chose a new conversation for {}
+{} が {} に新しい会話を選びました
+
+{} collapsed {}
+{} が {} を折りたたみました
+
+{} elevated {} for {}, until {}
+{} が {} に {} の sudo 権限を付与しました（{} まで）
+
+{} ended {}’s elevation
+{} が {} の sudo 権限を取り消しました
+
+{} expanded {}
+{} が {} を展開しました
+
+{} gave {} its own command: {}
+{} が {} にコマンドを送りました：{}
+
+{} gave {} its reminder: {}
+{} が {} にリマインダーを送りました：{}
+
+{} let fold as its view suggests {}
+{} が {} を既定の表示に戻しました
+
+{} made the fork {} the project’s lead
+{} がフォーク {} をプロジェクトのリーダーにしました
+
+{} made {} the project’s lead
+{} が {} をプロジェクトのリーダーにしました
+
+{} of “{}”
+「{1}」の{0}
+
+{} paused {}
+{} が {} を一時停止しました
+
+{} pressed “{}” on the pin “{}”
+{0} がピン「{2}」の「{1}」を押しました
+
+{} removed a reminder of {}’s: {}
+{} が {} のリマインダーを削除しました：{}
+
+{} removed {}
+{} が {} を削除しました
+
+{} reset {}’s elevation until {}
+{} が {} の sudo 権限の終了時刻を {} に変更しました
+
+{} resumed {}
+{} が {} を再開しました
+
+{} said Got It to “{}”
+{} が「{}」を確認しました
+
+{} sent {} a message
+{} が {} にメッセージを送りました
+
+{} stopped Auto Approve’s countdown on {}
+{} が {} の自動承認のカウントダウンを停止しました
+
+{} stopped {}
+{} が {} を停止しました
+
+{} took “{}” off the Status Board, from {}
+{0} がステータスボードの「{2}」から「{1}」を削除しました
+
+{} turned {} off for {}
+{0} が {2} の「{1}」を無効にしました
+
+{} turned {} on for {}
+{0} が {2} の「{1}」を有効にしました

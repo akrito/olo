@@ -26826,3 +26826,147 @@ Olo Passwords Settings…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} Выберите, где искать коды, в разделе «Безопасность ▸ Коды и секреты».
+
+Auto Approve’s countdown
+Обратный отсчёт автоодобрения
+
+CLI default
+По умолчанию в CLI
+
+Keep It Going’s most in a row
+Лимит продолжений работы
+
+Keep It Going’s wait
+Пауза перед продолжением работы
+
+denied tools
+Заблокированные инструменты
+
+effort
+Усилие
+
+environment
+Переменные окружения
+
+flags
+Параметры командной строки
+
+kept prompt
+Сохранённая инструкция
+
+model
+Модель
+
+the account’s MCP servers
+Серверы MCP учётной записи
+
+the section “{}” of “{}”
+«{}» в «{}»
+
+use of the Token Pool
+Использовать Token Pool
+
+{n} sections
+one: {n} раздел
+few: {n} раздела
+many: {n} разделов
+other: {n} раздела
+
+{} answered {}’s approval
+{} ответил на запрос агента {} об одобрении
+
+{} answered {}’s approval: {}
+{} ответил на запрос агента {} об одобрении: {}
+
+{} answered {}’s question
+{} ответил на вопрос агента {}
+
+{} asked {} to wind down and save its work
+{} попросил агента {} завершить и сохранить работу
+
+{} changed Keep It Going’s words for {}
+{} изменил текст «Продолжать работу» для {}
+
+{} changed a reminder of {}’s: {}
+{} изменил напоминание для агента {}: {}
+
+{} changed the project “{}” from a manifest
+{} изменил проект «{}» по манифесту
+
+{} changed {} from {} to {}
+{} переключил агента {} с {} на {}
+
+{} changed {}’s {}
+{} изменил настройки агента {}: {}
+
+{} chose a new conversation for {}
+{} выбрал новый разговор для агента {}
+
+{} collapsed {}
+{} свернул {}
+
+{} elevated {} for {}, until {}
+{} предоставил агенту {} доступ к sudo на {}, до {}
+
+{} ended {}’s elevation
+{} закрыл агенту {} доступ к sudo
+
+{} expanded {}
+{} развернул {}
+
+{} gave {} its own command: {}
+{} дал агенту {} команду: {}
+
+{} gave {} its reminder: {}
+{} передал агенту {} напоминание: {}
+
+{} let fold as its view suggests {}
+{} восстановил исходный вид {}
+
+{} made the fork {} the project’s lead
+{} назначил ответвление {} руководителем проекта
+
+{} made {} the project’s lead
+{} назначил агента {} руководителем проекта
+
+{} of “{}”
+{} в «{}»
+
+{} paused {}
+{} приостановил работу агента {}
+
+{} pressed “{}” on the pin “{}”
+{} нажал «{}» в закреплённой записи «{}»
+
+{} removed a reminder of {}’s: {}
+{} удалил напоминание для агента {}: {}
+
+{} removed {}
+{} удалил агента {}
+
+{} reset {}’s elevation until {}
+{} изменил время окончания доступа агента {} к sudo на {}
+
+{} resumed {}
+{} возобновил работу агента {}
+
+{} said Got It to “{}”
+{} подтвердил «{}»
+
+{} sent {} a message
+{} отправил агенту {} сообщение
+
+{} stopped Auto Approve’s countdown on {}
+{} остановил обратный отсчёт автоодобрения для агента {}
+
+{} stopped {}
+{} остановил агента {}
+
+{} took “{}” off the Status Board, from {}
+{} удалил «{}» из раздела «{}» на доске состояния
+
+{} turned {} off for {}
+{} отключил «{}» для агента {}
+
+{} turned {} on for {}
+{} включил «{}» для агента {}

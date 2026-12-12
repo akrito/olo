@@ -298,12 +298,127 @@ impl Saved {
     }
 }
 
-/// The daemon sends a finished English line. Match the event kind and its
-/// stock wording before translating it. A note or message can itself contain
-/// any of these phrases.
+/// Translate only Armada's words. Keep what the person typed, even if it
+/// contains the name of an action or punctuation used in the English line.
+fn people_line(who: &str, wording: &olo_armada_proto::activity::ActivityWording) -> Option<String> {
+    use olo_armada_proto::activity::ActivityWording as W;
+    use olo_kit::{tr, words};
+
+    let folded = |fold: &Option<bool>, what: String| match fold {
+        Some(true) => tr!("{} collapsed {}", who, what),
+        Some(false) => tr!("{} expanded {}", who, what),
+        None => tr!("{} let fold as its view suggests {}", who, what),
+    };
+    let until_utc = |until: i64| {
+        let m = until.div_euclid(60).rem_euclid(1440);
+        format!("{:02}:{:02} UTC", m / 60, m % 60)
+    };
+    Some(match wording {
+        W::Pressed { action, title } => tr!("{} pressed “{}” on the pin “{}”", who, action, title),
+        W::Command { handle, text } => tr!("{} gave {} its own command: {}", who, handle, text),
+        W::Message { handle, text } if text.is_empty() => tr!("{} sent {} a message", who, handle),
+        W::Message { handle, text } => tr!("{} told {}: {}", who, handle, text),
+        W::Started { handle } => tr!("{} started {}", who, handle),
+        W::Paused { handle } => tr!("{} paused {}", who, handle),
+        W::WindDown { handle } => tr!("{} asked {} to wind down and save its work", who, handle),
+        W::Approval { handle, label } if label.is_empty() => tr!("{} answered {}’s approval", who, handle),
+        W::Approval { handle, label } => tr!("{} answered {}’s approval: {}", who, handle, label),
+        W::Board { text, section, removed } => {
+            // The daemon writes the full section name. Translations use
+            // the label on the board (“Next” elsewhere is a button).
+            let name = if words::current().code == "en" { section.label() } else { crate::board::short_label(*section) };
+            if *removed { tr!("{} took “{}” off the Status Board, from {}", who, text, name) } else { tr!("{} put “{}” under {} on the Status Board", who, text, name) }
+        }
+        W::Conversation { handle, fresh: true } => tr!("{} chose a new conversation for {}", who, handle),
+        W::Conversation { handle, fresh: false } => tr!("{} chose the conversation {} resumes", who, handle),
+        W::MadeProject { name, folder } => tr!("{} made the project “{}”, in {}", who, name, folder),
+        W::RenamedProject { from, to } => tr!("{} renamed the project “{}” to “{}”", who, from, to),
+        W::MovedProject { name, folder } => tr!("{} changed the folder of the project “{}” to {}", who, name, folder),
+        W::AppliedManifest { name } => tr!("{} changed the project “{}” from a manifest", who, name),
+        W::MadeLead { handle, fork: true } => tr!("{} made the fork {} the project’s lead", who, handle),
+        W::MadeLead { handle, fork: false } => tr!("{} made {} the project’s lead", who, handle),
+        W::Resumed { handle } => tr!("{} resumed {}", who, handle),
+        W::Stopped { handle } => tr!("{} stopped {}", who, handle),
+        W::Removed { handle } => tr!("{} removed {}", who, handle),
+        W::Answered { handle } => tr!("{} answered {}’s question", who, handle),
+        W::FoldPin { title, fold } => folded(fold, tr!("“{}”", title)),
+        W::FoldPins { count, fold } => folded(fold, words::count(*count, "{n} pin", "{n} pins")),
+        W::FoldSection { title, section, fold } => folded(fold, tr!("the section “{}” of “{}”", section, title)),
+        W::FoldSections { title, count, fold } => folded(fold, tr!("{} of “{}”", words::count(*count, "{n} section", "{n} sections"), title)),
+        W::Acknowledged { title } => tr!("{} said Got It to “{}”", who, title),
+        W::Switched { handle, setting, on } => {
+            let name = match setting.as_str() {
+                "auto_approve" => return Some(if *on { tr!("{} turned Auto Approve on for {}", who, handle) } else { tr!("{} turned Auto Approve off for {}", who, handle) }),
+                "keep_going" => tr!("Keep It Going"),
+                "full_permissions" => tr!("Full Permissions"),
+                "account_mcp" => tr!("the account’s MCP servers"),
+                _ => return None,
+            };
+            if *on { tr!("{} turned {} on for {}", who, name, handle) } else { tr!("{} turned {} off for {}", who, name, handle) }
+        }
+        W::KeepGoingMessage { handle } => tr!("{} changed Keep It Going’s words for {}", who, handle),
+        W::ChangedSettings { handle, settings } => {
+            let (last, rest) = settings.split_last()?;
+            let mut list = rest.iter().map(|key| setting_name(key));
+            let last = setting_name(last)?;
+            let names = if let Some(first) = list.next() {
+                let others = list.try_fold(first?.to_owned(), |s, name| Some(tr!("{}, {}", s, name?)))?;
+                tr!("{} and {}", others, last)
+            } else {
+                last.to_owned()
+            };
+            tr!("{} changed {}’s {}", who, handle, names)
+        }
+        W::HeldCountdown { handle } => tr!("{} stopped Auto Approve’s countdown on {}", who, handle),
+        W::AddedReminder { handle, text } => tr!("{} added a reminder for {}: {}", who, handle, text),
+        W::EditedReminder { handle, text } => tr!("{} changed a reminder of {}’s: {}", who, handle, text),
+        W::RemovedReminder { handle, text } => tr!("{} removed a reminder of {}’s: {}", who, handle, text),
+        W::GaveReminder { handle, text } => tr!("{} gave {} its reminder: {}", who, handle, text),
+        W::ChangedHarness { handle, from, from_model, entry, to, to_model } => {
+            let choice = |cli: &str, model: &Option<String>, entry: bool| {
+                let model = model.as_deref().unwrap_or_else(|| tr!("CLI default"));
+                let cli = if cli == "Command" { tr!("Command") } else { cli };
+                if entry { tr!("{} ({})", cli, tr!("entry model {}", model)) } else { tr!("{} ({})", cli, model) }
+            };
+            tr!("{} changed {} from {} to {}", who, handle, choice(from, from_model, *entry), choice(to, to_model, false))
+        }
+        W::Elevated { handle, minutes, until } => tr!("{} elevated {} for {}, until {}", who, handle, words::count(*minutes, "{n} minute", "{n} minutes"), until_utc(*until)),
+        W::ResetElevation { handle, until } => tr!("{} reset {}’s elevation until {}", who, handle, until_utc(*until)),
+        W::EndedElevation { handle } => tr!("{} ended {}’s elevation", who, handle),
+        W::Unknown => return None,
+    })
+}
+
+fn setting_name(key: &str) -> Option<&'static str> {
+    use olo_kit::tr;
+    Some(match key {
+        "model" => tr!("model"),
+        "effort" => tr!("effort"),
+        "allow_token_pool" => tr!("use of the Token Pool"),
+        "keep_going_message" => tr!("Keep It Going’s words"),
+        "keep_going_after_minutes" => tr!("Keep It Going’s wait"),
+        "keep_going_in_a_row" => tr!("Keep It Going’s most in a row"),
+        "auto_approve_after_secs" => tr!("Auto Approve’s countdown"),
+        "kept_prompt" => tr!("kept prompt"),
+        "environment" => tr!("environment"),
+        "denied tools" => tr!("denied tools"),
+        "flags" => tr!("flags"),
+        "tags" => tr!("tags"),
+        _ => return None,
+    })
+}
+
+/// An older daemon or event may have only the English line. Check the
+/// event kind too, since a message can contain any of these phrases.
 fn translated_activity(item: &ActivityItem) -> Option<String> {
     use olo_kit::tr;
 
+    if item.kind == ActivityKind::People
+        && let (Some(who), Some(wording)) = (&item.person, item.wording.as_deref())
+        && let Some(line) = people_line(who, wording)
+    {
+        return Some(line);
+    }
     let line = item.line.as_str();
     if item.kind == ActivityKind::Job {
         let job = line.strip_prefix("job ")?;
@@ -1465,6 +1580,7 @@ fn files_alone(files: Vec<Delivery>, filter: Filter) -> ActivityPage {
                 person: None,
                 known_by: None,
                 answered_by: None,
+                wording: None,
                 line: format!("{}{note}", olo_kit::tr!("{} sent {} ({})", f.from_handle, f.name, size_said(f.size))),
                 target: ActivityTarget::File { item_id: f.item_id.clone() },
                 state: ActivityState::Open,
@@ -1557,6 +1673,93 @@ struct FooterShows {
 mod tests {
     use super::*;
 
+    /// The English catalog keys follow the lines in the daemon's People
+    /// events. The app normally skips the formatter in English.
+    #[test]
+    fn the_english_words_for_each_action_match_oa_activity() {
+        use olo_armada_proto::{BoardSection, activity::ActivityWording as W};
+        let agent = || "studio".to_owned();
+        let settings = |keys: &[&str]| W::ChangedSettings { handle: agent(), settings: keys.iter().map(|k| k.to_string()).collect() };
+        let mut cases = vec![
+            ("dana pressed “Send” on the pin “Notes”", W::Pressed { action: "Send".into(), title: "Notes".into() }),
+            ("dana gave studio its own command: check", W::Command { handle: agent(), text: "check".into() }),
+            ("dana sent studio a message", W::Message { handle: agent(), text: String::new() }),
+            ("dana told studio: start", W::Message { handle: agent(), text: "start".into() }),
+            ("dana started studio", W::Started { handle: agent() }),
+            ("dana paused studio", W::Paused { handle: agent() }),
+            ("dana asked studio to wind down and save its work", W::WindDown { handle: agent() }),
+            ("dana answered studio’s approval", W::Approval { handle: agent(), label: String::new() }),
+            ("dana answered studio’s approval: Yes", W::Approval { handle: agent(), label: "Yes".into() }),
+            ("dana put “Check” under Next on the Status Board", W::Board { section: BoardSection::Next, text: "Check".into(), removed: false }),
+            ("dana took “Check” off the Status Board, from Blocked On", W::Board { section: BoardSection::BlockedOn, text: "Check".into(), removed: true }),
+            ("dana put “Check” under Decisions for Owner on the Status Board", W::Board { section: BoardSection::DecisionsForOwner, text: "Check".into(), removed: false }),
+            ("dana took “Check” off the Status Board, from Doing", W::Board { section: BoardSection::Doing, text: "Check".into(), removed: true }),
+            ("dana chose a new conversation for studio", W::Conversation { handle: agent(), fresh: true }),
+            ("dana chose the conversation studio resumes", W::Conversation { handle: agent(), fresh: false }),
+            ("dana made the project “Maple”, in ~/src", W::MadeProject { name: "Maple".into(), folder: "~/src".into() }),
+            ("dana renamed the project “Oak” to “Maple”", W::RenamedProject { from: "Oak".into(), to: "Maple".into() }),
+            ("dana changed the folder of the project “Maple” to ~/src", W::MovedProject { name: "Maple".into(), folder: "~/src".into() }),
+            ("dana changed the project “Maple” from a manifest", W::AppliedManifest { name: "Maple".into() }),
+            ("dana made the fork studio the project’s lead", W::MadeLead { handle: agent(), fork: true }),
+            ("dana made studio the project’s lead", W::MadeLead { handle: agent(), fork: false }),
+            ("dana resumed studio", W::Resumed { handle: agent() }),
+            ("dana stopped studio", W::Stopped { handle: agent() }),
+            ("dana removed studio", W::Removed { handle: agent() }),
+            ("dana answered studio’s question", W::Answered { handle: agent() }),
+            ("dana said Got It to “Notes”", W::Acknowledged { title: "Notes".into() }),
+            ("dana changed Keep It Going’s words for studio", W::KeepGoingMessage { handle: agent() }),
+            ("dana changed studio’s Keep It Going’s words", settings(&["keep_going_message"])),
+            ("dana changed studio’s model and effort", settings(&["model", "effort"])),
+            ("dana changed studio’s environment, denied tools and flags", settings(&["environment", "denied tools", "flags"])),
+            ("dana changed studio’s tags", settings(&["tags"])),
+            ("dana changed studio’s use of the Token Pool, Keep It Going’s wait and Keep It Going’s most in a row",
+                settings(&["allow_token_pool", "keep_going_after_minutes", "keep_going_in_a_row"])),
+            ("dana changed studio’s Auto Approve’s countdown and kept prompt", settings(&["auto_approve_after_secs", "kept_prompt"])),
+            ("dana stopped Auto Approve’s countdown on studio", W::HeldCountdown { handle: agent() }),
+            ("dana added a reminder for studio: Tuesday", W::AddedReminder { handle: agent(), text: "Tuesday".into() }),
+            ("dana changed a reminder of studio’s: Friday", W::EditedReminder { handle: agent(), text: "Friday".into() }),
+            ("dana removed a reminder of studio’s: Friday", W::RemovedReminder { handle: agent(), text: "Friday".into() }),
+            ("dana gave studio its reminder: Friday", W::GaveReminder { handle: agent(), text: "Friday".into() }),
+            ("dana changed studio from Claude Code (Sonnet) to Pi (CLI default)", W::ChangedHarness {
+                handle: agent(), from: "Claude Code".into(), from_model: Some("Sonnet".into()), entry: false, to: "Pi".into(), to_model: None,
+            }),
+            ("dana changed studio from Claude Code (entry model Sonnet) to Pi (Maple)", W::ChangedHarness {
+                handle: agent(), from: "Claude Code".into(), from_model: Some("Sonnet".into()), entry: true, to: "Pi".into(), to_model: Some("Maple".into()),
+            }),
+            ("dana changed studio from Pi (entry model CLI default) to Claude Code (Sonnet)", W::ChangedHarness {
+                handle: agent(), from: "Pi".into(), from_model: None, entry: true, to: "Claude Code".into(), to_model: Some("Sonnet".into()),
+            }),
+            ("dana elevated studio for 15 minutes, until 00:15 UTC", W::Elevated { handle: agent(), minutes: 15, until: 900 }),
+            ("dana reset studio’s elevation until 01:00 UTC", W::ResetElevation { handle: agent(), until: 3600 }),
+            ("dana ended studio’s elevation", W::EndedElevation { handle: agent() }),
+        ];
+        for (fold, pin, pins, section, sections) in [
+            (Some(true), "dana collapsed “Notes”", "dana collapsed 2 pins", "dana collapsed the section “Bugs” of “Notes”", "dana collapsed 2 sections of “Notes”"),
+            (Some(false), "dana expanded “Notes”", "dana expanded 2 pins", "dana expanded the section “Bugs” of “Notes”", "dana expanded 2 sections of “Notes”"),
+            (None, "dana let fold as its view suggests “Notes”", "dana let fold as its view suggests 2 pins",
+                "dana let fold as its view suggests the section “Bugs” of “Notes”", "dana let fold as its view suggests 2 sections of “Notes”"),
+        ] {
+            cases.extend([
+                (pin, W::FoldPin { title: "Notes".into(), fold }),
+                (pins, W::FoldPins { count: 2, fold }),
+                (section, W::FoldSection { title: "Notes".into(), section: "Bugs".into(), fold }),
+                (sections, W::FoldSections { title: "Notes".into(), count: 2, fold }),
+            ]);
+        }
+        for (key, yes, no) in [
+            ("auto_approve", "dana turned Auto Approve on for studio", "dana turned Auto Approve off for studio"),
+            ("keep_going", "dana turned Keep It Going on for studio", "dana turned Keep It Going off for studio"),
+            ("full_permissions", "dana turned Full Permissions on for studio", "dana turned Full Permissions off for studio"),
+            ("account_mcp", "dana turned the account’s MCP servers on for studio", "dana turned the account’s MCP servers off for studio"),
+        ] {
+            cases.push((yes, W::Switched { handle: agent(), setting: key.into(), on: true }));
+            cases.push((no, W::Switched { handle: agent(), setting: key.into(), on: false }));
+        }
+        for (line, action) in cases {
+            assert_eq!(people_line("dana", &action).as_deref(), Some(line), "{action:?}");
+        }
+    }
+
     fn item(seq: u64) -> ActivityItem {
         ActivityItem {
             seq,
@@ -1568,6 +1771,7 @@ mod tests {
             person: None,
             known_by: None,
             answered_by: None,
+            wording: None,
             line: String::new(),
             target: ActivityTarget::Unknown,
             state: ActivityState::Open,
@@ -1773,6 +1977,7 @@ mod tests {
                 "Olo Agent Armada hat beim Neustart auf dem Host die Verbindung zu api verloren.",
             ),
             (ActivityKind::People, "sam", "sam told b-api: dana started lead", "sam an b-api: dana started lead"),
+            (ActivityKind::People, "dana", "dana changed studio from Claude Code (Sonnet) to Pi (CLI default)", "dana hat studio von Claude Code (Sonnet) auf Pi (Standard der CLI) umgestellt"),
             (ActivityKind::People, "dana", "dana started lead", "dana hat lead gestartet"),
             (ActivityKind::People, "dana", "dana made the project “Website”, in ~/src", "dana hat das Projekt „Website“ in ~/src erstellt"),
         ];
@@ -1785,7 +1990,19 @@ mod tests {
                 .enumerate()
                 .map(|(i, &(kind, who, line, _))| {
                     let person = kind == ActivityKind::People;
-                    ActivityItem { kind, line: line.into(), by: (!person).then(|| who.into()), person: person.then(|| who.into()), at_ms: at, seen: true, ..item((said.len() - i) as u64) }
+                    let row = ActivityItem { kind, line: line.into(), by: (!person).then(|| who.into()), person: person.then(|| who.into()), at_ms: at, seen: true, ..item((said.len() - i) as u64) };
+                    let mut wire = serde_json::to_value(row).unwrap();
+                    // One page with an older host's rows, a known action
+                    // and an action from a host ahead of this app.
+                    if line.contains("Claude Code") {
+                        wire["wording"] = serde_json::json!({
+                            "kind":"changed_harness", "handle":"studio", "from":"Claude Code", "from_model":"Sonnet",
+                            "entry":false, "to":"Pi", "to_model":null
+                        });
+                    } else if line == "dana started lead" {
+                        wire["wording"] = serde_json::json!({"kind":"later", "handle":"lead"});
+                    }
+                    serde_json::from_value::<ActivityItem>(wire).unwrap()
                 })
                 .collect();
             app.activity_took(ActivityPage { items, ..Default::default() }, false, cx);

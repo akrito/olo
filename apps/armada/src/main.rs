@@ -11896,6 +11896,7 @@ mod tree_rows {
             person: person.map(Into::into),
             known_by,
             answered_by: None,
+            wording: None,
             line: line.into(),
             target: ActivityTarget::Unknown,
             state: ActivityState::Open,

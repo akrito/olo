@@ -26322,3 +26322,145 @@ Impostazioni di Olo Passwords…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} Scegli dove cercare i codici in Sicurezza ▸ Codici e segreti.
+
+Auto Approve’s countdown
+Conto alla rovescia di “Approvazione automatica”
+
+CLI default
+Predefinito della CLI
+
+Keep It Going’s most in a row
+Limite per “Continua il lavoro”
+
+Keep It Going’s wait
+Attesa per “Continua il lavoro”
+
+denied tools
+Strumenti bloccati
+
+effort
+Impegno
+
+environment
+Variabili d’ambiente
+
+flags
+Opzioni della riga di comando
+
+kept prompt
+Istruzione salvata
+
+model
+Modello
+
+the account’s MCP servers
+Server MCP dell’account
+
+the section “{}” of “{}”
+“{}” in “{}”
+
+use of the Token Pool
+Usa Token Pool
+
+{n} sections
+one: {n} sezione
+other: {n} sezioni
+
+{} answered {}’s approval
+{} ha risposto alla richiesta di approvazione di {}
+
+{} answered {}’s approval: {}
+{} ha risposto alla richiesta di approvazione di {}: {}
+
+{} answered {}’s question
+{} ha risposto alla domanda di {}
+
+{} asked {} to wind down and save its work
+{} ha chiesto a {} di terminare e salvare il lavoro
+
+{} changed Keep It Going’s words for {}
+{} ha cambiato le parole di «Continua il lavoro» per {}
+
+{} changed a reminder of {}’s: {}
+{} ha modificato un promemoria per {}: {}
+
+{} changed the project “{}” from a manifest
+{} ha modificato il progetto “{}” da un manifesto
+
+{} changed {} from {} to {}
+{} ha fatto passare {} da {} a {}
+
+{} changed {}’s {}
+{} ha cambiato le impostazioni di {}: {}
+
+{} chose a new conversation for {}
+{} ha scelto una nuova conversazione per {}
+
+{} collapsed {}
+{} ha compresso {}
+
+{} elevated {} for {}, until {}
+{} ha concesso a {} l’accesso a sudo per {}, fino alle {}
+
+{} ended {}’s elevation
+{} ha revocato l’accesso a sudo di {}
+
+{} expanded {}
+{} ha espanso {}
+
+{} gave {} its own command: {}
+{} ha dato un comando a {}: {}
+
+{} gave {} its reminder: {}
+{} ha inviato questo promemoria a {}: {}
+
+{} let fold as its view suggests {}
+{} ha ripristinato la vista predefinita di {}
+
+{} made the fork {} the project’s lead
+{} ha affidato la guida del progetto al fork {}
+
+{} made {} the project’s lead
+{} ha affidato la guida del progetto a {}
+
+{} of “{}”
+{} in “{}”
+
+{} paused {}
+{} ha messo in pausa {}
+
+{} pressed “{}” on the pin “{}”
+{} ha premuto “{}” nella nota “{}”
+
+{} removed a reminder of {}’s: {}
+{} ha rimosso un promemoria per {}: {}
+
+{} removed {}
+{} ha rimosso {}
+
+{} reset {}’s elevation until {}
+{} ha spostato il termine dell’accesso a sudo di {} alle {}
+
+{} resumed {}
+{} ha ripreso l’attività di {}
+
+{} said Got It to “{}”
+{} ha confermato “{}”
+
+{} sent {} a message
+{} ha inviato un messaggio a {}
+
+{} stopped Auto Approve’s countdown on {}
+{} ha fermato il conto alla rovescia di “Approvazione automatica” per {}
+
+{} stopped {}
+{} ha fermato {}
+
+{} took “{}” off the Status Board, from {}
+{} ha rimosso “{}” dalla sezione “{}” della bacheca di stato
+
+{} turned {} off for {}
+{} ha disattivato “{}” per {}
+
+{} turned {} on for {}
+{} ha attivato “{}” per {}

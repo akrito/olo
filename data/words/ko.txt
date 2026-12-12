@@ -26064,3 +26064,144 @@ Olo Passwords 설정…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} 보안 ▸ 코드 및 비밀 정보에서 코드를 찾을 위치를 선택하세요.
+
+Auto Approve’s countdown
+자동 승인 카운트다운
+
+CLI default
+CLI 기본값
+
+Keep It Going’s most in a row
+계속 진행 횟수 제한
+
+Keep It Going’s wait
+계속 진행 대기 시간
+
+denied tools
+차단된 도구
+
+effort
+노력 수준
+
+environment
+환경 변수
+
+flags
+명령줄 옵션
+
+kept prompt
+저장된 프롬프트
+
+model
+모델
+
+the account’s MCP servers
+계정의 MCP 서버
+
+the section “{}” of “{}”
+‘{1}’의 ‘{0}’
+
+use of the Token Pool
+Token Pool 사용
+
+{n} sections
+other: 섹션 {n}개
+
+{} answered {}’s approval
+{} 님이 {}의 승인 요청에 답했습니다
+
+{} answered {}’s approval: {}
+{} 님이 {}의 승인 요청에 답했습니다: {}
+
+{} answered {}’s question
+{} 님이 {}의 질문에 답했습니다
+
+{} asked {} to wind down and save its work
+{} 님이 {}에게 작업을 마무리하고 저장해 달라고 요청했습니다
+
+{} changed Keep It Going’s words for {}
+{} 님이 {}의 “계속 진행” 문구를 변경했습니다
+
+{} changed a reminder of {}’s: {}
+{} 님이 {}의 알림을 수정했습니다: {}
+
+{} changed the project “{}” from a manifest
+{} 님이 매니페스트로 ‘{}’ 프로젝트를 변경했습니다
+
+{} changed {} from {} to {}
+{} 님이 {}을(를) {}에서 {}(으)로 변경했습니다
+
+{} changed {}’s {}
+{} 님이 {}의 설정을 변경했습니다: {}
+
+{} chose a new conversation for {}
+{} 님이 {}의 새 대화를 선택했습니다
+
+{} collapsed {}
+{} 님이 {}을(를) 접었습니다
+
+{} elevated {} for {}, until {}
+{} 님이 {}에게 {} 동안 sudo 권한을 부여했습니다({}까지)
+
+{} ended {}’s elevation
+{} 님이 {}의 sudo 권한을 회수했습니다
+
+{} expanded {}
+{} 님이 {}을(를) 펼쳤습니다
+
+{} gave {} its own command: {}
+{} 님이 {}에게 명령을 보냈습니다: {}
+
+{} gave {} its reminder: {}
+{} 님이 {}에게 다음 알림을 보냈습니다: {}
+
+{} let fold as its view suggests {}
+{} 님이 {}의 기본 보기를 복원했습니다
+
+{} made the fork {} the project’s lead
+{} 님이 포크 {}을(를) 프로젝트 리더로 지정했습니다
+
+{} made {} the project’s lead
+{} 님이 {}을(를) 프로젝트 리더로 지정했습니다
+
+{} of “{}”
+‘{1}’의 {0}
+
+{} paused {}
+{} 님이 {}을(를) 일시 중지했습니다
+
+{} pressed “{}” on the pin “{}”
+{0} 님이 ‘{2}’ 핀에서 ‘{1}’을(를) 눌렀습니다
+
+{} removed a reminder of {}’s: {}
+{} 님이 {}의 알림을 삭제했습니다: {}
+
+{} removed {}
+{} 님이 {}을(를) 삭제했습니다
+
+{} reset {}’s elevation until {}
+{} 님이 {}의 sudo 권한 만료 시각을 {}(으)로 변경했습니다
+
+{} resumed {}
+{} 님이 {}의 작업을 재개했습니다
+
+{} said Got It to “{}”
+{} 님이 ‘{}’을(를) 확인했습니다
+
+{} sent {} a message
+{} 님이 {}에게 메시지를 보냈습니다
+
+{} stopped Auto Approve’s countdown on {}
+{} 님이 {}의 자동 승인 카운트다운을 중지했습니다
+
+{} stopped {}
+{} 님이 {}을(를) 중지했습니다
+
+{} took “{}” off the Status Board, from {}
+{0} 님이 상태 보드의 ‘{2}’에서 ‘{1}’을(를) 삭제했습니다
+
+{} turned {} off for {}
+{0} 님이 {2}의 ‘{1}’을(를) 껐습니다
+
+{} turned {} on for {}
+{0} 님이 {2}의 ‘{1}’을(를) 켰습니다

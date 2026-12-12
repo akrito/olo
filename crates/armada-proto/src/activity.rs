@@ -88,6 +88,51 @@ pub enum ActivityState {
     Unknown,
 }
 
+/// Parts of the line for a reader who speaks another language. The actor is
+/// already on the item. Keep the subject here even if its agent is gone and
+/// the row no longer has a target. New kinds fall back to the English line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ActivityWording {
+    Pressed { action: String, title: String },
+    Command { handle: String, text: String },
+    Message { handle: String, text: String },
+    Started { handle: String },
+    Paused { handle: String },
+    WindDown { handle: String },
+    Approval { handle: String, label: String },
+    Board { section: crate::BoardSection, text: String, removed: bool },
+    Conversation { handle: String, fresh: bool },
+    MadeProject { name: String, folder: String },
+    RenamedProject { from: String, to: String },
+    MovedProject { name: String, folder: String },
+    AppliedManifest { name: String },
+    MadeLead { handle: String, fork: bool },
+    Resumed { handle: String },
+    Stopped { handle: String },
+    Removed { handle: String },
+    Answered { handle: String },
+    FoldPin { title: String, fold: Option<bool> },
+    FoldPins { count: u64, fold: Option<bool> },
+    FoldSection { title: String, section: String, fold: Option<bool> },
+    FoldSections { title: String, count: u64, fold: Option<bool> },
+    Acknowledged { title: String },
+    Switched { handle: String, setting: String, on: bool },
+    KeepGoingMessage { handle: String },
+    ChangedSettings { handle: String, settings: Vec<String> },
+    HeldCountdown { handle: String },
+    AddedReminder { handle: String, text: String },
+    EditedReminder { handle: String, text: String },
+    RemovedReminder { handle: String, text: String },
+    GaveReminder { handle: String, text: String },
+    ChangedHarness { handle: String, from: String, from_model: Option<String>, entry: bool, to: String, to_model: Option<String> },
+    Elevated { handle: String, minutes: u64, until: i64 },
+    ResetElevation { handle: String, until: i64 },
+    EndedElevation { handle: String },
+    #[serde(other)]
+    Unknown,
+}
+
 /// One item of a tree's Activity.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActivityItem {
@@ -117,6 +162,9 @@ pub struct ActivityItem {
     pub answered_by: Option<PersonNamed>,
     /// What happened, in a line.
     pub line: String,
+    /// Absent on older hosts and where the event lacks the parts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wording: Option<Box<ActivityWording>>,
     pub target: ActivityTarget,
     #[serde(default)]
     pub state: ActivityState,

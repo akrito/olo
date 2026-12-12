@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use olo_armada_proto::activity::{
-    ACTIVITY_PAGE_MAX, ACTIVITY_REACH, ActivityDetail, ActivityItem, ActivityKind, ActivityPage, ActivityReading, ActivitySort, ActivitySortBy, ActivityState, ActivityTarget, DetailAnswer,
+    ACTIVITY_PAGE_MAX, ACTIVITY_REACH, ActivityDetail, ActivityItem, ActivityKind, ActivityPage, ActivityReading, ActivitySort, ActivitySortBy, ActivityState, ActivityTarget, ActivityWording, DetailAnswer,
     DetailAnsweredBy, DetailAttachedFile, DetailNote, DetailPinPress, DetailTool, DetailUnknownScreen, NEWS_MAX, PersonNamed, act,
 };
 use olo_armada_proto::{AgentState, ArmadaEvent, AuthLevel, CallerContext, EventKind, KnownBy, PEOPLE_ITEMS_WIRE, Request, ResponseData, ServerPush, WaitState, now_ms};
@@ -985,7 +985,14 @@ impl ArmadaEngine {
                 }
             }
         }
-        let said = |r: &Row| item_of(r, &events, &now);
+        let said = |r: &Row| {
+            let mut item = item_of(r, &events, &now)?;
+            // Only the rows a person will receive, after access checks, sorting and paging.
+            if marked && item.kind == ActivityKind::People {
+                item.wording = people_words(events.get(&r.seq)?, &item.line).map(Box::new);
+            }
+            Some(item)
+        };
         Ok(ActivityPage {
             items: page.into_iter().filter_map(said).collect(),
             unseen,
@@ -1512,6 +1519,7 @@ fn base(ev: &ArmadaEvent, kind: ActivityKind) -> ActivityItem {
         person,
         known_by,
         answered_by: None,
+        wording: None,
         line: ev.summary.clone(),
         target: ActivityTarget::Unknown,
         state: ActivityState::Open,
@@ -1532,6 +1540,87 @@ fn person_named(ev: &ArmadaEvent) -> Option<PersonNamed> {
     let name = ev.payload.get("by_person").and_then(|v| v.as_str()).filter(|p| !p.is_empty())?.to_owned();
     let known_by = ev.payload.get("by_known").and_then(|k| serde_json::from_value(k.clone()).ok());
     Some(PersonNamed { name, known_by })
+}
+
+/// Project only the parts already shown in this row. Never send an event
+/// payload as wording. It can contain an answer or settings the row omits.
+fn people_words(ev: &ArmadaEvent, line: &str) -> Option<ActivityWording> {
+    use ActivityWording as W;
+    use crate::engine::hooks::one_line;
+    let p = &ev.payload;
+    let handle = ev.handle.clone().unwrap_or_default();
+    let flag = |key: &str| p.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    let said = |key: &str| one_line(&text(ev, key), 160);
+    Some(match ev.kind {
+        EventKind::PeerMessage if p.get("pin").is_some() => W::Pressed { action: said("action"), title: said("title") },
+        EventKind::PeerMessage if flag("as_command") => W::Command { handle, text: said("text") },
+        EventKind::PeerMessage => W::Message { handle, text: said("text") },
+        EventKind::AgentStarted => W::Started { handle },
+        EventKind::DrainRequested if flag("pause_only") => W::Paused { handle },
+        EventKind::DrainRequested => W::WindDown { handle },
+        EventKind::ApprovalResolved => W::Approval { handle, label: said("label") },
+        EventKind::BoardUpdated => W::Board { section: parse_board_section(&said("section"))?, text: said("text"), removed: flag("removed") },
+        EventKind::DaemonNotice => W::Conversation { handle, fresh: p["to"].is_null() },
+        // PersonActed has a 200-character limit across the whole line. If
+        // it was shortened, don't put the missing tail back on the wire.
+        EventKind::PersonActed if line == ev.summary => action_words(p, handle)?,
+        _ => return None,
+    })
+}
+
+fn action_words(p: &serde_json::Value, handle: String) -> Option<ActivityWording> {
+    use ActivityWording as W;
+    let part = |key: &str| p.get(key)?.as_str().map(str::to_owned);
+    let name = || part("name");
+    let title = || part("title");
+    let text = || part("excerpt");
+    Some(match p["did"].as_str().or_else(|| p["elevation"].as_str())? {
+        "made" => W::MadeProject { name: name()?, folder: part("shown_folder")? },
+        "renamed" => W::RenamedProject { from: part("from")?, to: part("to")? },
+        "folder" => W::MovedProject { name: name()?, folder: part("shown_folder")? },
+        "changed" if p["from_manifest"] == true => W::AppliedManifest { name: name()? },
+        "made_lead" => W::MadeLead { handle, fork: p["from_fork"].as_bool()? },
+        "resumed" => W::Resumed { handle },
+        "stopped" => W::Stopped { handle },
+        "removed" => W::Removed { handle },
+        "answered" => W::Answered { handle },
+        "pin_fold" => {
+            let fold = serde_json::from_value(p.get("fold")?.clone()).ok()?;
+            if let Some(ids) = p["sections"].as_array() {
+                if ids.len() == 1 {
+                    W::FoldSection { title: title()?, section: part("section_title")?, fold }
+                } else {
+                    W::FoldSections { title: title()?, count: ids.len() as u64, fold }
+                }
+            } else if let Some(names) = p["pins"].as_array() {
+                W::FoldPins { count: names.len() as u64, fold }
+            } else {
+                W::FoldPin { title: title()?, fold }
+            }
+        }
+        "pin_got_it" => W::Acknowledged { title: title()? },
+        "set" if p["setting"] == "keep_going_message" => W::KeepGoingMessage { handle },
+        "set" if p["settings"].is_array() => W::ChangedSettings { handle, settings: serde_json::from_value(p["settings"].clone()).ok()? },
+        "set" => W::Switched { handle, setting: part("setting")?, on: p["on"].as_bool()? },
+        "held" => W::HeldCountdown { handle },
+        "reminder_add" => W::AddedReminder { handle, text: text()? },
+        "reminder_edit" => W::EditedReminder { handle, text: text()? },
+        "reminder_remove" => W::RemovedReminder { handle, text: text()? },
+        "reminder_given" => W::GaveReminder { handle, text: text()? },
+        "changed_harness_or_model" => {
+            let cli = |key: &str| {
+                let kind: olo_armada_proto::CliKind = serde_json::from_value(p[key].get("cli")?.clone()).ok()?;
+                Some(kind.display_name().to_owned())
+            };
+            let model = |key: &str| p[key]["model"].as_str().map(str::to_owned);
+            let reported = part("reported_model");
+            W::ChangedHarness { handle, from: cli("from")?, entry: reported.is_none(), from_model: reported.or_else(|| model("from")), to: cli("to")?, to_model: model("to") }
+        }
+        "granted" => W::Elevated { handle, minutes: p["minutes"].as_u64()?, until: p["until"].as_i64()? },
+        "reset" => W::ResetElevation { handle, until: p["until"].as_i64()? },
+        "ended" => W::EndedElevation { handle },
+        _ => return None,
+    })
 }
 
 /// What a person did ([`ActivityKind::People`]), in a line beginning with their name;
@@ -2906,6 +2995,7 @@ mod tests {
         // (An agent is told who, never how the host knew them.)
         let to_lead = list(&eng, &CallerContext { wire: Some(olo_armada_proto::WIRE_LEVEL), ..agent_caller(&eng, "site", "lead") }, &[], false);
         assert!(to_lead.items.iter().any(|i| i.kind == ActivityKind::People && i.person.as_deref() == Some("sam")));
+        assert!(to_lead.items.iter().all(|i| i.wording.is_none()));
         assert!(to_lead.items.iter().all(|i| i.known_by.is_none() && i.answered_by.as_ref().is_none_or(|a| a.known_by.is_none())), "{:?}", to_lead.items);
         // (Nor in the events it reads, where a person reads it.)
         let watch = Request::Watch { tree_id: "site".into(), since: None, role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 500, ack_seq: None, auto_ack: false, handles: Vec::new(), full: false };
@@ -2929,6 +3019,43 @@ mod tests {
         let page = list(&eng, &ana, &[ActivityKind::People], false);
         let took = page.items.iter().find(|i| i.line.contains("off the Status Board")).map(|i| (i.line.as_str(), i.person.as_deref(), &i.target));
         assert_eq!(took, Some(("sam took “Ship on Friday?” off the Status Board, from Doing", Some("sam"), &ActivityTarget::Unknown)), "{:?}", page.items);
+    }
+
+    /// The row tells what the reminder said then. The current reminder,
+    /// a full message and an agent's settings have no place in its wording.
+    #[test]
+    fn activity_keeps_the_reminder_excerpt_and_model_shown_at_the_time() {
+        use ActivityWording as W;
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        let sam = person_now("sam");
+        let ana = person_now("ana");
+        let add = Request::ReminderAdd { tree_id: "site".into(), handle: "b-1".into(), text: format!("{}keep private", "a".repeat(120)), give_now: false, place: None };
+        let Ok(ResponseData::Reminder { item, .. }) = ask(&eng, &sam, add) else { panic!("no reminder") };
+        ask(&eng, &sam, Request::ReminderEdit { tree_id: "site".into(), handle: "b-1".into(), item_id: item.id, text: "line one\nline two".into() }).unwrap();
+        // A host from before wording stored the two model choices but only
+        // a reminder id. It may no longer have the reminder itself.
+        let old = |line, payload| event(&eng, "b-1", EventKind::PersonActed, line, payload);
+        let reminder = old("sam removed a reminder of b-1’s: Tuesday", serde_json::json!({"by_person":"sam", "did":"reminder_remove", "item_id":"old"}));
+        let changed = old("sam changed b-1 from Claude Code (reported) to Pi (CLI default)", serde_json::json!({
+            "by_person": "sam", "did": "changed_harness_or_model", "from": {"cli":"claude","model":"unused"},
+            "reported_model": "reported", "to":{"cli":"pi","model":null}, "removed":{"env":["private"]}
+        }));
+        let page = list(&eng, &ana, &[ActivityKind::People], false);
+        let wire = serde_json::to_string(&page).unwrap();
+        assert!(!wire.contains("private") && !wire.contains("unused"));
+        let page: ActivityPage = serde_json::from_str(&wire).unwrap();
+        let find = |seq| page.items.iter().find(|i| i.seq == seq).unwrap();
+        assert!(find(reminder).wording.is_none());
+        assert_eq!(find(reminder).line, "sam removed a reminder of b-1’s: Tuesday");
+        assert_eq!(find(changed).wording.as_deref(), Some(&W::ChangedHarness {
+            handle: "b-1".into(), from: "Claude Code".into(), from_model: Some("reported".into()), entry: false, to: "Pi".into(), to_model: None,
+        }));
+        let excerpts: Vec<_> = page.items.iter().filter_map(|i| match i.wording.as_deref()? {
+            W::EditedReminder { text, .. } | W::AddedReminder { text, .. } => Some(text.clone()),
+            _ => None,
+        }).collect();
+        assert_eq!(excerpts, ["line one line two".to_owned(), format!("{}…", "a".repeat(119))]);
     }
 
     /// What a person does to a project itself is an item of People in it, as what they do to

@@ -42332,6 +42332,18 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   and how the host knew them (`BoardEntry.updated_by_person`,
   `updated_by_known`: none for an entry not changed since), and its
   card says so: "b-api · Sam · 14:02", with Sam's mark.
+- **People rows in the reader's language.** After checking access and
+  choosing a page, the daemon gives the app `ActivityItem.wording` with
+  the action and the parts of its line. Keep names and quoted words as
+  they were then. A reminder edit saves the short excerpt with its
+  event, so another edit cannot change yesterday's row. The daemon
+  never copies an entire event payload into a row. It keeps the English
+  `line` for sorting, `oa activity` and older apps. An older event can
+  supply the parts it recorded, such as both model choices. When a
+  part is missing, the host is older or the app doesn't know the action,
+  the app translates the English forms it recognises and shows the
+  original line for the rest. The preview uses the same row when it
+  has no separate text to show.
 - **A turn's end told again is that turn's end.** Words its record
   wrote after the screen showed the turn at rest are told again as an
   `AgentIdle` that `corrects` the first (as `oa wait` says, below). Its

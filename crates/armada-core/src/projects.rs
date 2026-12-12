@@ -62,7 +62,7 @@ impl ArmadaEngine {
         })?;
         let _ = self.db.record_audit(caller.user.as_ref(), "project_create", &tree_id, serde_json::json!({ "name": name, "folder": folder, "folder_made": made }));
         let shown_folder = self.said_path(std::path::Path::new(&folder));
-        self.person_acted_on_project(&tree_id, &by, &format!("made the project “{name}”, in {shown_folder}"), serde_json::json!({ "did": "made", "name": name, "folder": folder, "folder_made": made }));
+        self.person_acted_on_project(&tree_id, &by, &format!("made the project “{name}”, in {shown_folder}"), serde_json::json!({ "did": "made", "name": name, "folder": folder, "shown_folder": shown_folder, "folder_made": made }));
         Ok(ResponseData::Project { tree_id, trees: self.projects_changed() })
     }
 
@@ -116,7 +116,7 @@ impl ArmadaEngine {
         if now.root_cwd != old_folder {
             let shown_folder = self.said_path(std::path::Path::new(&now.root_cwd));
             let line = format!("changed the folder of the project “{}” to {shown_folder}", now.name);
-            self.person_acted_on_project(tree_id, &by, &line, serde_json::json!({ "did": "folder", "from": old_folder, "to": now.root_cwd, "folder_made": folder_made }));
+            self.person_acted_on_project(tree_id, &by, &line, serde_json::json!({ "did": "folder", "name": now.name, "shown_folder": shown_folder, "from": old_folder, "to": now.root_cwd, "folder_made": folder_made }));
         }
         Ok(ResponseData::Project { tree_id: tree_id.to_owned(), trees: self.projects_changed() })
     }

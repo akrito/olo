@@ -26317,3 +26317,145 @@ Instellingen voor Olo Passwords…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} Kies bij Beveiliging ▸ Codes en geheimen waar Olo codes zoekt.
+
+Auto Approve’s countdown
+Aftellen voor ‘Automatisch goedkeuren’
+
+CLI default
+Standaard van de CLI
+
+Keep It Going’s most in a row
+Limiet voor ‘Door laten gaan’
+
+Keep It Going’s wait
+Wachttijd voor ‘Door laten gaan’
+
+denied tools
+Geblokkeerde hulpmiddelen
+
+effort
+Inspanning
+
+environment
+Omgevingsvariabelen
+
+flags
+Opdrachtregelopties
+
+kept prompt
+Opgeslagen instructie
+
+model
+Model
+
+the account’s MCP servers
+MCP-servers van het account
+
+the section “{}” of “{}”
+‘{}’ in ‘{}’
+
+use of the Token Pool
+Token Pool gebruiken
+
+{n} sections
+one: {n} sectie
+other: {n} secties
+
+{} answered {}’s approval
+{} heeft het goedkeuringsverzoek van {} beantwoord
+
+{} answered {}’s approval: {}
+{} heeft het goedkeuringsverzoek van {} beantwoord: {}
+
+{} answered {}’s question
+{} heeft de vraag van {} beantwoord
+
+{} asked {} to wind down and save its work
+{} heeft {} gevraagd het werk af te ronden en op te slaan
+
+{} changed Keep It Going’s words for {}
+{} heeft de woorden van ‘Door laten gaan’ voor {} gewijzigd
+
+{} changed a reminder of {}’s: {}
+{} heeft een herinnering voor {} bewerkt: {}
+
+{} changed the project “{}” from a manifest
+{} heeft het project ‘{}’ gewijzigd aan de hand van een manifest
+
+{} changed {} from {} to {}
+{} heeft {} overgezet van {} naar {}
+
+{} changed {}’s {}
+{} heeft instellingen voor {} gewijzigd: {}
+
+{} chose a new conversation for {}
+{} heeft een nieuw gesprek voor {} gekozen
+
+{} collapsed {}
+{} heeft {} ingeklapt
+
+{} elevated {} for {}, until {}
+{} heeft {} gedurende {} toegang tot sudo gegeven, tot {}
+
+{} ended {}’s elevation
+{} heeft de sudo-toegang van {} beëindigd
+
+{} expanded {}
+{} heeft {} uitgeklapt
+
+{} gave {} its own command: {}
+{} heeft {} een opdracht gegeven: {}
+
+{} gave {} its reminder: {}
+{} heeft {} deze herinnering gegeven: {}
+
+{} let fold as its view suggests {}
+{} heeft de standaardweergave van {} hersteld
+
+{} made the fork {} the project’s lead
+{} heeft de fork {} de leiding over het project gegeven
+
+{} made {} the project’s lead
+{} heeft {} de leiding over het project gegeven
+
+{} of “{}”
+{} in ‘{}’
+
+{} paused {}
+{} heeft {} gepauzeerd
+
+{} pressed “{}” on the pin “{}”
+{} heeft op ‘{}’ geklikt op de pin ‘{}’
+
+{} removed a reminder of {}’s: {}
+{} heeft een herinnering voor {} verwijderd: {}
+
+{} removed {}
+{} heeft {} verwijderd
+
+{} reset {}’s elevation until {}
+{} heeft de eindtijd van de sudo-toegang van {} gewijzigd in {}
+
+{} resumed {}
+{} heeft {} hervat
+
+{} said Got It to “{}”
+{} heeft ‘{}’ bevestigd
+
+{} sent {} a message
+{} heeft {} een bericht gestuurd
+
+{} stopped Auto Approve’s countdown on {}
+{} heeft het aftellen voor ‘Automatisch goedkeuren’ bij {} gestopt
+
+{} stopped {}
+{} heeft {} gestopt
+
+{} took “{}” off the Status Board, from {}
+{} heeft ‘{}’ uit ‘{}’ op het statusbord verwijderd
+
+{} turned {} off for {}
+{} heeft ‘{}’ voor {} uitgeschakeld
+
+{} turned {} on for {}
+{} heeft ‘{}’ voor {} ingeschakeld

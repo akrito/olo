@@ -4127,11 +4127,12 @@ impl ArmadaEngine {
             }
         }
         let _ = self.db.record_audit(caller.user.as_ref(), "tree_create", &manifest.tree_id, serde_json::json!({ "agents": agent_count }));
+        let shown_folder = self.said_path(std::path::Path::new(&manifest.root_cwd));
         let (did, line) = match stored {
-            None => ("made", format!("made the project “{}”, in {}", manifest.name, self.said_path(std::path::Path::new(&manifest.root_cwd)))),
+            None => ("made", format!("made the project “{}”, in {}", manifest.name, shown_folder)),
             Some(_) => ("changed", format!("changed the project “{}” from a manifest", manifest.name)),
         };
-        let what = serde_json::json!({ "did": did, "name": manifest.name, "folder": manifest.root_cwd, "from_manifest": true });
+        let what = serde_json::json!({ "did": did, "name": manifest.name, "folder": manifest.root_cwd, "shown_folder": shown_folder, "from_manifest": true });
         self.person_acted_on_project(&manifest.tree_id, &by, &line, what);
         self.projects_changed();
         if !kept.is_empty() {
@@ -5736,12 +5737,13 @@ impl ArmadaEngine {
                             let words = section.map(|s| olo_armada_proto::pin_view::prop_text(s, Some(&pin.data), "title")).unwrap_or_default();
                             olo_armada_proto::pin_view::shown(if words.trim().is_empty() { id } else { &words }, 60, false).0
                         };
-                        let line = match ids.as_slice() {
-                            [id] => format!("{did} the section “{}” of “{}”", title(id), pin.title),
-                            many => format!("{did} {} sections of “{}”", many.len(), pin.title),
+                        let section_title = (ids.len() == 1).then(|| title(&ids[0]));
+                        let line = match &section_title {
+                            Some(section) => format!("{did} the section “{section}” of “{}”", pin.title),
+                            None => format!("{did} {} sections of “{}”", ids.len(), pin.title),
                         };
                         let (owner, pin_name) = (pin.owner.clone(), pin.name.clone());
-                        self.person_acted(&tree_id, &owner, &by, Some(&pin_name), &line, serde_json::json!({ "did": "pin_fold", "pin": pin_name, "sections": ids, "fold": fold }));
+                        self.person_acted(&tree_id, &owner, &by, Some(&pin_name), &line, serde_json::json!({ "did": "pin_fold", "pin": pin_name, "title": pin.title, "section_title": section_title, "sections": ids, "fold": fold }));
                         let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                         self.pins_pushed(&tree_id, &pins);
                         return Ok(ResponseData::Pins(pins));
@@ -5764,7 +5766,7 @@ impl ArmadaEngine {
                 // (A person's fold is theirs in People: one line for one pin, one for all.)
                 match folded.as_slice() {
                     [] => {}
-                    [(name, title, owner)] => self.person_acted(&tree_id, owner, &by, Some(name), &format!("{did} “{title}”"), serde_json::json!({ "did": "pin_fold", "pin": name, "fold": fold })),
+                    [(name, title, owner)] => self.person_acted(&tree_id, owner, &by, Some(name), &format!("{did} “{title}”"), serde_json::json!({ "did": "pin_fold", "pin": name, "title": title, "fold": fold })),
                     many => {
                         let lead = self.db.get_tree(&tree_id).ok().and_then(|t| t.owner_role_handle).unwrap_or_else(|| many[0].2.clone());
                         let names: Vec<&str> = many.iter().map(|(n, ..)| n.as_str()).collect();
@@ -6101,7 +6103,7 @@ impl ArmadaEngine {
                             &by,
                             Some(&about),
                             &format!("said Got It to “{}”", pin.title),
-                            serde_json::json!({ "did": "pin_got_it", "pin": name, "ask_id": ask.ask_id }),
+                            serde_json::json!({ "did": "pin_got_it", "pin": name, "title": pin.title, "ask_id": ask.ask_id }),
                         );
                     }
                     (Some(agent), why) => {
@@ -6615,8 +6617,9 @@ impl ArmadaEngine {
                 let given = self.deliver_finish(vec![begun]).remove(0);
                 let item = self.reminder(&tree_id, &handle, &item_id)?;
                 let actor = self.acting(caller)?;
-                let line = format!("gave {handle} its reminder: {}", hooks::one_line(&item.body, 120));
-                self.person_acted(&tree_id, &handle, &actor, None, &line, serde_json::json!({ "did": "reminder_given", "item_id": item.id }));
+                let words = hooks::one_line(&item.body, 120);
+                let line = format!("gave {handle} its reminder: {words}");
+                self.person_acted(&tree_id, &handle, &actor, None, &line, serde_json::json!({ "did": "reminder_given", "item_id": item.id, "excerpt": words }));
                 Ok(ResponseData::Reminder { item, given: Some(given) })
             }
 
@@ -7855,7 +7858,7 @@ impl ArmadaEngine {
                 "reminder_edit" => format!("changed a reminder of {handle}’s: {words}"),
                 _ => format!("removed a reminder of {handle}’s: {words}"),
             };
-            self.person_acted(tree_id, handle, &actor, None, &line, serde_json::json!({ "did": action, "item_id": item.id }));
+            self.person_acted(tree_id, handle, &actor, None, &line, serde_json::json!({ "did": action, "item_id": item.id, "excerpt": words }));
         }
         self.broadcast(ServerPush::RemindersChanged { tree_id: tree_id.to_owned(), handle: handle.to_owned() });
         if let Ok(ag) = self.db.get_agent(tree_id, handle) {

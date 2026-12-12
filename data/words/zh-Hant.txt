@@ -26064,3 +26064,144 @@ Olo Passwords 設定…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} 在「安全性 ▸ 驗證碼與機密」中選擇尋找驗證碼的位置。
+
+Auto Approve’s countdown
+自動核准倒數計時
+
+CLI default
+CLI 的預設值
+
+Keep It Going’s most in a row
+連續恢復工作的次數上限
+
+Keep It Going’s wait
+繼續工作前的等候時間
+
+denied tools
+已封鎖的工具
+
+effort
+推理強度
+
+environment
+環境變數
+
+flags
+命令列選項
+
+kept prompt
+已儲存的提示詞
+
+model
+型號
+
+the account’s MCP servers
+帳號的 MCP 伺服器
+
+the section “{}” of “{}”
+「{1}」中的「{0}」
+
+use of the Token Pool
+使用 Token Pool
+
+{n} sections
+other: {n} 個區段
+
+{} answered {}’s approval
+{} 回覆了 {} 的核准要求
+
+{} answered {}’s approval: {}
+{} 回覆了 {} 的核准要求：{}
+
+{} answered {}’s question
+{} 回答了 {} 的問題
+
+{} asked {} to wind down and save its work
+{} 請 {} 完成並儲存工作
+
+{} changed Keep It Going’s words for {}
+{} 變更了 {} 的「繼續工作」文字
+
+{} changed a reminder of {}’s: {}
+{} 編輯了 {} 的提醒：{}
+
+{} changed the project “{}” from a manifest
+{} 依據資訊清單變更了專案「{}」
+
+{} changed {} from {} to {}
+{} 將 {} 從 {} 改為 {}
+
+{} changed {}’s {}
+{} 變更了 {} 的設定：{}
+
+{} chose a new conversation for {}
+{} 為 {} 選擇了新對話
+
+{} collapsed {}
+{} 收合了{}
+
+{} elevated {} for {}, until {}
+{} 授予 {} 為期 {} 的 sudo 權限，到 {} 為止
+
+{} ended {}’s elevation
+{} 撤銷了 {} 的 sudo 權限
+
+{} expanded {}
+{} 展開了{}
+
+{} gave {} its own command: {}
+{} 傳送了指令給 {}：{}
+
+{} gave {} its reminder: {}
+{} 傳送了提醒給 {}：{}
+
+{} let fold as its view suggests {}
+{} 還原了{}的預設檢視
+
+{} made the fork {} the project’s lead
+{} 將分支 {} 設為專案負責人
+
+{} made {} the project’s lead
+{} 將 {} 設為專案負責人
+
+{} of “{}”
+「{1}」中的{0}
+
+{} paused {}
+{} 暫停了 {}
+
+{} pressed “{}” on the pin “{}”
+{0} 按下了釘選項目「{2}」中的「{1}」
+
+{} removed a reminder of {}’s: {}
+{} 移除了 {} 的提醒：{}
+
+{} removed {}
+{} 移除了 {}
+
+{} reset {}’s elevation until {}
+{} 將 {} 的 sudo 權限到期時間改為 {}
+
+{} resumed {}
+{} 讓 {} 繼續工作
+
+{} said Got It to “{}”
+{} 確認了「{}」
+
+{} sent {} a message
+{} 傳送了一則訊息給 {}
+
+{} stopped Auto Approve’s countdown on {}
+{} 停止了 {} 的自動核准倒數計時
+
+{} stopped {}
+{} 停止了 {}
+
+{} took “{}” off the Status Board, from {}
+{0} 從狀態看板的「{2}」中移除了「{1}」
+
+{} turned {} off for {}
+{0} 為 {2} 停用了「{1}」
+
+{} turned {} on for {}
+{0} 為 {2} 啟用了「{1}」

@@ -26064,3 +26064,144 @@ Olo Passwords 设置…
 
 {} Choose where to look for codes in Security ▸ Codes & Secrets.
 {} 在“安全性 ▸ 验证码与机密”中选择查找验证码的位置。
+
+Auto Approve’s countdown
+自动批准倒计时
+
+CLI default
+CLI 的默认值
+
+Keep It Going’s most in a row
+自动继续工作的次数上限
+
+Keep It Going’s wait
+继续工作前的等待时间
+
+denied tools
+已屏蔽的工具
+
+effort
+推理强度
+
+environment
+环境变量
+
+flags
+命令行选项
+
+kept prompt
+已保存的提示词
+
+model
+型号
+
+the account’s MCP servers
+账户的 MCP 服务器
+
+the section “{}” of “{}”
+“{1}”中的“{0}”
+
+use of the Token Pool
+使用 Token Pool
+
+{n} sections
+other: {n} 个分区
+
+{} answered {}’s approval
+{} 答复了 {} 的批准请求
+
+{} answered {}’s approval: {}
+{} 答复了 {} 的批准请求：{}
+
+{} answered {}’s question
+{} 回答了 {} 的问题
+
+{} asked {} to wind down and save its work
+{} 让 {} 完成并保存工作
+
+{} changed Keep It Going’s words for {}
+{} 更改了 {} 的“继续工作”文字
+
+{} changed a reminder of {}’s: {}
+{} 编辑了 {} 的提醒：{}
+
+{} changed the project “{}” from a manifest
+{} 根据清单更改了项目“{}”
+
+{} changed {} from {} to {}
+{} 将 {} 从 {} 改为 {}
+
+{} changed {}’s {}
+{} 更改了 {} 的设置：{}
+
+{} chose a new conversation for {}
+{} 为 {} 选择了新对话
+
+{} collapsed {}
+{} 折叠了{}
+
+{} elevated {} for {}, until {}
+{} 授予 {} 为期 {} 的 sudo 权限，截止到 {}
+
+{} ended {}’s elevation
+{} 撤销了 {} 的 sudo 权限
+
+{} expanded {}
+{} 展开了{}
+
+{} gave {} its own command: {}
+{} 向 {} 发送了命令：{}
+
+{} gave {} its reminder: {}
+{} 向 {} 发送了提醒：{}
+
+{} let fold as its view suggests {}
+{} 恢复了{}的默认视图
+
+{} made the fork {} the project’s lead
+{} 将分支 {} 设为项目负责人
+
+{} made {} the project’s lead
+{} 将 {} 设为项目负责人
+
+{} of “{}”
+“{1}”中的{0}
+
+{} paused {}
+{} 暂停了 {}
+
+{} pressed “{}” on the pin “{}”
+{0} 按下了置顶项“{2}”中的“{1}”
+
+{} removed a reminder of {}’s: {}
+{} 移除了 {} 的提醒：{}
+
+{} removed {}
+{} 移除了 {}
+
+{} reset {}’s elevation until {}
+{} 将 {} 的 sudo 权限到期时间改为 {}
+
+{} resumed {}
+{} 恢复了 {} 的工作
+
+{} said Got It to “{}”
+{} 确认了“{}”
+
+{} sent {} a message
+{} 向 {} 发送了一条消息
+
+{} stopped Auto Approve’s countdown on {}
+{} 停止了 {} 的自动批准倒计时
+
+{} stopped {}
+{} 停止了 {}
+
+{} took “{}” off the Status Board, from {}
+{0} 从状态看板的“{2}”中移除了“{1}”
+
+{} turned {} off for {}
+{0} 为 {2} 停用了“{1}”
+
+{} turned {} on for {}
+{0} 为 {2} 启用了“{1}”
