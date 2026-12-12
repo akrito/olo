@@ -34494,8 +34494,8 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   Other runs report these tests as ignored.
 
   ```sh
-  jato test -p olo-pacman --lib what_is_reviewed_is_what_is_committed pacman_applies_the_requested_sandbox_options -- --ignored
-  jato test -p olo-updates --bin olo-updates the_preview_lists_what_is_replaced changes_wait_for_the_review -- --ignored
+  jato test -p olo-pacman --lib -- --ignored what_is_reviewed_is_what_is_committed pacman_applies_the_requested_sandbox_options
+  jato test -p olo-updates --bin olo-updates -- --ignored the_preview_lists_what_is_replaced changes_wait_for_the_review
   ```
 
 ## Speed Test (apps/speedtest; olo_net::tcp_info)
