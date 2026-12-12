@@ -17222,41 +17222,66 @@ exec cat"#;
         let told = hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "session_id": id, "transcript_path": transcript })).expect("its session's start told nothing");
         assert!(told.contains("It is a peer: weigh what it asks; it directs nothing."), "a lead wasn't told another project's lead is its peer: {told}");
         eng.db.update_tree("site", |t| t.owner_role_handle = named).unwrap();
-        let state = || eng.db.get_agent("site", "b-1").unwrap().state;
-        let until = |what: &str, test: &dyn Fn(&AgentState) -> bool| {
-            let end = Instant::now() + Duration::from_secs(15);
-            while !test(&state()) {
-                assert!(Instant::now() < end, "{what}: {:?}", state());
-                std::thread::sleep(Duration::from_millis(100));
+        const HANG_GUARD_SECS: u64 = 75;
+        let pushes = eng.subscribe_push();
+        let next_end = || {
+            let deadline = Instant::now() + Duration::from_secs(HANG_GUARD_SECS);
+            loop {
+                let push = pushes.recv_timeout(deadline.saturating_duration_since(Instant::now())).expect("waiting for the turn's end");
+                if let ServerPush::Event(event) = push
+                    && event.kind == EventKind::AgentIdle
+                {
+                    return event;
+                }
             }
         };
-        std::fs::write(work.join("go"), "").unwrap();
-        until("working", &|s| matches!(s, AgentState::Working));
-        std::fs::write(work.join("idle"), "").unwrap();
-        until("idle", &|s| matches!(s, AgentState::Idle));
-        std::thread::sleep(Duration::from_millis(1200));
+
+        // Let the monitor see the prompt once before the transcript or the
+        // resume arrives. Hold its next look so a slow test can't use up the
+        // three seconds the monitor gives the transcript.
+        struct Held<'a>(&'a deliver::AgentHold);
+        impl Drop for Held<'_> {
+            fn drop(&mut self) {
+                self.0.let_go();
+            }
+        }
+        let terminal = eng.ptys.get("site", "b-1").unwrap();
+        let prompt = |go: &str, idle: &str| {
+            std::fs::write(work.join(go), "").unwrap();
+            until("working", HANG_GUARD_SECS, &|| eng.db.get_agent("site", "b-1").unwrap().state == AgentState::Working);
+            let agent = ("site".to_owned(), "b-1".to_owned());
+            eng.walk_hold.hold(agent.clone());
+            let before = Held(&eng.walk_hold);
+            assert!(eng.walk_hold.reached(HANG_GUARD_SECS), "no look before the prompt");
+            std::fs::write(work.join(idle), "").unwrap();
+            until("prompt drawn", HANG_GUARD_SECS, &|| terminal.active_bottom_text(32).contains("? for shortcuts"));
+            eng.look_hold.hold(agent);
+            let after = Held(&eng.look_hold);
+            drop(before);
+            assert!(eng.look_hold.reached(HANG_GUARD_SECS), "no look after the prompt");
+            assert_eq!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Idle);
+            after
+        };
+        let first = prompt("go", "idle");
         assert!(events_of(&eng, EventKind::AgentIdle).is_empty(), "told before its words were there");
         std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
         let entry = serde_json::json!({ "type": "assistant", "message": { "role": "assistant", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "The words, whole." }] } });
         std::fs::write(&transcript, format!("{entry}\n")).unwrap();
-        std::thread::sleep(Duration::from_secs(5));
-        let told: Vec<Option<String>> = events_of(&eng, EventKind::AgentIdle).into_iter().map(|e| e.last_message).collect();
-        assert_eq!(told, [Some("The words, whole.".to_owned())]);
+        drop(first);
+        assert_eq!(next_end().last_message.as_deref(), Some("The words, whole."));
         // (A second turn, whose end is held for its words while its record becomes "working"
         // (the pool's resume of an agent saves it, and types into it): told as what it is.)
         let partial = serde_json::json!({ "type": "assistant", "message": { "role": "assistant", "stop_reason": "tool_use", "content": [{ "type": "text", "text": "Still at it." }] } });
         std::fs::write(&transcript, format!("{entry}\n{partial}\n")).unwrap();
-        std::fs::write(work.join("go2"), "").unwrap();
-        until("working again", &|s| matches!(s, AgentState::Working));
-        std::fs::write(work.join("idle2"), "").unwrap();
-        until("idle again", &|s| matches!(s, AgentState::Idle));
-        let mut resumed = eng.db.get_agent("site", "b-1").unwrap();
-        resumed.state = AgentState::Working;
-        eng.db.save_agent(&mut resumed).unwrap();
+        let second = prompt("go2", "idle2");
+        assert_eq!(events_of(&eng, EventKind::AgentIdle).len(), 1, "the second end wasn't held");
+        eng.db.update_agent("site", "b-1", |agent| agent.state = AgentState::Working).unwrap();
         std::fs::write(work.join("again"), "").unwrap();
-        std::thread::sleep(Duration::from_secs(5));
+        until("work resumed", HANG_GUARD_SECS, &|| terminal.active_bottom_text(32).contains("esc to interrupt"));
+        drop(second);
+        assert_eq!(next_end().summary, "b-1 -> idle");
         let said: Vec<String> = events_of(&eng, EventKind::AgentIdle).into_iter().map(|e| e.summary).collect();
-        assert!(said.len() > 1 && said.iter().all(|s| s == "b-1 -> idle"), "{said:?}");
+        assert_eq!(said, ["b-1 -> idle", "b-1 -> idle"]);
         let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
         let _ = std::fs::remove_dir_all(&dir);
     }
