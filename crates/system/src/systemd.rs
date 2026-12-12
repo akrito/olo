@@ -317,12 +317,39 @@ mod user_unit_tests {
     #[test]
     #[ignore = "asks the session's systemd"]
     fn a_units_weight_goes_idle_and_back() {
-        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        use futures_lite::{StreamExt, future};
+        use std::process::{Command, Stdio};
+
+        // Keep the child in the scope until wait closes its input.
+        let mut child = Command::new("cat").stdin(Stdio::piped()).spawn().unwrap();
         let unit = format!("olo-test-weight-{}.scope", child.id());
-        let props = vec![("PIDs", zvariant::Value::from(vec![child.id()]))];
+        // A one-CPU quota keeps the CPU controller enabled. Otherwise
+        // clearing the last weight in the slice can remove cpu.idle.
+        let props = vec![("PIDs", zvariant::Value::from(vec![child.id()])), ("CPUQuotaPerSecUSec", zvariant::Value::U64(1_000_000))];
         let aux: Vec<(&str, Vec<(&str, zvariant::Value)>)> = Vec::new();
-        let _: zvariant::OwnedObjectPath = bus::call(bus::session().unwrap(), SYSTEMD, MANAGER, MANAGER_IFACE, "StartTransientUnit", &(unit.as_str(), "fail", props, aux)).unwrap();
-        std::thread::sleep(Duration::from_millis(300));
+        // Listen before starting the scope. The job may finish before
+        // StartTransientUnit returns its path.
+        let started = async {
+            let conn = zbus::Connection::session().await.unwrap();
+            let manager = zbus::Proxy::new(&conn, SYSTEMD, MANAGER, MANAGER_IFACE).await.unwrap();
+            let mut jobs = manager.receive_signal("JobRemoved").await.unwrap();
+            manager.call_method("Subscribe", &()).await.unwrap();
+            let job: zvariant::OwnedObjectPath = manager.call("StartTransientUnit", &(unit.as_str(), "fail", props, aux)).await.unwrap();
+            loop {
+                let signal = jobs.next().await.expect("systemd stopped sending job results");
+                let (_, path, name, result): (u32, zvariant::OwnedObjectPath, String, String) = signal.body().deserialize().unwrap();
+                if path == job {
+                    assert_eq!(name, unit);
+                    assert_eq!(result, "done", "starting {unit}");
+                    break;
+                }
+            }
+        };
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        async_io::block_on(future::or(started, async {
+            async_io::Timer::after(HANG_GUARD).await;
+            panic!("systemd did not finish starting {unit}");
+        }));
         assert_eq!(user_unit_of(child.id() as i32).as_deref(), Some(unit.as_str()));
         assert_eq!(user_cpu_weight(&unit).unwrap(), None);
         set_user_cpu_weight(&unit, Some(0)).unwrap();
@@ -333,7 +360,6 @@ mod user_unit_tests {
         set_user_cpu_weight(&unit, None).unwrap();
         assert_eq!(user_cpu_weight(&unit).unwrap(), None);
         assert_eq!(std::fs::read_to_string(format!("{dir}/cpu.idle")).unwrap().trim(), "0");
-        let _ = child.kill();
-        let _ = child.wait();
+        assert!(child.wait().unwrap().success());
     }
 }
