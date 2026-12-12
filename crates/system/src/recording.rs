@@ -68,9 +68,13 @@ impl Recording {
         let got: Arc<Mutex<Vec<f32>>> = Arc::default();
         let sink = {
             let got = got.clone();
+            #[cfg(test)]
+            let listener = std::thread::current();
             move |data: &[u8]| {
                 let mut g = got.lock().unwrap();
                 g.extend(data.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])));
+                #[cfg(test)]
+                listener.unpark();
             }
         };
         let params = RecordStreamParams {
@@ -196,17 +200,25 @@ impl Player {
     /// Play take `which` of `takes` from sample `from`, to the default
     /// output.
     pub fn start(takes: Vec<Arc<[f32]>>, which: usize, from: usize) -> Result<Player, String> {
-        Player::start_to(None, takes, which, from)
+        Player::start_to(
+            None, takes, which, from,
+            #[cfg(test)]
+            None,
+        )
     }
 
     /// [`Player::start`] to output `sink` (a sink's name; None: the
     /// default).
-    pub fn start_to(sink: Option<&str>, takes: Vec<Arc<[f32]>>, which: usize, from: usize) -> Result<Player, String> {
+    pub fn start_to(sink: Option<&str>, takes: Vec<Arc<[f32]>>, which: usize, from: usize, #[cfg(test)] mut gate: Option<tests::Switch>) -> Result<Player, String> {
         let client = connect()?;
         let playing = Arc::new(Playing { takes, which: AtomicUsize::new(which), at: AtomicUsize::new(from), done: AtomicBool::new(false) });
         let source = {
             let p = playing.clone();
             move |buf: &mut [u8]| {
+                #[cfg(test)]
+                if gate.as_ref().is_some_and(|g| p.at.load(Ordering::Relaxed) >= g.sample) {
+                    gate.take().unwrap().wait();
+                }
                 let take = &p.takes[p.which.load(Ordering::Relaxed).min(p.takes.len().saturating_sub(1))];
                 let at = p.at.load(Ordering::Relaxed);
                 let n = (buf.len() / 4).min(take.len().saturating_sub(at));
@@ -275,6 +287,22 @@ impl Drop for Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{sync::mpsc, time::Duration};
+
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+
+    pub struct Switch {
+        pub sample: usize,
+        reached: mpsc::Sender<()>,
+        resume: mpsc::Receiver<()>,
+    }
+
+    impl Switch {
+        pub fn wait(self) {
+            self.reached.send(()).unwrap();
+            self.resume.recv_timeout(HANG_GUARD).expect("waiting for the test to choose a take");
+        }
+    }
 
     fn tone(hz: f32, seconds: f32) -> Arc<[f32]> {
         (0..(RATE as f32 * seconds) as usize).map(|i| 0.3 * (std::f32::consts::TAU * hz * i as f32 / RATE as f32).sin()).collect()
@@ -296,22 +324,40 @@ mod tests {
     fn records_what_plays_and_switches_takes_in_place() {
         assert!(std::env::var("PULSE_RUNTIME_PATH").is_ok_and(|s| s.starts_with("/var/tmp/")), "only in a pw-sandbox");
         let rec = Recording::start(Some("mic")).expect("recording");
-        let player = Player::start_to(Some("talk"), vec![tone(440.0, 2.0), tone(880.0, 2.0)], 0, 0).expect("playing");
-        std::thread::sleep(std::time::Duration::from_millis(1000));
+        // Hold the first buffer after the halfway sample until choose
+        // returns, even if the test thread missed several buffers.
+        let (reached, halfway) = mpsc::channel();
+        let (resume, next) = mpsc::channel();
+        let gate = Switch { sample: RATE as usize, reached, resume: next };
+        let player = Player::start_to(Some("talk"), vec![tone(440.0, 2.0), tone(880.0, 2.0)], 0, 0, Some(gate)).expect("playing");
+        halfway.recv_timeout(HANG_GUARD).expect("playback never reached the switch");
         player.choose(1);
         let switched = player.position();
-        while !player.finished() {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+        let recorded = rec.len();
+        resume.send(()).unwrap();
+        assert!((RATE as usize..RATE as usize * 12 / 10).contains(&switched), "{switched}");
+
+        // The microphone can record silence before playback starts and
+        // while the player waits at the gate. Count each take from the
+        // earliest sample where we could hear it.
+        let guard = std::time::Instant::now();
+        let wait = || std::thread::park_timeout(HANG_GUARD.checked_sub(guard.elapsed()).expect("the microphone never recorded both takes"));
+        let start = loop {
+            if let Some(i) = rec.got.lock().unwrap().iter().position(|v| v.abs() > 0.05) {
+                break i;
+            }
+            wait();
+        };
+        let next = (start + switched).max(recorded);
+        let end = next + 2 * RATE as usize - switched;
+        while !player.finished() || rec.len() < end {
+            wait();
         }
-        std::thread::sleep(std::time::Duration::from_millis(300));
         let got = rec.finish();
         eprintln!("recorded {} samples; switched at {switched}", got.len());
-        assert!(got.len() > RATE as usize * 2, "{}", got.len());
-        assert!((RATE as usize * 9 / 10..RATE as usize * 12 / 10).contains(&switched), "{switched}");
         // The first half the one tone, the second the other.
-        let start = got.iter().position(|v| v.abs() > 0.05).expect("sound");
         let first = &got[start + 4800..start + switched - 9600];
-        let second = &got[start + switched + 9600..(start + 2 * RATE as usize - 4800).min(got.len())];
+        let second = &got[next + 9600..end - 4800];
         let (a1, b1, a2, b2) = (at(first, 440.0), at(first, 880.0), at(second, 440.0), at(second, 880.0));
         eprintln!("first: 440 {a1:.3}, 880 {b1:.3}; second: 440 {a2:.3}, 880 {b2:.3}");
         assert!(a1 > 10.0 * b1 && b2 > 10.0 * a2);

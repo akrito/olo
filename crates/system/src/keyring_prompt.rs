@@ -794,11 +794,17 @@ mod tests {
     fn real_daemon() {
         use std::{sync::mpsc, time::Duration};
         use zvariant::{OwnedObjectPath, Value};
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        enum Notice {
+            Window(Event),
+            Completed(bool, OwnedValue),
+        }
         let bus = std::env::var("KEYRING_TEST_BUS").expect("KEYRING_TEST_BUS");
         // SAFETY: set before any thread reads it.
         unsafe { std::env::set_var("DBUS_SESSION_BUS_ADDRESS", &bus) };
         let (tx, rx) = mpsc::channel();
-        let prompter = Prompter::serve(move |e| tx.send(e).unwrap()).unwrap();
+        let windows = tx.clone();
+        let prompter = Prompter::serve(move |e| windows.send(Notice::Window(e)).unwrap()).unwrap();
         let conn = zbus::blocking::Connection::session().unwrap();
         const SS: &str = "org.freedesktop.secrets";
         fn call<B: serde::Serialize + zvariant::DynamicType>(conn: &zbus::blocking::Connection, method: &str, body: &B) -> zbus::Message {
@@ -810,22 +816,23 @@ mod tests {
             let mut done = proxy.receive_signal("Completed").unwrap();
             proxy.call_method("Prompt", &("",)).unwrap();
             let mut seen = Vec::new();
-            let (wtx, wrx) = mpsc::channel();
+            let finished = tx.clone();
             std::thread::spawn(move || {
                 let m = done.next().unwrap();
                 let (dismissed, result): (bool, OwnedValue) = m.body().deserialize().unwrap();
-                wtx.send((dismissed, result)).unwrap();
+                finished.send(Notice::Completed(dismissed, result)).unwrap();
             });
+            // Completed and Close come on different connections and can
+            // arrive in either order. A retry shows the same window again.
+            let mut open = std::collections::HashSet::new();
+            let mut completed = None;
             loop {
-                if let Ok((d, result)) = wrx.try_recv() {
-                    // The window closes too.
-                    while let Ok(e) = rx.recv_timeout(Duration::from_millis(300)) {
-                        assert!(matches!(e, Event::Close(_)), "{e:?}");
-                    }
+                if open.is_empty() && let Some((d, result)) = completed {
                     return (d, seen, result);
                 }
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(Event::Show { id, kind, props }) => {
+                match rx.recv_timeout(HANG_GUARD).expect("waiting for the keyring to finish and close its prompts") {
+                    Notice::Window(Event::Show { id, kind, props }) => {
+                        open.insert(id);
                         println!("{kind:?}: {props:?}");
                         let answer = match kind {
                             Kind::Confirm => Answer::Continue,
@@ -836,7 +843,8 @@ mod tests {
                         };
                         prompter.answer(id, answer, false);
                     }
-                    Ok(Event::Close(_)) | Err(_) => {}
+                    Notice::Window(Event::Close(id)) => assert!(open.remove(&id), "closed an unknown prompt {id}"),
+                    Notice::Completed(d, result) => completed = Some((d, result)),
                 }
             }
         };

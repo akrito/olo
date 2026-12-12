@@ -923,21 +923,25 @@ mod mic_mute_tests {
 
 #[cfg(test)]
 mod no_output_tests {
-    /// None on this machine's sound server (`cargo test -- --ignored`):
-    /// sound goes nowhere, and None isn't listed as a device.
+    /// Choose None on a private sound server. Sound goes nowhere and
+    /// None isn't listed as a device.
     #[test]
     #[ignore]
     fn live_no_output() {
+        use super::{Command, Conn, Duration, SubscriptionMask, protocol};
+
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        // Subscribe first so a change during the query stays queued.
+        let mut events = Conn::connect().unwrap();
+        events.ack(&Command::Subscribe(SubscriptionMask::SERVER | SubscriptionMask::SINK)).unwrap();
         super::set_no_output().unwrap();
-        // (WirePlumber makes it the default a moment later.)
-        let mut d = super::devices().unwrap();
-        for _ in 0..40 {
-            if d.no_output {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            d = super::devices().unwrap();
+        let start = std::time::Instant::now();
+        while !super::devices_raw().unwrap().outputs.iter().any(|o| o.is_default && o.name == super::NO_OUTPUT) {
+            let left = HANG_GUARD.checked_sub(start.elapsed()).expect("WirePlumber never made None the default");
+            events.sock.get_ref().set_read_timeout(Some(left)).unwrap();
+            protocol::read_command_message(&mut events.sock, events.version).expect("waiting for WirePlumber to change the output");
         }
+        let d = super::devices().unwrap();
         eprintln!("no_output={} outputs={:?}", d.no_output, d.outputs.iter().map(|o| (&o.description, o.is_default)).collect::<Vec<_>>());
         assert!(d.no_output && !d.outputs.iter().any(|o| o.name == super::NO_OUTPUT));
     }

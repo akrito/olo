@@ -245,6 +245,8 @@ pub fn raise_process(pid: u32, nice: i32) -> (usize, Option<String>) {
 mod tests {
     use super::*;
 
+    const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(75);
+
     /// Asking again: the raised and the gone leave the list, a refusal
     /// ends the round (the burst is spent: nobody after it is asked, nor
     /// counted a round), and one refused nine rounds is given up.
@@ -275,13 +277,8 @@ mod tests {
         assert!(round(one, |_| true, |_, _| false).is_empty());
     }
 
-    /// The helper itself, with rtkit: a thread put on the list as one
-    /// refused is raised at the next round, and the helper ends
-    /// (`cargo test -p olo-system the_helper_raises -- --ignored`; it
-    /// waits a round, seven seconds).
-    #[test]
-    #[ignore = "asks rtkit to raise a thread of this test"]
-    fn the_helper_raises_a_thread_left_waiting() {
+    // The worker stays alive until the caller has checked its priority.
+    fn with_worker(check: impl FnOnce(u32)) {
         let (tell, told) = std::sync::mpsc::channel();
         let (stop, stopped) = std::sync::mpsc::channel::<()>();
         let worker = std::thread::spawn(move || {
@@ -289,21 +286,34 @@ mod tests {
             tell.send(unsafe { libc::gettid() } as u32).unwrap();
             let _ = stopped.recv();
         });
-        let tid = told.recv().unwrap();
-        assert_eq!(nice_of(tid), Some(nice_of(std::process::id()).unwrap()));
-        {
-            let mut waiting = WAITING.lock().unwrap();
-            waiting.list.push(Asked { tid, nice: -1, rounds: 0 });
-            assert!(!waiting.helper);
-            waiting.helper = std::thread::Builder::new().name("raise-again".into()).spawn(ask_again).is_ok();
-        }
-        std::thread::sleep(AGAIN_EVERY + std::time::Duration::from_secs(2));
-        assert_eq!(nice_of(tid), Some(-1), "rtkit didn't raise it (is rtkit running?)");
-        let waiting = WAITING.lock().unwrap();
-        assert!(waiting.list.is_empty() && !waiting.helper, "the helper is still there with nothing to ask for");
-        drop(waiting);
+        let tid = told.recv_timeout(HANG_GUARD).expect("the worker never started");
+        check(tid);
         drop(stop);
         worker.join().unwrap();
+    }
+
+    /// The helper asks rtkit again for a thread it refused, then exits.
+    #[test]
+    #[ignore = "asks rtkit to raise a thread of this test"]
+    fn the_helper_raises_a_thread_left_waiting() {
+        with_worker(|tid| {
+            assert_eq!(nice_of(tid), Some(nice_of(std::process::id()).unwrap()));
+            let (done, ended) = std::sync::mpsc::channel();
+            {
+                let mut waiting = WAITING.lock().unwrap();
+                waiting.list.push(Asked { tid, nice: -1, rounds: 0 });
+                assert!(!waiting.helper);
+                waiting.helper = true;
+                std::thread::spawn(move || {
+                    ask_again();
+                    done.send(()).unwrap();
+                });
+            }
+            ended.recv_timeout(HANG_GUARD).expect("the helper never finished its retries");
+            assert_eq!(nice_of(tid), Some(-1), "rtkit didn't raise it (is rtkit running?)");
+            let waiting = WAITING.lock().unwrap();
+            assert!(waiting.list.is_empty() && !waiting.helper, "the helper is still there with nothing to ask for");
+        });
     }
 
     #[test]
@@ -319,18 +329,11 @@ mod tests {
     #[test]
     #[ignore = "needs the account's leave for realtime (Olo Doctor's Allow Realtime)"]
     fn makes_a_thread_realtime() {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let t = std::thread::spawn(move || {
-            // SAFETY: gettid has no preconditions.
-            let tid = unsafe { libc::gettid() } as u32;
-            tx.send(tid).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(300));
+        with_worker(|tid| {
+            assert!(!is_realtime(tid));
+            realtime(std::process::id(), tid, 5).expect("the account's leave");
+            assert!(is_realtime(tid));
         });
-        let tid = rx.recv().unwrap();
-        assert!(!is_realtime(tid));
-        realtime(std::process::id(), tid, 5).expect("the account's leave");
-        assert!(is_realtime(tid));
-        t.join().unwrap();
     }
 
     #[test]

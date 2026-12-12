@@ -333,27 +333,29 @@ mod tests {
         assert!(!uses_reader(), "a local service replaced the vendor stack");
     }
 
-    /// Claims the sensor, listens for a moment with no finger, stops and
-    /// releases it. Needs permission to verify (root, or an active session).
+    /// Stop as soon as the sensor is listening and claim it again.
+    /// Needs permission to verify (root, or an active session).
     #[test]
     #[ignore]
     fn live_start_and_stop() {
+        const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(75);
         let user = std::env::var("FPRINT_USER").unwrap_or_else(|_| crate::auth::current_user().unwrap());
         assert!(enrolled(&user).unwrap(), "{user} has no fingerprints");
         let stop = Stop::default();
         let (tx, rx) = std::sync::mpsc::channel();
+        let (ready, listening) = std::sync::mpsc::channel();
         let s = stop.clone();
         std::thread::spawn(move || {
-            let mut events = Vec::new();
-            let r = verify(&user, &s, |e| events.push(e));
-            let _ = tx.send((r.map_err(|e| e.to_string()), events));
+            let r = verify(&user, &s, |event| {
+                let _ = ready.send(event);
+            });
+            let _ = tx.send(r.map_err(|e| e.to_string()));
         });
-        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let first = listening.recv_timeout(HANG_GUARD).expect("the sensor never started listening");
         stop.stop();
-        let (r, events) = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("verify returned after stop");
-        eprintln!("{r:?} {events:?}");
+        let r = rx.recv_timeout(HANG_GUARD).expect("verify never returned after stop");
+        assert_eq!(first, Event::Ready { swipe: false });
         assert_eq!(r, Ok(false));
-        assert!(matches!(events.first(), Some(Event::Ready { swipe: false })));
         // Released: another claim works.
         let dev = device().unwrap();
         dev.call_method("Claim", &(crate::auth::current_user().unwrap(),)).unwrap();
