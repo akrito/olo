@@ -13225,13 +13225,20 @@ response. `OLO_AI_BASE_URL` sends every call to a fake server instead:
 
 ## Power (crates/app_server/src/power.rs)
 
-Logind applies its configured lid policy and checks again when a dock or
-external display leaves. Olo follows logind's `LidClosed` property and
-turns off the built-in panel while the lid is closed, independently of
-its brightness setting. Opening the lid restores the panel unless its
-brightness was already set to off. While another display is connected,
-closing the lid moves the panel's windows to it. Opening the lid returns
-them unless they were moved in the meantime.
+Logind decides whether to sleep. Olo watches its `LidClosed` property
+without polling and reads the switch again on wake or when logind returns.
+With Stay Awake set to keep running with the lid shut, the computer stays
+awake and the built-in panels stay dark. One switch covers every built-in
+panel because Olo cannot tell which panel is under the lid.
+
+With an outside display connected, closing the lid moves the windows from
+all built-in panels to the main outside display, or the first available
+one. An outside mirror can take over as a desktop. Opening the lid restores
+the panels and their brightness settings, including a slider set to off.
+Windows return to their original panels and workspaces unless someone moved
+them in the meantime. With no outside display, Olo keeps the built-in
+desktop mapped but dark. It does the same when the last monitor leaves
+while the lid is shut, so the session always has a display.
 
 **Power modes** (`olo_system::power_profile`, Preferences ▸ Power,
 Deskbar's battery menu): Performance, Balanced, Power Saver, through the
