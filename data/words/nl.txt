@@ -25804,3 +25804,39 @@ De SSH-server is gestopt. Doctor heeft de vorige instellingen hersteld, maar kon
 
 Rename Bundle…
 Bundel hernoemen…
+
+Toggle Selection
+Selectie wisselen
+
+Selected conversations: {}
+Geselecteerde gesprekken: {}
+
+Choose an action from the Message menu.
+Kies een actie in het menu Bericht.
+
+Choose a folder in the same account as the selected conversations.
+Kies een map in hetzelfde account als de geselecteerde gesprekken.
+
+Star
+Ster toevoegen
+
+Unstar
+Ster verwijderen
+
+Mark as Unread
+Als ongelezen markeren
+
+Unsnooze
+Uitstel opheffen
+
+Move to Inbox
+Naar Postvak IN verplaatsen
+
+Taken back: {}.
+Ongedaan gemaakt: {}.
+
+Redone: {}.
+Opnieuw uitgevoerd: {}.
+
+{}. ⌘Z takes it back.
+{}. Druk op ⌘Z om dit ongedaan te maken.

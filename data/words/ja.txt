@@ -25560,3 +25560,39 @@ SSH サーバーは停止しています。Doctor は以前の設定を復元し
 
 Rename Bundle…
 束の名前を変更…
+
+Toggle Selection
+選択を切り替える
+
+Selected conversations: {}
+選択した会話：{}
+
+Choose an action from the Message menu.
+「メッセージ」メニューから操作を選んでください。
+
+Choose a folder in the same account as the selected conversations.
+選択した会話と同じアカウントのフォルダーを選んでください。
+
+Star
+スターを付ける
+
+Unstar
+スターを外す
+
+Mark as Unread
+未読にする
+
+Unsnooze
+スヌーズを解除
+
+Move to Inbox
+受信トレイに移動
+
+Taken back: {}.
+取り消しました：{}。
+
+Redone: {}.
+やり直しました：{}。
+
+{}. ⌘Z takes it back.
+{}。⌘Z で取り消せます。

@@ -25807,3 +25807,39 @@ SSH सर्वर बंद है। Doctor ने पिछली सेट�
 
 Rename Bundle…
 बंडल का नाम बदलें…
+
+Toggle Selection
+चयन बदलें
+
+Selected conversations: {}
+चुनी गई बातचीत: {}
+
+Choose an action from the Message menu.
+संदेश मेन्यू से कोई कार्रवाई चुनें।
+
+Choose a folder in the same account as the selected conversations.
+उसी खाते का फ़ोल्डर चुनें जिसमें चुनी गई बातचीत है।
+
+Star
+तारा लगाएँ
+
+Unstar
+तारा हटाएँ
+
+Mark as Unread
+अपठित चिह्नित करें
+
+Unsnooze
+रिमाइंडर हटाएँ
+
+Move to Inbox
+इनबॉक्स में ले जाएँ
+
+Taken back: {}.
+पूर्ववत किया: {}।
+
+Redone: {}.
+फिर से किया: {}।
+
+{}. ⌘Z takes it back.
+{}। पूर्ववत करने के लिए ⌘Z दबाएँ।

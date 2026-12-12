@@ -25560,3 +25560,39 @@ SSH 服务器已停止。Doctor 已恢复之前的设置，但无法启动服务
 
 Rename Bundle…
 重命名标签页束…
+
+Toggle Selection
+切换选择
+
+Selected conversations: {}
+已选对话：{}
+
+Choose an action from the Message menu.
+请从“消息”菜单中选择操作。
+
+Choose a folder in the same account as the selected conversations.
+请选择与所选对话属于同一账户的文件夹。
+
+Star
+添加星标
+
+Unstar
+移除星标
+
+Mark as Unread
+标为未读
+
+Unsnooze
+取消稍后提醒
+
+Move to Inbox
+移到收件箱
+
+Taken back: {}.
+已撤销：{}。
+
+Redone: {}.
+已重做：{}。
+
+{}. ⌘Z takes it back.
+{}。按 ⌘Z 撤销。

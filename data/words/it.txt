@@ -25809,3 +25809,39 @@ Il server SSH è fermo. Doctor ha ripristinato le impostazioni precedenti, ma no
 
 Rename Bundle…
 Rinomina pacchetto…
+
+Toggle Selection
+Attiva o disattiva la selezione
+
+Selected conversations: {}
+Conversazioni selezionate: {}
+
+Choose an action from the Message menu.
+Scegli un’azione dal menu Messaggio.
+
+Choose a folder in the same account as the selected conversations.
+Scegli una cartella dello stesso account delle conversazioni selezionate.
+
+Star
+Aggiungi stella
+
+Unstar
+Rimuovi stella
+
+Mark as Unread
+Segna come non letto
+
+Unsnooze
+Annulla posticipo
+
+Move to Inbox
+Sposta in Posta in arrivo
+
+Taken back: {}.
+Azione annullata: {}.
+
+Redone: {}.
+Azione ripetuta: {}.
+
+{}. ⌘Z takes it back.
+{}. Premi ⌘Z per annullare.

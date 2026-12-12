@@ -25809,3 +25809,39 @@ O servidor SSH está parado. O Doctor restaurou as configurações anteriores, m
 
 Rename Bundle…
 Renomear conjunto…
+
+Toggle Selection
+Alternar seleção
+
+Selected conversations: {}
+Conversas selecionadas: {}
+
+Choose an action from the Message menu.
+Escolha uma ação no menu Mensagem.
+
+Choose a folder in the same account as the selected conversations.
+Escolha uma pasta da mesma conta das conversas selecionadas.
+
+Star
+Marcar com estrela
+
+Unstar
+Remover estrela
+
+Mark as Unread
+Marcar como não lida
+
+Unsnooze
+Cancelar adiamento
+
+Move to Inbox
+Mover para a caixa de entrada
+
+Taken back: {}.
+Ação desfeita: {}.
+
+Redone: {}.
+Ação refeita: {}.
+
+{}. ⌘Z takes it back.
+{}. Pressione ⌘Z para desfazer.

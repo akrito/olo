@@ -26295,3 +26295,39 @@ The SSH server is stopped. Doctor restored the previous settings but couldn’t 
 
 Rename Bundle…
 Переименовать связку…
+
+Toggle Selection
+Переключить выделение
+
+Selected conversations: {}
+Выбрано бесед: {}
+
+Choose an action from the Message menu.
+Выберите действие в меню «Сообщение».
+
+Choose a folder in the same account as the selected conversations.
+Выберите папку в той же учётной записи, что и выделенные беседы.
+
+Star
+Отметить звёздочкой
+
+Unstar
+Снять звёздочку
+
+Mark as Unread
+Отметить как непрочитанное
+
+Unsnooze
+Отменить отсрочку
+
+Move to Inbox
+Переместить во «Входящие»
+
+Taken back: {}.
+Действие отменено: {}.
+
+Redone: {}.
+Действие повторено: {}.
+
+{}. ⌘Z takes it back.
+{}. Нажмите ⌘Z, чтобы отменить действие.

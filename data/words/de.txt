@@ -25804,3 +25804,39 @@ Der SSH-Server ist gestoppt. Doctor hat die vorherigen Einstellungen wiederherge
 
 Rename Bundle…
 Bündel umbenennen…
+
+Toggle Selection
+Auswahl umschalten
+
+Selected conversations: {}
+Ausgewählte Unterhaltungen: {}
+
+Choose an action from the Message menu.
+Wählen Sie eine Aktion im Menü „Nachricht“.
+
+Choose a folder in the same account as the selected conversations.
+Wählen Sie einen Ordner im selben Konto wie die ausgewählten Unterhaltungen.
+
+Star
+Mit Stern markieren
+
+Unstar
+Stern entfernen
+
+Mark as Unread
+Als ungelesen markieren
+
+Unsnooze
+Schlummern beenden
+
+Move to Inbox
+In den Posteingang verschieben
+
+Taken back: {}.
+Rückgängig gemacht: {}.
+
+Redone: {}.
+Wiederholt: {}.
+
+{}. ⌘Z takes it back.
+{}. Mit ⌘Z machen Sie das rückgängig.

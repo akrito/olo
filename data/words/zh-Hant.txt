@@ -25560,3 +25560,39 @@ SSH 伺服器已停止。Doctor 已還原先前的設定，但無法啟動伺服
 
 Rename Bundle…
 重新命名分頁組合…
+
+Toggle Selection
+切換選取狀態
+
+Selected conversations: {}
+已選取的對話：{}
+
+Choose an action from the Message menu.
+請從「訊息」選單中選擇操作。
+
+Choose a folder in the same account as the selected conversations.
+請選擇與所選對話屬於同一帳號的資料夾。
+
+Star
+加上星號
+
+Unstar
+移除星號
+
+Mark as Unread
+標為未讀
+
+Unsnooze
+取消稍後提醒
+
+Move to Inbox
+移到收件匣
+
+Taken back: {}.
+已還原：{}。
+
+Redone: {}.
+已重做：{}。
+
+{}. ⌘Z takes it back.
+{}。按 ⌘Z 還原。
