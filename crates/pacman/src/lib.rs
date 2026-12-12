@@ -85,7 +85,7 @@ pub struct Config {
     pub parallel_downloads: u32,
     /// The user that downloads (`DownloadUser`), and what of its sandbox
     /// is turned off (`DisableSandboxFilesystem`, `…Syscalls`,
-    /// `…Network`; `DisableSandbox` is all three).
+    /// `…Network`; `DisableSandbox` covers only files and syscalls).
     pub download_user: Option<String>,
     pub disable_sandbox_filesystem: bool,
     pub disable_sandbox_syscalls: bool,
@@ -151,7 +151,7 @@ impl Config {
                     "RemoteFileSigLevel" => c.remote_file_sig_level.extend(words()),
                     "ParallelDownloads" => c.parallel_downloads = value.parse().unwrap_or(1).max(1),
                     "DownloadUser" if !value.is_empty() => c.download_user = Some(value.to_owned()),
-                    "DisableSandbox" => (c.disable_sandbox_filesystem, c.disable_sandbox_syscalls, c.disable_sandbox_network) = (true, true, true),
+                    "DisableSandbox" => (c.disable_sandbox_filesystem, c.disable_sandbox_syscalls) = (true, true),
                     "DisableSandboxFilesystem" => c.disable_sandbox_filesystem = true,
                     "DisableSandboxSyscalls" => c.disable_sandbox_syscalls = true,
                     "DisableSandboxNetwork" => c.disable_sandbox_network = true,
@@ -636,6 +636,16 @@ pub(crate) mod tests {
         for (a, b, want) in cases {
             assert_eq!(vercmp(a, b), want, "{a} vs {b}");
             assert_eq!(vercmp(b, a), want.reverse(), "{b} vs {a}");
+        }
+    }
+
+    #[test]
+    fn disabling_the_sandbox_leaves_network_isolation_alone() {
+        let root = scratch("sandbox");
+        for (option, flags) in [("DisableSandbox", (true, true, false)), ("DisableSandboxNetwork", (false, false, true))] {
+            write(root.path(), "etc/pacman.conf", &format!("[options]\n{option}\n"));
+            let c = Config::read(root.path()).unwrap();
+            assert_eq!((c.disable_sandbox_filesystem, c.disable_sandbox_syscalls, c.disable_sandbox_network), flags);
         }
     }
 

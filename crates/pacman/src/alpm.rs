@@ -1257,6 +1257,25 @@ mod tests {
         crate::local(&config.db_path).unwrap().into_iter().map(|p| format!("{} {}", p.name, p.version)).collect()
     }
 
+    #[test]
+    #[ignore = "live: needs libalpm (Arch guest)"]
+    fn pacman_applies_the_requested_sandbox_options() {
+        let tmp = scratch("options");
+        let root = tmp.path();
+        installed(root, &[]);
+        let open = |option| {
+            crate::tests::write(root, "etc/pacman.conf", &format!("[options]\n{option}\n"));
+            Transaction::open(root, &Config::read(root).unwrap())
+        };
+        drop(open("DisableSandbox").unwrap());
+        let network = open("DisableSandboxNetwork");
+        if lib().unwrap().disable_network.is_none() {
+            assert!(network.err().unwrap().contains("DisableSandboxNetwork"));
+        } else {
+            drop(network.unwrap());
+        }
+    }
+
     /// An update through libalpm, on a made-up Arch: what it plans is what
     /// it does. libalpm's questions reach the person while it waits, and
     /// the answer shapes the plan: a replacement turned down leaves the
