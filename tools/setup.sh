@@ -79,8 +79,12 @@ while read -r check package arch_check; do
     ARCH_PACKAGE[$check]=$package
     ARCH_CHECK[$check]=${arch_check:-$check}
 done < <(grep -Ev '^[[:space:]]*(#|$)' tools/needs-arch.txt)
-# Fedora's, unless /etc/os-release says Arch ("This machine", below).
-FAMILY=fedora
+# The toolbox query below also needs the host distribution's names.
+. /etc/os-release
+case " ${ID:-} ${ID_LIKE:-} " in
+    *" arch "*) FAMILY=arch ;;
+    *) FAMILY=fedora ;;
+esac
 have_it() {
     local what=${1#*:}
     case $1 in
@@ -122,10 +126,9 @@ fi
 
 say "This machine"
 [ "$(id -u)" = 0 ] && fail "run this as yourself, not root (it uses sudo when it must)"
-. /etc/os-release
 case " ${ID:-} ${ID_LIKE:-} " in
     *" fedora "*) ok "${PRETTY_NAME:-Fedora} on $(uname -m)" ;;
-    *" arch "*) FAMILY=arch && ok "${PRETTY_NAME:-Arch Linux} on $(uname -m)" ;;
+    *" arch "*) ok "${PRETTY_NAME:-Arch Linux} on $(uname -m)" ;;
     *) fail "Olo is set up for Fedora and Arch Linux; this is ${PRETTY_NAME:-unknown}" ;;
 esac
 if [ $FAMILY = arch ]; then
