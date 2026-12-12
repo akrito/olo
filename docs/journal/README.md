@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Preferences lets the mouse wheel scroll independently
+
+*22:30* — In Touchpad & Mouse, the Wheel box now has its own Natural scrolling checkbox. You can keep natural scrolling on the touchpad and turn it off for the wheel.
+
+![Preferences lets the mouse wheel scroll independently](2026-12-12/223025-preferences-lets-the-mouse-wheel-scroll-independ.png)
+
 ### Recording after a camera disconnects
 
 *21:46* — In the same window recording, the camera disconnects as the demo switches from Ethernet to Service Order. The next frame shows the window and background where the camera was. The recorder leaves the camera off for the rest of the recording.
