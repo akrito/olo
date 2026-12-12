@@ -25959,3 +25959,9 @@ other: 업데이트 {n}개가 대기 중입니다
 
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 {} {}은(는) pacman 캐시에 없어 다시 설치할 수 없습니다.
+
+Olo Doctor can install {} with pacman.
+Olo Doctor에서 pacman으로 {} 패키지를 설치할 수 있습니다.
+
+Replaced by another
+다른 패키지로 대체됨

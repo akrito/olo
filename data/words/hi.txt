@@ -26215,3 +26215,9 @@ other: {n} अपडेट प्रतीक्षा में हैं
 
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
 {} {} pacman के कैश में नहीं है, इसलिए इसे फिर से इंस्टॉल नहीं किया जा सकता।
+
+Olo Doctor can install {} with pacman.
+Olo Doctor, pacman से {} इंस्टॉल कर सकता है।
+
+Replaced by another
+दूसरे पैकेज ने इसकी जगह ली

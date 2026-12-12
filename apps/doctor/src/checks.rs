@@ -7370,7 +7370,11 @@ mod tests {
         let f = scan(&roots).find("packages:services").cloned().expect("said");
         assert!(f.detail.contains("dnf5daemon-server") && !f.detail.contains("PackageKit"), "{}", f.detail);
         std::fs::write(fs.join("etc/os-release"), "ID=debian\n").unwrap();
-        assert!(scan(&roots).find("packages:services").is_none(), "Fedora only");
+        assert!(scan(&roots).find("packages:services").is_none(), "no installer for Debian");
+        std::fs::write(fs.join("etc/os-release"), "ID=arch\n").unwrap();
+        roots.package_services = Box::new(|| vec!["PackageKit"]);
+        let f = scan(&roots).find("packages:services").cloned().expect("offer PackageKit on Arch");
+        assert!(f.detail.contains("PackageKit") && f.detail.contains("pacman") && !f.detail.contains("dnf"), "{}", f.detail);
     }
 
     /// The build cache: nothing said where kache isn't used; its daemon

@@ -725,7 +725,7 @@ impl Review {
         let columns: Rc<[Column]> = Rc::from(vec![
             Column::new("Action", 100.0),
             Column::new("Package", 168.0),
-            Column::new("Version", 160.0),
+            Column::new("Version", 144.0),
             Column::new("From", 76.0),
             Column::new("Size", 84.0).right(),
             // (Room for the package that replaces one: "Replaced by wireplumber".)

@@ -8652,3 +8652,5 @@ pacman’s settings (/etc/pacman.conf) can’t be read: {}
 {} repositories, searched in this order, as /etc/pacman.conf lists them.
 {} {} isn’t in pacman’s cache any more.
 {} {} isn’t in pacman’s cache, so it can’t be reinstalled.
+Olo Doctor can install {} with pacman.
+Replaced by another
