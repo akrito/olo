@@ -5,7 +5,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     os::unix::{fs::PermissionsExt, net::UnixStream},
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{Mutex, mpsc},
     time::Duration,
 };
 
@@ -15,6 +15,11 @@ use olo_protocol::services::{Ask, Said, socket_path};
 pub mod test_dir;
 
 const HANG_GUARD: Duration = Duration::from_secs(75);
+
+// A sibling test that forks while we write an executable gives its
+// child a copy of the writer until exec. Even after we close ours,
+// starting that program can then fail with ETXTBSY.
+static EXECUTABLES: Mutex<()> = Mutex::new(());
 
 struct Session {
     pid: i32,
@@ -58,8 +63,20 @@ impl Session {
         let next = server.parse().unwrap();
         assert_ne!(self.server, next);
         self.server = next;
-        // This server gets the Wayland and IPC sockets alone.
-        let sockets = fs::read_dir(format!("/proc/{next}/fd")).unwrap().filter_map(|e| fs::read_link(e.ok()?.path()).ok()).filter(|p| p.as_os_str().as_encoded_bytes().starts_with(b"socket:")).count();
+        // The session passes only Wayland and IPC. The test runner can
+        // pass its own socket through both execs. Skip it only when the
+        // descriptor and socket inode both match ours.
+        let mut sockets = 0;
+        for entry in fs::read_dir(format!("/proc/{next}/fd")).unwrap() {
+            let entry = entry.unwrap();
+            let Ok(target) = fs::read_link(entry.path()) else { continue };
+            if target.as_os_str().as_encoded_bytes().starts_with(b"socket:") {
+                let ours = std::path::Path::new("/proc/self/fd").join(entry.file_name());
+                if !fs::read_link(ours).is_ok_and(|p| p == target) {
+                    sockets += 1;
+                }
+            }
+        }
         assert_eq!(sockets, 2, "a session socket leaked to the window server");
     }
 
@@ -71,6 +88,7 @@ impl Session {
         let pipe = std::ffi::CString::new(self.home.join("go").as_os_str().as_encoded_bytes()).unwrap();
         // SAFETY: a terminated path in our private runtime folder.
         assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        let _writing = EXECUTABLES.lock().unwrap_or_else(|e| e.into_inner());
         fs::write(&session, format!("#!/bin/sh\n# {marker}\necho replacing\nread -r go < \"$HOME/go\"\nexec \"$HOME/next\" \"$@\"\n")).unwrap();
         fs::set_permissions(session, fs::Permissions::from_mode(mode)).unwrap();
     }
@@ -99,6 +117,7 @@ fn with_session(check: impl FnOnce(&mut Session) + Send + 'static) {
     // It tells us when reload has sent TERM, then waits for our line.
     let session = home.join("olo-session");
     let exe = env!("CARGO_BIN_EXE_olo-session");
+    let preparing = EXECUTABLES.lock().unwrap_or_else(|e| e.into_inner());
     if fs::hard_link(exe, &session).is_err() {
         fs::copy(exe, &session).unwrap();
     }
@@ -120,6 +139,7 @@ fn with_session(check: impl FnOnce(&mut Session) + Send + 'static) {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
+    drop(preparing);
     let pid = child.id() as i32;
     let gate = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
