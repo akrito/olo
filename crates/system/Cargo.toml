@@ -43,6 +43,7 @@ serde_json.workspace = true
 nvml-wrapper = "0.13"
 
 [dev-dependencies]
+olo-bus = { path = "../bus" }
 tempfile = "3"
 # (The secrets tests' private bus: `Builder::p2p`/`server`, as olo-xdg's.)
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io", "p2p"] }
