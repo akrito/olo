@@ -99,10 +99,10 @@ impl TestServer {
     }
 
     fn start_with_settings(size: &str, settings: Option<&str>) -> Self {
-        Self::launch(size, settings, None)
+        Self::launch(size, settings, None, None)
     }
 
-    fn launch(size: &str, settings: Option<&str>, layout: Option<&[u8]>) -> Self {
+    fn launch(size: &str, settings: Option<&str>, layout: Option<&[u8]>, tiles: Option<&[u8]>) -> Self {
         static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
         let base = std::env::temp_dir();
         let mut dir = None;
@@ -148,6 +148,9 @@ impl TestServer {
         if let Some(saved) = layout {
             std::fs::write(runtime.join(layout::FILE), saved).unwrap();
             cmd.env("WAYLAND_DISPLAY", "wayland-1").env("RUST_LOG", "app_server=debug").stdout(File::create(dir.join("layout.log")).unwrap());
+        }
+        if let Some(saved) = tiles {
+            std::fs::write(runtime.join(layout::FILE).with_extension("tiles.json"), saved).unwrap();
         }
         if let Some(mesa) = mesa_egl_vendor_manifest() {
             cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);

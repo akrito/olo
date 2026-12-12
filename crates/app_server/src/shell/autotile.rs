@@ -131,7 +131,7 @@ pub enum Who {
     Window(u64),
     /// A window that closed, or isn't back yet after a restart: the next
     /// one like it that is put back where it was (`WindowMeta::put_back`).
-    Like { app_id: String, title: String },
+    Like { was: Option<u64>, app_id: String, title: Option<String> },
     /// A window not back yet after a restart, by its saved places
     /// (`Placement::slot`; a group's windows each have one): the one put
     /// back into any of them.
@@ -295,6 +295,10 @@ impl std::fmt::Display for Node {
     }
 }
 
+// Older servers require a title and compare it with a saved placement.
+// An empty string would match a keyed row. Wayland strings cannot contain NUL.
+const NO_SAVED_TITLE: &str = "\0";
+
 /// A tree as an in-place restart keeps it (`layout.rs` writes it beside
 /// the window layout): its workspace and display, and its nodes.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -354,10 +358,17 @@ impl SavedNode {
         match node {
             Node::Window(id) => SavedNode::Slots(slots(*id)),
             Node::Kept(Kept { who: Who::Window(id), holds, .. }) => kept(slots(*id), *holds),
-            Node::Kept(Kept { who: Who::Like { app_id, title }, holds, .. }) => match like(app_id, title) {
-                Some(slot) => kept(vec![slot], *holds),
-                None => SavedNode::Like { app_id: app_id.clone(), title: title.clone(), holds: *holds },
-            },
+            Node::Kept(Kept { who: Who::Like { was, app_id, title }, holds, .. }) => {
+                let mut places = was.map(slots).unwrap_or_default();
+                if places.is_empty() {
+                    places.extend(title.as_deref().and_then(|t| like(app_id, t)));
+                }
+                if places.is_empty() {
+                    SavedNode::Like { app_id: app_id.clone(), title: NO_SAVED_TITLE.into(), holds: *holds }
+                } else {
+                    kept(places, *holds)
+                }
+            }
             // A place still kept from the restart before, for a window not
             // back since: its slots were that save's numbering, which this
             // one has given to other windows (seed 16 of auto --reloads:
@@ -379,7 +390,10 @@ impl SavedNode {
             SavedNode::Slots(s) | SavedNode::Away(s) if s.is_empty() => Node::gap(),
             SavedNode::Slots(s) => Node::Kept(Kept { who: Who::Returning(s.clone()), holds: true, until: Some(until) }),
             SavedNode::Away(s) => Node::Kept(Kept { who: Who::Returning(s.clone()), holds: false, until: Some(until) }),
-            SavedNode::Like { app_id, title, holds } => Node::Kept(Kept { who: Who::Like { app_id: app_id.clone(), title: title.clone() }, holds: *holds, until: Some(until) }),
+            SavedNode::Like { app_id, title, holds } => {
+                let title = (title != NO_SAVED_TITLE).then(|| title.clone());
+                Node::Kept(Kept { who: Who::Like { was: None, app_id: app_id.clone(), title }, holds: *holds, until: Some(until) })
+            }
             SavedNode::Room { holds } => Node::Kept(Kept { who: Who::Nobody, holds: *holds, until: None }),
             SavedNode::Split { columns, ratio, a, b } => Node::split(if *columns { Cut::Columns } else { Cut::Rows }, ratio.clamp(0.0, 1.0), a.node(until), b.node(until)),
         }
@@ -2542,7 +2556,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                         Node::Window(h)
                     }
                     (None, Some(_), _) => Node::Kept(Kept { who: Who::Window(id), holds: false, until: None }),
-                    (None, None, Some(k)) => Node::Kept(Kept { who: Who::Like { app_id: k.app_id, title: k.title }, holds: false, until: Some(now + CLOSED_KEEP) }),
+                    (None, None, Some(k)) => {
+                        let who = Who::Like { was: Some(id), app_id: k.app_id, title: Some(k.title) };
+                        Node::Kept(Kept { who, holds: false, until: Some(now + CLOSED_KEEP) })
+                    }
                     (None, None, None) => Node::gap(),
                 };
                 t.replace(&|n| *n == Node::Window(id), with);
@@ -2837,7 +2854,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 let who = if p.key.is_some() && p.slot != 0 {
                     Who::Returning(vec![p.slot])
                 } else {
-                    Who::Like { app_id: p.app_id.clone(), title: p.title.clone() }
+                    Who::Like { was: (p.id != 0).then_some(p.id), app_id: p.app_id.clone(), title: Some(p.title.clone()) }
                 };
                 items.push((Node::Kept(Kept { who, holds: true, until: Some(until) }), part));
             }
@@ -2883,7 +2900,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         if w.meta().put_back.get() {
             let (app, title) = (w.app_id(), w.title());
-            let same = |n: &Node, titled: bool| matches!(n, Node::Kept(Kept { who: Who::Like { app_id, title: t }, .. }) if *app_id == app && (!titled || *t == title));
+            let same = |n: &Node, titled: bool| {
+                matches!(n, Node::Kept(Kept { who: Who::Like { app_id, title: t, .. }, .. }) if *app_id == app && (!titled || t.as_ref() == Some(&title)))
+            };
             if t.replace(&|n| same(n, true), Node::Window(id)) || t.replace(&|n| same(n, false), Node::Window(id)) {
                 return;
             }
@@ -3338,7 +3357,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let mine = |n: &Node| match n {
             Node::Kept(Kept { who: Who::Returning(s), .. }) => s.contains(&slot),
             Node::Kept(Kept { who: Who::Window(i), .. }) => *i == id,
-            Node::Kept(Kept { who: Who::Like { app_id, title }, .. }) => *app_id == p.app_id && *title == p.title,
+            Node::Kept(Kept { who: Who::Like { app_id, title: Some(title), .. }, .. }) => *app_id == p.app_id && *title == p.title,
             _ => false,
         };
         let Some(tree) = self.auto.trees.get_mut(&(ws, output.name())) else { return };
@@ -5149,7 +5168,7 @@ mod tests {
         assert_eq!(order(&made), [2, 1, 5, 3], "2 the main window, 5 where 2 was");
         // The main window closed (its place kept a while, taking no room):
         // the one before it is main again.
-        let closed = Node::Kept(Kept { who: Who::Like { app_id: "a".into(), title: "t".into() }, holds: false, until: None });
+        let closed = Node::Kept(Kept { who: Who::Like { was: None, app_id: "a".into(), title: Some("t".into()) }, holds: false, until: None });
         let mut gone = made.clone();
         gone.replace(&|n| *n == w(2), closed.clone());
         let back = main_and_stack_again(&gone, place, Some(place), 1, None, None, Some(2), Some(5)).unwrap();
@@ -5197,7 +5216,11 @@ mod tests {
     /// ratios taken over from the tree as it was with all its windows.
     #[test]
     fn trees_kept_across_a_restart() {
-        let tree = Node::split(Cut::Columns, 0.3, w(1), Node::split(Cut::Rows, 0.6, w(2), Node::Kept(Kept { who: Who::Like { app_id: "a".into(), title: "t".into() }, holds: false, until: None })));
+        let closed = |app: &str, holds| {
+            let who = Who::Like { was: None, app_id: app.into(), title: Some("t".into()) };
+            Node::Kept(Kept { who, holds, until: None })
+        };
+        let tree = Node::split(Cut::Columns, 0.3, w(1), Node::split(Cut::Rows, 0.6, w(2), closed("a", false)));
         let saved = SavedNode::of(&tree, &|id| vec![id * 10], &|app, _| (app == "a").then_some(99));
         let json = serde_json::to_string(&saved).unwrap();
         let back: SavedNode = serde_json::from_str(&json).unwrap();
@@ -5215,13 +5238,18 @@ mod tests {
         assert!(parts.iter().any(|(_, p)| (p.3 - 1.0).abs() < 1e-6 && p.0 > 0.29));
         // One with nothing saved to name it by keeps whether it held room;
         // from an app_server before that was saved, it did.
-        let closed = |holds| Node::Kept(Kept { who: Who::Like { app_id: "b".into(), title: "t".into() }, holds, until: None });
         for holds in [false, true] {
-            let saved = SavedNode::of(&closed(holds), &|_| vec![], &|_, _| None);
-            assert!(matches!(saved.node(until), Node::Kept(Kept { holds: h, .. }) if h == holds));
+            let saved = SavedNode::of(&closed("b", holds), &|_| vec![], &|_, _| None);
+            let json = serde_json::to_string(&saved).unwrap();
+            let saved: SavedNode = serde_json::from_str(&json).unwrap();
+            let SavedNode::Like { title, .. } = &saved else { panic!("{json}") };
+            // A Wayland title is a C string. Even an empty one must
+            // never match the placeholder in an older server.
+            assert!(std::ffi::CString::new(title.as_str()).is_err(), "{json}");
+            assert!(matches!(saved.node(until), Node::Kept(Kept { who: Who::Like { title: None, .. }, holds: h, .. }) if h == holds));
         }
         let old: SavedNode = serde_json::from_str(r#"{"Like":{"app_id":"b","title":"t"}}"#).unwrap();
-        assert!(matches!(old.node(until), Node::Kept(Kept { holds: true, .. })));
+        assert!(matches!(old.node(until), Node::Kept(Kept { who: Who::Like { title: Some(t), .. }, holds: true, .. }) if t == "t"));
         // A least size of half the room holds the edge at a half.
         let laid = as_laid_out(&Node::split(Cut::Columns, 0.3, w(1), w(2)), &|id| if id == 1 { (0.5, 0.0) } else { (0.0, 0.0) }, Inset::default());
         assert!(matches!(laid, Node::Split { ratio, .. } if (ratio - 0.5).abs() < 1e-6));

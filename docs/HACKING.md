@@ -12091,18 +12091,28 @@ A window that joins a group later (one the app opens, grouped by its
 app) takes the group's choice (`sync_groups`): it was a tile at the
 floating group's frame, over the tiles beside.
 A window placed (`place`) onto an auto-tiled display from another
-floats there where it was put, its group with it. A window that leaves for a
-while (hidden, to another workspace) leaves a `Kept` place that takes no
-room and is its again when it comes back; a closed one leaves one for
-20 s (`CLOSED_KEEP`), which a window of the same app takes, so an app
-re-executing after an upgrade gets its tiles back. An in-place restart
-keeps the trees themselves: app_server writes them beside the layout
-(`olo-layout-<display>.tiles.json`, `autotile::SavedTree`), each tile
-naming the saved places of its window and its tabs on that workspace
-(`Placement::slot`). A closed tile that the server cannot match to a
-saved place can still have its app id and title in this separate file
-(`SavedNode::Like`). Without a saved tree, the server reserves a keyed
-window's tile by its slot when rebuilding from the layout file.
+floats there where it was put, its group with it. A hidden window or one
+on another workspace leaves a `Kept` place that takes no room until it
+returns. For 20 s after a window closes (`CLOSED_KEEP`), the server keeps
+its title in memory to tell its tile from others of the same app. A
+window returning to a saved place can also take a tile by app id alone.
+
+For a restart, app_server writes the trees to
+`olo-layout-<display>.tiles.json`. A tile names the saved slots of its
+window and its tabs (`Placement::slot`). For a closed window the server
+looks up its window id first, then tries the app id and title. Without
+a saved tree, it reserves a keyed window's tile by slot when rebuilding
+from the layout file.
+
+The tree file keeps no window titles. An unmatched closed tile
+(`SavedNode::Like`) keeps its app id and whether it held room. Older
+servers require a title string and would mistake an empty one for the
+empty title on a keyed placement. The writer uses a single NUL
+(`\u0000` in JSON), which a Wayland title cannot contain. The reader
+treats it as absent and still reads real titles in older files. After
+a restart, unmatched tiles of the same app are available in tree order.
+The separate layout file still needs titles for unkeyed windows.
+
 The server saves the actual ratio of each split
 (`as_laid_out`: a window's least size can
 hold an edge off where it was dropped; while windows are closing for an

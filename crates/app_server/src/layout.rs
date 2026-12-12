@@ -541,9 +541,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             p.displays = displays.clone();
             p.slot = i as u64 + 1;
         }
-        // The auto-tiling trees, each tile naming its window's slots (a
-        // group's windows', any of which may come back first), a closed
-        // window's place the newest remembered one like it.
+        // Each tile names its window's slot or all its group's slots.
         let slot_of = |id: u64| ids.iter().position(|&i| i == id).filter(|&i| i < open).map(|i| i as u64 + 1);
         // The newest place remembered for a closed window like it, else
         // one like it already back (it re-executed and returned before
@@ -553,10 +551,16 @@ impl<B: Backend + 'static> AnvilState<B> {
             (open..list.len()).rev().find(same).or_else(|| (0..open).find(same)).map(|i| i as u64 + 1)
         };
         let slots = |id: u64| -> Vec<u64> {
-            // Closed since (its app re-executing, on a workspace not
-            // showing, whose tree nothing has looked at): the newest place
-            // remembered for one like it.
             let Some(w) = windows.iter().find(|w| w.id() == id) else {
+                // A title can change between the last layout and the close.
+                // The old id stays on the placement until a returning
+                // window is shown. Then the window keeps it in `was`.
+                if let Some(p) = list.iter().find(|p| p.id == id) {
+                    return vec![p.slot];
+                }
+                if let Some(slot) = windows.iter().find(|w| w.meta().was.get() == id).and_then(|w| slot_of(w.id())) {
+                    return vec![slot];
+                }
                 return self.auto_known(id).and_then(|(app_id, title)| like(&app_id, &title)).into_iter().collect();
             };
             let group = self.groups.place(w).map(|(n, _)| n);
