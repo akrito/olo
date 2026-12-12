@@ -23,8 +23,6 @@ use std::{
     },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::mpsc,
-    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
@@ -34,6 +32,7 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
+use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 const SERVER_HANG_GUARD: Duration = Duration::from_secs(75);
@@ -43,7 +42,6 @@ const STEP: i32 = 24;
 
 struct Server {
     child: Child,
-    log_writer: Option<JoinHandle<()>>,
     dir: TempDir,
     wayland: PathBuf,
     ipc: PathBuf,
@@ -53,24 +51,19 @@ impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        if let Some(writer) = self.log_writer.take() {
-            let _ = writer.join();
-        }
     }
 }
 
 impl Server {
-    /// 2560 × 1600 at the default scale of 2: the smallest screen Olo
-    /// fits, 1280 × 800 points.
-    fn start() -> Self {
+    fn start(screens: &str) -> Self {
         let dir = test_dir::new("nwp.");
         let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
         let log = dir.path().join("app_server.log");
-        let mut log_file = File::create(&log).unwrap();
+        let log_file = File::create(&log).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-app-server"));
-        cmd.args(["--headless", "2560x1600"])
+        cmd.args(["--headless", screens])
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", &home)
@@ -89,35 +82,20 @@ impl Server {
             .env("LIBGL_ALWAYS_SOFTWARE", "1")
             .env("GALLIUM_DRIVER", "llvmpipe")
             .env("LP_NUM_THREADS", "2")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::from(log_file.try_clone().unwrap()));
+            .stdout(Stdio::from(log_file.try_clone().unwrap()))
+            .stderr(Stdio::from(log_file));
         if let Some(mesa) = ["/usr/share/glvnd/egl_vendor.d/50_mesa.json", "/etc/glvnd/egl_vendor.d/50_mesa.json"].into_iter().find(|p| Path::new(p).is_file()) {
             cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);
         }
-        let mut child = cmd.spawn().expect("spawn headless olo-app-server");
-        let stdout = child.stdout.take().unwrap();
-        let (ready, listening) = mpsc::sync_channel(1);
-        let log_writer = thread::spawn(move || {
-            let mut ready = Some(ready);
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                let _ = writeln!(log_file, "{line}");
-                if line.contains("IPC listening")
-                    && let Some(ready) = ready.take()
-                {
-                    let _ = ready.send(());
-                }
+        let child = cmd.spawn().expect("spawn headless olo-app-server");
+        let mut server = Server { child, dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
+        let deadline = Instant::now() + SERVER_HANG_GUARD;
+        while UnixStream::connect(&server.ipc).is_err() {
+            if server.child.try_wait().unwrap().is_some() || Instant::now() >= deadline {
+                panic!("server exited or hit the IPC hang guard: {}", std::fs::read_to_string(&log).unwrap_or_default());
             }
-        });
-        // The runtime directory starts empty, so the server takes its
-        // first display name. Wait for its listener before connecting.
-        let server = Server { child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
-        listening.recv_timeout(SERVER_HANG_GUARD).unwrap_or_else(|error| {
-            let reason = match error {
-                mpsc::RecvTimeoutError::Timeout => "hit the server hang guard waiting for the app_server IPC listener",
-                mpsc::RecvTimeoutError::Disconnected => "app_server closed its log before its IPC listener was ready",
-            };
-            panic!("{reason}:\n{}", std::fs::read_to_string(&log).unwrap_or_default())
-        });
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert!(matches!(server.request(&Request::Ping), Reply::Pong { .. }));
         server
     }
@@ -165,6 +143,7 @@ impl Server {
                 return frame;
             }
             assert!(Instant::now() < deadline, "hit the hang guard waiting for {app_id} to settle");
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 }
@@ -179,6 +158,7 @@ fn ipc_error(what: &str, error: std::io::Error) -> String {
 struct Client {
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
+    activation: Option<xdg_activation_v1::XdgActivationV1>,
     wm: Option<xdg_wm_base::XdgWmBase>,
     /// Configures received, by the window's number, not yet answered.
     configures: Vec<(usize, u32)>,
@@ -191,6 +171,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
             match interface.as_str() {
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
+                "xdg_activation_v1" => c.activation = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => c.wm = Some(registry.bind(name, version.min(2), qh, ())),
                 _ => {}
             }
@@ -224,6 +205,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Client {
 
 // (The windows draw the size they choose: a floating window's configure
 // leaves it to them.)
+delegate_noop!(Client: ignore xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Client: ignore xdg_toplevel::XdgToplevel);
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
 delegate_noop!(Client: ignore wl_shm::WlShm);
@@ -233,7 +215,7 @@ delegate_noop!(Client: ignore wl_surface::WlSurface);
 
 struct Window {
     surface: wl_surface::WlSurface,
-    _xdg: xdg_surface::XdgSurface,
+    xdg: xdg_surface::XdgSurface,
     toplevel: xdg_toplevel::XdgToplevel,
 }
 
@@ -270,6 +252,10 @@ impl App {
     /// opened as apps open them: committed bare, its first configure
     /// answered with its first content, `size` points.
     fn open(&mut self, app_id: &str, size: (i32, i32), parent: Option<usize>) -> usize {
+        self.open_with_token(app_id, size, parent, None)
+    }
+
+    fn open_with_token(&mut self, app_id: &str, size: (i32, i32), parent: Option<usize>, token: Option<String>) -> usize {
         let qh = self.queue.handle();
         let n = self.windows.len();
         let surface = self.client.compositor.as_ref().unwrap().create_surface(&qh, ());
@@ -285,7 +271,10 @@ impl App {
         let serial = self.client.configures.iter().rev().find(|(w, _)| *w == n).unwrap().1;
         self.client.configures.retain(|(w, _)| *w != n);
         xdg.ack_configure(serial);
-        self.windows.push(Window { surface, _xdg: xdg, toplevel });
+        if let Some(token) = token {
+            self.client.activation.as_ref().unwrap().activate(token, &surface);
+        }
+        self.windows.push(Window { surface, xdg, toplevel });
         self.draw(n, size);
         n
     }
@@ -299,7 +288,19 @@ impl App {
         surface.attach(Some(&buffer), 0, 0);
         surface.commit();
         buffer.destroy();
-        // A round trip: the commit, and where it put the window, are in.
+        self.sync();
+        // Moving to a different display can send another configure for
+        // the size we just drew. Commit its acknowledgement before
+        // reading the settled frame.
+        if let Some(&(_, serial)) = self.client.configures.iter().rev().find(|(w, _)| *w == n) {
+            self.client.configures.retain(|(w, _)| *w != n);
+            self.windows[n].xdg.ack_configure(serial);
+            self.windows[n].surface.commit();
+            self.sync();
+        }
+    }
+
+    fn sync(&mut self) {
         let before = self.client.synced;
         let _cb = self.conn.display().sync(&self.queue.handle(), ());
         pump_until(&mut self.queue, &mut self.client, "a round trip", |c| c.synced > before);
@@ -338,7 +339,7 @@ fn middle(f: &Frame) -> (i32, i32) {
 #[test]
 #[ignore = "live: headless app_server with Wayland clients"]
 fn new_windows_open_where_the_setting_says() {
-    let server = Server::start();
+    let server = Server::start("2560x1600");
     let room = server.room();
     let (mx, my) = middle(&room);
     let size = (room.width / 4, room.height / 4);
@@ -386,4 +387,43 @@ fn new_windows_open_where_the_setting_says() {
     let after = server.frame("olo.test.nwp.grows");
     assert!(after.width > before.width && after.height > before.height, "it drew bigger: {before:?} to {after:?}");
     assert_eq!(middle(&after), middle(&before), "a window sizing itself keeps its middle: {before:?} to {after:?}");
+}
+
+#[test]
+#[ignore = "live: launch tokens across two headless outputs"]
+fn a_launch_uses_the_space_on_its_destination_display() {
+    let server = Server::start("2560x1600,3200x1920");
+    server.choose(NewWindowPlace::Center);
+    let Reply::UsableAreas { mut areas } = server.request(&Request::UsableAreas) else { panic!("no screens") };
+    areas.sort_by_key(|a| a.area.x);
+    let [left, right] = areas.as_slice() else { panic!("expected two screens") };
+    let focus = |screen: &olo_protocol::UsableArea| assert!(matches!(server.request(&Request::FocusDisplay { output: screen.output.clone() }), Reply::Ok));
+
+    // The second screen already has a window in the middle. Start a
+    // launch there, then go back to the first screen before it opens.
+    focus(right);
+    let mut app = App::connect(&server, "launch");
+    app.open("occupied", (320, 200), None);
+    let (x, y) = middle(&right.area);
+    assert_eq!(middle(&server.frame("occupied")), (x, y));
+    let pid = std::process::id() as i32;
+    let Reply::LaunchActivationToken { token, .. } = server.request(&Request::LaunchActivationToken { pid }) else { panic!("no launch token") };
+    focus(left);
+    app.open("left", (320, 200), None);
+    assert_eq!(middle(&server.frame("left")), middle(&left.area));
+    let launched = app.open_with_token("launched", (240, 160), None, Some(token));
+    assert_eq!(middle(&server.frame("launched")), (x + STEP, y + STEP));
+    app.draw(launched, (360, 240));
+    assert_eq!(middle(&server.frame("launched")), (x + STEP, y + STEP));
+
+    // While the next launch is pending, switch the destination to
+    // another workspace. The window goes to the one we launched from.
+    focus(right);
+    let Reply::LaunchActivationToken { token, .. } = server.request(&Request::LaunchActivationToken { pid }) else { panic!("no launch token") };
+    let switch = |index| assert!(matches!(server.request(&Request::SwitchWorkspace { index, output: Some(right.output.clone()) }), Reply::Ok));
+    switch(1);
+    focus(left);
+    app.open_with_token("waiting", (220, 140), None, Some(token));
+    switch(0);
+    assert_eq!(middle(&server.frame("waiting")), (x + 2 * STEP, y + 2 * STEP));
 }

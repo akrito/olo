@@ -1162,39 +1162,52 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
-    /// A new window of its own size, where new windows open in the middle
-    /// (`TilingSettings::new_window_place`, Preferences ▸ Windows ▸
-    /// New Windows Open): in the middle of the display it opened on,
-    /// instead of its cascade slot from the top left, kept off Deskbar as
-    /// an alert is (`place_alert`). Where a window is already (its top
-    /// left or its middle there), a cascade step down and to the right,
-    /// as the cascade steps. Not a dialog or an alert, which have their
-    /// own places, nor a window opened under the pointer, tiled, zoomed
-    /// or full screen. Kept in the middle as it sizes itself after it
-    /// shows, until it's moved (`keep_centred`).
-    fn place_in_middle(&mut self, surface: &WlSurface) {
+    /// Centre a new window on its destination display. A launch token
+    /// can send it to a workspace that the display no longer shows.
+    fn place_in_middle(&mut self, surface: &WlSurface, window: &WindowElement) {
+        use smithay::desktop::space::SpaceElement;
+
         if self.settings.tiling.new_window_place() != olo_protocol::NewWindowPlace::Center {
             return;
         }
-        let Some(window) = self.space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned() else { return };
-        if window.0.toplevel().is_some_and(|t| t.parent().is_some()) || super::groups::is_parentless_alert(&window) || crate::layout::opens_under_pointer(surface) {
+        if window.0.toplevel().is_some_and(|t| t.parent().is_some()) || super::groups::is_parentless_alert(window) || crate::layout::opens_under_pointer(surface) {
             return;
         }
-        if window.meta().fullscreen.get() || self.is_zoomed(&window) || Self::tiled(&window).is_some() {
+        if window.meta().fullscreen.get() || self.is_zoomed(window) || Self::tiled(window).is_some() {
             return;
         }
-        let Some(output) = self.window_output(&window) else { return };
+        let Some(output) = self.display_of(window) else { return };
         let (Some(screen), Some(usable)) = (self.space.output_geometry(&output), self.usable_area(&output)) else { return };
-        let (Some(loc), Some(g)) = (self.space.element_location(&window), self.space.element_geometry(&window)) else { return };
-        let half = g.size.downscale(2).to_point();
+        let size = SpaceElement::geometry(window).size;
+        let half = size.downscale(2).to_point();
         let centred = screen.loc + screen.size.downscale(2).to_point() - half;
-        let at = |i: i32| kept_in(Rectangle::new(centred + Point::from((i * CASCADE, i * CASCADE)), g.size), usable);
-        let others: Vec<Rectangle<i32, Logical>> = self.space.elements().filter(|w| **w != window).filter_map(|w| self.space.element_geometry(w)).collect();
+        let at = |i: i32| kept_in(Rectangle::new(centred + Point::from((i * CASCADE, i * CASCADE)), size), usable);
+        let mapped = self.space.element_location(window).is_some();
+        let others: Vec<_> = if mapped {
+            self.space.elements().filter(|w| *w != window).filter_map(|w| self.space.element_geometry(w)).collect()
+        } else {
+            let parked = self.parked.0.borrow();
+            let workspace = window.meta().workspace.get();
+            parked.iter()
+                .filter(|w| *w != window && !w.meta().minimized.get() && w.meta().workspace.get() == workspace && self.display_of(w).as_ref() == Some(&output))
+                .map(|w| Rectangle::new(w.meta().saved_location.get(), SpaceElement::geometry(w).size))
+                .collect()
+        };
+        // Step past a window with the same corner or centre, even if
+        // the two windows have different sizes.
         let free = |p: Point<i32, Logical>| !others.iter().any(|o| o.loc == p || o.loc + o.size.downscale(2).to_point() == p + half);
         let steps = ((usable.size.h / 3) / CASCADE).max(1);
         let to = at((0..steps).find(|&i| free(at(i))).unwrap_or(0));
-        window.meta().centred.set(Some((to, g.size)));
-        self.space.relocate_element(&window, loc + (to - g.loc));
+        window.meta().centred.set(Some((to, size)));
+        if mapped {
+            self.space.relocate_element(window, to);
+        } else {
+            window.meta().saved_location.set(to);
+        }
+        // Leaving an automatic group restores the frame on arrival.
+        if window.meta().arrived.get().is_some() {
+            window.meta().arrived.set(Some(Rectangle::new(to, size)));
+        }
     }
 
     /// A window opened in the middle of its display (`place_in_middle`)
@@ -1264,7 +1277,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.place_over_parent(surface);
             self.place_alert(surface);
             self.place_under_pointer(surface);
-            self.place_in_middle(surface);
             let launch = window.meta().launch_place.borrow_mut().take();
             if let Some((display, workspace)) = launch {
                 let to = self.space.outputs().find(|o| o.name() == display).cloned();
@@ -1276,6 +1288,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             } else {
                 self.place_on_app_workspace(surface);
             }
+            self.place_in_middle(surface, window);
             self.place_by_app_pin(surface);
             self.place_beside_deskbar(surface);
             // New (not one coming back as it was): it glows a moment, if asked.
