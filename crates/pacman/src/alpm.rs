@@ -889,11 +889,12 @@ impl Transaction {
             }
             for p in items((l.alpm_trans_get_remove)(self.handle)) {
                 let n = name(p);
+                let conflicts = &(*self.shared).conflicted;
                 let reason = if self.chosen.contains(&n) {
                     Reason::Chosen
                 } else if let Some(by) = replacer.get(&n) {
                     Reason::ReplacedBy(by.clone())
-                } else if let Some(by) = (&(*self.shared).conflicted).get(&n) {
+                } else if let Some(by) = conflicts.get(&n) {
                     Reason::ConflictsWith(by.clone())
                 } else {
                     Reason::Unneeded
