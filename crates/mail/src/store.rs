@@ -147,6 +147,10 @@ impl Flags {
     }
 }
 
+/// Current summary format version. Summaries saved by older versions
+/// (version 0) came from a raw prefix fetch and may need healing.
+pub const SUMMARY_VERSION: u8 = 1;
+
 /// A message as a list shows it, where it's kept (its mailbox's file).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -182,9 +186,26 @@ pub struct Summary {
     pub thread: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gm_id: Option<u64>,
+    /// Summary format version (0 for legacy prefix-fetched summaries).
+    #[serde(skip_serializing_if = "is_zero_u8")]
+    pub version: u8,
+}
+
+impl Summary {
+    /// Whether this summary came from an older prefix fetch and looks
+    /// truncated, so sync should re-fetch it once.
+    pub fn needs_heal(&self) -> bool {
+        self.version < SUMMARY_VERSION
+            && (self.size > crate::imap::SUMMARY_BYTES as u32 || (self.from.address.is_empty() && self.subject.is_empty() && self.id.is_empty()))
+            && (self.subject.is_empty() || self.from.address.is_empty() || self.id.is_empty() || self.snippet.is_empty())
+    }
 }
 
 fn is_zero(n: &u16) -> bool {
+    *n == 0
+}
+
+fn is_zero_u8(n: &u8) -> bool {
     *n == 0
 }
 
@@ -730,6 +751,18 @@ mod tests {
         assert_eq!(folder("Work/Projects", Some('/')), "Work / Projects");
         assert_eq!(folder("INBOX.Receipts", Some('.')), "Receipts");
         assert_eq!(Flags::of(&["\\Seen".into(), "$Forwarded".into()]), Flags { seen: true, forwarded: true, ..Flags::default() });
+    }
+
+    #[test]
+    fn summary_needs_heal() {
+        let truncated = Summary { uid: 1, size: 69_616, ..Summary::default() };
+        assert!(truncated.needs_heal());
+        let healed_no_subject = Summary { uid: 2, id: "x@y".into(), from: Person::new("", "a@b"), snippet: "hi".into(), size: 20_000, version: SUMMARY_VERSION, ..Summary::default() };
+        assert!(!healed_no_subject.needs_heal());
+        let small_complete = Summary { uid: 3, id: "s@y".into(), from: Person::new("", "s@y"), subject: "Small".into(), snippet: "Tiny".into(), size: 300, ..Summary::default() };
+        assert!(!small_complete.needs_heal());
+        let small_empty = Summary { uid: 4, size: 300, ..Summary::default() };
+        assert!(small_empty.needs_heal());
     }
 
     /// Kept and read back; another name's file isn't a mailbox's; keys

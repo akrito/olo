@@ -30704,8 +30704,12 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   mailbox, its delimiter and special-use flags), `open_box` (EXAMINE to
   look, nothing marked read; SELECT to change; its UIDVALIDITY and next
   UID), `summaries`/`newest` (a list's read of each message: flags,
-  arrival, size and its first `SUMMARY_BYTES`, Gmail's X-GM-THRID and
-  X-GM-MSGID where it has X-GM-EXT-1), `whole` (BODY.PEEK[]: reading
+  arrival, size, the headers `mime::Header::ALL` names via
+  `BODY.PEEK[HEADER.FIELDS (...)]`, and the first `SUMMARY_BYTES` of
+  the body via `BODY.PEEK[TEXT]<0.SUMMARY_BYTES>`, plus Gmail's
+  X-GM-THRID and X-GM-MSGID where it has X-GM-EXT-1; legacy cached
+  summaries with `version < SUMMARY_VERSION` that look truncated are
+  healed once during `sync_folder`, `search_in`, or `whole_in`), `whole` (BODY.PEEK[]: reading
   marks nothing), `store_flags`, `transfer` (MOVE, else COPY, flagged
   deleted and expunged; the new UIDs where UIDPLUS's COPYUID says
   them), `expunge` (UID EXPUNGE where it can), `append` (APPENDUID),

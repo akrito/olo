@@ -657,8 +657,9 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
                 } else {
                     set(s, count).into_iter().map(|n| n as usize - 1).collect()
                 };
-                let mut out = String::new();
-                let marks = !c.read_only && items.contains("BODY[") && !items.contains("BODY.PEEK[");
+                let mut out: Vec<u8> = Vec::new();
+                let specs = parse_body_specs(items);
+                let marks = !c.read_only && specs.iter().any(|b| !b.peek);
                 for p in places {
                     let m = &mut mb.messages[p];
                     if marks && !m.has("\\Seen") {
@@ -678,26 +679,29 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
                         let (thread, own) = gmail_ids(&m.raw);
                         parts.push(format!("X-GM-THRID {thread} X-GM-MSGID {own}"));
                     }
-                    let mut body = String::new();
-                    if let Some(at) = items.find("BODY") {
-                        let item = &items[at..];
-                        let section = item.split_once('[').and_then(|(_, r)| r.split_once(']')).map_or("", |(s, _)| s);
-                        let whole = if section.starts_with("HEADER") { m.raw.split("\r\n\r\n").next().map(|h| format!("{h}\r\n\r\n")).unwrap_or_default() } else { m.raw.clone() };
-                        let (from, most) = item
-                            .split_once(']')
-                            .and_then(|(_, r)| r.strip_prefix('<'))
-                            .and_then(|r| r.split_once('>'))
-                            .and_then(|(r, _)| r.split_once('.'))
-                            .and_then(|(a, n)| Some((a.parse::<usize>().ok()?, n.parse::<usize>().ok()?)))
-                            .unwrap_or((0, usize::MAX));
-                        let bytes = whole.as_bytes();
-                        let piece = &bytes[from.min(bytes.len())..from.saturating_add(most).min(bytes.len())];
-                        let origin = if item.split_once(']').is_some_and(|(_, r)| r.starts_with('<')) { format!("<{from}>") } else { String::new() };
-                        body = format!(" BODY[{section}]{origin} {{{}}}\r\n{}", piece.len(), String::from_utf8_lossy(piece));
+                    let _ = write!(out, "* {} FETCH ({}", p + 1, parts.join(" "));
+                    for spec in &specs {
+                        let whole = body_section(m.raw.as_bytes(), spec.section);
+                        let (piece, origin) = match spec.range {
+                            Some((from, most)) => {
+                                let start = from.min(whole.len());
+                                let end = from.saturating_add(most).min(whole.len());
+                                (&whole[start..end], format!("<{from}>"))
+                            }
+                            None => (whole.as_slice(), String::new()),
+                        };
+                        let _ = write!(out, " BODY[{}]{origin} {{{}}}\r\n", spec.section, piece.len());
+                        out.extend_from_slice(piece);
                     }
-                    out.push_str(&format!("* {} FETCH ({}{body})\r\n", p + 1, parts.join(" ")));
+                    out.extend_from_slice(b")\r\n");
                 }
-                format!("{out}{tag} OK\r\n")
+                let _ = write!(out, "{tag} OK\r\n");
+                drop(st);
+                bell.ring();
+                if w.write_all(&out).is_err() {
+                    return;
+                }
+                continue;
             } else if let Some(rest) = upper.strip_prefix("UID STORE ") {
                 let mut words = rest.splitn(3, ' ');
                 let (s, how, list) = (words.next().unwrap_or_default(), words.next().unwrap_or_default(), words.next().unwrap_or_default());
@@ -820,6 +824,134 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
             return;
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BodySpec<'a> {
+    peek: bool,
+    section: &'a str,
+    range: Option<(usize, usize)>,
+}
+
+fn parse_body_specs(items: &str) -> Vec<BodySpec<'_>> {
+    let bytes = items.as_bytes();
+    let mut specs = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let boundary = i == 0 || matches!(bytes[i - 1], b' ' | b'(');
+        if boundary {
+            let rest = &items[i..];
+            let (peek, prefix_len) = if rest.starts_with("BODY.PEEK[") {
+                (true, "BODY.PEEK[".len())
+            } else if rest.starts_with("BODY[") {
+                (false, "BODY[".len())
+            } else {
+                i += 1;
+                continue;
+            };
+            let sec_start = i + prefix_len;
+            let Some(rel_end) = items[sec_start..].find(']') else { break };
+            let sec_end = sec_start + rel_end;
+            let section = &items[sec_start..sec_end];
+            i = sec_end + 1;
+            let mut range = None;
+            if items[i..].starts_with('<')
+                && let Some(rel_gt) = items[i + 1..].find('>')
+            {
+                let inside = &items[i + 1..i + 1 + rel_gt];
+                if let Some((a, b)) = inside.split_once('.')
+                    && let (Ok(from), Ok(most)) = (a.parse::<usize>(), b.parse::<usize>())
+                {
+                    range = Some((from, most));
+                }
+                i += 1 + rel_gt + 1;
+            }
+            specs.push(BodySpec { peek, section, range });
+            continue;
+        }
+        i += 1;
+    }
+    specs
+}
+
+struct RawParts<'a> {
+    headers: &'a [u8],
+    header_with_blank_line: Option<&'a [u8]>,
+    body: &'a [u8],
+}
+
+fn split_raw(raw: &[u8]) -> RawParts<'_> {
+    let mut i = 0;
+    while i < raw.len() {
+        let end = raw[i..].iter().position(|&b| b == b'\n').map_or(raw.len(), |p| i + p);
+        let line = &raw[i..end];
+        if line.is_empty() || line == b"\r" {
+            let body_start = (end + 1).min(raw.len());
+            return RawParts { headers: &raw[..i], header_with_blank_line: Some(&raw[..body_start]), body: &raw[body_start..] };
+        }
+        i = end + 1;
+    }
+    RawParts { headers: raw, header_with_blank_line: None, body: &[] }
+}
+
+fn body_section(raw: &[u8], section: &str) -> Vec<u8> {
+    if section.is_empty() {
+        return raw.to_vec();
+    }
+    let upper = section.to_ascii_uppercase();
+    let parts = split_raw(raw);
+    if upper == "TEXT" {
+        return parts.body.to_vec();
+    }
+    if upper == "HEADER" {
+        if let Some(full) = parts.header_with_blank_line {
+            return full.to_vec();
+        }
+        let mut out = parts.headers.to_vec();
+        if out.ends_with(b"\n") {
+            out.extend_from_slice(b"\r\n");
+        } else {
+            out.extend_from_slice(b"\r\n\r\n");
+        }
+        return out;
+    }
+    if let Some(rest) = upper.strip_prefix("HEADER.FIELDS (") {
+        let list = rest.split(')').next().unwrap_or_default();
+        let wanted: Vec<&str> = list.split_whitespace().collect();
+        let mut out = Vec::new();
+        let mut keep = false;
+        let mut i = 0;
+        let head = parts.headers;
+        while i < head.len() {
+            let end = head[i..].iter().position(|&b| b == b'\n').map_or(head.len(), |p| i + p);
+            let next = (end + 1).min(head.len());
+            let line_with_nl = &head[i..next];
+            let line = head[i..end].strip_suffix(b"\r").unwrap_or(&head[i..end]);
+            if line.starts_with(b" ") || line.starts_with(b"\t") {
+                if keep {
+                    out.extend_from_slice(line_with_nl);
+                    if !line_with_nl.ends_with(b"\n") {
+                        out.extend_from_slice(b"\r\n");
+                    }
+                }
+            } else if let Some(colon) = line.iter().position(|&b| b == b':') {
+                let name = std::str::from_utf8(&line[..colon]).unwrap_or_default().trim();
+                keep = wanted.iter().any(|w| w.eq_ignore_ascii_case(name));
+                if keep {
+                    out.extend_from_slice(line_with_nl);
+                    if !line_with_nl.ends_with(b"\n") {
+                        out.extend_from_slice(b"\r\n");
+                    }
+                }
+            } else {
+                keep = false;
+            }
+            i = next;
+        }
+        out.extend_from_slice(b"\r\n");
+        return out;
+    }
+    raw.to_vec()
 }
 
 /// Flags as STORE changes them (`+FLAGS`, `-FLAGS`, `FLAGS`).
@@ -1091,5 +1223,33 @@ mod tests {
         assert_eq!(super::uid_set("4:*", &[2, 5, 9]), [5, 9]);
         assert_eq!(super::uid_set("12:*", &[2, 5, 9]), [9], "past the last: the last");
         assert_eq!(super::uid_set("1,5", &[2, 5, 9]), [5]);
+    }
+
+    #[test]
+    fn fetch_sections_and_header_fields() {
+        let specs = super::parse_body_specs("(UID FLAGS BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)] BODY.PEEK[TEXT]<0.12288> X-GM-THRID)");
+        assert_eq!(specs, [super::BodySpec { peek: true, section: "HEADER.FIELDS (FROM SUBJECT)", range: None }, super::BodySpec { peek: true, section: "TEXT", range: Some((0, 12288)) },]);
+        let raw = concat!(
+            "Received: from relay.example\r\n",
+            "\tby mx.example with ESMTPS\r\n",
+            "DKIM-Signature: v=1; a=rsa-sha256;\r\n",
+            " b=abcdef\r\n",
+            "From: \"Ada\" <ada@example.com>\r\n",
+            "Subject: Hello\r\n",
+            " World\r\n",
+            "Reply-To: <reply@example.com>\r\n",
+            "\r\n",
+            "First line.\r\nSecond line.\r\n",
+        );
+        let filtered = super::body_section(raw.as_bytes(), "HEADER.FIELDS (FROM SUBJECT)");
+        assert_eq!(String::from_utf8(filtered).unwrap(), "From: \"Ada\" <ada@example.com>\r\nSubject: Hello\r\n World\r\n\r\n");
+        let text = super::body_section(raw.as_bytes(), "TEXT");
+        assert_eq!(text, b"First line.\r\nSecond line.\r\n");
+        let header = super::body_section(raw.as_bytes(), "HEADER");
+        assert!(header.ends_with(b"\r\n\r\n"));
+        assert!(!header.ends_with(b"First line.\r\nSecond line.\r\n"));
+        assert_eq!(super::body_section(raw.as_bytes(), ""), raw.as_bytes());
+        assert_eq!(super::body_section(b"From: a@b\n\nLF body\n", "TEXT"), b"LF body\n");
+        assert_eq!(super::body_section(b"From: a@b\r\n", "TEXT"), b"");
     }
 }

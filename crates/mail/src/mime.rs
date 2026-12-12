@@ -43,14 +43,100 @@ const MOST_LINKS: usize = 200;
 /// The deepest multipart nesting followed.
 const DEEPEST: usize = 8;
 
+/// Every header this module reads from a message or part. Kept as one
+/// list so IMAP's `BODY.PEEK[HEADER.FIELDS (...)]` asks for every header
+/// `read_parts` and `kind_of_headers` look up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Header {
+    From,
+    To,
+    Cc,
+    Bcc,
+    ReplyTo,
+    Subject,
+    Date,
+    MessageId,
+    InReplyTo,
+    References,
+    ContentType,
+    ContentTransferEncoding,
+    ContentDisposition,
+    ContentId,
+}
+
+impl Header {
+    /// Every header this module reads, in wire order.
+    pub const ALL: &'static [Header] = &[
+        Header::From,
+        Header::To,
+        Header::Cc,
+        Header::Bcc,
+        Header::ReplyTo,
+        Header::Subject,
+        Header::Date,
+        Header::MessageId,
+        Header::InReplyTo,
+        Header::References,
+        Header::ContentType,
+        Header::ContentTransferEncoding,
+        Header::ContentDisposition,
+        Header::ContentId,
+    ];
+
+    /// Its canonical RFC 5322 field name, for IMAP `HEADER.FIELDS`.
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Header::From => "From",
+            Header::To => "To",
+            Header::Cc => "Cc",
+            Header::Bcc => "Bcc",
+            Header::ReplyTo => "Reply-To",
+            Header::Subject => "Subject",
+            Header::Date => "Date",
+            Header::MessageId => "Message-ID",
+            Header::InReplyTo => "In-Reply-To",
+            Header::References => "References",
+            Header::ContentType => "Content-Type",
+            Header::ContentTransferEncoding => "Content-Transfer-Encoding",
+            Header::ContentDisposition => "Content-Disposition",
+            Header::ContentId => "Content-ID",
+        }
+    }
+
+    /// Its lowercase name, for matching parsed header lines.
+    pub const fn lower_name(self) -> &'static str {
+        match self {
+            Header::From => "from",
+            Header::To => "to",
+            Header::Cc => "cc",
+            Header::Bcc => "bcc",
+            Header::ReplyTo => "reply-to",
+            Header::Subject => "subject",
+            Header::Date => "date",
+            Header::MessageId => "message-id",
+            Header::InReplyTo => "in-reply-to",
+            Header::References => "references",
+            Header::ContentType => "content-type",
+            Header::ContentTransferEncoding => "content-transfer-encoding",
+            Header::ContentDisposition => "content-disposition",
+            Header::ContentId => "content-id",
+        }
+    }
+}
+
+/// The space-separated header names IMAP fetches for a summary.
+pub fn summary_header_fields() -> String {
+    Header::ALL.iter().map(|h| h.wire_name()).collect::<Vec<_>>().join(" ")
+}
+
 /// The message in `raw` (as much of it as there is: a message cut short
 /// gives what it has).
 pub fn parse(raw: &[u8]) -> Message {
     let (head, body) = split(raw);
     let headers = Headers::parse(head);
-    let (name, address) = mailbox(&decode_words(headers.get("from").unwrap_or_default()));
-    let subject = squeeze(&decode_words(headers.get("subject").unwrap_or_default()));
-    let id = headers.get("message-id").unwrap_or_default().trim().trim_start_matches('<').trim_end_matches('>').trim().to_owned();
+    let (name, address) = mailbox(&decode_words(headers.get(Header::From).unwrap_or_default()));
+    let subject = squeeze(&decode_words(headers.get(Header::Subject).unwrap_or_default()));
+    let id = headers.get(Header::MessageId).unwrap_or_default().trim().trim_start_matches('<').trim_end_matches('>').trim().to_owned();
     let mut parts = Parts::default();
     walk(&headers, body, &mut parts, 0);
     let plain = parts.plain.unwrap_or_default();
@@ -151,8 +237,9 @@ impl Headers {
         Headers(out)
     }
 
-    fn get(&self, name: &str) -> Option<&str> {
-        self.0.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    fn get(&self, name: Header) -> Option<&str> {
+        let lower = name.lower_name();
+        self.0.iter().find(|(n, _)| n == lower).map(|(_, v)| v.as_str())
     }
 }
 
@@ -218,8 +305,8 @@ fn param<'a>(params: &'a [(String, String)], name: &str) -> Option<&'a str> {
 /// Walk a part: a text one kept (the first plain, the first HTML), a
 /// multipart one's parts walked in turn.
 fn walk(headers: &Headers, body: &[u8], parts: &mut Parts, depth: usize) {
-    let (kind, params) = value_and_params(headers.get("content-type").unwrap_or("text/plain"));
-    let (disposition, _) = value_and_params(headers.get("content-disposition").unwrap_or_default());
+    let (kind, params) = value_and_params(headers.get(Header::ContentType).unwrap_or("text/plain"));
+    let (disposition, _) = value_and_params(headers.get(Header::ContentDisposition).unwrap_or_default());
     if disposition == "attachment" {
         return;
     }
@@ -240,7 +327,7 @@ fn walk(headers: &Headers, body: &[u8], parts: &mut Parts, depth: usize) {
     if !(is_plain && parts.plain.is_none() || is_html && parts.html.is_none()) {
         return;
     }
-    let (encoding, _) = value_and_params(headers.get("content-transfer-encoding").unwrap_or("7bit"));
+    let (encoding, _) = value_and_params(headers.get(Header::ContentTransferEncoding).unwrap_or("7bit"));
     let bytes = match encoding.as_str() {
         "base64" => base64(body),
         "quoted-printable" => quoted_printable(body),
@@ -724,8 +811,14 @@ pub struct Attachment {
 /// The message in `raw`, read whole (as much as there is).
 pub fn read(raw: &[u8]) -> Mail {
     let (head, body) = split(raw);
+    read_parts(head, body)
+}
+
+/// A message read from separate header and body slices (for split IMAP
+/// `HEADER.FIELDS` and `TEXT` fetches).
+pub fn read_parts(head: &[u8], body: &[u8]) -> Mail {
     let headers = Headers::parse(head);
-    let get = |name: &str| headers.get(name).unwrap_or_default();
+    let get = |name: Header| headers.get(name).unwrap_or_default();
     let ids = |v: &str| -> Vec<String> { v.split(['<', '>', ' ', '\t', ',']).map(str::trim).filter(|s| s.contains('@') || s.len() > 6).map(str::to_owned).collect() };
     let mut found = Found::default();
     let mut path = Vec::new();
@@ -737,18 +830,18 @@ pub fn read(raw: &[u8]) -> Mail {
         (Some(p), None) => p.clone(),
         (None, None) => String::new(),
     };
-    let from = addresses(get("from")).into_iter().next().unwrap_or_default();
+    let from = addresses(get(Header::From)).into_iter().next().unwrap_or_default();
     Mail {
-        id: message_id(get("message-id")),
-        in_reply_to: ids(get("in-reply-to")).into_iter().next().unwrap_or_default(),
-        references: ids(get("references")),
+        id: message_id(get(Header::MessageId)),
+        in_reply_to: ids(get(Header::InReplyTo)).into_iter().next().unwrap_or_default(),
+        references: ids(get(Header::References)),
         from,
-        reply_to: addresses(get("reply-to")),
-        to: addresses(get("to")),
-        cc: addresses(get("cc")),
-        bcc: addresses(get("bcc")),
-        subject: squeeze(&decode_words(get("subject"))),
-        date: date(get("date")),
+        reply_to: addresses(get(Header::ReplyTo)),
+        to: addresses(get(Header::To)),
+        cc: addresses(get(Header::Cc)),
+        bcc: addresses(get(Header::Bcc)),
+        subject: squeeze(&decode_words(get(Header::Subject))),
+        date: date(get(Header::Date)),
         text: text.trim_end().to_owned(),
         html,
         attachments: found.attachments,
@@ -758,7 +851,13 @@ pub fn read(raw: &[u8]) -> Mail {
 /// A message's own type, lower case ("multipart/mixed"), from its head.
 pub fn kind(raw: &[u8]) -> String {
     let (head, _) = split(raw);
-    value_and_params(Headers::parse(head).get("content-type").unwrap_or("text/plain")).0
+    kind_of_headers(head)
+}
+
+/// A message's own type, lower case ("multipart/mixed"), from its header
+/// bytes alone.
+pub fn kind_of_headers(head: &[u8]) -> String {
+    value_and_params(Headers::parse(head).get(Header::ContentType).unwrap_or("text/plain")).0
 }
 
 /// A Message-ID header's id, without its brackets.
@@ -836,7 +935,7 @@ fn file_name(params: &[(String, String)], name: &str) -> Option<String> {
 
 /// A part's bytes, its transfer encoding undone.
 fn undone(headers: &Headers, body: &[u8]) -> Vec<u8> {
-    let (encoding, _) = value_and_params(headers.get("content-transfer-encoding").unwrap_or("7bit"));
+    let (encoding, _) = value_and_params(headers.get(Header::ContentTransferEncoding).unwrap_or("7bit"));
     match encoding.as_str() {
         "base64" => base64(body),
         "quoted-printable" => quoted_printable(body),
@@ -891,8 +990,8 @@ fn unflowed(text: &str, delsp: bool) -> String {
 }
 
 fn walk_whole(headers: &Headers, body: &[u8], found: &mut Found, path: &mut Vec<u16>, depth: usize) {
-    let (kind, params) = value_and_params(headers.get("content-type").unwrap_or("text/plain"));
-    let (disposition, dparams) = value_and_params(headers.get("content-disposition").unwrap_or_default());
+    let (kind, params) = value_and_params(headers.get(Header::ContentType).unwrap_or("text/plain"));
+    let (disposition, dparams) = value_and_params(headers.get(Header::ContentDisposition).unwrap_or_default());
     if kind.starts_with("multipart/") {
         let Some(boundary) = param(&params, "boundary") else { return };
         if depth >= DEEPEST {
@@ -925,19 +1024,19 @@ fn walk_whole(headers: &Headers, body: &[u8], found: &mut Found, path: &mut Vec<
     }
     // An attachment: anything else (a forwarded message among them).
     let encoded_len = |b: &[u8]| b.iter().filter(|c| !c.is_ascii_whitespace() && **c != b'=').count();
-    let (encoding, _) = value_and_params(headers.get("content-transfer-encoding").unwrap_or("7bit"));
+    let (encoding, _) = value_and_params(headers.get(Header::ContentTransferEncoding).unwrap_or("7bit"));
     let size = if encoding == "base64" { encoded_len(body) * 3 / 4 } else { body.len() };
     let name = name.unwrap_or_else(|| match kind.as_str() {
         "message/rfc822" => {
             let (h, _) = split(body);
-            let subject = squeeze(&decode_words(Headers::parse(h).get("subject").unwrap_or_default()));
+            let subject = squeeze(&decode_words(Headers::parse(h).get(Header::Subject).unwrap_or_default()));
             if subject.is_empty() { "Forwarded Message.eml".to_owned() } else { format!("{subject}.eml") }
         }
         "text/calendar" => "Invitation.ics".to_owned(),
         k if k.starts_with("image/") => format!("Picture.{}", k.trim_start_matches("image/").replace("jpeg", "jpg")),
         _ => "Attachment".to_owned(),
     });
-    let inline = disposition == "inline" || (disposition.is_empty() && headers.get("content-id").is_some() && kind.starts_with("image/"));
+    let inline = disposition == "inline" || (disposition.is_empty() && headers.get(Header::ContentId).is_some() && kind.starts_with("image/"));
     found.attachments.push(Attachment { name: visible(&name), kind: if kind.is_empty() { "application/octet-stream".into() } else { kind }, size, part: path.clone(), inline });
 }
 
@@ -947,7 +1046,7 @@ pub fn part(raw: &[u8], path: &[u16]) -> Option<(String, Vec<u8>)> {
     let (mut head, mut body) = split(raw);
     for &i in path {
         let headers = Headers::parse(head);
-        let (kind, params) = value_and_params(headers.get("content-type").unwrap_or("text/plain"));
+        let (kind, params) = value_and_params(headers.get(Header::ContentType).unwrap_or("text/plain"));
         if !kind.starts_with("multipart/") {
             return None;
         }
@@ -956,7 +1055,7 @@ pub fn part(raw: &[u8], path: &[u16]) -> Option<(String, Vec<u8>)> {
         (head, body) = split(parts.get(usize::from(i))?);
     }
     let headers = Headers::parse(head);
-    let (kind, _) = value_and_params(headers.get("content-type").unwrap_or("text/plain"));
+    let (kind, _) = value_and_params(headers.get(Header::ContentType).unwrap_or("text/plain"));
     Some((kind, undone(&headers, body)))
 }
 
@@ -1311,5 +1410,117 @@ mod tests {
         assert_eq!(date("Tue, 17 Nov 2026 -1:00:00 +0000"), None);
         assert_eq!(date("Tue, 17 Nov 2026 12:-5:00 +0000"), None);
         assert_eq!(date("Tue, 17 Nov 2026 12:00:00 -0500"), date("Tue, 17 Nov 2026 17:00:00 +0000"));
+    }
+
+    #[test]
+    fn header_all_is_complete_and_read_parts_matches_read() {
+        const fn ordinal(h: Header) -> usize {
+            match h {
+                Header::From => 0,
+                Header::To => 1,
+                Header::Cc => 2,
+                Header::Bcc => 3,
+                Header::ReplyTo => 4,
+                Header::Subject => 5,
+                Header::Date => 6,
+                Header::MessageId => 7,
+                Header::InReplyTo => 8,
+                Header::References => 9,
+                Header::ContentType => 10,
+                Header::ContentTransferEncoding => 11,
+                Header::ContentDisposition => 12,
+                Header::ContentId => 13,
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut seen_lower = std::collections::HashSet::new();
+        let mut mask = 0u32;
+        for &h in Header::ALL {
+            assert!(seen.insert(h), "duplicate Header variant: {h:?}");
+            assert!(seen_lower.insert(h.lower_name()), "duplicate lower_name: {}", h.lower_name());
+            assert_eq!(h.wire_name().to_ascii_lowercase(), h.lower_name());
+            mask |= 1 << ordinal(h);
+        }
+        assert_eq!(Header::ALL.len(), 14);
+        assert_eq!(mask, (1u32 << 14) - 1);
+        let fields = summary_header_fields();
+        let split_fields: Vec<&str> = fields.split_whitespace().collect();
+        let expected_fields: Vec<&str> = Header::ALL.iter().map(|h| h.wire_name()).collect();
+        assert_eq!(split_fields, expected_fields);
+
+        let mut raw = String::new();
+        for i in 0..30 {
+            raw.push_str(&format!("Received: from relay-{i:02}.example (relay-{i:02}.example [192.0.2.{}])\r\n\tby mx.example with ESMTPS id id-{i:02}-{}\r\n", (i % 200) + 1, "a".repeat(200),));
+            raw.push_str(&format!("ARC-Seal: i={}; a=rsa-sha256; d=example.com; s=arc1;\r\n\tb={}\r\n", i + 1, "b".repeat(250)));
+        }
+        assert!(raw.len() > 16 * 1024);
+        raw.push_str(concat!(
+            "From: \"Northside Books\" <news@books.example.org>\r\n",
+            "To: <zoe@example.org>\r\n",
+            "Cc: \"Kim\" <kim@example.org>\r\n",
+            "Bcc: <archive@example.org>\r\n",
+            "Reply-To: =?utf-8?Q?Books?= <books@books.example.org>\r\n",
+            "Subject: =?utf-8?Q?December=20Newsletter?=\r\n Update\r\n",
+            "Date: Sat, 12 Dec 2026 03:55:43 +0000\r\n",
+            "Message-ID: <book-1@example.com>\r\n",
+            "In-Reply-To: <book-0@example.com>\r\n",
+            "References: <book-a@example.com> <book-0@example.com>\r\n",
+            "Content-Type: multipart/mixed;\r\n\tboundary=\"outer\"\r\n",
+            "Content-Transfer-Encoding: 7bit\r\n",
+            "Content-Disposition: inline\r\n",
+            "Content-ID: <root-part@example.com>\r\n",
+            "X-Ignored-Header: should not affect parsing\r\n",
+            "\r\n",
+            "--outer\r\n",
+            "Content-Type: multipart/alternative; boundary=\"inner\"\r\n",
+            "\r\n",
+            "--inner\r\n",
+            "Content-Type: text/plain; charset=\"utf-8\"\r\n",
+            "\r\n",
+            "Hello from the bookstore.\r\n",
+            "--inner\r\n",
+            "Content-Type: text/html; charset=\"utf-8\"\r\n",
+            "\r\n",
+            "<p>Hello from the <b>bookstore</b>.</p>\r\n",
+            "--inner--\r\n",
+            "--outer\r\n",
+            "Content-Type: image/png\r\n",
+            "Content-ID: <logo@example.com>\r\n",
+            "Content-Transfer-Encoding: base64\r\n",
+            "\r\n",
+            "iVBORw0KGgo=\r\n",
+            "--outer\r\n",
+            "Content-Type: application/pdf; name=\"catalog.pdf\"\r\n",
+            "Content-Disposition: attachment; filename=\"catalog.pdf\"\r\n",
+            "Content-Transfer-Encoding: base64\r\n",
+            "\r\n",
+            "JVBERi0xLjQK\r\n",
+            "--outer--\r\n",
+        ));
+
+        let (head, body) = split(raw.as_bytes());
+        let mut filtered = Vec::new();
+        let mut keep = false;
+        for line in String::from_utf8_lossy(head).split('\n') {
+            let clean = line.strip_suffix('\r').unwrap_or(line);
+            if clean.starts_with([' ', '\t']) {
+                if keep {
+                    filtered.extend_from_slice(clean.as_bytes());
+                    filtered.extend_from_slice(b"\r\n");
+                }
+            } else if let Some((name, _)) = clean.split_once(':') {
+                keep = Header::ALL.iter().any(|h| h.wire_name().eq_ignore_ascii_case(name.trim()));
+                if keep {
+                    filtered.extend_from_slice(clean.as_bytes());
+                    filtered.extend_from_slice(b"\r\n");
+                }
+            } else {
+                keep = false;
+            }
+        }
+        filtered.extend_from_slice(b"\r\n");
+
+        assert_eq!(read_parts(&filtered, body), read(raw.as_bytes()));
+        assert_eq!(kind_of_headers(&filtered), kind(raw.as_bytes()));
     }
 }

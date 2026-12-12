@@ -33,7 +33,7 @@ use crate::{
     Account, Auth, Session, auth_of,
     imap::{Fetched, Listed, SUMMARY_BYTES},
     mime,
-    store::{Flags, Folder, Role, Store, Summary, key_of},
+    store::{Flags, Folder, Role, SUMMARY_VERSION, Store, Summary, key_of},
 };
 
 /// How many of a mailbox's newest messages are kept: the inbox's, and
@@ -78,11 +78,23 @@ fn now() -> i64 {
 
 /// A message's summary, from what was fetched of it.
 pub fn summary_of(f: &Fetched) -> Summary {
-    let raw = f.body.as_deref().unwrap_or_default();
-    let m = mime::read(raw);
+    let (m, truncated_mixed, fallback_size) = match f.header.as_deref() {
+        Some(head) => {
+            let body = f.body.as_deref().unwrap_or_default();
+            let m = mime::read_parts(head, body);
+            let truncated = body.len() >= SUMMARY_BYTES && mime::kind_of_headers(head) == "multipart/mixed";
+            (m, truncated, (head.len() + body.len()) as u32)
+        }
+        None => {
+            let raw = f.body.as_deref().unwrap_or_default();
+            let m = mime::read(raw);
+            let truncated = raw.len() >= SUMMARY_BYTES && mime::kind(raw) == "multipart/mixed";
+            (m, truncated, raw.len() as u32)
+        }
+    };
     let mut attachments = m.attachments.iter().filter(|a| !a.inline).count().min(u16::MAX as usize) as u16;
     // (A message of parts cut short before any showed: it has some.)
-    if attachments == 0 && raw.len() >= SUMMARY_BYTES && mime::kind(raw) == "multipart/mixed" {
+    if attachments == 0 && truncated_mixed {
         attachments = 1;
     }
     Summary {
@@ -99,9 +111,10 @@ pub fn summary_of(f: &Fetched) -> Summary {
         snippet: mime::snippet(&m.text, 180),
         flags: Flags::of(f.flags.as_deref().unwrap_or_default()),
         attachments,
-        size: f.size.unwrap_or(raw.len() as u32),
+        size: f.size.unwrap_or(fallback_size),
         thread: f.thread,
         gm_id: f.gm_id,
+        version: SUMMARY_VERSION,
     }
 }
 
@@ -211,6 +224,24 @@ fn deleted(flags: &[String]) -> bool {
     flags.iter().any(|f| f.eq_ignore_ascii_case("\\Deleted"))
 }
 
+fn usable_summary_fetch(m: &Fetched) -> bool {
+    (m.header.is_some() || m.body.is_some()) && !m.flags.as_deref().is_some_and(deleted)
+}
+
+fn merge_healed(now_kept: &mut [Summary], healed: &[Fetched], locally_changed: &[u32]) {
+    for fm in healed {
+        let Some(existing) = now_kept.iter_mut().find(|m| m.uid == fm.uid) else { continue };
+        if !existing.needs_heal() {
+            continue;
+        }
+        let mut repaired = summary_of(fm);
+        if locally_changed.contains(&fm.uid) || fm.flags.is_none() {
+            repaired.flags = existing.flags;
+        }
+        *existing = repaired;
+    }
+}
+
 /// One mailbox looked at with `s`, what's kept of it brought up to date:
 /// what came since the last look's cursor (its UIDNEXT then); the flags
 /// of what's kept (what's no longer there, gone); the newest again where
@@ -275,12 +306,16 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
             }
         }
     }
+    let stale: Vec<u32> =
+        if same { kept.iter().filter(|m| m.needs_heal() && flags.as_ref().is_some_and(|fl| fl.iter().any(|(u, f)| *u == m.uid && !deleted(f)))).map(|m| m.uid).collect() } else { Vec::new() };
+    let mut healed: Vec<Fetched> = if stale.is_empty() { Vec::new() } else { s.summaries(&crate::imap::set_of(&stale))? };
+    healed.retain(usable_summary_fetch);
     // (A message asked for whose words didn't come (a server's flags news
     // told in their place): not kept blank, and the cursor not moved past
     // it: read again next time.)
     let mut cursor = opened.uid_next;
     fetched.retain(|m| {
-        let whole = m.body.is_some() || m.flags.as_deref().is_some_and(deleted);
+        let whole = m.header.is_some() || m.body.is_some() || m.flags.as_deref().is_some_and(deleted);
         if !whole && m.uid >= known_next {
             cursor = cursor.min(m.uid);
         }
@@ -297,6 +332,7 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
     }
     let mut now_kept: Vec<Summary> = if same { store.summaries(&id, &f.name) } else { Vec::new() };
     let before = now_kept.clone();
+    let mut locally_changed: Vec<u32> = Vec::new();
     if let Some(flags) = &flags {
         now_kept.retain(|m| !uids.contains(&m.uid) || flags.iter().any(|(u, fl)| *u == m.uid && !deleted(fl)));
         for m in &mut now_kept {
@@ -304,9 +340,12 @@ fn sync_folder(s: &mut Session, account: &Account, store: &Store, f: &Folder, fi
             let then = kept.iter().find(|k| k.uid == m.uid).map(|k| k.flags);
             if then.is_none_or(|then| then == m.flags) {
                 m.flags = Flags::of(fl);
+            } else {
+                locally_changed.push(m.uid);
             }
         }
     }
+    merge_healed(&mut now_kept, &healed, &locally_changed);
     let t = now();
     let mut shared: Option<std::collections::HashSet<String>> = None;
     for fm in &fetched {
@@ -578,17 +617,77 @@ pub fn kept_body(account: &Account, store: &Store, key: &str) -> Option<Vec<u8>>
     store.body(&account.id(), key)
 }
 
+fn heal_summary_from_raw(account: &Account, store: &Store, folder: &str, validity: u32, uid: u32, key: &str, raw: &[u8]) {
+    let id = account.id();
+    let m = mime::read(raw);
+    let attachments = m.attachments.iter().filter(|a| !a.inline).count().min(u16::MAX as usize) as u16;
+    let snippet = mime::snippet(&m.text, 180);
+    let save_under_new_key = {
+        let Ok(_held) = store.lock(&id) else { return };
+        let folders = store.folders(&id);
+        if validity == 0 || !folders.iter().any(|f| f.name == folder && f.validity == validity) {
+            return;
+        }
+        let mut kept = store.summaries(&id, folder);
+        let Some(existing) = kept.iter_mut().find(|s| s.uid == uid) else { return };
+        let old_id_empty = existing.id.is_empty();
+        let repaired = Summary {
+            uid: existing.uid,
+            id: m.id,
+            in_reply_to: m.in_reply_to,
+            references: m.references,
+            from: m.from,
+            to: m.to,
+            cc: m.cc,
+            reply_to: m.reply_to,
+            subject: m.subject,
+            date: m.date.unwrap_or(existing.date),
+            snippet,
+            flags: existing.flags,
+            attachments,
+            size: if existing.size > 0 { existing.size } else { raw.len() as u32 },
+            thread: existing.thread,
+            gm_id: existing.gm_id,
+            version: SUMMARY_VERSION,
+        };
+        if repaired != *existing {
+            *existing = repaired.clone();
+            let _ = store.save_summaries(&id, folder, &kept);
+            if old_id_empty && !repaired.id.is_empty() {
+                let new_key = if repaired.gm_id.is_some() {
+                    let mut all: Vec<Summary> = folders.iter().filter(|k| k.name != folder).flat_map(|k| store.summaries(&id, &k.name)).collect();
+                    all.extend(kept.iter().cloned());
+                    let shared = crate::book::shared_ids(all.iter());
+                    crate::book::letter_key(&id, &repaired, folder, validity, &shared)
+                } else {
+                    key_of(&id, &repaired.id, folder, validity, uid)
+                };
+                (new_key != key).then_some(new_key)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    };
+    if let Some(new_key) = save_under_new_key {
+        let _ = store.save_body(&id, &new_key, raw);
+    }
+}
+
 /// Message `uid` of `folder` (numbered as `validity` says, 0: not known)
 /// read whole with `s` (kept for next time); `fresh`, from the server
 /// whatever's kept.
 #[allow(clippy::too_many_arguments)]
 pub fn whole_in(s: &mut Session, account: &Account, store: &Store, folder: &str, validity: u32, uid: u32, key: &str, fresh: bool) -> Result<Vec<u8>, String> {
     if !fresh && let Some(raw) = kept_body(account, store, key) {
+        heal_summary_from_raw(account, store, folder, validity, uid, key, &raw);
         return Ok(raw);
     }
     open_as_read(s, store, &account.id(), folder, validity, true)?;
     let raw = s.whole(uid)?;
     let _ = store.save_body(&account.id(), key, &raw);
+    heal_summary_from_raw(account, store, folder, validity, uid, key, &raw);
     Ok(raw)
 }
 
@@ -613,7 +712,7 @@ pub fn search_in(s: &mut Session, account: &Account, store: &Store, criteria: &s
         if newest.is_empty() {
             continue;
         }
-        let found: Vec<Summary> = s.summaries(&crate::imap::set_of(&newest))?.iter().filter(|m| !m.flags.as_deref().is_some_and(deleted)).map(summary_of).collect();
+        let found: Vec<Summary> = s.summaries(&crate::imap::set_of(&newest))?.iter().filter(|m| usable_summary_fetch(m)).map(summary_of).collect();
         let _held = store.lock(&id).map_err(|e| e.to_string())?;
         // (Kept only where what's kept is of the numbering it was found
         // in: renumbered between, a UID of the old one put in the new one
@@ -623,8 +722,10 @@ pub fn search_in(s: &mut Session, account: &Account, store: &Store, criteria: &s
         }
         let mut kept = store.summaries(&id, &f.name);
         for m in &found {
-            if !kept.iter().any(|k| k.uid == m.uid) {
-                kept.push(m.clone());
+            match kept.iter_mut().find(|k| k.uid == m.uid) {
+                Some(existing) if existing.needs_heal() => *existing = m.clone(),
+                Some(_) => {}
+                None => kept.push(m.clone()),
             }
             out.push((f.name.clone(), opened.validity, m.clone()));
         }
@@ -1002,6 +1103,7 @@ fn work(account: &Account, store: &Store, stop: &Stop, rx: mpsc::Receiver<Job>) 
                 // fresh, read past it, not let go of first: offline, it
                 // was lost: Neon's review; the new read writes over it.)
                 if !fresh && let Some(raw) = kept_body(account, store, &key) {
+                    heal_summary_from_raw(account, store, &folder, validity, uid, &key, &raw);
                     reply(Ok(raw));
                     continue;
                 }
@@ -1034,5 +1136,115 @@ fn work(account: &Account, store: &Store, stop: &Stop, rx: mpsc::Receiver<Job>) 
     }
     if let Some(s) = session {
         s.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::Provider;
+
+    fn temp_store(tag: &str) -> (Store, PathBuf) {
+        let dir = PathBuf::from(format!("/tmp/olo-mail-sync-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        (Store::at(&dir), dir)
+    }
+
+    #[test]
+    fn heal_summary_rejects_zero_validity() {
+        let (store, dir) = temp_store("zero-validity");
+        let account = Account { provider: Provider::Fastmail, address: "zero@example.com".into() };
+        let fid = account.id();
+        store.save_folders(&fid, &[Folder { name: "INBOX".into(), role: Role::Inbox, delimiter: Some('/'), validity: 0, uid_next: 2, exists: 1 }]).unwrap();
+        let before = Summary { uid: 1, size: 20_000, ..Summary::default() };
+        store.save_summaries(&fid, "INBOX", std::slice::from_ref(&before)).unwrap();
+
+        let key = key_of(&fid, "", "INBOX", 0, 1);
+        let raw = b"From: <a@example.com>\r\nSubject: Should not heal\r\nMessage-ID: <z@example.com>\r\n\r\nBody.\r\n";
+        heal_summary_from_raw(&account, &store, "INBOX", 0, 1, &key, raw);
+
+        assert_eq!(store.summaries(&fid, "INBOX"), [before]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn heal_summary_uses_gmail_shared_id_key() {
+        let (store, dir) = temp_store("gmail-shared-id");
+        let account = Account { provider: Provider::Gmail, address: "ada@example.com".into() };
+        let fid = account.id();
+        store.save_folders(&fid, &[Folder { name: "INBOX".into(), role: Role::Inbox, delimiter: Some('/'), validity: 1, uid_next: 3, exists: 2 }]).unwrap();
+        let truncated = Summary { uid: 1, size: 20_000, gm_id: Some(100), ..Summary::default() };
+        let other =
+            Summary { uid: 2, id: "dup@example.com".into(), subject: "Other copy".into(), snippet: "Other".into(), size: 500, gm_id: Some(200), version: SUMMARY_VERSION, ..Summary::default() };
+        store.save_summaries(&fid, "INBOX", &[truncated, other.clone()]).unwrap();
+
+        let old_key = key_of(&fid, "", "INBOX", 1, 1);
+        let raw = b"From: <a@example.com>\r\nSubject: First copy\r\nMessage-ID: <dup@example.com>\r\n\r\nHello.\r\n";
+        store.save_body(&fid, &old_key, raw).unwrap();
+
+        heal_summary_from_raw(&account, &store, "INBOX", 1, 1, &old_key, raw);
+
+        let summaries = store.summaries(&fid, "INBOX");
+        let healed = summaries.iter().find(|s| s.uid == 1).unwrap();
+        assert_eq!(healed.id, "dup@example.com");
+        let shared = crate::book::shared_ids(summaries.iter());
+        let expected_key = crate::book::letter_key(&fid, healed, "INBOX", 1, &shared);
+        let plain_key = key_of(&fid, "dup@example.com", "INBOX", 1, 1);
+        assert_ne!(expected_key, plain_key);
+        assert_eq!(store.body(&fid, &expected_key).as_deref(), Some(&raw[..]));
+        assert_eq!(store.body(&fid, &plain_key), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn usable_summary_fetch_filters_flags_only_and_deleted() {
+        let flags_only = Fetched { uid: 1, flags: Some(vec!["\\Seen".into()]), ..Fetched::default() };
+        assert!(!usable_summary_fetch(&flags_only));
+        let deleted_fetch = Fetched { uid: 2, header: Some(b"Subject: Gone\r\n\r\n".to_vec()), flags: Some(vec!["\\Deleted".into()]), ..Fetched::default() };
+        assert!(!usable_summary_fetch(&deleted_fetch));
+        let header_only = Fetched { uid: 3, header: Some(b"Subject: Kept\r\n\r\n".to_vec()), ..Fetched::default() };
+        assert!(usable_summary_fetch(&header_only));
+    }
+
+    #[test]
+    fn merge_healed_skips_current_version_and_preserves_flags() {
+        let mut kept = vec![
+            Summary { uid: 1, id: "full@x".into(), subject: "Full".into(), snippet: "Full body".into(), attachments: 3, size: 30_000, version: SUMMARY_VERSION, ..Summary::default() },
+            Summary { uid: 2, size: 30_000, flags: Flags { seen: true, flagged: true, ..Flags::default() }, ..Summary::default() },
+            Summary { uid: 3, size: 30_000, flags: Flags { seen: true, ..Flags::default() }, ..Summary::default() },
+        ];
+        let healed = vec![
+            Fetched { uid: 1, header: Some(b"Subject: Partial\r\nMessage-ID: <full@x>\r\n\r\n".to_vec()), body: Some(b"Partial".to_vec()), size: Some(30_000), ..Fetched::default() },
+            Fetched {
+                uid: 2,
+                header: Some(b"From: <a@x>\r\nSubject: Two\r\nMessage-ID: <two@x>\r\n\r\n".to_vec()),
+                body: Some(b"Hello two".to_vec()),
+                flags: None,
+                size: Some(30_000),
+                ..Fetched::default()
+            },
+            Fetched {
+                uid: 3,
+                header: Some(b"From: <b@x>\r\nSubject: Three\r\nMessage-ID: <three@x>\r\n\r\n".to_vec()),
+                body: Some(b"Hello three".to_vec()),
+                flags: Some(vec![]),
+                size: Some(30_000),
+                ..Fetched::default()
+            },
+        ];
+        merge_healed(&mut kept, &healed, &[3]);
+
+        assert_eq!(kept[0].subject, "Full");
+        assert_eq!(kept[0].attachments, 3);
+
+        assert_eq!(kept[1].subject, "Two");
+        assert_eq!(kept[1].version, SUMMARY_VERSION);
+        assert_eq!(kept[1].flags, Flags { seen: true, flagged: true, ..Flags::default() });
+
+        assert_eq!(kept[2].subject, "Three");
+        assert_eq!(kept[2].version, SUMMARY_VERSION);
+        assert_eq!(kept[2].flags, Flags { seen: true, ..Flags::default() });
     }
 }

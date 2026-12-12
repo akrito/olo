@@ -57,6 +57,8 @@ pub struct Fetched {
     /// When it came to the mailbox (Unix seconds).
     pub internal: Option<u64>,
     pub size: Option<u32>,
+    /// Selected header bytes (`BODY[HEADER...]`).
+    pub header: Option<Vec<u8>>,
     /// Its bytes (as much as was asked for).
     pub body: Option<Vec<u8>>,
     /// Gmail's: its conversation, and the message wherever it's labelled.
@@ -271,21 +273,32 @@ fn fetched(u: &Untagged) -> Option<Fetched> {
             ("X-GM-THRID", _) => f.thread = text.parse().ok(),
             ("X-GM-MSGID", _) => f.gm_id = text.parse().ok(),
             (k, Value::Literal) => {
-                if k.starts_with("BODY[") || k.starts_with("RFC822") || k.starts_with("BINARY[") {
-                    f.body = u.literals.get(literal).cloned();
-                }
+                let bytes = u.literals.get(literal).cloned();
                 literal += 1;
+                if k.starts_with("BODY[HEADER") {
+                    f.header = bytes;
+                } else if k.starts_with("BODY[") || k.starts_with("RFC822") || k.starts_with("BINARY[") {
+                    f.body = bytes;
+                }
             }
-            (k, Value::Quoted(q)) if k.starts_with("BODY[") => f.body = Some(q.into_bytes()),
+            (k, Value::Quoted(q)) if k.starts_with("BODY[HEADER") => f.header = Some(q.into_bytes()),
+            (k, Value::Quoted(q)) if k.starts_with("BODY[") || k.starts_with("RFC822") || k.starts_with("BINARY[") => f.body = Some(q.into_bytes()),
+            (k, Value::Atom(a)) if k.starts_with("BODY[HEADER") && a.eq_ignore_ascii_case("NIL") => f.header = Some(Vec::new()),
             _ => {}
         }
     }
     Some(f)
 }
 
-/// How much of each message a list's summary reads: enough for its
-/// headers and its first words.
+/// How much of each message body a list's summary reads: enough for its
+/// first words and attachment indicators.
 pub const SUMMARY_BYTES: usize = 12 * 1024;
+
+fn summary_items_for(gmail: bool) -> String {
+    let fields = crate::mime::summary_header_fields();
+    let gmail = if gmail { " X-GM-THRID X-GM-MSGID" } else { "" };
+    format!("UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS ({fields})] BODY.PEEK[TEXT]<0.{SUMMARY_BYTES}>{gmail}")
+}
 
 impl Session {
     /// It says it can do `what` (CAPABILITY's word: "MOVE", "UIDPLUS").
@@ -388,6 +401,7 @@ impl Session {
                     o.flags = f.flags.or(o.flags.take());
                     o.internal = o.internal.or(f.internal);
                     o.size = o.size.or(f.size);
+                    o.header = o.header.take().or(f.header);
                     o.body = o.body.take().or(f.body);
                     o.thread = o.thread.or(f.thread);
                     o.gm_id = o.gm_id.or(f.gm_id);
@@ -399,11 +413,8 @@ impl Session {
         Ok(out)
     }
 
-    /// What a summary reads of each message: its flags, when it came,
-    /// its size, its first [`SUMMARY_BYTES`] (and Gmail's ids).
     fn summary_items(&self) -> String {
-        let gmail = if self.can("X-GM-EXT-1") { " X-GM-THRID X-GM-MSGID" } else { "" };
-        format!("UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[]<0.{SUMMARY_BYTES}>{gmail}")
+        summary_items_for(self.can("X-GM-EXT-1"))
     }
 
     /// Messages `uids` of the mailbox open, as a summary reads them.
@@ -698,10 +709,44 @@ mod tests {
         assert_eq!((f.seq, f.uid, f.size, f.thread, f.gm_id), (12, 345, Some(2345), Some(1784), Some(99)));
         assert_eq!(f.flags.unwrap(), ["\\Seen", "\\Flagged", "$Forwarded"]);
         assert_eq!(f.internal, Some(1_794_923_102));
-        assert_eq!(f.body.as_deref(), Some(&b"hello"[..]), "the last body asked for");
+        assert_eq!(f.header.as_deref(), Some(&b"From: a\r\n\r\n"[..]));
+        assert_eq!(f.body.as_deref(), Some(&b"hello"[..]));
+        let nil_body = Untagged { text: "* 2 FETCH (UID 42 BODY[HEADER.FIELDS (FROM SUBJECT)] {11} BODY[TEXT]<0> NIL)".into(), literals: vec![b"From: a\r\n\r\n".to_vec()] };
+        let f = fetched(&nil_body).unwrap();
+        assert_eq!(f.uid, 42);
+        assert_eq!(f.header.as_deref(), Some(&b"From: a\r\n\r\n"[..]));
+        assert_eq!(f.body, None);
+        let quoted = Untagged { text: "* 4 FETCH (UID 43 BODY[HEADER.FIELDS (FROM)] \"From: b\" BODY[TEXT]<0> \"hi\")".into(), literals: vec![] };
+        let f = fetched(&quoted).unwrap();
+        assert_eq!(f.header.as_deref(), Some(&b"From: b"[..]));
+        assert_eq!(f.body.as_deref(), Some(&b"hi"[..]));
+        let plain_items = summary_items_for(false);
+        assert!(plain_items.contains("BODY.PEEK[HEADER.FIELDS ("));
+        assert!(plain_items.contains(&format!("BODY.PEEK[TEXT]<0.{SUMMARY_BYTES}>")));
+        assert!(!plain_items.contains("X-GM-THRID"));
+        for &h in crate::mime::Header::ALL {
+            assert!(plain_items.contains(h.wire_name()), "missing {} in {plain_items}", h.wire_name());
+        }
+        let gmail_items = summary_items_for(true);
+        assert!(gmail_items.contains("X-GM-THRID X-GM-MSGID"));
         let flags_only = Untagged { text: "* 3 FETCH (FLAGS () UID 7)".into(), literals: vec![] };
         let f = fetched(&flags_only).unwrap();
         assert_eq!((f.uid, f.flags), (7, Some(vec![])));
         assert!(fetched(&Untagged { text: "* 3 EXISTS".into(), literals: vec![] }).is_none());
+    }
+
+    #[test]
+    fn nil_header_and_reordered_body_items() {
+        let nil_header = Untagged { text: "* 5 FETCH (UID 50 BODY[HEADER.FIELDS (FROM SUBJECT)] NIL BODY[TEXT]<0> {5})".into(), literals: vec![b"hello".to_vec()] };
+        let f = fetched(&nil_header).unwrap();
+        assert_eq!(f.header.as_deref(), Some(&b""[..]));
+        assert_eq!(f.body.as_deref(), Some(&b"hello"[..]));
+        let summary = crate::sync::summary_of(&f);
+        assert_eq!(summary.snippet, "hello");
+
+        let reordered = Untagged { text: "* 6 FETCH (UID 51 BODY[TEXT]<0> {5} BODY[HEADER.FIELDS (FROM SUBJECT)] {11})".into(), literals: vec![b"hello".to_vec(), b"From: a\r\n\r\n".to_vec()] };
+        let f = fetched(&reordered).unwrap();
+        assert_eq!(f.header.as_deref(), Some(&b"From: a\r\n\r\n"[..]));
+        assert_eq!(f.body.as_deref(), Some(&b"hello"[..]));
     }
 }
