@@ -43,7 +43,7 @@ fn conversation_selection() {
     let Ok(case) = std::env::var(CASE) else {
         let dir = crate::test_dir::new("mail-rows-");
         let mut failed = Vec::new();
-        for name in ["clicks", "move", "escape", "focus", "save", "restore"] {
+        for name in ["clicks", "move", "escape", "focus", "save", "restore", "joined"] {
             let mut cmd = Command::new(std::env::current_exe().unwrap());
             cmd.args(["--exact", "tests::selection::conversation_selection", "--nocapture"])
                 .env_clear()
@@ -53,8 +53,8 @@ fn conversation_selection() {
                 .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")
                 .env("OLO_MAIL_DEMO", "1")
                 .env(CASE, name);
-            if name == "restore" {
-                cmd.env("OLO_RESTORE", dir.path().join("saved"));
+            if matches!(name, "restore" | "joined") {
+                cmd.env("OLO_RESTORE", dir.path().join(name));
             }
             let out = cmd.output().unwrap();
             if !out.status.success() || !String::from_utf8_lossy(&out.stdout).contains("1 passed") {
@@ -126,7 +126,24 @@ fn conversation_selection() {
             assert!(ask(w, move |v, cx| v.command(&format!("choose:{third}"), cx)));
             key(w, "ctrl-down");
             let state = ask(w, |v, cx| v.save_state(cx).unwrap());
-            std::fs::write(std::env::temp_dir().join("saved"), state).unwrap();
+            std::fs::write(std::env::temp_dir().join("restore"), &state).unwrap();
+
+            // Before the older mail arrived, these replies had separate
+            // rows. The inbox now groups them under their first message.
+            let mut saved: Saved = serde_json::from_str(&state).unwrap();
+            saved.chosen = ask(w, |v, _| {
+                let thread = v.rows.iter().map(|&i| &v.book.threads[i]).find(|t| t.letters.len() >= 3).unwrap();
+                thread.letters[1..3].iter().map(|&li| v.book.letters[li].key.clone()).collect()
+            });
+            saved.cursor = saved.chosen.last().cloned();
+            saved.anchor = saved.chosen.first().cloned();
+            std::fs::write(std::env::temp_dir().join("joined"), serde_json::to_vec(&saved).unwrap()).unwrap();
+        }
+        "joined" => {
+            let targets = ask(w, |v, _| v.chosen().unwrap());
+            let highlighted: Vec<_> = items.iter().filter(|r| r.selected == Some(true)).map(|r| r.value.clone().unwrap()).collect();
+            assert_eq!(targets, highlighted, "a command would act on mail outside the highlight");
+            assert_eq!(targets.len(), 1, "one conversation must get one action");
         }
         "restore" => {
             assert_eq!(ask(w, |v, _| v.choice.cursor.clone()), items[3].value, "the keyboard row changed on reload");

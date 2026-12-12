@@ -725,7 +725,6 @@ impl Mail {
             rows_version: 0,
             tops: Rc::from(vec![0.0f32]),
             tops_scale: 0.0,
-            // (Checked as they were, the keyboard on the first of them.)
             choice,
             selected,
             reading: reader::Reading::default(),
@@ -938,6 +937,10 @@ impl Mail {
     fn row(&self, key: &str) -> Option<usize> {
         let t = self.thread_index(key)?;
         self.row_of.get(t).copied().flatten()
+    }
+
+    fn shown_key(&self, key: &str) -> Option<&String> {
+        self.row(key).map(|row| &self.book.threads[self.rows[row]].key)
     }
 
     fn row_of_selected(&self) -> Option<usize> {
@@ -2522,8 +2525,9 @@ impl Mail {
             self.save();
             self.refresh(cx);
         }
-        self.choice = list::Choice::one(visit.thread.clone());
-        self.selected = visit.thread;
+        let key = visit.thread.as_deref().and_then(|key| self.shown_key(key)).cloned();
+        self.choice = list::Choice::one(key.clone());
+        self.selected = key;
         self.reading.thread = None;
         self.read_open(cx);
         cx.invalidate();

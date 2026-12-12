@@ -6,15 +6,13 @@
 //! said on the row (the reader says it): "example.com" on every row was
 //! the most repeated word on the screen, and two Gmail accounts had the
 //! same (Opus's look). Rows are made as they come into view, each drawn
-//! again only when what it shows changes (`row_key`). A click chooses
-//! one; twice, or Return, opens it in front where the window is too
-//! narrow for both. Several are chosen together as in any list
-//! (`Choice`): ⌘-click adds one or takes it away, ⇧-click every row from
-//! the last chosen, ⇧ with the arrows grows a range (⌘⇧ adds one to
-//! those chosen); ⌘ with the arrows moves the keyboard alone, and ⌘Space
-//! or X toggles its row. The highlight shows what an action affects.
-//! A thin outline shows the keyboard cursor when it moves away.
-//! ⌘ means the command key for the current keyboard profile.
+//! again only when what it shows changes (`row_key`).
+//!
+//! A click selects one conversation. Double-click or press Return to
+//! open it in front. Shift extends a range. The profile's command key
+//! toggles a row with a click or moves the cursor alone with an arrow.
+//! The highlight shows what an action affects. The outline shows where
+//! X will add or remove a row.
 
 use olo_kit::{
     Bounds, ClickEvent, Cx, Element, Font, FontWeight, InteractiveElement as _, IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, Pixels, SharedString, Styled as _, agent, canvas,
@@ -77,9 +75,25 @@ impl Choice {
     }
 
     pub fn retain(&mut self, v: &Mail) {
-        self.keys.retain(|k| v.row(k).is_some());
+        // Sync can bring in the first letter of a conversation. Its
+        // replies still find the row, but the row now has a new key.
+        // Count two replies that joined the same row only once.
+        let mut renamed = Vec::new();
+        self.keys.retain(|key| {
+            let Some(now) = v.shown_key(key) else { return false };
+            if now == key {
+                return true;
+            }
+            renamed.push(now.clone());
+            false
+        });
+        self.keys.extend(renamed);
         for key in [&mut self.anchor, &mut self.cursor] {
-            if key.as_deref().and_then(|k| v.row(k)).is_none() {
+            if let Some(now) = key.as_deref().and_then(|k| v.shown_key(k)) {
+                if key.as_ref() != Some(now) {
+                    *key = Some(now.clone());
+                }
+            } else {
                 *key = self.keys.iter().min_by_key(|k| v.row(k)).cloned();
             }
         }
@@ -615,11 +629,9 @@ fn many_menu(v: &mut Mail, e: &MouseDownEvent, cx: &mut Cx<Mail>) {
     });
 }
 
-/// The keys that choose, with ⇧ or ⌘ (the profile's command key, which
-/// reaches apps as Ctrl): ⇧ with an arrow, Home or End grows a range from
-/// the last chosen, ⌘⇧ adds that range to those chosen; ⌘ with an arrow,
-/// Home or End moves the keyboard alone, and ⌘Space chooses its row or
-/// takes it away. Plain, they're `key`'s.
+/// Shift extends the range. Command moves the cursor without changing
+/// the selection. Together they add a range. Command-Space toggles a
+/// row where the desktop leaves that shortcut free.
 pub fn choose_key(v: &mut Mail, key: &str, shift: bool, command: bool, cx: &mut Cx<Mail>) -> bool {
     let n = v.rows.len();
     if command && !shift && key == "space" {
