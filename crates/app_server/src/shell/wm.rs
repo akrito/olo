@@ -1091,7 +1091,7 @@ fn display_zone(geo: Rectangle<i32, Logical>, zone: Rectangle<i32, Logical>) -> 
     let clip = |start: i32, length: i32, limit| {
         let end = start.saturating_add(length).clamp(0, limit);
         let start = start.clamp(0, limit);
-        (start, end - start)
+        (start, (end - start).max(0))
     };
     let (x, w) = clip(zone.loc.x, zone.size.w, geo.size.w);
     let (y, h) = clip(zone.loc.y, zone.size.h, geo.size.h);
@@ -1152,6 +1152,16 @@ mod tests {
 
     fn r(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Logical> {
         Rectangle::new((x, y).into(), (w, h).into())
+    }
+
+    #[test]
+    fn a_zone_with_reversed_edges_is_empty() {
+        let display = r(0, 0, 1280, 800);
+        // Smithay floors both lengths today. Check our own boundary too.
+        let mut zone = r(800, 500, 0, 0);
+        zone.size.w = -320;
+        zone.size.h = -200;
+        assert_eq!(super::display_zone(display, zone), r(800, 500, 0, 0));
     }
 
     #[test]

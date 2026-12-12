@@ -902,6 +902,43 @@ fn panel_margins_cannot_extend_the_display() {
 }
 
 #[test]
+fn opposing_panels_can_leave_no_room_for_windows() {
+    with_server("2560x1600", |server| {
+        let mut window = FloatWindow::open(server, "Amber", "olo.test.amber", 300, 180);
+        let amber = find_win(server, "Amber");
+        // The window fits beside either first panel. The second covers it.
+        let frame = Frame { x: 864, y: 540, ..amber.frame.unwrap() };
+        server.place(amber.id, frame);
+        let mut check = |expected: Frame| {
+            let Reply::UsableAreas { areas } = server.request(&Request::UsableAreas) else { panic!("no areas") };
+            assert_eq!((areas[0].area, areas[0].free), (expected, Some(expected)));
+            // Commit any resize the server asked for before checking the frame.
+            window.queue.roundtrip(&mut window.app).unwrap();
+            window.pump();
+            window.queue.roundtrip(&mut window.app).unwrap();
+            assert_eq!(find_win(server, "Amber").frame, Some(frame));
+        };
+        let full = Frame { x: 0, y: 0, width: 1280, height: 800 };
+        let right = Frame { x: 800, width: 480, ..full };
+        let bottom = Frame { y: 500, height: 300, ..full };
+        check(full);
+        for (first, second, depth, remaining, empty) in [
+            (Anchor::Left, Anchor::Right, 800, right, Frame { width: 0, ..right }),
+            (Anchor::Top, Anchor::Bottom, 500, bottom, Frame { height: 0, ..bottom }),
+        ] {
+            let a = FakeLayer::open_layer(server, Layer::Top, "first", first, depth, 80, 80);
+            check(remaining);
+            let b = FakeLayer::open_layer(server, Layer::Top, "second", second, depth, 80, 80);
+            check(empty);
+            b.destroy();
+            check(remaining);
+            a.destroy();
+            check(full);
+        }
+    });
+}
+
+#[test]
 fn moving_a_display_keeps_windows_left_under_its_panels() {
     with_server("2560x1600,2560x1600", |server| {
         let Reply::Settings { mut settings } = server.request(&Request::GetSettings) else { panic!("no settings") };
