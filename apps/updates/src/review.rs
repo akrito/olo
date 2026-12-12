@@ -755,12 +755,24 @@ impl Review {
     }
 
     fn items_list(&self, cx: &mut Cx<Self>) -> Element {
-        let columns = self.columns.clone();
+        // Keep the replacement visible at the minimum width. The summary
+        // still gives the total download and disk space.
+        let room = f32::from(cx.viewport_size().width) - 2.0 * m::WINDOW_INSET - olo_kit::widgets::SCROLL_BAR - 4.0;
+        let total: f32 = self.columns.iter().map(|c| c.width).sum();
+        let compact = self.plan.arch.is_some() && total > room && total - self.columns[4].width <= room;
+        let columns = if compact {
+            let mut columns = self.columns.to_vec();
+            columns.remove(4);
+            Rc::from(columns)
+        } else {
+            self.columns.clone()
+        };
         let rows = self.rows.clone();
         let names = rows.clone();
         ColumnListView::new(cx, "review-items", &self.list, columns, rows.len(), move |_: &Review, cell, g| {
             if let Some(r) = rows.get(cell.row) {
-                cell.text(g, r[cell.column].clone());
+                let index = if compact && cell.column == 4 { 5 } else { cell.column };
+                cell.text(g, r[index].clone());
             }
         })
         .type_select(move |_: &Review, i| names.get(i).map(|r| r[1].clone().into()).unwrap_or_default())
