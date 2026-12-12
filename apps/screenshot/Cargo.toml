@@ -26,4 +26,5 @@ tracing.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tiff", "webp", "gif"] }
 
 [dev-dependencies]
+olo-kit = { workspace = true, features = ["lint"] }
 tempfile = "3"

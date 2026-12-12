@@ -16188,15 +16188,17 @@ Screens' Export Video uses too).
   newly connected camera can take over only on a later recording.
 - **The camera bubble** (Screenshot's `bubble.rs`, `olo_camera`;
   `--camera [ID]`, Record… ▸ Show Camera, `ScreenRecordingSettings::camera`
-  "" / "auto" / a camera's key, node or name): the camera in a circle 176 points across, low in
-  the screen's right corner (24 points in), a ring in the panel's colour
-  and a soft shadow, over everything. Its own process
-  (`olo-screenshot --camera-bubble`, a kit layer window on the overlay
-  layer), started by the recorder before the countdown (so you see
-  yourself while it counts) and ended after: it says `ready` and the
-  camera's name once its first frame is up, or why not (then the video
-  is made without, `camera_note` saying why). On the screen, so a
-  recording of the screen or a region has it. A window's recording is
+  "" / "auto" / a camera's key, node or name) shows the camera in a
+  circle 176 points across, with a ring in the panel's colour and a soft
+  shadow. The recorder starts `olo-screenshot --camera-bubble` in a
+  separate process. Its window sits on the overlay layer, 24 points
+  from the bottom right. Before the countdown or the first capture, the camera worker
+  waits for the window to commit its first image and for app_server to
+  confirm it (`wait_for_window_picture`). The helper replies once with
+  `ready` and the camera's name or an error. If the window closes
+  before that first draw or never draws, recording starts without the camera and
+  `camera_note` explains why. A screen or region recording includes
+  the bubble wherever it overlaps the capture. A window's recording is
   only the window, so on a background (`--background`) the recorder
   opens the camera itself and draws it on each frame (`inset.rs`): a
   disc a fifth of the video's shorter side (96 to 360 pixels) on the
