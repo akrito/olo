@@ -7695,16 +7695,86 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         Debian12,
     }
 
+    fn test_vm() -> Option<String> {
+        std::env::var_os("OLO_ARMADA_TEST_VM").filter(|v| !v.is_empty()).map(|v| v.into_string().expect("OLO_ARMADA_TEST_VM must name a VM image"))
+    }
+
+    fn require_vm(why: &str) -> Option<String> {
+        let image = test_vm();
+        if image.is_none() {
+            eprintln!("not tried: set OLO_ARMADA_TEST_VM=fedora44 or debian13 to {why} in a private VM");
+        }
+        image
+    }
+
     impl TestHost {
         fn start(tag: &str) -> Self {
             Self::start_on(Image::Fedora, tag)
         }
 
         fn start_on(image: Image, tag: &str) -> Self {
-            match std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()) {
+            match test_vm() {
                 Some(distribution) => Self::start_vm(&distribution, tag),
                 None => Self::start_container(image, tag, true),
             }
+        }
+
+        // Both repeat-setup tests require an empty second plan. Set Up
+        // tries a sign-in from a shell limited to 1024 files. If the
+        // container cannot raise that hard limit, Set Up leaves the
+        // sign-in limits unchanged and offers the step again.
+        fn can_raise_sign_in_limit(&self) -> bool {
+            if self.vm {
+                return true;
+            }
+            let (ok, out) = self.sh(&format!(
+                r#"set -eu
+export LC_ALL=C
+n={}
+first=$(awk '/^Max open files/ {{print $5}}' /proc/1/limits)
+kernel=$(cat /proc/sys/fs/nr_open)
+for ceiling in "$first" "$kernel"; do
+  [ "$ceiling" = unlimited ] && continue
+  [ "$ceiling" -gt 0 ]
+  if [ "$ceiling" -lt "$n" ]; then n=$ceiling; fi
+done
+[ "$n" -gt 1024 ] || exit 0
+ulimit -n 1024
+exec prlimit --nofile="$n:$n" -- /bin/true"#,
+                olo_crash::OPEN_FILES_LIMIT
+            ));
+            if !ok && out.trim() == "prlimit: failed to set the NOFILE resource limit: Operation not permitted" {
+                eprintln!("not tried: container root cannot raise the hard limit on open files after lowering it to 1024");
+                return false;
+            }
+            assert!(ok, "could not check the container's open file limit: {out}");
+            true
+        }
+
+        // Keep the shell alive until root has tried to read its exe.
+        // A missing process or broken probe must still fail the test.
+        fn can_read_another_users_exe(&self) -> bool {
+            if self.vm {
+                return true;
+            }
+            let (ok, out) = self.sh(r#"bash -eu <<'PROBE'
+export LC_ALL=C
+coproc { runuser -u admin -- sh -c 'echo $$; read -r done'; }
+child=$COPROC_PID
+read -r pid <&"${COPROC[0]}"
+if ! why=$(readlink -v "/proc/$pid/exe" 2>&1); then
+  [ "$why" = "readlink: /proc/$pid/exe: Permission denied" ] || { echo "$why"; exit 1; }
+  echo denied
+fi
+echo done >&"${COPROC[1]}"
+wait "$child"
+PROBE"#);
+            assert!(ok, "could not check the container's /proc access: {out}");
+            if out.trim() == "denied" {
+                eprintln!("not tried: container root cannot read /proc/PID/exe for another account");
+                return false;
+            }
+            true
         }
 
         /// The last test host to leave removes the shared file of trusted host keys.
@@ -8094,7 +8164,12 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
     #[test]
     #[ignore = "live: a Fedora 44 VM with OLO_ARMADA_TEST_VM=fedora44, provisioning runs only in the guest"]
     fn the_vault_provisioner_starts_a_service_private_to_its_account() {
-        assert_eq!(std::env::var("OLO_ARMADA_TEST_VM").as_deref(), Ok("fedora44"));
+        let image = test_vm();
+        if matches!(image.as_deref(), None | Some("debian13")) {
+            eprintln!("not tried: Vault provisioning needs OLO_ARMADA_TEST_VM=fedora44");
+            return;
+        }
+        assert_eq!(image.as_deref(), Some("fedora44"));
         let host = TestHost::start_vm("fedora44", "vault-account");
         let binary = std::fs::read(tree_daemon()).unwrap();
         let (uploaded, out) = host.sh_in("install -m 0755 -o sam /dev/null /home/sam/vault-fixture; cat > /home/sam/vault-fixture", Some(&binary));
@@ -8124,6 +8199,9 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
     #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
     fn a_fresh_host_is_set_up_and_its_daemon_answers() {
         let host = TestHost::start("fresh");
+        if !host.can_raise_sign_in_limit() {
+            return;
+        }
         // A host this computer has never seen is not spoken to before its key is trusted:
         // what comes back is its key to check, and nothing on it has changed. (Any key was
         // taken for the host's: a sudo password and the daemon went to whoever answered.)
@@ -8180,6 +8258,9 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
     #[ignore = "live: a Debian 12 host in a container (podman), set up over SSH"]
     fn an_older_host_is_set_up_with_the_daemon_the_app_carries() {
         let host = TestHost::start_on(Image::Debian12, "debian");
+        if !host.can_raise_sign_in_limit() {
+            return;
+        }
         // (Kept in the test's own folder, not the person's cache.)
         let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
         host.set_up_with(&carried).unwrap_or_else(|f| panic!("setting the Debian host up failed:\n{}", said(&f)));
@@ -9247,6 +9328,9 @@ esac
     #[ignore = "live: a host set up over SSH, its daemon updated in place"]
     fn a_hosts_daemon_updated_in_place_answers_every_ask_made_meanwhile() {
         let host = TestHost::start("handover");
+        if !host.can_read_another_users_exe() {
+            return;
+        }
         host.set_up().unwrap_or_else(|f| panic!("the host wasn't set up:\n{}", said(&f)));
         // (The person's asks counted in a folder of the account's own: they ask as it.)
         let script = "cd /home/olo-agent-armada\n\
@@ -9481,7 +9565,7 @@ esac
     #[test]
     #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): the kernel's limits and the files of limits are changed there, never here"]
     fn a_host_set_up_gives_what_its_agents_start_the_most_files_and_watches_with_nothing_restarted() {
-        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test changes a kernel's limits, in a machine alone");
+        let Some(distribution) = require_vm("change kernel limits") else { return };
         let host = TestHost::start_vm(&distribution, "limits");
         let files = olo_crash::OPEN_FILES_LIMIT;
         let sh = |script: &str| {
@@ -9660,7 +9744,7 @@ esac
     #[test]
     #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): links planted in the account's home there, never here"]
     fn a_link_an_agent_plants_in_its_home_leads_set_up_nowhere() {
-        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test plants links in an account's home, in a machine alone");
+        let Some(distribution) = require_vm("test links in the agent account's home") else { return };
         let host = TestHost::start_vm(&distribution, "links");
         host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
         let u = DEFAULT_HOST_USER;
@@ -9737,7 +9821,7 @@ esac
     #[test]
     #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): an account's shell and start files are changed there, never here"]
     fn set_ups_line_is_read_by_sh_with_the_systems_folders_first_whatever_the_accounts_shell() {
-        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test changes an account's shell and start files, in a machine alone");
+        let Some(distribution) = require_vm("change the login shell and startup files") else { return };
         let host = TestHost::start_vm(&distribution, "shells");
         let who = host.login;
         // (fish first, as root, while nothing of the home stands in for sudo: then the home's
@@ -9819,7 +9903,7 @@ chown -R {who}: .local .config .bashrc"
     #[test]
     #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): root's record there is made a FIFO, never here"]
     fn a_record_of_set_ups_that_cant_be_read_holds_deprovision_back_and_is_written_over() {
-        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test makes root's record a FIFO, in a machine alone");
+        let Some(distribution) = require_vm("replace the root account's Set Up record with a FIFO") else { return };
         let host = TestHost::start_vm(&distribution, "records");
         let who = host.login;
         let record = SYSTEM_RECEIPT_PATH;
@@ -9885,7 +9969,7 @@ chown -R {who}: .local .config .bashrc"
         use crate::transport::ArmadaConn;
         use olo_armada_proto::{Request, ResponseData};
         use std::io::{BufRead as _, Read as _};
-        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test changes an account's shell, in a machine alone");
+        let Some(distribution) = require_vm("try app commands with different login shells") else { return };
         let host = TestHost::start_vm(&distribution, "app-shells");
         let who = host.login;
         let (ok, out) = host.sh(&format!(
@@ -10028,7 +10112,7 @@ printf 'made-up words' > /home/{who}/greeting && chown {who}: /home/{who}/greeti
     #[test]
     #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): podman runs there, never here"]
     fn agents_run_containers_on_a_host_set_up_to_let_them() {
-        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test runs podman, in a machine alone");
+        let Some(distribution) = require_vm("run Podman as the agents") else { return };
         let host = TestHost::start_vm(&distribution, "ctr");
         let req = SetupRequest { containers: true, ..host.request() };
         // (What the step is to install: what the first look found missing, by the host's

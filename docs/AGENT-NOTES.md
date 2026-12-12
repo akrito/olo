@@ -402,7 +402,9 @@ old time between showing the submitted text and reading the stored copy.
   sets `CARGO_MANIFEST_DIR`, `olo_xdg::svg` makes a cache under
   `TMPDIR` and removes it when the process exits. With no absolute
   scratch path outside `/tmp` and `/var/tmp`, it draws from the SVG
-  without writing a cache.
+  without writing a cache. Under Cargo, one process renders icons one
+  at a time because it holds the cache lock through each render. Don't
+  use those timings to judge icon speed in a shipped app.
 - **This computer's built-in display is usually in HDR**, where its
   backlight (`/sys/class/backlight/intel_backlight`) does nothing: a
   brightness that "doesn't change" there is SDR's white not moving, not
@@ -8051,7 +8053,12 @@ above is of the days before). What met:
   `OLO_ARMADA_TEST_VM=fedora44|debian13` runs `host_setup`'s live tests
   on them (`OLO_ARMADA_RELEASED_DAEMON` names a release's static daemon
   for the update test: any release, and it says which by the file's
-  SHA-256, every daemon saying its version is 0.1.0). Each test's VM goes down with the
+  SHA-256, every daemon saying its version is 0.1.0). Without a VM,
+  `test-changed` lists tests that need one as `not tried`. Two repeat
+  Set Up tests also need container root to raise a lowered hard limit
+  on open files. The daemon handover test needs root to read another
+  account's `/proc/PID/exe`. The tests check those permissions in
+  their own containers before running Set Up. Each test's VM goes down with the
   test's process however it ends (`up --while-alive PID`, a watcher
   waiting on its pidfd): a test takes its VM down as it ends, which a
   killed run never did, and four VMs of a run stopped on 2026-12-07
