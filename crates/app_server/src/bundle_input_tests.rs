@@ -776,3 +776,84 @@ fn dragging_a_row_to_another_strip_transfers_only_that_tab() {
         assert!(destination.take_buttons(&mut rig).is_empty());
     });
 }
+
+fn command_drag(rig: &mut Rig, window: &crate::shell::WindowElement, to: (i32, i32), cancel: bool) {
+    use super::{InputTime, wl_pointer::ButtonState};
+    use smithay::utils::Point;
+    let at = rig.state.space.element_location(window).unwrap();
+    let t = window.decoration().tab_layout(&window.title(), window.content_size());
+    let from = at + Point::from((t.x + t.width / 2, 9));
+    rig.state.warp_pointer(from.to_f64());
+    let _ = rig.state.physical_key(125, true, InputTime::now());
+    assert!(rig.state.command_held());
+    rig.state.pointer_button(0x110, ButtonState::Pressed, InputTime::now());
+    rig.step();
+    rig.state.warp_pointer(Point::from(to).to_f64());
+    rig.step();
+    if cancel {
+        rig.state.press_physical(&[1]);
+    }
+    rig.state.pointer_button(0x110, ButtonState::Released, InputTime::now());
+    let _ = rig.state.physical_key(125, false, InputTime::now());
+    rig.step();
+    rig.state.sync_groups();
+    rig.state.sync_bundles(&rig.state.window_infos(), true);
+}
+
+#[test]
+fn only_the_bundle_mark_puts_a_command_dragged_tab_away() {
+    isolated("input_handler::bundle_input_tests::only_the_bundle_mark_puts_a_command_dragged_tab_away", || {
+        let mut rig = Rig::start();
+        let (_clients, [amber, blue]) = bundle(&mut rig);
+        let _extra = Window::framed(&mut rig, 3);
+        let third = rig.state.space.elements().find(|w| w.app_id() == "olo.test.touch-3").unwrap().clone();
+        let start = rig.state.space.element_location(&third).unwrap();
+        command_drag(&mut rig, &third, (12, 10), true);
+        assert_eq!(rig.state.space.element_location(&third), Some(start));
+        assert!(!rig.state.groups.has(&third), "Escape joined the group");
+        rig.state.shared_windows.push(third.id());
+        command_drag(&mut rig, &third, (12, 10), false);
+        assert_eq!(rig.state.space.element_location(&third), Some(start), "a shared tab moved on a refused drag");
+        rig.state.shared_windows.clear();
+        command_drag(&mut rig, &third, (180, 10), false);
+        let b = rig.state.bundles.of(amber.id()).unwrap();
+        assert!(b.contains(amber.id()) && b.contains(blue.id()) && !b.contains(third.id()));
+        assert_eq!(rig.state.focused_window().as_ref(), Some(&third));
+        command_drag(&mut rig, &third, (12, 10), false);
+        assert!(rig.state.bundles.of(amber.id()).unwrap().contains(third.id()), "the mark left the dropped tab exposed");
+        assert!(rig.state.focused_bundle().is_some());
+        let _other = Window::framed(&mut rig, 5);
+        let fourth = rig.state.space.elements().find(|w| w.app_id() == "olo.test.touch-5").unwrap().clone();
+        command_drag(&mut rig, &fourth, (12, 10), false);
+        let b = rig.state.bundles.of(amber.id()).unwrap();
+        assert!(b.contains(fourth.id()) && b.count() == 4, "the transferred tab must join the same bundle");
+        assert!(rig.state.focused_bundle().is_some());
+    });
+}
+
+#[test]
+fn command_drag_reorders_exposed_slots_without_reordering_the_bundle() {
+    isolated("input_handler::bundle_input_tests::command_drag_reorders_exposed_slots_without_reordering_the_bundle", || {
+        use crate::shell::groups;
+        let mut rig = Rig::start();
+        let (_clients, [amber, blue]) = bundle(&mut rig);
+        let _extra = Window::framed(&mut rig, 3);
+        let third = rig.state.space.elements().find(|w| w.app_id() == "olo.test.touch-3").unwrap().clone();
+        rig.state.restore(&amber);
+        assert!(rig.state.put_in_group(&third, &amber, None));
+        rig.state.focus_window(&third);
+        rig.state.sync_groups();
+        rig.state.sync_bundles(&rig.state.window_infos(), true);
+        let order = |rig: &Rig| groups::in_tab_order(&rig.state.groups.mates(&amber));
+        assert_eq!(order(&rig), [amber.clone(), blue.clone(), third.clone()]);
+        // The press raises the other exposed tab before its next paint.
+        rig.state.focus_window(&amber);
+        rig.state.sync_groups();
+        rig.state.sync_bundles(&rig.state.window_infos(), true);
+        groups::mark_behind(&rig.state.space);
+        let x = amber.decoration().tab_offset;
+        command_drag(&mut rig, &third, (x + 3, 9), false);
+        assert_eq!(order(&rig), [third, blue.clone(), amber.clone()]);
+        assert!(rig.state.bundles.of(amber.id()).unwrap().contains(blue.id()));
+    });
+}

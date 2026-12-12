@@ -12447,6 +12447,14 @@ only geometry. Escape, an invalid destination or a change to the
 source group leaves the tab in place. Hold Shift to select a range
 instead. A drag from a check box can never detach a tab.
 
+Command-drag a window tab onto the blue target over the bundle
+mark to put it away. Drop beside the mark to keep it exposed. The
+insertion line shows where the tab will go, even in the empty part
+of the strip above another window. Reordering exposed tabs leaves
+the bundled tabs in their slots. While a bundle strip is visible,
+the server waits for release before moving a tab. Escape cancels
+the drag. Dragging a file over the mark does nothing.
+
 Right-click the bundle tab and choose Rename Bundle… to edit the
 heading. From a row, Shift+Tab moves to the filter and Shift+F10
 opens the bundle menu. The field starts with the name selected.

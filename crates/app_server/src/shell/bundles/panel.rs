@@ -447,6 +447,8 @@ pub struct Strip<'a> {
     pub attention: bool,
 }
 
+pub(super) const MARK_END: i32 = 22;
+
 impl Strip<'_> {
     pub(super) fn full_name(&self) -> String {
         self.distinguish.map_or_else(|| self.name.to_owned(), |suffix| tr!("{} ({})", self.name, suffix))
@@ -487,7 +489,7 @@ impl Strip<'_> {
     }
 
     pub(super) fn cut(&self, w: i32, scale: f64) -> bool {
-        let pads = [22, 6, if self.attention { 12 } else { 0 }].map(|v| (v as f64 * scale).round() as i32);
+        let pads = [MARK_END, 6, if self.attention { 12 } else { 0 }].map(|v| (v as f64 * scale).round() as i32);
         width(&format!("{} ({})", self.full_name(), self.count), TAB_SIZE * scale as f32, true) > w - pads.iter().sum::<i32>()
     }
 
@@ -501,7 +503,7 @@ impl Strip<'_> {
             fill(&mut image, px(6), px(y), px(2), px(2), ink);
             fill(&mut image, px(10), px(y), px(8), line, ink);
         }
-        let mut left = px(22);
+        let mut left = px(MARK_END);
         let right = w - px(6);
         let attention = if self.attention { px(12) } else { 0 };
         let (title, with_icon) = self.caption(right - left - attention, scale);

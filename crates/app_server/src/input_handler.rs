@@ -325,7 +325,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// that it left), a window being moved goes back where it was. False
     /// when nothing is.
     fn escape_drag(&mut self) -> bool {
-        if self.cancel_row() {
+        if self.cancel_bundle_drag() {
             return true;
         }
         let pointer = self.pointer.clone();

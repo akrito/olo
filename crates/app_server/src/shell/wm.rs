@@ -101,10 +101,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         deco.pointer = location;
         let cut = if part == Part::Tab { deco.cut_title(&title, content) } else { None };
         drop(deco);
-        if window.decoration().pressed == Part::Panel {
-            if self.move_row(window, location) {
-                return;
-            }
+        let pressed = window.decoration().pressed;
+        if matches!(pressed, Part::Tab | Part::Panel) && self.move_bundle_drag(window, location) {
+            return;
+        }
+        if pressed == Part::Panel {
             self.panel_pointer(window, Input::Motion);
         } else if left_panel {
             self.leave_panel(window);
@@ -125,10 +126,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let bundled = deco.bundle.is_some();
         let left_panel = deco.hover == Part::Panel;
         let cancel = deco.pressed == Part::Panel;
+        let tab = deco.pressed == Part::Tab;
         deco.hover = Part::None;
         deco.pressed = Part::None;
         drop(deco);
-        if cancel && !self.cancel_row() {
+        if tab {
+            self.cancel_bundle_drag();
+        } else if cancel && !self.cancel_bundle_drag() {
             self.bundle_input(window, Input::Cancel);
         }
         if left_panel || cancel {
@@ -147,8 +151,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         if !pressed {
             let was = std::mem::take(&mut window.decoration().pressed);
-            if was == Part::Panel {
-                if !self.release_row(window, button == BTN_LEFT) {
+            if was == Part::Tab {
+                self.release_bundle_drag(window, button == BTN_LEFT);
+            } else if was == Part::Panel {
+                if !self.release_bundle_drag(window, button == BTN_LEFT) {
                     self.panel_pointer(window, Input::Up);
                 }
                 if hover != Part::Panel {
@@ -178,6 +184,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             (BTN_RIGHT, Part::Bundle | Part::Panel) => self.bundle_context(window, false),
             (BTN_RIGHT, Part::Tab) => self.window_menu(window),
             (BTN_LEFT, Part::Tab) => {
+                if self.dragging_outer_tab(window) {
+                    window.decoration().pressed = Part::Tab;
+                    return;
+                }
+                // A refused bundle drag must not start a regular tab
+                // drag, which would detach the window on motion.
+                if self.command_held() && self.has_bundle_strip() {
+                    return;
+                }
                 if double_click(window, hover) {
                     self.toggle_rolled(window);
                     return;
@@ -227,7 +242,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if let PointerFocusTarget::SSD(ssd) = &target {
             let w = &ssd.0;
             let part = w.decoration().hover;
-            if bundle && part == Part::Panel {
+            if bundle && part == Part::Tab && self.command_held() {
+                self.press_outer_tab(w);
+            } else if bundle && part == Part::Panel {
                 self.press_row(w);
             } else if bundle
                 && part == Part::Bundle

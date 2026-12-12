@@ -3,9 +3,9 @@
 //! every window in the old one has closed.
 
 mod display;
+mod drag;
 mod menu;
 pub(crate) mod preview;
-mod rows;
 pub(crate) use menu::Offer;
 mod seat;
 pub(crate) use seat::Slot;
@@ -43,7 +43,7 @@ pub struct Bundles {
     dirty: bool,
     painter: Option<display::Painter>,
     menu: Option<menu::Pending>,
-    row_drag: Option<rows::RowDrag>,
+    bundle_drag: Option<drag::BundleDrag>,
     pending: Vec<std::rc::Weak<display::Face>>,
     look: (u64, u64, &'static str),
     pub(crate) keys: BTreeSet<u32>,

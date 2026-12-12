@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(super) enum Shape {
     Window,
     Insert,
+    Mark,
 }
 
 struct Picture {
@@ -73,6 +74,6 @@ pub(crate) fn elements(output: &Output) -> Vec<SolidColorRenderElement> {
         element(1, part(x, y + h - line, w, line), 1.),
         element(2, part(x, y + line, line, h - 2 * line), 1.),
         element(3, part(x + w - line, y + line, line, h - 2 * line), 1.),
-        element(4, part(x + line, y + line, w - 2 * line, h - 2 * line), 0.12),
+        element(4, part(x + line, y + line, w - 2 * line, h - 2 * line), if picture.shape == Shape::Mark { 0.35 } else { 0.12 }),
     ]
 }
