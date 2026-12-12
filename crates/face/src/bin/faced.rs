@@ -529,10 +529,17 @@ fn uninstall() -> Result<(), String> {
             _ => {}
         }
     }
-    remove_models(Path::new(MODELS)).map_err(|e| format!("{MODELS}: {e}"))?;
-    olo_system::systemd::reload().map_err(|e| format!("systemd: {e}"))?;
-    reload_bus();
-    Ok(())
+    finish_uninstall(Path::new(MODELS), olo_system::systemd::reload, reload_bus)
+}
+
+fn finish_uninstall(dir: &Path, reload_units: impl FnOnce() -> olo_system::Result<()>, reload_policy: impl FnOnce()) -> Result<(), String> {
+    // The unit and bus files are already gone. Both services need to
+    // read their configuration again even if a model could not be removed.
+    let models = remove_models(dir);
+    let units = reload_units();
+    reload_policy();
+    units.map_err(|e| format!("systemd: {e}"))?;
+    models.map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 /// The bus reads its policy again (the new name's).
@@ -612,6 +619,21 @@ mod tests {
         remove_models(&dir).unwrap();
         assert!(dir.is_symlink());
         assert_eq!(fs::read(other.join("sface.onnx")).unwrap(), b"keep");
+
+        // A directory in place of a model makes unlink fail even as root.
+        let blocked = root.path().join("blocked");
+        fs::create_dir_all(blocked.join("yunet.onnx")).unwrap();
+        let (mut units, mut policy) = (false, false);
+        let result = finish_uninstall(
+            &blocked,
+            || {
+                units = true;
+                Ok(())
+            },
+            || policy = true,
+        );
+        assert!(result.is_err());
+        assert!(units && policy, "model removal failed before the service definitions were reloaded");
     }
 
     #[test]
