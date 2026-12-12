@@ -13,6 +13,75 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 23:12 UTC, 2026-12-12: Pull request #32: the wheel's direction set apart from the touchpad's (contributed in pull request #32)
+
+- Preferences ▸ Touchpad & Mouse has its own choice for the wheel, so a
+  person who scrolls naturally on the pad can keep the usual wheel
+  direction. Existing settings start with the direction both devices
+  shared.
+- Our additions: Defaults and Revert send the wheel's direction
+  explicitly (an omitted one tells the window server to keep the current
+  choice, for older clients), and the footer now sees a changed wheel
+  speed too.
+- Checked: I read the merge and three follow-ups and the journal
+  picture. No real pointer, wheel or touchpad was read or configured on
+  the build host.
+- Left, queued below: two English strings on that pane.
+
+### 23:12 UTC, 2026-12-12: Pull request #45: Passwords keeps serving SSH when its window closes (contributed in pull request #45)
+
+- While Passwords serves the SSH agent's socket and the setting is on,
+  closing its main window or choosing Quit closes the windows and keeps
+  the process, so the next SSH request is answered without starting it
+  again. A launch reopens the window. How and when the vault locks is
+  unchanged.
+- Our additions: Quit from a dialog asks about an unsaved edit first;
+  closing clears a half-typed password and hides revealed fields;
+  turning the SSH agent off with no window lets Passwords exit; a start
+  with the setting off leaves no keychain socket behind.
+- Checked: I read all three commits. A live test drives the built
+  program on a private desktop with its own home, bus, store and
+  sockets; no real vault, keyring or SSH agent was touched.
+
+### 23:12 UTC, 2026-12-12: A recording shows the camera from its first frame (CAMERA-READY-AFTER-FIRST-FRAME)
+
+- A screen or region recording with no countdown could start before the
+  camera bubble had drawn. The camera now says it is ready only after
+  the window server confirms the bubble's first picture, once. If the
+  bubble closes first or never draws, the recording goes on without the
+  camera.
+- Checked: I read the commit and its close-up. Stand-in camera only, in
+  a private session.
+
+### 23:12 UTC, 2026-12-12: Release keys stay out of the Vault's SSH agent (request 168, first part)
+
+- A shared RSA or Ed25519 key in a project's Vault was offered to SSH
+  like any other. A person can now reserve an unshared key for its
+  release role (`oa vault reserve`); a reserved key is neither listed
+  nor used by SSH, checked again at each signature. Its fingerprint
+  stays refused after removal until a person clears it (`oa vault
+  allow-ssh`). Each is in the audit log.
+- A host still on the legacy Vault cannot reserve, and its help and the
+  skill now say not to import a release key there.
+- Checked: I read both commits. Keys the tests make themselves; nothing
+  touched this computer's Vault.
+- Left: the signing grant (in work, builder-22), then signing during a
+  release.
+
+### 23:12 UTC, 2026-12-12: New windows open in the middle of the space panels leave (follow-up to pull request #40)
+
+- "In the middle of the screen" centred on the whole display, under
+  Deskbar's column. It now centres in the usable space, as Center Window
+  does, with the same rounding, and still steps past an occupied spot.
+- Checked: I read the commit and its before and after pair.
+
+### 23:12 UTC, 2026-12-12: Passwords can derive its own key from the login password (Security, part B, first step)
+
+- Groundwork for the simpler Security design Ben approved on 2026-12-12:
+  the login-key crate reads a store's public salt without changing it
+  and derives a versioned key. Nothing uses it yet.
+- Checked: I read the commit. Its tests use stores they make.
+
 ### 22:15 UTC, 2026-12-12: Pull request #41: Mail acts on several conversations at once
 
 - Command-click adds or removes a row and Shift-click selects a range;
@@ -18395,18 +18464,66 @@ spaces when another filter changes. Four tests, each failing on main
   becomes 0600 under umask 077. Set the mode on the new file itself and
   leave a narrower file as it was. Tests under 077 and 022. builder-19,
   after its Activity item.
-- **A recording with no countdown can start before the camera bubble
-  shows (CAMERA-READY-AFTER-FIRST-FRAME, P2)**: the bubble says ready
-  before its first picture reaches the window server. It should answer
-  once, after that draw, and still answer when the camera fails
-  meanwhile. builder-23, in work.
+- **A test of a turn's end waits five seconds on the clock
+  (TEST-TURN-END-WAITS-ON-THE-CLOCK, P2)**:
+  `a_turns_end_is_told_once_with_its_last_words_from_its_transcript` in
+  armada-core sleeps and then counts events, and failed under load on
+  2026-12-12. Wait on the event with a hang guard. Test only.
+  builder-20.
+- **A fast test of Olo Secrets uses the caller's kernel keyring
+  (SECRETS-TEST-USES-THE-SESSION-KEYRING, P2)**:
+  `kernel::tests::kept_and_forgotten` calls keyctl on the session
+  keyring of whoever runs the tests. Give it a keyring of its own in a
+  child. Test only. builder-20.
+- **Olo Secrets answers a delete as done when its save failed
+  (SECRETS-DELETE-KEEPS-FAILED-SAVE, P2)**: the item is gone from memory
+  and the caller is told so, but the file still has it, so it can come
+  back after a restart. Put the item back and answer the failure; sync
+  the folder on success. builder-15, in work.
+- **A paused Token Pool client is turned on again when the pool's port
+  or certificate changes (POOL-OFF-LOST-ON-NEW-CERT, P3)**: a start that
+  must rewrite client settings rewrites every client and clears the
+  person's Off. Rewrite only clients that are on. pool-1, after its
+  first stage.
+- **Armada skips update offers and other noise on the harnesses' screens
+  (Ben's request of 2026-12-12)**: Codex's update picker, what's-new and
+  tips screens and surveys can sit over a prompt and hold a delivery.
+  Suppress them at launch where the harness allows, and dismiss only
+  what is proven to be one, with fixtures for the four harnesses. Never
+  a consent, trust, billing or model choice. pool-1, in work, as the
+  first stage of Account Pool.
+- **Account Pool for Armada (Ben's request of 2026-12-12, design
+  approved the same day)**: a third mode for a host and harness beside
+  Token Pool and direct, in which each account's own sign-in lives in a
+  managed folder, only the harness speaks to its provider, quota is read
+  from the harness itself, and agents hand off to fresh sessions on
+  another account when one runs low. Seven stages, each read before it
+  lands; it cannot be chosen in the app until the last. Token Pool stays
+  the default. pool-1.
+- **The Vault's narrow table says "For" in every language (P3)**:
+  `apps/armada/src/vault_tab.rs` passes the English heading through
+  because the catalogs use the same key for a duration. Give the site
+  column a key of its own.
+- **Two English strings on Touchpad & Mouse (P3)**: "Tooltips show
+  after:" and "Both are for every program, and for the touchpad too." in
+  `apps/preferences/src/touchpad.rs` are not in the catalogs.
+- **Five session upgrade tests allocate under /var/tmp (P3)**:
+  `crates/session/src/upgrade.rs` tests near lines 1319, 1387, 1421,
+  1480 and 1623 make their folders in the shared temporary folder. Use
+  the private test directory. Test only.
+- **Mail's quiet-service test sleeps 400 ms (P3)**:
+  `asking_whether_a_service_runs_is_quiet` waits on the clock. Wait on
+  the event. Test only.
+- **Doctor's older "Try Again" and the Installer's progress lines are
+  English in other languages (P3)**: seen while reading pull request
+  #24.
 - **A display's brightness set and read back at once returns as full
-  (P2)**: seen beside pull request #54's tests: a level saved and
-  reloaded before the settings write lands comes back as 1.0. To be
-  reproduced on main and fixed with a test.
-- **Pull request #32 (pointer and wheel speed)**: code read passed;
-  pr-agent-2 is integrating it with our additions. No real pointer
-  device is read or configured on the build host.
+  (BRIGHTNESS-READ-BACK-FULL, P2)**: reproduced on main. A changed level
+  is written to the settings file only on the next power tick, so a
+  reload or handover before it reads the old level back, and in Rescue
+  the settings a client reads are a second copy the change never
+  reached. Save the pending level with the handover and update both
+  copies. builder-23, in work.
 - **Pull request #31 (screen locking settings)**: read, and held until
   Ben approves the new Security design, which decides where its settings
   live. pr-agent-2.
