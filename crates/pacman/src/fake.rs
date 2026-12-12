@@ -5,9 +5,9 @@
 use std::path::Path;
 
 fn write(root: &Path, p: &str, text: &str) {
-let p = root.join(p);
-std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-std::fs::write(p, text).unwrap();
+    let p = root.join(p);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, text).unwrap();
 }
 
 /// A package file for `name` `version` holding `files` (each a one-line

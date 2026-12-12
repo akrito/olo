@@ -29,6 +29,7 @@ pub mod alpm;
 pub mod care;
 pub mod changes;
 #[doc(hidden)]
+#[cfg(any(test, feature = "fixtures"))]
 pub mod fake;
 pub mod history;
 pub mod refresh;
