@@ -11,6 +11,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *22:30* — In Touchpad & Mouse, the Wheel box now has its own Natural scrolling checkbox. You can keep natural scrolling on the touchpad and turn it off for the wheel.
 
 ![Preferences lets the mouse wheel scroll independently](2026-12-12/223025-preferences-lets-the-mouse-wheel-scroll-independ.png)
+
 ### The camera bubble in the first recorded frame
 
 *22:17* — Each pair shows the lower right corner of the first frame, before the fix above and after it below. The screen and region recordings on the left started without a countdown. Both missed the bubble until Screenshot began waiting for app_server to receive its first image. The recording on the right used a countdown and showed the test camera both times.
