@@ -40,13 +40,15 @@ fn bar_returns_while_the_old_window_is_still_closing() {
         return;
     }
 
-    use std::os::unix::fs::DirBuilderExt;
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
     for bin in ["olo-app-server", "olo-bus"] {
-        assert!(target.join("debug").join(bin).is_file(), "build app_server and olo-bus first");
+        if !target.join("debug").join(bin).try_exists().unwrap() {
+            eprintln!("not tried: {bin} is missing from the dev build. Run jato build -p app_server -p olo-bus");
+            return;
+        }
     }
-    let dir = std::env::temp_dir().join(format!("db{}", std::process::id()));
-    std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let scratch = crate::test_dir::new("db");
+    let dir = scratch.path();
     let home = dir.join("home");
     std::fs::create_dir(&home).unwrap();
     let session = |action: &str| {
@@ -54,12 +56,12 @@ fn bar_returns_while_the_old_window_is_still_closing() {
         cmd.args(["-I", concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/dev/tsession"), action, "bar"])
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
-            .env("TMPDIR", &dir)
+            .env("TMPDIR", dir)
             .env("CARGO_TARGET_DIR", &target)
             .env("OLO_REALTIME", "0")
             .env("OLO_POOL_PORT", "0")
             .env("OLO_POOL_PROXY_PORT", "0")
-            .env("TSESSION_DIR", &dir)
+            .env("TSESSION_DIR", dir)
             .env("HOME", &home);
         cmd
     };
@@ -75,7 +77,7 @@ fn bar_returns_while_the_old_window_is_still_closing() {
     let mut child = Command::new(std::env::current_exe().unwrap());
     child.env_clear()
         .env("PATH", "/usr/bin:/bin")
-        .env("TMPDIR", &dir)
+        .env("TMPDIR", dir)
         .env("OLO_REALTIME", "0")
         .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/no-bus", dir.display()))
         .env("PULSE_SERVER", format!("unix:{}/no-sound", dir.display()));
@@ -89,7 +91,7 @@ fn bar_returns_while_the_old_window_is_still_closing() {
     // The window ID must rule out that closing bar on its own.
     let results = ["still-listed", "empty-first", "close-first"].map(|order| child.env("OLO_DESKBAR_RETURN_CHILD", order).status().unwrap());
     drop(stop);
-    std::fs::remove_dir_all(dir).unwrap();
+    scratch.close().unwrap();
     assert!(results.iter().all(|s| s.success()), "{results:?}");
 }
 
