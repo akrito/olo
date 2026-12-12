@@ -53,7 +53,7 @@ impl Tabs {
             .map(|(i, (t, group))| StripTab { label: (*t).into(), icon: Some(icon.clone()), group: *group, unread: (i == 1).then_some(None), ..Default::default() })
             .collect();
         let color = self.grey.map(|v| [v, v, v, 255]).unwrap_or(p.group_color(0).fill);
-        let groups = vec![StripGroup { name: "olo".into(), color: style::c(color) }, StripGroup { name: "shiftup".into(), color: style::c(p.group_color(5).fill) }];
+        let groups = vec![StripGroup { name: "Amber".into(), color: style::c(color) }, StripGroup { name: "Blue".into(), color: style::c(p.group_color(5).fill) }];
         let ink = if self.grey.is_some() { [226, 226, 226, 255] } else { p.terminal.foreground };
         TabStrip::new(id.to_owned(), tabs, self.active).groups(groups).content(self.ground(), style::c(ink)).tint_chosen(self.tint).on_action(cx.msg_with(|a: &StripAction| Msg::Act(*a)))
     }
@@ -96,7 +96,7 @@ impl View for Tabs {
             }
             StripAction::New => {
                 self.added += 1;
-                self.titles.push((if self.added % 2 == 1 { "ben@fedora:~" } else { "htop" }, None));
+                self.titles.push((if self.added % 2 == 1 { "Draft" } else { "Preview" }, None));
                 self.active = self.titles.len() - 1;
             }
             _ => {}
@@ -140,7 +140,7 @@ const PAGES: [&str; 8] = ["Wi-Fi", "Ethernet", "VPN", "Service Order", "DNS", "H
 fn main() {
     olo_kit::run("olo.tabs-example", |_| {
         olo_kit::open_window(WindowOptions::new("Tabs", 1030.0, 560.0), |_| Tabs {
-            titles: vec![("Tab style options (HTML)", Some(0)), ("cargo build --release", Some(0)), ("ShiftUp V2: sign-in", Some(1)), ("notes — ~/src/notes", None)],
+            titles: vec![("Notes", Some(0)), ("Build", Some(0)), ("Sign-in", Some(1)), ("Calendar", None)],
             active: 0,
             added: 0,
             page: 3,
