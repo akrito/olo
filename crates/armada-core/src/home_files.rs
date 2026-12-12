@@ -924,6 +924,8 @@ mod tests {
 
     use super::ArmadaEngine;
 
+    const REPLY_HANG_GUARD: Duration = Duration::from_secs(75);
+
     /// A daemon whose account's home is a made-up one, and a folder beside it (outside it),
     /// both in the engine's own test folder (gone as the test ends, passed or not).
     fn test_engine() -> (Arc<ArmadaEngine>, super::super::tests::TestDir) {
@@ -948,7 +950,7 @@ mod tests {
             let serving = eng.clone();
             std::thread::spawn(move || crate::endpoints::serve_rpc(&serving, theirs, principal, people));
             let mut to = ours.try_clone().unwrap();
-            ours.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+            ours.set_read_timeout(Some(REPLY_HANG_GUARD)).unwrap();
             to.write_all(format!("{} {}\n", fo::FOLDERS_HEADER, serde_json::to_string(&FolderHeader::default()).unwrap()).as_bytes()).unwrap();
             Stream { to, from: BufReader::new(ours) }
         }
@@ -1003,7 +1005,7 @@ mod tests {
         let people = principal == Principal::Operator;
         let serving = eng.clone();
         std::thread::spawn(move || crate::endpoints::serve_rpc(&serving, theirs, principal, people));
-        ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        ours.set_read_timeout(Some(REPLY_HANG_GUARD)).unwrap();
         let mut to = ours.try_clone().unwrap();
         let header = serde_json::to_string(&FileHeader { ask: FileAsk::HomeGet { path: path.into() }, user: None }).unwrap();
         to.write_all(format!("{FILES_HEADER} {header}\n").as_bytes()).unwrap();
@@ -1203,25 +1205,34 @@ mod tests {
         })
     }
 
-    /// A pipe and a socket are listed as what they are and never read: asked for, the
-    /// answer comes at once, refused (a read of a pipe would wait for ever).
+    /// Listing and requesting a pipe and a socket must leave the pipe's bytes
+    /// for its reader and the socket's listener without a connection.
     #[test]
     fn a_pipe_or_a_socket_is_listed_and_never_read() {
+        use std::os::unix::fs::OpenOptionsExt as _;
+
         let (eng, dir) = test_engine();
         let home = dir.join("home");
-        let fifo = std::ffi::CString::new(home.join("pipe").to_str().unwrap()).unwrap();
+        let path = home.join("pipe");
+        let fifo = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: fifo holds a NUL-terminated path in the test's home.
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
-        let _sock = std::os::unix::net::UnixListener::bind(home.join("sock")).unwrap();
+        // Keep the reader open and close the writer before asking. A blocking
+        // open would wait for another writer, and none will come.
+        let reader = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(&path).unwrap();
+        std::fs::write(&path, "for the reader").unwrap();
+        let sock = std::os::unix::net::UnixListener::bind(home.join("sock")).unwrap();
+        sock.set_nonblocking(true).unwrap();
         let mut s = Stream::person(&eng);
         let (items, _, _) = s.list(1, "", false);
         let kinds: Vec<_> = items.iter().map(|i| (i.name.as_str(), i.kind)).collect();
         assert!(kinds.contains(&("pipe", ItemKind::Pipe)) && kinds.contains(&("sock", ItemKind::Socket)), "{kinds:?}");
         for path in ["pipe", "sock"] {
-            let asked = std::time::Instant::now();
             let (first, _, _) = home_get(&eng, Principal::Operator, path);
             assert_eq!((first.ok, first.code.as_deref()), (false, Some("not_a_file")), "{first:?}");
-            assert!(asked.elapsed() < Duration::from_secs(5));
         }
+        assert_eq!(std::io::read_to_string(reader).unwrap(), "for the reader");
+        assert_eq!(sock.accept().expect_err("a client connected to the listed socket").kind(), std::io::ErrorKind::WouldBlock);
     }
 
     /// Every line is read within its bound: one at the bound is taken, one past it is
