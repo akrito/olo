@@ -1003,12 +1003,21 @@ fn rebuild_initramfs(progress: &mut dyn FnMut(String)) -> Result<(), String> {
     for r in readers {
         let _ = r.join();
     }
-    let why = |last: &str| last.trim().trim_start_matches("dracut").trim_start_matches("==> ERROR:").trim_start_matches(['[', 'F', 'E', ']', ':', ' ']).to_owned();
     match child.wait() {
         Ok(s) if s.success() => Ok(()),
-        Ok(_) => Err(format!("{name}: {}", why(&last))),
+        Ok(_) => Err(format!("{name}: {}", initramfs_error(&last))),
         Err(e) => Err(format!("{name}: {e}")),
     }
+}
+
+fn initramfs_error(last: &str) -> &str {
+    let line = last.trim();
+    for prefix in ["==> ERROR:", "dracut[F]:", "dracut[E]:", "dracut:"] {
+        if let Some(message) = line.strip_prefix(prefix) {
+            return message.trim_start();
+        }
+    }
+    line
 }
 
 /// What a line of dracut's says of how it goes (`kernel`: the image
@@ -1839,6 +1848,8 @@ mod tests {
     /// (Arch's) as the progress said under the finding.
     #[test]
     fn the_image_maker_says_how_it_goes() {
+        assert_eq!(super::initramfs_error("==> ERROR: Failed to write the image"), "Failed to write the image");
+        assert_eq!(super::initramfs_error("dracut[E]: Empty image"), "Empty image");
         let mut kernel = String::new();
         let lines = [
             "dracut[I]: Executing: /usr/bin/dracut --kver=7.2.15-300.fc45.x86_64 --force --verbose",
