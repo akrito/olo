@@ -90,6 +90,7 @@ pub struct Config {
     pub disable_sandbox_filesystem: bool,
     pub disable_sandbox_syscalls: bool,
     pub disable_sandbox_network: bool,
+    pub use_syslog: bool,
     pub check_space: bool,
     pub disable_download_timeout: bool,
 }
@@ -155,6 +156,7 @@ impl Config {
                     "DisableSandboxFilesystem" => c.disable_sandbox_filesystem = true,
                     "DisableSandboxSyscalls" => c.disable_sandbox_syscalls = true,
                     "DisableSandboxNetwork" => c.disable_sandbox_network = true,
+                    "UseSyslog" => c.use_syslog = true,
                     "CheckSpace" => c.check_space = true,
                     "DisableDownloadTimeout" => c.disable_download_timeout = true,
                     _ => {}

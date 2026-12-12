@@ -34310,7 +34310,9 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   hook folders, `GPGDir`, `SigLevel` (and the local and remote files'
   and each repository's, merged as pacman merges them), `IgnorePkg`,
   `IgnoreGroup`, `NoUpgrade`, `NoExtract`, `ParallelDownloads`,
-  `DownloadUser`, `CheckSpace`, each repository's servers and `Usage`.
+  `DownloadUser`, `CheckSpace`, `UseSyslog`, each repository's servers and `Usage`.
+  Previews leave logging off. OS Updates uses libalpm's own downloader
+  and never runs the command in `XferCommand`.
 - **Checking never touches pacman's lists.** `refresh` fetches each
   list (`If-Modified-Since` the copy's, each server in turn) into
   `~/.cache/olo/pacman/sync`, `local` there a link to pacman's; a list

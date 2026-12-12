@@ -303,6 +303,7 @@ alpm! {
     fn alpm_strerror(c_int) -> *const c_char;
     fn alpm_option_add_cachedir(*mut c_void, *const c_char) -> c_int;
     fn alpm_option_add_hookdir(*mut c_void, *const c_char) -> c_int;
+    fn alpm_option_set_usesyslog(*mut c_void, c_int) -> c_int;
     fn alpm_option_set_gpgdir(*mut c_void, *const c_char) -> c_int;
     fn alpm_option_set_logfile(*mut c_void, *const c_char) -> c_int;
     fn alpm_option_set_sandboxuser(*mut c_void, *const c_char) -> c_int;
@@ -664,6 +665,7 @@ impl Transaction {
                 self.set(what, |_, h| unsafe { add(h, cstring(v).as_ptr()) })?;
             }
         }
+        self.set("UseSyslog", |l, h| unsafe { (l.alpm_option_set_usesyslog)(h, c_int::from(config.use_syslog && !self.preview)) })?;
         self.set("CheckSpace", |l, h| unsafe { (l.alpm_option_set_checkspace)(h, c_int::from(config.check_space)) })?;
         self.set("DisableDownloadTimeout", |l, h| unsafe { (l.alpm_option_set_disable_dl_timeout)(h, c_ushort::from(config.disable_download_timeout)) })?;
         self.set("ParallelDownloads", |l, h| unsafe { (l.alpm_option_set_parallel_downloads)(h, config.parallel_downloads.max(1)) })?;
