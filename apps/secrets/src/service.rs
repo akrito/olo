@@ -647,10 +647,28 @@ impl ItemObj {
             let c = store.collection_mut(&self.collection).ok_or_else(|| Error::NoSuchObject(self.collection.clone()))?;
             let Some(i) = c.items.iter().position(|i| i.id == self.id) else { return Err(Error::NoSuchObject("no such item".into())) };
             let item = c.items.remove(i);
-            c.modified = store::now();
-            store.note_gone(&self.collection, &item.label, &item.attributes);
+            let modified = std::mem::replace(&mut c.modified, store::now());
+            if self.collection != store::SESSION {
+                // Keep the mutex until the save succeeds. A caller that
+                // retries after a write error must find the same item.
+                let name = store::identity(&self.collection, &item.label, &item.attributes);
+                let changed = store.data.changed.contains(&name);
+                let deleted = store.data.deleted.contains(&name);
+                store.note_gone(&self.collection, &item.label, &item.attributes);
+                if let Err(e) = store.save() {
+                    let c = store.collection_mut(&self.collection).expect("collection still held");
+                    c.items.insert(i, item);
+                    c.modified = modified;
+                    if !deleted {
+                        store.data.deleted.remove(&name);
+                    }
+                    if changed {
+                        store.data.changed.insert(name);
+                    }
+                    return Err(fdo::Error::Failed(e).into());
+                }
+            }
         }
-        self.state.save();
         let p = item_path(&self.collection, self.id);
         let own = SignalEmitter::new(conn, collection_path(&self.collection))?;
         CollectionObj::item_deleted(&own, p.as_ref()).await?;

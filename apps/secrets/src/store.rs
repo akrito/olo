@@ -195,7 +195,9 @@ impl Store {
         let tmp = self.path.with_extension("store.tmp");
         let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
         f.write_all(&sealed).and_then(|()| f.sync_all()).map_err(|e| format!("{}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| format!("{}: {e}", self.path.display()))
+        std::fs::rename(&tmp, &self.path).map_err(|e| format!("{}: {e}", self.path.display()))?;
+        let dir = self.path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        std::fs::File::open(dir).and_then(|d| d.sync_all()).map_err(|e| format!("{}: {e}", dir.display()))
     }
 
     pub fn collection(&self, id: &str) -> Option<&Collection> {
@@ -421,6 +423,78 @@ mod tests {
             created: 1,
             modified: 1,
         }
+    }
+
+    #[test]
+    fn a_failed_delete_keeps_the_item_for_retry() {
+        use std::{fs, process::Command, time::Duration};
+        use zbus::zvariant::OwnedObjectPath;
+
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let Some(dir) = std::env::var_os("SECRETS_DELETE_CHILD") else {
+            let folder = crate::test_dir::with_limit("delete-", 102);
+            let dir = folder.path();
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "store::tests::a_failed_delete_keeps_the_item_for_retry", "--nocapture"])
+                .env_clear()
+                .env("SECRETS_DELETE_CHILD", dir)
+                .env("HOME", dir)
+                .env("TMPDIR", dir)
+                .env("XDG_CONFIG_HOME", dir)
+                .env("XDG_RUNTIME_DIR", dir)
+                .env("WAYLAND_DISPLAY", "test-display")
+                .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent")
+                .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/bus", dir.display()))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        };
+        let (_done, guard) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            if matches!(guard.recv_timeout(HANG_GUARD), Err(std::sync::mpsc::RecvTimeoutError::Timeout)) {
+                eprintln!("private Delete test stalled");
+                std::process::exit(1);
+            }
+        });
+        let dir = PathBuf::from(dir);
+        let address = format!("unix:path={}/bus", dir.display());
+        let mut bus = smol::block_on(olo_bus::bus::Bus::for_address(Some(&address))).unwrap();
+        let _bus = smol::spawn(async move { bus.run().await.unwrap() });
+        let path = dir.join("secrets.store");
+        let key = new_key();
+        let mut store = Store::open(&path, key.clone()).unwrap();
+        store.data.serving_since = Some(1);
+        let id = store.put(LOGIN, item(&[("application", "sam")], b"one"), true).unwrap();
+        store.put(LOGIN, item(&[("application", "ana")], b"two"), true).unwrap();
+        store.note_changed(LOGIN, id);
+        store.collection_mut(LOGIN).unwrap().modified = 1;
+        store.save().unwrap();
+        let before = store.data.clone();
+        let state = crate::service::State::new(store);
+        let connect = || zbus::blocking::connection::Builder::address(address.as_str()).unwrap().build().unwrap();
+        let server = connect();
+        smol::block_on(state.export(server.inner().object_server())).unwrap();
+        let client = connect();
+        let item = zbus::blocking::Proxy::new(&client, server.unique_name().unwrap().to_string(), crate::service::item_path(LOGIN, id), "org.freedesktop.Secret.Item").unwrap();
+        let delete = || item.call::<_, _, OwnedObjectPath>("Delete", &());
+
+        // A directory in the staging file's place makes the write fail
+        // even if the test can write to read-only files.
+        let obstacle = path.with_extension("store.tmp");
+        fs::create_dir(&obstacle).unwrap();
+        assert!(matches!(delete(), Err(zbus::Error::MethodError(..))), "Item.Delete reported success after a failed save");
+        assert_eq!(item.get_property::<String>("Label").unwrap(), "a");
+        assert_eq!(state.store.lock().unwrap().data, before);
+        assert_eq!(Store::open(&path, key.clone()).unwrap().collection(LOGIN), before.collections.first());
+        fs::remove_dir(obstacle).unwrap();
+        assert_eq!(delete().unwrap().as_str(), "/");
+        let reopened = Store::open(&path, key).unwrap();
+        let items = &reopened.collection(LOGIN).unwrap().items;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].secret.as_slice(), b"two");
+        assert!(reopened.data.changed.is_empty());
+        assert_eq!(reopened.data.deleted, before.changed);
     }
 
     #[test]
