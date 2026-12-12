@@ -29147,10 +29147,13 @@ in layers; done so far, **the engine** (crates/diskbackup):
   source to back it up. With both home and a folder on a drive selected,
   DiskBackup follows the folder's path without listing the drive. It skips
   links into other drives. Mounts below a source need their own
-  entries. The default `~` alone never opts into a drive. When this rules
-  out every source, both services stop before saving a snapshot or
-  deciding which older backups to forget. Restore writes
+  entries. The default `~` alone never opts into a drive. Restore writes
   only the entries the snapshot contains, so an omitted drive stays put.
+- **No readable source.** If no source remains in the plan, or the walk
+  cannot list any of them, the service reports the paths that failed.
+  It saves no snapshot and forgets no older backups. A folder it can
+  list counts even when empty. Older snapshots with an empty source
+  list stay in the store and take no place in the retention policy.
 - **Backing up** (`backup.rs`): a file whose size, times and inode are as
   in the last snapshot isn't read (its chunks taken as they were); the
   rest are read with O_NOATIME and let go of from the page cache after

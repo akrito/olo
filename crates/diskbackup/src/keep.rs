@@ -32,7 +32,9 @@ fn periods(t: i64) -> [i64; 4] {
 
 /// The snapshots (any order) to forget under `policy`.
 pub fn to_forget(snapshots: &[(Id, Snapshot)], policy: Policy) -> Vec<Id> {
-    let mut by_time: Vec<&(Id, Snapshot)> = snapshots.iter().collect();
+    // Older services could save a snapshot with no sources. Leave it
+    // alone and never let it take the place of a usable backup.
+    let mut by_time: Vec<&(Id, Snapshot)> = snapshots.iter().filter(|(_, s)| !s.paths.is_empty()).collect();
     by_time.sort_by_key(|s| std::cmp::Reverse(s.1.time));
     // Every one within the hour before the newest (the newest too).
     let newest = by_time.first().map_or(0, |s| s.1.time);
@@ -64,7 +66,7 @@ mod tests {
     fn snap(t: i64) -> (Id, Snapshot) {
         let mut id = [0u8; 32];
         id[..8].copy_from_slice(&t.to_le_bytes());
-        (Id(id), Snapshot { time: t, host: "h".into(), paths: vec![], tree: Id::default(), parent: None, summary: Summary::default(), extra: Vec::new() })
+        (Id(id), Snapshot { time: t, host: "h".into(), paths: vec!["/home/sam".into()], tree: Id::default(), parent: None, summary: Summary::default(), extra: Vec::new() })
     }
 
     /// Every 20 minutes for 3 days: the last hour's, 24 hourly, 3 daily
@@ -89,5 +91,19 @@ mod tests {
         // two before it, 20 and 40 minutes before).
         let forget = to_forget(&all, Policy { hourly: 0, daily: 0, weekly: 0, monthly: 0 });
         assert_eq!(forget.len(), all.len() - 3);
+    }
+
+    #[test]
+    fn old_snapshots_without_sources_never_take_a_place_or_get_forgotten() {
+        let policy = Policy { hourly: 2, daily: 0, weekly: 0, monthly: 0 };
+        let mut all = vec![snap(0), snap(7200), snap(14400)];
+        let oldest = all[0].0;
+        for time in [21600, 10800, 28800] {
+            let mut empty = snap(time);
+            empty.1.paths.clear();
+            all.push(empty);
+            let forgotten = to_forget(&all, policy);
+            assert_eq!(forgotten, [oldest], "{} empty records", all.len() - 3);
+        }
     }
 }

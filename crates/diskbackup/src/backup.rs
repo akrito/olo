@@ -99,11 +99,14 @@ impl Sources {
                 plan.errors.push(if path == &mount { reason } else { format!("Skipped {}. {reason}", path.display()) });
                 continue;
             }
-            if path.exists() {
-                plan.out.extend(mounts.below(path));
-                if !plan.paths.contains(path) {
+            match path.try_exists() {
+                Ok(true) if !plan.paths.contains(path) => {
+                    plan.out.extend(mounts.below(path));
                     plan.paths.push(path.clone());
                 }
+                Ok(true) => {}
+                Ok(false) => plan.errors.push(format!("{}: not there", path.display())),
+                Err(e) => plan.errors.push(format!("{}: {e}", path.display())),
             }
         }
         // A drive can be listed alongside its parent. Start a fresh
@@ -111,7 +114,7 @@ impl Sources {
         for path in &plan.paths {
             plan.out.remove(path);
         }
-        if plan.paths.is_empty() && !plan.errors.is_empty() {
+        if plan.paths.is_empty() {
             return Err(no_source(&plan.errors));
         }
         Ok(plan)
@@ -126,7 +129,7 @@ struct Plan {
 }
 
 fn no_source(errors: &[String]) -> Error {
-    let message = format!("No backup source could be read. {}", errors.join("\n"));
+    let message = if errors.is_empty() { "No backup folders were selected.".to_owned() } else { format!("No backup source could be read. {}", errors.join("\n")) };
     tracing::warn!("DiskBackup: {message}");
     std::io::Error::other(message).into()
 }
@@ -256,6 +259,10 @@ struct Walk<'a, 'r> {
 /// (the last finished snapshot), and going on from where an unfinished one
 /// of this computer's since got to; the snapshot kept, and its id.
 pub fn backup(repo: &mut Repo, opts: &Options, parent: Option<(Id, &Snapshot)>, cancel: &AtomicBool, progress: &Progress) -> Result<(Id, Snapshot)> {
+    backup_plan(repo, opts, parent, cancel, progress, opts.sources.plan("backing up files")?)
+}
+
+fn backup_plan(repo: &mut Repo, opts: &Options, parent: Option<(Id, &Snapshot)>, cancel: &AtomicBool, progress: &Progress, plan: Plan) -> Result<(Id, Snapshot)> {
     let started = Instant::now();
     let stored = repo.stored;
     progress.stage.store(READING, Relaxed);
@@ -266,7 +273,6 @@ pub fn backup(repo: &mut Repo, opts: &Options, parent: Option<(Id, &Snapshot)>, 
     let after = parent.map_or(i64::MIN, |(_, s)| s.time);
     let resume = unfinished.iter().filter(|(_, s)| s.time > after).max_by_key(|(_, s)| (s.summary.files, s.time));
     progress.resuming.store(resume.is_some(), Relaxed);
-    let plan = opts.sources.plan("backing up files")?;
     let mut summary = Summary::default();
     for error in &plan.errors {
         omitted(&mut summary, error.clone());
@@ -313,7 +319,15 @@ pub fn backup(repo: &mut Repo, opts: &Options, parent: Option<(Id, &Snapshot)>, 
     };
     let before = Before { done: parent_root, unfinished: resume.and_then(|(_, s)| w.repo.tree(&s.tree).ok()), frontier: resume.is_some() };
     w.enter(None);
-    let root = match w.ancestors(Path::new("/"), before, &plan.paths).and_then(|()| w.leave()) {
+    let walked = w.ancestors(Path::new("/"), before, &plan.paths).and_then(|()| {
+        // A source can disappear after the plan. Only a folder that we
+        // actually listed counts, including a readable empty one.
+        if w.summary.dirs == 0 {
+            return Err(no_source(&w.summary.errors));
+        }
+        w.leave()
+    });
+    let root = match walked {
         Ok(root) => root,
         Err(e) => {
             // Stopped: what's done so far kept, so the next goes on from
@@ -494,8 +508,13 @@ impl Walk<'_, '_> {
             }
         }
         if whole {
-            let dev = std::fs::symlink_metadata(at)?.dev();
-            return self.dir(at, prev, dev);
+            return match std::fs::symlink_metadata(at) {
+                Ok(md) => self.dir(at, prev, md.dev()),
+                Err(e) => {
+                    self.summary.errors.push(format!("{}: {e}", at.display()));
+                    Ok(())
+                }
+            };
         }
         for (name, paths) in below {
             self.passing(&prev, &name);
@@ -524,14 +543,27 @@ impl Walk<'_, '_> {
     /// Folder `path`, everything in it, into its level (entered).
     fn dir(&mut self, path: &Path, prev: Before, dev: u64) -> Result<()> {
         self.check()?;
-        self.summary.dirs += 1;
-        let mut names: Vec<std::ffi::OsString> = match std::fs::read_dir(path) {
-            Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.file_name())).collect(),
+        let entries = match std::fs::read_dir(path) {
+            Ok(rd) => rd,
             Err(e) => {
                 self.summary.errors.push(format!("{}: {e}", path.display()));
-                Vec::new()
+                return Ok(());
             }
         };
+        let mut names = Vec::new();
+        let mut failed = false;
+        for entry in entries {
+            match entry {
+                Ok(e) => names.push(e.file_name()),
+                Err(e) => {
+                    failed = true;
+                    self.summary.errors.push(format!("{}: {e}", path.display()));
+                }
+            }
+        }
+        if !failed || !names.is_empty() {
+            self.summary.dirs += 1;
+        }
         names.sort_by(|a, b| a.as_encoded_bytes().cmp(b.as_encoded_bytes()));
         for name in names {
             self.check()?;
@@ -706,4 +738,44 @@ pub fn unchanged_since(kept: &Node, path: &Path) -> bool {
 fn open_gently(p: &Path) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOATIME).open(p).or_else(|_| std::fs::File::open(p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Key, LocalStore, test_dir};
+    use std::{fs, sync::Arc};
+
+    #[test]
+    fn no_source_left_after_planning_saves_nothing() {
+        let scratch = test_dir::new("source-gone-");
+        let dir = scratch.path();
+        let table = dir.join("mountinfo");
+        fs::write(&table, "").unwrap();
+        let paths = ["first".into(), "second".into()];
+        let sources = Sources::new(&paths, |name| dir.join(name)).with_table(table);
+        let opts = Options { sources, excludes: &Excludes::none(), host: "test".into(), one_file_system: true };
+        let mut repo = Repo::init(Arc::new(LocalStore::new(dir.join("store"))), Key::generate(), Some(dir.join("cache"))).unwrap();
+        let cancel = AtomicBool::new(false);
+        let progress = Progress::default();
+        for name in &paths {
+            fs::create_dir(dir.join(name)).unwrap();
+        }
+        let plan = opts.sources.plan("backing up files").unwrap();
+        fs::remove_dir(dir.join("first")).unwrap();
+        fs::remove_dir(dir.join("second")).unwrap();
+        // read_dir now fails even if the backup can still stat this path.
+        fs::write(dir.join("second"), "replaced").unwrap();
+        let result = backup_plan(&mut repo, &opts, None, &cancel, &progress, plan);
+        assert!(repo.snapshots().unwrap().is_empty(), "saved a snapshot without a readable source");
+        let error = result.unwrap_err().to_string();
+        for name in &paths {
+            assert!(error.contains(&dir.join(name).display().to_string()), "{error}");
+        }
+        fs::create_dir(dir.join("first")).unwrap();
+        let (_, empty) = backup(&mut repo, &opts, None, &cancel, &progress).unwrap();
+        assert_eq!(empty.summary.files, 0);
+        assert_eq!(empty.summary.dirs, 1);
+        assert_eq!(empty.summary.errors.len(), 1);
+    }
 }

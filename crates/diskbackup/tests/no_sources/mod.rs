@@ -13,20 +13,44 @@ thread_local! {
 
 #[test]
 fn an_excluded_home_cannot_displace_an_older_backup() {
+    cannot_back_up(true);
+}
+
+#[test]
+fn missing_sources_cannot_displace_an_older_backup() {
+    cannot_back_up(false);
+}
+
+fn cannot_back_up(mounted: bool) {
     let scratch = test_dir::new("no-source-");
     let dir = scratch.path();
     let home = dir.join("home");
-    std::fs::create_dir(&home).unwrap();
+    if mounted {
+        std::fs::create_dir(&home).unwrap();
+    }
     let table = dir.join("mountinfo");
-    std::fs::write(&table, format!("2 1 0:50 / {} rw - nfs4 server rw\n", home.display())).unwrap();
+    let info = if mounted {
+        let path = home.display().to_string().replace('\\', "\\134").replace(' ', "\\040").replace('\t', "\\011").replace('\n', "\\012");
+        format!("2 1 0:50 / {path} rw - nfs4 server rw\n")
+    } else {
+        String::new()
+    };
+    std::fs::write(&table, info).unwrap();
     let settings = Settings { target: Target::Folder { path: dir.join("store").display().to_string() }, ..Settings::default() };
     let repo = Repo::init(Arc::new(LocalStore::new(dir.join("store"))), Key::generate(), Some(dir.join("cache"))).unwrap();
     let mut open = Some(super::Opened { repo, parent: None, target: settings.target.clone(), leftover: None });
-    let sources = Sources::new(&settings.paths, |_| home.clone()).with_table(table);
+    let paths = if mounted { settings.paths.clone() } else { vec!["first".into(), "second".into()] };
+    let expand = |p: &str| if p == "~" { home.clone() } else { home.join(p) };
+    let sources = Sources::new(&paths, expand).with_table(table);
     FORGET.set(0);
     let result = super::try_backup(&settings, &mut open, sources);
     let saved = open.unwrap().repo.snapshots().unwrap();
     assert_eq!((saved.len(), FORGET.get()), (0, 0), "{result:?}");
     let error = result.unwrap_err();
-    assert!(error.contains(&home.display().to_string()) && error.contains("network"), "{error}");
+    for path in paths {
+        assert!(error.contains(&expand(&path).display().to_string()), "{error}");
+    }
+    if mounted {
+        assert!(error.contains("network") && error.contains("source"), "{error}");
+    }
 }
