@@ -2341,7 +2341,36 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Move the auto-placed layer surfaces on `from` to the main display;
     /// ones that named an output close when it is gone from the space.
     pub fn move_auto_layers(&mut self, from: &[Output]) {
-        let Some(main) = self.main_output() else { return };
+        let Some(main) = self.main_output() else {
+            // The last display left (a monitor that drops its link as it
+            // sleeps, the only one): there is no main display to move
+            // them to, and the display that comes back is a new one, with
+            // no layers of its own (`connector_connected`). Kept as those
+            // that came before any display are, for the first to come
+            // (`displays_changed`), and those that named the one that
+            // went closed, as below. Left on it, the desktop was on no
+            // display from then on, and Deskbar's bar, never closed, was
+            // not opened on the new one: the wallpaper and the pointer,
+            // nothing to click, till app_server was restarted (Inferno's
+            // monitor, at each sleep, 2026-12-11).
+            for output in from {
+                let (auto, named): (Vec<_>, Vec<_>) = layer_map_for_output(output).layers().cloned().partition(|l| l.user_data().get::<crate::shell::AutoOutput>().is_some());
+                for l in &named {
+                    l.layer_surface().send_close();
+                }
+                if auto.is_empty() {
+                    continue;
+                }
+                let mut map = layer_map_for_output(output);
+                for l in &auto {
+                    map.unmap_layer(l);
+                }
+                drop(map);
+                info!(display = output.name(), layers = auto.len(), "the last display left: those that follow the main display kept for the next");
+                self.homeless_layers.extend(auto);
+            }
+            return;
+        };
         for output in from.iter().filter(|o| **o != main) {
             if self.space.output_geometry(output).is_none() {
                 for l in layer_map_for_output(output).layers() {

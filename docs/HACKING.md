@@ -10150,6 +10150,15 @@ lint at a time).
   tray and menus and its workspaces' names (`workspace_name`: "D−1
   Workspace 2") all use it; `display_label` and `display_number_text`
   spell it, with a minus sign.
+  So is one that follows the main display when the last display leaves
+  (`move_auto_layers`; a monitor that drops its link as it sleeps, the
+  only one, comes back as a new display with no layers of its own): left
+  on the one that went, the desktop was on no display from then on, and
+  Deskbar's bar, which names its display, was never closed, so Deskbar
+  opened none on the new one (`sync_bars`): a wake showed the wallpaper
+  and a pointer with nothing to click (Inferno, 2026-12-11). Now the
+  desktop waits, and the bar is closed as when another display remains
+  (`tests/deskbar_clear.rs` holds the waiting).
   render.rs draws the layers itself, front to back: Overlay, the menus
   of the Top, Bottom and Background layers (Deskbar's, the desktop's
   right-click menu: `shell::layer_menus`), the windows' menus (their

@@ -12,6 +12,9 @@
 //!    leaves an untouched window on the left completely unmoved.
 //! 4. When a row Deskbar first takes its edge on a display with an already-open
 //!    floating window at that edge, the window lifts clear at once.
+//! 5. The only display leaving and coming back (a monitor that drops its link
+//!    as it sleeps) leaves a layer surface that named no display one
+//!    throughout, on the display again once it is back.
 
 use std::{
     fs::{File, OpenOptions},
@@ -164,6 +167,27 @@ impl TestServer {
 
     fn place(&self, id: u64, frame: Frame) {
         let _ = self.request(&Request::Place { id, frame });
+    }
+
+    fn only_display(&self) -> String {
+        match self.request(&Request::Outputs) {
+            Reply::Outputs { outputs } => outputs.first().expect("a display").name.clone(),
+            other => panic!("unexpected Outputs reply: {other:?}"),
+        }
+    }
+
+    fn plug_display(&self, name: &str, plugged: bool) {
+        match self.request(&Request::PlugDisplay { name: name.to_owned(), plugged }) {
+            Reply::Ok => {}
+            other => panic!("unexpected PlugDisplay reply: {other:?}"),
+        }
+    }
+
+    fn has_layer(&self, namespace: &str) -> bool {
+        match self.request(&Request::LayerClients) {
+            Reply::LayerClients { clients } => clients.iter().any(|(_, n)| n == namespace),
+            other => panic!("unexpected LayerClients reply: {other:?}"),
+        }
     }
 }
 
@@ -369,6 +393,16 @@ struct FakeDeskbar {
 
 impl FakeDeskbar {
     fn open(server: &TestServer, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
+        Self::open_on(server, true, anchor, exclusive_zone, w, h)
+    }
+
+    /// As Deskbar itself asks: for no display by name, so on the main one
+    /// and following it.
+    fn open_following(server: &TestServer, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
+        Self::open_on(server, false, anchor, exclusive_zone, w, h)
+    }
+
+    fn open_on(server: &TestServer, named: bool, anchor: Anchor, exclusive_zone: i32, w: u32, h: u32) -> Self {
         let stream = UnixStream::connect(&server.wayland_socket).expect("connect wayland");
         let conn = Connection::from_socket(stream).unwrap();
         let mut queue = conn.new_event_queue::<ClientState>();
@@ -379,7 +413,7 @@ impl FakeDeskbar {
 
         let compositor = app.compositor.as_ref().unwrap().clone();
         let layer_shell = app.layer_shell.as_ref().unwrap().clone();
-        let output = app.output.clone();
+        let output = app.output.clone().filter(|_| named);
         let surface = compositor.create_surface(&qh, ());
         let layer = layer_shell.get_layer_surface(&surface, output.as_ref(), Layer::Top, "deskbar".into(), &qh, ());
         let mut bar = Self { conn, queue, app, dir: server.guard.dir.clone(), seq: 0, surface, layer, _pool: None, _buffer: None, _file: None };
@@ -679,4 +713,29 @@ fn deskbar_restart_at_same_spot_leaves_covered_window_alone() {
     wait_until(&server, &mut [&mut win], "Deskbar layer back at TopRight", |s| (s.usable_area().width == 1104).then_some(()));
 
     assert_eq!(find_win(&server, "UnderBar").frame.unwrap(), before, "Deskbar restarting at the same spot must not move a window placed under it");
+}
+
+/// Inferno's monitor drops its link two and a half minutes into each sleep
+/// and comes back as a new display: the desktop, which names no display,
+/// was left on the one that went and on none from then on (the wallpaper
+/// and the pointer, nothing to click, at every wake: 2026-12-11). With no
+/// display such a layer surface is kept, and is on the next to come.
+#[test]
+fn deskbar_outlives_the_only_display_leaving() {
+    let server = TestServer::start("2560x1600");
+    let mut deskbar = FakeDeskbar::open_following(&server, Anchor::Top | Anchor::Right, 0, 172, 200);
+    wait_until(&server, &mut [], "Deskbar at Top Right", |s| (s.usable_area().width == 1104).then_some(()));
+    let display = server.only_display();
+
+    server.plug_display(&display, false);
+    assert!(server.has_layer("deskbar"), "with no display left Deskbar must still be a layer surface, kept for the next");
+
+    server.plug_display(&display, true);
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while server.usable_area().width != 1104 {
+        assert!(Instant::now() < deadline, "Deskbar must be on the display again once it is back");
+        deskbar.queue.roundtrip(&mut deskbar.app).unwrap();
+        std::thread::sleep(Duration::from_millis(12));
+    }
+    assert!(server.has_layer("deskbar"));
 }
