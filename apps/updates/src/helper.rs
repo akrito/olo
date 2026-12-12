@@ -572,7 +572,8 @@ mod tests {
         let tmp = scratch("cache");
         let root = tmp.path();
         std::fs::create_dir_all(root.join("etc")).unwrap();
-        std::fs::write(root.join("etc/pacman.conf"), "[options]\n").unwrap();
+        // The database cannot open. A bad file must still get its own refusal.
+        std::fs::write(root.join("etc/pacman.conf"), "[options]\nDBPath = /etc/pacman.conf\n").unwrap();
         let cache = root.join("var/cache/pacman/pkg");
         std::fs::create_dir_all(&cache).unwrap();
         let path = |n: &str| cache.join(n).display().to_string();
