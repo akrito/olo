@@ -781,6 +781,9 @@ impl Panel {
             }
             Panel::Touchpad => {
                 settings.touchpad = from.touchpad.clone();
+                // Send the effective direction. An omitted choice tells
+                // app_server to keep the current one for an older client.
+                settings.touchpad.mouse_natural_scroll = Some(from.touchpad.mouse_natural());
                 settings.mouse_speed = from.mouse_speed;
                 settings.focus_follows_mouse = from.focus_follows_mouse;
                 settings.tip_delay_ms = from.tip_delay_ms;
@@ -1025,6 +1028,24 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mouse_defaults_and_revert_send_the_wheel_direction() {
+        let old: Settings = serde_json::from_str(r#"{"touchpad":{"natural_scroll":true}}"#).unwrap();
+        assert!(old.touchpad.mouse_natural());
+        let mut settings = old.clone();
+        let page = Page::Whole(Panel::Touchpad);
+        page.reset(&mut settings, &Settings::default(), true);
+        assert_eq!(settings.touchpad.mouse_natural_scroll, Some(false));
+
+        let off = settings.clone();
+        page.reset(&mut settings, &Settings::default(), true);
+        assert_eq!(settings, off);
+
+        page.reset(&mut settings, &old, false);
+        assert_eq!(settings.touchpad.mouse_natural_scroll, Some(true));
+        assert!(settings.touchpad.natural_scroll);
+    }
 
     #[test]
     fn windows_defaults_and_revert_send_the_drag_key() {

@@ -15520,6 +15520,16 @@ own speed and acceleration (`profile: "custom"`); app_server's
 `configure_pointer` takes `mice::effective`. What gets in a mouse's way
 (a remapper's virtual pointer in the list, a receiver allowed to sleep)
 is shown with a button that opens Olo Doctor, which fixes it.
+
+**Wheel direction.** In Touchpad & Mouse ▸ Mouse, Natural scrolling
+sets the direction for mice and pointing sticks together. The touchpad
+has its own switch. Older files leave out
+`touchpad.mouse_natural_scroll`, so the wheel starts with the touchpad's
+direction (`touchpad.natural_scroll`). Preferences sends both choices
+explicitly. When an older client omits the wheel setting, app_server
+keeps any choice already made. Reset in the Wheel box and Defaults
+at the foot of the panel both turn natural scrolling off for the wheel.
+
 A **pointing stick** (`InputDeviceInfo::pointing_stick`: named so,
 scrolled on a held button by libinput's own default, or the PS/2 mouse
 on a ThinkPad's keyboard controller, `isa0060/serio1`, which is its
