@@ -17,6 +17,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *20:29* — The example measures both tab rows and gives each panel enough room for the wider row. Ethernet and Service Order now fit in full without widening the window.
 
 ![All eight Network tabs fit in the kit example](2026-12-12/202918-all-eight-network-tabs-fit-in-the-kit-example.png)
+### Mail selects several conversations
+
+*21:27* — Shift-click to select a range, or hold the command key and click individual conversations. Archive, Star, Mark as Read, Snooze, Move To and Trash act on the highlighted rows. The outline shows where the X key will add or remove a row.
+
+![Mail selects several conversations](2026-12-12/212715-mail-selects-several-conversations.png)
 
 ### Drag a tab out of a bundle
 
@@ -197,11 +202,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *09:39* — Armada shows the reset in German as “18. Dez.” instead of “Dec 18”. Token Pool follows the Deskbar clock on its graph and in its request list. Mail and Phone use the calendar’s names for older messages.
 
 ![Quota resets in the desktop language](2026-12-12/093926-quota-resets-in-the-desktop-language.png)
-### Mail: conversations checked together
-
-*14:40* — Mail's list chooses several conversations as every Olo list does: ⌘-click, ⇧-click and ⇧ with the arrows. Choosing several, or moving with ⌘ and the arrows, turns on check boxes in the rows' gutter (the kit's sunken BeOS box, a check box's gap before the subject); the highlight stays on the keyboard's row alone, and ⌘Space or X checks it. A frame and then an underline on the keyboard's row came first: the frame is a drop's mark in Olo's lists, and the underline read as a link. The reader says how many are checked and names the profile's keys.
-
-![Mail: conversations checked together](2026-12-12/144000-mail-conversations-checked-together.png)
 
 ### Token Pool shows when clients use their own sign-ins
 
