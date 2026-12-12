@@ -889,6 +889,40 @@ fn window_edges(p: &Parts, screen: Rect, out: &mut Vec<Finding>) {
     }
 }
 
+/// A small button centred in a menu bar has three points above and
+/// below it. Match the two frames so a panel beside the
+/// button, even at the same height, still gets checked.
+fn menu_button_lines(p: &Parts, edge: Rect, face: Rect) -> bool {
+    let near = |a: f32, b: f32| (a - b).abs() <= SAME;
+    p.grids.iter().any(|bar| {
+        if bar.height() != crate::metrics::MENU_BAR_HEIGHT || !near(edge.left(), bar.left()) || !near(edge.right(), bar.right()) {
+            return false;
+        }
+        let top = near(edge.top(), bar.top());
+        if !top && !near(edge.bottom(), bar.bottom()) {
+            return false;
+        }
+        if !p.controls.iter().any(|c| c.role == "MenuBarItem" && bar.contains_rect(c.rect)) {
+            return false;
+        }
+        p.controls.iter().any(|c| {
+            let r = c.rect;
+            if c.role != "Button" || r.height() != crate::metrics::SMALL_BUTTON_HEIGHT || !bar.contains_rect(r) || !c.clip.contains_rect(r) || (r.center().y - bar.center().y).abs() >= SAME {
+                return false;
+            }
+            // The inner bevel sits one line inside the frame. Its top
+            // ends where the right bevel begins (style::bevel).
+            let line = face.height();
+            let matches = |b: Rect, right: f32| {
+                let aligned = if top { near(face.top(), b.top()) } else { near(face.bottom(), b.bottom()) };
+                aligned && near(face.left(), b.left()) && near(face.right(), right)
+            };
+            let inner = r.shrink(line);
+            matches(r, r.right()) || matches(inner, inner.right()) || (top && matches(inner, inner.right() - line))
+        })
+    })
+}
+
 /// Two long lines side by side, a point or three apart: a box's edge
 /// almost on its container's (a box run down onto the tab view's edge).
 fn crowded_lines(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
@@ -930,6 +964,9 @@ fn crowded_lines(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
                 continue;
             }
             if overlap >= 0.5 * shorter && gap > touching && gap < LINE_ROOM {
+                if flat && (menu_button_lines(p, *a, *b) || menu_button_lines(p, *b, *a)) {
+                    continue;
+                }
                 let text = format!(
                     "two lines {gap:.1} pt apart (at {:.0},{:.0} and {:.0},{:.0}): an edge almost on another's; give it room (`metrics::BOX_INSET`, `WINDOW_INSET`)",
                     a.min.x, a.min.y, b.min.x, b.min.y

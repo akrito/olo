@@ -1781,7 +1781,7 @@ pub fn diamond(g: &mut Painter, r: Bounds<Pixels>, color: Hsla) {
 
 /// As tall as a tab strip's row and a pane's head, so the chrome under it
 /// keeps one rhythm.
-pub const BAR_HEIGHT: f32 = 26.0;
+pub const BAR_HEIGHT: f32 = crate::metrics::MENU_BAR_HEIGHT;
 const BAR_PAD: f32 = 8.0;
 
 /// What a bar's drawing and the bar's state share: which menu is open.

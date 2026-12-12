@@ -8553,9 +8553,12 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     `window-edge` (content nearer the window's edge than its inset, less
     4, unless in a bar or a view along that edge; a hundredth of a point
     nearer is the hair a shaped width adds to right-aligned text, Armada's
-    "0 items"), `crowded-lines` (two
-    long lines a point or three apart: a box's edge almost on its
-    container's; a scroll view's frame and bars are the kit's),
+    "0 items"), `crowded-lines` (two long lines almost touching,
+    such as a box's edge near its container's). The review allows a
+    scroll view's frame and bars. It also allows the frame and bevel
+    of a small button centred in a 26 pt menu bar against that bar's
+    own edges, even when the translated label makes the button wide.
+    Other checks include
     `control-edges` (controls down a column almost lined up, left or
     right, in the same section: check boxes' right edges are their
     labels'; a point an app marks for agents in what it draws, under 10

@@ -33,7 +33,7 @@ fn noted(mark: impl IntoElement, width: f32, text: impl Into<SharedString>, enab
 }
 
 /// A small button's height (`Button::small`).
-pub const SMALL_BUTTON_HEIGHT: f32 = 20.0;
+pub const SMALL_BUTTON_HEIGHT: f32 = m::SMALL_BUTTON_HEIGHT;
 
 type Handler = Rc<dyn Fn(&ClickEvent, &mut WindowCx)>;
 

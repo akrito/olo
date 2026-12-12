@@ -81,6 +81,48 @@ fn ui_lint_a_kit_form_is_clean() {
     assert_clean("the form", &form(false));
 }
 
+#[test]
+fn ui_lint_allows_a_wide_small_button_centred_in_the_menu_bar() {
+    use olo_kit::{
+        IntoElement as _, Menu, canvas,
+        menu::{BAR_HEIGHT, MenuBar},
+        style, theme,
+        widgets::SMALL_BUTTON_HEIGHT,
+    };
+
+    #[derive(Clone, Copy, Debug)]
+    struct Notice {
+        height: f32,
+        offset: f32,
+        panel: bool,
+    }
+    impl View for Notice {
+        type Message = ();
+
+        fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+            let bar = MenuBar::fixed(cx, vec![Menu::new("Notice").app_items(Some("notice")).close_quit()]).into_element().h(px(self.height));
+            let top = (self.height - SMALL_BUTTON_HEIGHT) / 2.0;
+            let button = Button::new("Start Fresh…").small().min_width(148.0);
+            let mut row = div().size_full().relative().child(bar).child(div().absolute().right(px(m::WINDOW_INSET)).top(px(top + self.offset)).child(button));
+            if self.panel {
+                let frame = canvas(|g, b| style::frame_rect(g, b, style::c(theme::palette().panel_text)));
+                row = row.child(frame.absolute().left(px(180.0)).top(px(top)).w(px(148.0)).h(px(SMALL_BUTTON_HEIGHT)));
+            }
+            row
+        }
+    }
+
+    let normal = Notice { height: BAR_HEIGHT, offset: 0.0, panel: false };
+    let draw = |notice| Lint::new().window(&WindowOptions::new("Notice", 640.0, BAR_HEIGHT + m::WINDOW_INSET), move |_| notice);
+    assert_clean("a small button in the menu bar", &draw(normal));
+    for notice in [Notice { panel: true, ..normal }, Notice { offset: 1.0, ..normal }, Notice { height: BAR_HEIGHT - 2.0, ..normal }] {
+        let found = draw(notice);
+        for &scale in olo_kit::lint::SCALES {
+            assert!(found.iter().any(|f| f.scale == scale && f.kind == "crowded-lines"), "missed the close edges of {notice:?} at {scale}×: {found:#?}");
+        }
+    }
+}
+
 struct NarrowFields([Child<TextField>; 3]);
 
 impl View for NarrowFields {

@@ -45,6 +45,9 @@ pub const MARK_SIZE: f32 = 12.0;
 /// Push buttons, menu fields and text controls share one height so rows
 /// of mixed controls line up.
 pub const CONTROL_HEIGHT: f32 = 24.0;
+/// A small button fits between the menu bar's two bevels.
+pub const SMALL_BUTTON_HEIGHT: f32 = 20.0;
+pub const MENU_BAR_HEIGHT: f32 = 26.0;
 /// Check boxes and radio buttons.
 pub const MARK_ROW: f32 = 20.0;
 /// Height of a line of plain text (labels in sliders, status bars).
