@@ -716,7 +716,7 @@ impl Doctor {
             // waits behind another; how long it has been at it.)
             Some(Outcome::Fixing) => Some(StringView::new(said).wrap(true).color(going)),
             Some(Outcome::Fixed) => Some(StringView::new(done).color(style::c(p.hue_text(olo_theme::Hue::Green)))),
-            Some(Outcome::Failed(e)) => Some(StringView::new(curled(e)).wrap(true).color(style::c(p.failure))),
+            Some(Outcome::Failed(e)) => Some(StringView::new(failure(e)).wrap(true).color(style::c(p.failure))),
             None => None,
         };
         // Checked to be done with the others (the button under the list),
@@ -798,8 +798,10 @@ impl Doctor {
     }
 }
 
-/// A card (a finding, or a group of lines), on the list's gutter; named
-/// for agents by `name` (a finding's title).
+fn failure(text: &str) -> String {
+    crate::fix::package_refusal(text).unwrap_or_else(|| curled(text))
+}
+
 /// Words as the window shows them: an apostrophe between two letters
 /// curled (Olo’s, isn’t), and one closing a plural’s (readers’), as on the
 /// rest of the desktop. Only what the window draws: the checks' words
@@ -831,6 +833,7 @@ pub(crate) fn curled(text: &str) -> String {
     olo_kit::words::of_said(&out)
 }
 
+/// The list gives each card a gutter. Agents read the finding’s title as the card’s name.
 fn card(name: Option<String>) -> Element {
     let paper = canvas(move |g, b| {
         style::card(g, b, &theme::palette(), false, false);
@@ -1021,7 +1024,7 @@ impl View for Doctor {
                                 .on_click(cx.listener(move |d: &mut Doctor, _: &ClickEvent, cx| d.fix(std::slice::from_ref(&id), cx))),
                         );
                         if let Some(Outcome::Failed(e)) = outcome {
-                            side = side.child(StringView::new(curled(e)).color(style::c(p.failure)));
+                            side = side.child(StringView::new(failure(e)).color(style::c(p.failure)));
                         }
                         lines = lines.child(row(mark(fine_ink), text, Some(side)));
                     }
@@ -1060,7 +1063,7 @@ impl View for Doctor {
                                     .on_click(cx.listener(move |d: &mut Doctor, _: &ClickEvent, cx| d.fix(std::slice::from_ref(&id), cx))),
                             );
                             if let Some(Outcome::Failed(e)) = outcome {
-                                side = side.child(StringView::new(curled(e)).color(style::c(p.failure)));
+                                side = side.child(StringView::new(failure(e)).color(style::c(p.failure)));
                             }
                             side
                         });
@@ -1087,7 +1090,7 @@ impl View for Doctor {
                             Some(Outcome::Fixing) => {
                                 text = text.child(StringView::new(self.progress.get(&f.id).cloned().unwrap_or_else(|| words(Some(f.severity)).0.to_owned())).wrap(true).color(ink.dim))
                             }
-                            Some(Outcome::Failed(e)) => text = text.child(StringView::new(curled(e)).wrap(true).color(style::c(p.failure))),
+                            Some(Outcome::Failed(e)) => text = text.child(StringView::new(failure(e)).wrap(true).color(style::c(p.failure))),
                             _ => {}
                         }
                         // (Back among the rest with a link, as Ignore set

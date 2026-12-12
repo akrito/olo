@@ -198,11 +198,15 @@ impl Setup {
             }
             Event::Failed { what, why, advice } => {
                 tracing::warn!("setup: {what}: {why}");
-                self.notes.push(format!("  {what}: {why}"));
-                self.outcome = Some(Outcome::Failed { what, why, advice });
                 if self.auto {
-                    eprintln!("olo-installer: failed: {}", self.notes.last().cloned().unwrap_or_default());
+                    eprintln!("olo-installer: failed:   {what}: {why}");
                 }
+                // The package message names the step and says what to do.
+                // Show it once, without the generic network advice.
+                if olo_doctor::fix::package_refusal(&why).is_none() {
+                    self.notes.push(format!("  {what}: {why}"));
+                }
+                self.outcome = Some(Outcome::Failed { what, why, advice });
             }
             Event::Stopped => {
                 // (As BeOS's: stopped, it can be begun again.)
@@ -396,9 +400,13 @@ impl Setup {
                 }
                 c = c.child(notes);
                 if let Some(Outcome::Failed { what, why, advice }) = &self.outcome {
-                    // ("Adding Olo to…" as part of a sentence: its first letter small.)
-                    let what = what.chars().next().map(|f| f.to_lowercase().chain(what.chars().skip(1)).collect::<String>()).unwrap_or_default();
-                    c = c.child(red(format!("The Installer couldn't finish {what}: {why}"))).child(words(advice.clone()));
+                    if let Some(detail) = olo_doctor::fix::package_refusal(why) {
+                        c = c.child(red(detail));
+                    } else {
+                        // ("Adding Olo to…" as part of a sentence: its first letter small.)
+                        let what = what.chars().next().map(|f| f.to_lowercase().chain(what.chars().skip(1)).collect::<String>()).unwrap_or_default();
+                        c = c.child(red(format!("The Installer couldn't finish {what}: {why}"))).child(words(advice.clone()));
+                    }
                 }
             }
             _ => match plan::unsuitable(&self.computer) {

@@ -26244,3 +26244,30 @@ cachy-update cerca aggiornamenti ogni giorno. Se anche Aggiornamenti di sistema 
 
 Automatic checks are off for cachy-update. You can still run it in Terminal.
 I controlli automatici di cachy-update sono disattivati. Puoi ancora eseguirlo nel Terminale.
+
+Couldn’t install {}. {}
+Impossibile installare {}. {}
+
+Couldn’t remove {}. {}
+Impossibile rimuovere {}. {}
+
+“{}” isn’t a valid package name.
+“{}” non è un nome di pacchetto valido.
+
+pacman.conf excludes {}.
+pacman.conf esclude {}.
+
+The configured repositories have no package named {}.
+Nei repository configurati non c’è alcun pacchetto chiamato {}.
+
+On Arch, update the whole system in OS Updates.
+Su Arch, aggiorna l’intero sistema in “Aggiornamenti di sistema”.
+
+On Arch, manage repositories in pacman.conf and update the system in OS Updates.
+Su Arch, gestisci i repository in pacman.conf e aggiorna il sistema in “Aggiornamenti di sistema”.
+
+These packages need a system update. Update the system in OS Updates first.
+Questi pacchetti richiedono un aggiornamento di sistema. Prima aggiorna il sistema in “Aggiornamenti di sistema”.
+
+{} If the lists are stale, update the whole system in OS Updates.
+{} Se gli elenchi sono obsoleti, aggiorna l’intero sistema in “Aggiornamenti di sistema”.

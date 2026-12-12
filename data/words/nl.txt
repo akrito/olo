@@ -26239,3 +26239,30 @@ cachy-update zoekt dagelijks naar updates. Als Systeemupdates ook automatisch zo
 
 Automatic checks are off for cachy-update. You can still run it in Terminal.
 Automatische controles van cachy-update staan uit. U kunt het programma nog steeds in Terminal uitvoeren.
+
+Couldn’t install {}. {}
+Kan {} niet installeren. {}
+
+Couldn’t remove {}. {}
+Kan {} niet verwijderen. {}
+
+“{}” isn’t a valid package name.
+‘{}’ is geen geldige pakketnaam.
+
+pacman.conf excludes {}.
+pacman.conf sluit {} uit.
+
+The configured repositories have no package named {}.
+De ingestelde pakketbronnen bevatten geen pakket met de naam {}.
+
+On Arch, update the whole system in OS Updates.
+Werk op Arch het hele systeem bij in ‘Systeemupdates’.
+
+On Arch, manage repositories in pacman.conf and update the system in OS Updates.
+Beheer op Arch de pakketbronnen in pacman.conf en werk het systeem bij in ‘Systeemupdates’.
+
+These packages need a system update. Update the system in OS Updates first.
+Voor deze pakketten is een systeemupdate nodig. Werk eerst het systeem bij in ‘Systeemupdates’.
+
+{} If the lists are stale, update the whole system in OS Updates.
+{} Als de lijsten verouderd zijn, werk dan het hele systeem bij in ‘Systeemupdates’.

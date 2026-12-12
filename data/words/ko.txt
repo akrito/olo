@@ -25986,3 +25986,30 @@ cachy-update는 매일 업데이트를 확인합니다. 운영체제 업데이�
 
 Automatic checks are off for cachy-update. You can still run it in Terminal.
 cachy-update의 자동 확인이 꺼져 있습니다. 터미널에서 실행할 수 있습니다.
+
+Couldn’t install {}. {}
+{} 설치에 실패했습니다. {}
+
+Couldn’t remove {}. {}
+{} 삭제에 실패했습니다. {}
+
+“{}” isn’t a valid package name.
+“{}”은(는) 올바른 패키지 이름이 아닙니다.
+
+pacman.conf excludes {}.
+pacman.conf에서 {} 패키지를 제외했습니다.
+
+The configured repositories have no package named {}.
+설정된 저장소에 이름이 {}인 패키지가 없습니다.
+
+On Arch, update the whole system in OS Updates.
+Arch에서는 “운영체제 업데이트”에서 시스템 전체를 업데이트하세요.
+
+On Arch, manage repositories in pacman.conf and update the system in OS Updates.
+Arch에서는 pacman.conf에서 저장소를 관리하고 “운영체제 업데이트”에서 시스템을 업데이트하세요.
+
+These packages need a system update. Update the system in OS Updates first.
+이 패키지에는 시스템 업데이트가 필요합니다. 먼저 “운영체제 업데이트”에서 시스템을 업데이트하세요.
+
+{} If the lists are stale, update the whole system in OS Updates.
+{} 목록이 오래되었다면 “운영체제 업데이트”에서 시스템 전체를 업데이트하세요.

@@ -25986,3 +25986,30 @@ cachy-update 每天检查更新。如果“系统更新”也自动检查，你�
 
 Automatic checks are off for cachy-update. You can still run it in Terminal.
 cachy-update 的自动检查已关闭。你仍可在终端中运行它。
+
+Couldn’t install {}. {}
+无法安装 {}。{}
+
+Couldn’t remove {}. {}
+无法移除 {}。{}
+
+“{}” isn’t a valid package name.
+“{}”不是有效的软件包名称。
+
+pacman.conf excludes {}.
+pacman.conf 排除了 {}。
+
+The configured repositories have no package named {}.
+已配置的软件仓库中没有名为 {} 的软件包。
+
+On Arch, update the whole system in OS Updates.
+在 Arch 上，请在“系统更新”中更新整个系统。
+
+On Arch, manage repositories in pacman.conf and update the system in OS Updates.
+在 Arch 上，请在 pacman.conf 中管理软件仓库，并在“系统更新”中更新系统。
+
+These packages need a system update. Update the system in OS Updates first.
+这些软件包需要更新系统。请先在“系统更新”中更新系统。
+
+{} If the lists are stale, update the whole system in OS Updates.
+{}如果列表已过时，请在“系统更新”中更新整个系统。

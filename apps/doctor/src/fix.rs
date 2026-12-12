@@ -1193,6 +1193,41 @@ fn package_progress(p: olo_system::packages::Progress) -> String {
     }
 }
 
+/// The reply stays in English for logs and the command line. Doctor and
+/// the Installer show the step and the reason in the window's language.
+/// Leave libalpm's own errors and unrelated steps alone.
+pub fn package_refusal(reply: &str) -> Option<String> {
+    use olo_kit::{tr, words};
+    let (step, reason) = if reply.starts_with("Installing ") || reply.starts_with("Removing ") { reply.split_once(": ")? } else { ("", reply) };
+    let detail = match reason {
+        "On Arch, update the whole system in OS Updates."
+        | "On Arch, manage repositories in pacman.conf and update the system in OS Updates."
+        | "These packages need a system update. Update the system in OS Updates first." => words::of_said(reason),
+        _ => {
+            if let Some(name) = reason.strip_prefix("Invalid package name \"").and_then(|s| s.strip_suffix("\".")) {
+                tr!("“{}” isn’t a valid package name.", name)
+            } else if let Some(name) = reason.strip_prefix("pacman.conf excludes ").and_then(|s| s.strip_suffix('.')) {
+                tr!("pacman.conf excludes {}.", name)
+            } else if let Some(name) = reason.strip_prefix("The configured repositories have no package named ").and_then(|s| s.strip_suffix('.')) {
+                tr!("The configured repositories have no package named {}.", name)
+            } else {
+                let error = reason.strip_suffix(" If the lists are stale, update the whole system in OS Updates.")?;
+                tr!("{} If the lists are stale, update the whole system in OS Updates.", words::of_said(error))
+            }
+        }
+    };
+    // A list longer than three ends in “and N more”. A single
+    // package name can also be an English word. Keep it as written.
+    let names = |list: &str| if list.ends_with(" more") { words::of_said(list) } else { list.to_owned() };
+    if step.is_empty() {
+        Some(detail)
+    } else if let Some(list) = step.strip_prefix("Installing ") {
+        Some(tr!("Couldn’t install {}. {}", names(list), detail))
+    } else {
+        step.strip_prefix("Removing ").map(|list| tr!("Couldn’t remove {}. {}", names(list), detail))
+    }
+}
+
 fn short_list(names: &[String]) -> String {
     match names.len() {
         0..=3 => names.join(", "),

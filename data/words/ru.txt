@@ -26748,3 +26748,30 @@ cachy-update проверяет обновления каждый день. Ес
 
 Automatic checks are off for cachy-update. You can still run it in Terminal.
 Автоматические проверки cachy-update отключены. Вы по-прежнему можете запустить его в Терминале.
+
+Couldn’t install {}. {}
+Не удалось установить {}. {}
+
+Couldn’t remove {}. {}
+Не удалось удалить {}. {}
+
+“{}” isn’t a valid package name.
+«{}» недопустимо в качестве имени пакета.
+
+pacman.conf excludes {}.
+Пакет {} исключён в pacman.conf.
+
+The configured repositories have no package named {}.
+В настроенных репозиториях нет пакета с именем {}.
+
+On Arch, update the whole system in OS Updates.
+В Arch обновите всю систему в приложении «Обновления ОС».
+
+On Arch, manage repositories in pacman.conf and update the system in OS Updates.
+В Arch настройте репозитории в pacman.conf и обновите систему в приложении «Обновления ОС».
+
+These packages need a system update. Update the system in OS Updates first.
+Для этих пакетов требуется обновление системы. Сначала обновите систему в приложении «Обновления ОС».
+
+{} If the lists are stale, update the whole system in OS Updates.
+{} Если списки устарели, обновите всю систему в приложении «Обновления ОС».
