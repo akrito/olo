@@ -881,6 +881,32 @@ impl VaultPrivateImport {
     }
 }
 
+/// The daemon supplies the caller's identity separately. The public key
+/// fingerprint pins the expected SubjectPublicKeyInfo at the point of use.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ReleaseSigning {
+    pub role: crate::VaultReleaseRole,
+    pub repo: String,
+    pub tag: String,
+    pub fingerprint: String,
+    /// Base64 of the CRX SHA-256 digest or the exact manifest. None checks permission only.
+    pub input: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SigningGrant {
+    pub handle: String,
+    pub repo: String,
+    pub tag: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct GrantedKey {
+    pub item_id: String,
+    pub role: crate::VaultReleaseRole,
+    pub fingerprint: String,
+}
+
 /// RPC request frame (`olo-armada` / `oa` → `olo-armadad`).
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2044,6 +2070,20 @@ pub enum Request {
     VaultAllowSsh {
         fingerprint: String,
     },
+    VaultSigningGrant {
+        tree_id: String,
+        item_id: Option<String>,
+        grant: Option<SigningGrant>,
+    },
+    VaultPublicKey {
+        tree_id: String,
+        item_id: String,
+    },
+    VaultSign {
+        tree_id: String,
+        item_id: String,
+        signing: ReleaseSigning,
+    },
     VaultActivate,
     /// (An older sender's, from when an item was shared with one agent at a time: answered
     /// in words, `vault_shares_gone`, every new daemon's Vault being every agent's. Its
@@ -2340,6 +2380,16 @@ pub enum ResponseData {
     AgyAuthStatus(AgyAuthStatus),
     AgyLoginSession(AgyLoginSession),
     Providers(Vec<ProviderConfigInfo>),
+    VaultPublicKey {
+        role: crate::VaultReleaseRole,
+        fingerprint: String,
+        spki: String,
+    },
+    VaultSigningGrants(Vec<GrantedKey>),
+    VaultSignature {
+        signature: String,
+        digest: String,
+    },
     VaultReserved {
         ssh_fingerprint: Option<String>,
     },

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use zeroize::Zeroizing;
 
 use crate::db::StoredVaultItem;
+use crate::vault_store::signing::{Grant, Run, Signed};
 use crate::vault_store::{FieldUse, MoveReceipt, VaultAccess, VaultError, VaultStore};
 
 pub const CONFIG: &str = "/etc/olo-armada/vault.json";
@@ -117,6 +118,24 @@ pub enum Call {
         fingerprint: String,
         access: VaultAccess,
     },
+    SigningGrant {
+        tree: String,
+        item: Option<String>,
+        grant: Option<Grant>,
+        access: VaultAccess,
+    },
+    PublicKey {
+        tree: String,
+        item: String,
+        access: VaultAccess,
+    },
+    SignRelease {
+        tree: String,
+        item: String,
+        request: olo_armada_proto::ReleaseSigning,
+        run: Run,
+        access: VaultAccess,
+    },
     SshKeys { tree: String },
     SshSign { tree: String, item: String, blob: Vec<u8>, data: Vec<u8>, flags: u32, reported_actor: String },
     Move { rows: usize },
@@ -132,6 +151,9 @@ pub enum Reply {
     Ok,
     Read(VaultItemDetail),
     Reserved(Option<String>),
+    PublicKey(olo_armada_proto::VaultReleaseRole, String, String),
+    Granted(Vec<olo_armada_proto::GrantedKey>),
+    Signed(Signed),
     SshKeys(Vec<(Vec<u8>, String, String)>),
     Signature(Vec<u8>),
     Moved(MoveReceipt),
@@ -238,6 +260,12 @@ fn answer(store: &VaultStore, stream: &mut impl Read, request: Call, move_limit:
             store.allow_ssh(&fingerprint, &access)?;
             Reply::Ok
         }
+        Call::SigningGrant { tree, item, grant, access } => Reply::Granted(store.grant_signing(&tree, item.as_deref(), grant, &access, at)?),
+        Call::PublicKey { tree, item, access } => {
+            let (role, fingerprint, spki) = store.public_key(&tree, &item, &access)?;
+            Reply::PublicKey(role, fingerprint, spki)
+        }
+        Call::SignRelease { tree, item, request, run, access } => store.sign_release(&tree, &item, &request, &run, &access, at)?.map_or(Reply::Ok, Reply::Signed),
         Call::SshKeys { tree } => Reply::SshKeys(store.ssh_keys(&tree, at)?),
         Call::SshSign { tree, item, blob, data, flags, reported_actor } => Reply::Signature(store.ssh_sign((&tree, &item), &blob, &data, flags, &reported_actor, at)?),
         Call::Check => Reply::Build(crate::engine::own_build_sha256()),

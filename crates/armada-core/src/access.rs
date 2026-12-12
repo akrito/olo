@@ -686,6 +686,7 @@ impl ArmadaEngine {
             // reads it; what one may remove, and what it may say an item came from, the
             // engine says. A share, an older sender's, is answered there in words.)
             Request::VaultList { tree_id, .. }
+            | Request::VaultSign { tree_id, .. }
             | Request::VaultImport { tree_id, .. }
             | Request::VaultRemove { tree_id, .. }
             | Request::VaultGrant { tree_id, .. }
@@ -713,6 +714,8 @@ impl ArmadaEngine {
             | Request::PathLimitsRemove
             | Request::HostSyncRetry
             | Request::VaultAllowSsh { .. }
+            | Request::VaultSigningGrant { .. }
+            | Request::VaultPublicKey { .. }
             | Request::VaultReserve { .. }
             | Request::VaultActivate
             | Request::VaultImportPrivate(_)

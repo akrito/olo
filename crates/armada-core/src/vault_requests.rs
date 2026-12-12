@@ -1,5 +1,6 @@
 use super::*;
 use crate::vault_backend::{Backend, Refusal, unavailable};
+use crate::vault_store::signing::{Grant, Run};
 use crate::vault_store::{FieldUse, VaultAccess};
 use crate::vault_wire::{Call, Reply};
 use olo_armada_proto::{VaultItemSummary, VaultShare, VaultStorage};
@@ -94,6 +95,43 @@ impl ArmadaEngine {
             }
             Request::VaultRemove { tree_id, item_id } => self.remove_vault_items(caller, agent.as_ref(), &tree_id, vec![item_id]),
             Request::VaultRemoveMany { tree_id, item_ids } => self.remove_vault_items(caller, agent.as_ref(), &tree_id, item_ids),
+            Request::VaultSigningGrant { tree_id, item_id, grant } => {
+                let grant = match grant {
+                    Some(target) => Some(Grant { run: self.signing_run(&tree_id, &target.handle, None)?, target }),
+                    None => None,
+                };
+                let request = Call::SigningGrant { tree: tree_id, item: item_id, grant, access };
+                let Reply::Granted(keys) = self.vault.backend.read().unwrap().call(request)? else { return Err(unavailable()) };
+                Ok(if keys.is_empty() { ResponseData::Ok } else { ResponseData::VaultSigningGrants(keys) })
+            }
+            Request::VaultPublicKey { tree_id, item_id } => {
+                let request = Call::PublicKey { tree: tree_id, item: item_id, access };
+                let Reply::PublicKey(role, fingerprint, spki) = self.vault.backend.read().unwrap().call(request)? else { return Err(unavailable()) };
+                Ok(ResponseData::VaultPublicKey { role, fingerprint, spki })
+            }
+            Request::VaultSign { tree_id, item_id, signing } => {
+                let actor = access.reported_actor.clone();
+                let run = self.signing_run(&tree_id, &actor, Some(&caller.principal))?;
+                let check = signing.input.is_none();
+                let role = signing.role.name();
+                let tag = signing.tag.clone();
+                let repo = signing.repo.clone();
+                let request = Call::SignRelease { tree: tree_id.clone(), item: item_id.clone(), request: signing, run, access };
+                let reply = self.vault.backend.read().unwrap().call(request)?;
+                if check && matches!(reply, Reply::Ok) {
+                    return Ok(ResponseData::Ok);
+                }
+                let Reply::Signed(signed) = reply else { return Err(unavailable()) };
+                let detail = serde_json::json!({
+                    "vault_signature": new_id(), "actor": actor, "repo": repo, "tag": tag,
+                    "item_id": item_id, "role": role, "grant": signed.grant_id, "granted_by": signed.granted_by, "sha256": signed.digest,
+                });
+                self.db.record_audit(None, "release_signed", &format!("{tree_id}/{item_id}"), detail.clone()).map_err(|e| e.refusal())?;
+                let words = format!("{actor} signed {repo} {tag} with the {role} key ({item_id}).");
+                self.emit(&tree_id, None, Some(&actor), EventKind::DaemonNotice, words, detail, None).map_err(|e| e.refusal())?;
+                self.resolve_caller_agent(caller)?;
+                Ok(ResponseData::VaultSignature { signature: signed.signature, digest: signed.digest })
+            }
             Request::VaultReserve { tree_id, item_id, role } => {
                 let request = Call::Reserve { tree: tree_id, item: item_id, role, access };
                 let Reply::Reserved(ssh_fingerprint) = self.vault.backend.read().unwrap().call(request)? else { return Err(unavailable()) };
@@ -130,6 +168,19 @@ impl ArmadaEngine {
             }
             _ => Err(("invalid_request".into(), "Unknown Vault request.".into())),
         }
+    }
+
+    fn signing_run(&self, tree: &str, handle: &str, caller: Option<&olo_armada_proto::Principal>) -> Result<Run, Refusal> {
+        let Some(ep) = self.endpoints.get(tree, handle).filter(|ep| !ep.is_closed() && caller.is_none_or(|c| *c == ep.principal())) else {
+            return Err(("forbidden".into(), "Choose an agent running in this project.".into()));
+        };
+        let Some(socket_id) = ep.run.file_name().and_then(|name| name.to_str()) else { return Err(unavailable()) };
+        // A fresh daemon can reuse a spawn number. Refuse the all-zero
+        // folder name left by run_name if it could not get random bytes.
+        if socket_id.bytes().all(|b| b == b'0') {
+            return Err(unavailable());
+        }
+        Ok(Run { agent_id: ep.agent_id.clone(), spawn: ep.spawn, socket_id: socket_id.to_owned() })
     }
 
     fn remove_vault_items(&self, caller: &CallerContext, agent: Option<&StoredAgent>, tree: &str, mut ids: Vec<String>) -> Result<ResponseData, Refusal> {

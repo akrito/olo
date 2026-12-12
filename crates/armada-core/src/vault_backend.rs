@@ -79,6 +79,7 @@ impl Backend {
             Self::Unavailable => Err(unavailable()),
             Self::Legacy(_) => {
                 let why = match request {
+                    Call::PublicKey { .. } | Call::SigningGrant { .. } | Call::SignRelease { .. } => "Release signing requires the Vault service. A legacy Vault offers release keys to SSH.",
                     Call::Reserve { .. } => "Set up the Vault service before importing a release key. A legacy Vault cannot keep it out of SSH.",
                     Call::AllowSsh { .. } => "Only the Vault service keeps release key fingerprints for SSH. This host still uses the legacy Vault.",
                     _ => "Set up the Vault service to share individual items.",

@@ -604,6 +604,7 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
             Some((act::AGENT, format!("host_update:updated:{target}")))
         }
         K::DaemonNotice if text("codex_rate_limit_menu").is_some() => Some((act::AGENT, format!("codex_rate_limit_menu:{}", handle?))),
+        K::DaemonNotice if text("vault_signature").is_some() => Some((act::AGENT, text("vault_signature")?)),
         K::DaemonNotice if text("vault_share_expired").is_some() || text("vault_share_refused").is_some() => {
             Some((act::AGENT, text("vault_share_expired").or_else(|| text("vault_share_refused"))?))
         }

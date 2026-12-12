@@ -17,6 +17,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+#[path = "vault_signing.rs"]
+pub mod signing;
+
 use crate::db::{DbError, StoredVaultItem, write_tx};
 use crate::vault::{VaultCrypto, field_named, without_private_keys};
 
@@ -120,6 +123,9 @@ impl VaultStore {
                 tree TEXT NOT NULL, item TEXT NOT NULL, role TEXT NOT NULL,
                 fingerprint TEXT, PRIMARY KEY (tree, item)
             );
+            CREATE TEMP TABLE signing_grants (
+                tree TEXT NOT NULL, item TEXT NOT NULL, grant_json TEXT NOT NULL, PRIMARY KEY (tree, item)
+            );
             CREATE TABLE IF NOT EXISTS release_ssh (fingerprint TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS moves (snapshot BLOB PRIMARY KEY, receipt TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS moved_rows (origin BLOB PRIMARY KEY);
@@ -170,6 +176,7 @@ impl VaultStore {
             if creator.is_some() && creator != added_by.as_deref() {
                 return Err(VaultError::NotCreator);
             }
+            Self::forget_signer(&tx, tree, id)?;
             tx.execute("DELETE FROM release_keys WHERE tree = ?1 AND item = ?2", [tree, id])?;
             tx.execute("DELETE FROM items WHERE tree = ?1 AND id = ?2", [tree, id])?;
         }
@@ -185,6 +192,9 @@ impl VaultStore {
         let tx = write_tx(&db)?;
         for id in ids {
             let mut summary = Self::summary(&tx, tree, id)?;
+            if !summary.share.allows(at) || share == VaultShare::Off {
+                Self::forget_signer(&tx, tree, id)?;
+            }
             summary.share = share;
             save_summary(&tx, &summary)?;
             audit(&tx, "share_changed", tree, id, "", actor)?;
@@ -205,6 +215,7 @@ impl VaultStore {
             let mut expired = Vec::with_capacity(rows.len());
             for row in rows {
                 let mut item: VaultItemSummary = serde_json::from_str(&row)?;
+                Self::forget_signer(&tx, &item.tree_id, &item.item_id)?;
                 item.share = VaultShare::Off;
                 save_summary(&tx, &item)?;
                 audit(&tx, "share_expired", &item.tree_id, &item.item_id, "", "Vault service")?;
@@ -236,7 +247,7 @@ impl VaultStore {
         {
             return Err(VaultError::Invalid("The key already has a different release role."));
         }
-        let ssh = crate::vault_release::ssh_identity(&fields, role)?.as_deref().map(fingerprint);
+        let ssh = crate::vault_release::open(&fields, role)?.ssh_identity().as_deref().map(fingerprint);
         tx.execute("INSERT OR IGNORE INTO release_keys (tree, item, role, fingerprint) VALUES (?1, ?2, ?3, ?4)", params![tree, item, role.name(), ssh])?;
         if let Some(id) = &ssh {
             // Keep the fingerprint even if the item goes. SSH must still refuse a copy.

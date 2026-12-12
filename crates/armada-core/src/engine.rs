@@ -5413,6 +5413,9 @@ impl ArmadaEngine {
             | Request::VaultRemoveMany { .. }
             | Request::VaultActivate
             | Request::VaultAllowSsh { .. }
+            | Request::VaultSigningGrant { .. }
+            | Request::VaultSign { .. }
+            | Request::VaultPublicKey { .. }
             | Request::VaultReserve { .. }
             | Request::VaultShare { .. }
             | Request::VaultGrant { .. }

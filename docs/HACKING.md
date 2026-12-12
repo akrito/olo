@@ -44264,6 +44264,43 @@ own copy of the key. A program running as the
 daemon's account can bypass `oa` and claim to be a person on the
 service socket.
 
+A person can run `oa vault public TREE ITEM` on a reserved item with
+sharing off. It prints the role, the SHA-256 fingerprint of the DER
+SubjectPublicKeyInfo and the public key in base64. This fingerprint
+and the SSH fingerprint cover different encodings.
+
+A person grants permission for a release with
+`oa vault grant-signing TREE AGENT OWNER/REPO TAG`. The named agent's
+current run can use each reserved key shared in the project at that
+moment. The command lists each item ID, role and public key
+fingerprint. Sharing or reserving another key later gives the run no
+permission to use it. Each item can have one grant. A new grant for
+the item replaces the previous one.
+
+Use `oa vault revoke-signing TREE` to end all grants in that project.
+Add `--item ITEM` to either command to change one key. The grant also
+ends when the run or share ends or the Vault service restarts. The
+reservation stays. The daemon identifies the run by the agent's socket.
+The service trusts the daemon to identify the caller. A program running
+as the daemon's account can bypass `oa` and grant itself permission
+on the service socket.
+
+Before building, check each pin with
+`oa vault check-signing TREE ITEM ROLE OWNER/REPO TAG FINGERPRINT`.
+Use `oa vault sign` with the same arguments to check again and sign.
+It reads stdin and prints a base64 signature. Chrome's RSA key signs
+the 32 raw bytes of the CRX SHA-256 digest with PKCS#1 v1.5. The service
+can check the digest length but cannot tell what was hashed. The other
+two keys sign the exact bytes of an `olo-release-v1` JSON manifest
+(up to 1 MiB) for the given repository and tag. File names must be
+unique and sorted. The service checks the manifest's structure. The
+release tool must check the files themselves.
+
+The service records the grant, actor, item, role and SHA-256 digest
+before returning a signature. The daemon records the same details
+in its audit log and the project's Activity before replying to the agent.
+Neither record includes the manifest or the private key.
+
 The Vault tab offers Set Up on legacy hosts. One administrator approval
 creates the account and starts its systemd service. Set Up enables the
 move once the service is ready. The daemon verifies the
