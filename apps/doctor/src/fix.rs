@@ -1430,20 +1430,26 @@ fn edit_kernel_arguments(root: &Path, adding: Option<&str>, edit: &dyn Fn(&str) 
     if let Ok(text) = std::fs::read_to_string(&grub) {
         // (An argument added goes where it is already, else in
         // GRUB_CMDLINE_LINUX, which every entry gets.)
-        let in_default = adding.is_some_and(|key| text.lines().any(|l| l.strip_prefix("GRUB_CMDLINE_LINUX_DEFAULT=\"").and_then(|v| v.strip_suffix('"')).is_some_and(|v| has(v, key))));
+        use olo_system::kernel_tuning::grub_assignment;
+        let assignments = text.lines().filter_map(grub_assignment);
+        let general = assignments.clone().any(|(name, _)| name == "GRUB_CMDLINE_LINUX");
+        let in_default = adding.is_some_and(|key| assignments.clone().any(|(name, v)| name == "GRUB_CMDLINE_LINUX_DEFAULT" && has(v, key)));
         let new: Vec<String> = text
             .lines()
-            .map(|l| {
-                for name in ["GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"] {
-                    let Some(v) = l.strip_prefix(&format!("{name}=\"")).and_then(|v| v.strip_suffix('"')) else { continue };
-                    let here = match adding {
-                        None => true,
-                        Some(key) if name == "GRUB_CMDLINE_LINUX_DEFAULT" => has(v, key),
-                        Some(key) => !in_default || has(v, key),
-                    };
-                    return if here { format!("{name}=\"{}\"", edit(v)) } else { l.to_owned() };
+            .map(|line| {
+                let Some((name, value)) = grub_assignment(line) else { return line.to_owned() };
+                let here = match adding {
+                    None => true,
+                    Some(key) if name == "GRUB_CMDLINE_LINUX_DEFAULT" => !general || has(value, key),
+                    Some(key) => !in_default || has(value, key),
+                };
+                if !here {
+                    return line.to_owned();
                 }
-                l.to_owned()
+                let end = line.trim_end().len() - 1;
+                let mut new = line.to_owned();
+                new.replace_range(end - value.len()..end, &edit(value));
+                new
             })
             .collect();
         let new = new.join("\n") + if text.ends_with('\n') { "\n" } else { "" };
@@ -1888,6 +1894,13 @@ mod tests {
             std::fs::write(p, t).unwrap();
         };
         let r = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+        w("etc/default/grub", "  GRUB_CMDLINE_LINUX_DEFAULT='quiet preempt=none'\n");
+        add_kernel_argument(&root, "preempt=full").unwrap();
+        add_kernel_argument(&root, "splash").unwrap();
+        assert_eq!(r("etc/default/grub"), "  GRUB_CMDLINE_LINUX_DEFAULT='quiet preempt=full splash'\n");
+        assert_eq!(kernel_argument(&root, "preempt").as_deref(), Some("preempt=full"));
+        remove_kernel_argument(&root, "preempt").unwrap();
+        assert_eq!(kernel_argument(&root, "splash").as_deref(), Some("splash"));
         w("etc/default/grub", "GRUB_TIMEOUT=5\nGRUB_CMDLINE_LINUX_DEFAULT=\"loglevel=3 quiet preempt=none\"\nGRUB_CMDLINE_LINUX=\"\"\n");
         add_kernel_argument(&root, "preempt=full").unwrap();
         add_kernel_argument(&root, "splash").unwrap();

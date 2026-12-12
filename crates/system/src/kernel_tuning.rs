@@ -273,6 +273,20 @@ fn kept_command_line(places: &Places) -> Option<(String, PathBuf)> {
     Some((line, file))
 }
 
+/// A quoted command line in /etc/default/grub. Keep the original line
+/// for editing so indentation and the choice of quotes survive.
+pub fn grub_assignment(line: &str) -> Option<(&str, &str)> {
+    let (key, value) = line.trim().split_once('=')?;
+    if !matches!(key, "GRUB_CMDLINE_LINUX" | "GRUB_CMDLINE_LINUX_DEFAULT") {
+        return None;
+    }
+    let quote = value.chars().next()?;
+    if !matches!(quote, '"' | '\'') {
+        return None;
+    }
+    Some((key, value.strip_prefix(quote)?.strip_suffix(quote)?))
+}
+
 /// The command line the boot loader's settings under `root` give every
 /// entry: GRUB's defaults (GRUB_CMDLINE_LINUX, then _DEFAULT: Arch keeps
 /// its own arguments in the second), else Limine's (CachyOS's
@@ -280,7 +294,7 @@ fn kept_command_line(places: &Places) -> Option<(String, PathBuf)> {
 /// to it).
 pub fn kept_in_boot_files(root: &Path) -> Option<String> {
     if let Ok(grub) = std::fs::read_to_string(root.join("etc/default/grub")) {
-        let value = |name: &str| grub.lines().rev().find_map(|l| l.strip_prefix(&format!("{name}=\""))?.strip_suffix('"')).map(str::to_owned);
+        let value = |name: &str| grub.lines().rev().filter_map(grub_assignment).find_map(|(key, value)| (key == name).then(|| value.to_owned()));
         let parts: Vec<String> = [value("GRUB_CMDLINE_LINUX"), value("GRUB_CMDLINE_LINUX_DEFAULT")].into_iter().flatten().filter(|v| !v.trim().is_empty()).collect();
         if value("GRUB_CMDLINE_LINUX").is_some() || !parts.is_empty() {
             return Some(parts.join(" "));
