@@ -2545,7 +2545,7 @@ over everything else. Frames are asked for only while it comes and
 goes: held, one timer wakes the window for its going, and once gone
 nothing runs. With no control so named, the box called `group` is lit
 (the palette's index names a control that is this computer's own by
-its kind: "Mail" for Security ▸ Passwords' "Mail to …"); false if
+its kind: "Mail" for Security ▸ Codes & Secrets' "Mail to …"); false if
 there's neither. Preferences uses it
 for `--show` (the command palette's settings); an agent can use it to
 show the person what it's talking about.
@@ -9455,8 +9455,8 @@ has too, shown there as it is in its own panel: a whole panel
 and StyledEdit's panes; AirPlay in Viewer's), some of Integrations'
 accounts (`Page::Accounts`: Mail's Google and Fastmail, Terminal's
 GitHub; one account alone has no tab over it), some of AI's boxes
-(`Page::Ai`: Weather's, Calendar's and Mail's assistant), Security's
-Passwords tab (`Page::Passwords`). The
+(`Page::Ai`: Weather's, Calendar's and Mail's assistant), or the
+Passwords app’s sync, clipboard and command line settings (`Page::Passwords`). The
 same setting in two places is one setting: nothing is copied. The app's
 own sections come first. A pane of one section has no sidebar
 (Passwords, Weather). The sections now:
@@ -9894,14 +9894,22 @@ lint at a time).
   this process only (never `RequestDefaultAgent`) and shows passkeys and
   PIN requests in the panel. **Tests only look and search: never Pair,
   Connect, Remove or toggle Bluetooth on the real machine.**
-* Security has two tabs (`security.rs`). Sign In holds every way in
-  besides the password, together (Ben, 2026-11-08: "centralize the
-  settings for all of these under prefs -> security"): Touch ID, Face
-  Unlock and Security Keys, each a box. Passwords holds Passwords' and
-  programs' secrets. Touch ID was a panel of its own: its names
-  (`touchid`, `fingerprint`, `face`, `security-keys`, `yubikey`) open
-  Sign In, and `passwords` and `privacy` open the Passwords tab
-  (`--tab` works too).
+* Preferences ▸ Security (`security.rs`) has four tabs. Sign In holds
+  Touch ID, Face Unlock and Security Keys. The old names `touchid`,
+  `fingerprint`, `face`, `security-keys` and `yubikey` still open it.
+  Screen Saver and Power link to Screen Lock. That tab reads and sets
+  `screen_saver.lock`, `screen_saver.lock_minutes`,
+  `power.lock_on_display_off` and `power.lock_when_away_seconds` through
+  `get_settings` and `set_settings`. Both saver timers count from the
+  last input. The saver can lock the screen only while running and
+  only once both intervals have passed. Turning off the displays stops
+  the saver. The display-off lock works independently.
+* Password Manager opens with `olo-preferences security --tab
+  "Password Manager"`. The old tab name `Passwords` and the `privacy`
+  argument still work. `olo-preferences passwords` opens Olo Passwords
+  Settings for sync, clipboard and `op`. Defaults and Revert apply only
+  to the current page. Codes & Secrets shows the status of Programs’
+  Secrets and the controls for one-time codes, saved in `phone.json`.
 * Touch ID (`touchid.rs`, Security ▸ Sign In's box) lists, enrols
   (`fingerprint::enroll`, with a StatusBar per touch, cancellable) and
   removes fingers through fprintd.
@@ -13402,9 +13410,9 @@ and wakes the displays, asleep for idleness, when they come back
 (`wake_on_return`), and dims the built-in display while someone in
 front of it looks away (`dim_when_looking_away`: `attention` 0 for
 `DIM_AFTER`, 8 s, then the panel at `DIM_TO`, 30%, of its level; back as
-they look again or touch anything; `PowerStatus::dimmed` says so). All
-three are in Preferences ▸ Power ▸ Presence, shown only on a computer
-with one. All three are off by default. `SyntheticEvent::Presence` gives app_server
+they look again or touch anything; `PowerStatus::dimmed` says so). Set
+the lock delay in Security ▸ Screen Lock. Power shows wake and dim
+controls when a sensor is present. All three start off. `SyntheticEvent::Presence` gives app_server
 a reading as the sensor would (tests, agents: it wakes nothing by
 itself). app_server watches the sensor only while one is on
 (`presence_settings`): a thread waits on its buffer
@@ -13487,7 +13495,8 @@ idle, from `Request::StartScreenSaver` (Test) or when the pointer enters
 the "Fade now" corner, on a private connection (`spawn_private`, like the
 lock screen); the "Don't fade" corner and caffeinated mode hold it off. Any
 input disconnects it (after 1.5 s grace for a deliberate start). With
-`screen_saver.lock` it locks underneath after `lock_minutes`, and keeps
+`screen_saver.lock` it locks underneath after the longer of
+`run_minutes` and `lock_minutes` has elapsed since the last input. It keeps
 drawing over the lock screen (`Lock::over`) until the first input. The
 displays turning off ends it. app_server hides the pointer while it runs
 (`saver::shown_cursor`, in every backend and in screenshots): the
@@ -21743,7 +21752,7 @@ gone from every other tab it showed in.
 
 **A tab on an agent's screen** is known by its Chrome's environment
 (`OLO_SCREEN`, read by the service from the connecting process, not
-taken on its word). By Security ▸ Passwords' "In an agent's tab": **Fill
+taken on its word). By Security ▸ Codes & Secrets' "In an agent's tab": **Fill
 It In** (the default: Ben's "it should go to the agent's tab not the
 user"): put in at once when the code is surely that tab's (`sure`: bound
 to its site; or of the service the message names; or a field no older
@@ -21882,7 +21891,7 @@ of two accounts: 254 found; what wasn't found carried no code. A code
 sent to an address that isn't an account set up can't be found: the
 address a sign-in mails is the account's to give.
 
-**What's looked in, and where codes go, is Security ▸ Passwords'**
+**What's looked in, and where codes go, is Security ▸ Codes & Secrets'**
 One-Time Codes box (`phone::codes`; Ben: "move the phone prefs
 one-time codes stuff into prefs -> security -> passwords and change it
 up a bit so that you can choose what to monitor"): "Look for codes in:"
@@ -21891,7 +21900,7 @@ each mail account ("Mail to ada@example.com (Gmail)", not in
 `unwatched_mail`), then Offer a code in the browser tab, In an agent's
 tab and Copy a code no tab is waiting for, as before. Saved in
 `phone.json`, which the service follows. Phone's panel says where they
-went, with a Security… button (Security on its Passwords tab). The
+went, with a Security… button (Security on its Codes & Secrets tab). The
 palette's index names the sources by kind ("Text Messages", "Mail"),
 and the spotlight lights their box (`spotlight::show`: no control so
 named, its box).
@@ -24307,7 +24316,7 @@ and the Secret portal is Olo's too. Always: olo-session starts it in a
 real session (`REAL_SHELL`, and on an upgrade that adds it), and
 nothing of GNOME's is started, used or handed anything (Ben, 2026-11-15:
 "we should be 100% independent of gnome and not rely on any of its
-services etc"). Preferences ▸ Security ▸ Passwords ▸ Programs' Secrets
+services etc"). Preferences ▸ Security ▸ Codes & Secrets ▸ Programs' Secrets
 says how it's going (what it keeps, or that it's locked, with Unlock…);
 the switch that once handed them back to GNOME Keyring is gone.
 

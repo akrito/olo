@@ -26269,3 +26269,54 @@ These packages need a system update. Update the system in OS Updates first.
 
 {} If the lists are stale, update the whole system in OS Updates.
 {} अगर सूचियाँ पुरानी हैं, तो “सिस्टम अपडेट” में पूरे सिस्टम को अपडेट करें।
+
+Screen Lock
+स्क्रीन लॉक
+
+Password Manager
+पासवर्ड मैनेजर
+
+Codes & Secrets
+कोड और गोपनीय जानकारी
+
+Screen Lock…
+स्क्रीन लॉक…
+
+Screen Saver…
+स्क्रीनसेवर…
+
+Power…
+पावर…
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+{} की निष्क्रियता के बाद स्क्रीनसेवर शुरू होता है। यह चलते समय ही स्क्रीन लॉक कर सकता है। दोनों टाइमर एक साथ शुरू होते हैं।
+
+Turn on the screen saver to use its password lock.
+पासवर्ड लॉक के लिए स्क्रीनसेवर चालू करें।
+
+Sleep and Manual Lock
+स्लीप और मैन्युअल लॉक
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+स्लीप में स्क्रीन लॉक हो जाती है। अभी लॉक करने के लिए Deskbar में “लॉक स्क्रीन” चुनें।
+
+Display timeout on battery: {}. Plugged in: {}.
+बैटरी पर डिस्प्ले बंद होने का समय: {}। बिजली से जुड़े होने पर: {}।
+
+Checking for a presence sensor…
+उपस्थिति सेंसर खोजा जा रहा है…
+
+Olo found no presence sensor.
+Olo को कोई उपस्थिति सेंसर नहीं मिला।
+
+Change wake and dim settings in Power.
+पावर में स्क्रीन जगाने और रोशनी कम करने की सेटिंग बदलें।
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Olo Passwords सेटिंग…
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} सुरक्षा ▸ कोड और गोपनीय जानकारी में चुनें कि कोड कहाँ खोजें।

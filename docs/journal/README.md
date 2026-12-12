@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Screen Lock in Security
+
+*23:56* — Screen Saver and Power both open this tab. Choose when the screen locks and see how the saver and display timers affect it.
+
+![Screen Lock in Security](2026-12-12/235644-screen-lock-in-security.png)
+
 ### Desktop icons stay clear of panels
 
 *23:31* — On the left, Deskbar covers System and the grey test panel covers Trash. On the right, Tracker moves both icons into view.

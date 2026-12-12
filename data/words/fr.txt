@@ -26270,3 +26270,54 @@ Ces paquets nécessitent une mise à jour du système. Mettez d’abord à jour 
 
 {} If the lists are stale, update the whole system in OS Updates.
 {} Si les listes sont obsolètes, mettez à jour le système entier dans « Mises à jour du système ».
+
+Screen Lock
+Verrouillage de l’écran
+
+Password Manager
+Gestionnaire de mots de passe
+
+Codes & Secrets
+Codes et secrets
+
+Screen Lock…
+Verrouillage de l’écran…
+
+Screen Saver…
+Économiseur d’écran…
+
+Power…
+Énergie…
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+L’économiseur démarre après {} d’inactivité. Il ne peut verrouiller l’écran que lorsqu’il fonctionne. Les deux délais commencent en même temps.
+
+Turn on the screen saver to use its password lock.
+Activez l’économiseur d’écran pour utiliser son verrouillage par mot de passe.
+
+Sleep and Manual Lock
+Veille et verrouillage manuel
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+La mise en veille verrouille l’écran. Pour le verrouiller maintenant, choisissez « Verrouiller l’écran » dans Deskbar.
+
+Display timeout on battery: {}. Plugged in: {}.
+Extinction sur batterie : {}. Sur secteur : {}.
+
+Checking for a presence sensor…
+Recherche d’un capteur de présence…
+
+Olo found no presence sensor.
+Olo n’a trouvé aucun capteur de présence.
+
+Change wake and dim settings in Power.
+Réglez le réveil et l’assombrissement dans Énergie.
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Réglages d’Olo Passwords…
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} Choisissez où chercher les codes dans Sécurité ▸ Codes et secrets.

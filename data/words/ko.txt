@@ -26013,3 +26013,54 @@ These packages need a system update. Update the system in OS Updates first.
 
 {} If the lists are stale, update the whole system in OS Updates.
 {} 목록이 오래되었다면 “운영체제 업데이트”에서 시스템 전체를 업데이트하세요.
+
+Screen Lock
+화면 잠금
+
+Password Manager
+비밀번호 관리자
+
+Codes & Secrets
+코드 및 비밀 정보
+
+Screen Lock…
+화면 잠금…
+
+Screen Saver…
+화면 보호기…
+
+Power…
+전원…
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+{} 동안 사용하지 않으면 화면 보호기가 시작됩니다. 화면 보호기가 실행 중일 때만 화면을 잠글 수 있습니다. 두 타이머는 동시에 시작됩니다.
+
+Turn on the screen saver to use its password lock.
+비밀번호 잠금을 사용하려면 화면 보호기를 켜세요.
+
+Sleep and Manual Lock
+잠자기 및 수동 잠금
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+잠자기 상태가 되면 화면이 잠깁니다. 지금 잠그려면 Deskbar에서 “화면 잠그기”를 선택하세요.
+
+Display timeout on battery: {}. Plugged in: {}.
+화면 꺼짐 시간은 배터리 사용 시 {}, 전원 연결 시 {}입니다.
+
+Checking for a presence sensor…
+재실 센서를 찾는 중…
+
+Olo found no presence sensor.
+재실 센서를 찾을 수 없습니다.
+
+Change wake and dim settings in Power.
+전원에서 깨우기와 밝기 조절 설정을 변경하세요.
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Olo Passwords 설정…
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} 보안 ▸ 코드 및 비밀 정보에서 코드를 찾을 위치를 선택하세요.

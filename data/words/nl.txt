@@ -26266,3 +26266,54 @@ Voor deze pakketten is een systeemupdate nodig. Werk eerst het systeem bij in �
 
 {} If the lists are stale, update the whole system in OS Updates.
 {} Als de lijsten verouderd zijn, werk dan het hele systeem bij in ‘Systeemupdates’.
+
+Screen Lock
+Schermvergrendeling
+
+Password Manager
+Wachtwoordbeheer
+
+Codes & Secrets
+Codes en geheimen
+
+Screen Lock…
+Schermvergrendeling…
+
+Screen Saver…
+Schermbeveiliging…
+
+Power…
+Energie…
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+De schermbeveiliging start na {} inactiviteit. Alleen dan kan deze het scherm vergrendelen. Beide timers starten tegelijk.
+
+Turn on the screen saver to use its password lock.
+Schakel de schermbeveiliging in voor vergrendeling met een wachtwoord.
+
+Sleep and Manual Lock
+Sluimeren en handmatig vergrendelen
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+De sluimerstand vergrendelt het scherm. Kies ‘Vergrendelscherm’ in Deskbar om het nu te vergrendelen.
+
+Display timeout on battery: {}. Plugged in: {}.
+Scherm uit op batterij: {}. Op netstroom: {}.
+
+Checking for a presence sensor…
+Aanwezigheidssensor zoeken…
+
+Olo found no presence sensor.
+Olo heeft geen aanwezigheidssensor gevonden.
+
+Change wake and dim settings in Power.
+Wijzig de instellingen voor wekken en dimmen bij Energie.
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Instellingen voor Olo Passwords…
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} Kies bij Beveiliging ▸ Codes en geheimen waar Olo codes zoekt.

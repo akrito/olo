@@ -26266,3 +26266,54 @@ Diese Pakete erfordern ein Systemupdate. Aktualisieren Sie zuerst das System in 
 
 {} If the lists are stale, update the whole system in OS Updates.
 {} Falls die Listen veraltet sind, aktualisieren Sie das gesamte System in „Betriebssystem-Updates“.
+
+Screen Lock
+Bildschirmsperre
+
+Password Manager
+Passwortmanager
+
+Codes & Secrets
+Codes und Geheimnisse
+
+Screen Lock…
+Bildschirmsperre …
+
+Screen Saver…
+Bildschirmschoner …
+
+Power…
+Energie …
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+Der Bildschirmschoner startet nach {} Inaktivität. Er kann den Bildschirm erst dann sperren. Beide Zeiten zählen ab der letzten Eingabe.
+
+Turn on the screen saver to use its password lock.
+Aktivieren Sie den Bildschirmschoner, um seine Passwortsperre zu verwenden.
+
+Sleep and Manual Lock
+Ruhezustand und manuelle Sperre
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+Im Ruhezustand wird der Bildschirm gesperrt. Zum sofortigen Sperren wählen Sie in der Deskbar „Bildschirm sperren“.
+
+Display timeout on battery: {}. Plugged in: {}.
+Bildschirme ausschalten im Akkubetrieb: {}. Im Netzbetrieb: {}.
+
+Checking for a presence sensor…
+Anwesenheitssensor wird gesucht …
+
+Olo found no presence sensor.
+Olo hat keinen Anwesenheitssensor gefunden.
+
+Change wake and dim settings in Power.
+Einstellungen zum Aufwecken und Dimmen finden Sie unter „Energie“.
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Einstellungen für Olo Passwords …
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} Wählen Sie unter „Sicherheit ▸ Codes und Geheimnisse“, wo Olo nach Codes suchen soll.

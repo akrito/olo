@@ -198,6 +198,41 @@ fn the_pointer_menu_keeps_its_theme_while_appearance_reopens() {
 
 #[ignore = "live: rendering, headless windows"]
 #[test]
+fn ui_lint_security_controls_are_on_their_own_tabs() {
+    let mut lint = Lint::new();
+    fresh();
+    if olo_kit::words::current().code != "en" {
+        return;
+    }
+    let mut locations = std::collections::BTreeMap::<String, Vec<_>>::new();
+    for panel in [Panel::Security, Panel::ScreenSaver, Panel::Power, Panel::Passwords] {
+        let (w, h) = panel.design();
+        let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
+        for (tab, nodes) in lint.trees(&options, move |cx| PanelView::new(panel, Settings::default(), cx)) {
+            for node in nodes {
+                if let Some(name) = node.name {
+                    locations.entry(name.trim_end_matches(':').to_owned()).or_default().push((panel, tab.clone().unwrap_or_default()));
+                }
+            }
+        }
+    }
+    for (name, tab) in [
+        ("Password lock", "Screen Lock"),
+        ("Lock when the displays turn off", "Screen Lock"),
+        ("Lock when you walk away", "Screen Lock"),
+        ("Lock after idle for", "Password Manager"),
+        ("Olo Passwords Settings…", "Password Manager"),
+        ("Copy a code no tab is waiting for", "Codes & Secrets"),
+    ] {
+        assert_eq!(locations.get(name), Some(&vec![(Panel::Security, tab.to_owned())]), "{name}");
+    }
+    let links = &locations["Screen Lock…"];
+    assert!(links.iter().any(|(panel, _)| *panel == Panel::ScreenSaver));
+    assert!(links.iter().any(|(panel, _)| *panel == Panel::Power));
+}
+
+#[ignore = "live: rendering, headless windows"]
+#[test]
 fn ui_lint_every_panel() {
     let mut lint = Lint::new();
     fresh();

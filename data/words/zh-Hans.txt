@@ -26013,3 +26013,54 @@ These packages need a system update. Update the system in OS Updates first.
 
 {} If the lists are stale, update the whole system in OS Updates.
 {}如果列表已过时，请在“系统更新”中更新整个系统。
+
+Screen Lock
+屏幕锁定
+
+Password Manager
+密码管理器
+
+Codes & Secrets
+验证码与机密
+
+Screen Lock…
+屏幕锁定…
+
+Screen Saver…
+屏幕保护程序…
+
+Power…
+电源…
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+闲置 {} 后启动屏幕保护程序。它只能在运行期间锁定屏幕。两个计时器同时开始计时。
+
+Turn on the screen saver to use its password lock.
+请启用屏幕保护程序以使用密码锁定。
+
+Sleep and Manual Lock
+睡眠与手动锁定
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+睡眠时会锁定屏幕。要立即锁定，请在 Deskbar 中选择“锁定屏幕”。
+
+Display timeout on battery: {}. Plugged in: {}.
+显示屏关闭时间：使用电池时为 {}，接通电源时为 {}。
+
+Checking for a presence sensor…
+正在查找存在传感器…
+
+Olo found no presence sensor.
+Olo 未找到存在传感器。
+
+Change wake and dim settings in Power.
+在“电源”中更改唤醒和调暗设置。
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Olo Passwords 设置…
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} 在“安全性 ▸ 验证码与机密”中选择查找验证码的位置。

@@ -26013,3 +26013,54 @@ These packages need a system update. Update the system in OS Updates first.
 
 {} If the lists are stale, update the whole system in OS Updates.
 {}リストが古い場合は「OSアップデート」でシステム全体を更新してください。
+
+Screen Lock
+画面ロック
+
+Password Manager
+パスワード管理
+
+Codes & Secrets
+コードとシークレット
+
+Screen Lock…
+画面ロック…
+
+Screen Saver…
+スクリーンセーバー…
+
+Power…
+電源…
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+操作がない状態が {} 続くとスクリーンセーバーが起動します。画面をロックできるのは起動中だけです。両方のタイマーは同時に始まります。
+
+Turn on the screen saver to use its password lock.
+パスワードでロックするにはスクリーンセーバーを有効にしてください。
+
+Sleep and Manual Lock
+スリープと手動ロック
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+スリープ時に画面がロックされます。今すぐロックするには、Deskbar で「画面ロック」を選びます。
+
+Display timeout on battery: {}. Plugged in: {}.
+画面が消えるまでの時間はバッテリー使用時は {}、電源接続時は {} です。
+
+Checking for a presence sensor…
+在席センサーを探しています…
+
+Olo found no presence sensor.
+在席センサーが見つかりませんでした。
+
+Change wake and dim settings in Power.
+復帰と減光の設定は「電源」で変更できます。
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Olo Passwords の設定…
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} 「セキュリティ ▸ コードとシークレット」でコードの検索先を選びます。

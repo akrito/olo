@@ -8670,3 +8670,20 @@ On Arch, update the whole system in OS Updates.
 On Arch, manage repositories in pacman.conf and update the system in OS Updates.
 These packages need a system update. Update the system in OS Updates first.
 {} If the lists are stale, update the whole system in OS Updates.
+Screen Lock
+Password Manager
+Codes & Secrets
+Screen Lock…
+Screen Saver…
+Power…
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+Turn on the screen saver to use its password lock.
+Sleep and Manual Lock
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+Display timeout on battery: {}. Plugged in: {}.
+Checking for a presence sensor…
+Olo found no presence sensor.
+Change wake and dim settings in Power.
+Olo Passwords
+Olo Passwords Settings…
+{} Choose where to look for codes in Security ▸ Codes & Secrets.

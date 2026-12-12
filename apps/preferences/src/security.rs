@@ -1,17 +1,10 @@
-//! Security, in two tabs. Sign In: every way in besides the password,
-//! together (Ben, 2026-11-08: "centralize the settings for all of these
-//! under prefs -> security"): Touch ID's fingers (`touchid`), security keys
-//! (`security_keys`) and Face Unlock (`face_unlock`), each standing for
-//! the password wherever it's asked, all at once. Passwords: how Passwords
-//! keeps its secrets (syncing with 1Password, locking, `op` on the command
-//! line, the clipboard; Passwords follows these live), how Olo's keyring
-//! is going (olo-secrets, its state followed from the file it writes;
-//! Unlock when it's locked), and one-time codes: which of the phone and
-//! the mail accounts are looked in, and where codes go (`phone::codes`).
+//! Security shares the screen lock settings with Power and Screen Saver.
+//! The Passwords app has a separate page for sync, clipboard and op.
 
 use std::sync::{Arc, OnceLock};
 
 use olo_kit::SharedString;
+use olo_protocol::Settings;
 use olo_sync::Mutex;
 use serde::Deserialize;
 
@@ -32,54 +25,113 @@ use crate::{
     security_keys, touchid,
 };
 
-/// The panel's tabs.
-pub const TABS: [&str; 2] = ["Sign In", "Passwords"];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    SignIn,
+    ScreenLock,
+    Manager,
+    Codes,
+}
+
+const TABS: [(Tab, &str); 4] = [(Tab::SignIn, "Sign In"), (Tab::ScreenLock, "Screen Lock"), (Tab::Manager, "Password Manager"), (Tab::Codes, "Codes & Secrets")];
+
+impl Tab {
+    pub fn name(self) -> &'static str {
+        TABS[self as usize].1
+    }
+
+    pub fn reset(self, s: &mut Settings, from: &Settings) {
+        match self {
+            Self::SignIn => s.security.keys = from.security.keys.clone(),
+            Self::ScreenLock => {
+                s.screen_saver.lock = from.screen_saver.lock;
+                s.screen_saver.lock_minutes = from.screen_saver.lock_minutes;
+                s.power.lock_on_display_off = from.power.lock_on_display_off;
+                s.power.lock_when_away_seconds = from.power.lock_when_away_seconds;
+            }
+            Self::Manager => {
+                let p = &mut s.security.passwords;
+                let saved = &from.security.passwords;
+                p.lock_minutes = saved.lock_minutes;
+                p.lock_with_screen = saved.lock_with_screen;
+                p.ssh_agent = saved.ssh_agent;
+            }
+            // Phone saves its code settings separately in phone.json.
+            Self::Codes => {}
+        }
+    }
+}
 
 pub struct State {
-    tab: usize,
-    /// Security keys', with Face Unlock's.
+    pub tab: Tab,
     pub keys: security_keys::State,
     pub touchid: touchid::State,
+    sensor: Arc<OnceLock<Option<bool>>>,
 }
 
 impl State {
     pub fn new(cx: &mut Cx<PanelView>) -> State {
-        State { tab: 0, keys: security_keys::State::new(cx), touchid: touchid::State::new(cx) }
+        let sensor = Arc::new(OnceLock::new());
+        if crate::power::demo() {
+            let _ = sensor.set(Some(true));
+        } else {
+            let (sensor, proxy) = (sensor.clone(), olo_kit::proxy());
+            std::thread::spawn(move || {
+                let _ = sensor.set(crate::power::presence_sensor());
+                proxy.send(crate::Msg::Redraw);
+            });
+        }
+        State { tab: Tab::SignIn, keys: security_keys::State::new(cx), touchid: touchid::State::new(cx), sensor }
     }
 }
 
-/// The tab named `tab` shown (`--tab`, and the names that opened Touch ID
-/// and Passwords' settings before: `Panel::tab_of`).
 pub fn show_tab(st: &mut State, tab: &str) {
-    if let Some(i) = TABS.iter().position(|t| t.eq_ignore_ascii_case(tab)) {
-        st.tab = i;
+    if tab.eq_ignore_ascii_case("Passwords") {
+        st.tab = Tab::Manager;
+    } else if let Some(&(choice, _)) = TABS.iter().find(|(_, name)| name.eq_ignore_ascii_case(tab)) {
+        st.tab = choice;
     }
+}
+
+pub fn open_lock_settings(ui: &mut Ui) {
+    ui.button("Screen Lock…", |_, _| crate::prefs().handle_args(&["security".into(), "--tab".into(), "Screen Lock".into()]));
 }
 
 pub fn ui(ui: &mut Ui, st: &mut State) {
     let items = ui.collect(|ui| match st.tab {
-        0 => sign_in(ui, st),
-        _ => ui.columns(passwords, passwords_more),
+        Tab::SignIn => sign_in(ui, st),
+        Tab::ScreenLock => screen_lock(ui, st.sensor.get().copied()),
+        Tab::Manager => password_manager(ui),
+        Tab::Codes => ui.columns(crate::phone::codes, |ui| ui.bbox("Programs’ Secrets", secrets_note)),
     });
     let pick = ui.on_view(|v, i: &usize, cx| {
         if let panel::State::Security(st) = &mut v.state {
-            st.tab = *i;
+            st.tab = TABS[*i].0;
         }
         cx.notify();
     });
-    let tabs: Vec<SharedString> = TABS.into_iter().map(SharedString::from).collect();
-    ui.add(div().flex_1().flex().flex_col().child(TabView::new("security-tabs", tabs, st.tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
+    let at = st.tab as usize;
+    let tabs: Vec<SharedString> = TABS.into_iter().map(|(_, name)| SharedString::from(name)).collect();
+    ui.add(div().flex_1().flex().flex_col().child(TabView::new("security-tabs", tabs, at).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
 }
 
-/// The Passwords tab by itself, as the Passwords app's own pane shows
-/// it (`panel::Page::Passwords`): the same settings, with no tab over
-/// them.
-pub fn passwords_ui(ui: &mut Ui, _: &mut State) {
-    ui.columns(passwords, passwords_more);
-}
+pub const PASSWORDS: (u32, u32) = (848, 164);
 
-/// That page's size: the tab's, without the tab view's frame round it.
-pub const PASSWORDS: (u32, u32) = (848, 400);
+pub fn passwords_ui(ui: &mut Ui) {
+    let p = ui.s.security.passwords.clone();
+    ui.columns(
+        |ui| {
+            ui.bbox("Passwords: Syncing with 1Password", |ui| {
+                ui.radio("Automatically", p.auto_sync, |s| s.security.passwords.auto_sync = true);
+                ui.radio("Only when I choose Sync Now", !p.auto_sync, |s| s.security.passwords.auto_sync = false);
+            });
+            ui.bbox("Passwords: Command line", |ui| {
+                ui.check_wrapped("Answer 1Password’s op command", p.op_cli, |s, v| s.security.passwords.op_cli = v);
+            });
+        },
+        |ui| clipboard(ui, &p),
+    );
+}
 
 /// Every way in besides the password, side by side.
 fn sign_in(ui: &mut Ui, st: &mut State) {
@@ -95,36 +147,74 @@ fn sign_in(ui: &mut Ui, st: &mut State) {
     ui.add_columns(left, right);
 }
 
-fn passwords(ui: &mut Ui) {
-    let p = ui.s.security.passwords.clone();
-    ui.bbox("Passwords: Syncing with 1Password", |ui| {
-        ui.radio("Automatically", p.auto_sync, |s| s.security.passwords.auto_sync = true);
-        ui.radio("Only when I choose Sync Now", !p.auto_sync, |s| s.security.passwords.auto_sync = false);
-    });
-    ui.bbox("Passwords: Locking", |ui| {
-        let label = "Lock after idle for:";
-        let divider = divider_for(&[label]);
-        minutes_menu(ui, "pw-lock", label, divider, &[1, 5, 10, 30, 60, 0], p.lock_minutes, |s, m| s.security.passwords.lock_minutes = m);
-        ui.check("Lock when the screen locks", p.lock_with_screen, |s, v| s.security.passwords.lock_with_screen = v);
-    });
-    clipboard(ui, &p);
-    ui.bbox("Passwords: Command line", |ui| {
-        ui.check("Answer 1Password’s op command", p.op_cli, |s, v| s.security.passwords.op_cli = v);
-        // (Served from the next login, or as soon as Passwords is opened:
-        // nothing started from here, which the layout lint toggles too.)
-        ui.check("Be the SSH agent (ssh, git)", p.ssh_agent, |s, v| s.security.passwords.ssh_agent = v);
-        if p.ssh_agent {
-            ssh_config_note(ui);
-        }
-    });
+fn screen_lock(ui: &mut Ui, sensor: Option<Option<bool>>) {
+    let saver = ui.s.screen_saver.clone();
+    let power = ui.s.power.clone();
+    ui.columns(
+        |ui| {
+            ui.bbox("Screen Saver", |ui| {
+                let runs = saver.enabled && saver.run_minutes > 0;
+                ui.enabled_if(runs, |ui| {
+                    ui.check("Password lock", saver.lock, |s, on| s.screen_saver.lock = on);
+                    ui.enabled_if(saver.lock, |ui| crate::screensaver::minutes_slider(ui, "lock-minutes", "Lock after", saver.lock_minutes, |s, v| s.screen_saver.lock_minutes = v));
+                });
+                if runs {
+                    ui.note(olo_kit::tr!(
+                        "The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.",
+                        crate::power::minutes_text(saver.run_minutes)
+                    ));
+                } else {
+                    ui.note("Turn on the screen saver to use its password lock.");
+                }
+                ui.button("Screen Saver…", |_, _| crate::prefs().open("screensaver"));
+            });
+            ui.bbox("Sleep and Manual Lock", |ui| {
+                ui.add(StringView::new("Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.").wrap(true));
+            });
+        },
+        |ui| {
+            ui.bbox("Displays", |ui| {
+                ui.check_wrapped("Lock when the displays turn off", power.lock_on_display_off, |s, on| s.power.lock_on_display_off = on);
+                let off = |battery| crate::power::minutes_text(power.idle_minutes(battery).0);
+                ui.note(olo_kit::tr!("Display timeout on battery: {}. Plugged in: {}.", off(true), off(false)));
+                ui.button("Power…", |_, _| crate::prefs().handle_args(&["power".into(), "--tab".into(), "Battery & Idle".into()]));
+            });
+            ui.bbox("Presence", |ui| match sensor {
+                None => ui.note("Checking for a presence sensor…"),
+                Some(None) => ui.note("Olo found no presence sensor."),
+                Some(Some(readable)) => {
+                    crate::power::away_menu(ui);
+                    ui.note(if readable { "Change wake and dim settings in Power." } else { "Olo can't read the sensor yet: Olo Doctor installs what it needs." });
+                }
+            });
+        },
+    );
 }
 
-/// Passwords' tab's second column: one-time codes (where they're looked
-/// for, the phone's and the mail accounts', and where they go), and the
-/// keyring.
-fn passwords_more(ui: &mut Ui) {
-    crate::phone::codes(ui);
-    ui.bbox("Programs’ Secrets", secrets_note);
+fn password_manager(ui: &mut Ui) {
+    let p = ui.s.security.passwords.clone();
+    ui.columns(
+        |ui| {
+            ui.bbox("Olo Passwords", |ui| {
+                ui.check_wrapped("Be the SSH agent (ssh, git)", p.ssh_agent, |s, v| s.security.passwords.ssh_agent = v);
+                if p.ssh_agent {
+                    ssh_config_note(ui);
+                }
+                ui.button("Olo Passwords Settings…", |_, _| crate::prefs().open("passwords"));
+            });
+        },
+        |ui| {
+            ui.bbox("Passwords: Locking", |ui| {
+                idle_lock(ui);
+                ui.check_wrapped("Lock when the screen locks", p.lock_with_screen, |s, v| s.security.passwords.lock_with_screen = v);
+            })
+        },
+    );
+}
+
+fn idle_lock(ui: &mut Ui) {
+    let label = "Lock after idle for:";
+    minutes_menu(ui, "pw-lock", label, divider_for(&[label]), &[1, 5, 10, 30, 60, 0], ui.s.security.passwords.lock_minutes, |s, m| s.security.passwords.lock_minutes = m);
 }
 
 fn clipboard(ui: &mut Ui, p: &olo_protocol::PasswordsSecurity) {
@@ -142,7 +232,7 @@ fn clipboard(ui: &mut Ui, p: &olo_protocol::PasswordsSecurity) {
             "pw-clear",
             names,
             i,
-            |f| f.label("Clear copied secrets after:").divider(170.0),
+            |f| f.label("Clear copied secrets after:").divider(divider_for(&["Clear copied secrets after:"])),
             |s, i| {
                 if let Some(&c) = CHOICES.get(i) {
                     s.security.passwords.clear_seconds = c;

@@ -228,7 +228,7 @@ const KNOWN_AS: &[(&str, &str, &str)] = &[
     ("power", "Sleep on battery", "suspend standby put the computer to sleep after idle"),
     ("power", "Sleep plugged in", "suspend standby put the computer to sleep after idle ac"),
     ("screensaver", "Enable Screen Saver", "screensaver"),
-    ("screensaver", "Password lock", "lock screen"),
+    ("security", "Password lock", "lock screen"),
     ("sound", "Volume", "loudness speaker output level"),
     ("sound", "Input level", "microphone mic gain"),
     ("touchpad", "Tracking speed", "pointer cursor speed sensitivity"),

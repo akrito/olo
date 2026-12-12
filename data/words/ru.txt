@@ -26775,3 +26775,54 @@ These packages need a system update. Update the system in OS Updates first.
 
 {} If the lists are stale, update the whole system in OS Updates.
 {} Если списки устарели, обновите всю систему в приложении «Обновления ОС».
+
+Screen Lock
+Блокировка экрана
+
+Password Manager
+Менеджер паролей
+
+Codes & Secrets
+Коды и секреты
+
+Screen Lock…
+Блокировка экрана…
+
+Screen Saver…
+Заставка…
+
+Power…
+Питание…
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+Заставка включается через {} бездействия. Она может блокировать экран только во время работы. Оба таймера запускаются одновременно.
+
+Turn on the screen saver to use its password lock.
+Включите заставку, чтобы использовать блокировку паролем.
+
+Sleep and Manual Lock
+Сон и ручная блокировка
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+При переходе в сон экран блокируется. Чтобы заблокировать его сейчас, выберите «Заблокировать экран» в Deskbar.
+
+Display timeout on battery: {}. Plugged in: {}.
+Отключение экрана от батареи: {}. От сети: {}.
+
+Checking for a presence sensor…
+Поиск датчика присутствия…
+
+Olo found no presence sensor.
+Olo не удалось найти датчик присутствия.
+
+Change wake and dim settings in Power.
+Настройте пробуждение и затемнение в разделе «Питание».
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Настройки Olo Passwords…
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} Выберите, где искать коды, в разделе «Безопасность ▸ Коды и секреты».

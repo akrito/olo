@@ -350,9 +350,7 @@ impl Prefs {
         let last = panels.last().map(|p| p.as_str());
         let tab = tab
             .or_else(|| matches!(last, Some("gpus" | "gpu" | "graphics" | "nvidia")).then(|| "Graphics".to_owned()))
-            // (Security's Passwords tab by its old name. "passwords" is
-            // the Passwords app's own pane now, that tab by itself.)
-            .or_else(|| matches!(last, Some("privacy")).then(|| "Passwords".to_owned()))
+            .or_else(|| matches!(last, Some("privacy")).then(|| "Password Manager".to_owned()))
             // (Performance's Kernel and Disks tabs by name.)
             .or_else(|| matches!(last, Some("kernel" | "kernel-tuning")).then(|| "Kernel".to_owned()))
             .or_else(|| matches!(last, Some("writeback" | "dirty-writeback" | "nvme" | "nvme-scheduler")).then(|| "Disks".to_owned()));
@@ -505,6 +503,9 @@ impl PanelView {
 
     /// What it shows: its panel's page, or its pane's section's.
     pub fn page(&self) -> panel::Page {
+        if let panel::State::Security(st) = &self.state {
+            return panel::Page::Security(st.tab);
+        }
         self.panel.page(self.section)
     }
 
@@ -572,7 +573,10 @@ impl View for PanelView {
     type Message = PanelMsg;
 
     fn save_state(&mut self, _: &mut Cx<Self>) -> Option<String> {
-        let section = self.panel.sections().get(self.section).map(|s| s.name).unwrap_or_default();
+        let section = match &self.state {
+            panel::State::Security(st) => st.tab.name(),
+            _ => self.panel.sections().get(self.section).map(|s| s.name).unwrap_or_default(),
+        };
         let (mut power, mut rex) = (None, None);
         for state in std::iter::once(&self.state).chain(self.kept.iter().map(|(_, state)| state)) {
             match state {

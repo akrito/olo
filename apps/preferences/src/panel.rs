@@ -114,7 +114,9 @@ pub enum Page {
     Accounts(&'static [&'static str]),
     /// AI's boxes named, and no other.
     Ai(&'static [ai::Part]),
-    /// Security's Passwords tab, by itself.
+    /// Each Security tab owns its own Defaults and Revert.
+    Security(security::Tab),
+    /// The Passwords app's settings.
     Passwords,
 }
 
@@ -134,7 +136,8 @@ impl Page {
             Page::Updates => Panel::Updates,
             Page::Accounts(_) => Panel::Integrations,
             Page::Ai(_) => Panel::Ai,
-            Page::Passwords => Panel::Security,
+            Page::Security(_) => Panel::Security,
+            Page::Passwords => Panel::Passwords,
         }
     }
 
@@ -153,6 +156,7 @@ impl Page {
             Page::Updates => (360, 80),
             Page::Accounts(tabs) => integrations::page_size(tabs),
             Page::Ai(parts) => ai::page_size(parts),
+            Page::Security(_) => Panel::Security.size(),
             Page::Passwords => security::PASSWORDS,
         }
     }
@@ -180,6 +184,7 @@ impl Page {
     pub fn resettable(self) -> bool {
         match self {
             Page::Whole(panel) => panel.resettable(),
+            Page::Security(tab) => tab != security::Tab::Codes,
             Page::Accounts(_) => false,
             // (Its pages of what stands now set nothing.)
             Page::Rex(page) => page.is_settings(),
@@ -221,7 +226,14 @@ impl Page {
             Page::Updates => settings.check_for_system_updates = from.check_for_system_updates,
             Page::Accounts(_) => {}
             Page::Ai(parts) => ai::reset(parts, settings, from),
-            Page::Passwords => settings.security.passwords = from.security.passwords.clone(),
+            Page::Security(tab) => tab.reset(settings, from),
+            Page::Passwords => {
+                let p = &mut settings.security.passwords;
+                let saved = &from.security.passwords;
+                p.auto_sync = saved.auto_sync;
+                p.op_cli = saved.op_cli;
+                p.clear_seconds = saved.clear_seconds;
+            }
         }
     }
 }
@@ -683,7 +695,7 @@ impl Panel {
             // Leave room for translated controls beside the mode descriptions.
             Panel::Power => (1040, 200),
             Panel::ScreenSaver => (500, 400),
-            // Passwords' settings, security keys beside them.
+            // Sign In and Screen Lock each have two columns.
             Panel::Security => (880, 440),
             // The list, as tall as a session's services want, and the
             // chosen one's words and buttons under it.
@@ -806,9 +818,15 @@ impl Panel {
             Panel::DateTime => settings.clock = from.clock.clone(),
             Panel::Language => settings.language = from.language.clone(),
             Panel::Deskbar => settings.deskbar = from.deskbar.clone(),
-            Panel::Power => settings.power = from.power.clone(),
-            Panel::ScreenSaver => settings.screen_saver = from.screen_saver.clone(),
-            Panel::Security => settings.security = from.security.clone(),
+            Panel::Power => {
+                let p = &mut settings.power;
+                *p = olo_protocol::PowerSettings { lock_on_display_off: p.lock_on_display_off, lock_when_away_seconds: p.lock_when_away_seconds, ..from.power.clone() };
+            }
+            Panel::ScreenSaver => {
+                let saver = &mut settings.screen_saver;
+                *saver = olo_protocol::ScreenSaverSettings { lock: saver.lock, lock_minutes: saver.lock_minutes, ..from.screen_saver.clone() };
+            }
+            Panel::Security => {} // Each tab resets its own controls.
             Panel::Services => {}
             Panel::Ai => settings.ai = from.ai.clone(),
             Panel::Themes => {
@@ -973,7 +991,8 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
             (Page::Updates, _) => ui.check_wrapped("Check for system updates automatically", s.check_for_system_updates.unwrap_or(true), |s, on| s.check_for_system_updates = Some(on)),
             (Page::Accounts(tabs), State::Integrations(st)) => integrations::ui_of(&mut ui, st, tabs),
             (Page::Ai(parts), _) => ai::ui_of(&mut ui, parts),
-            (Page::Passwords, State::Security(st)) => security::passwords_ui(&mut ui, st),
+            (Page::Passwords, _) => security::passwords_ui(&mut ui),
+            (Page::Security(_), State::Security(st)) => security::ui(&mut ui, st),
             (Page::Whole(panel), state) => match (panel, state) {
                 (Panel::Appearance, _) => appearance::ui(&mut ui),
                 (Panel::Backgrounds, State::Backgrounds(st)) => workspaces::backgrounds_ui(&mut ui, st),
@@ -982,7 +1001,6 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
                 (Panel::Power, State::Power(st)) => power::ui(&mut ui, power, &server, st),
                 (Panel::ScreenSaver, State::ScreenSaver(st)) => screensaver::ui(&mut ui, &server, st, power.is_some_and(|p| p.policy.on_battery)),
                 (Panel::Sound, State::Sound(st)) => sound::ui(&mut ui, st),
-                (Panel::Security, State::Security(st)) => security::ui(&mut ui, st),
                 (Panel::Ai, _) => ai::ui(&mut ui),
                 (Panel::Language, _) => crate::language::ui(&mut ui),
                 (Panel::Themes, State::Themes(st)) => themes::ui(&mut ui, st),
@@ -1074,6 +1092,27 @@ mod tests {
         assert_eq!(settings.wheel_speed, defaults.wheel_speed);
         page.reset(&mut settings, &opened, false);
         assert_eq!(settings.wheel_speed, 1.75);
+    }
+
+    #[test]
+    fn defaults_and_revert_leave_the_screen_lock_and_manager_choices_in_security() {
+        let mut settings = Settings::default();
+        settings.screen_saver.lock = true;
+        settings.screen_saver.lock_minutes = 30;
+        settings.power.lock_on_display_off = false;
+        settings.power.lock_when_away_seconds = 60;
+        settings.security.passwords.ssh_agent = false;
+        settings.security.passwords.lock_minutes = 5;
+        let security = settings.clone();
+        for defaults in [true, false] {
+            settings.security.passwords.clear_seconds = 300;
+            settings.screen_saver.run_minutes = 30;
+            settings.power.wake_on_return = !security.power.wake_on_return;
+            for page in [Page::Whole(Panel::ScreenSaver), Page::Whole(Panel::Power), Page::Passwords] {
+                page.reset(&mut settings, &Settings::default(), defaults);
+            }
+            assert!(settings == security, "Reset changed settings on another page");
+        }
     }
 
     #[test]

@@ -26271,3 +26271,54 @@ Estos paquetes requieren una actualización del sistema. Actualiza primero el si
 
 {} If the lists are stale, update the whole system in OS Updates.
 {} Si las listas están desactualizadas, actualiza todo el sistema en «Actualizaciones del sistema».
+
+Screen Lock
+Bloqueo de pantalla
+
+Password Manager
+Gestor de contraseñas
+
+Codes & Secrets
+Códigos y secretos
+
+Screen Lock…
+Bloqueo de pantalla…
+
+Screen Saver…
+Salvapantallas…
+
+Power…
+Energía…
+
+The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
+El salvapantallas se inicia tras {} de inactividad. Solo puede bloquear la pantalla mientras está activo. Ambos plazos cuentan desde la última actividad.
+
+Turn on the screen saver to use its password lock.
+Active el salvapantallas para usar el bloqueo con contraseña.
+
+Sleep and Manual Lock
+Suspensión y bloqueo manual
+
+Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
+Al suspender el equipo se bloquea la pantalla. Para bloquearla ahora, elija «Bloquear pantalla» en Deskbar.
+
+Display timeout on battery: {}. Plugged in: {}.
+Apagar la pantalla con batería: {}. Con corriente: {}.
+
+Checking for a presence sensor…
+Buscando un sensor de presencia…
+
+Olo found no presence sensor.
+Olo no ha encontrado ningún sensor de presencia.
+
+Change wake and dim settings in Power.
+Cambie las opciones de activación y atenuación en Energía.
+
+Olo Passwords
+Olo Passwords
+
+Olo Passwords Settings…
+Ajustes de Olo Passwords…
+
+{} Choose where to look for codes in Security ▸ Codes & Secrets.
+{} Elija dónde buscar códigos en Seguridad ▸ Códigos y secretos.

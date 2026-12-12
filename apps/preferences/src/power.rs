@@ -78,7 +78,11 @@ const PRESET: f32 = 130.0;
 const UP_TO: f32 = 48.0;
 const TOP: f32 = 80.0;
 
-fn demo() -> bool {
+pub fn presence_sensor() -> Option<bool> {
+    olo_system::presence::sensor().map(|s| olo_system::presence::readable(&s))
+}
+
+pub fn demo() -> bool {
     cfg!(test) || std::env::var_os("OLO_POWER_DEMO").is_some()
 }
 
@@ -138,7 +142,7 @@ impl Facts {
             battery: battery::battery(),
             limit: battery::charge_limit(),
             charge_writable: olo_xdg::session::real(),
-            presence: olo_system::presence::sensor().map(|s| olo_system::presence::readable(&s)),
+            presence: presence_sensor(),
             ..Default::default()
         };
         if let Some(followed) = gpu_tuning::Followed::load(Path::new("/")) {
@@ -234,13 +238,13 @@ impl Facts {
 pub struct Saved {
     tab: usize,
     hardware: bool,
+    // Older builds expect this field when restoring the Power window.
     idle_options: bool,
 }
 
 pub struct State {
     pub tab: usize,
     pub details: bool,
-    more_idle: bool,
     facts: Arc<Mutex<Option<Facts>>>,
     refresh: SyncSender<()>,
     expanded: Arc<std::sync::atomic::AtomicBool>,
@@ -254,11 +258,10 @@ pub struct State {
 
 impl State {
     pub fn saved(&self) -> Saved {
-        Saved { tab: self.tab, hardware: self.details, idle_options: self.more_idle }
+        Saved { tab: self.tab, hardware: self.details, idle_options: false }
     }
     pub fn restore(&mut self, saved: Saved) {
         self.tab = saved.tab.min(1);
-        self.more_idle = saved.idle_options;
         self.set_details(saved.hardware);
     }
     pub fn new(_cx: &mut Cx<PanelView>) -> Self {
@@ -273,7 +276,7 @@ impl State {
             }
         });
         let _ = refresh.try_send(());
-        Self { tab: 0, details: false, more_idle: false, facts, refresh, expanded, watch: None, observed: None, edited: None, applying: Arc::default() }
+        Self { tab: 0, details: false, facts, refresh, expanded, watch: None, observed: None, edited: None, applying: Arc::default() }
     }
     pub fn set_details(&mut self, open: bool) {
         self.details = open;
@@ -292,7 +295,7 @@ impl State {
     }
 }
 
-fn minutes_text(m: u32) -> String {
+pub fn minutes_text(m: u32) -> String {
     match m {
         0 => olo_kit::tr!("Never").into(),
         m if m % 60 == 0 => olo_kit::words::count((m / 60).into(), "1 hour", "{n} hours"),
@@ -827,20 +830,8 @@ fn idle_ui(ui: &mut Ui, facts: Option<&Facts>, st: &State) {
         }
         ui.add(div().flex().flex_col().child(head).child(rows));
     });
-    let toggle = ui.on_view(|v, open: &bool, cx| {
-        if let crate::panel::State::Power(st) = &mut v.state {
-            st.more_idle = *open;
-        }
-        cx.notify();
-    });
-    ui.add(PaneSwitch::new("Lock & presence", st.more_idle).id("idle-options").on_toggle(toggle));
-    if st.more_idle {
-        let controls = ui.collect(|ui| {
-            ui.check("Lock when the displays turn off", ui.s.power.lock_on_display_off, |s, v| s.power.lock_on_display_off = v);
-            presence_box(ui, facts.and_then(|f| f.presence));
-        });
-        ui.add(div().pl(px(m::MARK_SIZE + m::MARK_GAP)).flex().flex_col().gap(px(m::SPACING)).children(controls));
-    }
+    crate::security::open_lock_settings(ui);
+    presence_box(ui, facts.and_then(|f| f.presence));
 }
 
 /// Seconds after the person walks away before the screen locks.
@@ -856,21 +847,23 @@ fn away_text(seconds: u32) -> String {
     }
 }
 
-/// A presence sensor (a ThinkPad's): lock when the person walks away,
-/// wake when they come back. Only on a computer that has one.
+pub fn away_menu(ui: &mut Ui) {
+    let p = &ui.s.power;
+    const LOCK: &str = "Lock when you walk away:";
+    let divider = divider_for(&[LOCK]);
+    let mut choices: Vec<u32> = AWAY.to_vec();
+    if !choices.contains(&p.lock_when_away_seconds) {
+        choices.push(p.lock_when_away_seconds);
+    }
+    let names: Vec<SharedString> = choices.iter().map(|&s| away_text(s).into()).collect();
+    let selected = choices.iter().position(|&s| s == p.lock_when_away_seconds).unwrap_or(0);
+    ui.menu("lock-away", names, selected, |f| f.label(SharedString::from(LOCK)).divider(divider), move |s, i| s.power.lock_when_away_seconds = choices.get(i).copied().unwrap_or(0));
+}
+
 fn presence_box(ui: &mut Ui, sensor: Option<bool>) {
     let Some(readable) = sensor else { return };
     let p = ui.s.power.clone();
     ui.bbox("Presence", |ui| {
-        const LOCK: &str = "Lock when you walk away:";
-        let divider = divider_for(&[LOCK]);
-        let mut choices: Vec<u32> = AWAY.to_vec();
-        if !choices.contains(&p.lock_when_away_seconds) {
-            choices.push(p.lock_when_away_seconds);
-        }
-        let names: Vec<SharedString> = choices.iter().map(|&s| away_text(s).into()).collect();
-        let selected = choices.iter().position(|&s| s == p.lock_when_away_seconds).unwrap_or(0);
-        ui.menu("lock-away", names, selected, |f| f.label(SharedString::from(LOCK)).divider(divider), move |s, i| s.power.lock_when_away_seconds = choices.get(i).copied().unwrap_or(0));
         ui.check("Wake the display when you come back", p.wake_on_return, |s, v| s.power.wake_on_return = v);
         ui.check("Dim the display while you look away", p.dim_when_looking_away, |s, v| s.power.dim_when_looking_away = v);
         ui.note(if readable { "This computer's sensor sees when someone is in front of it." } else { "Olo can't read the sensor yet: Olo Doctor installs what it needs." });

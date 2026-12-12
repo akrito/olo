@@ -14,7 +14,7 @@
 //! Connected, the panel says how the phone stands (the phone service's
 //! state file, followed by inotify, read off the UI thread) and has Olo's
 //! settings for it (`phone.json`, which the service follows): what is
-//! told of. One-time codes are Security ▸ Passwords' ([`codes`]: which
+//! told of. One-time codes are Security ▸ Codes & Secrets' ([`codes`]: which
 //! of the phone and the mail accounts are looked in, and where codes go),
 //! said from here. What is asked of the service is asked on a worker
 //! thread: the window never waits.
@@ -588,13 +588,13 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         });
         ui.add(BBox::new("Notifications").child(div().flex().flex_col().gap(px(m::SPACING)).py(px(m::SPACING * 0.5)).children(items)));
     });
-    // (One-time codes are set in Security ▸ Passwords, with the mail
+    // (One-time codes are set in Security ▸ Codes & Secrets, with the mail
     // accounts': said here, a button away.)
     let right = ui.collect(|ui| {
         let items = ui.collect(|ui| {
             let said = if settings.codes { "Codes texted to this phone are offered in the browser tab waiting for them." } else { "Codes texted to this phone aren’t looked for." };
-            ui.add(StringView::new(olo_kit::tr!("{} What’s looked in for codes, and where they go: Security ▸ Passwords.", olo_kit::words::tr(said))).wrap(true));
-            ui.add(div().flex().flex_row().child(Button::new("Security…").on_click(|_, _| crate::prefs().handle_args(&["passwords".to_owned()]))));
+            ui.add(StringView::new(olo_kit::tr!("{} Choose where to look for codes in Security ▸ Codes & Secrets.", olo_kit::words::tr(said))).wrap(true));
+            ui.add(div().flex().flex_row().child(Button::new("Security…").on_click(|_, _| crate::prefs().handle_args(&["security".into(), "--tab".into(), "Codes & Secrets".into()]))));
         });
         ui.add(BBox::new("One-Time Codes").child(div().flex().flex_col().gap(px(m::SPACING)).py(px(m::SPACING * 0.5)).children(items)));
     });
@@ -604,7 +604,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     }
 }
 
-/// One-time codes (Security ▸ Passwords; Ben, 2026-11-17: "move the
+/// One-time codes (Security ▸ Codes & Secrets; Ben, 2026-11-17: "move the
 /// phone prefs one-time codes stuff into prefs -> security -> passwords
 /// and change it up a bit so that you can choose what to monitor"): which
 /// of the phone set up and the mail accounts (Integrations' Google and
