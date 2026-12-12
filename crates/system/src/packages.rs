@@ -384,7 +384,7 @@ fn run_manager(program: &Path, doing: &str, args: &[&str], names: &[&str], progr
     // would install it against older libraries, which Arch doesn't
     // support), and another program installing.
     let why = if has("failed retrieving file") || has("failed to retrieve some files") {
-        "this computer's package lists are older than its mirrors. Bring the system up to date (sudo pacman -Syu), then try again"
+        "this computer's package lists are older than its mirrors. Update the system in OS Updates, then try again"
     } else if has("unable to lock database") {
         "another program is installing software (pacman, or the software service). Try again once it's done"
     } else {
@@ -533,7 +533,7 @@ mod tests {
         let e = pacman_install(&program, &["nope"], &mut |_| {}).unwrap_err().to_string();
         assert!(e.contains("target not found: nope") && !e.contains("warning"), "{e}");
         let e = pacman_install(&program, &["stale"], &mut |_| {}).unwrap_err().to_string();
-        assert!(e.contains("package lists are older") && e.contains("pacman -Syu"), "{e}");
+        assert!(e.contains("package lists are older") && e.contains("OS Updates") && !e.contains("sudo"), "{e}");
         pacman_remove(&program, &["bash", "notthere"], &mut |_| {}).unwrap();
         pacman_remove(&program, &["notthere"], &mut |_| {}).unwrap();
         let calls = std::fs::read_to_string(&calls).unwrap();
