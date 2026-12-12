@@ -13,6 +13,74 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 19:08 UTC, 2026-12-12: A failed in-place upgrade no longer leaves SIGPIPE at its default (UPGRADE-SIGPIPE-DEFAULT, P2)
+
+- Before replacing themselves the daemon, the kit's apps and the session
+  set SIGPIPE back to its default for the whole process. A thread
+  writing to a closed pipe in that moment ended the program, and after a
+  replacement that failed the old process went on unprotected. The
+  daemon's hand-over now builds its arguments and environment itself and
+  never resets SIGPIPE; everything else goes through one helper,
+  `olo_xdg::exec_self`, used by the kit, the session, Terminal, Phone,
+  Voice, AirPods and the Pool's keepers. The helper refuses a command
+  that sets a working directory.
+- The calling thread's blocked signals pass across the replacement
+  exactly as with the standard library's call (I had thought otherwise;
+  builder-16's side-by-side test shows both keep the same set), so the
+  session's SIGIO stays blocked until its new main runs.
+- Checked: I read the four commits whole. builder-16's tests died of
+  SIGPIPE on main and pass now; in a private desktop a session
+  executable that could not be run left the old session going with
+  SIGPIPE ignored, and a working one replaced it with both windows back.
+
+### 19:08 UTC, 2026-12-12: A Palette command with no window in front acts on the display it was opened on (PALETTE-NO-FOCUS-TARGET)
+
+- When the Palette closes, the keyboard can go to a window on another
+  display before the chosen command arrives. The Palette now asks once
+  for the windows and the active display together (`PaletteContext`) and
+  sends that display with the six focus commands and Swap Main when no
+  window was in front. The server starts from that display and does
+  nothing if it has gone. Swap Main is offered with no window in front
+  only against a server that names the display. Older Palettes and older
+  servers keep what they did.
+- The fuzz sandbox's test ran on every full test run and made and swept
+  folders in `/var/tmp` whatever `TMPDIR` said (FUZZ-SANDBOX-PRIVATE).
+  `OLO_FUZZ_ROOT` now chooses the parent for a run's backing folder and
+  its results, the sweep of dead runs looks only there, and the test
+  uses a folder of its own.
+- Checked: I read both commits whole. builder-18 held the request until
+  focus had moved on two headless displays: wrong on main, right with
+  the fix, and both mixed versions keep the old behaviour.
+
+### 19:08 UTC, 2026-12-12: Tracker keeps a short ending with its name, and the window server keeps a stop request that arrives while it starts (TRACKER-NAME-WRAP, APPSERVER-EARLY-TERM)
+
+- Tracker and the desktop wrapped `Archive.desktop` as `Archive.deskto`
+  over `p`. A break inside a word now leaves at least three letters
+  together, counting accents with their letters, and an extension that
+  would be split moves down whole. A break that already falls after a
+  space, hyphen or underscore stays (`Documents-` over `01`).
+- olo-app-server installed its TERM, INT and HUP handlers late in its
+  start, so a second reload arriving sooner ended it before it saved the
+  layout. They are installed first now; a stop that arrives during the
+  start lets the start finish, skips the loop and saves the windows
+  still due back. The session still kills a server that has not stopped
+  after five seconds.
+- Checked: I read both commits whole and the journal picture.
+  builder-20's tests were red on main (`Archive.deskto` and `p`; ended
+  by signal 15) and pass now, for TERM, INT and HUP.
+
+### 19:08 UTC, 2026-12-12: Deskbar's two status tests keep to their own folders and off the clock (VARTMP-TESTS-DESKBAR-WALLPAPER, first part)
+
+- Both made folders under `/var/tmp` by process id. They use
+  `tools/dev/test_dir.rs` now. The Disk Backup status test took 400 ms
+  of silence as proof that a file was not watched; it now writes a
+  marker to a watched file after each write and judges by what arrived
+  on the one inotify queue before the marker. Test only. The wallpaper
+  test waits for pull request #47.
+- Checked: I read the diff whole. builder-19 forced each of the three
+  wrong watches and each failed at its own assertion; sentinels under
+  the old folder names survived.
+
 ### 18:49 UTC, 2026-12-12: The layout review no longer reads Armada's notice button as crowded (P3-NOTICE-BUTTON)
 
 - Start Fresh… is a 20 pt button centred in the 26 pt menu bar, 3 pt
@@ -17721,6 +17789,36 @@ spaces when another filter changes. Four tests, each failing on main
   come back until a reload. The pull request keeps the layers that
   follow the main display and closes the named ones. In integration with
   a test on two headless displays. pr-agent-4.
+- **The mail list shows no subject or sender for a message with long
+  headers (MAIL-SUMMARY-HEADERS, P2, GitHub issue #50, outside pull
+  request #53)**: the summary asks for the first 12 KiB of each message
+  (`crates/mail/src/imap.rs`, `SUMMARY_BYTES`), so headers longer than
+  that (forwarded mail's Received, ARC and DKIM chains) are cut before
+  Subject and From, and `whole_in` (`sync.rs`) saves the whole message
+  later without correcting the stored summary. Pull request #53 fixes it
+  by asking for the header fields and the start of the text apart and
+  healing old summaries; it is being read against our own plan (a larger
+  bounded prefix when the header's end is missing), nothing built yet.
+  The landing commit says `Fixes #50`. builder-20.
+- **The session drops its services socket when it replaces itself
+  (SESSION-SERVICES-EXEC, P2)** (found 2026-12-12 beside the upgrade
+  fault). The listener and its accepted clients are not handed over the
+  exec (`crates/session/src/lib.rs:1366`), and the new session binds
+  afresh (`services.rs:54`), so a request sent at that moment is reset,
+  and a Restart of the window server that causes the replacement never
+  gets its answer nor the rest of its batch. Hand the listener over as
+  the display sockets are, then carry the accepted clients and what is
+  owed them, bounded and unable to fail a resume. builder-16, in work,
+  two commits.
+- **A Codex wait test can read its stand-in's composer file empty
+  (CODEX-WAIT-COMPOSER-RACE, P2)**:
+  `codex_faster_model_leaves_the_composer_after_a_persons_key`
+  (`crates/armada-core/src/engine/tests/codex_wait_tests.rs:795`) failed
+  once in the lead's run on 2026-12-12 with the file empty where `2` was
+  expected, and passed in the same run minutes earlier. Find whether the
+  stand-in rewrites the file in two steps or the test reads before the
+  write, and make the order certain. Test only unless it shows a fault
+  in the daemon. builder-18, first.
 - **Opening Preferences ▸ Language & Region can write `locale.conf`
   (PREFS-LOCALE-WRITE, P2)** (found 2026-12-12 from a test that wrote
   the file). The pane's menu uses its setter as the probe for the
@@ -17737,16 +17835,6 @@ spaces when another filter changes. Four tests, each failing on main
   even with a private `TMPDIR` and `XDG_CACHE_HOME`, so the layout lint,
   Disk Backup's and Weather's tests write there. builder-22, after its
   three.
-- **A Palette command run with no window in front can act on another
-  display (PALETTE-NO-FOCUS-TARGET)**: when the Palette closes, focus
-  goes back to the topmost window, which can be on another display,
-  and a command that arrives after that acts there. With "Swap with the
-  previous main window" enabled, one try in five swapped the tiles on
-  the other display; the six focus commands start their search from the
-  wrong place the same way. The Palette asks once for the window list
-  and the active display together and sends that display with these
-  seven commands; Swap Main is offered with no window in front only once
-  this is in. builder-18, in work.
 - **The layout check's picture query refuses when nothing is owed
   (LINT-PICTURE-READY-IDLE)**: `Stage::picture_ready` answers false
   after an input that changed nothing, because the stage's answered
@@ -17765,15 +17853,6 @@ spaces when another filter changes. Four tests, each failing on main
   (DOCTOR-TESTS-VARTMP)**: about 24 tests in 13 files. Moved to
   `tools/dev/test_dir.rs` as a test-only commit with pull request #48.
   pr-agent-3.
-- **A failed in-place upgrade leaves SIGPIPE at its default
-  (UPGRADE-SIGPIPE-DEFAULT, P2)** (found 2026-12-12 in the signal
-  audit). Before exec the daemon (`apps/armadad/src/server.rs:671`,
-  `handoff.rs:349`), the kit (`crates/kit/src/upgrade.rs:446`) and the
-  session (`crates/session/src/lib.rs:1412`) set SIGPIPE to default for
-  the whole process. A thread writing to a closed pipe in that window
-  ends the daemon, and after an exec that fails the old process goes on
-  unprotected, so a later broken pipe (a cancelled clipboard transfer)
-  can end Deskbar, Tracker or the session. builder-16, PLAN first.
 - **A wallpaper can stay stale or blank when a display leaves during a
   load and returns (WALLPAPER-STALE-RETURN, P2)**: found 2026-12-12 from
   pull request #47's pictures and shown on main. `wallpaper.rs:305`
@@ -17784,26 +17863,46 @@ spaces when another filter changes. Four tests, each failing on main
 - **Pull request #49 (an optional Shelf along a screen edge)**: read
   whole with nothing built; whether it belongs in Olo is with Ben.
   pr-agent-2 holds it.
-- **A live host set-up case fails alone in a Fedora guest
-  (HOST-SETUP-FIFO-RECORD)**: with root's record of set-ups a FIFO,
-  step 1's remote command ends at its 30 s limit. builder-22 is finding
-  whether Set Up waits on the FIFO (a product fault) or the step is slow
-  under this host's load. No product change before the cause is known.
-- **A second reload can end the new window server before it saves
-  (APPSERVER-EARLY-TERM, P3)**: olo-app-server installs its TERM, INT
-  and HUP handlers (`state.rs:1945`) after the priority lookup, the
-  renderer and the IPC listener are up, so a TERM that arrives sooner
-  takes the default action and skips `save_layout`. Install them first.
-  builder-20, after TRACKER-NAME-WRAP.
-- **Tracker wraps `Archive.desktop` as `Archive.deskto` and `p`** (P3,
-  seen with pull request #21): a name's last letter goes to a line of
-  its own. Break before the extension or keep at least a few letters
-  together. builder-20, in work (TRACKER-NAME-WRAP).
-- **Three more tests make folders under `/var/tmp`
-  (VARTMP-TESTS-DESKBAR-WALLPAPER)**: `apps/deskbar/src/status.rs:1384`
-  and `1402`, and `crates/app_server/src/wallpaper.rs:434`. Move them to
-  `tools/dev/test_dir.rs`. Test only. builder-19: Deskbar's two now,
-  the wallpaper's once pull request #47 has landed.
+- **A live host set-up case timed out in a Fedora guest
+  (HOST-SETUP-FIFO-RECORD)**: not a fault at the named pipe. `useradd`
+  spent the step in fsync on the guest's disk: 27.4 s of the step's 30 s
+  on this busy host, 11.2 s in a quiet guest, 0.25 s on a disk that does
+  not force writes. No product change. builder-22 adds a disposable-disk
+  option to `tools/dev/armada-vm` for the set-up test guests only, as
+  part of TEST-HYGIENE.
+- **One more test makes a folder under `/var/tmp`
+  (VARTMP-TESTS-DESKBAR-WALLPAPER, second part)**:
+  `crates/app_server/src/wallpaper.rs:434`. Move it to
+  `tools/dev/test_dir.rs` once pull request #47 has landed. Test only.
+  builder-19.
+- **Pull requests #51 and #52 (ASUS fan curves; a convertible's display
+  follows its light and tilt sensors)**: both split out of #34 by its
+  author on 2026-12-12, and #34 has a new head. #51 is read: changes are
+  needed before it can go on (what a fresh install selects, and what the
+  service reports when it could not give the fans back). #52 is being
+  read. Nothing built or run. pr-agent-2.
+- **Window titles are written to the log and kept in the layout file for
+  every window (LAYOUT-TITLES, P3)**: `crates/app_server/src/layout.rs`
+  records a title in each Placement (near 365) and logs it (near 474,
+  610, 868 and 1181), as do `ipc.rs:789` and `shell/wm.rs:300`. A title
+  can hold a document's or a page's name. Stop logging them, and write
+  an empty title for a window that returns by its restore key; a window
+  with no key still needs its title to return. builder-18, plan
+  approved, after the Codex wait test.
+- **A closed tile's title can stay in `.tiles.json`
+  (LAYOUT-TITLES-TILES, P3)**: `SavedNode::Like`
+  (`crates/app_server/src/autotile.rs:359`) keeps the title of a closed
+  window it could not match. After LAYOUT-TITLES.
+- **Tests in `crates/system` still make folders in shared places
+  (VARTMP-TESTS-SYSTEM)**: more than twenty files. Move them to
+  `tools/dev/test_dir.rs`; the fake-disk format test gets a gate in its
+  stand-in and runs in a guest. Test only. builder-19, in work.
+- **After an OpenSSH upgrade, a file Doctor fitted earlier reads as a
+  local edit (DOCTOR-SSH-REFIT, P3, after pull request #48)**: Doctor
+  owns only its two old templates and the exact file it would write now,
+  so once the installed OpenSSH gains one of our names the earlier
+  fitted file no longer matches and is left for manual review. Record
+  what Doctor wrote so it can tell its own file from a person's edit.
 - **Armada's host set-up fixture can leave containers behind** when a
   run is interrupted (three `olo-armada-host-test-*` containers were
   found and removed by hand on 2026-12-12). Remove them on every exit
