@@ -126,6 +126,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Tracker keeps the file name until you allow a launcher](2026-12-12/154256-tracker-keeps-the-file-name-until-you-allow-a-la.png)
 
+### OS Updates on Arch: no Stop once the update begins
+
+*14:56* — On Arch, Install Now starts the transaction shown in the review. Stop disappears because libalpm must finish installing the packages.
+
+![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
+
+### OS Updates on Arch: the review names the replacing package
+
+*14:56* — The review lists all three changes. The Why column names wireplumber as the replacement for pipewire-media-session.
+
+![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
+
+### OS Updates on Arch: a question while the update is worked out
+
+*14:56* — OS Updates asks whether wireplumber can replace pipewire-media-session before it shows the plan.
+
+![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
+
 ### Armada keeps two rows in a horizontal third
 
 *14:31* — With both notices open, Providers keeps the sign-in warning below the controls. Providers and Status drop the list heading first, then the column titles. Agents can still read each column name in the row.
@@ -161,23 +179,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:46* — In this German horizontal third, Take Screenshot moves into the Screen menu so the monitor and the name both fit. When the Vault buttons stack, Check Focused Field and Cancel share a left edge.
 
 ![Agent Screens keeps the screen name beside the Vault](2026-12-12/124647-agent-screens-keeps-the-screen-name-beside-the-v.png)
-### OS Updates on Arch: no Stop once the update begins
-
-*14:56* — On Arch, Install Now starts the transaction shown in the review. Stop disappears because libalpm must finish installing the packages.
-
-![OS Updates on Arch: no Stop once the update begins](2026-12-12/145639-os-updates-on-arch-no-stop-once-the-update-begin.png)
-
-### OS Updates on Arch: the review names the replacing package
-
-*14:56* — The review lists all three changes. The Why column names wireplumber as the replacement for pipewire-media-session.
-
-![OS Updates on Arch: the review names the replacing package](2026-12-12/145638-os-updates-on-arch-the-review-names-the-replacin.png)
-
-### OS Updates on Arch: a question while the update is worked out
-
-*14:56* — OS Updates asks whether wireplumber can replace pipewire-media-session before it shows the plan.
-
-![OS Updates on Arch: a question while the update is worked out](2026-12-12/145636-os-updates-on-arch-a-question-while-the-update-i.png)
 
 ### More room for counts in Agent Armada
 
@@ -349,16 +350,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-11
 
-### Search shortcuts in Keyboard Preferences
-
-*23:17* — On the Shortcuts tab, type “tab” to find matching window commands and app shortcuts. Click a result to change its keys.
-
-![Search shortcuts in Keyboard Preferences](2026-12-11/231718-preferences-a-search-field-above-the-shortcuts.png)
 ### OS Updates on Arch Linux
 
 *23:55* — OS Updates on Arch and the systems made from it (CachyOS, EndeavourOS): updates read from pacman's own databases, a full -Syu run only after the review, and History and Maintenance sections. With no security fix waiting, as here, the updates are one kind (Update 12 Packages); Arch's security tracker adds Security Updates when one is.
 
 ![OS Updates on Arch Linux](2026-12-11/235509-os-updates-on-arch-linux.png)
+
+### Search shortcuts in Keyboard Preferences
+
+*23:17* — On the Shortcuts tab, type “tab” to find matching window commands and app shortcuts. Click a result to change its keys.
+
+![Search shortcuts in Keyboard Preferences](2026-12-11/231718-preferences-a-search-field-above-the-shortcuts.png)
 
 ### A stopped screen on this computer in German
 
