@@ -25750,3 +25750,48 @@ Groeperen op app
 
 Use App Names Only
 Alleen appnamen gebruiken
+
+OpenSSH client
+OpenSSH-client
+
+OpenSSH server
+OpenSSH-server
+
+Doctor couldn’t verify ML-KEM support. Check the OpenSSH settings manually.
+Doctor kon de ondersteuning voor ML-KEM niet verifiëren. Controleer de OpenSSH-instellingen handmatig.
+
+Doctor left the file unchanged because it contains local edits.
+Doctor heeft het bestand ongemoeid gelaten vanwege lokale wijzigingen.
+
+Prefer ML-KEM for SSH connections.
+Geef ML-KEM voorrang bij SSH-verbindingen.
+
+Replace the old settings with algorithms this computer supports.
+Vervang de oude instellingen door algoritmen die deze computer ondersteunt.
+
+Remove the old settings so OpenSSH uses the system policy.
+Verwijder de oude instellingen zodat OpenSSH het systeembeleid gebruikt.
+
+Check the OpenSSH settings again before applying this change.
+Controleer de OpenSSH-instellingen opnieuw voordat u deze wijziging toepast.
+
+OpenSSH rejected the settings. Doctor restored the previous configuration.
+OpenSSH heeft de instellingen geweigerd. Doctor heeft de vorige configuratie hersteld.
+
+Doctor couldn’t restore the OpenSSH settings. Check the file before restarting SSH.
+Doctor kon de OpenSSH-instellingen niet herstellen. Controleer het bestand voordat u SSH opnieuw start.
+
+OpenSSH prefers ML-KEM.
+OpenSSH geeft ML-KEM voorrang.
+
+Choose the system upgrades to apply now.
+Kies welke systeemverbeteringen u nu wilt toepassen.
+
+Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tell whether its file is there. Ask an administrator to check the folder.
+Doctor heeft beheerdersrechten nodig om /etc/ssh/sshd_config.d te lezen. Het kan niet zien of het eigen bestand daar staat. Vraag een beheerder om de map te controleren.
+
+• {} (not applied)
+• {} (niet toegepast)
+
+Check in step 2
+Controleer in stap 2

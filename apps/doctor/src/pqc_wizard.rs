@@ -1,15 +1,8 @@
 //! Interactive Post-Quantum Transition Wizard for Olo Doctor.
 //!
-//! Guides the user through:
-//! 1. **OS Upgrades** — review Olo's built-in automatic post-quantum protections
-//!    and choose which reversible OS-level upgrades to apply via Doctor's
-//!    privileged helper (`pkexec`, one password, full Undo recorded in
-//!    [`crate::applied`]).
-//! 2. **Keys & Tunnels** — handle items requiring user input (generate a fresh
-//!    Ed25519 SSH key & copy its public key, generate a 256-bit WireGuard
-//!    pre-shared key, or back up before offline LUKS AES-256-XTS re-encryption).
-//! 3. **Verification** — re-audit live system state and show every protected
-//!    layer plus transparent notes on external hardware/protocol standards.
+//! Review the proposed system changes, replace keys and check the result.
+//! Doctor keeps Undo for new SSH preferences. It never offers to reinstall
+//! the invalid file that a repair replaced.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,6 +11,7 @@ use std::{
     time::Duration,
 };
 
+use olo_kit::words::of_said;
 use olo_kit::{
     Child, ClickEvent, ClipboardItem, Cx, Element, ParentElement as _, ScrollHandle, Styled as _, View, WindowHandle, WindowOptions, canvas, clipboard, div, icons, metrics as m, px, style, theme,
     widgets::{Button, CheckBox, ScrollView, StringView, Tag, TextControl, TextField, button_row, text_field},
@@ -305,7 +299,10 @@ impl PqcWizard {
 
         // 1. Actionable OS-level upgrades first (above the fold, matching Step 1's title)
         let mut os_card = panel().gap(px(m::STACK));
-        if audit.os_upgrades.is_empty() {
+        for item in &audit.ssh_manual {
+            os_card = os_card.child(StringView::new(of_said(&item.name)).bold(true).wrap(true).color(ink.text)).child(StringView::new(of_said(&item.detail)).wrap(true).color(ink.dim));
+        }
+        if audit.os_upgrades.is_empty() && audit.ssh_manual.is_empty() {
             os_card = os_card.child(StringView::new("OS-Level Hardening").bold(true).color(ink.text)).child(
                 div()
                     .flex()
@@ -314,10 +311,9 @@ impl PqcWizard {
                     .child(check_mark_box(green))
                     .child(StringView::new("All automatic OS-level post-quantum upgrades are already in place.").wrap(true).color(ink.text)),
             );
-        } else {
-            os_card = os_card
-                .child(StringView::new("Recommended OS-Level Upgrades").bold(true).color(ink.text))
-                .child(StringView::new("Choose the system upgrades to apply now. Every change is reversible with Undo in Olo Doctor.").wrap(true).color(ink.dim));
+        } else if !audit.os_upgrades.is_empty() {
+            os_card =
+                os_card.child(StringView::new("Recommended OS-Level Upgrades").bold(true).color(ink.text)).child(StringView::new("Choose the system upgrades to apply now.").wrap(true).color(ink.dim));
             for u in &audit.os_upgrades {
                 let id = u.id.clone();
                 let checked = self.selected.contains(&u.id);
@@ -330,12 +326,12 @@ impl PqcWizard {
                     Severity::Suggestion => olo_theme::Hue::Green,
                 });
                 let status_line: Option<Element> = match state {
-                    Some(RunState::Running) => Some(div().child(StringView::new(self.progress.get(&u.id).cloned().unwrap_or_else(|| "Applying…".into())).wrap(true).color(ink.dim))),
+                    Some(RunState::Running) => Some(div().child(StringView::new(of_said(self.progress.get(&u.id).map_or("Applying…", String::as_str))).wrap(true).color(ink.dim))),
                     Some(RunState::Done) => Some(div().flex().items_start().gap(px(m::MARK_GAP)).child(check_mark_box(green)).child(StringView::new("Applied.").color(ink.text))),
-                    Some(RunState::Failed(e)) => Some(div().child(StringView::new(e).wrap(true).color(style::c(p.failure)))),
+                    Some(RunState::Failed(e)) => Some(div().child(StringView::new(of_said(e)).wrap(true).color(style::c(p.failure)))),
                     None => None,
                 };
-                let cb = CheckBox::new(&u.title, checked)
+                let cb = CheckBox::new(of_said(&u.title), checked)
                     .id(format!("pqc-choose-{}", u.id))
                     .mark_only()
                     .height(style::line_row(style::PLAIN_SIZE))
@@ -355,9 +351,9 @@ impl PqcWizard {
                                     .items_start()
                                     .gap(px(m::TIGHT))
                                     .child(Tag::new(u.severity.label()).fill(tag_fill).beside_paragraph(style::PLAIN_SIZE))
-                                    .child(div().flex_1().min_w_0().child(StringView::new(&u.title).bold(true).wrap(true).color(ink.text))),
+                                    .child(div().flex_1().min_w_0().child(StringView::new(of_said(&u.title)).bold(true).wrap(true).color(ink.text))),
                             )
-                            .child(StringView::new(&u.summary).wrap(true).color(ink.dim))
+                            .child(StringView::new(of_said(&u.summary)).wrap(true).color(ink.dim))
                             .children(status_line),
                     ),
                 );
@@ -368,6 +364,7 @@ impl PqcWizard {
         // 2. Preview of user-input items waiting in Step 2
         if audit.has_manual_items() {
             let mut items = Vec::new();
+            items.extend(audit.ssh_manual.iter().map(|item| of_said(&item.name)));
             if !audit.weak_ssh_keys.is_empty() {
                 items.push(format!("{} weak local SSH key(s)", audit.weak_ssh_keys.len()));
             }
@@ -380,12 +377,7 @@ impl PqcWizard {
             if !audit.weak_luks.is_empty() {
                 items.push(format!("{} 128-bit LUKS disk volume(s)", audit.weak_luks.len()));
             }
-            col = col.child(
-                panel()
-                    .gap(px(m::TIGHT))
-                    .child(StringView::new("Items Needing Your Input (Step 2)").bold(true).color(ink.text))
-                    .child(StringView::new(format!("Next step will guide you through: {}.", items.join(", "))).wrap(true).color(ink.dim)),
-            );
+            col = col.child(panel().gap(px(m::TIGHT)).child(StringView::new("Check in step 2").bold(true).color(ink.text)).child(StringView::new(items.join(", ")).wrap(true).color(ink.dim)));
         }
 
         // 3. Olo Built-in PQC status (already upgraded automatically)
@@ -399,8 +391,8 @@ impl PqcWizard {
                         .flex()
                         .flex_col()
                         .gap(px(2.0))
-                        .child(StringView::new(&layer.name).bold(true).wrap(true).color(ink.text))
-                        .child(StringView::new(&layer.detail).wrap(true).color(ink.dim)),
+                        .child(StringView::new(of_said(&layer.name)).bold(true).wrap(true).color(ink.text))
+                        .child(StringView::new(of_said(&layer.detail)).wrap(true).color(ink.dim)),
                 ),
             );
         }
@@ -427,6 +419,12 @@ impl PqcWizard {
                             .child(StringView::new("No manual key or tunnel migrations are required.").bold(true).wrap(true).color(ink.text)),
                     )
                     .child(StringView::new("No weak RSA/DSA SSH keys in ~/.ssh, WireGuard tunnels without pre-shared keys, or 128-bit LUKS volumes were found. You can still generate a fresh Ed25519 SSH key or 256-bit WireGuard pre-shared key below if you want one.").wrap(true).color(ink.dim)),
+            );
+        }
+
+        for item in &audit.ssh_manual {
+            col = col.child(
+                panel().gap(px(m::TIGHT)).child(StringView::new(of_said(&item.name)).bold(true).wrap(true).color(ink.text)).child(StringView::new(of_said(&item.detail)).wrap(true).color(ink.dim)),
             );
         }
 
@@ -548,7 +546,10 @@ impl PqcWizard {
         if !audit.os_upgrades.is_empty() || audit.has_manual_items() {
             let mut rem = panel().gap(px(m::TIGHT)).child(StringView::new("Remaining Items").bold(true).color(amber));
             for u in &audit.os_upgrades {
-                rem = rem.child(StringView::new(format!("• {} (OS upgrade not yet applied)", u.title)).wrap(true).color(ink.text));
+                rem = rem.child(StringView::new(olo_kit::tr!("• {} (not applied)", of_said(&u.title))).wrap(true).color(ink.text));
+            }
+            for item in &audit.ssh_manual {
+                rem = rem.child(StringView::new(of_said(&item.name)).bold(true).wrap(true).color(ink.text)).child(StringView::new(of_said(&item.detail)).wrap(true).color(ink.dim));
             }
             for k in &audit.weak_ssh_keys {
                 rem = rem.child(StringView::new(format!("• {} ({}) — retire once replacement key is deployed", k.path, k.algorithm)).wrap(true).color(ink.text));
@@ -572,8 +573,8 @@ impl PqcWizard {
                         .flex()
                         .flex_col()
                         .gap(px(2.0))
-                        .child(StringView::new(&layer.name).bold(true).wrap(true).color(ink.text))
-                        .child(StringView::new(&layer.detail).wrap(true).color(ink.dim)),
+                        .child(StringView::new(of_said(&layer.name)).bold(true).wrap(true).color(ink.text))
+                        .child(StringView::new(of_said(&layer.detail)).wrap(true).color(ink.dim)),
                 ),
             );
         }
@@ -812,6 +813,9 @@ fn check_mark_box(color: olo_kit::Hsla) -> Element {
 }
 
 fn default_ssh_comment() -> String {
+    if crate::demo::on() {
+        return "dana@example.invalid".into();
+    }
     let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
     let host = std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).unwrap_or_else(|| "olo".into());
     format!("{user}@{host}")

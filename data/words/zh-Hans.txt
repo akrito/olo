@@ -25506,3 +25506,48 @@ Group by App
 
 Use App Names Only
 仅使用应用名称
+
+OpenSSH client
+OpenSSH 客户端
+
+OpenSSH server
+OpenSSH 服务器
+
+Doctor couldn’t verify ML-KEM support. Check the OpenSSH settings manually.
+Doctor 无法确认是否支持 ML-KEM。请手动检查 OpenSSH 设置。
+
+Doctor left the file unchanged because it contains local edits.
+文件包含本地修改，Doctor 保留了原文件。
+
+Prefer ML-KEM for SSH connections.
+SSH 连接优先使用 ML-KEM。
+
+Replace the old settings with algorithms this computer supports.
+用此计算机支持的算法替换旧设置。
+
+Remove the old settings so OpenSSH uses the system policy.
+移除旧设置，让 OpenSSH 使用系统策略。
+
+Check the OpenSSH settings again before applying this change.
+应用更改前，请再次检查 OpenSSH 设置。
+
+OpenSSH rejected the settings. Doctor restored the previous configuration.
+OpenSSH 拒绝了这些设置。Doctor 已恢复之前的配置。
+
+Doctor couldn’t restore the OpenSSH settings. Check the file before restarting SSH.
+Doctor 无法恢复 OpenSSH 设置。请在重启 SSH 前检查文件。
+
+OpenSSH prefers ML-KEM.
+OpenSSH 优先使用 ML-KEM。
+
+Choose the system upgrades to apply now.
+选择现在要应用的系统改进。
+
+Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tell whether its file is there. Ask an administrator to check the folder.
+Doctor 需要管理员权限才能读取 /etc/ssh/sshd_config.d，无法确定自己的文件是否在其中。请让管理员检查此文件夹。
+
+• {} (not applied)
+• {}（未应用）
+
+Check in step 2
+在第 2 步中检查

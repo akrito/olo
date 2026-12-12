@@ -25754,3 +25754,48 @@ Grouper par application
 
 Use App Names Only
 Utiliser uniquement les noms des apps
+
+OpenSSH client
+Client OpenSSH
+
+OpenSSH server
+Serveur OpenSSH
+
+Doctor couldn’t verify ML-KEM support. Check the OpenSSH settings manually.
+Doctor n’a pas pu vérifier la prise en charge de ML-KEM. Vérifiez les réglages OpenSSH manuellement.
+
+Doctor left the file unchanged because it contains local edits.
+Doctor a conservé le fichier tel quel car il contient des modifications locales.
+
+Prefer ML-KEM for SSH connections.
+Privilégier ML-KEM pour les connexions SSH.
+
+Replace the old settings with algorithms this computer supports.
+Remplacer les anciens réglages par des algorithmes pris en charge par cet ordinateur.
+
+Remove the old settings so OpenSSH uses the system policy.
+Supprimer les anciens réglages pour qu’OpenSSH utilise la politique du système.
+
+Check the OpenSSH settings again before applying this change.
+Vérifiez à nouveau les réglages OpenSSH avant d’appliquer ce changement.
+
+OpenSSH rejected the settings. Doctor restored the previous configuration.
+OpenSSH a refusé les réglages. Doctor a rétabli la configuration précédente.
+
+Doctor couldn’t restore the OpenSSH settings. Check the file before restarting SSH.
+Doctor n’a pas pu rétablir les réglages OpenSSH. Vérifiez le fichier avant de redémarrer SSH.
+
+OpenSSH prefers ML-KEM.
+OpenSSH privilégie ML-KEM.
+
+Choose the system upgrades to apply now.
+Choisissez les améliorations du système à appliquer maintenant.
+
+Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tell whether its file is there. Ask an administrator to check the folder.
+Doctor a besoin des droits d’administration pour lire /etc/ssh/sshd_config.d. Il ne peut pas savoir si son fichier s’y trouve. Demandez à un administrateur de vérifier le dossier.
+
+• {} (not applied)
+• {} (non appliqué)
+
+Check in step 2
+À vérifier à l’étape 2

@@ -25755,3 +25755,48 @@ Raggruppa per app
 
 Use App Names Only
 Usa solo i nomi delle app
+
+OpenSSH client
+Client OpenSSH
+
+OpenSSH server
+Server OpenSSH
+
+Doctor couldn’t verify ML-KEM support. Check the OpenSSH settings manually.
+Doctor non ha potuto verificare il supporto per ML-KEM. Controlla manualmente le impostazioni di OpenSSH.
+
+Doctor left the file unchanged because it contains local edits.
+Doctor ha lasciato il file invariato perché contiene modifiche locali.
+
+Prefer ML-KEM for SSH connections.
+Preferisci ML-KEM per le connessioni SSH.
+
+Replace the old settings with algorithms this computer supports.
+Sostituisci le vecchie impostazioni con algoritmi supportati da questo computer.
+
+Remove the old settings so OpenSSH uses the system policy.
+Rimuovi le vecchie impostazioni per usare i criteri di sistema in OpenSSH.
+
+Check the OpenSSH settings again before applying this change.
+Ricontrolla le impostazioni di OpenSSH prima di applicare la modifica.
+
+OpenSSH rejected the settings. Doctor restored the previous configuration.
+OpenSSH ha rifiutato le impostazioni. Doctor ha ripristinato la configurazione precedente.
+
+Doctor couldn’t restore the OpenSSH settings. Check the file before restarting SSH.
+Doctor non ha potuto ripristinare le impostazioni di OpenSSH. Controlla il file prima di riavviare SSH.
+
+OpenSSH prefers ML-KEM.
+OpenSSH preferisce ML-KEM.
+
+Choose the system upgrades to apply now.
+Scegli i miglioramenti del sistema da applicare ora.
+
+Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tell whether its file is there. Ask an administrator to check the folder.
+Doctor richiede i diritti di amministratore per leggere /etc/ssh/sshd_config.d. Non può sapere se il suo file si trova lì. Chiedi a un amministratore di controllare la cartella.
+
+• {} (not applied)
+• {} (non applicato)
+
+Check in step 2
+Da controllare al passo 2

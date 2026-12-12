@@ -19127,6 +19127,39 @@ ignored list"), and fixes or applies each with a button: each finding's
 own, or one for all that's checked (one password for everything that
 needs root).
 
+### OpenSSH preferences and repairs
+
+Doctor checks OpenSSH on the scan worker. It asks `/usr/bin/ssh -Q` once
+each for key exchanges, ciphers and MACs. It keeps names from the matching
+list in Doctor's order. A missing answer, an empty list or no ML-KEM
+hybrid leaves the settings for manual review. The client can answer
+these queries even when a bad configuration stops a connection.
+
+For the server, `/usr/sbin/sshd -G -f /dev/stdin` parses the proposed
+file alone. This check needs no private host key. It cannot verify the
+host keys or the other files that the server reads. Doctor checks the
+installed programs directly, with an empty environment, a five-second
+guard and a 64 KiB limit on each output stream. It makes no connection.
+
+Fedora 44 can restrict `/etc/ssh/sshd_config.d` to root. If Doctor
+cannot read that folder, it asks an administrator to check it. It makes
+no claim about the file and requests no privileges during a scan.
+
+The helper checks the file again under a lock on its folder. Doctor
+recognizes its two previous templates and the exact file it would write
+now. It leaves even a shortened list for manual review. It stages a new
+file beside the old one and keeps a private link to the original until
+the checks finish.
+Even for a stopped service, `sshd -t` checks the full server configuration
+and host keys. If that fails, Doctor restores the old file or removes
+the new one. Only a running service gets a restart. A listening socket
+can start the server on demand as before. Undo removes a new preference.
+Doctor never offers to put a broken file back after a successful repair.
+
+`olo-doctor --pqc-audit` lists manual checks in `ssh_manual` and offers
+repairs in `os_upgrades`. Tests use private stand-ins for both programs.
+Check the real helper only in disposable guests with console access.
+
 **A fix under way says how it goes** (`app.rs`: `status`, `still`).
 Beside its card's buttons: what it is doing, as its steps say; "Waiting
 for another fix to finish…" where another fix as the administrator is

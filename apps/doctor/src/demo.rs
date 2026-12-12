@@ -43,6 +43,9 @@ pub fn report() -> Report {
         for l in &a.os_protected {
             r.fine.push(Fine { title: l.name.clone(), detail: l.detail.clone() });
         }
+        for item in a.ssh_manual {
+            r.findings.push(Finding { id: item.id, severity: Severity::Advice, title: item.name, detail: item.detail, fix: None });
+        }
         for u in a.os_upgrades {
             if !fixed.contains(&u.id) {
                 r.findings.push(Finding { id: u.id, severity: u.severity, title: u.title, detail: u.detail, fix: Some(u.fix) });

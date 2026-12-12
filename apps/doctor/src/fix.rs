@@ -1,7 +1,7 @@
 //! What a fix is made of: small steps the app runs as this user, or the
 //! privileged helper (helper.rs) runs as root, each doing one thing in
 //! process (a file written, a sysfs knob set, a systemd unit stopped
-//! over D-Bus): nothing is shelled out to.
+//! over D-Bus). OpenSSH checks its own configuration.
 
 use std::path::{Path, PathBuf};
 
@@ -300,6 +300,12 @@ pub enum Step {
     SetCryptoPolicy {
         policy: String,
     },
+    /// Recheck the file seen at scan time and apply one validated SSH change.
+    OpenSsh {
+        server: bool,
+        before: Option<String>,
+        after: Option<String>,
+    },
     /// Validate `/etc/ssh/sshd_config` (`sshd -t`) before restarting `sshd`
     /// so a bad drop-in can never lock the person out.
     ValidateSshdConfig,
@@ -370,6 +376,7 @@ impl Step {
                 if *on { format!("Moving the programs running on processor {list} to the others") } else { format!("Letting every program run on processor {list} again") }
             }
             Step::SetCryptoPolicy { policy } => format!("Setting the system crypto policy to {policy}"),
+            Step::OpenSsh { server, .. } => if *server { "OpenSSH server" } else { "OpenSSH client" }.into(),
             Step::ValidateSshdConfig => "Checking OpenSSH server configuration (sshd -t)".into(),
             Step::OpenPqcWizard => "Opening the Post-Quantum Transition Wizard".into(),
         }
@@ -539,7 +546,8 @@ impl Step {
             }
             Step::RebuildInitramfs => rebuild_initramfs(&mut |_| {}).map_err(|e| format!("{}: {e}", self.describe())),
             Step::SetCryptoPolicy { policy } => set_crypto_policy(policy).map_err(|e| format!("{}: {e}", self.describe())),
-            Step::ValidateSshdConfig => validate_sshd_config().map_err(|e| format!("{}: {e}", self.describe())),
+            Step::OpenSsh { server, before, after } => crate::pqc::ssh::apply(*server, before.as_deref(), after.as_deref()),
+            Step::ValidateSshdConfig => crate::pqc::ssh::validate_server(Path::new("/")),
             Step::OpenPqcWizard => {
                 // SAFETY: geteuid has no preconditions.
                 if unsafe { libc::geteuid() } == 0 {
@@ -680,6 +688,9 @@ impl Step {
                 let was = olo_system::caps::chosen(Path::new("/"), 0, *uid);
                 if was == *enabled { Inverse::default() } else { Inverse::restore(vec![Step::SetCompositorGrant { uid: *uid, enabled: was }]) }
             }
+            // Undo a new preference. Never offer to reinstall a file that broke SSH.
+            Step::OpenSsh { server, before: None, after } => Inverse::restore(vec![Step::OpenSsh { server: *server, before: after.clone(), after: None }]),
+            Step::OpenSsh { .. } => Inverse::default(),
             Step::WriteFile { path, content, .. } => match put_back(path) {
                 // (As it is already: nothing changes, nothing to undo.)
                 Some(back) if matches!(back.as_slice(), [Step::WriteFile { content: now, .. }] if now == content) => Inverse::default(),
@@ -1456,7 +1467,7 @@ fn write_bytes(path: &Path, content: &[u8], mode: u32) -> std::io::Result<()> {
 const SELINUX: &std::ffi::CStr = c"security.selinux";
 
 /// A file's SELinux label (its xattr), if it has one.
-fn selinux_label(path: &Path) -> Option<Vec<u8>> {
+pub(crate) fn selinux_label(path: &Path) -> Option<Vec<u8>> {
     use std::os::unix::ffi::OsStrExt as _;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut buf = vec![0u8; 256];
@@ -1468,7 +1479,7 @@ fn selinux_label(path: &Path) -> Option<Vec<u8>> {
     })
 }
 
-fn set_selinux_label(path: &Path, label: &[u8]) {
+pub(crate) fn set_selinux_label(path: &Path, label: &[u8]) {
     use std::os::unix::ffi::OsStrExt as _;
     let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return };
     // SAFETY: c and label are valid for the call.
@@ -1586,18 +1597,6 @@ fn set_crypto_policy(policy: &str) -> Result<(), String> {
         let err = String::from_utf8_lossy(&out.stderr);
         let msg = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("failed");
         Err(format!("update-crypto-policies --set {policy}: {msg}"))
-    }
-}
-
-/// Validate `/etc/ssh/sshd_config` before restarting `sshd.service`.
-fn validate_sshd_config() -> Result<(), String> {
-    let out = std::process::Command::new("/usr/sbin/sshd").arg("-t").stdin(std::process::Stdio::null()).output().map_err(|e| format!("sshd -t: {e}"))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let msg = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("invalid sshd config");
-        Err(format!("sshd -t rejected configuration: {msg}"))
     }
 }
 

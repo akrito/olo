@@ -8501,3 +8501,18 @@ In Tab Order
 Sort by Name
 Group by App
 Use App Names Only
+OpenSSH client
+OpenSSH server
+Doctor couldn’t verify ML-KEM support. Check the OpenSSH settings manually.
+Doctor left the file unchanged because it contains local edits.
+Prefer ML-KEM for SSH connections.
+Replace the old settings with algorithms this computer supports.
+Remove the old settings so OpenSSH uses the system policy.
+Check the OpenSSH settings again before applying this change.
+OpenSSH rejected the settings. Doctor restored the previous configuration.
+Doctor couldn’t restore the OpenSSH settings. Check the file before restarting SSH.
+OpenSSH prefers ML-KEM.
+Choose the system upgrades to apply now.
+Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tell whether its file is there. Ask an administrator to check the folder.
+• {} (not applied)
+Check in step 2

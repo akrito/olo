@@ -29,6 +29,7 @@ olo-theme.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 libc = "0.2"
+tempfile = "3"
 memchr = "2"
 tracing.workspace = true
 # The programs Olo Doctor suggests, from their makers' releases (releases.rs):
@@ -50,4 +51,3 @@ zeroize = "1"
 
 [dev-dependencies]
 olo-kmod.workspace = true
-tempfile = "3"

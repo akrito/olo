@@ -25753,3 +25753,48 @@ Group by App
 
 Use App Names Only
 सिर्फ़ ऐप के नाम दिखाएँ
+
+OpenSSH client
+OpenSSH क्लाइंट
+
+OpenSSH server
+OpenSSH सर्वर
+
+Doctor couldn’t verify ML-KEM support. Check the OpenSSH settings manually.
+Doctor ML-KEM के समर्थन की पुष्टि नहीं कर सका। OpenSSH की सेटिंग खुद जाँचें।
+
+Doctor left the file unchanged because it contains local edits.
+फ़ाइल में स्थानीय बदलाव हैं, इसलिए Doctor ने इसे नहीं बदला।
+
+Prefer ML-KEM for SSH connections.
+SSH कनेक्शन के लिए ML-KEM को प्राथमिकता दें।
+
+Replace the old settings with algorithms this computer supports.
+पुरानी सेटिंग की जगह इस कंप्यूटर पर उपलब्ध एल्गोरिदम इस्तेमाल करें।
+
+Remove the old settings so OpenSSH uses the system policy.
+पुरानी सेटिंग हटाएँ ताकि OpenSSH सिस्टम की नीति इस्तेमाल करे।
+
+Check the OpenSSH settings again before applying this change.
+बदलाव लागू करने से पहले OpenSSH की सेटिंग फिर से जाँचें।
+
+OpenSSH rejected the settings. Doctor restored the previous configuration.
+OpenSSH ने सेटिंग अस्वीकार कर दी। Doctor ने पिछली सेटिंग बहाल कर दी।
+
+Doctor couldn’t restore the OpenSSH settings. Check the file before restarting SSH.
+Doctor OpenSSH की सेटिंग बहाल नहीं कर सका। SSH फिर से शुरू करने से पहले फ़ाइल जाँचें।
+
+OpenSSH prefers ML-KEM.
+OpenSSH ML-KEM को प्राथमिकता देता है।
+
+Choose the system upgrades to apply now.
+सिस्टम के वे सुधार चुनें जिन्हें आप अभी लागू करना चाहते हैं।
+
+Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tell whether its file is there. Ask an administrator to check the folder.
+Doctor को /etc/ssh/sshd_config.d पढ़ने के लिए प्रशासक के अधिकार चाहिए। वह पता नहीं लगा सका कि उसकी फ़ाइल वहाँ है या नहीं। प्रशासक से फ़ोल्डर जाँचने को कहें।
+
+• {} (not applied)
+• {} (लागू नहीं हुआ)
+
+Check in step 2
+चरण 2 में जाँचें

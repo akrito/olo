@@ -26241,3 +26241,48 @@ Group by App
 
 Use App Names Only
 Только названия приложений
+
+OpenSSH client
+Клиент OpenSSH
+
+OpenSSH server
+Сервер OpenSSH
+
+Doctor couldn’t verify ML-KEM support. Check the OpenSSH settings manually.
+Doctor не смог проверить поддержку ML-KEM. Проверьте настройки OpenSSH вручную.
+
+Doctor left the file unchanged because it contains local edits.
+Doctor оставил файл без изменений, поскольку в нём есть локальные правки.
+
+Prefer ML-KEM for SSH connections.
+Предпочитать ML-KEM для подключений SSH.
+
+Replace the old settings with algorithms this computer supports.
+Заменить старые настройки алгоритмами, которые поддерживает этот компьютер.
+
+Remove the old settings so OpenSSH uses the system policy.
+Удалить старые настройки, чтобы OpenSSH использовал системную политику.
+
+Check the OpenSSH settings again before applying this change.
+Ещё раз проверьте настройки OpenSSH перед применением изменений.
+
+OpenSSH rejected the settings. Doctor restored the previous configuration.
+OpenSSH отклонил настройки. Doctor восстановил прежнюю конфигурацию.
+
+Doctor couldn’t restore the OpenSSH settings. Check the file before restarting SSH.
+Doctor не смог восстановить настройки OpenSSH. Проверьте файл перед перезапуском SSH.
+
+OpenSSH prefers ML-KEM.
+OpenSSH предпочитает ML-KEM.
+
+Choose the system upgrades to apply now.
+Выберите улучшения системы, которые нужно применить сейчас.
+
+Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tell whether its file is there. Ask an administrator to check the folder.
+Для чтения /etc/ssh/sshd_config.d программе Doctor нужны права администратора. Программа не может определить, есть ли там её файл. Попросите администратора проверить папку.
+
+• {} (not applied)
+• {} (не применено)
+
+Check in step 2
+Проверьте на шаге 2

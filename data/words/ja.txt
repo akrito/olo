@@ -25506,3 +25506,48 @@ Group by App
 
 Use App Names Only
 アプリ名のみを使用
+
+OpenSSH client
+OpenSSH クライアント
+
+OpenSSH server
+OpenSSH サーバー
+
+Doctor couldn’t verify ML-KEM support. Check the OpenSSH settings manually.
+Doctor は ML-KEM のサポートを確認できませんでした。OpenSSH の設定を手動で確認してください。
+
+Doctor left the file unchanged because it contains local edits.
+ファイルにローカルの編集があるため、Doctor は変更しませんでした。
+
+Prefer ML-KEM for SSH connections.
+SSH 接続で ML-KEM を優先します。
+
+Replace the old settings with algorithms this computer supports.
+以前の設定を、このコンピューターが対応するアルゴリズムに置き換えます。
+
+Remove the old settings so OpenSSH uses the system policy.
+古い設定を削除して、OpenSSH でシステムのポリシーを使います。
+
+Check the OpenSSH settings again before applying this change.
+変更を適用する前に OpenSSH の設定を再確認してください。
+
+OpenSSH rejected the settings. Doctor restored the previous configuration.
+OpenSSH が設定を拒否したため、Doctor は以前の設定に戻しました。
+
+Doctor couldn’t restore the OpenSSH settings. Check the file before restarting SSH.
+Doctor は OpenSSH の設定を復元できませんでした。SSH の再起動前にファイルを確認してください。
+
+OpenSSH prefers ML-KEM.
+OpenSSH は ML-KEM を優先します。
+
+Choose the system upgrades to apply now.
+今すぐ適用するシステムの改善項目を選んでください。
+
+Doctor needs administrator rights to read /etc/ssh/sshd_config.d. It can’t tell whether its file is there. Ask an administrator to check the folder.
+Doctor が /etc/ssh/sshd_config.d を読み取るには管理者権限が必要です。Doctor のファイルがあるかどうかは不明です。管理者にフォルダーの確認を依頼してください。
+
+• {} (not applied)
+• {}（未適用）
+
+Check in step 2
+手順 2 で確認する項目
