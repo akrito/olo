@@ -4,10 +4,10 @@
 //! content. TABS_PLAIN=1 turns off the tint. TABS_GREY=mid or equal
 //! shows a grey group on a darker grey or the same grey.
 //! Click a tab to choose it, × or the middle button to close it
-//! (it comes back), + for another. And a tab view (`widgets::TabView`)
-//! in the same look, with more tabs than fit at their ease; and one with
-//! counts (`TabView::badges`) of one figure, two and "99+", in amber and in
-//! slate, as Agent Armada's tabs have them.
+//! (it comes back), + for another. The two tab views (`widgets::TabView`)
+//! below share the width of the wider row. The first shows all eight
+//! Network pages. The second shows Agent Armada's counts (`TabView::badges`)
+//! in amber and slate.
 
 use std::rc::Rc;
 
@@ -109,6 +109,10 @@ impl View for Tabs {
         let ground = self.ground();
         let top = self.strip("tabs-top", cx);
         let side = self.strip("tabs-side", cx).side();
+        let pages = TabView::new("pages", PAGES.iter().map(|&t| t.into()).collect::<Vec<_>>(), self.page).on_select(cx.msg_with(|i: &usize| Msg::Page(*i))).child(StringView::new(PAGES[self.page]));
+        let counted = self.counted(cx);
+        let width = pages.whole_width().max(counted.whole_width()) + 2.0 * m::WINDOW_INSET;
+        let panel = |height| div().w(px(width)).h(px(height)).p(px(m::WINDOW_INSET)).bg(style::c(p.panel_background));
         div()
             .size_full()
             .flex()
@@ -118,22 +122,11 @@ impl View for Tabs {
             .child(div().h(px(STRIP_HEIGHT)).flex_shrink_0().child(top))
             .child(div().h(px(120.0)).flex_shrink_0().bg(ground))
             .child(
-                div().flex().flex_1().child(div().w(px(STRIP_SIDE_WIDTH)).h_full().flex_shrink_0().child(side)).child(
-                    div()
-                        .flex_1()
-                        .h_full()
-                        .bg(ground)
-                        .p(px(m::WINDOW_INSET))
-                        .flex()
-                        .flex_col()
-                        .gap(px(m::WINDOW_INSET))
-                        .child(
-                            div().w(px(560.0)).h(px(150.0)).p(px(m::WINDOW_INSET)).bg(style::c(p.panel_background)).child(
-                                TabView::new("pages", PAGES.iter().map(|&t| t.into()).collect::<Vec<_>>(), self.page).on_select(cx.msg_with(|i: &usize| Msg::Page(*i))).child(StringView::new(PAGES[self.page])),
-                            ),
-                        )
-                        .child(div().w(px(560.0)).h(px(90.0)).p(px(m::WINDOW_INSET)).bg(style::c(p.panel_background)).child(self.counted(cx))),
-                ),
+                div()
+                    .flex()
+                    .flex_1()
+                    .child(div().w(px(STRIP_SIDE_WIDTH)).h_full().flex_shrink_0().child(side))
+                    .child(div().flex_1().h_full().bg(ground).p(px(m::WINDOW_INSET)).flex().flex_col().gap(px(m::WINDOW_INSET)).child(panel(150.0).child(pages)).child(panel(90.0).child(counted))),
             )
     }
 }
@@ -141,7 +134,7 @@ impl View for Tabs {
 /// The tab view with counts: Agent Armada's tabs' names.
 const COUNTED: [&str; 4] = ["Agent", "Status", "Vault", "Activity"];
 
-/// A tab view's pages: Preferences ▸ Network's, more than fit at ease.
+/// The eight pages in Preferences ▸ Network.
 const PAGES: [&str; 8] = ["Wi-Fi", "Ethernet", "VPN", "Service Order", "DNS", "Hosts", "Shaping", "Details"];
 
 fn main() {
