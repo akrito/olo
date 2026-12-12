@@ -2014,7 +2014,6 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             } else if let Err(e) = state.handle.insert_source(lid_rx, |event, _, state| {
                 if let smithay::reexports::calloop::channel::Event::Msg(closed) = event {
                     state.lid_changed(closed);
-                    state.displays_changed();
                 }
             }) {
                 warn!("can't receive lid changes: {e}");

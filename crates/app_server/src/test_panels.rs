@@ -23,11 +23,25 @@ const CASE_ENV: &str = "OLO_TEST_PANEL_CASE";
 pub(crate) const WIDTH: i32 = 640;
 pub(crate) const HEIGHT: i32 = 480;
 
-pub(crate) struct TestBackend;
+#[derive(Default)]
+pub(crate) struct TestBackend {
+    pub(crate) off: std::collections::HashSet<String>,
+    monitors: Vec<Output>,
+}
 
 impl Backend for TestBackend {
     fn seat_name(&self) -> String {
         "panels".into()
+    }
+    fn set_output_on(&mut self, output: &Output, on: bool) {
+        if on {
+            self.off.remove(&output.name());
+        } else {
+            self.off.insert(output.name());
+        }
+    }
+    fn test_display(&self, name: &str) -> Result<Output, String> {
+        self.monitors.iter().find(|o| o.name() == name).cloned().ok_or_else(|| format!("no test monitor {name}"))
     }
     fn reset_buffers(&mut self, _: &Output) {}
     fn early_import(&mut self, _: &WlSurface) {}
@@ -44,7 +58,7 @@ impl Rig {
     pub(crate) fn start() -> Self {
         let events = EventLoop::try_new().unwrap();
         let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let mut state = AnvilState::init(Display::new().unwrap(), events.handle(), TestBackend, false, running);
+        let mut state = AnvilState::init(Display::new().unwrap(), events.handle(), TestBackend::default(), false, running);
         state.ipc = crate::ipc::init(&events.handle(), "panels").unwrap();
         let panels = std::array::from_fn(|n| {
             let output = Output::new(format!("DSI-{}", n + 1), PhysicalProperties {
@@ -58,6 +72,18 @@ impl Rig {
             output
         });
         Self { events, state, panels }
+    }
+
+    pub(crate) fn attach(&mut self, name: &str) -> Output {
+        let output = Output::new(name.into(), PhysicalProperties {
+            size: (300, 200).into(), subpixel: Subpixel::Unknown, make: "Test".into(), model: "Monitor".into(), serial_number: name.into(),
+        });
+        let mode = Mode { size: (WIDTH, HEIGHT).into(), refresh: 60_000 };
+        output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), None);
+        output.set_preferred(mode);
+        self.state.backend_data.monitors.push(output.clone());
+        self.state.plug_display(name, true).unwrap();
+        output
     }
 
     pub(crate) fn step(&mut self) {
@@ -86,6 +112,9 @@ pub(crate) fn isolated_with_env(case: &str, env: &[(&str, &str)], test: impl FnO
     let mut cmd = Command::new(executable);
     cmd.args(["--exact", case, "--nocapture"]).env_clear().env(CASE_ENV, case).env("TMPDIR", dirs.path());
     cmd.envs(env.iter().copied());
+    for bus in ["DBUS_SYSTEM_BUS_ADDRESS", "DBUS_SESSION_BUS_ADDRESS"] {
+        cmd.env(bus, format!("unix:path={}/no-bus", dirs.path().display()));
+    }
     cmd.env("RUST_LIB_BACKTRACE", "1");
     cmd.env("OLO_DATA", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"));
     for (var, leaf) in [("HOME", "h"), ("XDG_RUNTIME_DIR", "r"), ("XDG_CONFIG_HOME", "c"), ("XDG_CACHE_HOME", "k"), ("XDG_STATE_HOME", "s"), ("XDG_DATA_HOME", "d")] {

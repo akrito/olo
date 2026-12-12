@@ -463,3 +463,6 @@ fn native_contacts_on_two_panels_get_distinct_ids_even_without_slots() {
         }
     });
 }
+
+#[path = "lid_tests.rs"]
+mod lid_tests;

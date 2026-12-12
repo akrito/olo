@@ -596,7 +596,7 @@ impl<B: Backend> AnvilState<B> {
     /// Cap only the panel's refresh, at the chosen resolution. Its saved
     /// display mode always describes what the person wants after Saver.
     pub fn apply_saver_refresh(&mut self) {
-        let Some(panel) = self.space.outputs().chain(self.mirrors.iter()).find(|o| is_internal(&o.name())).cloned() else {
+        let Some(panel) = self.connected_outputs().find(|o| is_internal(&o.name())).cloned() else {
             self.power.panel_before_saver = None;
             return;
         };
@@ -700,7 +700,7 @@ impl<B: Backend> AnvilState<B> {
     }
 
     fn dim_hdr_panel(&mut self) {
-        let panel = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name()) && in_hdr(o)).cloned();
+        let panel = self.connected_outputs().find(|o| self.power.default_panel(&o.name()) && in_hdr(o)).cloned();
         if let Some(panel) = panel {
             if let Err(e) = self.apply_color(&panel) {
                 warn!(?e, "could not adjust panel white");
@@ -756,7 +756,7 @@ impl<B: Backend> AnvilState<B> {
 
     pub fn power_status(&self) -> olo_protocol::PowerStatus {
         // (The built-in display in HDR: its brightness is SDR's white.)
-        let hdr = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name()) && in_hdr(o)).map(|o| sdr_level(crate::color::applied(o).sdr_nits));
+        let hdr = self.connected_outputs().find(|o| self.power.default_panel(&o.name()) && in_hdr(o)).map(|o| sdr_level(crate::color::applied(o).sdr_nits));
         olo_protocol::PowerStatus {
             brightness: hdr.or(self.power.brightness),
             screen_saver: self.saver.running(),
@@ -852,7 +852,7 @@ impl<B: Backend> AnvilState<B> {
         if !self.power.panel_off {
             return;
         }
-        let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
+        let internal = self.connected_outputs().find(|o| self.power.default_panel(&o.name())).cloned();
         match internal {
             Some(o) if in_hdr(&o) => self.step_sdr_white(&o, STEP),
             _ => self.set_brightness(STEP),
@@ -971,7 +971,7 @@ impl<B: Backend> AnvilState<B> {
     /// The built-in display's brightness (kept for it).
     pub fn set_brightness(&mut self, level: f32) {
         let level = level.clamp(0.0, 1.0);
-        let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
+        let internal = self.connected_outputs().find(|o| self.power.default_panel(&o.name())).cloned();
         // In HDR its backlight does nothing: SDR's white, as the keys
         // move ([`sdr_level`]).
         if let Some(o) = internal.as_ref().filter(|o| in_hdr(o)) {
@@ -1024,18 +1024,26 @@ impl<B: Backend> AnvilState<B> {
         self.sync_lid_panel();
     }
 
-    /// Keep a closed laptop panel dark independently of its brightness.
+    /// Backlights still belong to their connectors while the lid hides them.
+    fn connected_outputs(&self) -> impl Iterator<Item = &smithay::output::Output> {
+        self.space.outputs().chain(self.mirrors.iter()).chain(self.lid_hidden.iter())
+    }
+
     pub fn lid_changed(&mut self, closed: bool) {
         if self.power.lid_closed != closed {
             self.power.lid_closed = closed;
-            self.sync_lid_panel();
+            self.displays_changed();
         }
     }
 
     pub fn sync_lid_panel(&mut self) {
-        let internal: Vec<_> = self.space.outputs().chain(self.mirrors.iter()).chain(self.lid_hidden.iter()).filter(|o| is_internal(&o.name())).cloned().collect();
-        for output in internal {
-            self.backend_data.set_output_on(&output, !(self.power.panel_off || self.power.lid_closed));
+        // One lid covers every panel. The brightness slider controls only
+        // the default one, even before discovery has named its connector.
+        let panels: Vec<_> = self.connected_outputs().filter(|o| is_internal(&o.name())).cloned().collect();
+        let default = panels.iter().find(|o| self.power.default_panel(&o.name()));
+        for output in &panels {
+            let dark = self.power.lid_closed || (self.power.panel_off && Some(output) == default);
+            self.backend_data.set_output_on(output, !dark);
         }
     }
 
@@ -1062,7 +1070,7 @@ impl<B: Backend> AnvilState<B> {
     pub fn set_output_brightness(&mut self, connector: &str, level: f32) -> Result<(), String> {
         let level = level.clamp(0.0, 1.0);
         // In HDR, any display's is SDR's white: what the keys move.
-        let hdr = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == connector && in_hdr(o)).cloned();
+        let hdr = self.connected_outputs().find(|o| o.name() == connector && in_hdr(o)).cloned();
         if let Some(o) = hdr {
             self.set_sdr_level(&o, level);
             return Ok(());
@@ -1077,7 +1085,7 @@ impl<B: Backend> AnvilState<B> {
         e.level = level;
         let control = e.control.clone();
         control.set_level(&self.power, level);
-        let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == connector).cloned();
+        let output = self.connected_outputs().find(|o| o.name() == connector).cloned();
         if let Some(o) = output {
             self.keep_brightness(&o, level);
         }
@@ -1096,7 +1104,7 @@ impl<B: Backend> AnvilState<B> {
     /// Start discovery when a display arrives, then retry on the existing
     /// power ticks while USB devices and udev records catch up.
     pub(crate) fn discover_brightness(&mut self) {
-        let mut names: Vec<String> = self.space.outputs().chain(self.mirrors.iter()).map(|o| o.name()).collect();
+        let mut names: Vec<String> = self.connected_outputs().map(|o| o.name()).collect();
         names.sort();
         if names == self.power.looked.0 {
             return;
@@ -1153,7 +1161,7 @@ impl<B: Backend> AnvilState<B> {
             self.power.backlight = found.backlight;
             self.power.brightness = None;
             if self.power.backlight.is_some() {
-                let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name()));
+                let output = self.connected_outputs().find(|o| self.power.default_panel(&o.name()));
                 let level = output.map(|o| starting_level(self.settings.display.brightness_for(&crate::desktop::display_key(o), &o.name())));
                 self.power.brightness = level;
                 if let Some(level) = level && !self.power.display_asleep {
@@ -1169,7 +1177,7 @@ impl<B: Backend> AnvilState<B> {
                 e.level = old.level;
                 continue;
             }
-            let Some(o) = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == e.output) else { continue };
+            let Some(o) = self.connected_outputs().find(|o| o.name() == e.output) else { continue };
             let kept = self.settings.display.brightness_for(&crate::desktop::display_key(o), &e.output);
             let level = if is_internal(&e.output) { starting_level(kept) } else { kept };
             if (level - e.level).abs() > 0.005 {
@@ -1303,7 +1311,7 @@ impl<B: Backend> AnvilState<B> {
         let step = |level: f32| (((level + delta) / STEP).round() * STEP).clamp(0.0, 1.0);
         let pointer = self.pointer.current_location();
         let under_output = self.space.output_under(pointer).next().cloned();
-        let internal = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned();
+        let internal = self.connected_outputs().find(|o| self.power.default_panel(&o.name())).cloned();
         let hdr = in_hdr;
         if let Some(o) = under_output.as_ref().filter(|o| hdr(o)) {
             return self.step_sdr_white(&o.clone(), delta);
