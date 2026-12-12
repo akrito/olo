@@ -12,21 +12,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Recording after a camera disconnects](2026-12-12/214658-recording-after-a-camera-disconnects.png)
 
-### All eight Network tabs fit in the kit example
-
-*20:29* — The example measures both tab rows and gives each panel enough room for the wider row. Ethernet and Service Order now fit in full without widening the window.
-
-![All eight Network tabs fit in the kit example](2026-12-12/202918-all-eight-network-tabs-fit-in-the-kit-example.png)
-### Mail selects several conversations
-
-*21:27* — Shift-click to select a range, or hold the command key and click individual conversations. Archive, Star, Mark as Read, Snooze, Move To and Trash act on the highlighted rows. The outline shows where the X key will add or remove a row.
-
-![Mail selects several conversations](2026-12-12/212715-mail-selects-several-conversations.png)
 ### Choose where new windows open in Standard mode
 
 *21:30* — Preferences ▸ Windows can open new windows in the middle of the screen. This also applies to floating windows. The default still cascades windows from the top left.
 
 ![Choose where new windows open in Standard mode](2026-12-12/213014-choose-where-new-windows-open-in-standard-mode.png)
+
+### Mail selects several conversations
+
+*21:27* — Shift-click to select a range, or hold the command key and click individual conversations. Archive, Star, Mark as Read, Snooze, Move To and Trash act on the highlighted rows. The outline shows where the X key will add or remove a row.
+
+![Mail selects several conversations](2026-12-12/212715-mail-selects-several-conversations.png)
+
+### All eight Network tabs fit in the kit example
+
+*20:29* — The example measures both tab rows and gives each panel enough room for the wider row. Ethernet and Service Order now fit in full without widening the window.
+
+![All eight Network tabs fit in the kit example](2026-12-12/202918-all-eight-network-tabs-fit-in-the-kit-example.png)
 
 ### Drag a tab out of a bundle
 
