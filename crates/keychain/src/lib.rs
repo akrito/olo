@@ -20,6 +20,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     os::unix::net::{UnixListener, UnixStream},
     path::PathBuf,
+    sync::{Arc, Weak},
     time::Duration,
 };
 
@@ -782,14 +783,28 @@ pub struct Incoming {
     /// of another given its number since (None: a request of Passwords' own, or the kernel
     /// couldn't pin its process, `SO_PEERPIDFD`, so its file can't be known to be its).
     pub exe: Option<PathBuf>,
-    stream: UnixStream,
+    stream: Arc<UnixStream>,
+    forwarded: Option<Arc<UnixStream>>,
 }
 
 impl Incoming {
+    /// A local request on behalf of a socket client. The client's
+    /// lifetime extends through the last write to that socket.
+    pub fn forwarded(mut self, caller: Arc<UnixStream>) -> Self {
+        self.forwarded = Some(caller);
+        self
+    }
+
+    /// Lets the server shut down a pending reply without keeping the
+    /// connection open after the request ends.
+    pub fn caller(&self) -> Weak<UnixStream> {
+        Arc::downgrade(self.forwarded.as_ref().unwrap_or(&self.stream))
+    }
+
     /// Whether the asker has hung up (given up waiting).
     pub fn gone(&self) -> bool {
         use std::os::fd::AsRawFd;
-        let mut fd = libc::pollfd { fd: self.stream.as_raw_fd(), events: libc::POLLRDHUP, revents: 0 };
+        let mut fd = libc::pollfd { fd: self.forwarded.as_ref().unwrap_or(&self.stream).as_raw_fd(), events: libc::POLLRDHUP, revents: 0 };
         // SAFETY: one valid pollfd, not waiting.
         let n = unsafe { libc::poll(&mut fd, 1, 0) };
         n > 0 && fd.revents & (libc::POLLRDHUP | libc::POLLHUP | libc::POLLERR) != 0
@@ -800,13 +815,13 @@ impl Incoming {
     /// line of JSON as over the socket ([`read_reply`]).
     pub fn local(request: Request, from: String, pid: i32) -> std::io::Result<(Incoming, UnixStream)> {
         let (ours, theirs) = UnixStream::pair()?;
-        Ok((Incoming { request, from, pid, exe: None, stream: ours }, theirs))
+        Ok((Incoming { request, from, pid, exe: None, stream: Arc::new(ours), forwarded: None }, theirs))
     }
 
-    pub fn reply(mut self, response: Response) {
+    pub fn reply(self, response: Response) {
         let Ok(mut line) = serde_json::to_string(&response) else { return };
         line.push('\n');
-        let _ = self.stream.write_all(line.as_bytes());
+        let _ = (&*self.stream).write_all(line.as_bytes());
         line.zeroize();
     }
 }
@@ -846,7 +861,7 @@ pub fn serve(deliver: impl Fn(Incoming) + Send + Sync + 'static) -> std::io::Res
                     Err(e) => {
                         tracing::warn!("keychain: refused a caller: {e}");
                         let message = "Passwords answers only Olo’s own apps.".into();
-                        Incoming { request: Request::Unlock, from: String::new(), pid: 0, exe: None, stream }.reply(Response::Error { message });
+                        Incoming { request: Request::Unlock, from: String::new(), pid: 0, exe: None, stream: Arc::new(stream), forwarded: None }.reply(Response::Error { message });
                         return;
                     }
                 };
@@ -859,8 +874,8 @@ pub fn serve(deliver: impl Fn(Incoming) + Send + Sync + 'static) -> std::io::Res
                 let parsed = serde_json::from_str::<Request>(&line);
                 line.zeroize();
                 match parsed {
-                    Ok(request) => deliver(Incoming { request, from, pid, exe, stream }),
-                    Err(e) => Incoming { request: Request::Unlock, from, pid, exe, stream }.reply(Response::Error { message: e.to_string() }),
+                    Ok(request) => deliver(Incoming { request, from, pid, exe, stream: Arc::new(stream), forwarded: None }),
+                    Err(e) => Incoming { request: Request::Unlock, from, pid, exe, stream: Arc::new(stream), forwarded: None }.reply(Response::Error { message: e.to_string() }),
                 }
             });
         }

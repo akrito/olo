@@ -31912,6 +31912,16 @@ link in a scratch folder with the session's `WAYLAND_DISPLAY` and
 
 ### The keychain (crates/keychain)
 
+`Questions` gives each question its own number and generation. The lock
+panel starts a new attempt each time it takes the keyboard. If it loses
+the keyboard during a password check, Passwords drops the answer and the
+field comes back empty. The store publishes its new generation before
+it queues `Close` so the worker can skip old requests. `Clients` shuts down
+pending callers' sockets. An upgrade closes the store for handover, so
+if the new program fails to start, the old one carries on locked. While
+the screen is locked, Passwords answers requests with `Locked` at once
+if it is locked or set to lock with the screen, even with an unsaved edit.
+
 While Passwords runs it serves other Olo programs (Chrome's extension
 host, the palette, `op`) on
 `$XDG_RUNTIME_DIR/olo-keychain-$WAYLAND_DISPLAY.sock`
@@ -31935,8 +31945,8 @@ Passwords, Quit, Passwords again, the clipboard taken). Requests: `Logins {url}`
 login whose website fits the page, honouring 1Password's autofill
 setting; `Locked` if locked), `Fill {url, vault, id}`, `Check {url,
 username, password}` (`Known`, `New` or `Changed`), `Save {…, replace}`,
-and `Unlock`. Fill, Save and Unlock wait while Passwords is locked: it
-comes forward and answers after the unlock. `olo_keychain::matches`
+and `Unlock`. With the screen open, Fill, Save and Unlock bring a locked
+Passwords forward and wait for the unlock. `olo_keychain::matches`
 is the site rule, as 1Password's: the same registrable domain (the `psl`
 crate's public suffix list, so mail.google.com's login fills
 accounts.google.com but alice.github.io's never fills bob.github.io), the

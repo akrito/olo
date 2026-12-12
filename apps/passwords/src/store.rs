@@ -9,7 +9,11 @@
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::mpsc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
 };
 
@@ -322,6 +326,7 @@ pub struct FromStore {
 pub struct Store {
     tx: mpsc::Sender<(u64, Job)>,
     pub generation: u64,
+    current: Arc<AtomicU64>,
 }
 
 /// The 1Password app's socket, or a stand-in's (`onepassword-fake`) for tests.
@@ -346,19 +351,35 @@ pub fn describe(e: &Error) -> String {
 impl Store {
     pub fn new(proxy: Proxy) -> Store {
         let (tx, rx) = mpsc::channel::<(u64, Job)>();
+        let current = Arc::new(AtomicU64::new(0));
+        let live = current.clone();
         let back = tx.clone();
-        thread::Builder::new().name("passwords-store".into()).spawn(move || worker(rx, back, proxy)).expect("thread");
-        Store { tx, generation: 0 }
+        thread::Builder::new().name("passwords-store".into()).spawn(move || worker(rx, back, proxy, live)).expect("thread");
+        Store { tx, generation: 0, current }
     }
 
     pub fn send(&self, job: Job) {
         let _ = self.tx.send((self.generation, job));
     }
 
-    /// Drops everything in flight; then opens the store.
-    pub fn connect(&mut self) {
+    /// Publish the change before queuing it. The worker may still have
+    /// client requests ahead of Close in its own queue.
+    fn transition(&mut self, job: Job) {
         self.generation += 1;
-        self.send(Job::Open);
+        self.current.store(self.generation, Ordering::Release);
+        self.send(job);
+    }
+
+    pub fn connect(&mut self) {
+        self.transition(Job::Open);
+    }
+
+    pub fn close(&mut self) {
+        self.transition(Job::Close);
+    }
+
+    pub fn reset(&mut self) {
+        self.transition(Job::Reset);
     }
 }
 
@@ -492,7 +513,7 @@ fn index(v: &Vault) -> HashMap<String, Searchable> {
         .collect()
 }
 
-fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy: Proxy) {
+fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy: Proxy, current: Arc<AtomicU64>) {
     let mut vault: Option<Vault> = None;
     let mut generation = 0;
     let mut syncing = false;
@@ -522,6 +543,19 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
         // A finished sync always lands: what it sent must be recorded.
         if gen_of_job < generation && !matches!(job, Job::SyncDone(_) | Job::Planned(_)) {
             continue;
+        }
+        // While a sync finishes, Close keeps the vault only to record
+        // its result. No other caller may use that copy.
+        if close_after_sync && !matches!(job, Job::Open | Job::Close | Job::SyncDone(_) | Job::Planned(_) | Job::Reset) {
+            continue;
+        }
+        let fresh = || current.load(Ordering::Acquire) == gen_of_job;
+        // Finish edits the person saved and account for an applied sync.
+        // A queued request, export or sync plan cannot cross a lock.
+        match &job {
+            Job::Cli { incoming } | Job::Keychain { incoming, .. } | Job::OtpRead { incoming, .. } | Job::OtpSave { incoming, .. } if !fresh() || incoming.gone() => continue,
+            Job::Open | Job::SaveFile { .. } | Job::Allow { .. } | Job::Sync { .. } | Job::Approve { .. } if !fresh() => continue,
+            _ => {}
         }
         // Only the latest selection's item is worth fetching.
         if matches!(job, Job::Get { .. }) && queue.iter().any(|(_, j)| matches!(j, Job::Get { .. })) {
@@ -555,7 +589,16 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
             proxy.send(FromStore { generation: gen_of_job, reply: Reply::Error(olo_kit::words::tr("Shared with this screen: change it in your own Passwords.").into()) });
             continue;
         }
-        let reply = |reply: Reply| proxy.send(FromStore { generation: gen_of_job, reply });
+        let reply = |reply: Reply| {
+            if fresh() {
+                proxy.send(FromStore { generation: gen_of_job, reply });
+            }
+        };
+        let answer = |incoming: Box<Incoming>, response| {
+            if fresh() && !incoming.gone() {
+                incoming.reply(response);
+            }
+        };
         match job {
             Job::Open => {
                 generation = generation.max(gen_of_job);
@@ -574,6 +617,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
                 continue;
             }
             Job::Close => {
+                generation = gen_of_job;
                 waiting = None;
                 if syncing {
                     close_after_sync = true;
@@ -583,6 +627,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
                 continue;
             }
             Job::Reset => {
+                generation = gen_of_job;
                 if syncing {
                     reply(Reply::Error(olo_kit::words::tr("Wait for the sync to finish, then reset.").into()));
                     continue;
@@ -605,7 +650,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
             }
             Job::Planned(result) => {
                 syncing = false;
-                let fresh = gen_of_job >= generation;
+                let fresh = fresh();
                 match vault.as_mut() {
                     Some(v) if fresh => match result {
                         Ok(plan) if plan.visible() => {
@@ -923,18 +968,18 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
                 if matches!(response, Response::Saved { .. } | Response::PasskeyCreated { .. }) {
                     reply(Reply::Index(index(v)));
                 }
-                incoming.reply(response);
+                answer(incoming, response);
             }
             Job::OtpRead { incoming, candidates } => match otp_read(v, &incoming.request, &candidates) {
                 Ok((uri, logins)) => reply(Reply::OtpFound { incoming, uri, logins }),
-                Err(response) => incoming.reply(response),
+                Err(response) => answer(incoming, response),
             },
             Job::OtpSave { incoming, item, vault, uri } => {
                 let response = otp_save(v, &incoming.request, item.as_ref(), &vault, &uri, &reply);
                 if matches!(response, Response::Saved { .. }) {
                     reply(Reply::Index(index(v)));
                 }
-                incoming.reply(response);
+                answer(incoming, response);
             }
             Job::Cli { incoming } => {
                 let response = match &incoming.request {
@@ -948,7 +993,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
                     Request::Cli { query } => crate::cli::answer(&v.data, query),
                     _ => Response::Error { message: "unexpected".into() },
                 };
-                incoming.reply(response);
+                answer(incoming, response);
             }
         }
     }

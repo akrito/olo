@@ -12,6 +12,22 @@ use olo_kit::Proxy;
 use olo_system::{auth, fingerprint};
 use zeroize::{Zeroize, Zeroizing};
 
+/// Every check started while the panel has focus belongs to that
+/// attempt, including a password retrieved by a security key.
+pub struct Checked(u64, LockMsg);
+
+#[derive(Clone)]
+struct Attempt {
+    id: u64,
+    proxy: Proxy,
+}
+
+impl Attempt {
+    fn send(&self, msg: LockMsg) {
+        self.proxy.send(Checked(self.id, msg));
+    }
+}
+
 pub enum LockMsg {
     Finger(fingerprint::Event),
     /// No sensor, no enrolled finger, or it failed.
@@ -48,21 +64,38 @@ pub struct Lock {
     /// A look asked for since the window last took the keyboard.
     looked: bool,
     user: String,
-    proxy: Proxy,
+    attempt: Attempt,
 }
 
 impl Lock {
     pub fn new(proxy: Proxy, locked: bool) -> Lock {
         let finger = if olo_system::env::finger_here() { Finger::Idle } else { Finger::Off };
-        Lock { locked, password: String::new(), checking: false, error: None, finger, stop: None, key: None, key_note: None, looked: false, user: auth::current_user().unwrap_or_default(), proxy }
+        Lock {
+            locked,
+            password: String::new(),
+            checking: false,
+            error: None,
+            finger,
+            stop: None,
+            key: None,
+            key_note: None,
+            looked: false,
+            user: auth::current_user().unwrap_or_default(),
+            attempt: Attempt { id: 0, proxy },
+        }
     }
 
     pub fn user(&self) -> &str {
         &self.user
     }
 
-    pub fn lock(&mut self) {
-        self.locked = true;
+    #[cfg(test)]
+    pub fn checked(&self, message: LockMsg) -> Checked {
+        Checked(self.attempt.id, message)
+    }
+
+    pub fn cancel(&mut self) {
+        self.focus(false);
         self.error = None;
         self.password.zeroize();
         self.password.clear();
@@ -71,6 +104,11 @@ impl Lock {
     /// Listen for a finger, and wait for a key, while the locked window
     /// has the keyboard.
     pub fn focus(&mut self, focused: bool) {
+        if !focused {
+            self.attempt.id += 1;
+            self.checking = false;
+            self.key_note = None;
+        }
         match (focused && self.locked, &self.stop) {
             (true, None) if self.finger != Finger::Off => self.start_fingerprint(),
             (false, Some(_)) => self.stop_fingerprint(),
@@ -88,7 +126,7 @@ impl Lock {
         // light isn't on and off as the window is).
         if focused && self.locked && !self.looked && olo_system::env::face_here() {
             self.looked = true;
-            let proxy = self.proxy.clone();
+            let proxy = self.attempt.clone();
             std::thread::Builder::new().name("face".into()).spawn(move || proxy.send(LockMsg::Face(olo_system::face::verify(3000)))).expect("thread");
         } else if !focused {
             self.looked = false;
@@ -96,14 +134,14 @@ impl Lock {
     }
 
     fn wait_for_key(&mut self) {
-        let (p, proxy) = (self.proxy.clone(), self.proxy.clone());
+        let (p, proxy) = (self.attempt.clone(), self.attempt.clone());
         self.key = Some(olo_fido::touch(self.user.clone(), move || p.send(LockMsg::KeyWaiting), move |r| proxy.send(LockMsg::Key(r.map_err(|e| e.to_string())))));
     }
 
     fn start_fingerprint(&mut self) {
         let stop = fingerprint::Stop::default();
         self.stop = Some(stop.clone());
-        let (user, proxy) = (self.user.clone(), self.proxy.clone());
+        let (user, proxy) = (self.user.clone(), self.attempt.clone());
         std::thread::Builder::new()
             .name("fingerprint".into())
             .spawn(move || {
@@ -131,12 +169,12 @@ impl Lock {
     }
 
     pub fn submit(&mut self) {
-        if self.checking || self.password.is_empty() {
+        if !self.locked || self.checking || self.password.is_empty() {
             return;
         }
         self.checking = true;
         self.error = None;
-        let (user, mut password, proxy) = (self.user.clone(), std::mem::take(&mut self.password), self.proxy.clone());
+        let (user, mut password, proxy) = (self.user.clone(), std::mem::take(&mut self.password), self.attempt.clone());
         std::thread::Builder::new()
             .name("pam".into())
             .spawn(move || {
@@ -148,7 +186,10 @@ impl Lock {
     }
 
     /// Returns true when this unlocked it.
-    pub fn message(&mut self, msg: LockMsg) -> bool {
+    pub fn message(&mut self, Checked(attempt, msg): Checked) -> bool {
+        if !self.locked || self.attempt.id != attempt {
+            return false;
+        }
         match msg {
             LockMsg::Finger(fingerprint::Event::Match) => return self.unlock(),
             LockMsg::Finger(fingerprint::Event::Ready { swipe }) => self.finger = Finger::Listening(if swipe { "Swipe your finger" } else { "Touch ID or enter your password" }.into()),
@@ -200,10 +241,7 @@ impl Lock {
             return false;
         }
         self.locked = false;
-        self.error = None;
-        self.stop_fingerprint();
-        self.key = None;
-        self.key_note = None;
+        self.cancel();
         true
     }
 }

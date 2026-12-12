@@ -12,7 +12,7 @@ use std::time::Duration;
 use olo_kit::Proxy;
 use olo_system::{env, face, fingerprint};
 
-use crate::cli::Session;
+use crate::{cli::Session, questions::Question};
 
 /// How long the sensor is listened to for an alert left open (the key
 /// gives up by itself in about as long).
@@ -57,6 +57,7 @@ impl Ways {
 /// One of them answered: `session` is allowed, by `how` ("Touch ID").
 pub struct Allowed {
     pub session: Session,
+    pub question: Question,
     pub how: &'static str,
 }
 
@@ -69,7 +70,7 @@ pub struct Waits {
 impl Waits {
     /// Wait in each of `ways` for `user`, an answer coming to `proxy` as
     /// [`Allowed`]. A look is one, of up to 3 seconds, as the alert opens.
-    pub fn start(ways: Ways, user: &str, session: Session, proxy: &Proxy) -> Waits {
+    pub fn start(ways: Ways, user: &str, session: Session, question: Question, proxy: &Proxy) -> Waits {
         let key = ways.key.then(|| {
             let proxy = proxy.clone();
             olo_fido::touch(
@@ -77,7 +78,7 @@ impl Waits {
                 || {},
                 move |r| {
                     if r.is_ok() {
-                        proxy.send(Allowed { session, how: "your security key" });
+                        proxy.send(Allowed { session, question, how: "your security key" });
                     }
                 },
             )
@@ -88,7 +89,7 @@ impl Waits {
             std::thread::Builder::new()
                 .name("fingerprint".into())
                 .spawn(move || match fingerprint::verify(&user, &s, |_| {}) {
-                    Ok(true) => proxy.send(Allowed { session, how: "Touch ID" }),
+                    Ok(true) => proxy.send(Allowed { session, question, how: "Touch ID" }),
                     Ok(false) => {}
                     Err(e) => tracing::info!("fingerprint: {e}"),
                 })
@@ -111,7 +112,7 @@ impl Waits {
                 .name("face".into())
                 .spawn(move || {
                     if face::verify(3000) == face::Look::Match {
-                        proxy.send(Allowed { session, how: "a look" });
+                        proxy.send(Allowed { session, question, how: "a look" });
                     }
                 })
                 .expect("thread");

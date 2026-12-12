@@ -63,8 +63,10 @@ fn peer(stream: &UnixStream) -> Option<i32> {
 }
 
 /// One program's conversation: requests answered in turn till it hangs up.
-fn client(mut stream: UnixStream, deliver: &(impl Fn(Incoming) + ?Sized)) {
+fn client(stream: UnixStream, deliver: &(impl Fn(Incoming) + ?Sized)) {
     let Some(pid) = peer(&stream) else { return };
+    let caller = std::sync::Arc::new(stream);
+    let mut stream = &*caller;
     let from = std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|c| c.trim().to_owned()).unwrap_or_else(|_| "a program".into());
     loop {
         let mut len = [0u8; 4];
@@ -81,7 +83,7 @@ fn client(mut stream: UnixStream, deliver: &(impl Fn(Incoming) + ?Sized)) {
         }
         let ask = |request: Request| -> Option<Response> {
             let (incoming, stream) = Incoming::local(request, from.clone(), pid).ok()?;
-            deliver(incoming);
+            deliver(incoming.forwarded(caller.clone()));
             olo_keychain::read_reply(&stream)
         };
         if stream.write_all(&olo_keychain::agent::framed(olo_keychain::agent::answer(&msg, None, &ask))).is_err() {
