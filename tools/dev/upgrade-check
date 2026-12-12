@@ -169,10 +169,13 @@ def self_test():
 import signal, sys
 signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGURG])
 print("ready", flush=True)
-sys.stdin.readline()
-print("nudged" if signal.SIGURG in signal.sigpending() else "quiet")
+if sys.stdin.readline():
+    print("nudged" if signal.SIGURG in signal.sigpending() else "quiet")
 """
-    with tempfile.TemporaryDirectory(prefix="upgrade-", dir=parent) as folder, ExitStack() as stack:
+    with ExitStack() as stack:
+        # tsession requires mode 0700 on the root, desks and run.
+        stack.callback(os.umask, os.umask(0o077))
+        folder = stack.enter_context(tempfile.TemporaryDirectory(prefix="upgrade-", dir=parent))
         os.environ["TSESSION_DIR"] = folder
         record = Path(folder) / "desks" / "test" / "env.json"
         record.parent.mkdir(parents=True)
