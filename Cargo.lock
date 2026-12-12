@@ -8473,6 +8473,7 @@ name = "olo-mail-app"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "libc",
  "olo-ai",
  "olo-crash",
  "olo-kit",
@@ -8482,6 +8483,7 @@ dependencies = [
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
 ]

@@ -65,9 +65,8 @@ fn nothing_is_done_until_approved() {
     use olo_mail::{demo, store::Store, sync};
     let now = now();
     let d = demo::start(now);
-    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-approve-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let store = Store::at(&dir);
+    let dir = crate::test_dir::new("mail-approve-");
+    let store = Store::at(dir.path());
     let never = std::sync::atomic::AtomicBool::new(false);
     for a in demo::accounts() {
         sync::sync(&a, &store, &never, &mut |_| {}).unwrap();
@@ -116,7 +115,6 @@ fn nothing_is_done_until_approved() {
     assert!(m.text.starts_with("Dear Charles, by Wednesday evening. Ada") && m.text.contains("wrote:\n> Wonderful."), "{}", m.text);
     assert_eq!((m.subject.as_str(), m.in_reply_to.as_str()), ("Re: Design review on Thursday", "review-3@engine.example"));
     assert!(d.imap.said().iter().any(|c| c.starts_with("UID STORE") && c.contains("\\Answered")), "what it answers, marked answered");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Undo's steps: several as one, taken back in turn.

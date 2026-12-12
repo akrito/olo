@@ -760,25 +760,23 @@ mod tests {
 
     #[test]
     fn attachments_saved_by_name() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-save-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::test_dir::new("mail-save-");
         let raw = olo_mail::compose::message(&olo_mail::compose::Outgoing {
             attachments: vec![olo_mail::compose::Attached { name: "a/b.txt".into(), kind: "text/plain".into(), bytes: b"one".to_vec() }],
             ..Default::default()
         });
         let m = mime::read(&raw);
-        let p = save_to(&dir, &raw, &m.attachments[0].part, &m.attachments[0].name, false).unwrap();
+        let p = save_to(dir.path(), &raw, &m.attachments[0].part, &m.attachments[0].name, false).unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), b"one");
         assert_eq!(p.file_name().unwrap(), "a_b.txt");
         // The same again: the same file.
-        assert_eq!(save_to(&dir, &raw, &m.attachments[0].part, &m.attachments[0].name, false).unwrap(), p);
+        assert_eq!(save_to(dir.path(), &raw, &m.attachments[0].part, &m.attachments[0].name, false).unwrap(), p);
         // (A preview's: this person's only, its folder too.)
-        let look = dir.join("look");
+        let look = dir.path().join("look");
         let q = save_to(&look, &raw, &m.attachments[0].part, &m.attachments[0].name, true).unwrap();
         use std::os::unix::fs::PermissionsExt as _;
         assert_eq!(std::fs::metadata(&q).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(std::fs::metadata(&look).unwrap().permissions().mode() & 0o777, 0o700);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

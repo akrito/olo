@@ -306,9 +306,8 @@ mod tests {
     /// of and never marked unread (Neon's review).
     #[test]
     fn a_snooze_waits_for_its_mail_to_be_read() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-wake-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let store = Store::at(&dir);
+        let dir = crate::test_dir::new("mail-wake-");
+        let store = Store::at(dir.path());
         let account = olo_mail::Account { provider: olo_mail::Provider::Fastmail, address: "ada@example.org".into() };
         let s = Snooze { account: account.id(), ids: vec!["x@y".into()], until: 1, at: 0, subject: "Invoice".into() };
         store.save_snoozed(std::slice::from_ref(&s)).unwrap();
@@ -317,7 +316,6 @@ mod tests {
         assert_eq!(waking, std::slice::from_ref(&s), "counted as being woken");
         assert!(matches!(rx.try_recv(), Ok(Ev::Woke(w, Err(_))) if w == s), "told of as not woken yet");
         assert_eq!(store.snoozed(), [s], "kept, for later");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Asking whether a service runs (as the window does at each change in
@@ -327,9 +325,8 @@ mod tests {
     /// again: forty times a second: Astra's and Neon's reviews.)
     #[test]
     fn asking_whether_a_service_runs_is_quiet() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-quiet-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let store = Store::at(&dir);
+        let dir = crate::test_dir::new("mail-quiet-");
+        let store = Store::at(dir.path());
         std::fs::create_dir_all(store.root()).unwrap();
         let lock = File::options().create(true).truncate(false).write(true).open(store.root().join("service.lock")).unwrap();
         lock.lock().unwrap();
@@ -363,7 +360,6 @@ mod tests {
         std::thread::sleep(Duration::from_millis(400));
         // (Counted before the folder is removed, which the watch hears too.)
         let after = heard.load(std::sync::atomic::Ordering::SeqCst);
-        let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(after, 0, "asking woke the store's watchers, the service gone");
     }
 
@@ -372,9 +368,8 @@ mod tests {
     /// waited past.
     #[test]
     fn a_snooze_made_wakes_the_service() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-service-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let store = Store::at(&dir);
+        let dir = crate::test_dir::new("mail-service-");
+        let store = Store::at(dir.path());
         std::fs::create_dir_all(store.root()).unwrap();
         let (tx, rx) = mpsc::channel();
         let _watch = watch_changes(&store, Vec::new(), tx).expect("watched");
@@ -384,7 +379,6 @@ mod tests {
         while !heard && Instant::now() < deadline {
             heard = matches!(rx.recv_timeout(deadline.saturating_duration_since(Instant::now())), Ok(Ev::Snoozes));
         }
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(heard, "snoozed.json written, and the service not told");
     }
 }
