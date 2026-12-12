@@ -1196,7 +1196,7 @@ extern "C" fn on_download(ctx: *mut c_void, file: *const c_char, event: c_int, d
         let s = shared(ctx);
         let file = text(file);
         match event {
-            DOWNLOAD_INIT => {
+            DOWNLOAD_INIT if !file.ends_with(".sig") => {
                 let step = match file.strip_suffix(".db") {
                     Some(repo) => Step::Syncing(repo.to_owned()),
                     None => Step::Downloading(file),
@@ -1255,6 +1255,23 @@ mod tests {
 
     fn versions(config: &Config) -> Vec<String> {
         crate::local(&config.db_path).unwrap().into_iter().map(|p| format!("{} {}", p.name, p.version)).collect()
+    }
+
+    #[test]
+    fn signature_downloads_do_not_announce_another_package() {
+        let mut steps = Vec::new();
+        let mut hear = |h| {
+            steps.push(h);
+            NO
+        };
+        let mut state = Shared::default();
+        let callback: *mut Hear<'_> = &mut hear;
+        // SAFETY: all callbacks below finish while hear is alive.
+        state.hear = Some(unsafe { std::mem::transmute::<*mut Hear<'_>, *mut Hear<'static>>(callback) });
+        for file in [c"core.db.sig", c"nano.pkg.tar.zst", c"nano.pkg.tar.zst.sig"] {
+            on_download(std::ptr::from_mut(&mut state).cast(), file.as_ptr(), DOWNLOAD_INIT, std::ptr::null_mut());
+        }
+        assert_eq!(steps, [Heard::Step(Step::Downloading("nano.pkg.tar.zst".into()))]);
     }
 
     #[test]
