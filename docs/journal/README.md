@@ -6,16 +6,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
-### Focus a window from the Command Palette
-
-*17:40* — When no window has focus, pick a direction to search from the centre of the active display. With two or more tiled windows, Next and Previous both focus the first tile. The swap commands stay dim.
-
-![Focus a window from the Command Palette](2026-12-12/174008-focus-a-window-from-the-command-palette.png)
 ### Show a bundled tab in a separate window
 
 *18:05* — With Blue selected, Shift+F10 opens the row menu. Show returns Blue to the strip. Show in Separate Window takes it out of the group.
 
 ![Show a bundled tab in a separate window](2026-12-12/180541-show-a-bundled-tab-in-a-separate-window.png)
+
+### Focus a window from the Command Palette
+
+*17:40* — When no window has focus, pick a direction to search from the centre of the active display. With two or more tiled windows, Next and Previous both focus the first tile. The swap commands stay dim.
+
+![Focus a window from the Command Palette](2026-12-12/174008-focus-a-window-from-the-command-palette.png)
 
 ### Check a range of tabs in a bundle
 
