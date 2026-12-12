@@ -251,6 +251,10 @@ pub struct WindowState {
     pub fullscreen: bool,
     /// The sides of it that are against a tile's.
     pub tiling: crate::Tiling,
+    /// Out of sight: minimized, on a workspace its display doesn't show,
+    /// or a scratchpad window put away (xdg_toplevel's `suspended`). Not
+    /// a way of holding its size.
+    pub hidden: bool,
 }
 
 impl WindowState {
@@ -259,6 +263,11 @@ impl WindowState {
     pub fn held(&self) -> bool {
         let t = self.tiling;
         self.maximized || self.fullscreen || t.top || t.bottom || t.left || t.right
+    }
+
+    /// How it is held, without whether it shows.
+    pub(crate) fn held_as(&self) -> (bool, bool, crate::Tiling) {
+        (self.maximized, self.fullscreen, self.tiling)
     }
 }
 
@@ -872,12 +881,12 @@ impl Stage {
 
     /// Tells the looper how app_server holds the window, if that
     /// changed. (Before a new size: what's laid out for it knows.)
-    fn tell_state(&self) {
+    pub(crate) fn tell_state(&self) {
         // (Not while something has the window: told with what comes
         // next.)
         let Ok(window) = self.window.try_borrow() else { return };
         let Some(window) = window.as_ref() else { return };
-        let state = WindowState { maximized: window.is_maximized(), fullscreen: window.is_fullscreen(), tiling: window.tiling() };
+        let state = WindowState { maximized: window.is_maximized(), fullscreen: window.is_fullscreen(), tiling: window.tiling(), hidden: window.is_suspended() };
         if self.state.replace(state) != state {
             self.link.send(WindowEvent::State(state));
         }

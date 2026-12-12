@@ -375,6 +375,10 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// The overview (⌃Space), while it is out or leaving.
     pub overview: Option<crate::overview::Overview>,
     pub parked: crate::desktop::Parked,
+    /// A window was parked or brought back, a share began or ended, or
+    /// the overview opened, changed or closed: the next `tick` tells each
+    /// window whether it is out of sight (`tell_sight`).
+    pub sight_changed: bool,
     /// The workspace each display shows, by its `display_key` (so a
     /// display unplugged and back shows the one it did): every display
     /// has workspaces of its own. One not here shows its first.
@@ -1531,10 +1535,13 @@ impl<BackendData: Backend> ImageCopyCaptureHandler for AnvilState<BackendData> {
 
     fn new_session(&mut self, session: Session) {
         self.captures.add(session);
+        // (A window shared while out of sight goes on drawing.)
+        self.sight_changed = true;
     }
 
     fn session_destroyed(&mut self, session: SessionRef) {
         self.captures.remove(&session);
+        self.sight_changed = true;
     }
 
     fn frame(&mut self, session: &SessionRef, frame: Frame) {
@@ -1859,6 +1866,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             renderdoc: renderdoc::RenderDoc::new().ok(),
             overview: None,
             parked: Default::default(),
+            sight_changed: false,
             showing: HashMap::new(),
             zoom_timer: false,
             power_held: Default::default(),

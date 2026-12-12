@@ -1503,8 +1503,8 @@ impl<'a> WindowCx<'a> {
             WindowEvent::FrameDue => self.core.release_at_frame(true),
             WindowEvent::Scrolled(report) => self.scrolled(report),
             WindowEvent::State(state) => {
-                if self.core.state != state {
-                    self.core.state = state;
+                let before = std::mem::replace(&mut self.core.state, state);
+                if before.held_as() != state.held_as() {
                     // (The window's first view lays out by it, and so
                     // does whatever asked how the window is held or how
                     // big it is: a video's transport full screen.)
@@ -1512,6 +1512,14 @@ impl<'a> WindowCx<'a> {
                     for view in by_it {
                         self.core.invalidate_view(view);
                     }
+                }
+                // (Out of sight or back, nothing is laid out again: the
+                // window's own view is told, and stops or starts what
+                // only shows.)
+                if before.hidden != state.hidden
+                    && let Some(view) = self.core.main_view.or(self.core.root_view)
+                {
+                    self.with_any_view(view, |view, id, cx| view.window_shown(id, !state.hidden, cx));
                 }
             }
         }
@@ -2603,6 +2611,20 @@ impl<'a> WindowCx<'a> {
         self.on_display(move |window| window.headless_active(active));
     }
 
+    /// A window with no display put out of sight (minimized, on a
+    /// workspace not shown) or back, as a compositor says it: told to it,
+    /// and to its view (`View::window_shown`), as it is on a display.
+    #[doc(hidden)]
+    pub fn headless_suspended(&self, suspended: bool) {
+        let id = self.core.id;
+        display().post(move |on| {
+            if let Some(stage) = on.stage(id) {
+                stage.with_window(|window| window.headless_suspended(suspended));
+                stage.tell_state();
+            }
+        });
+    }
+
     /// A click at `at` handed to a window with no display, as if the
     /// person made it (the lint clicks each tab).
     #[doc(hidden)]
@@ -3047,6 +3069,16 @@ impl<'a> WindowCx<'a> {
     pub fn is_window_active(&self) -> bool {
         ACTIVE_READ.with(|r| r.set(true));
         self.core.active || self.has_menu_open()
+    }
+
+    /// Whether the window can be seen, as app_server last said: not
+    /// minimized, not on a workspace its display doesn't show, not a
+    /// scratchpad window put away. A window that a share follows or the
+    /// overview shows counts as shown, since it goes on drawing there.
+    /// The window's own view is told when this changes
+    /// ([`crate::View::window_shown`]).
+    pub fn is_window_shown(&self) -> bool {
+        !self.core.state.hidden
     }
 
     /// Whether a menu of this window's (or a menu of that one's) is open.

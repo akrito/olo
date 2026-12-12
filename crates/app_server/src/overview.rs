@@ -554,6 +554,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             moving: false,
             drawn: RefCell::new(HashMap::new()),
         });
+        // (Windows of other workspaces show in it, drawing: in sight.)
+        self.sight_changed = true;
         // Off whatever window the pointer was over.
         self.warp_pointer(self.pointer.current_location());
         self.overview_hover();
@@ -646,6 +648,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             };
         }
         (o.panes, o.cells, o.moved_at, o.hovered) = (panes, cells, Some(Instant::now()), None);
+        self.sight_changed = true;
         self.backend_data.wake(None);
     }
 
@@ -727,6 +730,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         if self.overview.as_ref().is_some_and(|o| o.done(Instant::now())) {
             self.overview = None;
+            self.sight_changed = true;
             self.warp_pointer(self.pointer.current_location());
         }
     }
