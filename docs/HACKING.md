@@ -13225,6 +13225,14 @@ response. `OLO_AI_BASE_URL` sends every call to a fake server instead:
 
 ## Power (crates/app_server/src/power.rs)
 
+Logind applies its configured lid policy and checks again when a dock or
+external display leaves. Olo follows logind's `LidClosed` property and
+turns off the built-in panel while the lid is closed, independently of
+its brightness setting. Opening the lid restores the panel unless its
+brightness was already set to off. While another display is connected,
+closing the lid moves the panel's windows to it. Opening the lid returns
+them unless they were moved in the meantime.
+
 **Power modes** (`olo_system::power_profile`, Preferences ▸ Power,
 Deskbar's battery menu): Performance, Balanced, Power Saver, through the
 power profiles daemon's D-Bus API (`org.freedesktop.UPower.PowerProfiles`:

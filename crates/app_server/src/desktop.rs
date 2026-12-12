@@ -1962,6 +1962,81 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
+    /// Treat a closed built-in panel as disconnected while another display
+    /// is present, so its windows and pointer remain reachable.
+    pub fn sync_lid_layout(&mut self) {
+        let closed = self.lid_closed();
+        let external = self.space.outputs().chain(self.mirrors.iter()).any(|o| !crate::power::is_internal(&o.name()));
+        let mut changed = false;
+        if closed && external {
+            // A monitor mirroring the panel must first become a desktop of
+            // its own, so it can receive the panel's windows.
+            let promoted: Vec<_> = self.mirrors.iter().filter(|o| {
+                !crate::power::is_internal(&o.name())
+                    && crate::render::mirror_source(o).is_some_and(|s| crate::power::is_internal(&s.name()))
+            }).cloned().collect();
+            for output in promoted {
+                self.mirrors.retain(|o| *o != output);
+                crate::render::set_mirror_source(&output, None);
+                self.space.map_output(&output, (0, 0));
+            }
+            let panels: Vec<_> = self.space.outputs().chain(self.mirrors.iter()).filter(|o| crate::power::is_internal(&o.name())).cloned().collect();
+            for output in panels {
+                if self.space.outputs().any(|o| *o == output) {
+                    self.display_leaving(&output);
+                    self.space.unmap_output(&output);
+                    self.space.refresh();
+                    self.move_auto_layers(std::slice::from_ref(&output));
+                }
+                self.mirrors.retain(|o| *o != output);
+                crate::render::set_mirror_source(&output, None);
+                output.leave_all();
+                if let Some(id) = output.user_data().get::<OutputGlobal>().and_then(|g| g.0.borrow_mut().take()) {
+                    self.display_handle.remove_global::<Self>(id);
+                }
+                self.lid_hidden.push(output);
+                changed = true;
+            }
+        } else if !closed {
+            for output in std::mem::take(&mut self.lid_hidden) {
+                if let Some(global) = output.user_data().get::<OutputGlobal>() {
+                    *global.0.borrow_mut() = Some(output.create_global::<Self>(&self.display_handle));
+                }
+                self.space.map_output(&output, (0, 0));
+                changed = true;
+            }
+        }
+        if !changed {
+            return;
+        }
+        crate::shell::fixup_positions(&mut self.space, &self.settings.display, self.pointer.current_location());
+        if !closed {
+            self.windows_back_home();
+        }
+        self.apply_mirroring();
+        self.follow_main_output();
+        let position = self.pointer.current_location();
+        if self.space.output_under(position).next().is_none()
+            && let Some(area) = self.main_output().and_then(|o| self.space.output_geometry(&o))
+        {
+            let location = (area.loc + area.size.downscale(2).to_point()).to_f64();
+            let pointer = self.pointer.clone();
+            let under = self.surface_under(location);
+            pointer.motion(self, under, &smithay::input::pointer::MotionEvent {
+                location,
+                serial: smithay::utils::SERIAL_COUNTER.next_serial(),
+                time: smithay::backend::input::InputTime::now(),
+            });
+            pointer.frame(self);
+        }
+        if self.lock.locked() {
+            let keyboard = self.seat.get_keyboard().unwrap();
+            let target = self.lock_target(self.pointer.current_location());
+            keyboard.set_focus(self, target.map(crate::focus::KeyboardFocusTarget::Surface), smithay::utils::SERIAL_COUNTER.next_serial());
+        }
+        self.lock_outputs_changed();
+    }
+
     /// A test session's screen unplugged or plugged in again, as udev
     /// has a monitor (`Request::PlugDisplay`): its `wl_output` taken away
     /// or offered again, its windows to the main display and back.

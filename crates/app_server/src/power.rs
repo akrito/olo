@@ -174,6 +174,8 @@ pub struct Power {
     /// The built-in display is switched off, its brightness at the
     /// bottom (`off_at`).
     panel_off: bool,
+    /// The laptop's lid is closed; logind still handles sleep.
+    lid_closed: bool,
     /// Sleep was asked for in this idle stretch (don't ask again).
     slept: bool,
     inhibitors: Vec<WlSurface>,
@@ -264,6 +266,7 @@ impl Power {
             caffeinated_lid: false,
             display_asleep: false,
             panel_off: false,
+            lid_closed: false,
             looked_away_since: None,
             dimmed: false,
             slept: false,
@@ -1017,10 +1020,27 @@ impl<B: Backend> AnvilState<B> {
         if self.power.panel_off == off {
             return;
         }
-        let Some(o) = self.space.outputs().chain(self.mirrors.iter()).find(|o| self.power.default_panel(&o.name())).cloned() else { return };
         self.power.panel_off = off;
-        info!(output = o.name(), off, "the built-in display, at the bottom of its brightness");
-        self.backend_data.set_output_on(&o, !off);
+        self.sync_lid_panel();
+    }
+
+    /// Keep a closed laptop panel dark independently of its brightness.
+    pub fn lid_changed(&mut self, closed: bool) {
+        if self.power.lid_closed != closed {
+            self.power.lid_closed = closed;
+            self.sync_lid_panel();
+        }
+    }
+
+    pub fn sync_lid_panel(&mut self) {
+        let internal: Vec<_> = self.space.outputs().chain(self.mirrors.iter()).chain(self.lid_hidden.iter()).filter(|o| is_internal(&o.name())).cloned().collect();
+        for output in internal {
+            self.backend_data.set_output_on(&output, !(self.power.panel_off || self.power.lid_closed));
+        }
+    }
+
+    pub fn lid_closed(&self) -> bool {
+        self.power.lid_closed
     }
 
     /// SDR's white was set for `output` in cd/m² (Preferences'
