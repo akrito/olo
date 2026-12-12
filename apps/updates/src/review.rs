@@ -17,7 +17,7 @@
 //! through the helper, in one transaction held from the review to the
 //! commit: what the person reviews is what Install Now carries out.
 //! Cancel drops it; once Install Now is pressed it runs to its end, and
-//! Stop stays off. Each question libalpm asks (a package to replace or to
+//! Stop disappears. Each question libalpm asks (a package to replace or to
 //! remove for a conflict, a key to trust) is put to the person while it
 //! waits, as the review is worked out or as it runs. Where this session
 //! can't change the system, the review is a preview (`arch::preview`),
@@ -1073,15 +1073,13 @@ impl View for Review {
                     }
                     col = col.child(div().flex_1().min_h_0().child(crate::well(cx, p.document_background, ScrollView::new(&self.log_scroll).border(false).background(p.document_background).child(log))));
                 }
-                let stop = Button::new(if run.stopping { "Stopping…" } else { "Stop" }).id("stop").enabled(run.stoppable && !run.installing && !run.stopping).on_click(cx.msg(Msg::Stop));
-                let note = if !run.stoppable {
-                    "Once begun, an update on Arch can’t be stopped."
-                } else if run.installing {
-                    "Installing: this can’t be stopped now."
+                if run.stoppable {
+                    let stop = Button::new(if run.stopping { "Stopping…" } else { "Stop" }).id("stop").enabled(!run.installing && !run.stopping).on_click(cx.msg(Msg::Stop));
+                    let note = if run.installing { "Installing: this can’t be stopped now." } else { "" };
+                    col = col.child(div().flex().items_center().gap(px(m::SPACING)).child(div().flex_1().child(StringView::new(note).dim(true).small(true))).child(stop));
                 } else {
-                    ""
-                };
-                col = col.child(div().flex().items_center().gap(px(m::SPACING)).child(div().flex_1().child(StringView::new(note).dim(true).small(true))).child(stop));
+                    col = col.child(StringView::new("Once begun, an update on Arch can’t be stopped.").wrap(true).dim(true).small(true));
+                }
             }
             Stage::Done(r) => {
                 col = col.child(match r {

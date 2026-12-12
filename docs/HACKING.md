@@ -34375,7 +34375,7 @@ made-up Arch (`OLO_PACMAN_ROOT`). No release upgrade: Arch has none.
   and fingerprint; a damaged download to delete) are asked inline, as
   dnf's keys are, the answer going down as `Down::Answer`. Once Install
   Now is pressed the commit runs to its end, its downloads included:
-  Stop is off and the window says so (the maintainers' review,
+  the window explains why it no longer offers Stop (the maintainers' review,
   2026-12-12; libalpm can only be stopped by ending its download
   process or interrupting between packages). The helper writes to OS
   Updates on a descriptor of its own, the output it was started with;
