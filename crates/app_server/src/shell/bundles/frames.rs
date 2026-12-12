@@ -45,7 +45,7 @@ pub struct Bundles {
     menu: Option<menu::Pending>,
     bundle_drag: Option<drag::BundleDrag>,
     pending: Vec<std::rc::Weak<display::Face>>,
-    look: (u64, u64, &'static str),
+    look: display::Look,
     pub(crate) keys: BTreeSet<u32>,
 }
 

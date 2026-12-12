@@ -12534,8 +12534,10 @@ It wakes the server when a picture is ready. The frame covers the
 client even before the first picture arrives. While the worker redraws
 a filtered list, the frame keeps the previous picture only if the
 group and bundle still have the same members and each old row still
-has the same permitted text before filtering. Sharing, a change of
-group or an input grab drops the old picture. The one exception for
+has the same permitted text before filtering. When Twitcher finishes
+an app lookup, the painter refreshes the icons. The lookup alone
+doesn't clear the panel. A new theme or language, sharing, a change
+of group or an input grab drops the old picture. The one exception for
 painting is the panel's own left press on the same decoration, so
 the list stays visible while the scroll bar moves. Commands still
 wait for the button to come up. The panel ignores

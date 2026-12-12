@@ -16,10 +16,15 @@ use tiny_skia::Pixmap;
 
 type Icons = RefCell<BTreeMap<(String, u32), Option<Arc<Pixmap>>>>;
 
-type Look = (u64, u64, &'static str);
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) struct Look {
+    theme: u64,
+    language: &'static str,
+    apps: u64,
+}
 
 fn look() -> Look {
-    (theme::generation(), twitcher::app_generation(), olo_kit_base::words::current().code)
+    Look { theme: theme::generation(), language: olo_kit_base::words::current().code, apps: twitcher::app_generation() }
 }
 
 #[derive(PartialEq)]
@@ -363,7 +368,20 @@ impl<B: Backend + 'static> AnvilState<B> {
         let members: Vec<_> = b.members(&frame).collect();
         let prior = front.decoration().bundle.as_ref().map(|s| s.face.clone());
         let look = look();
-        let fits = |s: &Scene| s.look == look && s.open == open && s.size == size && s.scale == scale && s.tab == tab && s.label == label && s.frame == frame && s.members == members;
+        // Twitcher counts lookups for every app. A lookup can change
+        // an icon, so repaint even if the text hasn't changed. The old
+        // picture can stay until then if its rows are still permitted.
+        let fits = |s: &Scene| {
+            s.look.theme == look.theme
+                && s.look.language == look.language
+                && s.open == open
+                && s.size == size
+                && s.scale == scale
+                && s.tab == tab
+                && s.label == label
+                && s.frame == frame
+                && s.members == members
+        };
         let record = self.bundles.record_mut(w.id()).unwrap();
         let b = &record.bundle;
         let view = &mut record.view;
@@ -376,7 +394,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         let previous = prior.as_ref().and_then(|f| f.painted()).filter(|s| fits(s) && s.still_permitted(&rows));
         let (panel, layout) = view.navigation.view(heading, label.app.is_none(), rows, size, scale);
-        let old = view.shown.as_ref().filter(|s| fits(s) && s.panel == panel);
+        let old = view.shown.as_ref().filter(|s| s.look.apps == look.apps && fits(s) && s.panel == panel);
         let paint = old.is_none();
         let scene = old.cloned().unwrap_or_else(|| Arc::new(Scene { frame, members, label, panel, layout, look, size, scale, tab, open, pictures: OnceLock::new() }));
         view.shown = Some(scene.clone());

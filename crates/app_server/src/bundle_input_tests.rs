@@ -318,6 +318,13 @@ fn only_the_panels_own_scroll_press_keeps_the_previous_picture() {
             if button == 0x111 {
                 // Leave a picture waiting before a different button takes the pointer.
                 rig.state.press_physical(&[45]);
+            } else {
+                // Finish an app lookup between the first paint and the scroll press.
+                let before = crate::twitcher::app_generation();
+                crate::twitcher::prewarm(["olo.terminal"]);
+                while crate::twitcher::app_generation() == before {
+                    rig.step();
+                }
             }
             rig.state.pointer_button(button, ButtonState::Pressed, InputTime::now());
             assert!(!face().ready());
