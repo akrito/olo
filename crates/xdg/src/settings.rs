@@ -353,6 +353,8 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "windows", tab: "", group: "Windowing Mode", name: "New windows go", role: "ComboBox" },
     Setting { panel: "windows", tab: "", group: "Windowing Mode", name: "Main window", role: "ComboBox" },
     Setting { panel: "windows", tab: "", group: "Windowing Mode", name: "Number of main windows", role: "ComboBox" },
+    Setting { panel: "windows", tab: "", group: "New Windows Open", name: "Cascaded from the top left", role: "RadioButton" },
+    Setting { panel: "windows", tab: "", group: "New Windows Open", name: "In the middle of the screen", role: "RadioButton" },
     Setting { panel: "windows", tab: "", group: "Space Around Arranged Windows", name: "Space at the edges", role: "Slider" },
     Setting { panel: "windows", tab: "", group: "Space Around Arranged Windows", name: "Space between windows", role: "Slider" },
     Setting { panel: "windows", tab: "", group: "Space Around Arranged Windows", name: "No space around an auto-tiled window alone", role: "CheckBox" },

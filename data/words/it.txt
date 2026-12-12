@@ -3017,6 +3017,9 @@ Disponi a cascata tutte le finestre dello schermo
 Cascade the other windows, leaving this one
 Disponi a cascata le altre finestre, lasciando questa
 
+Cascaded from the top left
+A cascata dall'alto a sinistra
+
 Case
 Custodia
 
@@ -7693,6 +7696,9 @@ Nel selettore di emoji ({}), descrivi cosa vuoi dire e premi ⌘↩ per ricevere
 In the emoji picker, describe what you want to say and press ⌘↩ for five emoji that say it.
 Nel selettore di emoji, descrivi cosa vuoi dire e premi ⌘↩ per ricevere cinque proposte.
 
+In the middle of the screen
+Al centro dello schermo
+
 In the tray it's an icon's size; its name and value are in its tip.
 Nell’area di notifica occupa lo spazio di un’icona. Passaci sopra il puntatore per vedere nome e valore.
 
@@ -10430,6 +10436,9 @@ Nuova cassaforte…
 
 New Window
 Nuova finestra
+
+New Windows Open
+Apertura delle nuove finestre
 
 New Windows Open In
 Apri le nuove finestre in

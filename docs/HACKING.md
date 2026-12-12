@@ -10955,6 +10955,32 @@ opened (its log: "slow window elements: … glow 10.9 ms"); in parts,
 such a window, with its textures). `the_band_in_parts_is_the_band`
 checks every flat part against the band painted whole.
 
+**Where a new window of its own size opens** is Preferences ▸ Windows ▸
+New Windows Open (`TilingSettings::new_window_place`; agents set it with
+`set_settings`, `"tiling": {"new_window_place": "center"}` or
+`"cascade"`). The default is BeOS's cascade: `place_new_window` maps a
+window at the first diagonal step from 48, 40 points in the room beside
+Deskbar where no other window's top left already is, 24 points apart.
+With the middle chosen, `place_in_middle` (xdg.rs) moves it at its
+first content, in the commit handler before it is drawn, to the middle
+of the display it opened on. The window is kept in the room beside
+Deskbar as a parentless alert is (`place_alert`). Where another window's
+top left or middle already is, the window moves a cascade step down and
+to the right, so a second window of the same size, or of another size
+centred there too, doesn't hide the first. A window that sizes itself
+after it shows (a viewer fitting its picture, Terminal fitting its
+grid) keeps its middle until it is moved (`WindowMeta::centred`,
+`keep_centred`, as a dialog centred over its window does). The setting
+leaves alone a window coming back where it was, a dialog or alert
+(`place_over_parent`, `place_alert`), a torn-off tab opening under the
+pointer, and a window tiled, zoomed, full screen or joining its app's
+group. `TilingSettings::new_window_place` is an `Option`, as
+`Appearance::pointer` is: a client built before it sends none, and
+app_server keeps its own (`keep_omitted_rex_settings`). Tested live by
+app_server's `new_window_place` test (the cascade by default; the middle,
+its steps, a dialog over its window and a window resizing itself) and
+`new_window_place_survives_a_client_that_predates_it`.
+
 A popup (a menu, a pop-up's list, a tooltip) is kept on the display
 under its anchor, else on its window's (`unconstrain_popup`, xdg.rs),
 moved as far as its positioner lets it (slid, flipped): never on the

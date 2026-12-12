@@ -3017,6 +3017,9 @@ Cascade all windows on the display
 Cascade the other windows, leaving this one
 बाकी विंडो कैस्केड करें, इसे छोड़कर
 
+Cascaded from the top left
+ऊपर बाएँ से सीढ़ीनुमा
+
 Case
 अक्षरों का रूप
 
@@ -7693,6 +7696,9 @@ In the emoji picker ({}), describe what you want to say and press ⌘↩ for fiv
 In the emoji picker, describe what you want to say and press ⌘↩ for five emoji that say it.
 इमोजी चयनकर्ता में अपनी बात लिखें और ⌘↩ दबाएँ। उससे मेल खाते पाँच इमोजी मिलेंगे।
 
+In the middle of the screen
+स्क्रीन के बीच में
+
 In the tray it's an icon's size; its name and value are in its tip.
 ट्रे में यह एक आइकन जितना दिखता है। नाम और मान देखने के लिए पॉइंटर उस पर रखें।
 
@@ -10430,6 +10436,9 @@ New Vault…
 
 New Window
 नई विंडो
+
+New Windows Open
+नई विंडो कहाँ खुलें
 
 New Windows Open In
 नई विंडो यहाँ खुलें

@@ -3001,6 +3001,9 @@ Cascade all windows on the display
 Cascade the other windows, leaving this one
 层叠其他窗口，保留此窗口
 
+Cascaded from the top left
+从左上角层叠
+
 Case
 大小写
 
@@ -7651,6 +7654,9 @@ In the emoji picker ({}), describe what you want to say and press ⌘↩ for fiv
 In the emoji picker, describe what you want to say and press ⌘↩ for five emoji that say it.
 在表情符号选取器中描述想表达的意思，按 ⌘↩ 即可获得五个合适的表情。
 
+In the middle of the screen
+屏幕中央
+
 In the tray it's an icon's size; its name and value are in its tip.
 在托盘中仅占一个图标的位置，悬停即可查看名称和值。
 
@@ -10383,6 +10389,9 @@ New Vault…
 
 New Window
 新建窗口
+
+New Windows Open
+新窗口位置
 
 New Windows Open In
 新窗口打开位置

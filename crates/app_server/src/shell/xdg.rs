@@ -15,7 +15,7 @@ use smithay::{
             protocol::{wl_output, wl_seat, wl_surface::WlSurface},
         },
     },
-    utils::{IsAlive, Logical, Rectangle, Serial, Size},
+    utils::{IsAlive, Logical, Point, Rectangle, Serial, Size},
     wayland::{
         compositor::{self, with_states},
         seat::WaylandFocus,
@@ -33,7 +33,7 @@ use crate::{
     state::{AnvilState, Backend},
 };
 
-use super::{FullscreenSurface, PointerMoveSurfaceGrab, PointerResizeSurfaceGrab, ResizeData, ResizeEdge, ResizeState, SurfaceData, WindowElement, place_new_window};
+use super::{FullscreenSurface, PointerMoveSurfaceGrab, PointerResizeSurfaceGrab, ResizeData, ResizeEdge, ResizeState, SurfaceData, WindowElement, place_new_window, tiling::CASCADE};
 
 impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
@@ -1144,9 +1144,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         let area = self.window_output(&window).and_then(|o| self.usable_area(&o));
         let (Some(mut frame), Some(area)) = (self.space.element_geometry(&window), area) else { return };
-        if crate::power::unattended() && super::tiling::resizable(&window)
-            && (frame.size.w > area.size.w || frame.size.h > area.size.h)
-        {
+        if crate::power::unattended() && super::tiling::resizable(&window) && (frame.size.w > area.size.w || frame.size.h > area.size.h) {
             let min = with_states(surface, |s| s.cached_state.get::<SurfaceCachedState>().current().min_size);
             let limit = window.inner_size(area.size);
             let content = window.content_size();
@@ -1164,6 +1162,53 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
+    /// A new window of its own size, where new windows open in the middle
+    /// (`TilingSettings::new_window_place`, Preferences ▸ Windows ▸
+    /// New Windows Open): in the middle of the display it opened on,
+    /// instead of its cascade slot from the top left, kept off Deskbar as
+    /// an alert is (`place_alert`). Where a window is already (its top
+    /// left or its middle there), a cascade step down and to the right,
+    /// as the cascade steps. Not a dialog or an alert, which have their
+    /// own places, nor a window opened under the pointer, tiled, zoomed
+    /// or full screen. Kept in the middle as it sizes itself after it
+    /// shows, until it's moved (`keep_centred`).
+    fn place_in_middle(&mut self, surface: &WlSurface) {
+        if self.settings.tiling.new_window_place() != olo_protocol::NewWindowPlace::Center {
+            return;
+        }
+        let Some(window) = self.space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned() else { return };
+        if window.0.toplevel().is_some_and(|t| t.parent().is_some()) || super::groups::is_parentless_alert(&window) || crate::layout::opens_under_pointer(surface) {
+            return;
+        }
+        if window.meta().fullscreen.get() || self.is_zoomed(&window) || Self::tiled(&window).is_some() {
+            return;
+        }
+        let Some(output) = self.window_output(&window) else { return };
+        let (Some(screen), Some(usable)) = (self.space.output_geometry(&output), self.usable_area(&output)) else { return };
+        let (Some(loc), Some(g)) = (self.space.element_location(&window), self.space.element_geometry(&window)) else { return };
+        let half = g.size.downscale(2).to_point();
+        let centred = screen.loc + screen.size.downscale(2).to_point() - half;
+        let at = |i: i32| kept_in(Rectangle::new(centred + Point::from((i * CASCADE, i * CASCADE)), g.size), usable);
+        let others: Vec<Rectangle<i32, Logical>> = self.space.elements().filter(|w| **w != window).filter_map(|w| self.space.element_geometry(w)).collect();
+        let free = |p: Point<i32, Logical>| !others.iter().any(|o| o.loc == p || o.loc + o.size.downscale(2).to_point() == p + half);
+        let steps = ((usable.size.h / 3) / CASCADE).max(1);
+        let to = at((0..steps).find(|&i| free(at(i))).unwrap_or(0));
+        window.meta().centred.set(Some((to, g.size)));
+        self.space.relocate_element(&window, loc + (to - g.loc));
+    }
+
+    /// A window opened in the middle of its display (`place_in_middle`)
+    /// that sized itself since, from `was` (its frame then) to `now`: its
+    /// middle where it was, kept in the room beside Deskbar.
+    pub(crate) fn keep_in_middle(&mut self, window: &WindowElement, was: Rectangle<i32, Logical>, now: Rectangle<i32, Logical>) {
+        let Some(loc) = self.space.element_location(window) else { return };
+        let Some(area) = self.window_output(window).and_then(|o| self.usable_area(&o)) else { return };
+        let middle = was.loc + was.size.downscale(2).to_point();
+        let to = kept_in(Rectangle::new(middle - now.size.downscale(2).to_point(), now.size), area);
+        window.meta().centred.set(Some((to, now.size)));
+        self.space.relocate_element(window, loc + (to - now.loc));
+    }
+
     /// The proxy replays window geometry before the first empty commit.
     /// On a fresh screen ask for the part that fits before attaching any
     /// content. Other new windows get the same bounds with no size hint
@@ -1179,7 +1224,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let resize = super::tiling::sizes_resizable(cached.min_size, cached.max_size);
         toplevel.with_pending_state(|state| {
             state.bounds = Some(room);
-            if resize && state.size.is_none() && let Some(Rectangle { size, .. }) = cached.geometry {
+            if resize
+                && state.size.is_none()
+                && let Some(Rectangle { size, .. }) = cached.geometry
+            {
                 let fitted = screen_window_size(size, room, cached.min_size);
                 if fitted != size {
                     state.size = Some(fitted);
@@ -1216,6 +1264,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.place_over_parent(surface);
             self.place_alert(surface);
             self.place_under_pointer(surface);
+            self.place_in_middle(surface);
             let launch = window.meta().launch_place.borrow_mut().take();
             if let Some((display, workspace)) = launch {
                 let to = self.space.outputs().find(|o| o.name() == display).cloned();

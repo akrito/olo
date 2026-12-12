@@ -106,7 +106,8 @@ pub struct WindowMeta {
     /// moved from its first frame): started once it is in its place.
     pub pending_move: Cell<Option<smithay::utils::Serial>>,
     /// Where and at what size it was centred over its parent
-    /// (`place_over_parent`), until it's moved: sizing itself after it
+    /// (`place_over_parent`) or in the middle of its display
+    /// (`place_in_middle`), until it's moved: sizing itself after it
     /// opened (a look fitting its picture), it's centred again.
     pub centred: Cell<Option<(Point<i32, Logical>, Size<i32, Logical>)>>,
     /// Being moved over another of its app's windows (`window_drop`):
@@ -413,6 +414,9 @@ fn normalize_loaded_settings(settings: &mut Settings) {
     // A file from before the pointer could be chosen: Olo's own, said, so
     // that Preferences' Revert resets to it.
     settings.appearance.pointer = Some(pointer_theme_id(settings.appearance.pointer()).to_owned());
+    // A file from before new windows could open in the middle: cascaded,
+    // said, so that Preferences' Revert resets to it.
+    settings.tiling.new_window_place = Some(settings.tiling.new_window_place());
 }
 
 /// A theme or wallpaper that has gone, named in `settings`, as what's
@@ -545,6 +549,11 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     // The pointer's theme, from a client built before it could be chosen.
     let pointer = settings.appearance.pointer.as_deref().unwrap_or_else(|| current.appearance.pointer());
     settings.appearance.pointer = Some(pointer_theme_id(pointer).to_owned());
+    // Where new windows open, from a client built before it could be
+    // chosen.
+    if settings.tiling.new_window_place.is_none() {
+        settings.tiling.new_window_place = Some(current.tiling.new_window_place());
+    }
     // Deskbar's place, from a client built before it could move.
     if settings.deskbar.place.is_none() {
         settings.deskbar.place = Some(current.deskbar.spot());
@@ -2222,11 +2231,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     main: main.as_ref() == Some(o),
                     mirror_of: source.map(|s| s.name()),
                     // (In HDR: where SDR's white is, `power::sdr_level`.)
-                    brightness: if crate::power::in_hdr(o) {
-                        Some(crate::power::sdr_level(crate::color::applied(o).sdr_nits))
-                    } else {
-                        self.power.brightness_for(&o.name())
-                    },
+                    brightness: if crate::power::in_hdr(o) { Some(crate::power::sdr_level(crate::color::applied(o).sdr_nits)) } else { self.power.brightness_for(&o.name()) },
                     number: None,
                     panel: Some(panel),
                     vrr: self.backend_data.vrr(o),
@@ -3085,6 +3090,37 @@ mod settings_tests {
         let mut off = serde_json::to_value(&current).unwrap();
         off["keyboard"]["drag_windows"] = serde_json::json!("off");
         assert_eq!(set(off), olo_protocol::DragKey::Off);
+    }
+
+    /// Every kit app writes the whole settings back (Tracker grouping its
+    /// windows, Deskbar folding): one built before new windows could open
+    /// in the middle would put them back in the cascade.
+    #[test]
+    fn new_window_place_survives_a_client_that_predates_it() {
+        use olo_protocol::NewWindowPlace;
+        let mut current = Settings::default();
+        current.tiling.new_window_place = Some(NewWindowPlace::Center);
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.tiling.new_window_place()
+        };
+        // An older Preferences changing the gap sends its settings without it: still the middle.
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["tiling"].as_object_mut().unwrap().remove("new_window_place");
+        old["tiling"]["gap"] = serde_json::json!(12);
+        assert_eq!(set(old), NewWindowPlace::Center);
+        // A newer one choosing the cascade again, as Defaults does: the cascade.
+        let mut cascade = serde_json::to_value(&current).unwrap();
+        cascade["tiling"]["new_window_place"] = serde_json::json!("cascade");
+        assert_eq!(set(cascade), NewWindowPlace::Cascade);
+        // A settings file from before it: the cascade, said, so Revert goes back to it.
+        let mut loaded: Settings = serde_json::from_str(r#"{"tiling":{"gap":4}}"#).unwrap();
+        assert_eq!(loaded.tiling.new_window_place, None);
+        normalize_loaded_settings(&mut loaded);
+        assert_eq!(loaded.tiling.new_window_place, Some(NewWindowPlace::Cascade));
     }
 
     #[test]

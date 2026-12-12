@@ -928,9 +928,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// the display's usable area, and on its own (not in its app's window
     /// group, as a window dragged out of it).
     pub fn place_under_pointer(&mut self, surface: &WlSurface) {
-        use smithay::wayland::{compositor, xdg_toplevel_tag::XdgToplevelTagSurfaceData};
-        let tagged = compositor::with_states(surface, |s| s.data_map.get::<XdgToplevelTagSurfaceData>().is_some_and(|d| d.tag().is_some_and(|t| t.split_whitespace().any(|t| t == "under-pointer"))));
-        if !tagged {
+        if !opens_under_pointer(surface) {
             return;
         }
         let Some(window) = self.space.elements().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned() else { return };
@@ -1064,6 +1062,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// A window centred over its parent that changed its own size since
     /// (a look sized to its picture once loaded, from 720 × 560): centred
     /// again, until it has been moved or is being resized by the person.
+    /// A window opened in the middle of its display (`place_in_middle`)
+    /// keeps its middle the same way.
     pub fn keep_centred(&mut self, surface: &WlSurface, window: &WindowElement) {
         let Some((at, size)) = window.meta().centred.get() else { return };
         let Some(g) = self.space.element_geometry(window) else { return };
@@ -1077,7 +1077,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             window.meta().centred.set(None);
             return;
         }
-        self.place_over_parent_as(surface, false);
+        if window.0.toplevel().is_some_and(|t| t.parent().is_some()) {
+            self.place_over_parent_as(surface, false);
+        } else {
+            self.keep_in_middle(window, smithay::utils::Rectangle::new(at, size), g);
+        }
     }
 }
 
@@ -1221,6 +1225,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             info!(same, fixed, "windows back after the restart, checked against what was saved");
         }
     }
+}
+
+/// Its app asked for the window to open under the pointer, as a tab torn
+/// off a strip does (its xdg toplevel tag holds `under-pointer`).
+pub(crate) fn opens_under_pointer(surface: &WlSurface) -> bool {
+    use smithay::wayland::{compositor, xdg_toplevel_tag::XdgToplevelTagSurfaceData};
+    compositor::with_states(surface, |s| s.data_map.get::<XdgToplevelTagSurfaceData>().is_some_and(|d| d.tag().is_some_and(|t| t.split_whitespace().any(|t| t == "under-pointer"))))
 }
 
 /// How far a display saved at `then` has moved, being at `now`: what was

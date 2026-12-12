@@ -777,6 +777,7 @@ impl Panel {
                 settings.tiling.default_mode = from.tiling.default_mode;
                 settings.tiling.layout = from.tiling.layout;
                 settings.tiling.floating_apps = from.tiling.floating_apps.clone();
+                settings.tiling.new_window_place = Some(from.tiling.new_window_place());
             }
             Panel::Touchpad => {
                 settings.touchpad = from.touchpad.clone();

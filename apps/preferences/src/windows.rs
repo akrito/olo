@@ -8,7 +8,9 @@
 //! the miniature shows the main display with three windows tiled. And
 //! the apps whose windows always float (keep their own size and place)
 //! (`TilingSettings::floating_apps`, a window menu's Float Window ▸
-//! Always), to tile them again.
+//! Always), to tile them again. Where a new window of its own size opens
+//! (`TilingSettings::new_window_place`): cascaded from the top left, or
+//! in the middle of the screen.
 
 use olo_kit::{
     Bounds, ContentMask, Painter, Pixels, SharedString, Styled as _, canvas,
@@ -18,7 +20,7 @@ use olo_kit::{
     style::{self, c},
     theme,
 };
-use olo_protocol::{MAX_MAINS, NewWindows, OutputInfo, Settings, Tile, TilingLayout, WindowingMode};
+use olo_protocol::{MAX_MAINS, NewWindowPlace, NewWindows, OutputInfo, Settings, Tile, TilingLayout, WindowingMode};
 
 use crate::form::Ui;
 
@@ -126,6 +128,17 @@ pub fn ui(ui: &mut Ui, outputs: &[OutputInfo]) {
                 let i = (s.tiling.main_count.clamp(1, MAX_MAINS) - 1) as usize;
                 ui.menu("main-count", counts, i, |f| f.label("Number of main windows:").divider(divider), |s, i| s.tiling.main_count = i as u32 + 1);
             });
+        });
+        // Where a new window of its own size opens: BeOS's cascade from
+        // the top left, or the display's middle (app_server's
+        // `place_in_middle`). (Beside the windowing mode, with no note:
+        // under the miniature, and in German with a note, the window was
+        // taller than the smallest screen.)
+        let place = s.tiling.new_window_place();
+        ui.bbox("New Windows Open", |ui| {
+            for p in NewWindowPlace::ALL {
+                ui.radio(p.title(), place == p, move |s| s.tiling.new_window_place = Some(p));
+            }
         });
         // The apps whose windows always float, never tiled (a window's
         // menu ▸ Float ▸ Always Float Its App, there where windows tile),
