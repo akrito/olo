@@ -325,7 +325,7 @@ something nobody here has is in "Blocked", with what it waits for.
   network mounts are out of the automatic index. Left, queued below:
   Disk Backup, Find and Rex's move repair near such mounts.
 
-### 15:59 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 6b of 8 (request 185)
+### 15:59 UTC, 2026-12-12: Tab Bundles, stage 1: parts 1 to 7a of 8 (request 185)
 
 - Ben's request 185: put a group's tabs away in a list. Stage 1 is the
   server's part. Nothing of it shows to a person until all eight parts
@@ -375,8 +375,20 @@ something nobody here has is in "Blocked", with what it waits for.
   only, the panel's own left press on its decoration keeps the previous
   picture, and commands still wait for the button to come up. No screen
   reader can read the panel through a client interface yet.
-- Checked: I read every line of the nine parts and their pictures. Left:
-  parts 7 and 8.
+- Part 7a: a right click, the Menu key or Shift+F10 opens a menu on the
+  bundle tab or on a row: Show, Show in Separate Window, Show All, Undo
+  Bundle and Hide Group. An exposed tab's window menu gains Put in
+  Bundle, or Put Back in Bundle for a tab taken out of it; both work
+  with one tab, and Undo Bundle leaves a tab put back this way where it
+  is. The window server binds the row at the press and gives the menu a
+  ticket that works once; the menu learns counts and which actions are
+  off, never a row id or a title, and the offer is compared whole again
+  when the choice arrives. A tab that must stay out is refused even if a
+  menu asks. No hidden window's program receives a key or a press.
+- Checked: I read every line of the ten parts and their pictures. Left:
+  parts 7b, 7c and 8. For 7b's ordering by language I allowed a
+  collation library with its stock data, about 1.3 MB on the window
+  server; Ben may overrule.
 
 ### 15:22 UTC, 2026-12-12: 1Password: Approve Without Asking answers the unlock action only (request 169)
 
@@ -17741,6 +17753,21 @@ spaces when another filter changes. Four tests, each failing on main
   ends the daemon, and after an exec that fails the old process goes on
   unprotected, so a later broken pipe (a cancelled clipboard transfer)
   can end Deskbar, Tracker or the session. builder-16, PLAN first.
+- **A wallpaper can stay stale or blank when a display leaves during a
+  load and returns (WALLPAPER-STALE-RETURN, P2)**: found 2026-12-12 from
+  pull request #47's pictures and shown on main. `wallpaper.rs:305`
+  drops a finished decode when its output has left, and 339 and 352 do
+  not ask again when the same output is back with the same settings. A
+  display that is present must end with the wallpaper its settings ask
+  for. pr-agent-4, as a commit of its own on #47's branch.
+- **Pull request #49 (an optional Shelf along a screen edge)**: read
+  whole with nothing built; whether it belongs in Olo is with Ben.
+  pr-agent-2 holds it.
+- **A live host set-up case fails alone in a Fedora guest
+  (HOST-SETUP-FIFO-RECORD)**: with root's record of set-ups a FIFO,
+  step 1's remote command ends at its 30 s limit. builder-22 is finding
+  whether Set Up waits on the FIFO (a product fault) or the step is slow
+  under this host's load. No product change before the cause is known.
 - **A second reload can end the new window server before it saves
   (APPSERVER-EARLY-TERM, P3)**: olo-app-server installs its TERM, INT
   and HUP handlers (`state.rs:1945`) after the priority lookup, the
