@@ -7537,6 +7537,7 @@ version = "0.1.0"
 name = "olo-bbr3"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "olo-crash",
  "olo-kmod",
  "olo-net",

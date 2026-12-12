@@ -15,4 +15,5 @@ olo-kmod.workspace = true
 olo-net.workspace = true
 
 [dev-dependencies]
+libc = "0.2"
 tempfile = "3"
