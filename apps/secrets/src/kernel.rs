@@ -68,17 +68,47 @@ fn forget(store: &std::path::Path) {
 mod tests {
     #[test]
     fn kept_and_forgotten() {
+        const CHILD: &str = "OLO_SECRETS_TEST_KEYRING_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "kernel::tests::kept_and_forgotten", "--nocapture", "--test-threads=1"])
+                .env(CHILD, "1")
+                .stderr(std::process::Stdio::inherit())
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{said}");
+            return;
+        }
+
+        // Even the first lookup must use the child's own session keyring.
+        // SAFETY: KEYCTL_JOIN_SESSION_KEYRING with a null name creates a fresh anonymous keyring.
+        let ring = unsafe { libc::syscall(libc::SYS_keyctl, 1 as libc::c_long, std::ptr::null::<libc::c_char>()) };
+        if ring < 0 {
+            let error = std::io::Error::last_os_error();
+            if matches!(error.raw_os_error(), Some(libc::ENOSYS | libc::EPERM | libc::EACCES)) {
+                eprintln!("not tried: cannot create a private session keyring: {error}");
+                return;
+            }
+            panic!("cannot create a private session keyring: {error}");
+        }
+        assert!(ring > 0, "the kernel returned an invalid keyring ID");
         let dir = crate::test_dir::new("key-");
         let store = dir.path().join("secrets.store");
         assert!(super::get(&store).is_none());
-        if !super::put(&store, &[7; 32]) {
-            eprintln!("no kernel keyring here");
-            return;
-        }
+        assert!(super::put(&store, &[7; 32]));
         assert_eq!(super::get(&store).as_deref(), Some(&[7u8; 32]));
         assert!(super::put(&store, &[8; 32]));
         assert_eq!(super::get(&store).as_deref(), Some(&[8u8; 32]));
         super::forget(&store);
         assert!(super::get(&store).is_none());
+
+        // The store key survives a restart. The login key must be consumed on its first read.
+        let name = std::ffi::CString::new(olo_login_key::KEY_NAME).unwrap();
+        let login = [9u8; 32];
+        // SAFETY: add_key reads a NUL-terminated type and name and the 32 bytes of login.
+        assert!(unsafe { libc::syscall(libc::SYS_add_key, c"user".as_ptr(), name.as_ptr(), login.as_ptr(), login.len(), ring) } > 0);
+        assert_eq!(super::take_login_key().as_deref(), Some(&login));
+        assert!(super::take_login_key().is_none(), "the login key was still there after use");
     }
 }
