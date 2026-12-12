@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-12
 
+### Mail finds the subject after long headers
+
+*19:36* — Mail now asks for the sender and subject separately from the preview. When an old row gains its missing subject, the message stays open.
+
+![Mail finds the subject after long headers](2026-12-12/193608-mail-finds-the-subject-after-long-headers.png)
+
 ### Sort a tab bundle without moving its tabs
 
 *18:57* — Sort by Name keeps sam checked and selected when it moves to the last row. Choose In Tab Order to see the windows in their original order. Use App Names Only hides titles for this bundle, or for one app if you choose it from a row.
@@ -35,11 +41,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *17:54* — When the last display disconnects, Tracker keeps the desktop and Deskbar stays running. Both accept clicks again when a display returns, even if it reconnects before the old bar finishes closing.
 
 ![Deskbar and the desktop return with the display](2026-12-12/175457-deskbar-and-the-desktop-return-with-the-display.png)
-### Mail finds the subject after long headers
-
-*19:36* — Mail now asks for the sender and subject separately from the preview. When an old row gains its missing subject, the message stays open.
-
-![Mail finds the subject after long headers](2026-12-12/193608-mail-finds-the-subject-after-long-headers.png)
 
 ### Focus a window from the Command Palette
 
