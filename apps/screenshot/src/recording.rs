@@ -61,8 +61,9 @@
 //! (`bubble.rs`, its own process: on the screen, so a recording of the
 //! screen or a region has it; a window's doesn't), started before the
 //! countdown and ended after; `camera` in what's printed names it,
-//! `camera_note` says why there's none. ID: a camera's key, node or name
-//! (`olo_camera::open`), else the first camera, in node order.
+//! `camera_note` says why there's none. Supply a key, node or unique
+//! name to use only that camera. With no ID, `olo_camera::open` tries
+//! known external cameras first, in numeric node order.
 //!
 //! `--mark TITLE` marks this moment of the recording going on this
 //! display (SIGRTMIN+1; the title left in the runtime directory beside
@@ -1543,8 +1544,8 @@ fn encode_copied(
 struct CameraBubble(std::process::Child);
 
 impl CameraBubble {
-    /// Started for camera `id` ("auto": the first colour camera), once
-    /// its first frame is on the screen; and the camera's name.
+    /// Start the bubble for camera `id`. Return it and the camera name
+    /// once the first frame is on the screen.
     fn start(id: &str, display: Option<&str>) -> Result<(CameraBubble, String), String> {
         use std::io::BufRead as _;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;

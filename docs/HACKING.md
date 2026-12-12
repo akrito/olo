@@ -1416,7 +1416,7 @@ after a burst it says a change).
 | `apps/dconf` | `olo-dconf`: Olo's dconf service (`ca.desrt.dconf`), GSettings programs' settings written into dconf's own database in place of GNOME's dconf-service (see "Other toolkits' programs"). |
 | `apps/secrets` | `olo-secrets`: Olo's own Secret Service and Secret portal, programs' secrets kept in place of GNOME Keyring unless Preferences ▸ Security says otherwise, its store opened by the login password (see "Programs' secrets"). |
 | `crates/pam-keyring`, `crates/login-key` | `pam_olo_keyring.so`: the login password opens Olo's keyring, the key it gives handed to olo-secrets in the login's kernel keyring; `olo-login-key`: that key's derivation, shared (see "Programs' secrets"). |
-| `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. `open` tries the listed cameras in order unless given a key, node or name, in that order of precedence. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices. |
+| `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. Automatic recording tries known external cameras first, then the rest, in numeric node order within each group. An explicit choice matches by key, then node, then name, and never falls back to another camera. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices. |
 | `crates/face` | `olo-face`: face unlock natively: the infrared camera over V4L2, its emitter through its UVC extension unit, YuNet and SFace run in process (tract), and `olo-faced`, the root service on the system bus. See "Face unlock". |
 | `crates/pam-face` | `pam_olo_face.so`: face unlock in sudo's and polkit's PAM stacks (asks `olo-faced`). See "Face unlock". |
 | `crates/fido` | `olo-fido`: FIDO2 security keys (a YubiKey) natively: CTAPHID over hidraw, the CTAP2 Olo uses, and the account password sealed by a key's `hmac-secret`, so a touch can stand for typing it. See "Security keys". |
@@ -16126,6 +16126,17 @@ Screens' Export Video uses too).
   recorded, 4 s): the pointer still, 0.5% of a core and 12 wakeups a
   second, smoothed or not; jumping twice a second, 0.8% plain and 2.5%
   smoothed (the frames of the glides, 100 wakeups a second).
+- **Choosing a recording camera.** Show Camera sets `auto`. At the start
+  of each recording, `olo_camera::open` tries known external cameras in
+  numeric node order, then the remaining cameras in numeric order.
+  It checks the V4L2 orientation on the open device and, for USB, reads
+  `removable` on the camera itself. Either can identify an external
+  camera. A front or back orientation or a fixed port rules out priority.
+  Virtual cameras and cameras with no clear evidence
+  stay in the second group. A camera built into a monitor can look
+  like one in a laptop lid. Specify a key, node or unique name to use
+  only that camera. The choice applies until the recording ends. A
+  newly connected camera can take over only on a later recording.
 - **The camera bubble** (Screenshot's `bubble.rs`, `olo_camera`;
   `--camera [ID]`, Record… ▸ Show Camera, `ScreenRecordingSettings::camera`
   "" / "auto" / a camera's key, node or name): the camera in a circle 176 points across, low in

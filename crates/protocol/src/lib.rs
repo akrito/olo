@@ -2927,9 +2927,8 @@ pub struct ScreenRecordingSettings {
     /// A screen's recording zooms in around each click, following the
     /// pointer, and out when nothing has been done for three seconds.
     pub zoom_follow: bool,
-    /// The camera shown in a bubble while recording the screen or a
-    /// region: "" (none), "auto" (the first colour camera) or a camera's
-    /// id ("video0").
+    /// Recording camera. Leave empty to omit it, use "auto" to prefer
+    /// an external camera, or supply a key, node or unique name.
     pub camera: String,
 }
 

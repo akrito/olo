@@ -6,6 +6,8 @@
 //! It asks which formats the node can capture without starting a stream.
 //! USB keys use the serial if available, otherwise the port. Identical
 //! model names get numbered labels. A shared name alone is ambiguous.
+//! Automatic recording tries known external cameras first. Within each
+//! group it tries lower video numbers first and stops at the first open.
 //! With `OLO_CAMERA_FAKE=1`, only the moving test pattern is available.
 //! Listing and opening then touch neither sysfs nor a camera.
 //!
@@ -163,9 +165,17 @@ struct Node {
     /// Its device number, from `dev` ("81:0").
     dev: u64,
     key: String,
+    origin: Origin,
     /// sysfs's name for it (the driver's, for a camera in the computer),
     /// cleaned.
     name: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Origin {
+    Virtual,
+    Usb(PathBuf),
+    Other,
 }
 
 /// The first video node of each device, in the order of their numbers. A
@@ -188,9 +198,9 @@ fn nodes(host: &Host) -> Vec<Node> {
                 return None;
             }
             let dev = device_number(&host.read(&dir.join("dev"))?)?;
-            let key = key(host, &dir, &id)?;
+            let (key, origin) = key(host, &dir, &id)?;
             let name = host.read(&dir.join("name")).map(|n| clean(&n)).filter(|n| !n.is_empty());
-            Some(Node { id, number, dev, key, name })
+            Some(Node { id, number, dev, key, origin, name })
         })
         .collect();
     nodes.sort_by_key(|n| n.number);
@@ -204,12 +214,12 @@ fn device_number(text: &str) -> Option<u64> {
     Some(libc::makedev(digits(major)?, digits(minor)?))
 }
 
-/// A camera's key, from its node's folder in sysfs's device tree; None
-/// when a link leads out of it.
-fn key(host: &Host, node: &Path, id: &str) -> Option<String> {
+/// Keep the device that supplied the USB key so an automatic open can
+/// ask that device whether it is removable. A hub has its own answer.
+fn key(host: &Host, node: &Path, id: &str) -> Option<(String, Origin)> {
     // (A virtual camera, v4l2loopback's, has no device: its node is all.)
     if node.starts_with(host.sys.join("devices/virtual")) {
-        return Some(id.to_owned());
+        return Some((id.to_owned(), Origin::Virtual));
     }
     let top = host.sys.join("devices");
     let device = host.follow(&node.join("device"), "devices")?;
@@ -226,10 +236,10 @@ fn key(host: &Host, node: &Path, id: &str) -> Option<String> {
         if let Some(i) = host.read(&device.join("bInterfaceNumber")).filter(|i| i != "00") {
             key.push_str(&format!("-if{}", safe(&i)));
         }
-        return Some(key);
+        return Some((key, Origin::Usb(usb.to_owned())));
     }
     let bus = host.follow(&device.join("subsystem"), "bus")?;
-    Some(format!("{}-{}", safe(&bus.file_name()?.to_string_lossy()), safe(&device.file_name()?.to_string_lossy())))
+    Some((format!("{}-{}", safe(&bus.file_name()?.to_string_lossy()), safe(&device.file_name()?.to_string_lossy())), Origin::Other))
 }
 
 /// `text` for a key: letters, digits, '-', '.' and '_', anything else '_'.
@@ -248,6 +258,7 @@ fn clean(name: &str) -> String {
 /// will send.
 struct Found<D = v4l::Device> {
     info: Info,
+    origin: Origin,
     // Keep the device name for matching even after the listing numbers it.
     original: String,
     device: D,
@@ -269,9 +280,13 @@ fn found(host: &Host) -> Vec<Found> {
             return None;
         }
         let formats = device.enum_formats().ok()?;
-        let sends = SENT.into_iter().find(|&f| formats.iter().any(|d| d.fourcc.repr == f))?;
+        let sends = supported(formats.iter().map(|d| d.fourcc.repr))?;
         Some((device, sends, caps.card))
     })
+}
+
+fn supported(formats: impl Iterator<Item = [u8; 4]> + Clone) -> Option<[u8; 4]> {
+    SENT.into_iter().find(|f| formats.clone().any(|format| format == *f))
 }
 
 fn discover<D>(host: &Host, probe: impl Fn(&Node) -> Option<(D, [u8; 4], String)>) -> Vec<Found<D>> {
@@ -280,7 +295,7 @@ fn discover<D>(host: &Host, probe: impl Fn(&Node) -> Option<(D, [u8; 4], String)
         .filter_map(|node| {
             let (device, sends, card) = probe(&node)?;
             let name = Some(clean(&card)).filter(|n| !n.is_empty()).or(node.name).unwrap_or_else(|| node.id.clone());
-            Some(Found { original: name.clone(), info: Info { id: node.id, key: node.key, name }, device, sends })
+            Some(Found { original: name.clone(), info: Info { id: node.id, key: node.key, name }, origin: node.origin, device, sends })
         })
         .collect();
     number(&mut found);
@@ -377,11 +392,12 @@ const SENT: [[u8; 4]; 3] = [MJPG, YUYV, NV12];
 /// How long a frame may take before the camera is given up on.
 const TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Open camera `id`: its key, else its node, else its name when no other
-/// camera has it. Without one, the first camera that opens, in the order of
-/// the nodes' numbers. With `OLO_CAMERA_FAKE`, the stand-in, whatever `id`
-/// is. It streams at about `want` (the size nearest it), MJPEG if it sends
-/// that, else YUYV, else NV12, at 30 frames a second.
+/// Open only the camera named by `id`, matching key, node, then unique
+/// name. With no ID, try known external cameras in numeric node order,
+/// then the rest in numeric order. A frame error never switches cameras.
+/// `OLO_CAMERA_FAKE` selects the stand-in regardless of ID. The stream
+/// uses the size nearest `want` at 30 frames a second, preferring MJPEG,
+/// then YUYV, then NV12.
 pub fn open(id: Option<&str>, want: (u32, u32)) -> Result<Camera, String> {
     open_on(&Host::real(), fake_wanted(), id, want)
 }
@@ -390,10 +406,38 @@ fn open_on(host: &Host, fake: bool, id: Option<&str>, want: (u32, u32)) -> Resul
     if fake {
         return Ok(Camera { info: stand_in(), format: "fake".into(), width: want.0, height: want.1, source: Source::Fake { started: Instant::now(), shown: 0 } });
     }
-    let mut found = found(host);
+    start(host, found(host), id, orientation, |f| stream(f, want))
+}
+
+fn orientation(device: &v4l::Device) -> Option<u32> {
+    let control = device.control(v4l::v4l_sys::V4L2_CID_CAMERA_ORIENTATION).ok()?;
+    let v4l::control::Value::Integer(value) = control.value else { return None };
+    value.try_into().ok()
+}
+
+/// Either signal can identify a separate camera. A laptop's built-in
+/// camera can use USB too, so a conflicting signal rules out priority.
+fn external<D>(host: &Host, camera: &Found<D>, orientation: &impl Fn(&D) -> Option<u32>) -> bool {
+    use v4l::v4l_sys::{V4L2_CAMERA_ORIENTATION_BACK, V4L2_CAMERA_ORIENTATION_EXTERNAL, V4L2_CAMERA_ORIENTATION_FRONT};
+    let removable = match &camera.origin {
+        Origin::Virtual => return false,
+        Origin::Usb(path) => host.read(&path.join("removable")),
+        Origin::Other => None,
+    };
+    match (orientation(&camera.device), removable.as_deref()) {
+        (Some(V4L2_CAMERA_ORIENTATION_FRONT | V4L2_CAMERA_ORIENTATION_BACK), _) | (_, Some("fixed")) => false,
+        (Some(V4L2_CAMERA_ORIENTATION_EXTERNAL), _) | (_, Some("removable")) => true,
+        _ => false,
+    }
+}
+
+fn start<D, T>(host: &Host, mut found: Vec<Found<D>>, id: Option<&str>, orientation: impl Fn(&D) -> Option<u32>, mut open: impl FnMut(Found<D>) -> Result<T, String>) -> Result<T, String> {
     if let Some(id) = id {
         let i = choose(&found, id)?;
         found = vec![found.swap_remove(i)];
+    } else {
+        // Read each control at most once and preserve node order within each group.
+        found.sort_by_cached_key(|f| !external(host, f, &orientation));
     }
     if found.is_empty() {
         return Err("no camera".into());
@@ -401,7 +445,7 @@ fn open_on(host: &Host, fake: bool, id: Option<&str>, want: (u32, u32)) -> Resul
     let mut why = Vec::new();
     for f in found {
         let name = f.info.name.clone();
-        match stream(f, want) {
+        match open(f) {
             Ok(c) => return Ok(c),
             Err(e) => why.push(format!("{name}: {e}")),
         }
@@ -806,23 +850,88 @@ mod tests {
     }
 
     #[test]
-    fn a_camera_is_chosen_by_key_then_node_then_name() {
+    fn recording_camera_prefers_external_streams_only_at_start() {
+        let s = Fixture::new();
+        let host = s.host();
+        let usb = |n, removable: &str, name| {
+            let port = format!("3-1.{n}");
+            let interface = s.usb(&port, None, "00");
+            s.file(&format!("sys/devices/pci0000:00/usb3/{port}/removable"), removable);
+            s.node(&format!("video{n}"), n, &interface, 0, Some(name));
+        };
+        s.file("sys/devices/pci0000:00/usb3/idVendor", "1d6b");
+        s.file("sys/devices/pci0000:00/usb3/removable", "fixed");
+        let record = |works: &[u32]| {
+            let devices = discover(&host, |node| {
+                let format = if node.number == 1 { *b"JUNK" } else { NV12 };
+                Some((node.number, supported([format].into_iter())?, String::new()))
+            });
+            let mut tried = Vec::new();
+            let orientation = |n: &u32| match n {
+                4 => Some(0),
+                5 => Some(1),
+                6 | 7 | 10 => Some(2),
+                8 => Some(99),
+                _ => None,
+            };
+            let opened = start(&host, devices, None, orientation, |f| {
+                tried.push(f.device);
+                works.contains(&f.device).then_some(f.device).ok_or_else(|| "busy".to_owned())
+            });
+            (opened.ok(), tried)
+        };
+        usb(0, "fixed", "External Webcam");
+        assert_eq!(record(&[0]), (Some(0), vec![0]));
+        usb(1, "removable", "Unsupported");
+        usb(2, "removable", "Built in");
+        s.file("sys/devices/pci0000:00/usb3/3-1.2/3-1.2:1.0/removable", "fixed");
+        usb(3, "unknown", "External USB Camera");
+        usb(4, "removable", "Front");
+        usb(5, "removable", "Back");
+        usb(6, "fixed", "Conflicting");
+        s.node("video7", 7, "sys/devices/virtual", 0, Some("External"));
+        usb(8, "invalid", "Webcam");
+        assert_eq!(record(&[0, 2]), (Some(2), vec![2]));
+        s.file("sys/devices/pci0000:00/usb3/3-1.2/removable", "unknown");
+        assert_eq!(record(&[0, 2, 3, 4, 5, 6, 7, 8]), (Some(0), vec![0]));
+        s.file("sys/devices/pci0000:00/usb3/3-1.2/removable", "removable");
+        let isp = "sys/devices/platform/isp";
+        std::fs::create_dir_all(s.path(isp)).unwrap();
+        symlink(s.path("sys/bus/platform"), s.path(&format!("{isp}/subsystem"))).unwrap();
+        s.node("video10", 10, isp, 0, Some("Camera"));
+        assert_eq!(record(&[0, 2, 10]), (Some(2), vec![2]));
+        assert_eq!(record(&[0, 10]), (Some(10), vec![2, 10]));
+        assert_eq!(record(&[0]), (Some(0), vec![2, 10, 0]));
+        assert_eq!(record(&[]), (None, vec![2, 10, 0, 3, 4, 5, 6, 7, 8]));
+        s.file("sys/devices/pci0000:00/usb3/3-1.0/removable", "removable");
+        s.file("sys/devices/pci0000:00/usb3/3-1.2/removable", "fixed");
+        assert_eq!(record(&[0, 2]), (Some(0), vec![0]));
+    }
+
+    #[test]
+    fn recording_camera_is_chosen_by_key_then_node_then_name() {
         let s = Fixture::new();
         for (n, name) in [(0, "USB Camera"), (2, "USB Camera"), (4, "USB Camera (1)"), (6, "video0"), (8, "usb-046d-085e-SERIAL2")] {
             let usb = s.usb(&format!("3-{n}"), Some(&format!("SERIAL{n}")), "00");
             s.node(&format!("video{n}"), n, &usb, 0, Some(name));
         }
-        let list = discover(&s.host(), |_| Some(((), NV12, String::new())));
-        let two = choose(&list, "USB Camera").unwrap_err();
+        let host = s.host();
+        s.file("sys/devices/pci0000:00/usb3/3-2/removable", "removable");
+        let list = || discover(&host, |n| Some((n.number, NV12, String::new())));
+        let open = |id: &str| start(&host, list(), Some(id), |_| panic!("explicit choice queried orientation"), |f| Ok(f.device));
+        let two = open("USB Camera").unwrap_err();
         assert!(two.contains("video0, video2") && !two.contains("SERIAL"), "{two}");
-        assert_eq!(choose(&list, "usb-046d-085e-SERIAL2"), Ok(1));
-        assert_eq!(choose(&list, "video0"), Ok(0));
-        assert_eq!(choose(&list, "USB Camera (1)"), Ok(2));
-        for (i, camera) in list.iter().take(2).enumerate() {
-            assert_eq!(choose(&list, &camera.info.name), Ok(i));
-        }
-        let none = choose(&list, "usb-046d-085e-SERIAL9").unwrap_err();
+        assert_eq!(open("usb-046d-085e-SERIAL2"), Ok(2));
+        assert_eq!(open("usb-046d-085e-SERIAL0"), Ok(0));
+        assert_eq!(open("video0"), Ok(0));
+        assert_eq!(open("USB Camera (1)"), Ok(4));
+        assert_eq!(list().iter().take(3).map(|f| (f.device, f.info.name.as_str())).collect::<Vec<_>>(), [(0, "USB Camera (2)"), (2, "USB Camera (3)"), (4, "USB Camera (1)")]);
+        assert_eq!(open("USB Camera (2)"), Ok(0));
+        assert_eq!(open("USB Camera (3)"), Ok(2));
+        let none = open("usb-046d-085e-SERIAL9").unwrap_err();
         assert!(!none.contains("SERIAL"), "{none}");
+        let busy = start(&host, list(), Some("video0"), |_| None, |f| if f.device == 0 { Err("busy".to_owned()) } else { Ok(f.device) });
+        assert_eq!(busy.unwrap_err(), "USB Camera (2): busy");
     }
 
     /// The pixel at (`x`, `y`) of a BGRA frame `w` wide, as blue, green, red.
