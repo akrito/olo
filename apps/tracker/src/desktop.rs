@@ -47,10 +47,8 @@ pub fn set_deskbar_spot(spot: Spot) -> bool {
     true
 }
 
-/// The part of `screen` no layer surface keeps a strip of: `free`, as
-/// app_server says (`olo_kit::theme::free_area_in`: less Deskbar's row
-/// and the Shelf's strip, Deskbar's column still in it); from an app_server
-/// that doesn't say, the screen less Deskbar's row where it's a row.
+/// Older servers report no free area. Allow for Deskbar's row here
+/// only in that case.
 fn free_part(screen: Bounds<Pixels>, free: Option<Bounds<Pixels>>, spot: Spot) -> Bounds<Pixels> {
     if let Some(free) = free.map(|f| f.intersect(&screen)).filter(|f| !f.is_empty()) {
         return free;
@@ -67,23 +65,22 @@ fn free_part(screen: Bounds<Pixels>, free: Option<Bounds<Pixels>>, spot: Spot) -
     r
 }
 
-/// Default cell for the Trash: in the bottom-right corner of `free` (the
-/// screen less Deskbar's row and the Shelf's strip: [`free_part`]) unless
-/// Deskbar's column takes that corner (`BottomRight`: left of it).
+/// Trash sits at the bottom right unless Deskbar takes that corner.
 fn trash_cell(free: Bounds<Pixels>, spot: Spot) -> Bounds<Pixels> {
     let cell = size(px(ICON_CELL.0), px(ICON_CELL.1));
     let right = match spot {
         Spot::BottomRight => free.right() - px(DESKBAR_WIDTH),
         _ => free.right(),
     };
-    Bounds { origin: point(right - px(EDGE) - cell.width, free.bottom() - px(EDGE) - cell.height), size: cell }
+    let x = (right - px(EDGE) - cell.width).max(free.left());
+    let y = (free.bottom() - px(EDGE) - cell.height).max(free.top());
+    Bounds { origin: point(x, y), size: cell }
 }
 
-/// The part of `free` (the screen less Deskbar's row and the Shelf's strip:
-/// [`free_part`]) the icons are laid out in: all of it but Deskbar's
-/// column in a corner.
+/// Keep the grid beside Deskbar's column, even when a panel moves
+/// the column away from the screen edge.
 fn room(free: Bounds<Pixels>, spot: Spot) -> Bounds<Pixels> {
-    let w = px(DESKBAR_WIDTH);
+    let w = px(DESKBAR_WIDTH).min((free.size.width - px(ICON_CELL.0 + 2.0 * EDGE)).max(px(0.0)));
     let mut r = free;
     match spot {
         Spot::TopRight | Spot::BottomRight => r.size.width -= w,
@@ -131,7 +128,7 @@ fn grid_slot(k: usize, screen: Bounds<Pixels>) -> Bounds<Pixels> {
     };
     let (col, row) = (k / rows, k % rows);
     let right = screen.right() - px(EDGE + (col as f32 + half.0) * ICON_CELL.0);
-    Bounds { origin: point(right - px(ICON_CELL.0), screen.top() + px(EDGE + (row as f32 + half.1) * ICON_CELL.1)), size: size(px(ICON_CELL.0), px(ICON_CELL.1)) }
+    Bounds { origin: point((right - px(ICON_CELL.0)).max(screen.left()), screen.top() + px(EDGE + (row as f32 + half.1) * ICON_CELL.1)), size: size(px(ICON_CELL.0), px(ICON_CELL.1)) }
 }
 
 /// Icons being moved, by [`place_key`], and where each cell was.
@@ -237,6 +234,58 @@ fn places_path() -> PathBuf {
 }
 
 impl Places {
+    /// One cell per desktop item, with Trash last. Use the saved positions
+    /// whenever the display has room for them.
+    fn cells<'a>(&self, screen: Bounds<Pixels>, free: Option<Bounds<Pixels>>, spot: Spot, paths: impl Iterator<Item = &'a Path>) -> Vec<Bounds<Pixels>> {
+        let free = free_part(screen, free, spot);
+        let room = room(free, spot);
+        let cell = size(px(ICON_CELL.0), px(ICON_CELL.1));
+        let placed = |path: &Path| {
+            if self.icons.is_empty() {
+                return None;
+            }
+            let p = self.icons.get(&place_key(path))?;
+            let x = (screen.right() - px(p[0])).clamp(screen.left(), (screen.right() - cell.width).max(screen.left()));
+            let y = (screen.top() + px(p[1])).clamp(screen.top(), (screen.bottom() - cell.height).max(screen.top()));
+            let bounds = Bounds { origin: point(x, y), size: cell };
+            // Clamping each icon to a panel's edge piles them on top
+            // of one another. Let the grid find a temporary slot for
+            // each one the panel or the shifted column now covers.
+            let left = if free.left() > screen.left() { room.left() } else { free.left() };
+            let right = if free.right() < screen.right() { room.right() } else { free.right() };
+            (x >= left && bounds.right() <= right && y >= free.top() && bounds.bottom() <= free.bottom()).then_some(bounds)
+        };
+        let mut cells: Vec<Option<Bounds<Pixels>>> = paths.map(placed).collect();
+        let (trash, icons) = cells.split_last_mut().expect("the desktop always includes Trash");
+        let corner = trash.get_or_insert_with(|| trash_cell(free, spot));
+        if free != screen {
+            for icon in icons.iter_mut() {
+                if icon.is_some_and(|cell| cell.intersects(corner)) {
+                    *icon = None;
+                }
+            }
+        }
+        // (What the grid goes round: the icons placed by hand and the
+        // Trash, not the grid's own, which past the last column that
+        // shows are stacked over the first round.)
+        let fixed: Vec<_> = icons.iter().flatten().copied().chain([*corner]).collect();
+        let shrink = |b: Bounds<Pixels>| Bounds { origin: point(b.left() + px(4.0), b.top() + px(4.0)), size: size(b.size.width - px(8.0), b.size.height - px(8.0)) };
+        let mut k = 0;
+        for slot in icons {
+            if slot.is_some() {
+                continue;
+            }
+            // The next grid slot no placed icon covers (a few thousand
+            // slots at most).
+            while k < 4096 && fixed.iter().any(|c| shrink(*c).intersects(&grid_slot(k, room))) {
+                k += 1;
+            }
+            *slot = Some(grid_slot(k, room));
+            k += 1;
+        }
+        cells.into_iter().map(|c| c.unwrap_or_default()).collect()
+    }
+
     fn load() -> Places {
         olo_kit::store::load(&places_path()).unwrap_or_default()
     }
@@ -561,54 +610,6 @@ impl Desktop {
     pub fn movable(&self) -> Vec<PathBuf> {
         let dir = desktop_dir();
         self.selected_paths().into_iter().filter(|p| p.parent() == Some(dir.as_path())).collect()
-    }
-
-    /// Where each item's cell is (the Trash last). Icons placed by hand
-    /// stay where they were put (kept on screen); the others fill the
-    /// grid around them as on BeOS: columns downward from the top right,
-    /// beside the Deskbar, wrapping leftward, with the Trash in the
-    /// bottom-right corner unless it was moved.
-    fn cells(&self, screen: Bounds<Pixels>, free: Option<Bounds<Pixels>>) -> Vec<Bounds<Pixels>> {
-        // (The grid and the Trash out of Deskbar's room and the Shelf's
-        // strip; icons placed by hand stay where they were put, kept out
-        // of the strips.)
-        let spot = *DESKBAR.lock().unwrap_or_else(|e| e.into_inner());
-        let free = free_part(screen, free, spot);
-        let room = room(free, spot);
-        let n = self.items.len() + 1;
-        let cell = size(px(ICON_CELL.0), px(ICON_CELL.1));
-        let placed = |i: usize| {
-            if self.places.icons.is_empty() {
-                return None;
-            }
-            let p = self.places.icons.get(&place_key(&self.item(i)?.entry.path))?;
-            let x = (screen.right() - px(p[0])).clamp(free.left(), (free.right() - cell.width).max(free.left()));
-            let y = (screen.top() + px(p[1])).clamp(free.top(), (free.bottom() - cell.height).max(free.top()));
-            Some(Bounds { origin: point(x, y), size: cell })
-        };
-        let mut cells: Vec<Option<Bounds<Pixels>>> = (0..n).map(placed).collect();
-        if cells[n - 1].is_none() {
-            cells[n - 1] = Some(trash_cell(free, spot));
-        }
-        // (What the grid goes round: the icons placed by hand and the
-        // Trash, not the grid's own, which past the last column that
-        // shows are stacked over the first round.)
-        let fixed: Vec<Bounds<Pixels>> = cells.iter().flatten().copied().collect();
-        let shrink = |b: Bounds<Pixels>| Bounds { origin: point(b.left() + px(4.0), b.top() + px(4.0)), size: size(b.size.width - px(8.0), b.size.height - px(8.0)) };
-        let mut k = 0;
-        for i in 0..n - 1 {
-            if cells[i].is_some() {
-                continue;
-            }
-            // The next grid slot no placed icon covers (a few thousand
-            // slots at most).
-            while k < 4096 && fixed.iter().any(|c| shrink(*c).intersects(&grid_slot(k, room))) {
-                k += 1;
-            }
-            cells[i] = Some(grid_slot(k, room));
-            k += 1;
-        }
-        cells.into_iter().map(|c| c.unwrap_or_default()).collect()
     }
 
     /// Put the icons that were dragged from here where they were dropped
@@ -1128,7 +1129,9 @@ impl View for Desktop {
         let screen = Bounds { origin: point(px(0.0), px(0.0)), size: cx.viewport_size() };
         self.screen = screen;
         let free = cx.display_bounds().and_then(olo_kit::theme::free_area_in);
-        let cells = self.cells(screen, free);
+        let spot = *DESKBAR.lock().unwrap_or_else(|e| e.into_inner());
+        let paths = self.items.iter().chain([&self.trash]).map(|item| item.entry.path.as_path());
+        let cells = self.places.cells(screen, free, spot, paths);
         let n = self.items.len() + 1;
         let bits = |r: Bounds<Pixels>| [r.origin.x, r.origin.y, r.size.width, r.size.height].map(|v| f32::from(v).to_bits());
         let scale = olo_kit::scale_factor().to_bits();
@@ -1302,7 +1305,7 @@ mod tests {
         let screen = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1280.0), px(800.0)) };
         let corner = Bounds { origin: point(px(1280.0 - EDGE - ICON_CELL.0), px(800.0 - EDGE - ICON_CELL.1)), size: size(px(ICON_CELL.0), px(ICON_CELL.1)) };
 
-        // (From an app_server that doesn't say what's free.)
+        // An older server omits the free area.
         let trash = |spot| trash_cell(free_part(screen, None, spot), spot);
 
         // Wherever Deskbar isn't in the bottom-right corner, Trash stays put.
@@ -1317,26 +1320,32 @@ mod tests {
         let b = trash(Spot::Bottom);
         assert_eq!(b.right(), px(1280.0 - EDGE));
         assert_eq!(b.bottom(), px(800.0 - DESKBAR_ROW - EDGE));
+        let above = room(free_part(screen, None, Spot::Bottom), Spot::Bottom);
+        assert_eq!(trash_cell(free_part(screen, Some(above), Spot::Bottom), Spot::Bottom), b);
     }
 
-    /// The Shelf on the right keeps an 80-point strip there, and Deskbar in
-    /// the top right sits left of it (before, the icons stayed where they
-    /// were and Deskbar covered System and Home).
-    /// The grid starts left of Deskbar and the Trash left of the Shelf. A
-    /// Deskbar row app_server already left out of the free area isn't
-    /// taken out again.
     #[test]
-    fn icons_keep_out_of_the_shelfs_strip() {
-        let screen = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1280.0), px(800.0)) };
-        let right_shelf = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1200.0), px(800.0)) };
-        let free = free_part(screen, Some(right_shelf), Spot::TopRight);
-        assert_eq!(grid_slot(0, room(free, Spot::TopRight)).right(), px(1200.0 - DESKBAR_WIDTH - EDGE));
-        assert_eq!(trash_cell(free, Spot::TopRight).right(), px(1200.0 - EDGE));
+    fn a_panel_moves_icons_apart_until_it_leaves() {
+        let screen = Bounds::new(point(px(0.0), px(0.0)), size(px(1280.0), px(800.0)));
+        let mut places = Places::default();
+        let amber = desktop_dir().join("Amber");
+        let blue = desktop_dir().join("Blue");
+        let trash = fs::trash_files();
+        places.icons.insert("Amber".into(), [104.0, 280.0]);
+        places.icons.insert("Blue".into(), [206.0, 280.0]);
+        let layout = |free| places.cells(screen, Some(free), Spot::TopRight, [&amber, &blue, &trash].into_iter().map(PathBuf::as_path));
+        let before = layout(screen);
+        assert_eq!((before[0].left(), before[1].left()), (px(1176.0), px(1074.0)));
 
-        let above_row = Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1280.0), px(800.0 - DESKBAR_ROW)) };
-        let free = free_part(screen, Some(above_row), Spot::Bottom);
-        assert_eq!(trash_cell(free, Spot::Bottom).bottom(), px(800.0 - DESKBAR_ROW - EDGE));
-        assert_eq!(grid_slot(0, room(free, Spot::Bottom)).right(), px(1280.0 - EDGE));
+        let mut free = screen;
+        free.size.width -= px(160.0);
+        let during = layout(free);
+        assert_eq!(during[2].right(), free.right() - px(EDGE));
+        for (i, icon) in during[..2].iter().enumerate() {
+            assert!(icon.right() <= free.right() - px(DESKBAR_WIDTH));
+            assert!(during[i + 1..].iter().all(|other| !icon.intersects(other)));
+        }
+        assert_eq!(layout(screen), before);
     }
 
     #[test]

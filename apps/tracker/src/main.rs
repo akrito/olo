@@ -79,9 +79,7 @@ pub enum ToHub {
     Settings(olo_protocol::TrackerSettings),
     /// Deskbar moved (Preferences ▸ Deskbar ▸ Place): redraw any open desktop window.
     Deskbar(olo_protocol::deskbar::Spot),
-    /// The Shelf or Deskbar's row took, moved or gave back a strip of a
-    /// display (`olo_kit::theme::on_free_areas_changed`): the desktop lays
-    /// its icons out again.
+    /// A panel changed the space available for desktop icons.
     FreeAreas,
     /// A picture is ready: a thumbnail, an AppImage's icon.
     Thumb,
@@ -308,6 +306,9 @@ impl Hub {
         if self.desktop().is_some() {
             return;
         }
+        // The file manager can receive its first desktop by forwarding.
+        static WATCH: std::sync::Once = std::sync::Once::new();
+        WATCH.call_once(|| olo_kit::theme::on_free_areas_changed(|| to_hub(ToHub::FreeAreas)));
         olo_kit::stay_resident();
         let id = self.take_id();
         let window = olo_kit::open_window(desktop::options(), move |cx| Desktop::new(id, selected, cx));
@@ -481,8 +482,7 @@ impl Hub {
         }
     }
 
-    /// Every open desktop window lays its icons out again (Deskbar moved,
-    /// or a strip of the display was taken or given back).
+    /// Lay out the icons again when Deskbar or another panel moves.
     fn desktop_refresh(&self) {
         for s in &self.windows {
             if let Win::Desktop(d) = &s.win {
@@ -1255,9 +1255,6 @@ fn main() {
             to_hub(ToHub::Settings(s.tracker))
         });
         let desktop = args.iter().any(|a| a == "--desktop");
-        if desktop {
-            olo_kit::theme::on_free_areas_changed(|| to_hub(ToHub::FreeAreas));
-        }
         let file_manager = desktop || args.iter().any(|a| a == FILE_MANAGER_ARG);
         // Folders opened at startup can't wait for the watcher's first
         // read: how they show, whether Navigator shows, how wide their columns

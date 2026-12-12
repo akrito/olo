@@ -27,6 +27,10 @@ static USABLE: RwLock<Vec<UsableArea>> = RwLock::new(Vec::new());
 /// of its width with Deskbar folded away) and the panels' zones, as
 /// app_server last said. None until it has said.
 pub(crate) fn usable_area_in(display: olo_interface::Bounds<olo_interface::Pixels>) -> Option<olo_protocol::Frame> {
+    area_in(display, |u| Some(u.area))
+}
+
+fn area_in(display: olo_interface::Bounds<olo_interface::Pixels>, pick: impl FnOnce(&UsableArea) -> Option<olo_protocol::Frame>) -> Option<olo_protocol::Frame> {
     let (x, y) = (f32::from(display.origin.x), f32::from(display.origin.y));
     let (w, h) = (f32::from(display.size.width), f32::from(display.size.height));
     // (The one whose middle is on that display: an area is always within
@@ -35,38 +39,25 @@ pub(crate) fn usable_area_in(display: olo_interface::Bounds<olo_interface::Pixel
         let (mx, my) = (a.x as f32 + a.width as f32 / 2.0, a.y as f32 + a.height as f32 / 2.0);
         (x..x + w).contains(&mx) && (y..y + h).contains(&my)
     };
-    USABLE.read().unwrap_or_else(|e| e.into_inner()).iter().map(|u| u.area).find(on)
+    USABLE.read().unwrap_or_else(|e| e.into_inner()).iter().find(|u| on(&u.area)).and_then(pick)
 }
 
-/// The part of the display whose bounds (in the desktop's points) are
-/// `display` that no layer surface keeps a strip of along its edges
-/// (Deskbar's row, the Shelf), Deskbar's column still in it, measured from
-/// the display's top left: where a desktop lays out its icons. None
-/// until app_server has said, or from one that doesn't say. Programs that
-/// lay out by it hear of a change through [`on_free_areas_changed`].
+/// Space for desktop icons, relative to the display's top left.
+/// This includes Deskbar's corner column but excludes rows and other
+/// panels. An older window server supplies only the area for windows.
 pub fn free_area_in(display: olo_interface::Bounds<olo_interface::Pixels>) -> Option<olo_interface::Bounds<olo_interface::Pixels>> {
     use olo_interface::{Bounds, point, px, size};
-    let (x, y) = (f32::from(display.origin.x), f32::from(display.origin.y));
-    let (w, h) = (f32::from(display.size.width), f32::from(display.size.height));
-    let on = |a: &olo_protocol::Frame| {
-        let (mx, my) = (a.x as f32 + a.width as f32 / 2.0, a.y as f32 + a.height as f32 / 2.0);
-        (x..x + w).contains(&mx) && (y..y + h).contains(&my)
-    };
-    let free = USABLE.read().unwrap_or_else(|e| e.into_inner()).iter().find(|u| on(&u.area))?.free?;
-    Some(Bounds::new(point(px(free.x as f32 - x), px(free.y as f32 - y)), size(px(free.width as f32), px(free.height as f32))))
+    let free = area_in(display, |u| u.free)?;
+    Some(Bounds::new(point(px(free.x as f32), px(free.y as f32)) - display.origin, size(px(free.width as f32), px(free.height as f32))))
 }
 
 type Hook = Arc<dyn Fn() + Send + Sync>;
 
-/// Who asked to hear that a free area changed ([`on_free_areas_changed`]).
 static FREE_AREAS_CHANGED: olo_sync::Mutex<Vec<Hook>> = olo_sync::Mutex::new(Vec::new());
 
-/// Calls `f` whenever app_server says a display's free area
-/// ([`free_area_in`]) changed: the Shelf or Deskbar's row took, moved or gave
-/// back a strip. `f` runs on the kit's own thread, so it sends what it
-/// needs to its windows (Tracker's desktop draws its icons again). If
-/// app_server said before `f` was given, `f` is called at once too, so a
-/// window laid out before the first answer isn't left that way.
+/// The kit calls `f` when a display's free area changes. Send a message
+/// to the window that draws there. If the kit already has the first
+/// reply, registration calls `f` on the calling thread too.
 pub fn on_free_areas_changed(f: impl Fn() + Send + Sync + 'static) {
     let f: Hook = Arc::new(f);
     FREE_AREAS_CHANGED.lock().unwrap_or_else(|e| e.into_inner()).push(f.clone());
@@ -92,8 +83,7 @@ fn apply_usable(areas: Vec<UsableArea>) {
         if *kept == areas {
             return;
         }
-        let free = |a: &[UsableArea]| a.iter().map(|u| (u.output.clone(), u.free)).collect::<Vec<_>>();
-        let changed = free(&kept) != free(&areas);
+        let changed = kept.len() != areas.len() || kept.iter().zip(&areas).any(|(a, b)| a.output != b.output || a.free != b.free);
         *kept = areas;
         changed
     };
@@ -309,10 +299,13 @@ mod tests {
     #[test]
     fn a_display_finds_its_own_usable_area() {
         let area = |x, w| olo_protocol::Frame { x, y: 0, width: w, height: 800 };
-        *USABLE.write().unwrap() = vec![UsableArea { output: "eDP-1".into(), area: area(0, 1104), free: None }, UsableArea { output: "DP-1".into(), area: area(1280, 1920), free: None }];
+        let old = serde_json::json!({"output": "eDP-1", "area": area(0, 1104)});
+        *USABLE.write().unwrap() = vec![serde_json::from_value(old).unwrap(), UsableArea { output: "DP-1".into(), area: area(1360, 1664), free: Some(area(1360, 1840)) }];
         let display = |x: f32, w: f32| Bounds::new(point(px(x), px(0.0)), size(px(w), px(800.0)));
         assert_eq!(usable_area_in(display(0.0, 1280.0)), Some(area(0, 1104)));
-        assert_eq!(usable_area_in(display(1280.0, 1920.0)), Some(area(1280, 1920)));
+        assert_eq!(usable_area_in(display(1280.0, 1920.0)), Some(area(1360, 1664)));
+        assert_eq!(free_area_in(display(0.0, 1280.0)), None);
+        assert_eq!(free_area_in(display(1280.0, 1920.0)), Some(display(80.0, 1840.0)));
         assert_eq!(usable_area_in(display(-1920.0, 1920.0)), None);
         USABLE.write().unwrap().clear();
     }

@@ -8814,14 +8814,11 @@ display) has each such window fit again. A 1,200-point panel on the
 smallest screen: 1,104 wide (scrolled across) beside Deskbar, 1,210
 with it folded.
 
-Each display's area also says what of it is free (`UsableArea::free`,
-None from an older app_server): the display less the strips layer
-surfaces keep along its edges (Deskbar's row, the Shelf), Deskbar's
-column still in it. Tracker's desktop lays its icons out there
-(`theme::free_area_in`, measured from the display's top left), and
-`theme::on_free_areas_changed` calls back on the kit's thread when one
-changes, so the desktop draws its icons again when the Shelf takes room
-or moves to another edge.
+The window server also reports the rectangle between panels in
+desktop coordinates (`UsableArea::free`). It includes the column under
+a corner Deskbar. The kit translates it to the display's top left
+(`theme::free_area_in`) and calls `theme::on_free_areas_changed`
+subscribers when it changes. Older servers omit the rectangle.
 
 Scrolled down or across past the screen's room, a window's menu bar
 stays at its top, the rest scrolled under it (`menu::BarPinned`: the
@@ -28552,21 +28549,22 @@ corner-to-row switch cannot clobber the display width.
   ignores any layer surface with `ExclusiveZone::Exclusive(_)` so rows
   never trim horizontal width at fractional scales or on transition
   frames). When Deskbar moves to a new spot on a display or a row first
-  takes its edge (`deskbar_spot_was`, `clear_floating_of_deskbar`), any
+  takes its edge (`LayerAreas::deskbar`, `clear_floating_of_deskbar`), any
   floating window whose frame Deskbar now covers moves clear beside the
   column or above/below the row (shrinking to fit the usable area only
   when the display lacks room), while untouched windows stay put, folds
   and Deskbar restarts at the same spot keep the last known spot without
   moving windows, and windows dragged under Deskbar afterwards are left
   where the person put them; tiled and zoomed windows refit via
-  `tiling_space_changed`. A strip another program's layer surface newly
-  keeps along an edge (the Shelf taking room, or moving to another edge:
-  `panel_insets`, `newly_kept`) moves the floating windows it covers
-  just clear of it, into the display's free part, so a window the
-  person put under Deskbar's column stays under it. A strip that goes
-  and comes back as it was (the Shelf restarted, or set to hide and
-  shown again) moves nothing. Its
-  edge line sits on the side facing the desktop. Deskbar
+  `tiling_space_changed`. When another panel takes an edge or grows,
+  only windows over the new strip move. A window below Deskbar can
+  stay in its column. The server remembers the last panel to leave
+  each edge by its layer namespace and depth (`panel_insets`,
+  `newly_kept`). Restarting it there leaves windows alone. A different
+  panel at the same edge moves them clear. Unplugging the display
+  clears that history.
+
+  Deskbar draws a line on its edge facing the desktop. It
   folds only at the top right (`Spot::can_fold`), where its folded
   button sits in the tab row's empty end and covers no window: elsewhere
   the tile omits the `>>` fold button (`fold_button_rect`), `⌃⌘D` does
@@ -28599,13 +28597,14 @@ corner-to-row switch cannot clobber the display width.
   `olo_kit_base::settings::watch`). Tracker routes Deskbar moves from
   its `settings::watch` through `Hub` (`ToHub::Deskbar`,
   `desktop::set_deskbar_spot`) so recreated desktop windows update too;
-  the grid avoids `desktop::room`, and the Trash stays in the screen's
-  bottom-right corner (`trash_cell`) except when Deskbar occupies that
-  corner (`BottomRight` or `Bottom`). All of it is laid out in the
-  display's free part (`free_part`, from `theme::free_area_in`): left
-  of the Shelf on the right, above it at the bottom, and icons placed by
-  hand are kept out of the strips too. One
-model (`Deskbar`: app_server's windows, workspaces and displays as
+  the grid fits beside Deskbar's column (`desktop::room`). Trash starts
+  at the bottom right of the free area, to the left of a bottom-right
+  Deskbar. Tracker subscribes when it opens the first desktop, even
+  when another instance forwarded the request. Icons displaced by a
+  panel or by Deskbar's column use temporary grid cells. Their saved
+  places in `desktop.json` stay intact.
+
+One model (`Deskbar`: app_server's windows, workspaces and displays as
 events say, the tray's status, other programs' tray items and launcher
 badges) behind a lock (`Model`), kept by the app's looper (`Hub`:
 what app_server, the status watchers and the tray say comes to it
