@@ -30,6 +30,7 @@ const NAME: &str = "org.olo.Face1";
 const PATH: &str = "/org/olo/Face1";
 const INSTALLED: &str = "/usr/local/libexec/olo-faced";
 const MODELS: &str = "/usr/local/share/olo/face";
+const MODEL_FILES: [&str; 2] = ["yunet.onnx", "sface.onnx"];
 
 // Debian names the module directory after the target ABI. On other
 // layouts we can still look beside pam_unix.so in lib64 or lib.
@@ -475,7 +476,7 @@ fn install(args: &[String]) -> Result<(), String> {
         std::fs::write(to, text).map_err(|e| format!("{to}: {e}"))
     };
     copy(&exe, INSTALLED, 0o755)?;
-    for m in ["yunet.onnx", "sface.onnx"] {
+    for m in MODEL_FILES {
         copy(&models.join(m), &format!("{MODELS}/{m}"), 0o644)?;
     }
     copy(&pam, &module, 0o755)?;
@@ -492,6 +493,28 @@ fn install(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn remove_models(dir: &Path) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+
+    // The administrator may have replaced the model directory with a link.
+    match std::fs::symlink_metadata(dir) {
+        Ok(meta) if !meta.is_dir() => return Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+        _ => {}
+    }
+    for name in MODEL_FILES {
+        match std::fs::remove_file(dir.join(name)) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    match std::fs::remove_dir(dir) {
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty) => Ok(()),
+        result => result,
+    }
+}
+
 fn uninstall() -> Result<(), String> {
     for (own, _) in PAM_SERVICES {
         update_stack(Path::new(own), None).map_err(|e| format!("{own}: {e}"))?;
@@ -506,7 +529,7 @@ fn uninstall() -> Result<(), String> {
             _ => {}
         }
     }
-    let _ = std::fs::remove_dir_all(MODELS);
+    remove_models(Path::new(MODELS)).map_err(|e| format!("{MODELS}: {e}"))?;
     olo_system::systemd::reload().map_err(|e| format!("systemd: {e}"))?;
     reload_bus();
     Ok(())
@@ -553,8 +576,43 @@ fn tracing_subscriber_init() {
 }
 
 #[cfg(test)]
+#[path = "../../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remove_leaves_other_files_alone() {
+        use std::fs;
+
+        let root = test_dir::new("face-");
+        let dir = root.path().join(MODELS.trim_start_matches('/'));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["yunet.onnx", "sface.onnx"] {
+            fs::write(dir.join(name), b"model").unwrap();
+        }
+        let extra = dir.join("local.onnx");
+        fs::write(&extra, b"keep").unwrap();
+        remove_models(&dir).unwrap();
+        assert_eq!(fs::read(&extra).expect("Remove deleted a local model"), b"keep");
+        assert!(!dir.join("yunet.onnx").exists());
+        assert!(!dir.join("sface.onnx").exists());
+
+        fs::remove_file(extra).unwrap();
+        remove_models(&dir).unwrap();
+        assert!(!dir.exists());
+        remove_models(&dir).unwrap();
+
+        let other = root.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("sface.onnx"), b"keep").unwrap();
+        std::os::unix::fs::symlink(&other, &dir).unwrap();
+        remove_models(&dir).unwrap();
+        assert!(dir.is_symlink());
+        assert_eq!(fs::read(other.join("sface.onnx")).unwrap(), b"keep");
+    }
 
     #[test]
     fn the_pam_module_goes_where_this_systems_pam_looks() {

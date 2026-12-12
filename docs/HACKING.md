@@ -14919,7 +14919,9 @@ binaries, no linux-enable-ir-emitter.
   exists, Olo makes a local copy in `/etc/pam.d`. It replaces each
   file by rename, keeping its owner, group and mode. Reinstall moves
   an old entry into place. Remove takes out only Olo's marked line
-  and leaves local changes and the vendor file alone.
+  and leaves local changes and the vendor file alone. In the model
+  directory, Remove deletes only `yunet.onnx` and `sface.onnx`. It
+  removes the directory if empty and leaves a linked directory alone.
   Set Up… takes the password and five looks, each a little turned.
   Set Up Again replaces the looks and Forget… deletes them.
 * **Testing**, without root, a camera or anyone's face: a private bus
