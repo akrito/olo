@@ -46,6 +46,9 @@ use crate::state::{AnvilState, Backend, take_presentation_feedback, update_prima
 /// The first headless screen's name.
 pub const OUTPUT_NAME: &str = "HEADLESS-1";
 
+/// The screen a headless test uses as its built-in panel.
+pub(crate) static INTERNAL_OUTPUT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 /// One offscreen screen.
 struct Screen {
     output: Output,
@@ -391,6 +394,11 @@ fn headless_display() -> Result<(EGLDisplay, Option<std::path::PathBuf>), String
 
 pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     let sizes = parse_sizes(size_arg);
+    if let Ok(name) = std::env::var("OLO_INTERNAL_OUTPUT")
+        && !name.is_empty()
+    {
+        let _ = INTERNAL_OUTPUT.set(name);
+    }
 
     let mut event_loop = EventLoop::<AnvilState<HeadlessData>>::try_new().unwrap();
     let display = Display::new().unwrap();

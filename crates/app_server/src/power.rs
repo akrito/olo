@@ -102,10 +102,8 @@ struct DisplayLevel {
 
 /// Whether a connector is the built-in panel.
 pub fn is_internal(connector: &str) -> bool {
-    // (A test's stand-in for the built-in panel: `OLO_INTERNAL_OUTPUT`,
-    // a headless screen's name.)
-    static STAND_IN: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    if STAND_IN.get_or_init(|| std::env::var("OLO_INTERNAL_OUTPUT").ok().filter(|n| !n.is_empty())).as_deref() == Some(connector) {
+    #[cfg(feature = "udev")]
+    if crate::headless::INTERNAL_OUTPUT.get().is_some_and(|name| name == connector) {
         return true;
     }
     ["eDP", "LVDS", "DSI"].iter().any(|p| connector.starts_with(p))
@@ -1520,7 +1518,15 @@ mod tests {
 
     #[test]
     fn built_in_panels() {
-        assert!(is_internal("eDP-1") && is_internal("LVDS-1") && is_internal("DSI-1"));
-        assert!(!is_internal("DP-1") && !is_internal("HDMI-A-1") && !is_internal("HEADLESS-1"));
+        let check = || {
+            assert!(is_internal("eDP-1") && is_internal("LVDS-1") && is_internal("DSI-1"));
+            assert!(!is_internal("DP-1") && !is_internal("HDMI-A-1") && !is_internal("HEADLESS-1"));
+        };
+        // A setting inherited from a headless test must not turn an
+        // external monitor into the built-in panel on another backend.
+        #[cfg(feature = "udev")]
+        crate::test_panels::isolated_with_env("power::tests::built_in_panels", &[("OLO_INTERNAL_OUTPUT", "DP-1")], check);
+        #[cfg(not(feature = "udev"))]
+        check();
     }
 }

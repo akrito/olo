@@ -73,6 +73,10 @@ pub(crate) fn ready(fd: i32, ms: i32) -> bool {
 }
 
 pub(crate) fn isolated(case: &str, test: impl FnOnce()) {
+    isolated_with_env(case, &[], test);
+}
+
+pub(crate) fn isolated_with_env(case: &str, env: &[(&str, &str)], test: impl FnOnce()) {
     if std::env::var(CASE_ENV).as_deref() == Ok(case) {
         test();
         return;
@@ -81,6 +85,7 @@ pub(crate) fn isolated(case: &str, test: impl FnOnce()) {
     let executable = std::env::current_exe().unwrap();
     let mut cmd = Command::new(executable);
     cmd.args(["--exact", case, "--nocapture"]).env_clear().env(CASE_ENV, case).env("TMPDIR", dirs.path());
+    cmd.envs(env.iter().copied());
     cmd.env("RUST_LIB_BACKTRACE", "1");
     cmd.env("OLO_DATA", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"));
     for (var, leaf) in [("HOME", "h"), ("XDG_RUNTIME_DIR", "r"), ("XDG_CONFIG_HOME", "c"), ("XDG_CACHE_HOME", "k"), ("XDG_STATE_HOME", "s"), ("XDG_DATA_HOME", "d")] {

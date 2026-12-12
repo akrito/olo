@@ -13324,9 +13324,9 @@ so nobody sits down to a dark screen and can't tell why.
 to sleep for idleness, for the one display (its planes cleared, which
 turns the CRTC off), nothing drawn on it meanwhile
 (`UdevData::outputs_off`, looked at in `render_surface`), and the
-next frame drawn on it turns it back on. In a test session the
-built-in panel is whichever headless screen `OLO_INTERNAL_OUTPUT`
-names, and the backend only says what it would do ("a display
+next frame drawn on it turns it back on. Only the headless backend
+reads `OLO_INTERNAL_OUTPUT` at startup. It treats the named screen
+as the built-in panel and reports what it would do ("a display
 (simulated)"): 16 steps down from full reach it, another changes
 nothing, one up brings it back at 1/16; left off for a minute's
 idleness (the displays asleep), a key brings it back at 1/16. On a
