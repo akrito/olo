@@ -31,6 +31,13 @@ output. Carry the point already reported over an update. Recognize a
 working clock above several pending messages and a warning beside the
 interrupt hint. Wait for the final answer through progress updates.
 
+- **Login items can miss a stop request (from issue #76, P1, high).**
+  The session blocks seven signals before starting worker threads.
+  A detached program inherits them even after starting a new process
+  session. Clear the signal mask in the new child before launching the
+  program. Keep the parent and a session replacing itself unchanged.
+  Check direct and shell launches, launch failure and self-replacement.
+
 ### 2026-12-13, Passwords after an in-place update (PASSWORDS-AUTO-APPROVE, P2)
 
 A person who stayed signed in with Olo Passwords selected saw an
@@ -19594,12 +19601,6 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **Login items can miss a stop request (from issue #76, P1, high).**
-  The session blocks seven signals before starting worker threads.
-  A detached program inherits them even after starting a new process
-  session. Clear the signal mask in the new child before launching the
-  program. Keep the parent and a session replacing itself unchanged.
-  Check direct and shell launches, launch failure and self-replacement.
 - **A still overview keeps drawing (P2).** The headless probe counted
   60 frames in a second after motion ended. Check the actual wakeups,
   including damage from a shown window on another workspace. Keep
@@ -19827,9 +19828,12 @@ spaces when another filter changes. Four tests, each failing on main
   both. No Emoji is the default. Keep app icons unchanged. Show the
   emoji before the name in the tab, lists, Deskbar, Twitcher, Move
   and overview. Keep a name for this login and restore it only if a
-  unique window matches. The latest design tries a light or dark
-  outline for low contrast and includes it in the size of the emoji.
-  Compare the sizes on the pin before building.
+  unique window matches. Ben chose 13 points including the full drawing.
+  The emoji follows the selected icon pack in light and dark. The
+  tab colour can change separately. No automatic outline. The pin
+  shows three original SVG examples across all six packs and both
+  modes. Keep the existing picker and its font for other emoji while
+  the rest of the catalogue is under review.
 - **Armada's Board and Activity previews sit 4.5 points from their
   splitter at 1.5× (P3)**: in German and Japanese, the selected count in
   Board's list and the selected row's date in Activity's preview are
@@ -20192,8 +20196,18 @@ spaces when another filter changes. Four tests, each failing on main
   about 144 × 82 points, at most 26 a page so each keeps a letter).
   ⌃↑ shows names under its windows too. Reuses the overview's spread,
   letters and ring; the live pictures inside a bundle's frame are new.
-  The first stage, names under windows in the overview, is in review.
-  The live pictures and controls come next.
+  The first stage, names under windows in the overview, passed
+  review. If the names would crowd out the pictures, give that
+  space back to the pictures. Live pictures and controls follow.
+- **Agent terminal lock (ARMADA-LOCK-BUTTON, A approved Dec 13).**
+  Builder 22 has this after overview captions. Put a lock immediately
+  left of Actions in both Agent headers. It stays put when Settings
+  folds. Keep the menu entry and its confirmation. A closed padlock
+  opens that warning. An open one locks immediately. Keep the draft
+  and reject late answers after a run or selection change. Show the
+  action in the tip and keep keyboard focus visible. Use the same
+  command for the proposed shortcut in 124. Mouse input (123),
+  skipping the warning (125) and the Jobs button stay separate.
 - **Quick answers with the terminal locked (Ben, 2026-12-13, D).**
   For a short single question with verified choices, a click sends
   that choice. Nothing starts selected. Other, long replies and
@@ -20203,12 +20217,6 @@ spaces when another filter changes. Four tests, each failing on main
   Prove both detection and delivery separately for Claude Code and
   Antigravity before enabling their controls. Leave approvals and
   surveys alone.
-- **Agent terminal lock, together with requests 123 to 125.** Ben
-  wants a padlock button as well as Actions. Show the current state
-  and name the action in the tip. Use the same command as the menu
-  and the proposed shortcut. Keep the unlock warning until the
-  person chooses otherwise. The request for mouse use while locked
-  remains separate. Compare the header options on the design pin.
 - **Same name in two launchers (from issue #74, normal).** In Deskbar
   and the Command Palette qualify the other app only where its name
   matches an installed Olo app. Keep both launchable. Check translated
@@ -20222,6 +20230,12 @@ spaces when another filter changes. Four tests, each failing on main
   it cannot distinguish failure from a lost reply. Use real progress
   and cancellation only when the operation supports them. Follow the
   six-app review for other uses.
+- **A folded Resolved section in Agent Pins** (Ben, 2026-12-13).
+  Keep decisions, designs and other pins that have been settled in
+  one collapsed section at the bottom. Preserve the drawings and the
+  history. Let the person open any of them again. Today the lead
+  folds each of them separately and keeps open pins above them.
+  Include this in the Agent Pins outline work.
 - **Port forwarding: a host's app in your own browser** (Ben,
   2026-12-12, request 188: "i want to make it so lead agents have the
   ability to setup a port forward to a user/client desktop e.g. if i
