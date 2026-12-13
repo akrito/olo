@@ -476,10 +476,44 @@ pub fn point_on_start(provider: Provider, port: u16) -> Result<(), String> {
     }
     let mut manifest = manifest_as_it_is(&paths).map_err(|u| u.to_string())?;
     if manifest.paused.contains(key(provider)) {
-        return Ok(());
+        return repair_paused_in(&paths, provider, &manifest, port);
     }
     point_in(&paths, provider, &mut manifest, port)?;
     write_manifest_in(&paths, &manifest)
+}
+
+// The client connects to the proxy and checks its certificate before
+// the proxy can pass a paused request through. Repair only the pair we
+// installed. Leave the pause and the saved values for put-back alone.
+fn repair_paused_in(paths: &Paths, provider: Provider, manifest: &Manifest, port: u16) -> Result<(), String> {
+    let ours = |v: &str| pools_own("HTTPS_PROXY", v);
+    match provider {
+        Provider::Claude if manifest.claude.is_some() => {
+            let (path, mut settings) = claude_settings_in(paths)?;
+            let env = &mut settings["env"];
+            if env["HTTPS_PROXY"].as_str().is_some_and(ours) && env["NODE_EXTRA_CA_CERTS"].as_str().is_some_and(|v| v.ends_with("/olo/pool-ca.pem")) {
+                env["HTTPS_PROXY"] = json!(crate::intercept::url(port));
+                env["NODE_EXTRA_CA_CERTS"] = json!(paths.cert_path().display().to_string());
+                write_claude(&path, settings)?;
+            }
+        }
+        Provider::Codex if manifest.codex.is_some() => {
+            let path = paths.codex_dir.join(".env");
+            let env = read_dotenv(&path);
+            // A second definition may override ours. Leave both alone.
+            let single = |key: &str| {
+                let mut values = env.iter().filter(|(k, _)| k == key).map(|(_, v)| v.as_str());
+                let value = values.next()?;
+                values.next().is_none().then_some(value)
+            };
+            if single("HTTPS_PROXY").is_some_and(ours) && single("SSL_CERT_FILE").is_some_and(|v| v.ends_with("/olo/pool-ca-bundle.pem")) {
+                let changes = [("HTTPS_PROXY".into(), Some(crate::intercept::url(port))), ("SSL_CERT_FILE".into(), Some(paths.bundle_path().display().to_string()))];
+                edit_dotenv(&paths.codex_dir, &path, &changes)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn expected_agy_source_line(paths: &Paths) -> String {

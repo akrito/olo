@@ -402,7 +402,7 @@ mod test_dir;
 
 #[test]
 #[ignore = "live: host startup with a loopback pool in a private home"]
-fn restarting_the_host_repairs_only_clients_that_are_on() {
+fn restarting_the_host_repairs_the_proxy_without_losing_a_pause() {
     use olo_token_pool::{authority::Authority, store::Saved, upstream::Upstreams};
     use std::{fs, sync::Arc};
 
@@ -411,7 +411,7 @@ fn restarting_the_host_repairs_only_clients_that_are_on() {
         let home = test_dir::new("pool-start-");
         let root = home.path();
         let child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--ignored", "--exact", "restarting_the_host_repairs_only_clients_that_are_on"])
+            .args(["--ignored", "--exact", "restarting_the_host_repairs_the_proxy_without_losing_a_pause"])
             .env_clear()
             .current_dir(root)
             .env("OLO_TEST_HOST_START", "1")
@@ -448,8 +448,10 @@ fn restarting_the_host_repairs_only_clients_that_are_on() {
     let codex = clients::codex_dir().join(".env");
     fs::create_dir_all(clients::claude_dir()).unwrap();
     fs::create_dir_all(clients::codex_dir()).unwrap();
-    fs::write(&claude, r#"{"theme":"dark"}"#).unwrap();
-    fs::write(&codex, "OTHER=keep\n").unwrap();
+    let settings = serde_json::json!({"theme":"dark","env":{"HTTPS_PROXY":"http://sam.invalid:80"}});
+    let dotenv = "OTHER=keep\nSSL_CERT_FILE=/ana/certs.pem\n";
+    fs::write(&claude, settings.to_string()).unwrap();
+    fs::write(&codex, dotenv).unwrap();
     point_clients(&ready, port);
     for p in Provider::SERVED {
         assert!(clients::enabled(p, port) && clients::pointed(p, port));
@@ -461,11 +463,10 @@ fn restarting_the_host_repairs_only_clients_that_are_on() {
         let old = fs::read_to_string(path).unwrap().replace("/config/olo/pool-ca", "/previous/olo/pool-ca");
         fs::write(path, old).unwrap();
     }
-    let paused = fs::read(&claude).unwrap();
     point_clients(&ready, port);
-    assert!(clients::paused(Provider::Claude));
-    assert_eq!(fs::read(&claude).unwrap(), paused);
-    assert!(!clients::pointed(Provider::Claude, port) && clients::pointed(Provider::Codex, port));
+    assert!(clients::paused(Provider::Claude) && !clients::enabled(Provider::Claude, port));
+    assert!(clients::pointed(Provider::Claude, port), "paused Claude still names the previous CA");
+    assert!(clients::pointed(Provider::Codex, port));
     clients::set(Provider::Claude, true, port).unwrap();
     assert!(clients::enabled(Provider::Claude, port) && clients::pointed(Provider::Claude, port));
 
@@ -473,12 +474,32 @@ fn restarting_the_host_repairs_only_clients_that_are_on() {
     let next = start();
     point_clients(&gateway::ProxyReady::default(), next);
     clients::set(Provider::Codex, false, port).unwrap();
-    let paused = fs::read(&codex).unwrap();
     assert!(clients::pointed(Provider::Codex, port));
     point_clients(&ready, next);
-    assert!(clients::paused(Provider::Codex));
-    assert_eq!(fs::read(&codex).unwrap(), paused);
-    assert!(!clients::pointed(Provider::Codex, next) && clients::pointed(Provider::Claude, next));
-    clients::set(Provider::Codex, true, next).unwrap();
-    assert!(clients::enabled(Provider::Codex, next) && clients::pointed(Provider::Codex, next));
+    assert!(clients::paused(Provider::Codex) && !clients::enabled(Provider::Codex, next));
+    assert!(clients::pointed(Provider::Codex, next) && clients::pointed(Provider::Claude, next));
+    clients::set(Provider::Claude, false, next).unwrap();
+    for p in Provider::SERVED {
+        clients::put_back(p).unwrap();
+    }
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&fs::read(&claude).unwrap()).unwrap(), settings);
+    assert_eq!(fs::read_to_string(&codex).unwrap(), dotenv);
+
+    // A pause gives the host no claim on settings someone replaced or removed.
+    point_clients(&ready, port);
+    for p in Provider::SERVED {
+        clients::set(p, false, port).unwrap();
+    }
+    let other = fs::read_to_string(&claude).unwrap().replace(&intercept::url(port), "http://kim.invalid:80");
+    let cert = fs::read_to_string(&codex).unwrap().replace("/olo/pool-ca-bundle.pem", "/ana/certs.pem");
+    fs::write(&claude, &other).unwrap();
+    fs::write(&codex, &cert).unwrap();
+    point_clients(&ready, next);
+    assert_eq!(fs::read_to_string(&claude).unwrap(), other);
+    assert_eq!(fs::read_to_string(&codex).unwrap(), cert);
+    fs::remove_file(&claude).unwrap();
+    fs::remove_file(&codex).unwrap();
+    point_clients(&ready, next);
+    assert!(!claude.exists() && !codex.exists());
+    assert!(Provider::SERVED.into_iter().all(clients::paused));
 }

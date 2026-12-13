@@ -32878,9 +32878,10 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   which checks each request (`Shared::route`) and passes it through
   on the client's own sign-in while paused (`intercept::through`).
   At startup the host checks the pause under the client settings
-  lock, even if the proxy starts late. A new proxy port or certificate
-  path leaves a paused client's files untouched until someone turns
-  it on again.
+  lock, even if the proxy starts late. A paused client still needs
+  the proxy's port and certificate for TLS. The host repairs those
+  two settings together if both still belong to the pool. It keeps
+  the pause and the original values for `--put-back`.
   Checking and unchecking takes effect
   from the client's next request, with nothing restarted (Codex's
   service neither) and nothing under way cut. `olo-pool --put-back
