@@ -326,6 +326,9 @@ pub(crate) struct WaylandClientState {
     /// Olo: the outputs themselves, for a layer surface to sit on one.
     wl_outputs: FxHashMap<ObjectId, wl_output::WlOutput>,
     in_progress_outputs: FxHashMap<ObjectId, InProgressOutput>,
+    /// Olo: each output by its registry name, to forget it when the
+    /// compositor removes it (a display unplugged).
+    output_globals: FxHashMap<u32, ObjectId>,
     keyboard_layout: LinuxKeyboardLayout,
     keymap_state: Option<xkb::State>,
     compose_state: Option<xkb::compose::State>,
@@ -817,6 +820,7 @@ impl WaylandClient {
         #[allow(clippy::mutable_key_type)]
         let mut in_progress_outputs = FxHashMap::default();
         let mut wl_outputs = Vec::new();
+        let mut output_globals = FxHashMap::default();
         globals.contents().with_list(|list| {
             for global in list {
                 match &global.interface[..] {
@@ -826,6 +830,7 @@ impl WaylandClient {
                     "wl_output" => {
                         let output = globals.registry().bind::<wl_output::WlOutput, _, _>(global.name, wl_output_version(global.version), &qh, ());
                         in_progress_outputs.insert(output.id(), InProgressOutput::default());
+                        output_globals.insert(global.name, output.id());
                         wl_outputs.push(output);
                     }
                     _ => {}
@@ -893,6 +898,7 @@ impl WaylandClient {
             outputs: FxHashMap::default(),
             wl_outputs: FxHashMap::default(),
             in_progress_outputs,
+            output_globals,
             windows: FxHashMap::default(),
             common,
             keyboard_layout: LinuxKeyboardLayout::new(UNKNOWN_KEYBOARD_LAYOUT_NAME),
@@ -1276,14 +1282,41 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                     let output = registry.bind::<wl_output::WlOutput, _, _>(name, wl_output_version(version), qh, ());
 
                     state.in_progress_outputs.insert(output.id(), InProgressOutput::default());
+                    state.output_globals.insert(name, output.id());
                     if let Some(manager) = &state.globals.xdg_output_manager {
                         manager.get_xdg_output(&output, qh, output.id());
                     }
                 }
                 _ => {}
             },
-            wl_registry::Event::GlobalRemove { name: _ } => {
-                // TODO: handle global removal
+            // Olo: a display unplugged. It is forgotten, and a lock
+            // surface covering it is closed, so the lock covers it again
+            // when it comes back (it comes as a new output, often under
+            // the same name: kept, the lock thought it covered and drew
+            // nothing there, 2026-12-13).
+            wl_registry::Event::GlobalRemove { name } => {
+                let Some(id) = state.output_globals.remove(&name) else { return };
+                state.in_progress_outputs.remove(&id);
+                state.outputs.remove(&id);
+                if let Some(output) = state.wl_outputs.remove(&id)
+                    && output.version() >= 3
+                {
+                    output.release();
+                }
+                let covering: Vec<_> = state.windows.values().filter(|w| w.lock_output().as_ref() == Some(&id)).cloned().collect();
+                let locked = state.session_lock.is_some();
+                drop(state);
+                for window in covering {
+                    window.close();
+                }
+                if locked {
+                    session_lock_event(crate::SessionLockEvent::Outputs);
+                }
+                let displays_changed = client.borrow_mut().common.callbacks.displays_changed.take();
+                if let Some(mut f) = displays_changed {
+                    f();
+                    client.borrow_mut().common.callbacks.displays_changed = Some(f);
+                }
             }
             _ => {}
         }
