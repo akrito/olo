@@ -9,7 +9,7 @@
 //!   there, read with `Reference`, which Passwords answers once the
 //!   person allows Weather that secret (asked once while Passwords runs).
 //!
-//! Either waits for Passwords to be unlocked. The key is never written
+//! Only the app waits for Passwords to be unlocked. The key is never written
 //! anywhere else; Weather holds it in memory while it runs (zeroed when
 //! dropped).
 
@@ -53,7 +53,28 @@ pub fn read(provider: &dyn Provider, source: &Source) -> Result<Zeroizing<String
         // (Passwords asks the person the first time: Approve Always, kept.)
         Source::Reference { reference } => return olo_keychain::read_reference(reference, &format!("for {}’s forecasts", provider.name())).map_err(|e| Error::Key(e.to_string())),
     };
+    answer(olo_keychain::call(&request), provider, source)
+}
+
+/// A widget must never open an unlock or permission window. Older
+/// servers reject these tags, so they cannot mistake them for an
+/// interactive request.
+pub fn background(provider: &dyn Provider, source: &Source) -> Result<Zeroizing<String>, Error> {
+    let request = match source {
+        Source::None => return Err(Error::NoKey),
+        Source::Kept => Request::BackgroundSecrets { title: title(provider) },
+        Source::Reference { reference } => Request::BackgroundReference { reference: reference.clone() },
+    };
     match olo_keychain::call(&request) {
+        Ok(Response::Locked) => Err(Error::Locked),
+        Ok(Response::Declined) => Err(Error::Key(olo_kit::words::tr("Open Weather to allow access to the key").into())),
+        Ok(Response::Error { ref message }) if message.contains("unknown variant") => Err(Error::Key(olo_kit::words::tr("Update Passwords to use the Weather widget").into())),
+        other => answer(other, provider, source),
+    }
+}
+
+fn answer(reply: Result<Response, olo_keychain::CallError>, provider: &dyn Provider, source: &Source) -> Result<Zeroizing<String>, Error> {
+    match reply {
         Ok(Response::Secrets { ref values }) => match values.iter().find(|v| !v.trim().is_empty()) {
             Some(v) => Ok(Zeroizing::new(v.trim().to_owned())),
             None if matches!(source, Source::Kept) => Err(Error::Key(olo_kit::tr!("Passwords has no “{}” item: give the key again in File ▸ Data Provider…", title(provider)))),

@@ -30,6 +30,9 @@ mod key;
 mod model;
 mod places;
 mod provider;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 mod tomorrow;
 mod units;
 mod view;

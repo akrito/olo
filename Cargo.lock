@@ -9891,6 +9891,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "libc",
  "olo-ai",
  "olo-crash",
  "olo-keychain",
@@ -9904,6 +9905,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "ureq",
  "zeroize",

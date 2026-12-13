@@ -26988,3 +26988,24 @@ Review Request
 
 Review Request…
 查看请求…
+
+Unlock Passwords to update the forecast
+解锁 Passwords 以更新天气预报
+
+Update Passwords to use the Weather widget
+更新 Passwords 以使用 Weather 小组件
+
+Open Weather to allow access to the key
+打开 Weather 以允许访问密钥
+
+Weather is waiting for its API key.
+Weather 正在等待 API 密钥。
+
+{} is waiting for Passwords.
+{} 正在等待 Passwords。
+
+Apps are waiting for Passwords.
+多个应用正在等待 Passwords。
+
+Unlock Passwords
+解锁 Passwords

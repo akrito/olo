@@ -238,6 +238,8 @@ async fn local_connection() -> Result<(ControlClient, mpsc::UnboundedReceiver<ol
 }
 
 async fn serve() -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    glance::follow_deskbar();
     let dir = glance::dir();
     let request_path = requests_path(&dir, "rex");
     let mut requests_watch = watch::Paths::new(std::slice::from_ref(&request_path))?;

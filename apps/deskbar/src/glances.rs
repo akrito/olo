@@ -1,11 +1,8 @@
-//! The widgets apps give Deskbar (`olo_protocol::glance`): each app's
-//! provider told what's wanted of it (a file each app, written only as
-//! that changes), started while it's wanted (again if it ends, once a
-//! minute at most; afresh as Deskbar starts, so an upgrade's is the new
-//! one), and its widgets' timelines read as their files change (an
-//! inotify watch: nothing between). Each shows its entry for the time,
-//! switched as the clock's minute comes; drawn by the kit
-//! (`olo_kit::glance`), the same as anywhere.
+//! Deskbar tells each app which widgets to supply. It starts missing
+//! providers at most once a minute and replaces a running provider
+//! when its executable changes. An inotify watch follows each widget's
+//! timeline. Deskbar draws the current entry with the kit and advances
+//! it on the minute.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -303,10 +300,8 @@ impl Glances {
         self.reread();
     }
 
-    /// App `app`'s provider started (not if it runs; not twice in a
-    /// minute), watched until it ends: on a worker, as one from before
-    /// (a Deskbar before this one: an upgrade's old program) is ended
-    /// first, so this one's is the program now installed.
+    /// Watch the installed provider until it ends. A worker handles
+    /// starting a new one or replacing one from before an upgrade.
     fn start(&mut self, app: &'static str, proxy: &olo_kit::Proxy) {
         if self.running.contains(app) || self.started.get(app).is_some_and(|t| t.elapsed() < RESTART) {
             return;
@@ -316,39 +311,7 @@ impl Glances {
         self.started.insert(app, Instant::now());
         let (dir, proxy) = (self.dir.clone(), proxy.clone());
         let started = std::thread::Builder::new().name("deskbar-glance".into()).spawn(move || {
-            if let Some(pid) = std::fs::read_to_string(g::lock_path(&dir, app)).ok().and_then(|s| s.trim().parse::<i32>().ok())
-                && is_provider(pid, p.program)
-            {
-                // SAFETY: a signal to the process the lock names, checked
-                // to be that provider.
-                unsafe { libc::kill(pid, libc::SIGTERM) };
-                for _ in 0..200 {
-                    // (One of this process's own, from before it re-ran
-                    // itself, reaped; another's, waited out.)
-                    // SAFETY: reaping a child, if it is one; nothing otherwise.
-                    unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) };
-                    if !is_provider(pid, p.program) {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-            }
-            let mut cmd = std::process::Command::new(p.program);
-            cmd.arg(p.arg).env(g::DIR_ENV, &dir).stdin(std::process::Stdio::null());
-            let deskbar = std::process::id();
-            // SAFETY: prctl and getppid are async-signal-safe; nothing
-            // else runs between fork and exec.
-            unsafe {
-                use std::os::unix::process::CommandExt as _;
-                cmd.pre_exec(move || {
-                    libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM as libc::c_ulong, 0, 0, 0);
-                    if libc::getppid() as u32 != deskbar {
-                        return Err(std::io::Error::other("Deskbar has gone"));
-                    }
-                    Ok(())
-                });
-            }
-            match cmd.spawn() {
+            match launch(&dir, p) {
                 Ok(mut child) => {
                     let _ = child.wait();
                 }
@@ -1023,9 +986,117 @@ impl Glances {
     }
 }
 
-/// Whether `pid` runs `program` (the lock's pid may be another's by now).
-fn is_provider(pid: i32, program: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| program.starts_with(c.trim()))
+#[cfg(test)]
+mod provider_test;
+
+enum Running {
+    Started(std::process::Child),
+    Inherited { pid: i32, fd: std::os::fd::OwnedFd },
+}
+
+impl Running {
+    #[cfg(test)]
+    fn id(&self) -> u32 {
+        match self {
+            Self::Started(child) => child.id(),
+            Self::Inherited { pid, .. } => *pid as u32,
+        }
+    }
+
+    fn wait(&mut self) -> std::io::Result<()> {
+        use std::os::fd::AsRawFd;
+        let (pid, fd) = match self {
+            Self::Started(child) => return child.wait().map(|_| ()),
+            Self::Inherited { pid, fd } => (pid, fd),
+        };
+        let mut end = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: the pidfd stays open for this wait.
+        while unsafe { libc::poll(&raw mut end, 1, -1) } < 0 {
+            let e = std::io::Error::last_os_error();
+            if e.kind() != std::io::ErrorKind::Interrupted {
+                return Err(e);
+            }
+        }
+        // SAFETY: reap only this child if the kit has not reaped it yet.
+        unsafe { libc::waitpid(*pid, std::ptr::null_mut(), libc::WNOHANG) };
+        Ok(())
+    }
+}
+
+fn launch(dir: &std::path::Path, p: &g::Provider) -> std::io::Result<Running> {
+    use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let program = std::env::split_paths(&path)
+        .map(|d| d.join(p.program))
+        .find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0))
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, p.program))?;
+    if let Some((pid, fd)) = running_provider(dir, p) {
+        let live = std::fs::metadata(format!("/proc/{pid}/exe"))?;
+        let installed = program.metadata()?;
+        if (live.dev(), live.ino()) == (installed.dev(), installed.ino()) {
+            return Ok(Running::Inherited { pid, fd });
+        }
+        // SAFETY: address the verified provider through its pidfd, even
+        // if the process exits and another gets its number.
+        let sent = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), libc::SIGTERM, std::ptr::null::<libc::siginfo_t>(), 0) };
+        if sent < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) {
+            return Err(std::io::Error::last_os_error());
+        }
+        Running::Inherited { pid, fd }.wait()?;
+    }
+    let mut cmd = std::process::Command::new(program);
+    cmd.arg(p.arg).env(g::DIR_ENV, dir).env(g::DESKBAR_PID, std::process::id().to_string()).stdin(std::process::Stdio::null());
+    let deskbar = std::process::id();
+    // SAFETY: prctl and getppid are async-signal-safe; nothing
+    // else runs between fork and exec.
+    unsafe {
+        use std::os::unix::process::CommandExt as _;
+        cmd.pre_exec(move || {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM as libc::c_ulong, 0, 0, 0);
+            if libc::getppid() as u32 != deskbar {
+                return Err(std::io::Error::other("Deskbar has gone"));
+            }
+            Ok(())
+        });
+    }
+    cmd.spawn().map(Running::Started)
+}
+
+/// The lock can outlive its owner. Pin the process first, then check
+/// that it has the lock file open and runs this provider.
+fn running_provider(dir: &std::path::Path, p: &g::Provider) -> Option<(i32, std::os::fd::OwnedFd)> {
+    use std::{
+        fs,
+        io::Read,
+        os::{
+            fd::{FromRawFd, OwnedFd},
+            unix::{ffi::OsStrExt, fs::MetadataExt},
+        },
+    };
+    let mut lock = fs::File::open(g::lock_path(dir, p.app)).ok()?;
+    if !matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)) {
+        return None;
+    }
+    let mut text = String::new();
+    lock.read_to_string(&mut text).ok()?;
+    let pid = text.trim().parse::<i32>().ok().filter(|&n| n > 0)?;
+    // SAFETY: pidfd_open returns a new descriptor on success.
+    let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
+    if raw < 0 {
+        return None;
+    }
+    // SAFETY: raw is the new descriptor above.
+    let fd = unsafe { OwnedFd::from_raw_fd(raw) };
+    let proc = PathBuf::from(format!("/proc/{pid}"));
+    let bytes = fs::read(proc.join("cmdline")).ok()?;
+    let mut args = bytes.split(|&c| c == 0);
+    let exe = std::path::Path::new(std::ffi::OsStr::from_bytes(args.next()?));
+    if exe.file_name()? != p.program || args.next()? != p.arg.as_bytes() {
+        return None;
+    }
+    let file = lock.metadata().ok()?;
+    let holds = fs::read_dir(proc.join("fd")).ok()?.flatten().any(|f| fs::metadata(f.path()).is_ok_and(|m| (file.dev(), file.ino()) == (m.dev(), m.ino())));
+    holds.then_some((pid, fd))
 }
 
 /// One word of a command line, quoted for the shell that runs it.

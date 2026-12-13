@@ -26988,3 +26988,24 @@ Review Request
 
 Review Request…
 リクエストを確認…
+
+Unlock Passwords to update the forecast
+予報を更新するにはPasswordsのロックを解除してください
+
+Update Passwords to use the Weather widget
+Weatherウィジェットを使うにはPasswordsを更新してください
+
+Open Weather to allow access to the key
+Weatherを開いてキーへのアクセスを許可してください
+
+Weather is waiting for its API key.
+WeatherがAPIキーを待っています。
+
+{} is waiting for Passwords.
+{}がPasswordsを待っています。
+
+Apps are waiting for Passwords.
+複数のアプリがPasswordsを待っています。
+
+Unlock Passwords
+Passwordsのロックを解除

@@ -46,13 +46,16 @@ pub fn serve() -> std::process::ExitCode {
     let demo = crate::demo();
     // (Its own settings; the desktop's, for units and the clock, every
     // provider follows: `olo_kit::glance::serve`.)
-    let watched = vec![crate::settings_path(), provider::cache_dir()];
+    let watched = vec![crate::settings_path(), provider::cache_dir(), olo_keychain::unlock_path()];
     let mut st = State::default();
-    olo_kit::glance::serve("weather", watched, move |asked| make(asked, demo, &mut st))
+    olo_kit::glance::serve("weather", watched, move |asked| make(asked, demo, &mut st, provider::now()))
 }
 
 #[derive(Default)]
 struct State {
+    source: Option<(String, key::Source)>,
+    /// The counter read before the last Locked reply.
+    locked_at: Option<u64>,
     /// The key, once read from Passwords.
     key: Option<Arc<Zeroizing<String>>>,
     /// After a fetch failed: when to try again, and why it failed.
@@ -62,24 +65,47 @@ struct State {
 
 /// Every widget asked for, from the forecast (fetched first if it's old),
 /// and when to look again.
-fn make(asked: &[Request], demo: bool, st: &mut State) -> (Vec<(u32, Timeline)>, Option<Duration>) {
+fn make(asked: &[Request], demo: bool, st: &mut State, now: i64) -> (Vec<(u32, Timeline)>, Option<Duration>) {
     let settings: Settings =
         if demo { Settings { provider: "demo".into(), places: vec![Place::demo()], ..Settings::default() } } else { olo_kit::store::load(&crate::settings_path()).unwrap_or_default() };
-    let now = provider::now();
     let say = |detail: &str| asked.iter().map(|r| (r.widget, message(detail, now))).collect::<Vec<_>>();
+    let locked = || {
+        let mut rows = say(olo_kit::words::tr("Unlock Passwords"));
+        for (_, row) in &mut rows {
+            let glance = &mut row.entries[0].glance;
+            glance.plain = true;
+            glance.tip = Error::Locked.to_string();
+        }
+        (rows, None)
+    };
     let Some(place) = settings.places.get(settings.chosen).or(settings.places.first()).cloned() else {
         return (say("Add a place in Weather"), None);
     };
+    if st.source.as_ref().is_none_or(|(p, k)| *p != settings.provider || *k != settings.key) {
+        *st = State { source: Some((settings.provider.clone(), settings.key.clone())), ..State::default() };
+    }
     let provider = provider::by_id(&settings.provider);
     let mut forecast = provider::cached(provider, &place).filter(|f| f.provider == settings.provider);
     let old = forecast.as_ref().is_none_or(|f| now - f.fetched >= crate::FRESH);
     if old && st.retry_at.is_none_or(|t| now >= t) {
+        // The watch is already armed. Sampling before the call keeps
+        // an unlock during the call from getting lost.
+        let generation = (st.key.is_none() && provider.needs_key()).then(olo_keychain::unlock_generation);
+        if st.locked_at.is_some() && st.locked_at == generation {
+            return locked();
+        }
+        st.locked_at = None;
         match fetch(provider, &settings, &place, st) {
             Ok(f) => {
                 provider::keep(&f, &place);
                 st.retry_at = None;
                 st.error = None;
                 forecast = Some(f);
+            }
+            Err(Error::Locked) => {
+                st.locked_at = generation;
+                st.retry_at = None;
+                return locked();
             }
             Err(e) => {
                 // (Unreachable: again in 5 minutes; anything else, 15.)
@@ -88,7 +114,10 @@ fn make(asked: &[Request], demo: bool, st: &mut State) -> (Vec<(u32, Timeline)>,
             }
         }
     }
-    let Some(f) = forecast else {
+    // A stale forecast must not hide a refusal from Passwords. An
+    // ordinary fetch failure can still leave the last forecast up.
+    let key_missing = provider.needs_key() && st.key.is_none();
+    let Some(f) = forecast.filter(|_| !old || !key_missing) else {
         let why = st.error.clone().unwrap_or_else(|| olo_kit::words::tr("Open Weather to set up its data provider").into());
         return (say(&why), st.retry_at.map(|t| Duration::from_secs((t - now).max(60) as u64)));
     };
@@ -104,7 +133,7 @@ fn fetch(provider: &'static dyn provider::Provider, settings: &Settings, place: 
         None if !provider.needs_key() => Arc::new(Zeroizing::new(String::new())),
         None if settings.key == key::Source::None => return Err(Error::Key(olo_kit::words::tr("Open Weather to set up its data provider").into())),
         None => {
-            let k = Arc::new(key::read(provider, &settings.key)?);
+            let k = Arc::new(key::background(provider, &settings.key)?);
             st.key = Some(k.clone());
             k
         }
@@ -333,6 +362,78 @@ mod tests {
 
     fn ask(kind: &str, options: &[(&str, &str)]) -> Request {
         Request { widget: 1, kind: kind.into(), options: options.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<BTreeMap<_, _>>(), size: Size::Medium }
+    }
+
+    #[test]
+    fn widget_waits_for_passwords_to_unlock() {
+        use std::{
+            io::{BufRead, BufReader, Write},
+            os::unix::net::UnixListener,
+            sync::mpsc,
+            thread,
+        };
+        const CHILD: &str = "OLO_TEST_WEATHER";
+        if std::env::var_os(CHILD).is_none() {
+            let home = crate::test_dir::new("weather");
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", thread::current().name().unwrap(), "--nocapture"])
+                .env_clear()
+                .env(CHILD, "1")
+                .env("HOME", home.path())
+                .env("TMPDIR", home.path())
+                .env("XDG_RUNTIME_DIR", home.path())
+                .env("OLO_KEYCHAIN_SOCKET", home.path().join("keys"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        thread::spawn(|| {
+            thread::sleep(HANG_GUARD);
+            std::process::exit(2);
+        });
+        let socket = olo_keychain::socket_path();
+        let listener = UnixListener::bind(&socket).unwrap();
+        let (send, calls) = mpsc::channel();
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let tag = request["type"].as_str().unwrap();
+                send.send(tag.to_owned()).unwrap();
+                let answer = if tag == "background_reference" { serde_json::json!({"type":"error", "message":"unknown variant `background_reference`"}) } else { serde_json::json!({"type":"locked"}) };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+
+        let save = |key| {
+            let settings = Settings { key, places: vec![Place::demo()], ..Settings::default() };
+            olo_kit::store::write(&crate::settings_path(), &serde_json::to_vec(&settings).unwrap()).unwrap();
+        };
+        save(key::Source::Kept);
+        let mut state = State::default();
+        let mut show = |now| {
+            let (rows, next) = make(&[ask("now", &[]), ask("hours", &[])], false, &mut state, now);
+            (rows[0].1.at(now).unwrap().tip.clone(), next)
+        };
+        let stale = crate::tomorrow::parse(&serde_json::json!({"forecast":{"timelines":{}}}), 0).unwrap();
+        provider::keep(&stale, &Place::demo());
+        let first = show(10_000);
+        let later = show(100_000);
+        assert_eq!(calls.try_iter().collect::<Vec<_>>(), ["background_secrets"]);
+        assert_eq!(first, ("Unlock Passwords to update the forecast".into(), None));
+        assert_eq!(later, first);
+
+        olo_kit::store::write(&socket.with_extension("unlock"), b"1").unwrap();
+        assert_eq!(show(100_000), first);
+        assert_eq!(show(100_001), first);
+        assert_eq!(calls.try_iter().collect::<Vec<_>>(), ["background_secrets"]);
+
+        save(key::Source::Reference { reference: "op://sam/weather/key".into() });
+        assert!(show(100_002).0.contains("Update Passwords to use the Weather widget"));
+        assert_eq!(calls.try_iter().collect::<Vec<_>>(), ["background_reference"]);
     }
 
     /// Each kind's timeline: an entry now, then one each of its times, on

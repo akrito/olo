@@ -26,6 +26,8 @@ use crate::{model::Forecast, places::Place};
 pub enum Error {
     /// No key yet.
     NoKey,
+    /// The widget needs to wait for an unlock.
+    Locked,
     /// The provider didn't take the key.
     Key(String),
     /// The provider's limit for now is reached; it said when to come
@@ -41,6 +43,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Error::Locked => f.write_str(olo_kit::words::tr("Unlock Passwords to update the forecast")),
             Error::NoKey => f.write_str("There’s no API key yet."),
             Error::Key(m) | Error::Limit(m, _) | Error::Unreachable(m) | Error::Answer(m) => f.write_str(m),
             Error::Stopped => f.write_str("Stopped."),

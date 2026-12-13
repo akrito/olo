@@ -27249,3 +27249,24 @@ Verzoek beoordelen
 
 Review Request…
 Verzoek beoordelen…
+
+Unlock Passwords to update the forecast
+Ontgrendel Passwords om de voorspelling bij te werken
+
+Update Passwords to use the Weather widget
+Werk Passwords bij om de Weather-widget te gebruiken
+
+Open Weather to allow access to the key
+Open Weather om toegang tot de sleutel te geven
+
+Weather is waiting for its API key.
+Weather wacht op de API-sleutel.
+
+{} is waiting for Passwords.
+{} wacht op Passwords.
+
+Apps are waiting for Passwords.
+Apps wachten op Passwords.
+
+Unlock Passwords
+Passwords ontgrendelen

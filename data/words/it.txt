@@ -27254,3 +27254,24 @@ Esamina richiesta
 
 Review Request…
 Esamina richiesta…
+
+Unlock Passwords to update the forecast
+Sblocca Passwords per aggiornare le previsioni
+
+Update Passwords to use the Weather widget
+Aggiorna Passwords per usare il widget di Weather
+
+Open Weather to allow access to the key
+Apri Weather per consentire l’accesso alla chiave
+
+Weather is waiting for its API key.
+Weather attende la sua chiave API.
+
+{} is waiting for Passwords.
+{} attende Passwords.
+
+Apps are waiting for Passwords.
+Alcune app attendono Passwords.
+
+Unlock Passwords
+Sblocca Passwords

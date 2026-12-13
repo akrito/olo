@@ -1521,6 +1521,8 @@ pub fn serve_following(
     follow: impl FnMut() -> Vec<std::path::PathBuf>,
     make: impl FnMut(&[olo_protocol::glance::Request]) -> (Vec<(u32, olo_protocol::glance::Timeline)>, Option<std::time::Duration>),
 ) -> std::process::ExitCode {
+    #[cfg(target_os = "linux")]
+    olo_protocol::glance::follow_deskbar();
     // (A glance's words are the person's, in Olo's language: chosen as it
     // starts and again when the settings change, since a glance's process
     // isn't an app that follows them.)

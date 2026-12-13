@@ -654,10 +654,18 @@ impl MainView {
         if let Some(first) = a.waiting.first() {
             let who = if a.waiting.iter().all(|w| w.from == first.from) {
                 let name = olo_xdg::apps::our_app(first.from.trim_start_matches("olo-")).map_or(olo_kit::words::tr("An app"), |(name, _)| name);
-                let passkey = a.waiting.iter().all(|w| matches!(w.request, olo_keychain::Request::PasskeySign { .. } | olo_keychain::Request::PasskeyCreate { .. }));
-                if passkey { olo_kit::tr!("{} is waiting for a passkey.", name) } else { olo_kit::tr!("{} is waiting for a login.", name) }
+                use olo_keychain::Request;
+                if first.from == "olo-weather" && a.waiting.iter().all(|w| matches!(w.request, Request::Secrets { .. } | Request::Reference { .. } | Request::KeepSecret { .. })) {
+                    olo_kit::words::tr("Weather is waiting for its API key.").to_owned()
+                } else if a.waiting.iter().all(|w| matches!(w.request, Request::PasskeySign { .. } | Request::PasskeyCreate { .. })) {
+                    olo_kit::tr!("{} is waiting for a passkey.", name)
+                } else if a.waiting.iter().all(|w| matches!(w.request, Request::Fill { .. } | Request::Save { .. })) {
+                    olo_kit::tr!("{} is waiting for a login.", name)
+                } else {
+                    olo_kit::tr!("{} is waiting for Passwords.", name)
+                }
             } else {
-                olo_kit::words::tr("Apps are waiting for logins.").to_owned()
+                olo_kit::words::tr("Apps are waiting for Passwords.").to_owned()
             };
             message = format!("{who} {message}");
         }

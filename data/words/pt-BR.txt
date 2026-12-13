@@ -27254,3 +27254,24 @@ Revisar solicitação
 
 Review Request…
 Revisar solicitação…
+
+Unlock Passwords to update the forecast
+Desbloqueie o Passwords para atualizar a previsão
+
+Update Passwords to use the Weather widget
+Atualize o Passwords para usar o widget do Weather
+
+Open Weather to allow access to the key
+Abra o Weather para permitir o acesso à chave
+
+Weather is waiting for its API key.
+O Weather aguarda sua chave de API.
+
+{} is waiting for Passwords.
+{} aguarda o Passwords.
+
+Apps are waiting for Passwords.
+Há apps aguardando o Passwords.
+
+Unlock Passwords
+Desbloquear o Passwords

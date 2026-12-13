@@ -1511,7 +1511,15 @@ impl Passwords {
         }
         let waits = !matches!(
             incoming.request,
-            Request::OtpScan { .. } | Request::Logins { .. } | Request::Code { .. } | Request::Cards { .. } | Request::Check { .. } | Request::Search { .. } | Request::Passkeys { .. }
+            Request::BackgroundSecrets { .. }
+                | Request::BackgroundReference { .. }
+                | Request::OtpScan { .. }
+                | Request::Logins { .. }
+                | Request::Code { .. }
+                | Request::Cards { .. }
+                | Request::Check { .. }
+                | Request::Search { .. }
+                | Request::Passkeys { .. }
         );
         if self.lock.locked {
             if !waits {
@@ -1532,7 +1540,7 @@ impl Passwords {
             self.waiting.push(incoming);
             return;
         }
-        let checked = matches!(incoming.request, Request::SshSign { .. } | Request::SshSignFor { .. } | Request::Cli { .. } | Request::Reference { .. });
+        let checked = matches!(incoming.request, Request::SshSign { .. } | Request::SshSignFor { .. } | Request::Cli { .. } | Request::Reference { .. } | Request::BackgroundReference { .. });
         let incoming = if checked && decision.is_none() && !on_screen() {
             let Some(caller) = self.ask_server(incoming) else { return };
             caller
@@ -1544,7 +1552,7 @@ impl Passwords {
         let fits: Box<dyn Fn(&onepassword::Website) -> bool> = match &incoming.request {
             Request::Unlock => return incoming.reply(Response::Unlocked),
             // An Olo program's own secrets: the items with that title.
-            Request::KeepSecret { title, .. } | Request::Secrets { title } => {
+            Request::KeepSecret { title, .. } | Request::Secrets { title } | Request::BackgroundSecrets { title } => {
                 let title = title.clone();
                 let candidates = self.items.iter().filter(|i| i.state == ItemState::Active && i.title == title).map(|i| (i.vault_id.clone(), i.id.clone())).collect();
                 let Some(vault) = self.new_item_vault() else {
@@ -1554,7 +1562,7 @@ impl Passwords {
             }
             // A secret by its reference, for the Olo program asking
             // (Weather's key): once the person allows that program it.
-            Request::Reference { reference, purpose } => {
+            Request::Reference { reference, .. } | Request::BackgroundReference { reference } => {
                 let Some(program) = std::fs::read_link(format!("/proc/{}/exe", incoming.pid)).ok().map(|p| p.to_string_lossy().into_owned()) else {
                     return incoming.reply(Response::Error { message: "the program went away".into() });
                 };
@@ -1566,6 +1574,7 @@ impl Passwords {
                 if automatic || on_screen() || self.allowed.iter().any(|a| (&a.program, &a.reference) == (&asked.0, &asked.1)) {
                     return self.store.send(Job::Keychain { incoming: Box::new(incoming), candidates: Vec::new(), vault: String::new() });
                 }
+                let Request::Reference { purpose, .. } = &incoming.request else { return incoming.reply(Response::Declined) };
                 let shown = self.reference_waiting.iter().any(|(a, _)| *a == asked);
                 let message = reference_message(&asked.0, &self.reference_named(&asked.1), purpose);
                 self.reference_waiting.push((asked.clone(), incoming));
@@ -2171,6 +2180,7 @@ impl Passwords {
         self.lock.cancel();
         self.last_use = Instant::now();
         self.unlocked = true;
+        self.store.send(Job::AnnounceUnlock);
         self.ui.clear_lock = true;
         self.conn = Conn::Ready;
         if self.security.auto_sync && self.sync_asked.is_none_or(|t| t.elapsed() > SYNC_EVERY) {

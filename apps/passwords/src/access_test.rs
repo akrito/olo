@@ -328,6 +328,10 @@ fn run_case(case: &str) {
         return;
     }
     if case == "reference" {
+        let (background, reply) = request(Request::BackgroundReference { reference: "op://Personal/sample/password".into() });
+        a.keychain(background);
+        assert!(a.reference_waiting.is_empty(), "a widget asked for permission");
+        assert!(matches!(read_reply(&reply), Some(Response::Declined)));
         let (ask, socket) = request(Request::Reference { reference: "op://Personal/sample/password".into(), purpose: "sample".into() });
         a.keychain(ask);
         let key = a.reference_waiting[0].0.clone();
@@ -430,10 +434,31 @@ fn private(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>)
     deliver(a, Message::State(1, state));
     state.locked = false;
     deliver(a, Message::State(1, state));
+    let generation = olo_keychain::socket_path().with_extension("unlock");
+    assert!(a.lock.locked && a.main.is_none());
+    for req in [Request::BackgroundSecrets { title: "Weather".into() }, Request::BackgroundReference { reference: "op://sam/weather/key".into() }] {
+        let (ask, socket) = request(req);
+        a.keychain(ask);
+        assert!(a.waiting.is_empty() && a.main.is_none(), "a widget waited for an unlock or opened Passwords");
+        assert!(matches!(read_reply(&socket), Some(Response::Locked)));
+    }
+    let (wake, unlocked) = mpsc::channel();
+    let _watch = olo_kit::watch::watch([generation.clone()], move |_| {
+        let _ = wake.send(());
+    })
+    .unwrap();
+    assert!(!generation.exists());
     deliver(a, screen(1));
     assert_eq!(a.loading, receiver::UNLOCK_WITH_SCREEN, "the production gate was bypassed");
     if a.loading {
         open(a);
+        use std::os::unix::fs::PermissionsExt;
+        unlocked.recv().unwrap();
+        assert_eq!(std::fs::read(&generation).unwrap(), b"1");
+        assert_eq!(std::fs::metadata(&generation).unwrap().permissions().mode() & 0o777, 0o600);
+        let (ask, socket) = request(Request::BackgroundSecrets { title: "Weather".into() });
+        a.keychain(ask);
+        assert!(matches!(read_reply(&socket), Some(Response::Secrets { .. })));
         a.close_store(false);
     }
     peer.send(screen(1)).unwrap();

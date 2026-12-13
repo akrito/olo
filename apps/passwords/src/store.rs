@@ -44,6 +44,7 @@ pub struct Tag {
 pub enum Job {
     /// Open the store (made the first time) and list it.
     Open(Open),
+    AnnounceUnlock,
     Cleanup,
     End,
     /// File `file` attached to an item, as kept here, written to `to`
@@ -362,6 +363,18 @@ pub fn describe(e: &Error) -> String {
     }
 }
 
+/// Only after the app accepts an open store. The worker serializes
+/// successive unlocks, including one from the screen password.
+fn announce_unlock() -> std::io::Result<()> {
+    use std::io::Write;
+    let path = olo_keychain::unlock_path();
+    let generation = olo_keychain::unlock_generation().wrapping_add(1);
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(|| std::io::Error::other("no socket folder"))?)?;
+    write!(file, "{generation}")?;
+    file.persist(path)?;
+    Ok(())
+}
+
 impl Store {
     pub fn new(proxy: Proxy) -> Store {
         let (tx, rx) = mpsc::channel::<(u64, Job)>();
@@ -615,7 +628,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
         if matches!(job, Job::Get { .. }) && queue.iter().any(|(_, j)| matches!(j, Job::Get { .. })) {
             continue;
         }
-        copies_due = !matches!(job, Job::Get { .. } | Job::GetMany(_) | Job::DraftTaken | Job::Close { .. } | Job::Cli { .. } | Job::Sync { .. } | Job::Decline);
+        copies_due = !matches!(job, Job::Get { .. } | Job::GetMany(_) | Job::AnnounceUnlock | Job::DraftTaken | Job::Close { .. } | Job::Cli { .. } | Job::Sync { .. } | Job::Decline);
         // What's shared with an agent screen is read only.
         if vault.as_ref().is_some_and(Vault::is_shared)
             && matches!(
@@ -1063,6 +1076,13 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
                     Err(e) => reply(Reply::Error(olo_kit::tr!("Couldn’t take the approval back: {}", describe(&e)))),
                 }
             }
+            Job::AnnounceUnlock => {
+                if fresh()
+                    && let Err(e) = announce_unlock()
+                {
+                    tracing::warn!("could not tell widgets that Passwords unlocked: {e}");
+                }
+            }
             Job::Keychain { incoming, candidates, vault } => {
                 let response = keychain(v, &incoming.request, &candidates, &vault, &reply);
                 // A login or passkey saved: searched and offered from now.
@@ -1298,12 +1318,12 @@ fn keychain(c: &mut Vault, request: &Request, candidates: &[(String, String)], v
                 Err(e) => error(&e),
             }
         }
-        Request::Secrets { .. } => {
+        Request::Secrets { .. } | Request::BackgroundSecrets { .. } => {
             let values = candidates.iter().filter_map(|(v, id)| c.get(v, id).ok()).filter_map(|item| login_fields(&item).1.map(|f| f.value.clone())).collect();
             Response::Secrets { values }
         }
         // A secret by its reference, for a program allowed it (main.rs).
-        Request::Reference { reference, .. } => match crate::cli::resolve(&c.data, reference) {
+        Request::Reference { reference, .. } | Request::BackgroundReference { reference } => match crate::cli::resolve(&c.data, reference) {
             Ok(value) => Response::Secrets { values: vec![value] },
             Err(message) => Response::Error { message },
         },

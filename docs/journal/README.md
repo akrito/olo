@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Weather waits for Passwords in Deskbar
+
+*09:18* — When Weather needs its API key, the widget asks you to unlock Passwords. It reads the key when you unlock, without opening a window or asking every 15 minutes.
+
+![Weather waits for Passwords in Deskbar](2026-12-13/091846-weather-waits-for-passwords-in-deskbar.png)
+
 ### Package sizes in OS Updates
 
 *09:00* — The review fits the Size column to the widest download or removal and keeps the reason beside it.

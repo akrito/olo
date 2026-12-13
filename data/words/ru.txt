@@ -27774,3 +27774,24 @@ Review Request
 
 Review Request…
 Проверить запрос…
+
+Unlock Passwords to update the forecast
+Разблокируйте Passwords, чтобы обновить прогноз
+
+Update Passwords to use the Weather widget
+Обновите Passwords для работы виджета Weather
+
+Open Weather to allow access to the key
+Откройте Weather и разрешите доступ к ключу
+
+Weather is waiting for its API key.
+Weather ожидает свой ключ API.
+
+{} is waiting for Passwords.
+{} ожидает ответа от Passwords.
+
+Apps are waiting for Passwords.
+Приложения ожидают ответа от Passwords.
+
+Unlock Passwords
+Разблокировать Passwords

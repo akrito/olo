@@ -27252,3 +27252,24 @@ Review Request
 
 Review Request…
 अनुरोध की समीक्षा करें…
+
+Unlock Passwords to update the forecast
+पूर्वानुमान अपडेट करने के लिए Passwords अनलॉक करें
+
+Update Passwords to use the Weather widget
+Weather विजेट इस्तेमाल करने के लिए Passwords अपडेट करें
+
+Open Weather to allow access to the key
+कुंजी के इस्तेमाल की अनुमति देने के लिए Weather खोलें
+
+Weather is waiting for its API key.
+Weather अपनी API कुंजी की प्रतीक्षा कर रहा है।
+
+{} is waiting for Passwords.
+{} को Passwords की प्रतीक्षा है।
+
+Apps are waiting for Passwords.
+ऐप्स को Passwords की प्रतीक्षा है।
+
+Unlock Passwords
+Passwords अनलॉक करें

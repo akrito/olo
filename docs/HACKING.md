@@ -933,7 +933,9 @@ message). Each was a fault, not a line to hide:
   over the other's bytes; `store::tests::two_writers_of_one_file_never_mix`).
 - *A widget's provider left running* (`olo-notifications --glance`,
   three on agent screens whose Deskbar had gone): Deskbar's providers
-  end with it (`PR_SET_PDEATHSIG` as they're started, `glances.rs`).
+  end with it. They start with `PR_SET_PDEATHSIG`, then watch
+  Deskbar's pidfd instead. A re-exec ends the spawning thread while
+  the process continues (`glances.rs`, `glance::follow_deskbar`).
 - *A session with no language*: app_server's "failed to get system
   locale" was the whole session having no `LANG` (a display manager
   gives it; Olo's login didn't): Terminal's shells and everything
@@ -29495,10 +29497,12 @@ app only to make what's next.
   4 times a second in it, 0 out of it). Deskbar writes each app's
   `Requests` (`APP.requests.json`, only as they change: each widget's
   id, kind, options and size) and starts its provider with
-  `OLO_GLANCE_DIR` set, on a worker: one from before (a lock, its pid
-  in it) is ended first, so after an upgrade the provider is the new
-  program; ended by itself, it's started again a minute after it last
-  started at the soonest. The provider (`olo_kit::glance::serve`)
+  `OLO_GLANCE_DIR` and `OLO_GLANCE_DESKBAR_PID` set. After a reload,
+  the worker checks the provider's lock, PID and command. It keeps the
+  process if its executable has the same device and inode as the one
+  on PATH. After an upgrade it signals the old provider through a pidfd
+  and waits for it to exit before starting the new one. A provider that
+  exits on its own starts again at most once a minute. The provider (`olo_kit::glance::serve`)
   holds the lock, makes every widget asked for, writes each one's
   timeline (`ID.json`, whole: a rename) only when what it shows
   changed (its entries: when it was made is news to nobody; and
@@ -32414,6 +32418,18 @@ listed, nearest first (`olo_keychain::closeness`: the page's own host,
 then its parent domains from the nearest, then the site's other hosts),
 then by title; an item that can't be read is logged, not hidden silently.
 
+A widget can request an app's own secrets with `BackgroundSecrets {title}`
+or an allowed reference with `BackgroundReference {reference}`. Passwords
+answers `Locked` immediately while locked and `Declined` if the reference
+needs a permission dialog. Only the foreground app asks for permission.
+Older servers reject the new request tags. Never retry those requests
+with the interactive forms.
+
+After accepting an unlock, Passwords atomically replaces
+`olo-keychain-DISPLAY.unlock` beside its socket (mode 0600). It holds
+only a counter. A change tells widgets to try again. Passwords decides
+access on each request.
+
 An Olo program's own secrets: `KeepSecret {title, secret, note}` keeps
 one as a Password item of that title (DiskBackup's key, Weather's
 provider key; left as it is if that title and secret are there) and
@@ -34612,9 +34628,12 @@ the forecast goes), so it moves on with nothing run. Made again as
 Weather's settings or cache change (the place, its name, the units, a
 fetch by the app), fetched as the app does when the forecast is 30
 minutes old (the cache shared: whichever fetched, the other uses it),
-5 minutes after an unreachable try and 15 after another failure; with
-no place or key, a widget that says so. The demo's forecast with
-provider "demo" (tests).
+5 minutes after an unreachable try and 15 after other fetch errors.
+When Passwords is locked, the widget asks you to unlock it and sets
+no retry timer. It watches the unlock counter before asking for the
+key and tries again when the counter or the key source changes. A
+fresh forecast from the app still appears immediately. Tests can use
+the "demo" provider for a forecast without a key.
 
 **A place's own name** (Ben, 2026-11-15: "in the weather app i should
 be able to set custom names for places i've added"): File ▸ Rename

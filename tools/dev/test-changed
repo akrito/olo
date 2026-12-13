@@ -58,6 +58,7 @@ base = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
 # programs they need from other packages as (package, binary) pairs.
 live_helpers = {
     "apps/armada/src/host_setup.rs": [("olo-armadad", "olo-armadad")],
+    "apps/deskbar/src/glances/provider_test.rs": [("olo-weather", "olo-weather"), ("olo-rex-client", "olo-rex-glance")],
     "apps/deskbar/src/return_test.rs": [("app_server", "olo-app-server"), ("olo-bus", "olo-bus")],
     "apps/passwords/src/access_test.rs": [("olo-bus", "olo-bus")],
     "apps/passwords/tests/resident.rs": [("app_server", "olo-app-server"), ("olo-bus", "olo-bus")],

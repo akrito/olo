@@ -8995,3 +8995,10 @@ Provider busy
 Refusals ({})…
 Review Request
 Review Request…
+Unlock Passwords to update the forecast
+Update Passwords to use the Weather widget
+Open Weather to allow access to the key
+Weather is waiting for its API key.
+{} is waiting for Passwords.
+Apps are waiting for Passwords.
+Unlock Passwords

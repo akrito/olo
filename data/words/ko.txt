@@ -26988,3 +26988,24 @@ Review Request
 
 Review Request…
 요청 검토…
+
+Unlock Passwords to update the forecast
+예보를 업데이트하려면 Passwords 잠금을 해제하세요
+
+Update Passwords to use the Weather widget
+Weather 위젯을 사용하려면 Passwords를 업데이트하세요
+
+Open Weather to allow access to the key
+Weather를 열어 키 접근을 허용하세요
+
+Weather is waiting for its API key.
+Weather가 API 키를 기다립니다.
+
+{} is waiting for Passwords.
+{} 앱이 Passwords를 기다립니다.
+
+Apps are waiting for Passwords.
+여러 앱이 Passwords를 기다립니다.
+
+Unlock Passwords
+Passwords 잠금 해제

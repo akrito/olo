@@ -31,3 +31,5 @@ zeroize = "1"
 
 [dev-dependencies]
 olo-kit = { workspace = true, features = ["lint"] }
+libc = "0.2"
+tempfile = "3"

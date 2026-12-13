@@ -94,6 +94,10 @@ pub enum Request {
     /// (as `op` is per terminal session). `purpose` says what it's for, in
     /// the question. Answered `Secrets` with its value.
     Reference { reference: String, purpose: String },
+    /// Like Secrets, but replies Locked without asking for an unlock.
+    BackgroundSecrets { title: String },
+    /// Like Reference, but returns Locked or Declined instead of opening a window.
+    BackgroundReference { reference: String },
     /// Bring Passwords forward showing item `id` (once unlocked).
     Show { vault: String, id: String },
     /// From `op`: answered once unlocked and the asking terminal session
@@ -412,7 +416,13 @@ impl Request {
     /// How long a reply can take.
     pub fn timeout(&self) -> Duration {
         match self {
-            Request::Logins { .. } | Request::Code { .. } | Request::Cards { .. } | Request::Search { .. } | Request::Passkeys { .. } => Duration::from_secs(15),
+            Request::Logins { .. }
+            | Request::Code { .. }
+            | Request::Cards { .. }
+            | Request::Search { .. }
+            | Request::Passkeys { .. }
+            | Request::BackgroundSecrets { .. }
+            | Request::BackgroundReference { .. } => Duration::from_secs(15),
             Request::Check { .. } => Duration::from_secs(60),
             // These wait for you to unlock Passwords.
             Request::Fill { .. }
@@ -679,6 +689,16 @@ pub fn socket_path() -> PathBuf {
     // (By its name, if given as its socket's full path.)
     let display = display.rsplit('/').next().unwrap_or_default();
     rt.join(format!("olo-keychain-{display}.sock"))
+}
+
+/// Passwords replaces this file once per unlock on this display. It is
+/// only a wakeup. The service still checks every request.
+pub fn unlock_path() -> PathBuf {
+    socket_path().with_extension("unlock")
+}
+
+pub fn unlock_generation() -> u64 {
+    std::fs::read_to_string(unlock_path()).ok().and_then(|s| s.parse().ok()).unwrap_or_default()
 }
 
 /// Ask Passwords; blocks (call it from a worker thread).

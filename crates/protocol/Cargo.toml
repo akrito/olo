@@ -14,10 +14,10 @@ olo-xdg.workspace = true
 olo-color.workspace = true
 olo-screen-fill-wire.workspace = true
 zeroize = "1"
+libc = "0.2"
 rustix = { version = "1.1", features = ["net", "process"] }
 
 [dev-dependencies]
-libc = "0.2"
 tempfile = "3"
 
 # The launch environment must be taken before any test threads start.
