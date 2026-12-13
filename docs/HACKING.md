@@ -33991,14 +33991,25 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     and peer checks as `manage`. Only `check` can borrow a standby.
     It takes the same program lock, excludes sign-in and leaves the
     active account alone. Its `.writer` names `.check-<generation>-<id>`.
-    The host stages only the sign-in there. Before releasing the lock,
+    The host stages the sign-in and the files needed for recovery
+    there. Before releasing the lock,
     it saves any renewal and updates the ordinary folder's sign-in
     and revision, in that order. The `.before` receipt in the check
     folder holds the previous revision and file hashes. Recovery accepts
     either the original bytes or the completed write for each file.
-    An independent edit leaves both copies in place and blocks release.
+    An independent edit blocks release. The host leaves the edit alone
+    and moves the private original beside it with `.before-check`
+    appended to its name. It never replaces another file at that name.
+    Activity, `oa status` and Agent Details identify the account and both
+    filenames. Move the original back into place and retry. The pool
+    checks the bytes before updating the folder with any renewal.
     After a disconnect, `recover` means finish the old check with `F`
-    and request a clean folder before starting a program. An older host
+    and request a clean folder before starting a program. When an
+    ordinary launch or another account finds the check, the host returns
+    `conflict` with `recover: true`, the generation and the opaque ID.
+    This socket accepts only `F`. A file conflict on that final save adds
+    `repair` (`auth`, `profile` or `revision`) to the ID and generation.
+    An older daemon sees a conflict and leaves the marker. An older host
     refuses `check` and cannot take over its marker with `manage`.
   - The daemon watches the parent directory, including close-write
     and rename. It asks for a full reread after lost events and on

@@ -29874,3 +29874,9 @@ Olo's login screen couldn't show this time
 
 Press a button to send
 Чтобы отправить, нажмите кнопку
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+Не удалось запустить {}. Во время проверки квоты изменился файл {file} учётной записи {account}. Восстановите {file} из {file}.before-check в той же папке и повторите попытку.
+
+Restore sign-in file
+Восстановить файл входа

@@ -29319,3 +29319,9 @@ Olo konnte den Anmeldebildschirm diesmal nicht anzeigen
 
 Press a button to send
 Klicken Sie zum Senden auf eine Schaltfläche
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+{} kann nicht starten. Bei der Kontingentprüfung wurde {file} für Konto {account} geändert. Stellen Sie {file} aus {file}.before-check im selben Ordner wieder her und versuchen Sie es erneut.
+
+Restore sign-in file
+Anmeldedatei wiederherstellen

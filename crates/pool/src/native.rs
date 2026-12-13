@@ -10,6 +10,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Failure {
+    Repair(&'static str),
     Invalid,
     Stale,
     Duplicate,

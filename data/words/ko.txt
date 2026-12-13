@@ -29043,3 +29043,9 @@ Olo's login screen couldn't show this time
 
 Press a button to send
 보내려면 버튼을 누르세요
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+{}을(를) 시작할 수 없습니다. 사용량을 확인하는 동안 계정 {account}의 {file} 파일이 변경되었습니다. 같은 폴더의 {file}.before-check에서 {file} 파일을 복원한 후 다시 시도하세요.
+
+Restore sign-in file
+로그인 파일 복원

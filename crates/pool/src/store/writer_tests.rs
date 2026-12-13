@@ -285,6 +285,8 @@ fn a_private_check_leaves_the_next_writer_the_last_complete_save() {
     assert_eq!(standby.read(&pool).unwrap().revision, 2);
     assert!(standby.active(&pool).is_err());
     assert!(KIM.active(&pool).unwrap().auth == agy());
+    let original = fs::read(root.join(file)).unwrap();
+    let revision = fs::read(root.join(".revision")).unwrap();
     let mut s = check(KIM, "ok");
     assert!(!stage(KIM).join("conversation").exists());
     let mut renewed = agy();
@@ -300,9 +302,37 @@ fn a_private_check_leaves_the_next_writer_the_last_complete_save() {
     replace(&root.join(file), &edited);
     let mut retry = check(KIM, "recover");
     retry.write_all(b"F").unwrap();
-    reply(&retry, "conflict");
+    let repair = |s: &UnixStream, kind: &str| {
+        let line = crate::host::read_said(s, HANG_GUARD).unwrap();
+        let response: Value = serde_json::from_str(&line).unwrap();
+        assert!(response == json!({"managed":"conflict","id":KIM.id,"generation":3,"repair":kind}));
+    };
+    let copy = root.join(format!("{file}.before-check"));
+    repair(&retry, "auth");
+    assert!(fs::read(&copy).unwrap() == original);
+    assert_eq!(fs::metadata(&copy).unwrap().mode() & 0o777, 0o600);
     end(retry);
     assert!(fs::read(root.join(file)).unwrap() == serde_json::to_vec(&edited).unwrap());
+    // An ordinary launch can finish the abandoned check without starting
+    // another one. The owner comes from the marker, even on a standby.
+    let recover = || {
+        let mut s = send(json!({"do":"manage","run":run(KIM)}));
+        let line = crate::host::read_said(&s, HANG_GUARD).unwrap();
+        let response: Value = serde_json::from_str(&line).unwrap();
+        assert!(response == json!({"managed":"conflict","id":KIM.id,"generation":3,"recover":true}));
+        s.write_all(b"F").unwrap();
+        s
+    };
+    let retry = recover();
+    repair(&retry, "auth");
+    end(retry);
+    fs::rename(copy, root.join(file)).unwrap();
+    fs::write(root.join(".revision"), "independent edit").unwrap();
+    let retry = recover();
+    repair(&retry, "revision");
+    end(retry);
+    assert!(fs::read(root.join(".revision.before-check")).unwrap() == revision);
+    fs::rename(root.join(".revision.before-check"), root.join(".revision")).unwrap();
     // Simulate a crash after the restored file but before its revision.
     replace(&root.join(file), &renewed);
     let mut retry = check(KIM, "recover");

@@ -29043,3 +29043,9 @@ Olo's login screen couldn't show this time
 
 Press a button to send
 送信するにはボタンを押してください
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+{} を起動できません。使用枠の確認中にアカウント {account} の {file} が変更されました。同じフォルダーの {file}.before-check から {file} を復元し、もう一度お試しください。
+
+Restore sign-in file
+ログインファイルを復元

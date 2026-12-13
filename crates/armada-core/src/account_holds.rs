@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 struct Refresh {
     told: HashSet<String>,
     changed: HashSet<CliKind>,
+    repairs: HashMap<CliKind, olo_armada_proto::CheckRepair>,
 }
 
 #[derive(Default)]
@@ -57,7 +58,7 @@ impl ArmadaEngine {
             Ok(lock) => lock,
             Err(_) => {
                 let holds = self.account_holds();
-                let fallback = AccountHold { programs: vec![cli], reason: AccountReason::Unreadable };
+                let fallback = AccountHold { programs: vec![cli], reason: AccountReason::Unreadable, repair: None };
                 return Err(holds.iter().find(|h| h.programs.contains(&cli)).unwrap_or(&fallback).line());
             }
         };
@@ -80,10 +81,33 @@ impl ArmadaEngine {
         }
     }
 
+    pub(crate) fn writer_outcome(&self, cli: CliKind, outcome: crate::pool::managed::State) {
+        use crate::pool::managed::State;
+        let mut state = self.ownership.refresh.lock().unwrap();
+        let changed = match outcome {
+            State::Repair(detail) => state.repairs.insert(cli, detail) != Some(detail),
+            State::Reconciled => state.repairs.remove(&cli).is_some(),
+            _ => false,
+        };
+        if changed {
+            self.refresh_holds(&mut state);
+        }
+    }
+
     fn refresh_holds(&self, state: &mut Refresh) -> Vec<AccountHold> {
-        let Refresh { told, changed } = state;
-        let now = self.pool.account_holds(&self.home_dir, changed);
+        let Refresh { told, changed, repairs } = state;
+        let mut now = self.pool.account_holds(&self.home_dir, changed);
         changed.retain(|cli| now.iter().any(|h| h.programs.contains(cli) && h.reason != AccountReason::Unfinished));
+        repairs.retain(|cli, _| now.iter().any(|h| h.programs.contains(cli) && h.reason != AccountReason::Unfinished));
+        for cli in crate::pool::PROGRAMS {
+            let Some(&repair) = repairs.get(&cli) else { continue };
+            if let Some(group) = now.iter_mut().find(|h| h.programs.contains(&cli) && matches!(h.reason,
+                AccountReason::Managed | AccountReason::ClaudeStatus | AccountReason::AgyStatus | AccountReason::CodexStatus)) {
+                group.programs.retain(|&p| p != cli);
+                now.push(AccountHold { programs: vec![cli], reason: AccountReason::CheckRepair, repair: Some(repair) });
+            }
+        }
+        now.retain(|h| !h.programs.is_empty());
         if !now.is_empty() {
             self.watch_ownership();
         }

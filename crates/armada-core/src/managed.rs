@@ -24,6 +24,8 @@ pub(crate) enum State {
     Retry,
     Incomplete,
     Conflict,
+    Repair(olo_armada_proto::CheckRepair),
+    Reconciled,
     SettingsChanged,
     Override,
     Uncertain,
@@ -51,10 +53,54 @@ impl Selection<'_> {
         Ok(pool.folder(home).ok_or(Retry)?.join("managed").join(self.cli.as_str()).join(format!("{}-{}", self.generation, self.id)))
     }
 
-    fn open(&self, pool: &PoolAt) -> Result<UnixStream> {
-        let socket = self.connect(pool, "manage")?;
-        response(&socket)?;
-        Ok(socket)
+    pub(crate) fn open(
+        &self, pool: &PoolAt, home: &Path, stop: &Cancel, candidates: &impl Fn() -> Result<Vec<i32>>, report: &impl Fn(State),
+    ) -> Result<UnixStream> {
+        let result = self.acquire(pool, home, stop, candidates, false);
+        match result {
+            Ok(_) => report(State::Reconciled),
+            Err(why @ State::Repair(_)) => report(why),
+            _ => {}
+        }
+        result.map(|lease| lease.stream)
+    }
+
+    fn acquire(&self, pool: &PoolAt, home: &Path, stop: &Cancel, candidates: &impl Fn() -> Result<Vec<i32>>, check: bool) -> Result<CheckLease> {
+        let ordinary = self.root(pool, home)?;
+        let check_dir = |id: &str| ordinary.with_file_name(format!(".check-{}-{id}", self.generation));
+        let wait = |path: &Path| {
+            if path.try_exists().map_err(|_| Uncertain)? {
+                wait_for_writers(path, self.cli, stop, candidates, &|_| {})?;
+            }
+            stop.wait(None)
+        };
+        for attempt in 0..2 {
+            let root = check_dir(self.id);
+            if check {
+                wait(&ordinary)?;
+                wait(&root)?;
+            }
+            stop.wait(None)?;
+            let stream = self.connect(pool, if check { "check" } else { "manage" })?;
+            let reply = read_reply(&stream)?;
+            let mut lease = CheckLease { stream, root, generation: self.generation, account: self.id.to_owned() };
+            match reply["managed"].as_str() {
+                Some("ok") => return Ok(lease),
+                Some("recover") if check => {}
+                Some("conflict") if reply["recover"] == true && reply["generation"] == self.generation => {
+                    // A standby's unfinished check can block the active account.
+                    // It gets F only, after both of its folders are idle.
+                    let id = reply["id"].as_str().filter(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit())).ok_or(Conflict)?;
+                    lease.account = id.to_owned();
+                    wait(&ordinary.with_file_name(format!("{}-{id}", self.generation)))?;
+                    wait(&check_dir(id))?;
+                }
+                _ => return Err(refusal(&reply)),
+            }
+            if attempt != 0 { return Err(Conflict) }
+            lease.finish()?;
+        }
+        Err(Conflict)
     }
 
     fn connect(&self, pool: &PoolAt, action: &str) -> Result<UnixStream> {
@@ -107,64 +153,55 @@ impl Cancel {
     }
 }
 
-fn response(socket: &UnixStream) -> Result<()> {
-    if needs_recovery(socket)? { Err(Conflict) } else { Ok(()) }
-}
-
-fn needs_recovery(socket: &UnixStream) -> Result<bool> {
+fn read_reply(socket: &UnixStream) -> Result<serde_json::Value> {
     let mut bytes = Vec::new();
-    BufReader::new(socket.take(128)).read_until(b'\n', &mut bytes).map_err(|_| Retry)?;
+    BufReader::new(socket.take(256)).read_until(b'\n', &mut bytes).map_err(|_| Retry)?;
     if bytes.last() != Some(&b'\n') {
         return Err(Retry);
     }
-    match serde_json::from_slice::<serde_json::Value>(&bytes).ok().as_ref().and_then(|v| v["managed"].as_str()) {
-        Some("ok") => Ok(false),
-        Some("recover") => Ok(true),
-        Some("incomplete") => Err(Incomplete),
-        Some("conflict") => Err(Conflict),
-        Some("busy") => Err(Busy),
-        _ => Err(Retry),
+    serde_json::from_slice(&bytes).map_err(|_| Retry)
+}
+
+fn refusal(reply: &serde_json::Value) -> State {
+    match reply["managed"].as_str() {
+        Some("incomplete") => Incomplete,
+        Some("conflict" | "recover") => Conflict,
+        Some("busy") => Busy,
+        _ => Retry,
     }
 }
 
-/// A previous daemon may have gone away after the save. Finish that
-/// lease first. A recovered home must never launch a new process.
+fn response(socket: &UnixStream) -> Result<()> {
+    let reply = read_reply(socket)?;
+    if reply["managed"] == "ok" { Ok(()) } else { Err(refusal(&reply)) }
+}
+
 pub(crate) struct CheckLease {
     stream: UnixStream,
+    generation: u64,
+    account: String,
     pub root: PathBuf,
 }
 
 impl CheckLease {
     pub fn open(selection: &Selection<'_>, pool: &PoolAt, home: &Path, stop: &Cancel, candidates: &impl Fn() -> Result<Vec<i32>>) -> Result<Self> {
-        let ordinary = selection.root(pool, home)?;
-        let root = ordinary.with_file_name(format!(".check-{}-{}", selection.generation, selection.id));
-        for attempt in 0..2 {
-            for path in [&ordinary, &root] {
-                if path.try_exists().map_err(|_| Uncertain)? {
-                    wait_for_writers(path, selection.cli, stop, candidates, &|_| {})?;
-                }
-            }
-            stop.wait(None)?;
-            let stream = selection.connect(pool, "check")?;
-            let lease = Self { stream, root: root.clone() };
-            if !needs_recovery(&lease.stream)? {
-                return Ok(lease);
-            }
-            if attempt != 0 {
-                return Err(Conflict);
-            }
-            lease.finish()?;
-        }
-        Err(Conflict)
+        selection.acquire(pool, home, stop, candidates, true)
     }
 
     fn send(&mut self, command: u8) -> Result<()> {
         for attempt in 0..2 {
             self.stream.write_all(&[command]).map_err(|_| Retry)?;
-            match response(&self.stream) {
-                Err(Busy) if attempt == 0 => continue,
-                other => return other,
+            let reply = read_reply(&self.stream)?;
+            if reply["managed"] == "ok" { return Ok(()) }
+            if reply["managed"] == "conflict" && command == b'F'
+                && reply["generation"] == self.generation && reply["id"] == self.account
+                && let Ok(file) = serde_json::from_value(reply["repair"].clone())
+            {
+                let account = u64::from_str_radix(&self.account, 16).map_err(|_| Conflict)?;
+                return Err(State::Repair(olo_armada_proto::CheckRepair { account, file }));
             }
+            let reason = refusal(&reply);
+            if reason != Busy || attempt != 0 { return Err(reason) }
         }
         Err(Busy)
     }
@@ -414,7 +451,12 @@ impl Launch<'_> {
             let launch = Launch { selection, pool: &pool, home: &home, carried: &carried, workspace: workspace.as_deref(), bucket: bucket.as_deref() };
             let socket = pool.host().ok_or(Retry)?;
             let install = |root: &Path, program: &Path| engine.install_status(cli, root, program);
-            let session = launch.prepare_with(&mut cfg, &mut store, stop.clone(), report, install, move || {
+            let daemon = engine.clone();
+            let outcome = move |state| {
+                daemon.writer_outcome(cli, state);
+                report(state);
+            };
+            let session = launch.prepare_with(&mut cfg, &mut store, stop.clone(), outcome, install, move || {
                 let host = UnixStream::connect(&socket).map_err(|_| Retry)?;
                 let (pid, _) = crate::endpoints::peer_cred(&host).ok_or(Uncertain)?;
                 let mut pids = processes(&roots)?;
@@ -442,7 +484,7 @@ impl Launch<'_> {
             wait_for_writers(&root, cli, &stop, &candidates, &report)?;
         }
         stop.wait(None)?;
-        let mut stream = self.selection.open(self.pool)?;
+        let mut stream = self.selection.open(self.pool, self.home, &stop, &candidates, &report)?;
         let (host, _) = crate::endpoints::peer_cred(&stream).ok_or(Uncertain)?;
         configure(cli, &root, cfg, store, self.carried, self.bucket)?;
         install(&root, cfg.init.as_deref().ok_or(Override)?)?;

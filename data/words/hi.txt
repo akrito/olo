@@ -29322,3 +29322,9 @@ Olo's login screen couldn't show this time
 
 Press a button to send
 भेजने के लिए कोई बटन दबाएँ
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+{} शुरू नहीं हो सकता। कोटा जाँचते समय खाते {account} की फ़ाइल {file} बदल गई। उसी फ़ोल्डर में {file}.before-check से {file} बहाल करके फिर कोशिश करें।
+
+Restore sign-in file
+साइन-इन फ़ाइल बहाल करें

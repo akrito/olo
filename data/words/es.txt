@@ -29324,3 +29324,9 @@ Esta vez no se pudo mostrar la pantalla de inicio de sesión de Olo
 
 Press a button to send
 Pulsa un botón para enviar
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+{} no puede iniciarse. El archivo {file} de la cuenta {account} cambió durante la comprobación de la cuota. Restaure {file} desde {file}.before-check en la misma carpeta y vuelva a intentarlo.
+
+Restore sign-in file
+Restaurar archivo de acceso

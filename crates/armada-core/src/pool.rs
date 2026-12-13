@@ -100,7 +100,7 @@ impl PoolAt {
 
     pub(crate) fn account_holds(&self, home: &Path, changed: &std::collections::HashSet<CliKind>) -> Vec<AccountHold> {
         let Some(host) = self.host() else { return vec![] };
-        let all = |reason| vec![AccountHold { programs: PROGRAMS.to_vec(), reason }];
+        let all = |reason| vec![AccountHold { programs: PROGRAMS.to_vec(), reason, repair: None }];
         match self.required(home) {
             Ok(false) => return vec![],
             Err(reason) => return all(reason),
@@ -139,7 +139,7 @@ impl PoolAt {
             if let Some(h) = holds.iter_mut().find(|h| h.reason == reason) {
                 h.programs.push(cli);
             } else {
-                holds.push(AccountHold { programs: vec![cli], reason });
+                holds.push(AccountHold { programs: vec![cli], reason, repair: None });
             }
         }
         holds

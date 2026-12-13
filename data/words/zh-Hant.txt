@@ -29043,3 +29043,9 @@ Olo's login screen couldn't show this time
 
 Press a button to send
 請按按鈕傳送
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+無法啟動 {}。檢查配額時，帳號 {account} 的 {file} 已變更。請從同一資料夾中的 {file}.before-check 還原 {file}，然後重試。
+
+Restore sign-in file
+還原登入檔案

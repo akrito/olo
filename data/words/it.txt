@@ -29324,3 +29324,9 @@ Questa volta Olo non ha potuto mostrare la schermata di accesso
 
 Press a button to send
 Premi un pulsante per inviare
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+{} non può avviarsi. Il file {file} dell’account {account} è cambiato durante il controllo della quota. Ripristina {file} da {file}.before-check nella stessa cartella e riprova.
+
+Restore sign-in file
+Ripristina il file di accesso

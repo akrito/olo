@@ -29323,3 +29323,9 @@ L’écran de connexion d’Olo n’a pas pu s’afficher cette fois-ci
 
 Press a button to send
 Cliquez sur un bouton pour envoyer
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+{} ne peut pas démarrer. Le fichier {file} du compte {account} a changé pendant la vérification du quota. Restaurez {file} à partir de {file}.before-check dans le même dossier et réessayez.
+
+Restore sign-in file
+Restaurer le fichier de connexion

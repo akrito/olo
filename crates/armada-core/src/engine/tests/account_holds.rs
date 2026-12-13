@@ -38,14 +38,35 @@ fn ownership_holds_reach_status_activity_and_each_agent() {
     let host = UnixListener::bind(&socket).unwrap();
     let answer = Arc::new(Mutex::new(json!({})));
     let shown = answer.clone();
+    let restored = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fixed = restored.clone();
     std::thread::spawn(move || {
         let mut watches = Vec::new();
+        let mut pending = true;
         for mut stream in host.incoming().flatten() {
             let mut line = String::new();
             if std::io::BufReader::new(&stream).read_line(&mut line).is_err() {
                 continue;
             }
             let request: Value = serde_json::from_str(&line).unwrap();
+            if request["do"] == "manage" {
+                use std::io::Read;
+                assert_eq!(request["run"]["id"], "0000000000000001");
+                if pending {
+                    writeln!(stream, "{}", json!({"managed":"conflict","recover":true,"id":"0000000000000006","generation":3})).unwrap();
+                    let mut command = [0];
+                    stream.set_read_timeout(Some(std::time::Duration::from_secs(75))).unwrap();
+                    if stream.read_exact(&mut command).is_err() { continue }
+                    assert_eq!(command, [b'F']);
+                    pending = !fixed.load(std::sync::atomic::Ordering::Acquire);
+                }
+                let result = if pending {
+                    json!({"managed":"conflict","repair":"auth","id":"0000000000000006","generation":3})
+                } else { json!({"managed":"ok"}) };
+                writeln!(stream, "{result}").unwrap();
+                continue;
+            }
+            assert_ne!(request["do"], "check");
             let _ = writeln!(stream, "{}", shown.lock().unwrap());
             if request["do"] == "watch" {
                 watches.push(stream);
@@ -123,6 +144,25 @@ fn ownership_holds_reach_status_activity_and_each_agent() {
         assert_eq!(status()[0].programs.len(), 3);
         assert_eq!(view(cli).account_hold.unwrap().reason, olo_armada_proto::AccountReason::Managed);
     }
+    // The active run must report the standby whose interrupted check
+    // blocks it. Asking for status again must not repeat the notice.
+    let agy = CliKind::Antigravity;
+    let open = || {
+        let selection = crate::pool::managed::Selection { cli: agy, generation: 3, id: "0000000000000001", operation: "abcdef0123456789" };
+        selection.open(&eng.pool, &home, &crate::pool::managed::Cancel::new().unwrap(), &|| Ok(vec![]), &|s| eng.writer_outcome(agy, s))
+    };
+    for _ in 0..2 {
+        assert!(open().is_err());
+        let holds = status();
+        let hold = holds.iter().find(|h| h.programs.contains(&agy)).unwrap();
+        let line = hold.line();
+        assert!(line.contains("Antigravity") && line.contains("0000000000000006") && line.contains("antigravity-oauth-token.before-check"), "{line}");
+        assert_eq!(view(agy).account_hold.as_ref(), Some(hold));
+        assert_eq!(activity().iter().filter(|i| i.line == line && i.wording.is_some()).count(), 1);
+    }
+    restored.store(true, std::sync::atomic::Ordering::Release);
+    drop(open().unwrap());
+    assert_eq!(status()[0].programs.len(), 3);
     // An old sign-in can be waiting at its prompt, or its program
     // can finish by itself while the notification is still on the way.
     let agy = CliKind::Antigravity;

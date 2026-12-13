@@ -29324,3 +29324,9 @@ Desta vez o Olo não conseguiu mostrar a tela de login
 
 Press a button to send
 Pressione um botão para enviar
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+Não foi possível iniciar {}. O arquivo {file} da conta {account} mudou durante a verificação da cota. Restaure {file} a partir de {file}.before-check na mesma pasta e tente de novo.
+
+Restore sign-in file
+Restaurar arquivo de login

@@ -9680,3 +9680,5 @@ Olo's login screen didn't show {} times in a row; the login screen was handed to
 Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
 Olo's login screen couldn't show this time
 Press a button to send
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+Restore sign-in file

@@ -8842,13 +8842,14 @@ fn account_hold_action(hold: &olo_armada_proto::AccountHold) -> &'static str {
         Unfinished => "Resume change in Providers",
         Managed => "Update Armada for Account Pool",
         CodexStatus | ClaudeStatus | AgyStatus => "Restore status line",
+        CheckRepair => "Restore sign-in file",
         Unreachable => "Pool offline. Restart it.",
         Incompatible => "Update the pool host",
     })
 }
 
 fn account_hold_line(hold: &olo_armada_proto::AccountHold) -> String {
-    olo_kit::words::tr(hold.template()).replace("{}", &hold.names())
+    hold.describe(olo_kit::words::tr(hold.template()))
 }
 
 /// These dialogs have a fixed meaning. Keep an agent's own questions in its words.

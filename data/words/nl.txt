@@ -29319,3 +29319,9 @@ Olo kon het aanmeldscherm dit keer niet tonen
 
 Press a button to send
 Druk op een knop om te verzenden
+
+{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
+{} kan niet starten. Het bestand {file} van account {account} is tijdens de quotacontrole gewijzigd. Herstel {file} met {file}.before-check in dezelfde map en probeer het opnieuw.
+
+Restore sign-in file
+Aanmeldbestand herstellen

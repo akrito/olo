@@ -184,6 +184,7 @@ fn a_personal_writer_can_finish_before_the_last_save() {
     let (rx, during) = before.join().unwrap();
     assert!(fs::read_to_string(config_file).unwrap().contains("five-hour-limit"));
     let next = || rx.recv_timeout(HANG_GUARD).expect("no writer event");
+    assert_eq!(next(), State::Reconciled);
     assert_eq!(next(), Saved);
     fs::write(root.join("auth.json"), "written").unwrap();
     assert_eq!(observe.recv_timeout(HANG_GUARD).unwrap(), "write");

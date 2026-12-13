@@ -109,16 +109,33 @@ pub enum AccountReason {
     CodexStatus,
     ClaudeStatus,
     AgyStatus,
+    CheckRepair,
     Unreachable,
     Incompatible,
     #[serde(other)]
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckFile {
+    Auth,
+    Profile,
+    Revision,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckRepair {
+    pub account: u64,
+    pub file: CheckFile,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountHold {
     pub programs: Vec<crate::CliKind>,
     pub reason: AccountReason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repair: Option<CheckRepair>,
 }
 
 impl AccountHold {
@@ -128,9 +145,10 @@ impl AccountHold {
 
     pub fn template(&self) -> &'static str {
         match self.reason {
+            AccountReason::CheckRepair if self.repair.is_some() => "{} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.",
             AccountReason::Missing => "{} cannot start because pool.accounts is missing. Restore the file from backup.",
             AccountReason::Unreadable => "{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.",
-            AccountReason::Unknown => "{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.",
+            AccountReason::CheckRepair | AccountReason::Unknown => "{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.",
             AccountReason::Unfinished => "{} cannot start because an account change is unfinished. Resume the change in Providers.",
             AccountReason::Managed => "{} cannot start because this daemon cannot launch Account Pool agents. Update Olo Agent Armada on the host.",
             AccountReason::CodexStatus => "{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.",
@@ -142,7 +160,22 @@ impl AccountHold {
     }
 
     pub fn line(&self) -> String {
-        self.template().replace("{}", &self.names())
+        self.describe(self.template())
+    }
+
+    pub fn describe(&self, template: &str) -> String {
+        let text = template.replace("{}", &self.names());
+        let Some(repair) = self.repair else { return text };
+        let file = match repair.file {
+            CheckFile::Revision => ".revision",
+            CheckFile::Profile => ".claude.json",
+            CheckFile::Auth => match self.programs.first() {
+                Some(crate::CliKind::Codex) => "auth.json",
+                Some(crate::CliKind::Claude) => ".credentials.json",
+                _ => "antigravity-oauth-token",
+            },
+        };
+        text.replace("{account}", &format!("{:016x}", repair.account)).replace("{file}", file)
     }
 }
 
