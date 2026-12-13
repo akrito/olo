@@ -13,6 +13,51 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 18:16 UTC, 2026-12-13: dates and times stage four, part one (file times in Tracker and the file panels, Terminal's restore line); Doctor's findings in the person's language, batch one (test desktops, key remappers, other desktops' services and DiskBackup); Get Info fits the rows it shows; Terminal's and Viewer's tests keep their files private
+
+- Dates, stage four, part one: file times in Tracker's list and
+  columns, Get Info, the Trash, Find, the archive view and the file
+  panels follow the desktop language and clock, through the shared
+  `clock::full` (moved into `kit-base`). Each entry keeps its time and
+  repaints its Modified cell when the language or clock changes. The
+  Modified column is measured for the translated date in each language
+  and Name takes the rest (Spanish is widest, leaving Name 152 points).
+  Terminal's "Restored from …" line reads the saved clock choices before
+  taking the shell lock, opening no connection, so a restore goes on
+  while app_server restarts. Viewer's signature line is a catalog
+  template.
+- Get Info grows when the Trash sends the original folder and deletion
+  time after it opens, so Modified and Permissions stay in view; the
+  Open panel measures its translated Home button before giving the path
+  the rest of the row.
+- Terminal's and Viewer's tests keep their files in private temporary
+  folders, out of `/var/tmp`.
+- Doctor, batch one of five: the cards for test desktops left running,
+  key remappers such as keyd, other desktops' services and DiskBackup
+  are translated in the window: titles, explanations and actions. Names,
+  paths and system errors stay as reported, and lists join with each
+  language's own punctuation (Japanese and Chinese with 、). A finding
+  built from several parts keeps them until the next scan, so the window
+  can change language; reports and the titles Doctor uses for Undo stay
+  English. The kit's word tests use examples that aren't catalog keys.
+- Checked: each commit read whole against its review diff; both new
+  dates tests failed before the change and passed after, and Doctor's
+  failed on the English test desktop card and on English punctuation in
+  the Japanese window; the Modified width in
+  all 13 languages; pictures of the list, the columns, Get Info, the
+  Trash, the panel, Find, the preview, the archive, the signature and
+  Terminal, before and after, and Doctor's cards in German and Japanese
+  with one and two test desktops in light, dark and night at 1×, 1.5× and
+  2×; the remapper sentence in all 13 languages; every catalog has every key; the words
+  self-test; stay-home, test-changed, clippy and the German and Japanese
+  lint; the gate.
+- Next: Logs and the Rex panels (dates stage four, part two;
+  builder-18, plan accepted); Doctor's findings, batch two
+  (builder-24); tests that need no network route (builder-15);
+  Account Pool's next part (pool-1, findings first); #69's closed lid
+  (LD1), #71 (PG1) and #64's F7 (DK1) wait on Ben; #59, #69, #70 and #72
+  wait on their authors.
+
 ### 17:50 UTC, 2026-12-13: Account Pool shows quota in a managed run's status line (stage four, part two); an allow rule's test waits for the approval it counts (ALLOW-RULE-PRESS-RACE, P2); the words tool gathers Armada's, the pool's and Phone's messages (ARMADA-WORDS-GATHER, P3)
 
 - Account Pool, stage four's second part, for a managed account only
@@ -19402,9 +19447,9 @@ spaces when another filter changes. Four tests, each failing on main
   one was accepted at 7:24 AM and is on main since the batch of
   15:27 UTC; part two was accepted at 8:30 AM and goes to main with the
   batch of 16:36 UTC. Stage four is in two parts: file times and
-  Terminal's restore line, then Logs and the Rex panels. Its first
-  commit moves three tests' folders (Terminal's and Viewer's) out of
-  `/var/tmp`.
+  Terminal's restore line, then Logs and the Rex panels. Part one
+  was accepted at 9:45 AM and goes to main with the batch of 18:16 UTC;
+  part two's plan is accepted.
 - **Doctor's findings are English in every language (P2)**: the titles
   and explanations (the NVIDIA driver, keyd, file limits, codecs, the
   start-up screen and chime, and the rest) are `format!` strings in
@@ -19414,6 +19459,10 @@ spaces when another filter changes. Four tests, each failing on main
   pictures. builder-24: plan accepted on 2026-12-13, in five batches,
   each read on its own; Deskbar's tip, which shows the first title,
   comes with the last.
+  Batch one (test desktops, key remappers, other desktops' services and
+  DiskBackup) was sent back at 9:58 AM on 2026-12-13 for its list
+  punctuation and one sentence's meaning, accepted at 10:13 AM, and goes
+  to main with the batch of 18:16 UTC.
 - **Activity Monitor's empty Tuning table runs past its header (P3)**:
   with no readable tunables the table is 6 points wider than its header,
   and in a vertical third its horizontal scroll bar covers the headings
@@ -19457,6 +19506,16 @@ spaces when another filter changes. Four tests, each failing on main
   P3)**: Backup's import and export notes, the counts in Notifications
   and Screenshot ("2 notifications"), Passwords' Apps Allowed,
   DiskBackup's actions and Touchpad's Train Again.
+- **Tracker's move tests overrun their 20 s wait under load
+  (TRACKER-OPS-WAIT, P2)**: the tests in `apps/tracker/src/ops.rs` wait
+  20 s (`WAIT`) for the worker, and on a loaded host a move to another
+  disk takes longer:
+  `hard_links_moved_to_another_disk_leave_nothing_and_say_nothing`,
+  `one_copy_for_three_taken_names` and
+  `a_read_only_folder_moved_to_another_disk_leaves_nothing_behind` each
+  failed once on main on 2026-12-13 and passed when run again. Find why
+  a 1 MiB move takes 20 s under load, and raise the guard to the 75 s
+  hang limit at most.
 - **Preferences sends a refused request twice (PREFS-RETRIES-REFUSAL,
   P3)**: `send()` in `apps/preferences/src/server.rs` retries every
   error once as a dropped connection, but the protocol's client returns
@@ -19495,6 +19554,46 @@ spaces when another filter changes. Four tests, each failing on main
   wants four folded lines in `prune.rs` and a module order swapped in
   `ownership.rs`. Builders leave them out of their commits; fix them in
   one commit of their own.
+- **Tracker's Get Info and preview labels are English
+  (TRACKER-INFO-WORDS, P3)**: in German and Japanese, Get Info's labels
+  (Size, Where, Came from, Deleted, Created, Modified, Permissions), the
+  column preview's Size, Created and Modified, the preview pane's
+  Document and Open, the status bar's "N GB free" and sizes in "bytes"
+  stay English (seen in dates stage four's pictures).
+- **Agent Screens' update waits for a person after a network failure
+  (HOST-SYNC-RETRY, P3)**: when the install fails,
+  `crates/armada-core/src/host_sync.rs` records `Failed` and tries again
+  only when a person presses Update or the release changes, by design;
+  a failure that was only the network stays failed after the route comes
+  back. Try once more when a route returns, for a network failure alone.
+- **Four Doctor SSH tests fail under umask 002
+  (DOCTOR-SSH-FIXTURE-UMASK, P3)**: their fixture files and folders come
+  out 0664 and 0775, which `apps/doctor/src/pqc/ssh.rs` (lines 150 and
+  292) rightly refuses as group-writable, so
+  `ssh_dropins_name_only_what_this_openssh_has`,
+  `a_stopped_server_checks_its_own_candidate_and_restores_the_file_on_failure`,
+  `a_failed_restart_starts_only_the_previous_server_after_restoring_its_file`
+  and `audit_detects_os_pqc_gaps_and_clears_when_hardened` (`pqc.rs`)
+  fail, and the local-edit and unusable-answer tests can pass for the
+  wrong reason. Give fixture files and folders explicit private modes
+  and leave the production checks as they are. (Reported with pull
+  request #72; found by reading the code, not by running it.)
+- **Agent Screens can keep an old release tag after a handoff
+  (AGENT-SCREENS-STALE-TAG, P3)**: `place_prefix` in
+  `crates/release/src/lib.rs` writes `share/olo/version`, then
+  `release.sha256`, then `release.json`, after copying the payload. The
+  daemon's handoff stops host sync, which sends the helper SIGTERM
+  (`host_sync.rs`), so a signal between the version and the JSON leaves
+  the new version beside the old tag. Host sync reads the two tags
+  (`crates/armada-proto/src/release.rs:61`) and asks for the install
+  again, and `screen install` (`crates/rex-link/src/screens.rs:4538`)
+  skips it on the version alone, so the old tag stays. Write the
+  metadata as one step, or check both before skipping.
+- **German ui-lint flags the Agent Screens icon in Armada's Activity and
+  Fleet in a horizontal third (P3)**: `tools/dev/ui-lint --dev --tiles`
+  in German marks the same icon in both, 21 points high in a 94 point
+  band, with no errors. Find what it marks, and fix the icon or the
+  lint.
 - **Armada builds need glibc 2.44 on a 2.44 host (GLIBC-244, P3)**: glibc
   2.44 gives `cosh` and `sinh` new versions, and
   `apps/armada/src/glibc_compat.rs` binds only six f32 functions to their
