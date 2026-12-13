@@ -1627,6 +1627,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 別のプログラムがパッケージを変更しています（pacman。ターミナルで動いているかもしれません）。終わってからもう一度試してください。
 
+Another program set the fans’ curves
+別のプログラムがファン曲線を設定しています
+
 Another skill of this name is there
 同じ名前の別のスキルがあります
 

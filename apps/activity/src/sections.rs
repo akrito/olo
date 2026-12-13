@@ -1544,7 +1544,10 @@ fn times(n: u64) -> String {
 /// A failed reset may outlive the service and even the driver.
 fn warning(why: &str) -> String {
     use olo_system::fans::CurveFault;
-    curve_fault(&CurveFault::parse(why).unwrap_or(CurveFault::Unknown))
+    match CurveFault::parse(why) {
+        Some(CurveFault::Others) => olo_kit::words::tr("Another program set the fans’ curves").to_owned(),
+        fault => curve_fault(&fault.unwrap_or(CurveFault::Unknown)),
+    }
 }
 
 fn curve_fault(fault: &olo_system::fans::CurveFault) -> String {

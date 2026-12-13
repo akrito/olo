@@ -541,6 +541,7 @@ Another account
 Another program has the phone
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Another program set the fans’ curves
 Another skill of this name is there
 Answer
 Answer 1Password’s op command

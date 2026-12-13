@@ -1634,6 +1634,9 @@ Outro programa controla os perfis de mensagens do celular (o obexd do BlueFerry 
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Outro programa está alterando pacotes (pacman, talvez em um terminal). Tente de novo quando ele terminar.
 
+Another program set the fans’ curves
+Outro programa definiu as curvas das ventoinhas
+
 Another skill of this name is there
 Há outra habilidade com este nome lá
 

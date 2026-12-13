@@ -1634,6 +1634,9 @@ Een ander programma beheert de berichtprofielen van de telefoon (obexd van BlueF
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Een ander programma wijzigt pakketten (pacman, misschien in een terminal). Probeer het opnieuw als het klaar is.
 
+Another program set the fans’ curves
+Een ander programma heeft de ventilatorcurves ingesteld
+
 Another skill of this name is there
 Daar staat een andere skill met deze naam
 

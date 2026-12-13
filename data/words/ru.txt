@@ -1648,6 +1648,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Другая программа изменяет пакеты (pacman, возможно, в терминале). Попробуйте снова, когда она закончит.
 
+Another program set the fans’ curves
+Кривые вентиляторов задала другая программа
+
 Another skill of this name is there
 Там уже есть другой навык с этим именем
 

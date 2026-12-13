@@ -1634,6 +1634,9 @@ Ein anderes Programm hat die Nachrichtenprofile des Telefons (obexd von BlueFerr
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Ein anderes Programm ändert gerade Pakete (pacman, vielleicht in einem Terminal). Versuchen Sie es erneut, wenn es fertig ist.
 
+Another program set the fans’ curves
+Ein anderes Programm hat die Lüfterkurven gesetzt
+
 Another skill of this name is there
 Dort liegt ein anderer Skill mit diesem Namen
 

@@ -1634,6 +1634,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 कोई दूसरा प्रोग्राम पैकेज बदल रहा है (pacman, शायद किसी टर्मिनल में)। उसके पूरा होने पर फिर से कोशिश करें।
 
+Another program set the fans’ curves
+किसी दूसरे प्रोग्राम ने पंखों के वक्र तय किए हैं
+
 Another skill of this name is there
 वहाँ इसी नाम का कोई दूसरा स्किल है
 
