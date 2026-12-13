@@ -27399,3 +27399,36 @@ Laufende Programme behalten ihre bisherigen Konten.
 
 Try Again opens a new sign-in terminal.
 „Erneut versuchen“ öffnet ein neues Terminal für die Anmeldung.
+
+Incorrect password
+Falsches Passwort
+
+Welcome
+Willkommen
+
+There's no session to start
+Keine Sitzung zum Starten vorhanden
+
+The login service isn't answering ({})
+Anmeldedienst antwortet nicht ({})
+
+its connection ended
+Verbindung beendet
+
+Can’t check passwords ({})
+Passwortprüfung nicht möglich ({})
+
+Swipe your finger or enter your password
+Finger ziehen oder Passwort eingeben
+
+Touch ID or enter your password
+Touch ID oder Passwort eingeben
+
+Fingerprint not recognised
+Fingerabdruck nicht erkannt
+
+Your face wasn’t recognised.
+Ihr Gesicht wurde nicht erkannt.
+
+This computer is locked.
+Dieser Computer ist gesperrt.

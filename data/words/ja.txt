@@ -27138,3 +27138,36 @@ Running programs keep their current accounts.
 
 Try Again opens a new sign-in terminal.
 「再試行」を選ぶと、新しいサインイン用の端末が開きます。
+
+Incorrect password
+パスワードが違います
+
+Welcome
+ようこそ
+
+There's no session to start
+開始できるセッションがありません
+
+The login service isn't answering ({})
+ログインサービスが応答しません（{}）
+
+its connection ended
+接続終了
+
+Can’t check passwords ({})
+パスワードを確認できません（{}）
+
+Swipe your finger or enter your password
+指をスライドするか、パスワードを入力してください
+
+Touch ID or enter your password
+Touch IDを使うか、パスワードを入力してください
+
+Fingerprint not recognised
+指紋を認識できませんでした
+
+Your face wasn’t recognised.
+顔を認識できませんでした。
+
+This computer is locked.
+このコンピュータはロックされています。

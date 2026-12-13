@@ -27399,3 +27399,36 @@ Actieve programma’s behouden hun huidige accounts.
 
 Try Again opens a new sign-in terminal.
 “Opnieuw proberen” opent een nieuwe aanmeldterminal.
+
+Incorrect password
+Onjuist wachtwoord
+
+Welcome
+Welkom
+
+There's no session to start
+Geen sessie om te starten
+
+The login service isn't answering ({})
+Aanmeldservice reageert niet ({})
+
+its connection ended
+verbinding verbroken
+
+Can’t check passwords ({})
+Kan wachtwoord niet controleren ({})
+
+Swipe your finger or enter your password
+Veeg met uw vinger of typ uw wachtwoord
+
+Touch ID or enter your password
+Gebruik Touch ID of typ uw wachtwoord
+
+Fingerprint not recognised
+Vingerafdruk niet herkend
+
+Your face wasn’t recognised.
+Uw gezicht is niet herkend.
+
+This computer is locked.
+Deze computer is vergrendeld.

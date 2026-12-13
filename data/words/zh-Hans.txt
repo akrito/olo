@@ -27138,3 +27138,36 @@ Running programs keep their current accounts.
 
 Try Again opens a new sign-in terminal.
 选择“重试”会打开新的登录终端。
+
+Incorrect password
+密码错误
+
+Welcome
+欢迎
+
+There's no session to start
+没有可启动的会话
+
+The login service isn't answering ({})
+登录服务无响应（{}）
+
+its connection ended
+连接已断开
+
+Can’t check passwords ({})
+无法验证密码（{}）
+
+Swipe your finger or enter your password
+滑动手指或输入密码
+
+Touch ID or enter your password
+使用触控 ID 或输入密码
+
+Fingerprint not recognised
+未能识别指纹
+
+Your face wasn’t recognised.
+未能识别你的面容。
+
+This computer is locked.
+此电脑已锁定。

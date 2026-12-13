@@ -27138,3 +27138,36 @@ Running programs keep their current accounts.
 
 Try Again opens a new sign-in terminal.
 選擇「再試一次」會開啟新的登入終端機。
+
+Incorrect password
+密碼錯誤
+
+Welcome
+歡迎
+
+There's no session to start
+沒有可啟動的工作階段
+
+The login service isn't answering ({})
+登入服務沒有回應（{}）
+
+its connection ended
+連線已中斷
+
+Can’t check passwords ({})
+無法驗證密碼（{}）
+
+Swipe your finger or enter your password
+滑動手指或輸入密碼
+
+Touch ID or enter your password
+使用 Touch ID 或輸入密碼
+
+Fingerprint not recognised
+無法辨識指紋
+
+Your face wasn’t recognised.
+無法辨識你的臉部。
+
+This computer is locked.
+這部電腦已鎖定。

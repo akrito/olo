@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *13:05* — While recording, you can click a button beside the camera circle, even under its shadow. Here, clicking the 8 key reaches DeskCalc. Drag the circle to move the camera.
 
 ![Click beside the camera bubble](2026-12-13/130557-click-beside-the-camera-bubble.png)
+### Signing in and unlocking in Japanese
+
+*12:17* — The login and lock screens explain a refused password in the desktop language. They also translate the prompts for the fingerprint reader and the messages about the camera and login service.
+
+![Signing in and unlocking in Japanese](2026-12-13/121745-signing-in-and-unlocking-in-japanese.png)
 
 ### The sign-in prompt follows the desktop language
 

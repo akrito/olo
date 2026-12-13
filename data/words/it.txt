@@ -27404,3 +27404,36 @@ I programmi in esecuzione mantengono gli account attuali.
 
 Try Again opens a new sign-in terminal.
 “Riprova” apre un nuovo terminale di accesso.
+
+Incorrect password
+Password errata
+
+Welcome
+Benvenuto
+
+There's no session to start
+Nessuna sessione da avviare
+
+The login service isn't answering ({})
+Il servizio di accesso non risponde ({})
+
+its connection ended
+connessione chiusa
+
+Can’t check passwords ({})
+Impossibile verificare la password ({})
+
+Swipe your finger or enter your password
+Scorri il dito o inserisci la password
+
+Touch ID or enter your password
+Usa Touch ID o inserisci la password
+
+Fingerprint not recognised
+Impronta non riconosciuta
+
+Your face wasn’t recognised.
+Il volto non è stato riconosciuto.
+
+This computer is locked.
+Questo computer è bloccato.

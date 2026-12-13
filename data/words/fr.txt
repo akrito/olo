@@ -27403,3 +27403,36 @@ Les programmes en cours conservent leurs comptes actuels.
 
 Try Again opens a new sign-in terminal.
 « Réessayer » ouvre un nouveau terminal de connexion.
+
+Incorrect password
+Mot de passe incorrect
+
+Welcome
+Bienvenue
+
+There's no session to start
+Aucune session à démarrer
+
+The login service isn't answering ({})
+Le service de connexion ne répond pas ({})
+
+its connection ended
+déconnexion
+
+Can’t check passwords ({})
+Vérification impossible ({})
+
+Swipe your finger or enter your password
+Glissez le doigt ou saisissez votre mot de passe
+
+Touch ID or enter your password
+Utilisez Touch ID ou saisissez votre mot de passe
+
+Fingerprint not recognised
+Empreinte non reconnue
+
+Your face wasn’t recognised.
+Votre visage n’a pas été reconnu.
+
+This computer is locked.
+Cet ordinateur est verrouillé.

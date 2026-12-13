@@ -27138,3 +27138,36 @@ Running programs keep their current accounts.
 
 Try Again opens a new sign-in terminal.
 “다시 시도”를 선택하면 새 로그인 터미널이 열립니다.
+
+Incorrect password
+잘못된 암호입니다
+
+Welcome
+환영합니다
+
+There's no session to start
+시작할 세션이 없습니다
+
+The login service isn't answering ({})
+로그인 서비스가 응답하지 않습니다({})
+
+its connection ended
+연결 종료
+
+Can’t check passwords ({})
+암호를 확인할 수 없습니다({})
+
+Swipe your finger or enter your password
+손가락을 쓸어내리거나 암호를 입력하세요
+
+Touch ID or enter your password
+Touch ID를 사용하거나 암호를 입력하세요
+
+Fingerprint not recognised
+지문을 인식하지 못했습니다
+
+Your face wasn’t recognised.
+얼굴을 인식하지 못했습니다.
+
+This computer is locked.
+이 컴퓨터는 잠겨 있습니다.

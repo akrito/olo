@@ -210,18 +210,23 @@ impl Lock {
             Msg::Password(Ok(password)) => self.unlock(Verified::Password(password)),
             Msg::Password(Err(e)) => {
                 self.status = Status::Error(match e {
-                    auth::AuthError::Denied(_) => "Incorrect password".into(),
-                    auth::AuthError::Unavailable(m) => format!("Can't check passwords: {m}"),
+                    auth::AuthError::Denied(_) => olo_kit::tr!("Incorrect password").into(),
+                    auth::AuthError::Unavailable(m) => olo_kit::tr!("Can’t check passwords ({})", m),
                 });
                 self.shake();
             }
             Msg::Finger(fingerprint::Event::Match) => self.unlock(Verified::Finger),
             Msg::Finger(fingerprint::Event::Ready { swipe }) => {
-                self.finger = Some(if swipe { "Swipe your finger or enter your password" } else { "Touch ID or enter your password" }.into());
+                let hint = if swipe {
+                    olo_kit::tr!("Swipe your finger or enter your password")
+                } else {
+                    olo_kit::tr!("Touch ID or enter your password")
+                };
+                self.finger = Some(hint.into());
             }
             Msg::Finger(fingerprint::Event::Retry(s)) => self.finger = Some(s),
             Msg::Finger(fingerprint::Event::NoMatch) => {
-                self.finger = Some("Fingerprint not recognised".into());
+                self.finger = Some(olo_kit::tr!("Fingerprint not recognised").into());
                 self.shake();
             }
             Msg::Finger(fingerprint::Event::Failed(_)) | Msg::NoFinger => self.finger = None,
@@ -229,7 +234,7 @@ impl Lock {
                 self.face_looking = false;
                 match look {
                     olo_system::face::Look::Match => self.unlock(Verified::Face),
-                    olo_system::face::Look::NotYou => self.face_note = Some("Your face wasn’t recognised.".into()),
+                    olo_system::face::Look::NotYou => self.face_note = Some(olo_kit::tr!("Your face wasn’t recognised.").into()),
                     _ => {}
                 }
             }
@@ -258,13 +263,13 @@ impl Lock {
     /// What shows under the field.
     fn note(&self) -> (String, bool) {
         match &self.status {
-            Status::Checking => ("Checking…".to_owned(), false),
+            Status::Checking => (olo_kit::tr!("Checking…").to_owned(), false),
             Status::Error(e) => (e.clone(), true),
             Status::Idle => (
                 match (&self.finger, &self.face_note) {
                     (Some(f), _) => f.clone(),
                     (None, Some(k)) => k.clone(),
-                    (None, None) => "Enter your password".to_owned(),
+                    (None, None) => olo_kit::tr!("Enter your password").to_owned(),
                 },
                 false,
             ),
@@ -448,7 +453,7 @@ impl Screen {
                 style::label(g, text_x, y, style::Align::Left, user.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p));
                 y += px(18.0);
             }
-            style::label(g, text_x, y, style::Align::Left, "This computer is locked.", style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), ink);
+            style::label(g, text_x, y, style::Align::Left, olo_kit::tr!("This computer is locked."), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), ink);
             let color = if error { style::c(p.failure) } else { style::disabled_text(&p) };
             let note_y = b.top() + px(inset + 64.0 + inset + m::CONTROL_HEIGHT + inset + 4.0);
             style::label(g, b.center().x, note_y, style::Align::Center, note.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
@@ -523,4 +528,27 @@ fn main() {
     if let Ok(thread) = finished.try_recv() {
         let _ = thread.join();
     }
+}
+
+#[test]
+fn a_password_error_takes_precedence_over_the_reader_hint_until_typing() {
+    olo_kit::words::set("ja");
+    let mut lock = Lock {
+        passwords: None,
+        worker: std::sync::mpsc::channel().0,
+        user: "sam".into(),
+        status: Status::Idle,
+        finger: None,
+        finger_stop: fingerprint::Stop::default(),
+        face_note: None,
+        face_looking: true, // Typing cannot start a camera check in this test.
+        face_last: None,
+        unlocking: false,
+        screens: Vec::new(),
+    };
+    lock.message(Msg::Finger(fingerprint::Event::Ready { swipe: true }));
+    lock.message(Msg::Password(Err(auth::AuthError::Unavailable("EIO".into()))));
+    assert_eq!(lock.note(), ("パスワードを確認できません（EIO）".into(), true));
+    lock.message(Msg::Typed);
+    assert_eq!(lock.note(), ("指をスライドするか、パスワードを入力してください".into(), false));
 }

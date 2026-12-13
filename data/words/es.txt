@@ -27404,3 +27404,36 @@ Los programas en ejecución conservan sus cuentas actuales.
 
 Try Again opens a new sign-in terminal.
 “Reintentar” abre un nuevo terminal de inicio de sesión.
+
+Incorrect password
+Contraseña incorrecta
+
+Welcome
+Te damos la bienvenida
+
+There's no session to start
+No hay ninguna sesión que iniciar
+
+The login service isn't answering ({})
+El inicio de sesión no responde ({})
+
+its connection ended
+se cerró la conexión
+
+Can’t check passwords ({})
+No se puede verificar la contraseña ({})
+
+Swipe your finger or enter your password
+Desliza el dedo o escribe tu contraseña
+
+Touch ID or enter your password
+Usa Touch ID o escribe tu contraseña
+
+Fingerprint not recognised
+Huella no reconocida
+
+Your face wasn’t recognised.
+No se reconoció tu rostro.
+
+This computer is locked.
+Este equipo está bloqueado.

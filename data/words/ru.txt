@@ -27924,3 +27924,36 @@ Running programs keep their current accounts.
 
 Try Again opens a new sign-in terminal.
 «Попробовать снова» открывает новый терминал для входа.
+
+Incorrect password
+Неверный пароль
+
+Welcome
+Добро пожаловать
+
+There's no session to start
+Нет сеанса для запуска
+
+The login service isn't answering ({})
+Служба входа не отвечает ({})
+
+its connection ended
+соединение закрыто
+
+Can’t check passwords ({})
+Не удалось проверить пароль ({})
+
+Swipe your finger or enter your password
+Проведите пальцем или введите пароль
+
+Touch ID or enter your password
+Используйте Touch ID или введите пароль
+
+Fingerprint not recognised
+Отпечаток пальца не распознан
+
+Your face wasn’t recognised.
+Не удалось распознать лицо.
+
+This computer is locked.
+Компьютер заблокирован.

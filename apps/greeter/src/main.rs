@@ -167,7 +167,7 @@ impl Greeter {
                     let refused = self.checking || reason.contains("Authentication failure");
                     self.checking = false;
                     self.to_panel(ScreenMsg::Shake);
-                    self.note = Some((if refused { "Incorrect password".to_owned() } else { reason }, true));
+                    self.note = Some((if refused { olo_kit::tr!("Incorrect password").to_owned() } else { reason }, true));
                     // Asked again (every way, from the start).
                     if let Some(i) = self.chosen {
                         let note = self.note.clone();
@@ -178,7 +178,7 @@ impl Greeter {
             }
             Msg::Heard(Event::Authenticated { .. }) => {
                 self.entering = true;
-                self.note = Some(("Welcome".to_owned(), false));
+                self.note = Some((olo_kit::tr!("Welcome").to_owned(), false));
                 let session = self.sessions.get(self.session).map(|s| s.id.clone());
                 self.last = Last { user: self.user().map(|u| u.name.clone()), session: session.clone() };
                 if let Ok(text) = serde_json::to_string(&self.last) {
@@ -187,7 +187,7 @@ impl Greeter {
                 }
                 match session {
                     Some(id) => self.ask(&Request::Start { session: id }),
-                    None => self.note = Some(("There's no session to start".to_owned(), true)),
+                    None => self.note = Some((olo_kit::tr!("There's no session to start").to_owned(), true)),
                 }
             }
             // Theirs starts as ours ends.
@@ -198,7 +198,7 @@ impl Greeter {
             }
             Msg::Gone(why) => {
                 self.to_daemon = None;
-                self.note = Some((format!("The login service isn't answering ({why})"), true));
+                self.note = Some((olo_kit::tr!("The login service isn't answering ({})", why), true));
             }
             Msg::Choose(i) => self.choose(i),
             Msg::Session(i) => self.session = i,
@@ -500,7 +500,7 @@ fn listen(stream: UnixStream, proxy: olo_kit::Proxy) {
                     Err(e) => tracing::warn!("from the login daemon: {e}: {line}"),
                 }
             }
-            proxy.send(Msg::Gone("its connection ended".into()));
+            proxy.send(Msg::Gone(olo_kit::tr!("its connection ended").into()));
         })
         .expect("thread");
 }
@@ -561,4 +561,31 @@ fn main() {
             }
         });
     });
+}
+
+#[test]
+fn a_refusal_clears_on_typing_and_a_disconnect_keeps_its_reason() {
+    olo_kit::words::set("de");
+    let mut greeter = Greeter {
+        to_daemon: Some(UnixStream::pair().unwrap().0),
+        users: vec![],
+        chosen: None,
+        sessions: vec![],
+        session: 0,
+        asking: false,
+        checking: true,
+        note: None,
+        entering: false,
+        last: Last::default(),
+        panel: None,
+    };
+    greeter.heard(Msg::Heard(Event::Failed { by: Way::Password, reason: "Authentication failure".into() }));
+    assert_eq!(greeter.note(), ("Falsches Passwort".into(), true));
+    greeter.heard(Msg::Typed);
+    assert_eq!(greeter.note(), ("Geben Sie Ihr Passwort ein".into(), false));
+    greeter.heard(Msg::Gone("EIO".into()));
+    assert_eq!(greeter.note(), ("Anmeldedienst antwortet nicht (EIO)".into(), true));
+    olo_kit::words::set("en");
+    greeter.heard(Msg::Gone("EIO".into()));
+    assert_eq!(greeter.note(), ("The login service isn't answering (EIO)".into(), true));
 }

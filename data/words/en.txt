@@ -9027,7 +9027,6 @@ December in a date
 May as a month
 Connecting to the login service…
 Enter your password
-
 Signing in
 No account added
 Account added
@@ -9046,3 +9045,14 @@ Account Pool kept the existing sign-in.
 The program keeps its account and continues working.
 Running programs keep their current accounts.
 Try Again opens a new sign-in terminal.
+Incorrect password
+Welcome
+There's no session to start
+The login service isn't answering ({})
+its connection ended
+Can’t check passwords ({})
+Swipe your finger or enter your password
+Touch ID or enter your password
+Fingerprint not recognised
+Your face wasn’t recognised.
+This computer is locked.

@@ -27402,3 +27402,36 @@ Running programs keep their current accounts.
 
 Try Again opens a new sign-in terminal.
 “फिर कोशिश करें” से साइन इन के लिए नया टर्मिनल खुलता है।
+
+Incorrect password
+गलत पासवर्ड
+
+Welcome
+स्वागत है
+
+There's no session to start
+शुरू करने के लिए कोई सत्र नहीं है
+
+The login service isn't answering ({})
+लॉगिन सेवा से जवाब नहीं मिला ({})
+
+its connection ended
+कनेक्शन बंद हो गया
+
+Can’t check passwords ({})
+पासवर्ड की जाँच नहीं हो सकी ({})
+
+Swipe your finger or enter your password
+उँगली सरकाएँ या पासवर्ड लिखें
+
+Touch ID or enter your password
+Touch ID का इस्तेमाल करें या पासवर्ड लिखें
+
+Fingerprint not recognised
+फ़िंगरप्रिंट पहचाना नहीं गया
+
+Your face wasn’t recognised.
+आपका चेहरा पहचाना नहीं गया।
+
+This computer is locked.
+यह कंप्यूटर लॉक है।
