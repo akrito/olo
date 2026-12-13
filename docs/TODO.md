@@ -13,23 +13,16 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
-### 2026-12-13, Codex messages during a turn (ARMADA-CODEX-STEER, P0)
-
-A lead can run tools for hours. A message sent just after its first
-instruction can sit in Codex until that whole turn ends, even while a
-later message reaches the next step. This also happens after an idle
-prompt and after a harness change. Keep later messages in Armada until
-Codex accepts the first. Identify each message under its own heading
-when telling a person which queue it reached. Preserve deliberate Tab
-queues, a person's draft and an open menu. Check one delivery per
-message in the right order, including an Armada update during a paste.
-
-The related early Idle report (ARMADA-CODEX-EARLY-IDLE, P2) came from
-a missed turn start. Read a fresh Codex record from its beginning in
-bounded pieces. A late record can start with more than 4 MiB of tool
-output. Carry the point already reported over an update. Recognize a
-working clock above several pending messages and a warning beside the
-interrupt hint. Wait for the final answer through progress updates.
+- **Agent terminal lock (ARMADA-LOCK-BUTTON, A approved Dec 13).**
+  Builder 22 reproduced a late unlock after selecting another agent
+  and returning. Put a lock immediately left of Actions in both
+  Agent headers. It stays put when Settings folds.
+  Keep the menu entry and its confirmation. A closed padlock
+  opens that warning. An open one locks immediately. Keep the draft
+  and reject late answers after a run or selection change. Show the
+  action in the tip and keep keyboard focus visible. Use the same
+  command for the proposed shortcut in 124. Mouse input (123),
+  skipping the warning (125) and the Jobs button stay separate.
 
 - **Login items can miss a stop request (from issue #76, P1, high).**
   The session blocks seven signals before starting worker threads.
@@ -19829,11 +19822,12 @@ spaces when another filter changes. Four tests, each failing on main
   emoji before the name in the tab, lists, Deskbar, Twitcher, Move
   and overview. Keep a name for this login and restore it only if a
   unique window matches. Ben chose 13 points including the full drawing.
-  The emoji follows the selected icon pack in light and dark. The
-  tab colour can change separately. No automatic outline. The pin
-  shows three original SVG examples across all six packs and both
-  modes. Keep the existing picker and its font for other emoji while
-  the rest of the catalogue is under review.
+  The latest design tests two colour palettes in one font. Choose
+  by the background behind the name, keeping a dark leaf on yellow
+  even in dark mode. At all five scales the three trial emoji keep
+  their shapes and the other 3,960 match the original. The earlier
+  icon pack artwork remains on the pin for comparison. No automatic
+  outline. The choice is under review.
 - **Armada's Board and Activity previews sit 4.5 points from their
   splitter at 1.5× (P3)**: in German and Japanese, the selected count in
   Board's list and the selected row's date in Activity's preview are
@@ -20199,15 +20193,6 @@ spaces when another filter changes. Four tests, each failing on main
   The first stage, names under windows in the overview, passed
   review. If the names would crowd out the pictures, give that
   space back to the pictures. Live pictures and controls follow.
-- **Agent terminal lock (ARMADA-LOCK-BUTTON, A approved Dec 13).**
-  Builder 22 has this after overview captions. Put a lock immediately
-  left of Actions in both Agent headers. It stays put when Settings
-  folds. Keep the menu entry and its confirmation. A closed padlock
-  opens that warning. An open one locks immediately. Keep the draft
-  and reject late answers after a run or selection change. Show the
-  action in the tip and keep keyboard focus visible. Use the same
-  command for the proposed shortcut in 124. Mouse input (123),
-  skipping the warning (125) and the Jobs button stay separate.
 - **Quick answers with the terminal locked (Ben, 2026-12-13, D).**
   For a short single question with verified choices, a click sends
   that choice. Nothing starts selected. Other, long replies and
@@ -36365,6 +36350,25 @@ people.
   meeting), which needs Slack's client to build against.
 
 ## Done (most recently finished first)
+
+- ~~**Keep a message in the current Codex turn (ARMADA-CODEX-STEER,
+  P0)**~~ (2026-12-13, `44e315c30` and `588f62273`). A second Return at
+  startup could leave a request behind a lead's entire turn even as
+  later messages reached the next tool. Armada holds the later entries
+  in order until Codex accepts the first. A working clock or a cleared
+  field alone is too early. The receipt follows that message's ID under
+  the live heading. A person's Tab still queues a follow-up. A switch,
+  launch brief, return from idle and a daemon update during a paste are
+  covered. In the private Codex 0.177.4 replay the handover, earlier
+  peer, later peer and person reached one turn, in order, once each.
+  This does not move a message already in Codex's follow-up queue.
+- ~~**Report the end of a Codex turn once (ARMADA-CODEX-EARLY-IDLE,
+  P2)**~~ (2026-12-13, `eec5c1994`, `be0f0809a`, `804a5fe96`). A queue
+  or long steer can hide the working line. A fresh transcript can
+  already have more than 4 MiB of output. Read it in bounded pieces
+  from the start. Preserve the point reported across a daemon update.
+  Replays of progress followed by a final answer now wake a caller
+  once with that answer.
 
 - ~~**Olo Agent Factory (`olo-factoryd`, `oa`, `olo-factory` desktop client, AppImage & macOS ARM64)**~~ (done 2026-12-04; Ben: persistent multi-agent fleets across `claude`, `codex`, `agy`, and `pi`, standalone Linux Wayland AppImage + macOS ARM64 + Olo Desktop, mandatory Opus 5.5 `xhigh` visual review, GNOME + non-Olo Wayland testing, zero impact on Olo Rex). Built `crates/factory-proto`, `crates/factory-pty`, `crates/factory-core`, `apps/factoryd` (`olo-factoryd` + `oa` CLI), `apps/factory` (`olo-factory` desktop client), `.agents/skills/olo-agent-factory/SKILL.md`, and `tools/package-factory-appimage.sh` + GitHub release workflow (`.github/workflows/agent-factory-release.yml`). Includes persistent multi-user agent trees over CNSA 2.0 QUIC with in-memory `op://` SSH key auth, verified conversation resume & read-only `/fork` isolation with `Adopt Tree`, Auto Approve / Keep It Going / Full Permissions, Launch Lead Agent dialog, Tree Status Board & daemon-owned jobs with named exclusive locks and counted resource slots, encrypted Scoped Lead & Subagent Passwords Vaults (`XChaCha20-Poly1305`) with zero-leak `<screen>/bin/op` Agent Screen flow, unified Providers tab with per-harness Token Pool toggle + direct host sign-in + safe idle-deferred auto-resume, and cross-platform Remote Agent Screens. Addressed all 16 fleet needs and findings from the ShiftUp v2 lead code review (including `last_message` extraction immune to Claude's `tool_use` vs `end_turn` flush race, box-aware message deferral, compaction throttle, loopback-default QUIC bind, operator peer-cred verification, real `oa screen fill`, and zero-leak `op` shim). Passed 6-round Claude Opus 5.5 `xhigh` visual sign-off (`Verdict: SHIP`), `ui-lint --tiles` (0 errors at `2560x1600` and `3008x1920`, fixed `ui-lint --shots` content-region commit wait and `TabView` 2 pt-grid padding headroom), fixed standalone Wayland first-configure commit in `crates/interface` (verified 0 `libmutter` warnings on Fedora 44 GNOME Shell 50.6 + Arch Linux Sway/wlroots running `Olo-Agent-Factory-x86_64.AppImage`), documented `TabView::badges` in `docs/HACKING.md`, updated `CLAUDE.md` with the mandatory Opus 5.5 `xhigh` visual review rule, and refreshed `README.md` and `website/` with native 1×/2× screenshots and AppImage/macOS/host downloads. Zero modifications to `apps/rex` or `crates/rex*`.
 
