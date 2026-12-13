@@ -6,27 +6,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
-### Click beside the camera bubble
-
-*13:05* — While recording, you can click a button beside the camera circle, even under its shadow. Here, clicking the 8 key reaches DeskCalc. Drag the circle to move the camera.
-
-![Click beside the camera bubble](2026-12-13/130557-click-beside-the-camera-bubble.png)
-### Calendar shows dates and times in Japanese
-
-*12:39* — Calendar, To Do, Mail and the Palette use the desktop language and Deskbar’s clock. On the 12-hour clock, Calendar puts 午前 or 午後 before each time in the Japanese agenda.
-
-![Calendar shows dates and times in Japanese](2026-12-13/123901-calendar-shows-dates-and-times-in-japanese.png)
-
-### Signing in and unlocking in Japanese
-
-*12:17* — The login and lock screens explain a refused password in the desktop language. They also translate the prompts for the fingerprint reader and the messages about the camera and login service.
-
-![Signing in and unlocking in Japanese](2026-12-13/121745-signing-in-and-unlocking-in-japanese.png)
-### Armada shows more of Activity in your language
-
-*13:03* — Activity now describes pin changes, requests and job results in the language you chose. In this German view, pin titles and messages still read as their authors wrote them.
-
-![Armada shows more of Activity in your language](2026-12-13/130305-armada-shows-more-of-activity-in-your-language.png)
 ### The full bundle name above the document
 
 *14:01* — Point at the shortened name to read it in full while Map.txt and the other tabs stay open.
@@ -44,6 +23,30 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:00* — Map.txt gets 97 points while the German title takes 390.
 
 ![Window tabs before the width limit](2026-12-13/140005-window-tabs-before-the-width-limit.png)
+
+### Click beside the camera bubble
+
+*13:05* — While recording, you can click a button beside the camera circle, even under its shadow. Here, clicking the 8 key reaches DeskCalc. Drag the circle to move the camera.
+
+![Click beside the camera bubble](2026-12-13/130557-click-beside-the-camera-bubble.png)
+
+### Armada shows more of Activity in your language
+
+*13:03* — Activity now describes pin changes, requests and job results in the language you chose. In this German view, pin titles and messages still read as their authors wrote them.
+
+![Armada shows more of Activity in your language](2026-12-13/130305-armada-shows-more-of-activity-in-your-language.png)
+
+### Calendar shows dates and times in Japanese
+
+*12:39* — Calendar, To Do, Mail and the Palette use the desktop language and Deskbar’s clock. On the 12-hour clock, Calendar puts 午前 or 午後 before each time in the Japanese agenda.
+
+![Calendar shows dates and times in Japanese](2026-12-13/123901-calendar-shows-dates-and-times-in-japanese.png)
+
+### Signing in and unlocking in Japanese
+
+*12:17* — The login and lock screens explain a refused password in the desktop language. They also translate the prompts for the fingerprint reader and the messages about the camera and login service.
+
+![Signing in and unlocking in Japanese](2026-12-13/121745-signing-in-and-unlocking-in-japanese.png)
 
 ### The sign-in prompt follows the desktop language
 

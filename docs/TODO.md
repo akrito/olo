@@ -13,6 +13,42 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 14:22 UTC, 2026-12-13: pull requests #66 and #67 on main (programs ask Tracker to move files to the Trash; even window tabs); dates and times stage two; Activity in the person's language, stage A
+
+- Pull request #66 (contributed in pull request #66): another program
+  or agent can ask Tracker to move files to the Trash
+  (`olo_kit::tracker::trash`, `olo-tracker --trash PATH…`) or to empty
+  it (`--empty-trash`, which always asks first). On top of it: the
+  requests have a socket of their own, so an older Tracker never gets
+  the paths; a lost reply is never sent again; Tracker refuses the whole
+  list before moving anything if an item is missing, repeated, inside
+  another, in the Trash, or the home folder or a folder holding either;
+  the checked parent folder is held open through the move; one Undo
+  step puts the list back. Its errors are in all 13 catalogs. Not tried
+  with a second disk.
+- Pull request #67 (contributed in pull request #67): window tabs share
+  the strip evenly, each as wide as the widest title wants up to 240
+  points, a longer title cut short with a tip. On top of it: spare
+  points go to the leftmost tabs, the bundle's label waits for the
+  exposed tabs' equal shares, and a shortened bundle name's tip is drawn
+  above the open document instead of under it.
+- Dates and times, stage two: Calendar, To Do, Mail and the Palette use
+  the desktop language and Deskbar's clock, with whole hours in Chinese,
+  Japanese and Korean; the login and lock screens' messages are in all
+  13 catalogs. The language test helper reads its child's output while
+  it waits.
+- Armada's Activity, stage A: the daemon sends each row's parts and the
+  app writes them in the person's language (agents, pins, files,
+  requests, quota and jobs). Names, model ids and quoted words stay as
+  written. Rows from an older daemon still read as before.
+- Checked: each commit read whole; both pull requests' live heads
+  against the heads we reviewed, and their merges on this main against
+  the reviewed merges; every pick's code and catalog lines against the
+  accepted commits; the pictures; the gate.
+- Next: the Token Pool P1 (builder-15); dates stage three (builder-18);
+  Activity stage B (builder-22); builder-24's words patches; pull request
+  #68; Account Pool stage four (pool-1).
+
 ### 13:45 UTC, 2026-12-13: pull request #65 on main (click beside the camera bubble); Account Pool stage three, third part; Activity hides a held message from the stalled agent; a gate pass with a populated home
 
 - Pull request #65 (contributed in pull request #65): while recording,
@@ -19218,18 +19254,21 @@ spaces when another filter changes. Four tests, each failing on main
   field ("Enter your password", "Checking…", "Connecting to the login
   service…"), which are English in every language. Stage one was read
   and accepted at 3:59 AM on 2026-12-13 and is on main since 5:14 AM.
-  Stage two (Calendar, To Do, Mail and the Palette) came with the login
-  and lock screens' words at 5:08 AM and is back for whole hours in
-  Chinese, Japanese and Korean, the Greeter's original English and a
-  hang guard. See the entry below on dates and times.
-- **The login and lock screens' other messages are English (P2)**:
-  found in DATES-ONE-ROAD's stage one. The greeter's incorrect password,
-  welcome, missing session and lost login service (with its
-  connection-ended detail), and the lock screen's checking, enter
-  password, wrong password, check unavailable, swipe or touch prompt,
-  fingerprint and face failures and computer-locked notice reach no
-  catalog. Translate them all in the 13 catalogs, with pictures of each
-  in German and Japanese.
+  Stage two (Calendar, To Do, Mail and the Palette, with the login and
+  lock screens' messages) was accepted at 5:59 AM and goes to main with
+  the batch of 14:22 UTC. Stage three is in two parts: Weather, the
+  timeline, Activity Monitor, Kache, the pool window and Rex first, then
+  Notifications, Passwords, OS Updates, Screenshot, DiskBackup and
+  Preferences. Notifications' history misses Yesterday on January 1 for
+  something from December 31; that fix is its own commit with a test.
+- **Untranslated sentences come out half-translated (WORDS-PATTERN,
+  P2)**: found in builder-24's German Doctor pictures, on main already.
+  When a sentence has no entry, `crates/kit-base/src/words.rs` (`best`,
+  `Pattern::of`) matches it against templated entries and translates the
+  pieces: "keyd grabs the keyboards und mice", "2 test desktops are still
+  laufen", "It aktualisieren". A sentence with no entry should stay whole
+  in English. A test on real Doctor finding text in German that fails
+  today. builder-24, after its words patches land.
 - **Tracker's Undo can take another item out of the Trash (TRASH-UNDO,
   P2)**: found reading pull request #66; the File menu's Move to Trash
   has it today. Undo of a move to the Trash keeps only where the file
@@ -19244,8 +19283,9 @@ spaces when another filter changes. Four tests, each failing on main
 - **Armada's Activity in the person's language (ACTIVITY-WORDS, P2)**:
   builder-22, plan accepted, in two stages: the agents' and jobs' lines,
   then the Vault's and the host's rows, Codex's rate-limit menu and a
-  folder's changed settings. See the entry below on the daemon's
-  lines.
+  folder's changed settings. Stage A was accepted at 5:57 AM and goes to
+  main with the batch of 14:22 UTC; stage B is being built. See the
+  entry below on the daemon's lines.
 - **Armada builds need glibc 2.44 on a 2.44 host (GLIBC-244, P3)**: glibc
   2.44 gives `cosh` and `sinh` new versions, and
   `apps/armada/src/glibc_compat.rs` binds only six f32 functions to their
