@@ -16,6 +16,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *18:01* — Rex groups log lines by the day they occurred on the host. Logs shows local dates and keeps milliseconds when you copy a line.
 
 ![Rex marks the host’s time in the server log](2026-12-13/180146-rex-marks-the-host-s-time-in-the-server-log.png)
+### Preferences explains a refused resolution change
+
+*18:06* — Display says in German why the screen cannot switch to 3840×2160. Preferences sends the change once and dismisses the Keep alert.
+
+![Preferences explains a refused resolution change](2026-12-13/180600-preferences-explains-a-refused-resolution-change.png)
 
 ### Tracker leaves a replacement in the Trash
 

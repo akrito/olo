@@ -28893,3 +28893,39 @@ Sentences: {} {}
 
 {} (host time)
 {} (время сервера)
+
+This power mode is unavailable.
+Этот режим питания недоступен.
+
+The power service has stopped.
+Служба управления питанием остановлена.
+
+Display {} is no longer available.
+Экран {} больше недоступен.
+
+{} doesn’t support the resolution {}.
+{} не поддерживает разрешение {}.
+
+You can’t change the brightness of {} here.
+Здесь нельзя изменить яркость экрана {}.
+
+{} doesn’t support variable refresh rates.
+{} не поддерживает переменную частоту обновления.
+
+You can’t change the resolution of {}.
+Нельзя изменить разрешение экрана {}.
+
+{} doesn’t support that display mode.
+{} не поддерживает этот режим отображения.
+
+This connection to {} doesn’t support HDR.
+Это подключение к {} не поддерживает HDR.
+
+Olo couldn’t set HDR on {}.
+Olo не удалось настроить HDR на экране {}.
+
+Olo couldn’t apply the change. {}
+Olo не удалось применить изменение. {}
+
+Olo can’t control display {} directly.
+Olo не может управлять экраном {} напрямую.

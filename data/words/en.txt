@@ -9356,3 +9356,15 @@ Names: {}, {}
 Descriptions: {}; {}
 Sentences: {} {}
 {} (host time)
+This power mode is unavailable.
+The power service has stopped.
+Display {} is no longer available.
+{} doesn’t support the resolution {}.
+You can’t change the brightness of {} here.
+{} doesn’t support variable refresh rates.
+You can’t change the resolution of {}.
+{} doesn’t support that display mode.
+This connection to {} doesn’t support HDR.
+Olo couldn’t set HDR on {}.
+Olo couldn’t apply the change. {}
+Olo can’t control display {} directly.

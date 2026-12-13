@@ -28071,3 +28071,39 @@ Sentences: {} {}
 
 {} (host time)
 {}（主機時間）
+
+This power mode is unavailable.
+此電源模式無法使用。
+
+The power service has stopped.
+電源服務已停止。
+
+Display {} is no longer available.
+顯示器 {} 已無法使用。
+
+{} doesn’t support the resolution {}.
+{} 不支援 {} 解析度。
+
+You can’t change the brightness of {} here.
+無法在此變更 {} 的亮度。
+
+{} doesn’t support variable refresh rates.
+{} 不支援可變更新率。
+
+You can’t change the resolution of {}.
+無法變更 {} 的解析度。
+
+{} doesn’t support that display mode.
+{} 不支援該顯示模式。
+
+This connection to {} doesn’t support HDR.
+目前與 {} 的連線不支援 HDR。
+
+Olo couldn’t set HDR on {}.
+Olo 無法為 {} 設定 HDR。
+
+Olo couldn’t apply the change. {}
+Olo 無法套用變更。{}
+
+Olo can’t control display {} directly.
+Olo 無法直接控制顯示器 {}。

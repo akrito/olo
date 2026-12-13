@@ -938,7 +938,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
     let page = v.page();
     let (settings, outputs, outputs_in, power, server) = {
         let p = prefs();
-        (p.settings.clone(), p.outputs.clone(), p.outputs_in, p.power.clone(), p.server.clone())
+        (p.settings.clone(), p.outputs.clone(), p.outputs_in, p.power.clone(), p.server.for_pane(cx.messenger()))
     };
     // (Not shown until what it shows from app_server is in, briefly: else
     // it opens waiting, or without its displays, and grows.)

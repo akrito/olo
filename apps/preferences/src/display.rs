@@ -59,6 +59,8 @@ pub(crate) fn colour_tab(st: &mut State) {
 /// A change waiting to be kept: the screen, how to undo it, when it's
 /// undone by itself, and the alert asking.
 struct Confirm {
+    preview: Arc<()>,
+    changes: usize,
     name: String,
     undo: Undo,
     until: Rc<Cell<Instant>>,
@@ -491,8 +493,8 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
             if chosen == current {
                 return;
             }
-            ask_to_keep(v, cx, &name, &shown, Undo::Mode(current.clone()), &server);
-            server.configure_output(&name, OutputConfig { mode: Some(chosen), ..Default::default() });
+            let preview = ask_to_keep(v, cx, &name, &shown, Undo::Mode(current.clone()), &server);
+            server.preview_output(&name, OutputConfig { mode: Some(chosen), ..Default::default() }, preview);
         }
     };
     let change = std::rc::Rc::new(change);
@@ -806,10 +808,13 @@ fn color_box(ui: &mut Ui, o: &OutputInfo, shown: &str, label_w: f32, server: &Se
         if let Some(hdr) = o.hdr {
             let (name, shown, to) = (o.name.clone(), shown.to_owned(), server.clone());
             let on = ui.on_view(move |v, on: &bool, cx| {
+                let config = OutputConfig { hdr: Some(*on), ..Default::default() };
                 if *on {
-                    ask_to_keep(v, cx, &name, &shown, Undo::Hdr, &to);
+                    let preview = ask_to_keep(v, cx, &name, &shown, Undo::Hdr, &to);
+                    to.preview_output(&name, config, preview);
+                } else {
+                    to.configure_output(&name, config);
                 }
-                to.configure_output(&name, OutputConfig { hdr: Some(*on), ..Default::default() });
                 cx.notify();
             });
             ui.add(div().pl(px(label_w)).child(CheckBox::new("High dynamic range (HDR)", hdr).id(format!("hdr-{}", o.name)).on_toggle(on)));
@@ -872,15 +877,16 @@ fn rearrange(outputs: &[OutputInfo], name: &str, delta: (f32, f32), k: f32, serv
 /// while it asks (another resolution), it asks on with the time renewed,
 /// undone to what worked before the first change; another change (another
 /// display, HDR) keeps the first and asks about the new one.
-fn ask_to_keep(v: &mut PanelView, cx: &mut Cx<PanelView>, name: &str, shown: &str, undo: Undo, server: &Server) {
-    let Some(st) = state_of(v) else { return };
+fn ask_to_keep(v: &mut PanelView, cx: &mut Cx<PanelView>, name: &str, shown: &str, undo: Undo, server: &Server) -> Arc<()> {
+    let Some(st) = state_of(v) else { return Arc::new(()) };
     let until = Instant::now() + Duration::from_secs(KEEP_SECS);
-    if let Some(c) = &st.confirm
+    if let Some(c) = &mut st.confirm
         && c.name == name
         && matches!((&c.undo, &undo), (Undo::Mode(_), Undo::Mode(_)) | (Undo::Hdr, Undo::Hdr))
     {
         c.until.set(until);
-        return;
+        c.changes += 1;
+        return c.preview.clone();
     }
     if let Some(alert) = st.confirm.take().and_then(|c| c.alert) {
         alert.close(cx);
@@ -915,8 +921,26 @@ fn ask_to_keep(v: &mut PanelView, cx: &mut Cx<PanelView>, name: &str, shown: &st
         }
     };
     let alert = open_timed_alert(cx, "Display", "display", &question, &["Revert", "Keep"], Timeout { at: until.clone(), choice: 0, says }, answered);
+    let preview = Arc::new(());
     if let Some(st) = state_of(v) {
-        st.confirm = Some(Confirm { name: name.to_owned(), undo, until, alert });
+        st.confirm = Some(Confirm { preview: preview.clone(), changes: 1, name: name.to_owned(), undo, until, alert });
+    }
+    preview
+}
+
+/// Several changes can share a countdown. Leave it running if any
+/// change could still need reverting, including one awaiting a reply.
+pub fn refused(v: &mut PanelView, cx: &mut Cx<PanelView>, preview: &Arc<()>) {
+    if let Some(st) = state_of(v)
+        && let Some(c) = &mut st.confirm
+        && Arc::ptr_eq(&c.preview, preview)
+    {
+        c.changes -= 1;
+        if c.changes == 0
+            && let Some(alert) = st.confirm.take().and_then(|c| c.alert)
+        {
+            alert.close(cx);
+        }
     }
 }
 

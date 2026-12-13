@@ -28347,3 +28347,39 @@ Sentences: {} {}
 
 {} (host time)
 {} (होस्ट का समय)
+
+This power mode is unavailable.
+यह पावर मोड उपलब्ध नहीं है।
+
+The power service has stopped.
+पावर सेवा बंद हो गई है।
+
+Display {} is no longer available.
+डिस्प्ले {} अब उपलब्ध नहीं है।
+
+{} doesn’t support the resolution {}.
+{} पर {} रिज़ॉल्यूशन उपलब्ध नहीं है।
+
+You can’t change the brightness of {} here.
+आप यहाँ {} की चमक नहीं बदल सकते।
+
+{} doesn’t support variable refresh rates.
+{} पर बदलती रीफ़्रेश दर उपलब्ध नहीं है।
+
+You can’t change the resolution of {}.
+आप {} का रिज़ॉल्यूशन नहीं बदल सकते।
+
+{} doesn’t support that display mode.
+{} पर यह डिस्प्ले मोड उपलब्ध नहीं है।
+
+This connection to {} doesn’t support HDR.
+{} के इस कनेक्शन पर HDR उपलब्ध नहीं है।
+
+Olo couldn’t set HDR on {}.
+Olo, {} पर HDR सेट नहीं कर सका।
+
+Olo couldn’t apply the change. {}
+Olo बदलाव लागू नहीं कर सका। {}
+
+Olo can’t control display {} directly.
+Olo डिस्प्ले {} को सीधे नियंत्रित नहीं कर सकता।

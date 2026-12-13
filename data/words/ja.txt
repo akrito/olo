@@ -28071,3 +28071,39 @@ Sentences: {} {}
 
 {} (host time)
 {}（ホスト時刻）
+
+This power mode is unavailable.
+この電源モードは利用できません。
+
+The power service has stopped.
+電源サービスが停止しました。
+
+Display {} is no longer available.
+ディスプレイ {} は利用できなくなりました。
+
+{} doesn’t support the resolution {}.
+{} は解像度 {} に対応していません。
+
+You can’t change the brightness of {} here.
+ここでは {} の明るさを変更できません。
+
+{} doesn’t support variable refresh rates.
+{} は可変リフレッシュレートに対応していません。
+
+You can’t change the resolution of {}.
+{} の解像度は変更できません。
+
+{} doesn’t support that display mode.
+{} はその表示モードに対応していません。
+
+This connection to {} doesn’t support HDR.
+{} へのこの接続は HDR に対応していません。
+
+Olo couldn’t set HDR on {}.
+Olo は {} の HDR を設定できませんでした。
+
+Olo couldn’t apply the change. {}
+Olo は変更を適用できませんでした。{}
+
+Olo can’t control display {} directly.
+Olo はディスプレイ {} を直接制御できません。

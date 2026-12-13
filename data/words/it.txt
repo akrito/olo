@@ -28349,3 +28349,39 @@ Sentences: {} {}
 
 {} (host time)
 {} (ora del server)
+
+This power mode is unavailable.
+Questa modalità di alimentazione non è disponibile.
+
+The power service has stopped.
+Il servizio di alimentazione si è arrestato.
+
+Display {} is no longer available.
+Lo schermo {} non è più disponibile.
+
+{} doesn’t support the resolution {}.
+{} non supporta la risoluzione {}.
+
+You can’t change the brightness of {} here.
+Qui non puoi modificare la luminosità di {}.
+
+{} doesn’t support variable refresh rates.
+{} non supporta la frequenza di aggiornamento variabile.
+
+You can’t change the resolution of {}.
+Non puoi modificare la risoluzione di {}.
+
+{} doesn’t support that display mode.
+{} non supporta questa modalità di visualizzazione.
+
+This connection to {} doesn’t support HDR.
+Questo collegamento a {} non supporta HDR.
+
+Olo couldn’t set HDR on {}.
+Olo non ha potuto configurare HDR su {}.
+
+Olo couldn’t apply the change. {}
+Olo non ha potuto applicare la modifica. {}
+
+Olo can’t control display {} directly.
+Olo non può controllare direttamente lo schermo {}.

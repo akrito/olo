@@ -9706,7 +9706,12 @@ lint at a time).
   thread follows `SettingsChanged` / `OutputsChanged`, a writer thread sends
   `SetSettings` (collapsed to the newest) and `ConfigureOutput`. A control's
   change goes to `Prefs::edit`, which sends the settings and draws every
-  panel again; nothing blocks.
+  panel again. The writer retries once if the connection closes. When
+  app_server refuses a change, the pane that asked gets the original
+  English reason and shows it in the current language. If the pane
+  closed in the meantime, Preferences shows the warning. A refusal
+  cancels the Display countdown only if the server refused every change
+  that shared it.
 * **Undo and Redo** (undo.rs, `olo_kit::undo`): every change made with a
   panel's control is a step, kept as the settings it changed (each by its
   JSON path, what it was and what it became), named for the control
