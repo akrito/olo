@@ -39706,7 +39706,7 @@ agents through the night, could not move to it.
     read as an error, where it was "done".
   - *What its screen can say* is read by its real shape, for those
     who have only the screen (Rex's own reading of a pane; an older
-    Codex): the status line is a bullet or a spinner, words of its
+    Codex): the usual status line is a bullet or a spinner, words of its
     own, and **its clock with the hint in brackets**, whatever it
     writes after ("• Checking the diff first… (6s • esc to interrupt)
     · 1 background terminal runni…": `codex_status`), not any line
@@ -39723,6 +39723,12 @@ agents through the night, could not move to it.
     drawn only while a turn is on. A working Codex's `summary` is the
     line over its field, never its footer (`doing_line`); done at its
     prompt it is "at prompt".
+
+    With animations off, Codex can show "Working (1s • esc to interrupt)"
+    without a spinner. The reader accepts that whole line with zero or
+    two leading spaces, using the same clock format. It must be the last
+    nonblank row above the field or its upper rule, apart from one Codex
+    tip. A verbatim quote in that exact position looks identical.
   Tried: the investigator's three tests with the real Codex
   (`agents_live.rs`, `live_codex_*`: `run` waits past a streamed
   first message for the last; a watch past a long thinking heading

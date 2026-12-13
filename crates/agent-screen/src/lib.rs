@@ -103,8 +103,12 @@ fn codex_status(line: &str) -> bool {
     let led = chars.next().is_some_and(|c| !c.is_alphanumeric() && !c.is_ascii_punctuation() && !matches!(c, '└' | '↳' | '│' | '›' | '»')) && chars.next() == Some(' ');
     let Some(at) = l.find(" • esc to interrupt)").filter(|_| led) else { return false };
     let Some(open) = l[..at].rfind('(') else { return false };
+    codex_clock(&l[open + 1..at])
+}
+
+fn codex_clock(text: &str) -> bool {
     // (Its clock: "4s", "1m 43s", "2h 03m 10s".)
-    let clock: Vec<&str> = l[open + 1..at].split(' ').collect();
+    let clock: Vec<&str> = text.split(' ').collect();
     let part = |p: &str, unit: char| p.strip_suffix(unit).is_some_and(|n| !n.is_empty() && n.len() <= 3 && n.bytes().all(|b| b.is_ascii_digit()));
     match clock.as_slice() {
         [s] => part(s, 's'),
@@ -112,6 +116,14 @@ fn codex_status(line: &str) -> bool {
         [h, m, s] => part(h, 'h') && part(m, 'm') && part(s, 's'),
         _ => false,
     }
+}
+
+// With animations off, Working can start at the left edge or after
+// the two cells the spinner and its space would occupy. Only trust
+// this whole row at the field. A reply can quote it further up.
+fn codex_unmarked_status(line: &str) -> bool {
+    let line = line.strip_prefix("  ").unwrap_or(line);
+    line.strip_prefix("Working (").and_then(|rest| rest.strip_suffix(" • esc to interrupt)")).is_some_and(codex_clock)
 }
 
 /// Codex's own word that it is at work, wherever its field has pushed
@@ -156,13 +168,19 @@ fn codex_at_work(lines: &[&str]) -> bool {
     // rows from the bottom. Only step over the field's own rule and
     // the tip. A finished reply can quote a status or a queue hint.
     const EDIT_HINT: &str = "shift+← edit last queued message";
-    if field >= 2 && lines[field - 1].trim_start().starts_with('─') && codex_ruled_field(lines).is_some_and(|(top, _)| top + 1 == field) {
-        if lines[field - 2].trim() == EDIT_HINT {
-            return true;
-        }
-        let mut above = lines[..field - 1].iter().rev().map(|l| l.trim()).filter(|l| !l.is_empty());
-        let Some(last) = above.next() else { return false };
-        return codex_status(last) || (last.starts_with("Tip:") && above.next().is_some_and(codex_status));
+    let ruled = field >= 2 && lines[field - 1].trim_start().starts_with('─') && codex_ruled_field(lines).is_some_and(|(top, _)| top + 1 == field);
+    if ruled && lines[field - 2].trim() == EDIT_HINT {
+        return true;
+    }
+    let top = if ruled { field - 1 } else { field };
+    let mut above = lines[..top].iter().rev().map(|l| l.trim_end()).filter(|l| !l.is_empty());
+    let Some(last) = above.next() else { return false };
+    let status = if last.trim_start().starts_with("Tip:") { above.next().unwrap_or_default() } else { last };
+    if codex_unmarked_status(status) {
+        return true;
+    }
+    if ruled {
+        return codex_status(status);
     }
     // (Sixteen lines: what is queued stands between the status line and
     // the field, "• Queued follow-up inputs" and a line for each.)
@@ -4295,6 +4313,38 @@ mod tests {
         assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ something else entirely\n{field}"), told), None);
         assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ stop\n{field}"), "stop after this file"), None, "a word isn't a message's start");
         assert_eq!(codex_holds(&format!("• I read: Queued follow-up inputs\n  ↳ stop after this file\n{field}"), "stop after this file"), None);
+    }
+
+    #[test]
+    fn codex_without_animations_shows_work_above_its_field() {
+        let work = "Working (1s • esc to interrupt)";
+        let dialog = "  Would you like to run the following command?\n\n  $ make pears\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel";
+        for rule in ["", "────────────────────────"] {
+            let field = format!("{rule}\n› Ask Codex to do anything\n{rule}\n  GPT-6.3-Astra high · ~/orchard\n  ← for agents · ? for shortcuts");
+            for quote in [
+                format!("• The status line reads\n  “{work}”"),
+                format!("• The status line reads\n  {work}\n  Worked for 4s"),
+                format!(" {work}"),
+                format!("   {work}"),
+                format!("{work} means the turn is running."),
+                "Working (soon • esc to interrupt)".to_owned(),
+                format!("{work}\n  Tip: Try /voice.\n  Tip: Try /help."),
+                format!("{work}\n• The pears are ripe."),
+                format!("• The manual shows this example.\n{work}\n{dialog}"),
+            ] {
+                let screen = format!("{quote}\n{field}");
+                assert_eq!(classify(Agent::Codex, &screen), State::Idle, "{screen}");
+                assert!(parse_approval(Agent::Codex, &screen).is_none());
+            }
+            let draft = field.replace("Ask Codex to do anything", &format!("Explain this line\n  {work}"));
+            assert_eq!(classify(Agent::Codex, &draft), State::Idle, "{draft}");
+            for indent in ["", "  "] {
+                for tip in ["", "\n  Tip: Try /voice."] {
+                    let screen = format!("› Count the pears.\n\n{indent}{work}{tip}\n{field}");
+                    assert_eq!(classify(Agent::Codex, &screen), State::Working, "{screen}");
+                }
+            }
+        }
     }
 
     #[test]
