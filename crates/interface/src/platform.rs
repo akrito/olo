@@ -303,6 +303,10 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Olo: a layer surface's anchors (top, bottom, left, right) and
     /// exclusive zone, changed after it opened.
     fn set_layer_place(&self, _anchor: (bool, bool, bool, bool), _exclusive_zone: i32) {}
+    /// Olo: the part of the window that takes the pointer, in points from
+    /// its top left (None: all of it, as it starts). Elsewhere the pointer
+    /// goes to what is under the window.
+    fn set_input_region(&self, _region: Option<Vec<Bounds<Pixels>>>) {}
     /// Olo: where the window takes what's dragged over it now (None:
     /// nowhere), as its last frame found.
     fn set_drop_accept(&self, _accept: Option<DropAccept>) {}

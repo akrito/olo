@@ -2162,6 +2162,28 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
+    fn set_input_region(&self, region: Option<Vec<Bounds<Pixels>>>) {
+        let state = self.borrow();
+        match region {
+            None => state.surface.set_input_region(None),
+            Some(rects) => {
+                // (A surface's region is in whole points: each rectangle
+                // grown out to them, so none takes less than it was given.)
+                let made = state.globals.compositor.create_region(&state.globals.qh, ());
+                for r in rects {
+                    let (x0, y0) = (f32::from(r.left()).floor() as i32, f32::from(r.top()).floor() as i32);
+                    let (x1, y1) = (f32::from(r.right()).ceil() as i32, f32::from(r.bottom()).ceil() as i32);
+                    if x1 > x0 && y1 > y0 {
+                        made.add(x0, y0, x1 - x0, y1 - y0);
+                    }
+                }
+                state.surface.set_input_region(Some(&made));
+                made.destroy();
+            }
+        }
+        state.surface.commit();
+    }
+
     fn place_externals(&self, places: &[(u64, Bounds<Pixels>)]) {
         let mut state = self.borrow_mut();
         let state = &mut *state;

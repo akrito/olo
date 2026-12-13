@@ -20,7 +20,7 @@ use std::{
 
 use olo_kit::{
     Bounds, BoxShadow, Corners, Cx, Element, InteractiveElement as _, LayerKeyboard, LayerShellLayer, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
-    RenderImage, Styled as _, View, WindowCx, WindowId, WindowOptions, div, hsla, point, px, size, theme,
+    RenderImage, Styled as _, View, WindowCx, WindowHandle, WindowId, WindowOptions, div, hsla, point, px, size, theme,
 };
 
 const APP_ID: &str = "olo.screenshot";
@@ -29,6 +29,38 @@ const APP_ID: &str = "olo.screenshot";
 const SIDE: f32 = 176.0;
 const MARGIN: i32 = 24;
 const SHADOW: f32 = 10.0;
+
+/// Where the circle is in a window whose top left is `origin`: in from
+/// the shadow's room at the sides, and higher than the middle, as the
+/// shadow falls below it.
+fn circle(origin: Point<Pixels>) -> Bounds<Pixels> {
+    Bounds::new(origin + point(px(SHADOW), px(SHADOW * 0.6)), size(px(SIDE), px(SIDE)))
+}
+
+/// The circle `c` as rows of whole points, each as wide as the circle is
+/// anywhere in it, rows of one width joined: the window's input region,
+/// so the circle takes clicks and the corners of its square and its
+/// shadow leave them to the window under it.
+fn disc(c: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
+    let r = f32::from(c.size.width) / 2.0;
+    let (mid_x, mid_y) = (f32::from(c.center().x), f32::from(c.center().y));
+    let mut rows: Vec<Bounds<Pixels>> = Vec::new();
+    for y in f32::from(c.top()).floor() as i32..f32::from(c.bottom()).ceil() as i32 {
+        let (top, bottom) = (y as f32, y as f32 + 1.0);
+        // (At its widest in this row: where the row is nearest the middle.)
+        let dy = mid_y.clamp(top, bottom) - mid_y;
+        let half = (r * r - dy * dy).max(0.0).sqrt();
+        let (left, right) = ((mid_x - half).floor(), (mid_x + half).ceil());
+        if right <= left {
+            continue;
+        }
+        match rows.last_mut() {
+            Some(last) if f32::from(last.left()) == left && f32::from(last.right()) == right && f32::from(last.bottom()) == top => last.size.height = last.size.height + px(1.0),
+            _ => rows.push(Bounds::new(point(px(left), px(top)), size(px(right - left), px(1.0)))),
+        }
+    }
+    rows
+}
 
 /// The latest frame (BGRA, square), waiting for the window; and whether
 /// the window has been told.
@@ -105,10 +137,8 @@ impl View for Bubble {
             .on_mouse_up(MouseButton::Left, cx.listener(|b: &mut Bubble, _: &MouseUpEvent, _| b.drag = None))
             .child(
                 cx.canvas(|bubble: &Bubble, g, bounds| {
-                    let side = px(SIDE);
-                    let at = bounds.origin + point(px(SHADOW), px(SHADOW * 0.6));
-                    let circle = Bounds::new(at, size(side, side));
-                    let round = Corners::all(side / 2.0);
+                    let circle = circle(bounds.origin);
+                    let round = Corners::all(px(SIDE) / 2.0);
                     g.paint_shadows(circle, round, &[BoxShadow { color: hsla(0.0, 0.0, 0.0, 0.35), offset: point(px(0.0), px(3.0)), blur_radius: px(SHADOW * 0.8), spread_radius: px(0.0) }]);
                     match &bubble.frame {
                         Some(img) => {
@@ -141,6 +171,22 @@ pub(crate) fn square(f: &olo_camera::Frame) -> Option<image::RgbaImage> {
     image::RgbaImage::from_raw(side as u32, side as u32, out)
 }
 
+/// The bubble's window, low in the right corner of display `on` (a
+/// connector; else the active one), showing the frames left in `latest`.
+fn open(on: Option<String>, name: String, latest: Latest, first: Option<mpsc::Sender<WindowId>>) -> WindowHandle<Bubble> {
+    let options =
+        WindowOptions::new("Camera", SIDE + 2.0 * SHADOW, SIDE + 2.0 * SHADOW).no_panel().layer("screenshot-camera", LayerShellLayer::Overlay, (false, true, false, true)).layer_options(move |l| {
+            l.output = on;
+            l.margin = (0, MARGIN, MARGIN, 0);
+            l.keyboard = LayerKeyboard::None;
+        });
+    olo_kit::open_window(options, move |cx| {
+        // It sits over everything, so only its circle takes clicks.
+        cx.set_input_region(Some(disc(circle(point(px(0.0), px(0.0))))));
+        Bubble { latest, name, first, frame: None, margin: (MARGIN, MARGIN), drag: None }
+    })
+}
+
 /// `--camera-bubble [--camera ID]`: runs till it's ended (SIGTERM).
 pub fn run(args: &[String]) -> i32 {
     let id = args.iter().position(|a| a == "--camera").and_then(|i| args.get(i + 1)).filter(|v| !v.starts_with("--") && *v != "auto").cloned();
@@ -166,17 +212,9 @@ pub fn run(args: &[String]) -> i32 {
     };
     let on_close = reply.clone();
     olo_kit::run(APP_ID, move |_| {
-        let options = WindowOptions::new("Camera", SIDE + 2.0 * SHADOW, SIDE + 2.0 * SHADOW).no_panel().layer("screenshot-camera", LayerShellLayer::Overlay, (false, true, false, true)).layer_options(
-            move |l| {
-                l.output = on;
-                l.margin = (0, MARGIN, MARGIN, 0);
-                l.keyboard = LayerKeyboard::None;
-            },
-        );
-        let shown = latest.clone();
         let (first, picture) = mpsc::channel();
         let ready = format!("ready\t{name}");
-        let window = olo_kit::open_window(options, move |_| Bubble { latest: shown, name, first: Some(first), frame: None, margin: (MARGIN, MARGIN), drag: None });
+        let window = open(on, name, latest.clone(), Some(first));
         let to = window.messenger();
         let on_error = reply.clone();
         let worker = std::thread::Builder::new().name("camera".into()).spawn(move || {
@@ -273,5 +311,145 @@ mod tests {
                 window.close();
             }
         }
+    }
+
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+
+    /// The bubble sits over every window, so a click on its square but
+    /// beside its circle (a corner, the shadow) is the window's under it,
+    /// and one on the circle stays the bubble's. The whole square took
+    /// clicks before: a button under a corner couldn't be pressed.
+    #[test]
+    #[ignore = "live: the bubble over a window on a headless display, with app_server built"]
+    fn a_click_beside_the_circle_reaches_the_window_under_it() {
+        use std::{path::PathBuf, process::Command};
+
+        if std::env::var_os("OLO_BUBBLE_CLICK_CHILD").is_some() {
+            return clicks_in_the_session();
+        }
+        let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
+        if !target.join("debug/olo-app-server").try_exists().unwrap() {
+            eprintln!("not tried: olo-app-server is missing from the dev build. Run jato build -p app_server");
+            return;
+        }
+        let scratch = crate::test_dir::new("bb");
+        let dir = scratch.path();
+        let home = dir.join("home");
+        std::fs::create_dir(&home).unwrap();
+        let session = |action: &str| {
+            let mut cmd = Command::new("/usr/bin/python3");
+            cmd.args(["-I", concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/dev/tsession"), action, "bubble"])
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .env("TMPDIR", dir)
+                .env("CARGO_TARGET_DIR", &target)
+                .env("OLO_REALTIME", "0")
+                .env("OLO_POOL_PORT", "0")
+                .env("OLO_POOL_PROXY_PORT", "0")
+                .env("TSESSION_DIR", dir)
+                .env("HOME", &home);
+            cmd
+        };
+        struct Stop(Command);
+        impl Drop for Stop {
+            fn drop(&mut self) {
+                let _ = self.0.status();
+            }
+        }
+        let stop = Stop(session("stop"));
+        assert!(session("start").args(["1280x800", "--scale", "1", "--owner", "none", "--home"]).arg(&home).status().unwrap().success());
+        let env: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("desks/bubble/env.json")).unwrap()).unwrap();
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("TMPDIR", dir)
+            .env("OLO_REALTIME", "0")
+            .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/no-bus", dir.display()))
+            .env("PULSE_SERVER", format!("unix:{}/no-sound", dir.display()));
+        for (key, value) in env.as_object().unwrap() {
+            if let Some(value) = value.as_str() {
+                child.env(key, value);
+            }
+        }
+        child.env("OLO_BUBBLE_CLICK_CHILD", "1").args(["--ignored", "--exact", std::thread::current().name().unwrap()]);
+        let clicked = child.status().unwrap();
+        drop(stop);
+        scratch.close().unwrap();
+        assert!(clicked.success(), "{clicked}");
+    }
+
+    /// A window that says where each press on it was (points in it).
+    struct Under(mpsc::Sender<Point<Pixels>>);
+
+    impl View for Under {
+        type Message = ();
+
+        fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+            div().size_full().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|under: &mut Under, e: &MouseDownEvent, _| {
+                    let _ = under.0.send(e.position);
+                }),
+            )
+        }
+    }
+
+    /// In the test's session (1280 × 800 points at 1×): a window under the
+    /// bubble, and four clicks. The first and the last are on the window,
+    /// away from the bubble, so it always hears them; between them, one on
+    /// the circle's middle and one in a corner of the bubble's square.
+    /// The window must hear the corner's alone.
+    fn clicks_in_the_session() {
+        use olo_protocol::{Client, EventKind, Frame, Reply, Request, SyntheticEvent};
+
+        let (ran, running) = mpsc::channel();
+        std::thread::spawn(move || {
+            olo_kit::run("olo.bubble-click-test", move |_| {
+                olo_kit::stay_resident();
+                let _ = ran.send(());
+            })
+        });
+        running.recv_timeout(HANG_GUARD).expect("the program runs");
+        let (heard, presses) = mpsc::channel();
+        let under = olo_kit::open_window(WindowOptions::new("Under the Bubble", 400.0, 340.0), move |_| Under(heard));
+        let bubble = open(None, "Test Camera".into(), Latest::default(), None);
+        // Both on the screen before any click: looked for again each time
+        // the screen draws something new, as a window draws only once
+        // app_server has configured it. (Asked before the first look, so
+        // no drawing is missed between looks.)
+        let mut painted = Client::connect().expect("app_server answers").answers_within(HANG_GUARD).into_events_of(&[EventKind::Painted]).expect("app_server says when the screen changes");
+        while !(olo_kit::wait_for_window_picture(under.id(), HANG_GUARD) && olo_kit::wait_for_window_picture(bubble.id(), HANG_GUARD)) {
+            painted.next().expect("the screen draws again").expect("the screen draws again");
+        }
+        let mut server = Client::connect().expect("app_server answers");
+        let Ok(Reply::Windows { windows }) = server.request(&Request::ListWindows) else { panic!("app_server lists its windows") };
+        let shown = windows.iter().find(|w| w.title == "Under the Bubble").expect("the window is listed");
+        // In the screen's bottom right corner, under the bubble.
+        let Some(Frame { width: w, height: h, .. }) = shown.frame else { panic!("the window has its frame") };
+        server.request(&Request::Place { id: shown.id, frame: Frame { x: 1280 - w, y: 800 - h, width: w, height: h } }).expect("the window is placed");
+        let outer = f64::from(SIDE + 2.0 * SHADOW);
+        let (left, top) = (1280.0 - f64::from(MARGIN) - outer, 800.0 - f64::from(MARGIN) - outer);
+        let middle = circle(point(px(left as f32), px(top as f32))).center();
+        let (away, corner) = ((left - 100.0, top + 20.0), (left + 3.0, top + 3.0));
+        for (x, y) in [away, (f64::from(f32::from(middle.x)), f64::from(f32::from(middle.y))), corner, away] {
+            let click = vec![SyntheticEvent::Move { x, y }, SyntheticEvent::Button { button: 0x110, pressed: true }, SyntheticEvent::Button { button: 0x110, pressed: false }];
+            server.request(&Request::Synthetic { events: click }).expect("app_server clicks");
+        }
+        // The first press says where the window is; the rest are put on
+        // the screen by it, up to the second click away.
+        let first = presses.recv_timeout(HANG_GUARD).expect("the window hears the click away from the bubble");
+        let (dx, dy) = (away.0 - f64::from(f32::from(first.x)), away.1 - f64::from(f32::from(first.y)));
+        let near = |(x, y): (f64, f64), (ax, ay): (f64, f64)| (x - ax).abs() < 1.0 && (y - ay).abs() < 1.0;
+        let mut between = Vec::new();
+        loop {
+            let p = presses.recv_timeout(HANG_GUARD).expect("the window hears the second click away from the bubble");
+            let on_screen = (f64::from(f32::from(p.x)) + dx, f64::from(f32::from(p.y)) + dy);
+            if near(on_screen, away) {
+                break;
+            }
+            between.push(on_screen);
+        }
+        assert!(between.len() == 1 && near(between[0], corner), "the window heard {between:?} between the clicks away from the bubble, not the corner's {corner:?} alone");
     }
 }

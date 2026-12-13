@@ -2491,6 +2491,18 @@ impl<'a> WindowCx<'a> {
         self.on_display(move |window| window.set_layer_margin(margin));
     }
 
+    /// The part of the window that takes the pointer, in points from its
+    /// top left (None: all of it, as a window starts; an empty list: none
+    /// of it). A click elsewhere goes to what is under the window, so a
+    /// round or shaped overlay leaves its transparent corners and its
+    /// shadow to the windows below (the camera bubble takes clicks on its
+    /// circle alone). Each rectangle is grown out to whole points. Like
+    /// `set_layer_margin`, it applies at once, and holds until it is set
+    /// again.
+    pub fn set_input_region(&self, region: Option<Vec<Bounds<Pixels>>>) {
+        self.on_display(move |window| window.set_input_region(region));
+    }
+
     /// A layer surface moved to other edges (top, bottom, left, right
     /// anchored) and given another exclusive zone (the points it keeps
     /// from windows along the edge it's on): Deskbar moved to another
