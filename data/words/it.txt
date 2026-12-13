@@ -26551,3 +26551,9 @@ Aggiorna Olo per aprire la cassaforte
 
 Site
 Sito
+
+Tooltips show after:
+Mostra suggerimenti dopo:
+
+Both are for every program, and for the touchpad too.
+Entrambe le impostazioni valgono per tutti i programmi, anche con il touchpad.

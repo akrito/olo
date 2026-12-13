@@ -26546,3 +26546,9 @@ Olo zum Öffnen des Tresors aktualisieren
 
 Site
 Website
+
+Tooltips show after:
+Tooltips nach:
+
+Both are for every program, and for the touchpad too.
+Beides gilt in allen Programmen, auch für das Touchpad.

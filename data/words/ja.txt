@@ -26292,3 +26292,9 @@ Update Olo to open this vault
 
 Site
 サイト
+
+Tooltips show after:
+ヒントの表示まで:
+
+Both are for every program, and for the touchpad too.
+どちらの設定もすべてのプログラムに適用され、タッチパッドでも有効です。

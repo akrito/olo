@@ -26292,3 +26292,9 @@ Update Olo to open this vault
 
 Site
 사이트
+
+Tooltips show after:
+도움말 표시 지연:
+
+Both are for every program, and for the touchpad too.
+두 설정은 모든 프로그램과 터치패드에도 적용됩니다.

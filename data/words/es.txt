@@ -26551,3 +26551,9 @@ Actualiza Olo para abrir esta bóveda
 
 Site
 Sitio
+
+Tooltips show after:
+Mostrar ayudas tras:
+
+Both are for every program, and for the touchpad too.
+Ambos ajustes se aplican en todos los programas, también con el panel táctil.

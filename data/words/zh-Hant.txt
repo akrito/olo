@@ -26292,3 +26292,9 @@ Update Olo to open this vault
 
 Site
 網站
+
+Tooltips show after:
+工具提示延遲：
+
+Both are for every program, and for the touchpad too.
+這兩項設定會套用到所有程式，也適用於觸控板。

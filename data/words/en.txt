@@ -8763,3 +8763,5 @@ Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault�
 Passwords couldn’t record the last sync. Review the changes at the next sync.
 Update Olo to open this vault
 Site
+Tooltips show after:
+Both are for every program, and for the touchpad too.

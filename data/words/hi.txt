@@ -26549,3 +26549,9 @@ Update Olo to open this vault
 
 Site
 साइट
+
+Tooltips show after:
+टूलटिप में देरी:
+
+Both are for every program, and for the touchpad too.
+दोनों सेटिंग सभी प्रोग्राम में लागू होती हैं, टचपैड के लिए भी।

@@ -26551,3 +26551,9 @@ Atualize o Olo para abrir este cofre
 
 Site
 Site
+
+Tooltips show after:
+Mostrar dicas após:
+
+Both are for every program, and for the touchpad too.
+Os dois ajustes valem para todos os programas, inclusive ao usar o touchpad.

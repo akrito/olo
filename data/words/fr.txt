@@ -26550,3 +26550,9 @@ Mettez Olo à jour pour ouvrir ce coffre
 
 Site
 Site
+
+Tooltips show after:
+Infobulles après :
+
+Both are for every program, and for the touchpad too.
+Ces deux réglages s’appliquent à tous les programmes, y compris avec le pavé tactile.

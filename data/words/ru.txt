@@ -27057,3 +27057,9 @@ Update Olo to open this vault
 
 Site
 Сайт
+
+Tooltips show after:
+Подсказки через:
+
+Both are for every program, and for the touchpad too.
+Обе настройки действуют во всех программах, в том числе при работе с тачпадом.

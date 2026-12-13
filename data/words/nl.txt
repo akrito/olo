@@ -26546,3 +26546,9 @@ Werk Olo bij om deze kluis te openen
 
 Site
 Website
+
+Tooltips show after:
+Tooltips na:
+
+Both are for every program, and for the touchpad too.
+Beide instellingen gelden in alle programma’s, ook voor het touchpad.
