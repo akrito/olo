@@ -29067,3 +29067,21 @@ Antigravity 的两次配额检查均超过了 30 秒。
 
 Armada couldn’t tell how much quota {} has left.
 Armada 无法确定 {} 的剩余配额。
+
+Now: another scheduler is loaded ({}), not by Olo.
+当前运行的是另一个调度器（{}），它并非由 Olo 加载。
+
+Now: another scheduler is loaded ({}) where LAVD would be.
+当前运行的是另一个调度器（{}），取代了 LAVD。
+
+Now: the kernel's own is scheduling.
+当前运行的是内核自带的调度器。
+
+LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
+已选择 LAVD，但当前运行的是内核自带的调度器。LAVD 已停止运行或被内核停用。请在 Logs 的 olo-scheduler 条目中查看原因。
+
+{} KB/s
+{} KB/秒
+
+{} MB/min
+{} MB/分钟

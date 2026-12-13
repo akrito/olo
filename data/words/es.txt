@@ -29348,3 +29348,21 @@ Antigravity tardó más de 30 segundos en ambos intentos de comprobar la cuota.
 
 Armada couldn’t tell how much quota {} has left.
 Armada no pudo determinar la cuota restante de {}.
+
+Now: another scheduler is loaded ({}), not by Olo.
+Hay otro planificador activo ({}). No lo ha cargado Olo.
+
+Now: another scheduler is loaded ({}) where LAVD would be.
+Hay otro planificador activo ({}) en lugar de LAVD.
+
+Now: the kernel's own is scheduling.
+Está activo el planificador del kernel.
+
+LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
+Se ha elegido LAVD, pero ahora está activo el planificador del kernel. LAVD se ha detenido o el kernel lo ha desactivado. Consulte el motivo en Logs, en olo-scheduler.
+
+{} KB/s
+{} KB/s
+
+{} MB/min
+{} MB/min

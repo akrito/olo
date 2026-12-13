@@ -6037,7 +6037,11 @@ it.
   (`STACKED_PAIR`, now 0, `STACKED_GAP`); asked its least
   and most widths (`MinContent`, `MaxContent`), it says its own
   (`facts_widths`: stacked at the least, side by side at the most). `style::card(window, r, p, hover, selected)` paints a
-  card's paper and shadow; `style::thousands(n)` writes "12,345".
+  card's paper and shadow. `style::thousands(n)` writes "12,345".
+  `style::decimal(v)` rounds a reading to one decimal place in the
+  window’s language ("2,0" in German, "2.0" in Japanese). Pass the
+  result to `tr!` when the unit belongs in the translation, as on the
+  Watchdog tab in Performance preferences.
 - `menu::shortcut_command(cx, keystroke)`: the menu bar command
   a keystroke chooses, for a view that takes the keys itself and lets
   one through (Agent Screens' ⌘K while controlling). An item that's

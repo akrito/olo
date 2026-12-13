@@ -1811,6 +1811,15 @@ pub fn thousands(n: usize) -> String {
     out
 }
 
+/// A reading rounded to one decimal place in the current language.
+pub fn decimal(v: f64) -> String {
+    let value = format!("{v:.1}");
+    match crate::words::current().code {
+        "de" | "es" | "fr" | "it" | "nl" | "pt-BR" | "ru" => value.replace('.', ","),
+        _ => value,
+    }
+}
+
 /// A rubber-band selection rectangle (Tracker, desktop, any list): a
 /// one-pixel navigation-blue frame over a faint tint of the same colour.
 pub fn selection_band(g: &mut Painter, r: Bounds<Pixels>, palette: &Palette) {
@@ -2336,6 +2345,16 @@ pub fn paint_swatch(g: &mut Painter, b: Bounds<Pixels>, color: Hsla, p: &Palette
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn decimals_follow_the_language_of_the_window() {
+        crate::test_language::in_language("de", || {
+            assert_eq!(decimal(2.0), "2,0");
+            assert_eq!(decimal(11.48), "11,5");
+            crate::words::set("ja");
+            assert_eq!(decimal(2.0), "2.0");
+            assert_eq!(decimal(11.48), "11.5");
+        });
+    }
 
     /// Keys down a menu's column stand in one column whatever the key:
     /// the modifiers' right edge as far from the column's right before a

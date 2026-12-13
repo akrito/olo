@@ -29174,7 +29174,7 @@ The system's services are still kept off it.
 Systeemdiensten mogen deze kern nog niet gebruiken.
 
 Now: {} is scheduling.
-Actieve planner: {}
+Actieve scheduler: {}
 
 The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.
 De kernel kon de energiestand van de grafische kaart niet wijzigen en meldt een fout. De driver reageert mogelijk niet bij het decoderen van video, het coderen van schermopnamen of het aansturen van een aangesloten scherm. Bewaar je werk en herstart de computer om de kaart weer te gebruiken.
@@ -29343,3 +29343,21 @@ Beide quotacontroles van Antigravity duurden langer dan 30 seconden.
 
 Armada couldn’t tell how much quota {} has left.
 Armada kon niet bepalen hoeveel quotum {} nog heeft.
+
+Now: another scheduler is loaded ({}), not by Olo.
+Er is een andere scheduler actief ({}). Olo heeft deze niet geladen.
+
+Now: another scheduler is loaded ({}) where LAVD would be.
+In plaats van LAVD is een andere scheduler actief ({}).
+
+Now: the kernel's own is scheduling.
+De eigen scheduler van de kernel is actief.
+
+LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
+LAVD is gekozen, maar de eigen scheduler van de kernel is nu actief. LAVD is gestopt of de kernel heeft LAVD uitgeschakeld. De reden staat in Logs onder olo-scheduler.
+
+{} KB/s
+{} KB/s
+
+{} MB/min
+{} MB/min

@@ -29067,3 +29067,21 @@ Antigravity の使用枠の確認に 2 回とも 30 秒以上かかりました�
 
 Armada couldn’t tell how much quota {} has left.
 Armada は {} の使用枠の残りを確認できませんでした。
+
+Now: another scheduler is loaded ({}), not by Olo.
+別のスケジューラー（{}）が動作中です。Oloが読み込んだものではありません。
+
+Now: another scheduler is loaded ({}) where LAVD would be.
+LAVDの代わりに別のスケジューラー（{}）が動作中です。
+
+Now: the kernel's own is scheduling.
+カーネルのスケジューラーが動作中です。
+
+LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
+LAVDが選択されていますが、現在はカーネルのスケジューラーが動作中です。LAVDが停止したか、カーネルがLAVDを無効にしました。理由はLogsの「olo-scheduler」で確認できます。
+
+{} KB/s
+{} KB/秒
+
+{} MB/min
+{} MB/分

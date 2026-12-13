@@ -29067,3 +29067,21 @@ Antigravity에서 할당량을 두 번 확인했지만 모두 30초를 넘겼습
 
 Armada couldn’t tell how much quota {} has left.
 Armada에서 {}의 남은 할당량을 확인할 수 없습니다.
+
+Now: another scheduler is loaded ({}), not by Olo.
+다른 스케줄러({})가 실행 중입니다. Olo가 불러온 스케줄러가 아닙니다.
+
+Now: another scheduler is loaded ({}) where LAVD would be.
+LAVD 대신 다른 스케줄러({})가 실행 중입니다.
+
+Now: the kernel's own is scheduling.
+커널 자체 스케줄러가 실행 중입니다.
+
+LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
+LAVD를 선택했지만 현재 커널 자체 스케줄러가 실행 중입니다. LAVD가 중지되었거나 커널이 LAVD를 비활성화했습니다. 이유는 Logs의 olo-scheduler 항목에서 확인할 수 있습니다.
+
+{} KB/s
+{} KB/초
+
+{} MB/min
+{} MB/분

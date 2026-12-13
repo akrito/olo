@@ -1219,18 +1219,10 @@ fn model_count(n: usize) -> String {
     digits
 }
 
-fn decimal(v: f64) -> String {
-    let value = format!("{v:.1}");
-    match olo_kit::words::current().code {
-        "de" | "es" | "fr" | "it" | "nl" | "pt-BR" | "ru" => value.replace('.', ","),
-        _ => value,
-    }
-}
-
 /// "98.8%", "100%".
 fn percent(v: f64) -> String {
     let p = v * 100.0;
-    let number = if (0.05..99.95).contains(&p) { decimal(p) } else { format!("{p:.0}") };
+    let number = if (0.05..99.95).contains(&p) { style::decimal(p) } else { format!("{p:.0}") };
     match olo_kit::words::current().code {
         "de" | "es" | "fr" | "ru" => format!("{number}\u{a0}%"),
         _ => format!("{number}%"),
@@ -1241,7 +1233,7 @@ fn us_text(us: u32) -> String {
     match us {
         0 => tr("under 1 µs").into(),
         1..1000 => format!("{us} µs"),
-        _ => format!("{} ms", decimal(us as f64 / 1000.0)),
+        _ => format!("{} ms", style::decimal(us as f64 / 1000.0)),
     }
 }
 
@@ -1338,7 +1330,7 @@ fn ai(app: &Activity, inner: f32, cx: &Cx<Activity>) -> Vec<Element> {
             olo_kit::tr!("{} at {}", day, at)
         }).unwrap_or_default();
         let ms = t.micros as f64 / 1000.0;
-        rows.push((tr("Last").into(), olo_kit::tr!("{}: {} examples, {} steps, {} ms on the {}", when, model_count(t.examples), model_count(t.steps), decimal(ms), backend(&t.backend))));
+        rows.push((tr("Last").into(), olo_kit::tr!("{}: {} examples, {} steps, {} ms on the {}", when, model_count(t.examples), model_count(t.steps), style::decimal(ms), backend(&t.backend))));
         // (What's in use: the new weights if kept, else those before.)
         let in_use = if t.kept { t.after.top1 } else { t.before.top1 } as f64;
         rows.push((olo_kit::words::tr("Right first").into(), olo_kit::tr!("{} of your newest commands, kept back to test it ({} hand-written)", percent(in_use), percent(t.baseline.top1 as f64))));

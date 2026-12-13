@@ -7,6 +7,12 @@
 //! app does the same way.
 
 #[cfg(test)]
+extern crate self as olo_kit;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[cfg(test)]
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
 

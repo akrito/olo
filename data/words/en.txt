@@ -9688,3 +9688,9 @@ Quota checks need Antigravity 1.5.30 or later. This host has {}.
 Armada can’t read the usage output from Antigravity {} yet.
 Antigravity took more than 30 seconds on both quota checks.
 Armada couldn’t tell how much quota {} has left.
+Now: another scheduler is loaded ({}), not by Olo.
+Now: another scheduler is loaded ({}) where LAVD would be.
+Now: the kernel's own is scheduling.
+LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
+{} KB/s
+{} MB/min

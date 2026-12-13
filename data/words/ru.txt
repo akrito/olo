@@ -29898,3 +29898,21 @@ Antigravity took more than 30 seconds on both quota checks.
 
 Armada couldn’t tell how much quota {} has left.
 Armada не удалось определить остаток квоты {}.
+
+Now: another scheduler is loaded ({}), not by Olo.
+Сейчас работает другой планировщик ({}). Его загрузил не Olo.
+
+Now: another scheduler is loaded ({}) where LAVD would be.
+Вместо LAVD работает другой планировщик ({}).
+
+Now: the kernel's own is scheduling.
+Сейчас работает встроенный планировщик ядра.
+
+LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
+Выбран LAVD, но сейчас работает встроенный планировщик ядра. LAVD остановился или ядро отключило его. Причина указана в Logs в разделе olo-scheduler.
+
+{} KB/s
+{} КБ/с
+
+{} MB/min
+{} МБ/мин

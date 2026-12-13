@@ -29346,3 +29346,21 @@ Antigravity को दोनों बार कोटा जाँचने म
 
 Armada couldn’t tell how much quota {} has left.
 Armada यह पता नहीं लगा पाया कि {} का कितना कोटा बचा है।
+
+Now: another scheduler is loaded ({}), not by Olo.
+अभी दूसरा शेड्यूलर ({}) चल रहा है। इसे Olo ने लोड नहीं किया है।
+
+Now: another scheduler is loaded ({}) where LAVD would be.
+अभी LAVD की जगह दूसरा शेड्यूलर ({}) चल रहा है।
+
+Now: the kernel's own is scheduling.
+अभी कर्नेल का अपना शेड्यूलर चल रहा है।
+
+LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
+LAVD चुना गया है, लेकिन अभी कर्नेल का अपना शेड्यूलर चल रहा है। LAVD रुक गया है या कर्नेल ने उसे बंद कर दिया है। वजह जानने के लिए Logs में olo-scheduler देखें।
+
+{} KB/s
+{} KB/सेकंड
+
+{} MB/min
+{} MB/मिनट

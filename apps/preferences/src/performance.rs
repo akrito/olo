@@ -868,10 +868,7 @@ fn scheduler_tab(ui: &mut Ui, shared: &Arc<Mutex<Scheduler>>) {
         match (&sch.applying, &sch.said) {
             (Some(_), _) => ui.note("Setting it: an administrator’s password is asked…"),
             (None, Some(Err(why))) => ui.add(StringView::new(olo_kit::tr!("Not changed. {}", why)).wrap(true).color(style::c(theme::palette().failure))),
-            _ => match state.loaded.as_deref().and_then(scheduler::lavd_version) {
-                Some(name) => ui.note(olo_kit::tr!("Now: {} is scheduling.", name)),
-                None => ui.note(state.now()),
-            },
+            _ => ui.note(olo_kit::words::of_said(&state.now())),
         }
         ui.note("Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.");
     });
@@ -1151,11 +1148,12 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
                 let stuck = ui.collect(|ui| {
                     section(ui, "Stuck in a loop");
                     pair(ui, ("Busy at least", th.spin_cpu, 50.0..=400.0, 5.0, olo_kit::tr!("{}% of a core", format!("{:.0}", th.spin_cpu)), |t, v| t.spin_cpu = v), Some(("For", th.spin_minutes, 0.5..=30.0, 0.5, format!("{:.1} min", th.spin_minutes), |t, v| t.spin_minutes = v)));
-                    pair(ui, ("Waits less than", th.spin_switches, 0.0..=50.0, 0.5, olo_kit::tr!("{} a second", format!("{:.1}", th.spin_switches)), |t, v| t.spin_switches = v), Some(("And I/O under", th.spin_io_kb, 0.0..=256.0, 1.0, format!("{:.0} KB/s", th.spin_io_kb), |t, v| t.spin_io_kb = v)));
+                    pair(ui, ("Waits less than", th.spin_switches, 0.0..=50.0, 0.5, olo_kit::tr!("{} a second", format!("{:.1}", th.spin_switches)), |t, v| t.spin_switches = v), Some(("And I/O under", th.spin_io_kb, 0.0..=256.0, 1.0, olo_kit::tr!("{} KB/s", format!("{:.0}", th.spin_io_kb)), |t, v| t.spin_io_kb = v)));
                 });
                 let leaks = ui.collect(|ui| {
                     section(ui, "Leaking memory");
-                    pair(ui, ("Growing for", th.leak_minutes, 5.0..=240.0, 5.0, format!("{:.0} min", th.leak_minutes), |t, v| t.leak_minutes = v), Some(("At least", th.leak_rate_mb, 0.5..=50.0, 0.5, format!("{:.1} MB/min", th.leak_rate_mb), |t, v| t.leak_rate_mb = v)));
+                    let rate = style::decimal(f64::from(th.leak_rate_mb));
+                    pair(ui, ("Growing for", th.leak_minutes, 5.0..=240.0, 5.0, format!("{:.0} min", th.leak_minutes), |t, v| t.leak_minutes = v), Some(("At least", th.leak_rate_mb, 0.5..=50.0, 0.5, olo_kit::tr!("{} MB/min", rate), |t, v| t.leak_rate_mb = v)));
                     pair(ui, ("By at least", th.leak_growth_mb, 50.0..=4000.0, 50.0, format!("{:.0} MB", th.leak_growth_mb), |t, v| t.leak_growth_mb = v), Some(("Steadily (fit)", th.leak_fit, 0.5..=0.99, 0.01, format!("R² {:.2}", th.leak_fit), |t, v| t.leak_fit = v)));
                 });
                 let memory = ui.collect(|ui| {
@@ -1202,21 +1200,32 @@ fn scheduler_names_the_running_version_and_the_reserved_core_action_in_german() 
         let panel = panel::Panel::Performance;
         let (w, h) = panel.design();
         let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
-        for (keep_core, action) in [(true, "Vom Kern fernhalten"), (false, "Kern wieder freigeben")] {
+        for (chosen, loaded, expected) in [
+            (Choice::Lavd, Some("lavd_1.1.4_x86_64_unknown_linux_gnu"), "Aktiver Scheduler: LAVD 1.1.4"),
+            (Choice::Kernel, Some("scx_sample"), "Ein anderer Scheduler ist aktiv (scx_sample). Olo hat ihn nicht geladen."),
+            (Choice::Lavd, Some("scx_sample"), "Anstelle von LAVD ist ein anderer Scheduler aktiv (scx_sample)."),
+            (Choice::Kernel, None, "Der Scheduler des Kernels ist aktiv."),
+            (Choice::Lavd, None, "LAVD ist ausgewählt, aber der Scheduler des Kernels ist aktiv. LAVD wurde beendet oder vom Kernel abgeschaltet. Den Grund finden Sie in Logs unter olo-scheduler."),
+        ] {
+            let keep_core = loaded.is_some();
             let settings = olo_protocol::Settings { keep_core, ..Default::default() };
             crate::set_for_tests(crate::Prefs { settings: Some(settings.clone()), ..crate::lint::fresh_prefs() });
             let open = move |cx: &mut Cx<PanelView>| {
                 let mut view = PanelView::new(panel, settings.clone(), cx);
                 let st = state_of(&mut view).unwrap();
+                let mut sch = st.scheduler.lock().unwrap();
+                sch.state = Some(Some(scheduler::State { chosen, installed: true, loaded: loaded.map(String::from) }));
                 if !keep_core {
-                    st.scheduler.lock().unwrap().system_kept = Some(vec![2]);
+                    sch.system_kept = Some(vec![2]);
                 }
+                drop(sch);
                 show_tab(st, "Scheduler");
                 view
             };
             let nodes = lint.tree_after(&options, open, |_, _| {});
             let names: Vec<_> = nodes.iter().filter_map(|n| n.name.as_deref()).collect();
-            assert!(names.contains(&"Aktiver Scheduler: LAVD 1.1.4"), "{names:?}");
+            assert!(names.contains(&expected), "{names:?}");
+            let action = if keep_core { "Vom Kern fernhalten" } else { "Kern wieder freigeben" };
             assert!(names.contains(&action), "{names:?}");
             if !keep_core {
                 assert!(names.contains(&"Systemdienste dürfen diesen Kern noch nicht verwenden."), "{names:?}");
