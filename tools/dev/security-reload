@@ -107,7 +107,7 @@ def run(args, archive):
         up.check_returncode()
         subprocess.run([*VM, "copy", name, archive, "/home/sam/check.tar"], check=True)
         ssh = [*VM, "ssh", name]
-        command = (f"test \"$(hostname)\" = {name} && mkdir work && cd work && "
+        command = (f"test \"$(cat /proc/sys/kernel/hostname)\" = {name} && mkdir work && cd work && "
                    "tar xf ../check.tar && sha256sum -c SHA256SUMS && "
                    f"sudo -n /usr/bin/python3 -I -u check {name} {args.build}")
         with (args.report / "guest.log").open("wb") as log:
