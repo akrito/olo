@@ -18738,9 +18738,10 @@ Where a window shows a service's words, the service marks them
 window gives them in the person's language with `words::of_said(text)`.
 An exact match wins. Otherwise the kit looks for two words together
 in the template, words at both ends, or a verb with a quoted value
-like `Move “{}”`. A lone word at one end needs a number next to it,
-as in `3 backups` or `tree, git, unzip and 2 more`. A template with
-`{n}` takes a number as its only value. The kit uses it to choose
+like `Move “{}”`. A lone word at one end needs a figure next to it,
+as in `3 backups`, `tree, git, unzip and 2 more` or `1.2 GB freed`.
+The figure can include separators and one unit of size, time or
+percentage. A template with `{n}` takes only digits. The kit uses it to choose
 the plural form. A count after a name, as in `“Reports” and 2 more`,
 uses ordinary `{}` slots, so choose wording that fits every number.
 A join like `{} stopped {}` tells too little about the sentence.

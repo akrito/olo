@@ -298,11 +298,28 @@ impl Pattern {
             return None;
         }
         parts.push(rest);
-        if self.number.is_some_and(|i| !parts[i].bytes().all(|b| b.is_ascii_digit())) {
-            return None;
+        if let Some(i) = self.number {
+            let value = parts[i];
+            let valid = if self.counted { value.bytes().all(|b| b.is_ascii_digit()) } else { figure(value) };
+            if !valid {
+                return None;
+            }
         }
         Some(parts)
     }
+}
+
+/// A displayed amount, as in “1.2 GB freed”. A short word like “are”
+/// in “2 are running” must not pass for a unit.
+fn figure(text: &str) -> bool {
+    let amount = text.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%');
+    let units = &text[amount.len()..];
+    let digits = match units {
+        "" => amount,
+        "B" | "kB" | "KB" | "MB" | "GB" | "TB" | "KiB" | "MiB" | "GiB" | "TiB" | "ms" | "s" | "min" | "h" | "d" | "%" => amount.strip_suffix([' ', '\u{a0}', '\u{2009}', '\u{202f}']).unwrap_or(amount),
+        _ => return false,
+    };
+    digits.split(['.', ',', ' ', '\u{a0}', '\u{2009}', '\u{202f}']).all(|group| !group.is_empty() && group.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The sentence of `patterns` that `text` is, with its parts: of two
@@ -859,7 +876,13 @@ mod tests {
         for path in [path, "~/Studio/Website"] {
             assert_eq!(audit(&format!("{path} · {cpu} · Stopped")), Some(Audit::English));
         }
-        assert_eq!(audit("0% CPU"), Some(Audit::English));
+        // A missed lookup still counts when the program has formatted the size or count.
+        let labels = ["0% CPU", "12.5% CPU", "1.2 GB freed", "1,024 bytes", "2 of 3,000 files", "1.25 GB of 2.50 TB free", "1.2\u{a0}MB left", "3\u{2009}000 bytes", "3 min ago"];
+        let missed: Vec<_> = labels.into_iter().filter(|s| audit(s) != Some(Audit::English)).collect();
+        assert!(missed.is_empty(), "missed English labels: {missed:?}");
+        for line in ["2 test desktops are still running", "2 are running", "12 MB KB left"] {
+            assert_eq!(audit(line), Some(Audit::Unchecked), "{line}");
+        }
     }
 
     /// What a catalog costs a program that starts in its language
@@ -924,6 +947,7 @@ mod tests {
         assert_eq!(c.retell("1 backups and the unfinished one").as_deref(), Some("1 Sicherung und die unfertige"));
         assert_eq!(c.retell("4 backups and the unfinished one").as_deref(), Some("4 Sicherungen und die unfertige"));
         assert_eq!(c.retell("some backups and the unfinished one"), None, "a count's part is a number");
+        assert_eq!(c.retell("1,000 backups and the unfinished one"), None, "plural rules need bare digits");
         assert_eq!(c.retell("Disk: full"), None, "too few words of its own");
         assert_eq!(c.retell("ab more"), None, "two parts side by side");
         assert_eq!(c.retell("Started  ago"), None, "a part is something");
