@@ -43,6 +43,9 @@ mod web;
 #[cfg(test)]
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
 
 use olo_sync::Mutex;
 use std::{

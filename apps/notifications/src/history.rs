@@ -149,7 +149,7 @@ fn entry_menu(e: &store::Entry, archived: bool) -> Menu {
 
 /// The local date of `secs`: (a key that differs from day to day, its
 /// heading).
-fn day(secs: u64) -> (i64, String) {
+fn day(secs: u64, today: u64) -> (i32, String) {
     let local = |t: u64| {
         // SAFETY: localtime_r writes into the zeroed struct we own.
         unsafe {
@@ -158,11 +158,11 @@ fn day(secs: u64) -> (i64, String) {
             tm
         }
     };
-    let (tm, now) = (local(secs), local(now_secs()));
-    let key = |t: &libc::tm| t.tm_year as i64 * 400 + t.tm_yday as i64;
+    let (tm, now) = (local(secs), local(today));
+    let key = olo_kit::when::day_number(secs as i64);
     const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    let label = match key(&now) - key(&tm) {
+    let label = match olo_kit::when::day_number(today as i64) - key {
         0 => "Today".to_owned(),
         1 => "Yesterday".to_owned(),
         _ => {
@@ -170,7 +170,7 @@ fn day(secs: u64) -> (i64, String) {
             if tm.tm_year == now.tm_year { d } else { format!("{d}, {}", tm.tm_year + 1900) }
         }
     };
-    (key(&tm), label)
+    (key, label)
 }
 
 /// "14:05".
@@ -203,7 +203,7 @@ fn items(entries: &[store::Entry], shown: &[usize], unread: usize, view: History
             }
             let mut last = None;
             for &i in &shown[unread..] {
-                let (key, label) = day(entries[i].time);
+                let (key, label) = day(entries[i].time, now_secs());
                 if last != Some(key) {
                     out.push(Item::Day(label));
                     last = Some(key);
@@ -2552,6 +2552,15 @@ mod tests {
 
     fn entry(id: u32, app: &str, summary: &str, time: u64) -> store::Entry {
         store::Entry { id, app: app.into(), summary: summary.into(), time, ..Default::default() }
+    }
+
+    #[test]
+    fn local_dates_new_years_day_follows_december_31() {
+        crate::test_language::in_language("en", || {
+            let january = 1_798_761_600;
+            assert_eq!(day(january - 1, january).1, "Yesterday");
+            assert_eq!(day(january, january).1, "Today");
+        });
     }
 
     #[test]
