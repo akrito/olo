@@ -75,14 +75,17 @@ fn title() -> String {
 /// The window, on the Rex server of the host `key` (`update`: straight
 /// to the question of updating it, once it has been looked at).
 pub fn open(key: &str, update: bool) {
-    rex_live::show_server(Some(key), update);
+    let key = key.to_owned();
     let mut window = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(open) = window.as_ref().filter(|w| w.is_open()) {
-        open.messenger().send(Msg::Changed);
+        open.update(move |_, cx| {
+            rex_live::show_server(cx.window_id(), Some(&key), update);
+            cx.send(Msg::Changed);
+        });
         olo_kit::raise(Some(open));
         return;
     }
-    *window = Some(olo_kit::open_window(options(), ServerWindow::new));
+    *window = Some(olo_kit::open_window(options(), move |cx| ServerWindow::new(&key, update, cx)));
 }
 
 /// The window's own: as tall as what it shows, which is one height at
@@ -119,7 +122,8 @@ impl olo_rex_panels::Holds for ServerWindow {
 }
 
 impl ServerWindow {
-    fn new(cx: &mut Cx<Self>) -> Self {
+    fn new(key: &str, update: bool, cx: &mut Cx<Self>) -> Self {
+        rex_live::show_server(cx.window_id(), Some(key), update);
         let log = widgets::text_view(cx, |v| v.mono(true).size(style::SMALL_SIZE).wrap(false).clear_top(true).empty_text("Reading the log…"));
         // (Told as a change is: a stage that waits moves its bar.)
         cx.send(Msg::Changed);
@@ -129,8 +133,7 @@ impl ServerWindow {
     /// The window of the host `key`'s server, for the layout lint.
     #[cfg(test)]
     pub(crate) fn of(key: &str, cx: &mut Cx<Self>) -> Self {
-        rex_live::show_server(Some(key), false);
-        Self::new(cx)
+        Self::new(key, false, cx)
     }
 
     /// The page, from the app's record of the server.
@@ -185,9 +188,14 @@ impl ServerWindow {
 impl View for ServerWindow {
     type Message = Msg;
 
-    fn window_closing(&mut self, _: &mut Cx<Self>) {
-        // (The host is let go of, and root's connection to it.)
-        rex_live::show_server(None, false);
+    fn window_closing(&mut self, cx: &mut Cx<Self>) {
+        // is_open stays true until the looper exits. Stop reusing this window now.
+        let mut window = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
+        if window.as_ref().is_some_and(|w| w.id() == cx.window_id()) {
+            *window = None;
+        }
+        drop(window);
+        rex_live::show_server(cx.window_id(), None, false);
     }
 
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
@@ -276,4 +284,41 @@ impl View for ServerWindow {
 
 fn px_inset() -> olo_kit::Pixels {
     olo_kit::px(olo_kit::metrics::WINDOW_INSET)
+}
+
+#[test]
+#[ignore = "live: rendering, headless windows"]
+fn closing_an_old_server_window_leaves_the_new_one_its_page() {
+    use std::{sync::mpsc, time::Duration};
+
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+    let _lint = olo_kit::lint::Lint::new();
+    let open = || {
+        let (tx, rx) = mpsc::channel();
+        let window = olo_kit::open_window(options(), move |cx| {
+            let view = ServerWindow::of("dev-box", cx);
+            tx.send(()).unwrap();
+            view
+        });
+        rx.recv_timeout(HANG_GUARD).expect("the server window opened");
+        assert!(matches!(rex_live::server(), Of::Said(_)));
+        window
+    };
+    let close = |window: WindowHandle<ServerWindow>| {
+        let (tx, rx) = mpsc::channel();
+        let id = window.id();
+        window.looper().post(move |looper| {
+            // The closing callback runs before with_window_on returns.
+            olo_kit::with_window_on(looper, id, |cx| cx.close_window()).unwrap();
+            tx.send(()).unwrap();
+        });
+        rx.recv_timeout(HANG_GUARD).expect("the server window closed");
+    };
+
+    let first = open();
+    let second = open();
+    close(first);
+    assert!(matches!(rex_live::server(), Of::Said(_)), "the first window cleared the second window's page");
+    close(second);
+    assert!(matches!(rex_live::server(), Of::Nothing), "the last window left the server selected");
 }

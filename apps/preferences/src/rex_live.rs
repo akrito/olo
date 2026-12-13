@@ -100,7 +100,8 @@ struct Live {
     /// The tab of that host's page asked for by name, until an app that
     /// has the page has been asked for it.
     host_tab: Option<String>,
-    server_asked: Option<(String, bool)>,
+    /// The window that selected the server, the host and whether to update.
+    server_asked: Option<(olo_kit::WindowId, String, bool)>,
     /// The app's other windows of a host that are open here, by the page
     /// each draws ([`window_open`]): asked of the app while they are. (A
     /// page as many times as windows draw from it: the repositories'
@@ -227,7 +228,7 @@ fn heard(epoch: u64, tell: Tell) {
                         let tab = live.host_tab.take();
                         say_do(&mut live, Do::ShowHost { host: Some(host), tab });
                     }
-                    if let Some((host, update)) = live.server_asked.clone() {
+                    if let Some((_, host, update)) = live.server_asked.clone() {
                         say_do(&mut live, Do::ShowServer { host: Some(host), update });
                     }
                 }
@@ -482,9 +483,13 @@ pub fn server() -> Of<Managed> {
 /// sign root in to that host; when the page is shown no more (by this
 /// pane or anybody), the app lets go of the host and of root's
 /// connection to it.
-pub fn show_server(key: Option<&str>, update: bool) {
+pub fn show_server(window: olo_kit::WindowId, key: Option<&str>, update: bool) {
     let mut live = live();
-    live.server_asked = key.map(|key| (key.to_owned(), update));
+    // A previous window can finish closing after this one selected the same host.
+    if key.is_none() && !matches!(live.server_asked, Some((owner, _, _)) if owner == window) {
+        return;
+    }
+    live.server_asked = key.map(|key| (window, key.to_owned(), update));
     if live.demo.is_some() {
         live.server = live.demo_server.clone().filter(|_| key.is_some()).map_or(Of::Nothing, |managed| Of::Said(Box::new(managed)));
         return;
