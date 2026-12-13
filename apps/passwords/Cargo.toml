@@ -13,7 +13,7 @@ olo-crash.workspace = true
 olo-protocol.workspace = true
 olo-kit.workspace = true
 olo-login-key = { path = "../../crates/login-key" }
-olo-kit-base.workspace = true
+olo-kit-base = { workspace = true, features = ["collation"] }
 olo-theme.workspace = true
 olo-system.workspace = true
 olo-fido.workspace = true

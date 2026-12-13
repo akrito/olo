@@ -326,6 +326,30 @@ fn plural(c: ItemCategory) -> SharedString {
     })
 }
 
+struct CategoryRow {
+    category: ItemCategory,
+    name: SharedString,
+    count: usize,
+}
+
+/// The sidebar and the source menu use the same order, even when two
+/// categories have the same name in the chosen language.
+fn category_rows(items: &[ItemOverview], language: &str) -> Vec<CategoryRow> {
+    let mut rows: Vec<CategoryRow> = Vec::new();
+    for item in items.iter().filter(|i| i.state == ItemState::Active) {
+        let category = item.category;
+        match rows.iter_mut().find(|row| row.category == category) {
+            Some(row) => row.count += 1,
+            None => rows.push(CategoryRow { category, name: plural(category), count: 1 }),
+        }
+    }
+    if rows.len() > 1 {
+        let compare = olo_kit_base::files::name_comparison(language);
+        rows.sort_by(|a, b| compare(&a.name, &b.name));
+    }
+    rows
+}
+
 /// What the main window is told by the app.
 pub enum MainMsg {
     /// Something it shows changed.
@@ -342,9 +366,9 @@ pub struct MainView {
     search: Child<SearchField>,
     list: ListModel,
     detail: Child<Detail>,
-    /// The filters, as the search field and the bar have them, and the
-    /// items they were made for (the app's `rev`) and the language.
+    /// The filters and categories follow the items and the language.
     facets: Rc<Vec<Facet>>,
+    categories: Vec<CategoryRow>,
     facets_rev: Option<(u64, &'static str)>,
     /// What the list's cells are drawn from: the items listed, what's
     /// under each title, and what the search marks.
@@ -418,6 +442,7 @@ impl MainView {
             list: ListModel::new(true),
             detail,
             facets: Rc::new(Vec::new()),
+            categories: Vec::new(),
             facets_rev: None,
             rows: Arc::new(Vec::new()),
             subtitles: Rc::new(Vec::new()),
@@ -454,10 +479,11 @@ impl MainView {
         if std::mem::take(&mut a.ui.focus_search) {
             self.search.update(cx, |f, cx| f.focus(cx));
         }
-        // (The filters' values and counts follow the items.)
-        let made = (a.rev, olo_kit::words::current().code);
+        let language = words::current().code;
+        let made = (a.rev, language);
         if self.facets_rev != Some(made) {
             self.facets_rev = Some(made);
+            self.categories = category_rows(&a.items, language);
             self.facets = Rc::new((*a.facets_rc()).clone());
             let facets = self.facets.clone();
             self.search.update(cx, |f, cx| f.set_facets(facets, cx));
@@ -879,19 +905,15 @@ impl MainView {
     /// All Items, each vault, each category there is and the Archive, as
     /// `sources` lists them ("Source" for agents).
     fn source_menu(&mut self, a: &mut Passwords) -> Element {
-        let active = |i: &&ItemOverview| i.state == ItemState::Active;
         let mut names: Vec<SharedString> = vec![SharedString::from("All Items")];
         let mut of: Vec<Source> = vec![Source::All];
         for v in &a.vaults {
             names.push(v.title.clone().into());
             of.push(Source::Vault(v.id.clone()));
         }
-        let mut categories: Vec<ItemCategory> = a.items.iter().filter(active).map(|i| i.category).collect();
-        categories.sort_by_key(|c| c.label());
-        categories.dedup();
-        for cat in categories {
-            names.push(plural(cat));
-            of.push(Source::Category(cat));
+        for row in &self.categories {
+            names.push(row.name.clone());
+            of.push(Source::Category(row.category));
         }
         if a.items.iter().any(|i| i.state == ItemState::Archived) {
             names.push(SharedString::new(crate::item_archive()));
@@ -942,14 +964,10 @@ impl MainView {
                 push(Row::new("vault", v.title.clone()).value(n.to_string()), Some(Source::Vault(v.id.clone())));
             }
         }
-        let mut categories: Vec<ItemCategory> = a.items.iter().filter(active).map(|i| i.category).collect();
-        categories.sort_by_key(|c| c.label());
-        categories.dedup();
-        if !categories.is_empty() {
+        if !self.categories.is_empty() {
             push(Row::heading("Categories"), None);
-            for cat in categories {
-                let n = a.items.iter().filter(active).filter(|i| i.category == cat).count();
-                push(Row::new(icon(cat), plural(cat)).value(n.to_string()), Some(Source::Category(cat)));
+            for row in &self.categories {
+                push(Row::new(icon(row.category), row.name.clone()).value(row.count.to_string()), Some(Source::Category(row.category)));
             }
         }
         let archived = a.items.iter().filter(|i| i.state == ItemState::Archived).count();
