@@ -9,7 +9,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     os::{fd::{AsRawFd, FromRawFd, OwnedFd}, unix::{ffi::OsStrExt, fs::MetadataExt, net::UnixStream}},
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{Arc, mpsc},
     thread,
 };
 use zeroize::Zeroizing;
@@ -24,6 +24,7 @@ pub(crate) enum State {
     Override,
     Uncertain,
     Saved,
+    Cancelled,
 }
 
 use State::{Busy, Conflict, Incomplete, Override, Retry, Saved, Uncertain, Waiting};
@@ -56,6 +57,40 @@ impl Selection<'_> {
         writeln!(socket, "{request}").map_err(|_| Retry)?;
         response(&socket)?;
         Ok(socket)
+    }
+}
+
+/// The run queue and the sign-in deadline can wake a worker that is
+/// waiting for a personal process. Nothing is ever sent to that process.
+#[derive(Clone)]
+pub(crate) struct Cancel(Arc<(UnixStream, UnixStream)>);
+
+impl Cancel {
+    pub(crate) fn new() -> io::Result<Self> {
+        UnixStream::pair().map(|pair| Self(Arc::new(pair)))
+    }
+
+    pub(crate) fn cancel(&self) {
+        let _ = self.0.0.shutdown(std::net::Shutdown::Write);
+    }
+
+    pub(crate) fn wait(&self, writer: Option<&OwnedFd>) -> Result<()> {
+        let event = |fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        let mut events = [event(self.0.1.as_raw_fd()), event(writer.map_or(-1, AsRawFd::as_raw_fd))];
+        loop {
+            // SAFETY: both descriptors live through poll. A negative fd is ignored.
+            let n = unsafe { libc::poll(events.as_mut_ptr(), 2, if writer.is_some() { -1 } else { 0 }) };
+            if n < 0 {
+                if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(Uncertain);
+            }
+            if events[0].revents != 0 {
+                return Err(State::Cancelled);
+            }
+            return if n == 0 || events[1].revents & (libc::POLLIN | libc::POLLHUP) != 0 { Ok(()) } else { Err(Uncertain) };
+        }
     }
 }
 
@@ -94,9 +129,12 @@ fn using(pid: i32, root: &Path, key: &str) -> io::Result<Option<OwnedFd>> {
         return Ok(None);
     }
     let fd = process(pid)?;
-    let mut bytes = Zeroizing::new(Vec::new());
-    fs::File::open(dir.join("environ"))?.take(2_097_153).read_to_end(&mut bytes)?;
-    if bytes.len() > 2_097_152 {
+    // Reserve the whole bounded read so reallocating cannot leave a
+    // previous allocation with environment bytes in it.
+    const CAP: usize = 2 << 20;
+    let mut bytes = Zeroizing::new(Vec::with_capacity(CAP + 1));
+    fs::File::open(dir.join("environ"))?.take(CAP as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > CAP {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let prefix = format!("{key}=");
@@ -108,6 +146,7 @@ fn using(pid: i32, root: &Path, key: &str) -> io::Result<Option<OwnedFd>> {
             }
         }
     }
+    drop(bytes);
     for entry in fs::read_dir(dir.join("fd"))? {
         match fs::read_link(entry?.path()) {
             // A pool worker pins the directory itself. Only a file
@@ -128,9 +167,11 @@ fn variable(cli: CliKind) -> &'static str {
     }
 }
 
-fn wait_for_writers(root: &Path, cli: CliKind, candidates: &impl Fn() -> Result<Vec<i32>>, report: &impl Fn(State)) -> Result<()> {
+pub(crate) fn wait_for_writers(root: &Path, cli: CliKind, stop: &Cancel, candidates: &impl Fn() -> Result<Vec<i32>>, report: &impl Fn(State)) -> Result<()> {
     'scan: loop {
+        stop.wait(None)?;
         for pid in candidates()? {
+            stop.wait(None)?;
             if pid == std::process::id() as i32 {
                 continue;
             }
@@ -141,16 +182,8 @@ fn wait_for_writers(root: &Path, cli: CliKind, candidates: &impl Fn() -> Result<
                 Err(_) => return Err(Uncertain),
             };
             report(Waiting);
-            let mut event = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            loop {
-                // SAFETY: one writable pollfd, its descriptor held until poll returns.
-                if unsafe { libc::poll(&mut event, 1, -1) } > 0 && event.revents & (libc::POLLIN | libc::POLLHUP) != 0 {
-                    continue 'scan;
-                }
-                if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-                    return Err(Uncertain);
-                }
-            }
+            stop.wait(Some(&fd))?;
+            continue 'scan;
         }
         return Ok(());
     }
@@ -259,10 +292,17 @@ impl Session {
 }
 
 #[cfg(not(test))]
-fn processes() -> Result<Vec<i32>> {
+fn processes(roots: &[i32]) -> Result<Vec<i32>> {
+    // These roots are the runs Armada started in this generation.
+    // Other shells and wrappers can inherit its path as well.
     let mut pids = Vec::new();
+    for &pid in roots {
+        pids.push(pid);
+        pids.extend(olo_armada_pty::tree::descendants(pid).into_iter().map(|(child, _)| child));
+    }
+    let known = pids.iter().copied().collect::<std::collections::HashSet<_>>();
     for entry in fs::read_dir("/proc").map_err(|_| Uncertain)? {
-        if let Ok(pid) = entry.map_err(|_| Uncertain)?.file_name().to_string_lossy().parse() {
+        if let Ok(pid) = entry.map_err(|_| Uncertain)?.file_name().to_string_lossy().parse::<i32>() && !known.contains(&pid) {
             pids.push(pid);
         }
     }
@@ -278,22 +318,47 @@ pub(crate) struct Launch<'a> {
 
 impl Launch<'_> {
     #[cfg(not(test))]
-    pub fn prepare(&self, cfg: &mut PtySpawnConfig, store: &mut Store, report: impl Fn(State) + Send + 'static) -> Result<Session> {
-        self.prepare_with(cfg, store, report, processes)
+    pub fn prepare(
+        &self,
+        mut cfg: PtySpawnConfig,
+        mut store: Store,
+        roots: Vec<i32>,
+        stop: Cancel,
+        report: impl Fn(State) + Send + 'static,
+    ) -> io::Result<thread::JoinHandle<Result<(PtySpawnConfig, Store, Session)>>> {
+        let Selection { cli, generation, id, operation } = self.selection;
+        let (id, operation) = (id.to_owned(), operation.to_owned());
+        let (pool, home, carried) = (self.pool.clone(), self.home.to_owned(), self.carried.to_vec());
+        thread::Builder::new().name("prepare-account".into()).spawn(move || {
+            let selection = Selection { cli, generation, id: &id, operation: &operation };
+            let launch = Launch { selection, pool: &pool, home: &home, carried: &carried };
+            let socket = pool.host().ok_or(Retry)?;
+            let session = launch.prepare_with(&mut cfg, &mut store, stop.clone(), report, move || {
+                let host = UnixStream::connect(&socket).map_err(|_| Retry)?;
+                let (pid, _) = crate::endpoints::peer_cred(&host).ok_or(Uncertain)?;
+                let mut pids = processes(&roots)?;
+                pids.retain(|&p| p != pid as i32);
+                Ok(pids)
+            })?;
+            stop.wait(None)?;
+            Ok((cfg, store, session))
+        })
     }
 
     fn prepare_with(
         &self,
         cfg: &mut PtySpawnConfig,
         store: &mut Store,
+        stop: Cancel,
         report: impl Fn(State) + Send + 'static,
         candidates: impl Fn() -> Result<Vec<i32>> + Send + 'static,
     ) -> Result<Session> {
         let cli = self.selection.cli;
         let root = self.selection.root(self.pool, self.home)?;
         if root.try_exists().map_err(|_| Uncertain)? {
-            wait_for_writers(&root, cli, &candidates, &report)?;
+            wait_for_writers(&root, cli, &stop, &candidates, &report)?;
         }
+        stop.wait(None)?;
         let mut stream = self.selection.open(self.pool)?;
         let (host, _) = crate::endpoints::peer_cred(&stream).ok_or(Uncertain)?;
         configure(cli, &root, cfg, store, self.carried)?;
@@ -312,6 +377,7 @@ impl Launch<'_> {
                 response(&stream)
             };
             while let Event::Files = rx.recv().map_err(|_| Uncertain)? {
+                stop.wait(None)?;
                 report(send(b'S').err().unwrap_or(Saved));
             }
             // The pool pins this directory until F. Its descriptor does
@@ -320,7 +386,7 @@ impl Launch<'_> {
                 pids.retain(|&pid| pid != host as i32);
                 pids
             });
-            let result = wait_for_writers(&root, cli, &others, &report).and_then(|()| send(b'F'));
+            let result = wait_for_writers(&root, cli, &stop, &others, &report).and_then(|()| stop.wait(None)).and_then(|()| send(b'F'));
             report(result.err().unwrap_or(Saved));
             result
         }).map_err(|_| Uncertain)?;

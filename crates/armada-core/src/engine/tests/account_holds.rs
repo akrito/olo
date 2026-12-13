@@ -122,3 +122,38 @@ fn ownership_holds_reach_status_activity_and_each_agent() {
     assert!(status().is_empty());
     assert!(view(CliKind::Claude).account_hold.is_none());
 }
+
+#[test]
+#[ignore = "live: a stop wakes a managed start without stopping the personal writer"]
+fn stop_wakes_a_managed_start() {
+    use crate::pool::managed::{State, wait_for_writers};
+    use std::{process::Stdio, sync::mpsc};
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+    let Some(root) = isolated_pool("account_holds::stop_wakes_a_managed_start", &["stop"]) else { return };
+    let (eng, _dir) = test_engine();
+    let person = person("ana");
+    let manifest = AgentManifest::minimal("t", "sam", CliKind::Codex, root.to_string_lossy());
+    assert!(ask(&eng, &person, Request::AgentUpsert { manifest, start_now: false }).ok);
+    let mut terminal = olo_armada_proto::fds::command("/bin/sh").args(["-c", "read line"])
+        .env("CODEX_HOME", &root).stdin(Stdio::piped()).spawn().unwrap();
+    let pid = terminal.id() as i32;
+    let (tx, rx) = mpsc::channel();
+    let start = eng.clone();
+    let worker = std::thread::spawn(move || {
+        let held = start.hold_run("t", "sam", RunWork::Start);
+        let stop = held.writer_cancel().unwrap();
+        let result = wait_for_writers(&root, CliKind::Codex, &stop, &|| Ok(vec![pid]), &|s| tx.send(s).unwrap());
+        tx.send(result.err().unwrap_or(State::Saved)).unwrap();
+    });
+    assert_eq!(rx.recv_timeout(HANG_GUARD).unwrap(), State::Waiting);
+    assert!(ask(&eng, &person, Request::DaemonStatus).ok);
+    let stop = std::thread::spawn(move || ask(&eng, &person, Request::AgentStop { tree_id: "t".into(), handle: "sam".into(), tree_subtree: false }));
+    let result = rx.recv_timeout(HANG_GUARD);
+    let alive = terminal.try_wait().unwrap().is_none();
+    drop(terminal.stdin.take());
+    terminal.wait().unwrap();
+    worker.join().unwrap();
+    assert!(stop.join().unwrap().ok);
+    assert!(alive);
+    assert_eq!(result.unwrap(), State::Cancelled);
+}

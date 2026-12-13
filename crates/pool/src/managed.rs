@@ -270,8 +270,13 @@ fn peer(stream: &UnixStream) -> Option<i32> {
 
 fn verified(stream: &UnixStream) -> bool {
     let Some(pid) = peer(stream) else { return false };
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute()) else { return false };
-    UnixStream::connect(home.join(".local/state/olo-armada/armadad.sock")).ok().as_ref().and_then(peer) == Some(pid)
+    // Use the host's own settings in armadad's default_socket_path order.
+    let setting = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let path = setting("OLO_ARMADA_SOCK").or_else(|| {
+        let state = setting("OLO_ARMADA_STATE_DIR").or_else(|| Some(setting("HOME")?.join(".local/state/olo-armada")))?;
+        Some(state.join("armadad.sock"))
+    });
+    path.filter(|p| p.is_absolute()).and_then(|p| UnixStream::connect(p).ok()).as_ref().and_then(peer) == Some(pid)
 }
 
 fn reply(socket: &mut UnixStream, result: Result<()>) -> io::Result<()> {

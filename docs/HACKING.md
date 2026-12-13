@@ -33795,7 +33795,9 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     carries a `run` object with `provider`, `generation`, `id` and
     `operation`. Both IDs are 16 hex digits. The host checks the
     caller’s PID and UID against the listener on the account’s
-    `armadad.sock`. Forwarded asks and the desktop socket cannot
+    `armadad.sock`. The host uses its own `OLO_ARMADA_SOCK`, then
+    `$OLO_ARMADA_STATE_DIR/armadad.sock`, then the socket under
+    `~/.local/state/olo-armada`. Forwarded asks and the desktop socket cannot
     acquire a writer. There is no path or credential in the request.
     The daemon waits for a one-line JSON reply with `managed` set to
     `ok`, `busy`, `retry`, `incomplete` or `conflict`. After `ok` it
@@ -33824,6 +33826,18 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     ownership document strings on drop. JSON parsing can make
     temporary copies. Neither worker retains a parsed sign-in while
     waiting for an event.
+  - A worker checks runs Armada started with that root and their
+    descendants first. An unrelated wrapper can inherit the same
+    root without opening a file. The worker therefore checks other
+    processes of the same user too. Linux supplies each environment
+    in one stream. The worker reads at most 2 MiB plus one overflow
+    byte, compares only the path in the program’s root variable,
+    wipes the buffer before the next process and logs no values.
+    `oa stop` wakes the worker without signalling a personal terminal.
+  - For managed launches `check_flags` also refuses the words `resume`
+    and `fork` and any argument starting with `-p`, even in prompt
+    text. Codex CLI 0.177.4 lists both subcommands, the `-p` profile
+    option and `--no-daemon` in its help.
   - The pool checks ownership before opening a tunnel, on each request
     over an existing connection and before a provider call, including a
     retry. A raw tunnel carries the client's own sign-in. The pool checks

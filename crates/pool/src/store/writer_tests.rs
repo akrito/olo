@@ -125,7 +125,12 @@ fn a_final_save_has_one_retry_and_keeps_the_only_good_files() {
 #[ignore = "live: only the local daemon can start a managed writer over its private socket"]
 fn a_forwarded_request_cannot_install_a_sign_in() {
     let name = "native_tests::writer_tests::a_forwarded_request_cannot_install_a_sign_in";
-    let Ok(case) = std::env::var("POOL_TEST_CASE") else { return isolated(name, "default") };
+    let Ok(case) = std::env::var("POOL_TEST_CASE") else {
+        for case in ["default", "state", "socket"] {
+            isolated(name, case);
+        }
+        return;
+    };
     let root = std::env::temp_dir();
     let addr = root.join("pool.sock");
     let request = json!({"do":"manage","run":run(SAM)});
@@ -142,7 +147,11 @@ fn a_forwarded_request_cannot_install_a_sign_in() {
     }
     let pool = pool();
     SAM.save(&pool, "sam", None, codex(), None).unwrap();
-    let daemon = root.join(".local/state/olo-armada/armadad.sock");
+    let daemon = root.join(match case.as_str() {
+        "socket" => "named.sock",
+        "state" => "own/armadad.sock",
+        _ => ".local/state/olo-armada/armadad.sock",
+    });
     fs::create_dir_all(daemon.parent().unwrap()).unwrap();
     let _listener = UnixListener::bind(&daemon).unwrap();
     crate::host::serve_at(pool, addr.clone()).unwrap();

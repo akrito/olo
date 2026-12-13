@@ -86,7 +86,7 @@ if test "$KIND" != agy; then test -f "$root/skills/olo-agent-armada/SKILL.md"; f
             changed.env.insert(key.into(), "fictional".into());
             assert_eq!(configure(cli, &root, &mut changed, &mut store, &[]), Err(Override));
         }
-        for flag in ["resume", "--resume", "-r", "--remote=other", "--profile=other", "--config=forced_chatgpt_workspace_id=other"] {
+        for flag in ["resume", "fork", "-prompt", "--resume", "-r", "--remote=other", "--profile=other", "--config=forced_chatgpt_workspace_id=other"] {
             let mut changed = config(&dir);
             changed.argv.push(flag.into());
             assert_eq!(configure(cli, &root, &mut changed, &mut store, &[]), Err(Override));
@@ -144,7 +144,7 @@ fn a_personal_writer_can_finish_before_the_last_save() {
     let (tx, rx) = mpsc::channel();
     let (ids, pids) = mpsc::channel();
     ids.send(vec![]).unwrap();
-    let session = launch.prepare_with(&mut cfg, &mut store, move |s| tx.send(s).unwrap(), move || pids.recv_timeout(HANG_GUARD).map_err(|_| Uncertain)).unwrap();
+    let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), move |s| tx.send(s).unwrap(), move || pids.recv_timeout(HANG_GUARD).map_err(|_| Uncertain)).unwrap();
     let next = || rx.recv_timeout(HANG_GUARD).expect("no writer event");
     assert_eq!(next(), Saved);
     fs::write(root.join("auth.json"), "written").unwrap();
@@ -153,7 +153,7 @@ fn a_personal_writer_can_finish_before_the_last_save() {
     fs::rename(dir.join("replacement"), root.join("auth.json")).unwrap();
     assert_eq!(observe.recv_timeout(HANG_GUARD).unwrap(), "rename");
     let terminal = |folder: &Path| olo_armada_proto::fds::command("/bin/sh").args(["-c", "read line && printf last > \"$CODEX_HOME/auth.json\""])
-        .env("CODEX_HOME", folder).stdin(Stdio::piped()).spawn().unwrap();
+        .env("CODEX_HOME", folder).env("OTHER_CODEX_HOME", &root).stdin(Stdio::piped()).spawn().unwrap();
     let mut unrelated = terminal(&home);
     let mut writer = terminal(&root);
     ids.send(vec![unrelated.id() as i32, writer.id() as i32]).unwrap();
@@ -202,7 +202,7 @@ fn disconnect_is_not_a_successful_final_save() {
     let mut cfg = config(&dir);
     let mut store = Store::of(&home, "/studio", &cfg.env, &dir);
     let launch = Launch { selection, pool: &pool, home: &home, carried: &[] };
-    let session = launch.prepare_with(&mut cfg, &mut store, |_| {}, || Ok(Vec::new())).unwrap();
+    let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), |_| {}, || Ok(Vec::new())).unwrap();
     drop(session);
     peer.join().unwrap();
 }

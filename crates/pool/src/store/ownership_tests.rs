@@ -20,6 +20,8 @@ fn isolated(name: &str, case: &str) {
         .env_clear()
         .current_dir(root)
         .env("POOL_TEST_CASE", case)
+        .env("OLO_ARMADA_STATE_DIR", if case == "default" { PathBuf::new() } else { root.join("own") })
+        .env("OLO_ARMADA_SOCK", if case == "socket" { root.join("named.sock") } else { PathBuf::new() })
         .env("HOME", root)
         .env("PATH", root.join("bin"))
         .env("TMPDIR", root)

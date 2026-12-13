@@ -884,6 +884,8 @@ impl RunWork {
 /// Who holds one agent's run, and who waits for it, in the order they came.
 #[derive(Default)]
 struct RunQueue {
+    writer: Option<crate::pool::managed::Cancel>,
+    stops_waiting: usize,
     holder: Option<RunWork>,
     waiting: std::collections::VecDeque<u64>,
     next: u64,
@@ -911,6 +913,22 @@ pub(crate) struct RunHeld<'a> {
     pub withdrawn: Option<AgentState>,
 }
 
+impl RunHeld<'_> {
+    /// Register before dispatching a managed launch to its worker. A
+    /// stop queued immediately before registration wins too.
+    #[cfg_attr(not(test), expect(dead_code, reason = "Managed starts are still fixture-only."))]
+    fn writer_cancel(&self) -> std::io::Result<crate::pool::managed::Cancel> {
+        let cancel = crate::pool::managed::Cancel::new()?;
+        let mut runs = self.eng.runs_held.lock().unwrap_or_else(|e| e.into_inner());
+        let queue = runs.get_mut(&self.key).unwrap();
+        if queue.stops_waiting != 0 {
+            cancel.cancel();
+        }
+        queue.writer = Some(cancel.clone());
+        Ok(cancel)
+    }
+}
+
 impl Drop for RunHeld<'_> {
     fn drop(&mut self) {
         // (A wait this withdrew set the agent "Starting". Where nothing it did since started
@@ -926,6 +944,7 @@ impl Drop for RunHeld<'_> {
         }
         let mut runs = self.eng.runs_held.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(queue) = runs.get_mut(&self.key) {
+            queue.writer = None;
             queue.holder = None;
             if queue.waiting.is_empty() {
                 runs.remove(&self.key);
@@ -6859,6 +6878,12 @@ impl ArmadaEngine {
         let mut runs = self.runs_held.lock().unwrap_or_else(|e| e.into_inner());
         let queue = runs.entry(key.clone()).or_default();
         let waited = queue.holder;
+        if work == RunWork::Stop && (waited.is_some() || !queue.waiting.is_empty()) {
+            queue.stops_waiting += 1;
+            if let Some(pending) = &queue.writer {
+                pending.cancel();
+            }
+        }
         if waited.is_some() || !queue.waiting.is_empty() {
             let ticket = queue.next;
             queue.next += 1;
@@ -6868,6 +6893,9 @@ impl ArmadaEngine {
                 let queue = runs.entry(key.clone()).or_default();
                 if queue.holder.is_none() && queue.waiting.front() == Some(&ticket) {
                     queue.waiting.pop_front();
+                    if work == RunWork::Stop {
+                        queue.stops_waiting -= 1;
+                    }
                     break;
                 }
             }
