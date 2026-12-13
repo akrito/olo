@@ -27557,3 +27557,18 @@ Alguém
 
 The prompt is too tall to read here. Answer in the agent’s terminal.
 A solicitação não cabe nesta tela. Responda no terminal do agente.
+
+Use --trash with absolute local paths or --empty-trash alone.
+Use --trash com caminhos locais absolutos ou --empty-trash sem argumentos.
+
+Tracker is running from before this update. Quit it and try again.
+Uma versão anterior do Tracker ainda está em execução. Feche o Tracker e tente novamente.
+
+Tracker didn’t confirm the request. Check the Trash before trying again.
+O Tracker não confirmou a solicitação. Verifique a lixeira antes de tentar novamente.
+
+Tracker needs file names in UTF-8.
+O Tracker precisa de nomes de arquivo em UTF-8.
+
+Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
+Escolha itens separados fora da lixeira. Deixe no lugar a pasta pessoal e as pastas que contêm a lixeira.

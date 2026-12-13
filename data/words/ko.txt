@@ -27291,3 +27291,18 @@ Someone
 
 The prompt is too tall to read here. Answer in the agent’s terminal.
 여기에는 요청 전체가 표시되지 않습니다. 에이전트의 터미널에서 답하세요.
+
+Use --trash with absolute local paths or --empty-trash alone.
+--trash에 로컬 절대 경로를 지정하거나 --empty-trash만 사용하세요.
+
+Tracker is running from before this update. Quit it and try again.
+업데이트 전 버전의 Tracker가 실행 중입니다. 종료하고 다시 시도하세요.
+
+Tracker didn’t confirm the request. Check the Trash before trying again.
+Tracker가 요청을 확인하지 않았습니다. 다시 시도하기 전에 휴지통을 확인하세요.
+
+Tracker needs file names in UTF-8.
+Tracker에는 UTF-8 형식의 파일 이름이 필요합니다.
+
+Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
+휴지통 밖에서 서로 겹치지 않는 항목을 선택하세요. 홈 폴더와 휴지통이 들어 있는 폴더는 그대로 두세요.

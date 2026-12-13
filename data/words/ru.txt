@@ -28077,3 +28077,18 @@ Someone
 
 The prompt is too tall to read here. Answer in the agent’s terminal.
 Запрос не помещается по высоте. Ответьте в терминале агента.
+
+Use --trash with absolute local paths or --empty-trash alone.
+Укажите абсолютные локальные пути после --trash или используйте --empty-trash без аргументов.
+
+Tracker is running from before this update. Quit it and try again.
+Всё ещё работает прежняя версия Tracker. Закройте её и повторите попытку.
+
+Tracker didn’t confirm the request. Check the Trash before trying again.
+Tracker не подтвердил запрос. Проверьте корзину перед повторной попыткой.
+
+Tracker needs file names in UTF-8.
+Tracker нужны имена файлов в кодировке UTF-8.
+
+Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
+Выберите отдельные объекты вне корзины. Оставьте на месте домашнюю папку и папки, содержащие корзину.

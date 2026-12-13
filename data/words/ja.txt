@@ -27291,3 +27291,18 @@ Someone
 
 The prompt is too tall to read here. Answer in the agent’s terminal.
 ここには質問の全文が収まりません。エージェントの端末で回答してください。
+
+Use --trash with absolute local paths or --empty-trash alone.
+--trash にはローカルの絶対パスを指定してください。--empty-trash は単独で使います。
+
+Tracker is running from before this update. Quit it and try again.
+更新前の Tracker がまだ動作しています。終了してからもう一度お試しください。
+
+Tracker didn’t confirm the request. Check the Trash before trying again.
+Tracker から確認がありません。もう一度試す前にゴミ箱を確認してください。
+
+Tracker needs file names in UTF-8.
+Tracker ではファイル名に UTF-8 を使ってください。
+
+Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
+ゴミ箱の外にある項目を重複しないように選んでください。ホームフォルダーやゴミ箱を含むフォルダーは移動できません。

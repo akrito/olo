@@ -27555,3 +27555,18 @@ Someone
 
 The prompt is too tall to read here. Answer in the agent’s terminal.
 यहाँ पूरा अनुरोध नहीं दिखता। एजेंट के टर्मिनल में जवाब दें।
+
+Use --trash with absolute local paths or --empty-trash alone.
+--trash के साथ पूरे स्थानीय पथ दें या केवल --empty-trash का उपयोग करें।
+
+Tracker is running from before this update. Quit it and try again.
+Tracker का पुराना संस्करण अभी चल रहा है। इसे बंद करके फिर कोशिश करें।
+
+Tracker didn’t confirm the request. Check the Trash before trying again.
+Tracker ने अनुरोध की पुष्टि नहीं की। फिर कोशिश करने से पहले रद्दी देखें।
+
+Tracker needs file names in UTF-8.
+Tracker को UTF-8 में फ़ाइल नाम चाहिए।
+
+Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
+रद्दी के बाहर अलग-अलग आइटम चुनें। अपना होम फ़ोल्डर और रद्दी वाले फ़ोल्डर उनकी जगह पर रहने दें।

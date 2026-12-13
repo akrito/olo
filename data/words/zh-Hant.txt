@@ -27291,3 +27291,18 @@ Someone
 
 The prompt is too tall to read here. Answer in the agent’s terminal.
 這裡無法顯示完整的請求。請在代理程式的終端機中回答。
+
+Use --trash with absolute local paths or --empty-trash alone.
+請在 --trash 後指定本機絕對路徑，或單獨使用 --empty-trash。
+
+Tracker is running from before this update. Quit it and try again.
+更新前的 Tracker 仍在執行。請結束後再試一次。
+
+Tracker didn’t confirm the request. Check the Trash before trying again.
+Tracker 未確認要求。請先檢查垃圾桶再試一次。
+
+Tracker needs file names in UTF-8.
+Tracker 需要使用 UTF-8 編碼的檔名。
+
+Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
+請選擇垃圾桶外互不包含的項目。請勿移動個人專屬檔案夾及包含垃圾桶的檔案夾。

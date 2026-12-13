@@ -27552,3 +27552,18 @@ Iemand
 
 The prompt is too tall to read here. Answer in the agent’s terminal.
 De vraag past hier niet in beeld. Antwoord in de terminal van de agent.
+
+Use --trash with absolute local paths or --empty-trash alone.
+Gebruik --trash met absolute lokale paden of gebruik alleen --empty-trash.
+
+Tracker is running from before this update. Quit it and try again.
+De oude versie van Tracker is nog actief. Sluit Tracker af en probeer het opnieuw.
+
+Tracker didn’t confirm the request. Check the Trash before trying again.
+Tracker heeft het verzoek niet bevestigd. Controleer de prullenbak voordat u het opnieuw probeert.
+
+Tracker needs file names in UTF-8.
+Tracker heeft bestandsnamen in UTF-8 nodig.
+
+Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
+Kies afzonderlijke items buiten de prullenbak. Laat uw persoonlijke map en de mappen die de prullenbak bevatten staan.
