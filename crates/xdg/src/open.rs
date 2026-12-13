@@ -1213,24 +1213,29 @@ mod tests {
         // changing the environment of any other test.
         const PROBE: &str = "OLO_TEST_DESKTOP_CHILD";
         const SEARCH: &str = "/person/bin:/other tools";
+        const TEST: &str = "open::tests::desktop_children_keep_olos_log_and_only_requested_copies";
+        let exe = std::env::current_exe().unwrap();
         if let Some(dir) = std::env::var_os(PROBE) {
+            // Read the environment in the child itself. Under SSH a shell
+            // can read ~/.bashrc and change PATH before it reports it.
+            let invoked = PathBuf::from(std::env::args_os().next().unwrap());
+            if invoked.parent() == Some(Path::new(&dir)) {
+                eprintln!("{}", invoked.file_name().unwrap().to_string_lossy());
+                let flag = std::env::var(crate::NEW_INSTANCE).unwrap_or_else(|_| "unset".into());
+                std::fs::write(invoked.with_extension("flag"), flag).unwrap();
+                std::fs::write(invoked.with_extension("path"), std::env::var("PATH").unwrap()).unwrap();
+                return;
+            }
             for (name, copy) in [("olo-reader", false), ("olo-copy", true), ("other", false)] {
                 let path = Path::new(&dir).join(name);
-                std::os::unix::fs::symlink("/bin/sh", &path).unwrap();
-                let script = r#"echo "${0##*/}" >&2; printf %s "${OLO_NEW_INSTANCE-unset}" > "$0.flag"; printf %s "$PATH" > "$0.path""#;
-                let argv = [path.into_os_string(), "-c".into(), script.into()];
+                std::os::unix::fs::symlink(&exe, &path).unwrap();
+                let argv = [path.into_os_string(), "--exact".into(), TEST.into(), "--nocapture".into()];
                 assert!(spawn_child(&argv, None, copy).unwrap().wait().unwrap().success());
             }
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        let output = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "open::tests::desktop_children_keep_olos_log_and_only_requested_copies"])
-            .env(PROBE, dir.path())
-            .env("PATH", SEARCH)
-            .env(crate::NEW_INSTANCE, "1")
-            .output()
-            .unwrap();
+        let output = Command::new(exe).args(["--exact", TEST]).env(PROBE, dir.path()).env("PATH", SEARCH).env(crate::NEW_INSTANCE, "1").output().unwrap();
         assert!(output.status.success(), "{output:?}");
         let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
         assert_eq!(read("olo-reader.flag"), "unset");
