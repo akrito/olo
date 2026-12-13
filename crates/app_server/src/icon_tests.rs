@@ -1,8 +1,9 @@
 //! What remains of a window icon after a client releases one of its buffers.
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, AsRawFd};
 
 use smithay::wayland::{compositor::with_states, xdg_toplevel_icon::ToplevelIconCachedState};
 use wayland_client::protocol::{wl_buffer::WlBuffer, wl_shm::Format};
+use wayland_protocols::xdg::toplevel_icon::v1::client::xdg_toplevel_icon_v1::Error;
 
 use super::{Rig, Window, isolated};
 
@@ -55,4 +56,45 @@ fn an_icon_keeps_its_name_and_surviving_sizes() {
         window.sync(&mut rig);
         check(&rig, &[]);
     });
+}
+
+fn check_immutable(change_name: bool) {
+    let mut rig = Rig::start();
+    let mut window = Window::framed(&mut rig, 0);
+    let manager = window.client.icons.as_ref().unwrap();
+    let icon = manager.create_icon(&window.queue.handle(), ());
+    icon.set_name("amber".into());
+    manager.set_icon(&window._toplevel, Some(&icon));
+    if change_name {
+        icon.set_name("blue".into());
+    } else {
+        icon.add_buffer(&square(&window, 32), 1);
+    }
+    let before = window.client.synced;
+    let _callback = window.connection.display().sync(&window.queue.handle(), ());
+    window.queue.flush().unwrap();
+    loop {
+        rig.step();
+        if let Some(guard) = window.queue.prepare_read()
+            && super::ready(guard.connection_fd().as_raw_fd(), 0)
+            && guard.read().is_err()
+        {
+            break;
+        }
+        window.queue.dispatch_pending(&mut window.client).unwrap();
+        assert_eq!(window.client.synced, before, "the compositor accepted a change to an assigned icon");
+    }
+    let error = window.connection.protocol_error().expect("the client got a protocol error");
+    assert_eq!(error.object_interface, "xdg_toplevel_icon_v1");
+    assert_eq!(error.code, Error::Immutable as u32);
+}
+
+#[test]
+fn renaming_an_assigned_icon_reports_immutable() {
+    isolated("input_handler::touch_input_tests::icon_tests::renaming_an_assigned_icon_reports_immutable", || check_immutable(true));
+}
+
+#[test]
+fn adding_to_an_assigned_icon_reports_immutable() {
+    isolated("input_handler::touch_input_tests::icon_tests::adding_to_an_assigned_icon_reports_immutable", || check_immutable(false));
 }
