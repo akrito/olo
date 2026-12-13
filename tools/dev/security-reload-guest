@@ -335,17 +335,35 @@ class Desktop:
         # The kit can report the new tree before the compositor has
         # presented it. Look for ink inside the button, off its bevel.
         label = "Unlock" if name == "manual" else "New Item"
+        detail = name in ("open", "recovered")
         raw = WORK / "frame.rgba"
 
         def painted():
-            button = next((n for t in self.menus("passwords", tree=True) or [] for n in t["nodes"]
-                           if n["role"] == "Button" and n.get("name") == label), None)
+            nodes = [n for t in self.menus("passwords", tree=True) or [] for n in t["nodes"]]
+            button = next((n for n in nodes if n["role"] == "Button" and n.get("name") == label), None)
             if not button:
                 return False
+            if detail:
+                field = next((n for n in nodes if n["role"] == "Label" and n.get("name") == "password"), None)
+                if not field:
+                    return False
             origin = self.focused("Passwords")["content"]
             self.ipc("screenshot", path=str(raw), format="rgba")
             pixels = raw.read_bytes()
             width = int.from_bytes(pixels[:4], "little")
+            if detail:
+                # The list can appear before ana's details arrive. The
+                # field bounds cover the label and the masked value below.
+                left = round(origin["x"] + field["x"]) - 2
+                top = round(origin["y"] + field["y"] + field["height"] / 2)
+                bottom = round(origin["y"] + field["y"] + field["height"])
+                for row in range(top, bottom):
+                    start = 8 + 4 * (width * row + left)
+                    red = pixels[start:start + 4 * (round(field["width"]) + 4):4]
+                    if sum(a >= 160 > b for a, b in zip(red, red[1:])) >= 8:
+                        break
+                else:
+                    return False
             x = round(origin["x"] + button["x"])
             y = round(origin["y"] + button["y"])
             span = round(button["width"]) - 8
@@ -356,7 +374,21 @@ class Desktop:
                     return True
             return False
 
-        wait("painted " + label, painted)
+        if detail:
+            def stalled(*_):
+                raise RuntimeError("Hang guard waiting for ana's password row")
+
+            started = time.monotonic()
+            previous = signal.signal(signal.SIGALRM, stalled)
+            signal.alarm(30)
+            try:
+                wait("painted password row", painted)
+            finally:
+                signal.alarm(0)
+                signal.signal(signal.SIGALRM, previous)
+            print("Password row painted for", name, "in ms", round((time.monotonic() - started) * 1000, 2))
+        else:
+            wait("painted " + label, painted)
         print("Painted", label, "for", name)
         self.ipc("screenshot", path=str(WORK / (name + ".png")))
 
