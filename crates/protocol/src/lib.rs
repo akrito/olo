@@ -32,6 +32,7 @@ pub mod launch;
 pub mod mice;
 pub mod notifications;
 pub mod panels;
+pub mod passwords_link;
 pub mod performance;
 pub mod phone;
 pub mod pool;

@@ -294,6 +294,7 @@ dependencies = [
  "olo-images",
  "olo-interface",
  "olo-kit-base",
+ "olo-login-key",
  "olo-palm",
  "olo-protocol",
  "olo-sync",
@@ -8411,10 +8412,13 @@ version = "0.1.0"
 dependencies = [
  "olo-crash",
  "olo-kit",
+ "olo-login-key",
+ "olo-protocol",
  "olo-system",
  "olo-theme",
  "olo-xdg",
  "tracing",
+ "zeroize",
 ]
 
 [[package]]
@@ -8941,6 +8945,7 @@ dependencies = [
  "olo-screen-fill-wire",
  "olo-theme",
  "olo-xdg",
+ "rustix 1.1.5",
  "serde",
  "serde_json",
  "tempfile",

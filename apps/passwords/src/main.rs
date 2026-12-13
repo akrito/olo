@@ -4083,6 +4083,9 @@ const AGENT_FLAG: &str = "--agent";
 
 fn main() {
     olo_crash::install();
+    // SAFETY: take the launcher's socket immediately, before threads can
+    // read the environment or a child can inherit the descriptor.
+    let _session = unsafe { olo_protocol::passwords_link::Link::inherited("olo-session") };
     // A session or install from before the rename (Tabula) carries on.
     olo_xdg::legacy::adopt();
     let args: Vec<String> = std::env::args().skip(1).collect();

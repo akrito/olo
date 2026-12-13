@@ -14842,13 +14842,14 @@ that opens. The key turns gold and its tip says when approval ends.
 Click it again or choose Ask Again to stop.
 
 For `Request::SetAutoApprove { minutes, password }`, app_server checks
-the password through PAM on a worker. A change in duration needs no
-password while approval is on. Send `minutes: None` to turn it off.
+the password through PAM on a worker. While approval is on, only the
+session's Deskbar can change the duration without another password
+check. Send `minutes: None` to turn it off.
 app_server drops the password (`Zeroizing`) when approval expires,
 the user turns it off or the screen locks. It also ends approval if
 polkit rejects the stored password. Sleep locks the screen first.
-During a reload, app_server hands the remaining approval to its
-successor. Pending unlock requests end when the connection closes.
+A reload ends approval because app_server leaves the password and timer
+out of the handover files. Pending unlock requests end when the connection closes.
 `PowerStatus` carries `auto_approve_until`.
 
 Terminal's sudo window, before showing, asks

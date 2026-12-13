@@ -19,16 +19,7 @@ use tracing::{debug, info, warn};
 
 use crate::state::{AnvilState, Backend};
 
-/// The running program can outlive its installed copy across an upgrade.
-pub(crate) fn sibling(pid: i32, names: &[&str]) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-
-    let (Ok(theirs), Ok(mine)) = (std::fs::read_link(format!("/proc/{pid}/exe")), std::env::current_exe()) else { return false };
-    let Some(name) = theirs.file_name() else { return false };
-    let bytes = name.as_bytes();
-    let name = bytes.strip_suffix(b" (deleted)").unwrap_or(bytes);
-    theirs.parent() == mine.parent() && names.iter().any(|n| n.as_bytes() == name)
-}
+pub(crate) use olo_protocol::passwords_link::sibling;
 
 /// One client connection. Writes are blocking; replies are small.
 pub struct Conn {

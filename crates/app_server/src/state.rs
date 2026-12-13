@@ -314,6 +314,8 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub lock: crate::lock::Lock,
     /// Approving requests without asking, for a while (see `approve`).
     pub auto_approve: Option<crate::approve::AutoApprove>,
+    pub(crate) approving: Option<std::rc::Rc<crate::approve::Check>>,
+    pub(crate) passwords: crate::passwords::Passwords,
     /// Twitcher, while ⌘Tab, ⌥Tab or ⌘\` is held.
     pub twitch: Option<crate::desktop::Twitch>,
     /// Window ids, the most recently focused first (Twitcher's order).
@@ -1823,6 +1825,8 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             saver: Default::default(),
             lock,
             auto_approve: None,
+            approving: None,
+            passwords: Default::default(),
             twitch: None,
             recent: Vec::new(),
             tile_drag: None,
@@ -2006,6 +2010,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 }
             });
         }
+        state.connect_passwords();
         state.relock();
         state.start_wallpaper();
         if BackendData::IS_SESSION {

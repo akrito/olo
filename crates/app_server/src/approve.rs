@@ -2,15 +2,17 @@
 //! the screen locks, time runs out or the password fails. Terminal can request
 //! the password for sudo. Passwords checks whether approval is on.
 //! For the session agent's unlock request, app_server answers polkit's
-//! helper itself. A reload carries the approval to the next app_server
-//! and cancels any pending requests.
+//! helper itself. Ending approval also cancels pending requests.
 
 use std::{
     rc::Rc,
     time::{Duration, SystemTime},
 };
 
-use olo_protocol::Reply;
+use olo_protocol::{
+    Reply,
+    passwords_link::{Key, Message},
+};
 use olo_system::polkit::HelperEvent;
 use smithay::reexports::calloop::channel::{self, Event as ChannelEvent};
 use tracing::{info, warn};
@@ -61,9 +63,22 @@ impl Drop for Unlock {
     }
 }
 
-fn session_agent(conn: &Conn) -> bool {
+type Checked = Result<(Zeroizing<String>, Option<Key>), String>;
+
+pub(crate) struct Check {
+    pub(crate) conn: Rc<Conn>,
+    until: SystemTime,
+}
+
+impl std::fmt::Debug for Check {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Check").field("until", &self.until).finish_non_exhaustive()
+    }
+}
+
+fn session_child(conn: &Conn, name: &str) -> bool {
     let Some(pid) = conn.peer_pid() else { return false };
-    if !conn.peer_is_ours("olo-polkit-agent") || !olo_xdg::session::real() {
+    if !conn.peer_is_ours(name) || !olo_xdg::session::real() {
         return false;
     }
     // The session launches both programs itself. A second invocation
@@ -121,9 +136,14 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.lock.locked() {
             return Some(Reply::Error { message: "The screen is locked.".into() });
         }
-        if let Some(a) = self.auto_approve.as_mut() {
-            // On already: only the length changes.
+        self.auto_approve_tick();
+        if let Some(a) = self.auto_approve.as_mut()
+            && B::IS_SESSION
+            && session_child(&conn, "olo-deskbar")
+        {
+            // Deskbar changes the length without another password check.
             a.until = until;
+            self.cancel_check();
             info!(minutes, by = %conn.peer(), "approving without asking: for another while");
             self.power_changed();
             return Some(Reply::Ok);
@@ -134,53 +154,80 @@ impl<B: Backend + 'static> AnvilState<B> {
         let Some(user) = olo_system::auth::current_user() else {
             return Some(Reply::Error { message: "Can't tell who you are.".into() });
         };
-        let (tx, rx) = channel::channel::<Result<Zeroizing<String>, String>>();
-        std::thread::Builder::new()
-            .name("approve check".into())
-            .spawn(move || {
-                let checked = olo_system::auth::check_password(&user, &password).map(|()| password).map_err(|e| match e {
+        let derive = self.passwords_policy().olo && self.passwords.ready;
+        let (tx, rx) = channel::channel();
+        let worker = std::thread::Builder::new().name("approve check".into()).spawn(move || {
+            let checked = olo_system::auth::check_password(&user, &password)
+                .map_err(|e| match e {
                     olo_system::auth::AuthError::Denied(_) => "That password isn’t right.".to_owned(),
                     e => e.to_string(),
+                })
+                .and_then(|()| {
+                    let key = if derive {
+                        let salt = olo_login_key::vault_salt(&olo_xdg::config_dir().join("passwords.vault")).map_err(|e| e.to_string())?;
+                        Some(olo_login_key::vault_key(password.as_bytes(), salt))
+                    } else {
+                        None
+                    };
+                    Ok((password, key))
                 });
-                let _ = tx.send(checked);
-            })
-            .ok()?;
-        let by = conn.peer();
-        let _ = self.handle.insert_source(rx, move |event, _, state| {
-            let ChannelEvent::Msg(checked) = event else { return };
-            conn.send(&match checked {
-                // Locked meanwhile: not now.
-                Ok(_) if state.lock.locked() => Reply::Error { message: "The screen is locked.".into() },
-                Ok(secret) => {
-                    info!(minutes, by = %by, "approving without asking");
-                    state.auto_approve = Some(AutoApprove { until, secret, unlocks: Vec::new() });
-                    state.power_changed();
-                    Reply::Ok
-                }
-                Err(message) => {
-                    warn!(by = %by, "approving without asking: not turned on: {message}");
-                    Reply::Error { message }
-                }
-            });
+            let _ = tx.send(checked);
         });
+        if worker.is_err() {
+            return Some(ask());
+        }
+        let check = self.begin_check(conn, until);
+        let inserted = self.handle.insert_source(rx, move |event, _, state| match event {
+            ChannelEvent::Msg(checked) => state.checked(&check, checked, SystemTime::now()),
+            ChannelEvent::Closed if state.approving.as_ref().is_some_and(|c| Rc::ptr_eq(c, &check)) => state.cancel_check(),
+            ChannelEvent::Closed => (),
+        });
+        if inserted.is_err() {
+            self.approving = None;
+            return Some(ask());
+        }
         None
     }
 
-    /// As the app_server before left it (`handover`): approving without
-    /// asking until `until`, with the password it had checked.
-    pub fn restore_auto_approve(&mut self, until: SystemTime, secret: String) {
-        if SystemTime::now() >= until || self.lock.locked() {
-            return;
-        }
-        info!("approving without asking, as before the restart");
-        self.auto_approve = Some(AutoApprove { until, secret: Zeroizing::new(secret), unlocks: Vec::new() });
-        self.power_changed();
+    fn begin_check(&mut self, conn: Rc<Conn>, until: SystemTime) -> Rc<Check> {
+        self.cancel_check();
+        let check = Rc::new(Check { conn, until });
+        self.approving = Some(check.clone());
+        check
     }
 
-    /// The password it approves with, for the app_server after this one
-    /// (`handover`); None when not approving.
-    pub fn auto_approve_handover(&self) -> Option<(SystemTime, String)> {
-        self.auto_approve.as_ref().map(|a| (a.until, a.secret.to_string()))
+    pub(crate) fn cancel_check(&mut self) {
+        if let Some(check) = self.approving.take()
+            && check.conn.still_waiting()
+        {
+            check.conn.send(&ask());
+        }
+    }
+
+    fn checked(&mut self, check: &Rc<Check>, result: Checked, now: SystemTime) {
+        if self.approving.as_ref().is_none_or(|a| !Rc::ptr_eq(a, check)) {
+            return;
+        }
+        self.approving = None;
+        if !check.conn.still_waiting() {
+            return;
+        }
+        let until = check.until;
+        check.conn.send(&match result {
+            Ok(_) if self.lock.locked() || now >= until => ask(),
+            Ok((secret, key)) => {
+                info!(by = %check.conn.peer(), "approving without asking");
+                self.stop_approval("new password check");
+                self.auto_approve = Some(AutoApprove { until, secret, unlocks: Vec::new() });
+                self.passwords.interval += 1;
+                if let Some(key) = key {
+                    self.tell_passwords(Message::Approval(self.passwords.interval, key));
+                }
+                self.power_changed();
+                if self.auto_approve.is_some() { Reply::Ok } else { ask() }
+            }
+            Err(message) => Reply::Error { message },
+        });
     }
 
     /// Drop the password and stop any helpers still waiting.
@@ -191,7 +238,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     fn stop_approval(&mut self, why: &str) -> Option<olo_protocol::PowerStatus> {
+        self.cancel_check();
         drop(self.auto_approve.take()?);
+        self.tell_passwords(Message::End(self.passwords.interval));
         info!(why, "approving without asking: ended");
         Some(self.power_status())
     }
@@ -212,7 +261,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub(crate) fn approve_unlock(&mut self, conn: &Rc<Conn>, cookie: &str) -> Option<Reply> {
         let handle = self.handle.clone();
         self.start_unlock(conn, || {
-            if !B::IS_SESSION || !session_agent(conn) || cookie.is_empty() || cookie.contains(['\n', '\r', '\0']) {
+            if !B::IS_SESSION || !session_child(conn, "olo-polkit-agent") || cookie.is_empty() || cookie.contains(['\n', '\r', '\0']) {
                 return None;
             }
             let (send, receive) = channel::channel();
@@ -283,7 +332,7 @@ fn an_unlock_needs_the_live_approval_and_the_helpers_verdict() {
     let mut approval = AutoApprove { until, secret: Zeroizing::new(String::new()), unlocks: Vec::new() };
     let start = |a: &mut AutoApprove| {
         let (agent, peer) = Conn::test_pair();
-        assert!(!session_agent(&agent), "an unrelated process could request approval");
+        assert!(!session_child(&agent, "olo-polkit-agent"), "an unrelated process could request approval");
         let count = prompts.clone();
         let answer = Box::new(move |_: Zeroizing<String>| count.set(count.get() + 1));
         a.unlocks.push(Unlock { agent: agent.clone(), answer, answered: false, finished: false });
@@ -346,9 +395,8 @@ mod tests {
     /// The stand-in counts answers without keeping any of them.
     fn conversation(case: &str, lines: &[&str], answers: usize, success: bool) {
         isolated(case, || {
-            let mut rig = Rig::start();
+            let mut rig = approving();
             let state = &mut rig.state;
-            state.restore_auto_approve(SystemTime::UNIX_EPOCH + Duration::from_secs(i64::MAX as u64), String::new());
             let (agent, mut peer) = Conn::test_pair();
             let count = Rc::new(Cell::new(0));
             let sent = count.clone();
@@ -398,5 +446,154 @@ mod tests {
     #[test]
     fn a_rejected_password_ends_approval_before_the_next_unlock() {
         conversation("approve::tests::a_rejected_password_ends_approval_before_the_next_unlock", &["PAM_PROMPT_ECHO_OFF Password: ", "FAILURE"], 1, false);
+    }
+
+    fn approving() -> Rig {
+        let mut rig = Rig::start();
+        let until = SystemTime::UNIX_EPOCH + Duration::from_secs(i64::MAX as u64);
+        rig.state.auto_approve = Some(AutoApprove { until, secret: Zeroizing::new("sample".to_owned()), unlocks: Vec::new() });
+        rig
+    }
+
+    #[test]
+    fn only_deskbar_can_change_an_interval_without_a_password() {
+        isolated("approve::tests::only_deskbar_can_change_an_interval_without_a_password", || {
+            let mut rig = approving();
+            let state = &mut rig.state;
+            let before = state.auto_approve_until();
+            let (other, _peer) = Conn::test_pair();
+            assert!(matches!(state.set_auto_approve(Some(15), None, other), Some(Reply::Error { .. })));
+            assert_eq!(state.auto_approve_until(), before);
+        });
+    }
+
+    #[test]
+    fn approval_stays_out_of_the_handover_files() {
+        crate::test_panels::isolated_with_env("approve::tests::approval_stays_out_of_the_handover_files", &[("WAYLAND_DISPLAY", "sample")], || {
+            let mut rig = approving();
+            let state = &mut rig.state;
+            let dir = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
+            let file = dir.join("olo-handover-sample.json");
+            let secret = dir.join("olo-handover-sample.secret");
+            state.save_handover();
+            let saved = secret.exists() || std::fs::read_to_string(&file).is_ok_and(|s| s.contains("approve_until"));
+            state.end_auto_approve("test");
+            std::fs::write(&file, r#"{"caffeinated":false,"caffeinated_lid":false,"approve_until":9223372036854775807}"#).unwrap();
+            std::fs::write(&secret, "sample").unwrap();
+            state.restore_handover();
+            assert_eq!((saved, state.auto_approve_until(), secret.exists()), (false, None, false));
+        });
+    }
+
+    #[test]
+    fn an_approval_check_belongs_to_its_caller_and_attempt() {
+        isolated("approve::tests::an_approval_check_belongs_to_its_caller_and_attempt", || {
+            let mut rig = Rig::start();
+            let state = &mut rig.state;
+            let until = SystemTime::UNIX_EPOCH + Duration::from_secs(i64::MAX as u64);
+            let now = SystemTime::UNIX_EPOCH;
+            let success = || Ok((Zeroizing::new("sample".to_owned()), None));
+            let (first, _waiting) = Conn::test_pair();
+            let stale = state.begin_check(first.clone(), until);
+            let (next, _also_waiting) = Conn::test_pair();
+            let active = state.begin_check(next.clone(), until);
+            state.checked(&stale, success(), now);
+            assert!(state.auto_approve_until().is_none(), "the superseded check started approval");
+            state.set_auto_approve(None, None, first.clone());
+            state.checked(&active, success(), now);
+            assert!(state.auto_approve_until().is_none(), "Ask Again was undone");
+            let (caller, peer) = Conn::test_pair();
+            let gone = state.begin_check(caller, until);
+            drop(peer);
+            state.checked(&gone, success(), now);
+            assert!(state.auto_approve_until().is_none(), "the caller left");
+            let retired = state.begin_check(next.clone(), until);
+            state.ipc_closed(&next);
+            state.checked(&retired, success(), now);
+            assert!(state.auto_approve_until().is_none(), "the server closed the connection");
+            let expired = state.begin_check(first.clone(), until);
+            state.checked(&expired, success(), until);
+            assert!(state.auto_approve_until().is_none(), "the deadline passed during the check");
+            let live = state.begin_check(first, until);
+            state.checked(&live, success(), now);
+            assert!(state.auto_approve_until().is_some(), "a fresh check did not start approval");
+        });
+    }
+
+    #[test]
+    fn a_replacement_in_the_same_process_must_identify_itself_again() {
+        use crate::passwords::next;
+        use olo_protocol::passwords_link::{Link, Role};
+
+        isolated("approve::tests::a_replacement_in_the_same_process_must_identify_itself_again", || {
+            let mut rig = Rig::start();
+            let (a, server) = Link::local_pair().unwrap();
+            let (b, app) = Link::local_pair().unwrap();
+            let connect = |rig: &mut Rig, number| {
+                Link::introduce(&a, &b, number).unwrap();
+                rig.state.attach_passwords(server.accept(Role::Server).unwrap());
+                app.accept(Role::Passwords).unwrap()
+            };
+            let old = connect(&mut rig, 1);
+            old.send(Message::Ready).unwrap();
+            assert!(matches!(next(&mut rig, &old), Message::State(..)));
+            let peer = connect(&mut rig, 2);
+            assert!(old.send(Message::Check(1)).is_err());
+            let (owner, _waiting) = Conn::test_pair();
+            let check = rig.state.begin_check(owner, SystemTime::UNIX_EPOCH + Duration::from_secs(i64::MAX as u64));
+            rig.state.checked(&check, Ok((Zeroizing::new("sample".into()), Some(Zeroizing::new([1; 49])))), SystemTime::UNIX_EPOCH);
+            assert!(matches!(peer.receive(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock), "a key arrived before Ready");
+            peer.send(Message::Ready).unwrap();
+            assert!(matches!(next(&mut rig, &peer), Message::State(..)));
+        });
+    }
+
+    #[test]
+    fn a_private_decision_ends_with_its_interval() {
+        use crate::passwords::next;
+        use olo_protocol::passwords_link::Link;
+
+        isolated("approve::tests::a_private_decision_ends_with_its_interval", || {
+            let mut rig = Rig::start();
+            let (server, peer) = Link::local_pair().unwrap();
+            rig.state.attach_passwords(server);
+            peer.send(Message::Ready).unwrap();
+            assert!(matches!(next(&mut rig, &peer), Message::State(_, p) if !p.manual));
+            let start = |rig: &mut Rig| {
+                let (owner, _waiting) = Conn::test_pair();
+                let until = SystemTime::UNIX_EPOCH + Duration::from_secs(i64::MAX as u64);
+                let check = rig.state.begin_check(owner, until);
+                let key = Zeroizing::new([1; 49]);
+                rig.state.checked(&check, Ok((Zeroizing::new("sample".into()), Some(key))), SystemTime::UNIX_EPOCH);
+                let Message::Approval(interval, key) = next(rig, &peer) else { panic!("missing approval") };
+                assert!(*key == [1; 49]);
+                interval
+            };
+            let first = start(&mut rig);
+            peer.send(Message::Check(1)).unwrap();
+            assert!(matches!(next(&mut rig, &peer), Message::Decision { request: 1, interval, until } if interval == first && until > 0));
+            peer.send(Message::FileLock).unwrap();
+            assert!(matches!(next(&mut rig, &peer), Message::End(id) if id == first));
+            let Message::State(cycle, policy) = next(&mut rig, &peer) else { panic!("missing File Lock") };
+            assert!(policy.manual, "File Lock did not keep the vault locked");
+            peer.send(Message::ExplicitUnlock(cycle - 1)).unwrap();
+            peer.send(Message::Check(3)).unwrap();
+            assert!(matches!(next(&mut rig, &peer), Message::Decision { request: 3, until: 0, .. }));
+            assert!(rig.state.auto_approve_until().is_none());
+            let second = start(&mut rig);
+            assert_ne!(first, second);
+            peer.send(Message::ExplicitUnlock(cycle)).unwrap();
+            assert!(matches!(next(&mut rig, &peer), Message::State(_, p) if !p.manual));
+            rig.state.auto_approve.as_mut().unwrap().until = SystemTime::UNIX_EPOCH;
+            peer.send(Message::Check(2)).unwrap();
+            assert!(matches!(next(&mut rig, &peer), Message::End(id) if id == second));
+            assert!(matches!(next(&mut rig, &peer), Message::Decision { request: 2, until: 0, .. }));
+            start(&mut rig);
+            drop(peer);
+            while rig.state.passwords.ready {
+                rig.step();
+            }
+            assert!(rig.state.auto_approve_until().is_none(), "approval survived a broken connection");
+        });
     }
 }

@@ -29,15 +29,23 @@ use olo_kit::{
     style, theme,
     widgets::{TextControl, TextField, TextFieldEvent, text_field},
 };
+use olo_protocol::passwords_link::{Link, Message, Method};
 use olo_system::{auth, fingerprint};
+use zeroize::Zeroizing;
 
 const APP_ID: &str = "olo.lock";
 const PANEL: (f32, f32) = (340.0, 150.0);
 /// How long a wrong answer shakes the panel.
 const SHAKE: f32 = 0.4;
 
+enum Verified {
+    Password(Zeroizing<String>),
+    Face,
+    Finger,
+}
+
 enum Msg {
-    Password(Result<(), auth::AuthError>),
+    Password(Result<Zeroizing<String>, auth::AuthError>),
     Finger(fingerprint::Event),
     /// The sensor isn't there or has no prints for this user.
     NoFinger,
@@ -70,6 +78,8 @@ enum Status {
 
 /// The one lock, on the app's looper.
 struct Lock {
+    passwords: Option<Link>,
+    worker: std::sync::mpsc::Sender<std::thread::JoinHandle<()>>,
     user: String,
     status: Status,
     /// What the fingerprint sensor last said (None: not offered).
@@ -145,16 +155,14 @@ impl Lock {
         std::thread::Builder::new()
             .name("pam".into())
             .spawn(move || {
-                let mut password = password;
-                let r = auth::check_password(&user, &password);
-                // SAFETY: zero bytes keep the string valid UTF-8.
-                unsafe { password.as_bytes_mut().fill(0) };
-                proxy.send(Msg::Password(r));
+                let password = Zeroizing::new(password);
+                let result = auth::check_password(&user, &password).map(|()| password);
+                proxy.send(Msg::Password(result));
             })
             .expect("thread");
     }
 
-    fn unlock(&mut self) {
+    fn unlock(&mut self, verified: Verified) {
         if self.unlocking {
             return;
         }
@@ -162,6 +170,31 @@ impl Lock {
         self.finger_stop.stop();
         // (app_server has heard by the time this returns.)
         olo_kit::unlock_session();
+        if let Some(link) = self.passwords.take()
+            && let Ok(Message::State(cycle, _)) = link.receive()
+        {
+            match verified {
+                Verified::Password(password) => {
+                    // The desktop is visible again. Derive on a worker,
+                    // keeping this locker's connection to the server.
+                    if let Ok(worker) = std::thread::Builder::new().name("passwords key".into()).spawn(move || {
+                        if let Ok(salt) = olo_login_key::vault_salt(&olo_xdg::config_dir().join("passwords.vault")) {
+                            let key = olo_login_key::vault_key(password.as_bytes(), salt);
+                            drop(password);
+                            let _ = link.send(Message::Screen(cycle, Method::Password(key)));
+                        }
+                    }) {
+                        let _ = self.worker.send(worker);
+                    }
+                }
+                Verified::Face => {
+                    let _ = link.send(Message::Screen(cycle, Method::Face));
+                }
+                Verified::Finger => {
+                    let _ = link.send(Message::Screen(cycle, Method::Finger));
+                }
+            }
+        }
         olo_kit::quit();
     }
 
@@ -174,7 +207,7 @@ impl Lock {
 
     fn message(&mut self, msg: Msg) {
         match msg {
-            Msg::Password(Ok(())) => self.unlock(),
+            Msg::Password(Ok(password)) => self.unlock(Verified::Password(password)),
             Msg::Password(Err(e)) => {
                 self.status = Status::Error(match e {
                     auth::AuthError::Denied(_) => "Incorrect password".into(),
@@ -182,7 +215,7 @@ impl Lock {
                 });
                 self.shake();
             }
-            Msg::Finger(fingerprint::Event::Match) => self.unlock(),
+            Msg::Finger(fingerprint::Event::Match) => self.unlock(Verified::Finger),
             Msg::Finger(fingerprint::Event::Ready { swipe }) => {
                 self.finger = Some(if swipe { "Swipe your finger or enter your password" } else { "Touch ID or enter your password" }.into());
             }
@@ -195,7 +228,7 @@ impl Lock {
             Msg::Face(look) => {
                 self.face_looking = false;
                 match look {
-                    olo_system::face::Look::Match => self.unlock(),
+                    olo_system::face::Look::Match => self.unlock(Verified::Face),
                     olo_system::face::Look::NotYou => self.face_note = Some("Your face wasn’t recognised.".into()),
                     _ => {}
                 }
@@ -431,6 +464,10 @@ impl Screen {
 
 fn main() {
     olo_crash::install();
+    // SAFETY: take the launcher's socket immediately, before threads can
+    // read the environment or a child can inherit the descriptor.
+    let passwords = unsafe { Link::inherited("olo-app-server") };
+    let (worker, finished) = std::sync::mpsc::channel();
     // A session or install from before the rename (Tabula) carries on.
     olo_xdg::legacy::adopt();
     olo_kit::run(APP_ID, |app: &mut AppCx| {
@@ -438,6 +475,8 @@ fn main() {
         let name = auth::full_name(&user).unwrap_or_else(|| user.clone());
         let desktop = olo_kit::settings::current().unwrap_or_default().workspace_color(0);
         let lock = Rc::new(RefCell::new(Lock {
+            passwords,
+            worker,
             user: user.clone(),
             status: Status::Idle,
             finger: None,
@@ -480,4 +519,8 @@ fn main() {
             olo_kit::quit();
         }
     });
+    // The UI is gone. Let the single winning check finish delivery.
+    if let Ok(thread) = finished.try_recv() {
+        let _ = thread.join();
+    }
 }

@@ -52,6 +52,7 @@ pub mod night;
 pub mod osd;
 pub mod overview;
 pub mod pace;
+pub mod passwords;
 pub mod plymouth;
 pub mod pointer_hide;
 pub mod power;

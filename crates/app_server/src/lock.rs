@@ -133,18 +133,23 @@ where
 }
 
 impl<B: Backend + 'static> AnvilState<B> {
+    fn cover_screen(&mut self) {
+        self.lock.locked = true;
+        self.end_auto_approve("the screen locked");
+        self.passwords_changed();
+    }
+
     /// Lock now (Ctrl+⌘Q, idle, before sleep, logind's Lock). The screen is
     /// covered at once; the lock screen is started to offer unlocking.
     pub fn lock_screen(&mut self) {
         self.backend_data.wake(None);
         if !self.lock.locked {
             info!("locking");
-            self.lock.locked = true;
+            self.cover_screen();
             self.screen_fill_cancel();
             self.twitch = None;
             self.twitcher.forget();
             crate::spotlight::end(false);
-            self.end_auto_approve("the screen locked");
             let keyboard = self.seat.get_keyboard().unwrap();
             self.lock.focus_before = keyboard.current_focus();
             keyboard.set_focus(self, None::<KeyboardFocusTarget>, SERIAL_COUNTER.next_serial());
@@ -271,7 +276,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Ok(())
             });
         }
-        let mut child = cmd.spawn()?;
+        let mut child = if name == "olo-lock" {
+            let (child, link) = olo_protocol::passwords_link::Link::spawn(cmd)?;
+            self.locker_started(link);
+            child
+        } else {
+            cmd.spawn()?
+        };
         drop(theirs);
         // Reap it whenever it exits.
         std::thread::spawn(move || {
@@ -344,7 +355,7 @@ impl<B: Backend + 'static> SessionLockHandler for AnvilState<B> {
         // Our own lock screen asking (it is the only client that can): the
         // screen is already covered (see `lock_screen`), so confirm now.
         if !self.lock.locked {
-            self.lock.locked = true;
+            self.cover_screen();
             let keyboard = self.seat.get_keyboard().unwrap();
             self.lock.focus_before = keyboard.current_focus();
             keyboard.set_focus(self, None::<KeyboardFocusTarget>, SERIAL_COUNTER.next_serial());
@@ -356,6 +367,7 @@ impl<B: Backend + 'static> SessionLockHandler for AnvilState<B> {
     fn unlock(&mut self) {
         info!("unlocked");
         self.lock.locked = false;
+        self.screen_opened();
         self.lock.surfaces.clear();
         // (Its lock screen leaves now: the next lock starts another,
         // without taking this one's leaving for a crash.)
@@ -381,4 +393,56 @@ impl<B: Backend + 'static> SessionLockHandler for AnvilState<B> {
         self.lock.surfaces.push((surface, output));
         self.lock_guard_focus();
     }
+}
+
+#[cfg(all(test, feature = "udev"))]
+#[test]
+fn only_the_locker_that_opened_the_screen_can_deliver_one_key() {
+    use crate::test_panels::{Rig, isolated};
+    use olo_protocol::passwords_link::{Link, Message, Method};
+    use zeroize::Zeroizing;
+
+    use crate::passwords::next;
+
+    isolated("lock::only_the_locker_that_opened_the_screen_can_deliver_one_key", || {
+        let mut rig = Rig::start();
+        let (server, peer) = Link::local_pair().unwrap();
+        rig.state.attach_passwords(server);
+        peer.send(Message::Ready).unwrap();
+        assert!(matches!(next(&mut rig, &peer), Message::State(_, p) if !p.locked));
+        let begin = |rig: &mut Rig| {
+            rig.state.cover_screen();
+            let Message::State(cycle, p) = next(rig, &peer) else { panic!("no lock") };
+            assert!(p.locked);
+            let (end, locker) = Link::local_pair().unwrap();
+            rig.state.locker_started(end);
+            assert!(matches!(locker.receive(), Ok(Message::State(id, _)) if id == cycle));
+            (locker, cycle)
+        };
+        let open = |rig: &mut Rig| {
+            rig.state.unlock();
+            assert!(matches!(next(rig, &peer), Message::State(_, p) if !p.locked));
+        };
+        let key = |id| Message::Screen(id, Method::Password(Zeroizing::new([1; 49])));
+        let (replaced, _) = begin(&mut rig);
+        let (end, locker) = Link::local_pair().unwrap();
+        rig.state.locker_started(end);
+        let Ok(Message::State(cycle, _)) = locker.receive() else { panic!("no replacement") };
+        assert!(replaced.send(key(cycle)).is_err());
+        open(&mut rig);
+        locker.send(key(cycle)).unwrap();
+        locker.send(key(cycle)).unwrap();
+        assert!(matches!(next(&mut rig, &peer), Message::Screen(id, Method::Password(k)) if id == cycle && *k == [1; 49]));
+        let (slow, id) = begin(&mut rig);
+        open(&mut rig);
+        let (disabled, later) = begin(&mut rig);
+        assert!(slow.send(key(id)).is_err(), "a relock kept the first locker");
+        open(&mut rig);
+        rig.state.settings.security.passwords.unlock_with_screen = false;
+        rig.state.passwords_changed();
+        assert!(matches!(next(&mut rig, &peer), Message::State(_, p) if !p.unlock_with_screen));
+        assert!(disabled.send(key(later)).is_err(), "switching off kept an unfinished derivation");
+        peer.send(Message::Check(7)).unwrap();
+        assert!(matches!(next(&mut rig, &peer), Message::Decision { request: 7, until: 0, .. }));
+    });
 }

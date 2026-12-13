@@ -17,6 +17,7 @@ required-features = ["udev"]
 
 [dependencies]
 olo-crash.workspace = true
+olo-login-key = { path = "../login-key" }
 olo-sync.workspace = true
 olo-system.workspace = true
 olo-boot-gpu.workspace = true

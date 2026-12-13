@@ -34,6 +34,7 @@ mod graphical;
 mod keyd;
 mod os_updates;
 mod own_bus;
+mod passwords;
 mod services;
 mod skills;
 mod upgrade;
@@ -373,6 +374,7 @@ struct Proxy {
 }
 
 struct Session {
+    links: passwords::Links,
     display: String,
     wayland: UnixListener,
     ipc: UnixListener,
@@ -481,6 +483,7 @@ impl Session {
         log(format!("session on {display}, pid {}", std::process::id()));
 
         let mut s = Session {
+            links: passwords::Links::default(),
             watchdog: watchdog::Watchdog::start(ipc_path.clone()),
             shell_check_at: None,
             display,
@@ -573,7 +576,7 @@ impl Session {
                 argvs.extend(own_bus::services(&b.address));
             }
             for argv in argvs {
-                let pid = spawn(&argv, &[]).unwrap_or(0);
+                let pid = spawn_child(&argv, &[], false, real.then_some(&mut s.links)).unwrap_or(0);
                 s.shell.push(Child::started(argv, pid));
             }
         }
@@ -635,6 +638,7 @@ impl Session {
         let real = r.backend.iter().any(|b| b == "--tty-udev") && !r.greeter;
         let greeter = r.greeter;
         let mut s = Session {
+            links: passwords::Links::default(),
             watchdog: watchdog::Watchdog::start(ipc_path.clone()),
             shell_check_at: None,
             display: r.display,
@@ -720,7 +724,7 @@ impl Session {
                 let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
                 if !s.shell.iter().any(|c| c.argv == argv) {
                     log(format!("starting {} (new in this version)", argv[0]));
-                    let pid = spawn(&argv, &[]).unwrap_or(0);
+                    let pid = spawn_child(&argv, &[], false, real.then_some(&mut s.links)).unwrap_or(0);
                     s.shell.push(Child::started(argv, pid));
                 }
             }
@@ -795,7 +799,7 @@ impl Session {
             set_cloexec(fd, false);
         }
         self.server.argv = argv.clone();
-        self.server.pid = spawn_child(&argv, &env, self.real && FOR_THE_COMPOSITOR.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or(0);
+        self.server.pid = spawn_child(&argv, &env, self.real && FOR_THE_COMPOSITOR.load(std::sync::atomic::Ordering::Relaxed), self.real.then_some(&mut self.links)).unwrap_or(0);
         self.server.since = now_secs();
         for &fd in &fds {
             set_cloexec(fd, true);
@@ -1075,7 +1079,7 @@ impl Session {
         log(format!("starting {}, as asked", c.argv[0]));
         c.crashes.clear();
         c.held = None;
-        c.pid = spawn(&c.argv, &[]).unwrap_or(0);
+        c.pid = spawn_child(&c.argv, &[], false, self.real.then_some(&mut self.links)).unwrap_or(0);
         c.since = now_secs();
         if c.pid <= 0 {
             c.held = Some(Held::GaveUp);
@@ -1547,7 +1551,7 @@ impl Session {
                 }
                 if std::mem::take(&mut c.restart_asked) {
                     log(format!("{} ended; starting it again, as asked", c.argv[0]));
-                    c.pid = spawn(&c.argv, &[]).unwrap_or(0);
+                    c.pid = spawn_child(&c.argv, &[], false, self.real.then_some(&mut self.links)).unwrap_or(0);
                     c.since = now_secs();
                 } else if libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == olo_xdg::SERVICE_NOT_WANTED {
                     log(format!("{} isn't wanted (turned off); not started again", c.argv[0]));
@@ -1557,7 +1561,7 @@ impl Session {
                 } else {
                     log(format!("{} exited ({}); restarting it", c.argv[0], describe(status)));
                     if note_crash(c) {
-                        c.pid = spawn(&c.argv, &[]).unwrap_or(0);
+                        c.pid = spawn_child(&c.argv, &[], false, self.real.then_some(&mut self.links)).unwrap_or(0);
                         c.since = now_secs();
                         c.restarts += 1;
                     } else {
@@ -1595,7 +1599,7 @@ impl Session {
         for c in self.shell.iter_mut().filter(|c| c.pid == 0) {
             log(format!("starting {} again", c.argv[0]));
             c.crashes.clear();
-            c.pid = spawn(&c.argv, &[]).unwrap_or(0);
+            c.pid = spawn_child(&c.argv, &[], false, self.real.then_some(&mut self.links)).unwrap_or(0);
         }
     }
 
@@ -1660,10 +1664,10 @@ fn describe(status: i32) -> String {
 /// Start `argv[0]` (preferring the binary next to ours, so a development
 /// build runs its own components).
 fn spawn(argv: &[String], env: &[(&str, String)]) -> Option<i32> {
-    spawn_child(argv, env, false)
+    spawn_child(argv, env, false, None)
 }
 
-fn spawn_child(argv: &[String], env: &[(&str, String)], compositor: bool) -> Option<i32> {
+fn spawn_child(argv: &[String], env: &[(&str, String)], compositor: bool, links: Option<&mut passwords::Links>) -> Option<i32> {
     // xdg-desktop-portal on an agent screen's bus (own_bus::services).
     let portal_env = argv[0].ends_with("/xdg-desktop-portal").then(|| (own_bus::PORTAL_FRONTEND_ENV.0, own_bus::PORTAL_FRONTEND_ENV.1.to_owned()));
     let env: Vec<(&str, String)> = env.iter().cloned().chain(portal_env).collect();
@@ -1698,7 +1702,11 @@ fn spawn_child(argv: &[String], env: &[(&str, String)], compositor: bool) -> Opt
             Ok(())
         });
     }
-    match cmd.spawn() {
+    let child = match links {
+        Some(links) => links.start(&argv[0], cmd),
+        None => cmd.spawn(),
+    };
+    match child {
         Ok(child) => {
             let pid = child.id() as i32;
             // Reaped by waitpid in `reap`, not through `Child`.

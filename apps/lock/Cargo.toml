@@ -10,6 +10,9 @@ path = "src/main.rs"
 
 [dependencies]
 olo-crash.workspace = true
+olo-login-key = { path = "../../crates/login-key" }
+olo-protocol.workspace = true
+zeroize = "1"
 olo-kit.workspace = true
 olo-theme.workspace = true
 olo-xdg.workspace = true

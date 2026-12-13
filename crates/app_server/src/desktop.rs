@@ -2757,7 +2757,15 @@ impl<B: Backend + 'static> AnvilState<B> {
         if settings.language != self.settings.language {
             self.bundle_language(&settings.language);
         }
+        let before = self.passwords_policy();
         self.settings = settings;
+        let after = self.passwords_policy();
+        if before != after {
+            if before.olo != after.olo {
+                self.end_auto_approve("changed password manager");
+            }
+            self.passwords_changed();
+        }
         if mode_choices_changed {
             self.apply_mode_choices();
         }
