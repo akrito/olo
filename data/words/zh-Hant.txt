@@ -2290,6 +2290,9 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 自動核准：{} 秒後同意
 
+Auto approved
+已自動核准
+
 Auto mode refused {n} actions: {}
 other: 自動模式拒絕了 {n} 項操作：{}
 
@@ -21943,6 +21946,12 @@ op 已將「{}」加入{}。
 op allowed without asking
 已未經詢問允許 op
 
+op can change your passwords.
+op 可以更改你的密碼。
+
+op can use your passwords.
+op 可以使用你的密碼。
+
 op changed Passwords without asking
 op 未經詢問更改了 Passwords
 
@@ -24744,6 +24753,12 @@ other: 「{}」和另外 {n} 個程式仍在執行，關閉後將停止。
 
 “{}” and {n} other programs are still running in this window. Close it anyway?
 other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎？
+
+“{}” can sign in with your SSH keys.
+「{}」可以使用你的 SSH 金鑰登入。
+
+“{}” can use the requested item.
+「{}」可以使用要求的項目。
 
 “{}” can't be found.
 找不到「{}」。

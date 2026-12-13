@@ -2298,6 +2298,9 @@ Approuver d’office les fenêtres de {}
 Auto Approve: Yes in {} s
 Approuver d’office : Oui dans {} s
 
+Auto approved
+Approbation automatique
+
 Auto mode refused {n} actions: {}
 one: Le mode auto a refusé {n} action : {}
 other: Le mode auto a refusé {n} actions : {}
@@ -22036,6 +22039,12 @@ op a ajouté « {} » à {}.
 op allowed without asking
 op autorisé sans demander
 
+op can change your passwords.
+op peut modifier vos mots de passe.
+
+op can use your passwords.
+op peut utiliser vos mots de passe.
+
 op changed Passwords without asking
 op a modifié Passwords sans demander
 
@@ -24984,6 +24993,12 @@ other: « {} » et {n} autres y tournent encore, et s’arrêtent.
 “{}” and {n} other programs are still running in this window. Close it anyway?
 one: « {} » et {n} autre programme tournent encore dans cette fenêtre. La fermer quand même ?
 other: « {} » et {n} autres programmes tournent encore dans cette fenêtre. La fermer quand même ?
+
+“{}” can sign in with your SSH keys.
+« {} » peut se connecter avec vos clés SSH.
+
+“{}” can use the requested item.
+« {} » peut utiliser l’élément demandé.
 
 “{}” can't be found.
 « {} » est introuvable.

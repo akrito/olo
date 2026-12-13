@@ -409,6 +409,18 @@ fn run_case(case: &str) {
     assert!(matches!(read_reply(&second), Some(Response::Cli { .. })));
 }
 
+struct Notes(mpsc::Sender<(String, String, bool)>);
+
+#[zbus::interface(name = "org.freedesktop.Notifications")]
+impl Notes {
+    #[allow(clippy::too_many_arguments)] // The notification bus signature.
+    fn notify(&self, _app: &str, _id: u32, _icon: &str, title: &str, body: &str, _actions: Vec<String>, hints: std::collections::HashMap<String, zbus::zvariant::OwnedValue>, _timeout: i32) -> u32 {
+        let silent = hints.get("suppress-sound").is_some_and(|v| bool::try_from(v).unwrap_or(false));
+        self.0.send((title.into(), body.into(), silent)).unwrap();
+        1
+    }
+}
+
 /// The socket pair is the session's. The fake display's public status
 /// cannot provide a decision, even for the same caller.
 fn private(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>) {
@@ -532,6 +544,60 @@ fn private(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>)
         (id, socket)
     };
     let yes = |request| Message::Decision { request, interval: 1, until: i64::MAX as u64 };
+
+    // The same caller gets a signature without an alert only for its
+    // own positive decision. The private bus records what Deskbar sees.
+    use onepassword::{ItemCreateParams, ItemField};
+    let (tx, notes) = mpsc::channel();
+    let _bus = zbus::blocking::connection::Builder::session().unwrap().name("org.freedesktop.Notifications").unwrap().serve_at("/org/freedesktop/Notifications", Notes(tx)).unwrap().build().unwrap();
+    let mut item = ItemCreateParams::new(ItemCategory::SshKey, a.new_item_vault().unwrap(), "Sample");
+    item.fields = vec![ItemField::new("private_key", "private key", ItemFieldType::SshKey, crate::sshkey::generate(crate::sshkey::Kind::Ed25519).unwrap())];
+    a.store.send(Job::Create(Box::new(item), None));
+    let (ask, socket) = request(Request::SshKeys);
+    a.keychain(ask);
+    let Some(Response::SshKeys { ref keys }) = read_reply(&socket) else { panic!("no sample key") };
+    let sign = |a: &mut Passwords| {
+        let request = Request::SshSign { key: keys[0].key.clone(), data: "U2FtcGxl".into(), flags: 0 };
+        let (ask, socket) = Incoming::local(request, "Sample Editor".into(), std::process::id() as i32).unwrap();
+        a.keychain(ask);
+        let Message::Check(id) = next() else { panic!("SSH got no private check") };
+        assert!(a.asking.is_empty() && a.allow_shown.is_empty());
+        (id, socket)
+    };
+    let (id, socket) = sign(a);
+    deliver(a, yes(id));
+    assert!(a.asking.is_empty() && a.allow_shown.is_empty(), "started an approval or sensor wait");
+    assert!(matches!(read_reply(&socket), Some(Response::SshSignature { ref signature }) if !signature.is_empty()));
+    assert!(a.notifier.sync(GUARD));
+    assert_eq!(notes.try_iter().collect::<Vec<_>>(), [("Auto approved".into(), "“Sample Editor” can sign in with your SSH keys.".into(), true)]);
+    let (id, socket) = sign(a);
+    deliver(a, Message::Decision { request: id, interval: 1, until: 0 });
+    loop {
+        let msg = rx.recv().unwrap();
+        if let Some(answer) = msg.downcast_ref::<Approval>() {
+            assert_eq!(answer.ways, allow::Ways::default());
+            a.message(msg);
+            break;
+        }
+    }
+    let (&session, asked) = a.allow_shown.iter().next().unwrap();
+    assert!(asked.ssh && asked.window.is_open());
+    a.answer_cli(session, asked.question, false, None);
+    assert!(matches!(read_reply(&socket), Some(Response::Error { .. })));
+    assert!(a.notifier.sync(GUARD) && notes.try_recv().is_err());
+
+    // The note reports the permission, even if the store rejects the
+    // change. It must never repeat the command or any of its arguments.
+    let change = olo_keychain::ItemChange { category: Some("Login".into()), title: Some("Sample title".into()), ..Default::default() };
+    let query = CliQuery::Create { vault: Some("Absent vault".into()), change, dry_run: false };
+    let (ask, socket) = request(Request::Cli { query });
+    a.keychain(ask);
+    let Message::Check(id) = next() else { panic!("op got no private check") };
+    deliver(a, yes(id));
+    assert!(matches!(read_reply(&socket), Some(Response::Error { .. })));
+    assert!(a.notifier.sync(GUARD));
+    assert_eq!(notes.try_iter().collect::<Vec<_>>(), [("Auto approved".into(), "op can change your passwords.".into(), true)]);
+
     a.security.lock_minutes = 1;
     a.security.auto_sync = false;
     let due = a.last_use + Duration::from_secs(60);
@@ -551,6 +617,8 @@ fn private(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>)
     deliver(a, Message::End(1));
     deliver(a, yes(second));
     assert!(!a.asking.is_empty(), "an expired decision authorised the second caller");
+    assert!(a.notifier.sync(GUARD));
+    assert_eq!(notes.try_iter().collect::<Vec<_>>(), [("Auto approved".into(), "op can use your passwords.".into(), true)]);
     a.tick_at(a.last_use + Duration::from_secs(60));
     let Message::Check(idle) = next() else { panic!("expiry did not restore the idle lock") };
     deliver(a, Message::Decision { request: idle, interval: 1, until: 0 });

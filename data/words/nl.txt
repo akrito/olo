@@ -2298,6 +2298,9 @@ Vensters van {} automatisch goedkeuren
 Auto Approve: Yes in {} s
 Automatisch goedkeuren: Ja over {} s
 
+Auto approved
+Automatisch goedgekeurd
+
 Auto mode refused {n} actions: {}
 one: De automatische modus weigerde {n} actie: {}
 other: De automatische modus weigerde {n} acties: {}
@@ -22036,6 +22039,12 @@ op heeft ‘{}’ toegevoegd aan {}.
 op allowed without asking
 op toegestaan zonder te vragen
 
+op can change your passwords.
+op mag je wachtwoorden wijzigen.
+
+op can use your passwords.
+op mag je wachtwoorden gebruiken.
+
 op changed Passwords without asking
 op heeft Passwords gewijzigd zonder te vragen
 
@@ -24984,6 +24993,12 @@ other: ‘{}’ en nog {n} programma’s zijn daarin actief en worden gestopt.
 “{}” and {n} other programs are still running in this window. Close it anyway?
 one: ‘{}’ en nog {n} programma zijn actief in dit venster. Toch sluiten?
 other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluiten?
+
+“{}” can sign in with your SSH keys.
+‘{}’ mag inloggen met je SSH-sleutels.
+
+“{}” can use the requested item.
+‘{}’ mag het gevraagde item gebruiken.
 
 “{}” can't be found.
 ‘{}’ is niet gevonden.

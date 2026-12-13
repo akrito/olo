@@ -161,13 +161,15 @@ static FOR_THE_COMPOSITOR: std::sync::atomic::AtomicBool = std::sync::atomic::At
 
 pub fn run() {
     // Claim the private reader before a thread or child can start.
-    let links = std::env::var_os("OLO_UPGRADE_FD").and_then(|number| {
-        // SAFETY: the old session left its one reader to this process.
-        unsafe {
-            std::env::remove_var("OLO_UPGRADE_FD");
-            olo_protocol::passwords_link::Link::resume(number)
-        }
-    });
+    let links = std::env::var_os("OLO_UPGRADE_FD")
+        .map(|number| {
+            // SAFETY: the old session left its one reader to this process.
+            unsafe {
+                std::env::remove_var("OLO_UPGRADE_FD");
+                olo_protocol::passwords_link::Link::resume(number).ok_or(())
+            }
+        })
+        .transpose();
     // What the login handed on is for the person's compositor alone:
     // noted, and from here nothing this starts has it but that
     // (`spawn`), and this program itself when it starts again
@@ -349,6 +351,10 @@ struct Resume {
     /// Re-executed in the middle of a reload, which the new self finishes.
     #[serde(default)]
     reloading: bool,
+    /// Only a session that predates recovery can offer it, even if
+    /// nobody collected the control on the first attempt.
+    #[serde(default)]
+    private_launch: bool,
     #[serde(default)]
     proxy: Option<Proxy>,
     /// Then nudge the programs whose files were replaced (see `bridge`).
@@ -452,7 +458,7 @@ struct Session {
 const RESUME_ENV: &str = "OLO_SESSION_RESUME";
 
 impl Session {
-    fn start(args: Vec<String>, links: Option<olo_protocol::passwords_link::Link>) -> Session {
+    fn start(args: Vec<String>, links: passwords::Reader) -> Session {
         if let Some(state) = std::env::var_os(RESUME_ENV) {
             // SAFETY: single-threaded.
             unsafe { std::env::remove_var(RESUME_ENV) };
@@ -616,7 +622,7 @@ impl Session {
         }
     }
 
-    fn resume(mut r: Resume, links: Option<olo_protocol::passwords_link::Link>) -> Session {
+    fn resume(mut r: Resume, links: passwords::Reader) -> Session {
         // Children a Tabula session started go by their new names.
         for c in std::iter::once(&mut r.server).chain(r.shell.iter_mut()).chain(r.proxy.iter_mut().map(|p| &mut p.child)) {
             if let Some(name) = c.argv.first_mut() {
@@ -651,8 +657,10 @@ impl Session {
         let ipc_path = run_file(format!("olo-{}.sock", r.display));
         let real = r.backend.iter().any(|b| b == "--tty-udev") && !r.greeter;
         let greeter = r.greeter;
-        let passwords_pid = r.shell.iter().find(|c| c.argv.first().is_some_and(|name| name == "olo-passwords")).map_or(0, |c| c.pid);
-        let links = links.filter(|_| real).and_then(|reader| passwords::Links::restore(reader, r.server.pid, passwords_pid).ok()).unwrap_or_default();
+        let mut agents = r.shell.iter().filter(|c| c.argv.first().is_some_and(|name| name == "olo-passwords"));
+        let agent = agents.next();
+        let legacy = r.reloading && !r.private_launch && agents.next().is_none() && agent.is_some_and(|c| c.argv == ["olo-passwords", "--agent"] && c.held.is_none() && !c.restart_asked);
+        let (links, retained) = if real { passwords::Links::resume(links, r.server.pid, agent.map_or(0, |c| c.pid), legacy) } else { (passwords::Links::default(), None) };
         let mut s = Session {
             links,
             watchdog: watchdog::Watchdog::start(ipc_path.clone()),
@@ -714,6 +722,7 @@ impl Session {
         // A service left stopped after crashing again and again may be
         // fixed by this upgrade: started again.
         s.restart_stopped();
+        #[cfg(not(test))]
         if real {
             // This version's skills, for agents run from now on.
             skills::start();
@@ -749,7 +758,7 @@ impl Session {
             s.bridge();
         }
         if r.reloading {
-            s.reload();
+            s.reload_retaining(retained);
         }
         if r.nudge
             && let Some(w) = &s.upgrades
@@ -965,6 +974,7 @@ impl Session {
                 _ => {}
             }
             self.reap();
+            self.links.collect(Instant::now);
             if !self.stopping {
                 self.watchdog.check(self.server.pid);
                 self.check_shell();
@@ -1396,6 +1406,11 @@ impl Session {
 
     /// Restart app_server in place (clients reconnect on their own).
     fn reload(&mut self) {
+        self.reload_retaining(None);
+    }
+
+    fn reload_retaining(&mut self, retained: Option<i32>) {
+        self.links.retire_offer();
         log("reloading");
         self.mend_sockets();
         if own_binary().is_some() && own_binary() != self.binary {
@@ -1406,6 +1421,10 @@ impl Session {
         self.links.requests();
         let old = self.server.pid;
         let mut prepared = (old > 0 && self.real).then(|| self.links.prepare(olo_protocol::passwords_link::Role::Server, old)).flatten();
+        // Arm immediately before the disconnect that can make Passwords
+        // exec. The old server has five seconds to exit. A later nudge
+        // (NUDGE_AFTER_RELOAD) also fits within the offer.
+        let mut offer = retained.and_then(passwords::offer);
         if old > 0 {
             // SAFETY: signalling our own child.
             unsafe { libc::kill(old, libc::SIGTERM) };
@@ -1415,6 +1434,9 @@ impl Session {
                 // SAFETY: as above.
                 unsafe { libc::kill(old, libc::SIGKILL) };
                 wait_status(old, Duration::from_secs(2));
+            }
+            if status != Some(0) {
+                offer = None;
             }
             if prepared.is_some()
                 && (status != Some(0) || !self.links.server_finished())
@@ -1426,6 +1448,8 @@ impl Session {
         self.start_server();
         if let Some(transfer) = prepared {
             self.links.finish(transfer);
+        } else if let Some(offer) = offer {
+            self.links.after_reload(offer);
         }
     }
 
@@ -1449,6 +1473,7 @@ impl Session {
     }
 
     fn exec_self(&mut self, reloading: bool, nudge: bool) {
+        self.links.retire_offer();
         let mut fds = vec![self.wayland.as_raw_fd(), self.ipc.as_raw_fd(), self.lock.as_raw_fd()];
         let proxy = self.proxy.as_ref().map(|(direct, proxied, child)| Proxy {
             direct_fd: direct.as_raw_fd(),
@@ -1482,6 +1507,7 @@ impl Session {
             stale: self.stale_check.map(|(at, stage)| (now_secs().saturating_sub(at.elapsed().as_secs()), stage)),
             nudge_in_ms: self.nudge_at.map(|t| t.saturating_duration_since(Instant::now()).as_millis() as u64),
             reloading,
+            private_launch: true,
             proxy,
             nudge,
             greeter: self.greeter,
@@ -1584,6 +1610,9 @@ impl Session {
                     self.shutdown(0);
                 }
                 let c = &mut self.shell[i];
+                if c.argv == ["olo-passwords", "--agent"] {
+                    self.links.retire_offer();
+                }
                 let bus = Path::new(&c.argv[0]).file_name().is_some_and(|n| n == "olo-bus");
                 if c.held == Some(Held::Stopped) {
                     log(format!("{} stopped, as asked", c.argv[0]));

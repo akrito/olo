@@ -20,6 +20,7 @@ use rustix::{
 use zeroize::Zeroizing;
 
 pub mod reload;
+pub mod retained;
 
 const INHERITED: &str = "OLO_PASSWORDS_FD";
 const VERSION: &[u8; 5] = b"OLPW\x01";

@@ -279,6 +279,10 @@ fn quietly(n: &Notifier, title: &str, body: String) {
     n.show(None, note);
 }
 
+fn auto_approved(n: &Notifier, detail: String) {
+    quietly(n, olo_kit::words::tr("Auto approved"), detail);
+}
+
 /// The question for letting `op` use the passwords, with what else
 /// allows it (`ways`: a touch, a finger, a look).
 fn allow_message(a: &cli::Asker, ssh: bool, ways: Option<String>) -> String {
@@ -367,19 +371,6 @@ impl AskedChange {
             }
             ChangeKind::Delete => olo_kit::tr!("{} in Passwords brings it back until Passwords locks.", olo_kit::words::menu_path(&["Edit", "Undo"])),
             _ => String::new(),
-        }
-    }
-
-    /// What was done, as the status line and a quiet notification say it.
-    fn done(&self) -> String {
-        let title = self.title.clone().unwrap_or_default();
-        match self.kind {
-            ChangeKind::Add => olo_kit::tr!("op added “{}” to {}.", title, self.vault),
-            ChangeKind::Change => olo_kit::tr!("op changed “{}”.", title),
-            ChangeKind::Delete => olo_kit::tr!("op deleted “{}”.", title),
-            ChangeKind::Archive => olo_kit::tr!("op moved “{}” to the Archive.", title),
-            ChangeKind::Unarchive => olo_kit::tr!("op restored “{}” from the Archive.", title),
-            ChangeKind::Move => olo_kit::tr!("op moved “{}” to {}.", title, self.to),
         }
     }
 }
@@ -1573,7 +1564,8 @@ impl Passwords {
                 let asked = (program, reference.clone());
                 // (On a screen: what it was given is the agents' there.)
                 if automatic {
-                    quietly(&self.notifier, olo_kit::words::tr("Approved"), incoming.from.clone());
+                    let caller = olos_own(incoming.pid).unwrap_or(&incoming.from);
+                    auto_approved(&self.notifier, olo_kit::tr!("“{}” can use the requested item.", caller));
                 }
                 if automatic || on_screen() || self.allowed.iter().any(|a| (&a.program, &a.reference) == (&asked.0, &asked.1)) {
                     return self.store.send(Job::Keychain { incoming: Box::new(incoming), candidates: Vec::new(), vault: String::new() });
@@ -1607,7 +1599,8 @@ impl Passwords {
             Request::SshSignFor { origin, .. } => {
                 let session = cli::Session::of_host(&origin.address);
                 if automatic {
-                    quietly(&self.notifier, olo_kit::words::tr("SSH keys used without asking"), host_named(origin));
+                    let Some(app) = host_carrier(incoming.exe.as_deref()) else { return incoming.reply(Response::Declined) };
+                    auto_approved(&self.notifier, olo_kit::tr!("“{}” can sign in with your SSH keys.", app));
                 } else if !self.grants.check(session) {
                     self.cli_waiting.push((session, incoming));
                     self.ask_approval(session);
@@ -1623,9 +1616,10 @@ impl Passwords {
                 };
                 // (One of Olo's own apps, signing in to a host by
                 // itself: one leave for them all, asked by its name.)
-                let session = if olos_own(incoming.pid).is_some() { cli::Session::of_olo() } else { session };
+                let own = olos_own(incoming.pid);
+                let session = if own.is_some() { cli::Session::of_olo() } else { session };
                 if automatic {
-                    quietly(&self.notifier, olo_kit::words::tr("SSH keys used without asking"), incoming.from.clone());
+                    auto_approved(&self.notifier, olo_kit::tr!("“{}” can sign in with your SSH keys.", own.unwrap_or(&incoming.from)));
                 } else if !on_screen() && !self.grants.check(session) {
                     self.cli_waiting.push((session, incoming));
                     self.ask_approval(session);
@@ -1649,9 +1643,8 @@ impl Passwords {
                         return self.store.send(Job::Cli { incoming: Box::new(incoming) });
                     }
                     if automatic {
-                        let what = self.asked_change(query).done();
-                        tracing::info!(%what, "op's change allowed without asking");
-                        quietly(&self.notifier, olo_kit::words::tr("op changed Passwords without asking"), what);
+                        tracing::info!("op's change allowed without asking");
+                        auto_approved(&self.notifier, olo_kit::words::tr("op can change your passwords.").into());
                         return self.store.send(Job::Cli { incoming: Box::new(incoming) });
                     }
                     self.cli_writing.push((session, incoming));
@@ -1660,7 +1653,7 @@ impl Passwords {
                 }
                 // (On a screen: what it was given is the agents' there.)
                 if automatic {
-                    quietly(&self.notifier, olo_kit::words::tr("op allowed without asking"), cli::asker(incoming.pid).command);
+                    auto_approved(&self.notifier, olo_kit::words::tr("op can use your passwords.").into());
                 } else if !on_screen() && !self.grants.check(session) {
                     self.cli_waiting.push((session, incoming));
                     self.ask_approval(session);
@@ -4132,6 +4125,7 @@ const AGENT_FLAG: &str = "--agent";
 
 fn main() {
     olo_crash::install();
+    let inherited = std::env::var_os("OLO_UPGRADE_FD").is_some() || std::env::var_os("OLO_PASSWORDS_FD").is_some();
     // SAFETY: take the launcher's socket immediately, before threads can
     // read the environment or a child can inherit the descriptor.
     let session = unsafe { reload::Launch::take() }.filter(|_| !on_screen());
@@ -4145,6 +4139,17 @@ fn main() {
         return;
     }
     let agent_only = args.first().map(String::as_str) == Some(AGENT_FLAG);
+    // An invalid launch or handover must never fall back to recovery.
+    // Only the original agent can be missing both descriptors at exec.
+    let retained = !inherited && agent_only && !on_screen() && std::env::var_os("OLO_RESTORE").is_some();
+    let session = session.or_else(|| {
+        use olo_protocol::passwords_link::retained;
+        if !retained {
+            return None;
+        }
+        let parent = retained::connect().ok()?;
+        retained::introduced(&parent).then_some(reload::Launch { parent, record: None })
+    });
     let supervised = session.is_some();
     let sleeping = agent_only && supervised && std::env::var_os("OLO_RESTORE").is_none() && receiver::dormant();
     let (listener, agent_only) = if sleeping {
@@ -4313,6 +4318,11 @@ fn main() {
                 olo_kit::watch::watch(copies, move |_| proxy.send(SharedChanged))
             }),
         };
+        // There is no authenticated record of File ▸ Lock in a legacy
+        // upgrade. Keep the vault locked until the person unlocks it.
+        if retained && supervised && locked {
+            app.receiver.file_lock();
+        }
         // Started for the SSH agent, no window: unless it's coming back
         // from an upgrade with its window open.
         let show = saved.as_ref().map_or(!agent_only, |s| s.window);

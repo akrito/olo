@@ -15077,6 +15077,9 @@ Terminal asks for `Request::AutoApproveSecret` before showing the sudo
 window. The server answers only Olo's olo-terminal (`Conn::peer_is_ours`).
 Passwords checks each request over its private connection to the server.
 Terminal and Passwords give a quiet notification for each approval.
+Passwords says “Auto approved” with the caller and action only after
+a positive decision for that request. It opens no Allow alert and starts
+no sensor wait. The gold key alone cannot authorise a caller.
 During approval, Terminal skips the camera check. It sends `Reply::Approved` before `Go` (an olo-sudo from before skips the
 line), olo-sudo starts sudo with `OLO_SUDO_APPROVED`, and
 `pam_olo_face` steps aside at once (stepping aside only ever leads to
@@ -32451,6 +32454,19 @@ can open a vault. If Passwords cannot resume an open vault, it stays
 locked and explains why at the next password prompt. A crash leaves
 the committed vault and any completed sync receipt on disk. An unsaved
 edit held only in memory cannot survive a crash.
+
+A login that predates the private controls may have neither socket,
+or only the server socket after an earlier update. When an upgrade
+replaces the session and the server, the session offers the missing
+control once to the original Passwords agent. It checks the retained
+child and the installed program. Passwords checks its parent. The
+session introduces the pair only after it has started the new server.
+This works whichever child starts first. The offer carries no vault
+state. Unlock Passwords again, since the old session cannot prove
+whether File ▸ Lock was in effect. The window file cannot answer that
+question. A failed offer leaves ordinary prompts in place. If the
+update kept the old server and the key is gold but Passwords still
+asks, signing out and back in starts both children with their controls.
 
 Run `tools/dev/security-reload IMAGE BUILD PROGRAMS REPORT` on the Fedora
 build machine to check this handover. Use one disposable `armada-vm`

@@ -10,6 +10,7 @@ use std::{
 use olo_protocol::passwords_link::{
     Link, Role,
     reload::{Control, Exchange, Phase},
+    retained::Offer,
 };
 
 pub const READER: &[u8] = b"olo-session/passwords-control/1";
@@ -26,19 +27,84 @@ pub(super) struct Links {
     server_online: bool,
     passwords_online: bool,
     replacing: bool,
+    offer: Option<Offer>,
 }
 
 fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
 }
 
+pub(super) type Reader = Result<Option<Link>, ()>;
+
+pub(super) fn offer(child: i32) -> Option<Offer> {
+    Offer::new(child).ok().filter(|o| super::services::signalled(o.as_fd().as_raw_fd()))
+}
+
 impl Links {
+    /// An old login has either no controls or just the control of the
+    /// server replaced in its first upgrade. A damaged record or a pair
+    /// that has ever been introduced must take the ordinary reload path.
+    pub fn resume(reader: Reader, server: i32, child: i32, legacy: bool) -> (Self, Option<i32>) {
+        let links = match reader {
+            Ok(None) => Self::default(),
+            Ok(Some(reader)) => match Self::restore(reader, server, child) {
+                Ok(links) if links.server.is_some() => links,
+                Ok(links) => return (links, None),
+                Err(_) => return (Self::default(), None),
+            },
+            Err(()) => return (Self::default(), None),
+        };
+        let retained = (legacy
+            && server > 1
+            && child > 1
+            && child != server
+            && links.passwords.is_none()
+            && links.connection == 0
+            && links.serial == 0
+            && links.login == [0; 16]
+            && !links.server_online
+            && !links.passwords_online)
+            .then_some(child);
+        (links, retained)
+    }
+
+    /// Only the replacement server can introduce the retained child.
+    /// A connection queued before the server started is ready now.
+    pub fn after_reload(&mut self, offer: Offer) {
+        if self.server.is_some() && self.passwords.is_none() && self.connection == 0 {
+            self.offer = Some(offer);
+            self.collect(Instant::now);
+        }
+    }
+
+    pub fn collect(&mut self, now: impl FnOnce() -> Instant) {
+        let Some(offer) = self.offer.take() else { return };
+        if self.server.is_none() || self.passwords.is_some() {
+            return;
+        }
+        match offer.accept(now()) {
+            Ok(link) if super::services::signalled(link.as_fd().as_raw_fd()) => {
+                self.passwords = Some(link);
+                if self.introduce().is_err() {
+                    self.passwords = None;
+                }
+            }
+            Err(pending) => self.offer = pending,
+            _ => (),
+        }
+    }
+
+    pub fn retire_offer(&mut self) {
+        self.offer = None;
+    }
+
     pub fn start(&mut self, name: &str, mut cmd: Command) -> io::Result<Child> {
         let end = match name {
             "olo-app-server" => &mut self.server,
             "olo-passwords" => &mut self.passwords,
             _ => return cmd.spawn(),
         };
+        self.offer = None;
         *end = None;
         let (child, link) = Link::spawn(cmd)?;
         super::services::signalled(link.as_fd().as_raw_fd());
@@ -94,6 +160,7 @@ impl Links {
             server_online: bytes[35] == 1,
             passwords_online: bytes[36] == 1,
             replacing: false,
+            offer: None,
         })
     }
 
@@ -446,3 +513,6 @@ mod tests {
         assert!(matches!(passwords.control(Role::Passwords), Err(e) if e.kind() == io::ErrorKind::WouldBlock));
     }
 }
+
+#[cfg(test)]
+mod upgrade_test;

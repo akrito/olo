@@ -2298,6 +2298,9 @@ Felder von {} automatisch genehmigen
 Auto Approve: Yes in {} s
 Automatisch genehmigen: Ja in {} s
 
+Auto approved
+Automatisch genehmigt
+
 Auto mode refused {n} actions: {}
 one: Der Auto-Modus hat {n} Aktion verweigert: {}
 other: Der Auto-Modus hat {n} Aktionen verweigert: {}
@@ -22036,6 +22039,12 @@ op hat „{}“ in {} angelegt.
 op allowed without asking
 op ohne Nachfrage erlaubt
 
+op can change your passwords.
+op darf deine Passwörter ändern.
+
+op can use your passwords.
+op darf deine Passwörter verwenden.
+
 op changed Passwords without asking
 op hat Passwords ohne Nachfrage geändert
 
@@ -24984,6 +24993,12 @@ other: „{}“ und {n} weitere laufen noch darin und werden beendet.
 “{}” and {n} other programs are still running in this window. Close it anyway?
 one: „{}“ und {n} weiteres Programm laufen noch in diesem Fenster. Trotzdem schließen?
 other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzdem schließen?
+
+“{}” can sign in with your SSH keys.
+„{}“ darf sich mit deinen SSH-Schlüsseln anmelden.
+
+“{}” can use the requested item.
+„{}“ darf den angeforderten Eintrag verwenden.
 
 “{}” can't be found.
 „{}“ wurde nicht gefunden.

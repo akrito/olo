@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Passwords reports automatic approval
+
+*21:49* — When the session confirms that Approve Without Asking covers the request, Passwords names the program and the action. It leaves the camera and fingerprint reader alone.
+
+![Passwords reports automatic approval](2026-12-13/214904-passwords-reports-automatic-approval.png)
+
+### Passwords asked again after an upgrade
+
+*21:49* — Before the fix, Deskbar could show the gold key while Passwords still asked for approval. This example shows what the notification said after a face match.
+
+![Passwords asked again after an upgrade](2026-12-13/214904-passwords-asked-again-after-an-upgrade.png)
+
 ### Typing continues after leaving a tab bundle
 
 *20:31* — After the same switch, the message bar reads “abcjk”. When Super or Alt comes up, app_server tells the window that has the keyboard.

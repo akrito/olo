@@ -2298,6 +2298,9 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 अपने आप मंज़ूरी: {} सेकंड बाद हाँ
 
+Auto approved
+अपने आप मंज़ूर हुआ
+
 Auto mode refused {n} actions: {}
 one: ऑटो मोड ने {n} कार्रवाई अस्वीकार की: {}
 other: ऑटो मोड ने {n} कार्रवाइयाँ अस्वीकार कीं: {}
@@ -22036,6 +22039,12 @@ op ने “{}” को {} में जोड़ा।
 op allowed without asking
 op को बिना पूछे अनुमति दी गई
 
+op can change your passwords.
+op आपके पासवर्ड बदल सकता है।
+
+op can use your passwords.
+op आपके पासवर्ड इस्तेमाल कर सकता है।
+
 op changed Passwords without asking
 op ने बिना पूछे Passwords बदला
 
@@ -24982,6 +24991,12 @@ other: “{}” और {n} अन्य प्रोग्राम अब भ�
 “{}” and {n} other programs are still running in this window. Close it anyway?
 one: इस विंडो में “{}” और {n} अन्य प्रोग्राम अब भी चल रहे हैं। फिर भी बंद करें?
 other: इस विंडो में “{}” और {n} अन्य प्रोग्राम अब भी चल रहे हैं। फिर भी बंद करें?
+
+“{}” can sign in with your SSH keys.
+“{}” आपकी SSH कुंजियों से साइन इन कर सकता है।
+
+“{}” can use the requested item.
+“{}” माँगे गए आइटम का इस्तेमाल कर सकता है।
 
 “{}” can't be found.
 “{}” नहीं मिला।

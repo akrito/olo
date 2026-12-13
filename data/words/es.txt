@@ -2298,6 +2298,9 @@ Aprobar solo los cuadros de {}
 Auto Approve: Yes in {} s
 Aprobar solo: Sí en {} s
 
+Auto approved
+Aprobación automática
+
 Auto mode refused {n} actions: {}
 one: El modo automático denegó {n} acción: {}
 other: El modo automático denegó {n} acciones: {}
@@ -22036,6 +22039,12 @@ op añadió «{}» a {}.
 op allowed without asking
 op permitido sin preguntar
 
+op can change your passwords.
+op puede cambiar tus contraseñas.
+
+op can use your passwords.
+op puede usar tus contraseñas.
+
 op changed Passwords without asking
 op cambió Passwords sin preguntar
 
@@ -24984,6 +24993,12 @@ other: «{}» y {n} más siguen en marcha en ellas y se detienen.
 “{}” and {n} other programs are still running in this window. Close it anyway?
 one: «{}» y {n} programa más siguen en marcha en esta ventana. ¿Cerrarla de todos modos?
 other: «{}» y {n} programas más siguen en marcha en esta ventana. ¿Cerrarla de todos modos?
+
+“{}” can sign in with your SSH keys.
+«{}» puede iniciar sesión con tus claves SSH.
+
+“{}” can use the requested item.
+«{}» puede usar el elemento solicitado.
 
 “{}” can't be found.
 No se encuentra «{}».

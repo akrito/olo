@@ -2298,6 +2298,9 @@ Approvazione automatica dei riquadri di {}
 Auto Approve: Yes in {} s
 Approvazione automatica: Sì tra {} s
 
+Auto approved
+Approvazione automatica
+
 Auto mode refused {n} actions: {}
 one: La modalità automatica ha rifiutato {n} azione: {}
 other: La modalità automatica ha rifiutato {n} azioni: {}
@@ -22036,6 +22039,12 @@ op ha aggiunto “{}” a {}.
 op allowed without asking
 op consentito senza chiedere
 
+op can change your passwords.
+op può modificare le tue password.
+
+op can use your passwords.
+op può usare le tue password.
+
 op changed Passwords without asking
 op ha modificato Passwords senza chiedere
 
@@ -24984,6 +24993,12 @@ other: “{}” e altri {n} programmi sono ancora in esecuzione e verranno chius
 “{}” and {n} other programs are still running in this window. Close it anyway?
 one: “{}” e {n} altro programma sono ancora attivi in questa finestra. Chiuderla comunque?
 other: “{}” e altri {n} programmi sono ancora attivi in questa finestra. Chiuderla comunque?
+
+“{}” can sign in with your SSH keys.
+“{}” può accedere con le tue chiavi SSH.
+
+“{}” can use the requested item.
+“{}” può usare l’elemento richiesto.
 
 “{}” can't be found.
 Impossibile trovare “{}”.

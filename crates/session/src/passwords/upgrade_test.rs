@@ -1,0 +1,246 @@
+//! The parent and its two children run in a disposable directory. Only
+//! the session starts a new server. Passwords keeps its pid through exec.
+use super::*;
+use olo_protocol::passwords_link::{Message, retained};
+use std::{
+    env, fs,
+    io::{Read, Write},
+    os::{
+        fd::{FromRawFd, IntoRawFd},
+        unix::{
+            fs::PermissionsExt,
+            net::{UnixListener, UnixStream},
+            process::CommandExt,
+        },
+    },
+    process::Stdio,
+};
+
+const CASE: &str = "OLO_TEST_RETAINED";
+const HANG_GUARD: Duration = Duration::from_secs(75);
+const TEST: &str = "passwords::upgrade_test::a_retained_passwords_can_check_again_after_upgrade";
+
+fn child(name: &str, role: &str) -> Command {
+    let mut cmd = Command::new(env::current_exe().unwrap().with_file_name(name));
+    cmd.env(CASE, role).args(["--exact", TEST, "--nocapture"]);
+    cmd
+}
+
+fn wait(fd: &impl AsFd) {
+    let mut input = libc::pollfd { fd: fd.as_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: the caller keeps the descriptor for the whole wait.
+    assert_eq!(unsafe { libc::poll(&mut input, 1, HANG_GUARD.as_millis() as i32) }, 1);
+}
+
+fn take() -> u8 {
+    let mut byte = [0];
+    io::stdin().read_exact(&mut byte).unwrap();
+    byte[0]
+}
+
+fn signal(child: &mut Child, byte: u8) {
+    child.stdin.as_mut().unwrap().write_all(&[byte]).unwrap();
+}
+
+fn offered(child: &mut Child) -> bool {
+    let mut byte = [0];
+    child.stderr.as_mut().unwrap().read_exact(&mut byte).unwrap();
+    byte[0] == b'Y'
+}
+
+extern "C" fn ending(_: i32) {
+    // SAFETY: an async-signal-safe write to the fixture's own pipe.
+    unsafe { libc::write(2, b"Y".as_ptr().cast(), 1) };
+}
+
+fn launched() -> Link {
+    let fd = env::var("OLO_PASSWORDS_FD").unwrap().parse().unwrap();
+    // SAFETY: the fixture launcher passed this end to this child.
+    retained::from_session(unsafe { OwnedFd::from_raw_fd(fd) }).unwrap()
+}
+
+fn program(role: &str) {
+    if role == "old-server" {
+        // SAFETY: this process stands in for the outgoing compositor.
+        unsafe { libc::signal(libc::SIGTERM, ending as *const () as _) };
+        io::stderr().write_all(b"Y").unwrap();
+        if take() != 0 {
+            std::process::exit(1)
+        }
+        return;
+    }
+    if role == "server" {
+        // Hold startup before even taking the inherited descriptor.
+        let mut start = UnixStream::connect("start").unwrap();
+        let mut run = [0];
+        start.read_exact(&mut run).unwrap();
+        if run[0] == 0 {
+            return;
+        }
+        let control = launched();
+        wait(&control);
+        let peer = control.accept(Role::Server).unwrap();
+        wait(&peer);
+        assert!(matches!(peer.receive(), Ok(Message::Check(9))));
+        peer.send(Message::Decision { request: 9, interval: 0, until: 0 }).unwrap();
+        return;
+    }
+    if role == "old" {
+        let name = if take() == b'X' { "olo-passwords" } else { "other" };
+        let file = olo_xdg::runtime_dir().join(format!("olo-restore-{}.json", std::process::id()));
+        fs::write(&file, r#"{"window":false,"search":"","unlocked":true}"#).unwrap();
+        let err = child(name, "retained").env("OLO_RESTORE", file).exec();
+        panic!("upgrade exec failed: {err}");
+    }
+    let control = retained::connect().ok();
+    io::stderr().write_all(if control.is_some() { b"Y" } else { b"N" }).unwrap();
+    let Some(control) = control else { return };
+    let joined = retained::introduced(&control);
+    assert!(retained::connect().is_err(), "the offer could be used twice");
+    io::stderr().write_all(if joined { b"Y" } else { b"N" }).unwrap();
+    if joined {
+        let peer = control.accept(Role::Passwords).unwrap();
+        peer.send(Message::Check(9)).unwrap();
+        wait(&peer);
+        assert!(matches!(peer.receive(), Ok(Message::Decision { request: 9, until: 0, .. })));
+    }
+}
+
+fn supervised(case: &str) {
+    // SAFETY: only this disposable supervisor ignores SIGIO. Its pipes
+    // tell us exactly when to process the queued connection.
+    unsafe { libc::signal(libc::SIGIO, libc::SIG_IGN) };
+    let start = UnixListener::bind("start").unwrap();
+    let mut app = child("olo-passwords", "old").stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut stage = child("olo-app-server", "old-server");
+    stage.stdin(Stdio::piped()).stderr(Stdio::piped());
+    let mut links = Links::default();
+    let mut old = if case == "server-only" { links.start("olo-app-server", stage).unwrap() } else { stage.spawn().unwrap() };
+    assert!(offered(&mut old));
+    let record = match case {
+        "server-only" => Ok(Some(links.save().unwrap())),
+        "invalid" => Err(()),
+        _ => Ok(None),
+    };
+    drop(links);
+    // The saved child list does not contain private descriptors. They
+    // travel only through the optional reader supplied at exec.
+    let mut state = serde_json::json!({
+        "display": "sample",
+        "wayland_fd": UnixListener::bind("sample").unwrap().into_raw_fd(),
+        "ipc_fd": UnixListener::bind("olo-sample.sock").unwrap().into_raw_fd(),
+        "lock_fd": fs::File::create("sample.lock").unwrap().into_raw_fd(),
+        "server": crate::Child::started(vec!["olo-app-server".into()], old.id() as i32),
+        "shell": [crate::Child::started(vec!["olo-passwords".into(), "--agent".into()], app.id() as i32)],
+        "backend": ["--exact", TEST, "--nocapture", "--", "--tty-udev"],
+        "reloading": true
+    });
+    if case == "spent" {
+        state["private_launch"] = true.into();
+    }
+    if case == "unchanged-server" {
+        // With only the apps nudged, Passwords can exec before the
+        // supervisor. The saved session has no reload to finish.
+        state["reloading"] = false.into();
+        signal(&mut app, b'X');
+        assert!(!offered(&mut app));
+        let session = crate::Session::resume(serde_json::from_value(state).unwrap(), record);
+        assert!(session.links.passwords.is_none() && session.links.server.is_none());
+        signal(&mut old, 0);
+        assert!(old.wait().unwrap().success() && app.wait().unwrap().success());
+        eprintln!("unchanged server, app updated before the session, no offer");
+        return;
+    }
+    if case == "permissions" {
+        fs::set_permissions(".", fs::Permissions::from_mode(0o750)).unwrap();
+    }
+    let early = matches!(case, "app-first" | "failed-stop");
+    let (mut session, connected) = std::thread::scope(|scope| {
+        let replace = scope.spawn(|| {
+            // The supervisor is in reload and has sent SIGTERM. Keep the
+            // old server alive until the first child has connected.
+            assert!(offered(&mut old));
+            let connected = early.then(|| {
+                signal(&mut app, b'X');
+                offered(&mut app)
+            });
+            signal(&mut old, u8::from(case == "failed-stop"));
+            connected
+        });
+        let session = crate::Session::resume(serde_json::from_value(state).unwrap(), record);
+        (session, replace.join().unwrap())
+    });
+    assert!(session.server.pid > 1 && session.links.server.is_some());
+    let (mut release, _) = start.accept().unwrap();
+    let failed = case == "failed-pair";
+    if failed {
+        release.write_all(&[0]).unwrap();
+        assert_eq!(crate::wait_status(session.server.pid, HANG_GUARD), Some(0));
+    }
+    if case == "late" {
+        session.links.collect(|| Instant::now() + Duration::from_secs(60));
+    }
+    let connected = connected.unwrap_or_else(|| {
+        signal(&mut app, if case == "refused" { b'R' } else { b'X' });
+        offered(&mut app)
+    });
+    session.links.collect(Instant::now);
+    let joined = connected && offered(&mut app);
+    assert_eq!(session.links.passwords.is_some(), joined);
+    if !failed {
+        release.write_all(&[u8::from(joined)]).unwrap();
+        assert_eq!(crate::wait_status(session.server.pid, HANG_GUARD), Some(0));
+    }
+    let pid = app.id();
+    let output = app.wait_with_output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(!fs::read_dir(".").unwrap().any(|e| e.unwrap().file_name().as_encoded_bytes().starts_with(b"op-")));
+    eprintln!("{case} retained pid {pid}, connected {connected}, check answered {joined}");
+    assert_eq!(joined, matches!(case, "neither" | "server-only" | "app-first"));
+    assert_eq!(connected, joined || matches!(case, "refused" | "failed-stop" | "failed-pair"));
+}
+
+#[test]
+fn a_retained_passwords_can_check_again_after_upgrade() {
+    if let Ok(role) = env::var(CASE) {
+        std::thread::spawn(|| {
+            std::thread::sleep(HANG_GUARD);
+            eprintln!("hang guard waiting for private children");
+            std::process::exit(2);
+        });
+        if env::var_os("OLO_WAYLAND_FD").is_some() {
+            program("server");
+        } else if matches!(role.as_str(), "old-server" | "old" | "retained") {
+            program(&role);
+        } else {
+            supervised(&role);
+        }
+        return;
+    }
+    let dir = tempfile::tempdir_in(env::temp_dir()).unwrap();
+    let installed = dir.path().join("olo-session");
+    fs::copy(env::current_exe().unwrap(), &installed).unwrap();
+    for name in ["olo-app-server", "olo-passwords", "other"] {
+        fs::hard_link(&installed, dir.path().join(name)).unwrap();
+    }
+    for case in ["neither", "server-only", "app-first", "unchanged-server", "permissions", "spent", "invalid", "refused", "late", "failed-stop", "failed-pair"] {
+        let home = dir.path().join(case);
+        fs::create_dir(&home).unwrap();
+        fs::set_permissions(&home, fs::Permissions::from_mode(0o700)).unwrap();
+        let status = Command::new(&installed)
+            .current_dir(&home)
+            .env_clear()
+            .env("HOME", &home)
+            .env("XDG_RUNTIME_DIR", &home)
+            .env("TMPDIR", &home)
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=absent")
+            .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=absent")
+            .env("OLO_REALTIME", "0")
+            .env("OLO_NO_WAYLAND_PROXY", "1")
+            .env(CASE, case)
+            .args(["--exact", TEST, "--nocapture"])
+            .status()
+            .unwrap();
+        assert!(status.success(), "{case}");
+    }
+}

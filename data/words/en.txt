@@ -763,6 +763,7 @@ Auto Approve in “{}”
 Auto Approve turns off.
 Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
+Auto approved
 Auto mode refused {n} actions: {}
 Auto mode refused {n} commands: {}
 Auto mode refused {} a command
@@ -7314,6 +7315,8 @@ only folder and Find windows move
 only terminal windows move
 op added “{}” to {}.
 op allowed without asking
+op can change your passwords.
+op can use your passwords.
 op changed Passwords without asking
 op changed “{}”.
 op deleted “{}”.
@@ -8248,6 +8251,8 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 “{}” already has a lead, {}: a project has one. For another lead, make another project.
 “{}” and {n} more are still running in them, and stop.
 “{}” and {n} other programs are still running in this window. Close it anyway?
+“{}” can sign in with your SSH keys.
+“{}” can use the requested item.
 “{}” can't be found.
 “{}” can't be imported. {}
 “{}” can't go inside itself.

@@ -2290,6 +2290,9 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 自動承認：{}秒後に「はい」
 
+Auto approved
+自動承認しました
+
 Auto mode refused {n} actions: {}
 other: 自動モードが操作を{n}件拒否しました：{}
 
@@ -21943,6 +21946,12 @@ opが「{}」を{}に追加しました。
 op allowed without asking
 確認なしでopを許可しました
 
+op can change your passwords.
+op はパスワードを変更できます。
+
+op can use your passwords.
+op はパスワードを使用できます。
+
 op changed Passwords without asking
 opが確認なしでPasswordsを変更しました
 
@@ -24744,6 +24753,12 @@ other: 「{}」とほか{n}個のプログラムがまだ実行中です。閉�
 
 “{}” and {n} other programs are still running in this window. Close it anyway?
 other: このウィンドウで「{}」とほか{n}個のプログラムが実行中です。それでも閉じますか？
+
+“{}” can sign in with your SSH keys.
+「{}」は SSH 鍵でサインインできます。
+
+“{}” can use the requested item.
+「{}」は要求した項目を使用できます。
 
 “{}” can't be found.
 「{}」が見つかりません。

@@ -2314,6 +2314,9 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 Автоодобрение: «Да» через {} с
 
+Auto approved
+Одобрено автоматически
+
 Auto mode refused {n} actions: {}
 one: Автоматический режим отклонил {n} действие: {}
 few: Автоматический режим отклонил {n} действия: {}
@@ -22222,6 +22225,12 @@ op добавил «{}» в {}.
 op allowed without asking
 op разрешён без запроса
 
+op can change your passwords.
+op может менять ваши пароли.
+
+op can use your passwords.
+op может использовать ваши пароли.
+
 op changed Passwords without asking
 op изменил Passwords без запроса
 
@@ -25467,6 +25476,12 @@ one: В этом окне работают «{}» и ещё {n} программ
 few: В этом окне работают «{}» и ещё {n} программы. Всё равно закрыть окно?
 many: В этом окне работают «{}» и ещё {n} программ. Всё равно закрыть окно?
 other: В этом окне работают «{}» и ещё {n} программы. Всё равно закрыть окно?
+
+“{}” can sign in with your SSH keys.
+«{}» может войти с помощью ваших ключей SSH.
+
+“{}” can use the requested item.
+«{}» может использовать запрошенную запись.
 
 “{}” can't be found.
 Не удалось найти «{}».
