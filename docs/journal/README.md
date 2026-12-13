@@ -27,6 +27,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *13:03* — Activity now describes pin changes, requests and job results in the language you chose. In this German view, pin titles and messages still read as their authors wrote them.
 
 ![Armada shows more of Activity in your language](2026-12-13/130305-armada-shows-more-of-activity-in-your-language.png)
+### The full bundle name above the document
+
+*14:01* — Point at the shortened name to read it in full while Map.txt and the other tabs stay open.
+
+![The full bundle name above the document](2026-12-13/140152-the-full-bundle-name-above-the-document.png)
+
+### Window tabs share the strip evenly
+
+*14:01* — Each tab here takes 240 points. A tip shows the full title when the tab runs out of room.
+
+![Window tabs share the strip evenly](2026-12-13/140142-window-tabs-share-the-strip-evenly.png)
+
+### Window tabs before the width limit
+
+*14:00* — Map.txt gets 97 points while the German title takes 390.
+
+![Window tabs before the width limit](2026-12-13/140005-window-tabs-before-the-width-limit.png)
 
 ### The sign-in prompt follows the desktop language
 
