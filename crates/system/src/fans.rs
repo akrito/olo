@@ -90,8 +90,17 @@ impl Places {
     pub fn here() -> Places {
         match std::env::var_os("OLO_FANS_ROOT").filter(|r| !r.is_empty()) {
             Some(root) => Places::under(Path::new(&root)),
-            None => Places { root: "/".into(), stand_in: false },
+            None => Self::system(),
         }
+    }
+
+    /// The privileged service always uses the system paths.
+    pub fn system() -> Places {
+        Places { root: "/".into(), stand_in: false }
+    }
+
+    pub fn available(&self) -> bool {
+        self.fan().exists() || self.curves().is_some()
     }
 
     /// A test's tree.
@@ -144,11 +153,7 @@ impl Places {
     /// asus-wmi's fan curves (an ASUS laptop's: eight points a fan, which
     /// its firmware follows), if this computer has them.
     pub fn curves(&self) -> Option<PathBuf> {
-        std::fs::read_dir(self.hwmon())
-            .ok()?
-            .flatten()
-            .map(|e| e.path())
-            .find(|p| std::fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "asus_custom_fan_curve"))
+        std::fs::read_dir(self.hwmon()).ok()?.flatten().map(|e| e.path()).find(|p| std::fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "asus_custom_fan_curve"))
     }
 
     /// The firmware's power mode (quiet, balanced, performance): an ASUS
@@ -175,8 +180,7 @@ impl Places {
         self.at("/run/olo-fans/pid")
     }
 
-    /// The ASUS fans on Olo's curve, a line of their numbers ("1,2"),
-    /// there while any is (`Keeper::marked`).
+    /// Outstanding fans and the eight points Olo intended for each.
     pub fn marker(&self) -> PathBuf {
         self.at("/run/olo-fans/curves")
     }
@@ -238,30 +242,50 @@ pub struct State {
     pub held: Option<(String, String)>,
 }
 
-/// What there is; None where the fans can't be set (neither a ThinkPad
-/// with thinkpad_acpi nor an ASUS laptop's curves): nothing to choose.
+/// Field 22 of /proc/PID/stat counts ticks since boot. The name in
+/// parentheses can contain spaces and closing parentheses.
+pub fn instance(dir: &Path, pid: u32) -> Option<String> {
+    let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
+    let ticks = stat.rsplit_once(") ")?.1.split_ascii_whitespace().nth(19)?.parse::<u64>().ok()?;
+    Some(format!("{pid} {ticks}"))
+}
+
+fn live(places: &Places) -> Option<String> {
+    let id = std::fs::read_to_string(places.pid()).ok()?;
+    let pid = id.split_once(' ')?.0.parse::<u32>().ok()?;
+    let dir = places.proc().join(pid.to_string());
+    if std::fs::read_to_string(dir.join("comm")).ok()?.trim() != "olo-fans" {
+        return None;
+    }
+    instance(&dir, pid).filter(|actual| actual == id.trim())
+}
+
+/// A disappearing controller can still have fans awaiting recovery.
+/// Show the warning even when there is no longer a profile to choose.
 pub fn look(places: &Places) -> Option<State> {
-    let curves = !places.fan().exists() && places.curves().is_some();
-    if !places.fan().exists() && !curves {
+    let thinkpad = places.fan().exists();
+    let curves = !thinkpad && places.curves().is_some();
+    let pending = marked(&places.marker());
+    if !thinkpad && !curves && pending.as_ref().is_ok_and(Pending::is_empty) {
         return None;
     }
     let installed = places.program().is_file() && places.unit().is_file();
     let chosen = std::fs::read_to_string(places.profile()).ok().and_then(|w| Profile::parse(&w));
-    // (ASUS's curves are always the firmware's to take.)
     let control = curves || std::fs::read_to_string(places.fan_control()).is_ok_and(|v| matches!(v.trim(), "Y" | "1"));
     let control_kept = std::fs::read_to_string(places.modprobe()).ok().as_deref() == Some(CONF);
-    let running = std::fs::read_to_string(places.pid())
-        .ok()
-        .and_then(|pid| pid.trim().parse::<u32>().ok())
-        .is_some_and(|pid| std::fs::read_to_string(places.proc().join(pid.to_string()).join("comm")).is_ok_and(|c| c.trim() == "olo-fans"));
-    let held = if running {
-        std::fs::read_to_string(places.status()).ok().and_then(|line| status(&line))
-    } else {
-        // (Stopped with fans it couldn't give back: still on Olo's curve,
-        // and said so until they're back.)
-        marked(&places.marker()).filter(|fans| !fans.is_empty()).map(|fans| (STUCK.to_owned(), CurveFault::NotBack(fans.into_iter().collect()).word()))
+    let id = live(places);
+    let current = id.as_ref().and_then(|id| {
+        let line = std::fs::read_to_string(places.status()).ok()?;
+        let (record, owner) = line.split_once('\n')?;
+        (owner.trim() == id).then(|| status(record))?
+    });
+    let warning = |fault: CurveFault| Some((STUCK.to_owned(), fault.word()));
+    let held = match pending {
+        Err(fault) => warning(fault),
+        Ok(fans) if !fans.is_empty() && (!curves || !matches!(current.as_ref().map(|s| s.0.as_str()), Some("curve" | STUCK))) => warning(CurveFault::NotBack(fans.into_keys().collect())),
+        _ => current,
     };
-    Some(State { profile: if installed { chosen.unwrap_or(Profile::Auto) } else { Profile::Auto }, installed, control, control_kept, running, held })
+    Some(State { profile: if installed { chosen.unwrap_or(Profile::Auto) } else { Profile::Auto }, installed, control, control_kept, running: id.is_some(), held })
 }
 
 /// `olo-fans`' status line ("level=6 why=coretemp Package id 0 74°"):
@@ -289,11 +313,8 @@ impl State {
         }
     }
 
-    /// The level held, as the service says it; "auto" where it's
-    /// running and has said nothing (an older one, until its first
-    /// change), None where Cool isn't in force. "stuck", fans left on
-    /// Olo's curve because they couldn't be given back to the firmware
-    /// (`why` names them: `not-back:2`), is said whatever the profile.
+    /// Pending recovery and uncertain control take precedence over
+    /// the selected profile, even after the service stops.
     pub fn level(&self) -> Option<(&str, &str)> {
         if let Some((level, why)) = &self.held
             && level == STUCK
@@ -309,12 +330,15 @@ impl State {
     /// What the fans are doing now, in a line.
     pub fn now(&self) -> String {
         if let Some((STUCK, why)) = self.level() {
-            let fans = match CurveFault::parse(why) {
-                Some(CurveFault::NotBack(f)) => f.iter().map(u8::to_string).collect::<Vec<_>>().join(", "),
-                _ => why.to_owned(),
-            };
             let stopped = if self.running { "" } else { " The fan service is stopped." };
-            return format!("Now: Olo's curve is still on fan {fans}, which couldn't be given back to the firmware.{stopped}");
+            return match CurveFault::parse(why) {
+                Some(CurveFault::NotBack(f) | CurveFault::Deferred(f)) => {
+                    let list = f.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
+                    format!("Fan reset pending ({list}).{stopped}")
+                }
+                Some(CurveFault::Others) => "Another program controls the fans.".to_owned(),
+                _ => format!("Fan control is unknown.{stopped}"),
+            };
         }
         if self.profile == Profile::Auto {
             return "Now: left to the computer.".to_owned();
@@ -324,7 +348,11 @@ impl State {
             (Some(amiss), _) => format!("Not in force: {}. Olo Doctor repairs it.", amiss.words()),
             (None, Some(("auto", _))) | (None, None) => "Now: all is cool, the fans left to the computer.".to_owned(),
             (None, Some(("curve", why))) => {
-                if why.is_empty() { "Now: the computer follows Olo's curve.".to_owned() } else { format!("Now: the computer follows Olo's curve, {why}.") }
+                if why.is_empty() {
+                    "Now: the computer follows Olo's curve.".to_owned()
+                } else {
+                    format!("Now: the computer follows Olo's curve, {why}.")
+                }
             }
             (None, Some((level, why))) => {
                 let level = if level == "full-speed" { "full speed".to_owned() } else { format!("level {level} of 7") };
@@ -339,8 +367,8 @@ impl State {
 /// each a temperature (°C) and a speed (0 to 255), both rising.
 pub type Curve = [(u8, u8); 8];
 
-/// The service's level while fans it couldn't give back to the firmware
-/// are still on Olo's curve (`why` is `not-back:` and the fans).
+/// A warning about ownership or recovery. The reason names any
+/// outstanding fans. Auto alone cannot clear this warning.
 pub const STUCK: &str = "stuck";
 
 /// The hottest point a curve Olo reads from the firmware may have (°C):
@@ -390,7 +418,9 @@ pub fn earlier(firmware: &Curve, strength: u8) -> Curve {
 /// The fans an ASUS laptop's curves are for (1, the processor's; 2, the
 /// GPU's; 3 on some), in `dir` (`Places::curves`).
 pub fn curve_fans(dir: &Path) -> Vec<u8> {
-    (1..=3).filter(|f| dir.join(format!("pwm{f}_auto_point8_pwm")).exists()).collect()
+    // A partial set of files still counts. Skipping an unreadable fan
+    // could let a reset of its neighbour change its curve.
+    (1..=3).filter(|f| ["enable", "auto_point1_temp", "auto_point8_pwm"].iter().any(|field| dir.join(format!("pwm{f}_{field}")).try_exists().unwrap_or(true))).collect()
 }
 
 /// Fan `fan`'s curve as `dir` has it now.
@@ -430,9 +460,8 @@ pub fn firmware_curve(dir: &Path, fan: u8) -> std::io::Result<Curve> {
 pub trait Firmware {
     /// The fans it has curves for.
     fn fans(&self) -> Vec<u8>;
-    /// Whether fan `fan` follows a curve written to it (`enable` 1), not
-    /// the firmware's own.
-    fn written(&self, fan: u8) -> std::io::Result<bool>;
+    /// The active custom curve, or None for confirmed firmware control.
+    fn active(&self, fan: u8) -> std::io::Result<Option<Curve>>;
     /// Fan `fan`'s own curve for the power mode in force, put back and
     /// read (`firmware_curve`).
     fn own(&mut self, fan: u8) -> std::io::Result<Curve>;
@@ -445,10 +474,15 @@ pub struct AsusWmi(pub PathBuf);
 
 impl Firmware for AsusWmi {
     fn fans(&self) -> Vec<u8> {
-        curve_fans(&self.0)
+        // hwmon numbers can be reused after a device leaves.
+        if std::fs::read_to_string(self.0.join("name")).is_ok_and(|n| n.trim() == "asus_custom_fan_curve") { curve_fans(&self.0) } else { Vec::new() }
     }
-    fn written(&self, fan: u8) -> std::io::Result<bool> {
-        Ok(std::fs::read_to_string(self.0.join(format!("pwm{fan}_enable")))?.trim() == "1")
+    fn active(&self, fan: u8) -> std::io::Result<Option<Curve>> {
+        match std::fs::read_to_string(self.0.join(format!("pwm{fan}_enable")))?.trim() {
+            "1" => read_curve(&self.0, fan).map(Some).ok_or_else(|| std::io::ErrorKind::InvalidData.into()),
+            "2" => Ok(None),
+            _ => Err(std::io::ErrorKind::InvalidData.into()),
+        }
     }
     fn own(&mut self, fan: u8) -> std::io::Result<Curve> {
         firmware_curve(&self.0, fan)
@@ -458,8 +492,7 @@ impl Firmware for AsusWmi {
     }
 }
 
-/// Why an ASUS laptop's fans aren't on Olo's curve though Cool is chosen,
-/// as the service's status line says it (`why=`, after `level=auto`).
+/// The reason a curve change or reset could not finish.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurveFault {
     /// Another program's curves were in force: Olo leaves them.
@@ -472,6 +505,10 @@ pub enum CurveFault {
     Failed(Vec<u8>),
     /// These fans couldn't be given back to the firmware.
     NotBack(Vec<u8>),
+    /// Another curve or an unreadable fan prevents a safe reset.
+    Deferred(Vec<u8>),
+    Unknown,
+    Record,
 }
 
 impl CurveFault {
@@ -479,6 +516,9 @@ impl CurveFault {
     pub fn word(&self) -> String {
         let list = |fans: &[u8]| fans.iter().map(u8::to_string).collect::<Vec<_>>().join(",");
         match self {
+            CurveFault::Deferred(f) => format!("deferred:{}", list(f)),
+            CurveFault::Unknown => "unknown".into(),
+            CurveFault::Record => "record".into(),
             CurveFault::Others => "others".into(),
             CurveFault::Kernel => "kernel".into(),
             CurveFault::Failed(f) => format!("failed:{}", list(f)),
@@ -491,6 +531,9 @@ impl CurveFault {
     pub fn parse(why: &str) -> Option<CurveFault> {
         let list = |fans: &str| fans.split(',').map(|f| f.parse().ok()).collect::<Option<Vec<u8>>>();
         match why.split_once(':') {
+            Some(("deferred", fans)) => list(fans).map(CurveFault::Deferred),
+            None if why == "unknown" => Some(CurveFault::Unknown),
+            None if why == "record" => Some(CurveFault::Record),
             None if why == "others" => Some(CurveFault::Others),
             None if why == "kernel" => Some(CurveFault::Kernel),
             Some(("failed", fans)) => list(fans).map(CurveFault::Failed),
@@ -500,158 +543,180 @@ impl CurveFault {
     }
 }
 
-/// The fans a marker names (`Places::marker`): None where there's no
-/// marker; every fan the firmware has where it's empty (written by a
-/// service from before it named them).
-fn marked(marker: &Path) -> Option<std::collections::BTreeSet<u8>> {
-    let text = std::fs::read_to_string(marker).ok()?;
-    Some(text.trim().split(',').filter_map(|f| f.trim().parse().ok()).collect())
+type Pending = std::collections::BTreeMap<u8, Curve>;
+
+/// An empty or incomplete file tells us nothing about ownership.
+fn marked(path: &Path) -> Result<Pending, CurveFault> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Pending::new()),
+        Err(_) => return Err(CurveFault::Record),
+    };
+    let rows: Vec<(u8, Curve)> = serde_json::from_slice(&bytes).map_err(|_| CurveFault::Record)?;
+    let mut pending = Pending::new();
+    for (fan, curve) in rows {
+        if !(1..=3).contains(&fan) || !valid(&curve) || pending.insert(fan, curve).is_some() {
+            return Err(CurveFault::Record);
+        }
+    }
+    if pending.is_empty() { Err(CurveFault::Record) } else { Ok(pending) }
 }
 
-/// What an ASUS laptop's fans follow, kept by the service. Olo writes to
-/// the firmware only while Cool, Cooler or Coolest is chosen, or to give
-/// the fans back after: on Auto, and on a computer where another program
-/// set the curves, nothing is written (Ben's review, 2026-12-12: "Installing
-/// the service must leave the curves untouched").
-///
-/// It knows each fan it gave a curve to, and keeps it pending until that
-/// fan is back on the firmware's own: one that has gone from the files
-/// it can read, or whose driver no longer puts the firmware's curve back,
-/// stays on the list (Ben's review of #51, 2026-12-13).
+fn save(path: &Path, pending: &Pending) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    if pending.is_empty() {
+        return match std::fs::remove_file(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        };
+    }
+    let tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+    serde_json::to_writer(&tmp, &pending.iter().collect::<Vec<_>>())?;
+    // Activity and Preferences run as the signed-in user.
+    tmp.as_file().set_permissions(std::fs::Permissions::from_mode(0o644))?;
+    tmp.persist(path)?;
+    Ok(())
+}
+
+/// A reset on one ASUS fan can disable every custom curve. Before each
+/// write check the whole device, including fans we never programmed.
 pub struct Keeper {
-    /// The fans on Olo's curve, as far as Olo knows.
-    given: std::collections::BTreeSet<u8>,
-    /// A marker from a service that didn't name its fans: every fan the
-    /// firmware has is taken for Olo's at the first `follow`.
-    all: bool,
-    /// The file that names them (`/run/olo-fans/curves`), kept as they
-    /// change, removed only once every fan is back on the firmware's.
     marker: Option<PathBuf>,
+    given: Pending,
 }
 
 impl Keeper {
-    /// `ours`: Olo's curve is in force already, on every fan. No marker.
-    pub fn new(ours: bool) -> Keeper {
-        Keeper { given: Default::default(), all: ours, marker: None }
+    #[cfg(test)]
+    fn new() -> Keeper {
+        Keeper { marker: None, given: Pending::new() }
     }
 
-    /// Olo's curve in force on the fans `marker` names, and the marker
-    /// kept as that changes.
     pub fn marked(marker: PathBuf) -> Keeper {
-        let given = marked(&marker);
-        Keeper { all: given.as_ref().is_some_and(|g| g.is_empty()), given: given.unwrap_or_default(), marker: Some(marker) }
+        Keeper { marker: Some(marker), given: Pending::new() }
     }
 
-    /// Whether Olo's curve is in force on some fan, so ending must give
-    /// it back.
     pub fn ours(&self) -> bool {
-        self.all || !self.given.is_empty()
+        !self.given.is_empty()
     }
 
-    /// Every fan on Olo's curve at `strength`, from the firmware's own for
-    /// the power mode in force (`earlier`); None, every fan back on the
-    /// firmware's own if Olo's was in force, else nothing written. What
-    /// each fan was given. Every fan's own curve is read before any is
-    /// given, since putting one fan's own back turns every fan's given
-    /// curve off on a laptop whose power modes are the firmware's
-    /// (asus-wmi's `throttle_thermal_policy`): given one after the other,
-    /// an ASUS PX13's first fan was turned back to its own as the
-    /// second's was read (2026-12-12). A fan that fails puts every fan
-    /// back, and the fault names it.
-    pub fn follow(&mut self, firmware: &mut dyn Firmware, strength: Option<u8>) -> Result<Vec<(u8, Curve)>, CurveFault> {
-        if std::mem::take(&mut self.all) {
-            self.given.extend(firmware.fans());
+    fn record(&self) -> Result<(), CurveFault> {
+        if let Some(path) = &self.marker {
+            save(path, &self.given).map_err(|_| CurveFault::Record)?;
         }
-        let out = self.follow_unmarked(firmware, strength);
-        if let Some(marker) = &self.marker {
-            let fans = self.given.iter().map(u8::to_string).collect::<Vec<_>>().join(",");
-            let _ = if self.ours() { std::fs::write(marker, format!("{fans}\n")) } else { std::fs::remove_file(marker) };
-        }
-        out
+        Ok(())
     }
 
-    /// Every fan given back to the firmware's own: the fans Olo gave a
-    /// curve to and those the firmware has. Each one put back is off the
-    /// list; one that can't be (gone from the files, or refused) stays,
-    /// and is named.
-    fn put_back(&mut self, firmware: &mut dyn Firmware) -> Vec<u8> {
-        let there = firmware.fans();
-        let all: std::collections::BTreeSet<u8> = there.iter().copied().chain(self.given.iter().copied()).collect();
-        let mut not_back = Vec::new();
-        for fan in all {
-            if there.contains(&fan) && firmware.own(fan).is_ok() {
-                self.given.remove(&fan);
-            } else {
-                not_back.push(fan);
-                // (Refused: it may still follow Olo's curve.)
-                self.given.insert(fan);
-            }
-        }
-        not_back
+    fn pending(&self) -> Vec<u8> {
+        self.given.keys().copied().collect()
     }
 
-    fn follow_unmarked(&mut self, firmware: &mut dyn Firmware, strength: Option<u8>) -> Result<Vec<(u8, Curve)>, CurveFault> {
-        let Some(strength) = strength else {
-            if self.ours() {
-                let not_back = self.put_back(firmware);
-                if !not_back.is_empty() {
-                    return Err(CurveFault::NotBack(not_back));
+    fn check(&mut self, firmware: &dyn Firmware, fans: &[u8]) -> Result<(), CurveFault> {
+        if let Some(path) = &self.marker
+            && marked(path)? != self.given
+        {
+            return Err(CurveFault::Record);
+        }
+        let mut other = false;
+        let mut unknown = false;
+        let mut changed = false;
+        for &fan in fans {
+            match firmware.active(fan) {
+                Ok(Some(curve)) if self.given.get(&fan) == Some(&curve) => {}
+                Ok(active) => {
+                    // A different custom curve supersedes our claim. A
+                    // coupled reset may already have restored this fan.
+                    other |= active.is_some();
+                    changed |= self.given.remove(&fan).is_some();
                 }
+                Err(_) => unknown = true,
             }
-            return Ok(Vec::new());
-        };
+        }
+        if changed {
+            self.record()?;
+        }
+        if unknown || other {
+            return Err(if self.ours() {
+                CurveFault::Deferred(self.pending())
+            } else if unknown {
+                CurveFault::Unknown
+            } else {
+                CurveFault::Others
+            });
+        }
+        Ok(())
+    }
+
+    /// Try each outstanding fan once. Failure on one driver need not
+    /// prevent a safe reset on another.
+    fn restore(&mut self, firmware: &mut dyn Firmware) -> Result<(), CurveFault> {
+        for fan in self.pending() {
+            let fans = firmware.fans();
+            self.check(firmware, &fans)?;
+            if fans.contains(&fan) && self.given.contains_key(&fan) && firmware.own(fan).is_ok() && matches!(firmware.active(fan), Ok(None)) {
+                self.given.remove(&fan);
+                self.record()?;
+            }
+        }
+        if self.ours() { Err(CurveFault::NotBack(self.pending())) } else { Ok(()) }
+    }
+
+    /// Auto and shutdown stop after recovery. For Cool, read every
+    /// baseline before applying anything, since each read resets a fan.
+    pub fn follow(&mut self, firmware: &mut dyn Firmware, strength: Option<u8>) -> Result<Vec<(u8, Curve)>, CurveFault> {
+        if let Some(path) = &self.marker {
+            self.given = marked(path)?;
+        }
+        self.restore(firmware)?;
+        let Some(strength) = strength else { return Ok(Vec::new()) };
         let fans = firmware.fans();
-        if !self.ours() && fans.iter().any(|&fan| firmware.written(fan).unwrap_or(true)) {
-            return Err(CurveFault::Others);
+        if fans.is_empty() {
+            return Err(CurveFault::Unknown);
         }
-        // (A fan Olo gave a curve to and that has gone: pending, and
-        // nothing more given until it's back.)
-        let gone: Vec<u8> = self.given.iter().copied().filter(|f| !fans.contains(f)).collect();
-        if !gone.is_empty() {
-            let mut not_back = self.put_back(firmware);
-            not_back.sort_unstable();
-            return Err(CurveFault::NotBack(not_back));
-        }
-        let mut own = Vec::new();
+        let mut curves = Vec::new();
         let mut failed = Vec::new();
         for &fan in &fans {
+            if firmware.fans() != fans {
+                return Err(CurveFault::Unknown);
+            }
+            self.check(firmware, &fans)?;
             match firmware.own(fan) {
-                Ok(curve) if valid(&curve) => own.push((fan, earlier(&curve, strength))),
-                // (A curve that isn't one: that fan failed.)
-                Ok(_) => failed.push(fan),
-                Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
-                    // (Where Olo's curve is on some fan, the driver no
-                    // longer giving the firmware's back leaves it there:
-                    // pending, not the kernel's to keep.)
-                    for (back, _) in &own {
-                        self.given.remove(back);
-                    }
-                    if self.ours() {
-                        return Err(CurveFault::NotBack(self.given.iter().copied().collect()));
-                    }
-                    return Err(CurveFault::Kernel);
-                }
-                Err(_) => failed.push(fan),
+                Ok(curve) if valid(&curve) && matches!(firmware.active(fan), Ok(None)) => curves.push((fan, earlier(&curve, strength))),
+                Err(e) if e.kind() == std::io::ErrorKind::Unsupported => return Err(CurveFault::Kernel),
+                _ => failed.push(fan),
             }
         }
-        // (Each fan read is back on the firmware's own now.)
-        for (fan, _) in &own {
-            self.given.remove(fan);
+        if !failed.is_empty() {
+            return Err(CurveFault::Failed(failed));
         }
-        if failed.is_empty() {
-            for (fan, curve) in &own {
-                // (Written, or partly: it may follow Olo's curve.)
-                self.given.insert(*fan);
-                if firmware.give(*fan, curve).is_err() {
-                    failed.push(*fan);
-                }
+        for (i, &(fan, curve)) in curves.iter().enumerate() {
+            let visible = firmware.fans();
+            if visible != fans {
+                self.restore(firmware)?;
+                return Err(CurveFault::Unknown);
+            }
+            self.check(firmware, &visible)?;
+            if self.given.len() != i {
+                self.restore(firmware)?;
+                return Err(CurveFault::Unknown);
+            }
+            // A crash after enable must leave a record. A crash before
+            // enable leaves an inactive fan, which check() drops.
+            self.given.insert(fan, curve);
+            if self.record().is_err() {
+                self.given.remove(&fan);
+                let _ = self.restore(firmware);
+                return Err(CurveFault::Record);
+            }
+            if firmware.fans() != fans {
+                self.restore(firmware)?;
+                return Err(CurveFault::Unknown);
+            }
+            if firmware.give(fan, &curve).is_err() || !matches!(firmware.active(fan), Ok(Some(c)) if c == curve) {
+                self.restore(firmware)?;
+                return Err(CurveFault::Failed(vec![fan]));
             }
         }
-        if failed.is_empty() {
-            return Ok(own);
-        }
-        let not_back = self.put_back(firmware);
-        Err(if not_back.is_empty() { CurveFault::Failed(failed) } else { CurveFault::NotBack(not_back) })
+        Ok(curves)
     }
 }
 
@@ -682,7 +747,8 @@ mod tests {
 
     /// The service running: its pid naming a live olo-fans.
     fn runs(p: &Places) {
-        put(p.pid(), "4242\n");
+        put(p.pid(), "4242 17\n");
+        put(p.proc().join("4242/stat"), &format!("4242 (olo-fans) S {}17 0\n", "0 ".repeat(18)));
         put(p.proc().join("4242/comm"), "olo-fans\n");
     }
 
@@ -731,7 +797,7 @@ mod tests {
         put(p.unit(), "");
         put(p.profile(), "cool-1\n");
         runs(&p);
-        put(p.status(), "level=curve why=\n");
+        put(p.status(), "level=curve why=\n4242 17\n");
         let s = look(&p).unwrap();
         assert_eq!((s.profile, s.control, s.amiss()), (Profile::Cool, true, None));
         assert_eq!(s.now(), "Now: the computer follows Olo's curve.");
@@ -745,6 +811,8 @@ mod tests {
         writes: usize,
         refuses: Option<u8>,
         old_kernel: bool,
+        mixed: bool,
+        block_record: Option<PathBuf>,
         /// Its own curves can't be put back (`enable` 3 fails).
         stuck: bool,
         /// The curve it reads back as its own.
@@ -755,25 +823,39 @@ mod tests {
     const OWN: Curve = [(47, 2), (49, 15), (51, 30), (57, 51), (60, 66), (63, 86), (66, 102), (70, 122)];
     impl Px13 {
         fn new() -> Px13 {
-            Px13 { enable: [2, 2], given: [None, None], writes: 0, refuses: None, old_kernel: false, stuck: false, own: OWN, present: vec![1, 2] }
+            Px13 { enable: [2, 2], given: [None, None], writes: 0, refuses: None, old_kernel: false, mixed: false, block_record: None, stuck: false, own: OWN, present: vec![1, 2] }
         }
     }
     impl Firmware for Px13 {
         fn fans(&self) -> Vec<u8> {
             self.present.clone()
         }
-        fn written(&self, fan: u8) -> std::io::Result<bool> {
-            Ok(self.enable[usize::from(fan - 1)] == 1)
+        fn active(&self, fan: u8) -> std::io::Result<Option<Curve>> {
+            let i = usize::from(fan - 1);
+            match self.enable[i] {
+                1 => self.given[i].map(Some).ok_or_else(|| std::io::ErrorKind::InvalidData.into()),
+                2 => Ok(None),
+                _ => Err(std::io::ErrorKind::InvalidData.into()),
+            }
         }
-        fn own(&mut self, _fan: u8) -> std::io::Result<Curve> {
-            if self.old_kernel {
+        fn own(&mut self, fan: u8) -> std::io::Result<Curve> {
+            if self.old_kernel || self.mixed && fan == 1 {
                 return Err(std::io::ErrorKind::Unsupported.into());
             }
             if self.stuck {
                 return Err(std::io::Error::other("EIO"));
             }
             self.writes += 1;
-            (self.enable, self.given) = ([2, 2], [None, None]);
+            if self.mixed {
+                self.enable[1] = 2;
+                self.given[1] = None;
+            } else {
+                (self.enable, self.given) = ([2, 2], [None, None]);
+            }
+            if let Some(marker) = self.block_record.take() {
+                std::fs::remove_file(&marker).unwrap();
+                std::fs::create_dir(marker).unwrap();
+            }
             Ok(self.own)
         }
         fn give(&mut self, fan: u8, curve: &Curve) -> std::io::Result<()> {
@@ -787,19 +869,152 @@ mod tests {
         }
     }
 
+    #[test]
+    fn another_program_can_take_one_fan_while_the_other_is_pending() {
+        let (_root, p) = tree("pending");
+        std::fs::create_dir_all(p.running()).unwrap();
+        let mut fw = Px13::new();
+        let mut keeper = Keeper::marked(p.marker());
+        keeper.follow(&mut fw, Some(1)).unwrap();
+        fw.present = vec![1];
+        assert_eq!(keeper.follow(&mut fw, None), Err(CurveFault::NotBack(vec![2])));
+        fw.give(1, &OWN).unwrap();
+        let before = fw.writes;
+        for request in [None, Some(2)] {
+            assert!(keeper.follow(&mut fw, request).is_err());
+            assert_eq!(fw.writes, before, "resetting either fan would erase the other program's curve");
+        }
+        fw.present.push(2);
+        fw.give(2, &earlier(&OWN, 1)).unwrap();
+        let mut restarted = Keeper::marked(p.marker());
+        assert!(restarted.follow(&mut fw, None).is_err());
+        assert_eq!(fw.given, [Some(OWN), Some(earlier(&OWN, 1))]);
+        fw.enable[0] = 2;
+        restarted.follow(&mut fw, None).unwrap();
+        assert!(!p.marker().exists());
+    }
+
+    #[test]
+    fn a_different_curve_on_a_recorded_fan_belongs_to_someone_else() {
+        let (_root, p) = tree("changed");
+        std::fs::create_dir_all(p.running()).unwrap();
+        let mut fw = Px13::new();
+        Keeper::marked(p.marker()).follow(&mut fw, Some(1)).unwrap();
+        fw.give(1, &OWN).unwrap();
+        let before = fw.writes;
+        assert_eq!(Keeper::marked(p.marker()).follow(&mut fw, None), Err(CurveFault::Deferred(vec![2])));
+        assert_eq!(fw.writes, before);
+        assert_eq!(look(&p).unwrap().level(), Some((STUCK, "not-back:2")));
+    }
+
+    #[test]
+    fn unknown_ownership_is_never_permission() {
+        let (_root, p) = tree("unknown");
+        let mut fw = Px13::new();
+        fw.give(1, &OWN).unwrap();
+        for text in ["", "1,2", "unknown"] {
+            put(p.marker(), text);
+            assert!(Keeper::marked(p.marker()).follow(&mut fw, None).is_err());
+            assert_eq!(fw.given[0], Some(OWN));
+            assert_eq!(std::fs::read_to_string(p.marker()).unwrap(), text);
+        }
+        std::fs::remove_file(p.marker()).unwrap();
+        std::fs::create_dir(p.marker()).unwrap();
+        let mut fw = Px13::new();
+        assert!(Keeper::marked(p.marker()).follow(&mut fw, Some(2)).is_err());
+        assert_eq!(fw.writes, 0);
+    }
+
+    #[test]
+    fn an_unreadable_fan_blocks_a_coupled_reset() {
+        let (_root, p) = tree("read");
+        std::fs::create_dir_all(p.running()).unwrap();
+        let mut fw = Px13::new();
+        let mut keeper = Keeper::marked(p.marker());
+        keeper.follow(&mut fw, Some(1)).unwrap();
+        fw.enable[1] = 0;
+        let writes = fw.writes;
+        assert!(keeper.follow(&mut fw, None).is_err());
+        assert_eq!(fw.writes, writes);
+        fw.enable[1] = 1;
+        keeper.follow(&mut fw, None).unwrap();
+        assert_eq!(fw.enable, [2, 2]);
+    }
+
+    #[test]
+    fn a_service_cannot_claim_success_if_it_cannot_save_or_clear_its_record() {
+        let (_root, p) = tree("record");
+        let mut fw = Px13::new();
+        let mut keeper = Keeper::marked(p.marker());
+        // No runtime directory. Even the first curve must wait.
+        assert!(keeper.follow(&mut fw, Some(1)).is_err());
+        assert_eq!(fw.given, [None, None]);
+        fw.present = vec![1];
+        std::fs::create_dir_all(p.running()).unwrap();
+        keeper.follow(&mut fw, Some(1)).unwrap();
+        let previous = std::fs::read(p.marker()).unwrap();
+        // The marker becomes unwritable during the last hardware reset.
+        fw.block_record = Some(p.marker());
+        assert!(keeper.follow(&mut fw, None).is_err());
+        assert_eq!(fw.enable, [2, 2]);
+        std::fs::remove_dir(p.marker()).unwrap();
+        std::fs::write(p.marker(), previous).unwrap();
+        let before = fw.writes;
+        Keeper::marked(p.marker()).follow(&mut fw, None).unwrap();
+        assert_eq!(fw.writes, before);
+        assert!(!p.marker().exists());
+    }
+
+    #[test]
+    fn one_unsupported_reset_still_allows_a_safe_return_of_the_other_fan() {
+        let (_root, p) = tree("mixed");
+        std::fs::create_dir_all(p.running()).unwrap();
+        let mut fw = Px13::new();
+        let mut keeper = Keeper::marked(p.marker());
+        keeper.follow(&mut fw, Some(1)).unwrap();
+        fw.mixed = true;
+        assert_eq!(keeper.follow(&mut fw, Some(2)), Err(CurveFault::NotBack(vec![1])));
+        assert_eq!(fw.enable, [1, 2]);
+    }
+
+    #[test]
+    fn a_pending_warning_survives_a_missing_status_and_a_missing_device() {
+        let (root, p) = asus_tree("hidden");
+        let mut fw = Px13::new();
+        Keeper::marked(p.marker()).follow(&mut fw, Some(2)).unwrap();
+        runs(&p);
+        assert_eq!(look(&p).unwrap().level(), Some((STUCK, "not-back:1,2")));
+        put(p.status(), "level=curve why=\n4242 16\n");
+        assert_eq!(look(&p).unwrap().level(), Some((STUCK, "not-back:1,2")));
+        put(p.status(), "level=curve why=\n4242 17\n");
+        std::fs::rename(p.hwmon(), root.path().join("gone")).unwrap();
+        assert_eq!(look(&p).unwrap().level(), Some((STUCK, "not-back:1,2")));
+    }
+
+    #[test]
+    fn a_reused_pid_does_not_make_a_stopped_service_look_alive() {
+        let (_root, p) = asus_tree("stale");
+        runs(&p);
+        put(p.status(), "level=curve why=\n4242 17\n");
+        assert!(look(&p).unwrap().running);
+        put(p.proc().join("4242/stat"), &format!("4242 (olo-fans) S {}99 0\n", "0 ".repeat(18)));
+        assert!(!look(&p).unwrap().running);
+    }
+
     /// Installing the service with Auto writes nothing; Cool leaves
     /// another program's curves alone, and a kernel that can't put the
     /// firmware's own back leaves the fans to it.
     #[test]
     fn the_fans_are_left_alone_unless_olo_can_give_them_back() {
         let mut fw = Px13::new();
-        assert_eq!(Keeper::new(false).follow(&mut fw, None), Ok(vec![]));
+        assert_eq!(Keeper::new().follow(&mut fw, None), Ok(vec![]));
         assert_eq!(fw.writes, 0);
         fw.enable = [2, 1];
-        assert_eq!(Keeper::new(false).follow(&mut fw, Some(1)), Err(CurveFault::Others));
+        fw.given[1] = Some(OWN);
+        assert_eq!(Keeper::new().follow(&mut fw, Some(1)), Err(CurveFault::Others));
         assert_eq!((fw.writes, fw.enable), (0, [2, 1]));
         let mut fw = Px13 { old_kernel: true, ..Px13::new() };
-        assert_eq!(Keeper::new(false).follow(&mut fw, Some(1)), Err(CurveFault::Kernel));
+        assert_eq!(Keeper::new().follow(&mut fw, Some(1)), Err(CurveFault::Kernel));
         assert_eq!((fw.writes, fw.given), (0, [None, None]));
         for fault in [CurveFault::Others, CurveFault::Kernel, CurveFault::Failed(vec![2]), CurveFault::NotBack(vec![1, 2])] {
             assert_eq!(CurveFault::parse(&fault.word()), Some(fault));
@@ -812,7 +1027,7 @@ mod tests {
     #[test]
     fn every_fan_on_olos_curve_or_every_fan_back() {
         let mut fw = Px13::new();
-        let mut keeper = Keeper::new(false);
+        let mut keeper = Keeper::new();
         keeper.follow(&mut fw, Some(1)).unwrap();
         assert_eq!((fw.given, keeper.ours()), ([Some(earlier(&OWN, 1)); 2], true));
         assert_eq!(keeper.follow(&mut fw, None), Ok(vec![]));
@@ -843,7 +1058,6 @@ mod tests {
 
         // Started again, on Auto: still refused, then taken.
         let mut keeper = Keeper::marked(marker.clone());
-        assert!(keeper.ours());
         assert_eq!(keeper.follow(&mut fw, None), Err(CurveFault::NotBack(vec![1, 2])));
         assert!(marker.exists());
         fw.stuck = false;
@@ -861,7 +1075,7 @@ mod tests {
         let slower = [(47, 2), (49, 15), (51, 30), (57, 51), (60, 40), (63, 86), (66, 102), (70, 122)];
         for own in [falling, hot, slower] {
             let mut fw = Px13 { own, ..Px13::new() };
-            let mut keeper = Keeper::new(false);
+            let mut keeper = Keeper::new();
             assert_eq!(keeper.follow(&mut fw, Some(3)), Err(CurveFault::Failed(vec![1, 2])), "{own:?}");
             assert_eq!((fw.given, fw.enable, keeper.ours()), ([None, None], [2, 2], false));
         }
@@ -885,15 +1099,14 @@ mod tests {
     /// fan left on Olo's curve is named until it's back.
     #[test]
     fn a_stopped_service_is_told_from_a_running_one() {
-        let (root, places) = asus_tree("stopped");
+        let (_root, places) = asus_tree("stopped");
         put(places.profile(), "cool-1\n");
         let mut fw = Px13::new();
         let mut keeper = Keeper::marked(places.marker());
         keeper.follow(&mut fw, Some(1)).unwrap();
         // Running: its pid names a live olo-fans.
-        put(places.pid(), "4242\n");
-        put(root.path().join("proc/4242/comm"), "olo-fans\n");
-        put(places.status(), "level=curve why=fan 1 82% by 64°\n");
+        runs(&places);
+        put(places.status(), "level=curve why=fan 1 82% by 64°\n4242 17\n");
         let s = look(&places).unwrap();
         assert_eq!((s.running, s.level()), (true, Some(("curve", "fan 1 82% by 64°"))));
 
@@ -905,7 +1118,7 @@ mod tests {
         std::fs::remove_file(places.pid()).unwrap();
         let s = look(&places).unwrap();
         assert_eq!((s.running, s.level()), (false, Some((STUCK, "not-back:1,2"))));
-        assert!(s.now().contains("fan 1, 2") && s.now().contains("stopped"), "{}", s.now());
+        assert!(s.now().contains("1, 2") && s.now().contains("stopped"), "{}", s.now());
         // A pid left by a crash names no live olo-fans: still stopped.
         put(places.pid(), "4243\n");
         assert!(!look(&places).unwrap().running);
@@ -934,7 +1147,7 @@ mod tests {
         keeper.follow(&mut fw, Some(1)).unwrap();
         fw.present = vec![1];
         assert_eq!(keeper.follow(&mut fw, None), Err(CurveFault::NotBack(vec![2])));
-        assert_eq!(std::fs::read_to_string(places.marker()).unwrap(), "2\n");
+        assert_eq!(marked(&places.marker()).unwrap(), Pending::from([(2, earlier(&OWN, 1))]));
         // (Nor is Olo's curve given again while it's gone.)
         assert_eq!(keeper.follow(&mut fw, Some(1)), Err(CurveFault::NotBack(vec![2])));
         assert_eq!(fw.enable, [2, 2], "no curve given while fan 2 is gone");
@@ -947,7 +1160,7 @@ mod tests {
         fw.old_kernel = true;
         assert_eq!(keeper.follow(&mut fw, Some(3)), Err(CurveFault::NotBack(vec![1, 2])));
         assert_eq!(keeper.follow(&mut fw, None), Err(CurveFault::NotBack(vec![1, 2])));
-        assert_eq!(std::fs::read_to_string(places.marker()).unwrap(), "1,2\n");
+        assert_eq!(marked(&places.marker()).unwrap().keys().copied().collect::<Vec<_>>(), [1, 2]);
     }
 
     #[test]
@@ -981,14 +1194,14 @@ mod tests {
         let s = look(&p).unwrap();
         assert_eq!((s.running, s.amiss(), s.level()), (true, None, Some(("auto", ""))));
         assert_eq!(s.now(), "Now: all is cool, the fans left to the computer.");
-        put(p.status(), "level=4 why=19 W\n");
+        put(p.status(), "level=4 why=19 W\n4242 17\n");
         let s = look(&p).unwrap();
         // (Its file says "cool", the word there was before the three.)
         assert_eq!((s.profile, s.installed), (Profile::Cooler, true));
         assert_eq!(s.now(), "Now: level 4 of 7, for 19 W.");
-        put(p.status(), "level=auto why=\n");
+        put(p.status(), "level=auto why=\n4242 17\n");
         assert_eq!(look(&p).unwrap().now(), "Now: all is cool, the fans left to the computer.");
-        put(p.status(), "level=full-speed why=SEN1 66°\n");
+        put(p.status(), "level=full-speed why=SEN1 66°\n4242 17\n");
         assert_eq!(look(&p).unwrap().now(), "Now: full speed, for SEN1 66°.");
         // The driver doesn't take levels (loaded without fan_control=1):
         // whatever the service says, nothing is set. Not until someone

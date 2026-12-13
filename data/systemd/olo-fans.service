@@ -3,10 +3,9 @@
 # fan curves (apps/fans). Installed by Preferences > Power's
 # Fan Profile (Olo Doctor's helper: `olo-doctor --fans cool`), which
 # also keeps /etc/olo/fans: "cool" (this service's curve) or "auto" (the
-# firmware's own; the service sleeps). If it stops, the firmware takes
-# the fans back by itself (its watchdog, 30 seconds); ending, it puts an
-# ASUS laptop's own curves back. With neither, it ends at once. To go back for
-# good:
+# firmware's own). On a ThinkPad the driver has a watchdog. On ASUS
+# the service tries to restore the firmware curves when it stops.
+# To disable the service:
 #   sudo systemctl disable --now olo-fans.service
 [Unit]
 Description=Olo's fan profile (the fans run ahead of the heat)
@@ -19,10 +18,7 @@ ExecStart=/usr/local/libexec/olo/olo-fans
 Restart=on-failure
 RestartSec=5
 RuntimeDirectory=olo-fans
-# (Kept when the service stops or restarts, until the computer starts
-# again: its marker says Olo's curve is still on an ASUS laptop's fans,
-# so the service started again gives them back rather than taking the
-# curve for another program's.)
+# Keep outstanding fan numbers and curves for a safe retry after restart.
 RuntimeDirectoryPreserve=yes
 NoNewPrivileges=yes
 ProtectHome=yes
