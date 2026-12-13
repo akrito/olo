@@ -13,6 +13,36 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 15:27 UTC, 2026-12-13: dates and times stage three, part one (Weather, the timeline, Activity Monitor and Kache); a sentence with no entry stays whole in English (WORDS-PATTERN, P2); Account Pool reads managed quota (stage four, part one)
+
+- Weather shows the forecast place's hours and days in the desktop's
+  language and 12- or 24-hour clock: in its window, the timeline, the
+  week and its Deskbar strip. Where the place's hour starts between
+  UTC hours, a tick keeps its minutes. A label that would overlap the
+  one before it is left out, never cut.
+- Activity Monitor's start times and history, and Kache's build list,
+  chart and widget, follow Deskbar's clock, with seconds where they
+  had them, and change at once when the clock or language changes.
+- Words: a sentence with no catalog entry stays whole in English
+  instead of being translated piece by piece. A lone word at one end
+  of a template matches only beside a figure: digits with separators
+  and at most one unit of size, time or percentage. `{n}` still takes
+  bare digits.
+- Account Pool, stage four's first part: for a managed account only,
+  Armada reads the quota left by sign-in, model bucket and window from
+  the harness's records and screen, and keeps the latest readings. It
+  decides at the unrounded thresholds and asks once when readings
+  disagree. A status command alone can't pause or stop work. A host
+  that doesn't use Account Pool sees no change.
+- Checked: each commit read whole against the review diff; red runs
+  for each new test; German and Japanese pictures at 12 and 24 hours,
+  1×, 1.5× and 2×, light, dark and night; the gate.
+- Next: dates stage three, part two (builder-18); Activity Monitor,
+  Kache and Weather words (builder-24); the slow-response menu read
+  from an agent's own words (builder-15); Activity stage B
+  (builder-22); Account Pool stage four, part two (pool-1); pull
+  requests #59 and #69 wait on their authors.
+
 ### 14:58 UTC, 2026-12-13: pull request #68 on main (the Deskbar row's clock fits its text; request 224, from issue #63); Token Pool keeps a renewed sign-in when it stops (POOL-STOP-FLUSH, P1); Doctor, the Installer and Passwords in every language
 
 - Pull request #68 (contributed in pull request #68): along the top
@@ -19270,18 +19300,13 @@ spaces when another filter changes. Four tests, each failing on main
   Stage two (Calendar, To Do, Mail and the Palette, with the login and
   lock screens' messages) was accepted at 5:59 AM and goes to main with
   the batch of 14:22 UTC. Stage three is in two parts: Weather, the
-  timeline, Activity Monitor, Kache, the pool window and Rex first, then
-  Notifications, Passwords, OS Updates, Screenshot, DiskBackup and
-  Preferences. Notifications' history misses Yesterday on January 1 for
-  something from December 31; that fix is its own commit with a test.
-- **Untranslated sentences come out half-translated (WORDS-PATTERN,
-  P2)**: found in builder-24's German Doctor pictures, on main already.
-  When a sentence has no entry, `crates/kit-base/src/words.rs` (`best`,
-  `Pattern::of`) matches it against templated entries and translates the
-  pieces: "keyd grabs the keyboards und mice", "2 test desktops are still
-  laufen", "It aktualisieren". A sentence with no entry should stay whole
-  in English. A test on real Doctor finding text in German that fails
-  today. builder-24, after its words patches land.
+  timeline, Activity Monitor and Kache first, then Notifications,
+  Passwords, OS Updates, Screenshot, DiskBackup and Preferences. Part
+  one was accepted at 7:24 AM and goes to main with the batch of
+  15:27 UTC; part two is being built. Notifications' history misses
+  Yesterday on January 1 for something from December 31; that fix is
+  its own commit with a test, and so is moving its tests' scratch
+  folders out of `/var/tmp`.
 - **Activity Monitor's System section is half English (P2)**: found in
   builder-18's German pictures of 2026-12-13, on main. "This computer"
   (Model, Name, Kernel, Processor, Memory, Access, the account's
@@ -19290,15 +19315,45 @@ spaces when another filter changes. Four tests, each failing on main
   catalog entries; the Tuning hint has none. The shared key "Pressure"
   is Weather's air pressure in German ("Luftdruck"), where Activity
   Monitor means time waiting under load, and "Tuning" reads as a vote
-  ("Abstimmung"). Activity Monitor gets keys of its own for both, with
-  German and Japanese pictures. builder-24, after WORDS-PATTERN.
-- **Armada reads a rate-limit menu that isn't on a Codex agent's screen
-  (P2)**: reported by another project's lead on 2026-12-13 at 14:52 UTC.
-  Their Codex agent showed "slow-menu" in `oa list` with "Model kept at
-  rate-limit menus: 1" while it waited on its own job with no menu
-  drawn, and three messages to it were held behind the menu. Find what
-  on the screen matched, and never hold messages for a menu that isn't
-  there. Waiting for their agent's details.
+  ("Abstimmung"). The pictures of stage three show more: durations
+  ("0 seconds前" in Japanese), process states ("Sleeping"), the busiest
+  moment's CPU and Disk headings, the Learning section's labels and
+  values (Weights, Last, Kept, Waiting, "Yes (84.1% before)") and
+  English digit grouping in German ("1,206"). Activity Monitor gets
+  keys of its own, with German and Japanese pictures. builder-24, with
+  the two entries below.
+- **Kache's build list is English in German (P2)**: found in
+  builder-18's pictures of 2026-12-13. The results ("Hit", "Miss:
+  first build here", "Built incrementally"), the reasons for a miss
+  ("Its source changed", "A dependency changed") and "{} builds, {}%
+  hits" have no German. The card title "Warum Fehltreffer fehlten"
+  says the misses were missing. builder-24, with Activity Monitor's.
+- **Doctor's findings are English in every language (P2)**: the titles
+  and explanations (the NVIDIA driver, keyd, file limits, codecs, the
+  start-up screen and chime, and the rest) are `format!` strings in
+  `apps/doctor/src/checks.rs` and literals in `demo.rs`, with no catalog
+  entries. Make them templates whose values are parts, numbers in the
+  kit's own forms, in the 13 catalogs, with German and Japanese
+  pictures. builder-24, after Kache's; a plan first.
+- **Armada holds a Codex agent's messages for a menu that isn't there
+  (ARMADA-SLOW-MENU-PROSE, P2)**: reported by another project's lead on
+  2026-12-13 at 14:52 UTC. `classify_screen` in
+  `crates/armada-core/src/harness.rs` takes "taking longer than
+  expected" or "switch to a faster model" anywhere on a Codex screen as
+  the slow-response menu, so an agent's own words raise it, and
+  messages to it wait behind it. Read the menu only at the screen's
+  foot, with its heading and its numbered Keep waiting and Switch
+  choices; check the label before pressing; a stale press does nothing.
+  A test where the words stay on screen and a message is still given.
+  builder-15.
+- **A pin source's test can see a push after the source rests
+  (PIN-SOURCE-REST-PUSH, P2)**:
+  `a_source_unchanged_and_unwatched_for_ten_minutes_rests_and_its_period_is_pushed`
+  failed once in `crates/armada-core/src/engine/pin_source.rs`: a push
+  came within 1.5 s of a run at rest that changed nothing. Either a run
+  at rest pushes (work and wakeups at rest) or the rest's own push was
+  queued twice. Find which, and make the test wait on the run's end,
+  with no clock. builder-15, after the entry above.
 - **Tracker's Undo can take another item out of the Trash (TRASH-UNDO,
   P2)**: found reading pull request #66; the File menu's Move to Trash
   has it today. Undo of a move to the Trash keeps only where the file
@@ -19320,6 +19375,15 @@ spaces when another filter changes. Four tests, each failing on main
   with no readable tunables the table is 6 points wider than its header,
   and in a vertical third its horizontal scroll bar covers the headings
   (`apps/activity/src/sections.rs:1760`; builder-18, 2026-12-13).
+- **Weather's widget says "High" and "low" in English (P3)**:
+  `apps/weather/src/glance.rs` formats "High {}, low {}" without a
+  catalog entry ("Leichter Regen · High…" in German). builder-24, with
+  Kache's words.
+- **The picture review measures a splitter that draws nothing (P3)**:
+  `tsession review` reports a 4.5-point gap at 1.5× between a time and
+  Activity's preview splitter, which draws nothing
+  (`crates/kit/src/widgets/split.rs:156`). The review should measure
+  only what is drawn.
 - **The words tool skips four crates whose messages people read (P3)**:
   `tools/dev/words` gathers apps, the kit and the folder view, but not
   `protocol`, `armada-core`, `armada-proto` or `pool`, whose messages
