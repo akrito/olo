@@ -34121,6 +34121,32 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     takes priority. A rounded 5% or 1% alone cannot settle that boundary.
     The footer fixtures describe the layouts under test. No installed
     program's quota display or subscription coverage has been verified.
+  - A private quota check needs a reason. A reader has no measurement,
+    fresh measurements disagree, a reading near a threshold is stale,
+    a candidate has unknown quota or a reset has arrived. The worker
+    has no timer at rest and agent startup never queues a check. One
+    request covers the same generation, sign-in and set of model buckets
+    across projects. A busy writer leaves it queued. A private sign-in
+    defers the wake until the sign-in ends. Before recording the result,
+    compare the current account, generation, sign-in and model buckets
+    again. Only fixtures request a check at this stage.
+  - The installed Antigravity CLI 1.5.30 describes `agy usage --json`
+    in its bundled 1.5.22 notes. Its JSON tags give `groups[].buckets[]`.
+    Require exactly one enabled entry per requested `id`, a valid
+    `remaining_fraction` and, if given, a future timestamp in
+    `reset_time`. The 1.5.28 notes explain why a missing count cannot
+    establish zero. Accept only a verified 1.5.30 consumer sign-in.
+    The live output and model mapping need verification.
+    Codex 0.177.4 names `account/rateLimits/read` but its start command,
+    initialization and reply shape remain unconfirmed. Claude Code
+    2.1.346 names `/usage` but the editor and panel layout remain
+    unconfirmed. Both readers stay off. The worker types nothing.
+  - Each attempt has a private terminal, a clean home, 30 seconds and
+    1 MiB of output. Only a timeout gets a second attempt. Request a
+    durable save before ending the private process group, reap the
+    child and ask for a final save. If the connection breaks, the
+    marker holds the files for recovery. Keep only measurements and
+    the outcome. Unknown quota cannot cause a pause, stop or change.
   - The pool checks ownership before opening a tunnel, on each request
     over an existing connection and before a provider call, including a
     retry. A raw tunnel carries the client's own sign-in. The pool checks

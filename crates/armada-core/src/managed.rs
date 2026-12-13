@@ -52,14 +52,19 @@ impl Selection<'_> {
     }
 
     fn open(&self, pool: &PoolAt) -> Result<UnixStream> {
-        let request = json!({"do":"manage","run":{
+        let socket = self.connect(pool, "manage")?;
+        response(&socket)?;
+        Ok(socket)
+    }
+
+    fn connect(&self, pool: &PoolAt, action: &str) -> Result<UnixStream> {
+        let request = json!({"do":action,"run":{
             "provider":self.cli.as_str(), "generation":self.generation, "id":self.id, "operation":self.operation
         }});
         let mut socket = UnixStream::connect(pool.host().ok_or(Retry)?).map_err(|_| Retry)?;
         socket.set_read_timeout(Some(WITHIN)).map_err(|_| Retry)?;
         socket.set_write_timeout(Some(WITHIN)).map_err(|_| Retry)?;
         writeln!(socket, "{request}").map_err(|_| Retry)?;
-        response(&socket)?;
         Ok(socket)
     }
 }
@@ -72,6 +77,10 @@ pub(crate) struct Cancel(Arc<(UnixStream, UnixStream)>);
 impl Cancel {
     pub(crate) fn new() -> io::Result<Self> {
         UnixStream::pair().map(|pair| Self(Arc::new(pair)))
+    }
+
+    pub(crate) fn event(&self) -> &UnixStream {
+        &self.0.1
     }
 
     pub(crate) fn cancel(&self) {
@@ -99,13 +108,18 @@ impl Cancel {
 }
 
 fn response(socket: &UnixStream) -> Result<()> {
+    if needs_recovery(socket)? { Err(Conflict) } else { Ok(()) }
+}
+
+fn needs_recovery(socket: &UnixStream) -> Result<bool> {
     let mut bytes = Vec::new();
     BufReader::new(socket.take(128)).read_until(b'\n', &mut bytes).map_err(|_| Retry)?;
     if bytes.last() != Some(&b'\n') {
         return Err(Retry);
     }
     match serde_json::from_slice::<serde_json::Value>(&bytes).ok().as_ref().and_then(|v| v["managed"].as_str()) {
-        Some("ok") => Ok(()),
+        Some("ok") => Ok(false),
+        Some("recover") => Ok(true),
         Some("incomplete") => Err(Incomplete),
         Some("conflict") => Err(Conflict),
         Some("busy") => Err(Busy),
@@ -113,10 +127,61 @@ fn response(socket: &UnixStream) -> Result<()> {
     }
 }
 
+/// A previous daemon may have gone away after the save. Finish that
+/// lease first. A recovered home must never launch a new process.
+pub(crate) struct CheckLease {
+    stream: UnixStream,
+    pub root: PathBuf,
+}
+
+impl CheckLease {
+    pub fn open(selection: &Selection<'_>, pool: &PoolAt, home: &Path, stop: &Cancel, candidates: &impl Fn() -> Result<Vec<i32>>) -> Result<Self> {
+        let ordinary = selection.root(pool, home)?;
+        let root = ordinary.with_file_name(format!(".check-{}-{}", selection.generation, selection.id));
+        for attempt in 0..2 {
+            for path in [&ordinary, &root] {
+                if path.try_exists().map_err(|_| Uncertain)? {
+                    wait_for_writers(path, selection.cli, stop, candidates, &|_| {})?;
+                }
+            }
+            stop.wait(None)?;
+            let stream = selection.connect(pool, "check")?;
+            let lease = Self { stream, root: root.clone() };
+            if !needs_recovery(&lease.stream)? {
+                return Ok(lease);
+            }
+            if attempt != 0 {
+                return Err(Conflict);
+            }
+            lease.finish()?;
+        }
+        Err(Conflict)
+    }
+
+    fn send(&mut self, command: u8) -> Result<()> {
+        for attempt in 0..2 {
+            self.stream.write_all(&[command]).map_err(|_| Retry)?;
+            match response(&self.stream) {
+                Err(Busy) if attempt == 0 => continue,
+                other => return other,
+            }
+        }
+        Err(Busy)
+    }
+
+    pub fn save(&mut self) -> Result<()> {
+        self.send(b'S')
+    }
+
+    pub fn finish(mut self) -> Result<()> {
+        self.send(b'F')
+    }
+}
+
 // A personal terminal can use the managed root without holding a file
 // open between rotations. Pin the process before checking its environment.
 // Never signal it. The worker wakes on exit and checks the whole set again.
-fn process(pid: i32) -> io::Result<OwnedFd> {
+pub(crate) fn process(pid: i32) -> io::Result<OwnedFd> {
     // SAFETY: pidfd_open takes a process number and flags, returning a new descriptor.
     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
     if fd < 0 {
@@ -301,7 +366,7 @@ impl Session {
 }
 
 #[cfg(not(test))]
-fn processes(roots: &[i32]) -> Result<Vec<i32>> {
+pub(crate) fn processes(roots: &[i32]) -> Result<Vec<i32>> {
     // These roots are the runs Armada started in this generation.
     // Other shells and wrappers can inherit its path as well.
     let mut pids = Vec::new();

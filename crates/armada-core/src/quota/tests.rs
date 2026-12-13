@@ -257,3 +257,34 @@ fn restart_and_rollback_keep_quota_with_the_sign_in_that_reported_it() {
     assert!(read(&db, replaced, sample()).is_err());
     assert_eq!(db.get_meta("ordinary").unwrap().as_deref(), Some("after"));
 }
+
+#[test]
+fn usage_must_cover_each_model_in_use_exactly_once() {
+    let ids = ["studio".to_owned(), "review".to_owned()];
+    let read = |buckets: serde_json::Value| {
+        let output = json!({"groups":[{"name":"Example", "buckets":buckets}]});
+        reader::usage(&serde_json::to_vec(&output).unwrap(), &ids, NOW)
+    };
+    let studio = json!({"id":"studio","remaining_fraction":0.4821});
+    let review = json!({"id":"review","remaining_fraction":0.049,"reset_time":"2031-01-01T00:00:00Z"});
+    assert!(read(json!([studio])).is_none());
+    assert!(read(json!([studio,review,review])).is_none());
+    for bad in [
+        json!({"name":"review","remaining_fraction":0.0}),
+        json!({"id":"review","remaining_amount":0}),
+        json!({"id":"review","remaining_fraction":0.0,"disabled":true}),
+        json!({"id":"review","remaining_fraction":-0.1}),
+        json!({"id":"review","remaining_fraction":0.0,"reset_time":"2020-01-01T00:00:00Z"}),
+        json!({"id":"review","remaining_fraction":0.0,"reset_time":"tomorrow"}),
+    ] {
+        assert!(read(json!([studio,bad])).is_none());
+    }
+    let samples = read(json!([studio,review,{"id":"unused","remaining_fraction":0}])).unwrap();
+    assert_eq!(samples.len(), 2);
+    let sample = samples.iter().find(|s| s.bucket == "review").unwrap();
+    assert_eq!(sample.source, Source::Native);
+    assert_eq!(sample.observed, NOW);
+    assert!((sample.remaining - 4.9).abs() < 1e-10);
+    assert_eq!(sample.reset, Some(1_924_992_000_000));
+    assert!(reader::usage(br#"{"quota":{"review":{"remaining_fraction":0}}}"#, &ids, NOW).is_none());
+}

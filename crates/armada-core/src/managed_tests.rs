@@ -370,3 +370,187 @@ fn a_failed_write_keeps_the_original_until_recovery() {
     settings::edit(CliKind::Claude, &root, None).unwrap();
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&fs::read(file).unwrap()).unwrap(), json!({"other":"sam"}));
 }
+
+use crate::engine::check::{Checks, Failure, Target, Trigger};
+
+fn target() -> Target {
+    Target {
+        program: CliKind::Antigravity, version: "1.5.30".into(), generation: 3, account: "0000000000000006".into(), sign_in: 1, buckets: vec!["studio".into()],
+    }
+}
+
+fn check_program(dir: &Path, script: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let bin = dir.join("agy");
+    let start = r#"#!/usr/bin/python3 -I
+import os, sys, socket
+from pathlib import Path
+assert sys.argv[1:] == ["usage", "--json"]
+assert os.getcwd() == os.environ["HOME"]
+assert os.environ["TMPDIR"] == os.getcwd() + "/tmp"
+assert os.environ["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/dev/null"
+assert not {"OLO_ARMADA_SOCK", "OPENAI_API_KEY", "HTTPS_PROXY", "CLAUDE_CONFIG_DIR", "CODEX_HOME"} & os.environ.keys()
+"#;
+    fs::write(&bin, format!("{start}{script}\n")).unwrap();
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+    bin
+}
+
+fn check_host(dir: &Path, attempts: usize, held: bool) -> thread::JoinHandle<()> {
+    let listener = UnixListener::bind(dir.join("pool.sock")).unwrap();
+    let home = dir.join("managed/agy/.check-3-0000000000000006");
+    thread::spawn(move || {
+        for _ in 0..attempts {
+            let (mut s, _) = listener.accept().unwrap();
+            s.set_read_timeout(Some(HANG_GUARD)).unwrap();
+            let mut line = String::new();
+            BufReader::new(&s).read_line(&mut line).unwrap();
+            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["do"], "check");
+            assert_eq!(request["run"]["id"], "0000000000000006");
+            assert_eq!(request["run"].as_object().unwrap().len(), 4);
+            fs::create_dir_all(home.join("tmp")).unwrap();
+            let reply = |s: &mut UnixStream, state| writeln!(s, "{}", json!({"managed":state})).unwrap();
+            let command = |s: &mut UnixStream, expected| {
+                let mut byte = [0];
+                s.read_exact(&mut byte).unwrap();
+                assert_eq!(byte, [expected]);
+            };
+            reply(&mut s, "ok");
+            command(&mut s, b'S');
+            let pid = || fs::read_to_string(home.join("renewed")).unwrap().parse::<i32>().unwrap();
+            if held {
+                assert!(process(pid()).is_ok(), "the private program ended before its save");
+            }
+            reply(&mut s, "busy");
+            command(&mut s, b'S');
+            reply(&mut s, "ok");
+            command(&mut s, b'F');
+            if held {
+                assert_eq!(process(pid()).unwrap_err().raw_os_error(), Some(libc::ESRCH));
+            }
+            fs::remove_dir_all(&home).unwrap();
+            reply(&mut s, "ok");
+        }
+    })
+}
+
+#[test]
+#[ignore = "live: an on-demand check against a private pool and an invented usage service"]
+fn only_the_requested_program_reports_native_usage() {
+    let Some(dir) = private("only_the_requested_program_reports_native_usage") else { return };
+    let mock = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    mock.set_nonblocking(true).unwrap();
+    let bin = check_program(&dir, &format!(r#"
+s = socket.create_connection(("127.0.0.1", {}))
+s.sendall(b"sam")
+print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio","remaining_fraction":0.04}}]}}]}}')
+"#, mock.local_addr().unwrap().port()));
+    let socket = dir.join("pool.sock");
+    let pool = PoolAt::Named(socket.clone());
+    let stop = Cancel::new().unwrap();
+    let run = |t: &Target| t.run(&pool, &dir, &bin, &stop, &|| Ok(Vec::new()), &|_, _| Duration::ZERO);
+    let mut t = target();
+    assert!(matches!(run(&t), Err(Failure::Unavailable)));
+    assert!(!dir.join("managed").exists());
+    assert!(!dir.join("pool.accounts").exists());
+    assert!(mock.accept().is_err());
+    fs::write(dir.join("pool.accounts"), b"fixture").unwrap();
+    for program in [CliKind::Codex, CliKind::Claude, CliKind::Pi] {
+        assert!(matches!(run(&Target { program, ..t.clone() }), Err(Failure::Unavailable)));
+    }
+    for version in ["", "1.5.21", "1.5.27", "unknown"] {
+        assert!(matches!(run(&Target { version: version.into(), ..t.clone() }), Err(Failure::Unavailable)));
+    }
+    let checks = Checks::default();
+    assert!(checks.request(t.clone(), Trigger::UnknownCandidate));
+    assert!(checks.take().is_some());
+    assert!(!checks.request(t.clone(), Trigger::Disagreement));
+    assert!(checks.take().is_none());
+    let old = UnixListener::bind(&socket).unwrap();
+    let host = thread::spawn(move || {
+        for response in ["busy", "recover", "unsupported"] {
+            let (mut s, _) = old.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&s).read_line(&mut line).unwrap();
+            assert!(line.contains("\"check\""));
+            writeln!(s, "{}", json!({"managed":response})).unwrap();
+            if response == "recover" {
+                let mut command = [0];
+                s.read_exact(&mut command).unwrap();
+                assert_eq!(command, [b'F']);
+                writeln!(s, "{}", json!({"managed":"ok"})).unwrap();
+            }
+        }
+    });
+    assert!(matches!(run(&t), Err(Failure::Writer(State::Busy))));
+    checks.done(true);
+    assert!(checks.take().is_some());
+    assert!(matches!(run(&t), Err(Failure::Writer(State::Retry))));
+    checks.done(false);
+    host.join().unwrap();
+    fs::remove_file(socket).unwrap();
+    assert!(mock.accept().is_err());
+    let host = check_host(&dir, 4, false);
+    let db = crate::Db::open(dir.join("quota")).unwrap();
+    let observe = |t: &Target, reading: crate::engine::check::Reading| {
+        reading.record(t, &db, crate::db::quota::Clock { since: 0, now: i64::MAX }, false).unwrap()
+    };
+    for trigger in [Trigger::Missing, Trigger::StaleBoundary, Trigger::Reset] {
+        assert!(checks.request(t.clone(), trigger));
+        let reading = run(&checks.take().unwrap()).unwrap();
+        checks.done(false);
+        match trigger {
+            Trigger::Missing => t.generation += 1,
+            Trigger::StaleBoundary => t.sign_in += 1,
+            _ => t.buckets.push("team".into()),
+        }
+        assert!(observe(&t, reading).is_none(), "a late reading survived the change");
+        t = target();
+    }
+    let result = observe(&t, run(&t).unwrap()).unwrap();
+    assert_eq!(result.action, crate::db::quota::Action::Pause);
+    assert_eq!(result.lowest.unwrap().remaining, 4.);
+    host.join().unwrap();
+    for _ in 0..4 {
+        let (mut client, _) = mock.accept().unwrap();
+        let mut marker = [0; 3];
+        client.read_exact(&mut marker).unwrap();
+        assert_eq!(marker, *b"sam");
+    }
+    assert!(mock.accept().is_err());
+    drop(db);
+    for entry in fs::read_dir(&dir).unwrap().flatten() {
+        if entry.file_name().as_encoded_bytes().starts_with(b"quota") && entry.path().is_file() {
+            assert!(!String::from_utf8_lossy(&fs::read(entry.path()).unwrap()).contains("fictional private line"));
+        }
+    }
+}
+
+#[test]
+#[ignore = "live: injected deadline, cancellation and oversized output from a private program"]
+fn a_check_saves_before_stop_and_only_timeout_retries() {
+    let Some(dir) = private("a_check_saves_before_stop_and_only_timeout_retries") else { return };
+    fs::write(dir.join("pool.accounts"), b"fixture").unwrap();
+    let pool = PoolAt::Named(dir.join("pool.sock"));
+    let host = check_host(&dir, 4, true);
+    for reason in [Failure::Timeout, Failure::Writer(State::Cancelled), Failure::Unknown] {
+        let count = if reason == Failure::Unknown { 1_048_577 } else { 1 };
+        let bin = check_program(&dir, &format!(r#"
+Path("renewed").write_text(str(os.getpid()))
+print("x" * {count}, flush=True)
+sys.stdin.readline()
+"#));
+        let stop = Cancel::new().unwrap();
+        let elapsed = |_: std::time::Instant, n| {
+            if n > 0 {
+                if reason == Failure::Timeout { return Duration::from_secs(30) }
+                if reason == Failure::Writer(State::Cancelled) { stop.cancel() }
+            }
+            Duration::ZERO
+        };
+        let result = target().run(&pool, &dir, &bin, &stop, &|| Ok(Vec::new()), &elapsed);
+        assert_eq!(result.err(), Some(reason));
+    }
+    host.join().unwrap();
+}

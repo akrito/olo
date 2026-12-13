@@ -286,3 +286,48 @@ impl Transcript {
         Ok((out, more))
     }
 }
+
+/// Read only the printmode quota object from agy usage --json. Names
+/// are display text. Only a known ID can identify a model's bucket.
+pub(crate) fn usage(bytes: &[u8], required: &[String], at: i64) -> Option<Vec<Sample>> {
+    #[derive(Deserialize)]
+    struct Quota {
+        groups: Vec<Group>,
+    }
+    #[derive(Deserialize)]
+    struct Group {
+        buckets: Vec<Bucket>,
+    }
+    #[derive(Deserialize)]
+    struct Bucket {
+        id: Option<String>,
+        #[serde(default)]
+        disabled: bool,
+        remaining_fraction: Option<f64>,
+        reset_time: Option<String>,
+    }
+
+    let quota: Quota = serde_json::from_slice(bytes).ok()?;
+    let mut seen = std::collections::BTreeMap::new();
+    for bucket in quota.groups.into_iter().flat_map(|group| group.buckets) {
+        let Some(id) = bucket.id else { continue };
+        if !required.contains(&id) {
+            continue;
+        }
+        if bucket.disabled || seen.contains_key(&id) {
+            return None;
+        }
+        let reset = match bucket.reset_time {
+            None => None,
+            Some(time) => Some(time.parse::<jiff::Timestamp>().ok()?.as_millisecond()),
+        };
+        let fraction = bucket.remaining_fraction?;
+        if !(0.0..=1.0).contains(&fraction) || reset.is_some_and(|time| time <= at)
+            || id.is_empty() || id.len() > 128 || id.chars().any(char::is_control)
+        {
+            return None;
+        }
+        seen.insert(id.clone(), Sample { bucket: id, period: Period::Model, source: Source::Native, remaining: fraction * 100., observed: at, reset });
+    }
+    (!required.is_empty() && seen.len() == required.len()).then(|| seen.into_values().collect())
+}

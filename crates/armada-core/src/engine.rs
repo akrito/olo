@@ -25,6 +25,9 @@ mod account_holds;
 pub mod status;
 #[path = "account_login.rs"]
 mod account_login;
+#[path = "quota/check.rs"]
+#[cfg_attr(not(test), expect(dead_code, reason = "No managed account selector until Account Pool is available."))]
+pub(crate) mod check;
 #[path = "access.rs"]
 pub(crate) mod access;
 #[path = "auto_answer.rs"]
