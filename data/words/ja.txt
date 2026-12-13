@@ -26532,3 +26532,9 @@ Item Archive
 
 Conversation Archive
 アーカイブ
+
+Archive {n} Conversations
+other: {n}件の会話をアーカイブ
+
+Unarchive {n} Conversations
+other: {n}件の会話のアーカイブを解除

@@ -27297,3 +27297,15 @@ Item Archive
 
 Conversation Archive
 Архив
+
+Archive {n} Conversations
+one: Архивировать {n} разговор
+few: Архивировать {n} разговора
+many: Архивировать {n} разговоров
+other: Архивировать {n} разговора
+
+Unarchive {n} Conversations
+one: Вернуть из архива {n} разговор
+few: Вернуть из архива {n} разговора
+many: Вернуть из архива {n} разговоров
+other: Вернуть из архива {n} разговора

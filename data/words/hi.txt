@@ -26789,3 +26789,11 @@ Item Archive
 
 Conversation Archive
 संग्रह
+
+Archive {n} Conversations
+one: {n} बातचीत संग्रहित करें
+other: {n} बातचीत संग्रहित करें
+
+Unarchive {n} Conversations
+one: {n} बातचीत संग्रह से निकालें
+other: {n} बातचीत संग्रह से निकालें

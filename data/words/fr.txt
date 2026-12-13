@@ -26790,3 +26790,11 @@ Archives
 
 Conversation Archive
 Archives
+
+Archive {n} Conversations
+one: Archiver {n} conversation
+other: Archiver {n} conversations
+
+Unarchive {n} Conversations
+one: Désarchiver {n} conversation
+other: Désarchiver {n} conversations

@@ -1273,7 +1273,8 @@ impl Phone {
                 let cc = point(b.origin.x + px(m::SPACING + 4.0), b.center().y);
                 g.paint_segment(point(cc.x + px(4.0), cc.y - px(5.0)), point(cc.x - px(1.0), cc.y), px(1.6), true, ink);
                 g.paint_segment(point(cc.x - px(1.0), cc.y), point(cc.x + px(4.0), cc.y + px(5.0)), px(1.6), true, ink);
-                style::label(g, b.origin.x + px(m::SPACING + 16.0), b.center().y, Align::Left, "Archived Conversations", style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), ink);
+                let title = olo_kit::words::tr("Archived Conversations");
+                style::label(g, b.origin.x + px(m::SPACING + 16.0), b.center().y, Align::Left, title, style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), ink);
                 agent::record(g, agent::Node::button("Back to Conversations", b));
             })
             .paint_key(0);
@@ -1491,13 +1492,12 @@ impl Phone {
         let ts: Vec<&Conversation> = self.threads.iter().filter(|t| keys.contains(&t.key)).collect();
         let n = ts.len();
         let some = |archived: bool| ts.iter().any(|t| archived_in(&self.archived, t) == archived);
-        let label = |verb: &str| if n > 1 { format!("{verb} {n} Conversations") } else { verb.to_owned() };
         let mut menu = menu;
         if some(false) {
-            menu = menu.item(label("Archive"), "archive");
+            menu = if n > 1 { menu.item(olo_kit::words::count(n as u64, "Archive 1 Conversation", "Archive {n} Conversations"), "archive") } else { menu.item("Archive", "archive") };
         }
         if some(true) {
-            menu = menu.item(label("Unarchive"), "unarchive");
+            menu = if n > 1 { menu.item(olo_kit::words::count(n as u64, "Unarchive 1 Conversation", "Unarchive {n} Conversations"), "unarchive") } else { menu.item("Unarchive", "unarchive") };
         }
         let unread = ts.iter().any(|t| t.unread() > 0);
         menu.item(if n > 1 { olo_kit::words::tr("Mark All as Read").to_owned() } else { olo_kit::words::tr("Mark as Read").to_owned() }, "mark-read").enabled(unread)
@@ -1564,7 +1564,7 @@ impl Phone {
         let (bold, normal) = (style::ui_font(FontWeight::BOLD), style::ui_font(FontWeight::NORMAL));
         let base1 = style::baseline_at(g, r.origin.y + px(21.0), title);
         let base2 = style::baseline_at(g, r.origin.y + px(43.0), small);
-        style::label_on_baseline_fit(g, x, base1, Align::Left, "Archived".to_owned(), title, bold, ink, right - x);
+        style::label_on_baseline_fit(g, x, base1, Align::Left, olo_kit::words::tr("Archived"), title, bold, ink, right - x);
         let pile: Vec<&Conversation> = self.threads.iter().filter(|t| archived_in(&self.archived, t)).collect();
         let unread: usize = pile.iter().map(|t| t.unread()).sum();
         let mut room = right - x;

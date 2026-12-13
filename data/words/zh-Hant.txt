@@ -26532,3 +26532,9 @@ Item Archive
 
 Conversation Archive
 已封存的對話
+
+Archive {n} Conversations
+other: 封存 {n} 個對話
+
+Unarchive {n} Conversations
+other: 取消封存 {n} 個對話

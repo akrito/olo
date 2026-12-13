@@ -26786,3 +26786,11 @@ Archiv
 
 Conversation Archive
 Archiv
+
+Archive {n} Conversations
+one: {n} Unterhaltung archivieren
+other: {n} Unterhaltungen archivieren
+
+Unarchive {n} Conversations
+one: {n} Unterhaltung aus dem Archiv holen
+other: {n} Unterhaltungen aus dem Archiv holen

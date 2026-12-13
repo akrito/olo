@@ -26532,3 +26532,9 @@ Item Archive
 
 Conversation Archive
 보관함
+
+Archive {n} Conversations
+other: 대화 {n}개 보관
+
+Unarchive {n} Conversations
+other: 대화 {n}개 보관 해제

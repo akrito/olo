@@ -8843,3 +8843,5 @@ Only each mailbox's newest mail is kept here: search on the server for the rest,
 Account Pool manages {}. Use Providers to manage sign-ins.
 Item Archive
 Conversation Archive
+Archive {n} Conversations
+Unarchive {n} Conversations

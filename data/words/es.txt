@@ -26791,3 +26791,11 @@ Archivo
 
 Conversation Archive
 Archivo
+
+Archive {n} Conversations
+one: Archivar {n} conversación
+other: Archivar {n} conversaciones
+
+Unarchive {n} Conversations
+one: Desarchivar {n} conversación
+other: Desarchivar {n} conversaciones

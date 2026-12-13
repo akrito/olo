@@ -26786,3 +26786,11 @@ Archief
 
 Conversation Archive
 Archief
+
+Archive {n} Conversations
+one: {n} gesprek archiveren
+other: {n} gesprekken archiveren
+
+Unarchive {n} Conversations
+one: {n} gesprek dearchiveren
+other: {n} gesprekken dearchiveren
