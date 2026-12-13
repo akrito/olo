@@ -433,6 +433,9 @@ pub struct ArmadaEngine {
     /// Where a test holds an agent's typed road between its read and its take.
     #[cfg(test)]
     typing_hold: deliver::AgentHold,
+    /// A test can draw a chooser after the paste and before the submit check.
+    #[cfg(test)]
+    submit_hold: deliver::AgentHold,
     /// Where a test holds an agent's start between its run begun and its record saved.
     #[cfg(test)]
     start_hold: deliver::AgentHold,
@@ -497,6 +500,8 @@ struct RunMarks {
     /// otherwise (out of quota then carries it by its state) or its run's end
     /// (quota-hook-exact).
     limit_met: bool,
+    /// Antigravity can refuse two turns with the same reset duration.
+    agy_error_id: Option<String>,
     /// Messages kept behind a person's draft since.
     draft_kept: Option<Instant>,
     /// That said, once a run.
@@ -584,6 +589,7 @@ impl RunMarks {
             typings: 0,
             hook_silent: false,
             limit_met: false,
+            agy_error_id: None,
             draft_kept: None,
             draft_told: false,
             stuck_told: None,
@@ -776,6 +782,12 @@ impl PersonsDialog {
             PersonsDialog::AgyQuotaChooser => "Antigravity's choices at its account's usage limit".into(),
         }
     }
+}
+
+/// Only the ID below the current warning counts. A draft can quote an old one.
+fn agy_limit_id(screen: &str) -> Option<&str> {
+    let (_, tail) = screen.rsplit_once('⚠')?;
+    tail.lines().take_while(|line| !line.starts_with(['─', '>'])).find_map(|line| line.strip_prefix("Error ID: "))
 }
 
 /// The one rule for what the daemon types into an agent's terminal of its own accord (its
@@ -1207,6 +1219,8 @@ impl ArmadaEngine {
             walk_hold: deliver::AgentHold::default(),
             #[cfg(test)]
             typing_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
+            submit_hold: deliver::AgentHold::default(),
             #[cfg(test)]
             start_hold: deliver::AgentHold::default(),
             end_tells: EndTells::default(),
@@ -2093,6 +2107,22 @@ impl ArmadaEngine {
                         {
                             *reset_at = None;
                         }
+                        // Antigravity can answer before we see it working. A different
+                        // Error ID under the latest warning identifies a new refusal.
+                        let new_error = stored.manifest.cli == CliKind::Antigravity
+                            && matches!(next_state, AgentState::QuotaExhausted { .. })
+                            && agy_limit_id(&bottom).is_some_and(|id| {
+                                eng.with_run(&key, |m| {
+                                    if m.agy_error_id.as_deref() == Some(id) {
+                                        return false;
+                                    }
+                                    m.agy_error_id.replace(id.to_owned()).is_some()
+                                })
+                            });
+                        let fresh_limit = matches!(
+                            (&next_state, &stored.state),
+                            (AgentState::QuotaExhausted { detail, .. }, AgentState::QuotaExhausted { detail: said, .. }) if new_error || detail != said
+                        );
                         // (The same words keep the reset they were first read with: one said by
                         // its hour alone, read again once passed, would be the next day's, and
                         // the agent out of quota for good. Its first look after a restart, the
@@ -2103,10 +2133,12 @@ impl ArmadaEngine {
                         // whatever an old one said.)
                         if let (AgentState::QuotaExhausted { reset_at, detail, .. }, AgentState::QuotaExhausted { reset_at: was, detail: said, .. }) = (&mut next_state, &stored.state)
                             && detail == said
+                            && !new_error
                         {
                             *reset_at = *was;
                         } else if let AgentState::QuotaExhausted { reset_at, detail, .. } = &mut next_state
                             && matches!(stored.state, AgentState::Idle | AgentState::Starting | AgentState::Unknown { .. })
+                            && !new_error
                             && let Some(told) = eng.db.quota_told_reset(&key.0, &key.1, detail).ok().flatten()
                         {
                             *reset_at = Some(told);
@@ -2692,12 +2724,14 @@ impl ArmadaEngine {
                                 eng.reset_unknown_screen_tries(&key);
                             } else if eng.with_run(&key, |m| m.typed.is_some()) {
                                 let (screen, unfaint, drawn_since) = sess.screen_since_typed(u16::MAX);
-                                eng.look_typed(&stored, &sess, &screen, &unfaint, drawn_since, matches!(next_state, AgentState::Working));
+                                let answered = matches!(next_state, AgentState::Working) || (fresh_limit && drawn_since);
+                                eng.look_typed(&stored, &sess, &screen, &unfaint, drawn_since, answered);
                                 eng.reset_unknown_screen_tries(&key);
                             } else if !kept().is_empty() {
                                 let (screen, unfaint) = now_read();
                                 let why = eng.type_kept(&stored, &next_state, &sess, &screen, &unfaint);
-                                if why.is_none() && eng.with_run(&key, |m| m.typed.is_some()) {
+                                // Sending a message does not prove the account has quota again.
+                                if why.is_none() && !eng.out_of_quota(&next_state) && eng.with_run(&key, |m| m.typed.is_some()) {
                                     next_state = AgentState::Working;
                                     eng.unknown_screen_moved(&key);
                                 }
@@ -9333,11 +9367,7 @@ impl ArmadaEngine {
         ))
     }
 
-    /// An agent's key, answer, choice or verb at `ag`'s terminal while it is out of quota and
-    /// its limit's reset hasn't passed (any harness): refused, in words that say till when
-    /// and what moves it. Ben: "if an actual agent runs out of quota then pause and await
-    /// instructions": a person's message, or its reset. A person's keys are theirs; an agent
-    /// may stop it, and its message waits (`KeptBecause::OutOfQuota`).
+    /// Sending text to an empty prompt grants no access to keys or menu choices.
     fn refuse_agent_out_of_quota(&self, ag: &StoredAgent) -> Result<(), (String, String)> {
         let AgentState::QuotaExhausted { reset_at, .. } = &ag.state else { return Ok(()) };
         if !self.out_of_quota(&ag.state) {
@@ -9352,7 +9382,7 @@ impl ArmadaEngine {
         Err((
             "out_of_quota".into(),
             format!(
-                "`{handle}` is out of quota{till}: a person's message to it, or its limit's reset, moves it on. Nothing was sent. An agent may stop it (`oa stop {tree} {handle}`); a message sent to it waits."
+                "`{handle}` is out of quota{till}. Nothing was sent. A person, the project lead or an agent above it can send a message at an empty prompt. Only a person may answer a menu. An agent may stop it (`oa stop {tree} {handle}`)."
             ),
         ))
     }
@@ -21741,14 +21771,13 @@ exec cat > "$PWD/keys""#;
     /// it (limit-menu): out of quota, told once, the menu a person's. Every road an agent
     /// has to it, its lead's and another's, is refused or held and nothing typed: a key, an
     /// answer, an approval; a message, a reminder, Keep It Going's nudge kept; Auto
-    /// Approve, on at 1 s, answers nothing. The menu gone, its line over its prompt: an
-    /// agent's message waits, a person's is given alone (the instruction it waits for), by
-    /// its prompt hook too, what an agent sent waiting still. The menu again, its reset
+    /// Approve, on at 1 s, answers nothing. The menu gone, its line over its prompt,
+    /// a peer waits while the prompt hook delivers a person's message. The menu again, its reset
     /// passed: nothing typed, a person's message included; its prompt drawn, all of it is,
     /// and it is idle, its line still over its prompt. Before any of it, the same box under
     /// another command is an ordinary question an agent answers, and the screen quoted by a
-    /// turn a prompt a message is typed at. And Codex's line at its usage limit keeps an
-    /// agent's message the same way, and types a person's alone.
+    /// turn a prompt a message is typed at. Codex's usage limit keeps an
+    /// ordinary peer waiting while the lead sends a message.
     #[test]
     fn claude_codes_limit_menu_is_a_persons_and_its_agent_waits() {
         use olo_armada_proto::KeptBecause;
@@ -21807,7 +21836,7 @@ exec cat > "$PWD/keys""#;
         let line = menu.lines().take(7).map(|l| format!("{l}\n")).collect::<String>() + field;
 
         // Codex at its usage limit, its reset three hours on here (by the clock as it is: the
-        // test turns the engine's later): an agent's message waits.
+        // test turns the engine's later): a peer's message waits.
         eng.agy_auth.override_cli(CliKind::Codex, dir.join("fake-claude"));
         let (cx_work, codex_home) = (dir.join("cx"), dir.join("codex-home"));
         std::fs::create_dir_all(&cx_work).unwrap();
@@ -21822,15 +21851,13 @@ exec cat > "$PWD/keys""#;
         let limit = std::fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/codex-0.174.0-usage-limit.txt", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("2:23 PM", &clock);
         show(&cx_work, 0, limit.trim_end_matches('\n'));
         until("Codex out of quota", 30, &|| matches!(eng.db.get_agent("site", "cx").unwrap().state, AgentState::QuotaExhausted { dialog: None, .. }));
-        assert_eq!(send(&lead, "cx", "an agent's, Codex out of quota"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::OutOfQuota)));
-        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(send(&other, "cx", "an agent's, Codex out of quota"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::OutOfQuota)));
         let cx_keys = || std::fs::read_to_string(cx_work.join("keys")).unwrap_or_default();
         assert_eq!(cx_keys(), "", "typed for an agent while Codex is out of quota");
-        // (A person's message: typed alone, the agent's waiting still.)
-        send(&sam, "cx", "sam's, Codex out of quota");
-        until("sam's typed at Codex's line", 15, &|| cx_keys().contains("sam's, Codex out of quota"));
-        std::thread::sleep(Duration::from_secs(2));
-        assert!(!cx_keys().contains("an agent's, Codex out of quota"), "typed with a person's: {}", cx_keys());
+        // The lead can send text at the prompt. The peer still waits.
+        send(&lead, "cx", "Check the plan");
+        until("lead typed at the Codex prompt", 15, &|| cx_keys().contains("Check the plan"));
+        assert!(!cx_keys().contains("an agent's, Codex out of quota"), "typed with the lead’s message: {}", cx_keys());
         assert!(eng.db.list_undelivered_inbox("site", "cx").unwrap().iter().any(|i| i.body.contains("an agent's, Codex out of quota")));
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false });
 
@@ -21959,7 +21986,7 @@ exec cat > "$PWD/keys""#;
         (work, head, line, field)
     }
 
-    /// `text` sent to b-1 by `caller` (a person's own message, or b-2's): its receipt.
+    /// The receipt for a message from `caller` to b-1.
     fn send_b1(eng: &Arc<ArmadaEngine>, caller: &CallerContext, text: &str) -> (DeliveryStatus, Option<olo_armada_proto::KeptBecause>) {
         let envelope = match &caller.user {
             Some(user) => MessageEnvelope::Human { user: user.clone(), place: None },
@@ -21983,12 +22010,8 @@ exec cat > "$PWD/keys""#;
         }
     }
 
-    /// A hooked Claude Code at its usage limit's line, the fixed line typed for a person's
-    /// message: its prompt hook hands what the line was typed for, though its reader had it
-    /// working by the time the hook asked (Claude Code takes the line from its screen the
-    /// moment it is submitted, and draws its turn). An agent's message kept before it stays
-    /// kept; a person's that came between the line's Return and the hook's ask is not handed
-    /// by that ask, and goes by the next line, alone (quota-hook-exact).
+    /// Claude Code can start working before its prompt hook asks for mail.
+    /// A lead's message that came after Return needs its own prompt.
     #[test]
     fn claude_codes_prompt_hook_hands_what_its_line_was_typed_for() {
         use olo_armada_proto::KeptBecause;
@@ -22004,27 +22027,25 @@ exec cat > "$PWD/keys""#;
         show(&work, 0, &line);
         until("its line read: out of quota", 30, &|| matches!(state(), AgentState::QuotaExhausted { dialog: None, .. }));
         assert_eq!(send_b1(&eng, &other, "an agent's, at its line"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::OutOfQuota)));
-        // A person's message: its line typed for it. Before its prompt hook asks, the line is
-        // gone from its screen and its turn drawn, read as working; and another of a person's
-        // comes then.
+        // The first hook can take only the message that prompted the line.
         std::thread::scope(|s| {
             let first = s.spawn(|| send_b1(&eng, &sam, "sam's first, at its line"));
             until("its line typed for sam's", 15, &|| lines_typed() == 1);
             show(&work, 1, &format!("{head}\n❯ {}\n\n✶ Thinking… (1s · esc to interrupt){field}", deliver::FIXED_LINE));
             until("read as working before its hook asks", 10, &|| state() == AgentState::Working);
-            send_b1(&eng, &sam, "sam's second, between its Return and its hook");
+            send_b1(&eng, &agent_caller(&eng, "site", "lead"), "the lead's note, between its Return and its hook");
             let got = given();
             assert!(got.contains("sam's first, at its line"), "{got}");
             assert!(!got.contains("an agent's, at its line"), "an agent's handed with a person's, out of quota: {got}");
-            assert!(!got.contains("sam's second"), "handed what came after its Return: {got}");
+            assert!(!got.contains("the lead's note"), "handed what came after its Return: {got}");
             first.join().unwrap();
         });
-        assert_eq!(kept(), ["an agent's, at its line", "sam's second, between its Return and its hook"]);
-        // The next line, at its line again: sam's second, alone; the agent's waits.
+        assert_eq!(kept(), ["an agent's, at its line", "the lead's note, between its Return and its hook"]);
+        // The peer still waits when the next hook takes the lead's message.
         show(&work, 2, &line);
-        until("its line typed again, for sam's second", 15, &|| lines_typed() == 2);
+        until("its line typed again, for the lead's note", 15, &|| lines_typed() == 2);
         let got = given();
-        assert!(got.contains("sam's second, between its Return and its hook") && !got.contains("an agent's, at its line"), "{got}");
+        assert!(got.contains("the lead's note, between its Return and its hook") && !got.contains("an agent's, at its line"), "{got}");
         assert_eq!(kept(), ["an agent's, at its line"]);
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
     }
@@ -22088,6 +22109,158 @@ exec cat > "$PWD/keys""#;
         assert_eq!(said[1].summary, "b-1's turn ended on an API error: server_error (529 Overloaded)");
         assert!(tool_end().contains("an agent's, as its turn fails otherwise"));
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+    }
+
+    #[test]
+    fn an_unanswered_claude_quota_paste_clears_only_the_fixed_line() {
+        const HANG_GUARD_SECS: u64 = 30;
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        let (work, _, line, _) = at_limit_stand_in(&eng, &dir);
+        let terminal = eng.ptys.get("site", "b-1").unwrap();
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        show(&work, 0, &line);
+        until("Claude's limit", HANG_GUARD_SECS, &|| matches!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::QuotaExhausted { dialog: None, .. }));
+        let sender = eng.clone();
+        let sent = std::thread::spawn(move || send_from_lead(&sender, "b-1", "Check the proof"));
+        until("the fixed line and Return", HANG_GUARD_SECS, &|| keys().ends_with('\r'));
+        show(&work, 1, &line.replace("❯ ", &format!("❯ {}", deliver::FIXED_LINE)));
+        until("the fixed line in the field", HANG_GUARD_SECS, &|| terminal.active_bottom_text(32).contains(deliver::FIXED_LINE));
+        eng.turn_clock(4_000);
+        until("the terminal reads Ctrl-U", HANG_GUARD_SECS, &|| keys().ends_with('\x15'));
+        assert_eq!(keys(), format!("{}\r\x15", deliver::FIXED_LINE));
+        until("the sender's receipt", HANG_GUARD_SECS, &|| sent.is_finished());
+        assert_eq!(kept_ids(&eng, "b-1"), [sent.join().unwrap().msg_id]);
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false }).ok);
+    }
+
+    #[test]
+    fn a_chooser_interrupting_a_quota_paste_gets_no_key_and_the_draft_gets_one_return() {
+        const HANG_GUARD_SECS: u64 = 30;
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        project(&eng, "site");
+        eng.agy_auth.override_cli(CliKind::Antigravity, write_fake_script(&dir, "fake-agy", &format!("#!/bin/sh\n{SHOWS}")));
+        let op = CallerContext::operator();
+        for (handle, parent) in [("lead", None), ("b-1", Some("lead"))] {
+            let mut m = AgentManifest::minimal("site", handle, CliKind::Antigravity, dir.to_string_lossy());
+            m.parent_handle = parent.map(String::from);
+            m.policy.allow_token_pool = false;
+            assert!(ask(&eng, &op, Request::AgentUpsert { manifest: m, start_now: false }).ok);
+        }
+        let state = || eng.db.get_agent("site", "b-1").unwrap().state;
+        let keys = || std::fs::read_to_string(dir.join("keys")).unwrap_or_default();
+        let rule = "─".repeat(116);
+        let warning = "⚠ Individual quota reached. Resets in 42h32m42s.\nError ID: 00000000-0000-4000-8000-000000000001\n\n";
+        let prompt = |field: &str| format!("{warning}{rule}\n> {field}\n{rule}\n? for shortcuts     auto · Gemini 4 Neon · low\n");
+        show(&dir, 0, &prompt(""));
+        assert!(ask(&eng, &op, Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
+        until("the warning", HANG_GUARD_SECS, &|| matches!(state(), AgentState::QuotaExhausted { .. }));
+        let terminal = eng.ptys.get("site", "b-1").unwrap();
+        // Hold the submit check until the PTY has drawn the chooser over the paste.
+        struct Held<'a>(&'a deliver::AgentHold);
+        impl Drop for Held<'_> {
+            fn drop(&mut self) {
+                self.0.let_go();
+            }
+        }
+        let key = ("site".to_owned(), "b-1".to_owned());
+        eng.look_hold.hold(key.clone());
+        let watch = Held(&eng.look_hold);
+        assert!(eng.look_hold.reached(HANG_GUARD_SECS));
+        eng.submit_hold.hold(key.clone());
+        let submit = Held(&eng.submit_hold);
+        let sender = eng.clone();
+        let sent = std::thread::spawn(move || send_from_lead(&sender, "b-1", "Check the proof"));
+        until("the paste", HANG_GUARD_SECS, &|| keys().ends_with("Check the proof"));
+        let paste = keys();
+        show(&dir, 1, &format!("{warning} > 1. Upgrade your plan\n   2. Wait for the reset\n\n↑/↓ Navigate · enter Select\n"));
+        until("the chooser on the PTY", HANG_GUARD_SECS, &|| terminal.active_bottom_text(32).contains("enter Select"));
+        drop(submit);
+        until("the refused submit", HANG_GUARD_SECS, &|| sent.is_finished());
+        let receipt = sent.join().unwrap();
+        drop(watch);
+        until("the daemon sees the chooser", HANG_GUARD_SECS, &|| state().limit_menu_stands());
+        assert_eq!(keys(), paste);
+        show(&dir, 2, &prompt(&paste));
+        until("Return or a draft attributed to a person", HANG_GUARD_SECS, &|| keys().ends_with('\r') || eng.with_run(&key, |m| m.draft_kept.is_some()));
+        assert_eq!(keys(), format!("{paste}\r"), "the daemon abandoned its own draft");
+        show(&dir, 3, &format!("> Check the proof\n⣷  Generating...\n{rule}\n>\n{rule}\nesc to cancel\n"));
+        let given = || events_of(&eng, EventKind::MessageGiven);
+        until("the agent took the message", HANG_GUARD_SECS, &|| state() == AgentState::Working && !given().is_empty());
+        assert_eq!(keys(), format!("{paste}\r"));
+        assert_eq!(given().len(), 1);
+        assert!(eng.given_by(&receipt.msg_id).is_some());
+        assert!(kept_ids(&eng, "b-1").is_empty());
+        assert!(!events_of(&eng, EventKind::DaemonNotice).iter().any(|e| e.payload["kept_because"] == "persons_draft"));
+        assert!(ask(&eng, &op, Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false }).ok);
+    }
+
+    #[test]
+    fn supervisors_can_send_at_a_quota_prompt_but_never_into_the_chooser() {
+        use olo_armada_proto::KeptBecause;
+        const HANG_GUARD_SECS: u64 = 30;
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        project(&eng, "site");
+        eng.agy_auth.override_cli(CliKind::Antigravity, write_fake_script(&dir, "fake-agy", &format!("#!/bin/sh\n{SHOWS}")));
+        let op = CallerContext::operator();
+        for (handle, parent) in [("lead", None), ("desk", Some("lead")), ("editor", Some("desk")), ("peer", Some("lead")), ("b-1", Some("editor"))] {
+            let mut m = AgentManifest::minimal("site", handle, CliKind::Antigravity, dir.to_string_lossy());
+            m.parent_handle = parent.map(String::from);
+            m.policy.allow_token_pool = false;
+            assert!(ask(&eng, &op, Request::AgentUpsert { manifest: m, start_now: false }).ok);
+        }
+        let state = || eng.db.get_agent("site", "b-1").unwrap().state;
+        let keys = || std::fs::read_to_string(dir.join("keys")).unwrap_or_default();
+        let rule = "─".repeat(96);
+        let prompt = format!("{rule}\n>\n{rule}\n? for shortcuts     auto · Gemini 4 Neon · low\n");
+        let warning = "⚠ Individual quota reached. Resets in 42h32m42s.";
+        let stop = |id| format!("{warning}\nError ID: 00000000-0000-4000-8000-00000000000{id}\n\n");
+        let bare = format!("> Write a draft\n\n{}{prompt}", stop(1));
+        show(&dir, 0, &bare);
+        assert!(ask(&eng, &op, Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);
+        until("the first warning", HANG_GUARD_SECS, &|| matches!(state(), AgentState::QuotaExhausted { .. }));
+        let old = state();
+        eng.turn_clock(3_600_000);
+        let kept = |who: &'static str, text: &'static str, why| {
+            let sender = eng.clone();
+            let sent = std::thread::spawn(move || send_b1(&sender, &agent_caller(&sender, "site", who), text));
+            until("the daemon kept the message", HANG_GUARD_SECS, &|| sent.is_finished());
+            assert_eq!(sent.join().unwrap().1, Some(why));
+        };
+        kept("peer", "Wait for me", KeptBecause::OutOfQuota);
+        // The sender waits for the CLI to take the message. Let the CLI answer first.
+        let sender = eng.clone();
+        let sent = std::thread::spawn(move || send_from_lead(&sender, "b-1", "Read the draft"));
+        until("the lead's Return or refusal", HANG_GUARD_SECS, &|| keys().ends_with('\r') || sent.is_finished());
+        assert!(keys().contains("Read the draft") && !keys().contains("Wait for me"), "expected only the lead's message, got {:?}", keys());
+        assert_eq!(state(), old, "typing alone cleared the mark");
+
+        // An immediate refusal, with the same duration but a new error ID.
+        show(&dir, 1, &format!("> Read the draft\n\n{}{prompt}", stop(2)));
+        let reset = eng.clock_ms() + ((42 * 60 + 32) * 60 + 42) * 1000;
+        until("a new deadline", HANG_GUARD_SECS, &|| matches!(state(), AgentState::QuotaExhausted { reset_at: Some(at), .. } if at == reset));
+        until("the CLI took the message", HANG_GUARD_SECS, &|| sent.is_finished());
+        assert_eq!(sent.join().unwrap().status, DeliveryStatus::Delivered);
+
+        show(&dir, 2, &format!("{} > 1. Upgrade your plan\n   2. Wait for the reset\n\n↑/↓ Navigate · enter Select\n", stop(2)));
+        until("the chooser", HANG_GUARD_SECS, &|| state().limit_menu_stands());
+        let before = keys();
+        kept("desk", "Withdraw the draft", KeptBecause::PersonsDialog);
+        kept("editor", "Check the proof", KeptBecause::PersonsDialog);
+        assert_eq!(keys(), before);
+        // The desk no longer supervises the editor when the prompt returns.
+        let mut manifest = eng.db.get_agent("site", "editor").unwrap().manifest;
+        manifest.parent_handle = Some("lead".into());
+        assert!(ask(&eng, &op, Request::AgentUpsert { manifest, start_now: false }).ok);
+        show(&dir, 3, &format!("{}{prompt}", stop(2)));
+        until("the parent's message at the prompt", HANG_GUARD_SECS, &|| keys().contains("Check the proof\r"));
+        assert!(!keys().contains("Wait for me") && !keys().contains("Withdraw the draft"), "{}", keys());
+        assert!(matches!(state(), AgentState::QuotaExhausted { reset_at: Some(at), .. } if at == reset));
+        show(&dir, 4, &format!("> Check the proof\n⣷  Generating...\n{rule}\n>\n{rule}\nesc to cancel\n"));
+        until("work clears the mark", HANG_GUARD_SECS, &|| state() == AgentState::Working);
+        assert!(ask(&eng, &op, Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false }).ok);
     }
 
     #[test]
@@ -22243,7 +22416,7 @@ exec cat > "$PWD/keys""#;
                 let said = refused.error.clone().unwrap_or_default();
                 if ours {
                     assert_eq!(refused.error_code.as_deref(), Some("out_of_quota"), "{said}");
-                    assert!(said.contains("is out of quota till ") && said.contains("a person's message to it, or its limit's reset, moves it on") && said.contains("`oa stop site ag`"), "{said}");
+                    assert!(said.contains("is out of quota till ") && said.contains("the project lead") && said.contains("`oa stop site ag`"), "{said}");
                 }
             }
             road(caller, Request::PtyInput { tree_id: "site".into(), handle: "ag".into(), bytes: b"go on\r".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() });

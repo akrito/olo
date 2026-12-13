@@ -42939,17 +42939,26 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   for its state the reset its running out of quota was told with
   (`Db::quota_told_reset`, a rolling restart's note passed over), not
   one counted again from that look; a reset not read stays out of
-  quota. While an agent is out of quota (any harness: Codex's "try
-  again at …" too) and its reset hasn't passed, an agent's message, a
-  reminder, Keep It Going's nudge and its rules wait (`kept_because:
-  out_of_quota`); a person's own message is given alone, in its order,
-  by every road once it is read out of quota (typed; a hooked Claude
-  Code's prompt hook, turn's end and waiter hand nothing else then,
-  `take_kept_of`): it is the instruction that rule waits for. What
-  else waits stays till it is no longer out of quota (a turn under
-  its line, its reset) and goes then by its own road and order: given
-  at the line, its harness would answer it with its limit again,
-  spent, and it would read as given (the lead's FIX of agy-quota).
+  quota.
+
+  At a quota stop, a person can still send a message. The project
+  lead and any ancestor of the agent can send ordinary text with
+  `oa tell` or `oa send` at an empty chat prompt. The daemon checks
+  the sender stamped by `verified_envelope` against the current
+  project and parent chain at delivery. It checks the screen before
+  pasting and again before Return. If a menu appears between them,
+  the daemon keeps track of its paste and sends no key to the menu.
+  It sends Return only when the prompt again holds those words and
+  nobody has typed since the paste. If the field empties first or a
+  person types, the message goes back in the inbox. The PTY checks
+  the screen and human input again before writing Return or clearing
+  an unanswered fixed line in Claude Code.
+
+  Messages from peers, relays, reminders, Keep It Going nudges and
+  rules wait for work to resume or the reset (`out_of_quota`).
+  Typing a message leaves the quota mark in place. Antigravity can
+  refuse another turn with the same duration. A new Error ID lets
+  the daemon count that reset from the new refusal.
   While the menu stands nothing is typed, a person's message included
   (`persons_dialog`). Told once: "`b-1` ran out of quota: You've hit
   your weekly limit · …; its menu is a person’s to answer", in its
@@ -42967,9 +42976,10 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   then continue automatically" draws while it waits hasn't been seen.
 - **A hooked Claude Code at its limit: decided as it is typed, and
   told by its `StopFailure`** (quota-hook-exact). The fixed line typed
-  at an agent out of quota carries the ids of the person's own
-  messages kept then (`Typed::only`), and its prompt hook hands those
-  and nothing else, whatever the agent's state is when the hook asks:
+  at a quota stop carries the IDs of eligible messages (`Typed::only`).
+  Its prompt hook rechecks who leads the agent and hands over only
+  messages from that set. Other hooks cannot admit a lead's message
+  at a quota stop. The IDs matter even if the agent now looks busy.
   Claude Code takes the line from its screen the moment it is
   submitted and draws its turn, so the reader can have it working by
   then, and everything kept went with the person's message. A
@@ -43023,17 +43033,12 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   confirms the same stop keeps the original deadline. `oa agent show`
   reports that instant in UTC and Armada displays it on the local
   clock. A reset releases waiting messages even if the transcript
-  ends in an unanswered turn. Until then only a person's message goes
-  through. If Antigravity offers a quota chooser, only a person at
-  the terminal can answer it (`PersonsDialog::AgyQuotaChooser`).
-- **An agent's keys wait for a person at its limit, any harness**
-  (agy-quota). While an agent is out of quota and its reset hasn't
-  passed, an agent's `oa key`, `oa answer`, `oa verb`, `oa slow-menu`
-  (and `pty_input`, a person's alone already) are refused,
-  `out_of_quota`: "`ag` is out of quota till 2026-12-15 00:50 UTC: a
-  person's message to it, or its limit's reset, moves it on. Nothing
-  was sent. An agent may stop it". A person's keys are theirs; `oa
-  stop` works.
+  ends in an unanswered turn. Only a person at the terminal can
+  answer Antigravity's quota chooser (`PersonsDialog::AgyQuotaChooser`).
+- **Keys at a quota stop** (agy-quota). The daemon refuses an agent's
+  keys, answers, menu choices and verbs that write to the terminal
+  (`out_of_quota`). A lead can read context and stop the agent by
+  signal. Neither action types into a menu.
 - **A stop at a person's screen is by signal alone, every harness**
   (agy-quota). `end_run` writes Ctrl-C to a harness that doesn't end
   itself at a SIGTERM, as a person would, except where its screen is a

@@ -474,9 +474,7 @@ pub enum KeptBecause {
     BehindKept,
     /// It isn't running: given when it next starts.
     NotRunning,
-    /// It is out of quota, its harness's menu at the limit gone: an agent's message, a
-    /// reminder or a nudge waits till a person's message is given (theirs is), its limit's
-    /// reset passes, or it is started again.
+    /// This entry waits for the agent to work again or its quota to reset.
     OutOfQuota,
     /// The first entry kept for it is too long for its harness's hooks to carry, and its
     /// whole text couldn't be put in its own folder for it to read: it, and what was sent
@@ -504,7 +502,9 @@ impl KeptBecause {
             KeptBecause::SubagentHook => "a subagent's tool ended outside the agent's conversation",
             KeptBecause::BehindKept => "messages sent before it are still kept",
             KeptBecause::NotRunning => "it isn't running",
-            KeptBecause::OutOfQuota => "it is out of quota: it waits for its limit's reset, or a turn under its limit's line; only a person's own message is given till then",
+            KeptBecause::OutOfQuota => {
+                "it is out of quota: this waits until it works again or its limit resets. A person, the project lead or an agent above it can still send a message at an empty prompt."
+            }
             KeptBecause::TextNotKept => "the first message kept for it couldn't have its whole text put in its folder; it and those after it wait until it can",
             KeptBecause::UnknownKind => "the first entry kept for it is of a kind this build doesn't know; it and those after it wait",
             KeptBecause::Unknown => "kept",

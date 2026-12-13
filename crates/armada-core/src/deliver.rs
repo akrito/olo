@@ -425,6 +425,26 @@ fn persons_message(item: &InboxItem) -> bool {
     matches!(item.kind, InboxKind::Message | InboxKind::HarnessHandover) && matches!(item.envelope, MessageEnvelope::Human { .. })
 }
 
+// The PTY writer checks the screen twice. A chooser may replace the field
+// after the paste, while Return can still pick an option.
+fn quota_prompt(cli: CliKind, screen: &str, unfaint: &str, paste: bool) -> bool {
+    let Some(agent) = crate::harness::screen_agent(cli) else { return false };
+    if super::PersonsDialog::on_screen(cli, screen).is_some() {
+        return false;
+    }
+    if cli == CliKind::Codex {
+        if olo_agent_screen::codex_rate_limit_switch(screen).is_some() {
+            return false;
+        }
+        return if paste { super::codex_wait::may_paste(screen, unfaint) } else { super::codex_wait::may_submit(screen, unfaint) };
+    }
+    olo_agent_screen::at_prompt(agent, screen)
+        && (!paste || olo_agent_screen::field_empty_drawn(agent, screen, unfaint))
+        && olo_agent_screen::parse_question(agent, screen).is_none()
+        && olo_agent_screen::parse_approval(agent, screen).is_none()
+        && olo_agent_screen::parse_survey(agent, screen).is_none()
+}
+
 /// Whether `item`, given, begins a turn for its agent as a prompt does: a message, a reminder
 /// set now (`oa send --pin`: a message kept too), Keep It Going's nudge (given only at rest:
 /// the agent's next turn begins with it). Not a reminder given again, after a compaction or
@@ -508,10 +528,21 @@ impl AgentHold {
     }
 }
 
+/// The watch and the sender can both see the same draft. Only the one
+/// that claims the write may send a key or settle the delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Submit {
+    Writing,
+    Drafted,
+    Submitted,
+}
+
 /// What the typed road typed and waits to see taken.
 #[derive(Clone, Debug)]
 pub struct Typed {
-    wait_return: bool,
+    submit: Submit,
+    /// At a quota stop every key for a supervisor needs the quota prompt check.
+    supervised: bool,
     /// When it was typed: which typing it is.
     pub at: Instant,
     /// When it was typed by the engine's clock ([`ArmadaEngine::clock_at`]): what
@@ -537,10 +568,8 @@ pub struct Typed {
     /// The agent's rules went with it ([`ArmadaEngine::with_rules_due`]): due again where it
     /// is put back.
     pub rules: bool,
-    /// The fixed line typed at an agent out of quota: the person's own messages it was typed
-    /// for, kept then. Its prompt hook hands those and nothing else, whatever the agent's
-    /// state has become by the time it asks: its reader moves it to working the moment
-    /// Claude Code takes the line from its screen (quota-hook-exact).
+    /// A fixed line at a quota stop carries only the messages eligible at
+    /// its prompt. Claude Code may already show work when its hook asks.
     pub only: Option<Vec<String>>,
 }
 
@@ -631,9 +660,25 @@ pub fn wait_command(hook_cmd: &str) -> String {
 }
 
 impl ArmadaEngine {
-    /// Whether `state` is out of quota with its reset to come by the engine's clock (none
-    /// read: to come). An agent there is given a person's own messages alone, by every road;
-    /// what else waits stays kept (`KeptBecause::OutOfQuota`) till it is no longer.
+    /// The server stamps the sender in `verified_envelope`. Check who leads
+    /// this agent now, since it may have moved while the message waited.
+    /// Do this before `take_kept_of` locks the database.
+    fn supervisor_mail(&self, tree: &str, handle: &str, kept: &[InboxItem]) -> std::collections::HashSet<String> {
+        let mut senders = std::collections::HashMap::new();
+        kept.iter()
+            .filter(|item| {
+                let MessageEnvelope::Peer { sender_tree, sender_agent, .. } = &item.envelope else { return false };
+                item.kind == InboxKind::Message
+                    && !item.pinned
+                    && sender_tree == tree
+                    && sender_agent != handle
+                    && *senders.entry(sender_agent).or_insert_with(|| self.db.get_agent(tree, sender_agent).is_ok_and(|sender| !sender.lineage.read_only_fork && self.may_act_on(&sender, handle)))
+            })
+            .map(|item| item.id.clone())
+            .collect()
+    }
+
+    /// A limit with no known reset stands until the agent works again.
     pub(super) fn out_of_quota(&self, state: &olo_armada_proto::AgentState) -> bool {
         matches!(state, olo_armada_proto::AgentState::QuotaExhausted { reset_at, .. } if reset_at.is_none_or(|at| self.clock_ms() < at))
     }
@@ -924,7 +969,7 @@ impl ArmadaEngine {
     /// for it: a fixed line typed where its prompt hook could hand nothing was answered
     /// "nothing is kept", and typed again 2 s later, a paid turn each time (the lead's review
     /// of D, 2026-12-08). Said once a run for each, in a `daemon_notice` naming it and why.
-    /// The first entry of those `of` picks (a person's own, out of quota: [`Self::type_kept`]).
+    /// See [`Self::type_kept`] for which messages qualify at a quota stop.
     pub(super) fn stuck_head(&self, stored: &StoredAgent, hooked: bool, of: impl Fn(&InboxItem) -> bool) -> Option<olo_armada_proto::KeptBecause> {
         use olo_armada_proto::KeptBecause;
         let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
@@ -993,14 +1038,18 @@ impl ArmadaEngine {
         let max = if road == DeliveryRoad::IdleWake { WAKE_MAX } else { HOOK_CONTEXT_MAX };
         let Ok(agent) = self.db.get_agent(tree, handle) else { return (Vec::new(), String::new()) };
         let agent_id = agent.agent_id;
-        // (Out of quota, its reset to come, or its last turn ended at its account's rate limit
-        // and its screen not read since: a person's own messages alone, as the typed road
-        // gives them ([`Self::type_kept`]); what else waits stays.)
+        // Only the checked prompt can admit a supervisor at a limit.
+        // A waiter or a tool hook has no such proof. At the prompt hook
+        // check the sender again, even if Claude already shows work.
         let persons_only = self.out_of_quota(&agent.state) || self.with_run(&(tree.to_owned(), handle.to_owned()), |m| m.limit_met);
+        let supervisors = only.map(|ids| {
+            let kept = self.db.list_inbox_ids(ids).unwrap_or_default();
+            self.supervisor_mail(tree, handle, &kept)
+        });
         let file_of = |item: &InboxItem| super::files::message_path(self, &agent_id, &item.id);
         let total = std::cell::Cell::new(0);
         let of = |item: &InboxItem| match only {
-            Some(ids) => ids.contains(&item.id),
+            Some(ids) => ids.contains(&item.id) && (persons_message(item) || supervisors.as_ref().is_some_and(|set| set.contains(&item.id))),
             None => !persons_only || persons_message(item),
         };
         let mut items = self.db.take_kept_of(tree, handle, road, of, hook_may(&total, max, file_of)).unwrap_or_default();
@@ -1499,9 +1548,6 @@ impl ArmadaEngine {
         if typing {
             return None;
         }
-        // (At its limit, its turn ended there, no stop held: its prompt, read, is its prompt,
-        // its reset passed or not. Out of quota, its reset not passed: a person's own messages
-        // alone are given, in their order, and nothing else of what waits (below).)
         let at_limit = matches!(now, olo_armada_proto::AgentState::QuotaExhausted { .. });
         let out_of_quota = self.out_of_quota(now);
         // (Codex's reminders kept again as it compacted wait for its next turn's start, whose
@@ -1509,7 +1555,8 @@ impl ArmadaEngine {
         // answered in this run: what is behind them is typed meanwhile.)
         let at_turn_start = stored.lineage.started_with.as_ref().is_some_and(|with| with.codex_hooks)
             && self.run_hooks(&key, |run| run.last_report.is_some()) == Some(true);
-        let of = |item: &InboxItem| (!out_of_quota || persons_message(item)) && !(at_turn_start && after_compaction(item));
+        let supervisors = if out_of_quota && crate::harness::screen_agent(stored.manifest.cli).is_some() { self.supervisor_mail(tree, handle, &kept) } else { Default::default() };
+        let of = |item: &InboxItem| (!out_of_quota || persons_message(item) || supervisors.contains(&item.id)) && !(at_turn_start && after_compaction(item));
         let head = kept.iter().find(|item| of(item)).unwrap_or(first);
         let command = given_as_command(head, stored.manifest.cli);
         if stored.manifest.cli == CliKind::Pi && head.kind == InboxKind::HarnessHandover && !crate::harness::pi_empty_editor(screen) {
@@ -1519,7 +1566,7 @@ impl ArmadaEngine {
         // Typed only once it has stood at its prompt a moment with neither: a turn's end
         // shows its prompt as its stop is held.)
         if hooked && !command {
-            if matches!(now, olo_armada_proto::AgentState::Working) || self.offer_waiter(tree, handle) {
+            if matches!(now, olo_armada_proto::AgentState::Working) || (!out_of_quota && self.offer_waiter(tree, handle)) {
                 return None;
             }
             if !at_limit && idle_since.is_none_or(|at| at.elapsed() < TYPED_AFTER_IDLE) {
@@ -1532,13 +1579,7 @@ impl ArmadaEngine {
         if let Some(_dialog) = super::PersonsDialog::on_screen(stored.manifest.cli, screen) {
             return Some(KeptBecause::PersonsDialog);
         }
-        // (Out of quota, its harness's dialog at the limit gone, its reset not passed: an
-        // agent's message, a reminder, Keep It Going's nudge and its rules wait. A person's
-        // message is given, alone: it is the instruction Ben's rule waits for ("if an actual
-        // agent runs out of quota then pause and await instructions"). What else waits stays
-        // till it is no longer out of quota (a turn under its line, its reset): its harness
-        // would answer it with its limit again, spent, and it would read as given.)
-        if out_of_quota && !kept.iter().any(persons_message) {
+        if out_of_quota && !kept.iter().any(of) {
             return Some(KeptBecause::OutOfQuota);
         }
         // (Its prompt first, and a person's words in its field, as they are drawn, said as
@@ -1588,10 +1629,7 @@ impl ArmadaEngine {
             let text = if command { head.body.trim() } else { head.body.as_str() };
             (text.to_owned(), items.into_iter().map(|i| i.id).collect(), false, false, None)
         } else if hooked {
-            // (Out of quota: the person's own messages kept now are what it is typed for, and
-            // all its prompt hook hands, whatever its state when it asks. One that comes
-            // after waits for the next line.)
-            let only = out_of_quota.then(|| kept.iter().filter(|item| persons_message(item)).map(|item| item.id.clone()).collect());
+            let only = out_of_quota.then(|| kept.iter().filter(|item| of(item)).map(|item| item.id.clone()).collect());
             (FIXED_LINE.to_owned(), Vec::new(), true, false, only)
         } else {
             let total = std::cell::Cell::new(0);
@@ -1614,6 +1652,7 @@ impl ArmadaEngine {
         };
         // (Where no reader can see it taken, Pi's and a command's, given once written, as
         // before.)
+        let supervised = !command && !supervisors.is_empty();
         let agent = crate::harness::screen_agent(stored.manifest.cli);
         let seen = agent.is_some();
         let (at, by_clock) = (Instant::now(), self.clock_at());
@@ -1627,7 +1666,8 @@ impl ArmadaEngine {
                 let free = m.typed.is_none() && m.typings == typings;
                 if free {
                     m.typings += 1;
-                    m.typed = Some(Typed { at, by_clock, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only, wait_return: false });
+                    let submit = if supervised { Submit::Writing } else { Submit::Submitted };
+                    m.typed = Some(Typed { at, by_clock, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only, supervised, submit });
                 }
                 free
             })
@@ -1645,6 +1685,8 @@ impl ArmadaEngine {
         // holding, and a line it took and rested on was given at 3 s, not 0.2 (the lead's
         // review, 2026-12-08).)
         let look = |plain: &str, unfaint: &str, since: bool| {
+            #[cfg(test)]
+            self.submit_hold.here(&key);
             if since && agent.is_some_and(|a| holds_typed(a, plain, unfaint)) {
                 self.with_run(&key, |m| {
                     if let Some(t) = m.typed.as_mut().filter(|t| t.at == at) {
@@ -1654,26 +1696,36 @@ impl ArmadaEngine {
             }
         };
         use olo_armada_pty::PromptWrite;
-        let submitted = if stored.manifest.cli == CliKind::Codex {
+        let submitted = if supervised {
+            self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+            let checked = |paste: fn(&str, &str) -> bool, submit: fn(&str, &str) -> bool| sess.write_checked_prompt(&text, &look, paste, submit);
+            match stored.manifest.cli {
+                CliKind::Claude => checked(|s, u| quota_prompt(CliKind::Claude, s, u, true), |s, u| quota_prompt(CliKind::Claude, s, u, false)),
+                CliKind::Antigravity => checked(|s, u| quota_prompt(CliKind::Antigravity, s, u, true), |s, u| quota_prompt(CliKind::Antigravity, s, u, false)),
+                CliKind::Codex => checked(|s, u| quota_prompt(CliKind::Codex, s, u, true), |s, u| quota_prompt(CliKind::Codex, s, u, false)),
+                _ => Ok(PromptWrite::Blocked),
+            }
+        } else if stored.manifest.cli == CliKind::Codex {
             self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
             sess.write_checked_prompt(&text, &look, super::codex_wait::may_paste, super::codex_wait::may_submit)
         } else {
             self.submit(sess, &text, seen.then_some(&look as olo_armada_pty::ScreenLook<'_>)).map(|()| PromptWrite::Submitted)
         };
-        if matches!(submitted, Ok(PromptWrite::Drafted)) {
-            self.with_run(&key, |m| {
-                if let Some(typed) = m.typed.as_mut().filter(|typed| typed.at == at) {
-                    typed.wait_return = true;
-                }
-            });
-            return Some(if self.codex_wait_holds(stored, &sess.active_bottom_text(u16::MAX)) { KeptBecause::CodexWaitMenu } else { KeptBecause::NoPrompt });
-        }
-        if !matches!(submitted, Ok(PromptWrite::Submitted)) {
+        // The paste belongs to us even if a chooser blocked Return.
+        if matches!(submitted, Ok(PromptWrite::Blocked) | Err(_)) {
             let _ = self.db.put_back(&ids);
             self.with_run(&key, |m| m.typed = None);
             if rules {
                 self.rules_due_again(&key);
             }
+        } else if supervised || matches!(submitted, Ok(PromptWrite::Drafted)) {
+            self.with_run(&key, |m| {
+                if let Some(typed) = m.typed.as_mut().filter(|typed| typed.at == at) {
+                    typed.submit = if matches!(submitted, Ok(PromptWrite::Drafted)) { Submit::Drafted } else { Submit::Submitted };
+                }
+            });
+        }
+        if !matches!(submitted, Ok(PromptWrite::Submitted)) {
             return Some(if self.codex_wait_holds(stored, &sess.active_bottom_text(u16::MAX)) { KeptBecause::CodexWaitMenu } else { KeptBecause::NoPrompt });
         }
         if !seen {
@@ -1685,7 +1737,7 @@ impl ArmadaEngine {
     }
 
     /// What the typed road typed, looked at again on `screen`: taken (its prompt hook's
-    /// word, for the fixed line; for the message itself, its agent at work, or its field
+    /// word, for the fixed line; for the message itself, work or a fresh refusal, or its field
     /// empty again on a screen drawn since what was typed reached it (`drawn_since`,
     /// [`olo_armada_pty::PtySession::screen_since_typed`]) after it was seen holding it,
     /// or past [`TAKEN_WITHIN`]), or, not taken in [`TAKEN_WITHIN`], its field cleared where
@@ -1693,52 +1745,93 @@ impl ArmadaEngine {
     /// prompt hook said nothing of is typed no more this run until a hook of its answers
     /// again (the model has a prompt with nothing behind it, which [`session_words`] told it
     /// the meaning of).
-    pub(super) fn look_typed(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession, screen: &str, unfaint: &str, drawn_since: bool, working: bool) {
+    pub(super) fn look_typed(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession, screen: &str, unfaint: &str, drawn_since: bool, answered: bool) {
         if self.codex_wait_holds(stored, screen) {
             return;
         }
         let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
         let key = (tree.to_owned(), handle.to_owned());
         let Some(typed) = self.with_run(&key, |m| m.typed.clone()) else { return };
+        if typed.submit == Submit::Writing {
+            return;
+        }
         // (Resolved once, by whichever looks first: the watch, or a sender waiting.)
-        let resolve = |silent: bool| self.with_run(&key, |m| {
-            let mine = m.typed.as_ref().is_some_and(|t| t.at == typed.at);
-            if mine {
-                m.typed = None;
-                m.hook_silent |= silent;
-            }
-            mine
-        });
+        let resolve = |silent: bool| {
+            self.with_run(&key, |m| {
+                let mine = m.typed.as_ref().is_some_and(|t| t.at == typed.at && t.submit == typed.submit);
+                if mine {
+                    m.typed = None;
+                    m.hook_silent |= silent;
+                }
+                mine
+            })
+        };
         let agent = crate::harness::screen_agent(stored.manifest.cli);
-        if typed.wait_return {
-            if !super::codex_wait::may_submit(screen, unfaint) {
+        let late = self.clock_at().saturating_duration_since(typed.pressed_again.unwrap_or(typed.by_clock)) >= TAKEN_WITHIN;
+        let clear = typed.supervised && typed.fixed && late && typed.submit == Submit::Submitted;
+        if !typed.taken && (typed.submit == Submit::Drafted || clear) {
+            let Some(agent) = agent else { return };
+            let allowed = |s: &str, u: &str| {
+                if typed.supervised { quota_prompt(stored.manifest.cli, s, u, false) } else { super::codex_wait::may_submit(s, u) }
+            };
+            let ours = |s: &str| {
+                let Some(field) = olo_agent_screen::field_text(agent, s) else { return false };
+                if typed.supervised { field == typed.text.trim_end_matches(['\r', '\n']) } else { words(&field) == words(&typed.text) }
+            };
+            let person = self.with_run(&key, |m| m.person_typed_at.is_some_and(|at| at >= typed.at));
+            if !person && !allowed(screen, unfaint) {
                 return;
             }
-            let ours = self.with_run(&key, |m| !m.person_typed_at.is_some_and(|at| at >= typed.at));
-            if ours && olo_agent_screen::field_text(olo_agent_screen::Agent::Codex, screen).is_some_and(|t| words(&t) == words(&typed.text)) {
-                if let Some(live) = sess.input_screen()
-                    && super::codex_wait::may_submit(&live.text, &live.text)
-                    && olo_agent_screen::field_text(olo_agent_screen::Agent::Codex, &live.text).is_some_and(|t| words(&t) == words(&typed.text))
-                    && self.with_run(&key, |m| m.typed.as_mut().is_some_and(|t| t.at == typed.at && std::mem::take(&mut t.wait_return)))
-                {
-                    let sent = sess.write_seen_key(&super::codex_wait::key("enter", ""), live.stamp);
-                    self.with_run(&key, |m| {
-                        if let Some(t) = m.typed.as_mut().filter(|t| t.at == typed.at) {
-                            if matches!(sent, Ok(false)) {
-                                t.wait_return = true;
-                            } else {
-                                t.pressed_again = Some(self.clock_at());
-                                t.seen_holding = true;
-                            }
-                        }
-                    });
+            if person || olo_agent_screen::field_empty_drawn(agent, screen, unfaint) {
+                if resolve(clear) {
+                    let _ = self.db.put_back(&typed.ids);
+                    self.mark_kept(tree, handle);
+                    if typed.rules {
+                        self.rules_due_again(&key);
+                    }
                 }
-            } else if olo_agent_screen::field_empty_drawn(olo_agent_screen::Agent::Codex, screen, unfaint) && resolve(false) {
-                let _ = self.db.put_back(&typed.ids);
+                return;
+            }
+            if !ours(screen) {
+                return;
+            }
+            // Check again on the screen we stamp. The writer refuses the key
+            // if the program redraws or a person types after this read.
+            let Some(live) = sess.input_screen() else { return };
+            if !allowed(&live.text, &live.text) || !ours(&live.text) {
+                return;
+            }
+            let claimed = self.with_run(&key, |m| {
+                let Some(t) = m.typed.as_mut() else { return false };
+                if t.at != typed.at || t.taken || t.submit != typed.submit || m.person_typed_at.is_some_and(|at| at >= typed.at) {
+                    return false;
+                }
+                t.submit = Submit::Writing;
+                true
+            });
+            if !claimed {
+                return;
+            }
+            let mut press = super::codex_wait::key(if clear { "u" } else { "enter" }, "");
+            press.ctrl = clear;
+            // Only an explicit refusal proves that retrying cannot send a second key.
+            let refused = matches!(sess.write_seen_key(&press, live.stamp), Ok(false));
+            self.with_run(&key, |m| {
+                let Some(t) = m.typed.as_mut().filter(|t| t.at == typed.at) else { return };
+                if refused {
+                    t.submit = typed.submit;
+                } else if clear {
+                    m.hook_silent |= !t.taken;
+                    m.typed = None;
+                } else {
+                    t.submit = Submit::Submitted;
+                    t.pressed_again = Some(self.clock_at());
+                    t.seen_holding = true;
+                }
+            });
+            if clear && !refused {
+                // Claude's prompt hook had yet to take the messages.
                 self.mark_kept(tree, handle);
-                if typed.rules {
-                    self.rules_due_again(&key);
-                }
             }
             return;
         }
@@ -1762,8 +1855,7 @@ impl ArmadaEngine {
                 }
             });
         }
-        let late = self.clock_at().saturating_duration_since(typed.pressed_again.unwrap_or(typed.by_clock)) >= TAKEN_WITHIN;
-        if typed.taken || (!typed.fixed && (working || (empty && (typed.seen_holding || late)))) {
+        if typed.taken || (!typed.fixed && (answered || (empty && (typed.seen_holding || late)))) {
             if resolve(false) && !typed.fixed {
                 let items = self.db.list_inbox_ids(&typed.ids).unwrap_or_default();
                 self.given(tree, handle, DeliveryRoad::Typed, &items);
@@ -1779,12 +1871,7 @@ impl ArmadaEngine {
         // (Codex's Return lost, its words in its field as typed and it at its prompt now: its
         // Return pressed once more, never its words typed again. A second Return took what a
         // lost one left 3 times in 3, one request each. Seen, 0.174, on the mock.)
-        if holds_it
-            && !typed.fixed
-            && typed.pressed_again.is_none()
-            && stored.manifest.cli == CliKind::Codex
-            && agent.is_some_and(|a| olo_agent_screen::at_prompt(a, screen))
-        {
+        if holds_it && !typed.fixed && !typed.supervised && typed.pressed_again.is_none() && stored.manifest.cli == CliKind::Codex && agent.is_some_and(|a| olo_agent_screen::at_prompt(a, screen)) {
             let again = self.with_run(&key, |m| match m.typed.as_mut() {
                 Some(t) if t.at == typed.at => {
                     t.pressed_again = Some(self.clock_at());
@@ -1797,7 +1884,7 @@ impl ArmadaEngine {
             }
             return;
         }
-        let cleared = holds_it && stored.manifest.cli == CliKind::Claude;
+        let cleared = holds_it && stored.manifest.cli == CliKind::Claude && !typed.supervised;
         // (The fixed line not taken: none is typed again until a hook of this run answers. Where
         // it went as a prompt, the model had it alone, which [`session_words`] told it the
         // meaning of; a second must not follow.)
