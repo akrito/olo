@@ -530,11 +530,36 @@ impl Hub {
 
     fn handle_args(&mut self, args: &[String]) {
         let mut opened = false;
+        let mut trash = Vec::new();
         let mut left = args.iter();
         while let Some(a) = left.next() {
             match a.as_str() {
                 "--find" => {
                     self.open_find();
+                    opened = true;
+                }
+                // Another program's or an agent's Move to Trash
+                // (`olo_kit_base::tracker::trash`): Tracker's own job, with
+                // its progress, its report of what it couldn't move and
+                // its Undo. Only a local path from the root, and nothing
+                // in the Trash already, as the File menu offers it.
+                "--trash" => {
+                    if let Some(p) = left.next().map(PathBuf::from).filter(|p| p.is_absolute() && !p.starts_with(fs::trash_dir())) {
+                        trash.push(p);
+                    }
+                    opened = true;
+                }
+                // Another program's or an agent's Empty Trash
+                // (`olo_kit_base::tracker::empty_trash`): the Trash's
+                // window, and the question its File menu asks, there. The
+                // person answers it. An empty Trash is only shown.
+                "--empty-trash" => {
+                    let id = self.open_folder(&fs::trash_files());
+                    if !fs::trash_is_empty()
+                        && let Some(f) = self.folder(id)
+                    {
+                        f.messenger().send(FolderMsg::AskEmptyTrash);
+                    }
                     opened = true;
                 }
                 // Any app's Open in Tracker (`olo_kit_base::tracker`).
@@ -565,6 +590,10 @@ impl Hub {
                     opened = true;
                 }
             }
+        }
+        // (Every `--trash` of one call, one job: one Undo puts them back.)
+        if !trash.is_empty() {
+            self.start_job(ops::Kind::Trash, trash, None, None);
         }
         if !opened && !args.iter().any(|a| a == "--desktop" || a == FILE_MANAGER_ARG) {
             self.open_folder(&fs::home());
