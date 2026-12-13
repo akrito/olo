@@ -178,6 +178,9 @@ SSH 키 1개
 10 Minutes Before
 10분 전
 
+10 Seconds
+10초
+
 10 minutes
 10분
 
@@ -282,6 +285,9 @@ SSH 키 1개
 
 26 weeks
 26주
+
+3 Seconds
+3초
 
 3 days
 3일
@@ -1630,6 +1636,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 다른 프로그램이 패키지를 바꾸고 있습니다(pacman, 아마 터미널에서). 끝난 뒤에 다시 시도하세요.
 
+Another program is using {}.
+다른 프로그램이 {}을(를) 사용하고 있습니다.
+
 Another program set the fans’ curves
 다른 프로그램이 팬 곡선을 설정함
 
@@ -2905,6 +2914,12 @@ Came from:
 Camera
 카메라
 
+Camera can’t read the picture {} sends.
+카메라가 {}에서 보내는 영상을 읽을 수 없습니다.
+
+Camera couldn’t open {}.
+카메라가 {}을(를) 열지 못했습니다.
+
 Can't make {}: {}
 {} 생성 실패: {}
 
@@ -3619,6 +3634,9 @@ Close Tab
 Close Window
 창 닫기
 
+Close the camera there, then try again.
+그 프로그램에서 카메라를 닫은 다음 다시 시도하세요.
+
 Close the window
 창 닫기
 
@@ -3856,8 +3874,20 @@ Google Drive 연결…
 Connect Remote Host…
 원격 호스트 연결…
 
+Connect a camera, and it shows here.
+카메라를 연결하면 여기에 표시됩니다.
+
 Connect automatically when you put them in near this computer
 이 컴퓨터 근처에서 착용하면 자동 연결
+
+Connect it again, or choose another in the Camera menu.
+다시 연결하거나 카메라 메뉴에서 다른 카메라를 선택하세요.
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+컴퓨터 본체의 포트에 연결하거나 같은 허브의 다른 카메라를 분리하세요.
+
+Connect it, or choose another in the Camera menu.
+연결하거나 카메라 메뉴에서 다른 카메라를 선택하세요.
 
 Connect to a host before adding to its Vault.
 금고에 추가하기 전에 호스트에 연결하세요.
@@ -8083,6 +8113,9 @@ It runs this computer’s Rex server. Open it to let your other devices reach th
 It runs with no terminal: nothing reads what is typed.
 터미널 없이 실행됩니다: 입력한 내용을 읽는 것이 없습니다.
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+{}을(를) 보냅니다. 카메라는 MJPEG, YUYV, NV12를 읽습니다.
+
 It sits across the whole tab now.
 이제 탭 전체 너비에 표시됩니다.
 
@@ -8209,11 +8242,20 @@ Its harness says it is in this one
 Launch options to remove · {}
 삭제할 실행 옵션 · {}
 
+Mirror Preview
+미리보기 좌우 반전
+
 Moving the Vault
 금고 이동 중
 
 New items are shared with this project’s agents.
 새 항목은 프로젝트 에이전트와 공유됩니다.
+
+Next Camera
+다음 카메라
+
+No Camera
+카메라 없음
 
 Olo can’t verify the fan record
 Olo가 팬 기록을 확인할 수 없습니다
@@ -8221,11 +8263,29 @@ Olo가 팬 기록을 확인할 수 없습니다
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo가 Chrome 선택을 저장하지 못했습니다. 다시 시도하거나 ‘Olo 자체 사본 다운로드’를 선택하세요.
 
+Olo found no camera on this computer.
+이 컴퓨터에서 카메라를 찾지 못했습니다.
+
+Olo isn’t allowed to open {}.
+Olo에 {}을(를) 열 권한이 없습니다.
+
 Olo saved your choice but couldn’t start the installed Chrome.
 선택을 저장했지만 설치된 Chrome을 실행하지 못했습니다.
 
 Olo’s fan curve
 Olo 팬 곡선
+
+Open Pictures Folder
+사진 폴더 열기
+
+Open Videos Folder
+비디오 폴더 열기
+
+Photo
+사진
+
+Recording {}
+녹화 중 {}
 
 Remove Items
 항목 제거
@@ -8260,8 +8320,20 @@ Share For
 Share with project’s agents
 프로젝트 에이전트와 공유
 
+Start Recording
+녹화 시작
+
+Take Photo
+사진 찍기
+
+That camera isn’t connected.
+그 카메라는 연결되어 있지 않습니다.
+
 The Vault service and its passwords and keys stay on this host.
 금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.
+
+The photo couldn’t be saved: {}
+사진을 저장하지 못했습니다: {}
 
 The power modes can't set the fans
 전원 모드가 팬을 설정할 수 없음
@@ -8286,6 +8358,27 @@ Don’t Install
 
 Replace {} with {}?
 {}을(를) {}(으)로 바꿀까요?
+
+The video couldn’t be saved: {}
+비디오를 저장하지 못했습니다: {}
+
+The video couldn’t be started: {}
+비디오를 시작하지 못했습니다: {}
+
+There isn’t enough USB bandwidth for {}.
+{}에 필요한 USB 대역폭이 부족합니다.
+
+Timer
+타이머
+
+Timer:
+타이머:
+
+Video
+비디오
+
+Your account can’t read {}.
+사용자 계정에서 {}을(를) 읽을 수 없습니다.
 
 {} from {} replaces {}, which is removed.
 {1}의 {0}이(가) {2}을(를) 대체하며, 대체되는 패키지는 제거됩니다.
@@ -24231,6 +24324,12 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} was already removed.
 {}은(는) 이미 제거되었습니다.
+
+{} was disconnected.
+{}의 연결이 끊어졌습니다.
+
+{} was disconnected. The video was saved up to then.
+{}의 연결이 끊어졌습니다. 비디오는 그때까지 저장되었습니다.
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {}은(는) 변경한 그대로 두었습니다. 패키지의 새 버전은 그 옆에 {}.pacnew로 있습니다.

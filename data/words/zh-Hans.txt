@@ -178,6 +178,9 @@ other: 另有 {n} 项
 10 Minutes Before
 10 分钟前
 
+10 Seconds
+10 秒
+
 10 minutes
 10 分钟
 
@@ -282,6 +285,9 @@ other: 另有 {n} 项
 
 26 weeks
 26 周
+
+3 Seconds
+3 秒
 
 3 days
 3 天
@@ -1630,6 +1636,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 另一个程序正在更改软件包（pacman，可能在终端里）。等它完成后再试。
 
+Another program is using {}.
+另一个程序正在使用 {}。
+
 Another program set the fans’ curves
 另一个程序设置了风扇曲线
 
@@ -2905,6 +2914,12 @@ Came from:
 Camera
 相机
 
+Camera can’t read the picture {} sends.
+相机无法读取 {} 发送的画面。
+
+Camera couldn’t open {}.
+相机无法打开 {}。
+
 Can't make {}: {}
 无法创建 {}：{}
 
@@ -3619,6 +3634,9 @@ Close Tab
 Close Window
 关闭窗口
 
+Close the camera there, then try again.
+请在那个程序中关闭相机，然后重试。
+
 Close the window
 关闭窗口
 
@@ -3856,8 +3874,20 @@ Connect Google Drive…
 Connect Remote Host…
 连接远程主机…
 
+Connect a camera, and it shows here.
+连接一台相机后，它会显示在这里。
+
 Connect automatically when you put them in near this computer
 在此电脑附近戴上时自动连接
+
+Connect it again, or choose another in the Camera menu.
+请重新连接，或在“相机”菜单中选择另一台。
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+请把它连接到电脑本身的端口，或断开同一集线器上的另一台相机。
+
+Connect it, or choose another in the Camera menu.
+请连接它，或在“相机”菜单中选择另一台。
 
 Connect to a host before adding to its Vault.
 请先连接到主机，再向其保险库添加内容。
@@ -8083,6 +8113,9 @@ It runs this computer’s Rex server. Open it to let your other devices reach th
 It runs with no terminal: nothing reads what is typed.
 它在没有终端的情况下运行：输入的内容无人读取。
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+它发送 {}。相机可读取 MJPEG、YUYV 和 NV12。
+
 It sits across the whole tab now.
 现在横跨整个标签页。
 
@@ -8209,11 +8242,20 @@ Its harness says it is in this one
 Launch options to remove · {}
 要移除的启动选项 · {}
 
+Mirror Preview
+镜像预览
+
 Moving the Vault
 正在迁移保险库
 
 New items are shared with this project’s agents.
 新条目会与项目智能体共享。
+
+Next Camera
+下一台相机
+
+No Camera
+没有相机
 
 Olo can’t verify the fan record
 Olo 无法验证风扇记录
@@ -8221,11 +8263,29 @@ Olo 无法验证风扇记录
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo 无法保存你选择的 Chrome 版本。请重试，或选择“下载 Olo 自己的副本”。
 
+Olo found no camera on this computer.
+Olo 在这台电脑上没有找到相机。
+
+Olo isn’t allowed to open {}.
+Olo 无权打开 {}。
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo 已保存你的选择，但无法启动已安装的 Chrome。
 
 Olo’s fan curve
 Olo 的风扇曲线
+
+Open Pictures Folder
+打开图片文件夹
+
+Open Videos Folder
+打开视频文件夹
+
+Photo
+照片
+
+Recording {}
+正在录制 {}
 
 Remove Items
 移除条目
@@ -8260,8 +8320,20 @@ Share For
 Share with project’s agents
 与项目智能体共享
 
+Start Recording
+开始录制
+
+Take Photo
+拍照
+
+That camera isn’t connected.
+那台相机没有连接。
+
 The Vault service and its passwords and keys stay on this host.
 保险库服务及其中的密码和密钥将保留在此主机上。
+
+The photo couldn’t be saved: {}
+无法保存照片：{}
 
 The power modes can't set the fans
 电源模式无法设置风扇
@@ -8286,6 +8358,27 @@ Don’t Install
 
 Replace {} with {}?
 要将 {} 替换为 {} 吗？
+
+The video couldn’t be saved: {}
+无法保存视频：{}
+
+The video couldn’t be started: {}
+无法开始录制视频：{}
+
+There isn’t enough USB bandwidth for {}.
+USB 带宽不足，无法使用 {}。
+
+Timer
+定时器
+
+Timer:
+定时器：
+
+Video
+视频
+
+Your account can’t read {}.
+你的账户无法读取 {}。
 
 {} from {} replaces {}, which is removed.
 来自 {1} 的 {0} 替换 {2}，被替换的软件包将被移除。
@@ -24231,6 +24324,12 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} was already removed.
 {} 已被移除。
+
+{} was disconnected.
+{} 已断开连接。
+
+{} was disconnected. The video was saved up to then.
+{} 已断开连接。视频已保存到断开时为止。
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} 保留了你修改后的样子；软件包的新版本放在旁边，名为 {}.pacnew。

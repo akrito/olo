@@ -5,7 +5,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# A recording's sound (sound.rs): the computer's and the microphone's,
+# taken from the sound server.
+sound = ["dep:olo-system"]
+
 [dependencies]
+olo-system = { workspace = true, optional = true }
 openh264 = "0.9"
 libc = "0.2"
 # NVENC's declarations, nothing linked (nvenc.rs opens the library).

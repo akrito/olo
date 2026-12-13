@@ -180,6 +180,9 @@ No se puede leer /etc/hosts: {}
 10 Minutes Before
 10 minutos antes
 
+10 Seconds
+10 segundos
+
 10 minutes
 10 minutos
 
@@ -284,6 +287,9 @@ Reloj de 24 horas
 
 26 weeks
 26 semanas
+
+3 Seconds
+3 segundos
 
 3 days
 3 días
@@ -1637,6 +1643,9 @@ Otro programa tiene los perfiles de mensajes del teléfono (el obexd de BlueFerr
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Otro programa está cambiando paquetes (pacman, quizá en una terminal). Vuelva a intentarlo cuando termine.
 
+Another program is using {}.
+Otro programa está usando {}.
+
 Another program set the fans’ curves
 Otro programa fijó las curvas de los ventiladores
 
@@ -2918,6 +2927,12 @@ Procedencia:
 Camera
 Cámara
 
+Camera can’t read the picture {} sends.
+Cámara no puede leer la imagen que envía {}.
+
+Camera couldn’t open {}.
+Cámara no ha podido abrir {}.
+
 Can't make {}: {}
 No se puede crear {}: {}
 
@@ -3640,6 +3655,9 @@ Cerrar pestaña
 Close Window
 Cerrar ventana
 
+Close the camera there, then try again.
+Cierra la cámara allí y vuelve a intentarlo.
+
 Close the window
 Cerrar la ventana
 
@@ -3877,8 +3895,20 @@ Conectar Google Drive…
 Connect Remote Host…
 Conectar host remoto…
 
+Connect a camera, and it shows here.
+Conecta una cámara y aparecerá aquí.
+
 Connect automatically when you put them in near this computer
 Conectar automáticamente al ponértelos cerca de este ordenador
+
+Connect it again, or choose another in the Camera menu.
+Vuelve a conectarla o elige otra en el menú Cámara.
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Conéctala a un puerto del propio ordenador o desconecta otra cámara del mismo concentrador.
+
+Connect it, or choose another in the Camera menu.
+Conéctala o elige otra en el menú Cámara.
 
 Connect to a host before adding to its Vault.
 Conéctate a un host antes de añadir a su Bóveda.
@@ -8128,6 +8158,9 @@ Ejecuta el servidor Rex de este ordenador. Ábrelo para que tus otros dispositiv
 It runs with no terminal: nothing reads what is typed.
 Se ejecuta sin terminal: nada lee lo que se escribe.
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+Envía {}. Cámara lee MJPEG, YUYV y NV12.
+
 It sits across the whole tab now.
 Ahora ocupa todo el ancho de la pestaña.
 
@@ -8254,11 +8287,20 @@ Su programa dice que está en esta
 Launch options to remove · {}
 Opciones de inicio que se eliminarán · {}
 
+Mirror Preview
+Reflejar la vista previa
+
 Moving the Vault
 Trasladando la bóveda
 
 New items are shared with this project’s agents.
 Los elementos nuevos se comparten con los agentes del proyecto.
+
+Next Camera
+Cámara siguiente
+
+No Camera
+Ninguna cámara
 
 Olo can’t verify the fan record
 Olo no puede verificar el registro de ventiladores
@@ -8266,11 +8308,29 @@ Olo no puede verificar el registro de ventiladores
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo no pudo guardar tu elección de Chrome. Vuelve a intentarlo o elige «Descargar la de Olo».
 
+Olo found no camera on this computer.
+Olo no ha encontrado ninguna cámara en este ordenador.
+
+Olo isn’t allowed to open {}.
+Olo no tiene permiso para abrir {}.
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo guardó tu elección, pero no pudo abrir el Chrome instalado.
 
 Olo’s fan curve
 Curva de ventilador de Olo
+
+Open Pictures Folder
+Abrir la carpeta Imágenes
+
+Open Videos Folder
+Abrir la carpeta Vídeos
+
+Photo
+Foto
+
+Recording {}
+Grabando {}
 
 Remove Items
 Quitar elementos
@@ -8305,8 +8365,20 @@ Compartir durante
 Share with project’s agents
 Compartir con los agentes del proyecto
 
+Start Recording
+Empezar a grabar
+
+Take Photo
+Hacer foto
+
+That camera isn’t connected.
+Esa cámara no está conectada.
+
 The Vault service and its passwords and keys stay on this host.
 El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este host.
+
+The photo couldn’t be saved: {}
+No se ha podido guardar la foto: {}
 
 The power modes can't set the fans
 Los modos de energía no pueden ajustar los ventiladores
@@ -8331,6 +8403,27 @@ No instalar
 
 Replace {} with {}?
 ¿Reemplazar {} por {}?
+
+The video couldn’t be saved: {}
+No se ha podido guardar el vídeo: {}
+
+The video couldn’t be started: {}
+No se ha podido empezar el vídeo: {}
+
+There isn’t enough USB bandwidth for {}.
+No hay suficiente ancho de banda USB para {}.
+
+Timer
+Temporizador
+
+Timer:
+Temporizador:
+
+Video
+Vídeo
+
+Your account can’t read {}.
+Tu cuenta no puede leer {}.
 
 {} from {} replaces {}, which is removed.
 {} de {} reemplaza a {}, que se elimina.
@@ -24467,6 +24560,12 @@ Se añadió {}.
 
 {} was already removed.
 {} ya se había quitado.
+
+{} was disconnected.
+{} se ha desconectado.
+
+{} was disconnected. The video was saved up to then.
+{} se ha desconectado. El vídeo se ha guardado hasta ese momento.
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} se conservó tal como lo cambió; la versión nueva del paquete está al lado, como {}.pacnew.

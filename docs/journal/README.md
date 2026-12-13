@@ -275,6 +275,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *04:56* — Status > Ports shows the local address for each forwarded port. Select a row to open it in a browser, copy the address or stop forwarding.
 
 ![Armada forwards a host port](2026-12-13/045654-armada-forwards-a-host-port.png)
+### Camera: photos and videos from the computer’s cameras
+
+*07:19* — The new Camera app with the stand-in camera at 2×: in light after a photo, its thumbnail on the bar, and in dark while it records, the time over the preview and the camera and mode held until it stops.
+
+![Camera: photos and videos from the computer’s cameras](2026-12-13/071933-camera-photos-and-videos-from-the-computer-s-cam.png)
 
 ### Unlock Passwords after an interrupted update
 

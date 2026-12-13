@@ -184,6 +184,9 @@ other: Ещё {n}
 10 Minutes Before
 За 10 минут
 
+10 Seconds
+10 секунд
+
 10 minutes
 10 минут
 
@@ -288,6 +291,9 @@ other: Ещё {n}
 
 26 weeks
 26 недель
+
+3 Seconds
+3 секунды
 
 3 days
 3 дня
@@ -1651,6 +1657,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Другая программа изменяет пакеты (pacman, возможно, в терминале). Попробуйте снова, когда она закончит.
 
+Another program is using {}.
+{} использует другая программа.
+
 Another program set the fans’ curves
 Кривые вентиляторов задала другая программа
 
@@ -2944,6 +2953,12 @@ Came from:
 Camera
 Камера
 
+Camera can’t read the picture {} sends.
+Камера не может прочитать изображение, которое передаёт {}.
+
+Camera couldn’t open {}.
+Камере не удалось открыть {}.
+
 Can't make {}: {}
 Не удалось создать {}: {}
 
@@ -3682,6 +3697,9 @@ Close Tab
 Close Window
 Закрыть окно
 
+Close the camera there, then try again.
+Закройте камеру в той программе и попробуйте снова.
+
 Close the window
 Закрыть окно
 
@@ -3919,8 +3937,20 @@ Connect Google Drive…
 Connect Remote Host…
 Подключить удалённый узел…
 
+Connect a camera, and it shows here.
+Подключите камеру, и она появится здесь.
+
 Connect automatically when you put them in near this computer
 Подключать при надевании рядом с компьютером
+
+Connect it again, or choose another in the Camera menu.
+Подключите её снова или выберите другую в меню «Камера».
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Подключите её к порту самого компьютера или отключите другую камеру от того же концентратора.
+
+Connect it, or choose another in the Camera menu.
+Подключите её или выберите другую в меню «Камера».
 
 Connect to a host before adding to its Vault.
 Подключитесь к хосту, прежде чем добавлять в его Сейф.
@@ -8218,6 +8248,9 @@ It runs this computer’s Rex server. Open it to let your other devices reach th
 It runs with no terminal: nothing reads what is typed.
 Оно работает без терминала: набранное никто не читает.
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+Она передаёт {}. Камера читает MJPEG, YUYV и NV12.
+
 It sits across the whole tab now.
 Теперь он занимает всю ширину вкладки.
 
@@ -8344,11 +8377,20 @@ Its harness says it is in this one
 Launch options to remove · {}
 Удаляемые параметры запуска · {}
 
+Mirror Preview
+Зеркальный просмотр
+
 Moving the Vault
 Перенос сейфа
 
 New items are shared with this project’s agents.
 Новые элементы доступны агентам проекта.
+
+Next Camera
+Следующая камера
+
+No Camera
+Нет камеры
 
 Olo can’t verify the fan record
 Olo не может проверить запись о вентиляторах
@@ -8356,11 +8398,29 @@ Olo не может проверить запись о вентиляторах
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo не удалось сохранить ваш выбор Chrome. Повторите попытку или выберите «Скачать копию Olo».
 
+Olo found no camera on this computer.
+Olo не нашёл камер на этом компьютере.
+
+Olo isn’t allowed to open {}.
+У Olo нет разрешения открыть {}.
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo сохранил ваш выбор, но не смог запустить установленный Chrome.
 
 Olo’s fan curve
 Кривая вентиляторов Olo
+
+Open Pictures Folder
+Открыть папку «Изображения»
+
+Open Videos Folder
+Открыть папку «Видео»
+
+Photo
+Фото
+
+Recording {}
+Запись {}
 
 Remove Items
 Удалить элементы
@@ -8395,8 +8455,20 @@ Share For
 Share with project’s agents
 Поделиться с агентами проекта
 
+Start Recording
+Начать запись
+
+Take Photo
+Сделать фото
+
+That camera isn’t connected.
+Эта камера не подключена.
+
 The Vault service and its passwords and keys stay on this host.
 Служба сейфа, пароли и ключи останутся на этом хосте.
+
+The photo couldn’t be saved: {}
+Не удалось сохранить фото: {}
 
 The power modes can't set the fans
 Режимы питания не могут управлять вентиляторами
@@ -8421,6 +8493,27 @@ Don’t Install
 
 Replace {} with {}?
 Заменить {} на {}?
+
+The video couldn’t be saved: {}
+Не удалось сохранить видео: {}
+
+The video couldn’t be started: {}
+Не удалось начать видео: {}
+
+There isn’t enough USB bandwidth for {}.
+Для {} не хватает пропускной способности USB.
+
+Timer
+Таймер
+
+Timer:
+Таймер:
+
+Video
+Видео
+
+Your account can’t read {}.
+Ваша учётная запись не может прочитать {}.
 
 {} from {} replaces {}, which is removed.
 {} из {} заменяет {}, который будет удалён.
@@ -24942,6 +25035,12 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} was already removed.
 {} уже был удалён.
+
+{} was disconnected.
+{} отключена.
+
+{} was disconnected. The video was saved up to then.
+{} отключена. Видео сохранено до этого момента.
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} оставлен в том виде, в каком вы его изменили; новая версия из пакета лежит рядом, как {}.pacnew.

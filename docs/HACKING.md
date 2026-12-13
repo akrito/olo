@@ -1444,7 +1444,8 @@ after a burst it says a change).
 | `apps/dconf` | `olo-dconf`: Olo's dconf service (`ca.desrt.dconf`), GSettings programs' settings written into dconf's own database in place of GNOME's dconf-service (see "Other toolkits' programs"). |
 | `apps/secrets` | `olo-secrets`: Olo's own Secret Service and Secret portal, programs' secrets kept in place of GNOME Keyring unless Preferences ▸ Security says otherwise, its store opened by the login password (see "Programs' secrets"). |
 | `crates/pam-keyring`, `crates/login-key` | `pam_olo_keyring.so`: the login password opens Olo's keyring, the key it gives handed to olo-secrets in the login's kernel keyring; `olo-login-key`: that key's derivation, shared (see "Programs' secrets"). |
-| `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. Automatic recording tries known external cameras first, then the rest, in numeric node order within each group. An explicit choice matches by key, then node, then name, and never falls back to another camera. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices. |
+| `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. Automatic recording tries known external cameras first, then the rest, in numeric node order within each group. An explicit choice matches by key, then node, then name, and never falls back to another camera. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices; with `OLO_CAMERA_FAKE` set to a folder, each file there is a stand-in camera (`Source::Folder`, see "Camera"). `open` says why a camera didn't open with `Error` (none, not found, busy, not allowed, a format it can't read, USB bandwidth, disconnected), and `Source::watch` follows cameras connected and removed (udev's `video4linux` events over netlink, a stand-in folder by inotify). |
+| `apps/camera` | Camera (`olo-camera`, package `olo-camera-app`): a camera's picture, photos and videos (see "Camera"). |
 | `crates/face` | `olo-face`: face unlock natively: the infrared camera over V4L2, its emitter through its UVC extension unit, YuNet and SFace run in process (tract), and `olo-faced`, the root service on the system bus. See "Face unlock". |
 | `crates/pam-face` | `pam_olo_face.so`: face unlock in sudo's and polkit's PAM stacks (asks `olo-faced`). See "Face unlock". |
 | `crates/fido` | `olo-fido`: FIDO2 security keys (a YubiKey) natively: CTAPHID over hidraw, the CTAP2 Olo uses, and the account password sealed by a key's `hmac-secret`, so a touch can stand for typing it. See "Security keys". |
@@ -16398,7 +16399,8 @@ Screens' Export Video uses too).
   copied whole; HEVC and AV1 decoded by `olo_images`, one thread so
   each sample's picture comes out at once), and so do the Viewer and
   `olo-screen video-frame`.
-- **Sound** (`sound.rs`, `--sound computer|microphone|both|none`, else
+- **Sound** (`olo_video::sound`, feature `sound`, which Camera's videos
+  use too; `--sound computer|microphone|both|none`, else
   `Settings::screen_recording.sound`, the computer's by default; Record…'s
   ticks in Screenshot, "Record the Computer's Sound" and "Record the
   Microphone", set it): what the computer plays (the default output's
@@ -16954,6 +16956,96 @@ Screens' Export Video uses too).
   agent checks what it recorded without playing it. A screen started at
   4K (`--size 1920x1080 --scale 2`) records at 3840 × 2160: checked, its
   video played back in the Viewer on that screen.
+
+## Camera (apps/camera, `olo-camera`)
+
+Camera shows a camera's picture, takes photos and records videos. Its
+package is `olo-camera-app`, its program `olo-camera` and its app id
+`olo.camera`, the pairing Calendar has (`olo-calendar-app`,
+`olo-calendar`). It reads cameras through `olo-camera`, as the screen
+recording's bubble does.
+
+- **The window.** The preview fills the window over a bar. On the bar's
+  left are the last capture's thumbnail, shown once there is one (a
+  click opens it in Viewer), and a `MenuField` for the camera when more
+  than one is connected. The shutter (Take Photo, Start Recording or
+  Stop Recording, as wide as the widest of them) sits in the middle with
+  Photo and Video beside it, and the timer (Off, 3 Seconds, 10 Seconds)
+  is on the right. The picture keeps its shape, centred on a grey that
+  stays the same in every theme, so its colours look the same in each.
+  The preview is mirrored; Camera ▸ Mirror Preview turns that off for
+  the camera shown. Photos and videos are always saved as the camera
+  sees. Space or Return is the shutter. The window opens at 720 × 480
+  points and keeps its size; under 660 points wide the camera field
+  leaves the bar for the Camera menu, and under 480 the timer does too.
+- **Keys** (`olo_protocol::app_keys`): ⌘T takes a photo, as in Photo
+  Booth; ⇧⌘R starts and stops a recording; ⇧⌘] moves to the next
+  camera. While a video records, the camera and the mode stay as they
+  are: their menu items and fields are disabled, and the view refuses a
+  command that would change them.
+- **A countdown and a flash.** With a timer, the count is drawn over the
+  preview on a dark disc, a number a second. A photo flashes the preview
+  white for 120 ms. A recording shows its time at the top of the
+  preview, after a red dot.
+- **Files.** Photos are JPEGs in Pictures, videos MP4s in Videos, named
+  as Screenshot names its recordings (`Photo 2026-12-12 at
+  14.03.22.jpg`, `Video 2026-12-12 at 14.03.22.mp4`, with " (2)" after a
+  name already taken). A video is H.264 from OpenH264 at 30 frames a
+  second, each frame lasting until the next comes, with the microphone in
+  AAC through `olo_video::sound`. With no sound server it is recorded
+  without sound, and the log says so. Edit ▸ Copy copies the last photo.
+- **When the camera is on.** Only while the window is shown. Closing the
+  window, minimizing it or leaving its workspace ends the stream
+  (`View::window_shown`, from xdg_toplevel's `suspended` state), so the
+  camera's light goes off, and the preview starts again when the window
+  is back. A recording keeps the stream on until it ends.
+- **Which camera.** Camera follows cameras connected and removed
+  through `Source::watch`, with no polling. It opens the camera chosen
+  last, found by its key, node or name as `olo-camera` finds one, while
+  that camera is connected; else the one streaming; else the one
+  `olo-camera` opens with none named, a plugged-in camera before the
+  computer's own. A camera connected later joins the menu and
+  doesn't take over the preview, unless it is the chosen one coming
+  back. A camera removed while it records ends the recording, the video
+  saved up to then, and the window says so. The camera, the mode, the
+  timer and the cameras not mirrored are kept in its store
+  (`camera.json` in the state folder); a capture asked for on the
+  command line keeps nothing.
+- **Problems.** Each `olo_camera::Error` has its own words in the
+  window's middle (the kit's `EmptyState`): no camera, a camera that
+  isn't connected, another program using it, not allowed to open it, a
+  picture Camera can't read (naming the formats the camera sends), not
+  enough USB bandwidth, and disconnected. Try Again is offered where
+  trying again can help.
+- **The preview's cost.** The camera's worker converts each frame
+  straight to the preview's size in device pixels (`stream::fit`:
+  halved while it is twice that size or more, then bilinear), and the
+  window takes only the latest frame. A photo is the one frame kept at
+  full size, and the thumbnail is made from a square of at most 256
+  pixels, again for each scale.
+- **For agents.** The preview is an `Image` node named with the camera,
+  the size it streams at and whether it is mirrored ("Camera: FaceTime
+  HD Camera, 1920 × 1080, mirrored"), and the recording's time is a
+  `Status` ("Recording 0:07"). `olo-camera --list` prints the cameras as
+  JSON: each one's key, name, node, whether it is the chosen one, and
+  its sizes. `olo-camera --photo [--camera ID] [--timer N] [--to PATH]`
+  takes a photo and `olo-camera --video --seconds N [--camera ID] [--to
+  PATH]` records a video, where `ID` is a key, a node or a name. Each
+  opens the window and counts down from at least 3, so the person sees
+  the camera on and what it sees first, then prints one line of JSON:
+  the file's `path`, its `bytes`, a video's `seconds` and the `camera`'s
+  key and name, or an `error`, with exit status 1. A camera asked for
+  that isn't connected is an error, never a capture with another.
+- **Stand-ins.** `OLO_CAMERA_FAKE=1` gives Camera one stand-in, "Test
+  Camera"; `tools/dev/ui-lint` runs Camera with it. Set to a folder,
+  `OLO_CAMERA_FAKE` makes each file there a stand-in: the file's name is
+  its key, its first line its name, and a line `refuse: busy`,
+  `denied`, `unreadable` or `bandwidth` makes opening it fail that way.
+  A stand-in streams a moving pattern at the size asked for while it
+  holds a lock on its file (another program holding it is "busy"), so a
+  test sees the camera's light by trying the lock, and removing the file
+  unplugs the camera. The tests (`apps/camera/src/tests.rs`,
+  `apps/camera/tests/capture.rs`) work that way.
 
 ## Screen sharing (apps/portal, app_server capture.rs)
 

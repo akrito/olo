@@ -58,6 +58,7 @@
 1. Type your account password and the key’s PIN, and choose Set Up. Olo keeps the password locked so that only this key can unlock it; the PIN is asked for this once, not kept.
 10 Minutes
 10 Minutes Before
+10 Seconds
 10 minutes
 10 minutes before
 10 ms frame
@@ -93,6 +94,7 @@
 24-hour clock
 256 MB a screen
 26 weeks
+3 Seconds
 3 days
 3 events
 3 hours
@@ -542,6 +544,7 @@ Another account
 Another program has the phone
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Another program is using {}.
 Another program set the fans’ curves
 Another skill of this name is there
 Answer
@@ -968,6 +971,8 @@ Calling…
 Calls
 Came from:
 Camera
+Camera can’t read the picture {} sends.
+Camera couldn’t open {}.
 Can't make {}: {}
 Can't move it: {}
 Can't remove {}: {}
@@ -1206,6 +1211,7 @@ Close Others
 Close Pane
 Close Tab
 Close Window
+Close the camera there, then try again.
 Close the window
 Cloud Heights
 Cloud base
@@ -1285,7 +1291,11 @@ Connect Another Account…
 Connect GitHub for Pull Requests…
 Connect Google Drive…
 Connect Remote Host…
+Connect a camera, and it shows here.
 Connect automatically when you put them in near this computer
+Connect it again, or choose another in the Camera menu.
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Connect it, or choose another in the Camera menu.
 Connect to a host before adding to its Vault.
 Connect to a host before launching a lead agent.
 Connect to a host before making a project.
@@ -2694,6 +2704,7 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 It replaces {}. Olo will download it (about {} MB), install it and reload in place. Your settings are kept; what Olo gained since then is gone until you upgrade again.
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 It runs with no terminal: nothing reads what is typed.
+It sends {}. Camera reads MJPEG, YUYV and NV12.
 It sits across the whole tab now.
 It sits in the columns now.
 It starts when {} starts.
@@ -2736,12 +2747,21 @@ Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
 Launch options to remove · {}
+Mirror Preview
 Moving the Vault
 New items are shared with this project’s agents.
+Next Camera
+No Camera
 Olo can’t verify the fan record
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo found no camera on this computer.
+Olo isn’t allowed to open {}.
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo’s fan curve
+Open Pictures Folder
+Open Videos Folder
+Photo
+Recording {}
 Remove Items
 Remove Items…
 Remove the olo-agent-armada account, its home and the Vault
@@ -2753,7 +2773,11 @@ Saving which Chrome to start…
 Setting up the Vault service…
 Share For
 Share with project’s agents
+Start Recording
+Take Photo
+That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
+The photo couldn’t be saved: {}
 The power modes can't set the fans
 The provider account selection will be cleared.
 Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
@@ -2762,6 +2786,13 @@ Install {}, which is held back?
 The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
 Don’t Install
 Replace {} with {}?
+The video couldn’t be saved: {}
+The video couldn’t be started: {}
+There isn’t enough USB bandwidth for {}.
+Timer
+Timer:
+Video
+Your account can’t read {}.
 {} from {} replaces {}, which is removed.
 Don’t Replace
 Remove {}?
@@ -8077,6 +8108,8 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} wants your attention
 {} was added.
 {} was already removed.
+{} was disconnected.
+{} was disconnected. The video was saved up to then.
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} was made again since you were asked.
 {} was moved, but part of the original stayed behind.

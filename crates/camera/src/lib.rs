@@ -8,8 +8,11 @@
 //! model names get numbered labels. A shared name alone is ambiguous.
 //! Automatic recording tries known external cameras first. Within each
 //! group it tries lower video numbers first and stops at the first open.
-//! With `OLO_CAMERA_FAKE=1`, only the moving test pattern is available.
-//! Listing and opening then touch neither sysfs nor a camera.
+//! With `OLO_CAMERA_FAKE=1`, only the moving test pattern is available;
+//! with `OLO_CAMERA_FAKE=/a/folder`, a stand-in for each file in the
+//! folder ([`Source::Folder`]), which a test plugs in and unplugs by
+//! writing and removing files. Listing and opening then touch neither
+//! sysfs nor a camera.
 //!
 //! ```no_run
 //! let mut cam = olo_camera::open(None, (640, 480)).unwrap();
@@ -65,24 +68,300 @@ pub struct Info {
 }
 
 /// The cameras there are, in the order of their nodes' numbers; the
-/// stand-in alone with `OLO_CAMERA_FAKE`.
+/// stand-ins alone with `OLO_CAMERA_FAKE` ([`Source::from_env`]).
 pub fn cameras() -> Vec<Info> {
-    listed(&Host::real(), fake_wanted())
+    Source::from_env().cameras()
 }
 
-fn listed(host: &Host, fake: bool) -> Vec<Info> {
-    if fake {
-        return vec![stand_in()];
+/// Where cameras come from: the computer, or stand-ins for tests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// The computer's cameras, from sysfs and `/dev`.
+    Real,
+    /// The one stand-in ([`FAKE`]), `OLO_CAMERA_FAKE=1`.
+    One,
+    /// A stand-in for each file in a folder, `OLO_CAMERA_FAKE=/a/folder`.
+    /// The file's name is the camera's key and node, its first line the
+    /// camera's name. A line `refuse: busy` (or `denied`, `unreadable`,
+    /// `bandwidth`) makes opening it fail as a real camera would.
+    /// Removing the file unplugs the camera and ends its stream. While a
+    /// stand-in streams, its file is locked (`flock`), so a second
+    /// program finds it busy and a test can tell it is on.
+    Folder(PathBuf),
+}
+
+impl Source {
+    /// As `OLO_CAMERA_FAKE` says: unset, empty or `0` for the computer's
+    /// cameras, an absolute path for that folder's stand-ins, anything
+    /// else for the one stand-in.
+    pub fn from_env() -> Source {
+        match std::env::var_os("OLO_CAMERA_FAKE") {
+            None => Source::Real,
+            Some(v) if v.is_empty() || v == "0" => Source::Real,
+            Some(v) if v.as_encoded_bytes().starts_with(b"/") => Source::Folder(v.into()),
+            Some(_) => Source::One,
+        }
     }
-    found(host).into_iter().map(|f| f.info).collect()
+
+    /// The cameras there are, in the order of their nodes' numbers (a
+    /// folder's stand-ins in the order of their files' names).
+    pub fn cameras(&self) -> Vec<Info> {
+        listed(&Host::real(), self)
+    }
+
+    /// Opens camera `id`, as [`open`] says.
+    pub fn open(&self, id: Option<&str>, want: (u32, u32)) -> Result<Camera, Error> {
+        open_on(&Host::real(), self, id, want)
+    }
+
+    /// The sizes `info`'s camera sends in the format it would stream,
+    /// largest first (each opens the node for a moment, no stream).
+    pub fn sizes(&self, info: &Info) -> Vec<(u32, u32)> {
+        if *self != Source::Real {
+            return vec![(1920, 1080), (1280, 720), (640, 480)];
+        }
+        let Some(f) = found(&Host::real()).into_iter().find(|f| f.info.key == info.key) else { return Vec::new() };
+        let mut sizes: Vec<(u32, u32)> = f.device.enum_framesizes(FourCC::new(&f.sends)).unwrap_or_default().into_iter().flat_map(|s| s.size.to_discrete()).map(|d| (d.width, d.height)).collect();
+        sizes.sort_by_key(|&(w, h)| std::cmp::Reverse(u64::from(w) * u64::from(h)));
+        sizes.dedup();
+        sizes
+    }
+
+    /// Calls `changed` on a thread of its own whenever a camera is
+    /// connected or removed, until it returns false: from udev's
+    /// `video4linux` announcements, or the folder's changes (inotify).
+    /// It sleeps in between; nothing is polled.
+    pub fn watch(&self, changed: impl Fn() -> bool + Send + 'static) -> std::io::Result<()> {
+        match self {
+            Source::Real => uevents(changed),
+            Source::One => Ok(()),
+            Source::Folder(dir) => folder_changes(dir, changed),
+        }
+    }
+}
+
+/// Why a camera couldn't be opened, or stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    /// No camera is connected.
+    None,
+    /// No camera has the key, node or name asked for, or several do.
+    NotFound(String),
+    /// Another program is streaming it (`EBUSY`).
+    Busy { name: String },
+    /// Its node's permissions refused it (`EACCES`).
+    Denied { name: String, node: String },
+    /// It sends only formats this crate doesn't read (H.264, Bayer).
+    Unreadable { name: String, sends: Vec<String> },
+    /// Its USB bus can't carry its stream beside the others (`ENOSPC`).
+    Bandwidth { name: String },
+    /// It was disconnected.
+    Gone { name: String },
+    /// Anything else, in the driver's or the decoder's words.
+    Other { name: String, said: String },
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::None => f.write_str("no camera"),
+            Error::NotFound(said) => f.write_str(said),
+            Error::Busy { name } => write!(f, "{name}: another program is using it"),
+            Error::Denied { name, node } => write!(f, "{name}: not allowed to open {node}"),
+            Error::Unreadable { name, sends } => write!(f, "{name}: it sends only {}, which can't be read", sends.join(", ")),
+            Error::Bandwidth { name } => write!(f, "{name}: not enough USB bandwidth"),
+            Error::Gone { name } => write!(f, "{name} was disconnected"),
+            Error::Other { name, said } => write!(f, "{name}: {said}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<Error> for String {
+    fn from(e: Error) -> String {
+        e.to_string()
+    }
+}
+
+/// An error of the driver's for camera `info`.
+fn because(e: &std::io::Error, info: &Info) -> Error {
+    let name = info.name.clone();
+    match e.raw_os_error() {
+        Some(libc::EBUSY) => Error::Busy { name },
+        Some(libc::ENOSPC) => Error::Bandwidth { name },
+        Some(libc::ENODEV | libc::ENXIO) => Error::Gone { name },
+        Some(libc::EACCES | libc::EPERM) => Error::Denied { name, node: format!("/dev/{}", info.id) },
+        _ => Error::Other { name, said: e.to_string() },
+    }
+}
+
+fn listed(host: &Host, source: &Source) -> Vec<Info> {
+    match source {
+        Source::Real => found(host).into_iter().map(|f| f.info).collect(),
+        Source::One => vec![stand_in()],
+        Source::Folder(dir) => stand_ins(dir).into_iter().map(|s| s.info).collect(),
+    }
 }
 
 fn stand_in() -> Info {
     Info { id: FAKE.into(), key: FAKE.into(), name: "Test Camera".into() }
 }
 
-fn fake_wanted() -> bool {
-    std::env::var_os("OLO_CAMERA_FAKE").is_some_and(|v| !v.is_empty() && v != "0")
+/// A stand-in of a folder's: its file, and how it refuses to open.
+struct StandIn {
+    info: Info,
+    path: PathBuf,
+    refuse: Option<String>,
+}
+
+/// The stand-ins of `dir`, by their files' names. Files whose names start
+/// with a dot are left out.
+fn stand_ins(dir: &Path) -> Vec<StandIn> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut all: Vec<StandIn> = entries
+        .take(NODES)
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let key = e.file_name().into_string().ok().filter(|k| !k.starts_with('.'))?;
+            let mut text = String::new();
+            File::open(e.path()).ok()?.take(ATTRIBUTE as u64).read_to_string(&mut text).ok()?;
+            let mut lines = text.lines();
+            let name = lines.next().map(clean).filter(|n| !n.is_empty()).unwrap_or_else(|| key.clone());
+            let refuse = lines.find_map(|l| l.strip_prefix("refuse:")).map(|r| r.trim().to_owned());
+            Some(StandIn { info: Info { id: key.clone(), key, name }, path: e.path(), refuse })
+        })
+        .collect();
+    all.sort_by(|a, b| a.info.key.cmp(&b.info.key));
+    all
+}
+
+/// Opens one of `dir`'s stand-ins, locking its file while it streams.
+fn open_stand_in(dir: &Path, id: Option<&str>, want: (u32, u32)) -> Result<Camera, Error> {
+    let all = stand_ins(dir);
+    let s = match id {
+        Some(id) => all.into_iter().find(|s| s.info.key == id || s.info.name == id).ok_or_else(|| Error::NotFound("no camera has that key, node or name".into()))?,
+        None => all.into_iter().next().ok_or(Error::None)?,
+    };
+    let name = s.info.name.clone();
+    match s.refuse.as_deref() {
+        Some("busy") => return Err(Error::Busy { name }),
+        Some("denied") => return Err(Error::Denied { name, node: s.path.display().to_string() }),
+        Some("unreadable") => return Err(Error::Unreadable { name, sends: vec!["H264".into()] }),
+        Some("bandwidth") => return Err(Error::Bandwidth { name }),
+        _ => {}
+    }
+    let file = File::open(&s.path).map_err(|_| Error::Gone { name: name.clone() })?;
+    if fs::flock(&file, fs::FlockOperation::NonBlockingLockExclusive).is_err() {
+        return Err(Error::Busy { name });
+    }
+    Ok(Camera { info: s.info, format: "fake".into(), width: want.0, height: want.1, source: Feed::Fake { started: Instant::now(), shown: 0, held: Some((file, s.path)) } })
+}
+
+/// Whether `held`, a stand-in's file opened, is still the file at `path`.
+fn still_there(held: &File, path: &Path) -> bool {
+    match (held.metadata(), std::fs::metadata(path)) {
+        (Ok(a), Ok(b)) => a.ino() == b.ino() && a.dev() == b.dev(),
+        _ => false,
+    }
+}
+
+/// Infrared cameras' formats: a camera that sends only these is never
+/// listed, nor said to be unreadable.
+const INFRARED: [[u8; 4]; 6] = [*b"GREY", *b"Y10 ", *b"Y12 ", *b"Y16 ", *b"Y8I ", *b"Z16 "];
+
+/// Why no camera is listed, when a node is there that would be one: its
+/// permissions refused it, or it sends only formats not read here.
+fn why_none(host: &Host) -> Error {
+    for node in nodes(host) {
+        let name = node.name.clone().unwrap_or_else(|| node.id.clone());
+        match host.open(&node) {
+            Err(e) if matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM)) => return Error::Denied { name, node: format!("/dev/{}", node.id) },
+            Err(_) => {}
+            Ok(device) => {
+                let Ok(caps) = device.query_caps() else { continue };
+                if !caps.capabilities.contains(Flags::VIDEO_CAPTURE) {
+                    continue;
+                }
+                let sends: Vec<String> =
+                    device.enum_formats().unwrap_or_default().iter().map(|f| f.fourcc.repr).filter(|f| !INFRARED.contains(f)).map(|f| String::from_utf8_lossy(&f).trim().to_owned()).collect();
+                if !sends.is_empty() {
+                    let name = Some(clean(&caps.card)).filter(|n| !n.is_empty()).unwrap_or(name);
+                    return Error::Unreadable { name, sends };
+                }
+            }
+        }
+    }
+    Error::None
+}
+
+/// udev's announcements of `video4linux` nodes added or removed.
+fn uevents(changed: impl Fn() -> bool + Send + 'static) -> std::io::Result<()> {
+    // SAFETY: plain socket calls on a socket of our own, with structs
+    // sized as the kernel expects; the thread owns the socket after.
+    let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_KOBJECT_UEVENT) };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut addr: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+    addr.nl_family = libc::AF_NETLINK as u16;
+    // udev's group: after its rules have run, so the node's permissions are set.
+    addr.nl_groups = 2;
+    let bound = unsafe { libc::bind(fd, (&addr as *const libc::sockaddr_nl).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32) };
+    if bound < 0 {
+        let e = std::io::Error::last_os_error();
+        unsafe { libc::close(fd) };
+        return Err(e);
+    }
+    std::thread::Builder::new().name("camera-plugging".into()).spawn(move || {
+        let mut buf = vec![0u8; 8192];
+        loop {
+            let n = unsafe { libc::recv(fd, buf.as_mut_ptr().cast(), buf.len(), 0) };
+            if n < 0 {
+                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                break;
+            }
+            if is_camera_change(&buf[..n as usize]) && !changed() {
+                break;
+            }
+        }
+        unsafe { libc::close(fd) };
+    })?;
+    Ok(())
+}
+
+/// Whether a udev announcement is a `video4linux` node added or removed.
+fn is_camera_change(msg: &[u8]) -> bool {
+    // libudev's: a header ("libudev", a magic number, its size, then where
+    // the properties are and how long), the properties after it.
+    let props = if msg.starts_with(b"libudev\0") && msg.len() >= 24 {
+        let at = u32::from_ne_bytes([msg[16], msg[17], msg[18], msg[19]]) as usize;
+        let len = u32::from_ne_bytes([msg[20], msg[21], msg[22], msg[23]]) as usize;
+        msg.get(at..at.saturating_add(len)).unwrap_or(&[])
+    } else {
+        msg
+    };
+    let has = |needle: &[u8]| props.split(|&b| b == 0).any(|p| p == needle);
+    has(b"SUBSYSTEM=video4linux") && (has(b"ACTION=add") || has(b"ACTION=remove"))
+}
+
+/// A folder's files coming, going and written.
+fn folder_changes(dir: &Path, changed: impl Fn() -> bool + Send + 'static) -> std::io::Result<()> {
+    use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
+    let fd = inotify::init(CreateFlags::CLOEXEC)?;
+    inotify::add_watch(&fd, dir, WatchFlags::CREATE | WatchFlags::DELETE | WatchFlags::MOVED_FROM | WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE)?;
+    std::thread::Builder::new().name("camera-folder".into()).spawn(move || {
+        let mut buf = [0u8; 4096];
+        while let Ok(n) = rustix::io::read(&fd, &mut buf[..]) {
+            if n > 0 && !changed() {
+                break;
+            }
+        }
+    })?;
+    Ok(())
 }
 
 /// Where cameras are found: sysfs and `/dev` (folders of a test's own in
@@ -143,17 +422,17 @@ impl Host {
         to.starts_with(self.sys.join(within)).then_some(to)
     }
 
-    fn open(&self, node: &Node) -> Option<v4l::Device> {
+    fn open(&self, node: &Node) -> std::io::Result<v4l::Device> {
         self.touch();
         // O_PATH pins the node without starting the driver. Check the node
         // before v4l opens it and keep the pin across that open. v4l takes
         // a path, so use the kernel's reference to this exact descriptor.
-        let pin = File::from(fs::open(self.dev.join(&node.id), OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).ok()?);
-        let meta = pin.metadata().ok()?;
+        let pin = File::from(fs::open(self.dev.join(&node.id), OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?);
+        let meta = pin.metadata()?;
         if !meta.file_type().is_char_device() || meta.rdev() != node.dev {
-            return None;
+            return Err(std::io::Error::other("not the node sysfs describes"));
         }
-        v4l::Device::with_path(format!("/proc/self/fd/{}", pin.as_raw_fd())).ok()
+        v4l::Device::with_path(format!("/proc/self/fd/{}", pin.as_raw_fd()))
     }
 }
 
@@ -268,7 +547,7 @@ struct Found<D = v4l::Device> {
 /// The cameras of [`nodes`], each opened and asked what it is.
 fn found(host: &Host) -> Vec<Found> {
     discover(host, |node| {
-        let device = host.open(node)?;
+        let device = host.open(node).ok()?;
         // (The handle is the node sysfs described, not another that
         // took its place in /dev.)
         if char_device(device.handle().fd()) != Some(node.dev) {
@@ -360,10 +639,10 @@ pub struct Camera {
     pub format: String,
     pub width: u32,
     pub height: u32,
-    source: Source,
+    source: Feed,
 }
 
-enum Source {
+enum Feed {
     V4l {
         // (The stream before the device: stopped, then closed.)
         stream: Mmap<'static>,
@@ -373,6 +652,8 @@ enum Source {
     Fake {
         started: Instant,
         shown: u64,
+        /// A folder's stand-in: its file, locked, and where it is.
+        held: Option<(File, PathBuf)>,
     },
 }
 
@@ -395,16 +676,19 @@ const TIMEOUT: Duration = Duration::from_secs(3);
 /// Open only the camera named by `id`, matching key, node, then unique
 /// name. With no ID, try known external cameras in numeric node order,
 /// then the rest in numeric order. A frame error never switches cameras.
-/// `OLO_CAMERA_FAKE` selects the stand-in regardless of ID. The stream
-/// uses the size nearest `want` at 30 frames a second, preferring MJPEG,
-/// then YUYV, then NV12.
-pub fn open(id: Option<&str>, want: (u32, u32)) -> Result<Camera, String> {
-    open_on(&Host::real(), fake_wanted(), id, want)
+/// `OLO_CAMERA_FAKE` gives stand-ins instead ([`Source::from_env`]). The
+/// stream uses the size nearest `want` at 30 frames a second, preferring
+/// MJPEG, then YUYV, then NV12. Without a camera to open, the error says
+/// why: none connected, or one there that can't be opened or read.
+pub fn open(id: Option<&str>, want: (u32, u32)) -> Result<Camera, Error> {
+    Source::from_env().open(id, want)
 }
 
-fn open_on(host: &Host, fake: bool, id: Option<&str>, want: (u32, u32)) -> Result<Camera, String> {
-    if fake {
-        return Ok(Camera { info: stand_in(), format: "fake".into(), width: want.0, height: want.1, source: Source::Fake { started: Instant::now(), shown: 0 } });
+fn open_on(host: &Host, source: &Source, id: Option<&str>, want: (u32, u32)) -> Result<Camera, Error> {
+    match source {
+        Source::Real => {}
+        Source::One => return Ok(Camera { info: stand_in(), format: "fake".into(), width: want.0, height: want.1, source: Feed::Fake { started: Instant::now(), shown: 0, held: None } }),
+        Source::Folder(dir) => return open_stand_in(dir, id, want),
     }
     start(host, found(host), id, orientation, |f| stream(f, want))
 }
@@ -431,26 +715,30 @@ fn external<D>(host: &Host, camera: &Found<D>, orientation: &impl Fn(&D) -> Opti
     }
 }
 
-fn start<D, T>(host: &Host, mut found: Vec<Found<D>>, id: Option<&str>, orientation: impl Fn(&D) -> Option<u32>, mut open: impl FnMut(Found<D>) -> Result<T, String>) -> Result<T, String> {
+/// The first of `found` that `open` opens: `id` alone, or with none,
+/// known external cameras first. Without one, the first error, or why
+/// none is there.
+fn start<D, T>(host: &Host, mut found: Vec<Found<D>>, id: Option<&str>, orientation: impl Fn(&D) -> Option<u32>, mut open: impl FnMut(Found<D>) -> Result<T, Error>) -> Result<T, Error> {
     if let Some(id) = id {
-        let i = choose(&found, id)?;
+        let i = choose(&found, id).map_err(Error::NotFound)?;
         found = vec![found.swap_remove(i)];
     } else {
         // Read each control at most once and preserve node order within each group.
         found.sort_by_cached_key(|f| !external(host, f, &orientation));
     }
     if found.is_empty() {
-        return Err("no camera".into());
+        return Err(why_none(host));
     }
-    let mut why = Vec::new();
+    let mut first = None;
     for f in found {
-        let name = f.info.name.clone();
         match open(f) {
             Ok(c) => return Ok(c),
-            Err(e) => why.push(format!("{name}: {e}")),
+            Err(e) => {
+                first.get_or_insert(e);
+            }
         }
     }
-    Err(why.join("; "))
+    Err(first.unwrap_or(Error::None))
 }
 
 /// Which of `cameras` is `id`: the one with that key, else that node, else
@@ -470,24 +758,25 @@ fn choose<D>(cameras: &[Found<D>], id: &str) -> Result<usize, String> {
     Err("no camera has that key, node or name".into())
 }
 
-fn stream(found: Found, want: (u32, u32)) -> Result<Camera, String> {
+fn stream(found: Found, want: (u32, u32)) -> Result<Camera, Error> {
     let Found { info, device, sends: fourcc, .. } = found;
+    let other = |said: String| Error::Other { name: info.name.clone(), said };
     let (w, h) = nearest(&device, fourcc, want);
-    let mut fmt = device.format().map_err(|e| e.to_string())?;
+    let mut fmt = device.format().map_err(|e| because(&e, &info))?;
     (fmt.width, fmt.height, fmt.fourcc) = (w, h, FourCC::new(&fourcc));
-    let set = device.set_format(&fmt).map_err(|e| e.to_string())?;
+    let set = device.set_format(&fmt).map_err(|e| because(&e, &info))?;
     if set.fourcc.repr != fourcc {
-        return Err(format!("it wouldn't send {}", String::from_utf8_lossy(&fourcc)));
+        return Err(other(format!("it wouldn't send {}", String::from_utf8_lossy(&fourcc))));
     }
     let sends = match fourcc {
         MJPG => Sends::Jpeg,
-        YUYV => Sends::Yuyv(Yuv::of(&set), Layout::of(false, set.width, set.height, set.stride)?),
-        _ => Sends::Nv12(Yuv::of(&set), Layout::of(true, set.width, set.height, set.stride)?),
+        YUYV => Sends::Yuyv(Yuv::of(&set), Layout::of(false, set.width, set.height, set.stride).map_err(other)?),
+        _ => Sends::Nv12(Yuv::of(&set), Layout::of(true, set.width, set.height, set.stride).map_err(other)?),
     };
     let _ = device.set_params(&v4l::video::capture::Parameters::with_fps(30));
-    let mut stream = Mmap::with_buffers(&device, Type::VideoCapture, 4).map_err(|e| e.to_string())?;
+    let mut stream = Mmap::with_buffers(&device, Type::VideoCapture, 4).map_err(|e| because(&e, &info))?;
     stream.set_timeout(TIMEOUT);
-    Ok(Camera { info, format: String::from_utf8_lossy(&fourcc).into_owned(), width: set.width, height: set.height, source: Source::V4l { stream, _device: device, sends } })
+    Ok(Camera { info, format: String::from_utf8_lossy(&fourcc).into_owned(), width: set.width, height: set.height, source: Feed::V4l { stream, _device: device, sends } })
 }
 
 /// The size `fourcc` comes in nearest `want` (by area, larger preferred).
@@ -506,20 +795,26 @@ fn pick(sizes: &[(u32, u32)], want: (u32, u32)) -> (u32, u32) {
 impl Camera {
     /// The next frame, waiting for it (a real camera paces itself; the
     /// stand-in sleeps till its next 30th of a second).
-    pub fn frame(&mut self) -> Result<Frame, String> {
+    pub fn frame(&mut self) -> Result<Frame, Error> {
         let (width, height) = (self.width, self.height);
+        let other = |said: String| Error::Other { name: self.info.name.clone(), said };
         match &mut self.source {
-            Source::V4l { stream, sends, .. } => {
+            Feed::V4l { stream, sends, .. } => {
                 let sends = *sends;
-                let (bytes, meta) = CaptureStream::next(stream).map_err(|e| e.to_string())?;
+                let (bytes, meta) = CaptureStream::next(stream).map_err(|e| because(&e, &self.info))?;
                 let data = &bytes[..(meta.bytesused as usize).min(bytes.len())];
                 match sends {
-                    Sends::Jpeg => jpeg(data),
-                    Sends::Yuyv(m, l) => Ok(Frame { width, height, bgra: yuyv(data, l, m)? }),
-                    Sends::Nv12(m, l) => Ok(Frame { width, height, bgra: nv12(data, l, m)? }),
+                    Sends::Jpeg => jpeg(data).map_err(other),
+                    Sends::Yuyv(m, l) => Ok(Frame { width, height, bgra: yuyv(data, l, m).map_err(other)? }),
+                    Sends::Nv12(m, l) => Ok(Frame { width, height, bgra: nv12(data, l, m).map_err(other)? }),
                 }
             }
-            Source::Fake { started, shown } => {
+            Feed::Fake { started, shown, held } => {
+                if let Some((file, path)) = held
+                    && !still_there(file, path)
+                {
+                    return Err(Error::Gone { name: self.info.name.clone() });
+                }
                 *shown += 1;
                 let due = *started + Duration::from_secs_f64(*shown as f64 / 30.0);
                 if let Some(wait) = due.checked_duration_since(Instant::now()) {
@@ -821,7 +1116,7 @@ mod tests {
         symlink(&target, s.path("dev/video0")).unwrap();
         let host = s.host();
         assert_eq!(nodes(&host)[0].key, "usb-046d-085e-port-3-1");
-        assert!(listed(&host, false).is_empty());
+        assert!(listed(&host, &Source::Real).is_empty());
         let mut events = [0u8; 256];
         assert_eq!(rustix::io::read(&watch, &mut events[..]), Err(rustix::io::Errno::AGAIN));
     }
@@ -832,20 +1127,20 @@ mod tests {
         let s = Fixture::new();
         s.node("video0", 0, &s.usb("3-1", Some("A1B2"), "00"), 0, Some("USB Camera"));
         let host = s.host();
-        assert_eq!(listed(&host, true), [stand_in()]);
+        assert_eq!(listed(&host, &Source::One), [stand_in()]);
         for id in [None, Some("video0"), Some("usb-046d-085e-A1B2"), Some("USB Camera"), Some("anything")] {
-            let cam = open_on(&host, true, id, (320, 240)).unwrap();
+            let cam = open_on(&host, &Source::One, id, (320, 240)).unwrap();
             assert_eq!((cam.info.key.as_str(), cam.format.as_str()), (FAKE, "fake"), "{id:?}");
         }
         assert_eq!(host.touched.get(), 0, "sysfs or /dev touched with the stand-in on");
         // It streams, and moves.
-        let mut cam = open_on(&host, true, None, (320, 240)).unwrap();
+        let mut cam = open_on(&host, &Source::One, None, (320, 240)).unwrap();
         let (a, b) = (cam.frame().unwrap(), cam.frame().unwrap());
         assert_eq!(a.bgra.len(), 320 * 240 * 4);
         assert_ne!(a.bgra, b.bgra, "it moves");
         // (The count counts: without the stand-in, the same listing reads
         // sysfs, and finds no device in this /dev.)
-        assert!(listed(&host, false).is_empty());
+        assert!(listed(&host, &Source::Real).is_empty());
         assert!(host.touched.get() > 0);
     }
 
@@ -876,7 +1171,7 @@ mod tests {
             };
             let opened = start(&host, devices, None, orientation, |f| {
                 tried.push(f.device);
-                works.contains(&f.device).then_some(f.device).ok_or_else(|| "busy".to_owned())
+                works.contains(&f.device).then_some(f.device).ok_or_else(|| Error::Busy { name: f.info.name.clone() })
             });
             (opened.ok(), tried)
         };
@@ -919,7 +1214,7 @@ mod tests {
         s.file("sys/devices/pci0000:00/usb3/3-2/removable", "removable");
         let list = || discover(&host, |n| Some((n.number, NV12, String::new())));
         let open = |id: &str| start(&host, list(), Some(id), |_| panic!("explicit choice queried orientation"), |f| Ok(f.device));
-        let two = open("USB Camera").unwrap_err();
+        let two = open("USB Camera").unwrap_err().to_string();
         assert!(two.contains("video0, video2") && !two.contains("SERIAL"), "{two}");
         assert_eq!(open("usb-046d-085e-SERIAL2"), Ok(2));
         assert_eq!(open("usb-046d-085e-SERIAL0"), Ok(0));
@@ -928,10 +1223,10 @@ mod tests {
         assert_eq!(list().iter().take(3).map(|f| (f.device, f.info.name.as_str())).collect::<Vec<_>>(), [(0, "USB Camera (2)"), (2, "USB Camera (3)"), (4, "USB Camera (1)")]);
         assert_eq!(open("USB Camera (2)"), Ok(0));
         assert_eq!(open("USB Camera (3)"), Ok(2));
-        let none = open("usb-046d-085e-SERIAL9").unwrap_err();
+        let none = open("usb-046d-085e-SERIAL9").unwrap_err().to_string();
         assert!(!none.contains("SERIAL"), "{none}");
-        let busy = start(&host, list(), Some("video0"), |_| None, |f| if f.device == 0 { Err("busy".to_owned()) } else { Ok(f.device) });
-        assert_eq!(busy.unwrap_err(), "USB Camera (2): busy");
+        let busy = start(&host, list(), Some("video0"), |_| None, |f| if f.device == 0 { Err(Error::Busy { name: f.info.name.clone() }) } else { Ok(f.device) });
+        assert_eq!(busy.unwrap_err(), Error::Busy { name: "USB Camera (2)".into() });
     }
 
     /// The pixel at (`x`, `y`) of a BGRA frame `w` wide, as blue, green, red.

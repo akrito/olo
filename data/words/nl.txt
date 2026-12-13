@@ -180,6 +180,9 @@ other: +{n}
 10 Minutes Before
 10 minuten van tevoren
 
+10 Seconds
+10 seconden
+
 10 minutes
 10 minuten
 
@@ -284,6 +287,9 @@ Open 1Password, schakel Instellingen ▸ Ontwikkelaar ▸ Integratie met andere 
 
 26 weeks
 26 weken
+
+3 Seconds
+3 seconden
 
 3 days
 3 dagen
@@ -1637,6 +1643,9 @@ Een ander programma beheert de berichtprofielen van de telefoon (obexd van BlueF
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Een ander programma wijzigt pakketten (pacman, misschien in een terminal). Probeer het opnieuw als het klaar is.
 
+Another program is using {}.
+Een ander programma gebruikt {}.
+
 Another program set the fans’ curves
 Een ander programma heeft de ventilatorcurves ingesteld
 
@@ -2918,6 +2927,12 @@ Afkomstig van:
 Camera
 Camera
 
+Camera can’t read the picture {} sends.
+Camera kan het beeld van {} niet lezen.
+
+Camera couldn’t open {}.
+Camera kon {} niet openen.
+
 Can't make {}: {}
 {} maken mislukt: {}
 
@@ -3640,6 +3655,9 @@ Tabblad sluiten
 Close Window
 Venster sluiten
 
+Close the camera there, then try again.
+Sluit de camera daar en probeer het opnieuw.
+
 Close the window
 Venster sluiten
 
@@ -3877,8 +3895,20 @@ Google Drive koppelen…
 Connect Remote Host…
 Externe host verbinden…
 
+Connect a camera, and it shows here.
+Sluit een camera aan, dan verschijnt hij hier.
+
 Connect automatically when you put them in near this computer
 Verbinden bij indoen in de buurt van deze computer
+
+Connect it again, or choose another in the Camera menu.
+Sluit hem opnieuw aan of kies een andere in het menu Camera.
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Sluit hem aan op een poort van de computer zelf, of koppel een andere camera op dezelfde hub los.
+
+Connect it, or choose another in the Camera menu.
+Sluit hem aan of kies een andere in het menu Camera.
 
 Connect to a host before adding to its Vault.
 Maak verbinding met een host voordat je iets aan zijn Kluis toevoegt.
@@ -8128,6 +8158,9 @@ Het draait de Rex-server van deze computer. Open het om uw andere apparaten toeg
 It runs with no terminal: nothing reads what is typed.
 Hij draait zonder terminal: niets leest wat er getypt wordt.
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+Hij stuurt {}. Camera leest MJPEG, YUYV en NV12.
+
 It sits across the whole tab now.
 Hij staat nu over de hele breedte van het tabblad.
 
@@ -8254,11 +8287,20 @@ Het programma zegt dat het in dit gesprek is
 Launch options to remove · {}
 Te verwijderen opstartopties · {}
 
+Mirror Preview
+Voorvertoning spiegelen
+
 Moving the Vault
 Kluis wordt verplaatst
 
 New items are shared with this project’s agents.
 Nieuwe items worden gedeeld met de projectagenten.
+
+Next Camera
+Volgende camera
+
+No Camera
+Geen camera
 
 Olo can’t verify the fan record
 Olo kan de ventilatorgegevens niet controleren
@@ -8266,11 +8308,29 @@ Olo kan de ventilatorgegevens niet controleren
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
 
+Olo found no camera on this computer.
+Olo heeft op deze computer geen camera gevonden.
+
+Olo isn’t allowed to open {}.
+Olo mag {} niet openen.
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
 
 Olo’s fan curve
 Olo’s ventilatorcurve
+
+Open Pictures Folder
+Map Afbeeldingen openen
+
+Open Videos Folder
+Map Video’s openen
+
+Photo
+Foto
+
+Recording {}
+Opname {}
 
 Remove Items
 Items verwijderen
@@ -8305,8 +8365,20 @@ Delen voor
 Share with project’s agents
 Delen met projectagenten
 
+Start Recording
+Opname starten
+
+Take Photo
+Foto maken
+
+That camera isn’t connected.
+Die camera is niet aangesloten.
+
 The Vault service and its passwords and keys stay on this host.
 De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host staan.
+
+The photo couldn’t be saved: {}
+De foto kon niet worden bewaard: {}
 
 The power modes can't set the fans
 De energiemodi kunnen de ventilatoren niet instellen
@@ -8331,6 +8403,27 @@ Niet installeren
 
 Replace {} with {}?
 {} vervangen door {}?
+
+The video couldn’t be saved: {}
+De video kon niet worden bewaard: {}
+
+The video couldn’t be started: {}
+De video kon niet worden gestart: {}
+
+There isn’t enough USB bandwidth for {}.
+Er is niet genoeg USB-bandbreedte voor {}.
+
+Timer
+Zelfontspanner
+
+Timer:
+Zelfontspanner:
+
+Video
+Video
+
+Your account can’t read {}.
+Uw account kan {} niet lezen.
 
 {} from {} replaces {}, which is removed.
 {} uit {} vervangt {}, dat wordt verwijderd.
@@ -24467,6 +24560,12 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} was already removed.
 {} was al verwijderd.
+
+{} was disconnected.
+{} is losgekoppeld.
+
+{} was disconnected. The video was saved up to then.
+{} is losgekoppeld. De video is tot dan bewaard.
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} is gehouden zoals u het hebt gewijzigd; de nieuwe versie van het pakket staat ernaast, als {}.pacnew.

@@ -1,7 +1,8 @@
 //! A recording's sound: what the computer plays (the default output's
 //! monitor) and the microphone, either or both, mixed into stereo at
-//! 48 kHz and encoded as AAC as it comes (`olo_video::aac`), its access
-//! units handed to the MP4 (`take`). The streams' pieces come on the
+//! 48 kHz and encoded as AAC as it comes ([`crate::aac`]), its access
+//! units handed to the MP4 ([`Sound::units`]). Screenshot's screen
+//! recordings and Camera's videos record with it (feature `sound`). The streams' pieces come on the
 //! sound client's thread; a thread of its own mixes and encodes them,
 //! woken by each piece (nothing polled). While the recording is paused
 //! the sound is dropped too, so the two stay together.
@@ -15,8 +16,8 @@ use std::{
     time::Instant,
 };
 
+use crate::aac::{self, Aac};
 use olo_system::recording::{COMPUTER, Capture, RATE};
-use olo_video::aac::{self, Aac};
 
 /// Bits a second of the sound.
 pub const BITRATE: u32 = 160_000;
@@ -94,13 +95,16 @@ pub struct Sound {
 impl Sound {
     /// Start recording `which` from now (`start`, the video's first
     /// moment: a stream that comes later is lined up with silence);
-    /// `paused` says when to drop what comes.
-    pub fn start(which: Which, start: Instant, paused: &'static AtomicBool) -> Result<Sound, String> {
+    /// `paused` says when to drop what comes. `what` names the streams in
+    /// the sound server ("Recording the screen": "Recording the screen:
+    /// the microphone").
+    pub fn start(which: Which, what: &str, start: Instant, paused: &'static AtomicBool) -> Result<Sound, String> {
+        let (computer, microphone) = (format!("{what}: the computer's sound"), format!("{what}: the microphone"));
         let sources: Vec<(Option<&str>, &str)> = match which {
             Which::Nothing => return Err("no sound asked for".into()),
-            Which::Computer => vec![(Some(COMPUTER), "Recording the screen: the computer's sound")],
-            Which::Microphone => vec![(None, "Recording the screen: the microphone")],
-            Which::Both => vec![(Some(COMPUTER), "Recording the screen: the computer's sound"), (None, "Recording the screen: the microphone")],
+            Which::Computer => vec![(Some(COMPUTER), &computer)],
+            Which::Microphone => vec![(None, &microphone)],
+            Which::Both => vec![(Some(COMPUTER), &computer), (None, &microphone)],
         };
         let aac = Aac::new(RATE, 2, BITRATE)?;
         let track = aac.track();

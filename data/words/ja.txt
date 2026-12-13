@@ -178,6 +178,9 @@ SSH鍵 1個
 10 Minutes Before
 10分前
 
+10 Seconds
+10秒
+
 10 minutes
 10分
 
@@ -282,6 +285,9 @@ SSH鍵 1個
 
 26 weeks
 26週間
+
+3 Seconds
+3秒
 
 3 days
 3日
@@ -1630,6 +1636,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 別のプログラムがパッケージを変更しています（pacman。ターミナルで動いているかもしれません）。終わってからもう一度試してください。
 
+Another program is using {}.
+別のプログラムが{}を使用しています。
+
 Another program set the fans’ curves
 別のプログラムがファン曲線を設定しています
 
@@ -2905,6 +2914,12 @@ Came from:
 Camera
 カメラ
 
+Camera can’t read the picture {} sends.
+カメラは{}が送る映像を読み取れません。
+
+Camera couldn’t open {}.
+カメラは{}を開けませんでした。
+
 Can't make {}: {}
 {}を作成できません：{}
 
@@ -3619,6 +3634,9 @@ Close Tab
 Close Window
 ウィンドウを閉じる
 
+Close the camera there, then try again.
+そのプログラムでカメラを閉じてから、もう一度お試しください。
+
 Close the window
 ウィンドウを閉じる
 
@@ -3856,8 +3874,20 @@ Google Driveを接続…
 Connect Remote Host…
 リモートホストに接続…
 
+Connect a camera, and it shows here.
+カメラを接続すると、ここに表示されます。
+
 Connect automatically when you put them in near this computer
 このコンピューターの近くで装着したら自動接続
+
+Connect it again, or choose another in the Camera menu.
+もう一度接続するか、「カメラ」メニューで別のカメラを選んでください。
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+コンピュータ本体のポートに接続するか、同じハブの別のカメラを外してください。
+
+Connect it, or choose another in the Camera menu.
+接続するか、「カメラ」メニューで別のカメラを選んでください。
 
 Connect to a host before adding to its Vault.
 保管庫に追加する前に、ホストに接続してください。
@@ -8083,6 +8113,9 @@ It runs this computer’s Rex server. Open it to let your other devices reach th
 It runs with no terminal: nothing reads what is typed.
 ターミナルなしで実行しています：入力したものを読むものはありません。
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+{}を送っています。カメラが読み取れるのはMJPEG、YUYV、NV12です。
+
 It sits across the whole tab now.
 タブの幅いっぱいに表示されるようになりました。
 
@@ -8209,11 +8242,20 @@ Its harness says it is in this one
 Launch options to remove · {}
 削除する起動オプション · {}
 
+Mirror Preview
+プレビューを反転
+
 Moving the Vault
 保管庫を移行中
 
 New items are shared with this project’s agents.
 新しい項目はプロジェクトのエージェントと共有されます。
+
+Next Camera
+次のカメラ
+
+No Camera
+カメラなし
 
 Olo can’t verify the fan record
 Olo はファンの記録を確認できません
@@ -8221,11 +8263,29 @@ Olo はファンの記録を確認できません
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 起動するChromeの選択を保存できませんでした。もう一度試すか、「Olo独自のものをダウンロード」を選んでください。
 
+Olo found no camera on this computer.
+このコンピュータにカメラが見つかりませんでした。
+
+Olo isn’t allowed to open {}.
+Oloには{}を開く権限がありません。
+
 Olo saved your choice but couldn’t start the installed Chrome.
 選択を保存しましたが、インストール済みのChromeを起動できませんでした。
 
 Olo’s fan curve
 Olo のファン曲線
+
+Open Pictures Folder
+ピクチャフォルダを開く
+
+Open Videos Folder
+ビデオフォルダを開く
+
+Photo
+写真
+
+Recording {}
+録画中 {}
 
 Remove Items
 項目を削除
@@ -8260,8 +8320,20 @@ Share For
 Share with project’s agents
 プロジェクトのエージェントと共有
 
+Start Recording
+録画を開始
+
+Take Photo
+写真を撮る
+
+That camera isn’t connected.
+そのカメラは接続されていません。
+
 The Vault service and its passwords and keys stay on this host.
 保管庫サービスと保管庫内のパスワードと鍵はこのホストに残ります。
+
+The photo couldn’t be saved: {}
+写真を保存できませんでした: {}
 
 The power modes can't set the fans
 電源モードでファンを設定できません
@@ -8286,6 +8358,27 @@ Don’t Install
 
 Replace {} with {}?
 {} を {} に置き換えますか?
+
+The video couldn’t be saved: {}
+ビデオを保存できませんでした: {}
+
+The video couldn’t be started: {}
+ビデオを開始できませんでした: {}
+
+There isn’t enough USB bandwidth for {}.
+{}に必要なUSB帯域幅が足りません。
+
+Timer
+タイマー
+
+Timer:
+タイマー:
+
+Video
+ビデオ
+
+Your account can’t read {}.
+お使いのアカウントは{}を読み取れません。
 
 {} from {} replaces {}, which is removed.
 {1} の {0} が {2} を置き換えます。置き換えられるパッケージは削除されます。
@@ -24231,6 +24324,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} was already removed.
 {} はすでに削除されていました。
+
+{} was disconnected.
+{}が取り外されました。
+
+{} was disconnected. The video was saved up to then.
+{}が取り外されました。ビデオはその時点まで保存されました。
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} は変更したとおりに残しました。パッケージの新しい版はその隣に {}.pacnew として置かれています。

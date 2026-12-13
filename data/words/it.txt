@@ -180,6 +180,9 @@ Impossibile leggere /etc/hosts: {}
 10 Minutes Before
 10 minuti prima
 
+10 Seconds
+10 secondi
+
 10 minutes
 10 minuti
 
@@ -284,6 +287,9 @@ Orologio a 24 ore
 
 26 weeks
 26 settimane
+
+3 Seconds
+3 secondi
 
 3 days
 3 giorni
@@ -1637,6 +1643,9 @@ Un altro programma gestisce i profili dei messaggi del telefono (obexd di BlueFe
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Un altro programma sta modificando i pacchetti (pacman, forse in un terminale). Riprova quando ha finito.
 
+Another program is using {}.
+Un altro programma sta usando {}.
+
 Another program set the fans’ curves
 Un altro programma ha impostato le curve delle ventole
 
@@ -2918,6 +2927,12 @@ Provenienza:
 Camera
 Fotocamera
 
+Camera can’t read the picture {} sends.
+Fotocamera non riesce a leggere l’immagine inviata da {}.
+
+Camera couldn’t open {}.
+Fotocamera non è riuscita ad aprire {}.
+
 Can't make {}: {}
 Impossibile creare {}: {}
 
@@ -3640,6 +3655,9 @@ Chiudi scheda
 Close Window
 Chiudi finestra
 
+Close the camera there, then try again.
+Chiudi la fotocamera in quel programma, poi riprova.
+
 Close the window
 Chiudi la finestra
 
@@ -3877,8 +3895,20 @@ Collega Google Drive…
 Connect Remote Host…
 Connetti host remoto…
 
+Connect a camera, and it shows here.
+Collega una fotocamera e comparirà qui.
+
 Connect automatically when you put them in near this computer
 Connetti quando indossi gli AirPods vicino al computer
+
+Connect it again, or choose another in the Camera menu.
+Ricollegala o scegline un’altra nel menu Fotocamera.
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Collegala a una porta del computer stesso o scollega un’altra fotocamera dallo stesso hub.
+
+Connect it, or choose another in the Camera menu.
+Collegala o scegline un’altra nel menu Fotocamera.
 
 Connect to a host before adding to its Vault.
 Collegati a un host prima di aggiungere alla sua Cassaforte.
@@ -8128,6 +8158,9 @@ Esegue il server Rex di questo computer. Aprilo per consentire agli altri tuoi d
 It runs with no terminal: nothing reads what is typed.
 Gira senza terminale: nulla legge ciò che viene digitato.
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+Invia {}. Fotocamera legge MJPEG, YUYV e NV12.
+
 It sits across the whole tab now.
 Ora occupa tutta la larghezza della scheda.
 
@@ -8254,11 +8287,20 @@ Il suo programma dice di essere in questa
 Launch options to remove · {}
 Opzioni di avvio da rimuovere · {}
 
+Mirror Preview
+Anteprima speculare
+
 Moving the Vault
 Spostamento della cassaforte
 
 New items are shared with this project’s agents.
 I nuovi elementi sono condivisi con gli agenti del progetto.
+
+Next Camera
+Fotocamera successiva
+
+No Camera
+Nessuna fotocamera
 
 Olo can’t verify the fan record
 Olo non può verificare il registro delle ventole
@@ -8266,11 +8308,29 @@ Olo non può verificare il registro delle ventole
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo non è riuscito a salvare la tua scelta di Chrome. Riprova o scegli «Scarica quella di Olo».
 
+Olo found no camera on this computer.
+Olo non ha trovato alcuna fotocamera su questo computer.
+
+Olo isn’t allowed to open {}.
+Olo non ha il permesso di aprire {}.
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ha salvato la tua scelta, ma non è riuscito ad avviare il Chrome installato.
 
 Olo’s fan curve
 Curva delle ventole di Olo
+
+Open Pictures Folder
+Apri la cartella Immagini
+
+Open Videos Folder
+Apri la cartella Video
+
+Photo
+Foto
+
+Recording {}
+Registrazione {}
 
 Remove Items
 Rimuovi elementi
@@ -8305,8 +8365,20 @@ Condividi per
 Share with project’s agents
 Condividi con gli agenti del progetto
 
+Start Recording
+Avvia registrazione
+
+Take Photo
+Scatta foto
+
+That camera isn’t connected.
+Quella fotocamera non è collegata.
+
 The Vault service and its passwords and keys stay on this host.
 Il servizio della cassaforte, le password e le chiavi restano su questo host.
+
+The photo couldn’t be saved: {}
+Impossibile salvare la foto: {}
 
 The power modes can't set the fans
 Le modalità energetiche non possono regolare le ventole
@@ -8331,6 +8403,27 @@ Non installare
 
 Replace {} with {}?
 Sostituire {} con {}?
+
+The video couldn’t be saved: {}
+Impossibile salvare il video: {}
+
+The video couldn’t be started: {}
+Impossibile avviare il video: {}
+
+There isn’t enough USB bandwidth for {}.
+La larghezza di banda USB non basta per {}.
+
+Timer
+Autoscatto
+
+Timer:
+Autoscatto:
+
+Video
+Video
+
+Your account can’t read {}.
+Il tuo account non può leggere {}.
 
 {} from {} replaces {}, which is removed.
 {} da {} sostituisce {}, che viene rimosso.
@@ -24467,6 +24560,12 @@ Rimasto nel cestino: {}.
 
 {} was already removed.
 {} era già stato rimosso.
+
+{} was disconnected.
+{} è stata scollegata.
+
+{} was disconnected. The video was saved up to then.
+{} è stata scollegata. Il video è stato salvato fino a quel momento.
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} è stato mantenuto come l’hai modificato; la nuova versione del pacchetto è accanto, come {}.pacnew.

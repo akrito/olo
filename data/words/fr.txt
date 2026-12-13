@@ -180,6 +180,9 @@ Impossible de lire /etc/hosts : {}
 10 Minutes Before
 10 minutes avant
 
+10 Seconds
+10 secondes
+
 10 minutes
 10 minutes
 
@@ -284,6 +287,9 @@ Horloge sur 24 heures
 
 26 weeks
 26 semaines
+
+3 Seconds
+3 secondes
 
 3 days
 3 jours
@@ -1637,6 +1643,9 @@ Un autre programme détient les profils de messages du téléphone (l’obexd de
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Un autre programme modifie des paquets (pacman, peut-être dans un terminal). Réessayez quand il aura fini.
 
+Another program is using {}.
+Un autre programme utilise {}.
+
 Another program set the fans’ curves
 Un autre programme a réglé les courbes des ventilateurs
 
@@ -2918,6 +2927,12 @@ Provenance :
 Camera
 Caméra
 
+Camera can’t read the picture {} sends.
+Caméra ne peut pas lire l’image envoyée par {}.
+
+Camera couldn’t open {}.
+Caméra n’a pas pu ouvrir {}.
+
 Can't make {}: {}
 Impossible de créer {} : {}
 
@@ -3640,6 +3655,9 @@ Fermer l’onglet
 Close Window
 Fermer la fenêtre
 
+Close the camera there, then try again.
+Fermez la caméra dans ce programme, puis réessayez.
+
 Close the window
 Fermer la fenêtre
 
@@ -3877,8 +3895,20 @@ Connecter Google Drive…
 Connect Remote Host…
 Connecter un hôte distant…
 
+Connect a camera, and it shows here.
+Branchez une caméra et elle s’affichera ici.
+
 Connect automatically when you put them in near this computer
 Connexion automatique quand vous les mettez près de l’ordinateur
+
+Connect it again, or choose another in the Camera menu.
+Rebranchez-la ou choisissez-en une autre dans le menu Caméra.
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Branchez-la sur un port de l’ordinateur lui-même ou débranchez une autre caméra du même concentrateur.
+
+Connect it, or choose another in the Camera menu.
+Branchez-la ou choisissez-en une autre dans le menu Caméra.
 
 Connect to a host before adding to its Vault.
 Connectez-vous à un hôte avant d’ajouter à son Coffre.
@@ -8128,6 +8158,9 @@ Il fait tourner le serveur Rex de cet ordinateur. Ouvrez-le pour laisser vos aut
 It runs with no terminal: nothing reads what is typed.
 Elle s’exécute sans terminal : rien ne lit ce qui est tapé.
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+Elle envoie {}. Caméra lit le MJPEG, le YUYV et le NV12.
+
 It sits across the whole tab now.
 Elle occupe maintenant toute la largeur de l’onglet.
 
@@ -8254,11 +8287,20 @@ Son programme dit être dans celle-ci
 Launch options to remove · {}
 Options de lancement à supprimer · {}
 
+Mirror Preview
+Aperçu en miroir
+
 Moving the Vault
 Déplacement du coffre
 
 New items are shared with this project’s agents.
 Les nouveaux éléments sont partagés avec les agents du projet.
+
+Next Camera
+Caméra suivante
+
+No Camera
+Aucune caméra
 
 Olo can’t verify the fan record
 Olo ne peut pas vérifier le registre des ventilateurs
@@ -8266,11 +8308,29 @@ Olo ne peut pas vérifier le registre des ventilateurs
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo n’a pas pu enregistrer votre choix de Chrome. Réessayez ou choisissez « Télécharger celui d’Olo ».
 
+Olo found no camera on this computer.
+Olo n’a trouvé aucune caméra sur cet ordinateur.
+
+Olo isn’t allowed to open {}.
+Olo n’est pas autorisé à ouvrir {}.
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo a enregistré votre choix, mais n’a pas pu lancer le Chrome installé.
 
 Olo’s fan curve
 Courbe de ventilation d’Olo
+
+Open Pictures Folder
+Ouvrir le dossier Images
+
+Open Videos Folder
+Ouvrir le dossier Vidéos
+
+Photo
+Photo
+
+Recording {}
+Enregistrement {}
 
 Remove Items
 Retirer les éléments
@@ -8305,8 +8365,20 @@ Partager pendant
 Share with project’s agents
 Partager avec les agents du projet
 
+Start Recording
+Démarrer l’enregistrement
+
+Take Photo
+Prendre une photo
+
+That camera isn’t connected.
+Cette caméra n’est pas branchée.
+
 The Vault service and its passwords and keys stay on this host.
 Le service du coffre, ses mots de passe et ses clés restent sur cet hôte.
+
+The photo couldn’t be saved: {}
+La photo n’a pas pu être enregistrée : {}
 
 The power modes can't set the fans
 Les modes d’énergie ne peuvent pas régler les ventilateurs
@@ -8331,6 +8403,27 @@ Ne pas installer
 
 Replace {} with {}?
 Remplacer {} par {} ?
+
+The video couldn’t be saved: {}
+La vidéo n’a pas pu être enregistrée : {}
+
+The video couldn’t be started: {}
+La vidéo n’a pas pu démarrer : {}
+
+There isn’t enough USB bandwidth for {}.
+La bande passante USB est insuffisante pour {}.
+
+Timer
+Retardateur
+
+Timer:
+Retardateur :
+
+Video
+Vidéo
+
+Your account can’t read {}.
+Votre compte ne peut pas lire {}.
 
 {} from {} replaces {}, which is removed.
 {} de {} remplace {}, qui est supprimé.
@@ -24467,6 +24560,12 @@ Resté dans la corbeille : {}.
 
 {} was already removed.
 {} était déjà retiré.
+
+{} was disconnected.
+{} a été débranchée.
+
+{} was disconnected. The video was saved up to then.
+{} a été débranchée. La vidéo a été enregistrée jusque-là.
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} a été conservé tel que vous l’avez modifié ; la nouvelle version du paquet est à côté, sous le nom {}.pacnew.

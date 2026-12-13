@@ -180,6 +180,9 @@ other: +{n} और
 10 Minutes Before
 10 मिनट पहले
 
+10 Seconds
+10 सेकंड
+
 10 minutes
 10 मिनट
 
@@ -284,6 +287,9 @@ other: +{n} और
 
 26 weeks
 26 हफ़्ते
+
+3 Seconds
+3 सेकंड
 
 3 days
 3 दिन
@@ -1637,6 +1643,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 कोई दूसरा प्रोग्राम पैकेज बदल रहा है (pacman, शायद किसी टर्मिनल में)। उसके पूरा होने पर फिर से कोशिश करें।
 
+Another program is using {}.
+कोई दूसरा प्रोग्राम {} का उपयोग कर रहा है।
+
 Another program set the fans’ curves
 किसी दूसरे प्रोग्राम ने पंखों के वक्र तय किए हैं
 
@@ -2918,6 +2927,12 @@ Came from:
 Camera
 कैमरा
 
+Camera can’t read the picture {} sends.
+कैमरा {} की भेजी तस्वीर नहीं पढ़ पा रहा है।
+
+Camera couldn’t open {}.
+कैमरा {} को नहीं खोल पाया।
+
 Can't make {}: {}
 {} नहीं बना सके: {}
 
@@ -3640,6 +3655,9 @@ Close Tab
 Close Window
 विंडो बंद करें
 
+Close the camera there, then try again.
+वहाँ कैमरा बंद करें, फिर दोबारा कोशिश करें।
+
 Close the window
 विंडो बंद करें
 
@@ -3877,8 +3895,20 @@ Google Drive से जुड़ें…
 Connect Remote Host…
 दूरस्थ होस्ट से जुड़ें…
 
+Connect a camera, and it shows here.
+कैमरा जोड़ें, वह यहाँ दिखेगा।
+
 Connect automatically when you put them in near this computer
 इस कंप्यूटर के पास कान में लगाने पर अपने आप जोड़ें
+
+Connect it again, or choose another in the Camera menu.
+इसे फिर से जोड़ें, या कैमरा मेनू में कोई दूसरा चुनें।
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+इसे कंप्यूटर के अपने पोर्ट से जोड़ें, या उसी हब पर लगा कोई दूसरा कैमरा हटाएँ।
+
+Connect it, or choose another in the Camera menu.
+इसे जोड़ें, या कैमरा मेनू में कोई दूसरा चुनें।
 
 Connect to a host before adding to its Vault.
 तिजोरी में जोड़ने से पहले किसी होस्ट से जुड़ें।
@@ -8128,6 +8158,9 @@ It runs this computer’s Rex server. Open it to let your other devices reach th
 It runs with no terminal: nothing reads what is typed.
 यह बिना टर्मिनल के चलता है: जो टाइप किया जाता है उसे कुछ नहीं पढ़ता।
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+यह {} भेजता है। कैमरा MJPEG, YUYV और NV12 पढ़ता है।
+
 It sits across the whole tab now.
 अब यह पूरे टैब की चौड़ाई में है।
 
@@ -8254,11 +8287,20 @@ Its harness says it is in this one
 Launch options to remove · {}
 हटाए जाने वाले लॉन्च विकल्प · {}
 
+Mirror Preview
+प्रीव्यू उल्टा दिखाएँ
+
 Moving the Vault
 तिजोरी स्थानांतरित हो रही है
 
 New items are shared with this project’s agents.
 नए आइटम प्रोजेक्ट के एजेंटों के साथ साझा होते हैं।
+
+Next Camera
+अगला कैमरा
+
+No Camera
+कोई कैमरा नहीं
 
 Olo can’t verify the fan record
 Olo पंखों के रिकॉर्ड की जाँच नहीं कर सका
@@ -8266,11 +8308,29 @@ Olo पंखों के रिकॉर्ड की जाँच नही�
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo आपका Chrome का चुनाव सहेज नहीं सका। फिर कोशिश करें या «Olo की अपनी डाउनलोड करें» चुनें।
 
+Olo found no camera on this computer.
+Olo को इस कंप्यूटर पर कोई कैमरा नहीं मिला।
+
+Olo isn’t allowed to open {}.
+Olo को {} खोलने की अनुमति नहीं है।
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ने आपका चुनाव सहेज लिया, लेकिन इंस्टॉल किया हुआ Chrome नहीं चला सका।
 
 Olo’s fan curve
 Olo का पंखा वक्र
+
+Open Pictures Folder
+पिक्चर्स फ़ोल्डर खोलें
+
+Open Videos Folder
+वीडियो फ़ोल्डर खोलें
+
+Photo
+फ़ोटो
+
+Recording {}
+रिकॉर्डिंग {}
 
 Remove Items
 आइटम हटाएँ
@@ -8305,8 +8365,20 @@ Share For
 Share with project’s agents
 प्रोजेक्ट के एजेंटों के साथ साझा करें
 
+Start Recording
+रिकॉर्डिंग शुरू करें
+
+Take Photo
+फ़ोटो लें
+
+That camera isn’t connected.
+वह कैमरा जुड़ा नहीं है।
+
 The Vault service and its passwords and keys stay on this host.
 तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।
+
+The photo couldn’t be saved: {}
+फ़ोटो सहेजी नहीं जा सकी: {}
 
 The power modes can't set the fans
 पावर मोड पंखों को सेट नहीं कर सकते
@@ -8331,6 +8403,27 @@ Don’t Install
 
 Replace {} with {}?
 {} को {} से बदलें?
+
+The video couldn’t be saved: {}
+वीडियो सहेजा नहीं जा सका: {}
+
+The video couldn’t be started: {}
+वीडियो शुरू नहीं हो सका: {}
+
+There isn’t enough USB bandwidth for {}.
+{} के लिए USB बैंडविड्थ काफ़ी नहीं है।
+
+Timer
+टाइमर
+
+Timer:
+टाइमर:
+
+Video
+वीडियो
+
+Your account can’t read {}.
+आपका खाता {} नहीं पढ़ सकता।
 
 {} from {} replaces {}, which is removed.
 {1} का {0} {2} की जगह लेता है, जिसे हटाया जाता है।
@@ -24465,6 +24558,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} was already removed.
 {} पहले ही हटाया जा चुका था।
+
+{} was disconnected.
+{} निकाल दिया गया।
+
+{} was disconnected. The video was saved up to then.
+{} निकाल दिया गया। वीडियो तब तक का सहेज लिया गया।
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} को वैसे ही रखा गया जैसे आपने बदला था; पैकेज का नया संस्करण उसके पास {}.pacnew के रूप में है।

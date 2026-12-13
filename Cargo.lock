@@ -7640,6 +7640,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-camera-app"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "olo-camera",
+ "olo-crash",
+ "olo-kit",
+ "olo-sync",
+ "olo-system",
+ "olo-theme",
+ "olo-video",
+ "olo-xdg",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "olo-capture"
 version = "0.1.0"
 dependencies = [
@@ -9824,6 +9843,7 @@ dependencies = [
  "nvdec-sys",
  "nvenc-sys",
  "olo-images",
+ "olo-system",
  "olo-vaapi",
  "openh264",
  "opus-decoder",

@@ -178,6 +178,9 @@ other: 另有 {n} 項
 10 Minutes Before
 10 分鐘前
 
+10 Seconds
+10 秒
+
 10 minutes
 10 分鐘
 
@@ -282,6 +285,9 @@ other: 另有 {n} 項
 
 26 weeks
 26 週
+
+3 Seconds
+3 秒
 
 3 days
 3 天
@@ -1630,6 +1636,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 另一個程式正在變更套件（pacman，可能在終端機裡）。等它完成後再試。
 
+Another program is using {}.
+另一個程式正在使用 {}。
+
 Another program set the fans’ curves
 另一個程式設定了風扇曲線
 
@@ -2905,6 +2914,12 @@ Came from:
 Camera
 相機
 
+Camera can’t read the picture {} sends.
+相機無法讀取 {} 傳送的畫面。
+
+Camera couldn’t open {}.
+相機無法開啟 {}。
+
 Can't make {}: {}
 無法建立 {}：{}
 
@@ -3619,6 +3634,9 @@ Close Tab
 Close Window
 關閉視窗
 
+Close the camera there, then try again.
+請在那個程式中關閉相機，然後再試一次。
+
 Close the window
 關閉視窗
 
@@ -3856,8 +3874,20 @@ Connect Google Drive…
 Connect Remote Host…
 連線到遠端主機…
 
+Connect a camera, and it shows here.
+連接一台相機後，它會顯示在這裡。
+
 Connect automatically when you put them in near this computer
 在此電腦附近戴上時自動連線
+
+Connect it again, or choose another in the Camera menu.
+請重新連接，或在「相機」選單中選擇另一台。
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+請把它連接到電腦本身的連接埠，或中斷同一集線器上的另一台相機。
+
+Connect it, or choose another in the Camera menu.
+請連接它，或在「相機」選單中選擇另一台。
 
 Connect to a host before adding to its Vault.
 請先連線到主機，再加入其保險庫。
@@ -8083,6 +8113,9 @@ It runs this computer’s Rex server. Open it to let your other devices reach th
 It runs with no terminal: nothing reads what is typed.
 它在沒有終端機的情況下執行：輸入的內容無人讀取。
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+它傳送 {}。相機可讀取 MJPEG、YUYV 和 NV12。
+
 It sits across the whole tab now.
 現在橫跨整個分頁。
 
@@ -8209,11 +8242,20 @@ Its harness says it is in this one
 Launch options to remove · {}
 要移除的啟動選項 · {}
 
+Mirror Preview
+鏡像預覽
+
 Moving the Vault
 正在搬移保險庫
 
 New items are shared with this project’s agents.
 新項目會與專案代理共享。
+
+Next Camera
+下一台相機
+
+No Camera
+沒有相機
 
 Olo can’t verify the fan record
 Olo 無法驗證風扇記錄
@@ -8221,11 +8263,29 @@ Olo 無法驗證風扇記錄
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo 無法儲存你選擇的 Chrome 版本。請重試，或選擇「下載 Olo 自己的副本」。
 
+Olo found no camera on this computer.
+Olo 在這台電腦上找不到相機。
+
+Olo isn’t allowed to open {}.
+Olo 沒有權限開啟 {}。
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo 已儲存你的選擇，但無法啟動已安裝的 Chrome。
 
 Olo’s fan curve
 Olo 的風扇曲線
+
+Open Pictures Folder
+打開圖片檔案夾
+
+Open Videos Folder
+打開影片檔案夾
+
+Photo
+照片
+
+Recording {}
+正在錄製 {}
 
 Remove Items
 移除項目
@@ -8260,8 +8320,20 @@ Share For
 Share with project’s agents
 與專案代理共享
 
+Start Recording
+開始錄製
+
+Take Photo
+拍照
+
+That camera isn’t connected.
+那台相機沒有連接。
+
 The Vault service and its passwords and keys stay on this host.
 保險庫服務和其中的密碼及金鑰會保留在此主機上。
+
+The photo couldn’t be saved: {}
+無法儲存照片：{}
 
 The power modes can't set the fans
 電源模式無法設定風扇
@@ -8286,6 +8358,27 @@ Don’t Install
 
 Replace {} with {}?
 要將 {} 取代為 {} 嗎？
+
+The video couldn’t be saved: {}
+無法儲存影片：{}
+
+The video couldn’t be started: {}
+無法開始錄製影片：{}
+
+There isn’t enough USB bandwidth for {}.
+USB 頻寬不足，無法使用 {}。
+
+Timer
+計時器
+
+Timer:
+計時器：
+
+Video
+影片
+
+Your account can’t read {}.
+你的帳號無法讀取 {}。
 
 {} from {} replaces {}, which is removed.
 來自 {1} 的 {0} 取代 {2}，被取代的套件將被移除。
@@ -24231,6 +24324,12 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} was already removed.
 {} 已被移除。
+
+{} was disconnected.
+{} 已中斷連接。
+
+{} was disconnected. The video was saved up to then.
+{} 已中斷連接。影片已儲存到中斷時為止。
 
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} 保留了你修改後的樣子；套件的新版本放在旁邊，名為 {}.pacnew。

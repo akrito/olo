@@ -14,6 +14,8 @@ pub mod nvenc;
 mod nvidia_card;
 pub mod opus;
 pub mod read;
+#[cfg(feature = "sound")]
+pub mod sound;
 pub use olo_vaapi as vaapi;
 pub mod trim;
 
