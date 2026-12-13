@@ -15,7 +15,7 @@ use smithay::{
     desktop::layer_map_for_output,
     desktop::space::SpaceElement,
     output::{Output, Scale},
-    reexports::wayland_server::Resource,
+    reexports::{wayland_protocols::xdg::shell::server::xdg_toplevel, wayland_server::Resource},
     utils::{IsAlive, Logical, Point, Rectangle, Size},
     wayland::seat::WaylandFocus,
 };
@@ -797,6 +797,39 @@ impl<B: Backend + 'static> AnvilState<B> {
             .collect()
     }
 
+    /// Tells each window whether it is out of sight, with xdg_toplevel's
+    /// `suspended` state (xdg_wm_base version 6). A parked window is out
+    /// of sight: minimized, on a workspace its display doesn't show, or a
+    /// scratchpad window put away. Two kinds of parked window are not,
+    /// since they go on drawing: one a share follows
+    /// (`followed_parked`), and one the overview shows
+    /// (`overview_frames`). A program can then stop what only shows,
+    /// such as a camera's preview, until the window is back. `tick` runs
+    /// this after a window was parked or brought back, a share began or
+    /// ended, or the overview opened, changed or closed
+    /// (`sight_changed`). A window is sent a configure only when its own
+    /// state changes, and a client of an older version is sent none.
+    fn tell_sight(&mut self) {
+        const SUSPENDED_SINCE: u32 = 6;
+        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
+        let mut followed: Vec<WindowElement> = outputs.iter().flat_map(|o| self.followed_parked(o)).collect();
+        if let Some(o) = &self.overview {
+            followed.extend(o.cells.iter().map(|c| c.window.clone()));
+        }
+        let parked = self.parked.0.borrow().clone();
+        for w in self.space.elements().chain(parked.iter()) {
+            let Some(t) = w.0.toplevel() else { continue };
+            if !w.alive() || !t.is_initial_configure_sent() || t.xdg_toplevel().version() < SUSPENDED_SINCE {
+                continue;
+            }
+            let away = parked.contains(w) && !followed.contains(w);
+            let changed = t.with_pending_state(|s| if away { s.states.set(xdg_toplevel::State::Suspended) } else { s.states.unset(xdg_toplevel::State::Suspended) });
+            if changed {
+                t.send_pending_configure();
+            }
+        }
+    }
+
     /// Window `id` for a share of it, shown or parked, and the scale of
     /// the display it's on (or was on, parked: where it's drawn).
     pub(crate) fn capture_window(&self, id: u64) -> Option<(WindowElement, f64)> {
@@ -995,6 +1028,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.last_tick = Some(t);
         self.tick_owed = false;
         self.parked.0.borrow_mut().retain(|w| w.alive());
+        if std::mem::take(&mut self.sight_changed) {
+            self.tell_sight();
+        }
         self.sync_groups();
         crate::render::part("tick: groups", t);
         let t = std::time::Instant::now();
@@ -1105,6 +1141,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         *window.meta().left_among.borrow_mut() = self.display_frames();
         self.space.unmap_elem(window);
         self.parked.0.borrow_mut().push(window.clone());
+        self.sight_changed = true;
         self.repoint_soon();
     }
 
@@ -1146,6 +1183,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         let home = self.display_of(window);
         self.space.map_element(window.clone(), loc, false);
+        self.sight_changed = true;
         self.repoint_soon();
         self.welcome_back(window, changed);
         if window.meta().refit_on_map.replace(false) {
@@ -2191,6 +2229,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // away again).
                     self.parked.0.borrow_mut().retain(|p| p != w);
                     self.space.map_element(w.clone(), w.meta().saved_location.get(), false);
+                    self.sight_changed = true;
                 }
                 self.move_to_output(w, from, to, home);
             }

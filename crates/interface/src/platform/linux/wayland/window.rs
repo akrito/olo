@@ -83,6 +83,8 @@ struct InProgressConfigure {
     maximized: bool,
     resizing: bool,
     tiling: Tiling,
+    /// Olo: out of sight (xdg_toplevel's `suspended`).
+    suspended: bool,
 }
 
 pub struct WaylandWindowState {
@@ -163,6 +165,9 @@ pub struct WaylandWindowState {
     /// Olo: being resized by hand (xdg's `resizing`): its swapchain has
     /// room to grow, and is made to fit once the size rests.
     resizing: bool,
+    /// Olo: out of sight, as app_server last said (xdg_toplevel's
+    /// `suspended`: minimized, on a workspace not shown).
+    suspended: bool,
     /// Olo: the part of its buffer the viewport shows (device pixels), as
     /// last set.
     viewport_source: Option<Size<DevicePixels>>,
@@ -452,6 +457,7 @@ impl WaylandWindowState {
             resize_throttle: false,
             throttled_configure: None,
             resizing: false,
+            suspended: false,
             viewport_source: None,
             client,
             handle,
@@ -1015,7 +1021,7 @@ impl WaylandWindowStatePtr {
                 if width > 0 && height > 0 {
                     let mut state = self.state.borrow_mut();
                     state.in_progress_configure =
-                        Some(InProgressConfigure { size: Some(size(px(width as f32), px(height as f32))), fullscreen: false, maximized: false, resizing: false, tiling: Tiling::default() });
+                        Some(InProgressConfigure { size: Some(size(px(width as f32), px(height as f32))), fullscreen: false, maximized: false, resizing: false, tiling: Tiling::default(), suspended: false });
                 }
                 false
             }
@@ -1266,6 +1272,10 @@ impl WaylandWindowStatePtr {
                     self.tell_appearance();
                 }
             }
+            // Olo: a configure that only put the window out of sight asks
+            // for no frame: nothing of it shows until it is back, and the
+            // configure that brings it back draws it.
+            let mut out_of_sight_only = false;
             {
                 let mut state = self.state.borrow_mut();
 
@@ -1304,6 +1314,8 @@ impl WaylandWindowStatePtr {
                         state.resize_throttle = true;
                     }
                     (state.fullscreen, state.maximized, state.tiling) = held_now;
+                    let sight = std::mem::replace(&mut state.suspended, configure.suspended) != configure.suspended;
+                    let size_before = state.window_bounds.size;
                     if !configure.fullscreen && !configure.maximized {
                         // (Olo: the size it was before being maximized
                         // only if the compositor leaves it to the window:
@@ -1330,9 +1342,13 @@ impl WaylandWindowStatePtr {
                     // window fitting what it shows went on asking for its
                     // own size from its tile, and said it was resizing for
                     // good (QA's tile check, 2026-11-28).
-                    if tell_held {
+                    // Olo: out of sight, or back in it: the looper is told
+                    // the same way (`is_suspended`), and its view stops
+                    // what only shows (a camera's preview).
+                    if tell_held || sight {
                         self.tell_appearance();
                     }
+                    out_of_sight_only = sight && configure.suspended && !tell_held && configure.size.is_none_or(|s| s == size_before);
                 }
             }
             let mut state = self.state.borrow_mut();
@@ -1367,7 +1383,7 @@ impl WaylandWindowStatePtr {
                 self.frame();
             } else if resizing {
                 self.schedule_frame();
-            } else {
+            } else if !out_of_sight_only {
                 self.draw_soon();
             }
         }
@@ -1474,12 +1490,14 @@ impl WaylandWindowStatePtr {
                 let mut fullscreen = false;
                 let mut maximized = false;
                 let mut resizing = false;
+                let mut suspended = false;
 
                 for state in states {
                     match state {
                         xdg_toplevel::State::Maximized => {
                             maximized = true;
                         }
+                        xdg_toplevel::State::Suspended => suspended = true,
                         xdg_toplevel::State::Fullscreen => {
                             fullscreen = true;
                         }
@@ -1507,7 +1525,7 @@ impl WaylandWindowStatePtr {
                 }
 
                 let mut state = self.state.borrow_mut();
-                state.in_progress_configure = Some(InProgressConfigure { size, fullscreen, maximized, resizing, tiling });
+                state.in_progress_configure = Some(InProgressConfigure { size, fullscreen, maximized, resizing, tiling, suspended });
 
                 false
             }
@@ -2380,6 +2398,10 @@ impl PlatformWindow for WaylandWindow {
 
     fn tiling(&self) -> Tiling {
         self.borrow().tiling
+    }
+
+    fn is_suspended(&self) -> bool {
+        self.borrow().suspended
     }
 
     fn update_ime_position(&self, bounds: Bounds<Pixels>) {

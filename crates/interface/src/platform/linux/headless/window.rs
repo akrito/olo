@@ -37,6 +37,7 @@ struct State {
     size: Size<Pixels>,
     scale: f32,
     title: String,
+    suspended: bool,
     callbacks: Callbacks,
 }
 
@@ -60,7 +61,7 @@ impl HeadlessWindow {
             _ => (false, 1.0),
         };
         HeadlessWindow {
-            state: Rc::new(RefCell::new(State { size: params.bounds.size, scale, title: String::new(), callbacks: Callbacks::default() })),
+            state: Rc::new(RefCell::new(State { size: params.bounds.size, scale, title: String::new(), suspended: false, callbacks: Callbacks::default() })),
             atlas: Arc::new(HeadlessAtlas::default()),
             offscreen,
             renderer: None,
@@ -165,6 +166,10 @@ impl PlatformWindow for HeadlessWindow {
 
     fn on_appearance_changed(&self, _: Box<dyn FnMut()>) {}
 
+    fn is_suspended(&self) -> bool {
+        self.state.borrow().suspended
+    }
+
     fn draw(&self, scene: &Scene) {
         let Some(done) = self.capture.borrow_mut().take() else { return };
         let Some(renderer) = &self.renderer else {
@@ -222,6 +227,10 @@ impl PlatformWindow for HeadlessWindow {
             callback(active);
             self.state.borrow_mut().callbacks.active.get_or_insert(callback);
         }
+    }
+
+    fn headless_suspended(&self, suspended: bool) {
+        self.state.borrow_mut().suspended = suspended;
     }
 }
 

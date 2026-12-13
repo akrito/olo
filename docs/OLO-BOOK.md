@@ -364,6 +364,7 @@ pub trait View: Sized + 'static {
     fn command(&mut self, command: &str, cx: &mut Cx<Self>) -> bool { false }
     fn close_requested(&mut self, cx: &mut Cx<Self>) -> bool { true }
     fn window_activated(&mut self, active: bool, cx: &mut Cx<Self>) {}
+    fn window_shown(&mut self, shown: bool, cx: &mut Cx<Self>) {}
     fn window_closing(&mut self, cx: &mut Cx<Self>) {}
     fn save_state(&mut self, cx: &mut Cx<Self>) -> Option<String> { None }
     // drops: takes_drops, drop_over, dropped; displays_changed
@@ -389,6 +390,15 @@ pub trait View: Sized + 'static {
 - **`close_requested`** is `QuitRequested`: return false to keep the
   window (unsaved changes: ask, then `cx.close_window()` from the
   answer).
+- **`window_shown`** is BeOS's `Minimize` and `WorkspaceActivated` in
+  one, for the window's own view: false when the window goes out of
+  sight (minimized, on a workspace its display doesn't show, a
+  scratchpad window put away), true when it is back. Stop what only
+  shows there, such as a camera's preview, and start it again when it is
+  back; `cx.is_window_shown()` says which it is now, for a view that
+  starts such work later. A window a share or the overview is showing
+  counts as shown. The kit draws nothing in a window out of sight
+  anyway, so a view that only draws needs nothing here.
 
 `Cx<V>` is what a view is handed with everything it's told. It derefs
 to `WindowCx` (the window: its size, scale, title, the pointer,
