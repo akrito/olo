@@ -28,6 +28,7 @@ fn passwords_questions_and_lock() {
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
     let mut failures = Vec::new();
     for case in [
+        "move",
         "late",
         "store",
         "cancel",
@@ -184,6 +185,27 @@ fn run_case(case: &str) {
         return;
     }
     assert!(matches!(search(), Response::Locked), "a configured store must start locked");
+    if case == "move" {
+        // The submenu lists destinations. German distinguishes Archiv from Archivieren.
+        olo_kit::words::set("de");
+        let time = chrono::Utc::now();
+        let item = ItemOverview {
+            id: "1".into(),
+            title: "Sam".into(),
+            category: ItemCategory::Login,
+            vault_id: "local".into(),
+            websites: vec![],
+            tags: vec![],
+            created_at: time,
+            updated_at: time,
+            state: ItemState::Active,
+        };
+        let menu = app().move_to_submenu(&[item]);
+        let archive = menu.find_action("archive").unwrap();
+        assert_eq!(archive.label.to_string(), "Archiv");
+        assert_eq!(archive.english.to_string(), "Archive");
+        return;
+    }
     // Hold replies at the app's message queue until the test delivers them.
     let (tx, rx) = mpsc::channel();
     let mut a = app();

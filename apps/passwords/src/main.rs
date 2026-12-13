@@ -3468,7 +3468,7 @@ impl Passwords {
             if !self.vaults.is_empty() {
                 sub = sub.separator();
             }
-            sub = sub.item("Archive", "archive").enabled(!shared);
+            sub = sub.item(SharedString::new(item_archive()), "archive").english("Archive").enabled(!shared);
         }
         sub
     }
