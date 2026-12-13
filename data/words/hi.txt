@@ -27042,3 +27042,6 @@ Update the pool host
 
 Passwords couldn’t reopen the vault after the update.
 अपडेट के बाद Passwords तिजोरी दोबारा नहीं खोल सका।
+
+This version cannot run Account Pool. Install the matching Olo version.
+इस संस्करण में Account Pool नहीं चल सकता। Olo का संगत संस्करण इंस्टॉल करें।

@@ -1971,7 +1971,7 @@ impl Hub {
                 // Where it couldn't start, this one serves on, and says so.)
                 self.restarting = true;
                 self.tell();
-                if !hand_over(&self.shared, &self.open, &self.proxy) {
+                if hand_over(&self.shared, &self.open, &self.proxy) != Handover::Started {
                     self.restarting = false;
                     self.set_note(Some((olo_kit::words::tr("Token Pool couldn’t start again just now; it is still running.").to_owned(), true).into()));
                 }
@@ -5578,11 +5578,20 @@ pub fn start(app: &mut AppCx, hub: Hub, service: bool) {
     let saved = flags.clone();
     // (Upgraded the old way, in place: the sign-ins in play held as they
     // are for the new version too.)
+    let thaw = flags.clone();
+    let failed = shared.clone();
+    olo_kit::on_upgrade_check(
+        |file| olo_token_pool::replacement::check(file, olo_token_pool::replacement::ACCOUNT_DESKTOP),
+        move || {
+            thaw.thaw();
+            failed.drain.end();
+        },
+    );
     olo_kit::on_upgrade(move |_| Some(saved.freeze().0));
 
     let due = shared.clone();
     olo_kit::on_upgrade_due(move || {
-        if hand_over(&due, &flags, &proxy) {
+        if hand_over(&due, &flags, &proxy) != Handover::InPlace {
             return;
         }
         due.drain.begin();
@@ -5721,15 +5730,29 @@ fn wait_to_finish(shared: &std::sync::Weak<Shared>, open: &Open, ending: &[u64],
     }
 }
 
-fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
+#[derive(PartialEq)]
+enum Handover {
+    Started,
+    InPlace,
+    Refused,
+}
+
+fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> Handover {
+    let Ok(exe) = std::env::current_exe() else { return Handover::InPlace };
     let exe = std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
-    let mut cmd = std::process::Command::new(&exe);
+    let (exe, _account_lock) = match olo_token_pool::replacement::Program::open(&exe, olo_token_pool::replacement::ACCOUNT_DESKTOP) {
+        Ok(next) => next,
+        Err(e) => {
+            tracing::warn!("keeping the running pool: {e}");
+            return Handover::Refused;
+        }
+    };
+    let mut cmd = std::process::Command::new(exe.path());
     cmd.args(std::env::args_os().skip(1)).env(olo_xdg::NEW_INSTANCE, "1").env(KEPT_ENV, "1");
     // (The sockets and the pipe inherited by the copy alone, never made
     // inheritable here: `Drain::for_a_copy`.)
     if !shared.drain.for_a_copy(&mut cmd) {
-        return false;
+        return Handover::InPlace;
     }
     let finishing = shared.drain.finishing();
     match &finishing {
@@ -5775,7 +5798,7 @@ fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
             shared.drain.finished();
             tracing::warn!("pool: couldn’t start the new version beside this one ({e}); upgrading the old way");
             olo_kit::instance::listen(crate::APP_ID, proxy.clone());
-            return false;
+            return Handover::InPlace;
         }
     };
     tracing::info!(pid = child.id(), "pool: the new version takes every new request; finishing what this one has");
@@ -5806,12 +5829,12 @@ fn hand_over(shared: &Arc<Shared>, open: &Arc<Open>, proxy: &Proxy) -> bool {
             std::process::exit(0);
         }
         tracing::info!("pool: finished; staying as the keeper of the new version");
-        let e = olo_xdg::exec_self(std::process::Command::new(&exe).env(KEEPER_ENV, "1").env_remove(KEPT_ENV));
+        let e = olo_xdg::exec_self(std::process::Command::new(exe.path()).env(KEEPER_ENV, "1").env_remove(KEPT_ENV));
         tracing::warn!("pool: couldn’t become the keeper ({e}); ending");
         std::process::exit(0);
     });
     drop(child);
-    true
+    Handover::Started
 }
 
 #[cfg(test)]

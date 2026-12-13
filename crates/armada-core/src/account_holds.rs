@@ -30,17 +30,27 @@ impl ArmadaEngine {
         self.ownership.current.lock().unwrap().iter().find(|h| h.programs.contains(&cli)).cloned()
     }
 
+    fn account_lock(&self) -> std::io::Result<Option<File>> {
+        let Some(folder) = self.pool.folder(&self.home_dir) else { return Ok(None) };
+        olo_armada_proto::handover::account_lock(&folder)
+    }
+
+    /// Decide before the daemon begins to give up sockets and terminals.
+    /// A missing answer about ownership needs the same protection as a hold.
+    pub fn replacement_lock(&self) -> std::io::Result<(Option<File>, bool)> {
+        let lock = self.account_lock()?;
+        Ok((lock, self.pool.required(&self.home_dir) != Ok(false)))
+    }
+
     /// Readers use the last complete answer. Launch and sign-in ask again
     /// under the same lock the pool takes exclusively to begin a change.
     pub(crate) fn admit_program(&self, cli: CliKind) -> Result<Option<File>, String> {
         if matches!(cli, CliKind::Command | CliKind::Pi) {
             return Ok(None);
         }
-        let Some(folder) = self.pool.folder(&self.home_dir) else { return Ok(None) };
-        let lock = match File::open(folder) {
-            Ok(file) if file.lock_shared().is_ok() => Some(file),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            _ => {
+        let lock = match self.account_lock() {
+            Ok(lock) => lock,
+            Err(_) => {
                 let holds = self.account_holds();
                 let fallback = AccountHold { programs: vec![cli], reason: AccountReason::Unreadable };
                 return Err(holds.iter().find(|h| h.programs.contains(&cli)).unwrap_or(&fallback).line());

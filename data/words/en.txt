@@ -8925,3 +8925,4 @@ Update Armada for Account Pool
 Pool offline. Restart it.
 Update the pool host
 Passwords couldn’t reopen the vault after the update.
+This version cannot run Account Pool. Install the matching Olo version.

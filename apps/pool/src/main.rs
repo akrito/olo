@@ -323,11 +323,8 @@ fn keeper() -> std::process::ExitCode {
                     libc::SIGURG => {
                         // A new version installed: its keeper, in place (the
                         // mask, and what's pending, carry across).
-                        if let Ok(exe) = std::env::current_exe() {
-                            let exe = std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
-                            let e = olo_xdg::exec_self(std::process::Command::new(exe).env(ui::KEEPER_ENV, "1"));
-                            eprintln!("olo-pool: the keeper couldn’t become the new version: {e}");
-                        }
+                        let e = become_keeper();
+                        eprintln!("olo-pool: the keeper couldn’t become the new version: {e}");
                     }
                     s @ (libc::SIGTERM | libc::SIGINT | libc::SIGHUP) => {
                         for &p in &follow {
@@ -355,7 +352,11 @@ fn become_keeper() -> std::io::Error {
         Ok(e) => std::path::PathBuf::from(e.to_string_lossy().trim_end_matches(" (deleted)")),
         Err(e) => return e,
     };
-    olo_xdg::exec_self(std::process::Command::new(exe).env(ui::KEEPER_ENV, "1").env_remove(ui::KEPT_ENV).env_remove(olo_kit::restore::ENV))
+    let (next, _account_lock) = match Program::open(&exe, ACCOUNT_DESKTOP) {
+        Ok(next) => next,
+        Err(e) => return e,
+    };
+    olo_xdg::exec_self(std::process::Command::new(next.path()).env(ui::KEEPER_ENV, "1").env_remove(ui::KEPT_ENV).env_remove(olo_kit::restore::ENV))
 }
 
 /// Whether the version before this one (re-executing in place) had its
@@ -461,7 +462,14 @@ fn opener() -> std::process::ExitCode {
     std::process::ExitCode::from(status)
 }
 
+use olo_token_pool::replacement::{Program, ACCOUNT_DESKTOP};
+
+#[used]
+#[unsafe(link_section = ".olo.accounts")]
+static ACCOUNTS: [u8; ACCOUNT_DESKTOP.len()] = *ACCOUNT_DESKTOP;
+
 fn main() -> std::process::ExitCode {
+    std::hint::black_box(&ACCOUNTS);
     olo_crash::install();
     // Started as a separate Antigravity sign-in's `xdg-open`: that alone,
     // before anything of the pool's or a window's.

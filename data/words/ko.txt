@@ -26778,3 +26778,6 @@ Update the pool host
 
 Passwords couldn’t reopen the vault after the update.
 업데이트 후 Passwords에서 보관함을 다시 열 수 없었습니다.
+
+This version cannot run Account Pool. Install the matching Olo version.
+이 버전에서는 Account Pool을 실행할 수 없습니다. 호환되는 Olo 버전을 설치하세요.

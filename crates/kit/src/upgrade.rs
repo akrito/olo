@@ -11,7 +11,8 @@
 //! may wait for the windows' loopers: no looper waits for another.
 
 use std::{
-    os::fd::{AsFd, FromRawFd, OwnedFd},
+    fs::File,
+    os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
     path::PathBuf,
     sync::{
         Arc, OnceLock,
@@ -48,10 +49,26 @@ type Refusing = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 struct Hooks {
     save: Option<Save>,
     private: Option<Arc<Private>>,
+    check: Option<Arc<Check>>,
     due: Option<Due>,
     busy: Option<Busy>,
     move_window: Option<MoveWindow>,
     refusing: Option<Refusing>,
+}
+
+/// Check the candidate before the app saves its state. The kit executes
+/// that open file, including on moves and GPU resets. The app may return
+/// a file lock to keep through exec. A failed exec calls `failed` so the
+/// app can resume any work it stopped while saving.
+pub fn on_upgrade_check(check: impl Fn(&File) -> std::io::Result<Option<File>> + Send + Sync + 'static, failed: impl Fn() + Send + Sync + 'static) {
+    hooks().lock().unwrap_or_else(|e| e.into_inner()).check = Some(Arc::new(Check { check: Box::new(check), failed: Box::new(failed) }));
+}
+
+type CheckFile = dyn Fn(&File) -> std::io::Result<Option<File>> + Send + Sync;
+
+struct Check {
+    check: Box<CheckFile>,
+    failed: Box<dyn Fn() + Send + Sync>,
 }
 
 /// Which event caused this exec. A compositor loss alone says nothing
@@ -193,9 +210,15 @@ pub(crate) fn move_to(to: olo_kit_base::moving::MoveTo, reply: std::sync::mpsc::
     }
     // The whole app: said first (it is under way), then re-executed there
     // with its state, once the answer has gone.
+    let binary = match Binary::current().for_exec() {
+        Ok(binary) => binary,
+        Err(e) => {
+            let _ = reply.send(Moved::failed(e.to_string()));
+            return;
+        }
+    };
     let _ = reply.send(Moved { ok: true, error: None, pid: Some(std::process::id()) });
     tracing::info!("moving to another display");
-    let binary = Binary::current();
     std::thread::sleep(Duration::from_millis(150));
     let state = saved_state();
     binary.exec_with(state, false, None, Some(&env), None);
@@ -294,6 +317,7 @@ fn lost_compositor(binary: &Binary) {
         // as for an upgrade, and what is under way finishes first.
         wait_until_free();
     }
+    let Ok(binary) = binary.for_exec() else { return };
     let state = saved_state();
     // The person's app on an agent screen that has gone goes back to
     // their display.
@@ -308,8 +332,11 @@ fn lost_compositor(binary: &Binary) {
     }
     let reason = (!gpu && errors.is_none() && env.is_none()).then_some(UpgradeReason::Compositor);
     binary.exec_with(state, gpu, errors.map(|(_, n)| n), env.as_ref(), reason);
-    // (It couldn't: nothing to show on, nothing to become.)
-    olo_interface::quit();
+    // A resident pool still has work even without a compositor. Its
+    // failure hook resumed that work and it can take a later update.
+    if binary.checked.is_none() {
+        olo_interface::quit();
+    }
 }
 
 /// The way back to the person's display, if this is their app on an
@@ -445,6 +472,30 @@ impl Binary {
         now.is_some() && now != self.id
     }
 
+    fn for_exec(&self) -> std::io::Result<Next> {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let check = hooks().lock().unwrap_or_else(|e| e.into_inner()).check.clone();
+        let Some(check) = check else { return Ok(Next { path: self.path.clone(), checked: None }) };
+        let opened = File::options().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(&self.path);
+        let (file, lock) = opened
+            .and_then(|file| (check.check)(&file).map(|lock| (file, lock)))
+            .inspect_err(|e| {
+                tracing::warn!("keeping the running version: {e}");
+                (check.failed)();
+            })?;
+        // Both exec_self and exec_private resolve this path before
+        // close-on-exec closes the file. Neither trusts a second lookup.
+        let path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+        Ok(Next { path, checked: Some((file, lock, check)) })
+    }
+}
+
+struct Next {
+    path: PathBuf,
+    checked: Option<(File, Option<File>, Arc<Check>)>,
+}
+
+impl Next {
     /// Replaces this process with the binary now on disk, handing it
     /// `state` (and, when the GPU device was lost, when that was), with
     /// the environment `env` changes (another display's: a move).
@@ -481,6 +532,9 @@ impl Binary {
         } else {
             olo_xdg::exec_self(&cmd)
         };
+        if let Some((_, _, check)) = &self.checked {
+            (check.failed)();
+        }
         tracing::warn!(?e, "could not start the upgraded binary; carrying on");
     }
 }
@@ -529,6 +583,9 @@ pub(crate) fn init() {
                 };
                 if buf[..n].contains(&LOST) {
                     lost_compositor(&binary);
+                    if hooks().lock().unwrap_or_else(|e| e.into_inner()).check.is_some() {
+                        continue;
+                    }
                     return;
                 }
                 if !binary.changed() {
@@ -540,7 +597,8 @@ pub(crate) fn init() {
                     return;
                 }
                 wait_until_free();
-                binary.exec_with(saved_state(), false, None, None, Some(UpgradeReason::Binary));
+                let Ok(next) = binary.for_exec() else { continue };
+                next.exec_with(saved_state(), false, None, None, Some(UpgradeReason::Binary));
             }
         })
         .ok();
@@ -618,5 +676,57 @@ mod tests {
                 assert_eq!(status.code(), Some(42));
             }
         }
+    }
+
+    /// A package update can replace the file while the app saves.
+    /// The image that passed the check still has to receive the state.
+    #[test]
+    fn a_checked_upgrade_uses_the_same_file_with_and_without_a_private_reader() {
+        use std::os::unix::fs::symlink;
+        const CASE: &str = "upgrade::tests::a_checked_upgrade_uses_the_same_file_with_and_without_a_private_reader";
+        const CHILD: &str = "OLO_TEST_CHECKED_UPGRADE";
+        let Ok(route) = std::env::var(CHILD) else {
+            for route in ["ordinary", "private", "move", "gpu"] {
+                let dir = tempfile::tempdir().unwrap();
+                let root = dir.path();
+                let status = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", CASE, "--nocapture"])
+                    .env_clear()
+                    .env("HOME", root)
+                    .env("TMPDIR", root)
+                    .env("XDG_RUNTIME_DIR", root)
+                    .env("XDG_CONFIG_HOME", root)
+                    .env("XDG_STATE_HOME", root)
+                    .env("CODEX_HOME", root.join("codex"))
+                    .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+                    .env(CHILD, route)
+                    .status()
+                    .unwrap();
+                assert_eq!(status.code(), Some(42), "{route} executed the replacement");
+            }
+            return;
+        };
+        let path = std::env::temp_dir().join("next");
+        if path.exists() {
+            assert_eq!(std::env::var_os("OLO_UPGRADE_FD").is_some(), route == "private");
+            assert_eq!(std::env::var_os("OLO_TEST_MOVED").is_some(), route == "move");
+            assert_eq!(std::env::var_os(GPU_LOST_ENV).is_some(), route == "gpu");
+            std::process::exit(42);
+        }
+        symlink(std::env::current_exe().unwrap(), &path).unwrap();
+        let binary = Binary { path: path.clone(), id: None };
+        if route == "private" {
+            on_upgrade_reader(|_, _| Some(std::fs::File::open("/dev/null").unwrap().into()), || {});
+        }
+        on_upgrade_check(|_| Err(std::io::Error::other("incompatible")), || {});
+        assert!(binary.for_exec().is_err());
+        on_upgrade_check(|_| Ok(None), || {});
+        let binary = binary.for_exec().unwrap();
+        let reason = matches!(route.as_str(), "ordinary" | "private").then_some(UpgradeReason::Binary);
+        std::fs::remove_file(&path).unwrap();
+        symlink("/bin/false", path).unwrap();
+        let moved = (route == "move").then(|| olo_kit_base::moving::MoveTo { set: vec![("OLO_TEST_MOVED".into(), "yes".into())], ..Default::default() });
+        binary.exec_with(None, route == "gpu", None, moved.as_ref(), reason);
+        panic!("exec failed");
     }
 }

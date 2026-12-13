@@ -27044,3 +27044,6 @@ Actualiza el servicio del grupo
 
 Passwords couldn’t reopen the vault after the update.
 Passwords no pudo volver a abrir la bóveda tras la actualización.
+
+This version cannot run Account Pool. Install the matching Olo version.
+Esta versión no admite Account Pool. Instala la versión de Olo correspondiente.

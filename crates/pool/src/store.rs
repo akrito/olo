@@ -724,7 +724,7 @@ pub fn lock_within(path: &Path, wait: Duration) -> Option<std::fs::File> {
     }
 }
 
-fn ownership_present(vault: &Path) -> bool {
+pub(crate) fn ownership_present(vault: &Path) -> bool {
     !matches!(std::fs::symlink_metadata(vault.with_file_name(OWNERS)), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
 }
 

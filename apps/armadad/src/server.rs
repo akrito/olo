@@ -166,6 +166,10 @@ static TAKES_PEOPLES_SOCKET: [u8; olo_armada_proto::handover::TAKES_PEOPLES_SOCK
 #[unsafe(link_section = ".olo.handover.jobs")]
 static TAKES_JOB_TERMINALS: [u8; olo_armada_proto::handover::TAKES_JOB_TERMINALS.len()] = *olo_armada_proto::handover::TAKES_JOB_TERMINALS;
 
+#[used]
+#[unsafe(link_section = ".olo.accounts")]
+static ACCOUNTS: [u8; olo_armada_proto::handover::ACCOUNT_DAEMON.len()] = *olo_armada_proto::handover::ACCOUNT_DAEMON;
+
 /// The most the daemon waits, handing itself to its next build, for what the people's socket
 /// has in service to be answered ([`olo_armada_core::endpoints::Asks`]). What isn't answered
 /// by then is cut, as all of it was before.
@@ -345,6 +349,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
 
     // This build's words, named where the linker keeps them ([`TAKES_PEOPLES_SOCKET`],
     // [`TAKES_JOB_TERMINALS`]).
+    std::hint::black_box(&ACCOUNTS);
     std::hint::black_box(&TAKES_PEOPLES_SOCKET);
     std::hint::black_box(&TAKES_JOB_TERMINALS);
     // Named as it is however it was started. (Executed from its descriptor, as a build
@@ -564,6 +569,14 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                 // taken meanwhile; any other binds its own, as every build did, and asks
                 // made till it has are refused.)
                 let next = crate::handoff::Next::open(&exe);
+                let Ok((_lock, required)) = engine.replacement_lock() else {
+                    tracing::warn!("Account Pool ownership cannot be checked. Keeping the running daemon.");
+                    continue;
+                };
+                if required && !next.as_ref().is_some_and(|n| n.takes_accounts()) {
+                    tracing::warn!("Account Pool needs a compatible daemon. Keeping the running daemon.");
+                    continue;
+                }
                 // (Only while its path is the socket's file still: one bound there since by
                 // another program, the next build binds its own, and asks whether another
                 // daemon answers there first.)
@@ -668,7 +681,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                     tracing::info!("handing itself to its next build {} ms after it was asked to, {} ms of them waiting for the jobs' steps under way", asked.elapsed().as_millis(), stepped.as_millis());
                     // (From the very file that said it takes what is handed to it.)
                     let err = match &next {
-                        Some(next) => next.exec(handing || !job_entries.is_empty(), &env),
+                        Some(next) => next.exec(required || handing || !job_entries.is_empty(), &env),
                         None => crate::handoff::exec_by_path(&exe, &env),
                     };
                     if handing {

@@ -29,6 +29,37 @@ pub const JOBS_SECTION: &str = ".olo.handover.jobs";
 /// terminal goes on across the update, its terminal read and its log kept by this build.
 pub const TAKES_JOB_TERMINALS: &[u8; 38] = b"olo-armadad takes the jobs' terminals\n";
 
+/// The role matters. A desktop pool cannot take a host pool's place.
+pub const ACCOUNT_DAEMON: &[u8; 27] = b"olo-armadad Account Pool 1\n";
+pub const ACCOUNT_HOST: &[u8; 29] = b"olo-pool-host Account Pool 1\n";
+pub const ACCOUNT_DESKTOP: &[u8; 24] = b"olo-pool Account Pool 1\n";
+
+pub fn takes_accounts(file: &std::fs::File, role: &[u8]) -> bool {
+    file_says(file, ".olo.accounts", role)
+}
+
+/// Set Up asks the staged program before installing it. Read the same
+/// section that a running owner will check when asked to hand over.
+pub fn report_accounts(role: &[u8]) -> std::process::ExitCode {
+    if std::fs::File::open("/proc/self/exe").is_ok_and(|file| takes_accounts(&file, role)) {
+        print!("{}", String::from_utf8_lossy(role));
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    }
+}
+
+/// The pool needs this folder exclusively to begin an account change.
+/// Keep it shared until a launch or a replacement has finished.
+pub fn account_lock(folder: &std::path::Path) -> std::io::Result<Option<std::fs::File>> {
+    let file = match std::fs::File::open(folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        other => other?,
+    };
+    file.lock_shared()?;
+    Ok(Some(file))
+}
+
 /// The most a look at a file reads of it, all told: its header, its section headers (at
 /// most [`MAX_SECTIONS`]), their names, and the word.
 pub const MAX_READ: u64 = 64 + MAX_SECTIONS * 64 + MAX_NAMES + MAX_WORD;

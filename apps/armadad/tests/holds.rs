@@ -51,6 +51,10 @@ impl Daemon {
             .arg(dir.join("state/sock/armadad.sock"))
             .env_clear()
             .envs(env(&dir))
+            .env("TMPDIR", &*dir)
+            .env("CODEX_HOME", dir.join("home/.codex"))
+            .env("CLAUDE_CONFIG_DIR", dir.join("home/.claude"))
+            .env("OLO_ARMADA_POOL_SOCK", dir.join("state/pool.sock"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log)
@@ -660,4 +664,45 @@ fn jobs_are_archived_and_put_back_with_oa_job() {
     assert_eq!(code, 2);
     assert!(err.contains("doesn't take --ended"), "{err}");
     assert_eq!(d.run(&["job", "cancel", &long]).0, 0);
+}
+
+#[test]
+#[ignore = "live: the scratch daemon keeps serving if its replacement cannot protect an account"]
+fn an_older_daemon_cannot_take_an_account_in_use() {
+    use std::os::unix::fs::symlink;
+    const HANG_GUARD: u64 = 75;
+    let mut d = Daemon::start_from("ownership", Some(()));
+    let exe = d.dir.join("bin/olo-armadad");
+    let log = d.dir.join("daemon.log");
+    let marker = d.dir.join("state/pool-clients.json");
+    std::fs::write(&marker, r#"{"accounts_required":true}"#).unwrap();
+    let signal = |child: &Child| {
+        // SAFETY: only the daemon started above gets this signal.
+        assert_eq!(unsafe { libc::kill(child.id() as i32, libc::SIGURG) }, 0);
+    };
+    let next = d.dir.join("bin/next");
+    symlink("/bin/false", &next).unwrap();
+    std::fs::rename(&next, &exe).unwrap();
+    signal(&d.child);
+    until(HANG_GUARD, "the daemon decided whether to hand over", || {
+        d.child.try_wait().unwrap().is_some() || std::fs::read_to_string(&log).unwrap().contains("Account Pool")
+    });
+    assert!(d.child.try_wait().unwrap().is_none(), "an incompatible replacement took over");
+    let held = || d.run(&["status"]).1.contains("Restart the pool host");
+    assert!(held(), "the original daemon lost the hold");
+
+    // A compatible build takes the same socket and rechecks the marker.
+    symlink(env!("CARGO_BIN_EXE_olo-armadad"), &next).unwrap();
+    std::fs::rename(&next, &exe).unwrap();
+    let pushes = d.pushes();
+    assert!(held());
+    signal(&d.child);
+    loop {
+        match pushes.recv_timeout(Duration::from_secs(HANG_GUARD)) {
+            Ok(_) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(e) => panic!("the first daemon did not hand over: {e}"),
+        }
+    }
+    until(HANG_GUARD, "the replacement reports the same hold", held);
 }

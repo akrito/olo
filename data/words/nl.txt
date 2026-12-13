@@ -27039,3 +27039,6 @@ Werk de pooldienst bij
 
 Passwords couldn’t reopen the vault after the update.
 Passwords kon de kluis na de update niet opnieuw openen.
+
+This version cannot run Account Pool. Install the matching Olo version.
+Deze versie ondersteunt Account Pool niet. Installeer de bijbehorende versie van Olo.

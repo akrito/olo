@@ -160,7 +160,8 @@ async fn run<R: Reach>(reach: &R, script: &str, input: Option<&[u8]>) -> Result<
 }
 
 fn last(said: &str) -> String {
-    said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("the host said nothing").trim().trim_start_matches("olo-pool-host: ").to_owned()
+    let line = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("the host said nothing").trim().trim_start_matches("olo-pool-host: ");
+    if line == olo_token_pool::replacement::INCOMPATIBLE { olo_kit::words::tr(olo_token_pool::replacement::INCOMPATIBLE).to_owned() } else { line.to_owned() }
 }
 
 /// What [`PROBE`] wrote, read.
@@ -258,6 +259,26 @@ pub async fn ask<R: Reach>(reach: &R, ask: &Ask) -> Result<Value, String> {
     ask_surely(reach, ask).await.map_err(Failed::said)
 }
 
+/// Run as the account that owns the pool. Older pools omit the marker
+/// entirely. An unreadable file or a link also needs a capable successor.
+/// The running owner checks its own open file again at handover.
+pub fn check_account_program(candidate: &str, role: &[u8]) -> String {
+    let word = shell_word(std::str::from_utf8(role).unwrap().trim_end());
+    let why = shell_word(olo_token_pool::replacement::INCOMPATIBLE);
+    format!(
+        r#"cfg="${{XDG_CONFIG_HOME:-$HOME/.config}}/olo"
+clients="$cfg/pool-clients.json"
+if [ -e "$cfg/pool.accounts" ] || [ -L "$cfg/pool.accounts" ] || [ -L "$clients" ] ||
+   {{ [ -d "$cfg" ] && [ ! -x "$cfg" ]; }} ||
+   {{ [ -e "$clients" ] && {{ [ ! -f "$clients" ] || [ ! -r "$clients" ] || grep -q '"accounts_required"' "$clients" || [ "$?" -ne 1 ]; }}; }}; then
+  if ! word=$(timeout 10 {candidate} --account-pool-revision) || [ "$word" != {word} ]; then
+    echo {why}
+    exit 8
+  fi
+fi"#
+    )
+}
+
 /// The script that puts the program `name` in its place and its service to
 /// work: the account's own unit where it has systemd (kept running while
 /// it is signed out, where the host lets it), else started now. When a
@@ -276,8 +297,10 @@ pub async fn ask<R: Reach>(reach: &R, ask: &Ask) -> Result<Value, String> {
 pub fn service_script(name: &str) -> String {
     let (gateway, proxy) = (olo_token_pool::gateway::PORT, olo_token_pool::intercept::PORT);
     let quoted_name = shell_word(name);
+    let check = check_account_program(&format!(r#""$d"/{quoted_name}"#), olo_token_pool::replacement::ACCOUNT_HOST);
     format!(
         "set -e; d=\"$HOME\"/{DIR}; \
+             {check}; \
              prev=$(readlink \"$d/olo-pool-host\" 2> /dev/null || true); \
              own=0; if [ -x \"$d/olo-pool-host\" ] && echo '{{\"do\":\"status\"}}' | \"$d/olo-pool-host\" ctl > /dev/null 2>&1; then own=1; fi; \
              ln -sfn {quoted_name} \"$d/olo-pool-host\"; \
@@ -327,10 +350,11 @@ pub async fn install<R: Reach>(reach: &R) -> Result<(), String> {
             return Err(if uname.is_empty() { olo_kit::words::tr("Olo has no Token Pool for that host.").to_string() } else { olo_kit::tr!("Olo has no Token Pool for {}.", uname).to_string() });
         };
         // (Whole, able to run there, and in its place in one move.)
+        let check = check_account_program(r#""$t""#, olo_token_pool::replacement::ACCOUNT_HOST);
         let takes = format!(
             "set -e; d=\"$HOME\"/{DIR}; mkdir -p \"$d\"; chmod 700 \"$d\"; t=\"$d/.new.$$\"; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; \
              if [ \"$(wc -c < \"$t\" | tr -d ' ')\" != {len} ]; then echo 'it came short'; exit 3; fi; chmod 755 \"$t\"; \
-             if ! \"$t\" --version > /dev/null 2>&1; then echo 'it does not run here'; exit 4; fi; mv -f \"$t\" \"$d/{name}\"",
+             if ! \"$t\" --version > /dev/null 2>&1; then echo 'it does not run here'; exit 4; fi; {check}; mv -f \"$t\" \"$d/{name}\"",
             len = bytes.len()
         );
         let (ok, said) = run(reach, &takes, Some(bytes)).await?;
@@ -1244,6 +1268,8 @@ mod tests {
             let path = format!("{}:{}", bin_dir.display(), std::env::var("PATH").unwrap_or_default());
             std::process::Command::new("sh")
                 .args(["-c", &service_script("olo-pool-host-new")])
+                .env("CLAUDE_CONFIG_DIR", home.join("claude"))
+                .env("CODEX_HOME", home.join("codex"))
                 .env("HOME", &home)
                 .env("XDG_RUNTIME_DIR", &runtime)
                 .env("XDG_CONFIG_HOME", home.join(".config"))
@@ -1278,6 +1304,21 @@ mod tests {
         assert!(!ctl_seen.contains("\"stop\""), "handover must not stop pool: {ctl_seen}");
         let sys_seen = std::fs::read_to_string(&sys_log).unwrap();
         assert!(!sys_seen.contains("restart"), "handover must not restart systemd unit: {sys_seen}");
+
+        // An older host can answer upgrade but cannot keep a pending change.
+        let config = home.join(".config/olo");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("pool-clients.json"), r#"{"accounts_required":true}"#).unwrap();
+        assert!(!run_case("upgrading").status.success(), "installed a host without Account Pool support");
+        assert_eq!(std::fs::read_link(&link).unwrap(), std::path::Path::new("olo-pool-host-old"));
+        assert!(!std::fs::read_to_string(&ctl_log).unwrap().contains("upgrade"));
+        assert!(std::fs::read_to_string(&sys_log).unwrap().is_empty());
+
+        let new = pool_dir.join("olo-pool-host-new");
+        let body = std::fs::read_to_string(&new).unwrap();
+        std::fs::write(&new, body.replacen("#!/bin/sh", "#!/bin/sh\nif [ \"$1\" = --account-pool-revision ]; then echo 'olo-pool-host Account Pool 1'; exit 0; fi", 1)).unwrap();
+        assert!(run_case("upgrading").status.success());
+        assert_eq!(std::fs::read_link(&link).unwrap(), std::path::Path::new("olo-pool-host-new"));
     }
 
     #[test]

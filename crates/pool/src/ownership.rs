@@ -238,6 +238,15 @@ pub struct Change {
 }
 
 impl Change {
+    // Armada and the pool hold this folder shared while starting an
+    // agent, installing credentials or handing over to another build.
+    // The folder exists even before the first ownership record.
+    fn lock_change() -> Result<std::fs::File, String> {
+        let folder = std::fs::File::open(olo_xdg::config_dir()).map_err(|e| e.to_string())?;
+        folder.try_lock().map_err(|_| "The pool store is busy.")?;
+        Ok(folder)
+    }
+
     fn current(&self, store: &store::Store) -> Result<(Document, Program), String> {
         let p = self.provider;
         let stale = "The pool’s ownership record has changed.";
@@ -274,10 +283,7 @@ impl Change {
     /// Record intent first. A restart during the drain must keep this
     /// program held even if there was no ownership file before the change.
     pub fn begin(&self, pool: &crate::gateway::Shared) -> Result<(), String> {
-        // Armada holds this folder shared from admission through spawn or
-        // credential installation. It exists even before the first record.
-        let folder = std::fs::File::open(olo_xdg::config_dir()).map_err(|e| e.to_string())?;
-        folder.try_lock().map_err(|_| "The pool store is busy.")?;
+        let _folder = Self::lock_change()?;
         let result = pool.ownership_step(
             false,
             |store| self.current(store),
@@ -310,6 +316,7 @@ impl Change {
     /// Run on a worker once the handoff and the drain are complete.
     /// A return to Token Pool needs independent sign-ins.
     pub fn finish(&self, pool: &crate::gateway::Shared) -> Result<(), String> {
+        let _folder = Self::lock_change()?;
         let p = self.provider;
         let local = LOCAL.get().ok_or("The pool’s accounts aren’t open.")?;
         {

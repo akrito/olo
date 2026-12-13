@@ -486,11 +486,13 @@ fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
     if !next.is_file() {
         return Err(HandOverError::Failed(format!("the new version isn’t there: {}", next.display())));
     }
+    let (next, _account_lock) = crate::replacement::Program::open(&next, crate::replacement::ACCOUNT_HOST)
+        .map_err(|e| HandOverError::Failed(e.to_string()))?;
     // Hold every provider's claim gate from before the final flush until this
     // copy has retired, so no reset claim can start or stay in flight across
     // the successor reading the vault (matching `apps/pool/src/ui.rs`).
     let _claims_held = shared.claims_closed(Duration::from_secs(30)).ok_or_else(|| HandOverError::Deferred("a reset credit claim is still under way; deferring upgrade".into()))?;
-    let mut cmd = std::process::Command::new(&next);
+    let mut cmd = std::process::Command::new(next.path());
     cmd.arg("serve").env(KEPT_ENV, "1");
     // (The sockets and the pipe inherited by the copy alone, never made
     // inheritable here: `Drain::for_a_copy`.)
@@ -537,7 +539,7 @@ fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
         if kept {
             std::process::exit(0);
         }
-        let e = olo_xdg::exec_self(std::process::Command::new(&next).arg("keep"));
+        let e = olo_xdg::exec_self(std::process::Command::new(next.path()).arg("keep"));
         eprintln!("olo-pool-host: couldn’t become the keeper ({e}); ending");
         std::process::exit(0);
     });

@@ -295,6 +295,11 @@ impl Next {
         Some(Next { file, path: path.to_owned(), takes_peoples_socket, takes_job_terminals })
     }
 
+    pub fn takes_accounts(&self) -> bool {
+        use olo_armada_proto::handover;
+        handover::takes_accounts(&self.file, handover::ACCOUNT_DAEMON)
+    }
+
     /// Executes it in place of this process, with this process's arguments and environment
     /// and `env` set: by its descriptor (`fexecve`) where `handing` (it takes the people's
     /// socket or the jobs' terminals, open across the exec for it), else by its path, as every

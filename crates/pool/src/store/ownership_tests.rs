@@ -315,6 +315,10 @@ async fn changing(store: Store) {
     assert_eq!(reply.text().await.unwrap(), "last");
     change.drained().await;
     assert!(Change { id: "another".into(), ..change }.finish(&pool).is_err());
+    let handover = std::fs::File::open(path().parent().unwrap()).unwrap();
+    handover.lock_shared().unwrap();
+    assert!(change.finish(&pool).is_err(), "ownership changed during a handover");
+    drop(handover);
     change.finish(&pool).unwrap();
     assert!(change.begin(&pool).is_err(), "a stale generation opened another change");
     let (store, kept) = Store::open().unwrap();

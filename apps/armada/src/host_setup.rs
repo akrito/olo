@@ -987,12 +987,14 @@ pub enum StepAction {
         user: String,
     },
     InstallBinaryFromLocal {
+        target_user: String,
         local_path: PathBuf,
         sha256_hex: String,
         /// Its length as it was looked at: root reads no more than one byte past it.
         len: u64,
     },
     InstallBinaryFromRelease {
+        target_user: String,
         arch: String,
         fetcher: Fetcher,
     },
@@ -1249,7 +1251,7 @@ pub(crate) fn plan_setup_for_release(
         if let Some(local_path) = &probe.local_binary_path {
             let sha = local_sha.clone().unwrap_or_default();
             let len = std::fs::metadata(local_path).map_or(0, |m| m.len());
-            let action = StepAction::InstallBinaryFromLocal { local_path: local_path.clone(), sha256_hex: sha, len };
+            let action = StepAction::InstallBinaryFromLocal { target_user: target_user.clone(), local_path: local_path.clone(), sha256_hex: sha, len };
             steps.push(SetupStep {
                 id: "install-binary",
                 title: if another_build { olo_kit::words::tr("Update olo-armadad and the \u{201c}oa\u{201d} command").into() } else { olo_kit::words::tr("Install olo-armadad and the \u{201c}oa\u{201d} command").into() },
@@ -1269,7 +1271,7 @@ pub(crate) fn plan_setup_for_release(
                     detail: olo_kit::words::tr("Neither curl nor wget was found on the target host, and no matching-architecture local olo-armadad binary is available to upload.").into(),
                 });
             };
-            let action = StepAction::InstallBinaryFromRelease { arch: release_arch.to_owned(), fetcher };
+            let action = StepAction::InstallBinaryFromRelease { target_user: target_user.clone(), arch: release_arch.to_owned(), fetcher };
             steps.push(SetupStep {
                 id: "install-binary",
                 title: olo_kit::words::tr("Download and install olo-armadad and the \u{201c}oa\u{201d} command").into(),
@@ -3637,6 +3639,7 @@ fn keys_unread_said() -> String {
 fn said_of_the_account(line: &str) -> Option<String> {
     let mut parts = line.trim_end().split('\t');
     match (parts.next()?, parts.next(), parts.next()) {
+        (olo_token_pool::replacement::INCOMPATIBLE, None, None) => Some(olo_kit::words::tr(olo_token_pool::replacement::INCOMPATIBLE).to_owned()),
         (LINK_IN_THE_WAY, Some(path), Some(to)) => Some(olo_kit::tr!(
             "{} is a link to {}: Set Up makes nothing through a link in olo-agent-armada\u{2019}s home. Take the link away as olo-agent-armada, then click Try Again.",
             path,
@@ -3788,7 +3791,7 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
             cmds.join("\n")
         }
         StepAction::TakeBackSudo { user } => take_back_sudo_script(user, SUDOERS_DIR, preview),
-        StepAction::InstallBinaryFromLocal { local_path, sha256_hex, len } => {
+        StepAction::InstallBinaryFromLocal { target_user, local_path, sha256_hex, len } => {
             // (Root copies it once into a folder of its own, made new, and checks and installs
             // that copy: what it was given to read, another account (an agent, where it is the
             // person's) can't change between the check and the copy. The file is read by who
@@ -3815,7 +3818,9 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 "if [ -n \"${{SUDO_USER:-}}\" ]; then\n  timeout 120 runuser -u \"$SUDO_USER\" -- cat -- \"$src\" \\\n    | head -c {cap} > \"$r/olo-armadad\"\nelse\n  timeout 120 head -c {cap} -- \"$src\" > \"$r/olo-armadad\"\nfi"
             ));
             cmds.push(format!("printf '%s  %s\\n' \\\n  '{sha}' \\\n  \"$r/olo-armadad\" | sha256sum -c -"));
-            cmds.push(format!("install -m 0755 \"$r/olo-armadad\" \\\n  '{INSTALL_BIN_PATH}.tmp' \\\n  && mv -f '{INSTALL_BIN_PATH}.tmp' \\\n  '{INSTALL_BIN_PATH}'"));
+            cmds.push(format!("install -m 0755 \"$r/olo-armadad\" \\\n  '{INSTALL_BIN_PATH}.tmp'"));
+            cmds.push(as_the_account(target_user, &olo_pool_ui::remote::check_account_program(&format!("'{INSTALL_BIN_PATH}.tmp'"), olo_armada_proto::handover::ACCOUNT_DAEMON)));
+            cmds.push(format!("mv -f '{INSTALL_BIN_PATH}.tmp' \\\n  '{INSTALL_BIN_PATH}'"));
             cmds.push(format!("ln -sf '{INSTALL_BIN_PATH}' '{INSTALL_CLI_PATH}'"));
             cmds.push(format!("'{INSTALL_BIN_PATH}' --version"));
             if !is_local && preview {
@@ -3824,7 +3829,7 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
             }
             cmds.join("\n")
         }
-        StepAction::InstallBinaryFromRelease { arch, fetcher } => {
+        StepAction::InstallBinaryFromRelease { target_user, arch, fetcher } => {
             let asset = format!("olo-armadad-linux-{arch}");
             let mut cmds = Vec::new();
             if !preview {
@@ -3846,7 +3851,9 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 }
             }
             cmds.push(format!("(cd \"$tmp\" && sha256sum -c '{asset}.sha256')"));
-            cmds.push(format!("install -m 0755 \"$tmp/{asset}\" \\\n  '{INSTALL_BIN_PATH}.tmp' \\\n  && mv -f '{INSTALL_BIN_PATH}.tmp' \\\n  '{INSTALL_BIN_PATH}'"));
+            cmds.push(format!("install -m 0755 \"$tmp/{asset}\" \\\n  '{INSTALL_BIN_PATH}.tmp'"));
+            cmds.push(as_the_account(target_user, &olo_pool_ui::remote::check_account_program(&format!("'{INSTALL_BIN_PATH}.tmp'"), olo_armada_proto::handover::ACCOUNT_DAEMON)));
+            cmds.push(format!("mv -f '{INSTALL_BIN_PATH}.tmp' \\\n  '{INSTALL_BIN_PATH}'"));
             cmds.push(format!("ln -sf '{INSTALL_BIN_PATH}' '{INSTALL_CLI_PATH}'"));
             cmds.push(format!("'{INSTALL_BIN_PATH}' --version"));
             cmds.join("\n")
@@ -4156,6 +4163,7 @@ if [ -d \"/run/user/$uid\" ]; then export XDG_RUNTIME_DIR=\"/run/user/$uid\"; fi
             } else {
                 ""
             };
+            let check = olo_pool_ui::remote::check_account_program(r#""$t""#, olo_token_pool::replacement::ACCOUNT_HOST);
             let handover = olo_pool_ui::remote::service_script(&prog);
             let account_body = format!(
                 "{check_links}\n\
@@ -4167,6 +4175,7 @@ trap 'rm -f \"$t\"' EXIT\n\
 cp -- \"$1\" \"$t\"\n\
 chmod 0755 \"$t\"\n\
 if ! \"$t\" --version >/dev/null 2>&1; then echo 'The Token Pool binary does not run on this host' >&2; exit 4; fi\n\
+{check}\n\
 mv -f \"$t\" \".local/share/olo/pool/{prog_q}\"\n\
 {handover}\n\
 find .local/share/olo/pool -type f -name 'olo-pool-host-*' ! -name '{prog_q}' -mmin +10 -exec rm -f {{}} + 2>/dev/null || true"
@@ -6109,6 +6118,55 @@ mod tests {
         assert!(!reason.chars().any(char::is_control), "{reason:?}");
     }
 
+    #[test]
+    fn both_installers_leave_the_daemon_in_place_when_the_candidate_cannot_keep_a_hold() {
+        use std::os::unix::fs::symlink;
+        let dir = crate::test_dir::TestDir::new("install");
+        let tools = dir.join("tools");
+        let config = dir.join(".config/olo");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::create_dir(&tools).unwrap();
+        for tool in ["sh", "cat", "timeout", "head", "mktemp", "install", "mv", "ln", "rm", "sha256sum", "grep"] {
+            symlink(format!("/usr/bin/{tool}"), tools.join(tool)).unwrap();
+        }
+        daemon_status_tool(&tools, "runuser", r#"test "$2" = sam || exit 1
+shift 3
+exec "$@""#);
+        daemon_status_tool(&tools, "curl", r#"cat "$HOME/${3##*/}" > "$3""#);
+        let name = "olo-armadad-linux-x86_64";
+        daemon_status_tool(&dir, name, r#"if [ "$1" = --account-pool-revision ] && [ -e "$HOME/capable" ]; then echo 'olo-armadad Account Pool 1'; fi"#);
+        let source = dir.join(name);
+        let sha = file_sha256_hex(&source).unwrap();
+        std::fs::write(dir.join(format!("{name}.sha256")), format!("{sha}  {name}\n")).unwrap();
+        let installed = dir.join("olo-armadad");
+        for action in [
+            StepAction::InstallBinaryFromLocal { target_user: "sam".into(), local_path: source.clone(), sha256_hex: sha.clone(), len: source.metadata().unwrap().len() },
+            StepAction::InstallBinaryFromRelease { target_user: "sam".into(), arch: "x86_64".into(), fetcher: Fetcher::Curl },
+        ] {
+            let script = render_step_script(&action, true, false)
+                .replace("/var/tmp/", &format!("{}/", dir.display()))
+                .replace(INSTALL_BIN_PATH, installed.to_str().unwrap())
+                .replace(INSTALL_CLI_PATH, dir.join("oa").to_str().unwrap());
+            assert!(!script.contains("/usr/local/") && !script.contains("/var/tmp/"));
+            let run = || Command::new("/bin/sh").args(["-ec", &script]).env_clear().env("PATH", &tools).env("HOME", &*dir)
+                .env("CODEX_HOME", dir.join("codex")).env("CLAUDE_CONFIG_DIR", dir.join("claude")).env("TMPDIR", &*dir).output().unwrap();
+            let result = run();
+            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+            assert_eq!(std::fs::read(&installed).unwrap(), std::fs::read(&source).unwrap());
+            for (file, body) in [("pool.accounts", "unknown"), ("pool-clients.json", r#"{"accounts_required":true}"#)] {
+                std::fs::write(&installed, "current").unwrap();
+                std::fs::write(config.join(file), body).unwrap();
+                assert!(!run().status.success(), "installed a daemon without Account Pool support");
+                assert_eq!(std::fs::read_to_string(&installed).unwrap(), "current");
+                std::fs::write(dir.join("capable"), "").unwrap();
+                assert!(run().status.success(), "could not install a compatible build");
+                assert_eq!(std::fs::read(&installed).unwrap(), std::fs::read(&source).unwrap());
+                std::fs::remove_file(dir.join("capable")).unwrap();
+                std::fs::remove_file(config.join(file)).unwrap();
+            }
+        }
+    }
+
     fn daemon_status_tool(bin: &Path, name: &str, body: &str) {
         use std::os::unix::fs::PermissionsExt as _;
         let path = bin.join(name);
@@ -6533,8 +6591,8 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             StepAction::CreateDedicatedUser { user: u.into(), key: key.clone(), key_on_input: false },
             StepAction::CreateDedicatedUser { user: u.into(), key: None, key_on_input: false },
             StepAction::TakeBackSudo { user: u.into() },
-            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/usr/local/bin/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
-            StepAction::InstallBinaryFromRelease { arch: "x86_64".into(), fetcher: Fetcher::Curl },
+            StepAction::InstallBinaryFromLocal { target_user: "sam".into(), local_path: PathBuf::from("/usr/local/bin/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
+            StepAction::InstallBinaryFromRelease { target_user: "sam".into(), arch: "x86_64".into(), fetcher: Fetcher::Curl },
             StepAction::InstallShell { user: u.into(), install: true },
             StepAction::InstallScreenLibraries { manager: "apt-get".into() },
             StepAction::LetRunContainers { user: u.into(), manager: "apt-get".into(), lacks: vec!["podman".into(), "userbus".into()], subids: true, as_root: true },
@@ -6555,7 +6613,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
         let login = [
             StepAction::LetRunContainers { user: "sam".into(), manager: "dnf".into(), lacks: vec!["podman".into()], subids: true, as_root: true },
             StepAction::EnableUserLinger { user: "sam".into() },
-            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/home/sam/.local/olo/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
+            StepAction::InstallBinaryFromLocal { target_user: "sam".into(), local_path: PathBuf::from("/home/sam/.local/olo/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
         ];
         for (action, home) in setup.iter().map(|a| (a, home.as_str())).chain(login.iter().map(|a| (a, "/home/sam"))) {
             if !step_runs_as_root(action) {
@@ -6624,8 +6682,8 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             StepAction::CreateDedicatedUser { user: u.into(), key: key.clone(), key_on_input: true },
             StepAction::CreateDedicatedUser { user: u.into(), key: key.clone(), key_on_input: false },
             StepAction::TakeBackSudo { user: u.into() },
-            StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/usr/local/bin/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
-            StepAction::InstallBinaryFromRelease { arch: "x86_64".into(), fetcher: Fetcher::Curl },
+            StepAction::InstallBinaryFromLocal { target_user: "sam".into(), local_path: PathBuf::from("/usr/local/bin/olo-armadad"), sha256_hex: "0".repeat(64), len: 1234 },
+            StepAction::InstallBinaryFromRelease { target_user: "sam".into(), arch: "x86_64".into(), fetcher: Fetcher::Curl },
             StepAction::InstallShell { user: u.into(), install: true },
             StepAction::InstallScreenLibraries { manager: "apt-get".into() },
             StepAction::InstallScreenLibraries { manager: "dnf".into() },
@@ -7463,7 +7521,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
     fn the_daemon_is_checked_and_installed_from_roots_own_copy() {
         let upload = remote_upload_script();
         assert!(!upload.contains("/var/tmp/olo-armadad-upload") && upload.contains("mktemp -d \"$HOME/tmp/olo-armadad-upload.XXXXXX\""), "{upload}");
-        let action = StepAction::InstallBinaryFromLocal { local_path: PathBuf::from("/home/sam/.local/olo/olo-armadad"), sha256_hex: "ab".repeat(32), len: 1000 };
+        let action = StepAction::InstallBinaryFromLocal { target_user: "sam".into(), local_path: PathBuf::from("/home/sam/.local/olo/olo-armadad"), sha256_hex: "ab".repeat(32), len: 1000 };
         for is_local in [false, true] {
             let script = render_step_script(&action, is_local, false);
             let script = if is_local { script } else { install_from_upload_script("/home/sam/tmp/olo-armadad-upload.Ab12Cd\n", &script).unwrap() };
@@ -7584,6 +7642,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             (
                 false,
                 StepAction::InstallBinaryFromLocal {
+                    target_user: "sam".into(),
                     local_path: PathBuf::from("/usr/local/bin/olo-armadad"),
                     sha256_hex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
                     len: 1234,
@@ -7592,13 +7651,14 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
             (
                 true,
                 StepAction::InstallBinaryFromLocal {
+                    target_user: "sam".into(),
                     local_path: PathBuf::from("/usr/local/bin/olo-armadad"),
                     sha256_hex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
                     len: 1234,
                 },
             ),
-            (false, StepAction::InstallBinaryFromRelease { arch: "x86_64".into(), fetcher: Fetcher::Curl }),
-            (false, StepAction::InstallBinaryFromRelease { arch: "aarch64".into(), fetcher: Fetcher::Wget }),
+            (false, StepAction::InstallBinaryFromRelease { target_user: "sam".into(), arch: "x86_64".into(), fetcher: Fetcher::Curl }),
+            (false, StepAction::InstallBinaryFromRelease { target_user: "sam".into(), arch: "aarch64".into(), fetcher: Fetcher::Wget }),
             (false, StepAction::InstallQuicWrapper { target_user: DEFAULT_HOST_USER.into(), target_home: "/home/olo-agent-armada".into(), bind_ip: "203.0.113.7".into(), needs_root: true }),
             (false, StepAction::InstallQuicWrapper { target_user: "sam".into(), target_home: "/home/sam".into(), bind_ip: "203.0.113.7".into(), needs_root: false }),
             (false, StepAction::InstallDedicatedService { user: DEFAULT_HOST_USER.into(), files: 1_048_576, most: 1_048_576 }),

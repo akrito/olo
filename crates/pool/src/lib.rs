@@ -24,6 +24,7 @@ pub mod meters;
 pub mod model;
 pub mod ownership;
 pub mod peer;
+pub mod replacement;
 pub mod relay;
 pub mod running;
 pub mod schedule;

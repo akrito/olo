@@ -27039,3 +27039,6 @@ Pool-Dienst aktualisieren
 
 Passwords couldn’t reopen the vault after the update.
 Passwords konnte den Tresor nach dem Update nicht wieder öffnen.
+
+This version cannot run Account Pool. Install the matching Olo version.
+Diese Version unterstützt Account Pool nicht. Installieren Sie die passende Olo-Version.

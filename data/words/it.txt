@@ -27044,3 +27044,6 @@ Aggiorna il servizio del pool
 
 Passwords couldn’t reopen the vault after the update.
 Passwords non è riuscito a riaprire la cassaforte dopo l’aggiornamento.
+
+This version cannot run Account Pool. Install the matching Olo version.
+Questa versione non supporta Account Pool. Installa la versione di Olo corrispondente.

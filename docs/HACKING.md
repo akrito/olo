@@ -6527,6 +6527,12 @@ for a 3-second `sleep`.
   and restarts app_server at once, so an app re-executes while the old
   app_server goes: one may start against the old one and lose it in its
   handshake, and simply goes round again. No app may die of an upgrade.
+* A resident app can use `olo_kit::on_upgrade_check` to check its
+  successor before saving state. The kit runs that same file through
+  its descriptor, including on a display move, a GPU reset or a private
+  transfer. It keeps the lock the app returns through exec. If exec
+  fails, the app can resume work in its failure hook. Other apps
+  continue to run the program at their installed path.
 * For a private transfer across exec, `olo_kit::on_upgrade_reader`
   asks the app for one reader after the kit has saved its ordinary
   state. The app decides whether the session arranged this upgrade.
@@ -33542,9 +33548,20 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     intact. Armada follows the pool's watch and reports a change once.
     A launch or direct sign-in checks again under a shared lock on
     the configuration folder. The pool needs that lock exclusively
-    to begin a change. A change cancels that program's sign-in waits,
+    to begin or finish a change. A change cancels that program's sign-in waits,
     including sign-ins carried through an upgrade. The pool refuses
     edits to the affected accounts, even from an older client.
+  - With either marker, Armada and the pool check the successor's
+    `.olo.accounts` ELF section before handing over sockets, terminals
+    or sign-ins. It must name the same program and Account Pool
+    revision 1. They hold the configuration folder shared through
+    handover and run the file they checked. A pool service restart
+    asks the running host to hand over. A compatible replacement
+    reopens the record and keeps unfinished changes on hold.
+    Set Up asks the staged program for `--account-pool-revision` as
+    the target account before replacing the daemon or changing the
+    pool link. Without a marker, older versions still work. An older
+    build installed by hand cannot enforce these checks.
   - `pool.accounts` beside `pool.vault` uses the same key and sealing
     as the vault, with its own authenticated header (`OAPN`, format 1).
     Each program has a mode, generation, parked Token Pool row IDs and,

@@ -27,9 +27,17 @@ use std::io::Read as _;
 
 use olo_token_pool::{clients, codex_daemon, gateway, host, intercept, model::Provider};
 
+use olo_token_pool::replacement::ACCOUNT_HOST;
+
+#[used]
+#[unsafe(link_section = ".olo.accounts")]
+static ACCOUNTS: [u8; ACCOUNT_HOST.len()] = *ACCOUNT_HOST;
+
 fn main() -> std::process::ExitCode {
+    std::hint::black_box(&ACCOUNTS);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("--account-pool-revision") => olo_token_pool::replacement::report_accounts(ACCOUNT_HOST),
         Some("--version") => {
             println!("olo-pool-host {}", host::VERSION);
             std::process::ExitCode::SUCCESS
@@ -170,7 +178,20 @@ fn service(what: &str) -> std::process::ExitCode {
             let _ = host::ask_here("{\"do\":\"stop\"}");
             systemctl(&["stop", UNIT])
         }
-        "restart" => systemctl(&["restart", UNIT]),
+        // A first change cannot start between reading the markers and
+        // restarting the unit. With a marker, let the running owner
+        // check its successor before giving up the listeners.
+        "restart" => match olo_token_pool::replacement::lock() {
+            Err(e) => Some((false, e.to_string())),
+            Ok(_lock) if !olo_token_pool::replacement::required() => systemctl(&["restart", UNIT]),
+            Ok(_lock) => {
+                let said = host::ask_here(r#"{"do":"restart"}"#);
+                Some(match said.and_then(|s| serde_json::from_str::<serde_json::Value>(&s).map_err(|e| e.to_string())) {
+                    Ok(reply) => (reply["upgrading"] == true, reply["error"].as_str().unwrap_or_default().to_owned()),
+                    Err(e) => (false, e),
+                })
+            }
+        },
         _ => {
             eprintln!("olo-pool-host service status | start | stop | restart");
             return std::process::ExitCode::from(2);
