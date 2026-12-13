@@ -26798,3 +26798,98 @@ other: Archiver {n} conversations
 Unarchive {n} Conversations
 one: Désarchiver {n} conversation
 other: Désarchiver {n} conversations
+
+This item is in the Archive.
+Cet élément se trouve dans les archives.
+
+Modified {}
+Modifié le {}
+
+Created {}
+Créé le {}
+
+{n} items selected
+one: {n} élément sélectionné
+other: {n} éléments sélectionnés
+
+in {} and {}
+dans « {} » et « {} »
+
+across {n} locations
+one: dans {n} emplacement
+other: dans {n} emplacements
+
+Merge Items…
+Fusionner les éléments…
+
+Move to
+Déplacer vers
+
+Merge Items
+Fusionner les éléments
+
+Merge into “{}”
+Fusionner dans « {} »
+
+Merging…
+Fusion en cours…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+one: Fusionner {n} élément. Passwords conserve chaque champ, site web, étiquette et note sans doublon.
+other: Fusionner {n} éléments en un seul. Passwords conserve chaque champ, site web, étiquette et note sans doublon.
+
+Primary item:
+Élément principal :
+
+Move to Archive (recommended)
+Placer dans les archives (recommandé)
+
+Delete permanently
+Supprimer définitivement
+
+Other items:
+Autres éléments :
+
+Loading item details…
+Chargement des détails des éléments…
+
+Added fields:
+Champs ajoutés :
+
+Added websites:
+Sites web ajoutés :
+
+Added tags:
+Étiquettes ajoutées :
+
+Notes appended from:
+Notes ajoutées depuis :
+
+Attachments carried over:
+Pièces jointes conservées :
+
+Kept differing “{}” from “{}” under {}
+La valeur différente du champ « {} » de « {} » est conservée sous {}
+
+Deleting other items with attached files can’t be undone.
+La suppression des autres éléments avec pièces jointes est définitive.
+
+{n} identical fields kept once.
+one: {n} champ identique conservé une seule fois.
+other: {n} champs identiques conservés une seule fois chacun.
+
+All fields match.
+Tous les champs correspondent.
+
+Merge {n} Items
+one: Fusionner {n} élément
+other: Fusionner {n} éléments
+
+Preview
+Aperçu
+
+“{}” is a {} (merged into {}).
+« {} » est de type « {} » et sera fusionné dans un élément de type « {} ».
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+« {} » contient un document joint (« {} »). Si vous en avez encore besoin, gardez les autres éléments dans les archives.

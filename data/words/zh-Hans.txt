@@ -26538,3 +26538,93 @@ other: 归档 {n} 个对话
 
 Unarchive {n} Conversations
 other: 取消归档 {n} 个对话
+
+This item is in the Archive.
+此项目已归档。
+
+Modified {}
+修改时间 {}
+
+Created {}
+创建时间 {}
+
+{n} items selected
+other: 已选择 {n} 项
+
+in {} and {}
+位于“{}”和“{}”
+
+across {n} locations
+other: 分布在 {n} 个位置
+
+Merge Items…
+合并项目…
+
+Move to
+移至
+
+Merge Items
+合并项目
+
+Merge into “{}”
+合并到“{}”
+
+Merging…
+正在合并…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+other: 将 {n} 个项目合并为一项。Passwords 会保留所有不重复的字段、网站、标签和备注。
+
+Primary item:
+主项目：
+
+Move to Archive (recommended)
+移至归档（推荐）
+
+Delete permanently
+永久删除
+
+Other items:
+其他项目：
+
+Loading item details…
+正在载入项目详情…
+
+Added fields:
+新增字段：
+
+Added websites:
+新增网站：
+
+Added tags:
+新增标签：
+
+Notes appended from:
+备注来源：
+
+Attachments carried over:
+保留的附件：
+
+Kept differing “{}” from “{}” under {}
+“{}”字段的值不同，已将“{}”中的值保存在“{}”下
+
+Deleting other items with attached files can’t be undone.
+删除带有附件的其他项目后，无法撤销此操作。
+
+{n} identical fields kept once.
+other: {n} 个重复字段各保留了一份。
+
+All fields match.
+所有字段均相同。
+
+Merge {n} Items
+other: 合并 {n} 个项目
+
+Preview
+预览
+
+“{}” is a {} (merged into {}).
+“{}”的类型为“{}”，将合并到类型为“{}”的项目中。
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+“{}”附有文稿“{}”。如果仍需使用此文件，请将其他项目保留在归档中。

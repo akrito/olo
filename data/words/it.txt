@@ -26799,3 +26799,98 @@ other: Archivia {n} conversazioni
 Unarchive {n} Conversations
 one: Togli {n} conversazione dall’archivio
 other: Togli {n} conversazioni dall’archivio
+
+This item is in the Archive.
+Questo elemento è nell’archivio.
+
+Modified {}
+Modificato il {}
+
+Created {}
+Creato il {}
+
+{n} items selected
+one: {n} elemento selezionato
+other: {n} elementi selezionati
+
+in {} and {}
+in “{}” e “{}”
+
+across {n} locations
+one: in {n} posizione
+other: in {n} posizioni
+
+Merge Items…
+Unisci elementi…
+
+Move to
+Sposta in
+
+Merge Items
+Unisci elementi
+
+Merge into “{}”
+Unisci in “{}”
+
+Merging…
+Unione in corso…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+one: Unisci {n} elemento. Passwords conserva ogni campo, sito web, tag e nota senza duplicati.
+other: Unisci {n} elementi in uno. Passwords conserva ogni campo, sito web, tag e nota senza duplicati.
+
+Primary item:
+Elemento principale:
+
+Move to Archive (recommended)
+Sposta nell’archivio (consigliato)
+
+Delete permanently
+Elimina definitivamente
+
+Other items:
+Altri elementi:
+
+Loading item details…
+Caricamento dei dettagli degli elementi…
+
+Added fields:
+Campi aggiunti:
+
+Added websites:
+Siti web aggiunti:
+
+Added tags:
+Tag aggiunti:
+
+Notes appended from:
+Note aggiunte da:
+
+Attachments carried over:
+Allegati mantenuti:
+
+Kept differing “{}” from “{}” under {}
+Il valore diverso del campo “{}” di “{}” è stato conservato in {}
+
+Deleting other items with attached files can’t be undone.
+Non puoi annullare l’eliminazione degli altri elementi con allegati.
+
+{n} identical fields kept once.
+one: {n} campo identico conservato una volta sola.
+other: {n} campi identici conservati una volta sola ciascuno.
+
+All fields match.
+Tutti i campi corrispondono.
+
+Merge {n} Items
+one: Unisci {n} elemento
+other: Unisci {n} elementi
+
+Preview
+Anteprima
+
+“{}” is a {} (merged into {}).
+“{}” è di tipo “{}” e verrà unito a un elemento di tipo “{}”.
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+“{}” ha un documento allegato (“{}”). Se ti serve ancora il file, tieni gli altri elementi nell’archivio.

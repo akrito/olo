@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Datelike, Local, Utc};
 use olo_kit::{
     Bounds, Child, ClickEvent, Corner, Cx, Element, FocusHandle, Font, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Menu, MenuBar, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, OutgoingDrag, ParentElement as _, Pixels, Point, ScrollHandle, SharedString, Styled as _, TextRun, View, WindowCx, agent, canvas, div,
@@ -27,12 +27,13 @@ use olo_kit::{
     search::{self, Facet, FilterBar, Needle, Query, SearchEvent, SearchField, search_field},
     size,
     style::{self, c},
-    theme,
+    theme, when,
     widgets::{
         ArrowButton, Button, CheckBox, Column, ColumnListView, ListModel, MenuField, ScrollView, Sidebar, StringView, TextControl, TextField, TextFieldEvent, button_row,
         sidebar::{self, Row},
         text_field,
     },
+    words,
 };
 use onepassword::{ItemCategory, ItemField, ItemFieldType, ItemOverview, ItemState};
 
@@ -98,8 +99,6 @@ const LIST_WIDTH: f32 = 290.0;
 const DETAIL_LEAST: f32 = 280.0;
 /// The least the search field keeps in the toolbar.
 const SEARCH_LEAST: f32 = 140.0;
-/// An item's pane less wide than this has its Edit button under its title.
-const HEADER_NARROW: f32 = 420.0;
 /// The sources show as a list beside the items in a window at least this
 /// tall; in a shorter one, in the menu over the items.
 const SOURCES_ROOM: f32 = 420.0;
@@ -667,10 +666,11 @@ impl MainView {
             Some(s) => s.clone(),
             None if a.loading => "Opening…".into(),
             None => {
-                let n = a.visible().len();
-                let mut said = if a.search.trim().is_empty() { format!("{n} item{}", if n == 1 { "" } else { "s" }) } else { format!("{n} found") };
+                let n = a.visible().len() as u64;
+                let mut said = if a.search.trim().is_empty() { words::count(n, "1 item", "{n} items") } else { words::count(n, "1 item found", "{n} items found") };
                 if a.selected_ids.len() >= 2 {
-                    said.push_str(&format!(" · {} selected", a.selected_ids.len()));
+                    let selected = words::count(a.selected_ids.len() as u64, "1 selected", "{n} selected");
+                    said = olo_kit::tr!("{} · {}", said, selected);
                 }
                 // (What a screen's Passwords shows is the person's to change.)
                 if crate::on_screen() { olo_kit::tr!("{} shared with this screen", said) } else { said }.into()
@@ -913,7 +913,7 @@ impl MainView {
                 groups.push((olo_kit::words::tr("On This Computer").into(), here));
             }
         } else if !a.vaults.is_empty() {
-            groups.push(("Vaults".into(), a.vaults.iter().collect()));
+            groups.push((words::tr("Vaults").into(), a.vaults.iter().collect()));
         }
         for (heading, vaults) in groups.into_iter().filter(|(_, v)| !v.is_empty()) {
             push(Row::heading(heading), None);
@@ -1233,7 +1233,9 @@ impl<'a> Asked<'a> {
 }
 
 fn date(t: DateTime<Utc>) -> String {
-    t.with_timezone(&Local).format("%-d %b %Y, %H:%M").to_string()
+    let t = t.with_timezone(&Local);
+    let day = olo_kit::widgets::month::Day::new(t.year(), t.month() as u8, t.day() as u8);
+    olo_kit::tr!("{}, {}", day.date(true, true), when::clock_time(t.time(), when::twenty_four_hour(), false))
 }
 
 /// A line of dim italics across the item pane, under its header.
@@ -1253,35 +1255,35 @@ fn italic_note(text: &'static str) -> Element {
 }
 
 /// An item's header: its icon, title, kind and vault, and its primary
-/// action button (Edit, or Unarchive for an archived item), whose label the
-/// title shares a baseline with. `narrow` (a pane less than `HEADER_NARROW`
-/// across): the button on the kind's line, so the title has the row.
-fn header(title: &str, category: ItemCategory, vault: &str, action: Option<(&'static str, Button)>, narrow: bool) -> Element {
+/// action. Edit or Unarchive shares the title's line if both fit, then
+/// the kind's line if there's room there. Otherwise it gets its own row.
+fn header(title: &str, category: ItemCategory, vault: &str, action: Option<Button>, pane: f32) -> Element {
     let title: SharedString = title.to_owned().into();
-    let sub: SharedString = if vault.is_empty() { category.label().to_string() } else { format!("{}  ·  {vault}", category.label()) }.into();
-    let has_button = action.is_some();
-    let beside_title = has_button && !narrow;
-    let edit_w = match (&action, narrow) {
-        (Some((label, _)), true) => olo_kit::widgets::button_width(label, false).max(64.0) + m::SPACING,
-        _ => 0.0,
-    };
-    let edit = action.map(|(_, b)| b);
+    let label = words::tr(category.label());
+    let sub: SharedString = if vault.is_empty() { label.to_string() } else { format!("{label}  ·  {vault}") }.into();
     let inset = m::WINDOW_INSET;
     let x = inset * 2.0 + 48.0;
+    let button_room = action.as_ref().map_or(0.0, |b| b.natural_width() + m::SPACING);
+    let room = pane - x - inset - button_room;
+    let beside_title = action.is_some() && f32::from(style::text_width(title.clone(), TITLE_SIZE, style::ui_font(FontWeight::BOLD))).ceil() <= room;
+    let beside_kind = action.is_some() && !beside_title && f32::from(style::text_width(sub.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() <= room;
+    // Leave room for descenders above a button on the second line.
+    let spread = if beside_kind { m::TIGHT / 2.0 } else { 0.0 };
+    let kind_y = inset + 38.0 + spread;
+    let edit_w = if beside_kind { button_room } else { 0.0 };
     let (face_title, face_sub) = (title.clone(), sub.clone());
     let face = canvas(move |g, b| {
         let p = theme::palette();
         icons::paint(g, Bounds { origin: b.origin + point(px(inset), px(inset)), size: size(px(48.0), px(48.0)) }, icon(category));
         if !beside_title {
-            // The title's capitals centred on TITLE_MIDDLE.
             let room = (b.right() - b.left() - px(x + inset)).max(px(0.0));
             let font = style::ui_font(FontWeight::BOLD);
-            let baseline = style::baseline_at(g, b.top() + px(inset + TITLE_MIDDLE), TITLE_SIZE);
+            let baseline = style::baseline_at(g, b.top() + px(inset + TITLE_MIDDLE - spread), TITLE_SIZE);
             let t = style::label_on_baseline_fit(g, b.left() + px(x), baseline, style::Align::Left, face_title.clone(), TITLE_SIZE, font, c(p.document_text), room);
             agent::record(g, agent::Node { role: "Heading", name: Some(face_title.clone()), bounds: t, enabled: true, ..Default::default() });
         }
         let sub_room = (b.right() - b.left() - px(x + inset + edit_w)).max(px(0.0));
-        let s = style::label_fit(g, b.left() + px(x), b.top() + px(inset + 38.0), style::Align::Left, face_sub.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), dim(&p), sub_room);
+        let s = style::label_fit(g, b.left() + px(x), b.top() + px(kind_y), style::Align::Left, face_sub.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), dim(&p), sub_room);
         agent::record(g, agent::Node::label(face_sub.clone(), s));
         style::hline_above(g, b.left() + px(inset), b.right() - px(inset), b.bottom(), style::shade(&p, p.document_background, 1.15));
     })
@@ -1289,12 +1291,15 @@ fn header(title: &str, category: ItemCategory, vault: &str, action: Option<(&'st
     .absolute()
     .inset_0();
     let mut out = div().relative().w_full().h(px(48.0 + 2.0 * inset)).flex_shrink_0().child(face);
-    if narrow && let Some(button) = edit {
-        // On the kind's line, at its right: its middle on that line's.
-        let top = inset + 38.0 - m::CONTROL_HEIGHT / 2.0;
-        return out.child(div().absolute().right(px(inset)).top(px(top)).child(button));
-    }
-    if let Some(button) = edit {
+    if let Some(button) = action {
+        if beside_kind {
+            let top = kind_y - m::CONTROL_HEIGHT / 2.0;
+            return out.child(div().absolute().right(px(inset)).top(px(top)).child(button));
+        }
+        if !beside_title {
+            let top = inset + 48.0 + m::SPACING;
+            return out.h(px(top + m::CONTROL_HEIGHT + inset)).child(div().absolute().right(px(inset)).top(px(top)).child(button));
+        }
         // The button lower than the title's middle, so its label shares
         // the title's baseline; the title drawn in the button's row, its
         // middle where the button's is.
@@ -1890,12 +1895,12 @@ impl View for Detail {
                         vaults_seen.push(place);
                     }
                 }
-                let cat_summary = cats.into_iter().map(|(label, count)| if count == 1 { format!("1 {label}") } else { format!("{count} {label}s") }).collect::<Vec<_>>().join(", ");
+                let cat_summary = cats.into_iter().map(|(label, count)| olo_kit::tr!("{} × {}", words::tr(label), count)).collect::<Vec<_>>().join(", ");
                 let where_summary = match vaults_seen.as_slice() {
                     [] => String::new(),
                     [one] => olo_kit::tr!("in {}", one),
-                    [a, b] => format!("in {a} and {b}"),
-                    many => format!("across {} locations", many.len()),
+                    [a, b] => olo_kit::tr!("in {} and {}", a, b),
+                    many => words::count(many.len() as u64, "in one location", "across {n} locations"),
                 };
                 let subtitle = if where_summary.is_empty() { cat_summary } else { format!("{cat_summary} · {where_summary}") };
                 let titles: Vec<String> = targets.iter().take(6).map(|t| t.title.clone()).collect();
@@ -1934,7 +1939,7 @@ impl View for Detail {
                     names = names.child(div().w_full().text_center().child(StringView::new(title).wrap(true).color(c(p.document_text))));
                 }
                 if overflow > 0 {
-                    names = names.child(div().w_full().text_center().child(StringView::new(olo_kit::tr!("… and {} more", overflow)).wrap(true).dim(true)));
+                    names = names.child(div().w_full().text_center().child(StringView::new(olo_kit::tr!("and {} more", overflow)).wrap(true).dim(true)));
                 }
 
                 let bw = {
@@ -2004,7 +2009,7 @@ impl View for Detail {
             let content = div()
                 .flex()
                 .flex_col()
-                .child(header(&overview.title, overview.category, &vault, None, pane < HEADER_NARROW))
+                .child(header(&overview.title, overview.category, &vault, None, pane))
                 .child(div().px(px(m::WINDOW_INSET)).pt(px(m::SPACING)).child(StringView::new(text).wrap(true).color(color)));
             return well(e, p.document_background, content);
         };
@@ -2024,15 +2029,15 @@ impl View for Detail {
         let header_action = if crate::on_screen() {
             None
         } else if archived {
-            Some(("Unarchive", Button::new("Unarchive").min_width(84.0).on_click(|_: &ClickEvent, _| app().unarchive_selected())))
+            Some(Button::new("Unarchive").min_width(84.0).on_click(|_: &ClickEvent, _| app().unarchive_selected()))
         } else {
-            Some(("Edit", Button::new("Edit").min_width(64.0).on_click(|_: &ClickEvent, _| app().edit_selected())))
+            Some(Button::new("Edit").min_width(64.0).on_click(|_: &ClickEvent, _| app().edit_selected()))
         };
         // (Some room under the header's rule: the first field was set
         // nearer it than the last is to the dates' rule. Opus's look.)
-        let mut col = div().w_full().flex().flex_col().child(header(&item.title, item.category, &vault, header_action, pane < HEADER_NARROW)).child(div().h(px(m::TIGHT)).flex_shrink_0());
+        let mut col = div().w_full().flex().flex_col().child(header(&item.title, item.category, &vault, header_action, pane)).child(div().h(px(m::TIGHT)).flex_shrink_0());
         if archived {
-            col = col.child(italic_note("This item is in the Archive."));
+            col = col.child(italic_note(words::tr("This item is in the Archive.")));
         }
         let ask = Asked::of(&query);
         if ask.narrows() {
@@ -2140,7 +2145,7 @@ impl View for Detail {
             );
         }
         // One line when it fits, else Modified and Created a line each.
-        let (modified, created) = (format!("Modified {}", date(item.updated_at)), format!("Created {}", date(item.created_at)));
+        let (modified, created) = (olo_kit::tr!("Modified {}", date(item.updated_at)), olo_kit::tr!("Created {}", date(item.created_at)));
         let both = format!("{modified}   ·   {created}");
         let font = style::ui_font(FontWeight::NORMAL);
         let room = pane - 2.0 * m::WINDOW_INSET;

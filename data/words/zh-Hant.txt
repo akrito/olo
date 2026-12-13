@@ -26538,3 +26538,93 @@ other: 封存 {n} 個對話
 
 Unarchive {n} Conversations
 other: 取消封存 {n} 個對話
+
+This item is in the Archive.
+此項目已封存。
+
+Modified {}
+修改時間 {}
+
+Created {}
+建立時間 {}
+
+{n} items selected
+other: 已選取 {n} 個項目
+
+in {} and {}
+位於「{}」和「{}」
+
+across {n} locations
+other: 分散在 {n} 個位置
+
+Merge Items…
+合併項目…
+
+Move to
+移至
+
+Merge Items
+合併項目
+
+Merge into “{}”
+合併至「{}」
+
+Merging…
+正在合併…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+other: 將 {n} 個項目合併為一個。Passwords 會保留所有不重複的欄位、網站、標籤和備註。
+
+Primary item:
+主要項目：
+
+Move to Archive (recommended)
+移至封存（建議）
+
+Delete permanently
+永久刪除
+
+Other items:
+其他項目：
+
+Loading item details…
+正在載入項目詳細資訊…
+
+Added fields:
+新增的欄位：
+
+Added websites:
+新增的網站：
+
+Added tags:
+新增的標籤：
+
+Notes appended from:
+備註來源：
+
+Attachments carried over:
+保留的附件：
+
+Kept differing “{}” from “{}” under {}
+「{}」欄位的值不同，已將「{}」中的值保留在「{}」下
+
+Deleting other items with attached files can’t be undone.
+刪除含有附件的其他項目後，無法還原此動作。
+
+{n} identical fields kept once.
+other: {n} 個重複欄位各保留了一份。
+
+All fields match.
+所有欄位都相同。
+
+Merge {n} Items
+other: 合併 {n} 個項目
+
+Preview
+預覽
+
+“{}” is a {} (merged into {}).
+「{}」的類型為「{}」，會合併到類型為「{}」的項目中。
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+「{}」附有文件「{}」。若仍需使用此檔案，請將其他項目保留在封存中。

@@ -190,7 +190,8 @@ pub fn plan_merge(primary: &Item, others: &[Item], target_vault: &str, title: &s
             continue;
         }
         if other.category != primary.category {
-            warnings.push(olo_kit::tr!("“{}” is a {} (merged into {}).", other.title, other.category.label(), primary.category.label()));
+            // For translators, the item title comes first, then its category and the primary item's category.
+            warnings.push(olo_kit::tr!("“{}” is a {} (merged into {}).", other.title, olo_kit::words::tr(other.category.label()), olo_kit::words::tr(primary.category.label())));
         }
 
         // Handle passkey section as an atomic unit so we never mix fields of two different passkeys.
@@ -348,7 +349,8 @@ pub fn plan_merge(primary: &Item, others: &[Item], target_vault: &str, title: &s
                 merged.document = Some(doc.clone());
                 carried_files.push(doc.name.clone());
             } else {
-                warnings.push(olo_kit::tr!("“{}” has an attached document (“{}”); keep other items in Archive if you still need that file.", other.title, doc.name));
+                // For translators, the item title comes before the file name.
+                warnings.push(olo_kit::tr!("“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.", other.title, doc.name));
             }
         }
     }

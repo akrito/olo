@@ -26538,3 +26538,93 @@ other: 대화 {n}개 보관
 
 Unarchive {n} Conversations
 other: 대화 {n}개 보관 해제
+
+This item is in the Archive.
+이 항목은 보관함에 있습니다.
+
+Modified {}
+수정일 {}
+
+Created {}
+생성일 {}
+
+{n} items selected
+other: 항목 {n}개 선택됨
+
+in {} and {}
+“{}” 및 “{}”에 있음
+
+across {n} locations
+other: {n}곳에 있음
+
+Merge Items…
+항목 병합…
+
+Move to
+이동할 위치
+
+Merge Items
+항목 병합
+
+Merge into “{}”
+“{}”에 병합
+
+Merging…
+병합 중…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+other: 항목 {n}개를 하나로 병합합니다. Passwords는 중복을 제외한 모든 필드, 웹사이트, 태그, 메모를 유지합니다.
+
+Primary item:
+기본 항목:
+
+Move to Archive (recommended)
+보관함으로 이동(권장)
+
+Delete permanently
+영구 삭제
+
+Other items:
+다른 항목:
+
+Loading item details…
+항목 세부 정보 불러오는 중…
+
+Added fields:
+추가한 필드:
+
+Added websites:
+추가한 웹사이트:
+
+Added tags:
+추가한 태그:
+
+Notes appended from:
+메모를 가져온 항목:
+
+Attachments carried over:
+유지한 첨부 파일:
+
+Kept differing “{}” from “{}” under {}
+“{}” 필드의 값이 달라 “{}”의 값을 “{}”에 보관했습니다
+
+Deleting other items with attached files can’t be undone.
+첨부 파일이 있는 다른 항목을 삭제하면 되돌릴 수 없습니다.
+
+{n} identical fields kept once.
+other: 중복 필드 {n}개를 하나씩만 유지했습니다.
+
+All fields match.
+모든 필드가 일치합니다.
+
+Merge {n} Items
+other: 항목 {n}개 병합
+
+Preview
+미리보기
+
+“{}” is a {} (merged into {}).
+“{}”의 유형은 “{}”입니다. “{}” 유형의 항목에 병합합니다.
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+“{}”에 “{}” 문서가 첨부되어 있습니다. 이 파일이 더 필요하면 다른 항목을 보관함에 두세요.

@@ -26799,3 +26799,98 @@ other: Archivar {n} conversaciones
 Unarchive {n} Conversations
 one: Desarchivar {n} conversación
 other: Desarchivar {n} conversaciones
+
+This item is in the Archive.
+Este elemento está en el archivo.
+
+Modified {}
+Modificado el {}
+
+Created {}
+Creado el {}
+
+{n} items selected
+one: {n} elemento seleccionado
+other: {n} elementos seleccionados
+
+in {} and {}
+en “{}” y “{}”
+
+across {n} locations
+one: en {n} ubicación
+other: en {n} ubicaciones
+
+Merge Items…
+Combinar elementos…
+
+Move to
+Mover a
+
+Merge Items
+Combinar elementos
+
+Merge into “{}”
+Combinar en “{}”
+
+Merging…
+Combinando…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+one: Combinar {n} elemento. Passwords conserva cada campo, sitio web, etiqueta y nota sin repetirlos.
+other: Combinar {n} elementos en uno. Passwords conserva cada campo, sitio web, etiqueta y nota sin repetirlos.
+
+Primary item:
+Elemento principal:
+
+Move to Archive (recommended)
+Mover al archivo (recomendado)
+
+Delete permanently
+Eliminar definitivamente
+
+Other items:
+Otros elementos:
+
+Loading item details…
+Cargando los detalles de los elementos…
+
+Added fields:
+Campos añadidos:
+
+Added websites:
+Sitios web añadidos:
+
+Added tags:
+Etiquetas añadidas:
+
+Notes appended from:
+Notas añadidas de:
+
+Attachments carried over:
+Adjuntos conservados:
+
+Kept differing “{}” from “{}” under {}
+El valor distinto de “{}” de “{}” se conserva en {}
+
+Deleting other items with attached files can’t be undone.
+No se puede deshacer la eliminación de otros elementos con archivos adjuntos.
+
+{n} identical fields kept once.
+one: Se conserva una sola copia de {n} campo idéntico.
+other: Se conserva una sola copia de cada uno de los {n} campos idénticos.
+
+All fields match.
+Todos los campos coinciden.
+
+Merge {n} Items
+one: Combinar {n} elemento
+other: Combinar {n} elementos
+
+Preview
+Vista previa
+
+“{}” is a {} (merged into {}).
+“{}” es de tipo “{}” y se combina en un elemento de tipo “{}”.
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+“{}” tiene un documento adjunto (“{}”). Si aún necesita el archivo, conserve los demás elementos en el archivo.

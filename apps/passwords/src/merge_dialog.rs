@@ -15,8 +15,6 @@ use crate::{
     store::{Job, Tag},
 };
 
-const DIVIDER: f32 = 104.0;
-
 pub struct MergeDialog {
     ids: Vec<String>,
     primary_idx: usize,
@@ -81,7 +79,7 @@ impl MergeDialog {
         let name = olo_kit::tr!("Merge into “{}”", plan.merged.title);
         let tag = Some(Tag { purpose: olo_kit::undo::Purpose::Do, name, before: None });
         a.store.send(Job::MergeItems { merged: Box::new(plan.merged), primary_id, other_ids, delete_others: self.delete_others, tag });
-        a.flash("Merging…");
+        a.flash(olo_kit::words::tr("Merging…"));
         a.changed();
         drop(a);
         cx.close_window();
@@ -143,11 +141,12 @@ impl View for MergeDialog {
         };
 
         let n = self.ids.len();
-        let intro = olo_kit::tr!("Combine {} items into one. Every unique field, website, tag and note is kept — nothing is silently dropped.", n);
+        let intro = olo_kit::words::count(n as u64, "Merge one item.", "Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.");
+        let divider = olo_kit::widgets::divider_for(&["Primary item:", "Title:", "Vault:", "Other items:"]).max(104.0);
 
         let meta_for_change = primary_meta.clone();
         let mut form = div().flex().flex_col().gap(px(m::STACK));
-        form = form.child(MenuField::new("merge-primary", primary_labels, self.primary_idx.min(n.saturating_sub(1))).label("Primary item:").divider(DIVIDER).on_change(cx.listener(
+        form = form.child(MenuField::new("merge-primary", primary_labels, self.primary_idx.min(n.saturating_sub(1))).label("Primary item:").divider(divider).on_change(cx.listener(
             move |v: &mut MergeDialog, i: &usize, cx| {
                 v.primary_idx = *i;
                 if let Some((new_title, v_idx)) = meta_for_change.get(*i) {
@@ -162,15 +161,15 @@ impl View for MergeDialog {
                 cx.invalidate();
             },
         )));
-        form = form.child(TextControl::new(cx, &self.title).label("Title:").divider(DIVIDER));
+        form = form.child(TextControl::new(cx, &self.title).label("Title:").divider(divider));
         if vault_labels.len() > 1 {
-            form = form.child(MenuField::new("merge-vault", vault_labels, self.vault_idx).label("Vault:").divider(DIVIDER).on_change(cx.listener(|v: &mut MergeDialog, i: &usize, cx| {
+            form = form.child(MenuField::new("merge-vault", vault_labels, self.vault_idx).label("Vault:").divider(divider).on_change(cx.listener(|v: &mut MergeDialog, i: &usize, cx| {
                 v.vault_idx = *i;
                 cx.invalidate();
             })));
         }
         let other_choices: Vec<SharedString> = vec!["Move to Archive (recommended)".into(), "Delete permanently".into()];
-        form = form.child(MenuField::new("merge-others", other_choices, usize::from(self.delete_others)).label("Other items:").divider(DIVIDER).on_change(cx.listener(
+        form = form.child(MenuField::new("merge-others", other_choices, usize::from(self.delete_others)).label("Other items:").divider(divider).on_change(cx.listener(
             |v: &mut MergeDialog, i: &usize, cx| {
                 v.delete_others = *i == 1;
                 cx.invalidate();
@@ -206,6 +205,7 @@ impl View for MergeDialog {
             }
             for c in &plan.conflicts {
                 anything = true;
+                // Translators get the field name, the source item title and the destination in that order.
                 let text = olo_kit::tr!("Kept differing “{}” from “{}” under {}", c.label, c.from_title, c.kept_as);
                 preview_rows = preview_rows.child(StringView::new(text).wrap(true).color(warn_ink));
             }
@@ -217,10 +217,10 @@ impl View for MergeDialog {
                 preview_rows = preview_rows.child(StringView::new("Deleting other items with attached files can’t be undone.").wrap(true).color(warn_ink));
             }
             if plan.deduped_fields > 0 {
-                let text = olo_kit::words::count(plan.deduped_fields as u64, "1 identical field deduplicated.", "{n} identical fields deduplicated.");
+                let text = olo_kit::words::count(plan.deduped_fields as u64, "1 identical field kept once.", "{n} identical fields kept once.");
                 preview_rows = preview_rows.child(StringView::new(text).wrap(true).dim(true));
             } else if !anything {
-                preview_rows = preview_rows.child(StringView::new("All fields match — merging will consolidate the selected items.").wrap(true).dim(true));
+                preview_rows = preview_rows.child(StringView::new("All fields match.").wrap(true).dim(true));
             }
         }
         let preview = ScrollView::new(&self.scroll).background(p.list_background).child(preview_rows);

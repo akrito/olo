@@ -27309,3 +27309,108 @@ one: Вернуть из архива {n} разговор
 few: Вернуть из архива {n} разговора
 many: Вернуть из архива {n} разговоров
 other: Вернуть из архива {n} разговора
+
+This item is in the Archive.
+Этот элемент в архиве.
+
+Modified {}
+Изменено {}
+
+Created {}
+Создано {}
+
+{n} items selected
+one: Выбран {n} элемент
+few: Выбрано {n} элемента
+many: Выбрано {n} элементов
+other: Выбрано {n} элемента
+
+in {} and {}
+в «{}» и «{}»
+
+across {n} locations
+one: в {n} месте
+few: в {n} местах
+many: в {n} местах
+other: в {n} местах
+
+Merge Items…
+Объединить элементы…
+
+Move to
+Переместить в
+
+Merge Items
+Объединить элементы
+
+Merge into “{}”
+Объединить в «{}»
+
+Merging…
+Объединение…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+one: Объединить {n} элемент в один. Passwords сохранит все поля, сайты, теги и заметки без повторов.
+few: Объединить {n} элемента в один. Passwords сохранит все поля, сайты, теги и заметки без повторов.
+many: Объединить {n} элементов в один. Passwords сохранит все поля, сайты, теги и заметки без повторов.
+other: Объединить {n} элемента в один. Passwords сохранит все поля, сайты, теги и заметки без повторов.
+
+Primary item:
+Основной элемент:
+
+Move to Archive (recommended)
+Переместить в архив (рекомендуется)
+
+Delete permanently
+Удалить навсегда
+
+Other items:
+Другие элементы:
+
+Loading item details…
+Загрузка сведений об элементах…
+
+Added fields:
+Добавленные поля:
+
+Added websites:
+Добавленные сайты:
+
+Added tags:
+Добавленные теги:
+
+Notes appended from:
+Заметки добавлены из:
+
+Attachments carried over:
+Сохранённые вложения:
+
+Kept differing “{}” from “{}” under {}
+Отличающееся значение поля «{}» из «{}» сохранено в разделе «{}»
+
+Deleting other items with attached files can’t be undone.
+Удаление других элементов с вложениями нельзя отменить.
+
+{n} identical fields kept once.
+one: Для {n} одинакового поля оставлена одна копия.
+few: Для {n} одинаковых полей оставлено по одной копии.
+many: Для {n} одинаковых полей оставлено по одной копии.
+other: Для {n} одинаковых полей оставлено по одной копии.
+
+All fields match.
+Все поля совпадают.
+
+Merge {n} Items
+one: Объединить {n} элемент
+few: Объединить {n} элемента
+many: Объединить {n} элементов
+other: Объединить {n} элемента
+
+Preview
+Предпросмотр
+
+“{}” is a {} (merged into {}).
+«{}» имеет тип «{}» и будет объединён с элементом типа «{}».
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+К элементу «{}» прикреплён документ «{}». Если файл ещё нужен, оставьте другие элементы в архиве.

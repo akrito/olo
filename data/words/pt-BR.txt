@@ -26799,3 +26799,98 @@ other: Arquivar {n} conversas
 Unarchive {n} Conversations
 one: Desarquivar {n} conversa
 other: Desarquivar {n} conversas
+
+This item is in the Archive.
+Este item está no arquivo.
+
+Modified {}
+Modificado em {}
+
+Created {}
+Criado em {}
+
+{n} items selected
+one: {n} item selecionado
+other: {n} itens selecionados
+
+in {} and {}
+em “{}” e “{}”
+
+across {n} locations
+one: em {n} local
+other: em {n} locais
+
+Merge Items…
+Mesclar itens…
+
+Move to
+Mover para
+
+Merge Items
+Mesclar itens
+
+Merge into “{}”
+Mesclar em “{}”
+
+Merging…
+Mesclando…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+one: Mesclar {n} item. O Passwords mantém todos os campos, sites, etiquetas e notas sem duplicatas.
+other: Mesclar {n} itens em um só. O Passwords mantém todos os campos, sites, etiquetas e notas sem duplicatas.
+
+Primary item:
+Item principal:
+
+Move to Archive (recommended)
+Mover para o arquivo (recomendado)
+
+Delete permanently
+Excluir permanentemente
+
+Other items:
+Outros itens:
+
+Loading item details…
+Carregando detalhes dos itens…
+
+Added fields:
+Campos adicionados:
+
+Added websites:
+Sites adicionados:
+
+Added tags:
+Etiquetas adicionadas:
+
+Notes appended from:
+Notas adicionadas de:
+
+Attachments carried over:
+Anexos mantidos:
+
+Kept differing “{}” from “{}” under {}
+O valor diferente do campo “{}” de “{}” foi mantido em {}
+
+Deleting other items with attached files can’t be undone.
+Não é possível desfazer a exclusão de outros itens com anexos.
+
+{n} identical fields kept once.
+one: Uma única cópia de {n} campo idêntico foi mantida.
+other: Foi mantida uma única cópia de cada um dos {n} campos idênticos.
+
+All fields match.
+Todos os campos coincidem.
+
+Merge {n} Items
+one: Mesclar {n} item
+other: Mesclar {n} itens
+
+Preview
+Prévia
+
+“{}” is a {} (merged into {}).
+“{}” é do tipo “{}” e será mesclado em um item do tipo “{}”.
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+“{}” tem um documento anexo (“{}”). Se ainda precisar desse documento, mantenha os outros itens no arquivo.

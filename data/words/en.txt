@@ -8845,3 +8845,33 @@ Item Archive
 Conversation Archive
 Archive {n} Conversations
 Unarchive {n} Conversations
+This item is in the Archive.
+Modified {}
+Created {}
+{n} items selected
+in {} and {}
+across {n} locations
+Merge Items…
+Move to
+Merge Items
+Merge into “{}”
+Merging…
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+Primary item:
+Move to Archive (recommended)
+Delete permanently
+Other items:
+Loading item details…
+Added fields:
+Added websites:
+Added tags:
+Notes appended from:
+Attachments carried over:
+Kept differing “{}” from “{}” under {}
+Deleting other items with attached files can’t be undone.
+{n} identical fields kept once.
+All fields match.
+Merge {n} Items
+Preview
+“{}” is a {} (merged into {}).
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.

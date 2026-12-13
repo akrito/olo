@@ -1043,7 +1043,7 @@ impl Passwords {
         if let Some(h) = item.websites.first().and_then(|w| host(&w.url)) {
             return h;
         }
-        item.category.label().to_string()
+        olo_kit::words::tr(item.category.label()).to_string()
     }
 
     /// Item `item`'s SSH key's fingerprint, when it has one that reads.

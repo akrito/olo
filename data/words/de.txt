@@ -26794,3 +26794,98 @@ other: {n} Unterhaltungen archivieren
 Unarchive {n} Conversations
 one: {n} Unterhaltung aus dem Archiv holen
 other: {n} Unterhaltungen aus dem Archiv holen
+
+This item is in the Archive.
+Dieses Objekt liegt im Archiv.
+
+Modified {}
+Geändert am {}
+
+Created {}
+Erstellt am {}
+
+{n} items selected
+one: {n} Objekt ausgewählt
+other: {n} Objekte ausgewählt
+
+in {} and {}
+in „{}“ und „{}“
+
+across {n} locations
+one: an {n} Ort
+other: an {n} Orten
+
+Merge Items…
+Objekte zusammenführen…
+
+Move to
+Bewegen nach
+
+Merge Items
+Objekte zusammenführen
+
+Merge into “{}”
+Mit „{}“ zusammenführen
+
+Merging…
+Objekte werden zusammengeführt…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+one: {n} Objekt zusammenführen. Passwords behält alle unterschiedlichen Felder, Websites, Tags und Notizen.
+other: {n} Objekte zusammenführen. Passwords behält alle unterschiedlichen Felder, Websites, Tags und Notizen.
+
+Primary item:
+Hauptobjekt:
+
+Move to Archive (recommended)
+Ins Archiv bewegen (empfohlen)
+
+Delete permanently
+Endgültig löschen
+
+Other items:
+Übrige Objekte:
+
+Loading item details…
+Objektdetails werden geladen…
+
+Added fields:
+Neue Felder:
+
+Added websites:
+Neue Websites:
+
+Added tags:
+Neue Tags:
+
+Notes appended from:
+Notizen ergänzt aus:
+
+Attachments carried over:
+Übernommene Anhänge:
+
+Kept differing “{}” from “{}” under {}
+Abweichender Wert für „{}“ aus „{}“ unter {} gespeichert
+
+Deleting other items with attached files can’t be undone.
+Wenn Sie andere Objekte mit Anhängen löschen, können Sie das nicht rückgängig machen.
+
+{n} identical fields kept once.
+one: {n} identisches Feld nur einmal übernommen.
+other: {n} identische Felder jeweils nur einmal übernommen.
+
+All fields match.
+Alle Felder stimmen überein.
+
+Merge {n} Items
+one: {n} Objekt zusammenführen
+other: {n} Objekte zusammenführen
+
+Preview
+Vorschau
+
+“{}” is a {} (merged into {}).
+„{}“ hat den Typ „{}“ und wird mit einem Objekt vom Typ „{}“ zusammengeführt.
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+„{}“ hat das Dokument „{}“ als Anhang. Behalten Sie die übrigen Objekte im Archiv, wenn Sie die Datei noch brauchen.

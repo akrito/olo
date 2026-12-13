@@ -26797,3 +26797,98 @@ other: {n} बातचीत संग्रहित करें
 Unarchive {n} Conversations
 one: {n} बातचीत संग्रह से निकालें
 other: {n} बातचीत संग्रह से निकालें
+
+This item is in the Archive.
+यह आइटम संग्रह में है।
+
+Modified {}
+बदलाव का समय {}
+
+Created {}
+बनाने का समय {}
+
+{n} items selected
+one: {n} आइटम चुना गया
+other: {n} आइटम चुने गए
+
+in {} and {}
+“{}” और “{}” में
+
+across {n} locations
+one: {n} जगह पर
+other: {n} जगहों पर
+
+Merge Items…
+आइटम मिलाएँ…
+
+Move to
+यहाँ ले जाएँ
+
+Merge Items
+आइटम मिलाएँ
+
+Merge into “{}”
+“{}” में मिलाएँ
+
+Merging…
+आइटम मिलाए जा रहे हैं…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+one: {n} आइटम मिलाएँ। Passwords हर अलग फ़ील्ड, वेबसाइट, टैग और नोट रखता है।
+other: {n} आइटम मिलाकर एक बनाएँ। Passwords हर अलग फ़ील्ड, वेबसाइट, टैग और नोट रखता है।
+
+Primary item:
+मुख्य आइटम:
+
+Move to Archive (recommended)
+संग्रह में भेजें (सुझाया गया)
+
+Delete permanently
+हमेशा के लिए मिटाएँ
+
+Other items:
+बाकी आइटम:
+
+Loading item details…
+आइटम का विवरण लोड हो रहा है…
+
+Added fields:
+जोड़ी गई फ़ील्ड:
+
+Added websites:
+जोड़ी गई वेबसाइटें:
+
+Added tags:
+जोड़े गए टैग:
+
+Notes appended from:
+इनसे जोड़े गए नोट:
+
+Attachments carried over:
+रखे गए अटैचमेंट:
+
+Kept differing “{}” from “{}” under {}
+“{}” फ़ील्ड के लिए “{}” से मिला अलग मान {} में रखा गया
+
+Deleting other items with attached files can’t be undone.
+अटैचमेंट वाले बाकी आइटम मिटाने के बाद आप उन्हें वापस नहीं ला सकते।
+
+{n} identical fields kept once.
+one: {n} समान फ़ील्ड की एक ही कॉपी रखी गई।
+other: {n} समान फ़ील्ड में से हर एक की एक ही कॉपी रखी गई।
+
+All fields match.
+सभी फ़ील्ड मेल खाती हैं।
+
+Merge {n} Items
+one: {n} आइटम मिलाएँ
+other: {n} आइटम मिलाएँ
+
+Preview
+पूर्वावलोकन
+
+“{}” is a {} (merged into {}).
+“{}” का प्रकार “{}” है। इसे “{}” प्रकार के आइटम में मिलाया जाएगा।
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+“{}” के साथ “{}” दस्तावेज़ जुड़ा है। अगर आपको अभी भी यह फ़ाइल चाहिए, तो बाकी आइटम संग्रह में रखें।

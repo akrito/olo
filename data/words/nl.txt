@@ -26794,3 +26794,98 @@ other: {n} gesprekken archiveren
 Unarchive {n} Conversations
 one: {n} gesprek dearchiveren
 other: {n} gesprekken dearchiveren
+
+This item is in the Archive.
+Dit onderdeel staat in het archief.
+
+Modified {}
+Gewijzigd op {}
+
+Created {}
+Aangemaakt op {}
+
+{n} items selected
+one: {n} onderdeel geselecteerd
+other: {n} onderdelen geselecteerd
+
+in {} and {}
+in ‘{}’ en ‘{}’
+
+across {n} locations
+one: op {n} locatie
+other: op {n} locaties
+
+Merge Items…
+Onderdelen samenvoegen…
+
+Move to
+Verplaatsen naar
+
+Merge Items
+Onderdelen samenvoegen
+
+Merge into “{}”
+Samenvoegen in ‘{}’
+
+Merging…
+Bezig met samenvoegen…
+
+Merge {n} items into one. Passwords keeps each distinct field, website, tag and note.
+one: {n} onderdeel samenvoegen. Passwords bewaart alle unieke velden, websites, tags en notities.
+other: {n} onderdelen samenvoegen tot één onderdeel. Passwords bewaart alle unieke velden, websites, tags en notities.
+
+Primary item:
+Hoofdonderdeel:
+
+Move to Archive (recommended)
+Naar archief verplaatsen (aanbevolen)
+
+Delete permanently
+Definitief verwijderen
+
+Other items:
+Overige onderdelen:
+
+Loading item details…
+Details van onderdelen laden…
+
+Added fields:
+Toegevoegde velden:
+
+Added websites:
+Toegevoegde websites:
+
+Added tags:
+Toegevoegde tags:
+
+Notes appended from:
+Notities toegevoegd uit:
+
+Attachments carried over:
+Bewaarde bijlagen:
+
+Kept differing “{}” from “{}” under {}
+Afwijkende waarde voor ‘{}’ uit ‘{}’ bewaard onder {}
+
+Deleting other items with attached files can’t be undone.
+Je kunt het verwijderen van andere onderdelen met bijlagen niet ongedaan maken.
+
+{n} identical fields kept once.
+one: {n} identiek veld één keer bewaard.
+other: {n} identieke velden elk één keer bewaard.
+
+All fields match.
+Alle velden komen overeen.
+
+Merge {n} Items
+one: {n} onderdeel samenvoegen
+other: {n} onderdelen samenvoegen
+
+Preview
+Voorbeeld
+
+“{}” is a {} (merged into {}).
+‘{}’ is van het type ‘{}’ en wordt samengevoegd met een onderdeel van het type ‘{}’.
+
+“{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+‘{}’ heeft een document als bijlage (‘{}’). Bewaar de andere onderdelen in het archief als je dit bestand nog nodig hebt.
