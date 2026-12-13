@@ -25,6 +25,8 @@ const MAGIC: &[u8; 4] = b"TABP";
 /// The sidecar's ([`LATER`]): never taken for the vault, nor the vault for it.
 const LATER_MAGIC: &[u8; 4] = b"TABL";
 const FORMAT: u8 = 1;
+pub const OWNERS: &str = "pool.accounts";
+const OWNER_MAGIC: &[u8; 4] = b"OAPN";
 // (Kept with every other secret of Olo's, which Backup takes along.)
 #[cfg(feature = "desktop")]
 const KEY_ATTRS: &[(&str, &str)] = olo_system::secrets::POOL_KEY.attributes;
@@ -219,13 +221,26 @@ const MOST: u64 = 64 << 20;
 /// opener) and read no further. `Err(Ok(e))`: couldn't be read now (try
 /// again); `Err(Err(e))`: never a vault's (set aside).
 fn read_file(path: &Path) -> Result<Option<Vec<u8>>, Result<String, String>> {
-    use std::{io::Read as _, os::unix::fs::OpenOptionsExt as _};
-    let file = match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC).open(path) {
+    read_checked(path, false)
+}
+
+fn read_checked(path: &Path, private: bool) -> Result<Option<Vec<u8>>, Result<String, String>> {
+    use std::{
+        io::Read as _,
+        os::unix::fs::{MetadataExt as _, OpenOptionsExt as _},
+    };
+    let flags = libc::O_NONBLOCK | libc::O_CLOEXEC | if private { libc::O_NOFOLLOW } else { 0 };
+    let file = match std::fs::OpenOptions::new().read(true).custom_flags(flags).open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Ok(format!("Couldn’t read the pool: {e}"))),
     };
     let meta = file.metadata().map_err(|e| Ok(format!("Couldn’t read the pool: {e}")))?;
+    // Check the open file. A rename after a pathname check could swap it.
+    // SAFETY: geteuid takes no arguments and has no preconditions.
+    if private && (meta.mode() & 0o077 != 0 || meta.uid() != unsafe { libc::geteuid() }) {
+        return Err(Ok("The ownership record is not private.".into()));
+    }
     if !meta.is_file() {
         return Err(Err(format!("{} isn’t a vault (not a plain file)", path.display())));
     }
@@ -473,7 +488,8 @@ impl Store {
         // (Either file there means a key was made: never a new one, which
         // would set the sidecar aside as unreadable and open an empty pool;
         // Astra's and Neon's reviews, 2026-11-28.)
-        let key = key(file, exists_at(&path))?;
+        let sealed = exists_at(&path) || ownership_present(&path) || (path == self::path() && crate::clients::accounts_required().unwrap_or(true));
+        let key = key(file, sealed)?;
         Store::opened(path, key)
     }
 
@@ -705,6 +721,45 @@ pub fn lock_within(path: &Path, wait: Duration) -> Option<std::fs::File> {
         drop(tests::RELEASE_ON_RETRY.take());
         std::thread::sleep(nap);
         nap = (nap * 2).min(Duration::from_millis(40));
+    }
+}
+
+fn ownership_present(vault: &Path) -> bool {
+    !matches!(std::fs::symlink_metadata(vault.with_file_name(OWNERS)), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+}
+
+// Do not open the proxy vault or create a key while checking ownership.
+// A newer record belongs to the program that wrote it. Never set it aside.
+pub(crate) fn ownership() -> Result<Option<Zeroizing<Vec<u8>>>, crate::ownership::Hold> {
+    use crate::ownership::Hold;
+    let vault = path();
+    if !ownership_present(&vault) {
+        return Ok(None);
+    }
+    let _lock = lock_at(&vault.with_extension("lock")).ok_or(Hold::Unreadable)?;
+    let store = Store { path: vault, key: key(keyfile(), true).map_err(|_| Hold::Unreadable)? };
+    store.read_ownership()?.map(Some).ok_or(Hold::Missing)
+}
+
+impl Store {
+    pub(crate) fn read_ownership(&self) -> Result<Option<Zeroizing<Vec<u8>>>, crate::ownership::Hold> {
+        use crate::ownership::Hold;
+        let file = self.path.with_file_name(OWNERS);
+        let Some(bytes) = read_checked(&file, true).map_err(|_| Hold::Unreadable)? else { return Ok(None) };
+        if !bytes.starts_with(OWNER_MAGIC) || bytes.get(4) != Some(&FORMAT) {
+            return Err(Hold::Unknown);
+        }
+        open_as(OWNER_MAGIC, &self.key, &bytes).map(Some).map_err(|_| Hold::Unreadable)
+    }
+
+    pub(crate) fn write_ownership(&self, doc: &[u8]) -> Result<(), String> {
+        let file = self.path.with_file_name(OWNERS);
+        let bytes = seal_as(OWNER_MAGIC, &self.key, doc);
+        if bytes.len() as u64 > MOST {
+            return Err("The pool ownership record is too large.".into());
+        }
+        write_private(&file, &bytes).map_err(|e| e.to_string())?;
+        std::fs::File::open(file.parent().unwrap()).and_then(|d| d.sync_all()).map_err(|e| e.to_string())
     }
 }
 
@@ -1209,3 +1264,6 @@ mod tests {
         assert!(!st.restored(), "opened again, still said put back");
     }
 }
+
+#[cfg(test)]
+mod ownership_tests;

@@ -26511,3 +26511,18 @@ Search on Server
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 ここには各メールボックスの最新のメールだけが保存されます。古いメールはサーバで検索してください。「in:anywhere」で、ここに保存されたすべてのメールを検索できます。
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+pool.accounts がないため、{} を起動できません。バックアップからファイルを復元してください。
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+プールが管理先の記録を読み取れないため、{} を起動できません。バックアップから記録と鍵を復元してください。
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+このプールが管理先の記録を認識できないため、{} を起動できません。対応するバージョンの Olo をインストールしてください。
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+アカウントの切り替えが完了していないため、{} を起動できません。「プロバイダー」で切り替えを再開してください。
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool が {} を管理しています。サインインは「プロバイダー」で管理してください。

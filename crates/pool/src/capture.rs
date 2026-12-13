@@ -452,6 +452,7 @@ fn runnable_in(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
 /// The client the person runs (`claude`, `codex` or `agy` on their PATH, its
 /// symlinks followed to the version they lead to).
 pub fn installed(p: Provider) -> Option<Installed> {
+    let _work = crate::ownership::admit(p).ok()?;
     let name = match p {
         Provider::Claude => "claude",
         Provider::Codex => "codex",
@@ -848,6 +849,7 @@ pub fn roots() -> Arc<rustls::RootCertStore> {
 /// Send a request on to `host` as it came (its connection closing after),
 /// and pass its answer back to `out` as it comes.
 async fn forward<W: AsyncWrite + Unpin>(crypto: &Arc<rustls::crypto::CryptoProvider>, host: &str, head: &str, body: &[u8], out: &mut W) -> Result<(), String> {
+    let _work = crate::ownership::destination(&host.to_ascii_lowercase()).map(crate::ownership::admit).transpose()?;
     let tcp = tokio::time::timeout(Duration::from_secs(20), TcpStream::connect((host, 443))).await.map_err(|_| format!("{host}: no connection"))?.map_err(|e| e.to_string())?;
     let mut config =
         rustls::ClientConfig::builder_with_provider(crypto.clone()).with_safe_default_protocol_versions().map_err(|e| e.to_string())?.with_root_certificates(roots()).with_no_client_auth();
@@ -1655,6 +1657,7 @@ fn secrets_of(a: &Account, c: &Credential, sent: &[Sent], made_up: &[String]) ->
 /// sign-in given is the account's own; only its access token goes into
 /// the sandbox.
 pub fn capture(account: &Account, cred: &Credential, progress: &dyn Fn(&str)) -> Result<Capture, String> {
+    let _work = crate::ownership::admit(account.provider)?;
     let p = account.provider;
     let client = installed(p).ok_or_else(|| format!("{} isn’t installed.", p.client()))?;
     let sb = Sandbox::new()?;

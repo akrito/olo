@@ -117,6 +117,7 @@ fn secret() -> String {
 /// A sign-in begun: its page's address, and the port it comes back on,
 /// held from now (nothing else can take it meanwhile).
 pub struct Flow {
+    _work: std::sync::Arc<crate::ownership::Work>,
     provider: Provider,
     listener: TcpListener,
     url: String,
@@ -132,6 +133,7 @@ impl Flow {
     /// in the page's field where the provider's page takes one: Claude's
     /// does, as `claude auth login --email`; Codex's client sends none).
     pub fn begin(p: Provider, hint: Option<&str>, pages: &Pages) -> Result<Flow, String> {
+        let work = std::sync::Arc::new(crate::ownership::admit(p)?);
         let (verifier, state) = (secret(), secret());
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         let id = upstream::client_id(p);
@@ -151,7 +153,7 @@ impl Flow {
                 if let Some(hint) = hint.map(str::trim).filter(|h| !h.is_empty()) {
                     url.push_str(&format!("&login_hint={}", url_encode(hint)));
                 }
-                Ok(Flow { provider: p, listener, url, verifier, state, redirect, path: "/callback" })
+                Ok(Flow { _work: work, provider: p, listener, url, verifier, state, redirect, path: "/callback" })
             }
             Provider::Codex => {
                 let listener = bind_codex(pages.codex_port)?;
@@ -163,7 +165,7 @@ impl Flow {
                     url_encode(&redirect),
                     url_encode(CODEX_SCOPES)
                 );
-                Ok(Flow { provider: p, listener, url, verifier, state, redirect, path: "/auth/callback" })
+                Ok(Flow { _work: work, provider: p, listener, url, verifier, state, redirect, path: "/auth/callback" })
             }
             Provider::Antigravity => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
         }
@@ -432,6 +434,7 @@ fn exchanged(p: Provider, up: &Upstreams, code: &upstream::Code<'_>) -> Result<F
 /// `code#state` form) or the redirected callback URL.
 #[derive(Debug, Clone)]
 pub struct ManualFlow {
+    _work: std::sync::Arc<crate::ownership::Work>,
     provider: Provider,
     url: String,
     verifier: String,
@@ -446,6 +449,7 @@ impl ManualFlow {
     /// (the person copies the redirected URL from the browser's address bar
     /// or just its `code` parameter).
     pub fn begin(p: Provider, hint: Option<&str>, pages: &Pages) -> Result<ManualFlow, String> {
+        let work = std::sync::Arc::new(crate::ownership::admit(p)?);
         let (verifier, state) = (secret(), secret());
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         let id = upstream::client_id(p);
@@ -461,7 +465,7 @@ impl ManualFlow {
                 if let Some(hint) = hint.map(str::trim).filter(|h| !h.is_empty()) {
                     url.push_str(&format!("&login_hint={}", url_encode(hint)));
                 }
-                Ok(ManualFlow { provider: p, url, verifier, state, redirect })
+                Ok(ManualFlow { _work: work, provider: p, url, verifier, state, redirect })
             }
             Provider::Codex => {
                 let redirect = format!("http://127.0.0.1:{}/auth/callback", pages.codex_port);
@@ -471,7 +475,7 @@ impl ManualFlow {
                     url_encode(&redirect),
                     url_encode(CODEX_SCOPES)
                 );
-                Ok(ManualFlow { provider: p, url, verifier, state, redirect })
+                Ok(ManualFlow { _work: work, provider: p, url, verifier, state, redirect })
             }
             Provider::Antigravity => Err(format!("The Token Pool doesn’t serve {}.", p.client())),
         }

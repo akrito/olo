@@ -26511,3 +26511,18 @@ Search on Server
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 여기에는 각 편지함의 최신 메일만 저장됩니다. 이전 메일은 서버에서 검색하세요. 여기에 저장된 모든 메일을 검색하려면 “in:anywhere”를 입력하세요.
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+pool.accounts 파일이 없어 {}을(를) 시작할 수 없습니다. 백업에서 파일을 복원하세요.
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+풀이 소유권 기록을 읽을 수 없어 {}을(를) 시작할 수 없습니다. 백업에서 기록과 키를 복원하세요.
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+이 풀이 소유권 기록을 인식하지 못해 {}을(를) 시작할 수 없습니다. 해당 기록과 호환되는 Olo 버전을 설치하세요.
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+계정 변경이 끝나지 않아 {}을(를) 시작할 수 없습니다. 제공자에서 변경을 재개하세요.
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool에서 {}을(를) 관리합니다. 제공자에서 로그인을 관리하세요.

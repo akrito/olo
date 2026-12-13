@@ -22,6 +22,7 @@ pub mod intercept;
 pub mod likeness;
 pub mod meters;
 pub mod model;
+pub mod ownership;
 pub mod peer;
 pub mod relay;
 pub mod running;

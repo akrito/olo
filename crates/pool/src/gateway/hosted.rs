@@ -204,6 +204,7 @@ impl Shared {
         providers.sort();
         providers.dedup();
         let mut gates = Vec::new();
+        let _work = providers.iter().copied().map(crate::ownership::admit).collect::<Result<Vec<_>, _>>()?;
         for p in providers {
             gates.push(self.claims_gate(p).lock_owned().await);
         }
@@ -270,6 +271,7 @@ impl Shared {
     /// that can't be written, nothing is said taken, and what was added is
     /// taken out again.
     pub fn take(self: &Arc<Self>, accounts: Vec<Synced>, from: &str) -> Result<Vec<Taken>, String> {
+        let _work = accounts.iter().map(|a| crate::ownership::admit(a.provider)).collect::<Result<Vec<_>, _>>()?;
         let mut taken = Vec::new();
         let mut added: Vec<String> = Vec::new();
         let mut signed_in: Vec<(String, super::Reauthed)> = Vec::new();

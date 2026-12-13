@@ -26768,3 +26768,18 @@ Search on Server
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 यहाँ हर मेलबॉक्स के केवल सबसे नए संदेश रखे जाते हैं। पुराने संदेशों के लिए सर्वर पर खोजें या यहाँ रखे सभी संदेशों में खोजने के लिए “in:anywhere” लिखें।
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+pool.accounts फ़ाइल नहीं मिलने के कारण {} शुरू नहीं हो सकता। बैकअप से फ़ाइल बहाल करें।
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+पूल के स्वामित्व का रिकॉर्ड न पढ़ पाने के कारण {} शुरू नहीं हो सकता। बैकअप से रिकॉर्ड और उसकी कुंजी बहाल करें।
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+यह पूल स्वामित्व का रिकॉर्ड नहीं पहचानता, इसलिए {} शुरू नहीं हो सकता। Olo का उपयुक्त संस्करण इंस्टॉल करें।
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+खाता बदलने की प्रक्रिया अधूरी होने के कारण {} शुरू नहीं हो सकता। प्रदाता में जाकर प्रक्रिया फिर शुरू करें।
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool, {} को प्रबंधित करता है। साइन-इन प्रबंधित करने के लिए प्रदाता खोलें।

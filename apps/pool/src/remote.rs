@@ -783,6 +783,11 @@ impl<R: Reach> Task<R> {
     /// and its time in the window's footer. One at a time: another begun
     /// takes its place.
     fn sign_in_separately(&mut self, p: Provider, target: Option<String>, came: &mpsc::UnboundedSender<Came>) {
+        if let Err(why) = self.shared.check_sign_in(p) {
+            self.told.failed(olo_kit::words::of_said(&why));
+            self.tell();
+            return;
+        }
         if let Some(was) = self.signing.take() {
             was.cancel();
         }
@@ -809,6 +814,11 @@ impl<R: Reach> Task<R> {
     /// on, where the host's answer never came (it has it or it hasn't:
     /// the same one given twice is one account).
     fn give(&mut self, found: Found, target: Option<String>, came: &mpsc::UnboundedSender<Came>) {
+        if let Err(why) = self.shared.check_sign_in(found.provider) {
+            self.told.failed(olo_kit::words::of_said(&why));
+            self.tell();
+            return;
+        }
         let row = target.as_deref().and_then(|t| self.shared.snapshot().account(t).cloned());
         let instead_of = row
             .as_ref()
@@ -895,6 +905,15 @@ impl<R: Reach> Task<R> {
     /// What the host's pool says of itself now, shown.
     fn shown(&mut self, view: &View) {
         self.shared.show(view);
+        if let Some(wait) = &self.told.waiting
+            && let Err(why) = self.shared.check_sign_in(wait.provider)
+            && let Some(cancel) = self.signing.take()
+        {
+            cancel.cancel();
+            self.told.waiting = None;
+            self.told.failed(olo_kit::words::of_said(&why));
+            self.tell();
+        }
         // (The Host window's row: "3 accounts", "Off". It said what the
         // last probe had, "0 accounts" after a sync had brought one.)
         if let Some(stands) = self.probed.as_mut().filter(|s| s.accounts != Some(view.accounts.len()) || s.off != view.off) {

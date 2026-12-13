@@ -279,6 +279,7 @@ async fn http_failure(what: &str, r: reqwest::Response) -> Failure {
 /// A fresh sign-in from `c`'s refresh token (providers rotate it: keep
 /// the new one).
 pub async fn refresh(client: &Client, up: &Upstreams, p: Provider, c: &Credential, like: Option<&Like>) -> Result<Credential, Failure> {
+    let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     let Some(token) = c.refresh.as_deref().filter(|t| !t.trim().is_empty()) else {
         return Err(Failure::Refused("No refresh token: sign in again.".into()));
     };
@@ -752,6 +753,7 @@ async fn read_error_snippet(mut r: reqwest::Response, max_bytes: usize) -> Strin
 /// Read an Antigravity account's `cloudaicompanionProject` and tier name via
 /// `POST /v1internal:loadCodeAssist`.
 pub async fn agy_profile(client: &Client, up: &Upstreams, c: &Credential, like: Option<&Like>) -> Result<(Option<String>, Option<String>), Failure> {
+    let _work = crate::ownership::admit(Provider::Antigravity).map_err(Failure::NotSent)?;
     let body = br#"{"metadata":{"ideType":"ANTIGRAVITY"}}"#;
     let d: Value = match as_client(like, What::Profile, up, c, Some("/v1internal:loadCodeAssist"), Some(body.to_vec()), "Reading the profile").await {
         Some(answer) => ok_json("Reading the profile", answer?)?,
@@ -792,6 +794,10 @@ pub struct AgyQuotaRead {
 /// with banked credits + failing fallback commits credits without wiping
 /// existing healthy windows or falsely advancing `synced`.
 pub async fn agy_quota_summary(client: &Client, up: &Upstreams, c: &Credential, like: Option<&Like>) -> AgyQuotaRead {
+    let _work = match crate::ownership::admit(Provider::Antigravity) {
+        Ok(work) => work,
+        Err(e) => return AgyQuotaRead { windows: Err(Failure::NotSent(e.clone())), credits: Err(Failure::NotSent(e)) },
+    };
     let body = match c.account_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(project) => json!({"project": project}),
         None => json!({}),
@@ -827,6 +833,10 @@ pub async fn agy_quota_summary(client: &Client, up: &Upstreams, c: &Credential, 
         Err((_, f)) => return AgyQuotaRead { windows: Err(f.clone()), credits: Err(f) },
     };
     if fallback {
+        let _retry = match crate::ownership::admit(Provider::Antigravity) {
+            Ok(work) => work,
+            Err(e) => return AgyQuotaRead { windows: Err(Failure::NotSent(e)), credits: credits_res },
+        };
         let url = format!("{}/v1internal:fetchAvailableModels", up.agy);
         let r = with_agy_headers(authorize(client.post(url), Provider::Antigravity, c)).timeout(Duration::from_secs(20)).body(body_bytes).send().await;
         match r {
@@ -855,6 +865,7 @@ pub async fn usage(client: &Client, up: &Upstreams, p: Provider, c: &Credential,
 
 /// Keep the provider's meter format for clients that ask for a report.
 pub(crate) async fn usage_report(client: &Client, up: &Upstreams, p: Provider, c: &Credential, like: Option<&Like>) -> Result<Value, Failure> {
+    let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     // (Claude Code's own read: no query; Codex's as its session sends it.)
     let target = (p == Provider::Claude).then_some("/api/oauth/usage");
     if let Some(answer) = as_client(like, What::Usage, up, c, target, None, "Reading the quota").await {
@@ -887,6 +898,7 @@ pub(crate) async fn usage_report(client: &Client, up: &Upstreams, p: Provider, c
 /// (used to heal accounts whose `org` wasn't recorded at import, so reset
 /// claims to `/api/organizations/{org}/reset_rate_limits` can succeed).
 pub async fn profile_org(client: &Client, up: &Upstreams, c: &Credential, like: Option<&Like>) -> Result<Option<String>, Failure> {
+    let _work = crate::ownership::admit(Provider::Claude).map_err(Failure::NotSent)?;
     let d: Value = match as_client(like, What::Profile, up, c, Some("/api/oauth/profile"), None, "Reading the profile").await {
         Some(answer) => ok_json("Reading the profile", answer?)?,
         None => claude_profile(client, up, c).await?,
@@ -897,6 +909,7 @@ pub async fn profile_org(client: &Client, up: &Upstreams, c: &Credential, like: 
 /// A Claude account's `/api/oauth/profile`, asked the pool's own way (no
 /// capture of its client's: a sign-in just made has none yet).
 pub async fn claude_profile(client: &Client, up: &Upstreams, c: &Credential) -> Result<Value, Failure> {
+    let _work = crate::ownership::admit(Provider::Claude).map_err(Failure::NotSent)?;
     let url = format!("{}/api/oauth/profile", up.claude);
     // Match Claude Code 2.1.332's `/api/oauth/profile` call:
     // `User-Agent: claude-code/<ver>`, axios `Accept`,
@@ -933,6 +946,7 @@ pub struct Code<'a> {
 /// request that names no client (HTTP 429, "Rate limited", tried
 /// 2026-12-01), so it is sent as Claude Code's.
 pub async fn exchange(client: &Client, up: &Upstreams, p: Provider, code: &Code<'_>) -> Result<Value, Failure> {
+    let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     const DOING: &str = "Finishing the sign-in";
     let asked = match p {
         Provider::Claude => client
@@ -1099,6 +1113,7 @@ pub struct ClaimSummary {
 
 /// Read an account's reset credits.
 pub async fn credits(client: &Client, up: &Upstreams, p: Provider, c: &Credential, like: Option<&Like>) -> Result<Vec<ResetCredit>, Failure> {
+    let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     if p == Provider::Antigravity {
         let credits = agy_quota_summary(client, up, c, like).await.credits?;
         return credits.ok_or_else(|| Failure::Other("Reading reset credits: quota summary endpoint unavailable".into()));
@@ -1157,6 +1172,7 @@ pub async fn redeem(
     request: &str,
     like: Option<&Like>,
 ) -> Result<Option<ClaimSummary>, Failure> {
+    let _work = crate::ownership::admit(p).map_err(Failure::NotSent)?;
     const DOING: &str = "Redeeming a reset credit";
     if let Some(l) = like
         && let Some(sent) = l.request(What::Claim)

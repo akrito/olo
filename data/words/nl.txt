@@ -26765,3 +26765,18 @@ Op server zoeken
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 Hier staan alleen de nieuwste berichten van elk postvak. Zoek oudere berichten op de server of zoek met ‘in:anywhere’ in alle hier bewaarde berichten.
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+{} kan niet starten omdat pool.accounts ontbreekt. Zet het bestand terug uit de reservekopie.
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+{} kan niet starten omdat de pool de toewijzingen niet kan lezen. Zet het bestand met de toewijzingen en de sleutel terug uit de reservekopie.
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+{} kan niet starten omdat deze pool de toewijzingen niet herkent. Installeer de bijbehorende versie van Olo.
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+{} kan niet starten omdat een accountwijziging nog niet is voltooid. Hervat de wijziging bij Aanbieders.
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool beheert {}. Beheer aanmeldingen bij Aanbieders.

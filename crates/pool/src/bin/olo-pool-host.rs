@@ -86,6 +86,7 @@ fn main() -> std::process::ExitCode {
         }
         Some("service") => service(args.get(1).map(String::as_str).unwrap_or("status")),
         Some("put-back") => {
+            olo_token_pool::ownership::start();
             let mut ok = true;
             for p in Provider::SERVED {
                 if let Err(e) = clients::put_back(p) {
@@ -103,10 +104,17 @@ fn main() -> std::process::ExitCode {
         // (As the pool is removed from the host: what it kept there,
         // its sealed accounts and their key among it.)
         Some("forget") => {
+            olo_token_pool::ownership::start();
+            if let Some(status) = olo_token_pool::ownership::status() {
+                let programs = status.held.keys().map(|p| p.client()).collect::<Vec<_>>().join(", ");
+                eprintln!("{}", status.problem.unwrap_or_else(|| olo_token_pool::ownership::Hold::Managed.message(&programs)));
+                return std::process::ExitCode::FAILURE;
+            }
             let config = olo_xdg::config_dir();
             for name in [
                 "pool.vault",
                 olo_token_pool::store::LATER,
+                olo_token_pool::store::OWNERS,
                 "pool.key",
                 "pool.lock",
                 "pool-ca.pem",
@@ -317,6 +325,7 @@ fn keep() -> std::process::ExitCode {
 }
 
 fn serve() -> std::process::ExitCode {
+    olo_token_pool::ownership::start();
     // (Ended by a signal, what is kept is written first: the vault is
     // saved a batch at a time. Blocked here, before any thread starts,
     // and waited for on the main one.)

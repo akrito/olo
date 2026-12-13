@@ -545,6 +545,7 @@ impl std::fmt::Display for SendError {
 /// Send `b` (on its own connection, which closes after: the clients'
 /// one-off reads and claims do the same, or are no different for it).
 pub async fn send(b: &Built, up: &Upstreams) -> Result<Answer, SendError> {
+    let _work = crate::ownership::destination(&b.host.to_ascii_lowercase()).map(crate::ownership::admit).transpose().map_err(SendError::BeforeSend)?;
     let (tls, host, port) = origin(&b.host, up).map_err(SendError::BeforeSend)?;
     let tcp = tokio::time::timeout(Duration::from_secs(20), TcpStream::connect((host.as_str(), port)))
         .await

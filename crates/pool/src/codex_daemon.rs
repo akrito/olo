@@ -351,6 +351,7 @@ pub fn evacuate_from_service_cgroup() {
 /// Restart `d` with Codex's own command, from the daemon's directory and
 /// with its environment, and wait for the new one.
 pub fn restart(d: &Daemon) -> io::Result<()> {
+    let _work = crate::ownership::admit(crate::model::Provider::Codex).map_err(io::Error::other)?;
     if !alive(d) {
         return Ok(());
     }
@@ -412,6 +413,7 @@ pub enum Followed {
 /// Restart Codex's daemon if it started before its settings last
 /// changed. Blocks (on Codex's restart, a few seconds).
 pub fn follow() -> io::Result<Followed> {
+    let _work = crate::ownership::admit(crate::model::Provider::Codex).map_err(io::Error::other)?;
     evacuate_from_service_cgroup();
     let Some(d) = running().filter(stale) else { return Ok(Followed::Current) };
     restart(&d)?;
@@ -421,6 +423,7 @@ pub fn follow() -> io::Result<Followed> {
 /// Restart Codex's daemon, whatever its settings (the Clients window's
 /// Restart): the new one's pid.
 pub fn restart_now() -> io::Result<i32> {
+    let _work = crate::ownership::admit(crate::model::Provider::Codex).map_err(io::Error::other)?;
     let d = running().ok_or_else(|| io::Error::other("Codex’s daemon isn’t running"))?;
     restart(&d)?;
     running().map(|n| n.pid).ok_or_else(|| io::Error::other("Codex’s daemon didn’t come back"))

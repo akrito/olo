@@ -26770,3 +26770,18 @@ Cerca sul server
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 Qui sono conservati solo i messaggi più recenti di ogni casella. Cerca gli altri sul server o usa “in:anywhere” per cercare in tutti i messaggi salvati qui.
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+Impossibile avviare {} perché manca pool.accounts. Ripristina il file dal backup.
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+Impossibile avviare {} perché il pool non può leggere il registro delle assegnazioni. Ripristina il registro e la relativa chiave dal backup.
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+Impossibile avviare {} perché questo pool non riconosce il registro delle assegnazioni. Installa la versione corrispondente di Olo.
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+Impossibile avviare {} perché un cambio di account è incompleto. Riprendi il cambio in Fornitori.
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool gestisce {}. Gestisci gli accessi in Fornitori.

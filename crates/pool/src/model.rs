@@ -5,8 +5,15 @@ use std::collections::{BTreeMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+pub(crate) static TEST_TIME: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
 /// Seconds since the epoch.
 pub fn now() -> i64 {
+    #[cfg(test)]
+    if let t @ 1.. = TEST_TIME.load(std::sync::atomic::Ordering::Relaxed) {
+        return t;
+    }
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 

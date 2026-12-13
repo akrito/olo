@@ -26770,3 +26770,18 @@ Buscar en el servidor
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 Aquí solo se guardan los mensajes más recientes de cada buzón. Busca los demás en el servidor o usa «in:anywhere» para buscar en todos los mensajes guardados aquí.
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+{} no puede iniciarse porque falta pool.accounts. Restaura el archivo desde la copia de seguridad.
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+{} no puede iniciarse porque el grupo no puede leer el registro de asignaciones. Restaura el registro y su clave desde la copia de seguridad.
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+{} no puede iniciarse porque este grupo no reconoce el registro de asignaciones. Instala la versión correspondiente de Olo.
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+{} no puede iniciarse porque hay un cambio de cuenta pendiente. Reanuda el cambio en Proveedores.
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool gestiona {}. Gestiona los inicios de sesión en Proveedores.

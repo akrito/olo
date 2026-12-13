@@ -27276,3 +27276,18 @@ Search on Server
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 Здесь хранятся только последние письма из каждого ящика. Ищите остальные на сервере. Чтобы искать во всех сохранённых здесь письмах, введите «in:anywhere».
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+Невозможно запустить {}. Файл pool.accounts отсутствует. Восстановите его из резервной копии.
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+Невозможно запустить {}. Пул не может прочитать запись о владельце. Восстановите запись и ключ из резервной копии.
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+Невозможно запустить {}. Этот пул не распознаёт запись о владельце. Установите соответствующую версию Olo.
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+Невозможно запустить {}. Смена аккаунта не завершена. Продолжите смену в разделе «Провайдеры».
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+За {} отвечает Account Pool. Управляйте входом в разделе «Провайдеры».

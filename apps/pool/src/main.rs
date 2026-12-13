@@ -546,6 +546,7 @@ fn main() -> std::process::ExitCode {
             eprintln!("olo-pool: --put-back takes claude or codex");
             return std::process::ExitCode::FAILURE;
         };
+        olo_token_pool::ownership::start();
         return match clients::put_back(p) {
             Ok(()) => {
                 println!("{} is off the pool’s proxy (from its next start).", p.client());
@@ -558,6 +559,7 @@ fn main() -> std::process::ExitCode {
         };
     }
     if has("--restart-codex-service") {
+        olo_token_pool::ownership::start();
         return match codex_daemon::restart_now() {
             Ok(pid) => {
                 println!("Codex’s service restarted (pid {pid}).");
@@ -620,6 +622,7 @@ fn main() -> std::process::ExitCode {
     // Never the demo, which touches nothing of the person's, nor a
     // command that only asks the pool something.)
     if !demo {
+        olo_token_pool::ownership::start();
         let retired = match clients::retire_agy() {
             Ok(r) => r,
             Err(e) => {

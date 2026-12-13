@@ -26511,3 +26511,18 @@ Search on Server
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 此電腦只保留每個信箱中最新的郵件。若要找較早的郵件，請在伺服器上搜尋。輸入「in:anywhere」即可搜尋此電腦儲存的所有郵件。
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+缺少 pool.accounts，無法啟動 {}。請從備份還原此檔案。
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+集區無法讀取歸屬記錄，無法啟動 {}。請從備份還原記錄及其金鑰。
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+此集區無法辨識歸屬記錄，無法啟動 {}。請安裝相符的 Olo 版本。
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+帳號切換尚未完成，無法啟動 {}。請在「供應商」中繼續切換。
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool 管理 {}。請在「供應商」中管理登入。

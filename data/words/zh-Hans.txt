@@ -26511,3 +26511,18 @@ Search on Server
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 本机只保存每个邮箱中最新的邮件。要查找更早的邮件，请在服务器上搜索。输入“in:anywhere”可搜索本机保存的所有邮件。
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+缺少 pool.accounts，无法启动 {}。请从备份中恢复此文件。
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+池无法读取归属记录，无法启动 {}。请从备份中恢复记录及其密钥。
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+此池无法识别归属记录，无法启动 {}。请安装匹配的 Olo 版本。
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+账号切换尚未完成，无法启动 {}。请在“提供商”中继续切换。
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool 管理 {}。请在“提供商”中管理登录。

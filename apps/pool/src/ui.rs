@@ -3492,6 +3492,7 @@ impl PoolWindow {
         let win_tx = cx.messenger();
         let target_for_cb = target.clone();
         match crate::manual::ManualSignInSheet::open(
+            self.shared.clone(),
             provider,
             self.of.host.clone(),
             target_name,

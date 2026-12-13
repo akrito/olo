@@ -115,6 +115,8 @@ fn client_of(headers: &HeaderMap) -> String {
 /// Everything the gateway and the window share.
 #[derive(Default)]
 pub struct Pool {
+    /// A pool shown here over its control socket.
+    pub(crate) remote_ownership: Option<crate::ownership::Status>,
     pub saved: Saved,
     /// The account lately serving each provider and model family.
     sticky: HashMap<(Provider, String), String>,
@@ -1138,6 +1140,9 @@ impl Shared {
     /// whether this provider has accounts. The last sign-in can also be
     /// waiting for its first save after an account change.
     pub(crate) fn route(&self, provider: Provider) -> Route {
+        if crate::ownership::admit(provider).is_err() {
+            return Route::Unavailable;
+        }
         if self.is_off() {
             return Route::Direct(Direct::Off);
         }
@@ -1221,10 +1226,19 @@ impl Shared {
         self.profile_locks.lock().unwrap().entry(id.to_owned()).or_default().clone()
     }
 
+    /// The host may have changed while the sign-in window was open.
+    pub fn check_sign_in(&self, p: Provider) -> Result<(), String> {
+        if let Some(status) = &self.pool.lock().unwrap().remote_ownership {
+            status.check(p)?;
+        }
+        crate::ownership::admit(p).map(drop)
+    }
+
     pub fn snapshot(&self) -> Pool {
         let p = self.pool.lock().unwrap();
         // (Its activity read apart, with `activity`.)
         Pool {
+            remote_ownership: p.remote_ownership.clone(),
             saved: p.saved.clone(),
             sticky: HashMap::new(),
             in_flight: p.in_flight.clone(),
@@ -1255,6 +1269,7 @@ impl Shared {
 
     /// Add an account with its sign-in (and read its quota at once).
     pub fn add(self: &Arc<Self>, account: Account, credential: Credential) -> Result<(), String> {
+        let _work = crate::ownership::admit(account.provider)?;
         let id = account.id.clone();
         {
             let mut p = self.pool.lock().unwrap();
@@ -1295,6 +1310,7 @@ impl Shared {
         said: SignedInAs,
         newest: impl FnOnce(&str) -> bool,
     ) -> Result<Option<(String, String, bool)>, String> {
+        let _work = crate::ownership::admit(new.provider)?;
         let taken = {
             let mut p = self.pool.lock().unwrap();
             if !p.loaded {
@@ -1381,7 +1397,10 @@ impl Shared {
     }
 
     fn reauth_with(self: &Arc<Self>, id: &str, credential: Credential, update: impl FnOnce(&mut Account)) -> Option<String> {
-        let r = reauth_locked(&mut self.pool.lock().unwrap(), id, credential, update)?;
+        let mut pool = self.pool.lock().unwrap();
+        let _work = crate::ownership::admit(pool.account(id)?.provider).ok()?;
+        let r = reauth_locked(&mut pool, id, credential, update)?;
+        drop(pool);
         let name = r.name.clone();
         self.after_reauth(id, r);
         Some(name)
@@ -1499,6 +1518,7 @@ impl Shared {
     /// The sign-in for `id`, refreshed first if it's (nearly) expired or
     /// when the provider refused the credential that is still current.
     async fn fresh(&self, id: &str, provider: Provider, refused: Option<&Credential>, within: i64) -> Result<Credential, Failure> {
+        let _work = crate::ownership::admit(provider).map_err(Failure::NotSent)?;
         let lock = self.lock_for(id);
         let _held = lock.lock().await;
         // (Nothing renewed or lent while the vault isn't open: the row there
@@ -1639,6 +1659,28 @@ impl Shared {
     /// (as a quota read does).
     pub async fn renewed(&self, id: &str, provider: Provider) -> Result<Credential, Failure> {
         self.fresh(id, provider, None, 600).await
+    }
+
+    /// A single durable step of an ownership change. The lock is never
+    /// held while waiting for streams or renewals to end.
+    pub(crate) fn ownership_step<T>(&self, flush: bool, validate: impl FnOnce(&Store) -> Result<T, String>, apply: impl FnOnce(&Store, T) -> Result<(), String>) -> Result<(), String> {
+        let path = crate::store::path().with_extension("lock");
+        let lock = if flush { crate::store::lock_at(&path) } else { crate::store::lock_within(&path, Duration::ZERO) };
+        let _held = lock.ok_or("The pool store is busy.")?;
+        if self.drain.draining() || self.drain.overlapping() {
+            return Err("Wait for the pool upgrade to finish.".into());
+        }
+        let current = |store: &&Store| store.lock_path() == path && !store.restored();
+        let closed = "The pool’s accounts aren’t open.";
+        let checked = {
+            let store = self.store.lock().unwrap();
+            validate(store.as_ref().filter(current).ok_or(closed)?)?
+        };
+        if flush {
+            self.write(false)?;
+        }
+        let store = self.store.lock().unwrap();
+        apply(store.as_ref().filter(current).ok_or(closed)?, checked)
     }
 
     /// The store's lock (`store::lock_at`), waited for with the store itself
@@ -1871,6 +1913,7 @@ impl Shared {
             return Err(Claimed::NotNow("This copy of the pool has handed over.".into()));
         }
         let provider = self.pool.lock().unwrap().account(id).map(|a| a.provider).ok_or_else(|| Claimed::NotNow("No such account.".into()))?;
+        let _work = crate::ownership::admit(provider).map_err(Claimed::NotNow)?;
         let gate = self.claims_gate(provider);
         let _gate = gate.lock().await;
         if self.drain.retired() {
@@ -2869,6 +2912,7 @@ impl Shared {
                 .collect()
         };
         for (id, provider, needs_org) in accounts {
+            let Ok(_work) = crate::ownership::admit(provider) else { continue };
             let (revision, identity) = {
                 let p = self.pool.lock().unwrap();
                 (p.reset_revision(&id), p.identity(&id))
@@ -3256,7 +3300,11 @@ pub fn status_json(p: &Pool) -> Value {
             })
         })
         .collect();
-    json!({"accounts": accounts, "error": p.error, "loaded": p.loaded, "served": p.served, "open": p.open, "activity": p.activity.minutes, "direct": p.activity.direct})
+    let mut status = json!({"accounts": accounts, "error": p.error, "loaded": p.loaded, "served": p.served, "open": p.open, "activity": p.activity.minutes, "direct": p.activity.direct});
+    if let Some(ownership) = crate::ownership::status() {
+        status["account_pool"] = json!(ownership);
+    }
+    status
 }
 
 /// A host's pool serves its clients through its proxy alone, which
@@ -3476,7 +3524,11 @@ async fn proxy(ctx: Ctx, provider: Provider, rest: String, query: Option<String>
     }
     // Under way until its answer has gone (an upgrade waits for it), as a
     // request through the clients' proxy is (`intercept`).
-    let underway = crate::drain::Underway::request(&ctx.shared, provider == Provider::Codex && rest == "responses");
+    let work = match crate::ownership::admit(provider) {
+        Ok(work) => work,
+        Err(why) => return (StatusCode::FORBIDDEN, why).into_response(),
+    };
+    let underway = crate::drain::Underway::request(&ctx.shared, provider == Provider::Codex && rest == "responses").admitted(work);
     let (parts, body) = serve(ctx.shared, provider, rest, query, method, headers, Default::default(), body).await.into_parts();
     Response::from_parts(parts, axum::body::Body::new(crate::drain::Counted { inner: body, underway }))
 }
@@ -3696,6 +3748,10 @@ pub async fn serve_host(
     ext: axum::http::Extensions,
     body: Bytes,
 ) -> Response {
+    let _work = match crate::ownership::admit(provider) {
+        Ok(work) => work,
+        Err(why) => return (StatusCode::FORBIDDEN, why).into_response(),
+    };
     // Validate & parse Antigravity generation JSON bodies ONCE before account
     // selection / automatic reset claims so malformed bodies return 400 with
     // zero resets spent, and reuse the parsed object for project substitution.
@@ -3965,6 +4021,10 @@ pub async fn serve_host(
             // them so). Claude's goes exactly so, each name in its case, on
             // a connection of the account's own (`relay`).
             let response_jar = s.jar(&id);
+            let _attempt = match crate::ownership::admit(provider) {
+                Ok(work) => work,
+                Err(why) => return (StatusCode::FORBIDDEN, why).into_response(),
+            };
             let sent = if provider == Provider::Claude {
                 let target = match &query {
                     Some(q) => format!("/v1/{rest}?{q}"),
@@ -4296,6 +4356,10 @@ pub async fn serve_host(
 /// that broke and asks again, which the pool gives another account.
 pub async fn serve_socket(s: Arc<Shared>, path: String, query: Option<String>, headers: HeaderMap, ext: axum::http::Extensions, on: hyper::upgrade::OnUpgrade) -> Response {
     let provider = Provider::Codex;
+    let work = match crate::ownership::admit(provider) {
+        Ok(work) => work,
+        Err(why) => return (StatusCode::FORBIDDEN, why).into_response(),
+    };
     let family = headers.get("x-codex-routing-hint").and_then(|h| h.to_str().ok()).and_then(|hint| hint.split(';').find_map(|p| p.trim().strip_prefix("model="))).map(model_family).unwrap_or_default();
     let client = client_of(&headers);
     let target = match &query {
@@ -4483,7 +4547,11 @@ pub async fn serve_socket(s: Arc<Shared>, path: String, query: Option<String>, h
         // (Each name in its case, the status line's reason.)
         *out.extensions_mut() = std::mem::take(r.extensions_mut());
         let switching = crate::drain::Underway::new(&s);
-        tokio::spawn(relay_socket(s.clone(), Turns { id, name, client, revision, identity, dispatched_at, jar, family }, on, host, extensions, switching));
+        let relay = relay_socket(s.clone(), Turns { id, name, client, revision, identity, dispatched_at, jar, family }, on, host, extensions, switching);
+        tokio::spawn(async move {
+            let _work = work;
+            relay.await;
+        });
         return out;
     }
 }

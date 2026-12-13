@@ -183,6 +183,8 @@ pub struct SignIn {
 /// activity, its switches, and the process that serves it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct View {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_pool: Option<crate::ownership::Status>,
     pub version: u32,
     /// Human-readable Olo release name (`v2026.12.10.3`) when built for a release.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -255,6 +257,7 @@ impl Shared {
             View {
                 version: VERSION,
                 loaded: p.loaded,
+                account_pool: crate::ownership::status(),
                 error: p.error.clone(),
                 save_error: p.save_error.clone(),
                 never_credits: p.saved.never_credits,
@@ -307,6 +310,7 @@ impl Shared {
             p.served = view.served.iter().cloned().collect();
             p.activity.minutes = view.activity.clone();
             p.activity.direct = view.direct.clone();
+            p.remote_ownership = view.account_pool.clone();
             p.error = view.error.clone();
             p.save_error = view.save_error.clone();
             p.loaded = view.loaded;
@@ -319,6 +323,7 @@ impl Shared {
     /// one. Its id, its name, and whether the pool had it already. Blocks
     /// (the client's files; the vault's save, ten seconds at most).
     pub fn add_local(self: &Arc<Self>, provider: Provider, target: Option<&str>) -> Result<(String, String, bool), String> {
+        let _work = crate::ownership::admit(provider)?;
         if !provider.is_served() {
             return Err(format!("The Token Pool doesn’t serve {}.", provider.client()));
         }

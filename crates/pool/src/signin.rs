@@ -123,6 +123,7 @@ pub fn program(p: Provider) -> &'static str {
 /// Code's and Codex's never ask for them: Astra's review, 2026-11-28, they
 /// had come to fail on a `BROWSER` that isn't text, which neither uses.)
 pub fn spec(p: Provider, agy: Option<&Path>, proxy_port: u16, pools_env: &dyn Fn(&str) -> Option<OsString>) -> Result<Spec, String> {
+    let _work = crate::ownership::admit(p)?;
     let (program, args): (String, Vec<String>) = match p {
         Provider::Claude => ("claude".into(), vec!["auth".into(), "login".into()]),
         Provider::Codex => ("codex".into(), vec!["-c".into(), "cli_auth_credentials_store=\"file\"".into(), "login".into()]),
@@ -248,6 +249,7 @@ fn small(dir: &Path, name: &str, most: usize) -> Option<Vec<u8>> {
 /// where it couldn't be begun, said in Terminal and, for the pool, in the
 /// sign-in's directory ([`ENDED`]).
 pub fn run(args: &[OsString]) -> i32 {
+    crate::ownership::start();
     let Some(dir) = args.first().map(PathBuf::from) else {
         eprintln!("Token Pool: {LAUNCHER} runs a sign-in Token Pool began.");
         return 2;
@@ -287,6 +289,7 @@ fn mark(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
 pub fn command(dir: &Path, own: &[(OsString, OsString)]) -> Result<(String, std::process::Command), String> {
     let dir = private(dir)?;
     let spec: Spec = small(dir, SPEC, 64 << 10).and_then(|b| serde_json::from_slice(&b).ok()).ok_or_else(|| format!("{} isn’t a sign-in Token Pool began.", dir.display()))?;
+    let _work = crate::ownership::admit(spec.provider)?;
     let changes = environment(&spec, dir, &|k| own.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()))?;
     let mut cmd = std::process::Command::new(&spec.program);
     cmd.args(&spec.args).env_clear().envs(own.iter().map(|(k, v)| (k, v)));

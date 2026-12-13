@@ -19,6 +19,7 @@ use olo_kit::{
     widgets::{AlertFrame, Button, StringView, TextControl, TextField, TextFieldEvent, alert_title, button_row, button_width, text_field},
 };
 use olo_token_pool::{
+    gateway::Shared,
     import::Found,
     model::Provider,
     upstream::Upstreams,
@@ -38,6 +39,7 @@ pub enum ManualMsg {
 }
 
 pub struct ManualSignInSheet {
+    pool: Option<Arc<Shared>>,
     flow: Arc<ManualFlow>,
     host: Option<String>,
     target_name: Option<String>,
@@ -56,6 +58,7 @@ impl ManualSignInSheet {
     /// optional email `hint`, or a new account when `None`). Calls `on_done`
     /// with the exchanged [`Found`] on success and closes itself.
     pub fn open(
+        pool: Arc<Shared>,
         provider: Provider,
         host: Option<String>,
         target_name: Option<String>,
@@ -63,8 +66,9 @@ impl ManualSignInSheet {
         demo: bool,
         on_done: Arc<dyn Fn(Found) + Send + Sync>,
     ) -> Result<WindowHandle<ManualSignInSheet>, String> {
+        pool.check_sign_in(provider).map_err(|e| olo_kit::words::of_said(&e))?;
         let flow = Arc::new(ManualFlow::begin(provider, hint.as_deref(), &Pages::default())?);
-        Ok(Self::open_flow(flow, host, target_name, demo, None, on_done))
+        Ok(Self::open_flow(flow, host, target_name, demo, None, on_done, Some(pool)))
     }
 
     fn open_flow(
@@ -74,6 +78,7 @@ impl ManualSignInSheet {
         demo: bool,
         initial_error: Option<String>,
         on_done: Arc<dyn Fn(Found) + Send + Sync>,
+        pool: Option<Arc<Shared>>,
     ) -> WindowHandle<ManualSignInSheet> {
         let provider = flow.provider();
         let title = match &target_name {
@@ -93,7 +98,7 @@ impl ManualSignInSheet {
             });
             let focus = FocusHandle::new();
             focus.focus(cx);
-            ManualSignInSheet { flow, host, target_name, demo, code_field, exchanging: false, copied: 0, failed: initial_error, on_done, focus }
+            ManualSignInSheet { pool, flow, host, target_name, demo, code_field, exchanging: false, copied: 0, failed: initial_error, on_done, focus }
         })
     }
 
@@ -119,9 +124,10 @@ impl ManualSignInSheet {
         self.failed = None;
         self.code_field.update(cx, |f, cx| f.set_enabled(false, cx));
         let flow = self.flow.clone();
+        let pool = self.pool.clone();
         let tx = cx.messenger();
         let _ = std::thread::Builder::new().name("pool-manual-sign-in".into()).spawn(move || {
-            let res = flow.exchange(&input, &Upstreams::from_env());
+            let res = pool.as_ref().map_or(Ok(()), |pool| pool.check_sign_in(flow.provider())).and_then(|()| flow.exchange(&input, &Upstreams::from_env()));
             tx.send(ManualMsg::Exchanged(res));
         });
     }
@@ -278,5 +284,5 @@ pub fn demo(mode: &str) -> Option<WindowHandle<ManualSignInSheet>> {
     };
     let host = crate::aggregate::demo_host();
     let flow = Arc::new(ManualFlow::begin(provider, Some("alex@work.example"), &Pages::default()).ok()?);
-    Some(ManualSignInSheet::open_flow(flow, host, None, true, err, Arc::new(|_| {})))
+    Some(ManualSignInSheet::open_flow(flow, host, None, true, err, Arc::new(|_| {}), None))
 }

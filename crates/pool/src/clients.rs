@@ -173,6 +173,25 @@ struct Manifest {
     /// through, whatever each is set to, until it's turned on again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     off: bool,
+    /// A missing ownership record is a fault after the first change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    accounts_required: bool,
+}
+
+pub(crate) fn accounts_required() -> Result<bool, Unread> {
+    manifest_as_it_is(&Paths::from_env()).map(|m| m.accounts_required)
+}
+
+pub(crate) fn require_accounts(required: bool) -> Result<(), String> {
+    let paths = Paths::from_env();
+    let _lock = lock_clients_in(&paths)?;
+    let mut m = manifest_as_it_is(&paths).map_err(|e| e.to_string())?;
+    if m.accounts_required != required {
+        m.accounts_required = required;
+        write_manifest_in(&paths, &m)?;
+        std::fs::File::open(&paths.olo_config).and_then(|f| f.sync_all()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn key(provider: Provider) -> &'static str {
@@ -469,6 +488,7 @@ fn pointed_in(paths: &Paths, provider: Provider, port: u16) -> bool {
 /// Repair a hosted client's proxy settings at startup. Someone may have
 /// paused it while the host was waiting for the certificate.
 pub fn point_on_start(provider: Provider, port: u16) -> Result<(), String> {
+    let _work = crate::ownership::admit(provider)?;
     let paths = Paths::from_env();
     let _lock = lock_clients_in(&paths)?;
     if !provider.is_served() || pointed_in(&paths, provider, port) {
@@ -596,6 +616,7 @@ pub fn set(provider: Provider, on: bool, port: u16) -> Result<(), String> {
 }
 
 fn set_in(paths: &Paths, provider: Provider, on: bool, port: u16) -> Result<(), String> {
+    let _work = crate::ownership::admit(provider)?;
     let _lock = lock_clients_in(paths)?;
     set_locked_in(paths, provider, on, port)
 }
@@ -624,10 +645,16 @@ fn set_locked_in(paths: &Paths, provider: Provider, on: bool, port: u16) -> Resu
 /// Put `provider`'s client back as it was before the pool (its settings
 /// off the proxy): it reaches its host itself, once restarted.
 pub fn put_back(provider: Provider) -> Result<(), String> {
+    // Keep the location of a broken settings record in put-back’s reply.
+    let _work = crate::ownership::admit(provider).map_err(|why| record().map_or(why, |fault| fault.to_string()))?;
+    detach(provider)
+}
+
+pub(crate) fn detach(provider: Provider) -> Result<(), String> {
     // (Antigravity's own setup is what a retirement puts back: the same,
     // and said in the line it returns.)
     if !provider.is_served() {
-        retire_agy()?;
+        retire_agy_in(&Paths::from_env())?;
         return Ok(());
     }
     put_back_in(&Paths::from_env(), provider)
@@ -1202,6 +1229,7 @@ pub struct Retired {
 /// Codex's own entries being as they were). An unreadable manifest is
 /// never rewritten: nothing is done until it can be read.
 pub fn retire_agy() -> Result<Retired, String> {
+    let _work = crate::ownership::admit(Provider::Antigravity)?;
     retire_agy_in(&Paths::from_env())
 }
 
@@ -1741,6 +1769,7 @@ mod tests {
                 agy: None,
                 paused: Default::default(),
                 off: false,
+                accounts_required: false,
             },
         )
         .unwrap();

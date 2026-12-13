@@ -33249,6 +33249,33 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     a copy of itself; `Stop` and `Upgrade` are a host's alone. What a
     desktop's pool from before asked of a host's (`carry`, `lend`,
     `give_back`, a keeper's `redeem`) is answered "not understood".
+  - Pool socket v3 reserves `account_pool` revision 1 for Account Pool.
+    Armada stays at wire level 4. When a program cannot use Token Pool,
+    `Status`, `View` and `Watch` include `account_pool` with `revision`,
+    `held` (program to reason) and, for a fault, `problem` with the
+    affected programs and a repair. A managed program runs on its own
+    sign-in. An older reader ignores the extra field. Its absence leaves
+    the existing routes in place and grants no permission to change them.
+    No socket command or window selects Account Pool yet.
+  - `pool.accounts` beside `pool.vault` uses the same key and sealing
+    as the vault, with its own authenticated header (`OAPN`, format 1).
+    Each program has a mode, generation, parked Token Pool row IDs and,
+    during a change, an ID, target and phase. The record contains no
+    sign-ins. Neither `TABP` nor `TABL` changes. A host that has never
+    changed modes needs no new file or key. A surviving
+    `accounts_required` in `pool-clients.json` makes a missing file a
+    fault. Losing both records looks like first use.
+    An unknown program or an unreadable record holds all three programs.
+    A bad entry for a known program holds that program alone.
+  - The pool checks ownership before opening a tunnel, on each request
+    over an existing connection and before a provider call, including a
+    retry. A change stops new work for that program. Its streams finish
+    and its renewals are saved before the client settings are put back.
+    The store lock protects each generation check and durable write.
+    No lock is held waiting for a stream. A restart during a change
+    keeps the program held for the matching change ID and generation.
+    An older pool cannot enforce that hold. Keep the current owner
+    running until the change is complete.
   - *Upgraded and restarted without a gap* (`host::Ask::Upgrade`,
     `Restart`, `host::hand_over`; Ben, 2026-11-25: "when upgrading olo
     it seems to sever the token pool connection and claude often does

@@ -26769,3 +26769,18 @@ Chercher sur le serveur
 
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
 Seuls les messages les plus récents de chaque boîte sont conservés ici. Cherchez les autres sur le serveur ou utilisez « in:anywhere » pour chercher dans tous les messages conservés ici.
+
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+Impossible de démarrer {} car le fichier pool.accounts est absent. Restaurez le fichier depuis la sauvegarde.
+
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+Impossible de démarrer {} car le pool ne peut pas lire le registre des attributions. Restaurez le registre et sa clé depuis la sauvegarde.
+
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+Impossible de démarrer {} car ce pool ne reconnaît pas le registre des attributions. Installez la version correspondante d’Olo.
+
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+Impossible de démarrer {} car un changement de compte reste en suspens. Reprenez le changement dans Fournisseurs.
+
+Account Pool manages {}. Use Providers to manage sign-ins.
+Account Pool gère {}. Gérez les connexions dans Fournisseurs.

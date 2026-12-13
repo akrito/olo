@@ -355,6 +355,7 @@ impl Exact {
     /// never went (a kept connection the host had closed) goes once more
     /// on a new one; one that may have gone, never.
     pub async fn send(self: &Arc<Self>, account: &str, conn: ClientConn, base: &str, alpn: &[&str], req: hyper::Request<Full<Bytes>>) -> Result<Answer, SendError> {
+        let _work = crate::ownership::admit(crate::model::Provider::Claude).map_err(SendError::Other)?;
         let key = Key { account: account.to_owned(), conn: conn.0 };
         let made = {
             let mut inner = self.inner.lock().unwrap();
@@ -402,6 +403,7 @@ impl Exact {
             Ok(Ok(r)) => Ok(Answer::Exact(r, Some(back(sender)))),
             Ok(Err(mut e)) => match e.take_message() {
                 Some(req) => {
+                    let _work = crate::ownership::admit(crate::model::Provider::Claude).map_err(SendError::Other)?;
                     let mut fresh = connect(base, alpn).await?;
                     match tokio::time::timeout(HEAD_WITHIN, fresh.send(original.unwrap_or(req))).await {
                         Err(_) => Err(SendError::Other("no answer came".into())),
@@ -425,6 +427,7 @@ impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Io for T {}
 /// says 101 (`hyper::upgrade::on`). Within `CONNECT_WITHIN` to connect,
 /// a minute for the answer.
 pub async fn upgrade(base: &str, alpn: &[&str], req: hyper::Request<Full<Bytes>>) -> Result<hyper::Response<hyper::body::Incoming>, SendError> {
+    let _work = crate::ownership::admit(crate::model::Provider::Codex).map_err(SendError::Other)?;
     let alpn: Vec<&str> = alpn.iter().copied().filter(|p| *p != "h2").collect();
     let io: Box<dyn Io> = match tokio::time::timeout(CONNECT_WITHIN, open(base, &alpn)).await {
         Ok(r) => r?,

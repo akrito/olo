@@ -534,6 +534,10 @@ pub struct Imported {
 /// The sign-in the official client keeps on this computer. Blocking (the
 /// keyring, for Antigravity's): call from a worker thread.
 pub fn this_computer(p: Provider) -> Imported {
+    let _work = match crate::ownership::admit(p) {
+        Ok(work) => work,
+        Err(e) => return Imported { found: Err(e), unlocked: false },
+    };
     match p {
         // (Its account's details are in the home directory only for the
         // default config directory, as Claude Code keeps them.)
@@ -660,6 +664,7 @@ pub fn sign_in_command(dir: &Path) -> Vec<String> {
 /// `PERSON` can't be given back (one that isn't text), as the launcher
 /// would find it.
 pub fn prepare_sign_in(p: Provider, dir: &Path, proxy_port: u16) -> Result<(), String> {
+    let _work = crate::ownership::admit(p)?;
     let exe = std::env::current_exe().map_err(|e| format!("Couldn’t find Token Pool’s program: {e}"))?;
     prepare_sign_in_with(p, dir, proxy_port, &exe, || crate::capture::on_path("agy"), &|k| std::env::var_os(k))
 }
@@ -709,6 +714,7 @@ fn make_links(dir: &Path, exe: &Path, opener: bool) -> Result<(), String> {
 /// It makes files: a worker thread's. Nothing is left of one that can't
 /// begin.
 pub fn begin_separate(p: Provider) -> Result<(PathBuf, Vec<String>), String> {
+    let _work = crate::ownership::admit(p)?;
     let dir = separate_dir()?;
     match prepare_sign_in(p, &dir, crate::intercept::port()) {
         Ok(()) => Ok((dir.clone(), sign_in_command(&dir))),

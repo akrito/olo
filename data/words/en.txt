@@ -8836,3 +8836,8 @@ nothing found
 Found on this computer
 Search on Server
 Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
+{} cannot start because pool.accounts is missing. Restore the file from backup.
+{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.
+{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.
+{} cannot start because an account change is unfinished. Resume the change in Providers.
+Account Pool manages {}. Use Providers to manage sign-ins.

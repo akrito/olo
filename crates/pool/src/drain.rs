@@ -489,11 +489,17 @@ impl Drop for Tunnel<'_> {
 /// A request under way, until dropped (its answer sent, or the client
 /// gone).
 pub struct Underway {
+    work: Option<crate::ownership::Work>,
     response: bool,
     drain: Arc<crate::gateway::Shared>,
 }
 
 impl Underway {
+    pub(crate) fn admitted(mut self, work: crate::ownership::Work) -> Self {
+        self.work = Some(work);
+        self
+    }
+
     pub fn new(shared: &Arc<crate::gateway::Shared>) -> Underway {
         Self::request(shared, false)
     }
@@ -503,7 +509,7 @@ impl Underway {
             shared.drain.responses.fetch_add(1, Ordering::SeqCst);
         }
         shared.drain.request_began();
-        Underway { drain: shared.clone(), response }
+        Underway { drain: shared.clone(), response, work: None }
     }
 }
 
