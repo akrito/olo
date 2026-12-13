@@ -35021,7 +35021,10 @@ minutes old (the cache shared: whichever fetched, the other uses it),
 5 minutes after an unreachable try and 15 after other fetch errors.
 When Passwords is locked, the widget asks you to unlock it and sets
 no retry timer. It watches the unlock counter before asking for the
-key and tries again when the counter or the key source changes. A
+key and tries again when the counter or the key source changes. If
+Passwords was not running, the same counter lets the widget try again
+as soon as Passwords unlocks. The 15-minute retry still covers a missed
+notification. Unlocking does not shorten the wait after a denial. A
 fresh forecast from the app still appears immediately. Tests can use
 the "demo" provider for a forecast without a key.
 

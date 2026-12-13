@@ -28,6 +28,8 @@ pub enum Error {
     NoKey,
     /// The widget needs to wait for an unlock.
     Locked,
+    /// Passwords was not running when the widget asked for the key.
+    PasswordsAbsent(String),
     /// The provider didn't take the key.
     Key(String),
     /// The provider's limit for now is reached; it said when to come
@@ -45,7 +47,7 @@ impl std::fmt::Display for Error {
         match self {
             Error::Locked => f.write_str(olo_kit::words::tr("Unlock Passwords to update the forecast")),
             Error::NoKey => f.write_str("There’s no API key yet."),
-            Error::Key(m) | Error::Limit(m, _) | Error::Unreachable(m) | Error::Answer(m) => f.write_str(m),
+            Error::PasswordsAbsent(m) | Error::Key(m) | Error::Limit(m, _) | Error::Unreachable(m) | Error::Answer(m) => f.write_str(m),
             Error::Stopped => f.write_str("Stopped."),
         }
     }

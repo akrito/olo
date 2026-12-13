@@ -54,8 +54,8 @@ pub fn serve() -> std::process::ExitCode {
 #[derive(Default)]
 struct State {
     source: Option<(String, key::Source)>,
-    /// The counter read before the last Locked reply.
-    locked_at: Option<u64>,
+    /// The counter read before Passwords answered Locked or could not be reached.
+    waiting_at: Option<u64>,
     /// The key, once read from Passwords.
     key: Option<Arc<Zeroizing<String>>>,
     /// After a fetch failed: when to try again, and why it failed.
@@ -87,14 +87,17 @@ fn make(asked: &[Request], demo: bool, st: &mut State, now: i64) -> (Vec<(u32, T
     let provider = provider::by_id(&settings.provider);
     let mut forecast = provider::cached(provider, &place).filter(|f| f.provider == settings.provider);
     let old = forecast.as_ref().is_none_or(|f| now - f.fetched >= crate::FRESH);
-    if old && st.retry_at.is_none_or(|t| now >= t) {
-        // The watch is already armed. Sampling before the call keeps
-        // an unlock during the call from getting lost.
-        let generation = (st.key.is_none() && provider.needs_key()).then(olo_keychain::unlock_generation);
-        if st.locked_at.is_some() && st.locked_at == generation {
+    // The watch is already armed. Sample before asking so an unlock
+    // during the call still wakes us. Only a wait for Passwords can end early.
+    let due = st.retry_at.is_none_or(|t| now >= t);
+    let needs_key = st.key.is_none() && provider.needs_key();
+    let generation = (old && needs_key && (due || st.waiting_at.is_some())).then(olo_keychain::unlock_generation);
+    let unlocked = st.waiting_at.is_some() && st.waiting_at != generation;
+    if old && (due || unlocked) {
+        if st.waiting_at.is_some() && !unlocked && st.retry_at.is_none() {
             return locked();
         }
-        st.locked_at = None;
+        st.waiting_at = None;
         match fetch(provider, &settings, &place, st) {
             Ok(f) => {
                 provider::keep(&f, &place);
@@ -103,11 +106,14 @@ fn make(asked: &[Request], demo: bool, st: &mut State, now: i64) -> (Vec<(u32, T
                 forecast = Some(f);
             }
             Err(Error::Locked) => {
-                st.locked_at = generation;
+                st.waiting_at = generation;
                 st.retry_at = None;
                 return locked();
             }
             Err(e) => {
+                if matches!(e, Error::PasswordsAbsent(_)) {
+                    st.waiting_at = generation;
+                }
                 // (Unreachable: again in 5 minutes; anything else, 15.)
                 st.retry_at = Some(now + if matches!(e, Error::Unreachable(_)) { 300 } else { 900 });
                 st.error = Some(e.to_string());
@@ -383,7 +389,7 @@ mod tests {
         const CHILD: &str = "OLO_TEST_WEATHER";
         if std::env::var_os(CHILD).is_none() {
             let home = crate::test_dir::new("weather");
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", thread::current().name().unwrap(), "--nocapture"])
                 .env_clear()
                 .env(CHILD, "1")
@@ -391,9 +397,10 @@ mod tests {
                 .env("TMPDIR", home.path())
                 .env("XDG_RUNTIME_DIR", home.path())
                 .env("OLO_KEYCHAIN_SOCKET", home.path().join("keys"))
-                .status()
+                .output()
                 .unwrap();
-            assert!(status.success());
+            let report = String::from_utf8_lossy(&output.stdout);
+            assert!(output.status.success() && report.contains("test result: ok. 1 passed;"), "{report}{}", String::from_utf8_lossy(&output.stderr));
             return;
         }
         const HANG_GUARD: Duration = Duration::from_secs(75);
@@ -402,20 +409,7 @@ mod tests {
             std::process::exit(2);
         });
         let socket = olo_keychain::socket_path();
-        let listener = UnixListener::bind(&socket).unwrap();
-        let (send, calls) = mpsc::channel();
-        thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let request: serde_json::Value = serde_json::from_str(&line).unwrap();
-                let tag = request["type"].as_str().unwrap();
-                send.send(tag.to_owned()).unwrap();
-                let answer = if tag == "background_reference" { serde_json::json!({"type":"error", "message":"unknown variant `background_reference`"}) } else { serde_json::json!({"type":"locked"}) };
-                writeln!(stream, "{answer}").unwrap();
-            }
-        });
-
+        assert_eq!(socket, std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join("keys"));
         let save = |key| {
             let settings = Settings { key, places: vec![Place::demo()], ..Settings::default() };
             olo_kit::store::write(&crate::settings_path(), &serde_json::to_vec(&settings).unwrap()).unwrap();
@@ -428,13 +422,47 @@ mod tests {
         };
         let stale = crate::tomorrow::parse(&serde_json::json!({"forecast":{"timelines":{}}}), 0).unwrap();
         provider::keep(&stale, &Place::demo());
-        let first = show(10_000);
+        let absent = show(10_000);
+        assert!(absent.0.contains("Passwords can’t be reached"), "{absent:?}");
+        assert_eq!(absent.1, Some(Duration::from_secs(900)));
+        let listener = UnixListener::bind(&socket).unwrap();
+        let (send, calls) = mpsc::channel();
+        thread::spawn(move || {
+            for (i, mut stream) in listener.incoming().flatten().enumerate() {
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let tag = request["type"].as_str().unwrap();
+                send.send(tag.to_owned()).unwrap();
+                let answer = match (i, tag) {
+                    (0, _) => serde_json::json!({"type":"declined"}),
+                    (_, "background_reference") => serde_json::json!({"type":"error", "message":"unknown variant `background_reference`"}),
+                    _ => serde_json::json!({"type":"locked"}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+
+        assert_eq!(show(10_000), absent);
+        assert!(calls.try_recv().is_err());
+        olo_kit::store::write(&olo_keychain::unlock_path(), b"1").unwrap();
+        let awake = show(10_000);
+        assert_eq!(show(10_000), awake);
+        assert_eq!(calls.try_iter().collect::<Vec<_>>(), ["background_secrets"]);
+        assert!(awake.0.contains("Open Weather to allow access to the key"), "{awake:?}");
+
+        // An unlock must not undo a denial.
+        olo_kit::store::write(&olo_keychain::unlock_path(), b"2").unwrap();
+        assert_eq!(show(10_000), awake);
+        assert!(calls.try_recv().is_err());
+
+        let first = show(20_000);
         let later = show(100_000);
         assert_eq!(calls.try_iter().collect::<Vec<_>>(), ["background_secrets"]);
         assert_eq!(first, ("Unlock Passwords to update the forecast".into(), None));
         assert_eq!(later, first);
 
-        olo_kit::store::write(&socket.with_extension("unlock"), b"1").unwrap();
+        olo_kit::store::write(&olo_keychain::unlock_path(), b"3").unwrap();
         assert_eq!(show(100_000), first);
         assert_eq!(show(100_001), first);
         assert_eq!(calls.try_iter().collect::<Vec<_>>(), ["background_secrets"]);

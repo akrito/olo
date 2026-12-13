@@ -66,6 +66,7 @@ pub fn background(provider: &dyn Provider, source: &Source) -> Result<Zeroizing<
         Source::Reference { reference } => Request::BackgroundReference { reference: reference.clone() },
     };
     match olo_keychain::call(&request) {
+        Err(e @ olo_keychain::CallError::NotRunning) => Err(Error::PasswordsAbsent(olo_kit::tr!("Passwords can’t be reached ({}). Is it running?", e))),
         Ok(Response::Locked) => Err(Error::Locked),
         Ok(Response::Declined) => Err(Error::Key(olo_kit::words::tr("Open Weather to allow access to the key").into())),
         Ok(Response::Error { ref message }) if message.contains("unknown variant") => Err(Error::Key(olo_kit::words::tr("Update Passwords to use the Weather widget").into())),
