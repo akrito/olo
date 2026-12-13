@@ -370,7 +370,10 @@ fn an_unlock_needs_the_live_approval_and_the_helpers_verdict() {
     assert_eq!(prompts.get(), 1);
 
     let (closed, peer) = start(&mut approval);
-    drop(peer);
+    // PendingUnlock cancels through a second handle while the worker
+    // still owns the first. A concurrent fork can also hold a copy.
+    let cancel = peer.try_clone().unwrap();
+    cancel.shutdown(std::net::Shutdown::Both).unwrap();
     approval.unlock_event(&closed, now, false, password());
     assert_eq!(prompts.get(), 1, "answered after the agent closed the connection");
 
