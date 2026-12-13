@@ -13,6 +13,30 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:40 UTC, 2026-12-13: Passwords opens with the login password, its vault sealed under a key of its own (Security, part B, second and third steps)
+
+- The vault's working key is sealed under a key derived from the login
+  password, and a local vault moves to the new format (TABV 2) once:
+  Passwords reserves the old save path, writes and reads back the new
+  vault and its attachments, and only then switches with one rename. An
+  unfinished save is recovered after the person confirms it, and the old
+  key's cleanup is tried again on later opens. After a login password
+  change it asks for the previous password once and seals the key again.
+- Passwords opens after the login password is checked; a fingerprint
+  opens it again while the store keeps the key, and File ▸ Lock forgets
+  it. A vault Passwords can't read and one a newer Olo saved each get a
+  panel that says what to do, with Quit.
+- Locking during a sync no longer loses what was sent. Before an
+  approved send, Passwords seals a one-use key in the vault; the send
+  writes its results, sealed with that key, beside the vault, and the
+  next open records them and retires the key in the same save. A missing
+  or unreadable result opens the vault with a line asking for a review
+  at the next sync.
+- Not in a release before Part D: an update must neither lock the vault
+  nor end approve-without-asking (Ben's word).
+- Checked: I read both commits whole and their pictures. Stores, peers
+  and desktops the tests make; no real vault or account.
+
 ### 01:37 UTC, 2026-12-13: Codex's questions during a turn reach the agent's lead (Ben's request of 2026-12-12, 4:19 PM; CODEX-QUEUED-QUESTION-TO-LEAD)
 
 - Codex can fold a question under "Queued follow-up inputs" with a count,
