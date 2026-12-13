@@ -28081,3 +28081,263 @@ Hersteld van {}
 
 Signature {} · {}
 Handtekening {} · {}
+
+GNOME Shell ({})
+GNOME Shell ({})
+
+Mutter ({})
+Mutter ({})
+
+KWin ({})
+KWin ({})
+
+GNOME's keyboard settings daemon ({})
+GNOME-dienst voor toetsenbordinstellingen ({})
+
+GNOME's media keys daemon ({})
+GNOME-dienst voor mediatoetsen ({})
+
+GNOME's power daemon ({})
+GNOME-energiedienst ({})
+
+GNOME's XSettings daemon ({})
+GNOME-dienst voor XSettings ({})
+
+GNOME's colour daemon ({})
+GNOME-kleurendienst ({})
+
+GNOME's dconf service ({}), where olo-dconf answers
+dconf-dienst van GNOME ({}), waarvoor olo-dconf antwoordt
+
+GNOME's portal backend ({}), where olo-portal is the backend
+Portaalbackend van GNOME ({}), vervangen door olo-portal
+
+GTK's portal backend ({}), where olo-portal is the backend
+Portaalbackend van GTK ({}), vervangen door olo-portal
+
+GNOME Keyring ({}), where Olo's keyring answers
+GNOME-sleutelbos ({}), waarvoor de sleutelbos van Olo antwoordt
+
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs ({}), waarvoor programma’s die Olo start de bestanden van GIO gebruiken
+
+gvfs's FUSE folder ({})
+FUSE-map van gvfs ({})
+
+gvfs's metadata ({})
+Metagegevens van gvfs ({})
+
+gvfs's disk monitor ({})
+Schijfbewaking van gvfs ({})
+
+gvfs's phone monitor ({})
+Telefoonbewaking van gvfs ({})
+
+gvfs's camera monitor ({})
+Camerabewaking van gvfs ({})
+
+gvfs's iPhone monitor ({})
+iPhone-bewaking van gvfs ({})
+
+gvfs's online accounts monitor ({})
+Bewaking van onlineaccounts door gvfs ({})
+
+GNOME Online Accounts ({})
+Onlineaccounts van GNOME ({})
+
+for {n} days
+one: al {n} dag
+other: al {n} dagen
+
+for {n} hours
+one: al {n} uur
+other: al {n} uur
+
+for over an hour
+al meer dan een uur
+
+“{}” has run {}
+‘{}’ draait {}
+
+“{}” {}
+‘{}’ {}
+
+and {n} more for over an hour
+one: en nog {n} langer dan een uur
+other: en nog {n} langer dan een uur
+
+A test desktop is still running
+Er draait nog een testbureaublad
+
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+De ontwikkelhulpmiddelen van Olo hebben een apart bureaublad voor een test gestart en niet afgesloten. Het blijft tekenen en geheugen gebruiken terwijl niemand kijkt. {}. Afsluiten heeft geen invloed op uw eigen bureaublad.
+
+{n} test desktops are still running
+one: Er draait nog {n} testbureaublad
+other: Er draaien nog {n} testbureaubladen
+
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+De ontwikkelhulpmiddelen van Olo hebben aparte bureaubladen voor tests gestart en niet afgesloten. Ze blijven tekenen en geheugen gebruiken terwijl niemand kijkt. {}. Afsluiten heeft geen invloed op uw eigen bureaublad.
+
+Nothing is backed up
+Er worden geen reservekopieën gemaakt
+
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+Open DiskBackup en kies een aparte schijf of Google Drive. Daarna maakt DiskBackup elk uur met de laagste prioriteit een versleutelde reservekopie van uw persoonlijke map. De sleutel wordt bewaard in Passwords.
+
+DiskBackup isn't running
+DiskBackup draait niet
+
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+De dienst (olo-diskbackup --service) hoort tegelijk met de sessie te starten. Tot die tijd wordt er geen reservekopie gemaakt op {}.
+
+Start It
+Starten
+
+Backups are paused
+Reservekopieën gepauzeerd
+
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+DiskBackup is ingesteld op {}, maar staat uit. Wijzigingen worden nu niet opgeslagen.
+
+Not backed up for {n} days
+one: Al {n} dag geen reservekopie
+other: Al {n} dagen geen reservekopie
+
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+DiskBackup maakt alleen op verzoek een reservekopie op {}. Dat is al een tijd geleden.
+
+Nothing backed up for {n} days
+one: Al {n} dag geen reservekopie voltooid
+other: Al {n} dagen geen reservekopie voltooid
+
+Nothing backed up yet
+Nog geen reservekopie
+
+yet
+tot nu toe
+
+DiskBackup backs up to {} {}, and nothing has finished {}.
+DiskBackup maakt {1} een reservekopie op {0}, maar heeft er {2} geen voltooid.
+
+The last didn't finish: {}.
+De laatste reservekopie is mislukt ({}).
+
+Your files are backed up
+Er is een reservekopie van uw bestanden
+
+DiskBackup last backed up to {} {}.
+DiskBackup maakte de laatste reservekopie op {} {}.
+
+DiskBackup's key is only on this computer
+De sleutel van DiskBackup staat alleen op deze computer
+
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+Alleen de lokale sleutelbos bevat de sleutel van de versleutelde reservekopieën. Als u deze computer kwijtraakt, kunt u ze niet meer lezen. Bewaar de sleutel ook in Passwords en daarmee in 1Password om ze op elke computer te kunnen terugzetten.
+
+The last backup isn't whole
+De laatste reservekopie is onvolledig
+
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+Bij controle bleken gegevens te ontbreken ({}). Sommige bestanden kunnen niet volledig worden hersteld. Beschadigde delen worden verwijderd en bij de volgende reservekopie waar mogelijk opnieuw verzonden.
+
+a key remapping daemon
+een dienst voor toetstoewijzing
+
+a key remapper
+een programma voor toetstoewijzing
+
+Input Remapper's daemon
+de dienst van Input Remapper
+
+Input Remapper's reader
+de lezer van Input Remapper
+
+a keyboard remapper
+een programma voor toetsenbordindeling
+
+Interception Tools' daemon
+de dienst van Interception Tools
+
+No input remapper is running
+Er draait geen programma voor invoertoewijzing
+
+Olo reads the keyboards and mice itself.
+Olo leest zelf toetsenborden en muizen uit.
+
+{} is running and starts at boot
+{} draait en start bij het opstarten
+
+{} is running
+{} draait
+
+{} starts at boot
+{} start bij het opstarten
+
+Stop and Uninstall {}
+{} stoppen en verwijderen
+
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+Het programma is handmatig geïnstalleerd in /usr/local/bin/{}. Het wordt gestopt, uit de opstartlijst gehaald en verwijderd. De instellingen in /etc blijven behouden.
+
+Stop {}
+{} stoppen
+
+The fix stops it and takes it off the boot.
+Het programma wordt gestopt en uit de opstartlijst gehaald.
+
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+{} is {}. Het neemt alle toetsenborden over en ook muizen die knoppen en bewegingen via hetzelfde apparaat doorgeven, zoals de Logitech G309. Het typt via een virtueel toetsenbord{}. Olo wijst de Mac-toetsen en Caps Lock zelf toe (Voorkeuren ▸ Toetsenbord). Zonder toegang tot de muis kan Olo snelheid en versnelling niet instellen. {}
+
+No other desktop's daemons run in this session
+Geen diensten van andere bureaubladen in deze sessie
+
+Nothing fights Olo for the keys or the power settings.
+Niets hindert de toets- of energie-instellingen van Olo.
+
+A program of another desktop runs in this session
+Er draait een programma van een ander bureaublad
+
+{n} programs of another desktop run in this session
+one: Er draait {n} programma van een ander bureaublad
+other: Er draaien {n} programma’s van een ander bureaublad
+
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+{}. Deze programma’s reageren op toetsen en energiegebeurtenissen die voor Olo bestemd zijn. Sommige nemen apparaten over. Olo handelt dit zelf af en sluit de overbodige programma’s.
+
+Quit Them
+Alle afsluiten
+
+{}, process {}
+{}, proces {}
+
+{}, processes {} and {}
+{}, processen {} en {}
+
+Nothing of GNOME's runs
+Er draaien geen GNOME-diensten
+
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+Olo antwoordt voor dconf, de portalen en de sleutelbos. Gestarte programma’s gebruiken de bestanden van GIO.
+
+One of GNOME's services runs
+Er draait een GNOME-dienst
+
+{n} of GNOME's services run
+one: Er draait {n} GNOME-dienst
+other: Er draaien {n} GNOME-diensten
+
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+{}. Deze diensten zijn bij het begin van de sessie of door een programma van vóór een update gestart. U kunt ze veilig afsluiten. Olo behandelt nu vragen aan dconf, portalen en de sleutelbos.
+
+Programs started before keep asking gvfs for network folders until they're started again.
+Al geopende programma’s gebruiken gvfs voor netwerkmappen totdat ze opnieuw worden gestart.
+
+Names: {}, {}
+{}, {}
+
+Descriptions: {}; {}
+{}; {}
+
+Sentences: {} {}
+{} {}

@@ -16,6 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use olo_kit::{en, words};
 use serde::{Deserialize, Serialize};
 
 use crate::fix::{Step, UnitAction, UnitState};
@@ -72,55 +73,46 @@ const UTIL_CLAMP_PATH: &str = "proc/sys/kernel/sched_util_clamp_min";
 const UTIL_CLAMP_CONF_PATH: &str = "etc/sysctl.d/80-olo-uclamp.conf";
 const UTIL_CLAMP_CONF: &str = "# Olo: frames' threads may ask for a fast core (olo_protocol::performance::CORE_UTIL_MIN).\nkernel.sched_util_clamp_min = 1024\n";
 
-/// Input remappers: they grab the real keyboards (and any mouse whose
-/// motion node has keys) and type through a virtual one, so Olo's own
-/// key mapping and its per-mouse settings don't reach them. Program
-/// name, system unit, what it is.
-const REMAPPERS: &[(&str, &str, &str)] = &[
-    ("keyd", "keyd.service", "a key remapping daemon"),
-    ("xremap", "xremap.service", "a key remapper"),
-    ("input-remapper-service", "input-remapper.service", "Input Remapper's daemon"),
-    ("input-remapper-reader-service", "input-remapper.service", "Input Remapper's reader"),
-    ("evremap", "evremap.service", "a key remapper"),
-    ("kmonad", "kmonad.service", "a keyboard remapper"),
-    ("udevmon", "udevmon.service", "Interception Tools' daemon"),
-];
-
 /// Another desktop's parts that fight Olo for the session when they run
 /// in it: GNOME's settings daemons (keys, power, the pointer), its shell,
 /// KDE's compositor, and their portals (Olo has its own).
-const FOREIGN: &[(&str, &str)] = &[
-    ("gnome-shell", "GNOME Shell"),
-    ("mutter", "Mutter"),
-    ("kwin_wayland", "KWin"),
-    ("gsd-keyboard", "GNOME's keyboard settings daemon"),
-    ("gsd-media-keys", "GNOME's media keys daemon"),
-    ("gsd-power", "GNOME's power daemon"),
-    ("gsd-xsettings", "GNOME's XSettings daemon"),
-    ("gsd-color", "GNOME's colour daemon"),
-];
+fn foreign_program(program: &str) -> Option<&'static str> {
+    Some(match program {
+        "gnome-shell" => en!("GNOME Shell ({})"),
+        "mutter" => en!("Mutter ({})"),
+        "kwin_wayland" => en!("KWin ({})"),
+        "gsd-keyboard" => en!("GNOME's keyboard settings daemon ({})"),
+        "gsd-media-keys" => en!("GNOME's media keys daemon ({})"),
+        "gsd-power" => en!("GNOME's power daemon ({})"),
+        "gsd-xsettings" => en!("GNOME's XSettings daemon ({})"),
+        "gsd-color" => en!("GNOME's colour daemon ({})"),
+        _ => return None,
+    })
+}
 
 /// GNOME's services Olo has its own in place of: one running in an Olo
 /// session was started by something before Olo's took over (the start of
 /// the session, a program started before an upgrade) and isn't needed;
 /// GNOME Keyring too (Olo's keyring always answers, and nothing of
-/// GNOME's is needed). (After a `|`: what follows its processes, as
-/// `by_program` says them.)
-const GNOME_SERVICES: &[(&str, &str)] = &[
-    ("dconf-service", "GNOME's dconf service|, where olo-dconf answers"),
-    ("xdg-desktop-portal-gnome", "GNOME's portal backend|, where olo-portal is the backend"),
-    ("xdg-desktop-portal-gtk", "GTK's portal backend|, where olo-portal is the backend"),
-    ("gnome-keyring-daemon", "GNOME Keyring|, where Olo's keyring answers"),
-    ("gvfsd", "gvfs|, where programs Olo starts use GIO's own files"),
-    ("gvfsd-fuse", "gvfs's FUSE folder"),
-    ("gvfsd-metadata", "gvfs's metadata"),
-    ("gvfs-udisks2-volume-monitor", "gvfs's disk monitor"),
-    ("gvfs-mtp-volume-monitor", "gvfs's phone monitor"),
-    ("gvfs-gphoto2-volume-monitor", "gvfs's camera monitor"),
-    ("gvfs-afc-volume-monitor", "gvfs's iPhone monitor"),
-    ("gvfs-goa-volume-monitor", "gvfs's online accounts monitor"),
-    ("goa-daemon", "GNOME Online Accounts"),
-];
+/// GNOME's is needed).
+fn gnome_program(program: &str) -> Option<&'static str> {
+    Some(match program {
+        "dconf-service" => en!("GNOME's dconf service ({}), where olo-dconf answers"),
+        "xdg-desktop-portal-gnome" => en!("GNOME's portal backend ({}), where olo-portal is the backend"),
+        "xdg-desktop-portal-gtk" => en!("GTK's portal backend ({}), where olo-portal is the backend"),
+        "gnome-keyring-daemon" => en!("GNOME Keyring ({}), where Olo's keyring answers"),
+        "gvfsd" => en!("gvfs ({}), where programs Olo starts use GIO's own files"),
+        "gvfsd-fuse" => en!("gvfs's FUSE folder ({})"),
+        "gvfsd-metadata" => en!("gvfs's metadata ({})"),
+        "gvfs-udisks2-volume-monitor" => en!("gvfs's disk monitor ({})"),
+        "gvfs-mtp-volume-monitor" => en!("gvfs's phone monitor ({})"),
+        "gvfs-gphoto2-volume-monitor" => en!("gvfs's camera monitor ({})"),
+        "gvfs-afc-volume-monitor" => en!("gvfs's iPhone monitor ({})"),
+        "gvfs-goa-volume-monitor" => en!("gvfs's online accounts monitor ({})"),
+        "goa-daemon" => en!("GNOME Online Accounts ({})"),
+        _ => return None,
+    })
+}
 
 /// The programs that are another desktop's session itself: one running
 /// in another login (another session's scope) means that desktop is
@@ -221,9 +213,76 @@ pub struct Report {
     /// still fixable.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignored: Vec<Finding>,
+    /// Only for details made of several messages. A change of language
+    /// redraws the window without another scan. The report stays English.
+    #[serde(skip)]
+    pub(crate) details: BTreeMap<String, Detail>,
+}
+
+/// Keep data such as a desktop name separate from words like “for 2 days”.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Detail {
+    Data(String),
+    Phrase(&'static str, Vec<Detail>),
+    Count(&'static str, u64),
+    List(Join, Vec<Detail>),
+}
+
+use Detail::{Count, Data, List, Phrase};
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Join {
+    Names,
+    Descriptions,
+    Sentences,
+}
+
+impl Join {
+    fn separator(&self, window: bool) -> String {
+        let (key, english) = match self {
+            Self::Names => (en!("Names: {}, {}"), "{}, {}"),
+            Self::Descriptions => (en!("Descriptions: {}; {}"), "{}; {}"),
+            Self::Sentences => (en!("Sentences: {} {}"), "{} {}"),
+        };
+        // Fill the two places once with empty strings so even a long list
+        // of processes needs only one pass through the names.
+        if window { words::fill(words::tr_keyed(key, english), &[&"", &""]) } else { words::en_with(english, &[&"", &""]) }
+    }
+}
+
+impl Detail {
+    fn text(&self, window: bool) -> String {
+        match self {
+            Data(s) => s.clone(),
+            Count(key, n) if window => words::count(*n, key, key),
+            Count(key, n) => key.replace("{n}", &n.to_string()),
+            List(join, items) => items.iter().map(|item| item.text(window)).collect::<Vec<_>>().join(&join.separator(window)),
+            Phrase(key, parts) => {
+                let values: Vec<_> = parts.iter().map(|p| p.text(window)).collect();
+                let args: Vec<_> = values.iter().map(|v| v as &dyn std::fmt::Display).collect();
+                if !window {
+                    words::en_with(key, &args)
+                } else if key.contains('\'') && words::current().code == "en" {
+                    words::fill(&crate::app::apostrophes(key), &args)
+                } else {
+                    words::fill(words::tr(key), &args)
+                }
+            }
+        }
+    }
 }
 
 impl Report {
+    fn describe(&mut self, id: &str, parts: Detail) -> String {
+        let english = parts.text(false);
+        self.details.insert(id.into(), parts);
+        english
+    }
+
+    pub(crate) fn shown_detail(&self, id: &str) -> Option<String> {
+        self.details.get(id).map(|detail| detail.text(true))
+    }
+
     /// How many findings are problems, critical ones too.
     pub fn problems(&self) -> usize {
         self.findings.iter().filter(|f| f.severity.is_problem()).count()
@@ -253,6 +312,7 @@ impl Report {
         self.fine.extend(other.fine);
         self.undo.extend(other.undo);
         self.ignored.extend(other.ignored);
+        self.details.extend(other.details);
     }
 
     /// The findings most pressing first (critical, problems, what's
@@ -555,27 +615,6 @@ fn test_desktops(roots: &Roots, procs: &[Proc], r: &mut Report) {
         return;
     }
     old.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let for_how_long = |age: f64| {
-        if age >= 2.0 * 86400.0 {
-            format!("{:.0} days", age / 86400.0)
-        } else if age >= 5400.0 {
-            format!("{:.0} hours", age / 3600.0)
-        } else {
-            "over an hour".to_owned()
-        }
-    };
-    // "“lint-3” has run for 2 days, “shots” for 5 hours": the first four,
-    // and how many more.
-    const NAMED: usize = 4;
-    let mut each: Vec<String> = old
-        .iter()
-        .take(NAMED)
-        .enumerate()
-        .map(|(i, (name, age))| if i == 0 { format!("“{name}” has run for {}", for_how_long(*age)) } else { format!("“{name}” for {}", for_how_long(*age)) })
-        .collect();
-    if old.len() > NAMED {
-        each.push(format!("and {} more for over an hour", old.len() - NAMED));
-    }
     // Everything of theirs, the programs started in them too.
     let steps: Vec<Step> = procs
         .iter()
@@ -583,25 +622,49 @@ fn test_desktops(roots: &Roots, procs: &[Proc], r: &mut Report) {
         .filter(|p| test_desktop_of(&roots.fs, p.pid).is_some_and(|name| old.iter().any(|(n, _)| *n == name)))
         .map(|p| Step::Signal { pid: p.pid, signal: libc::SIGTERM })
         .collect();
-    r.findings.push(test_desktops_finding(old.len(), &each.join(", "), steps));
+    test_desktops_finding(r, old, steps);
 }
 
 /// The finding of test desktops still running ([`test_desktops`]; the
 /// made-up report shows one): what they are first, then which and for
 /// how long (both reviewers, 2026-11-21: it opened with bare names like a
 /// line of a log, and named the tool in brackets).
-pub(crate) fn test_desktops_finding(count: usize, each: &str, steps: Vec<Step>) -> Finding {
-    let one = count == 1;
-    let (each_is, they, them) = if one { ("It is", "It still draws and holds", "it") } else { ("Each is", "They still draw and hold", "them") };
-    Finding {
-        id: "test-desktops".into(),
-        severity: Severity::Advice,
-        title: if one { "A test desktop is still running".into() } else { format!("{count} test desktops are still running") },
-        detail: format!(
-            "{each_is} a whole desktop of its own, started by Olo's development tools to try something and never stopped. {they} memory with no one watching: {each}. Ending {them} leaves your own desktop as it is."
-        ),
-        fix: Some(Fix { label: if one { "End It".into() } else { "End Them".into() }, root: false, steps }),
+pub(crate) fn test_desktops_finding(r: &mut Report, old: Vec<(String, f64)>, steps: Vec<Step>) {
+    const NAMED: usize = 4;
+    let count = old.len();
+    let mut each = Vec::new();
+    for (i, (name, age)) in old.into_iter().take(NAMED).enumerate() {
+        let duration = if age >= 2.0 * 86400.0 {
+            Count(en!("for {n} days"), (age / 86400.0).round_ties_even() as u64)
+        } else if age >= 5400.0 {
+            Count(en!("for {n} hours"), (age / 3600.0).round_ties_even() as u64)
+        } else {
+            Phrase(en!("for over an hour"), vec![])
+        };
+        each.push(Phrase(if i == 0 { en!("“{}” has run {}") } else { en!("“{}” {}") }, vec![Data(name), duration]));
     }
+    if count > NAMED {
+        each.push(Count(en!("and {n} more for over an hour"), (count - NAMED) as u64));
+    }
+    let (title, explanation, label) = if count == 1 {
+        (
+            en!("A test desktop is still running").to_owned(),
+            en!(
+                "It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is."
+            ),
+            en!("End It"),
+        )
+    } else {
+        (
+            en!("{n} test desktops are still running").replace("{n}", &count.to_string()),
+            en!(
+                "Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is."
+            ),
+            en!("End Them"),
+        )
+    };
+    let detail = r.describe("test-desktops", Phrase(explanation, vec![List(Join::Names, each)]));
+    r.findings.push(Finding { id: "test-desktops".into(), severity: Severity::Advice, title, detail, fix: Some(Fix { label: label.into(), root: false, steps }) });
 }
 
 /// A process's login session, from its cgroup.
@@ -1489,8 +1552,8 @@ fn diskbackup(roots: &Roots, r: &mut Report) {
         r.findings.push(Finding {
             id: "diskbackup:not-set-up".into(),
             severity: Severity::Advice,
-            title: "Nothing is backed up".into(),
-            detail: "DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.".into(),
+            title: en!("Nothing is backed up").into(),
+            detail: en!("DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.").into(),
             fix: None,
         });
         return;
@@ -1503,17 +1566,17 @@ fn diskbackup(roots: &Roots, r: &mut Report) {
         r.findings.push(Finding {
             id: "diskbackup:not-running".into(),
             severity: Severity::Problem,
-            title: "DiskBackup isn't running".into(),
-            detail: format!("Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.", settings.target.describe()),
-            fix: start("Start It", &["olo-diskbackup", "--service"]),
+            title: en!("DiskBackup isn't running").into(),
+            detail: en!("Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.", settings.target.describe()),
+            fix: start(en!("Start It"), &["olo-diskbackup", "--service"]),
         });
     } else if !settings.enabled {
         r.findings.push(Finding {
             id: "diskbackup:paused".into(),
             severity: Severity::Advice,
-            title: "Backups are paused".into(),
-            detail: format!("DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.", settings.target.describe()),
-            fix: start("Resume Backups", &["olo-diskbackup", "--set", "enabled=on"]),
+            title: en!("Backups are paused").into(),
+            detail: en!("DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.", settings.target.describe()),
+            fix: start(en!("Resume Backups"), &["olo-diskbackup", "--set", "enabled=on"]),
         });
     } else {
         // Nothing whole for three days, or three of its intervals; backing
@@ -1525,58 +1588,65 @@ fn diskbackup(roots: &Roots, r: &mut Report) {
             r.findings.push(Finding {
                 id: "diskbackup:overdue".into(),
                 severity: Severity::Advice,
-                title: format!("Not backed up for {} days", since.unwrap_or_default() / 86_400),
-                detail: format!("DiskBackup backs up to {} when you ask it to, and hasn't for a while.", settings.target.describe()),
-                fix: start("Back Up Now", &["olo-diskbackup", "--now"]),
+                title: en!("Not backed up for {n} days").replace("{n}", &(since.unwrap_or_default() / 86_400).to_string()),
+                detail: en!("DiskBackup backs up to {} when you ask it to, and hasn't for a while.", settings.target.describe()),
+                fix: start(en!("Back Up Now"), &["olo-diskbackup", "--now"]),
             });
         } else if !manual && since.is_none_or(|s| s > overdue) && state.doing == olo_protocol::diskbackup::Doing::Idle {
-            let when = match since {
-                Some(s) => format!("for {} days", s / 86_400),
-                None => "yet".into(),
+            let (title, when) = match since {
+                Some(s) => {
+                    let days = (s / 86_400) as u64;
+                    (en!("Nothing backed up for {n} days").replace("{n}", &days.to_string()), Count(en!("for {n} days"), days))
+                }
+                None => (en!("Nothing backed up yet").into(), Phrase(en!("yet"), vec![])),
             };
-            let why = state.last.as_ref().filter(|l| !l.stopped()).and_then(|l| l.error.clone()).map(|e| format!(" The last didn't finish: {e}.")).unwrap_or_default();
-            r.findings.push(Finding {
-                id: "diskbackup:overdue".into(),
-                severity: Severity::Problem,
-                title: format!("Nothing backed up {when}"),
-                detail: format!("DiskBackup backs up to {} every {} minutes, and nothing has finished {when}.{why}", settings.target.describe(), settings.every_minutes),
-                fix: start("Back Up Now", &["olo-diskbackup", "--now"]),
-            });
+            let mut parts = vec![Phrase(
+                en!("DiskBackup backs up to {} {}, and nothing has finished {}."),
+                vec![Data(settings.target.describe()), Count(en!("every {n} minutes"), settings.every_minutes.into()), when],
+            )];
+            if let Some(e) = state.last.as_ref().filter(|l| !l.stopped()).and_then(|l| l.error.as_ref()) {
+                parts.push(Phrase(en!("The last didn't finish: {}."), vec![Data(e.clone())]));
+            }
+            let detail = r.describe("diskbackup:overdue", List(Join::Sentences, parts));
+            r.findings.push(Finding { id: "diskbackup:overdue".into(), severity: Severity::Problem, title, detail, fix: start(en!("Back Up Now"), &["olo-diskbackup", "--now"]) });
         } else if let Some(s) = since {
             let ago = match s {
-                ..120 => "a minute ago".to_owned(),
-                120..3600 => format!("{} minutes ago", s / 60),
-                3600..7200 => "an hour ago".to_owned(),
-                7200..86_400 => format!("{} hours ago", s / 3600),
-                86_400..172_800 => "a day ago".to_owned(),
-                _ => format!("{} days ago", s / 86_400),
+                ..120 => Phrase(en!("a minute ago"), vec![]),
+                120..3600 => Count(en!("{n} minutes ago"), (s / 60) as u64),
+                3600..7200 => Phrase(en!("an hour ago"), vec![]),
+                7200..86_400 => Count(en!("{n} hours ago"), (s / 3600) as u64),
+                86_400..172_800 => Phrase(en!("a day ago"), vec![]),
+                _ => Count(en!("{n} days ago"), (s / 86_400) as u64),
             };
-            r.fine.push(Fine { title: "Your files are backed up".into(), detail: format!("DiskBackup last backed up to {} {ago}.", settings.target.describe()) });
+            let title = en!("Your files are backed up");
+            let detail = r.describe(title, Phrase(en!("DiskBackup last backed up to {} {}."), vec![Data(settings.target.describe()), ago]));
+            r.fine.push(Fine { title: title.into(), detail });
         }
     }
     // The last backup, checked once it was made, found not whole.
     if let Some(c) = state.last.as_ref().and_then(|l| l.check.as_ref()).filter(|c| !c.problems.is_empty()) {
-        r.findings.push(Finding {
-            id: "diskbackup:damaged".into(),
-            // (What's backed up may not come back: critical.)
-            severity: Severity::Critical,
-            title: "The last backup isn't whole".into(),
-            detail: format!(
-                "Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.",
-                c.problems.join("; ")
-            ),
-            fix: start("Back Up Now", &["olo-diskbackup", "--now"]),
-        });
+        damaged_backup(r, &c.problems, start(en!("Back Up Now"), &["olo-diskbackup", "--now"]));
     }
     if !settings.key_in_passwords {
         r.findings.push(Finding {
             id: "diskbackup:key".into(),
             severity: Severity::Advice,
-            title: "DiskBackup's key is only on this computer".into(),
-            detail: "The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.".into(),
-            fix: start("Keep Key in Passwords", &["olo-diskbackup", "--keep-key"]),
+            title: en!("DiskBackup's key is only on this computer").into(),
+            detail: en!("The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.").into(),
+            fix: start(en!("Keep Key in Passwords"), &["olo-diskbackup", "--keep-key"]),
         });
     }
+}
+
+pub(crate) fn damaged_backup(r: &mut Report, problems: &[String], fix: Option<Fix>) {
+    let detail = r.describe(
+        "diskbackup:damaged",
+        Phrase(
+            en!("Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can."),
+            vec![List(Join::Descriptions, problems.iter().cloned().map(Data).collect())],
+        ),
+    );
+    r.findings.push(Finding { id: "diskbackup:damaged".into(), severity: Severity::Critical, title: en!("The last backup isn't whole").into(), detail, fix });
 }
 
 /// The D-Bus name other programs ask to show a file in its folder
@@ -1703,23 +1773,26 @@ fn temp_files(roots: &Roots, r: &mut Report) {
 
 fn remappers(roots: &Roots, procs: &[Proc], input_names: &[String], r: &mut Report) {
     let mut any = false;
-    for (program, unit, what) in REMAPPERS {
-        let running: Vec<&Proc> = procs.iter().filter(|p| p.name == *program).collect();
+    let remappers: &[(&str, &str, &str)] = &[
+        ("keyd", "keyd.service", en!("a key remapping daemon")),
+        ("xremap", "xremap.service", en!("a key remapper")),
+        ("input-remapper-service", "input-remapper.service", en!("Input Remapper's daemon")),
+        ("input-remapper-reader-service", "input-remapper.service", en!("Input Remapper's reader")),
+        ("evremap", "evremap.service", en!("a key remapper")),
+        ("kmonad", "kmonad.service", en!("a keyboard remapper")),
+        ("udevmon", "udevmon.service", en!("Interception Tools' daemon")),
+    ];
+
+    for &(program, unit, what) in remappers {
+        let running: Vec<&Proc> = procs.iter().filter(|p| p.name == program).collect();
         let state = (roots.units)(unit).unwrap_or_default();
         if running.is_empty() && !state.enabled {
             continue;
         }
         any = true;
-        let virtuals: Vec<&String> = input_names.iter().filter(|n| n.to_lowercase().contains(program.split('-').next().unwrap_or(program))).collect();
+        let devices = input_names.iter().filter(|n| n.to_lowercase().contains(program.split('-').next().unwrap_or(program))).cloned().map(Data).collect();
         let mut steps = Vec::new();
-        let mut title = String::new();
-        let mut detail = format!("{program} is {what}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one");
-        if !virtuals.is_empty() {
-            detail.push_str(&format!(" ({})", virtuals.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
-        }
-        detail.push_str(". Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings.");
         if !running.is_empty() {
-            title.push_str(&format!("{program} is running"));
             if state.active {
                 steps.push(Step::Unit { name: unit.to_string(), action: UnitAction::Stop });
             } else {
@@ -1728,34 +1801,50 @@ fn remappers(roots: &Roots, procs: &[Proc], input_names: &[String], r: &mut Repo
             }
         }
         if state.enabled {
-            if title.is_empty() {
-                title.push_str(&format!("{program} starts at boot"));
-            } else {
-                title.push_str(" and starts at boot");
-            }
             steps.push(Step::Unit { name: unit.to_string(), action: UnitAction::Disable });
         }
         // A copy installed by hand under /usr/local (not a package's):
         // taken away too, so nothing brings it back.
         let local_bin = roots.fs.join("usr/local/bin").join(program);
         let hand_installed = local_bin.exists() && state.path.as_deref().is_some_and(|p| p.starts_with("/usr/local/") || p.starts_with("/etc/systemd/"));
-        let label = if hand_installed {
+        if hand_installed {
             steps.push(Step::RemoveFile { path: local_bin });
             if let Some(p) = &state.path {
                 steps.push(Step::RemoveFile { path: roots.fs.join(p.trim_start_matches('/')) });
             }
             steps.push(Step::Unit { name: unit.to_string(), action: UnitAction::Reload });
-            detail.push_str(&format!(" It was installed by hand (/usr/local/bin/{program}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you."));
-            format!("Stop and Uninstall {program}")
-        } else {
-            detail.push_str(" The fix stops it and takes it off the boot.");
-            format!("Stop {program}")
-        };
-        r.findings.push(Finding { id: format!("remapper:{program}"), severity: Severity::Problem, title, detail, fix: Some(Fix { label, root: true, steps }) });
+        }
+        remapper(r, program, what, devices, (!running.is_empty(), state.enabled), hand_installed, steps);
     }
     if !any {
-        r.fine.push(Fine { title: "No input remapper is running".into(), detail: "Olo reads the keyboards and mice itself.".into() });
+        r.fine.push(Fine { title: en!("No input remapper is running").into(), detail: en!("Olo reads the keyboards and mice itself.").into() });
     }
+}
+
+pub(crate) fn remapper(r: &mut Report, program: &str, what: &'static str, devices: Vec<Detail>, state: (bool, bool), hand_installed: bool, steps: Vec<Step>) {
+    let title = match state {
+        (true, true) => en!("{} is running and starts at boot", program),
+        (true, false) => en!("{} is running", program),
+        _ => en!("{} starts at boot", program),
+    };
+    let (label, action) = if hand_installed {
+        (
+            en!("Stop and Uninstall {}", program),
+            Phrase(
+                en!("It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you."),
+                vec![Data(program.into())],
+            ),
+        )
+    } else {
+        (en!("Stop {}", program), Phrase(en!("The fix stops it and takes it off the boot."), vec![]))
+    };
+    let devices = if devices.is_empty() { Data(String::new()) } else { Phrase(en!("{} ({})"), vec![Data(String::new()), List(Join::Names, devices)]) };
+    let id = format!("remapper:{program}");
+    let detail = r.describe(&id, Phrase(
+        en!("{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}"),
+        vec![Data(program.into()), Phrase(what, vec![]), devices, action],
+    ));
+    r.findings.push(Finding { id, severity: Severity::Problem, title, detail, fix: Some(Fix { label, root: true, steps }) });
 }
 
 fn foreign(roots: &Roots, procs: &[Proc], r: &mut Report) {
@@ -1768,30 +1857,31 @@ fn foreign(roots: &Roots, procs: &[Proc], r: &mut Report) {
         procs
             .iter()
             .filter(|p| ours(p) && (p.scope.is_none() || p.scope == roots.scope))
-            .filter_map(|p| FOREIGN.iter().find(|(n, _)| *n == p.name).map(|(_, what)| (p, *what)))
+            .filter_map(|p| foreign_program(&p.name).map(|what| (p, what)))
             .filter(|(p, _)| !on_a_screen(&roots.fs, p.pid))
             .collect()
     };
     if mine.is_empty() {
-        r.fine.push(Fine { title: "No other desktop's daemons run in this session".into(), detail: "Nothing fights Olo for the keys or the power settings.".into() });
+        r.fine.push(Fine { title: en!("No other desktop's daemons run in this session").into(), detail: en!("Nothing fights Olo for the keys or the power settings.").into() });
         return;
     }
     let names = by_program(&mine);
     let steps = mine.iter().map(|(p, _)| Step::Signal { pid: p.pid, signal: libc::SIGTERM }).collect();
-    r.findings.push(Finding {
-        id: "foreign".into(),
-        severity: Severity::Problem,
-        title: if names.len() == 1 { "A program of another desktop runs in this session".into() } else { format!("{} programs of another desktop run in this session", names.len()) },
-        detail: format!("{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.", names.join("; ")),
-        fix: Some(Fix { label: "Quit Them".into(), root: false, steps }),
-    });
+    let title = if names.len() == 1 {
+        en!("A program of another desktop runs in this session").into()
+    } else {
+        en!("{n} programs of another desktop run in this session").replace("{n}", &names.len().to_string())
+    };
+    let detail = r.describe(
+        "foreign",
+        Phrase(
+            en!("{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit."),
+            vec![List(Join::Descriptions, names)],
+        ),
+    );
+    r.findings.push(Finding { id: "foreign".into(), severity: Severity::Problem, title, detail, fix: Some(Fix { label: en!("Quit Them").into(), root: false, steps }) });
 }
 
-/// Programs found running, each said once with its processes (a portal
-/// backend D-Bus started six times is one program, not six): "GTK's
-/// portal backend (xdg-desktop-portal-gtk, processes 1, 2 and 3)", and
-/// what follows a `|` in its description after them (", where olo-portal
-/// is the backend").
 /// The processes `found`, a program's together, the programs in the order
 /// they were first found: as [`by_program`] lists them.
 fn in_program_order(found: &[(&Proc, &str)]) -> Vec<i32> {
@@ -1805,7 +1895,7 @@ fn in_program_order(found: &[(&Proc, &str)]) -> Vec<i32> {
     programs.into_iter().flat_map(|(_, pids)| pids).collect()
 }
 
-fn by_program(found: &[(&Proc, &str)]) -> Vec<String> {
+fn by_program(found: &[(&Proc, &'static str)]) -> Vec<Detail> {
     let mut programs: Vec<(&str, &str, Vec<i32>)> = Vec::new();
     for (p, what) in found {
         match programs.iter_mut().find(|(name, ..)| *name == p.name) {
@@ -1816,18 +1906,21 @@ fn by_program(found: &[(&Proc, &str)]) -> Vec<String> {
     programs
         .into_iter()
         .map(|(name, what, pids)| {
-            let (what, then) = what.split_once('|').unwrap_or((what, ""));
-            match pids.as_slice() {
-                [pid] => format!("{what} ({name}, process {pid}){then}"),
-                [rest @ .., last] => format!("{what} ({name}, processes {} and {last}){then}", rest.iter().map(i32::to_string).collect::<Vec<_>>().join(", ")),
-                [] => String::new(),
-            }
+            let process = match pids.as_slice() {
+                [pid] => Phrase(en!("{}, process {}"), vec![Data(name.into()), Data(pid.to_string())]),
+                [rest @ .., last] => {
+                    let earlier = List(Join::Names, rest.iter().map(|pid| Data(pid.to_string())).collect());
+                    Phrase(en!("{}, processes {} and {}"), vec![Data(name.into()), earlier, Data(last.to_string())])
+                }
+                [] => unreachable!(),
+            };
+            Phrase(what, vec![process])
         })
         .collect()
 }
 
 /// Nothing of GNOME's needed: its services Olo has its own in place of
-/// (`GNOME_SERVICES`), if any runs in this session (not when GNOME is
+/// (`gnome_program`), if any runs in this session (not when GNOME is
 /// logged in elsewhere: they're its own), quit by the fix.
 fn gnome_services(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let ours = |p: &Proc| p.uid == roots.uid;
@@ -1837,30 +1930,43 @@ fn gnome_services(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let found: Vec<(&Proc, &str)> = procs
         .iter()
         .filter(|p| ours(p) && (p.scope.is_none() || p.scope == roots.scope))
-        .filter_map(|p| GNOME_SERVICES.iter().find(|(n, _)| *n == p.name).map(|(_, what)| (p, *what)))
+        .filter_map(|p| gnome_program(&p.name).map(|what| (p, what)))
         .filter(|(p, _)| !on_a_screen(&roots.fs, p.pid))
         .collect();
     if found.is_empty() {
         // (GNOME's settings daemons are another desktop's: `foreign` says so.)
-        if procs.iter().any(|p| ours(p) && (p.scope.is_none() || p.scope == roots.scope) && FOREIGN.iter().any(|(n, _)| *n == p.name)) {
+        if procs.iter().any(|p| ours(p) && (p.scope.is_none() || p.scope == roots.scope) && foreign_program(&p.name).is_some()) {
             return;
         }
-        r.fine.push(Fine { title: "Nothing of GNOME's runs".into(), detail: "Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.".into() });
+        r.fine
+            .push(Fine { title: en!("Nothing of GNOME's runs").into(), detail: en!("Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.").into() });
         return;
     }
     let names = by_program(&found);
     let gvfs = found.iter().any(|(p, _)| p.name.starts_with("gvfs"));
+    let steps = in_program_order(&found).into_iter().map(|pid| Step::Signal { pid, signal: libc::SIGTERM }).collect();
+    gnome_finding(r, names, gvfs, steps);
+}
+
+pub(crate) fn gnome_finding(r: &mut Report, names: Vec<Detail>, gvfs: bool, steps: Vec<Step>) {
+    let title = if names.len() == 1 { en!("One of GNOME's services runs").into() } else { en!("{n} of GNOME's services run").replace("{n}", &names.len().to_string()) };
+    let mut parts = vec![Phrase(
+        en!(
+            "{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's."
+        ),
+        vec![List(Join::Descriptions, names)],
+    )];
+    if gvfs {
+        parts.push(Phrase(en!("Programs started before keep asking gvfs for network folders until they're started again."), vec![]));
+    }
+    let detail = r.describe("gnome:services", List(Join::Sentences, parts));
     r.findings.push(Finding {
         id: "gnome:services".into(),
         severity: Severity::Advice,
-        title: if names.len() == 1 { "One of GNOME's services runs".into() } else { format!("{} of GNOME's services run", names.len()) },
-        detail: format!(
-            "{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.{}",
-            names.join("; "),
-            if gvfs { " Programs started before keep asking gvfs for network folders until they're started again." } else { "" }
-        ),
+        title,
+        detail,
         // (Quit as they are listed, a program's processes together.)
-        fix: Some(Fix { label: "Quit Them".into(), root: false, steps: in_program_order(&found).into_iter().map(|pid| Step::Signal { pid, signal: libc::SIGTERM }).collect() }),
+        fix: Some(Fix { label: en!("Quit Them").into(), root: false, steps }),
     });
 }
 
@@ -6518,6 +6624,62 @@ mod tests {
             .collect();
         ended.sort();
         assert_eq!(ended, [2003, 2004, 2005, 2006]);
+        crate::test_language::in_language("de", || {
+            assert!(crate::app::shown(&r, "en").contains("Olo’s development tools"));
+            let one = crate::app::shown(&look(&procs[..5]), "de");
+            assert!(one.contains("Ein Testdesktop läuft noch") && one.contains("„shots“ läuft seit 3 Stunden"), "{one}");
+            let mut report = r;
+            for (pid, name) in [(950, "dconf-service"), (951, "gvfsd"), (952, "gvfsd"), (953, "gvfsd")] {
+                std::fs::create_dir_all(fs.join(format!("proc/{pid}"))).unwrap();
+                std::fs::write(fs.join(format!("proc/{pid}/cmdline")), name).unwrap();
+            }
+            let running = processes(&fs);
+            gnome_services(&roots, &running, &mut report);
+            remappers(&roots, &running, &input_device_names(&fs), &mut report);
+            let two = crate::app::shown(&report, "de");
+            assert!(two.contains("2 Testdesktops laufen noch") && two.contains("„lint-3“ läuft seit 3 Tagen, „shots“ seit 3 Stunden"), "{two}");
+            assert!(two.contains("; gvfs") && two.contains("951, 952"), "{two}");
+            let ja = crate::app::shown(&report, "ja");
+            assert!(ja.contains("「lint-3」は3日間稼働中、「shots」は3時間稼働中") && ja.contains("951、952"), "{ja}");
+            for separator in [", ", "; ", "。 "] {
+                assert!(!ja.contains(separator), "{ja}");
+            }
+        });
+    }
+
+    #[test]
+    fn findings_in_the_window_keep_names_and_the_english_report() {
+        crate::test_language::in_language("de", || {
+            let (fs, mut roots) = machine("words");
+            roots.temp.config = fs.clone();
+            roots.temp.runtime = fs.clone();
+            std::fs::create_dir_all(fs.join("olo")).unwrap();
+            std::fs::write(fs.join("olo/diskbackup.json"), r#"{"enabled":true,"target":{"kind":"folder","path":"/mnt/Archive"},"key_in_passwords":true}"#).unwrap();
+            std::fs::write(fs.join("olo-diskbackup.json"), r#"{"pid":902,"doing":"idle","last":{"error":"Sam's disk (EIO)"}}"#).unwrap();
+            let mut report = Report::default();
+            remappers(&roots, &processes(&fs), &input_device_names(&fs), &mut report);
+            diskbackup(&roots, &mut report);
+            let english = serde_json::to_value(&report).unwrap();
+            assert!(english.get("details").is_none());
+            assert_eq!(english["findings"][0]["fix"]["label"], "Stop and Uninstall keyd");
+            assert_eq!(english["findings"][1]["title"], "Nothing backed up yet");
+            let de = crate::app::shown(&report, "de");
+            for text in
+                ["keyd läuft und startet beim Hochfahren", "keyd beenden und deinstallieren", "keyd virtual keyboard", "Noch keine Sicherung", "/mnt/Archive", "alle 60 Minuten", "Sam's disk (EIO)"]
+            {
+                assert!(de.contains(text), "missing {text} in {de}");
+            }
+            let ja = crate::app::shown(&report, "ja");
+            assert!(ja.contains("keydを停止してアンインストール") && ja.contains("60分ごと") && ja.contains("Sam's disk (EIO)"), "{ja}");
+            assert_eq!(serde_json::to_value(&report).unwrap(), english);
+
+            // A packaged copy has the shorter “Stop keyd” button.
+            roots.units = Box::new(|_| Ok(UnitState::default()));
+            let mut packaged = Report::default();
+            remappers(&roots, &processes(&fs), &[], &mut packaged);
+            let de = crate::app::shown(&packaged, "de");
+            assert!(de.lines().any(|s| s == "keyd beenden"), "{de}");
+        });
     }
 
     /// The session's division: a finding with the drop-in to write where

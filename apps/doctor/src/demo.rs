@@ -85,24 +85,11 @@ pub fn report() -> Report {
     }
     let fixed = FIXED.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let mut r = Report::default();
-    r.findings = vec![
-        finding(
-            "diskbackup:damaged",
-            Severity::Critical,
-            "The last backup isn't whole",
-            "The backup DiskBackup made at 09:12 on the backup disk “Archive” stopped part way through (the disk was unplugged), and the one before it is from 6 days ago. Back up again now, with the disk plugged in, so what changed since is kept.",
-            Some(("Back Up Now", false)),
-        ),
+    crate::checks::damaged_backup(&mut r, &["Archive/Notes.txt".into()], Some(Fix { label: "Back Up Now".into(), root: false, steps: Vec::new() }));
+    r.findings.extend([
         // (A finding with no fix and the most words of any: how a card
         // holds four sentences.)
         finding("gpu:stuck:0000:01:00.0", Severity::Problem, crate::checks::STUCK_TITLE, &crate::checks::stuck_detail("nvidia_drm"), None),
-        finding(
-            "remapper:keyd",
-            Severity::Problem,
-            "keyd grabs the keyboards and mice",
-            "keyd, a key remapper, takes every keyboard and mouse for itself and passes on what they do through a device of its own: Olo sees one keyboard, its pointer lags under load, and the touchpad's gestures don't reach it. Olo remaps keys itself (Preferences ▸ Keyboard).",
-            Some(("Stop and Uninstall keyd", true)),
-        ),
         finding(
             "login:handed-over",
             Severity::Problem,
@@ -164,15 +151,10 @@ pub fn report() -> Report {
             "Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in Preferences ▸ Sound, and none if anyone on this computer turned the start-up sound off.",
             Some(("Play It as the Computer Starts", true)),
         ),
-        crate::checks::test_desktops_finding(2, "“lint-3” has run for 2 days, “shots” for 5 hours", Vec::new()),
-        finding(
-            "gnome:services",
-            Severity::Advice,
-            "2 of GNOME's services run",
-            "GNOME's online accounts and its iPhone monitor run in this session, though nothing of Olo's uses them.",
-            Some(("Stop Them", false)),
-        ),
-    ];
+    ]);
+    crate::checks::remapper(&mut r, "keyd", "a key remapping daemon", Vec::new(), (true, true), true, Vec::new());
+    crate::checks::gnome_finding(&mut r, vec![crate::checks::Detail::Data("GNOME Online Accounts".into()), crate::checks::Detail::Data("gvfs".into())], true, Vec::new());
+    crate::checks::test_desktops_finding(&mut r, vec![("lint-3".into(), 2.0 * 86400.0), ("shots".into(), 5.0 * 3600.0)], Vec::new());
     // (The file limits as Fedora comes, said by the checks' own words.)
     crate::checks::file_limits_demo(&mut r);
     if fixed.contains(UNDONE_WORKTRUNK) {
@@ -190,7 +172,6 @@ pub fn report() -> Report {
     }
     r.findings.retain(|f| !fixed.contains(&f.id));
     for (title, detail) in [
-        ("No input remapper grabs the keyboards and mice", ""),
         ("Olo's udev rules are installed and current", "Input devices, the presence sensor and security keys."),
         ("rtkit is running", "Olo's frames and voice processing can ask for realtime."),
         ("The Wi-Fi heals itself", "Olo's Wi-Fi healer is running."),
@@ -198,7 +179,6 @@ pub fn report() -> Report {
         ("The power modes are set as Olo plans them", "Balanced: the processors at most 75%; the disk's deepest sleep allowed."),
         ("Temporary files are on disk", "TMPDIR is /var/tmp/kim."),
         ("Token Pool's gateway is running", "On port 17891."),
-        ("Backed up 40 minutes ago", "To “Archive”, encrypted, its key kept in Passwords."),
         ("just is installed", "just runs a project's commands. It's in /usr/bin."),
     ] {
         r.fine.push(Fine { title: title.into(), detail: detail.into() });

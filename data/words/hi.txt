@@ -28084,3 +28084,263 @@ Restored from {}
 
 Signature {} · {}
 हस्ताक्षर {} · {}
+
+GNOME Shell ({})
+GNOME Shell ({})
+
+Mutter ({})
+Mutter ({})
+
+KWin ({})
+KWin ({})
+
+GNOME's keyboard settings daemon ({})
+GNOME की कीबोर्ड सेटिंग सेवा ({})
+
+GNOME's media keys daemon ({})
+GNOME की मीडिया कुंजी सेवा ({})
+
+GNOME's power daemon ({})
+GNOME की पावर सेवा ({})
+
+GNOME's XSettings daemon ({})
+GNOME की XSettings सेवा ({})
+
+GNOME's colour daemon ({})
+GNOME की रंग सेवा ({})
+
+GNOME's dconf service ({}), where olo-dconf answers
+GNOME की dconf सेवा ({}), जिसकी जगह olo-dconf जवाब देता है
+
+GNOME's portal backend ({}), where olo-portal is the backend
+GNOME पोर्टल बैकएंड ({}), जिसकी जगह olo-portal काम करता है
+
+GTK's portal backend ({}), where olo-portal is the backend
+GTK पोर्टल बैकएंड ({}), जिसकी जगह olo-portal काम करता है
+
+GNOME Keyring ({}), where Olo's keyring answers
+GNOME कीरिंग ({}), जिसकी जगह Olo की कीरिंग जवाब देती है
+
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs ({}), जिसकी जगह Olo से शुरू हुए प्रोग्राम GIO की फ़ाइलें इस्तेमाल करते हैं
+
+gvfs's FUSE folder ({})
+gvfs का FUSE फ़ोल्डर ({})
+
+gvfs's metadata ({})
+gvfs का मेटाडेटा ({})
+
+gvfs's disk monitor ({})
+gvfs का डिस्क मॉनिटर ({})
+
+gvfs's phone monitor ({})
+gvfs का फ़ोन मॉनिटर ({})
+
+gvfs's camera monitor ({})
+gvfs का कैमरा मॉनिटर ({})
+
+gvfs's iPhone monitor ({})
+gvfs का iPhone मॉनिटर ({})
+
+gvfs's online accounts monitor ({})
+gvfs का ऑनलाइन खाता मॉनिटर ({})
+
+GNOME Online Accounts ({})
+GNOME ऑनलाइन खाते ({})
+
+for {n} days
+one: {n} दिन से
+other: {n} दिन से
+
+for {n} hours
+one: {n} घंटे से
+other: {n} घंटे से
+
+for over an hour
+एक घंटे से ज़्यादा समय से
+
+“{}” has run {}
+“{}” {} चल रहा है
+
+“{}” {}
+“{}” {}
+
+and {n} more for over an hour
+one: और {n} अन्य एक घंटे से ज़्यादा समय से
+other: और {n} अन्य एक घंटे से ज़्यादा समय से
+
+A test desktop is still running
+एक परीक्षण डेस्कटॉप अभी भी चल रहा है
+
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+Olo के विकास टूल ने परीक्षण के लिए एक अलग डेस्कटॉप शुरू किया और उसे बंद नहीं किया। कोई नहीं देख रहा, फिर भी वह स्क्रीन बनाता रहता है और मेमोरी लेता है। {}। उसे बंद करने से आपके डेस्कटॉप पर कोई असर नहीं पड़ेगा।
+
+{n} test desktops are still running
+one: {n} परीक्षण डेस्कटॉप अभी भी चल रहा है
+other: {n} परीक्षण डेस्कटॉप अभी भी चल रहे हैं
+
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+Olo के विकास टूल ने परीक्षण के लिए अलग डेस्कटॉप शुरू किए और उन्हें बंद नहीं किया। कोई नहीं देख रहा, फिर भी वे स्क्रीन बनाते रहते हैं और मेमोरी लेते हैं। {}। उन्हें बंद करने से आपके डेस्कटॉप पर कोई असर नहीं पड़ेगा।
+
+Nothing is backed up
+किसी चीज़ का बैकअप नहीं बन रहा
+
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+DiskBackup खोलें और अलग डिस्क या Google Drive चुनें। इसके बाद हर घंटे कम प्राथमिकता पर आपके होम फ़ोल्डर का एन्क्रिप्टेड बैकअप बनेगा। कुंजी Passwords में रखी जाएगी।
+
+DiskBackup isn't running
+DiskBackup नहीं चल रहा
+
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+इसकी सेवा (olo-diskbackup --service) सत्र के साथ शुरू होनी चाहिए। शुरू होने तक {} पर बैकअप नहीं बनेगा।
+
+Start It
+शुरू करें
+
+Backups are paused
+बैकअप रुके हैं
+
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+DiskBackup को {} पर बैकअप बनाने के लिए सेट किया है, पर वह बंद है। अभी के बदलाव सहेजे नहीं जा रहे।
+
+Not backed up for {n} days
+one: {n} दिन से बैकअप नहीं बना
+other: {n} दिन से बैकअप नहीं बना
+
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+DiskBackup आपके कहने पर ही {} पर बैकअप बनाता है। पिछले बैकअप को काफ़ी समय हो गया।
+
+Nothing backed up for {n} days
+one: {n} दिन से कोई बैकअप पूरा नहीं हुआ
+other: {n} दिन से कोई बैकअप पूरा नहीं हुआ
+
+Nothing backed up yet
+अभी कोई बैकअप नहीं बना
+
+yet
+अब तक
+
+DiskBackup backs up to {} {}, and nothing has finished {}.
+DiskBackup {} पर {} बैकअप बनाता है, लेकिन {} कोई बैकअप पूरा नहीं हुआ।
+
+The last didn't finish: {}.
+पिछला बैकअप पूरा नहीं हुआ ({})।
+
+Your files are backed up
+फ़ाइलों का बैकअप बन गया है
+
+DiskBackup last backed up to {} {}.
+DiskBackup ने {} पर पिछला बैकअप {} बनाया था।
+
+DiskBackup's key is only on this computer
+DiskBackup की कुंजी सिर्फ़ इस कंप्यूटर पर है
+
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+एन्क्रिप्टेड बैकअप की कुंजी सिर्फ़ इस कंप्यूटर की कीरिंग में है। कंप्यूटर खोने पर बैकअप पढ़ नहीं पाएँगे। कुंजी Passwords में भी रखें ताकि वह 1Password में भी रहे और किसी भी कंप्यूटर पर बैकअप बहाल हो सके।
+
+The last backup isn't whole
+पिछला बैकअप अधूरा है
+
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+जाँच में कुछ डेटा नहीं मिला ({}), इसलिए कुछ फ़ाइलें मूल रूप में बहाल नहीं हो सकेंगी। खराब हिस्से हटा दिए जाएँगे और अगले बैकअप में जो संभव है फिर से भेजा जाएगा।
+
+a key remapping daemon
+कुंजियाँ बदलने की सेवा
+
+a key remapper
+कुंजियाँ बदलने का प्रोग्राम
+
+Input Remapper's daemon
+Input Remapper की सेवा
+
+Input Remapper's reader
+Input Remapper का रीडर
+
+a keyboard remapper
+कीबोर्ड मैपिंग का प्रोग्राम
+
+Interception Tools' daemon
+Interception Tools की सेवा
+
+No input remapper is running
+इनपुट मैपिंग का कोई प्रोग्राम नहीं चल रहा
+
+Olo reads the keyboards and mice itself.
+Olo कीबोर्ड और माउस से सीधे इनपुट पढ़ता है।
+
+{} is running and starts at boot
+{} चल रहा है और बूट पर शुरू होता है
+
+{} is running
+{} चल रहा है
+
+{} starts at boot
+{} बूट पर शुरू होता है
+
+Stop and Uninstall {}
+{} रोकें और हटाएँ
+
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+इसे हाथ से इंस्टॉल किया गया था (/usr/local/bin/{})। सुधार इसे रोकेगा, बूट से हटाएगा और मिटा देगा। /etc की सेटिंग बनी रहेगी।
+
+Stop {}
+{} रोकें
+
+The fix stops it and takes it off the boot.
+सुधार इसे रोकेगा और बूट से हटाएगा।
+
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+{} एक {} है। यह सभी कीबोर्ड को अपने नियंत्रण में लेता है। यह Logitech G309 जैसे उन माउस को भी नियंत्रित करता है जो बटन दबाने और गति की जानकारी एक ही नोड से भेजते हैं। यह वर्चुअल कीबोर्ड{} से टाइप करता है। Olo खुद Mac कुंजियाँ और Caps Lock सेट करता है (वरीयताएँ ▸ कीबोर्ड)। सीधे संपर्क के बिना माउस पर गति और त्वरण की सेटिंग लागू नहीं होती। {}
+
+No other desktop's daemons run in this session
+इस सत्र में दूसरे डेस्कटॉप की सेवाएँ नहीं चल रहीं
+
+Nothing fights Olo for the keys or the power settings.
+Olo की कुंजियों या पावर सेटिंग से कोई टकराव नहीं है।
+
+A program of another desktop runs in this session
+इस सत्र में दूसरे डेस्कटॉप का एक प्रोग्राम चल रहा है
+
+{n} programs of another desktop run in this session
+one: दूसरे डेस्कटॉप का {n} प्रोग्राम चल रहा है
+other: दूसरे डेस्कटॉप के {n} प्रोग्राम चल रहे हैं
+
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+{}। ये प्रोग्राम Olo की कुंजी और पावर घटनाओं का जवाब देते हैं। कुछ डिवाइस भी अपने नियंत्रण में लेते हैं। Olo ये काम खुद करता है और इन प्रोग्रामों को बंद करेगा।
+
+Quit Them
+सभी बंद करें
+
+{}, process {}
+{}, प्रक्रिया {}
+
+{}, processes {} and {}
+{}, प्रक्रियाएँ {} और {}
+
+Nothing of GNOME's runs
+GNOME की कोई सेवा नहीं चल रही
+
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+Olo खुद dconf, पोर्टल और कीरिंग का जवाब देता है। उसके शुरू किए प्रोग्राम GIO की फ़ाइलें इस्तेमाल करते हैं।
+
+One of GNOME's services runs
+GNOME की एक सेवा चल रही है
+
+{n} of GNOME's services run
+one: GNOME की {n} सेवा चल रही है
+other: GNOME की {n} सेवाएँ चल रही हैं
+
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+{}। ये सेवाएँ सत्र की शुरुआत में या अपडेट से पहले खुले प्रोग्राम से शुरू हुई थीं। अब Olo dconf, पोर्टल और कीरिंग के अनुरोध सँभालता है, इसलिए इन्हें बंद करना सुरक्षित है।
+
+Programs started before keep asking gvfs for network folders until they're started again.
+पहले से खुले प्रोग्राम फिर से शुरू होने तक नेटवर्क फ़ोल्डरों के लिए gvfs इस्तेमाल करेंगे।
+
+Names: {}, {}
+{}, {}
+
+Descriptions: {}; {}
+{}; {}
+
+Sentences: {} {}
+{} {}

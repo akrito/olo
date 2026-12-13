@@ -28086,3 +28086,263 @@ Ripristino del {}
 
 Signature {} · {}
 Firma {} · {}
+
+GNOME Shell ({})
+GNOME Shell ({})
+
+Mutter ({})
+Mutter ({})
+
+KWin ({})
+KWin ({})
+
+GNOME's keyboard settings daemon ({})
+Servizio tastiera di GNOME ({})
+
+GNOME's media keys daemon ({})
+Servizio tasti multimediali di GNOME ({})
+
+GNOME's power daemon ({})
+Servizio energia di GNOME ({})
+
+GNOME's XSettings daemon ({})
+Servizio XSettings di GNOME ({})
+
+GNOME's colour daemon ({})
+Servizio colore di GNOME ({})
+
+GNOME's dconf service ({}), where olo-dconf answers
+Servizio dconf di GNOME ({}), sostituito da olo-dconf
+
+GNOME's portal backend ({}), where olo-portal is the backend
+Portale di GNOME ({}), sostituito da olo-portal
+
+GTK's portal backend ({}), where olo-portal is the backend
+Portale di GTK ({}), sostituito da olo-portal
+
+GNOME Keyring ({}), where Olo's keyring answers
+Portachiavi di GNOME ({}), sostituito da quello di Olo
+
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs ({}), per cui i programmi avviati da Olo usano i file di GIO
+
+gvfs's FUSE folder ({})
+Cartella FUSE di gvfs ({})
+
+gvfs's metadata ({})
+Metadati di gvfs ({})
+
+gvfs's disk monitor ({})
+Monitor dei dischi di gvfs ({})
+
+gvfs's phone monitor ({})
+Monitor dei telefoni di gvfs ({})
+
+gvfs's camera monitor ({})
+Monitor delle fotocamere di gvfs ({})
+
+gvfs's iPhone monitor ({})
+Monitor degli iPhone di gvfs ({})
+
+gvfs's online accounts monitor ({})
+Monitor degli account online di gvfs ({})
+
+GNOME Online Accounts ({})
+Account online di GNOME ({})
+
+for {n} days
+one: da {n} giorno
+other: da {n} giorni
+
+for {n} hours
+one: da {n} ora
+other: da {n} ore
+
+for over an hour
+da oltre un’ora
+
+“{}” has run {}
+“{}” è attivo {}
+
+“{}” {}
+“{}” {}
+
+and {n} more for over an hour
+one: e {n} altro da oltre un’ora
+other: e altri {n} da oltre un’ora
+
+A test desktop is still running
+Un desktop di prova è ancora attivo
+
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+Gli strumenti di sviluppo di Olo hanno avviato un desktop separato per una prova senza chiuderlo. Continua a disegnare e a occupare memoria anche se nessuno lo guarda. {}. Chiuderlo non influisce sul tuo desktop.
+
+{n} test desktops are still running
+one: {n} desktop di prova è ancora attivo
+other: {n} desktop di prova sono ancora attivi
+
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+Gli strumenti di sviluppo di Olo hanno avviato desktop separati per le prove senza chiuderli. Continuano a disegnare e a occupare memoria anche se nessuno li guarda. {}. Chiuderli non influisce sul tuo desktop.
+
+Nothing is backed up
+Nessun backup configurato
+
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+Apri DiskBackup e scegli un disco dedicato o Google Drive. Da allora DiskBackup salverà la cartella personale ogni ora con priorità minima. I backup saranno cifrati e la chiave sarà conservata in Passwords.
+
+DiskBackup isn't running
+DiskBackup non è attivo
+
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+Il servizio (olo-diskbackup --service) dovrebbe avviarsi con la sessione. Finché non si avvia non verrà creato alcun backup su {}.
+
+Start It
+Avvia
+
+Backups are paused
+Backup in pausa
+
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+DiskBackup è configurato per i backup su {}, ma è disattivato. Le modifiche attuali non vengono salvate.
+
+Not backed up for {n} days
+one: Nessun backup da {n} giorno
+other: Nessun backup da {n} giorni
+
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+DiskBackup salva su {} solo su richiesta. È passato del tempo dall’ultimo backup.
+
+Nothing backed up for {n} days
+one: Nessun backup completato da {n} giorno
+other: Nessun backup completato da {n} giorni
+
+Nothing backed up yet
+Nessun backup finora
+
+yet
+finora
+
+DiskBackup backs up to {} {}, and nothing has finished {}.
+DiskBackup salva su {} {}, ma {} non ha completato alcun backup.
+
+The last didn't finish: {}.
+L’ultimo backup non è riuscito ({}).
+
+Your files are backed up
+I file sono al sicuro nel backup
+
+DiskBackup last backed up to {} {}.
+DiskBackup ha eseguito l’ultimo backup su {} {}.
+
+DiskBackup's key is only on this computer
+La chiave di DiskBackup è solo su questo computer
+
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+La chiave dei backup cifrati è solo nel portachiavi locale. Se perdi il computer non potrai leggerli. Salvala anche in Passwords e quindi in 1Password per ripristinare i backup da qualsiasi computer.
+
+The last backup isn't whole
+L’ultimo backup è incompleto
+
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+La verifica ha rilevato dati mancanti ({}). Alcuni file non si possono ripristinare com’erano. Le parti danneggiate verranno eliminate e il prossimo backup reinvierà ciò che può.
+
+a key remapping daemon
+un servizio di rimappatura dei tasti
+
+a key remapper
+un programma di rimappatura dei tasti
+
+Input Remapper's daemon
+il servizio di Input Remapper
+
+Input Remapper's reader
+il lettore di Input Remapper
+
+a keyboard remapper
+un programma di rimappatura della tastiera
+
+Interception Tools' daemon
+il servizio di Interception Tools
+
+No input remapper is running
+Nessun programma di rimappatura attivo
+
+Olo reads the keyboards and mice itself.
+Olo legge direttamente le tastiere e i mouse.
+
+{} is running and starts at boot
+{} è attivo e parte all’avvio
+
+{} is running
+{} è attivo
+
+{} starts at boot
+{} parte all’avvio
+
+Stop and Uninstall {}
+Arresta e disinstalla {}
+
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+L’installazione manuale in /usr/local/bin/{} verrà arrestata, esclusa dall’avvio e rimossa. La configurazione in /etc rimarrà.
+
+Stop {}
+Arresta {}
+
+The fix stops it and takes it off the boot.
+La riparazione lo arresta e lo esclude dall’avvio.
+
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+{} è {}. Occupa tutte le tastiere. Occupa anche i mouse che trasmettono tasti e movimenti sullo stesso nodo, come Logitech G309. Digita con una tastiera virtuale{}. Olo assegna i tasti Mac e Bloc Maiusc (Preferenze ▸ Tastiera). Senza accesso diretto al mouse non può regolare velocità e accelerazione. {}
+
+No other desktop's daemons run in this session
+Nessun servizio di altri desktop nella sessione
+
+Nothing fights Olo for the keys or the power settings.
+Nessuna interferenza con i tasti o le impostazioni energetiche di Olo.
+
+A program of another desktop runs in this session
+È attivo un programma di un altro desktop
+
+{n} programs of another desktop run in this session
+one: È attivo {n} programma di un altro desktop
+other: Sono attivi {n} programmi di un altro desktop
+
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+{}. Questi programmi rispondono a eventi di tastiera e alimentazione destinati a Olo. Alcuni occupano i dispositivi. Olo se ne occupa già e chiuderà i programmi superflui.
+
+Quit Them
+Chiudi tutti
+
+{}, process {}
+{}, processo {}
+
+{}, processes {} and {}
+{}, processi {} e {}
+
+Nothing of GNOME's runs
+Nessun servizio GNOME attivo
+
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+Olo risponde per dconf, portali e portachiavi. I programmi che avvia usano i file di GIO.
+
+One of GNOME's services runs
+Un servizio di GNOME è attivo
+
+{n} of GNOME's services run
+one: È attivo {n} servizio di GNOME
+other: Sono attivi {n} servizi di GNOME
+
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+{}. Questi servizi sono partiti a inizio sessione o da un programma aperto prima di un aggiornamento. Puoi chiuderli senza rischi. Olo gestisce le richieste a dconf, portali e portachiavi.
+
+Programs started before keep asking gvfs for network folders until they're started again.
+I programmi già aperti continueranno a usare gvfs per le cartelle di rete fino al riavvio.
+
+Names: {}, {}
+{}, {}
+
+Descriptions: {}; {}
+{}; {}
+
+Sentences: {} {}
+{} {}

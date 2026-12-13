@@ -27816,3 +27816,255 @@ Restored from {}
 
 Signature {} · {}
 署名 {} · {}
+
+GNOME Shell ({})
+GNOME Shell（{}）
+
+Mutter ({})
+Mutter（{}）
+
+KWin ({})
+KWin（{}）
+
+GNOME's keyboard settings daemon ({})
+GNOMEのキーボード設定デーモン（{}）
+
+GNOME's media keys daemon ({})
+GNOMEのメディアキーデーモン（{}）
+
+GNOME's power daemon ({})
+GNOMEの電源管理デーモン（{}）
+
+GNOME's XSettings daemon ({})
+GNOMEのXSettingsデーモン（{}）
+
+GNOME's colour daemon ({})
+GNOMEの色管理デーモン（{}）
+
+GNOME's dconf service ({}), where olo-dconf answers
+GNOMEのdconfサービス（{}）。olo-dconfが応答します
+
+GNOME's portal backend ({}), where olo-portal is the backend
+GNOMEのポータルバックエンド（{}）。olo-portalが担当します
+
+GTK's portal backend ({}), where olo-portal is the backend
+GTKのポータルバックエンド（{}）。olo-portalが担当します
+
+GNOME Keyring ({}), where Olo's keyring answers
+GNOMEキーリング（{}）。Oloのキーリングが応答します
+
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs（{}）。Oloから起動したプログラムはGIOのファイルを使います
+
+gvfs's FUSE folder ({})
+gvfsのFUSEフォルダ（{}）
+
+gvfs's metadata ({})
+gvfsのメタデータ（{}）
+
+gvfs's disk monitor ({})
+gvfsのディスク監視（{}）
+
+gvfs's phone monitor ({})
+gvfsの電話監視（{}）
+
+gvfs's camera monitor ({})
+gvfsのカメラ監視（{}）
+
+gvfs's iPhone monitor ({})
+gvfsのiPhone監視（{}）
+
+gvfs's online accounts monitor ({})
+gvfsのオンラインアカウント監視（{}）
+
+GNOME Online Accounts ({})
+GNOMEオンラインアカウント（{}）
+
+for {n} days
+other: {n}日間
+
+for {n} hours
+other: {n}時間
+
+for over an hour
+1時間以上
+
+“{}” has run {}
+「{}」は{}稼働中
+
+“{}” {}
+「{}」は{}稼働中
+
+and {n} more for over an hour
+other: ほか{n}件も1時間以上稼働中
+
+A test desktop is still running
+テスト用デスクトップがまだ動作しています
+
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+Oloの開発ツールがテスト用に独立したデスクトップを起動したままです。誰も見ていなくても描画を続け、メモリを使います。{}。終了してもお使いのデスクトップには影響しません。
+
+{n} test desktops are still running
+other: テスト用デスクトップが{n}件まだ動作しています
+
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+Oloの開発ツールがテスト用に独立したデスクトップを起動したままです。誰も見ていなくても描画を続け、メモリを使います。{}。終了してもお使いのデスクトップには影響しません。
+
+Nothing is backed up
+バックアップされていません
+
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+DiskBackupが未設定です。DiskBackupを開き、専用ディスクかGoogleドライブを選んでください。以降は毎時、ホームフォルダをアイドル優先度で暗号化してバックアップし、鍵をPasswordsに保存します。
+
+DiskBackup isn't running
+DiskBackupが動作していません
+
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+セッション開始時に起動するサービス（olo-diskbackup --service）が停止しています。起動するまで{}にバックアップされません。
+
+Start It
+起動
+
+Backups are paused
+バックアップを一時停止中
+
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+DiskBackupの保存先は{}ですが、無効になっています。現在の変更はバックアップされません。
+
+Not backed up for {n} days
+other: {n}日間バックアップされていません
+
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+DiskBackupは手動で{}にバックアップする設定です。前回から時間が経っています。
+
+Nothing backed up for {n} days
+other: {n}日間バックアップが完了していません
+
+Nothing backed up yet
+まだバックアップがありません
+
+yet
+まだ
+
+DiskBackup backs up to {} {}, and nothing has finished {}.
+DiskBackupは{0}へ{1}にバックアップしますが、{2}完了していません。
+
+The last didn't finish: {}.
+前回は失敗しました（{}）。
+
+Your files are backed up
+ファイルはバックアップ済みです
+
+DiskBackup last backed up to {} {}.
+DiskBackupが前回{0}にバックアップしたのは{1}です。
+
+DiskBackup's key is only on this computer
+DiskBackupの鍵がこのコンピュータにしかありません
+
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+暗号化したバックアップの鍵はこのコンピュータのキーリングにしかありません。紛失するとバックアップを読めません。鍵をPasswordsにも保存すると1Passwordにも保存され、どのコンピュータからでも復元できます。
+
+The last backup isn't whole
+前回のバックアップは不完全です
+
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+作成後の検査で必要なデータの欠落（{}）が見つかり、一部のファイルは元どおりに復元できません。破損部分を破棄し、次回のバックアップで可能な限り再送します。
+
+a key remapping daemon
+キー割り当て変更デーモン
+
+a key remapper
+キー割り当て変更プログラム
+
+Input Remapper's daemon
+Input Remapperのデーモン
+
+Input Remapper's reader
+Input Remapperの読み取りプログラム
+
+a keyboard remapper
+キーボード配列変更プログラム
+
+Interception Tools' daemon
+Interception Toolsのデーモン
+
+No input remapper is running
+キー割り当て変更プログラムは動作していません
+
+Olo reads the keyboards and mice itself.
+Oloがキーボードとマウスの入力を直接読み取ります。
+
+{} is running and starts at boot
+{}は動作中で起動時にも実行されます
+
+{} is running
+{}が動作中です
+
+{} starts at boot
+{}は起動時に実行されます
+
+Stop and Uninstall {}
+{}を停止してアンインストール
+
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+手動でインストールされた /usr/local/bin/{} を停止し、自動起動から外して削除します。/etc の設定は残ります。
+
+Stop {}
+{}を停止
+
+The fix stops it and takes it off the boot.
+プログラムを停止して自動起動から外します。
+
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+{}は{}です。キーボードと、移動とボタンを同じデバイスから送るマウス（Logitech G309など）を占有し、仮想キーボード{}経由で入力します。OloはMacキーとCaps Lockを独自に割り当てます（設定 ▸ キーボード）。Oloから直接扱えないマウスには速度と加速度の設定が効きません。{}
+
+No other desktop's daemons run in this session
+このセッションに別のデスクトップのデーモンはありません
+
+Nothing fights Olo for the keys or the power settings.
+キーや電源設定の競合はありません。
+
+A program of another desktop runs in this session
+別のデスクトップのプログラムが動作しています
+
+{n} programs of another desktop run in this session
+other: 別のデスクトップのプログラムが{n}件動作しています
+
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+{}。Olo宛てのキーや電源イベントに反応し、機器を占有することもあります。Oloが処理するため終了します。
+
+Quit Them
+すべて終了
+
+{}, process {}
+{}、プロセス{}
+
+{}, processes {} and {}
+{}、プロセス{}と{}
+
+Nothing of GNOME's runs
+GNOMEのサービスは動作していません
+
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+dconf、ポータル、キーリングにはOloが応答し、Oloから起動したプログラムはGIOのファイルを使います。
+
+One of GNOME's services runs
+GNOMEのサービスが1件動作しています
+
+{n} of GNOME's services run
+other: GNOMEのサービスが{n}件動作しています
+
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+{}。ログイン時や更新前に起動したサービスです。dconf、ポータル、キーリングへの要求は今はOloに届くため、安全に終了できます。
+
+Programs started before keep asking gvfs for network folders until they're started again.
+起動済みのプログラムは再起動するまでネットワークフォルダにgvfsを使います。
+
+Names: {}, {}
+{}、{}
+
+Descriptions: {}; {}
+{}、{}
+
+Sentences: {} {}
+{}{}

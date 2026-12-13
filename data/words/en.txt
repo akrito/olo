@@ -9271,3 +9271,87 @@ the host said no more
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 Restored from {}
 Signature {} · {}
+GNOME Shell ({})
+Mutter ({})
+KWin ({})
+GNOME's keyboard settings daemon ({})
+GNOME's media keys daemon ({})
+GNOME's power daemon ({})
+GNOME's XSettings daemon ({})
+GNOME's colour daemon ({})
+GNOME's dconf service ({}), where olo-dconf answers
+GNOME's portal backend ({}), where olo-portal is the backend
+GTK's portal backend ({}), where olo-portal is the backend
+GNOME Keyring ({}), where Olo's keyring answers
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs's FUSE folder ({})
+gvfs's metadata ({})
+gvfs's disk monitor ({})
+gvfs's phone monitor ({})
+gvfs's camera monitor ({})
+gvfs's iPhone monitor ({})
+gvfs's online accounts monitor ({})
+GNOME Online Accounts ({})
+for {n} days
+for {n} hours
+for over an hour
+“{}” has run {}
+“{}” {}
+and {n} more for over an hour
+A test desktop is still running
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+{n} test desktops are still running
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+Nothing is backed up
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+DiskBackup isn't running
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+Start It
+Backups are paused
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+Not backed up for {n} days
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+Nothing backed up for {n} days
+Nothing backed up yet
+yet
+DiskBackup backs up to {} {}, and nothing has finished {}.
+The last didn't finish: {}.
+Your files are backed up
+DiskBackup last backed up to {} {}.
+DiskBackup's key is only on this computer
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+The last backup isn't whole
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+a key remapping daemon
+a key remapper
+Input Remapper's daemon
+Input Remapper's reader
+a keyboard remapper
+Interception Tools' daemon
+No input remapper is running
+Olo reads the keyboards and mice itself.
+{} is running and starts at boot
+{} is running
+{} starts at boot
+Stop and Uninstall {}
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+Stop {}
+The fix stops it and takes it off the boot.
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+No other desktop's daemons run in this session
+Nothing fights Olo for the keys or the power settings.
+A program of another desktop runs in this session
+{n} programs of another desktop run in this session
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+Quit Them
+{}, process {}
+{}, processes {} and {}
+Nothing of GNOME's runs
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+One of GNOME's services runs
+{n} of GNOME's services run
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+Programs started before keep asking gvfs for network folders until they're started again.
+Names: {}, {}
+Descriptions: {}; {}
+Sentences: {} {}

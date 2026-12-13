@@ -27816,3 +27816,255 @@ Restored from {}
 
 Signature {} · {}
 签名 {} · {}
+
+GNOME Shell ({})
+GNOME Shell（{}）
+
+Mutter ({})
+Mutter（{}）
+
+KWin ({})
+KWin（{}）
+
+GNOME's keyboard settings daemon ({})
+GNOME 键盘设置服务（{}）
+
+GNOME's media keys daemon ({})
+GNOME 媒体键服务（{}）
+
+GNOME's power daemon ({})
+GNOME 电源服务（{}）
+
+GNOME's XSettings daemon ({})
+GNOME XSettings 服务（{}）
+
+GNOME's colour daemon ({})
+GNOME 色彩服务（{}）
+
+GNOME's dconf service ({}), where olo-dconf answers
+GNOME 的 dconf 服务（{}），由 olo-dconf 响应
+
+GNOME's portal backend ({}), where olo-portal is the backend
+GNOME 门户后端（{}），由 olo-portal 接管
+
+GTK's portal backend ({}), where olo-portal is the backend
+GTK 门户后端（{}），由 olo-portal 接管
+
+GNOME Keyring ({}), where Olo's keyring answers
+GNOME 密钥环（{}），由 Olo 密钥环响应
+
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs（{}），Olo 启动的程序使用 GIO 自己的文件
+
+gvfs's FUSE folder ({})
+gvfs 的 FUSE 文件夹（{}）
+
+gvfs's metadata ({})
+gvfs 元数据（{}）
+
+gvfs's disk monitor ({})
+gvfs 磁盘监视器（{}）
+
+gvfs's phone monitor ({})
+gvfs 手机监视器（{}）
+
+gvfs's camera monitor ({})
+gvfs 相机监视器（{}）
+
+gvfs's iPhone monitor ({})
+gvfs iPhone 监视器（{}）
+
+gvfs's online accounts monitor ({})
+gvfs 在线账户监视器（{}）
+
+GNOME Online Accounts ({})
+GNOME 在线账户（{}）
+
+for {n} days
+other: {n} 天
+
+for {n} hours
+other: {n} 小时
+
+for over an hour
+超过一小时
+
+“{}” has run {}
+“{}”已运行{}
+
+“{}” {}
+“{}”已运行{}
+
+and {n} more for over an hour
+other: 另有 {n} 个也已运行超过一小时
+
+A test desktop is still running
+一个测试桌面仍在运行
+
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+Olo 开发工具启动了独立的测试桌面，测试后没有关闭。即使无人查看，仍在绘图并占用内存。{}。结束测试桌面不会影响您自己的桌面。
+
+{n} test desktops are still running
+other: 仍有 {n} 个测试桌面在运行
+
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+Olo 开发工具启动了独立的测试桌面，测试后没有关闭。即使无人查看，仍在绘图并占用内存。{}。结束测试桌面不会影响您自己的桌面。
+
+Nothing is backed up
+尚未备份任何内容
+
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+尚未设置 DiskBackup。请打开 DiskBackup，选择专用磁盘或 Google 云端硬盘。此后，每小时都会以空闲优先级加密备份主文件夹，密钥保存在 Passwords 中。
+
+DiskBackup isn't running
+DiskBackup 未运行
+
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+随会话启动的服务（olo-diskbackup --service）未运行。启动前不会备份到{}。
+
+Start It
+启动
+
+Backups are paused
+备份已暂停
+
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+DiskBackup 的备份目标是{}，但备份已关闭。当前的更改不会备份。
+
+Not backed up for {n} days
+other: 已有 {n} 天未备份
+
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+DiskBackup 仅在您要求时备份到{}，距上次备份已有一段时间。
+
+Nothing backed up for {n} days
+other: 已有 {n} 天未完成备份
+
+Nothing backed up yet
+尚未完成过备份
+
+yet
+至今
+
+DiskBackup backs up to {} {}, and nothing has finished {}.
+DiskBackup {1}备份到{0}，但{2}没有完成备份。
+
+The last didn't finish: {}.
+上次备份未完成（{}）。
+
+Your files are backed up
+文件已备份
+
+DiskBackup last backed up to {} {}.
+DiskBackup 上次备份到{0}是在{1}。
+
+DiskBackup's key is only on this computer
+DiskBackup 的密钥仅保存在此计算机上
+
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+加密备份的密钥只在本机密钥环中。如果计算机丢失，将无法读取备份。请将密钥也保存到 Passwords 中，这样 1Password 也会保存密钥，您就可以从任意计算机恢复备份。
+
+The last backup isn't whole
+上次备份不完整
+
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+备份后检查发现缺少数据（{}），部分文件无法按原样恢复。损坏的部分会被丢弃，下次备份会尽可能重新发送。
+
+a key remapping daemon
+按键映射服务
+
+a key remapper
+按键映射程序
+
+Input Remapper's daemon
+Input Remapper 的后台服务
+
+Input Remapper's reader
+Input Remapper 的读取程序
+
+a keyboard remapper
+键盘映射程序
+
+Interception Tools' daemon
+Interception Tools 的后台服务
+
+No input remapper is running
+没有运行输入映射程序
+
+Olo reads the keyboards and mice itself.
+Olo 直接读取键盘和鼠标输入。
+
+{} is running and starts at boot
+{} 正在运行且开机自启
+
+{} is running
+{} 正在运行
+
+{} starts at boot
+{} 开机自启
+
+Stop and Uninstall {}
+停止并卸载 {}
+
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+程序是手动安装的（/usr/local/bin/{}）。修复会停止程序、取消开机自启并移除程序，保留 /etc 下的配置。
+
+Stop {}
+停止 {}
+
+The fix stops it and takes it off the boot.
+修复会停止程序并取消开机自启。
+
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+{} 是{}。它独占所有键盘及通过同一设备节点报告按键和移动的鼠标（如 Logitech G309），通过虚拟键盘{}输入。Olo 自行映射 Mac 键和大写锁定键（偏好设置 ▸ 键盘）。如果无法直接访问鼠标，Olo 的速度和加速度设置就不会生效。{}
+
+No other desktop's daemons run in this session
+此会话没有运行其他桌面的服务
+
+Nothing fights Olo for the keys or the power settings.
+没有其他服务与 Olo 争用按键或电源设置。
+
+A program of another desktop runs in this session
+此会话中有一个其他桌面的程序在运行
+
+{n} programs of another desktop run in this session
+other: 此会话中有 {n} 个其他桌面的程序在运行
+
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+{}。这些程序响应本应由 Olo 处理的按键和电源事件，有些还会独占设备。Olo 自行处理这些事件，将退出多余的程序。
+
+Quit Them
+全部退出
+
+{}, process {}
+{}，进程 {}
+
+{}, processes {} and {}
+{}，进程 {} 和 {}
+
+Nothing of GNOME's runs
+没有运行 GNOME 服务
+
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+Olo 自行响应 dconf、门户和密钥环请求，启动的程序使用 GIO 自己的文件。
+
+One of GNOME's services runs
+一个 GNOME 服务正在运行
+
+{n} of GNOME's services run
+other: {n} 个 GNOME 服务正在运行
+
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+{}。会话启动时或更新前启动的程序在 Olo 接管前启动了这些服务。现在 dconf、门户和密钥环请求都由 Olo 处理，可以安全退出这些服务。
+
+Programs started before keep asking gvfs for network folders until they're started again.
+已启动的程序在重启前仍会通过 gvfs 访问网络文件夹。
+
+Names: {}, {}
+{}、{}
+
+Descriptions: {}; {}
+{}；{}
+
+Sentences: {} {}
+{}{}

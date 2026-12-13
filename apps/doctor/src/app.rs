@@ -93,6 +93,7 @@ struct Saved {
     chosen: Chosen,
 }
 
+#[derive(Default)]
 struct Doctor {
     report: Option<Report>,
     scanning: bool,
@@ -773,7 +774,7 @@ impl Doctor {
         }
         if let Some(fix) = &f.fix {
             let id = f.id.clone();
-            let label = if matches!(outcome, Some(Outcome::Failed(_))) { olo_kit::words::tr("Try Again").to_owned() } else { curled(&fix.label) };
+            let label = if matches!(outcome, Some(Outcome::Failed(_))) { olo_kit::words::tr("Try Again").to_owned() } else { button_label(f, fix) };
             buttons = buttons.child(
                 Button::new(label)
                     .id(format!("fix-{}", f.id))
@@ -784,7 +785,11 @@ impl Doctor {
         // (Its paragraphs, a blank line between them in the text, set
         // half a line apart: a whole empty line was as much as the room
         // over the buttons, and the card fell into equal blocks.)
-        let detail = div().flex().flex_col().gap(px(m::TIGHT)).children(f.detail.split("\n\n").map(|paragraph| StringView::new(curled(paragraph)).wrap(true).color(ink.text)));
+        let shown = self.report.as_ref().and_then(|r| r.shown_detail(&f.id));
+        let detail = div().flex().flex_col().gap(px(m::TIGHT)).children(shown.as_deref().unwrap_or(&f.detail).split("\n\n").map(|paragraph| {
+            let text = if shown.is_some() { paragraph.to_owned() } else { curled(paragraph) };
+            StringView::new(text).wrap(true).color(ink.text)
+        }));
         if inline {
             // (The title's first line on the buttons' middle, as a row of
             // controls reads.)
@@ -796,6 +801,16 @@ impl Doctor {
         // wrapped to three short lines and pushed them off their row.)
         card(Some(curled(&f.title))).gap(px(m::TIGHT)).child(top).child(detail).children(still).child(div().pt(px(m::TIGHT)).child(buttons))
     }
+}
+
+fn button_label(f: &Finding, fix: &Fix) -> String {
+    // A single verb before a name is too short for of_said to recognise.
+    if let Some(program) = f.id.strip_prefix("remapper:")
+        && fix.label.strip_prefix("Stop ") == Some(program)
+    {
+        return olo_kit::tr!("Stop {}", program);
+    }
+    curled(&fix.label)
 }
 
 fn failure(text: &str) -> String {
@@ -810,12 +825,14 @@ fn failure(text: &str) -> String {
 /// scripts). (Straight, Doctor's were the only ones left: Opus's review,
 /// 2026-11-28.)
 pub(crate) fn curled(text: &str) -> String {
-    // (Never a word of the catalogs: its translation is found by its
-    // English as it is.)
-    static KEYS: std::sync::OnceLock<std::collections::HashSet<&'static str>> = std::sync::OnceLock::new();
-    if !text.contains('\'') || KEYS.get_or_init(|| olo_kit::words::english().iter().copied().collect()).contains(text) {
-        return olo_kit::words::of_said(text);
+    let said = olo_kit::words::of_said(text);
+    if said != text || !text.contains('\'') {
+        return said;
     }
+    olo_kit::words::of_said(&apostrophes(text))
+}
+
+pub(crate) fn apostrophes(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut word_start = 0;
     let mut out = String::with_capacity(text.len() + 8);
@@ -830,7 +847,7 @@ pub(crate) fn curled(text: &str) -> String {
         let plural = before == Some('s') && after.is_none_or(|a| a.is_whitespace() || ",.;:)".contains(a)) && chars[word_start] != '\'';
         out.push(if c == '\'' && (between || plural) { '’' } else { c });
     }
-    olo_kit::words::of_said(&out)
+    out
 }
 
 /// The list gives each card a gutter. Agents read the finding’s title as the card’s name.
@@ -1045,7 +1062,7 @@ impl View for Doctor {
                         // (Its detail a step under it: a pair, not one block.)
                         let mut text = div().flex().flex_col().gap(px(2.0)).child(StringView::new(curled(&f.title)).wrap(true).color(ink.text));
                         if !f.detail.is_empty() {
-                            text = text.child(StringView::new(curled(&f.detail)).wrap(true).color(ink.dim));
+                            text = text.child(StringView::new(r.shown_detail(&f.title).unwrap_or_else(|| curled(&f.detail))).wrap(true).color(ink.dim));
                         }
                         // What's applied can be undone.
                         let side = r.undo.iter().find(|u| u.title == f.title).map(|u| {
@@ -1106,7 +1123,7 @@ impl View for Doctor {
                         );
                         let side = f.fix.as_ref().map(|fix| {
                             let id = f.id.clone();
-                            let label = if matches!(outcome, Some(Outcome::Failed(_))) { olo_kit::words::tr("Try Again").to_owned() } else { curled(&fix.label) };
+                            let label = if matches!(outcome, Some(Outcome::Failed(_))) { olo_kit::words::tr("Try Again").to_owned() } else { button_label(f, fix) };
                             Button::new(label)
                                 .id(format!("fix-{}", f.id))
                                 .enabled(outcome != Some(&Outcome::Fixing))
@@ -1151,6 +1168,15 @@ fn keep_applied(id: &str, fix: Option<(Option<String>, Fix)>, ran: &helper::Ran,
     Some(crate::applied::add(crate::applied::Applied { id: id.to_owned(), title, label: fix.label, at, root: fix.root, undo: ran.undo.clone(), kept: ran.kept.clone() }))
 }
 
+#[cfg(test)]
+pub(crate) fn shown(report: &Report, language: &str) -> String {
+    let mut lint = olo_kit::lint::Lint::new();
+    olo_kit::words::set(language);
+    let report = report.clone();
+    let (_, nodes) = lint.trees(&WindowOptions::new(TITLE, 850.0, 1400.0), move |_| Doctor { report: Some(report.clone()), ..Doctor::default() }).remove(0);
+    nodes.into_iter().filter_map(|n| n.name).collect::<Vec<_>>().join("\n")
+}
+
 /// The program.
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -1189,29 +1215,8 @@ pub fn run() {
         instance::listen(APP_ID, olo_kit::proxy());
         let saved: Saved = olo_kit::restored_state().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let window = olo_kit::open_window(WindowOptions::new(TITLE, 600.0, 580.0).min_size(MIN_WIDTH, MIN_HEIGHT).keep_size(TITLE), move |cx| {
-            let mut doctor = Doctor {
-                report: None,
-                scanning: false,
-                rescan: false,
-                following: 0,
-                outcomes: BTreeMap::new(),
-                fixed: saved.fixed,
-                show_fine: saved.show_fine,
-                show_fixed: saved.show_fixed.unwrap_or(true),
-                show_ignored: saved.show_ignored,
-                helper: None,
-                helper_ready: false,
-                queued: Vec::new(),
-                running: BTreeMap::new(),
-                progress: BTreeMap::new(),
-                began: BTreeMap::new(),
-                ticking: false,
-                next_run: 0,
-                scroll: ScrollHandle::new(),
-                chosen: saved.chosen,
-                notes: None,
-                wizard: None,
-            };
+            let mut doctor =
+                Doctor { fixed: saved.fixed, show_fine: saved.show_fine, show_fixed: saved.show_fixed.unwrap_or(true), show_ignored: saved.show_ignored, chosen: saved.chosen, ..Doctor::default() };
             doctor.scan(cx);
             doctor
         });

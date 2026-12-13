@@ -28614,3 +28614,279 @@ Restored from {}
 
 Signature {} · {}
 Подпись {} · {}
+
+GNOME Shell ({})
+GNOME Shell ({})
+
+Mutter ({})
+Mutter ({})
+
+KWin ({})
+KWin ({})
+
+GNOME's keyboard settings daemon ({})
+Служба настройки клавиатуры GNOME ({})
+
+GNOME's media keys daemon ({})
+Служба мультимедийных клавиш GNOME ({})
+
+GNOME's power daemon ({})
+Служба питания GNOME ({})
+
+GNOME's XSettings daemon ({})
+Служба XSettings GNOME ({})
+
+GNOME's colour daemon ({})
+Служба цвета GNOME ({})
+
+GNOME's dconf service ({}), where olo-dconf answers
+Служба dconf GNOME ({}), вместо которой отвечает olo-dconf
+
+GNOME's portal backend ({}), where olo-portal is the backend
+Портал GNOME ({}), который заменяет olo-portal
+
+GTK's portal backend ({}), where olo-portal is the backend
+Портал GTK ({}), который заменяет olo-portal
+
+GNOME Keyring ({}), where Olo's keyring answers
+Связка ключей GNOME ({}), вместо которой отвечает связка ключей Olo
+
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs ({}), вместо которого запущенные из Olo программы используют файлы GIO
+
+gvfs's FUSE folder ({})
+Папка FUSE в gvfs ({})
+
+gvfs's metadata ({})
+Метаданные gvfs ({})
+
+gvfs's disk monitor ({})
+Монитор дисков gvfs ({})
+
+gvfs's phone monitor ({})
+Монитор телефонов gvfs ({})
+
+gvfs's camera monitor ({})
+Монитор камер gvfs ({})
+
+gvfs's iPhone monitor ({})
+Монитор iPhone в gvfs ({})
+
+gvfs's online accounts monitor ({})
+Монитор сетевых учётных записей gvfs ({})
+
+GNOME Online Accounts ({})
+Сетевые учётные записи GNOME ({})
+
+for {n} days
+one: {n} день
+few: {n} дня
+many: {n} дней
+other: {n} дня
+
+for {n} hours
+one: {n} час
+few: {n} часа
+many: {n} часов
+other: {n} часа
+
+for over an hour
+больше часа
+
+“{}” has run {}
+«{}» работает уже {}
+
+“{}” {}
+«{}» уже {}
+
+and {n} more for over an hour
+one: ещё {n} работает больше часа
+few: ещё {n} работают больше часа
+many: ещё {n} работают больше часа
+other: ещё {n} работают больше часа
+
+A test desktop is still running
+Тестовый рабочий стол ещё работает
+
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+Средства разработки Olo запустили отдельный рабочий стол для проверки и не закрыли его. Он продолжает отрисовку и занимает память, хотя никто на него не смотрит. {}. Его закрытие не затронет ваш рабочий стол.
+
+{n} test desktops are still running
+one: Ещё работает {n} тестовый рабочий стол
+few: Ещё работают {n} тестовых рабочих стола
+many: Ещё работают {n} тестовых рабочих столов
+other: Ещё работают {n} тестового рабочего стола
+
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+Средства разработки Olo запустили отдельные рабочие столы для проверок и не закрыли их. Они продолжают отрисовку и занимают память, хотя никто на них не смотрит. {}. Их закрытие не затронет ваш рабочий стол.
+
+Nothing is backed up
+Резервное копирование не настроено
+
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+Откройте DiskBackup и выберите отдельный диск или Google Диск. Каждый час с минимальным приоритетом будет создаваться зашифрованная копия домашней папки. Ключ сохранится в приложении Passwords.
+
+DiskBackup isn't running
+DiskBackup не работает
+
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+Служба (olo-diskbackup --service) должна запускаться в начале сеанса. До её запуска копии в {} не создаются.
+
+Start It
+Запустить
+
+Backups are paused
+Копирование приостановлено
+
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+DiskBackup настроен на копирование в {}, но отключён. Текущие изменения в копию не попадут.
+
+Not backed up for {n} days
+one: Нет копий уже {n} день
+few: Нет копий уже {n} дня
+many: Нет копий уже {n} дней
+other: Нет копий уже {n} дня
+
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+DiskBackup копирует в {} только по запросу. С последнего копирования прошло много времени.
+
+Nothing backed up for {n} days
+one: Копии не создавались {n} день
+few: Копии не создавались {n} дня
+many: Копии не создавались {n} дней
+other: Копии не создавались {n} дня
+
+Nothing backed up yet
+Копий пока нет
+
+yet
+пока
+
+DiskBackup backs up to {} {}, and nothing has finished {}.
+DiskBackup создаёт копии в {} {}, но {} ни одна копия не завершена.
+
+The last didn't finish: {}.
+Последнее копирование не завершилось ({}).
+
+Your files are backed up
+Файлы скопированы
+
+DiskBackup last backed up to {} {}.
+DiskBackup создал последнюю копию в {} {}.
+
+DiskBackup's key is only on this computer
+Ключ DiskBackup есть только на этом компьютере
+
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+Ключ зашифрованных копий хранится только в местной связке ключей. Если вы потеряете компьютер, копии нельзя будет прочесть. Сохраните ключ также в Passwords и тем самым в 1Password, чтобы восстановить данные на любом компьютере.
+
+The last backup isn't whole
+Последняя копия неполная
+
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+При проверке не хватило данных ({}). Часть файлов нельзя восстановить в исходном виде. Повреждённые части будут удалены, при следующем копировании все доступные данные будут отправлены повторно.
+
+a key remapping daemon
+служба переназначения клавиш
+
+a key remapper
+программа переназначения клавиш
+
+Input Remapper's daemon
+служба Input Remapper
+
+Input Remapper's reader
+модуль чтения Input Remapper
+
+a keyboard remapper
+программа изменения раскладки
+
+Interception Tools' daemon
+служба Interception Tools
+
+No input remapper is running
+Программы переназначения ввода не запущены
+
+Olo reads the keyboards and mice itself.
+Olo сам считывает ввод с клавиатур и мышей.
+
+{} is running and starts at boot
+{} работает и запускается при загрузке
+
+{} is running
+{} работает
+
+{} starts at boot
+{} запускается при загрузке
+
+Stop and Uninstall {}
+Остановить и удалить {}
+
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+Программа установлена вручную (/usr/local/bin/{}). Исправление остановит программу, исключит её из автозагрузки и удалит. Настройки в /etc останутся.
+
+Stop {}
+Остановить {}
+
+The fix stops it and takes it off the boot.
+Исправление остановит программу и исключит её из автозагрузки.
+
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+{} ({}). Программа перехватывает ввод со всех клавиатур. Она также перехватывает ввод с мышей, которые передают нажатия и перемещения через один узел, например Logitech G309. Ввод идёт через виртуальную клавиатуру{}. Olo сам назначает клавиши Mac и Caps Lock (Настройки ▸ Клавиатура). Без прямого доступа к мыши Olo не может задать скорость и ускорение. {}
+
+No other desktop's daemons run in this session
+В сеансе нет служб других рабочих столов
+
+Nothing fights Olo for the keys or the power settings.
+Ничто не мешает Olo обрабатывать клавиши и управлять питанием.
+
+A program of another desktop runs in this session
+В сеансе работает программа другого рабочего стола
+
+{n} programs of another desktop run in this session
+one: Работает {n} программа другого рабочего стола
+few: Работают {n} программы другого рабочего стола
+many: Работают {n} программ другого рабочего стола
+other: Работают {n} программы другого рабочего стола
+
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+{}. Эти программы реагируют на нажатия клавиш и события питания, предназначенные для Olo. Некоторые захватывают устройства. Olo справляется сам и завершит лишние программы.
+
+Quit Them
+Завершить все
+
+{}, process {}
+{}, процесс {}
+
+{}, processes {} and {}
+{}, процессы {} и {}
+
+Nothing of GNOME's runs
+Службы GNOME не запущены
+
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+Olo отвечает за dconf, порталы и связку ключей. Запущенные им программы используют файлы GIO.
+
+One of GNOME's services runs
+Работает одна служба GNOME
+
+{n} of GNOME's services run
+one: Работает {n} служба GNOME
+few: Работают {n} службы GNOME
+many: Работают {n} служб GNOME
+other: Работают {n} службы GNOME
+
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+{}. Службы запустились в начале сеанса или из программы, открытой до обновления. Их можно безопасно завершить. Olo уже обрабатывает запросы к dconf, порталам и связке ключей.
+
+Programs started before keep asking gvfs for network folders until they're started again.
+Ранее запущенные программы используют gvfs для сетевых папок до перезапуска.
+
+Names: {}, {}
+{}, {}
+
+Descriptions: {}; {}
+{}; {}
+
+Sentences: {} {}
+{} {}

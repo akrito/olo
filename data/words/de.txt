@@ -28081,3 +28081,263 @@ Wiederhergestellt vom {}
 
 Signature {} · {}
 Unterschrift {} · {}
+
+GNOME Shell ({})
+GNOME Shell ({})
+
+Mutter ({})
+Mutter ({})
+
+KWin ({})
+KWin ({})
+
+GNOME's keyboard settings daemon ({})
+GNOME-Dienst für Tastatureinstellungen ({})
+
+GNOME's media keys daemon ({})
+GNOME-Dienst für Medientasten ({})
+
+GNOME's power daemon ({})
+GNOME-Energiedienst ({})
+
+GNOME's XSettings daemon ({})
+GNOME-Dienst für XSettings ({})
+
+GNOME's colour daemon ({})
+GNOME-Farbdienst ({})
+
+GNOME's dconf service ({}), where olo-dconf answers
+GNOMEs dconf-Dienst ({}), für den olo-dconf antwortet
+
+GNOME's portal backend ({}), where olo-portal is the backend
+Portal-Dienst von GNOME ({}), den olo-portal ersetzt
+
+GTK's portal backend ({}), where olo-portal is the backend
+Portal-Dienst von GTK ({}), den olo-portal ersetzt
+
+GNOME Keyring ({}), where Olo's keyring answers
+GNOME-Schlüsselbund ({}), für den Olos Schlüsselbund antwortet
+
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs ({}), für das von Olo gestartete Programme die Dateien von GIO verwenden
+
+gvfs's FUSE folder ({})
+FUSE-Ordner von gvfs ({})
+
+gvfs's metadata ({})
+Metadaten von gvfs ({})
+
+gvfs's disk monitor ({})
+Datenträgerüberwachung von gvfs ({})
+
+gvfs's phone monitor ({})
+Telefonüberwachung von gvfs ({})
+
+gvfs's camera monitor ({})
+Kameraüberwachung von gvfs ({})
+
+gvfs's iPhone monitor ({})
+iPhone-Überwachung von gvfs ({})
+
+gvfs's online accounts monitor ({})
+Überwachung der Online-Konten durch gvfs ({})
+
+GNOME Online Accounts ({})
+GNOME-Online-Konten ({})
+
+for {n} days
+one: seit {n} Tag
+other: seit {n} Tagen
+
+for {n} hours
+one: seit {n} Stunde
+other: seit {n} Stunden
+
+for over an hour
+seit über einer Stunde
+
+“{}” has run {}
+„{}“ läuft {}
+
+“{}” {}
+„{}“ {}
+
+and {n} more for over an hour
+one: und {n} weiterer seit über einer Stunde
+other: und {n} weitere seit über einer Stunde
+
+A test desktop is still running
+Ein Testdesktop läuft noch
+
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+Olos Entwicklungswerkzeuge haben für einen Test einen eigenen Desktop gestartet und nicht beendet. Er zeichnet weiter und belegt Speicher, obwohl niemand zusieht. {}. Wenn Sie ihn beenden, bleibt Ihr eigener Desktop unverändert.
+
+{n} test desktops are still running
+one: {n} Testdesktop läuft noch
+other: {n} Testdesktops laufen noch
+
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+Olos Entwicklungswerkzeuge haben für Tests eigene Desktops gestartet und nicht beendet. Sie zeichnen weiter und belegen Speicher, obwohl niemand zusieht. {}. Wenn Sie sie beenden, bleibt Ihr eigener Desktop unverändert.
+
+Nothing is backed up
+Nichts wird gesichert
+
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+DiskBackup ist nicht eingerichtet. Öffnen Sie DiskBackup und wählen Sie eine eigene Festplatte oder Google Drive als Ziel. DiskBackup sichert Ihren persönlichen Ordner dann stündlich mit Leerlaufpriorität. Die Sicherungen sind verschlüsselt. Passwords verwahrt den Schlüssel.
+
+DiskBackup isn't running
+DiskBackup läuft nicht
+
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+Der Dienst (olo-diskbackup --service) sollte mit Ihrer Sitzung starten. Solange er nicht läuft, wird auf {} nichts gesichert.
+
+Start It
+Starten
+
+Backups are paused
+Sicherungen pausiert
+
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+DiskBackup ist für Sicherungen auf {} eingerichtet, aber ausgeschaltet. Änderungen werden derzeit nicht gesichert.
+
+Not backed up for {n} days
+one: Seit {n} Tag keine Sicherung
+other: Seit {n} Tagen keine Sicherung
+
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+DiskBackup sichert nur auf Wunsch auf {}. Die letzte Sicherung liegt schon länger zurück.
+
+Nothing backed up for {n} days
+one: Seit {n} Tag nichts gesichert
+other: Seit {n} Tagen nichts gesichert
+
+Nothing backed up yet
+Noch keine Sicherung
+
+yet
+bisher
+
+DiskBackup backs up to {} {}, and nothing has finished {}.
+DiskBackup sichert {1} auf {0}, aber {2} wurde keine Sicherung abgeschlossen.
+
+The last didn't finish: {}.
+Die letzte Sicherung ist fehlgeschlagen ({}).
+
+Your files are backed up
+Ihre Dateien sind gesichert
+
+DiskBackup last backed up to {} {}.
+DiskBackup hat zuletzt {1} auf {0} gesichert.
+
+DiskBackup's key is only on this computer
+Der Schlüssel von DiskBackup liegt nur auf diesem Computer
+
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+Nur der Schlüsselbund dieses Computers enthält den Schlüssel für die verschlüsselten Sicherungen. Geht der Computer verloren, sind die Sicherungen nicht mehr lesbar. Speichern Sie den Schlüssel auch in Passwords und damit in 1Password. Dann können Sie die Sicherungen auf jedem Computer wiederherstellen.
+
+The last backup isn't whole
+Die letzte Sicherung ist unvollständig
+
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+Bei der Prüfung fehlten Daten ({}). Einige Dateien lassen sich daher nicht vollständig wiederherstellen. DiskBackup verwirft die beschädigten Teile und überträgt bei der nächsten Sicherung alle verfügbaren Daten erneut.
+
+a key remapping daemon
+ein Dienst zur Tastenbelegung
+
+a key remapper
+ein Programm zur Tastenbelegung
+
+Input Remapper's daemon
+der Dienst von Input Remapper
+
+Input Remapper's reader
+der Lesedienst von Input Remapper
+
+a keyboard remapper
+ein Programm zur Tastaturbelegung
+
+Interception Tools' daemon
+der Dienst von Interception Tools
+
+No input remapper is running
+Kein Programm zur Tastenbelegung läuft
+
+Olo reads the keyboards and mice itself.
+Olo liest Tastaturen und Mäuse selbst aus.
+
+{} is running and starts at boot
+{} läuft und startet beim Hochfahren
+
+{} is running
+{} läuft
+
+{} starts at boot
+{} startet beim Hochfahren
+
+Stop and Uninstall {}
+{} beenden und deinstallieren
+
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+Das Programm wurde von Hand installiert (/usr/local/bin/{}). Die Reparatur beendet es, entfernt es aus dem Systemstart und löscht es. Die Konfiguration unter /etc bleibt erhalten.
+
+Stop {}
+{} beenden
+
+The fix stops it and takes it off the boot.
+Die Reparatur beendet das Programm und entfernt es aus dem Systemstart.
+
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+{} ist {}. Das Programm übernimmt alle Tastaturen. Es übernimmt auch Mäuse, die Tasten und Bewegungen über dasselbe Gerät melden, etwa die Logitech G309. Es gibt die Eingaben über eine virtuelle Tastatur{} weiter. Olo belegt die Mac-Tasten und die Feststelltaste selbst (Einstellungen ▸ Tastatur). Ohne direkten Zugriff auf die Maus kann Olo deren Geschwindigkeit und Beschleunigung nicht einstellen. {}
+
+No other desktop's daemons run in this session
+In dieser Sitzung laufen keine Dienste anderer Desktops
+
+Nothing fights Olo for the keys or the power settings.
+Kein anderer Dienst greift auf die Tasten oder Energieeinstellungen zu.
+
+A program of another desktop runs in this session
+In dieser Sitzung läuft ein Programm eines anderen Desktops
+
+{n} programs of another desktop run in this session
+one: In dieser Sitzung läuft {n} Programm eines anderen Desktops
+other: In dieser Sitzung laufen {n} Programme eines anderen Desktops
+
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+{}. Programme anderer Desktops reagieren auf Tasten und Energieereignisse, die für Olo bestimmt sind. Manche übernehmen Geräte. Olo erledigt das selbst und beendet die überflüssigen Programme.
+
+Quit Them
+Alle beenden
+
+{}, process {}
+{}, Prozess {}
+
+{}, processes {} and {}
+{}, Prozesse {} und {}
+
+Nothing of GNOME's runs
+Keine GNOME-Dienste aktiv
+
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+Olo antwortet selbst für dconf, Portale und Schlüsselbund. Die von Olo gestarteten Programme verwenden die Dateien von GIO.
+
+One of GNOME's services runs
+Ein GNOME-Dienst läuft
+
+{n} of GNOME's services run
+one: {n} GNOME-Dienst läuft
+other: {n} GNOME-Dienste laufen
+
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+{}. GNOME-Dienste können beim Sitzungsstart oder vor einem Update starten, bevor Olo ihre Aufgaben übernimmt. Sie können sie gefahrlos beenden. Anfragen an dconf, Portale oder den Schlüsselbund erreichen Olo.
+
+Programs started before keep asking gvfs for network folders until they're started again.
+Bereits laufende Programme nutzen für Netzwerkordner bis zum nächsten Start weiter gvfs.
+
+Names: {}, {}
+{}, {}
+
+Descriptions: {}; {}
+{}; {}
+
+Sentences: {} {}
+{} {}

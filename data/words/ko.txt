@@ -27816,3 +27816,255 @@ Restored from {}
 
 Signature {} · {}
 서명 {} · {}
+
+GNOME Shell ({})
+GNOME Shell ({})
+
+Mutter ({})
+Mutter ({})
+
+KWin ({})
+KWin ({})
+
+GNOME's keyboard settings daemon ({})
+GNOME 키보드 설정 데몬 ({})
+
+GNOME's media keys daemon ({})
+GNOME 미디어 키 데몬 ({})
+
+GNOME's power daemon ({})
+GNOME 전원 데몬 ({})
+
+GNOME's XSettings daemon ({})
+GNOME XSettings 데몬 ({})
+
+GNOME's colour daemon ({})
+GNOME 색상 데몬 ({})
+
+GNOME's dconf service ({}), where olo-dconf answers
+GNOME dconf 서비스 ({}), olo-dconf가 응답함
+
+GNOME's portal backend ({}), where olo-portal is the backend
+GNOME 포털 백엔드 ({}), olo-portal이 담당함
+
+GTK's portal backend ({}), where olo-portal is the backend
+GTK 포털 백엔드 ({}), olo-portal이 담당함
+
+GNOME Keyring ({}), where Olo's keyring answers
+GNOME 키 모음 ({}), Olo 키 모음이 응답함
+
+gvfs ({}), where programs Olo starts use GIO's own files
+gvfs ({}), Olo에서 시작한 프로그램은 GIO의 파일을 사용함
+
+gvfs's FUSE folder ({})
+gvfs FUSE 폴더 ({})
+
+gvfs's metadata ({})
+gvfs 메타데이터 ({})
+
+gvfs's disk monitor ({})
+gvfs 디스크 감시기 ({})
+
+gvfs's phone monitor ({})
+gvfs 휴대폰 감시기 ({})
+
+gvfs's camera monitor ({})
+gvfs 카메라 감시기 ({})
+
+gvfs's iPhone monitor ({})
+gvfs iPhone 감시기 ({})
+
+gvfs's online accounts monitor ({})
+gvfs 온라인 계정 감시기 ({})
+
+GNOME Online Accounts ({})
+GNOME 온라인 계정 ({})
+
+for {n} days
+other: {n}일 동안
+
+for {n} hours
+other: {n}시간 동안
+
+for over an hour
+한 시간 넘게
+
+“{}” has run {}
+“{}”에서 {} 실행 중
+
+“{}” {}
+“{}”에서 {} 실행 중
+
+and {n} more for over an hour
+other: 그 외 {n}개도 한 시간 넘게 실행 중
+
+A test desktop is still running
+테스트 데스크톱이 아직 실행 중입니다
+
+It is a whole desktop of its own, started by Olo's development tools to try something and never stopped. It still draws and holds memory with no one watching: {}. Ending it leaves your own desktop as it is.
+Olo 개발 도구가 테스트를 위해 별도 데스크톱을 시작하고 닫지 않았습니다. 보는 사람이 없어도 계속 화면을 그리고 메모리를 사용합니다. {}. 종료해도 현재 데스크톱에는 영향이 없습니다.
+
+{n} test desktops are still running
+other: 테스트 데스크톱 {n}개가 아직 실행 중입니다
+
+Each is a whole desktop of its own, started by Olo's development tools to try something and never stopped. They still draw and hold memory with no one watching: {}. Ending them leaves your own desktop as it is.
+Olo 개발 도구가 테스트를 위해 별도 데스크톱을 시작하고 닫지 않았습니다. 보는 사람이 없어도 계속 화면을 그리고 메모리를 사용합니다. {}. 종료해도 현재 데스크톱에는 영향이 없습니다.
+
+Nothing is backed up
+백업이 설정되지 않았습니다
+
+DiskBackup isn't set up. Open DiskBackup and choose where backups go (a disk of its own, or your Google Drive): from then on your home folder is backed up every hour, at the computer's idle priority, encrypted, its key kept in Passwords.
+DiskBackup을 열어 전용 디스크나 Google 드라이브를 선택하세요. 매시간 유휴 우선순위로 홈 폴더를 암호화해 백업하고 키는 Passwords에 저장합니다.
+
+DiskBackup isn't running
+DiskBackup이 실행 중이 아닙니다
+
+Its service (olo-diskbackup --service) starts with your session and isn't running: nothing is backed up to {} until it does.
+세션과 함께 시작해야 하는 서비스(olo-diskbackup --service)가 꺼져 있습니다. 시작할 때까지 {}에 백업하지 않습니다.
+
+Start It
+시작
+
+Backups are paused
+백업 일시 정지됨
+
+DiskBackup is set up to back up to {}, but turned off: what changes now isn't backed up.
+DiskBackup 백업 위치는 {}이지만 백업이 꺼져 있습니다. 지금 변경한 내용은 백업되지 않습니다.
+
+Not backed up for {n} days
+other: {n}일 동안 백업하지 않았습니다
+
+DiskBackup backs up to {} when you ask it to, and hasn't for a while.
+DiskBackup은 요청할 때만 {}에 백업합니다. 마지막 백업이 오래되었습니다.
+
+Nothing backed up for {n} days
+other: {n}일 동안 백업을 완료하지 못했습니다
+
+Nothing backed up yet
+아직 백업이 없습니다
+
+yet
+아직
+
+DiskBackup backs up to {} {}, and nothing has finished {}.
+DiskBackup은 {1} {0}에 백업하지만 {2} 백업을 완료하지 못했습니다.
+
+The last didn't finish: {}.
+마지막 백업에 실패했습니다({}).
+
+Your files are backed up
+파일이 백업되었습니다
+
+DiskBackup last backed up to {} {}.
+DiskBackup이 마지막으로 {0}에 백업한 때는 {1}입니다.
+
+DiskBackup's key is only on this computer
+DiskBackup 키가 이 컴퓨터에만 있습니다
+
+The backups are encrypted with a key kept in this computer's keyring alone: if this computer is lost, they can't be read. Keep it in Passwords too (and so in 1Password), and any computer can restore them.
+암호화한 백업의 키가 이 컴퓨터의 키 모음에만 있습니다. 컴퓨터를 잃으면 백업을 읽을 수 없습니다. Passwords에도 키를 저장하면 1Password에도 저장되어 어느 컴퓨터에서나 복원할 수 있습니다.
+
+The last backup isn't whole
+마지막 백업이 불완전합니다
+
+Checked once it was made, it was missing what some files need ({}): those can't be restored as they were. The damaged parts are let go of, and the next backup sends again what it can.
+백업 후 검사에서 일부 데이터가 누락되어({}) 일부 파일을 원래대로 복원할 수 없습니다. 손상된 부분은 버리고 다음 백업에서 가능한 데이터를 다시 보냅니다.
+
+a key remapping daemon
+키 재지정 데몬
+
+a key remapper
+키 재지정 프로그램
+
+Input Remapper's daemon
+Input Remapper의 데몬
+
+Input Remapper's reader
+Input Remapper의 입력 판독기
+
+a keyboard remapper
+키보드 재지정 프로그램
+
+Interception Tools' daemon
+Interception Tools의 데몬
+
+No input remapper is running
+실행 중인 입력 재지정 프로그램이 없습니다
+
+Olo reads the keyboards and mice itself.
+Olo가 키보드와 마우스 입력을 직접 읽습니다.
+
+{} is running and starts at boot
+{} 실행 중이며 부팅할 때 시작함
+
+{} is running
+{} 실행 중
+
+{} starts at boot
+{} 부팅할 때 시작함
+
+Stop and Uninstall {}
+{} 중지 및 제거
+
+It was installed by hand (/usr/local/bin/{}): the fix stops it, takes it off the boot and removes it; its configuration under /etc is left for you.
+수동으로 설치된 /usr/local/bin/{} 프로그램을 중지하고 자동 시작에서 빼고 삭제합니다. /etc 설정은 유지합니다.
+
+Stop {}
+{} 중지
+
+The fix stops it and takes it off the boot.
+프로그램을 중지하고 자동 시작에서 뺍니다.
+
+{} is {}: it grabs the keyboards (and any mouse with keys on its motion node, such as a Logitech G309) and types through a virtual one{}. Olo maps the Mac keys and Caps Lock itself (Preferences ▸ Keyboard), and a mouse it can't reach ignores Olo's speed and acceleration settings. {}
+{} 프로그램은 {}입니다. 모든 키보드와 Logitech G309처럼 같은 장치 노드에서 버튼과 움직임을 전달하는 마우스를 독점하고 가상 키보드{}를 통해 입력합니다. Olo는 Mac 키와 Caps Lock을 직접 지정합니다(환경설정 ▸ 키보드). 마우스에 직접 접근할 수 없으면 속도와 가속 설정이 적용되지 않습니다. {}
+
+No other desktop's daemons run in this session
+이 세션에서 다른 데스크톱의 데몬이 실행되지 않습니다
+
+Nothing fights Olo for the keys or the power settings.
+키와 전원 설정에 충돌이 없습니다.
+
+A program of another desktop runs in this session
+다른 데스크톱의 프로그램이 실행 중입니다
+
+{n} programs of another desktop run in this session
+other: 다른 데스크톱의 프로그램 {n}개가 실행 중입니다
+
+{}. They answer to keys and power events meant for Olo, and some grab devices. Olo does all of this itself; they aren't needed here and are quit.
+{}. 이 프로그램들은 Olo에 전달될 키와 전원 이벤트에 반응하고 일부는 장치를 독점합니다. Olo가 직접 처리하므로 불필요한 프로그램을 종료합니다.
+
+Quit Them
+모두 종료
+
+{}, process {}
+{}, 프로세스 {}
+
+{}, processes {} and {}
+{}, 프로세스 {} 및 {}
+
+Nothing of GNOME's runs
+실행 중인 GNOME 서비스가 없습니다
+
+Olo answers for dconf, the portals and the keyring itself, and programs it starts use GIO's own files.
+Olo가 dconf, 포털, 키 모음 요청에 응답하고 Olo에서 시작한 프로그램은 GIO의 파일을 사용합니다.
+
+One of GNOME's services runs
+GNOME 서비스 하나가 실행 중입니다
+
+{n} of GNOME's services run
+other: GNOME 서비스 {n}개가 실행 중입니다
+
+{}. Olo has its own in their place; something started these before Olo's took over (the start of the session, or a program started before an upgrade), and they aren't needed. Quitting them is safe: what asks for dconf, a portal or the keyring reaches Olo's.
+{}. 세션이 시작될 때나 업데이트 전에 열린 프로그램에서 Olo가 담당하기 전에 시작한 서비스입니다. Olo가 dconf, 포털, 키 모음 요청을 처리하므로 안전하게 종료할 수 있습니다.
+
+Programs started before keep asking gvfs for network folders until they're started again.
+이미 실행 중인 프로그램은 다시 시작할 때까지 네트워크 폴더에 gvfs를 사용합니다.
+
+Names: {}, {}
+{}, {}
+
+Descriptions: {}; {}
+{}; {}
+
+Sentences: {} {}
+{} {}
