@@ -864,3 +864,37 @@ fn command_drag_reorders_exposed_slots_without_reordering_the_bundle() {
         assert!(rig.state.bundles.of(amber.id()).unwrap().contains(blue.id()));
     });
 }
+
+#[cfg(feature = "udev")]
+#[test]
+fn a_shortened_bundle_name_shows_above_the_open_document() {
+    isolated("input_handler::bundle_input_tests::a_shortened_bundle_name_shows_above_the_open_document", || {
+        use crate::shell::{WindowRenderElement, groups};
+        use smithay::backend::renderer::{element::Element, pixman::PixmanRenderer};
+        let mut rig = Rig::start();
+        let (_clients, [amber, _]) = bundle(&mut rig);
+        panel_choice(&mut rig, None, olo_protocol::TabChoice::Rename);
+        for _ in 0..40 {
+            rig.state.press_physical(&[50]);
+        }
+        rig.state.press_physical(&[28]);
+        rig.state.restore(&amber);
+        rig.state.sync_groups();
+        rig.state.sync_bundles(&rig.state.window_infos(), true);
+        groups::mark_behind(&rig.state.space);
+        rig.state.deco_motion(&amber, (28., 10.).into());
+        let origin = (0, 0).into();
+        let tip = loop {
+            if let Some((at, (_, size))) = amber.decoration().bundle.as_ref().unwrap().face.tip(origin, false) {
+                break smithay::utils::Rectangle::new(at, size);
+            }
+            rig.step();
+        };
+        let mut renderer = PixmanRenderer::new().unwrap();
+        let scale = 1.0.into();
+        let drawn: Vec<WindowRenderElement<_>> = amber.render_parts(&mut renderer, origin, scale, 1., false);
+        let label = drawn.iter().position(|e| matches!(e, WindowRenderElement::Tab(_)) && e.geometry(scale) == tip).unwrap();
+        let document = drawn.iter().position(|e| matches!(e, WindowRenderElement::Window(_)) && e.geometry(scale).overlaps(tip)).unwrap();
+        assert!(label < document, "the document covers the bundle tip");
+    });
+}

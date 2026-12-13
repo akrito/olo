@@ -172,6 +172,8 @@ struct TabWorker {
     done: Arc<Mutex<Vec<(u64, TabKey, Pixmap)>>>,
 }
 
+type TabImage<R> = Exact<MemoryRenderBufferRenderElement<R>>;
+
 type TabJob = (u64, TabKey, TabLayout, f64, Arc<Palette>);
 
 fn tab_worker() -> &'static TabWorker {
@@ -675,7 +677,7 @@ impl Decoration {
         location: Point<i32, Physical>,
         scale: Scale<f64>,
         alpha: f32,
-    ) -> (Vec<Exact<MemoryRenderBufferRenderElement<R>>>, Vec<SolidColorRenderElement>)
+    ) -> (Vec<TabImage<R>>, Vec<SolidColorRenderElement>, Option<TabImage<R>>)
     where
         R: Renderer + ImportMem,
         R::TextureId: Send + Clone + 'static,
@@ -702,6 +704,7 @@ impl Decoration {
         let tx = |l: i32| if l >= frame_w { frame_right + px(l) - px(frame_w) } else { px(l) };
 
         let mut tabs = Vec::new();
+        let mut tip = None;
         if !self.bundle.as_ref().is_some_and(|slot| slot.hidden) {
             // Tab: rendered to a pixmap at the exact device size it covers.
             let phys = (tx(tab.x + tab.width) - tx(tab.x), frame_top);
@@ -826,7 +829,7 @@ impl Decoration {
                 && self.pressed == Part::None
                 && let Some((at, (buffer, size))) = slot.face.tip(location, self.focused && slot.panel)
             {
-                tabs.extend(crate::render::exact(renderer, Rectangle::new(at, size), &buffer, (size.w, size.h), Some(alpha), Kind::Unspecified));
+                tip = crate::render::exact(renderer, Rectangle::new(at, size), &buffer, (size.w, size.h), Some(alpha), Kind::Unspecified);
             }
             if let Some((buffer, size)) = slot.face.tab(self.focused && slot.panel)
                 && size.h == frame_top
@@ -845,7 +848,7 @@ impl Decoration {
                 }
             }
         }
-        (tabs, frame)
+        (tabs, frame, tip)
     }
 }
 

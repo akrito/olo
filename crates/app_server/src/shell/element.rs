@@ -6,7 +6,7 @@ use smithay::{
         input::InputTime,
         renderer::{
             ImportAll, ImportMem, Renderer, Texture,
-            element::{AsRenderElements, memory::MemoryRenderBufferRenderElement, solid::SolidColorRenderElement, surface::WaylandSurfaceRenderElement},
+            element::{AsRenderElements, Element, Kind, memory::MemoryRenderBufferRenderElement, solid::SolidColorRenderElement, surface::WaylandSurfaceRenderElement},
         },
     },
     desktop::{Window, WindowSurface, WindowSurfaceType, space::SpaceElement, utils::OutputPresentationFeedback},
@@ -557,18 +557,24 @@ impl WindowElement {
             // as strong as it is, `deco::dot_elements`.)
             let dot = self.meta().unread_strength();
             self.decoration().dot = dot > 0.0;
-            let (mut tabs, frame) = self.decoration().render_elements(renderer, &title, content, location, scale, alpha);
+            let (mut tabs, frame, tip) = self.decoration().render_elements(renderer, &title, content, location, scale, alpha);
             if dot > 0.0 && !hidden {
                 // (Over the tab: elements go topmost first.)
                 let dots = self.decoration().dot_elements(renderer, &title, content, location, scale, alpha * dot);
                 tabs.splice(0..0, dots);
             }
             if self.tab_only() {
-                return tabs.into_iter().map(WindowRenderElement::Tab).map(C::from).collect();
+                return tip.into_iter().chain(tabs).map(WindowRenderElement::Tab).map(C::from).collect();
             }
             let decorated = start.elapsed();
             let client_location = location + self.client_render_offset().to_physical_precise_round(scale);
-            let window_elements = if panel { Vec::new() } else { self.client_elements(renderer, client_location, scale, alpha, menus) };
+            let mut window_elements = if panel { Vec::new() } else { self.client_elements(renderer, client_location, scale, alpha, menus) };
+            if let Some(tip) = tip {
+                // Smithay puts popups first. Only the document's surfaces
+                // are scanout candidates. The tip belongs between them.
+                let at = window_elements.partition_point(|e| e.kind() != Kind::ScanoutCandidate);
+                window_elements.insert(at, WindowRenderElement::Tab(tip));
+            }
             let client = start.elapsed() - decorated;
             let halo = if glow > 0.0 {
                 let (outline, tab) = self.decoration().outline(&title, content, location, scale);
