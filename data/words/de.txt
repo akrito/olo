@@ -27837,3 +27837,6 @@ diese Version
 
 {} started · {}
 Start von {} · {}
+
+Olo settings before an import ({})
+Olo-Einstellungen vor dem Import ({})

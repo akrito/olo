@@ -709,7 +709,7 @@ fn model_status(trained: Option<&olo_protocol::touchpad::PalmModel>, on: bool, k
             )
         }
         Some(m) => {
-            let when = jiff::Timestamp::from_second(m.trained as i64).ok().map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%-d %B %Y").to_string()).unwrap_or_default();
+            let when = jiff::Timestamp::from_second(m.trained as i64).ok().map(|t| olo_kit::when::local_day(t.as_second()).written(false, true)).unwrap_or_default();
             olo_kit::tr!(
                 "In use: yours, trained {} on {} touches; on touches kept back it caught {}% of palms and took {}% of fingers for palms.",
                 when,

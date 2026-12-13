@@ -447,7 +447,7 @@ impl Manifest {
 
     /// "Oct 27, 2026, 2:20 AM" (or as written, if it can't be read).
     pub fn created_text(&self) -> String {
-        self.created.parse::<jiff::Timestamp>().map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%b %-d, %Y, %-I:%M\u{a0}%p").to_string()).unwrap_or_else(|_| self.created.clone())
+        self.created.parse::<jiff::Timestamp>().map(|t| olo_kit::when::full(t.as_second(), olo_kit::when::twenty_four_hour())).unwrap_or_else(|_| self.created.clone())
     }
 
     /// Sealed with a passphrase (asked for before importing).
@@ -627,10 +627,6 @@ fn collect(roots: &[(&'static str, PathBuf)]) -> Vec<(String, PathBuf)> {
     out
 }
 
-fn now() -> String {
-    jiff::Zoned::now().timestamp().to_string()
-}
-
 fn random<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
     getrandom::fill(&mut b).expect("random bytes");
@@ -746,6 +742,7 @@ pub fn export_only(roots: &[(&'static str, PathBuf)], dest: &Path, how: &Seal, h
         data.push((GPUS.into(), Zeroizing::new(bytes), 0o644));
     }
     // The key, and the keyring's secrets, if it's sealed.
+    let created = jiff::Timestamp::now();
     let (key, sealing) = match how {
         Seal::Open => (None, None),
         Seal::Passphrase(words) => {
@@ -756,7 +753,8 @@ pub fn export_only(roots: &[(&'static str, PathBuf)], dest: &Path, how: &Seal, h
         Seal::Keyring => {
             let id: String = random::<8>().iter().map(|b| format!("{b:02x}")).collect();
             let key = Zeroizing::new(random::<32>());
-            keyring.store(&format!("Olo settings before an import ({})", jiff::Zoned::now().strftime("%b %-d, %Y, %-I:%M %p")), &backup_key_attrs(&id), key.as_ref())?;
+            let stamp = olo_kit::when::full(created.as_second(), olo_kit::when::twenty_four_hour());
+            keyring.store(&olo_kit::tr!("Olo settings before an import ({})", stamp), &backup_key_attrs(&id), key.as_ref())?;
             (Some(key), Some(Sealing { with: "keyring".into(), salt: id, m_kib: 0, passes: 0 }))
         }
     };
@@ -790,7 +788,7 @@ pub fn export_only(roots: &[(&'static str, PathBuf)], dest: &Path, how: &Seal, h
     if wifi.as_ref().is_some_and(|w| !w.networks.is_empty()) {
         whats.push(olo_kit::words::tr("Wi-Fi networks").into());
     }
-    let manifest = Manifest { format: FORMAT.into(), version: VERSION, created: now(), files, from: Some(here.origin.clone()), sealed: sealing, secrets: whats };
+    let manifest = Manifest { format: FORMAT.into(), version: VERSION, created: created.to_string(), files, from: Some(here.origin.clone()), sealed: sealing, secrets: whats };
     let total = manifest.bytes();
     let partial = dest.with_file_name(format!(".{}.partial", dest.file_name().unwrap_or_default().to_string_lossy()));
     let write = || -> Result<(), String> {
@@ -2054,7 +2052,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             let text = |t: String, color| div().pl(px(m::TEXT_INSET)).pr(px(m::SPACING)).py(px(m::STACK / 2.0)).child(StringView::new(t).wrap(true).color(color)).into_element();
             if let Some((src, manifest)) = &st.chosen {
                 let from = if manifest.from_elsewhere(&Origin::here()) { ", on another computer" } else { "" };
-                ui.add(StringView::new(olo_kit::tr!("“{}”, made {}{}. What’s checked comes back:", name_of(src), manifest.created_text(), from)).wrap(true));
+                ui.add(StringView::new(olo_kit::tr!("“{}”, made {}{}. What's checked comes back:", name_of(src), manifest.created_text(), from)).wrap(true));
                 let parts: Vec<String> = manifest.parts().into_iter().map(|p| p.0).collect();
                 // (Greyed with nothing in it to choose, as Export's is.)
                 let some = !parts.is_empty();
@@ -2379,6 +2377,23 @@ mod tests {
 
     fn words(w: &str) -> Seal {
         Seal::Passphrase(Zeroizing::new(w.into()))
+    }
+
+    #[test]
+    fn local_dates_backup_name_and_preview_match() {
+        crate::test_language::in_language("ja", || {
+            let (base, roots) = dirs("label");
+            let memory = Memory::default();
+            let file = base.path().join("Amber.olo-backup");
+            let no = AtomicBool::new(false);
+            olo_kit::clock::set_twenty_four_hour(true);
+            let mut manifest = export(&roots, &file, &Seal::Keyring, &on(&memory, &here("/home/sam", "Blue")), &|_, _| {}, &no).unwrap();
+            let items = memory.0.lock().unwrap();
+            let label = &items.values().next().unwrap().0;
+            assert!(label.contains(&manifest.created_text()), "{label}");
+            manifest.created = "2026-11-14T15:21:00Z".into();
+            assert_eq!(manifest.created_text(), "2026年11月14日 15:21");
+        });
     }
 
     #[test]

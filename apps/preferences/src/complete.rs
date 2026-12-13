@@ -188,7 +188,9 @@ fn percent(v: f32) -> String {
 
 /// "3 November at 23:24".
 fn when(at: i64) -> String {
-    jiff::Timestamp::from_second(at).ok().map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%-d %B at %H:%M").to_string()).unwrap_or_default()
+    let Ok(t) = jiff::Timestamp::from_second(at) else { return String::new() };
+    let day = olo_kit::when::local_day(t.as_second());
+    olo_kit::tr!("{} at {}", day.written(false, false), olo_kit::when::time(at, olo_kit::when::twenty_four_hour()))
 }
 
 /// What the last fine-tune did, in words.

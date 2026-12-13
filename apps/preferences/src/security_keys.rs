@@ -322,7 +322,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         // The keys set up: each with whether it's plugged in, and Remove.
         for key in &set_up {
             let here = plugged.as_ref().is_some_and(|p| p.iter().any(|p| p.set_up && p.device.name == key.name));
-            let when = jiff::Timestamp::from_second(key.added as i64).map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%b %-d, %Y").to_string()).unwrap_or_default();
+            let when = jiff::Timestamp::from_second(key.added as i64).map(|t| olo_kit::when::local_day(t.as_second()).written(true, true)).unwrap_or_default();
             let line = olo_kit::tr!("{} · set up {}{}", key_name(&key.name), when, if here { " · plugged in" } else { "" });
             let credential = key.credential.clone();
             let idle = doing.is_none() && st.setting_up.is_none();

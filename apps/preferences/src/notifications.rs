@@ -116,8 +116,7 @@ fn known_apps() -> Vec<String> {
 
 /// "10:30 PM" or "22:30", as the clock shows times.
 fn time_text(clock: &ClockSettings, minute: u16) -> String {
-    let clock = ClockSettings { show_seconds: false, show_day: false, ..clock.clone() };
-    clock.format(minute as u32 / 60, minute as u32 % 60, 0, 0)
+    olo_kit::when::civil_time(minute as u32 / 60, minute as u32 % 60, None, clock.twenty_four_hour)
 }
 
 /// A time of day in half hours.
@@ -178,8 +177,8 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             });
             check(ui, "Every day at set times", s.schedule.is_some(), |s, daily| s.schedule = daily.then_some((22 * 60, 7 * 60)));
             if let Some((from, to)) = s.schedule {
-                let from = time_menu(ui, "dnd-from", "From:", &clock, from, |s, v| s.0 = v);
-                let to = time_menu(ui, "dnd-to", "to:", &clock, to, |s, v| s.1 = v);
+                let from = time_menu(ui, "dnd-from", olo_kit::words::tr("From:"), &clock, from, |s, v| s.0 = v);
+                let to = time_menu(ui, "dnd-to", olo_kit::words::tr_keyed("Until:", "to:"), &clock, to, |s, v| s.1 = v);
                 // (Under the check box's words, not two points past them.)
                 ui.add(div().flex().flex_row().gap(px(m::SPACING)).pl(px(m::MARK_SIZE + m::MARK_GAP)).child(from).child(to));
             }
@@ -428,6 +427,15 @@ mod tests {
         assert_eq!(duration_text(1440), "1 day");
         assert_eq!(duration_text(10080), "1 week");
         assert_eq!(duration_text(90), "90 minutes");
+    }
+
+    #[test]
+    fn local_dates_quiet_hours_use_the_pending_choice() {
+        crate::test_language::in_language("ja", || {
+            olo_kit::clock::set_twenty_four_hour(true);
+            let clock = ClockSettings { twenty_four_hour: false, ..Default::default() };
+            assert_eq!(time_text(&clock, 22 * 60 + 30), "午後10:30");
+        });
     }
 
     #[test]

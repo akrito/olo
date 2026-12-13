@@ -27840,3 +27840,6 @@ this release
 
 {} started · {}
 {} शुरू हुआ · {}
+
+Olo settings before an import ({})
+आयात से पहले की Olo सेटिंग ({})

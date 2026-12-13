@@ -27837,3 +27837,6 @@ deze versie
 
 {} started · {}
 {} is gestart · {}
+
+Olo settings before an import ({})
+Olo-instellingen vóór het importeren ({})

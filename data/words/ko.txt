@@ -27576,3 +27576,6 @@ this release
 
 {} started · {}
 {} 시작 · {}
+
+Olo settings before an import ({})
+가져오기 전 Olo 설정({})

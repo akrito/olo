@@ -27576,3 +27576,6 @@ this release
 
 {} started · {}
 {} の起動時 · {}
+
+Olo settings before an import ({})
+読み込み前のOloの設定（{}）

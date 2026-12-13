@@ -20,6 +20,11 @@ mod airplay;
 mod airpods;
 mod appearance;
 mod backup;
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
 mod bluetooth;
 mod caldav;
 mod chrome;

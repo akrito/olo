@@ -28362,3 +28362,6 @@ this release
 
 {} started · {}
 Запуск {} · {}
+
+Olo settings before an import ({})
+Настройки Olo до импорта ({})
