@@ -75,21 +75,25 @@ def bundle(args, archive):
 
     hashes = []
     with tarfile.open(archive, "w", dereference=True) as tar:
+        def checked_file(source, name, *, mode=None):
+            tar.add(source, name, filter=mode)
+            with source.open("rb") as stream:
+                hashes.append(hashlib.file_digest(stream, "sha256").hexdigest() + "  " + name)
+
         for program in PROGRAMS:
             source = args.programs / ("olo-" + program)
             if not source.is_file() or not os.access(source, os.X_OK):
                 sys.exit(f"Missing program {source}")
-            name = "olo/bin/" + source.name
-            tar.add(source, name)
-            with source.open("rb") as stream:
-                hashes.append(hashlib.file_digest(stream, "sha256").hexdigest() + "  " + name)
+            checked_file(source, "olo/bin/" + source.name)
         for folder in ("brand", "fonts", "icons", "themes", "words"):
             tar.add(HERE.parent.parent / "data" / folder, "olo/share/olo/" + folder)
+        # Arch's cloud image has no keyboard layouts for libxkbcommon.
+        layouts = Path("/usr/share/xkeyboard-config-2")
+        for source in sorted(layouts.rglob("*")):
+            if source.is_file():
+                checked_file(source, "olo/share/xkb/" + str(source.relative_to(layouts)), mode=read_only)
         for relative, lib in sorted(graphics().items()):
-            name = "olo/lib/" + relative
-            tar.add(lib, name, filter=read_only)
-            with lib.open("rb") as stream:
-                hashes.append(hashlib.file_digest(stream, "sha256").hexdigest() + "  " + name)
+            checked_file(lib, "olo/lib/" + relative, mode=read_only)
         manifest = args.report / "SHA256SUMS"
         manifest.write_text("\n".join(hashes) + "\n")
         tar.add(manifest, "SHA256SUMS")

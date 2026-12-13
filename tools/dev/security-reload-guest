@@ -74,7 +74,8 @@ def graphics():
     vulkan = WORK / "vulkan.json"
     vulkan.write_text(json.dumps({"file_format_version": "1.0.0",
                                  "ICD": {"library_path": str(LIB / "libvulkan_lvp.so"), "api_version": "1.4.0"}}))
-    return dict(LD_LIBRARY_PATH=str(LIB), GBM_BACKENDS_PATH=str(LIB / "gbm"), LIBGL_DRIVERS_PATH=str(LIB / "dri"),
+    return dict(LD_LIBRARY_PATH=str(LIB), XKB_CONFIG_ROOT=str(WORK / "olo/share/xkb"),
+                GBM_BACKENDS_PATH=str(LIB / "gbm"), LIBGL_DRIVERS_PATH=str(LIB / "dri"),
                 VK_DRIVER_FILES=str(vulkan), LP_NUM_THREADS="2",
                 __EGL_VENDOR_LIBRARY_FILENAMES=str(vendor), LIBGL_ALWAYS_SOFTWARE="1",
                 GALLIUM_DRIVER="llvmpipe", OLO_TEST_SEAT="seat0")

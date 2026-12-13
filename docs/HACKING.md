@@ -32141,8 +32141,9 @@ Run `tools/dev/security-reload IMAGE BUILD PROGRAMS REPORT` on the Fedora
 build machine to check this handover. Use one disposable `armada-vm`
 guest at a time, first `fedora44`, then `ubuntu2604` and `arch`. Give each
 run a new report directory under `$TMPDIR`. The tool copies the programs,
-Olo data and Mesa software drivers into the guest. It mounts no host
-folder. The guest uses its own login, PAM, sudo and Secret Service.
+Olo data, keyboard layouts and Mesa software drivers into the guest.
+It mounts no host folder. The guest uses its own login, PAM, sudo and
+Secret Service.
 On images without polkitd the guest starts the keyring prompter alone
 with `olo-polkit-agent --keyring-test` on the guest login bus.
 
