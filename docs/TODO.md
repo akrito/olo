@@ -13,6 +13,39 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 16:36 UTC, 2026-12-13: dates and times stage three, part two (Notifications, Passwords, OS Updates, Screenshot, DiskBackup and Preferences); Activity Monitor, Kache and Weather's widget in the person's language; a pin source's test waits for the run's end (PIN-SOURCE-REST-PUSH, P2)
+
+- Dates, stage three, part two: Notifications' list and cards,
+  Passwords, OS Updates, Screenshot, DiskBackup and Preferences (Backup,
+  quiet hours, Security Keys, Services, Touchpad) show dates and times
+  in the person's language and Deskbar's clock, through the kit's
+  `when` helpers. On January 1 something from December 31 says
+  Yesterday. Notifications' tests keep their files in a temporary
+  folder of their own.
+- Activity Monitor: System's facts, pressure, the tunables'
+  descriptions and the Tune dialog, process states, durations, the
+  Overview cards' captions and legends, the battery's state and the AI
+  page's labels, counts and percentages are in all 13 catalogs. Words
+  that mean something else elsewhere have keys of their own ("Resource
+  Pressure", "Network In", "Disk Read", "Electrical Power").
+- Kache: build results and why a miss missed are translated as they
+  are drawn; the reasons stay English underneath. "{n} builds" counts
+  in each language.
+- Weather: Deskbar's daily high and low come from the catalog.
+- Armada: the test of a pin source at rest waits for the run's end on
+  the sources' own condition (a 75 s guard) and counts push requests:
+  exactly one after the first data.
+- Checked: each commit read whole against its review diff; red runs
+  for each new test; German and Japanese pictures of Notifications,
+  Passwords, OS Updates, Preferences, Activity Monitor, Kache and
+  Deskbar's weather in light, dark and night at 1×, 1.5× and 2×; the
+  gate.
+- Next: dates stage four (file times and Terminal, then Logs and the
+  Rex panels; builder-18); Doctor's findings in five batches
+  (builder-24); an allow rule's test that waits for its event
+  (builder-15); Account Pool stage four, part two (pool-1); pull
+  request #71 waits on Ben; #59, #69 and #70 wait on their authors.
+
 ### 15:59 UTC, 2026-12-13: Activity in the person's language, stage B; Tracker's Undo leaves a replacement in the Trash (TRASH-UNDO, P2); Armada reads Codex's slow-response menu only at the screen's foot (ARMADA-SLOW-MENU-PROSE, P2)
 
 - Activity, stage B: the Vault's rows, the host's updates of Agent
@@ -19326,55 +19359,25 @@ spaces when another filter changes. Four tests, each failing on main
   the batch of 14:22 UTC. Stage three is in two parts: Weather, the
   timeline, Activity Monitor and Kache first, then Notifications,
   Passwords, OS Updates, Screenshot, DiskBackup and Preferences. Part
-  one was accepted at 7:24 AM and goes to main with the batch of
-  15:27 UTC; part two is being built. Notifications' history misses
-  Yesterday on January 1 for something from December 31; that fix is
-  its own commit with a test, and so is moving its tests' scratch
-  folders out of `/var/tmp`.
-- **Activity Monitor's System section is half English (P2)**: found in
-  builder-18's German pictures of 2026-12-13, on main. "This computer"
-  (Model, Name, Kernel, Processor, Memory, Access, the account's
-  processes, uptime, cores, bytes and open files) is drawn from plain
-  strings in `apps/activity/src/sections.rs` (~1713), though most have
-  catalog entries; the Tuning hint has none. The shared key "Pressure"
-  is Weather's air pressure in German ("Luftdruck"), where Activity
-  Monitor means time waiting under load, and "Tuning" reads as a vote
-  ("Abstimmung"). The pictures of stage three show more: durations
-  ("0 seconds前" in Japanese), process states ("Sleeping"), the busiest
-  moment's CPU and Disk headings, the Learning section's labels and
-  values (Weights, Last, Kept, Waiting, "Yes (84.1% before)") and
-  English digit grouping in German ("1,206"). Activity Monitor gets
-  keys of its own, with German and Japanese pictures. builder-24, with
-  the two entries below.
-- **Kache's build list is English in German (P2)**: found in
-  builder-18's pictures of 2026-12-13. The results ("Hit", "Miss:
-  first build here", "Built incrementally"), the reasons for a miss
-  ("Its source changed", "A dependency changed") and "{} builds, {}%
-  hits" have no German. The card title "Warum Fehltreffer fehlten"
-  says the misses were missing. builder-24, with Activity Monitor's.
+  one was accepted at 7:24 AM and is on main since the batch of
+  15:27 UTC; part two was accepted at 8:30 AM and goes to main with the
+  batch of 16:36 UTC. Stage four is in two parts: file times and
+  Terminal's restore line, then Logs and the Rex panels. Its first
+  commit moves three tests' folders (Terminal's and Viewer's) out of
+  `/var/tmp`.
 - **Doctor's findings are English in every language (P2)**: the titles
   and explanations (the NVIDIA driver, keyd, file limits, codecs, the
   start-up screen and chime, and the rest) are `format!` strings in
   `apps/doctor/src/checks.rs` and literals in `demo.rs`, with no catalog
   entries. Make them templates whose values are parts, numbers in the
   kit's own forms, in the 13 catalogs, with German and Japanese
-  pictures. builder-24, after Kache's; a plan first.
-- **A pin source's test can see a push after the source rests
-  (PIN-SOURCE-REST-PUSH, P2)**:
-  `a_source_unchanged_and_unwatched_for_ten_minutes_rests_and_its_period_is_pushed`
-  failed once in `crates/armada-core/src/engine/pin_source.rs`: a push
-  came within 1.5 s of a run at rest that changed nothing. Either a run
-  at rest pushes (work and wakeups at rest) or the rest's own push was
-  queued twice. Find which, and make the test wait on the run's end,
-  with no clock. builder-15, after the entry above.
+  pictures. builder-24: plan accepted on 2026-12-13, in five batches,
+  each read on its own; Deskbar's tip, which shows the first title,
+  comes with the last.
 - **Activity Monitor's empty Tuning table runs past its header (P3)**:
   with no readable tunables the table is 6 points wider than its header,
   and in a vertical third its horizontal scroll bar covers the headings
   (`apps/activity/src/sections.rs:1760`; builder-18, 2026-12-13).
-- **Weather's widget says "High" and "low" in English (P3)**:
-  `apps/weather/src/glance.rs` formats "High {}, low {}" without a
-  catalog entry ("Leichter Regen · High…" in German). builder-24, with
-  Kache's words.
 - **The picture review measures a splitter that draws nothing (P3)**:
   `tsession review` reports a 4.5-point gap at 1.5× between a time and
   Activity's preview splitter, which draws nothing
@@ -19384,14 +19387,50 @@ spaces when another filter changes. Four tests, each failing on main
   checks the translated label (`crates/kit/src/undo.rs:198`) against an
   English prefix. The labels are right; the check should look at the
   key.
-- **Digit groups use commas in every language (KIT-THOUSANDS-LOCALE,
-  P3)**: the kit's `style::thousands` shows "1,206" in German in
-  Activity Monitor's Displays and Inputs and in Kache's counters. Group
-  by the person's language in the kit, with a test in German and
-  Japanese. builder-24, after its words bundle.
-- **Activity Monitor's process inspector is English in German
-  (ACTIVITY-INSPECTOR-WORDS, P3)**: its tabs other than the process
-  list. builder-24, after its words bundle.
+- **Numbers in the person's language (KIT-THOUSANDS-LOCALE, P3)**:
+  the kit's `style::thousands` shows "1,206" in German in Activity
+  Monitor's Displays and Inputs and in Kache's counters, and Activity
+  Monitor's figures keep English decimals: the German sidebar shows
+  "7%" for CPU beside "23,7 %" for the AI page, whose own helpers group
+  and space numbers by language. `format_size` says "0 bytes" in
+  German. Move those helpers into the kit and use them for every figure
+  (Activity Monitor's units and sidebar, Kache's "67%"), with tests in
+  German and Japanese and a picture of the whole sidebar. builder-24,
+  after Kache's settings.
+- **Activity Monitor's tabs and inspector are English in German
+  (ACTIVITY-MONITOR-TABS-WORDS, P2)**: German `--check-words` lists 41
+  English labels on the Supervisor, CPU, Memory, Disks, Network, GPU,
+  Displays, Inputs and Sensors tabs (the battery card's Charging, Now,
+  Cycles, Power and Voltage). The process inspector's tabs and facts
+  (Open Files, Environment, Resources, Parent, Scheduling, Switches,
+  "Needs full access") are English too, and System's "Tuning" reads as
+  a vote ("Abstimmung"). builder-24, after Doctor's findings; a plan
+  first.
+- **Kache's Settings are English in German (KACHE-SETTINGS-WORDS,
+  P3)**: 17 labels and help texts. builder-24, after Activity Monitor's
+  tabs.
+- **Weather's Days tip says "now" in English (WEATHER-TIP-NOW, P3)**:
+  in `apps/weather/src/glance.rs`. In German the Days glance is cut at
+  Deskbar's width ("Regen · Max. 12°, m…", whole in its tip): leave
+  out the condition when it won't fit. builder-24.
+- **English left in German after dates stage three (SMALL-WORDS-LEFT,
+  P3)**: Backup's import and export notes, the counts in Notifications
+  and Screenshot ("2 notifications"), Passwords' Apps Allowed,
+  DiskBackup's actions and Touchpad's Train Again.
+- **An allow rule's test counts its press too soon
+  (ALLOW-RULE-PRESS-RACE, P2)**:
+  `an_allow_rule_presses_only_a_codex_box_its_hook_reported` in
+  `crates/armada-core/src/engine.rs` waits for the key, then counts
+  `ApprovalResolved` at once, but the engine records the approval only
+  after the press returns, so now and then it counts none. Wait for the
+  event. builder-15, being built.
+- **Preferences sends a refused request twice (PREFS-RETRIES-REFUSAL,
+  P3)**: `send()` in `apps/preferences/src/server.rs` retries every
+  error once as a dropped connection, but the protocol's client returns
+  a server's refusal as an error too (`crates/protocol/src/lib.rs`), so
+  a refused request is sent again and its reason is never shown or
+  logged. Retry only a closed connection and show a refusal once. Pull
+  request #69 needs the same for a refused switch-off.
 - **The words tool skips four crates whose messages people read (P3)**:
   `tools/dev/words` gathers apps, the kit and the folder view, but not
   `protocol`, `armada-core`, `armada-proto` or `pool`, whose messages
