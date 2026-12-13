@@ -8,6 +8,8 @@ const RECORD: u8 = 15;
 const SAVED: u8 = 16;
 const ONLINE: u8 = 17;
 const UPGRADE: u8 = 18;
+const LOCAL: u8 = 19;
+const LOCAL_LIMIT: usize = 512;
 const SIZE: usize = 54;
 const LIMIT: usize = 16 * 1024;
 
@@ -177,6 +179,14 @@ impl Link {
 
     /// The introduction and the reload share a single packet sequence.
     pub fn control(&self, role: Role) -> io::Result<Control> {
+        self.decode_control(role).inspect_err(|error| {
+            if error.kind() != io::ErrorKind::WouldBlock {
+                let _ = net::shutdown(self, net::Shutdown::Both);
+            }
+        })
+    }
+
+    fn decode_control(&self, role: Role) -> io::Result<Control> {
         if self.connection != 0 {
             return Err(invalid());
         }
@@ -198,6 +208,27 @@ impl Link {
             return Err(invalid());
         }
         Ok(Control::Change(exchange, phase, fd))
+    }
+
+    /// Session metadata or a Passwords replacement record for this
+    /// same process. Control sockets follow as separate packets.
+    pub fn save_local(&self, bytes: &[u8], record: Option<BorrowedFd<'_>>) -> io::Result<()> {
+        if self.peer != rustix::process::getpid() || self.connection != 0 || bytes.len() > LOCAL_LIMIT {
+            return Err(invalid());
+        }
+        self.write(LOCAL, 1, bytes, record)
+    }
+
+    pub fn take_local(&self) -> io::Result<Contents> {
+        if self.peer != rustix::process::getpid() || self.connection != 0 {
+            return Err(invalid());
+        }
+        let mut buffer = Zeroizing::new([0; HEADER + LOCAL_LIMIT]);
+        let (kind, id, body, fd) = self.read(&mut *buffer)?;
+        if kind != LOCAL || id != 1 {
+            return Err(invalid());
+        }
+        Ok((Zeroizing::new(body.to_vec()), fd))
     }
 
     /// Queue a control socket for the same process after exec. The
@@ -295,6 +326,7 @@ mod tests {
         future[4] += 1;
         sender.write(CONTROL, x.serial, &future, None).unwrap();
         assert!(receiver.control(Role::Server).is_err(), "accepted an unknown version");
+        let (sender, receiver) = Link::local_pair().unwrap();
         let head = x.encode(Role::Server, Phase::Prepared as u8, 0).unwrap();
         sender.write(CONTROL, x.serial, &head, None).unwrap();
         assert!(receiver.control(Role::Server).is_err(), "a server replacement needs a private record");

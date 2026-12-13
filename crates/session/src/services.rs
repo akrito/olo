@@ -51,7 +51,7 @@ pub struct Control {
 }
 
 /// SIGIO for this fd, to this process, and nothing it does blocks.
-fn signalled(fd: i32) -> bool {
+pub(super) fn signalled(fd: i32) -> bool {
     // SAFETY: fcntl on a descriptor this process owns.
     unsafe {
         let flags = libc::fcntl(fd, libc::F_GETFL);

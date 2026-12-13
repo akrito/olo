@@ -11,7 +11,7 @@
 //! may wait for the windows' loopers: no looper waits for another.
 
 use std::{
-    os::fd::FromRawFd,
+    os::fd::{AsFd, FromRawFd, OwnedFd},
     path::PathBuf,
     sync::{
         Arc, OnceLock,
@@ -47,10 +47,34 @@ type Refusing = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 #[derive(Default)]
 struct Hooks {
     save: Option<Save>,
+    private: Option<Arc<Private>>,
     due: Option<Due>,
     busy: Option<Busy>,
     move_window: Option<MoveWindow>,
     refusing: Option<Refusing>,
+}
+
+/// Which event caused this exec. A compositor loss alone says nothing
+/// about whether the session arranged a reload.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum UpgradeReason {
+    Binary,
+    Compositor,
+}
+
+/// Supply one private reader after the windows and stores have saved
+/// their state. The replacement must claim OLO_UPGRADE_FD and restore
+/// close-on-exec at startup. If exec fails, the reader closes and the
+/// caller can cancel the transfer. Moves and GPU resets never use it.
+pub fn on_upgrade_reader(prepare: impl Fn(UpgradeReason, &std::path::Path) -> Option<OwnedFd> + Send + Sync + 'static, failed: impl Fn() + Send + Sync + 'static) {
+    hooks().lock().unwrap_or_else(|e| e.into_inner()).private = Some(Arc::new(Private { prepare: Box::new(prepare), failed: Box::new(failed) }));
+}
+
+type Prepare = dyn Fn(UpgradeReason, &std::path::Path) -> Option<OwnedFd> + Send + Sync;
+
+struct Private {
+    prepare: Box<Prepare>,
+    failed: Box<dyn Fn() + Send + Sync>,
 }
 
 fn hooks() -> &'static Mutex<Hooks> {
@@ -174,7 +198,7 @@ pub(crate) fn move_to(to: olo_kit_base::moving::MoveTo, reply: std::sync::mpsc::
     let binary = Binary::current();
     std::thread::sleep(Duration::from_millis(150));
     let state = saved_state();
-    binary.exec_with(state, false, None, Some(&env));
+    binary.exec_with(state, false, None, Some(&env), None);
 }
 
 /// The state the previous version left (once; None if it left none).
@@ -282,7 +306,8 @@ fn lost_compositor(binary: &Binary) {
         tracing::info!("the agent screen this app was on has ended: ending with it");
         std::process::exit(0);
     }
-    binary.exec_with(state, gpu, errors.map(|(_, n)| n), env.as_ref());
+    let reason = (!gpu && errors.is_none() && env.is_none()).then_some(UpgradeReason::Compositor);
+    binary.exec_with(state, gpu, errors.map(|(_, n)| n), env.as_ref(), reason);
     // (It couldn't: nothing to show on, nothing to become.)
     olo_interface::quit();
 }
@@ -423,7 +448,7 @@ impl Binary {
     /// Replaces this process with the binary now on disk, handing it
     /// `state` (and, when the GPU device was lost, when that was), with
     /// the environment `env` changes (another display's: a move).
-    fn exec_with(&self, state: Option<String>, gpu_lost: bool, protocol_errors: Option<u32>, env: Option<&olo_kit_base::moving::MoveTo>) {
+    fn exec_with(&self, state: Option<String>, gpu_lost: bool, protocol_errors: Option<u32>, env: Option<&olo_kit_base::moving::MoveTo>, reason: Option<UpgradeReason>) {
         let mut cmd = std::process::Command::new(&self.path);
         cmd.args(std::env::args_os().skip(1));
         olo_xdg::upgrade_env(&mut cmd);
@@ -443,7 +468,19 @@ impl Binary {
         // before it's replaced.
         crate::kept::write();
         olo_kit_base::store::flush();
-        let e = olo_xdg::exec_self(&cmd);
+        cmd.env_remove("OLO_UPGRADE_FD");
+        let private = reason.and_then(|why| {
+            let hook = hooks().lock().unwrap_or_else(|e| e.into_inner()).private.clone()?;
+            (hook.prepare)(why, &self.path).map(|reader| (hook, reader))
+        });
+        let e = if let Some((hook, reader)) = private {
+            let error = olo_xdg::exec_private(&mut cmd, reader.as_fd());
+            drop(reader);
+            (hook.failed)();
+            error
+        } else {
+            olo_xdg::exec_self(&cmd)
+        };
         tracing::warn!(?e, "could not start the upgraded binary; carrying on");
     }
 }
@@ -503,7 +540,7 @@ pub(crate) fn init() {
                     return;
                 }
                 wait_until_free();
-                binary.exec_with(saved_state(), false, None, None);
+                binary.exec_with(saved_state(), false, None, None, Some(UpgradeReason::Binary));
             }
         })
         .ok();
@@ -524,5 +561,62 @@ mod tests {
         let third = in_a_row(2, Some(t), t + Duration::from_secs(5));
         assert!(third >= PROTOCOL_TRIES, "the third gives up");
         assert_eq!(in_a_row(2, Some(t), t + PROTOCOL_AGAIN + Duration::from_secs(1)), 1, "long after: counted afresh");
+    }
+
+    #[test]
+    fn only_the_next_image_inherits_the_private_reader() {
+        use std::{
+            os::fd::{AsRawFd, OwnedFd},
+            os::unix::net::UnixDatagram,
+            process::Command,
+        };
+        const STAGE: &str = "OLO_TEST_RELOAD";
+        const CASE: &str = "upgrade::tests::only_the_next_image_inherits_the_private_reader";
+        let next = || {
+            let mut cmd = Command::new(std::env::current_exe().unwrap());
+            cmd.args(["--exact", CASE, "--nocapture"]);
+            cmd
+        };
+        match std::env::var(STAGE).as_deref() {
+            Ok("old") => {
+                let (sender, socket) = UnixDatagram::pair().unwrap();
+                sender.send(b"sample").unwrap();
+                socket.set_nonblocking(true).unwrap();
+                let reader = OwnedFd::from(socket);
+                let fd = reader.as_raw_fd();
+                let mut missing = Command::new(std::env::temp_dir().join("missing"));
+                missing.env(STAGE, "new");
+                let error = olo_xdg::exec_private(&mut missing, reader.as_fd());
+                assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+                // SAFETY: the reader stays alive through both attempts.
+                assert_eq!(unsafe { libc::fcntl(fd, libc::F_GETFD) }, libc::FD_CLOEXEC);
+                let mut cmd = next();
+                cmd.env(STAGE, "new");
+                panic!("could not replace the test process: {}", olo_xdg::exec_private(&mut cmd, reader.as_fd()));
+            }
+            Ok("new") => {
+                let fd: i32 = std::env::var("OLO_UPGRADE_FD").expect("exec lost the private reader").parse().unwrap();
+                let mut bytes = [0u8; 6];
+                // SAFETY: recv writes at most the size of this buffer.
+                let n = unsafe { libc::recv(fd, bytes.as_mut_ptr().cast(), bytes.len(), libc::MSG_DONTWAIT) };
+                assert!(n == 6 && &bytes == b"sample", "exec lost the private reader");
+                std::process::exit(42);
+            }
+            _ => {
+                let dir = tempfile::tempdir().unwrap();
+                let status = next()
+                    .env_clear()
+                    .env(STAGE, "old")
+                    .env("HOME", dir.path())
+                    .env("TMPDIR", dir.path())
+                    .env("XDG_RUNTIME_DIR", dir.path())
+                    .env("WAYLAND_DISPLAY", "sample")
+                    .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/bus", dir.path().display()))
+                    .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/none", dir.path().display()))
+                    .status()
+                    .unwrap();
+                assert_eq!(status.code(), Some(42));
+            }
+        }
     }
 }

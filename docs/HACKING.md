@@ -6527,6 +6527,17 @@ for a 3-second `sleep`.
   and restarts app_server at once, so an app re-executes while the old
   app_server goes: one may start against the old one and lose it in its
   handshake, and simply goes round again. No app may die of an upgrade.
+* For a private transfer across exec, `olo_kit::on_upgrade_reader`
+  asks the app for one reader after the kit has saved its ordinary
+  state. The app decides whether the session arranged this upgrade.
+  A lost display alone gives it no authority. The kit skips the hook
+  for moves, protocol errors and GPU resets.
+  `olo_xdg::exec_private` isolates the descriptor table on a new thread,
+  clears close-on-exec for the reader there and passes its number in
+  `OLO_UPGRADE_FD`. The replacement takes it at startup, restores
+  close-on-exec and checks the sender of every packet. If exec fails,
+  the original threads keep their table and the kit closes the reader
+  and calls the app's failure hook.
 * Nor of losing the GPU (a driver reset: `VK_ERROR_DEVICE_LOST`, as
   Asahi's Mesa gives at a failed syncobj transfer): everything the
   device made is gone (pictures, pages, glyphs), and only the app makes

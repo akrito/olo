@@ -44,7 +44,7 @@ use std::{
     collections::VecDeque,
     ffi::OsString,
     os::{
-        fd::{AsRawFd, FromRawFd, RawFd},
+        fd::{AsFd, AsRawFd, FromRawFd, RawFd},
         unix::{net::UnixListener, process::CommandExt},
     },
     path::{Path, PathBuf},
@@ -160,6 +160,14 @@ fn run_file(name: String) -> PathBuf {
 static FOR_THE_COMPOSITOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn run() {
+    // Claim the private reader before a thread or child can start.
+    let links = std::env::var_os("OLO_UPGRADE_FD").and_then(|number| {
+        // SAFETY: the old session left its one reader to this process.
+        unsafe {
+            std::env::remove_var("OLO_UPGRADE_FD");
+            olo_protocol::passwords_link::Link::resume(number)
+        }
+    });
     // What the login handed on is for the person's compositor alone:
     // noted, and from here nothing this starts has it but that
     // (`spawn`), and this program itself when it starts again
@@ -200,7 +208,7 @@ pub fn run() {
             // The session runs the shell: above apps and background work
             // (olo_protocol::performance::tier; -5, the shell's).
             let _ = olo_system::priority::raise_self(-5);
-            Session::start(args).run()
+            Session::start(args, links).run()
         }
     }
 }
@@ -437,13 +445,13 @@ struct Session {
 const RESUME_ENV: &str = "OLO_SESSION_RESUME";
 
 impl Session {
-    fn start(args: Vec<String>) -> Session {
+    fn start(args: Vec<String>, links: Option<olo_protocol::passwords_link::Link>) -> Session {
         if let Some(state) = std::env::var_os(RESUME_ENV) {
             // SAFETY: single-threaded.
             unsafe { std::env::remove_var(RESUME_ENV) };
             if let Ok(r) = serde_json::from_str::<Resume>(&state.to_string_lossy()) {
                 log(format!("upgraded in place; resuming session on {}", r.display));
-                return Session::resume(r);
+                return Session::resume(r, links);
             }
         }
         let no_shell = args.iter().any(|a| a == "--no-shell");
@@ -601,7 +609,7 @@ impl Session {
         }
     }
 
-    fn resume(mut r: Resume) -> Session {
+    fn resume(mut r: Resume, links: Option<olo_protocol::passwords_link::Link>) -> Session {
         // Children a Tabula session started go by their new names.
         for c in std::iter::once(&mut r.server).chain(r.shell.iter_mut()).chain(r.proxy.iter_mut().map(|p| &mut p.child)) {
             if let Some(name) = c.argv.first_mut() {
@@ -636,8 +644,10 @@ impl Session {
         let ipc_path = run_file(format!("olo-{}.sock", r.display));
         let real = r.backend.iter().any(|b| b == "--tty-udev") && !r.greeter;
         let greeter = r.greeter;
+        let passwords_pid = r.shell.iter().find(|c| c.argv.first().is_some_and(|name| name == "olo-passwords")).map_or(0, |c| c.pid);
+        let links = links.filter(|_| real).and_then(|reader| passwords::Links::restore(reader, r.server.pid, passwords_pid).ok()).unwrap_or_default();
         let mut s = Session {
-            links: passwords::Links::default(),
+            links,
             watchdog: watchdog::Watchdog::start(ipc_path.clone()),
             shell_check_at: None,
             display: r.display,
@@ -937,6 +947,13 @@ impl Session {
             match wait_signal(Duration::from_secs(2)) {
                 Some(libc::SIGHUP | libc::SIGUSR1) => self.reload(),
                 Some(libc::SIGUSR2) => self.upgrade(),
+                Some(libc::SIGIO) => {
+                    if self.links.requests()
+                        && let Some(transfer) = self.links.prepare(olo_protocol::passwords_link::Role::Passwords, self.server.pid)
+                    {
+                        self.links.finish(transfer);
+                    }
+                }
                 Some(libc::SIGTERM | libc::SIGINT) => self.shutdown(0),
                 _ => {}
             }
@@ -1377,18 +1394,32 @@ impl Session {
         if own_binary().is_some() && own_binary() != self.binary {
             self.exec_self(true, false);
         }
+        // The reload signal can arrive with SIGIO. Include any child
+        // that has already announced itself on the current pair.
+        self.links.requests();
         let old = self.server.pid;
+        let mut prepared = (old > 0 && self.real).then(|| self.links.prepare(olo_protocol::passwords_link::Role::Server, old)).flatten();
         if old > 0 {
             // SAFETY: signalling our own child.
             unsafe { libc::kill(old, libc::SIGTERM) };
-            if !wait_for(old, Duration::from_secs(5)) {
+            let status = wait_status(old, Duration::from_secs(5));
+            if status.is_none() {
                 log("app_server did not stop; killing it");
                 // SAFETY: as above.
                 unsafe { libc::kill(old, libc::SIGKILL) };
-                wait_for(old, Duration::from_secs(2));
+                wait_status(old, Duration::from_secs(2));
+            }
+            if prepared.is_some()
+                && (status != Some(0) || !self.links.server_finished())
+                && let Some(transfer) = prepared.take()
+            {
+                self.links.abort(&transfer);
             }
         }
         self.start_server();
+        if let Some(transfer) = prepared {
+            self.links.finish(transfer);
+        }
     }
 
     /// Become the upgraded olo-session, keeping children and sockets
@@ -1430,6 +1461,7 @@ impl Session {
         if let Some(clients) = &services_clients {
             fds.extend(clients.descriptors());
         }
+        let reader = (self.real && services::supports(exe(), passwords::READER)).then(|| self.links.save().ok()).flatten();
         let resume = Resume {
             display: self.display.clone(),
             wayland_fd: fds[0],
@@ -1470,7 +1502,10 @@ impl Session {
         let cap = FOR_THE_COMPOSITOR.load(std::sync::atomic::Ordering::Relaxed).then_some(olo_system::caps::SYS_NICE);
         cmd.env(RESUME_ENV, state);
         let e = match cap.map(olo_system::caps::for_exec).transpose() {
-            Ok(_) => olo_xdg::exec_self(&cmd),
+            Ok(_) => match reader {
+                Some(reader) => olo_xdg::exec_private(&mut cmd, reader.as_fd()),
+                None => olo_xdg::exec_self(&cmd),
+            },
             Err(e) => e,
         };
         if cap.is_some()
@@ -1616,7 +1651,7 @@ impl Session {
         }
         let deadline = Instant::now() + Duration::from_secs(3);
         for &p in &pids {
-            wait_for(p, deadline.saturating_duration_since(Instant::now()));
+            wait_status(p, deadline.saturating_duration_since(Instant::now()));
         }
         if let Some(w) = &self.upgrades {
             w.forget();
@@ -1741,17 +1776,17 @@ fn spawn_child(argv: &[String], env: &[(&str, String)], compositor: bool, links:
 }
 
 /// Wait up to `timeout` for `pid` to exit (reaping it).
-fn wait_for(pid: i32, timeout: Duration) -> bool {
+fn wait_status(pid: i32, timeout: Duration) -> Option<i32> {
     let deadline = Instant::now() + timeout;
     loop {
         let mut status = 0;
         // SAFETY: plain waitpid.
         let r = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
         if r == pid || r < 0 {
-            return true;
+            return Some(if r == pid { status } else { -1 });
         }
         if Instant::now() >= deadline {
-            return false;
+            return None;
         }
         std::thread::sleep(Duration::from_millis(20));
     }

@@ -1,17 +1,35 @@
-//! Only the session knows which two children to put in touch. Keep a
-//! control connection to each so either can be replaced independently.
+//! The session owns both control sockets. Each direct pair lasts only
+//! until one program is replaced, even if its pid stays the same.
 use std::{
     io,
+    os::fd::{AsFd, AsRawFd, OwnedFd},
     process::{Child, Command},
+    time::{Duration, Instant},
 };
 
-use olo_protocol::passwords_link::Link;
+use olo_protocol::passwords_link::{
+    Link, Role,
+    reload::{Control, Exchange, Phase},
+};
+
+pub const READER: &[u8] = b"olo-session/passwords-control/1";
+const SERVER: &[u8] = b"olo-app-server/passwords-reload/1";
+const PASSWORDS: &[u8] = b"olo-passwords/private-reload/1";
 
 #[derive(Default)]
 pub(super) struct Links {
     server: Option<Link>,
     passwords: Option<Link>,
     connection: u64,
+    login: [u8; 16],
+    serial: u64,
+    server_online: bool,
+    passwords_online: bool,
+    replacing: bool,
+}
+
+fn invalid() -> io::Error {
+    io::ErrorKind::InvalidData.into()
 }
 
 impl Links {
@@ -23,13 +41,326 @@ impl Links {
         };
         *end = None;
         let (child, link) = Link::spawn(cmd)?;
+        super::services::signalled(link.as_fd().as_raw_fd());
         *end = Some(link);
-        if let (Some(server), Some(passwords)) = (&self.server, &self.passwords) {
-            self.connection += 1;
-            if let Err(e) = Link::introduce(server, passwords, self.connection) {
-                super::log(format!("could not connect Passwords to app_server: {e}"));
-            }
+        if !self.replacing
+            && let Err(e) = self.introduce()
+        {
+            super::log(format!("could not connect Passwords to app_server: {e}"));
         }
         Ok(child)
+    }
+
+    fn introduce(&mut self) -> io::Result<()> {
+        self.server_online = false;
+        self.passwords_online = false;
+        if let (Some(server), Some(passwords)) = (&self.server, &self.passwords) {
+            self.connection = self.connection.checked_add(1).ok_or_else(invalid)?;
+            Link::introduce(server, passwords, self.connection)?;
+        }
+        Ok(())
+    }
+
+    pub fn save(&self) -> io::Result<Link> {
+        let (writer, reader) = Link::local_pair()?;
+        let mut bytes = [0u8; 37];
+        bytes[0] = 1;
+        bytes[1..17].copy_from_slice(&self.login);
+        bytes[17..25].copy_from_slice(&self.serial.to_le_bytes());
+        bytes[25..33].copy_from_slice(&self.connection.to_le_bytes());
+        bytes[33..].copy_from_slice(&[self.server.is_some() as u8, self.passwords.is_some() as u8, self.server_online as u8, self.passwords_online as u8]);
+        writer.save_local(&bytes, None)?;
+        if let Some(server) = &self.server {
+            writer.save_control(Role::Server, server)?;
+        }
+        if let Some(passwords) = &self.passwords {
+            writer.save_control(Role::Passwords, passwords)?;
+        }
+        Ok(reader)
+    }
+
+    pub fn restore(reader: Link, server: i32, passwords: i32) -> io::Result<Self> {
+        let (bytes, fd) = reader.take_local()?;
+        if fd.is_some() || bytes.len() != 37 || bytes[0] != 1 || bytes[33..].iter().any(|&n| n > 1) {
+            return Err(invalid());
+        }
+        // The open file descriptions keep their SIGIO owner across exec.
+        Ok(Self {
+            login: bytes[1..17].try_into().unwrap(),
+            serial: u64::from_le_bytes(bytes[17..25].try_into().unwrap()),
+            connection: u64::from_le_bytes(bytes[25..33].try_into().unwrap()),
+            server: (bytes[33] == 1).then(|| reader.take_control(Role::Server, server)).transpose()?,
+            passwords: (bytes[34] == 1).then(|| reader.take_control(Role::Passwords, passwords)).transpose()?,
+            server_online: bytes[35] == 1,
+            passwords_online: bytes[36] == 1,
+            replacing: false,
+        })
+    }
+
+    // SIGIO wakes the session. The two controls share its existing
+    // signal loop with service requests. Neither needs an idle timer.
+    pub fn requests(&mut self) -> bool {
+        let mut requested = false;
+        for (role, slot, ready) in [(Role::Server, &mut self.server, &mut self.server_online), (Role::Passwords, &mut self.passwords, &mut self.passwords_online)] {
+            let Some(link) = slot else { continue };
+            loop {
+                match link.control(role) {
+                    Ok(Control::Online(n)) if n <= self.connection => *ready = n == self.connection,
+                    Ok(Control::Upgrade(n)) => requested |= *ready && n == self.connection,
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                    _ => {
+                        *ready = false;
+                        *slot = None;
+                        break;
+                    }
+                }
+            }
+        }
+        requested && self.passwords_online
+    }
+
+    pub fn prepare(&mut self, program: Role, server_pid: i32) -> Option<Transfer> {
+        if !self.server_online || self.passwords.is_none() || program == Role::Passwords && !self.passwords_online {
+            return None;
+        }
+        let (name, marker) = match program {
+            Role::Server => ("olo-app-server", SERVER),
+            Role::Passwords => ("olo-passwords", PASSWORDS),
+        };
+        if !super::services::supports(&super::exe().parent()?.join(name), marker) {
+            return None;
+        }
+        self.begin(program, server_pid).ok()
+    }
+
+    fn begin(&mut self, program: Role, server_pid: i32) -> io::Result<Transfer> {
+        if self.login == [0; 16] {
+            // SAFETY: getrandom writes at most the length of login.
+            let mut login = [0u8; 16];
+            if unsafe { libc::getrandom(login.as_mut_ptr().cast(), login.len(), 0) } != login.len() as isize {
+                return Err(invalid());
+            }
+            self.login = login;
+        }
+        self.serial = self.serial.checked_add(1).ok_or_else(invalid)?;
+        let change = Exchange { login: self.login, serial: self.serial, old: self.connection, new: self.connection.checked_add(1).ok_or_else(invalid)?, server: server_pid, replacing: program };
+        let mut transfer = Transfer { change, awake: self.passwords_online, record: None };
+        if let Err(e) = transfer.step(self, Phase::Begin, Phase::Prepared) {
+            self.abort(&transfer);
+            return Err(e);
+        }
+        self.replacing = true;
+        Ok(transfer)
+    }
+
+    pub fn abort(&mut self, transfer: &Transfer) {
+        self.replacing = false;
+        for role in transfer.roles() {
+            if let Ok(peer) = self.peer(role) {
+                let _ = peer.change(role, transfer.change, Phase::Abort, None);
+            }
+        }
+    }
+
+    fn peer(&self, role: Role) -> io::Result<&Link> {
+        match role {
+            Role::Server => &self.server,
+            Role::Passwords => &self.passwords,
+        }
+        .as_ref()
+        .ok_or_else(invalid)
+    }
+
+    /// Before dropping the previous server's control check that it did
+    /// not revoke the prepared record on its way out.
+    pub fn server_finished(&self) -> bool {
+        self.server.as_ref().is_some_and(|link| matches!(link.control(Role::Server), Err(e) if e.kind() == io::ErrorKind::UnexpectedEof))
+    }
+
+    pub fn finish(&mut self, mut transfer: Transfer) {
+        self.replacing = false;
+        if let Err(e) = transfer.complete(self) {
+            self.abort(&transfer);
+            super::log(format!("could not carry the private connection across reload: {e}"));
+        }
+    }
+}
+
+pub(super) struct Transfer {
+    change: Exchange,
+    awake: bool,
+    record: Option<OwnedFd>,
+}
+
+impl Transfer {
+    fn roles(&self) -> impl Iterator<Item = Role> + use<> {
+        [Role::Server].into_iter().chain(self.awake.then_some(Role::Passwords))
+    }
+
+    fn step(&mut self, links: &mut Links, send: Phase, expect: Phase) -> io::Result<()> {
+        for role in self.roles() {
+            let record = if role == Role::Server { self.record.as_ref().map(AsFd::as_fd) } else { None };
+            links.peer(role)?.change(role, self.change, send, record)?;
+        }
+        self.record = None;
+        if send == Phase::Replace {
+            links.introduce()?;
+        }
+        let deadline = Instant::now() + Duration::from_secs(15);
+        for role in self.roles() {
+            let link = links.peer(role)?;
+            let mut fd = libc::pollfd { fd: link.as_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            let left = deadline.saturating_duration_since(Instant::now());
+            // SAFETY: this link stays open throughout the wait.
+            if unsafe { libc::poll(&mut fd, 1, left.as_millis() as i32) } != 1 || fd.revents != libc::POLLIN {
+                return Err(invalid());
+            }
+            match link.control(role)? {
+                Control::Change(x, phase, record) if x == self.change && phase == expect => {
+                    if role == Role::Server {
+                        self.record = record;
+                    }
+                }
+                _ => return Err(invalid()),
+            }
+        }
+        Ok(())
+    }
+
+    fn complete(&mut self, links: &mut Links) -> io::Result<()> {
+        self.step(links, Phase::Replace, Phase::Joined)?;
+        // A lock or peer loss can arrive while the other child joins.
+        // A pending sign-out also takes priority over Commit.
+        let mut pending = std::mem::MaybeUninit::uninit();
+        // SAFETY: sigpending fills the set before either membership test.
+        unsafe {
+            if libc::sigpending(pending.as_mut_ptr()) != 0 || libc::sigismember(pending.as_ptr(), libc::SIGTERM) != 0 || libc::sigismember(pending.as_ptr(), libc::SIGINT) != 0 {
+                return Err(invalid());
+            }
+        }
+        for role in self.roles() {
+            if !matches!(links.peer(role)?.control(role), Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
+                return Err(invalid());
+            }
+        }
+        for role in self.roles() {
+            links.peer(role)?.change(role, self.change, Phase::Commit, None)?;
+        }
+        links.server_online = true;
+        links.passwords_online = self.awake;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use olo_protocol::passwords_link::{Message, Role};
+
+    #[test]
+    fn session_exec_keeps_the_live_pair_and_can_replace_either_child() {
+        let (a, server) = Link::local_pair().unwrap();
+        let (b, passwords) = Link::local_pair().unwrap();
+        Link::introduce(&a, &b, 4).unwrap();
+        let first = server.accept(Role::Server).unwrap();
+        let other = passwords.accept(Role::Passwords).unwrap();
+        let links = Links { server: Some(a), passwords: Some(b), connection: 4, ..Default::default() };
+        let saved = links.save().unwrap();
+        drop(links);
+        let here = std::process::id() as i32;
+        let resumed = Links::restore(saved, here, here).unwrap();
+        other.send(Message::Check(8)).unwrap();
+        assert!(matches!(first.receive(), Ok(Message::Check(8))));
+        let (Some(a), Some(b)) = (resumed.server, resumed.passwords) else { panic!("session exec lost the control links") };
+        Link::introduce(&a, &b, resumed.connection + 1).unwrap();
+        assert_eq!(server.accept(Role::Server).unwrap().connection(), 5);
+        assert_eq!(passwords.accept(Role::Passwords).unwrap().connection(), 5);
+    }
+
+    fn packet(peer: &Link, role: Role) -> Control {
+        const HANG_GUARD_MS: i32 = 75_000;
+        let mut fd = libc::pollfd { fd: peer.as_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: the live descriptor belongs to peer.
+        assert_eq!(unsafe { libc::poll(&mut fd, 1, HANG_GUARD_MS) }, 1, "hang guard waiting for the session");
+        peer.control(role).unwrap()
+    }
+
+    fn pair() -> (Links, Link, Link) {
+        let (a, server) = Link::local_pair().unwrap();
+        let (b, passwords) = Link::local_pair().unwrap();
+        let mut links = Links { server: Some(a), passwords: Some(b), connection: 4, ..Default::default() };
+        server.online(Role::Server, 4).unwrap();
+        passwords.online(Role::Passwords, 4).unwrap();
+        passwords.request_upgrade(4).unwrap();
+        assert!(links.requests());
+        (links, server, passwords)
+    }
+
+    #[test]
+    fn an_invalid_packet_during_reload_retires_the_control() {
+        let (mut links, server, passwords) = pair();
+        let child = std::thread::spawn(move || {
+            let Control::Change(change, Phase::Begin, _) = packet(&server, Role::Server) else { panic!("expected Begin") };
+            server.send(Message::Ready).unwrap();
+            assert!(matches!(packet(&passwords, Role::Passwords), Control::Change(x, Phase::Begin, _) if x == change));
+            assert!(matches!(packet(&passwords, Role::Passwords), Control::Change(x, Phase::Abort, _) if x == change));
+            assert!(server.online(Role::Server, 4).is_err(), "bad packet left the control open");
+        });
+        assert!(links.begin(Role::Passwords, std::process::id() as i32).is_err());
+        child.join().unwrap();
+    }
+
+    #[test]
+    fn both_children_must_join_before_the_session_commits() {
+        for lost in [false, true] {
+            let (mut links, server, passwords) = pair();
+            let run = move |peer: Link, role| {
+                let Control::Change(change, Phase::Begin, None) = packet(&peer, role) else { panic!("expected Begin") };
+                peer.change(role, change, Phase::Prepared, None).unwrap();
+                assert!(matches!(packet(&peer, role), Control::Change(x, Phase::Replace, None) if x == change));
+                let Control::Pair(fresh) = packet(&peer, role) else { panic!("no direct pair") };
+                assert_eq!(fresh.connection(), 5);
+                if lost && role == Role::Passwords {
+                    return;
+                }
+                peer.change(role, change, Phase::Joined, None).unwrap();
+                let expected = if lost { Phase::Abort } else { Phase::Commit };
+                assert!(matches!(packet(&peer, role), Control::Change(x, phase, None) if x == change && phase == expected));
+            };
+            let a = std::thread::spawn(move || run(server, Role::Server));
+            let b = std::thread::spawn(move || run(passwords, Role::Passwords));
+            let transfer = links.begin(Role::Passwords, std::process::id() as i32).unwrap();
+            links.finish(transfer);
+            a.join().unwrap();
+            b.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_server_can_be_replaced_while_passwords_is_dormant() {
+        let (mut links, server, passwords) = pair();
+        links.passwords_online = false;
+        let old = std::thread::spawn(move || {
+            let Control::Change(x, Phase::Begin, None) = packet(&server, Role::Server) else { panic!("expected Begin") };
+            let record = x.record(Role::Server, b"manual", None).unwrap();
+            server.change(Role::Server, x, Phase::Prepared, Some(record.as_fd())).unwrap();
+            server
+        });
+        let transfer = links.begin(Role::Server, std::process::id() as i32).unwrap();
+        drop(old.join().unwrap());
+        assert!(links.server_finished());
+        let (new, server) = Link::local_pair().unwrap();
+        links.server = Some(new);
+        let child = std::thread::spawn(move || {
+            let Control::Change(x, Phase::Replace, Some(fd)) = packet(&server, Role::Server) else { panic!("missing server record") };
+            assert!(*x.open(Role::Server, fd).unwrap().0 == b"manual");
+            assert!(matches!(packet(&server, Role::Server), Control::Pair(link) if link.connection() == x.new));
+            server.change(Role::Server, x, Phase::Joined, None).unwrap();
+            assert!(matches!(packet(&server, Role::Server), Control::Change(y, Phase::Commit, None) if y == x));
+        });
+        links.finish(transfer);
+        child.join().unwrap();
+        assert_eq!(passwords.accept(Role::Passwords).unwrap().connection(), 5);
+        assert!(matches!(passwords.control(Role::Passwords), Err(e) if e.kind() == io::ErrorKind::WouldBlock));
     }
 }

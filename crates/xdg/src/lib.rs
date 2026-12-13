@@ -484,6 +484,34 @@ pub fn exec_self(cmd: &std::process::Command) -> std::io::Error {
     std::io::Error::last_os_error()
 }
 
+/// Give this process's replacement a single private reader. Only its
+/// descriptor number goes in the environment. Claim it before starting
+/// any threads or children and immediately restore close-on-exec.
+pub fn exec_private(cmd: &mut std::process::Command, reader: std::os::fd::BorrowedFd<'_>) -> std::io::Error {
+    // A child launched on another thread must never see the reader.
+    // Use a short-lived thread so even a failed exec leaves every
+    // existing thread using the same descriptor table.
+    use std::os::fd::AsRawFd;
+    let fd = reader.as_raw_fd();
+    cmd.env("OLO_UPGRADE_FD", fd.to_string());
+    std::thread::scope(|scope| {
+        let attempt = std::thread::Builder::new().name("private exec".into()).spawn_scoped(scope, move || {
+            // SAFETY: the calling thread owns its copy of the table
+            // after unshare and the caller keeps the reader alive.
+            unsafe {
+                if libc::unshare(libc::CLONE_FILES) < 0 || libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
+                    return std::io::Error::last_os_error();
+                }
+            }
+            exec_self(cmd)
+        });
+        match attempt {
+            Ok(thread) => thread.join().unwrap_or_else(|_| std::io::Error::other("upgrade thread stopped")),
+            Err(e) => e,
+        }
+    })
+}
+
 /// For an Olo program re-executing in place after an upgrade: bring up to
 /// date what the environment kept from a session started on an older build
 /// (`XDG_CURRENT_DESKTOP` said only "Olo"; no [`GIO_LOCAL`]), so the
