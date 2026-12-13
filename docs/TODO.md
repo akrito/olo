@@ -13,6 +13,23 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:50 UTC, 2026-12-13: The project lead can send a message to an agent stopped at its quota (another project's report, part two)
+
+- At a quota stop only a person's message went through, so a lead could
+  not tell its own agent to wait or change course. Now the project lead
+  and any agent above it in its parent chain can send ordinary text at
+  an empty prompt. The sender is checked against the parent chain at
+  delivery and again at Claude Code's prompt hook. Peers, reminders and
+  Keep It Going still wait, and a quota menu stays a person's.
+- If a menu appears between the paste and Return, Armada keeps track of
+  its own paste and presses Return only once the prompt holds exactly
+  those words again and nobody has typed. An unanswered fixed line in
+  Claude Code is cleared the same way. Sending leaves the quota mark;
+  work or a new refusal moves it, and Antigravity's new Error ID dates a
+  new reset.
+- Checked: I read the commit whole and its red and green runs. Stand-ins
+  through a terminal and made-up screens only. builder-23.
+
 ### 01:40 UTC, 2026-12-13: Passwords opens with the login password, its vault sealed under a key of its own (Security, part B, second and third steps)
 
 - The vault's working key is sealed under a key derived from the login
@@ -83,8 +100,8 @@ something nobody here has is in "Blocked", with what it waits for.
   reset is read by the engine's clock, and a restart no longer extends
   it.
 - Checked: I read the commit. Stand-ins only.
-- Left: the second part, the project lead's message at a quota stop, is
-  in "Not started" with its fix.
+- The second part, the project lead's message at a quota stop, is the
+  entry above.
 
 ### 01:31 UTC, 2026-12-13: A paused Token Pool client stays paused when the host repairs its proxy settings (POOL-OFF-LOST-ON-NEW-CERT)
 
@@ -18752,13 +18769,15 @@ spaces when another filter changes. Four tests, each failing on main
   (CODEX-QUOTED-DIALOG-READ-AS-LIVE, P2)**: a turn's output that quotes
   a lock or hooks prompt, or a shell chooser, can be taken for the real
   dialog. builder-20, after its P1, plan first.
-- **The project lead may send a message at a quota stop (part two of
-  the Antigravity quota fix)**: the lead and agents above it send
-  ordinary text at an empty prompt, checked against the parent chain at
-  delivery; peers, reminders and Keep It Going still wait. Read on
-  2026-12-13 and sent back for one fix: if a menu appears between the
-  paste and Return, the pasted words stay in the field and later read as
-  a person's draft. builder-23.
+- **A browser of Olo's own on Ladybird: a design spike (request 221,
+  from issue #56)**: Ben, 2026-12-13 5:45 PM PT, on IS56: "can you
+  actually put an astra design agent on a design spike for building an
+  olo native web browser using ladybird as the engine. put the report
+  in an agent pin with high-fi mocks and stuff too". How Ladybird is
+  built and how an Olo app would embed it, what Olo gains and loses
+  against Chrome, what NetPositive's removal teaches, the app in Olo's
+  style, a staged plan and a recommendation; mocks drawn with the kit.
+  The lead reads it all before it goes on its own pin. design-1.
 - **Armada's request dispatcher may need half a megabyte of stack
   (DISPATCH-STACK-FRAME, P3)**: Clippy warns that
   `ArmadaEngine::dispatch` in `crates/armada-core/src/engine.rs` may put
