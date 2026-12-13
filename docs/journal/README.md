@@ -11,6 +11,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *17:07* — Tracker shows the date in Japanese and puts 午後 before the time. Changing the clock in Preferences updates the Modified column even when the files have not changed. Terminal uses the same format when it restores scrollback.
 
 ![File dates follow the desktop clock](2026-12-13/170702-file-dates-follow-the-desktop-clock.png)
+### Rex marks the host’s time in the server log
+
+*18:01* — Rex groups log lines by the day they occurred on the host. Logs shows local dates and keeps milliseconds when you copy a line.
+
+![Rex marks the host’s time in the server log](2026-12-13/180146-rex-marks-the-host-s-time-in-the-server-log.png)
 
 ### Tracker leaves a replacement in the Trash
 

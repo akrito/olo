@@ -31,6 +31,10 @@
 //! A window that shows a page keeps its lists' rows ([`Holds`]): a list
 //! draws its cells from its window's view as it is when they are wanted.
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
 pub mod account;
 pub mod account_panel;
 pub mod carry;

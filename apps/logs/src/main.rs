@@ -149,6 +149,7 @@ struct Logs {
     list: ListModel,
     search: Child<SearchField>,
     detail: Child<TextView>,
+    detail_clock: (&'static str, bool),
     /// The selected line (an index into `lines`).
     selected: Option<usize>,
     /// Whether the list showed its last row (live lines keep it there).
@@ -330,9 +331,13 @@ fn message_text(l: &Line) -> SharedString {
     if l.message.len() > first.len() { format!("{first} …").into() } else { SharedString::new(first) }
 }
 
-fn line_text(l: &Line, midnight: u64) -> String {
+fn clock_key() -> (&'static str, bool) {
+    (olo_kit::words::current().code, olo_kit::clock::twenty_four_hour())
+}
+
+fn line_text(l: &Line, when: String) -> String {
     let pid = if l.pid != 0 { format!("[{}]", l.pid) } else { String::new() };
-    format!("{} {}{pid} {}: {}", model::format_time(l.time, midnight), l.program, l.level.name(), l.message)
+    format!("{when} {}{pid} {}: {}", l.program, l.level.name(), l.message)
 }
 
 impl Logs {
@@ -366,6 +371,7 @@ impl Logs {
             list: ListModel::new(true),
             search,
             detail,
+            detail_clock: clock_key(),
             selected: None,
             at_end: true,
             loaded: false,
@@ -592,12 +598,13 @@ impl Logs {
 
     /// The selected line, whole, in the pane under the list.
     fn show_detail(&mut self, cx: &mut Cx<Self>) {
+        self.detail_clock = clock_key();
         let text = self
             .selected
             .and_then(|i| self.lines.get(i))
             .map(|l| {
                 let pid = if l.pid != 0 { format!(" (process {})", l.pid) } else { String::new() };
-                let when = model::format_time(l.time, 0);
+                let when = model::display_time(l.time, None);
                 format!("{when} · {}{pid} · {}\n\n{}", l.program, l.level.name(), l.message)
             })
             .unwrap_or_default();
@@ -619,7 +626,17 @@ impl Logs {
 
     /// The selected lines, as text.
     fn selected_text(&self) -> String {
-        self.list.state().selected.iter().filter_map(|&r| self.view.get(r)).map(|&i| line_text(&self.lines[i], self.now.midnight)).collect::<Vec<_>>().join("\n")
+        self.list
+            .state()
+            .selected
+            .iter()
+            .filter_map(|&r| self.view.get(r))
+            .map(|&i| {
+                let line = &self.lines[i];
+                line_text(line, model::display_time(line.time, None))
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// Show every line from the selected one's time range, all programs
@@ -808,18 +825,21 @@ impl Logs {
         // sideways only when the window is too narrow for 200 points of
         // it. (Not worked out from the window's width: a live resize then
         // lays the window out again without making it again.)
-        let columns = vec![Column::new("Time", 150.0), Column::new("Program", 132.0), Column::new("Level", 70.0), Column::new("Message", MESSAGE_LEAST)];
+        // A live file can stay open past midnight without a filter change.
+        let today = olo_kit::when::local_day(olo_kit::when::now());
+        let format = clock_key();
+        let columns = vec![Column::new("Time", 194.0), Column::new("Program", 132.0), Column::new("Level", 70.0), Column::new("Message", MESSAGE_LEAST)];
         let empty = match (self.loaded, &self.source) {
             (true, _) => "No lines match.",
             (false, None) => "Reading the journal…",
             (false, Some(_)) => "Reading…",
         };
-        ColumnListView::new(cx, "logs-lines", &self.list, columns, self.view.len(), |logs: &Logs, cell, g| {
+        ColumnListView::new(cx, "logs-lines", &self.list, columns, self.view.len(), move |logs: &Logs, cell, g| {
             let Some((i, l)) = logs.view.get(cell.row).and_then(|&i| Some((i, logs.lines.get(i)?))) else { return };
             // (The program's name is shared already and the level's is
             // fixed: neither is copied for a cell.)
             let text: SharedString = match cell.column {
-                0 => model::format_time(l.time, logs.now.midnight).into(),
+                0 => model::display_time(l.time, Some(today)).into(),
                 1 => SharedString::new(l.program.clone()),
                 2 => SharedString::new_static(l.level.name()),
                 _ => message_text(l),
@@ -853,14 +873,14 @@ impl Logs {
         // A line is as it was read: drawn again only when what the search
         // marks in it, or the day it's counted from, changes (typing in
         // the search redraws only the lines it marks).
-        .row_key(|logs: &Logs, row| {
+        .row_key(move |logs: &Logs, row| {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
             if let Some(&i) = logs.view.get(row)
                 && let Some(l) = logs.lines.get(i)
             {
                 let marked = search::found(l.first_line(), &logs.query.words);
-                (i, l.time, l.pid, l.message.as_ptr() as usize, l.message.len(), logs.now.midnight, marked).hash(&mut h);
+                (i, l.time, l.pid, l.message.as_ptr() as usize, l.message.len(), today, format, marked).hash(&mut h);
             }
             h.finish()
         })
@@ -987,6 +1007,9 @@ impl View for Logs {
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        if self.detail_clock != clock_key() {
+            self.show_detail(cx);
+        }
         let bar = MenuBar::of(self, cx, |v, _| v.menus());
 
         // The search and the filters' menus: in one row when there's
@@ -1149,7 +1172,7 @@ impl<W: std::io::Write> Printer<W> {
             let text = if self.json {
                 serde_json::json!({ "time": iso_time(l.time), "program": &*l.program, "pid": l.pid, "level": l.level, "message": l.message }).to_string()
             } else {
-                line_text(&l, self.now.midnight)
+                line_text(&l, model::format_time(l.time, self.now.midnight))
             };
             if writeln!(self.out, "{text}").is_err() {
                 return false;
@@ -1220,7 +1243,48 @@ fn main() {
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[cfg(test)]
 mod tests {
+    #[test]
+    fn local_panels_print_keeps_the_same_bytes_after_a_language_change() {
+        use super::{Level, Line, Now, Printer, Query};
+        crate::test_language::in_language("en", || {
+            let report = |json| {
+                let line = Line { time: 1_794_669_660_007_000, program: "olo-tracker".into(), pid: 7, level: Level::Warning, message: "Amber".into(), olo: true, boot: [0; 16] };
+                let now = Now { time: 1_794_710_000_000_000, midnight: 1_794_700_800_000_000, boot: None };
+                let mut printer = Printer { out: Vec::new(), query: Query::from_text("since:all"), now, json, follow: false, lines: vec![line], gone: 0, loaded: false };
+                assert!(printer.write(1));
+                printer.out
+            };
+            let (plain, json) = (report(false), report(true));
+            assert_eq!(plain, b"Nov 14 15:21:00.007 olo-tracker[7] Warning: Amber\n");
+            olo_kit::words::set("ja");
+            olo_kit::clock::set_twenty_four_hour(true);
+            assert_eq!(report(false), plain);
+            assert_eq!(report(true), json);
+        });
+    }
+
+    #[test]
+    fn local_panels_logs_keep_milliseconds_on_short_and_long_days() {
+        crate::test_language::in_zone("de", "America/New_York", || {
+            // New York, March 8 and November 1, 2026. The last minute
+            // before midnight belongs to today even on a 25-hour day.
+            let stamp = |then: u64, now: u64| super::model::display_time(then * 1_000_000u64 + 7_000u64, Some(olo_kit::when::local_day(now as i64)));
+            olo_kit::clock::set_twenty_four_hour(false);
+            assert_eq!(stamp(1_793_595_540, 1_793_505_600), "11:59:00.007 PM");
+            assert_eq!(stamp(1_773_030_600, 1_772_946_000), "9. März, 12:30:00.007 AM");
+            olo_kit::words::set("ja");
+            assert_eq!(stamp(1_793_595_540, 1_793_595_600), "11月1日 午後11:59:00.007");
+            olo_kit::clock::set_twenty_four_hour(true);
+            assert_eq!(stamp(1_793_595_540, 1_793_595_600), "11月1日 23:59:00.007");
+            assert_eq!(super::model::display_time(1_793_595_540_007_000, None), "2026年11月1日 23:59:00.007");
+        });
+    }
+
     /// `--print --follow`, as a script reads it from a pipe: what the
     /// journal held goes out as it is read, before the whole journal has
     /// been (it waited for all of it); the newest line waits for a look

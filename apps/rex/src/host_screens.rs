@@ -365,10 +365,11 @@ mod tests {
         // (When it was started: the time alone of today, its day too of another.)
         assert!(!there.rows[0].started_said().is_empty() && there.rows[1].started_said().is_empty());
         let at = |day, hour, minute| olo_kit::clock::Local { year: 2026, month: 10, day, weekday: 4, hour, minute, second: 0 };
-        assert_eq!(started_at(at(26, 14, 2), at(26, 19, 30), at(25, 19, 30)), "2:02 PM");
-        assert_eq!(started_at(at(26, 0, 7), at(26, 19, 30), at(25, 19, 30)), "12:07 AM");
-        assert_eq!(started_at(at(25, 23, 59), at(26, 19, 30), at(25, 19, 30)), "Yesterday");
-        assert_eq!(started_at(at(24, 9, 0), at(26, 19, 30), at(25, 19, 30)), "Nov 24");
+        let today = olo_kit::widgets::month::Day::new(2026, 11, 26);
+        assert_eq!(started_at(at(26, 14, 2), today), "2:02 PM");
+        assert_eq!(started_at(at(26, 0, 7), today), "12:07 AM");
+        assert_eq!(started_at(at(25, 23, 59), today), "Yesterday");
+        assert_eq!(started_at(at(24, 9, 0), today), "Nov 24");
         // (Those that run, the one started last first; then by name.)
         let mut rows = vec![
             ScreenRow { name: "b".into(), running: true, started: Some(10), ..Default::default() },

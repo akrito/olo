@@ -28068,3 +28068,6 @@ Descriptions: {}; {}
 
 Sentences: {} {}
 {} {}
+
+{} (host time)
+{}(호스트 시간)

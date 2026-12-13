@@ -2563,6 +2563,12 @@ Terminal reads these two choices from the settings file on its client
 thread before restoring scrollback. It can restore a shell while app_server
 is restarting. A missing or unreadable file gives the default clock and language.
 
+Use `clock::time_with_millis` for a time with milliseconds. Logs compares
+local calendar days to decide which rows need a date. Details and Copy
+include the year. The plain and JSON reports keep their command-line
+formats. Rex keeps the server’s calendar day because its log records
+carry the host’s local date and time without a UTC offset.
+
 For a calendar date use `Day::written`, or `Day::named` to include
 the weekday. `Day::month_year` makes a calendar heading. The catalogs
 give the order, punctuation and morning and afternoon markers. A month

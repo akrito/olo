@@ -575,8 +575,18 @@ impl Query {
     }
 }
 
-/// `micros` as local time: `HH:MM:SS.mmm`, with the date in front unless
-/// it is today.
+/// The viewer compares calendar days because a local day can last
+/// 23 or 25 hours. The detail pane and Copy always include the year.
+pub fn display_time(micros: u64, today: Option<olo_kit::widgets::month::Day>) -> String {
+    use olo_kit::{clock, widgets::month::Day};
+    let secs = micros / 1_000_000;
+    let tm = local_minute(secs / 60);
+    let day = Day::new(tm.tm_year + 1900, (tm.tm_mon + 1) as u8, tm.tm_mday as u8);
+    let time = clock::time_with_millis(tm.tm_hour as u32, tm.tm_min as u32, (secs % 60) as u32, (micros / 1000 % 1000) as u32, clock::twenty_four_hour());
+    if Some(day) == today { time } else { clock::with_time(&day.written(true, today.is_none()), &time) }
+}
+
+/// Keep the plain report's original timestamp format.
 pub fn format_time(micros: u64, midnight: u64) -> String {
     let secs = micros / 1_000_000;
     let tm = local_minute(secs / 60);

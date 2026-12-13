@@ -2,6 +2,10 @@
 //! change under other tests sharing the same process.
 
 pub fn in_language(lang: &str, run: impl FnOnce()) {
+    in_zone(lang, "UTC", run);
+}
+
+pub fn in_zone(lang: &str, zone: &str, run: impl FnOnce()) {
     const CHILD: &str = "OLO_TEST_LANGUAGE_CHILD";
     if std::env::var_os(CHILD).is_some() {
         olo_kit::words::set(lang);
@@ -13,8 +17,9 @@ pub fn in_language(lang: &str, run: impl FnOnce()) {
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", name, "--nocapture"])
         .env(CHILD, name)
+        .env("OLO_LANGUAGE", lang)
         .env("LC_ALL", "en_US.UTF-8")
-        .env("TZ", "UTC")
+        .env("TZ", zone)
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();

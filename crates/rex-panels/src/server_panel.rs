@@ -1105,11 +1105,13 @@ fn people_page<V: crate::Holds>(
     vec![div().w_full().flex_1().min_h(px(olo_kit::widgets::HEADER_HEIGHT + 4.0 * m::LIST_ROW)).child(people).into_element(), actions.into_element(), small(note).into_element()]
 }
 
-/// A day of the log as its heading says it: "Sunday 22 November"
-/// (the day as the host has it; its ISO form where it isn't one).
+/// The date belongs to the host. Only the heading follows the viewer's language.
 fn day_said(day: &str) -> String {
     match day.parse::<jiff::civil::Date>() {
-        Ok(date) => date.strftime("%A %-d %B").to_string(),
+        Ok(date) => {
+            let day = olo_kit::widgets::month::Day::new(i32::from(date.year()), date.month() as u8, date.day() as u8);
+            olo_kit::tr!("{} (host time)", day.named(false, false))
+        }
         Err(_) => day.to_owned(),
     }
 }
@@ -1203,22 +1205,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn local_panels_server_log_keeps_the_hosts_day_and_lines() {
+        crate::test_language::in_language("de", || {
+            let lines = ["2026-11-22".to_owned(), "23:59:01 WARN  Amber".to_owned()];
+            let (text, runs) = log_text(&lines);
+            assert_eq!(text, "Sonntag, 22. November (Hostzeit)\n23:59:01 WARN  Amber");
+            assert_eq!(runs.iter().map(|run| run.len).sum::<usize>(), text.len());
+            assert_ne!(runs[2].color, runs[1].color);
+        });
+    }
+
+    #[test]
     fn the_log_is_set_by_its_days_and_its_levels() {
-        let lines: Vec<String> = ["2026-11-22", "14:03:11 INFO  login server starting", "16:12:55 WARN  sign-in refused", "2026-11-23", "00:00:14 ERROR it ended", "00:00:15 ERRORS aren't a level"]
-            .iter()
-            .map(|l| (*l).to_owned())
-            .collect();
-        let (text, runs) = log_text(&lines);
-        assert_eq!(text, "Sunday 22 November\n14:03:11 INFO  login server starting\n16:12:55 WARN  sign-in refused\n\nMonday 23 November\n00:00:14 ERROR it ended\n00:00:15 ERRORS aren't a level");
-        // The runs cover the text, to the byte (the view takes no others).
-        assert_eq!(runs.iter().map(|r| r.len).sum::<usize>(), text.len());
-        // A day's heading, a plain line, a line with its level apart, the next day's heading with its room over it.
-        let lens: Vec<usize> = runs.iter().map(|r| r.len).collect();
-        assert_eq!(lens, [19, 37, 9, 4, 18, 20, 9, 5, 10, 30]);
-        assert_ne!(runs[3].color, runs[2].color);
-        assert_ne!(runs[7].color, runs[3].color);
-        assert_eq!(day_said("not a day"), "not a day");
-        assert!(log_text(&[]).0.is_empty());
+        crate::test_language::in_language("en", || {
+            let lines: Vec<String> = ["2026-11-22", "14:03:11 INFO  login server starting", "16:12:55 WARN  sign-in refused", "2026-11-23", "00:00:14 ERROR it ended", "00:00:15 ERRORS aren't a level"]
+                .iter()
+                .map(|l| (*l).to_owned())
+                .collect();
+            let (text, runs) = log_text(&lines);
+            assert_eq!(text, "Sunday, November 22 (host time)\n14:03:11 INFO  login server starting\n16:12:55 WARN  sign-in refused\n\nMonday, November 23 (host time)\n00:00:14 ERROR it ended\n00:00:15 ERRORS aren't a level");
+            // The runs cover the text, to the byte (the view takes no others).
+            assert_eq!(runs.iter().map(|r| r.len).sum::<usize>(), text.len());
+            // A day's heading, a plain line, a line with its level apart, the next day's heading with its room over it.
+            let lens: Vec<usize> = runs.iter().map(|r| r.len).collect();
+            assert_eq!(lens, [32, 37, 9, 4, 18, 33, 9, 5, 10, 30]);
+            assert_ne!(runs[3].color, runs[2].color);
+            assert_ne!(runs[7].color, runs[3].color);
+            assert_eq!(day_said("not a day"), "not a day");
+            assert!(log_text(&[]).0.is_empty());
+        });
     }
 
     #[test]

@@ -240,10 +240,23 @@ pub fn tick_time(hour: u32, minute: u32, h24: bool) -> String {
 /// A clock reading in the caller's time zone. The preview in Preferences
 /// uses the pending choice, even before it reaches other apps.
 pub fn time(hour: u32, minute: u32, second: Option<u32>, h24: bool) -> String {
+    clock_text(hour, minute, second, None, h24)
+}
+
+/// A log time with the fraction beside the seconds, inside the language's
+/// morning or afternoon marker.
+pub fn time_with_millis(hour: u32, minute: u32, second: u32, millis: u32, h24: bool) -> String {
+    clock_text(hour, minute, Some(second), Some(millis), h24)
+}
+
+fn clock_text(hour: u32, minute: u32, second: Option<u32>, millis: Option<u32>, h24: bool) -> String {
     let mut text = if h24 { format!("{hour:02}:{minute:02}") } else { format!("{}:{minute:02}", (hour + 11) % 12 + 1) };
     if let Some(second) = second {
         use std::fmt::Write;
         let _ = write!(text, ":{:02}", second.min(59));
+        if let Some(ms) = millis {
+            let _ = write!(text, ".{ms:03}");
+        }
     }
     if h24 { text } else { words::fill(half_day(hour >= 12), &[&text]) }
 }

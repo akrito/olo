@@ -151,7 +151,7 @@ impl ServerWindow {
         }
         // (Its colours are the look's: set again when that changes.)
         let look = theme::palette();
-        let key = style::key((&managed.log, managed.log_of, managed.log_range, managed.log_reading, look.document_text, look.warning, look.failure));
+        let key = style::key((olo_kit::words::current().code, &managed.log, managed.log_of, managed.log_range, managed.log_reading, look.document_text, look.warning, look.failure));
         if key != self.log_key {
             self.log_key = key;
             let (text, runs) = server_panel::log_text(managed.log.as_deref().unwrap_or_default());

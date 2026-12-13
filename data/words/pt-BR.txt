@@ -28346,3 +28346,6 @@ Descriptions: {}; {}
 
 Sentences: {} {}
 {} {}
+
+{} (host time)
+{} (hora do servidor)

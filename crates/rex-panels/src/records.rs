@@ -10,6 +10,7 @@
 //! do with one (read it from what a host said, act on it) stays the
 //! app's.
 
+use olo_kit::widgets::month::Day;
 use olo_rex_client::{
     AgentKey, ServerMode, SshTarget,
     manage::{Action, LogRange, Person, Server, Service},
@@ -366,31 +367,32 @@ impl ScreenRow {
         }
     }
 
-    /// When a running one was started, by this computer's clock: "2:02
-    /// PM" of today, "Yesterday", "Nov 24" of a day before (a bare time
-    /// reads as today's); nothing of one that doesn't run.
+    /// Show when a running screen started in the viewer's local time.
     pub fn started_said(&self) -> String {
+        self.started_on(day(olo_kit::clock::now()))
+    }
+
+    pub(crate) fn started_on(&self, today: Day) -> String {
         match self.started.filter(|_| self.running) {
-            Some(at) => {
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-                started_at(olo_kit::clock::local(at as i64), olo_kit::clock::local(now), olo_kit::clock::local(now - 86_400))
-            }
+            Some(at) => started_at(olo_kit::clock::local(at as i64), today),
             None => String::new(),
         }
     }
 }
 
-/// `then` as it is said today: the time alone of `today`, "Yesterday" of
-/// the day before (`yesterday`: a time in it), its day of an earlier one.
-pub fn started_at(then: olo_kit::clock::Local, today: olo_kit::clock::Local, yesterday: olo_kit::clock::Local) -> String {
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let day = |d: &olo_kit::clock::Local| (d.year, d.month, d.day);
-    if day(&then) == day(&today) {
-        format!("{} {}", then.time(), if then.hour < 12 { "AM" } else { "PM" })
-    } else if day(&then) == day(&yesterday) {
+pub(crate) fn day(time: olo_kit::clock::Local) -> Day {
+    Day::new(time.year, (time.month + 1) as u8, time.day as u8)
+}
+
+/// Compare calendar dates. A day can be shorter or longer than 24 hours.
+pub fn started_at(then: olo_kit::clock::Local, today: Day) -> String {
+    let started = day(then);
+    if started == today {
+        then.clock()
+    } else if started == today.plus(-1) {
         olo_kit::words::tr("Yesterday").to_string()
     } else {
-        format!("{} {}", MONTHS[then.month.clamp(0, 11) as usize], then.day)
+        started.written(true, false)
     }
 }
 
@@ -789,5 +791,27 @@ pub fn tab_named(name: &str) -> Option<usize> {
         "tweaks" => Some(TWEAKS),
         "backups" | "backup" => Some(BACKUPS),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::ScreenRow;
+    use olo_kit::{clock, words};
+
+    #[test]
+    fn local_panels_started_uses_yesterday_after_the_spring_clock_change() {
+        crate::test_language::in_zone("de", "America/New_York", || {
+            // March 9 at 00:30, only 23½ hours after March 8 began.
+            let now = 1_773_030_600;
+            let started = |at| ScreenRow { running: true, started: Some(at), ..Default::default() }.started_on(olo_kit::when::local_day(now));
+            assert_eq!(started(1_772_946_000), "Gestern");
+            assert_eq!(started(1_772_945_999), "7. März");
+            clock::set_twenty_four_hour(true);
+            assert_eq!(started(1_773_030_600), "00:30");
+            words::set("ja");
+            clock::set_twenty_four_hour(false);
+            assert_eq!(started(1_773_030_600), "午前12:30");
+        });
     }
 }

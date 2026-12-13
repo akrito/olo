@@ -154,12 +154,14 @@ pub fn screens_section<V: crate::Holds>(
             }
         }
     };
-    let view = ColumnListView::new(cx, "rex-host-screens", list, columns, lines.len(), |v: &V, cell, g| {
+    let today = crate::records::day(olo_kit::clock::now());
+    let clock = (today, olo_kit::words::current().code, olo_kit::clock::twenty_four_hour());
+    let view = ColumnListView::new(cx, "rex-host-screens", list, columns, lines.len(), move |v: &V, cell, g| {
         let Some(line) = v.host_screen_lines().get(cell.row) else { return };
         match cell.column {
             0 => cell.text(g, line.row.name.clone()),
             1 => cell.text(g, line.row.title.clone().unwrap_or_default()),
-            2 => cell.text(g, line.row.started_said()),
+            2 => cell.text(g, line.row.started_on(today)),
             _ => match (line.doing, line.row.running) {
                 (Some(ScreenDo::Stop), _) => parts::ring_cell(g, cell, &olo_kit::words::tr("Stopping…")),
                 (_, true) => parts::lit_cell(g, cell, Light::On, &olo_kit::words::tr(line.row.said())),
@@ -167,7 +169,7 @@ pub fn screens_section<V: crate::Holds>(
             },
         }
     })
-    .row_key(|v: &V, row| v.host_screen_lines().get(row).map_or(0, |l| style::key((&l.row.name, &l.row.title, l.row.size, l.row.running, l.row.archived, l.row.started, l.doing.map(|d| d as u8)))))
+    .row_key(move |v: &V, row| v.host_screen_lines().get(row).map_or(0, |l| style::key((&l.row.name, &l.row.title, l.row.size, l.row.running, l.row.archived, l.row.started, clock, l.doing.map(|d| d as u8)))))
     .empty_text(none)
     .on_open(opened)
     .on_select(on_chosen);
