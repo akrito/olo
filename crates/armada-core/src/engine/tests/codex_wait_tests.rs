@@ -517,6 +517,78 @@ fn codex_takes_the_effort_saved_while_busy_or_stopped_on_its_next_start() {
     start("default");
 }
 
+// Codex 0.177.4 on a local model. The queue can appear before the rollout
+// exists. During a tool call the interrupt hint can outlast the spinner.
+#[test]
+fn codex_early_idle_queue_and_progress_do_not_finish_the_turn() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, "", false);
+    until("Codex at its first prompt", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
+    rig.draw("working");
+    until("Codex working", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+    let before = events_of(&rig.eng, EventKind::AgentIdle).len();
+    let queue = "• Working (1s • esc to interrupt)\n\n• Queued follow-up inputs\n  ↳ Count the cards for Sam.\n    shift+← edit last queued message\n";
+    std::fs::write(rig.dir.join("work/menu"), queue).unwrap();
+    rig.draw("quote");
+    until("the queue above the composer", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("edit last queued message")));
+    rig.wait_for_redraw_check();
+
+    let busy = PROMPT.trim().replace("? for shortcuts", "esc to interrupt");
+    std::fs::write(rig.dir.join("work/menu"), busy).unwrap();
+    rig.draw("progress");
+    until("only the interrupt hint remains", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("← for agents · esc to interrupt") && !s.contains("Queued follow-up")));
+    rig.wait_for_redraw_check();
+    assert_eq!(events_of(&rig.eng, EventKind::AgentIdle).len(), before, "the queue or the interrupt footer woke a wait");
+    check_codex_turn_end(&rig);
+}
+
+#[test]
+fn codex_early_idle_a_late_record_still_holds_the_open_turn() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, "", false);
+    until("Codex at its first prompt", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
+    // A screen end was already reported before Codex named its record.
+    rig.draw("working");
+    until("Codex working", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+    rig.draw("prompt");
+    until("a screen end", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Idle));
+    check_codex_turn_end(&rig);
+}
+
+fn check_codex_turn_end(rig: &CodexWaitPty) {
+    let eng = &rig.eng;
+    rig.draw("working");
+    until("the spinner", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Working (1s")) && matches!(rig.state(), AgentState::Working));
+    let before = events_of(eng, EventKind::AgentIdle).len();
+    let id = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e";
+    let path = rig.dir.join(format!("codex/sessions/2026/12/13/rollout-2026-12-13T12-00-00-{id}.jsonl"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut file = std::fs::File::create(&path).unwrap();
+    writeln!(file, "{}", serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":rig.dir.join("work")}})).unwrap();
+    writeln!(file, "{}", serde_json::json!({"type":"event_msg","payload":{"type":"task_started","turn_id":"cards"}})).unwrap();
+    let report = serde_json::json!({"hook_event_name":"SessionStart","source":"startup","session_id":id,"transcript_path":path});
+    let hook = ask(eng, &agent_caller(eng, "site", "builder"), Request::AgentHook { harness: CliKind::Codex, report });
+    assert!(hook.ok, "{:?}", hook.error);
+    until("Codex named the rollout", HANG_GUARD_SECS, &|| eng.db.get_agent("site", "builder").unwrap().lineage.conversation_id.as_deref() == Some(id));
+
+    let answer = "There are four cards.";
+    for (phase, text) in [("commentary", "I will count the cards."), ("final_answer", answer)] {
+        let item = serde_json::json!({"type":"message","role":"assistant","phase":phase,"content":[{"type":"output_text","text":text}]});
+        writeln!(file, "{}", serde_json::json!({"type":"response_item","payload":item})).unwrap();
+        rig.draw("prompt");
+        until("the composer without the spinner", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("? for shortcuts") && !s.contains("Working (1s")));
+        rig.wait_for_redraw_check();
+        assert_eq!(events_of(eng, EventKind::AgentIdle).len(), before, "{phase} woke a wait before task_complete");
+        rig.draw("working");
+        until("the spinner again", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Working (1s")));
+    }
+    writeln!(file, "{}", serde_json::json!({"type":"event_msg","payload":{"type":"task_complete","turn_id":"cards","last_agent_message":answer}})).unwrap();
+    rig.draw("prompt");
+    until("one completed turn", HANG_GUARD_SECS, &|| events_of(eng, EventKind::AgentIdle).len() > before);
+    rig.wait_for_redraw_check();
+    let ends = events_of(eng, EventKind::AgentIdle);
+    assert_eq!(ends.len(), before + 1);
+    assert_eq!(ends[before].last_message.as_deref(), Some(answer));
+}
+
 const SLOW_MENU: &str = "Taking longer than expected...
   1. Switch to a faster model
 › 2. Keep waiting";

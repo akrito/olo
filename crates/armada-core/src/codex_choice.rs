@@ -98,10 +98,11 @@ impl ArmadaEngine {
             detail = question_words(asked, screen).or_else(|| {
                 let record = self.with_run(&run_key, |run| run.turn_record.as_ref().map(|(_, r)| r.clone()))?;
                 let record = record.lock().unwrap_or_else(|e| e.into_inner());
-                if record.questions.len() != asked.waiting {
+                let questions = record.current_questions();
+                if questions.len() != asked.waiting {
                     return None;
                 }
-                record.questions.first().cloned()
+                questions.first().cloned()
             });
             queued_contents(screen).unwrap_or_default()
         } else {

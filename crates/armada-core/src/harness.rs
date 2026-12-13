@@ -249,8 +249,7 @@ pub struct TurnRecord {
     passing: bool,
     /// The turn under way: begun, not ended.
     pub under_way: Option<String>,
-    /// It was seen to begin after the first read: one the history ends in may be a run's
-    /// before, ended mid-turn.
+    /// The watcher saw it start in this run, outside resumed history.
     begun_seen: bool,
     /// The last turn ended: its id, and its last message where it said one, whole (up to
     /// [`olo_armada_proto::WORDS_MAX`]).
@@ -259,13 +258,20 @@ pub struct TurnRecord {
     told: Option<String>,
     /// What one look reads at most ([`RECORD_LOOK_BYTES`]).
     pub(crate) look_bytes: u64,
-    /// What its first read finds is news, not history: a conversation this run made, found
-    /// before any turn's end of the run was told (its first turn may have begun and ended
-    /// before it was found: Antigravity's first answer, within one look, 2026-12-08).
+    /// This run made the record. Its first read can already hold an open turn.
     pub first_is_news: bool,
+    /// A screen end already woke a caller. Skip completed turns on the
+    /// first read, but keep a task_started that still has no matching end.
+    pub(crate) first_end_told: bool,
+    /// End of the first snapshot if the screen already reported it.
+    /// A later task_complete can arrive while we read that snapshot.
+    told_through: u64,
+    /// Another chunk of the rollout is already on disk. Its events
+    /// can supersede a question or a completed turn in this chunk.
+    catching_up: bool,
     /// Read with the turn, outside the engine lock. The screen alone
     /// decides whether a question is still pending.
-    pub(crate) questions: Vec<CodexQuestion>,
+    questions: Vec<CodexQuestion>,
 }
 
 /// Only Codex's structured async items describe questions. A tool call
@@ -325,6 +331,9 @@ pub struct OpenTurn {
     turn: String,
     read_to: u64,
     passing: bool,
+    /// The screen already reported ends up to this byte.
+    #[serde(default)]
+    told_through: u64,
 }
 
 impl OpenTurn {
@@ -346,6 +355,7 @@ impl OpenTurn {
         record.begun_seen = true;
         record.read_to = self.read_to;
         record.passing = self.passing;
+        record.told_through = self.told_through;
         Some(record)
     }
 }
@@ -362,37 +372,52 @@ impl TurnRecord {
             return None;
         }
         let cli = if self.agy { CliKind::Antigravity } else { CliKind::Codex };
-        Some((cli, OpenTurn { turn: self.under_way.clone()?, path: self.path.clone(), read_to: self.read_to, passing: self.passing }))
+        Some((cli, OpenTurn { turn: self.under_way.clone()?, path: self.path.clone(), read_to: self.read_to, passing: self.passing, told_through: self.told_through }))
     }
 
-    /// Reads on from where the last look ended, at most [`Self::look_bytes`] of it: how
-    /// much it read. What was there at the first look is history, of which only its end is
-    /// read (whether its last turn ended), and its last turn's end counts as told, unless
-    /// it is news ([`Self::first_is_news`]). A line
-    /// still being written waits for the next look; one longer than a look reads is known
-    /// by its head alone, the rest of it passed over. Only lines that name an event read
-    /// here are parsed.
+    /// Read at most [`Self::look_bytes`] and return the byte count.
+    /// On the first read, take the tail as history unless this run
+    /// made the record ([`Self::first_is_news`]). Even then, skip an
+    /// end the screen already reported. Wait for a partial line to
+    /// finish. For a longer line than one read can hold, read its
+    /// head and skip the rest. Parse only lines naming events we use.
     pub fn read_on(&mut self) -> u64 {
         use std::io::{Read as _, Seek as _};
         let Ok(len) = fs::metadata(&self.path).map(|m| m.len()) else { return 0 };
         if len < self.read_to {
             *self = TurnRecord { path: std::mem::take(&mut self.path), agy: self.agy, look_bytes: self.look_bytes, ..TurnRecord::default() };
         }
+        // A truncated rollout no longer contains the original snapshot.
+        if len < self.told_through {
+            self.told_through = 0;
+        }
         if len == self.read_to {
+            self.catching_up = false;
             return 0;
         }
         let first = self.read_to == 0;
         let history = first && !self.first_is_news;
         let bound = self.look_bytes.max(1);
-        // (History, from its tail: a line cut there is passed over to its end.)
-        let from = if first { len.saturating_sub(bound) } else { self.read_to };
-        let upto = len.min(from + bound);
+        // A fresh rollout can already hold megabytes of tool output
+        // after task_started. Read from the start, one chunk per look.
+        // Keep the single tail read for history and Antigravity.
+        let from = if history || (first && self.agy) { len.saturating_sub(bound) } else { self.read_to };
+        if first && self.first_end_told {
+            self.told_through = len;
+        }
+        let already_told = from < self.told_through;
+        let end = if already_told { self.told_through } else { len };
+        let upto = end.min(from + bound);
         let Ok(mut file) = crate::conversations::open_quietly(&self.path) else { return 0 };
         let mut added = Vec::new();
         if file.seek(std::io::SeekFrom::Start(from)).is_err() || file.take(upto - from).read_to_end(&mut added).is_err() {
             return 0;
         }
         let read = added.len() as u64;
+        self.catching_up = !self.agy && upto < len;
+        if upto == end {
+            self.told_through = 0;
+        }
         let mut start = 0;
         if self.passing || (first && from > 0) {
             let Some(nl) = added.iter().position(|&b| b == b'\n') else {
@@ -422,7 +447,7 @@ impl TurnRecord {
             // and lost: the lead's review of C2.)
             None => self.read_to = from + start as u64,
         }
-        if history {
+        if history || already_told {
             self.told = self.ended.as_ref().map(|(turn, _)| turn.clone());
         }
         read
@@ -522,15 +547,25 @@ impl TurnRecord {
         }
     }
 
-    /// A turn under way that this run's looks saw begin. (One the record held at the first
-    /// read is left to its screen: a run before may have ended in the middle of it, and its
-    /// end will never come.)
+    /// A turn this run saw begin. A previous run might have stopped
+    /// midway through a turn whose end will never arrive.
     pub fn under_way_now(&self) -> bool {
         self.under_way.is_some() && self.begun_seen
     }
 
+    pub(crate) fn catching_up(&self) -> bool {
+        self.catching_up
+    }
+
+    pub(crate) fn current_questions(&self) -> &[CodexQuestion] {
+        if self.catching_up { &[] } else { &self.questions }
+    }
+
     /// The last turn's end, where it hasn't been told: told now.
     pub fn untold_end(&mut self) -> Option<Option<String>> {
+        if self.catching_up {
+            return None;
+        }
         let (turn, said) = self.ended.as_ref()?;
         if self.told.as_ref() == Some(turn) {
             return None;
@@ -3798,5 +3833,73 @@ mod tests {
         fs::OpenOptions::new().append(true).open(&straddled).unwrap().write_all(format!("{long}{started}").as_bytes()).unwrap();
         drain(&mut record);
         assert!(record.under_way_now(), "a turn's start across a look's end, after a line passed over, was lost");
+
+        // A late first read of a fresh run can span several looks.
+        // Its previous answer was on screen. A later turn is still open.
+        let path = dir.join("fresh.jsonl");
+        let first = codex("task_started", "one", None);
+        let question = r#"{"type":"event_msg","payload":{"type":"agent_message","delivery":"async","turn_id":"one","questions":[{"title":"Old question?"}]}}"#;
+        let output = said_and_done(1000).repeat(6);
+        let old = codex("task_complete", "one", Some("already shown"));
+        let start = codex("task_started", "two", None);
+        fs::write(&path, format!("{first}{question}\n{output}{old}{start}{output}")).unwrap();
+        let mut fresh = TurnRecord::of(CliKind::Codex, path.clone()).unwrap();
+        fresh.first_is_news = true;
+        fresh.first_end_told = true;
+        fresh.look_bytes = look;
+        assert!(fresh.read_on() <= look);
+        assert!(fresh.under_way_now(), "the first look missed a turn before long output");
+        assert!(fresh.current_questions().is_empty(), "an earlier question surfaced while catching up");
+        let mut behind = fresh.clone();
+        let (_, reported) = drain(&mut fresh);
+        assert!(reported.is_empty(), "repeated the screen end");
+        assert!(fresh.under_way_now(), "tool output ended the new turn");
+        let finish = codex("task_complete", "two", Some("four"));
+        let (head, tail) = finish.split_at(finish.len() - 5);
+        let mut append = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        append.write_all(head.as_bytes()).unwrap();
+        for _ in 0..10 {
+            assert!(behind.read_on() <= look);
+            assert_eq!(behind.untold_end(), None, "partial end reported");
+            if !behind.catching_up() {
+                break;
+            }
+        }
+        assert!(!behind.catching_up());
+        assert!(behind.under_way_now());
+        append.write_all(tail.as_bytes()).unwrap();
+        assert_eq!(drain(&mut fresh).1, [Some("four".to_owned())]);
+        assert_eq!(drain(&mut behind).1, [Some("four".to_owned())], "lost a split end appended while catching up");
+
+        // The screen already announced turn one. Adopt the reader in
+        // the middle of the tool output, before it reaches that end.
+        let snapshot = dir.join("snapshot.jsonl");
+        fs::write(&snapshot, format!("{first}{output}{old}")).unwrap();
+        let mut reader = TurnRecord::of(CliKind::Codex, snapshot.clone()).unwrap();
+        reader.first_is_news = true;
+        reader.first_end_told = true;
+        reader.look_bytes = look;
+        assert!(reader.read_on() <= look);
+        let (cli, open) = reader.open_turn().unwrap();
+        let mut saved = serde_json::to_value(&open).unwrap();
+        let adopt = |value| {
+            let mut record = serde_json::from_value::<OpenTurn>(value).unwrap().resume(cli, snapshot.clone()).unwrap();
+            record.look_bytes = look;
+            record
+        };
+        assert!(drain(&mut adopt(saved.clone())).1.is_empty(), "handoff replayed an end the screen already reported");
+
+        // The file now ends where the previous reader stopped. The
+        // next answer belongs to the new contents, even if it fits
+        // inside the old snapshot. Older daemons saved no cutoff.
+        fs::OpenOptions::new().write(true).open(&snapshot).unwrap().set_len(open.read_to).unwrap();
+        let mut shorter = adopt(saved.clone());
+        shorter.read_on();
+        saved.as_object_mut().unwrap().remove("told_through");
+        let older = adopt(saved);
+        fs::OpenOptions::new().append(true).open(&snapshot).unwrap().write_all(codex("task_complete", "one", Some("new")).as_bytes()).unwrap();
+        for mut record in [shorter, older] {
+            assert_eq!(drain(&mut record).1, [Some("new".to_owned())]);
+        }
     }
 }

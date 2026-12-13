@@ -543,9 +543,8 @@ struct RunMarks {
     taken_up: bool,
     /// A turn's end of this run told, by its screen or its record.
     turn_end_told: bool,
-    /// Its conversation found at a look in this run's first moments, in a run this daemon
-    /// began, before any turn's end of it was told: its record's first read is news
-    /// (`TurnRecord::first_is_news`), its first turn's end there never told.
+    /// The first record belongs to this run. A fresh Codex start
+    /// sets this before either the hook or the watcher can find it.
     record_news: bool,
     /// Its rules go with what the typed road first types in this run ([`ArmadaEngine::type_kept`];
     /// a brief): its harness was given them no other way as it started (`harness::RulesArg`).
@@ -2090,26 +2089,6 @@ impl ArmadaEngine {
                             continue;
                         }
 
-                        // (The run's conversation, once its run says which: Codex's and
-                        // Antigravity's, told nothing at their start. Never the newest of the
-                        // account's: an Antigravity agent was recorded with the conversation
-                        // before its own, which it had opened as it started, 2026-12-08. See
-                        // `conversations`. Looked for in the run's first moments here, and at
-                        // each turn's end below; never between, where an agent standing
-                        // unprompted would have every look walk its harness's conversations.)
-                        if stored.lineage.conversation_id.is_none()
-                            && matches!(stored.manifest.cli, CliKind::Codex | CliKind::Antigravity)
-                            && eng.conversation_looked_for_at_start(&stored)
-                            && let Finding::Known(id) = eng.look_for_conversation(&stored, sess.pid, &proc_snap.descendant_pids)
-                        {
-                            let store = eng.store_of(&stored.manifest);
-                            take_conversation(&mut stored, &store, id);
-                            // (Made by its first prompt, which it may have answered before
-                            // this look: what its record holds is this run's, untold.)
-                            eng.with_run(&key, |marks| marks.record_news = !marks.taken_up && !marks.turn_end_told);
-                            stored = eng.save_look(stored, &mut read);
-                        }
-
                         // Live screen classification directly from in-process GhosttyTerminal.
                         // (Further up where a question stands above the rows read: its answers
                         // alone, without it, are no box. `olo_agent_screen::question_above`.)
@@ -2207,6 +2186,28 @@ impl ArmadaEngine {
                         } else if !matches!(next_state, AgentState::Idle) {
                             limit_passed.remove(&key);
                         }
+                        // Look for a new conversation at startup and when Codex looks
+                        // finished. Even after startup we need to read task_started
+                        // before deciding that a momentary prompt ended the turn.
+                        let mut searched = None;
+                        if stored.lineage.conversation_id.is_none()
+                            && matches!(stored.manifest.cli, CliKind::Codex | CliKind::Antigravity)
+                            && (eng.conversation_looked_for_at_start(&stored)
+                                || (stored.manifest.cli == CliKind::Codex && matches!(prev_state, AgentState::Working) && matches!(next_state, AgentState::Idle)))
+                        {
+                            match eng.look_for_conversation(&stored, sess.pid, &proc_snap.descendant_pids) {
+                                Finding::Known(id) => {
+                                    let store = eng.store_of(&stored.manifest);
+                                    take_conversation(&mut stored, &store, id);
+                                    if stored.manifest.cli == CliKind::Antigravity {
+                                        eng.with_run(&key, |marks| marks.record_news = !marks.taken_up && !marks.turn_end_told);
+                                    }
+                                    stored = eng.save_look(stored, &mut read);
+                                    eng.conversation_recorded_now(&stored);
+                                }
+                                other => searched = Some(other),
+                            }
+                        }
                         // (Its harness's own record of its turns, Codex's or Antigravity's, once its
                         // conversation is known: a turn under way is work, whatever its screen shows
                         // of a prompt under a long answer; one begun and ended between two looks is a
@@ -2226,6 +2227,7 @@ impl ArmadaEngine {
                                     let news = std::mem::take(&mut marks.record_news);
                                     marks.turn_record = crate::harness::TurnRecord::of(cli, path.clone()).map(|mut record| {
                                         record.first_is_news = news;
+                                        record.first_end_told = marks.turn_end_told;
                                         (path.clone(), Arc::new(Mutex::new(record)))
                                     });
                                 }
@@ -2234,7 +2236,9 @@ impl ArmadaEngine {
                             let (under_way, untold) = record.map_or((false, None), |record| {
                                 let mut record = record.lock().unwrap_or_else(|e| e.into_inner());
                                 record.read_on();
-                                let under_way = record.under_way_now();
+                                // An intermediate chunk can hold an old start or end.
+                                // Don't invent a Working to Idle transition from it.
+                                let under_way = if record.catching_up() { matches!(prev_state, AgentState::Working) } else { record.under_way_now() };
                                 // (Its end told at the look that reads it at rest, its words with it:
                                 // never an earlier turn's words for a turn its record doesn't hold.)
                                 let untold = if !under_way && at_rest { record.untold_end() } else { None };
@@ -2870,7 +2874,9 @@ impl ArmadaEngine {
                         // said once, at the end of a turn that was asked of it; found later, that
                         // is said too.)
                         if turn_finished && stored.lineage.conversation_id.is_none() && matches!(stored.manifest.cli, CliKind::Codex | CliKind::Antigravity | CliKind::Pi) {
-                            let found = if stored.manifest.cli == CliKind::Pi {
+                            let found = if let Some(found) = searched {
+                                found
+                            } else if stored.manifest.cli == CliKind::Pi {
                                 Finding::Unknowable("this Pi run wasn’t given a session ID".into())
                             } else {
                                 eng.look_for_conversation(&stored, sess.pid, &proc_snap.descendant_pids)
@@ -7255,6 +7261,7 @@ impl ArmadaEngine {
             hooked: stored.manifest.cli == CliKind::Claude && no_hooks.is_none(),
             rules_due: rules_by_message,
             asked: resume_id.clone().or_else(|| fresh_session_id.clone()),
+            record_news: stored.manifest.cli == CliKind::Codex && resume_id.is_none(),
             codex_wait: codex_wait::WaitPicker::with_default_keys(codex_picker_keys),
             ..RunMarks::new()
         };

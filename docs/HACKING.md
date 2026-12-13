@@ -44068,18 +44068,28 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   whatever its screen shows of a prompt under a long answer; one begun
   and ended between two looks is a turn's end all the same, told though
   its screen read the prompt at both (until 2026-12-08 it wasn't: the
-  state hadn't changed); its last message is the record's, whole. What
-  was there at the first look is history, but for a conversation this
-  daemon's run made and found at a look in its first moments before
-  any turn's end of the run was told (`RunMarks::record_news`): there it
-  is news, its first turn perhaps answered before the conversation was
-  found (Antigravity's first answer within one look, live: told
-  nothing, a lead's `oa wait` waited its whole time).
+  state hadn't changed); its last message is the record's, whole.
+  A resumed conversation can end in a turn the previous process
+  never finished. The watcher treats the first read as history.
+  For a fresh Codex run it checks the rollout before reporting a
+  return to the prompt. Tool output can push `task_started` more than
+  4 MiB from the end. The watcher reads a fresh rollout from the
+  start, up to 4 MiB per look. Until it catches up it withholds turn
+  ends and question details from the record. A screen idle before
+  discovery suppresses duplicate ends in that first snapshot, but
+  any open `task_started` still belongs to this run. Neither commentary
+  nor a `final_answer` item closes it. Codex must complete or abort
+  the turn. Antigravity can finish a first turn before the watcher
+  finds the conversation. The watcher reports that end if the screen
+  hasn't already reported it.
   At an in-place update the daemon passes on open turns it saw begin.
   It keys them by terminal ID in `handoff-v2.json` (`codex_turns` and
   `agy_turns`). Before reading the terminal, the next build resumes at
   the same byte in the current conversation's rollout or Antigravity
-  transcript. A prompt during a tool call can look idle. The turn stays
+  transcript. If the screen already announced an end and the watcher
+  is still reading that first snapshot, `told_through` carries its
+  end offset across the update. A shorter file clears the offset.
+  Older daemons omit it. A prompt during a tool call can look idle. The turn stays
   open until Codex completes or aborts it or Antigravity's planner
   replies without a tool call. A job can keep running after that.
   A different file, a shorter transcript, a new terminal or a build
@@ -44738,7 +44748,13 @@ the words in `armada-proto`'s `wait.rs`):
   the last prompt, or an open editor with its own footer. A tip above
   the composer's top rule can push the working line past the last
   six rows. The screen reader checks above the tip for the clock
-  and interrupt hint.
+  and interrupt hint. In Codex 0.177.4 the queue edit hint can sit
+  one blank row above the top rule. When a tool runs, the spinner can
+  disappear while the footer still says “← for agents · esc to interrupt”.
+  A warning count can share that row. A pending steer has its own
+  heading and no edit hint. The reader checks for the working clock
+  above the pending lists, even with several messages or a wrapped
+  heading.
 - **Codex questions during work.** The queue on screen tells Armada
   when a question is pending. Codex records the title and suggestions
   in an async `agent_message` or a completed `AgentMessage` item.

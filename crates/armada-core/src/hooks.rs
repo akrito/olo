@@ -1028,23 +1028,13 @@ impl ArmadaEngine {
         if self.db.find_agent_by_session(id).ok().flatten().is_some_and(|other| other.agent_id != me.agent_id) {
             return;
         }
-        let mut took = false;
         let _ = self.db.update_agent(&me.manifest.tree_id, &me.manifest.handle, |now| {
             if now.lineage.conversation_id.is_none() {
                 now.lineage.conversation_id = Some(id.to_owned());
                 now.lineage.cli_session_id = Some(id.to_owned());
                 now.lineage.transcript_path = Some(record.clone());
-                took = true;
             }
         });
-        // (Made by the prompt this hook begins, whose turn may end before the watch's next
-        // look: what its record holds is this run's and untold, as where the watch finds it
-        // itself. Taken here first, as every Codex start is hooked (H1), it was read as told,
-        // and a first answer within one look was never told: a lead's `oa wait` for it waited
-        // its whole time, live, 2026-12-09.)
-        if took {
-            self.with_run(&(me.manifest.tree_id.clone(), me.manifest.handle.clone()), |marks| marks.record_news = !marks.taken_up && !marks.turn_end_told);
-        }
     }
 
     /// `text`, a prompt the daemon is about to type into run `key`, agent `agent_id`'s (what
