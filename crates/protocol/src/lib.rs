@@ -2321,7 +2321,7 @@ pub struct PasswordsSecurity {
     pub auto_sync: bool,
     /// Lock after this many minutes without use (0: only when asked).
     pub lock_minutes: u32,
-    /// Lock when the screen locks.
+    /// Kept for older readers. Olo now ignores this value and always locks Passwords with the screen.
     pub lock_with_screen: bool,
     /// Take copied secrets off the clipboard after this many seconds.
     pub clear_seconds: u32,

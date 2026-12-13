@@ -57,6 +57,7 @@ zstd = "0.14"
 argon2 = "0.5"
 chacha20poly1305 = "0.11"
 getrandom = "0.3"
+tempfile = "3"
 base64 = "0.22"
 sha2 = "0.11"
 zeroize = "1"
@@ -65,6 +66,5 @@ olo-tg.workspace = true
 qrcode = { version = "0.14", default-features = false }
 
 [dev-dependencies]
-tempfile = "3"
 olo-kit = { workspace = true, features = ["lint"] }
 md-5 = "0.11"

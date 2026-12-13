@@ -31663,11 +31663,12 @@ expires. It then exits unless it still serves SSH or the user reopened
 the window. A field (or website) drags out as text onto
 another app's field (`Detail::drag`, what goes `Passwords::dragged_field`:
 a one-time password's current code;
-the picture shows the field's name, never the value). It opens locked and locks after
-`lock_minutes` idle, and when the screen locks if `lock_with_screen`
-(`lock.rs`): Touch ID through fprintd, claimed only
-while the locked window has the keyboard, or the account password through
-PAM. Passwords follows changes in Preferences ▸ Security through
+the picture shows the field's name, never the value). Passwords opens
+locked and locks after `lock_minutes` idle. Every screen lock closes
+the store. Olo keeps `lock_with_screen` for older readers and ignores
+its value. To unlock, `lock.rs` uses Touch ID through fprintd while the
+locked window has the keyboard, or the account password through PAM.
+Passwords follows changes in Preferences ▸ Security through
 `olo_kit::settings::watch` (`Settings::security.passwords`). The
 supervised copy gets screen locks on its private connection. A
 standalone copy uses `settings::watch_power` to lock. View ▸ Lock After
@@ -32376,8 +32377,8 @@ field comes back empty. The store publishes its new generation before
 it queues `Close` so the worker can skip old requests. `Clients` shuts down
 pending callers' sockets. An upgrade closes the store for handover, so
 if the new program fails to start, the old one carries on locked. While
-the screen is locked, Passwords answers requests with `Locked` at once
-if it is locked or set to lock with the screen, even with an unsaved edit.
+the screen is locked, Passwords answers requests with `Locked` at once,
+even before setup or with an unsaved edit.
 
 While Passwords runs it serves other Olo programs (Chrome's extension
 host, the palette, `op`) on

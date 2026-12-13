@@ -342,6 +342,7 @@ fn clipboard(ui: &mut Ui, p: &olo_protocol::PasswordsSecurity) {
 struct Agent {
     current: Option<PasswordManager>,
     override_path: Option<String>,
+    write_error: Option<String>,
 }
 
 impl Agent {
@@ -357,13 +358,24 @@ impl Agent {
             }
         });
         let override_path = std::fs::read_to_string(olo_keychain::ssh_config::path()).ok().and_then(|t| olo_keychain::ssh_config::other_agent(&t));
-        Self { current, override_path }
+        Self { current, override_path, write_error: None }
     }
 
     #[cfg(test)]
     fn read() -> Self {
-        Self { current: Some(PasswordManager::Olo), override_path: Some("~/.1password/agent.sock".into()) }
+        Self { current: Some(PasswordManager::Olo), override_path: Some("~/.1password/agent.sock".into()), write_error: None }
     }
+}
+
+fn use_passwords_for_ssh(path: &std::path::Path) -> std::io::Result<()> {
+    use std::io::Write as _;
+
+    let text = std::fs::read_to_string(path)?;
+    let dir = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(olo_keychain::ssh_config::use_session_agent(&text).as_bytes())?;
+    file.persist(path)?;
+    Ok(())
 }
 
 fn ssh_note(ui: &mut Ui, st: &State, manager: PasswordManager, checked: bool) {
@@ -380,23 +392,24 @@ fn ssh_note(ui: &mut Ui, st: &State, manager: PasswordManager, checked: bool) {
                 let (state, proxy) = (state.clone(), olo_kit::proxy());
                 std::thread::spawn(move || {
                     if !cfg!(test) {
-                        let path = olo_keychain::ssh_config::path();
-                        if let Ok(text) = std::fs::read_to_string(&path) {
-                            let new = olo_keychain::ssh_config::use_session_agent(&text);
-                            let tmp = path.with_extension("olo-new");
-                            use std::{io::Write as _, os::unix::fs::OpenOptionsExt as _};
-                            if let Ok(mut file) = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)
-                                && file.write_all(new.as_bytes()).and_then(|_| std::fs::rename(&tmp, &path)).is_err()
-                            {
-                                let _ = std::fs::remove_file(&tmp);
+                        match use_passwords_for_ssh(&olo_keychain::ssh_config::path()) {
+                            Ok(()) => {
+                                let agent = Agent::read();
+                                *state.lock().unwrap() = Some(agent);
+                            }
+                            Err(error) => {
+                                if let Some(agent) = state.lock().unwrap().as_mut() {
+                                    agent.write_error = Some(error.to_string());
+                                }
                             }
                         }
-                        let agent = Agent::read();
-                        *state.lock().unwrap() = Some(agent);
                         proxy.send(crate::Msg::Redraw);
                     }
                 });
             });
+            if let Some(error) = agent.write_error {
+                ui.problem_note(olo_kit::tr!("Couldn’t save “{}”: {}", "~/.ssh/config", error));
+            }
         }
     } else if agent.current != Some(manager) {
         ui.note("Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.");
@@ -507,4 +520,22 @@ fn secrets_note(ui: &mut Ui) {
 fn seconds_text(s: u32) -> String {
     // (In the language chosen, its forms for the number.)
     if s % 60 == 0 { olo_kit::words::count(u64::from(s / 60), "1 minute", "{n} minutes") } else { olo_kit::words::count(u64::from(s), "1 second", "{n} seconds") }
+}
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[test]
+fn a_leftover_file_does_not_block_the_switch_to_passwords_for_ssh() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = test_dir::new("ssh-");
+    let path = dir.path().join("config");
+    std::fs::write(&path, "Host *\n  IdentityAgent ~/.1password/agent.sock\n  User ana\n").unwrap();
+    std::fs::write(dir.path().join("config.olo-new"), "unfinished").unwrap();
+    use_passwords_for_ssh(&path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("  IdentityAgent SSH_AUTH_SOCK\n  User ana\n"), "{text}");
+    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
 }

@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Changing the SSH agent in Security
+
+*07:41* — If Preferences can’t save the SSH configuration, the Password Manager tab shows the error below the button. You can try again there.
+
+![Changing the SSH agent in Security](2026-12-13/074141-changing-the-ssh-agent-in-security.png)
+
 ### Unlock Passwords with the screen
 
 *06:20* — With Unlock with the Screen on, your login password opens the vault when you unlock the screen. If you chose File ▸ Lock in Passwords, the vault stays locked.

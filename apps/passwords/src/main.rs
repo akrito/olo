@@ -1463,7 +1463,7 @@ impl Passwords {
         if incoming.gone() {
             return;
         }
-        if self.screen_locked && (self.lock.locked || self.security.lock_with_screen) && !on_screen() {
+        if self.screen_locked {
             return incoming.reply(Response::Locked);
         }
         // What's shared with agent screens is the person's to choose, from

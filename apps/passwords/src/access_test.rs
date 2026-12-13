@@ -36,6 +36,7 @@ fn passwords_questions_and_lock() {
         "reference",
         "cancel-write",
         "screen",
+        "setup",
         "edit",
         "public",
         "no-ssh",
@@ -157,8 +158,19 @@ fn run_case(case: &str) {
     }
     display();
     std::fs::create_dir_all(olo_kit::config_dir()).unwrap();
-    std::fs::write(settings_path(), r#"{"local_only":true}"#).unwrap();
+    std::fs::write(settings_path(), if case == "setup" { r#"{"local_only":false}"# } else { r#"{"local_only":true}"# }).unwrap();
     std::thread::spawn(main);
+    if case == "setup" {
+        // Before setup there is no locked store to turn callers away.
+        assert!(matches!(search(), Response::NotSetUp));
+        {
+            let mut a = app();
+            a.security.lock_with_screen = false;
+            a.message(Box::new(ScreenLocked(true)));
+        }
+        assert!(matches!(search(), Response::Locked), "a request reached setup during screen lock");
+        return;
+    }
     assert!(matches!(search(), Response::Locked), "a configured store must start locked");
     // Hold replies at the app's message queue until the test delivers them.
     let (tx, rx) = mpsc::channel();
@@ -253,6 +265,10 @@ fn run_case(case: &str) {
         return;
     }
     if matches!(case, "screen" | "edit") {
+        if case == "screen" {
+            assert!(a.unlocked && !a.lock.locked);
+            a.security.lock_with_screen = false;
+        }
         let pending = (case == "edit").then(|| {
             let mut editor = Editor::new_item(ItemCategory::Login, 0, None);
             editor.tags = "maps".into();
@@ -270,7 +286,7 @@ fn run_case(case: &str) {
             assert!(a.allow_shown.is_empty() && read_reply(&socket).is_none());
             assert!(a.lock.locked && a.editor.is_none(), "an edit kept the vault open during a screen lock");
         } else {
-            assert!(a.lock.locked);
+            assert!(a.lock.locked && !a.unlocked && a.conn != Conn::Ready, "an old setting kept the store open during screen lock");
         }
         let (ask, socket) = signin();
         a.keychain(ask);
