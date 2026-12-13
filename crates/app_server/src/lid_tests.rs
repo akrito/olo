@@ -134,8 +134,12 @@ fn a_display_that_cant_be_switched_off_stays_lit_and_says_so() {
         let mut rig = Rig::start();
         rig.state.displays_changed();
         rig.state.backend_data.cant_switch_off.insert("DSI-1".to_owned());
+        // (The main display, with no place saved: switching it off would
+        // save both, for its return.)
+        let saved = rig.state.settings.display.clone();
         let off = olo_protocol::OutputConfig { enabled: Some(false), mirror: Some(String::new()), ..Default::default() };
         let refused = rig.state.configure_output("DSI-1", off).unwrap_err();
+        assert_eq!(rig.state.settings.display, saved, "a refusal saves nothing");
         assert!(refused.contains("couldn't be switched off"), "{refused}");
         let panel = &rig.panels[0];
         assert!(rig.state.space.outputs().any(|o| o == panel), "still in the desktop");
@@ -189,6 +193,22 @@ fn a_monitor_set_to_off_lights_while_no_other_screen_can() {
         set_off(&mut rig, "DSI-2", true).unwrap();
         rig.state.set_brightness(0.0);
         assert_eq!(lit(&rig), ["DP-2"]);
+        rig.state.set_brightness(0.6);
+        assert_eq!(lit(&rig), ["DSI-1"]);
+
+        // Dimmed, then the lid shut: the monitor lit for it goes dark
+        // again; opened, it lights while the panel stays dim.
+        rig.state.set_brightness(0.0);
+        rig.state.lid_changed(true);
+        assert!(!lit(&rig).iter().any(|n| n.starts_with("DP")), "{:?}", lit(&rig));
+        rig.state.lid_changed(false);
+        assert_eq!(lit(&rig), ["DP-2"]);
+        rig.state.set_brightness(0.6);
+        // The lid shut, then dimmed: none lit.
+        rig.state.lid_changed(true);
+        rig.state.set_brightness(0.0);
+        assert!(!lit(&rig).iter().any(|n| n.starts_with("DP")), "{:?}", lit(&rig));
+        rig.state.lid_changed(false);
         rig.state.set_brightness(0.6);
         assert_eq!(lit(&rig), ["DSI-1"]);
 
@@ -256,6 +276,10 @@ fn rescue_and_screenshots_with_a_display_switched_off() {
         let mut rig = Rig::start();
         rig.state.displays_changed();
         let monitor = rig.attach("DP-1");
+        // An odd scale saved for it, which Rescue doesn't keep.
+        rig.state.settings.display.config_mut(&display_key(&monitor), "DP-1").scale = Some(1.75);
+        rig.state.apply_output_settings(&monitor);
+        assert_eq!(monitor.current_scale().fractional_scale(), 1.75);
         let shot = |output: &str| crate::screenshot::Shot { output: Some(output.into()), ..crate::screenshot::Shot::screen("/nonexistent/shot.png".into()) };
         rig.state.request_screenshot(shot("DP-1")).unwrap();
         set_off(&mut rig, "DP-1", true).unwrap();
@@ -266,6 +290,7 @@ fn rescue_and_screenshots_with_a_display_switched_off() {
         let workspace = rig.state.rescue.as_ref().unwrap().workspace;
         assert_eq!(lit(&rig), ["DP-1", "DSI-1", "DSI-2"]);
         assert_eq!(rig.state.showing(&monitor), workspace);
+        assert_eq!(monitor.current_scale().fractional_scale(), crate::rescue::safe_scale(crate::test_panels::WIDTH, crate::test_panels::HEIGHT), "Rescue's scale");
         rig.state.leave_rescue();
         assert_eq!(lit(&rig), ["DSI-1", "DSI-2"], "off again after Rescue");
     });

@@ -2165,6 +2165,11 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Move directly to a display that will remain on the desktop. None
     /// of the other panels under the same lid can be a destination.
     pub fn sync_lid_layout(&mut self) {
+        // (A monitor lit only while the panel was dimmed goes back to Off
+        // first: with the lid shut it isn't where the panels' windows go.)
+        if self.lid_closed() {
+            self.remap_mirrors();
+        }
         if self.lid_closed() && self.space.outputs().chain(&self.mirrors).any(|o| !is_internal(&o.name())) {
             let panels: Vec<_> = self.space.outputs().chain(&self.mirrors).filter(|o| is_internal(&o.name())).cloned().collect();
             if panels.is_empty() {
@@ -2554,8 +2559,14 @@ impl<B: Backend + 'static> AnvilState<B> {
         // on until another lights (the panel brightens, the monitor comes
         // back), so unplugging the monitor never leaves every screen dark.
         let mut off: Vec<Output> = all.iter().filter(|o| display.config(&display_key(o), &o.name()).is_some_and(|c| c.enabled == Some(false))).cloned().collect();
-        if !usable.is_empty() && usable.iter().all(|o| off.contains(o)) {
-            let keep = usable.iter().find(|o| display.is_main(&display_key(o), &o.name())).unwrap_or(&usable[0]).clone();
+        // (The lid shut: none lit. With every monitor Off it leaves no
+        // screen the person chose, and the computer sleeps as logind has
+        // it, whether the panel was dimmed before or after.)
+        if !self.lid_closed() && !usable.is_empty() && usable.iter().all(|o| off.contains(o)) {
+            // A monitor first (the main one, else the first), else a panel.
+            let main = |o: &&Output| display.is_main(&display_key(o), &o.name());
+            let external = |o: &&Output| !is_internal(&o.name());
+            let keep = usable.iter().filter(external).find(main).or_else(|| usable.iter().find(external)).or_else(|| usable.iter().find(main)).unwrap_or(&usable[0]).clone();
             off.retain(|o| *o != keep);
         }
         let wanted = |o: &Output| display.config(&display_key(o), &o.name()).and_then(|c| c.mirror.clone()).filter(|k| !k.is_empty());
@@ -2710,6 +2721,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn configure_output(&mut self, name: &str, mut config: OutputConfig) -> Result<(), String> {
         let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == name).cloned().ok_or_else(|| format!("no output named {name}"))?;
         let before = self.space.output_geometry(&output);
+        // What's saved, for a refusal to leave as it was.
+        let saved = self.settings.display.clone();
         // A choice in Preferences takes over immediately, including
         // while the accelerometer is waiting for its first stable reading.
         if config.rotation.is_some_and(|r| olo_protocol::ROTATIONS.contains(&r))
@@ -2792,11 +2805,15 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.apply_output_settings(&output);
         if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) || config.enabled.is_some() {
             self.apply_mirroring();
-            // Asked to switch off and couldn't: it stays on, and Off
-            // isn't kept, so it isn't tried again at the next start.
+            // Asked to switch off and couldn't: it stays on, and nothing
+            // the request changed is kept (not Off, nor the place and main
+            // role saved for its return), so it isn't tried again at the
+            // next start either.
             let failed = config.enabled == Some(false) && self.off_failed.contains(&output);
             if failed {
-                self.settings.display.config_mut(&display_key(&output), name).enabled = None;
+                self.settings.display = saved;
+                // (And as it was: mirroring, if it did.)
+                self.apply_mirroring();
             }
             self.follow_sensors();
             save_settings(&self.settings);

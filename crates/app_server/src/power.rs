@@ -1097,6 +1097,9 @@ impl<B: Backend> AnvilState<B> {
         if self.power.lid_closed != closed {
             self.power.lid_closed = closed;
             self.displays_changed();
+            // (Which screen stays lit with every monitor Off depends on
+            // the lid too: `remap_mirrors`.)
+            self.apply_mirroring();
         }
     }
 
