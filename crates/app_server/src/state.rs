@@ -465,6 +465,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub lid_hidden: Vec<Output>,
     /// Screens switched off (`OutputConfig::enabled`), among `mirrors`.
     pub displays_off: Vec<Output>,
+    /// Displays set to Off that couldn't be switched off when last asked:
+    /// lit, and in the desktop.
+    pub off_failed: Vec<Output>,
     /// Layer surfaces that came before any display (`new_layer_surface`),
     /// put on the main one when it comes (`displays_changed`).
     pub homeless_layers: Vec<smithay::desktop::LayerSurface>,
@@ -1926,6 +1929,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             mirrors: Vec::new(),
             lid_hidden: Vec::new(),
             displays_off: Vec::new(),
+            off_failed: Vec::new(),
             homeless_layers: Vec::new(),
             desktop_shown: Vec::new(),
             arranged: Vec::new(),
@@ -2432,8 +2436,11 @@ pub trait Backend {
     fn set_displays_on(&mut self, _on: bool) {}
     /// Turn one screen off, or back on: the built-in panel at the bottom
     /// of its brightness. It stays the display it was (its windows where
-    /// they are); nothing is drawn on it meanwhile.
-    fn set_output_on(&mut self, _output: &Output, _on: bool) {}
+    /// they are); nothing is drawn on it meanwhile. False if it couldn't
+    /// be switched off: it is still on, and drawn on as before.
+    fn set_output_on(&mut self, _output: &Output, _on: bool) -> bool {
+        true
+    }
     /// Scale the screens' gamma ramps by these red, green, blue gains
     /// (night light; `[1.0; 3]` is neutral).
     fn set_white_point(&mut self, _gains: [f64; 3]) {}

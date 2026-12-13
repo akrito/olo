@@ -204,10 +204,22 @@ impl Lock {
         olo_kit::quit();
     }
 
-    /// A wrong answer: the panel shakes.
+    /// A wrong answer: the panel shakes, where it is.
     fn shake(&self) {
-        if let Some((_, screen)) = self.screens.iter().find(|(_, s)| s.is_open()) {
-            screen.messenger().send(ScreenMsg::Shake);
+        for (i, (_, screen)) in self.screens.iter().enumerate() {
+            if self.has_panel(i) && screen.is_open() {
+                screen.messenger().send(ScreenMsg::Shake);
+            }
+        }
+    }
+
+    /// Whether the screen at `i` shows the panel: the first on a display
+    /// of the desktop, or, until app_server has said which those are,
+    /// every screen (the first may be switched off).
+    fn has_panel(&self, i: usize) -> bool {
+        match self.screens.iter().position(|(output, _)| self.desktop.contains(output)) {
+            Some(first) => i == first,
+            None => true,
         }
     }
 
@@ -283,12 +295,10 @@ impl Lock {
         }
     }
 
-    /// Every screen is told what it shows now: the first whose window is
-    /// open on a display of the desktop the panel (with the note, and
-    /// whether a password can be entered), the others none. (Not one
-    /// switched off in Preferences ▸ Display, nor a mirror: its window is
-    /// there, but nobody sees it. The first open one if the list can't be
-    /// had.)
+    /// Every screen is told what it shows now: the panel (with the note,
+    /// and whether a password can be entered) where `has_panel` says,
+    /// the others none. (Not on a display switched off in Preferences ▸
+    /// Display, nor a mirror: its window is there, but nobody sees it.)
     fn tell_screens(&mut self) {
         if self.unlocking {
             return;
@@ -296,9 +306,8 @@ impl Lock {
         self.screens.retain(|(_, screen)| screen.is_open());
         let (note, error) = self.note();
         let checking = self.status == Status::Checking;
-        let panel = self.screens.iter().position(|(output, _)| self.desktop.contains(output)).unwrap_or(0);
         for (i, (_, screen)) in self.screens.iter().enumerate() {
-            screen.messenger().send(ScreenMsg::Shown(Shown { panel: i == panel, note: note.clone(), error, checking }));
+            screen.messenger().send(ScreenMsg::Shown(Shown { panel: self.has_panel(i), note: note.clone(), error, checking }));
         }
     }
 }
@@ -306,29 +315,32 @@ impl Lock {
 /// Tells the lock which displays are in the desktop, now and each time
 /// app_server says they changed (a display switched off or on, one
 /// plugged in), on a thread of its own so typing never waits for it.
-/// When app_server goes (a reload), it connects again.
+/// It subscribes before it reads the list, so no change comes between
+/// the two unheard, and does both again each time it connects (after
+/// app_server's reload), for as long as the lock lasts.
 fn watch_desktop(proxy: olo_kit::Proxy) {
     use olo_protocol::{Client, Event, EventKind, Reply, Request};
     let names = |outputs: Vec<olo_protocol::OutputInfo>| outputs.into_iter().filter(|o| o.in_desktop()).map(|o| o.name).collect::<Vec<_>>();
     let spawned = std::thread::Builder::new().name("displays".into()).spawn(move || {
-        // A reload takes app_server a few seconds; past that, the lock
-        // keeps the list it has.
-        for _ in 0..60 {
-            if let Ok(mut client) = Client::connect() {
-                if let Ok(Reply::Outputs { outputs }) = client.request(&Request::Outputs) {
+        let mut wait = Duration::from_millis(250);
+        loop {
+            if let Ok(events) = Client::connect().and_then(|c| c.into_events_of(&[EventKind::Outputs])) {
+                wait = Duration::from_millis(250);
+                if let Ok(Reply::Outputs { outputs }) = Client::connect().and_then(|mut c| c.request(&Request::Outputs)) {
                     proxy.send(Msg::Desktop(names(outputs)));
                 }
-                if let Ok(events) = client.into_events_of(&[EventKind::Outputs]) {
-                    for event in events {
-                        match event {
-                            Ok(Event::OutputsChanged { outputs }) => proxy.send(Msg::Desktop(names(outputs))),
-                            Ok(_) => {}
-                            Err(_) => break,
-                        }
+                for event in events {
+                    match event {
+                        Ok(Event::OutputsChanged { outputs }) => proxy.send(Msg::Desktop(names(outputs))),
+                        Ok(_) => {}
+                        Err(_) => break,
                     }
                 }
             }
-            std::thread::sleep(Duration::from_secs(1));
+            // app_server is away (reloading): it comes back within
+            // seconds, so the wait grows to two at most.
+            std::thread::sleep(wait);
+            wait = (wait * 2).min(Duration::from_secs(2));
         }
     });
     if let Err(e) = spawned {

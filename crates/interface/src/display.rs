@@ -155,7 +155,7 @@ pub(crate) struct Display {
     next_window: AtomicU64,
     events: Mutex<Option<Messenger<DisplayEvent>>>,
     /// Every display's bounds, as last heard.
-    displays: Mutex<Vec<(Option<String>, crate::Bounds<crate::Pixels>)>>,
+    displays: Mutex<Vec<(Option<String>, crate::Bounds<crate::Pixels>, u64)>>,
     gone: AtomicBool,
 }
 
@@ -256,7 +256,7 @@ impl Display {
                 });
                 // (The displays there are as it starts, with it: whoever asks
                 // first, a screen saver covering each, gets them all.)
-                let displays: Vec<(Option<String>, crate::Bounds<crate::Pixels>)> = client.displays().iter().map(|d| (d.name(), d.bounds())).collect();
+                let displays: Vec<(Option<String>, crate::Bounds<crate::Pixels>, u64)> = client.displays().iter().map(|d| (d.name(), d.bounds(), d.arrival())).collect();
                 let _ = ready_tx.send((commands, text_system, headless, displays));
                 let client = Rc::new(client);
                 ON_DISPLAY.with(|d| *d.borrow_mut() = Some(OnDisplay { client: client.clone(), stages: HashMap::new() }));
@@ -305,18 +305,24 @@ impl Display {
 
     /// Every display's bounds, in points, as last heard.
     pub(crate) fn displays(&self) -> Vec<crate::Bounds<crate::Pixels>> {
-        self.displays.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(_, bounds)| *bounds).collect()
+        self.displays.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(_, bounds, _)| *bounds).collect()
     }
 
     /// Every display's name (its output's: "eDP-1"), in [`Self::displays`]'
     /// order; None for one that has none yet.
     pub(crate) fn display_names(&self) -> Vec<Option<String>> {
-        self.displays.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(name, _)| name.clone()).collect()
+        self.displays.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(name, _, _)| name.clone()).collect()
+    }
+
+    /// Every display's name and [`crate::PlatformDisplay::arrival`], in
+    /// [`Self::displays`]' order.
+    pub(crate) fn display_arrivals(&self) -> Vec<(Option<String>, u64)> {
+        self.displays.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(name, _, arrival)| (name.clone(), *arrival)).collect()
     }
 
     /// Keeps what displays there are now (on the display thread).
     fn note_displays(&self, on: &OnDisplay) {
-        let now: Vec<(Option<String>, crate::Bounds<crate::Pixels>)> = on.client.displays().iter().map(|d| (d.name(), d.bounds())).collect();
+        let now: Vec<(Option<String>, crate::Bounds<crate::Pixels>, u64)> = on.client.displays().iter().map(|d| (d.name(), d.bounds(), d.arrival())).collect();
         *self.displays.lock().unwrap_or_else(|e| e.into_inner()) = now;
     }
 

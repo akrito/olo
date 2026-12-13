@@ -176,9 +176,19 @@ pub struct InProgressOutput {
     refresh_mhz: i32,
     logical_position: Option<(i32, i32)>,
     logical_size: Option<(i32, i32)>,
+    /// Olo: when this connection first heard of it ([`Output::arrival`]).
+    arrival: u64,
 }
 
+/// Olo: the next display's [`Output::arrival`].
+static NEXT_ARRIVAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 impl InProgressOutput {
+    /// A display just offered, numbered as it arrives.
+    fn arrived() -> Self {
+        InProgressOutput { arrival: NEXT_ARRIVAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed), ..Self::default() }
+    }
+
     fn complete(&self) -> Option<Output> {
         if let Some((position, size)) = self.position.zip(self.size) {
             let scale = self.scale.unwrap_or(1);
@@ -191,6 +201,7 @@ impl InProgressOutput {
                 transform: self.transform,
                 refresh_mhz: self.refresh_mhz,
                 logical: self.logical_position.zip(self.logical_size).map(|((x, y), (w, h))| [x, y, w, h]),
+                arrival: self.arrival,
             })
         } else {
             None
@@ -216,6 +227,10 @@ pub struct Output {
     /// as xdg-output says: at a fractional scale, not its mode over the
     /// whole number wl_output gives.
     pub logical: Option<[i32; 4]>,
+    /// Olo: a number given as this connection first heard of it, never
+    /// given again: a display unplugged and plugged back in is a new one,
+    /// whatever its name.
+    pub arrival: u64,
 }
 
 impl Output {
@@ -829,7 +844,7 @@ impl WaylandClient {
                     }
                     "wl_output" => {
                         let output = globals.registry().bind::<wl_output::WlOutput, _, _>(global.name, wl_output_version(global.version), &qh, ());
-                        in_progress_outputs.insert(output.id(), InProgressOutput::default());
+                        in_progress_outputs.insert(output.id(), InProgressOutput::arrived());
                         output_globals.insert(global.name, output.id());
                         wl_outputs.push(output);
                     }
@@ -970,12 +985,12 @@ impl WaylandClient {
 
 impl LinuxClient for WaylandClient {
     fn displays(&self) -> Vec<Rc<dyn PlatformDisplay>> {
-        self.0.borrow().outputs.iter().map(|(id, output)| Rc::new(WaylandDisplay { id: id.clone(), name: output.name.clone(), bounds: output.bounds_in_points() }) as Rc<dyn PlatformDisplay>).collect()
+        self.0.borrow().outputs.iter().map(|(id, output)| Rc::new(WaylandDisplay { id: id.clone(), name: output.name.clone(), bounds: output.bounds_in_points(), arrival: output.arrival }) as Rc<dyn PlatformDisplay>).collect()
     }
 
     fn display(&self, id: DisplayId) -> Option<Rc<dyn PlatformDisplay>> {
         self.0.borrow().outputs.iter().find_map(|(object_id, output)| {
-            (object_id.protocol_id() == id.0).then(|| Rc::new(WaylandDisplay { id: object_id.clone(), name: output.name.clone(), bounds: output.bounds_in_points() }) as Rc<dyn PlatformDisplay>)
+            (object_id.protocol_id() == id.0).then(|| Rc::new(WaylandDisplay { id: object_id.clone(), name: output.name.clone(), bounds: output.bounds_in_points(), arrival: output.arrival }) as Rc<dyn PlatformDisplay>)
         })
     }
 
@@ -1281,7 +1296,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                 "wl_output" => {
                     let output = registry.bind::<wl_output::WlOutput, _, _>(name, wl_output_version(version), qh, ());
 
-                    state.in_progress_outputs.insert(output.id(), InProgressOutput::default());
+                    state.in_progress_outputs.insert(output.id(), InProgressOutput::arrived());
                     state.output_globals.insert(name, output.id());
                     if let Some(manager) = &state.globals.xdg_output_manager {
                         manager.get_xdg_output(&output, qh, output.id());

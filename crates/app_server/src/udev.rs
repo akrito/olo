@@ -744,31 +744,35 @@ impl Backend for UdevData {
         info!("displays off");
     }
 
-    fn set_output_on(&mut self, output: &Output, on: bool) {
+    fn set_output_on(&mut self, output: &Output, on: bool) -> bool {
         let name = output.name();
         // (As it is already.)
         if on != self.outputs_off.contains(&name) {
-            return;
+            return true;
         }
-        let Some(id) = output.user_data().get::<UdevOutputId>().copied() else { return };
+        let Some(id) = output.user_data().get::<UdevOutputId>().copied() else { return on };
         if on {
             self.outputs_off.remove(&name);
             // The next frame on it turns it back on, as after the
             // displays slept.
             self.loop_handle.insert_idle(move |state| state.render(id.device_id, Some(id.crtc), state.clock.now()));
             info!(name, "display on");
-            return;
+            return true;
+        }
+        // Dark only once its picture is cleared: until then it is drawn
+        // on as before (the lock screen covers it, if locked), never left
+        // showing its last frame as if it were off.
+        let Some(surface) = self.backends.get_mut(&id.device_id).and_then(|b| b.surfaces.get_mut(&id.crtc)) else { return false };
+        if let Err(e) = surface.drm_output.with_compositor(|c| c.clear()) {
+            warn!(?e, name, "couldn't turn the display off");
+            return false;
         }
         self.outputs_off.insert(name.clone());
         if let Some(thread) = &self.input_thread {
             thread.view.lock().unwrap_or_else(|e| e.into_inner()).plane = None;
         }
-        if let Some(surface) = self.backends.get_mut(&id.device_id).and_then(|b| b.surfaces.get_mut(&id.crtc))
-            && let Err(e) = surface.drm_output.with_compositor(|c| c.clear())
-        {
-            warn!(?e, name, "couldn't turn the display off");
-        }
         info!(name, "display off");
+        true
     }
 
     fn set_white_point(&mut self, gains: [f64; 3]) {

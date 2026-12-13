@@ -2560,16 +2560,28 @@ impl<B: Backend + 'static> AnvilState<B> {
             sources.push((o.clone(), source));
         }
         let mut changed = Vec::new();
+        self.off_failed.clear();
         for (o, source) in &sources {
-            let (is_off, was_off) = (off.contains(o), self.displays_off.contains(o));
+            let (mut is_off, was_off) = (off.contains(o), self.displays_off.contains(o));
             if crate::render::mirror_source(o) == *source && is_off == was_off {
                 continue;
             }
-            crate::render::set_mirror_source(o, source.clone());
             if is_off != was_off {
-                self.backend_data.set_output_on(o, !is_off);
+                // One that can't be switched off stays lit, so it stays
+                // in the desktop (and under the lock screen, if locked):
+                // never out of it, showing its last frame.
+                if !self.backend_data.set_output_on(o, !is_off) {
+                    warn!(output = o.name(), "a display set to Off couldn't be switched off: it stays on");
+                    self.off_failed.push(o.clone());
+                    off.retain(|x| x != o);
+                    is_off = false;
+                    if crate::render::mirror_source(o) == *source && !was_off {
+                        continue;
+                    }
+                }
                 info!(output = o.name(), off = is_off, "display switched off or on");
             }
+            crate::render::set_mirror_source(o, source.clone());
             if source.is_some() || is_off {
                 // Its windows go as an unplugged display's do, and come
                 // back as it stops mirroring.
@@ -2765,11 +2777,17 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.apply_output_settings(&output);
         if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) || config.enabled.is_some() {
             self.apply_mirroring();
+            // Asked to switch off and couldn't: it stays on, and Off
+            // isn't kept, so it isn't tried again at the next start.
+            let failed = config.enabled == Some(false) && self.off_failed.contains(&output);
+            if failed {
+                self.settings.display.config_mut(&display_key(&output), name).enabled = None;
+            }
             self.follow_sensors();
             save_settings(&self.settings);
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();
-            return Ok(());
+            return if failed { Err(format!("{name} couldn't be switched off, so it stays on")) } else { Ok(()) };
         }
         self.space.map_output(&output, before.map(|g| g.loc).unwrap_or_default());
         if let (Some(old), Some(new)) = (before, self.space.output_geometry(&output)) {

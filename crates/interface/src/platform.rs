@@ -127,6 +127,13 @@ pub trait PlatformDisplay: Send + Sync + Debug {
         None
     }
 
+    /// Olo: a number given as this connection first heard of the
+    /// display, never given again (0 where none is kept). A display
+    /// unplugged and plugged back in under the same name is a new one.
+    fn arrival(&self) -> u64 {
+        0
+    }
+
     /// Get the default bounds for this display to place a window
     fn default_bounds(&self) -> Bounds<Pixels> {
         let bounds = self.bounds();

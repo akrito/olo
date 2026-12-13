@@ -27,6 +27,8 @@ pub(crate) const HEIGHT: i32 = 480;
 pub(crate) struct TestBackend {
     pub(crate) off: std::collections::HashSet<String>,
     pub(crate) woken: std::collections::HashSet<String>,
+    /// Displays whose picture can't be cleared: switching them off fails.
+    pub(crate) cant_switch_off: std::collections::HashSet<String>,
     monitors: Vec<Output>,
 }
 
@@ -44,12 +46,15 @@ impl Backend for TestBackend {
     fn wake(&mut self, outputs: Option<&[Output]>) {
         self.woken.extend(outputs.unwrap_or(&self.monitors).iter().map(Output::name));
     }
-    fn set_output_on(&mut self, output: &Output, on: bool) {
+    fn set_output_on(&mut self, output: &Output, on: bool) -> bool {
         if on {
             self.off.remove(&output.name());
+        } else if self.cant_switch_off.contains(&output.name()) {
+            return false;
         } else {
             self.off.insert(output.name());
         }
+        true
     }
     fn test_display(&self, name: &str) -> Result<Output, String> {
         self.monitors.iter().find(|o| o.name() == name).cloned().ok_or_else(|| format!("no test monitor {name}"))

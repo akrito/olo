@@ -2131,7 +2131,12 @@ impl PlatformWindow for WaylandWindow {
             _ => None,
         };
         state.display.as_ref().or_else(only).map(|(id, display)| {
-            Rc::new(WaylandDisplay { id: id.clone(), name: display.name.clone(), bounds: if display.logical.is_some() { display.bounds_in_points() } else { display.bounds.to_pixels(state.scale) } })
+            Rc::new(WaylandDisplay {
+                id: id.clone(),
+                name: display.name.clone(),
+                bounds: if display.logical.is_some() { display.bounds_in_points() } else { display.bounds.to_pixels(state.scale) },
+                arrival: display.arrival,
+            })
                 as Rc<dyn PlatformDisplay>
         })
     }

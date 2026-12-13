@@ -123,3 +123,30 @@ fn a_mirror_takes_over_and_the_panel_cancels_touch() {
         assert_eq!(rig.state.display_of(&w).as_ref(), Some(&rig.panels[1]));
     });
 }
+
+/// A display set to Off whose picture can't be cleared stays lit, so it
+/// stays in the desktop (and under the lock screen, if locked) instead of
+/// leaving it with its last frame showing. Preferences is told why, and
+/// Off isn't saved, so the next start doesn't try again.
+#[test]
+fn a_display_that_cant_be_switched_off_stays_lit_and_says_so() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_display_that_cant_be_switched_off_stays_lit_and_says_so", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.state.backend_data.cant_switch_off.insert("DSI-1".to_owned());
+        let off = olo_protocol::OutputConfig { enabled: Some(false), mirror: Some(String::new()), ..Default::default() };
+        let refused = rig.state.configure_output("DSI-1", off).unwrap_err();
+        assert!(refused.contains("couldn't be switched off"), "{refused}");
+        let panel = &rig.panels[0];
+        assert!(rig.state.space.outputs().any(|o| o == panel), "still in the desktop");
+        assert!(rig.state.backend_data.off.is_empty(), "never taken for dark");
+        assert_eq!(rig.state.settings.display.config(&display_key(panel), &panel.name()).and_then(|c| c.enabled), None, "Off isn't saved");
+        let info = rig.state.output_infos().into_iter().find(|o| o.name == "DSI-1").unwrap();
+        assert!(info.in_desktop(), "the lock screen and Deskbar treat it as lit");
+
+        // One that can be switched off still is.
+        let off = olo_protocol::OutputConfig { enabled: Some(false), mirror: Some(String::new()), ..Default::default() };
+        rig.state.configure_output("DSI-2", off).unwrap();
+        assert!(rig.state.backend_data.off.contains("DSI-2"));
+    });
+}

@@ -242,8 +242,9 @@ impl Backend for HeadlessData {
         tracing::info!(on, "displays (simulated)");
     }
 
-    fn set_output_on(&mut self, output: &Output, on: bool) {
+    fn set_output_on(&mut self, output: &Output, on: bool) -> bool {
         tracing::info!(output = output.name(), on, "a display (simulated)");
+        true
     }
 
     /// No scan-out to warm; logged so tests can follow a fade.
