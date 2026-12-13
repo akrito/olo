@@ -14,7 +14,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub(super) const UNLOCK_WITH_SCREEN: bool = false;
+pub(super) const UNLOCK_WITH_SCREEN: bool = true;
 
 /// Before starting the kit, use the same setting as olo-session does
 /// when it decides whether to set SSH_AUTH_SOCK.

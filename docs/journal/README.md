@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Unlock Passwords with the screen
+
+*06:20* — With Unlock with the Screen on, your login password opens the vault when you unlock the screen. If you chose File ▸ Lock in Passwords, the vault stays locked.
+
+![Unlock Passwords with the screen](2026-12-13/062017-unlock-passwords-with-the-screen.png)
+
 ### Armada forwards a host port
 
 *04:56* — Status > Ports shows the local address for each forwarded port. Select a row to open it in a browser, copy the address or stop forwarding.

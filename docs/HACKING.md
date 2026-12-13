@@ -32092,11 +32092,12 @@ original deadline. File ▸ Lock ends approval and keeps the vault locked
 until a password entered in Passwords or Deskbar opens it. Losing the
 connection locks the vault and retires outstanding checks.
 
-The receiver accepts at most one screen proof for a matching lock and
-unlock. It checks the manager, preference and manual lock and checks
-the attempt again when the worker replies. A face or finger needs a
-cached key. The release gate in the receiver currently discards every
-screen proof. An agent screen or a standalone copy has no private link.
+With Olo Passwords selected and Unlock with the Screen on, the receiver
+accepts at most one proof from the private link per screen lock and
+unlock. The login password can open the vault on first use or after
+an idle lock. A face or finger needs a cached key. Passwords checks
+the attempt again when the worker replies. An agent screen or a
+standalone copy has no private link.
 
 When a lock interrupts an edit, Passwords sends the unfinished item to
 the store worker before releasing the vault. The worker seals the edit
@@ -32164,12 +32165,13 @@ reload markers before boot and compares the files against SHA256SUMS
 in the guest. The report includes that manifest, the log and pictures.
 
 The `main` run reproduces the lost approval on fdc3939ab, which had
-the session side of reload. The `gated` run checks that a screen unlock
-leaves Passwords locked. The `candidate` run expects the screen password
-to open the vault when Unlock with the Screen is on. Both runs check
-that File ▸ Lock keeps it locked, even across an update and a screen
-unlock. The guest drives the private access tests for idle expiry and
-biometric replies. It uses its own desktop for the rest.
+the session side of reload. Use `gated` with the earlier build that
+kept the vault locked on screen unlock. Use `candidate` with the current
+build. It expects the screen password to open the vault when Unlock
+with the Screen is on. Both runs check that File ▸ Lock keeps the vault
+locked across an update and a screen unlock. The guest drives the private
+access tests for idle expiry and biometric replies. It uses its own
+desktop for the rest.
 
 Passwords handles requests from programs running as the same user
 (`SO_PEERCRED`) as keychain requests
