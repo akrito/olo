@@ -27342,3 +27342,9 @@ December in a date
 
 May as a month
 मई
+
+Connecting to the login service…
+लॉगिन सेवा से कनेक्ट हो रहा है…
+
+Enter your password
+अपना पासवर्ड लिखें

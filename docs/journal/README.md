@@ -6,11 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
-### Automatic rotation and brightness in Display preferences
+### The sign-in prompt follows the desktop language
 
-*09:37* — On this convertible, the screen rotates when you turn the tablet. To let the screen adapt to the light in the room, turn on “Adjust brightness automatically”.
+*11:55* — On the left, the password field is in Japanese but the prompt is in English. On the right, both use Japanese. The Greeter also translates the messages it shows while connecting and checking the password.
 
-![Automatic rotation and brightness in Display preferences](2026-12-13/093744-automatic-rotation-and-brightness-in-display-pre.png)
+![The sign-in prompt follows the desktop language](2026-12-13/115540-the-sign-in-prompt-follows-the-desktop-language.png)
+
 ### Deskbar leaves room for seconds
 
 *11:55* — The Spanish date (top) and Brazilian Portuguese date (bottom) ran into the time on the left. On the right, Deskbar uses smaller type to keep them apart.
@@ -22,6 +23,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:03* — On a German desktop, Sunday appears as “So.” in Deskbar and “Sonntag” above the calendar events. Date & Time, the lock screen and the sign-in screen use the same date and clock formats.
 
 ![Deskbar shows the date in the desktop language](2026-12-13/110317-deskbar-shows-the-date-in-the-desktop-language.png)
+
+### Automatic rotation and brightness in Display preferences
+
+*09:37* — On this convertible, the screen rotates when you turn the tablet. To let the screen adapt to the light in the room, turn on “Adjust brightness automatically”.
+
+![Automatic rotation and brightness in Display preferences](2026-12-13/093744-automatic-rotation-and-brightness-in-display-pre.png)
 
 ### Weather waits for Passwords in Deskbar
 

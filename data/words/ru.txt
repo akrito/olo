@@ -27864,3 +27864,9 @@ December in a date
 
 May as a month
 май
+
+Connecting to the login service…
+Подключение к службе входа…
+
+Enter your password
+Введите пароль

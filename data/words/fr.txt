@@ -27343,3 +27343,9 @@ décembre
 
 May as a month
 mai
+
+Connecting to the login service…
+Connexion au service d’ouverture de session…
+
+Enter your password
+Saisissez votre mot de passe

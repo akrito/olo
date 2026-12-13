@@ -27339,3 +27339,9 @@ Dezember
 
 May as a month
 Mai
+
+Connecting to the login service…
+Verbindung zum Anmeldedienst wird hergestellt …
+
+Enter your password
+Geben Sie Ihr Passwort ein

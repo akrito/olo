@@ -27339,3 +27339,9 @@ december
 
 May as a month
 mei
+
+Connecting to the login service…
+Verbinding maken met de aanmeldservice…
+
+Enter your password
+Typ uw wachtwoord

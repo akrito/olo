@@ -219,12 +219,12 @@ impl Greeter {
             return n.clone();
         }
         if self.checking {
-            return ("Checking…".to_owned(), false);
+            return (olo_kit::tr!("Checking…").to_owned(), false);
         }
         if self.to_daemon.is_none() {
-            return ("Connecting to the login service…".to_owned(), false);
+            return (olo_kit::tr!("Connecting to the login service…").to_owned(), false);
         }
-        ("Enter your password".to_owned(), false)
+        (olo_kit::tr!("Enter your password").to_owned(), false)
     }
 
     /// The panel is told what it shows now.

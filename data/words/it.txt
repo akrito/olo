@@ -27344,3 +27344,9 @@ dicembre
 
 May as a month
 maggio
+
+Connecting to the login service…
+Connessione al servizio di accesso…
+
+Enter your password
+Inserisci la password

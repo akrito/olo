@@ -9025,3 +9025,5 @@ October in a date
 November in a date
 December in a date
 May as a month
+Connecting to the login service…
+Enter your password
