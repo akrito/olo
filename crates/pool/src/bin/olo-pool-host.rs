@@ -60,7 +60,12 @@ fn main() -> std::process::ExitCode {
             match host::ask_here(&line) {
                 Ok(said) => {
                     print!("{said}");
-                    std::process::ExitCode::SUCCESS
+                    // Status and View can report a problem with the pool
+                    // in an otherwise complete answer.
+                    match serde_json::from_str::<serde_json::Value>(&said) {
+                        Ok(reply) if reply["error"].is_null() || reply["accounts"].is_array() => std::process::ExitCode::SUCCESS,
+                        _ => std::process::ExitCode::FAILURE,
+                    }
                 }
                 Err(why) => {
                     eprintln!("olo-pool-host: {why}");
@@ -172,12 +177,16 @@ fn service(what: &str) -> std::process::ExitCode {
     let did = match what {
         "status" => Some((true, String::new())),
         "start" => systemctl(&["start", UNIT]),
-        // (Asked to stop itself first, so what it has to write is written;
-        // then the unit, so systemd doesn't start it again.)
-        "stop" => {
-            let _ = host::ask_here("{\"do\":\"stop\"}");
-            systemctl(&["stop", UNIT])
-        }
+        // A host that answers can refuse Stop if the save failed.
+        // With no answer the unit may still be starting or restarting.
+        "stop" => match host::ask_here(r#"{"do":"stop"}"#) {
+            Err(_) => systemctl(&["stop", UNIT]),
+            Ok(said) => match serde_json::from_str::<serde_json::Value>(&said) {
+                Ok(reply) if reply["stopping"] == true && reply["error"].is_null() => systemctl(&["stop", UNIT]),
+                Ok(reply) => Some((false, reply["error"].as_str().unwrap_or("The Token Pool did not confirm that it stopped.").to_owned())),
+                Err(why) => Some((false, why.to_string())),
+            },
+        },
         // A first change cannot start between reading the markers and
         // restarting the unit. With a marker, let the running owner
         // check its successor before giving up the listeners.
@@ -407,11 +416,17 @@ fn serve() -> std::process::ExitCode {
     let mut got: libc::c_int = 0;
     // SAFETY: waits for one of the two signals blocked above.
     unsafe { libc::sigwait(&signals, &mut got) };
-    // Flush pending writes BEFORE retiring drain (`save_once` skips writes once retired).
-    shared.flush();
-    shared.drain.retire();
+    // The user unit inherits the manager's stop timeout. Allow one
+    // upstream renewal (30 s) and a little time for the vault write.
+    let saved = shared.stop(std::time::Duration::from_secs(35));
     let _ = std::fs::remove_file(host::socket());
-    std::process::ExitCode::SUCCESS
+    match saved {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("olo-pool-host: stopping on signal {got} with unsaved accounts. {why}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }
 
 fn point_clients(ready: &gateway::ProxyReady, proxy: u16) {
@@ -427,8 +442,42 @@ fn point_clients(ready: &gateway::ProxyReady, proxy: u16) {
 }
 
 #[cfg(test)]
+#[path = "../test_child.rs"]
+mod test_child;
+
+#[cfg(test)]
 #[path = "../../../../tools/dev/test_dir.rs"]
 mod test_dir;
+
+#[test]
+fn service_stop_reaches_the_unit_when_no_host_answers() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    if std::env::var_os("OLO_TEST_SERVICE_STOP").is_none() {
+        let home = test_dir::new("stop-");
+        let root = home.path();
+        let stub = root.join("systemctl");
+        fs::write(&stub, "#!/bin/sh\necho \"$@\" >> \"$HOME/commands\"\n").unwrap();
+        fs::set_permissions(stub, fs::Permissions::from_mode(0o700)).unwrap();
+        test_child::run(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .env_clear()
+                .current_dir(root)
+                .env("OLO_TEST_SERVICE_STOP", "1")
+                .env("PATH", root)
+                .env("HOME", root)
+                .env("XDG_STATE_HOME", root)
+                .env("XDG_RUNTIME_DIR", root)
+                .env("TMPDIR", root),
+        );
+        return;
+    }
+    let root = std::env::current_dir().unwrap();
+    assert_eq!(std::env::var_os("PATH").unwrap(), root);
+    assert_eq!(host::socket(), root.join("olo/pool-host.sock"));
+    assert_eq!(service("stop"), std::process::ExitCode::SUCCESS);
+    assert!(fs::read_to_string(root.join("commands")).unwrap().lines().any(|line| line == "--user stop olo-pool.service"));
+}
 
 #[test]
 #[ignore = "live: host startup with a loopback pool in a private home"]
@@ -440,24 +489,23 @@ fn restarting_the_host_repairs_the_proxy_without_losing_a_pause() {
     if std::env::var_os("OLO_TEST_HOST_START").is_none() {
         let home = test_dir::new("pool-start-");
         let root = home.path();
-        let child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--ignored", "--exact", "restarting_the_host_repairs_the_proxy_without_losing_a_pause"])
-            .env_clear()
-            .current_dir(root)
-            .env("OLO_TEST_HOST_START", "1")
-            .env("HOME", root)
-            .env("XDG_CONFIG_HOME", root.join("config"))
-            .env("XDG_STATE_HOME", root.join("state"))
-            .env("XDG_RUNTIME_DIR", root.join("run"))
-            .env("CODEX_HOME", root.join("codex"))
-            .env("CLAUDE_CONFIG_DIR", root.join("claude"))
-            .env("TMPDIR", root)
-            .env("OLO_POOL_PORT", "0")
-            .env("OLO_POOL_PROXY_PORT", "0")
-            .env("OLO_POOL_NO_TUNNEL", "1")
-            .status()
-            .unwrap();
-        assert!(child.success());
+        test_child::run(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("--ignored")
+                .env_clear()
+                .current_dir(root)
+                .env("OLO_TEST_HOST_START", "1")
+                .env("HOME", root)
+                .env("XDG_CONFIG_HOME", root.join("config"))
+                .env("XDG_STATE_HOME", root.join("state"))
+                .env("XDG_RUNTIME_DIR", root.join("run"))
+                .env("CODEX_HOME", root.join("codex"))
+                .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+                .env("TMPDIR", root)
+                .env("OLO_POOL_PORT", "0")
+                .env("OLO_POOL_PROXY_PORT", "0")
+                .env("OLO_POOL_NO_TUNNEL", "1"),
+        );
         return;
     }
 

@@ -33743,6 +33743,19 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     or Codex), not by address, since a host has other people on it. It
     captures its own installed clients (`capture::follow`, inotify, no
     CPU at rest) and claims reset credits for its own accounts.
+  - **Stopping a host.** Stop and Upgrade wait up to 65 seconds for the
+    vault to save, including the time a sign-in renewal holds the lock.
+    If the save fails, the pool keeps serving. `ctl` prints the error
+    reply and exits nonzero. `service stop` asks systemd to stop the
+    unit if the host confirms the save or if no host answers, as can
+    happen while the unit is restarting. SIGTERM and SIGINT give
+    the saver 35 seconds. The unit inherits the service manager's stop
+    timeout, so a shorter local setting can cut that wait short. If
+    the save fails, the host logs why and exits nonzero. A forced stop
+    can lose recent usage and a renewed sign-in. If the provider has
+    spent the old refresh token, sign in again. Stop and Upgrade save
+    usage through the last snapshot. Later usage counts can be
+    lost. Waiting for each new count could keep a busy pool running.
   - *The control socket* (`host.rs`: `host::Ask`, a line of JSON in, a
     line out, `{"ok":true,…}` or `{"error":"…"}`; `host::VERSION` 3) is
     how a pool is shown and managed by anything but its own window: a

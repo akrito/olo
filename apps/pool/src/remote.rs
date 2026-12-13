@@ -248,6 +248,13 @@ async fn ask_surely<R: Reach>(reach: &R, ask: &Ask) -> Result<Value, Failed> {
         return Err(unsure(olo_kit::words::tr("The Token Pool there answered more than an answer is.").to_string()));
     }
     if !ok {
+        // ctl returns nonzero for a refusal too. Only a complete refusal
+        // proves that a Take left the sign-in with the giver.
+        if let Ok(reply) = serde_json::from_str::<Value>(&output)
+            && let Some(why) = reply["error"].as_str()
+        {
+            return Err(Failed::Refused(why.to_owned()));
+        }
         return Err(unsure(if output.trim().is_empty() { olo_kit::words::tr("The Token Pool there didn’t answer.").to_string() } else { last(&output) }));
     }
     // (Its answer is the last line it wrote, of both its outputs as one.)
@@ -1144,6 +1151,43 @@ async fn watch<R: Reach>(reach: R, came: mpsc::UnboundedSender<Came>, no: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn only_a_complete_refusal_returns_the_sign_in_to_the_giver() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        #[derive(Clone)]
+        struct Peer {
+            refusal: Option<&'static str>,
+            returned: Arc<AtomicBool>,
+        }
+        impl Reach for Peer {
+            async fn command(&self, _: &str, input: Option<&[u8]>) -> Result<(bool, String), String> {
+                let request: Ask = serde_json::from_slice(input.unwrap()).unwrap();
+                match (request, self.refusal) {
+                    (Ask::Give { .. }, None) => Ok((true, r#"{"ok":true,"accounts":[{"name":"Sam","provider":"claude","credential":{"access":"fake"}}]}"#.into())),
+                    (Ask::Take { .. }, Some(answer)) => Ok((false, answer.into())),
+                    (Ask::Take { accounts, .. }, None) => {
+                        assert_eq!(accounts[0].name, "Sam");
+                        self.returned.store(true, Ordering::Relaxed);
+                        Ok((true, r#"{"ok":true,"taken":[]}"#.into()))
+                    }
+                    _ => panic!("unexpected request"),
+                }
+            }
+            async fn follow(&self, _: &str, _: &mut (dyn FnMut(&[u8]) -> bool + Send)) -> Followed {
+                unreachable!()
+            }
+        }
+        for (answer, returned) in [(r#"{"error":"vault full"}"#, true), ("", false), (r#"{"error":"vault full""#, false)] {
+            let from = Peer { refusal: None, returned: Default::default() };
+            let to = Peer { refusal: Some(answer), returned: Default::default() };
+            hand_over(Giver::Host(&from), "sam", vec!["a".into()], &to, "kim", "kim").await.unwrap_err();
+            assert_eq!(from.returned.load(Ordering::Relaxed), returned, "{answer}");
+        }
+    }
 
     /// What a host answers the probe, read: no pool; one from before this
     /// Olo (which must be updated before it can be shown); this Olo's own,

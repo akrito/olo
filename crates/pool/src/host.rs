@@ -347,6 +347,10 @@ impl Shared {
 /// following the newer copy.
 pub const KEPT_ENV: &str = "OLO_POOL_HOST_KEPT";
 
+// Allow a renewal to hold the file lock for the store's full wait,
+// plus time for the saver to write and reply.
+const SAVE_WITHIN: Duration = crate::store::LOCK_WAIT.saturating_add(Duration::from_secs(5));
+
 /// Answers one asking (public for tests over the wire). `Watch`, `Stop`
 /// and `Upgrade` are the listener's own ([`serve`]).
 pub fn answer(shared: &Arc<Shared>, ask: Ask) -> Value {
@@ -450,12 +454,10 @@ pub fn answer(shared: &Arc<Shared>, ask: Ask) -> Value {
             Ok(taken) => json!({"ok": true, "taken": taken}),
             Err(why) => failed(why),
         },
-        Ask::Stop => {
-            // Flush pending writes BEFORE retiring drain (`save_once` skips writes once retired).
-            shared.flush();
-            shared.drain.retire();
-            json!({"stopping": true})
-        }
+        Ask::Stop => match shared.stop(SAVE_WITHIN) {
+            Ok(()) => json!({"stopping": true}),
+            Err(why) => failed(format!("The Token Pool is still running. It couldn’t save the accounts. {why}")),
+        },
         // (Done once answered: `serve`'s loop.)
         Ask::Upgrade => json!({"upgrading": true}),
         Ask::Restart => failed("a restart is the listener’s own".into()),
@@ -499,11 +501,11 @@ fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
     if !shared.drain.for_a_copy(&mut cmd) {
         return Err(HandOverError::Failed("nothing listens to hand over".into()));
     }
+    let saved = shared.last_save(SAVE_WITHIN).map_err(HandOverError::Failed)?;
     // (The asking socket's name is the copy's from now: it won't start
     // while something answers there.)
     let _ = std::fs::remove_file(socket());
     let finishing = shared.drain.finishing();
-    shared.flush();
     match &finishing {
         Some(fd) => {
             cmd.env(crate::drain::FINISHING_ENV, fd.as_raw_fd().to_string());
@@ -522,12 +524,14 @@ fn hand_over(shared: &Arc<Shared>) -> Result<u32, HandOverError> {
         Ok(child) => child,
         Err(e) => {
             shared.drain.finished();
+            drop(saved);
             // (Asked here again, as before.)
             let _ = serve(shared.clone());
             return Err(HandOverError::Failed(format!("the new version couldn’t start: {e}")));
         }
     };
     shared.drain.retire();
+    drop(saved);
     drop(_claims_held);
     let (shared, kept) = (shared.clone(), std::env::var_os(KEPT_ENV).is_some());
     let _ = std::thread::Builder::new().name("pool-host-handed-over".into()).spawn(move || {
@@ -667,9 +671,12 @@ fn listen(shared: Arc<Shared>, path: PathBuf, take_over: bool) -> std::io::Resul
                 }
                 Ask::Stop => {
                     let said = answer(&shared, Ask::Stop);
+                    let stopping = said["stopping"] == true;
                     reply(&mut stream, said);
-                    let _ = std::fs::remove_file(&path);
-                    std::process::exit(0);
+                    if stopping {
+                        let _ = std::fs::remove_file(&path);
+                        std::process::exit(0);
+                    }
                 }
                 // (A host's restart is an upgrade to the version it has: the
                 // same hand-over, nothing under way cut.)
@@ -794,8 +801,42 @@ pub fn read_said(stream: &UnixStream, within: Duration) -> Result<String, String
 }
 
 #[cfg(test)]
+#[path = "test_child.rs"]
+mod test_child;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_stop_keeps_the_control_socket_open() {
+        // A mistaken exit(0) in the listener must fail this test.
+        if std::env::var_os("OLO_TEST_FAILED_STOP").is_none() {
+            let home = crate::test_dir::new("stop-");
+            test_child::run(
+                std::process::Command::new(std::env::current_exe().unwrap()).current_dir(home.path()).env_clear().env("HOME", home.path()).env("TMPDIR", home.path()).env("OLO_TEST_FAILED_STOP", "1"),
+            );
+            return;
+        }
+        let dir = std::env::current_dir().unwrap();
+        let blocked = dir.join("vault");
+        std::fs::write(&blocked, b"not a directory").unwrap();
+        let store = crate::store::Store::with_key(blocked.join("pool.vault"), [7; 32]);
+        let shared = Shared::new(Default::default(), Some(store), crate::upstream::Upstreams::fake("http://127.0.0.1:9"), || {});
+        shared.set_hosted();
+        let path = dir.join("control");
+        serve_at(shared.clone(), path.clone()).unwrap();
+        let ask = |line: &[u8]| {
+            let mut stream = UnixStream::connect(&path).unwrap();
+            stream.write_all(line).unwrap();
+            let answer = read_said(&stream, Duration::from_secs(75)).unwrap();
+            serde_json::from_str::<Value>(&answer).unwrap()
+        };
+        let reply = ask(b"{\"do\":\"stop\"}\n");
+        assert!(reply["error"].is_string() && reply["stopping"] != true, "{reply}");
+        assert!(!shared.drain.retired());
+        assert_eq!(ask(b"{\"do\":\"status\"}\n")["hosted"], true);
+    }
 
     /// An asking on the control socket is read whole within its time and
     /// no longer than one is, never to its end however long it runs, nor

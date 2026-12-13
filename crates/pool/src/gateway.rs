@@ -264,6 +264,53 @@ enum Save {
     Checked(std::sync::mpsc::Sender<()>),
 }
 
+// The saver runs one batch at a time. A renewal or a direct write can
+// run beside it. Count them from before the provider spends a token, or
+// the writer takes the file lock, until the new state is saved or queued.
+#[derive(Default)]
+struct Writes {
+    revision: u64,
+    active: usize,
+    finishing: bool,
+    closed: bool,
+}
+
+struct Writer<'a>(&'a Shared);
+
+impl Drop for Writer<'_> {
+    fn drop(&mut self) {
+        let mut writes = self.0.writes.lock().unwrap();
+        writes.active -= 1;
+        if writes.active == 0 && writes.finishing {
+            self.0.idle.notify_all();
+        }
+    }
+}
+
+/// Keep writers out between the last save and starting the next host.
+/// A failed start gives the running host its writers back.
+pub(crate) struct LastSave<'a> {
+    shared: &'a Shared,
+    stopped: bool,
+}
+
+impl Drop for LastSave<'_> {
+    fn drop(&mut self) {
+        let mut writes = self.shared.writes.lock().unwrap();
+        writes.finishing = false;
+        if writes.closed && !self.stopped {
+            // After handover, a request already in flight can still
+            // renew its own sign-in under the shared file lock.
+            writes.closed = false;
+            if !self.shared.drain.retired() {
+                // Include bookkeeping that arrived while spawn failed.
+                let _ = self.shared.save.send(Save::Now);
+            }
+        }
+        self.shared.idle.notify_all();
+    }
+}
+
 /// The longest a request's bookkeeping waits to be written (Ben's pool,
 /// 2026-11-15: each request asked for two saves, so with agents at work
 /// the sealed file was written more than once a second, 38 times in 30 s:
@@ -302,6 +349,8 @@ pub struct Shared {
     /// (`false` for in-memory test pools so they never touch `~/.local/state`).
     capture_disk: bool,
     save: std::sync::mpsc::Sender<Save>,
+    writes: Mutex<Writes>,
+    idle: olo_sync::Condvar,
     changed: Box<dyn Fn() + Send + Sync>,
     runtime: Mutex<Option<tokio::runtime::Handle>>,
     /// Make the sealed store when there's first something to keep.
@@ -702,6 +751,8 @@ impl Shared {
             profile_locks: Mutex::new(HashMap::new()),
             capture_disk,
             save: tx,
+            writes: Mutex::new(Writes::default()),
+            idle: olo_sync::Condvar::new(),
             changed: Box::new(changed),
             runtime: Mutex::new(None),
             lazy,
@@ -794,9 +845,79 @@ impl Shared {
         shared
     }
 
+    fn enqueue(&self, save: Save) -> Result<(), String> {
+        let mut writes = self.writes.lock().unwrap();
+        if writes.closed {
+            return Err("The pool is stopping.".into());
+        }
+        // Usage joins the next snapshot. If it forced another save,
+        // a steady stream of requests could prevent Stop or Upgrade.
+        if !matches!(save, Save::Later) {
+            writes.revision = writes.revision.wrapping_add(1);
+        }
+        self.save.send(save).map_err(|_| "The pool’s saver has stopped.".to_owned())
+    }
+
+    fn writer(&self) -> Result<Writer<'_>, String> {
+        let mut writes = self.writes.lock().unwrap();
+        if writes.closed {
+            return Err("The pool is stopping.".into());
+        }
+        writes.active += 1;
+        writes.revision = writes.revision.wrapping_add(1);
+        Ok(Writer(self))
+    }
+
+    /// Wait for a successful save with no newer work. The caller alone
+    /// retires the host. A delayed reply after a timeout cannot retire it.
+    pub(crate) fn last_save(&self, within: Duration) -> Result<LastSave<'_>, String> {
+        let end = std::time::Instant::now() + within;
+        let left = || end.saturating_duration_since(std::time::Instant::now());
+        let late = || "The pool couldn’t finish saving its accounts in time.".to_owned();
+        let writes = self.writes.lock().unwrap();
+        let (mut writes, _) = self.idle.wait_timeout_while(writes, left(), |w| w.finishing).unwrap();
+        if writes.closed || self.drain.retired() {
+            return Err("The pool has already stopped.".into());
+        }
+        if writes.finishing {
+            return Err(late());
+        }
+        writes.finishing = true;
+        drop(writes);
+        let last = LastSave { shared: self, stopped: false };
+        loop {
+            let writes = self.writes.lock().unwrap();
+            let (writes, _) = self.idle.wait_timeout_while(writes, left(), |w| w.active != 0).unwrap();
+            if writes.active != 0 {
+                return Err(late());
+            }
+            let revision = writes.revision;
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.save.send(Save::Kept(tx)).map_err(|_| "The pool’s saver has stopped.".to_owned())?;
+            drop(writes);
+            rx.recv_timeout(left()).map_err(|_| late())??;
+            let mut writes = self.writes.lock().unwrap();
+            if left().is_zero() {
+                return Err(late());
+            }
+            if writes.revision == revision {
+                writes.closed = true;
+                return Ok(last);
+            }
+        }
+    }
+
+    /// Stop only after the last vault write has succeeded.
+    pub fn stop(&self, within: Duration) -> Result<(), String> {
+        let mut saved = self.last_save(within)?;
+        self.drain.retire();
+        saved.stopped = true;
+        Ok(())
+    }
+
     /// Something of the accounts changed: save it, and show it.
     pub fn touch(&self) {
-        let _ = self.save.send(Save::Now);
+        let _ = self.enqueue(Save::Now);
         self.say_changed();
     }
 
@@ -817,7 +938,7 @@ impl Shared {
     /// used): shown now, saved with the next save or within
     /// `USAGE_EVERY`.
     pub fn noted(&self) {
-        let _ = self.save.send(Save::Later);
+        let _ = self.enqueue(Save::Later);
         self.say_changed();
     }
 
@@ -825,7 +946,7 @@ impl Shared {
     /// seconds at most): before another copy reads the file (a handover).
     pub fn flush(&self) {
         let (tx, rx) = std::sync::mpsc::channel();
-        if self.save.send(Save::Flush(tx)).is_ok() {
+        if self.enqueue(Save::Flush(tx)).is_ok() {
             let _ = rx.recv_timeout(Duration::from_secs(3));
         }
     }
@@ -838,7 +959,7 @@ impl Shared {
     /// memory alone, and gone when Token Pool next started).
     pub fn keep(&self, within: Duration) -> Result<(), String> {
         let (tx, rx) = std::sync::mpsc::channel();
-        self.save.send(Save::Kept(tx)).map_err(|_| "The pool’s saver has stopped.".to_owned())?;
+        self.enqueue(Save::Kept(tx))?;
         rx.recv_timeout(within).map_err(|_| "Saving the pool’s accounts is taking longer than it should.".to_owned())?
     }
 
@@ -1562,6 +1683,7 @@ impl Shared {
         if (renewed_there || refused.is_none_or(|rejected| current.access != rejected.access)) && !due {
             return Ok(current);
         }
+        let _renewal = self.writer().map_err(Failure::Other)?;
         match upstream::refresh(&self.client_for(id), &self.up, provider, &current, self.like(id).as_ref()).await {
             Ok(c) => {
                 let c = {
@@ -1677,6 +1799,7 @@ impl Shared {
     /// A single durable step of an ownership change. The lock is never
     /// held while waiting for streams or renewals to end.
     pub(crate) fn ownership_step<T, R>(&self, flush: bool, validate: impl FnOnce(&Store) -> Result<T, String>, apply: impl FnOnce(&Store, T) -> Result<R, String>) -> Result<R, String> {
+        let _write = self.writer()?;
         let path = crate::store::path().with_extension("lock");
         let lock = if flush { crate::store::lock_at(&path) } else { crate::store::lock_within(&path, Duration::ZERO) };
         let _held = lock.ok_or(crate::ownership::BUSY)?;
@@ -2593,6 +2716,7 @@ impl Shared {
     /// Save now and say whether it was kept (none to keep it in, as in
     /// tests: kept enough).
     async fn save_checked(&self) -> Result<(), String> {
+        let _write = self.writer()?;
         tokio::task::block_in_place(|| self.write(true)).map_err(|e| format!("The pool couldn’t keep the claim before making it: {e}"))
     }
 
@@ -6378,6 +6502,75 @@ mod tests {
     }
 
     const HANG_GUARD: Duration = Duration::from_secs(75);
+
+    #[test]
+    fn a_busy_pool_can_stop_while_requests_keep_arriving() {
+        let mut saved = Saved::default();
+        saved.accounts.push(Account::new("sam".into(), "Sam".into(), Provider::Claude));
+        let window = Arc::new(Mutex::new(std::sync::Weak::<Shared>::new()));
+        let changed = window.clone();
+        let shared = Shared::new(saved, None, Upstreams::fake("http://127.0.0.1:9"), move || {
+            let Some(s) = changed.lock().unwrap().upgrade() else { return };
+            // Each save clears the error and calls the window before
+            // replying. Count a request then and arm the next save.
+            // The request's own notification sees the error still set.
+            let mut p = s.pool.lock().unwrap();
+            if p.save_error.is_some() {
+                return;
+            }
+            p.save_error = Some("vault full".into());
+            let total = &mut p.saved.accounts[0].total;
+            total.requests += 1;
+            let requests = total.requests;
+            drop(p);
+            s.noted();
+            assert_eq!(requests, 1, "Stop repeated the save for usage alone");
+        });
+        *window.lock().unwrap() = Arc::downgrade(&shared);
+        shared.pool.lock().unwrap().save_error = Some("vault full".into());
+        shared.stop(HANG_GUARD).unwrap();
+        assert_eq!(shared.pool.lock().unwrap().saved.accounts[0].total.requests, 1);
+    }
+
+    #[test]
+    fn a_timed_out_stop_leaves_the_saver_running() {
+        let dir = crate::test_dir::new("pool-");
+        let path = dir.path().join("pool.vault");
+        let store = Store::with_key(path.clone(), [7; 32]);
+        let held = crate::store::lock_within(&store.lock_path(), Duration::ZERO).unwrap();
+        let shared = Shared::new(Saved::default(), Some(store), Upstreams::fake("http://127.0.0.1:9"), || {});
+        shared.set_never_credits(true);
+        let (tx, rx) = std::sync::mpsc::channel();
+        shared.save.send(Save::Kept(tx)).unwrap();
+        assert!(shared.stop(Duration::ZERO).is_err());
+        drop(held);
+        rx.recv_timeout(HANG_GUARD).unwrap().unwrap();
+        assert!(Store::with_key(path, [7; 32]).read().unwrap().never_credits);
+        assert!(!shared.drain.retired());
+        shared.stop(HANG_GUARD).unwrap();
+        assert!(shared.drain.retired());
+    }
+
+    #[test]
+    fn stop_keeps_a_change_queued_as_the_vault_recovers() {
+        // Clearing a save error tells the window. Make a change on
+        // that notification, after the snapshot but before the reply.
+        let dir = crate::test_dir::new("pool-");
+        let path = dir.path().join("pool.vault");
+        let store = Store::with_key(path.clone(), [7; 32]);
+        let window = Arc::new(Mutex::new(None::<std::sync::Weak<Shared>>));
+        let changed = window.clone();
+        let shared = Shared::new(Saved::default(), Some(store), Upstreams::fake("http://127.0.0.1:9"), move || {
+            let notify = changed.lock().unwrap().take();
+            if let Some(s) = notify.and_then(|s| s.upgrade()) {
+                s.set_never_credits(true);
+            }
+        });
+        shared.pool.lock().unwrap().save_error = Some("vault full".into());
+        *window.lock().unwrap() = Some(Arc::downgrade(&shared));
+        shared.stop(HANG_GUARD).unwrap();
+        assert!(Store::with_key(path, [7; 32]).read().unwrap().never_credits);
+    }
 
     /// Each request used to trigger a vault write. Bookkeeping should
     /// wait for an account change or a flush at handover.
