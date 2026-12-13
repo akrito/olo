@@ -18,6 +18,7 @@ static GLOBAL: profiling::tracy_client::ProfiledAllocator<std::alloc::System> = 
 // Allow in this function because of existing usage
 #[allow(clippy::uninlined_format_args)]
 fn main() {
+    olo_crash::install();
     // A second reload can arrive while we read the first one's layout.
     // Keep that stop request through startup and save the windows still
     // due back, even if the main loop never runs.
@@ -27,7 +28,6 @@ fn main() {
     if matches!(backend, Some("--headless" | "--tty-udev" | "--winit")) {
         app_server::stop_on_signals(&running).expect("install app_server stop handlers");
     }
-    olo_crash::install();
     // What a thread needed for a moment (the wallpaper's decoding: 35 MiB
     // to show 5) goes back to the system when it is freed, on every
     // screen this serves.
