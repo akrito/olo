@@ -1,9 +1,10 @@
 //! The camera's stream, on a thread of its own. Each frame is made the
 //! preview's size in device pixels and handed to the window, the latest
-//! only, one waiting at a time, as the recording's bubble does. A frame
-//! is kept whole only when a photo asks for it, and given to the
-//! recorder while a video records. Dropping the camera at the end stops
-//! the stream, and its light goes off.
+//! only, one waiting at a time, as the recording's bubble does. While
+//! the window is out of sight (a video recording keeps the camera on) no
+//! preview is made. A frame is kept whole only when a photo asks for it,
+//! and given to the recorder while a video records. Dropping the camera
+//! at the end stops the stream, and its light goes off.
 
 use std::sync::{
     Arc,
@@ -26,6 +27,8 @@ pub struct Shared {
     /// kept from one stream to the next.
     pub room: Arc<AtomicU64>,
     pub mirrored: AtomicBool,
+    /// The window is out of sight: no preview is made.
+    pub hidden: AtomicBool,
     /// A photo is wanted: the next frame, whole.
     pub photo: AtomicBool,
     /// The video being recorded.
@@ -83,7 +86,8 @@ pub fn start(source: Source, key: Option<String>, shared: Arc<Shared>, tell: imp
                 feed.give(&frame);
             }
             let (w, h) = shared.room();
-            let preview = (w > 0 && h > 0).then(|| fit(&frame, (w, h), shared.mirrored.load(Ordering::Relaxed))).flatten();
+            let shown = !shared.hidden.load(Ordering::Relaxed);
+            let preview = (shown && w > 0 && h > 0).then(|| fit(&frame, (w, h), shared.mirrored.load(Ordering::Relaxed))).flatten();
             if shared.photo.swap(false, Ordering::Relaxed) {
                 tell(Event::Photo(frame));
             }

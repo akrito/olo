@@ -2149,6 +2149,10 @@ pub struct Settings {
     /// client omits the choice when it saves an unrelated setting.
     #[serde(default)]
     pub check_for_system_updates: Option<bool>,
+    /// Camera's settings (Preferences ▸ Camera). An older client omits
+    /// them when it saves an unrelated setting.
+    #[serde(default)]
+    pub camera: CameraSettings,
     #[serde(default = "RexSettings::deserialized_omitted")]
     pub rex: RexSettings,
     /// Screen recordings (Screenshot ▸ Record).
@@ -2919,6 +2923,31 @@ pub struct ChromeSettings {
 impl ChromeSettings {
     fn deserialized_omitted() -> Self {
         Self { use_installed: false, omitted: OmittedFlag(true) }
+    }
+}
+
+/// Camera's settings (Preferences ▸ Camera). Each is None where a client
+/// that doesn't know it saved the settings, and app_server keeps the
+/// choice made before; None reads as off.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct CameraSettings {
+    /// A photo or video another program asks for (`olo-camera --photo`,
+    /// an agent's menu command) waits for the person's OK on screen
+    /// before its countdown starts.
+    pub confirm_on_screen: Option<bool>,
+    /// Photos and videos are saved as the preview shows them (mirrored
+    /// while Camera ▸ Mirror Preview is on), not as the camera sees.
+    pub save_as_previewed: Option<bool>,
+}
+
+impl CameraSettings {
+    pub fn confirms(&self) -> bool {
+        self.confirm_on_screen.unwrap_or(false)
+    }
+
+    pub fn saves_as_previewed(&self) -> bool {
+        self.save_as_previewed.unwrap_or(false)
     }
 }
 
@@ -4155,6 +4184,7 @@ impl Default for Settings {
             tracker: TrackerSettings::default(),
             chrome: ChromeSettings::default(),
             check_for_system_updates: Some(true),
+            camera: CameraSettings::default(),
             rex: RexSettings::default(),
             screen_recording: ScreenRecordingSettings::default(),
             video: VideoSettings::default(),

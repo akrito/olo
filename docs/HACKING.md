@@ -3813,6 +3813,9 @@ it.
   menu opens with the current
   choice over the field, its words on the field's (the menu as far left
   of the field as its check column, and as much wider): `menu::popup_over`;
+  that column covers the end of a label 10 points away, so
+  `label_shown_open()` starts a lone field (Camera's Timer, on its bar)
+  far enough after its label that the open menu stops short of it;
   an open menu in a dark look is a step lighter than what it opens over,
   as what is above shows in the dark (`MenuPopup`'s paint); `MenuField::many(id,
   options, chosen, none)` for any number of choices (a `BMenu` out of
@@ -9594,7 +9597,7 @@ Preferences menu does this); with no argument a launcher lists them.
 `olo_xdg::apps` (a unit test keeps them in step with `panel::Panel`):
 the desktop's panels (`PREFERENCE_PANELS`, `Panel::ALL`: Sound, Display,
 Network…) and the apps' panes (`APP_PANES`, `Panel::APPS`: Agent
-Screens, Calendar, Google Chrome, Mail, Olo Doctor, Olo Rex Client,
+Screens, Calendar, Camera, Google Chrome, Mail, Olo Doctor, Olo Rex Client,
 Passwords, StyledEdit, Telegram, Terminal, Token Pool, Tracker, Viewer,
 Weather).
 The launcher shows the panels, then the panes under an "Applications"
@@ -16971,23 +16974,32 @@ recording's bubble does.
   than one is connected. The shutter (Take Photo, Start Recording or
   Stop Recording, as wide as the widest of them) sits in the middle with
   Photo and Video beside it, and the timer (Off, 3 Seconds, 10 Seconds)
-  is on the right. The picture keeps its shape, centred on a grey that
-  stays the same in every theme, so its colours look the same in each.
-  The preview is mirrored, and photos and videos are saved as the
-  preview shows them, as Photo Booth saves them. Camera ▸ Mirror Preview
-  turns the mirroring off for the camera shown, in the preview and in
-  what it saves. Space or Return is the shutter. The window opens at 720 × 480
-  points and keeps its size; under 660 points wide the camera field
-  leaves the bar for the Camera menu, and under 480 the timer does too.
+  is on the right. The bar is as tall as the thumbnail before there is
+  one, so the first capture doesn't make it taller. The picture keeps
+  its shape, centred on a grey that stays the same in every theme, so
+  its colours look the same in each. The preview is mirrored, as a
+  mirror shows a face, and photos and videos are saved as the camera
+  sees, so text in them reads the right way round. Preferences ▸ Camera
+  ▸ Save photos and videos as the preview shows them saves them
+  mirrored whenever the preview is. Camera ▸ Mirror Preview turns the
+  preview's mirroring off for the camera shown. Space or Return is the
+  shutter. The window opens at 720 × 480 points and keeps its size;
+  under 660 points wide the camera field leaves the bar for the Camera
+  menu, and under 480 the timer does too.
 - **Keys** (`olo_protocol::app_keys`): ⌘T takes a photo, as in Photo
   Booth; ⇧⌘R starts and stops a recording; ⇧⌘] moves to the next
   camera. While a video records, the camera, the mode and the mirroring
   stay as they are: their menu items and fields are disabled, and the
   view refuses a command that would change them.
 - **A countdown and a flash.** With a timer, the count is drawn over the
-  preview on a dark disc, a number a second. A photo flashes the preview
-  white for 120 ms. A recording shows its time at the top of the
-  preview, after a red dot.
+  preview on a dark disc, a number a second (a smaller disc in a short
+  window). While it counts, the shutter reads Cancel and Escape cancels
+  too, the timer, the mode and the camera are disabled, and the top of
+  the preview says what is coming and how to stop it ("Taking a photo.
+  Press Escape to cancel."). A photo flashes the preview white for
+  120 ms. A recording shows its time at the top of the preview, after a
+  red dot, and "No sound" after the time for as long as a video records
+  without sound.
 - **Files.** Photos are JPEGs in Pictures, videos MP4s in Videos, named
   as Screenshot names its recordings (`Photo 2026-12-12 at
   14.03.22.jpg`, `Video 2026-12-12 at 14.03.22.mp4`, with " (2)" after a
@@ -17000,12 +17012,20 @@ recording's bubble does.
   every pixel of every frame, so it came to 25 Mbit/s. A mirrored video
   is flipped in the copy the encoder makes of each frame
   (`H264::mirror`). With no sound server it is recorded
-  without sound, and the log says so. Edit ▸ Copy copies the last photo.
+  without sound, and the window says why as the recording starts. When
+  the sound stops part way (an AAC encoder error, through
+  `Sound::start`'s `trouble` callback), the window says so when it
+  happens. Stop finishes the file on a worker, so the window keeps
+  answering, and "Saving the video…" shows meanwhile. Closing the
+  window or quitting right after Stop waits for the file to be finished,
+  then the window goes. Edit ▸ Copy copies the last photo.
 - **When the camera is on.** Only while the window is shown. Closing the
   window, minimizing it or leaving its workspace ends the stream
   (`View::window_shown`, from xdg_toplevel's `suspended` state), so the
   camera's light goes off, and the preview starts again when the window
-  is back. A recording keeps the stream on until it ends.
+  is back. A recording keeps the stream on until it ends; while the
+  window is out of sight its frames go to the encoder only, and none is
+  converted for the preview (`Shared::hidden`).
 - **Which camera.** Camera follows cameras connected and removed
   through `Source::watch`, with no polling. It opens the camera chosen
   last, found by its key, node or name as `olo-camera` finds one, while
@@ -17013,24 +17033,64 @@ recording's bubble does.
   `olo-camera` opens with none named, a plugged-in camera before the
   computer's own. A camera connected later joins the menu and
   doesn't take over the preview, unless it is the chosen one coming
-  back. A camera removed while it records ends the recording, the video
-  saved up to then, and the window says so. The camera, the mode, the
-  timer and the cameras not mirrored are kept in its store
-  (`camera.json` in the state folder). A capture asked for on the
-  command line keeps nothing, and reads only which cameras aren't
-  mirrored.
+  back. When the camera in use is disconnected, the preview says so and
+  offers the next one ("Use FaceTime HD Camera"); Camera opens another
+  camera only when that is pressed or one is chosen, and goes back to the
+  chosen camera when it is connected again. A camera removed while it
+  records ends the recording, the video saved up to then, and the window
+  says so. The camera, the mode, the timer and the cameras not mirrored
+  are kept in its store (`camera.json` in the state folder). A capture
+  asked for on the command line keeps nothing. It uses the camera chosen
+  in Camera unless `--camera` names one, and the preview is mirrored or
+  not as the person set it for that camera.
 - **Problems.** Each `olo_camera::Error` has its own words in the
   window's middle (the kit's `EmptyState`): no camera, a camera that
   isn't connected, another program using it, not allowed to open it, a
   picture Camera can't read (naming the formats the camera sends), not
   enough USB bandwidth, and disconnected. Try Again is offered where
   trying again can help.
+- **Requests from other programs.** A photo or video asked for on the
+  command line (below) or by File ▸ Take Photo or Start Recording
+  through the commands socket (`olo_kit::agent::invoking()`: an agent's,
+  the palette's) brings the window forward and counts down from the
+  person's timer, at least 3 seconds, with the shutter as Cancel and
+  "Another program asked for a photo. Press Escape to cancel." at the
+  top of the preview from the moment it comes. With Preferences ▸
+  Camera ▸ Confirm on Screen (`CameraSettings::confirm_on_screen`, off
+  by default; an `Option`, as `save_as_previewed` is, so an older client
+  saving another setting leaves it as it was: app_server's
+  `keep_omitted_rex_settings`), an alert first names the camera, the microphone (a
+  video's; `olo_system::audio`'s default input) and where the file goes,
+  and the countdown starts only after OK. A request is refused, and the
+  command line says why, when nobody would see it: no display for the
+  computer's own cameras (the command line refuses at once; the
+  stand-ins run headless for tests), the screen locked, asleep or
+  showing the screen saver (`settings::watch_power`), or the window out
+  of sight once the countdown or the alert is up. It is also refused
+  when the person cancels or declines, closes the window first, or the
+  camera hasn't opened within 15 seconds. A socket request while
+  another is pending or a video records is not taken (its `ok` is
+  false); Stop Recording is anyone's. Each request runs once. Camera
+  marks itself busy while a request, a recording or a save is under way,
+  and an upgrade waits for it (`olo_kit::upgrade_waits_while`). If the
+  program re-executes anyway (app_server restarting), `save_state`
+  finishes the recording, waits for what is being saved (at most 1.8 s)
+  and keeps the command line's request in the state handed over: one
+  that ended is answered by the program that comes back, which prints
+  the same JSON and captures nothing, and one not yet captured starts
+  again from its countdown.
 - **The preview's cost.** The camera's worker converts each frame
   straight to the preview's size in device pixels (`stream::fit`:
   halved while it is twice that size or more, then bilinear), and the
   window takes only the latest frame. A photo is the one frame kept at
   full size, and the thumbnail is made from a square of at most 256
-  pixels, again for each scale.
+  pixels, again for each scale. Camera streams at 1920 × 1080. On an
+  M1 Pro's built-in camera (NV12, 30 fps) the camera's thread takes 31%
+  of a core in a release build, about 10.5 ms of each 33 ms frame.
+  `olo_camera`'s NV12 conversion goes two pixels at a time, as the pair
+  shares its colour; a pixel at a time it took three times as long, and
+  the thread 55%. At 1280 × 720 the conversion and the fit to a 1×
+  preview would take about 2 ms a frame less (1.9 ms against 4.1).
 - **For agents.** The preview is an `Image` node named with the camera,
   the size it streams at and whether it is mirrored ("Camera: FaceTime
   HD Camera, 1920 × 1080, mirrored"), and the recording's time is a
@@ -17040,7 +17100,8 @@ recording's bubble does.
   takes a photo and `olo-camera --video --seconds N [--camera ID] [--to
   PATH]` records a video, where `ID` is a key, a node or a name. Each
   opens the window and counts down from at least 3, so the person sees
-  the camera on and what it sees first, then prints one line of JSON:
+  the camera on and what it sees first (Requests from other programs,
+  above), then prints one line of JSON:
   the file's `path`, its `bytes`, a video's `seconds`, whether it is
   `mirrored` and the `camera`'s key and name, or an `error`, with exit
   status 1. A camera asked for
@@ -17051,10 +17112,13 @@ recording's bubble does.
   its key, its first line its name, and a line `refuse: busy`,
   `denied`, `unreadable` or `bandwidth` makes opening it fail that way.
   A stand-in streams a moving pattern at the size asked for while it
-  holds a lock on its file (another program holding it is "busy"), so a
-  test sees the camera's light by trying the lock, and removing the file
+  holds a lock on its file (another program holding it is "busy") and
+  keeps a file `.KEY.streaming` beside it, removed after the lock is let
+  go, so a test sees the camera's light. Removing the stand-in's file
   unplugs the camera. The tests (`apps/camera/src/tests.rs`,
-  `apps/camera/tests/capture.rs`) work that way.
+  `apps/camera/tests/capture.rs`) wait on those folders with inotify
+  (`apps/camera/tests/watch`), and on `olo-camera`'s own output, with a
+  75-second hang guard and no sleeps.
 
 ## Screen sharing (apps/portal, app_server capture.rs)
 

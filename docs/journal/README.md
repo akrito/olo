@@ -275,6 +275,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *04:56* — Status > Ports shows the local address for each forwarded port. Select a row to open it in a browser, copy the address or stop forwarding.
 
 ![Armada forwards a host port](2026-12-13/045654-armada-forwards-a-host-port.png)
+### Preferences: a Camera pane
+
+*14:45* — Confirm on Screen makes Camera name the camera, the microphone and the folder, and wait for OK, before another program's capture. Saving as the preview shows them brings back mirrored photos and videos; they are no longer mirrored by default.
+
+![Preferences: a Camera pane](2026-12-13/144529-preferences-a-camera-pane.png)
+
+### Camera: another program's capture counts down
+
+*14:45* — When another program asks Camera for a photo or a video, the window comes forward and counts down from at least 3. The shutter reads Cancel, Escape cancels, and the caption over the preview says who asked.
+
+![Camera: another program's capture counts down](2026-12-13/144529-camera-another-program-s-capture-counts-down.png)
+
 ### Camera: photos and videos from the computer’s cameras
 
 *07:19* — The new Camera app with the stand-in camera at 2×: in light after a photo, its thumbnail on the bar, and in dark while it records, the time over the preview and the camera and mode held until it stops.

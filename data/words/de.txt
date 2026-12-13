@@ -1634,6 +1634,18 @@ Anderes Fenster
 Another account
 Ein anderes Konto
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+Ein anderes Programm hat bei „Kamera“ ein Foto mit {} angefordert. Es wird in {} gespeichert.
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Ein anderes Programm hat bei „Kamera“ ein Video mit {} und {} angefordert. Es wird in {} gespeichert.
+
+Another program asked for a photo. Press Escape to cancel.
+Ein anderes Programm hat ein Foto angefordert. Zum Abbrechen Esc drücken.
+
+Another program asked for a video. Press Escape to cancel.
+Ein anderes Programm hat ein Video angefordert. Zum Abbrechen Esc drücken.
+
 Another program has the phone
 Ein anderes Programm hat das Telefon
 
@@ -3865,6 +3877,9 @@ Eingerichtete Hosts
 Confirm
 Bestätigen
 
+Confirm on Screen
+Auf dem Bildschirm bestätigen
+
 Confirm the Code
 Code bestätigen
 
@@ -3903,6 +3918,12 @@ Automatisch verbinden, wenn Sie sie hier einsetzen
 
 Connect it again, or choose another in the Camera menu.
 Schließen Sie sie wieder an oder wählen Sie eine andere im Menü „Kamera“.
+
+Connect it again, or use another camera.
+Schließen Sie sie wieder an oder verwenden Sie eine andere Kamera.
+
+Connect it again.
+Schließen Sie sie wieder an.
 
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 Schließen Sie sie an einen Anschluss des Computers selbst an oder trennen Sie eine andere Kamera am selben Hub.
@@ -11166,6 +11187,9 @@ Keine Sitzungen
 No sessions running
 Keine laufenden Sitzungen
 
+No sound
+Kein Ton
+
 No space around an auto-tiled window alone
 Kein Abstand um ein allein gekacheltes Fenster
 
@@ -12666,6 +12690,9 @@ Andere Programme
 Other Mice
 Andere Mäuse
 
+Other Programs
+Andere Programme
+
 Other Updates
 Andere Updates
 
@@ -13956,6 +13983,9 @@ Sprachnachricht wird aufgenommen, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 Sprachnachricht wird aufgenommen, {}: Sprachnachricht senden oder Aufnahme abbrechen
 
+Recording without sound: {}
+Aufnahme ohne Ton: {}
+
 Recording {} since {}
 Aufnahme von {} seit {}
 
@@ -14996,6 +15026,9 @@ Sichern in:
 Save it first: it is opened from this computer.
 Sichern Sie es zuerst: Es wird von diesem Computer aus geöffnet.
 
+Save photos and videos as the preview shows them
+Fotos und Videos so speichern, wie die Vorschau sie zeigt
+
 Save the {n} files of this list not saved yet.
 one: Die {n} noch nicht gesicherte Datei dieser Liste sichern.
 other: Die {n} noch nicht gesicherten Dateien dieser Liste sichern.
@@ -15047,6 +15080,9 @@ Sichert die Einstellungen von Olo und was Apps zwischen ihren Starts behalten in
 Save…
 Sichern …
 
+Saving
+Speichern
+
 Saving Power
 Energiesparen
 
@@ -15061,6 +15097,9 @@ Sichern gestoppt: Was zuvor gesichert wurde, bleibt erhalten.
 
 Saving the log as {}… {}
 Protokoll wird als {} gesichert … {}
+
+Saving the video…
+Video wird gespeichert …
 
 Saving {} of {}: {}…
 {} von {} wird gesichert: {} …
@@ -16481,6 +16520,9 @@ Tailscale wird gestartet …
 Starting Up
 Beim Start
 
+Starting a video. Press Escape to cancel.
+Ein Video beginnt. Zum Abbrechen Esc drücken.
+
 Starting over…
 Fängt neu an …
 
@@ -17064,6 +17106,9 @@ Taken
 
 Taking Control…
 Steuerung wird übernommen…
+
+Taking a photo. Press Escape to cancel.
+Ein Foto wird aufgenommen. Zum Abbrechen Esc drücken.
 
 Tap
 Tippen
@@ -18038,6 +18083,9 @@ Die Anmeldung wurde nicht abgeschlossen
 
 The sky and temperature now, and what's coming.
 Himmel und Temperatur jetzt und was kommt.
+
+The sound stopped reaching the video: {}
+Der Ton erreicht das Video nicht mehr: {}
 
 The store
 Der Speicher
@@ -19932,6 +19980,9 @@ Pool verwenden
 Use this account
 Dieses Konto verwenden
 
+Use {}
+{} verwenden
+
 Use:
 Verwenden:
 
@@ -20541,6 +20592,9 @@ Wann habe ich heute Zeit?
 When am I free tomorrow?
 Wann habe ich morgen Zeit?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+Wenn ein anderes Programm ein Foto oder Video anfordert, nennt „Kamera“ die Kamera, das Mikrofon und den Speicherort der Datei und wartet vor dem Countdown auf Ihr OK.
+
 When does the sun rise tomorrow?
 Wann geht morgen die Sonne auf?
 
@@ -20555,6 +20609,9 @@ Wenn an, können sich Programme auf diesem Host, seine Agenten eingeschlossen, �
 
 When pressed:
 Beim Drücken:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+Ist dies aus, speichert „Kamera“, was die Kamera sieht, sodass Text richtig herum lesbar ist. Ist es an, werden Fotos und Videos gespiegelt, wann immer die Vorschau gespiegelt ist.
 
 When to Back Up
 Wann gesichert wird
@@ -22484,6 +22541,9 @@ other: die letzten {n} Minuten
 the last {n} seconds
 one: die letzte Sekunde
 other: die letzten {n} Sekunden
+
+the microphone
+das Mikrofon
 
 the newest {}
 die neuesten {}

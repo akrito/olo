@@ -3992,7 +3992,12 @@ runs a menu command of the app's front window, as choosing it would;
 `{"menus":true}` lists them with whether each is enabled (`invoke`
 doesn't ask: check `enabled` first if the test is about that). A
 window the command opens has the keyboard, so `tsession type` and
-`key` go to it.
+`key` go to it. The socket is there before the program's first window
+(`agent::init`), and an `invoke` that comes before the window answers
+`{"ok":false}` at once: a test that asked the moment the socket
+appeared failed one run in three (Camera's, 2026-12-13). Wait for
+something the window does first (Camera's stand-in camera coming on),
+not for the socket.
 
 ### A push refused for GitHub's LFS budget (2026-11-22)
 

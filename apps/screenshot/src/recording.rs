@@ -1110,7 +1110,7 @@ fn record_into(
     // The sound from now, if any asked for and there's a way.
     let (sound, sound_note) = match which {
         olo_video::sound::Which::Nothing => (None, None),
-        w => match olo_video::sound::Sound::start(w, "Recording the screen", start, &PAUSED) {
+        w => match olo_video::sound::Sound::start(w, "Recording the screen", start, &PAUSED, |e| eprintln!("olo-screenshot: sound: {e}")) {
             Ok(s) => (Some(s), None),
             Err(e) => {
                 eprintln!("olo-screenshot: recording without sound: {e}");

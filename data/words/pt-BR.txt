@@ -1634,6 +1634,18 @@ Outra janela
 Another account
 Outra conta
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+Outro programa pediu à Câmera uma foto com {}. Ela será salva em {}.
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Outro programa pediu à Câmera um vídeo com {} e {}. Ele será salvo em {}.
+
+Another program asked for a photo. Press Escape to cancel.
+Outro programa pediu uma foto. Pressione Escape para cancelar.
+
+Another program asked for a video. Press Escape to cancel.
+Outro programa pediu um vídeo. Pressione Escape para cancelar.
+
 Another program has the phone
 Outro programa está usando o celular
 
@@ -3865,6 +3877,9 @@ Hosts configurados
 Confirm
 Confirmar
 
+Confirm on Screen
+Confirmar na tela
+
 Confirm the Code
 Confirme o código
 
@@ -3903,6 +3918,12 @@ Conectar ao pôr os AirPods nos ouvidos perto deste computador
 
 Connect it again, or choose another in the Camera menu.
 Conecte-a de novo ou escolha outra no menu Câmera.
+
+Connect it again, or use another camera.
+Conecte-a de novo ou use outra câmera.
+
+Connect it again.
+Conecte-a de novo.
 
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 Conecte-a a uma porta do próprio computador ou desconecte outra câmera do mesmo hub.
@@ -11166,6 +11187,9 @@ Nenhuma sessão
 No sessions running
 Nenhuma sessão em execução
 
+No sound
+Sem som
+
 No space around an auto-tiled window alone
 Sem margens para janela única no mosaico
 
@@ -12666,6 +12690,9 @@ Outros aplicativos
 Other Mice
 Outros mouses
 
+Other Programs
+Outros programas
+
 Other Updates
 Outras atualizações
 
@@ -13956,6 +13983,9 @@ Gravando mensagem de voz, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 Gravando mensagem de voz, {}: Enviar mensagem de voz ou Cancelar gravação
 
+Recording without sound: {}
+Gravando sem som: {}
+
 Recording {} since {}
 Gravando {} desde {}
 
@@ -14996,6 +15026,9 @@ Salvar em:
 Save it first: it is opened from this computer.
 Salve primeiro: ele é aberto a partir deste computador.
 
+Save photos and videos as the preview shows them
+Salvar fotos e vídeos como a pré-visualização os mostra
+
 Save the {n} files of this list not saved yet.
 one: Salvar o {n} arquivo desta lista ainda não salvo.
 other: Salvar os {n} arquivos desta lista ainda não salvos.
@@ -15047,6 +15080,9 @@ Salva em um único arquivo os ajustes do Olo e os dados que os apps guardam entr
 Save…
 Salvar…
 
+Saving
+Salvamento
+
 Saving Power
 Economia de energia
 
@@ -15061,6 +15097,9 @@ Salvamento interrompido: o que foi salvo antes é mantido.
 
 Saving the log as {}… {}
 Salvando o log como {}… {}
+
+Saving the video…
+Salvando o vídeo…
 
 Saving {} of {}: {}…
 Salvando {} de {}: {}…
@@ -16481,6 +16520,9 @@ Iniciando o Tailscale…
 Starting Up
 Inicialização
 
+Starting a video. Press Escape to cancel.
+Começando um vídeo. Pressione Escape para cancelar.
+
 Starting over…
 Recomeçando…
 
@@ -17064,6 +17106,9 @@ Sugestões aceitas
 
 Taking Control…
 Assumindo controle…
+
+Taking a photo. Press Escape to cancel.
+Tirando uma foto. Pressione Escape para cancelar.
 
 Tap
 Toque
@@ -18038,6 +18083,9 @@ O login não foi concluído
 
 The sky and temperature now, and what's coming.
 O céu e a temperatura agora, com a previsão.
+
+The sound stopped reaching the video: {}
+O som parou de chegar ao vídeo: {}
 
 The store
 O armazenamento
@@ -19932,6 +19980,9 @@ Usar o pool
 Use this account
 Usar esta conta
 
+Use {}
+Usar {}
+
 Use:
 Usar:
 
@@ -20541,6 +20592,9 @@ Quando tenho tempo livre hoje?
 When am I free tomorrow?
 Quando tenho tempo livre amanhã?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+Quando outro programa pede uma foto ou um vídeo, a Câmera informa a câmera, o microfone e onde o arquivo será salvo, e espera seu OK antes da contagem regressiva.
+
 When does the sun rise tomorrow?
 A que horas o sol nasce amanhã?
 
@@ -20555,6 +20609,9 @@ Quando ativado, programas neste host, incluindo os agentes, podem entrar com sua
 
 When pressed:
 Ao pressionar:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+Desativado, a Câmera salva o que a câmera vê, e o texto fica legível. Ativado, fotos e vídeos ficam espelhados sempre que a pré-visualização estiver espelhada.
 
 When to Back Up
 Quando fazer backup
@@ -22484,6 +22541,9 @@ other: os últimos {n} minutos
 the last {n} seconds
 one: o último {n} segundo
 other: os últimos {n} segundos
+
+the microphone
+o microfone
 
 the newest {}
 os {} mais recentes

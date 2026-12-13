@@ -1627,6 +1627,18 @@ Another Window
 Another account
 別のアカウント
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+ほかのプログラムが「カメラ」に{}での写真を求めました。{}に保存されます。
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+ほかのプログラムが「カメラ」に{}と{}でのビデオを求めました。{}に保存されます。
+
+Another program asked for a photo. Press Escape to cancel.
+ほかのプログラムが写真を求めました。Escapeでキャンセルします。
+
+Another program asked for a video. Press Escape to cancel.
+ほかのプログラムがビデオを求めました。Escapeでキャンセルします。
+
 Another program has the phone
 ほかのプログラムが電話を使用しています
 
@@ -3844,6 +3856,9 @@ Configured Hosts
 Confirm
 確認
 
+Confirm on Screen
+画面で確認
+
 Confirm the Code
 コードを確認
 
@@ -3882,6 +3897,12 @@ Connect automatically when you put them in near this computer
 
 Connect it again, or choose another in the Camera menu.
 もう一度接続するか、「カメラ」メニューで別のカメラを選んでください。
+
+Connect it again, or use another camera.
+もう一度接続するか、別のカメラを使ってください。
+
+Connect it again.
+もう一度接続してください。
 
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 コンピュータ本体のポートに接続するか、同じハブの別のカメラを外してください。
@@ -11119,6 +11140,9 @@ No sessions
 No sessions running
 実行中のセッションなし
 
+No sound
+音声なし
+
 No space around an auto-tiled window alone
 タイルが1枚のときは余白なし
 
@@ -12619,6 +12643,9 @@ Other Applications
 Other Mice
 その他のマウス
 
+Other Programs
+ほかのプログラム
+
 Other Updates
 その他の更新
 
@@ -13906,6 +13933,9 @@ Recording a voice message, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 音声メッセージを録音中（{}）：「音声メッセージを送信」または「録音をキャンセル」
 
+Recording without sound: {}
+音声なしで録画中: {}
+
 Recording {} since {}
 {}を{}から収録中
 
@@ -14944,6 +14974,9 @@ Save in:
 Save it first: it is opened from this computer.
 先に保存してください。このコンピューターから開きます。
 
+Save photos and videos as the preview shows them
+プレビューのとおりに写真とビデオを保存
+
 Save the {n} files of this list not saved yet.
 other: このリストでまだ保存していない {n} 個のファイルを保存します。
 
@@ -14992,6 +15025,9 @@ Oloの設定と、アプリが次回の起動用に残すデータを1つのフ�
 Save…
 保存…
 
+Saving
+保存
+
 Saving Power
 省電力
 
@@ -15006,6 +15042,9 @@ Saving stopped: what was saved before is kept.
 
 Saving the log as {}… {}
 ログを{}として保存中… {}
+
+Saving the video…
+ビデオを保存中…
 
 Saving {} of {}: {}…
 {1} 件中 {0} 件目を保存中：{2}…
@@ -16423,6 +16462,9 @@ Tailscaleを起動中…
 Starting Up
 起動時
 
+Starting a video. Press Escape to cancel.
+ビデオを開始します。Escapeでキャンセルします。
+
 Starting over…
 やり直しています…
 
@@ -17004,6 +17046,9 @@ Taken
 
 Taking Control…
 操作を引き継いでいます…
+
+Taking a photo. Press Escape to cancel.
+写真を撮ります。Escapeでキャンセルします。
 
 Tap
 タップ
@@ -17973,6 +18018,9 @@ The sign-in wasn’t finished
 
 The sky and temperature now, and what's coming.
 現在の空模様と気温、これからの予報。
+
+The sound stopped reaching the video: {}
+音声がビデオに届かなくなりました: {}
 
 The store
 保存領域
@@ -19855,6 +19903,9 @@ Use the pool
 Use this account
 このアカウントを使う
 
+Use {}
+{}を使う
+
 Use:
 使用:
 
@@ -20464,6 +20515,9 @@ When am I free today?
 When am I free tomorrow?
 明日の空き時間は？
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+ほかのプログラムが写真やビデオを求めると、「カメラ」は使うカメラとマイク、ファイルの保存先を示し、カウントダウンの前にOKを待ちます。
+
 When does the sun rise tomorrow?
 明日の日の出は何時ですか？
 
@@ -20478,6 +20532,9 @@ When on, programs on this host, its agents included, can sign in with your keys 
 
 When pressed:
 押したとき:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+オフのときは、カメラに写るとおりに保存されるので、文字が正しい向きで読めます。オンのときは、プレビューが反転しているかぎり写真とビデオも反転して保存されます。
 
 When to Back Up
 バックアップのタイミング
@@ -22386,6 +22443,9 @@ other: 過去{n}分間
 
 the last {n} seconds
 other: 過去{n}秒間
+
+the microphone
+マイク
 
 the newest {}
 最新の{}

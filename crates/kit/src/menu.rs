@@ -53,6 +53,9 @@ const CHECK_MIDDLE: f32 = (1.0 + ITEM_LEFT) / 2.0;
 const ITEM_RIGHT: f32 = 14.0;
 const SHORTCUT_GAP: f32 = 28.0;
 const POPUP_BORDER: f32 = 1.0;
+/// How far left of a field a menu of plain items opens over it
+/// ([`popup_over`]: its check column left of the field's words).
+pub(crate) const POPUP_REACH: f32 = POPUP_BORDER + ITEM_LEFT - olo_kit_base::metrics::TEXT_INSET;
 /// How much of the shine a dark menu's right and bottom inner edge has
 /// (its top and left have all of it): 1.5 to 1 against the menu's own
 /// ground where the near edge is 1.7 to 1. (At 0.6, 1.4 to 1, Gemini 4

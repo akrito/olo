@@ -143,6 +143,7 @@ pub const PREFERENCE_PANELS: &[(&str, &str, &str)] = &[
 pub const APP_PANES: &[(&str, &str, &str)] = &[
     ("screens", "Agent Screens", "agent-screens"),
     ("calendar", "Calendar", "calendar"),
+    ("camera", "Camera", "camera"),
     ("chrome", "Google Chrome", "google-chrome"),
     ("mail", "Mail", "mail"),
     ("doctor", "Olo Doctor", "doctor"),

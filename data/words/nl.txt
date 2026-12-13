@@ -1634,6 +1634,18 @@ Ander venster
 Another account
 Een ander account
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+Een ander programma vroeg Camera om een foto met {}. Die wordt bewaard in {}.
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Een ander programma vroeg Camera om een video met {} en {}. Die wordt bewaard in {}.
+
+Another program asked for a photo. Press Escape to cancel.
+Een ander programma vroeg om een foto. Druk op Escape om te annuleren.
+
+Another program asked for a video. Press Escape to cancel.
+Een ander programma vroeg om een video. Druk op Escape om te annuleren.
+
 Another program has the phone
 Een ander programma heeft de telefoon
 
@@ -3865,6 +3877,9 @@ Ingestelde hosts
 Confirm
 Bevestigen
 
+Confirm on Screen
+Op het scherm bevestigen
+
 Confirm the Code
 Bevestig de code
 
@@ -3903,6 +3918,12 @@ Verbinden bij indoen in de buurt van deze computer
 
 Connect it again, or choose another in the Camera menu.
 Sluit hem opnieuw aan of kies een andere in het menu Camera.
+
+Connect it again, or use another camera.
+Sluit hem opnieuw aan of gebruik een andere camera.
+
+Connect it again.
+Sluit hem opnieuw aan.
 
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 Sluit hem aan op een poort van de computer zelf, of koppel een andere camera op dezelfde hub los.
@@ -11166,6 +11187,9 @@ Geen sessies
 No sessions running
 Geen sessies actief
 
+No sound
+Geen geluid
+
 No space around an auto-tiled window alone
 Geen marge rond een enkele tegel
 
@@ -12666,6 +12690,9 @@ Andere apps
 Other Mice
 Andere muizen
 
+Other Programs
+Andere programma’s
+
 Other Updates
 Overige updates
 
@@ -13956,6 +13983,9 @@ Spraakbericht opnemen, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 Spraakbericht opnemen, {}: Spraakbericht verzenden of Opname annuleren
 
+Recording without sound: {}
+Opname zonder geluid: {}
+
 Recording {} since {}
 Opname van {} sinds {}
 
@@ -14996,6 +15026,9 @@ Opslaan in:
 Save it first: it is opened from this computer.
 Sla het eerst op: het wordt vanaf deze computer geopend.
 
+Save photos and videos as the preview shows them
+Foto’s en video’s bewaren zoals het voorbeeld ze toont
+
 Save the {n} files of this list not saved yet.
 one: Het {n} bestand van deze lijst opslaan dat nog niet is opgeslagen.
 other: De {n} bestanden van deze lijst opslaan die nog niet zijn opgeslagen.
@@ -15047,6 +15080,9 @@ Slaat de instellingen van Olo en de gegevens die apps tussen sessies bewaren op 
 Save…
 Opslaan…
 
+Saving
+Bewaren
+
 Saving Power
 Energie besparen
 
@@ -15061,6 +15097,9 @@ Opslaan gestopt: wat eerder is opgeslagen, blijft.
 
 Saving the log as {}… {}
 Log wordt bewaard als {}… {}
+
+Saving the video…
+De video wordt bewaard…
 
 Saving {} of {}: {}…
 {} van {} wordt opgeslagen: {}…
@@ -16481,6 +16520,9 @@ Tailscale starten…
 Starting Up
 Opstarten
 
+Starting a video. Press Escape to cancel.
+Een video begint. Druk op Escape om te annuleren.
+
 Starting over…
 Opnieuw beginnen…
 
@@ -17064,6 +17106,9 @@ Overgenomen
 
 Taking Control…
 Bediening overnemen…
+
+Taking a photo. Press Escape to cancel.
+Er wordt een foto gemaakt. Druk op Escape om te annuleren.
 
 Tap
 Tik
@@ -18038,6 +18083,9 @@ De aanmelding is niet afgerond
 
 The sky and temperature now, and what's coming.
 Het weer en de temperatuur nu, met de verwachting.
+
+The sound stopped reaching the video: {}
+Het geluid komt niet meer in de video: {}
 
 The store
 De opslag
@@ -19932,6 +19980,9 @@ De pool gebruiken
 Use this account
 Dit account gebruiken
 
+Use {}
+{} gebruiken
+
 Use:
 Gebruiken:
 
@@ -20541,6 +20592,9 @@ Wanneer heb ik vandaag tijd vrij?
 When am I free tomorrow?
 Wanneer heb ik morgen tijd vrij?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+Als een ander programma om een foto of video vraagt, noemt Camera de camera, de microfoon en waar het bestand komt, en wacht op uw OK voor het aftellen.
+
 When does the sun rise tomorrow?
 Hoe laat komt de zon morgen op?
 
@@ -20555,6 +20609,9 @@ Indien aan kunnen programma’s op deze host, ook de agents, zich met uw sleutel
 
 When pressed:
 Bij indrukken:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+Staat dit uit, dan bewaart Camera wat de camera ziet, zodat tekst goed leesbaar is. Staat het aan, dan worden foto’s en video’s gespiegeld zodra het voorbeeld dat is.
 
 When to Back Up
 Wanneer back-ups maken
@@ -22484,6 +22541,9 @@ other: de afgelopen {n} minuten
 the last {n} seconds
 one: de afgelopen {n} seconde
 other: de afgelopen {n} seconden
+
+the microphone
+de microfoon
 
 the newest {}
 de nieuwste {}

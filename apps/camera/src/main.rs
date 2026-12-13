@@ -4,19 +4,23 @@
 //! is one, the shutter with Photo and Video beside it, the timer, and the
 //! camera when there are several. Photos are JPEGs in the Pictures folder and videos
 //! MP4s (H.264, the microphone in AAC) in the Videos folder, saved as the
-//! preview shows them: mirrored, unless Camera ▸ Mirror Preview is off for
-//! that camera. The camera streams only while the window is shown, or
-//! while a video records.
+//! camera sees (Preferences ▸ Camera can save them as the mirrored
+//! preview shows them). The camera streams only while the window is
+//! shown, or while a video records.
 //!
 //! For agents and scripts:
 //!
 //! - `olo-camera --list` prints the cameras as JSON.
 //! - `olo-camera --photo [--camera ID] [--timer N] [--to PATH]` takes a
 //!   photo and `olo-camera --video --seconds N [--camera ID] [--to PATH]`
-//!   records a video, `ID` a camera's key, node or name. Each opens the
-//!   window and counts down from at least 3 first, so the person sees the
-//!   camera on, then prints the file's path and whether it is mirrored as
-//!   JSON, or why it couldn't (a camera that isn't connected among them).
+//!   records a video, `ID` a camera's key, node or name (else the camera
+//!   chosen in Camera). Each opens the window, waits for the person's OK
+//!   when Preferences ▸ Camera asks for that, and counts down from at
+//!   least 3 with a Cancel button, so the person sees the camera on, then
+//!   prints the file's path and whether it is mirrored as JSON, or why it
+//!   couldn't (no display, the window out of sight, cancelled, a camera
+//!   that isn't connected). An agent's Take Photo or Start Recording
+//!   through the commands socket goes the same way.
 //!
 //! `OLO_CAMERA_FAKE` gives Camera stand-ins instead (`olo_camera::Source`).
 
@@ -42,6 +46,13 @@ const MIN_HEIGHT: f32 = 220.0;
 
 /// A command-line capture failed: the program's exit status.
 static FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a person could see Camera's window: a compositor is named and
+/// the program isn't headless (as the kit decides it).
+pub fn has_display() -> bool {
+    let named = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|d| !d.is_empty()) || std::env::var_os("WAYLAND_SOCKET").is_some();
+    named && std::env::var_os("OLO_HEADLESS").is_none()
+}
 
 fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
@@ -86,15 +97,22 @@ fn main() -> std::process::ExitCode {
                 Ok(_) => 0,
                 Err(e) => return refuse(&e),
             };
-            Some(Asked { mode: if video { Mode::Video } else { Mode::Photo }, timer, seconds, to: option(&args, "--to").map(PathBuf::from) })
+            // (Nobody would see the camera come on: never the computer's.)
+            if !has_display() && olo_camera::Source::from_env() == olo_camera::Source::Real {
+                return refuse("No display shows Camera's window, so nobody would see the camera come on or the countdown.");
+            }
+            Some(Asked { mode: if video { Mode::Video } else { Mode::Photo }, timer, seconds, to: option(&args, "--to").map(PathBuf::from), camera: option(&args, "--camera").map(str::to_owned) })
         }
         _ => None,
     };
-    let camera = option(&args, "--camera").map(str::to_owned);
+    let camera = option(&args, "--camera").map(str::to_owned).filter(|_| asked.is_none());
     if asked.is_none() && instance::forward(APP_ID, &args) {
         return std::process::ExitCode::SUCCESS;
     }
     let command_line = asked.is_some();
+    // (An upgrade waits for a capture under way, so a recording isn't cut
+    // and another program's request runs once.)
+    olo_kit::upgrade_waits_while(|| view::BUSY.load(Ordering::Relaxed));
     olo_kit::run(APP_ID, move |app| {
         let source = olo_camera::Source::from_env();
         // (A capture of the command line's remembers nothing.)

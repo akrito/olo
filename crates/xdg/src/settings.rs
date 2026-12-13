@@ -371,6 +371,8 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "windows", tab: "", group: "Dragging a Window", name: "Show the places a window can go", role: "CheckBox" },
     Setting { panel: "windows", tab: "", group: "Dragging a Window", name: "Drag with", role: "ComboBox" },
     Setting { panel: "workspaces", tab: "", group: "", name: "Workspaces", role: "Slider" },
+    Setting { panel: "camera", tab: "General", group: "Other Programs", name: "Confirm on Screen", role: "CheckBox" },
+    Setting { panel: "camera", tab: "General", group: "Saving", name: "Save photos and videos as the preview shows them", role: "CheckBox" },
     Setting { panel: "chrome", tab: "General", group: "Chrome Olo Starts", name: "Olo’s own copy", role: "RadioButton" },
     Setting { panel: "chrome", tab: "General", group: "Chrome Olo Starts", name: "The one installed on this computer", role: "RadioButton" },
     Setting { panel: "rex", tab: "General", group: "Notifications", name: "Is waiting for me", role: "CheckBox" },

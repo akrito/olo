@@ -1634,6 +1634,18 @@ Another Window
 Another account
 दूसरा खाता
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+किसी दूसरे प्रोग्राम ने कैमरा से {} से फ़ोटो माँगी है। यह {} में सहेजी जाएगी।
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+किसी दूसरे प्रोग्राम ने कैमरा से {} और {} से वीडियो माँगा है। यह {} में सहेजा जाएगा।
+
+Another program asked for a photo. Press Escape to cancel.
+किसी दूसरे प्रोग्राम ने फ़ोटो माँगी है। रद्द करने के लिए Escape दबाएँ।
+
+Another program asked for a video. Press Escape to cancel.
+किसी दूसरे प्रोग्राम ने वीडियो माँगा है। रद्द करने के लिए Escape दबाएँ।
+
 Another program has the phone
 फ़ोन किसी और प्रोग्राम के पास है
 
@@ -3865,6 +3877,9 @@ Configured Hosts
 Confirm
 पुष्टि करें
 
+Confirm on Screen
+स्क्रीन पर पुष्टि करें
+
 Confirm the Code
 कोड की पुष्टि करें
 
@@ -3903,6 +3918,12 @@ Connect automatically when you put them in near this computer
 
 Connect it again, or choose another in the Camera menu.
 इसे फिर से जोड़ें, या कैमरा मेनू में कोई दूसरा चुनें।
+
+Connect it again, or use another camera.
+इसे फिर से जोड़ें, या कोई दूसरा कैमरा इस्तेमाल करें।
+
+Connect it again.
+इसे फिर से जोड़ें।
 
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 इसे कंप्यूटर के अपने पोर्ट से जोड़ें, या उसी हब पर लगा कोई दूसरा कैमरा हटाएँ।
@@ -11166,6 +11187,9 @@ No sessions
 No sessions running
 कोई सत्र नहीं चल रहा
 
+No sound
+आवाज़ नहीं
+
 No space around an auto-tiled window alone
 अकेली टाइल वाली विंडो के चारों ओर जगह न छोड़ें
 
@@ -12666,6 +12690,9 @@ Other Applications
 Other Mice
 दूसरे माउस
 
+Other Programs
+दूसरे प्रोग्राम
+
 Other Updates
 अन्य अपडेट
 
@@ -13956,6 +13983,9 @@ Recording a voice message, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 वॉइस संदेश रिकॉर्ड हो रहा है, {}। वॉइस संदेश भेजें या रिकॉर्डिंग रद्द करें
 
+Recording without sound: {}
+बिना आवाज़ के रिकॉर्डिंग: {}
+
 Recording {} since {}
 {1} से {0} रिकॉर्ड हो रहा है
 
@@ -14996,6 +15026,9 @@ Save in:
 Save it first: it is opened from this computer.
 पहले इसे सहेजें: यह इसी कंप्यूटर से खोला जाता है।
 
+Save photos and videos as the preview shows them
+फ़ोटो और वीडियो वैसे ही सहेजें जैसे प्रीव्यू उन्हें दिखाता है
+
 Save the {n} files of this list not saved yet.
 one: इस सूची की वह {n} फ़ाइल सहेजें जो अभी सहेजी नहीं गई।
 other: इस सूची की वे {n} फ़ाइलें सहेजें जो अभी सहेजी नहीं गईं।
@@ -15047,6 +15080,9 @@ Olo की सेटिंग और ऐप के बीच के सत्र
 Save…
 सहेजें…
 
+Saving
+सहेजना
+
 Saving Power
 ऊर्जा बचत
 
@@ -15061,6 +15097,9 @@ Saving stopped: what was saved before is kept.
 
 Saving the log as {}… {}
 लॉग {} के रूप में सहेजा जा रहा है… {}
+
+Saving the video…
+वीडियो सहेजा जा रहा है…
 
 Saving {} of {}: {}…
 {1} में से {0} सहेजी जा रही है: {2}…
@@ -16481,6 +16520,9 @@ Tailscale शुरू हो रहा है…
 Starting Up
 प्रारंभ हो रहा है
 
+Starting a video. Press Escape to cancel.
+वीडियो शुरू हो रहा है। रद्द करने के लिए Escape दबाएँ।
+
 Starting over…
 नए सिरे से शुरू कर रहे हैं…
 
@@ -17064,6 +17106,9 @@ Taken
 
 Taking Control…
 नियंत्रण लिया जा रहा है…
+
+Taking a photo. Press Escape to cancel.
+फ़ोटो ली जा रही है। रद्द करने के लिए Escape दबाएँ।
 
 Tap
 टैप
@@ -18038,6 +18083,9 @@ The sign-in wasn’t finished
 
 The sky and temperature now, and what's coming.
 अभी का मौसम और तापमान, और आगे का पूर्वानुमान।
+
+The sound stopped reaching the video: {}
+आवाज़ वीडियो तक पहुँचना बंद हो गई: {}
 
 The store
 भंडार
@@ -19932,6 +19980,9 @@ Use the pool
 Use this account
 यह खाता इस्तेमाल करें
 
+Use {}
+{} इस्तेमाल करें
+
 Use:
 उपयोग:
 
@@ -20541,6 +20592,9 @@ When am I free today?
 When am I free tomorrow?
 कल मेरे पास खाली समय कब है?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+जब कोई दूसरा प्रोग्राम फ़ोटो या वीडियो माँगता है, तो कैमरा बताता है कि कौन-सा कैमरा और माइक्रोफ़ोन इस्तेमाल होगा और फ़ाइल कहाँ जाएगी, और उलटी गिनती से पहले आपके OK का इंतज़ार करता है।
+
 When does the sun rise tomorrow?
 कल सूरज कब निकलेगा?
 
@@ -20555,6 +20609,9 @@ When on, programs on this host, its agents included, can sign in with your keys 
 
 When pressed:
 दबाने पर:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+बंद होने पर कैमरा वही सहेजता है जो कैमरा देखता है, ताकि लिखावट सही दिशा में पढ़ी जाए। चालू होने पर, जब भी प्रीव्यू उलटा हो, फ़ोटो और वीडियो भी उलटे सहेजे जाते हैं।
 
 When to Back Up
 बैकअप का समय
@@ -22484,6 +22541,9 @@ other: पिछले {n} मिनट
 the last {n} seconds
 one: पिछले {n} सेकंड
 other: पिछले {n} सेकंड
+
+the microphone
+माइक्रोफ़ोन
 
 the newest {}
 नवीनतम {}

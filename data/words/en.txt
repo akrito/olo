@@ -541,6 +541,10 @@ And {} more
 Anonymous identity:
 Another Window
 Another account
+Another program asked Camera for a photo with {}. It will be saved to {}.
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Another program asked for a photo. Press Escape to cancel.
+Another program asked for a video. Press Escape to cancel.
 Another program has the phone
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
@@ -1281,6 +1285,7 @@ Configure IPv4:
 Configure IPv6:
 Configured Hosts
 Confirm
+Confirm on Screen
 Confirm the Code
 Confirm the code
 Confirm:
@@ -1294,6 +1299,8 @@ Connect Remote Host…
 Connect a camera, and it shows here.
 Connect automatically when you put them in near this computer
 Connect it again, or choose another in the Camera menu.
+Connect it again, or use another camera.
+Connect it again.
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 Connect it, or choose another in the Camera menu.
 Connect to a host before adding to its Vault.
@@ -3706,6 +3713,7 @@ No screens in {}
 No screens yet.
 No sessions
 No sessions running
+No sound
 No space around an auto-tiled window alone
 No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
@@ -4206,6 +4214,7 @@ Original
 Other
 Other Applications
 Other Mice
+Other Programs
 Other Updates
 Other releases:
 Other workspaces’ applications start collapsed
@@ -4635,6 +4644,7 @@ Record the screen, or stop
 Recording
 Recording a voice message, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
+Recording without sound: {}
 Recording {} since {}
 Recording {} since {} (paused)
 Recording {} since {}, paused. Click to resume or stop.
@@ -4981,6 +4991,7 @@ Save as GIF
 Save as:
 Save in:
 Save it first: it is opened from this computer.
+Save photos and videos as the preview shows them
 Save the {n} files of this list not saved yet.
 Save the {n} files of this pin not saved yet.
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
@@ -4997,11 +5008,13 @@ Saved: {} is nudged with the default words.
 Saved: {} is nudged with these words.
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Save…
+Saving
 Saving Power
 Saving Power slows the processors and turns turbo off, Balanced speeds them up for work (leaning to saving on battery), Fastest keeps them quick; Top speed caps them (Balanced's 75% leaves out their hottest quarter). A GPU's Cooler and Quieter caps its clocks (Custom: its own, on Graphics), an SSD's Cooler and Coolest the power it may draw (a SATA SSD's, how deeply its link may sleep between commands), the fans' Cool, Cooler and Coolest how early they speed up (Auto: the computer's own way). On battery, a row not As the Mode holds whatever the mode.
 Saving it with your settings…
 Saving stopped: what was saved before is kept.
 Saving the log as {}… {}
+Saving the video…
 Saving {} of {}: {}…
 Saving {}…
 Saving…
@@ -5474,6 +5487,7 @@ Started {n} hours ago
 Started {n} minutes ago
 Starting Tailscale…
 Starting Up
+Starting a video. Press Escape to cancel.
 Starting over…
 Starting the agents on {}
 Starting the agent…
@@ -5668,6 +5682,7 @@ Take calls on this computer
 Take or give back control
 Taken
 Taking Control…
+Taking a photo. Press Escape to cancel.
 Tap
 Tap and drag
 Tap the Windows key on its own for the command palette
@@ -5991,6 +6006,7 @@ The sign-in was declined — nothing imported.
 The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
 The sign-in wasn’t finished
 The sky and temperature now, and what's coming.
+The sound stopped reaching the video: {}
 The store
 The store is over its {} limit
 The system power profiles service is unavailable.
@@ -6618,6 +6634,7 @@ Use the Usual Order
 Use the kyber I/O scheduler on NVMe drives
 Use the pool
 Use this account
+Use {}
 Use:
 User
 User {}, over SSH
@@ -6821,11 +6838,13 @@ When Olo starts Claude Code for a task (DiskBackup’s Agent Setup), in a Termin
 When a Frame Drops
 When am I free today?
 When am I free tomorrow?
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
 When does the sun rise tomorrow?
 When held for:
 When no large piece is free, Intel’s driver takes smaller ones and windows keep drawing (Olo’s module, olo_gpu_pages).
 When on, programs on this host, its agents included, can sign in with your keys through the terminals you type in, while you’re connected. Passwords on this computer asks you first; once you allow it, they can use your keys until Passwords locks, or for 10 minutes after their last use. Off for a new host.
 When pressed:
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
 When to Back Up
 When will the rain stop?
 When {} stops with work left, it is sent this after 20 seconds.
@@ -7462,6 +7481,7 @@ the last backup didn’t finish ({})
 the last {n} hours
 the last {n} minutes
 the last {n} seconds
+the microphone
 the newest {}
 the package {}
 the phone didn't take it: {}

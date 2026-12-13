@@ -115,6 +115,7 @@ PANES = {
     "chrome": ["General", "Default Apps"],
     "mail": ["Accounts", "Assistant"],
     "calendar": ["Accounts", "Assistant"],
+    "camera": ["General"],
     "telegram": ["Account", "Notifications"],
     "weather": ["Assistant"],
     "viewer": ["Default Apps", "AirPlay"],

@@ -63,6 +63,9 @@ pub struct MenuField {
     name: Option<SharedString>,
     quiet: bool,
     divider: Option<f32>,
+    /// Its label still in view while its menu is open
+    /// ([`MenuField::label_shown_open`]).
+    label_open: bool,
     options: Vec<SharedString>,
     selected: usize,
     notify_reselect: bool,
@@ -108,6 +111,7 @@ impl MenuField {
             name: None,
             quiet: false,
             divider: None,
+            label_open: false,
             options,
             selected,
             notify_reselect: false,
@@ -166,6 +170,16 @@ impl MenuField {
     /// least: a wider label (another language's) pushes it over.
     pub fn divider(mut self, x: f32) -> Self {
         self.divider = Some(x);
+        self
+    }
+
+    /// Its label stays in view while its menu is open: the field starts
+    /// far enough after the label that the menu, which opens with the
+    /// chosen item's words on the field's (its check column to their
+    /// left), stops short of it. For a lone field, as on Camera's bar;
+    /// a form's fields line up by their `divider` instead.
+    pub fn label_shown_open(mut self) -> Self {
+        self.label_open = true;
         self
     }
 
@@ -260,7 +274,8 @@ impl IntoElement for MenuField {
         // over rather than being drawn under it.)
         let label_w = match &self.label {
             Some(l) => {
-                let own = f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, font.clone())).ceil() + m::LABEL_GAP;
+                let gap = if self.label_open { crate::menu::POPUP_REACH + m::TIGHT } else { m::LABEL_GAP };
+                let own = f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, font.clone())).ceil() + gap;
                 self.divider.map_or(own, |d| d.max(own))
             }
             None => 0.0,

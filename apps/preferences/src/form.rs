@@ -37,6 +37,10 @@ thread_local! {
         d.keyboard.drag_windows = Some(olo_protocol::DragKey::Off);
         // The same for mice's natural scrolling: Reset turns it off.
         d.touchpad.mouse_natural_scroll = Some(false);
+        // And Camera's two: a box showing them off is at its defaults,
+        // and its Reset sends them off.
+        d.camera.confirm_on_screen = Some(false);
+        d.camera.save_as_previewed = Some(false);
         let json = rounded(&d);
         (Rc::new(d), Rc::new(json))
     };

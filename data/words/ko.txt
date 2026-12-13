@@ -1627,6 +1627,18 @@ Another Window
 Another account
 다른 계정
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+다른 프로그램이 카메라에 {}(으)로 사진을 요청했습니다. {}에 저장됩니다.
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+다른 프로그램이 카메라에 {}와(과) {}(으)로 비디오를 요청했습니다. {}에 저장됩니다.
+
+Another program asked for a photo. Press Escape to cancel.
+다른 프로그램이 사진을 요청했습니다. 취소하려면 Escape를 누르세요.
+
+Another program asked for a video. Press Escape to cancel.
+다른 프로그램이 비디오를 요청했습니다. 취소하려면 Escape를 누르세요.
+
 Another program has the phone
 다른 프로그램이 휴대전화를 사용 중
 
@@ -3844,6 +3856,9 @@ Configured Hosts
 Confirm
 확인
 
+Confirm on Screen
+화면에서 확인
+
 Confirm the Code
 코드 확인
 
@@ -3882,6 +3897,12 @@ Connect automatically when you put them in near this computer
 
 Connect it again, or choose another in the Camera menu.
 다시 연결하거나 카메라 메뉴에서 다른 카메라를 선택하세요.
+
+Connect it again, or use another camera.
+다시 연결하거나 다른 카메라를 사용하세요.
+
+Connect it again.
+다시 연결하세요.
 
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 컴퓨터 본체의 포트에 연결하거나 같은 허브의 다른 카메라를 분리하세요.
@@ -11119,6 +11140,9 @@ No sessions
 No sessions running
 실행 중인 세션 없음
 
+No sound
+소리 없음
+
 No space around an auto-tiled window alone
 자동 타일 창이 하나면 여백 없애기
 
@@ -12619,6 +12643,9 @@ Other Applications
 Other Mice
 다른 마우스
 
+Other Programs
+다른 프로그램
+
 Other Updates
 기타 업데이트
 
@@ -13906,6 +13933,9 @@ Recording a voice message, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 음성 메시지 녹음 중, {}: 음성 메시지를 보내거나 녹음을 취소하세요
 
+Recording without sound: {}
+소리 없이 녹화 중: {}
+
 Recording {} since {}
 {1}부터 {0} 녹화 중
 
@@ -14944,6 +14974,9 @@ Save in:
 Save it first: it is opened from this computer.
 먼저 저장하세요. 이 컴퓨터에서 엽니다.
 
+Save photos and videos as the preview shows them
+미리 보기에 보이는 대로 사진과 비디오 저장
+
 Save the {n} files of this list not saved yet.
 other: 이 목록에서 아직 저장하지 않은 파일 {n}개를 저장합니다.
 
@@ -14992,6 +15025,9 @@ Olo 설정과 앱이 다음 실행을 위해 보관하는 내용을 파일 하�
 Save…
 저장…
 
+Saving
+저장
+
 Saving Power
 절전
 
@@ -15006,6 +15042,9 @@ Saving stopped: what was saved before is kept.
 
 Saving the log as {}… {}
 로그를 {}(으)로 저장하는 중… {}
+
+Saving the video…
+비디오 저장 중…
 
 Saving {} of {}: {}…
 {1}개 중 {0}번째 저장 중: {2}…
@@ -16423,6 +16462,9 @@ Tailscale 시작 중…
 Starting Up
 시작 중
 
+Starting a video. Press Escape to cancel.
+비디오를 시작합니다. 취소하려면 Escape를 누르세요.
+
 Starting over…
 처음부터 다시 시작 중…
 
@@ -17004,6 +17046,9 @@ Taken
 
 Taking Control…
 제어권을 가져오는 중…
+
+Taking a photo. Press Escape to cancel.
+사진을 찍습니다. 취소하려면 Escape를 누르세요.
 
 Tap
 탭
@@ -17973,6 +18018,9 @@ The sign-in wasn’t finished
 
 The sky and temperature now, and what's coming.
 현재 하늘 상태와 기온, 앞으로의 예보.
+
+The sound stopped reaching the video: {}
+소리가 비디오에 더 이상 들어가지 않습니다: {}
 
 The store
 저장소
@@ -19855,6 +19903,9 @@ Use the pool
 Use this account
 이 계정 사용
 
+Use {}
+{} 사용
+
 Use:
 사용:
 
@@ -20464,6 +20515,9 @@ When am I free today?
 When am I free tomorrow?
 내일 언제 시간이 비나요?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+다른 프로그램이 사진이나 비디오를 요청하면 카메라는 사용할 카메라와 마이크, 파일을 저장할 곳을 알려 주고 카운트다운 전에 OK를 기다립니다.
+
 When does the sun rise tomorrow?
 내일 해는 언제 뜨나요?
 
@@ -20478,6 +20532,9 @@ When on, programs on this host, its agents included, can sign in with your keys 
 
 When pressed:
 눌렀을 때:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+끄면 카메라에 보이는 그대로 저장하므로 글자가 바른 방향으로 읽힙니다. 켜면 미리 보기가 반전될 때마다 사진과 비디오도 반전됩니다.
 
 When to Back Up
 백업 시점
@@ -22386,6 +22443,9 @@ other: 지난 {n}분
 
 the last {n} seconds
 other: 지난 {n}초
+
+the microphone
+마이크
 
 the newest {}
 최신 {}

@@ -97,8 +97,10 @@ impl Sound {
     /// moment: a stream that comes later is lined up with silence);
     /// `paused` says when to drop what comes. `what` names the streams in
     /// the sound server ("Recording the screen": "Recording the screen:
-    /// the microphone").
-    pub fn start(which: Which, what: &str, start: Instant, paused: &'static AtomicBool) -> Result<Sound, String> {
+    /// the microphone"). `trouble` hears, on the mixer's thread, when the
+    /// sound stops reaching the file after it started (its encoder
+    /// failed), once.
+    pub fn start(which: Which, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
         let (computer, microphone) = (format!("{what}: the computer's sound"), format!("{what}: the microphone"));
         let sources: Vec<(Option<&str>, &str)> = match which {
             Which::Nothing => return Err("no sound asked for".into()),
@@ -145,7 +147,7 @@ impl Sound {
         let out: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
         let worker = {
             let (shared, out) = (shared.clone(), out.clone());
-            std::thread::Builder::new().name("recording sound".into()).spawn(move || mix(aac, &shared, &out)).map_err(|e| e.to_string())?
+            std::thread::Builder::new().name("recording sound".into()).spawn(move || mix(aac, &shared, &out, trouble)).map_err(|e| e.to_string())?
         };
         Ok(Sound { _streams: streams, shared, out, track, worker: Some(worker) })
     }
@@ -174,7 +176,8 @@ impl Sound {
 /// The mixer and encoder: whole frames as both streams have them (one
 /// falling more than a second behind is filled with silence), the rest
 /// at the end.
-fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>) {
+fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>, trouble: impl Fn(String)) {
+    let mut told = false;
     let frame = aac::FRAME * 2;
     let mut pcm: Vec<i16> = Vec::with_capacity(frame);
     loop {
@@ -214,7 +217,11 @@ fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>) {
             match aac.encode(&pcm) {
                 Ok(Some(au)) => units.push(au),
                 Ok(None) => {}
-                Err(e) => eprintln!("olo-screenshot: sound: {e}"),
+                Err(e) => {
+                    if !std::mem::replace(&mut told, true) {
+                        trouble(e);
+                    }
+                }
             }
         }
         if done {

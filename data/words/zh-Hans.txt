@@ -1627,6 +1627,18 @@ Another Window
 Another account
 其他账户
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+另一个程序请求“相机”用 {} 拍照。照片将存储到 {}。
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+另一个程序请求“相机”用 {} 和 {} 录制视频。视频将存储到 {}。
+
+Another program asked for a photo. Press Escape to cancel.
+另一个程序请求拍照。按 Escape 取消。
+
+Another program asked for a video. Press Escape to cancel.
+另一个程序请求录制视频。按 Escape 取消。
+
 Another program has the phone
 手机正被其他程序使用
 
@@ -3844,6 +3856,9 @@ Configured Hosts
 Confirm
 确认
 
+Confirm on Screen
+在屏幕上确认
+
 Confirm the Code
 确认配对码
 
@@ -3882,6 +3897,12 @@ Connect automatically when you put them in near this computer
 
 Connect it again, or choose another in the Camera menu.
 请重新连接，或在“相机”菜单中选择另一台。
+
+Connect it again, or use another camera.
+请重新连接，或使用另一台相机。
+
+Connect it again.
+请重新连接。
 
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 请把它连接到电脑本身的端口，或断开同一集线器上的另一台相机。
@@ -11119,6 +11140,9 @@ No sessions
 No sessions running
 没有正在运行的会话
 
+No sound
+无声音
+
 No space around an auto-tiled window alone
 只有一个自动平铺窗口时不留边距
 
@@ -12619,6 +12643,9 @@ Other Applications
 Other Mice
 其他鼠标
 
+Other Programs
+其他程序
+
 Other Updates
 其他更新
 
@@ -13906,6 +13933,9 @@ Recording a voice message, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 正在录制语音消息，{}。请选择“发送语音消息”或“取消录制”
 
+Recording without sound: {}
+正在无声录制：{}
+
 Recording {} since {}
 从 {1} 开始录制{0}
 
@@ -14944,6 +14974,9 @@ Save in:
 Save it first: it is opened from this computer.
 请先保存：它会从这台电脑打开。
 
+Save photos and videos as the preview shows them
+按预览所示存储照片和视频
+
 Save the {n} files of this list not saved yet.
 other: 保存此列表中尚未保存的 {n} 个文件。
 
@@ -14992,6 +15025,9 @@ Saves Olo's settings and what apps keep between runs in one file, to bring back 
 Save…
 保存…
 
+Saving
+存储
+
 Saving Power
 节能
 
@@ -15006,6 +15042,9 @@ Saving stopped: what was saved before is kept.
 
 Saving the log as {}… {}
 正在将日志存储为 {}… {}
+
+Saving the video…
+正在存储视频…
 
 Saving {} of {}: {}…
 正在保存第 {} 个（共 {} 个）：{}…
@@ -16423,6 +16462,9 @@ Starting Tailscale…
 Starting Up
 正在启动
 
+Starting a video. Press Escape to cancel.
+即将开始录制视频。按 Escape 取消。
+
 Starting over…
 正在重新开始…
 
@@ -17004,6 +17046,9 @@ Taken
 
 Taking Control…
 正在接管操作…
+
+Taking a photo. Press Escape to cancel.
+即将拍照。按 Escape 取消。
 
 Tap
 轻点
@@ -17973,6 +18018,9 @@ The sign-in wasn’t finished
 
 The sky and temperature now, and what's coming.
 当前天气和气温，以及接下来的预报。
+
+The sound stopped reaching the video: {}
+声音已不再录入视频：{}
 
 The store
 存储区
@@ -19855,6 +19903,9 @@ Use the pool
 Use this account
 使用此账户
 
+Use {}
+使用 {}
+
 Use:
 使用：
 
@@ -20464,6 +20515,9 @@ When am I free today?
 When am I free tomorrow?
 我明天什么时候有空？
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+当另一个程序请求拍照或录制视频时，“相机”会说明将使用的相机、麦克风以及文件的存储位置，并在倒计时前等待你点按 OK。
+
 When does the sun rise tomorrow?
 明天几点日出？
 
@@ -20478,6 +20532,9 @@ When on, programs on this host, its agents included, can sign in with your keys 
 
 When pressed:
 按下时：
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+关闭时，“相机”按相机所见存储，文字方向正确。打开时，只要预览是镜像的，照片和视频也会镜像。
 
 When to Back Up
 备份时机
@@ -22386,6 +22443,9 @@ other: 过去 {n} 分钟
 
 the last {n} seconds
 other: 过去 {n} 秒
+
+the microphone
+麦克风
 
 the newest {}
 最新的 {}

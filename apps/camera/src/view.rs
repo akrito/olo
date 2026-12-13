@@ -1,19 +1,24 @@
 //! Camera's window: the preview over a bar of controls, the menus, and
-//! what happens when the shutter is pressed.
+//! what happens when the shutter is pressed or another program asks for
+//! a photo or a video.
 
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
-    sync::{Arc, atomic::Ordering},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
 use olo_camera::{Error, Frame, Info, Source};
-use olo_kit::widgets::{Button, EmptyState, MenuField, Segment, SegmentedControl, button_width};
+use olo_kit::widgets::{Alert, Button, EmptyState, MenuField, Segment, SegmentedControl, button_width, open_alert};
 use olo_kit::{
-    Bounds, Cx, Element, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, MenuBar, ParentElement as _, RenderImage, Styled as _, View, div, hsla, metrics as m, point, px, size, style,
-    theme, tr, words,
+    Bounds, Cx, Element, InteractiveElement as _, IntoElement as _, KeyDownEvent, LocalWindow, Menu, MenuBar, ParentElement as _, RenderImage, Styled as _, View, div, hsla, metrics as m, point, px,
+    size, style, theme, tr, words,
 };
+use olo_protocol::CameraSettings;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -24,17 +29,34 @@ use crate::{
 /// The preview's surround, the same in every look so the picture's
 /// colours look the same in each.
 const SURROUND: f32 = 0.08;
-/// The thumbnail's side (points).
+/// The thumbnail's side (points). The bar is always as tall as it, so a
+/// capture's thumbnail coming doesn't make the bar taller.
 const THUMB: f32 = 32.0;
 /// Below these widths (points) the camera's field, then the timer leave
 /// the bar (the Camera menu has them both). The camera's field is cut
 /// first where its name is long.
 const NO_CAMERA_FIELD: f32 = 660.0;
 const NO_TIMER: f32 = 480.0;
-/// A countdown asked for on the command line is at least this long, so
-/// the person sees the camera on before anything is saved.
+/// A countdown another program asks for is at least this long, so the
+/// person sees the camera on before anything is saved.
 pub const LEAST_COUNT: u32 = 3;
 const TIMERS: [u32; 3] = [0, 3, 10];
+/// The countdown's disc at its largest (points), and its number's size.
+const DISC: f32 = 144.0;
+/// How long a request another program made waits for the window to be
+/// in sight and the camera to open before it is refused.
+const GIVE_UP: Duration = Duration::from_secs(15);
+/// How long the program waits for a photo or a video being saved before
+/// it ends or re-executes (an upgrade, app_server restarting), which
+/// would end the worker saving it.
+const SAVE_WAIT: Duration = Duration::from_millis(1800);
+
+/// Something is under way that an upgrade would cut: a request another
+/// program made, a video recording, or a capture being saved. An upgrade
+/// of Camera waits while it is (`olo_kit::upgrade_waits_while`).
+pub static BUSY: AtomicBool = AtomicBool::new(false);
+/// The command line's answer has been printed: once, whatever comes after.
+static ANSWERED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Mode {
@@ -51,6 +73,20 @@ pub struct Saved {
     pub timer: u32,
     /// The cameras whose preview isn't mirrored.
     pub unmirrored: BTreeSet<String>,
+    /// A command line's capture carried over an upgrade or a reconnect,
+    /// so it runs once (never in the store).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<Kept>,
+}
+
+/// Where a command line's capture had got to when the program
+/// re-executed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Kept {
+    /// Nothing was captured yet: it starts again, countdown and all.
+    Again,
+    /// It ended: its answer, which the program that comes back prints.
+    Answered(serde_json::Value),
 }
 
 /// A capture asked for on the command line (`--photo`, `--video`).
@@ -60,6 +96,97 @@ pub struct Asked {
     pub timer: u32,
     pub seconds: u32,
     pub to: Option<PathBuf>,
+    /// The camera `--camera` named; else the one chosen in Camera.
+    pub camera: Option<String>,
+}
+
+/// A photo or video another program asked for: on the command line, or
+/// by a menu command through the commands socket (an agent's).
+struct Outside {
+    mode: Mode,
+    /// Its countdown: at least [`LEAST_COUNT`].
+    count: u32,
+    /// The command line's, which the program answers and then ends.
+    cli: bool,
+    step: Step,
+    /// For the time it may wait ([`GIVE_UP`]).
+    number: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// For the window to be in sight and the camera to open.
+    Waiting,
+    /// For the person's OK (Confirm on Screen).
+    Confirming,
+    Counting,
+    /// The shutter has gone: a photo being saved, or a video recording.
+    Captured,
+}
+
+/// Why a request another program made was refused, in the words the
+/// command line answers with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refused {
+    NoDisplay,
+    ScreenOff,
+    OutOfSight,
+    Cancelled,
+    Declined,
+    Closed,
+    NoCamera,
+}
+
+impl Refused {
+    fn said(self) -> &'static str {
+        match self {
+            Refused::NoDisplay => "No display shows Camera's window, so nobody would see the camera come on or the countdown.",
+            Refused::ScreenOff => "The screen is locked or asleep, so nobody would see the countdown.",
+            Refused::OutOfSight => "Camera's window is out of sight, so nobody would see the countdown.",
+            Refused::Cancelled => "The countdown was cancelled in Camera's window.",
+            Refused::Declined => "The capture wasn't confirmed in Camera's window.",
+            Refused::Closed => "Camera's window was closed before the capture.",
+            Refused::NoCamera => "The camera didn't start within 15 seconds.",
+        }
+    }
+}
+
+/// What a worker makes, which the window can wait for too: the program
+/// ending or re-executing would end the worker with its file half
+/// written.
+struct Pending<T>(Arc<(Mutex<Option<T>>, Condvar)>);
+
+impl<T> Clone for Pending<T> {
+    fn clone(&self) -> Self {
+        Pending(self.0.clone())
+    }
+}
+
+impl<T: Clone> Pending<T> {
+    fn new() -> Self {
+        Pending(Arc::new((Mutex::new(None), Condvar::new())))
+    }
+
+    fn put(&self, made: T) {
+        *self.0.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(made);
+        self.0.1.notify_all();
+    }
+
+    /// What it made, waited for at most `most`.
+    fn wait(&self, most: Duration) -> Option<T> {
+        let made = self.0.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (made, _) = self.0.1.wait_timeout_while(made, most, |m| m.is_none()).unwrap_or_else(|e| e.into_inner());
+        made.clone()
+    }
+}
+
+/// A photo saved: its file, the middle square its thumbnail is made from,
+/// and whether it is flipped left to right.
+#[derive(Clone)]
+pub struct Taken {
+    path: PathBuf,
+    square: Option<Frame>,
+    mirrored: bool,
 }
 
 /// The last capture, as the bar's thumbnail shows it.
@@ -103,13 +230,30 @@ pub enum Msg {
     /// A command-line video's seconds are up.
     Enough(u64),
     FlashOff,
-    PhotoSaved(Result<(PathBuf, Option<Frame>), String>),
+    PhotoSaved(Result<Taken, String>),
     VideoSaved(Result<VideoSaved, String>),
     Choose(String),
+    /// Another camera, while the one in use is disconnected: used, not
+    /// remembered as chosen.
+    Use(String),
     Mode(Mode),
     Timer(u32),
     TryAgain,
     OpenLast,
+    Settings(CameraSettings),
+    /// The screen is locked, asleep or showing the screen saver, or not.
+    ScreenOff(bool),
+    /// Request `n` of another program's has waited [`GIVE_UP`].
+    GiveUp(u64),
+    /// The microphone a video would record from, for the confirmation.
+    Microphone(Option<String>),
+    /// The person's answer to the confirmation.
+    Confirmed(bool),
+    /// The sound stopped reaching recording `n`: why.
+    SoundTrouble(u64, String),
+    /// A command line's capture that ended before the program
+    /// re-executed: its answer, printed now.
+    Replay(serde_json::Value),
 }
 
 pub struct Camera {
@@ -130,32 +274,68 @@ pub struct Camera {
     mode: Mode,
     timer: u32,
     unmirrored: BTreeSet<String>,
+    settings: CameraSettings,
     /// Counting down: its number and the seconds left.
     countdown: Option<(u64, u32)>,
     photo_for: PhotoFor,
     flash: bool,
     recording: Option<Recording>,
+    /// The recording's number, for its clock and its sound.
+    recorded: u64,
+    /// The recording's sound didn't start, or stopped: why.
+    no_sound: Option<String>,
+    /// A video being finished on a worker.
+    saving: Option<Pending<Result<VideoSaved, String>>>,
+    /// A photo being saved on a worker.
+    photo_saving: Option<Pending<Result<Taken, String>>>,
+    /// Closing, or quitting, once what is being saved is saved.
+    closing: bool,
+    quitting: bool,
     last: Option<Last>,
     /// Said once over the preview: a video saved when its camera went.
     note: Option<String>,
     shown: bool,
+    /// The screen is locked, asleep or showing the screen saver.
+    screen_off: bool,
     asked: Option<Asked>,
-    /// A capture of the command line's has begun.
-    began: bool,
+    outside: Option<Outside>,
+    /// The confirmation over the window, while it's open.
+    confirming: Option<LocalWindow<Alert>>,
 }
 
 impl Camera {
     pub fn new(source: Source, store: Option<PathBuf>, asked: Option<Asked>, cx: &mut Cx<Self>) -> Camera {
-        let mut saved: Saved = olo_kit::restored_state().and_then(|s| serde_json::from_str(&s).ok()).or_else(|| store.as_deref().and_then(olo_kit::store::load)).unwrap_or_default();
-        // (A capture of the command line's keeps nothing, but is mirrored
-        // or not as the person set that camera.)
-        if asked.is_some() {
-            saved.unmirrored = olo_kit::store::load::<Saved>(&crate::store_path()).map(|s| s.unmirrored).unwrap_or_default();
+        let restored: Option<Saved> = olo_kit::restored_state().and_then(|s| serde_json::from_str(&s).ok());
+        let kept = restored.as_ref().and_then(|s| s.request.clone());
+        let mut saved: Saved = restored.or_else(|| store.as_deref().and_then(olo_kit::store::load)).unwrap_or_default();
+        // (A capture of the command line's keeps nothing. It uses the
+        // camera chosen in Camera unless it names one, and the preview is
+        // mirrored or not as the person set that camera.)
+        if let Some(a) = &asked {
+            let stored = olo_kit::store::load::<Saved>(&crate::store_path()).unwrap_or_default();
+            saved.unmirrored = stored.unmirrored;
+            saved.camera = a.camera.clone().or(stored.camera);
         }
         let to = cx.messenger();
         if let Err(e) = source.watch(move || to.send(Msg::Changed)) {
             eprintln!("olo-camera: cameras connected later won't be seen: {e}");
         }
+        // (Asked now, not left to the watch, so a request another program
+        // makes is confirmed from its start when the person wants that.)
+        let settings = olo_kit::settings::current().map(|s| s.camera).unwrap_or_default();
+        let to = cx.messenger();
+        olo_kit::settings::watch(move |s| {
+            to.send(Msg::Settings(s.camera));
+        });
+        let to = cx.messenger();
+        olo_kit::settings::watch_power(move |p| {
+            to.send(Msg::ScreenOff(p.locked || p.display_asleep || p.screen_saver));
+        });
+        let replay = match kept {
+            Some(Kept::Answered(said)) => Some(said),
+            Some(Kept::Again) | None => None,
+        };
+        let outside = asked.as_ref().filter(|_| replay.is_none()).map(|a| Outside { mode: a.mode, count: a.timer.max(LEAST_COUNT), cli: true, step: Step::Waiting, number: 1 });
         let mut camera = Camera {
             source,
             store,
@@ -164,28 +344,46 @@ impl Camera {
             chosen: saved.camera,
             stream: None,
             room: Arc::default(),
-            numbers: 0,
+            numbers: 1,
             problem: None,
             frame: None,
             mode: asked.as_ref().map_or(saved.mode, |a| a.mode),
             timer: if TIMERS.contains(&saved.timer) { saved.timer } else { 0 },
             unmirrored: saved.unmirrored,
+            settings,
             countdown: None,
             photo_for: PhotoFor::Saving,
             flash: false,
             recording: None,
+            recorded: 0,
+            no_sound: None,
+            saving: None,
+            photo_saving: None,
+            closing: false,
+            quitting: false,
             last: None,
             note: None,
             shown: true,
+            screen_off: false,
             asked,
-            began: false,
+            outside,
+            confirming: None,
         };
+        if let Some(said) = replay {
+            // (Answered before: said again, the camera left off.)
+            cx.messenger().send(Msg::Replay(said));
+            return camera;
+        }
+        if camera.outside.is_some() {
+            cx.after(GIVE_UP, Msg::GiveUp(1));
+        }
         camera.list(cx);
+        camera.mark_busy();
         camera
     }
 
     fn saved(&self) -> Saved {
-        Saved { camera: self.chosen.clone(), mode: self.mode, timer: self.timer, unmirrored: self.unmirrored.clone() }
+        Saved { camera: self.chosen.clone(), mode: self.mode, timer: self.timer, unmirrored: self.unmirrored.clone(), request: None }
     }
 
     fn remember(&self) {
@@ -194,13 +392,19 @@ impl Camera {
         }
     }
 
+    fn mark_busy(&self) {
+        let busy = self.outside.is_some() || self.recording.is_some() || self.saving.is_some() || self.photo_saving.is_some();
+        BUSY.store(busy, Ordering::Relaxed);
+    }
+
     /// The cameras listed again, on a worker.
     fn list(&mut self, cx: &mut Cx<Self>) {
         let source = self.source.clone();
         cx.work(move || source.cameras(), Msg::Listed);
     }
 
-    /// The camera streaming, or being opened.
+    /// The camera streaming, or being opened (or the one that was, while
+    /// it is disconnected).
     fn current(&self) -> Option<&str> {
         let s = self.stream.as_ref()?;
         s.opened.as_ref().map(|(i, _)| i.key.as_str()).or(s.asked.as_deref())
@@ -217,33 +421,52 @@ impl Camera {
         by(|c, id| c.key == id).or_else(|| by(|c, id| c.id == id)).or_else(|| by(|c, id| c.name == id))
     }
 
+    fn listed_key(&self, key: &str) -> bool {
+        self.cameras.iter().any(|c| c.key == key)
+    }
+
     /// Which camera should stream: the one chosen while it's connected;
     /// else the one streaming, while it is; else none named, for
     /// `olo-camera` to choose (a plugged-in camera before the computer's
     /// own).
     fn wanted(&self) -> Option<String> {
-        let listed = |k: &str| self.cameras.iter().any(|c| c.key == k);
         let chosen = self.chosen.as_deref().and_then(|k| self.find(k)).map(|c| c.key.clone());
-        chosen.or_else(|| self.current().filter(|k| listed(k)).map(str::to_owned))
+        chosen.or_else(|| self.current().filter(|k| self.listed_key(k)).map(str::to_owned))
     }
 
     /// Streams what [`Self::wanted`] says, if that isn't streaming already
-    /// (or failed). Nothing changes while a video records or the window
-    /// is out of sight.
+    /// (or failed). Nothing changes while a video records, a countdown
+    /// runs (a camera that comes back waits for it) or the window is out
+    /// of sight. When the camera in use was disconnected, another opens
+    /// only once the person says so (or chooses it), unless the chosen
+    /// camera or the one that went comes back.
     fn follow(&mut self, cx: &mut Cx<Self>) {
-        if self.recording.is_some() || !self.shown || !self.listed {
+        let counting = self.countdown.is_some() || self.outside.as_ref().is_some_and(|o| matches!(o.step, Step::Confirming | Step::Counting));
+        if self.recording.is_some() || counting || !self.shown || !self.listed {
             return;
         }
         // (A camera chosen by its node or name is kept by its key.)
         if let Some(key) = self.chosen.as_deref().and_then(|k| self.find(k)).map(|c| c.key.clone()) {
             self.chosen = Some(key);
         } else if self.asked.is_some()
-            && let Some(id) = &self.chosen
+            && let Some(id) = self.chosen.clone()
         {
             // (A capture asked of one camera isn't taken with another.)
-            return answer(Err(Error::NotFound(format!("{id}: no camera has that key, node or name")).to_string()));
+            let named = self.asked.as_ref().is_some_and(|a| a.camera.is_some());
+            let said = if named {
+                Error::NotFound(format!("{id}: no camera has that key, node or name")).to_string()
+            } else {
+                format!("The camera chosen in Camera ({id}) isn't connected. Connect it, or name another with --camera.")
+            };
+            return self.end_request(said, cx);
         }
         let wanted = self.wanted();
+        if matches!(self.problem, Some(Error::Gone { .. })) {
+            if let Some(key) = wanted {
+                self.open(Some(key), cx);
+            }
+            return;
+        }
         if self.stream.is_none() || self.problem.is_some() || wanted.as_deref().is_some_and(|w| Some(w) != self.current()) {
             self.open(wanted, cx);
         }
@@ -257,6 +480,7 @@ impl Camera {
         let number = self.numbers;
         let shared = Arc::new(Shared { room: self.room.clone(), ..Shared::default() });
         shared.mirrored.store(key.as_deref().is_none_or(|k| !self.unmirrored.contains(k)), Ordering::Relaxed);
+        shared.hidden.store(!self.shown, Ordering::Relaxed);
         self.problem = None;
         self.frame = None;
         self.countdown = None;
@@ -274,8 +498,21 @@ impl Camera {
         }
     }
 
+    /// Whether the preview is mirrored.
     fn mirrored(&self) -> bool {
         self.current().is_none_or(|k| !self.unmirrored.contains(k))
+    }
+
+    /// Whether a capture is saved mirrored: as the preview shows it, when
+    /// the person asked for that in Preferences.
+    fn saves_mirrored(&self) -> bool {
+        self.settings.saves_as_previewed() && self.mirrored()
+    }
+
+    /// A countdown is running, or a request another program made hasn't
+    /// reached the shutter yet: the shutter cancels it.
+    fn pending(&self) -> bool {
+        self.countdown.is_some() || self.outside.as_ref().is_some_and(|o| o.step != Step::Captured)
     }
 
     fn stream_event(&mut self, number: u64, event: Event, cx: &mut Cx<Self>) {
@@ -284,10 +521,7 @@ impl Camera {
             Event::Opened(info, size) => {
                 s.shared.mirrored.store(!self.unmirrored.contains(&info.key), Ordering::Relaxed);
                 s.opened = Some((info, size));
-                if self.asked.is_some() && !std::mem::replace(&mut self.began, true) {
-                    let least = self.asked.as_ref().map_or(0, |a| a.timer.max(LEAST_COUNT));
-                    self.count_from(least, cx);
-                }
+                self.advance(cx);
             }
             Event::Frame => {
                 let img = {
@@ -310,39 +544,181 @@ impl Camera {
                 if self.asked.is_some() {
                     // (A video cut short is answered once it's finished.)
                     if !recorded {
-                        answer(Err(e.to_string()));
+                        self.end_request(e.to_string(), cx);
                     }
                     return;
                 }
+                // (A request of an agent's ends with its camera.)
+                if self.pending() {
+                    self.end_request(e.to_string(), cx);
+                }
                 self.frame = None;
                 self.countdown = None;
+                // (Kept, its thread ended, as the camera in use: the one the
+                // Camera menu shows, and the one that may come back.)
+                if let Some(s) = &mut self.stream {
+                    let key = s.opened.take().map(|(i, _)| i.key).or(s.asked.take());
+                    s.asked = key;
+                }
+                self.problem = Some(e);
                 if gone {
-                    // (The next camera, once the list says what's left.)
-                    self.stream = None;
+                    // (What's left, for the person to choose from.)
                     self.list(cx);
-                } else {
-                    // (Kept, its thread ended: the camera it asked for is
-                    // still the one shown as chosen.)
-                    if let Some(s) = &mut self.stream {
-                        s.opened = None;
-                    }
-                    self.problem = Some(e);
                 }
             }
+        }
+    }
+
+    /// Moves a request another program made on, as far as it can go now:
+    /// once the window is in sight and the camera open, to the person's
+    /// OK if they asked to confirm, else to the countdown.
+    fn advance(&mut self, cx: &mut Cx<Self>) {
+        if self.outside.as_ref().is_none_or(|o| o.step != Step::Waiting) {
+            return;
+        }
+        match self.unseen() {
+            // (Brought forward when asked: it may come into sight yet.)
+            Some(Refused::OutOfSight) => return,
+            Some(why) => return self.refuse(why, cx),
+            None => {}
+        }
+        if self.opened().is_none() {
+            return;
+        }
+        let video = self.outside.as_ref().is_some_and(|o| o.mode == Mode::Video);
+        if self.settings.confirms() {
+            if let Some(o) = &mut self.outside {
+                o.step = Step::Confirming;
+            }
+            if video {
+                // (The microphone's name, from the sound server, first.)
+                cx.work(default_microphone, Msg::Microphone);
+            } else {
+                self.open_confirmation(None, cx);
+            }
+        } else {
+            self.start_count(cx);
+        }
+    }
+
+    /// Why nobody would see the countdown now, if so.
+    fn unseen(&self) -> Option<Refused> {
+        if self.source == Source::Real && !crate::has_display() {
+            Some(Refused::NoDisplay)
+        } else if self.screen_off {
+            Some(Refused::ScreenOff)
+        } else if !self.shown {
+            Some(Refused::OutOfSight)
+        } else {
+            None
+        }
+    }
+
+    /// Where a capture goes: the file asked for, else the folder, the
+    /// home folder as "~".
+    fn save_place(&self, mode: Mode) -> String {
+        let place = match self.asked.as_ref().and_then(|a| a.to.clone()) {
+            Some(to) => to,
+            None => match mode {
+                Mode::Photo => user_folder("PICTURES", "Pictures"),
+                Mode::Video => user_folder("VIDEOS", "Videos"),
+            },
+        };
+        let home = std::env::var_os("HOME").map(PathBuf::from).filter(|h| !h.as_os_str().is_empty());
+        match home.as_deref().and_then(|h| place.strip_prefix(h).ok()) {
+            Some(inside) => Path::new("~").join(inside).display().to_string(),
+            None => place.display().to_string(),
+        }
+    }
+
+    /// Asks the person, over the window, to let the request go ahead:
+    /// what it is, with which camera (and microphone), and where the file
+    /// goes.
+    fn open_confirmation(&mut self, microphone: Option<String>, cx: &mut Cx<Self>) {
+        let Some(mode) = self.outside.as_ref().filter(|o| o.step == Step::Confirming && self.confirming.is_none()).map(|o| o.mode) else { return };
+        let camera = self.opened().map(|(i, _)| words::of_text(&i.name).to_string()).unwrap_or_default();
+        let place = self.save_place(mode);
+        let message = match mode {
+            Mode::Photo => tr!("Another program asked Camera for a photo with {}. It will be saved to {}.", camera, place).to_string(),
+            Mode::Video => {
+                let microphone = microphone.unwrap_or_else(|| tr!("the microphone").to_string());
+                tr!("Another program asked Camera for a video with {} and {}. It will be saved to {}.", camera, microphone, place).to_string()
+            }
+        };
+        let answered = cx.msg_with(|choice: &Option<usize>| Msg::Confirmed(*choice == Some(1)));
+        self.confirming = open_alert(cx, "Camera", "camera", &message, &["Cancel", "OK"], answered);
+    }
+
+    fn start_count(&mut self, cx: &mut Cx<Self>) {
+        let Some(o) = &mut self.outside else { return };
+        o.step = Step::Counting;
+        let count = o.count;
+        self.count_from(count, cx);
+    }
+
+    /// A request another program made, refused: the command line's
+    /// answered with why, an agent's left (its command already answered).
+    fn refuse(&mut self, why: Refused, cx: &mut Cx<Self>) {
+        if self.outside.is_some() {
+            self.end_request(why.said().to_owned(), cx);
+        }
+    }
+
+    /// Ends a request another program made, unanswered; a command line's
+    /// prints why, and the program ends.
+    fn end_request(&mut self, why: String, cx: &mut Cx<Self>) {
+        self.outside = None;
+        self.countdown = None;
+        if let Some(alert) = self.confirming.take() {
+            alert.close(cx);
+        }
+        if self.asked.is_some() {
+            print_answer(serde_json::json!({ "error": why }));
         }
         cx.invalidate();
     }
 
+    /// The person's Cancel: the countdown, or the request it is for.
+    fn cancel(&mut self, cx: &mut Cx<Self>) {
+        self.countdown = None;
+        if self.outside.is_some() {
+            self.refuse(Refused::Cancelled, cx);
+        }
+        cx.invalidate();
+    }
+
+    /// A photo or video asked for by a menu command through the commands
+    /// socket (an agent's, the command palette's), as the command line's
+    /// is: the window brought forward, confirmed first when the person
+    /// asked for that, and counted down from at least [`LEAST_COUNT`].
+    /// Whether it was taken on.
+    fn ask_from_outside(&mut self, mode: Mode, cx: &mut Cx<Self>) -> bool {
+        if self.recording.is_some() || self.pending() || self.asked.is_some() {
+            return false;
+        }
+        if let Some(why) = self.unseen().filter(|w| *w != Refused::OutOfSight) {
+            eprintln!("olo-camera: an agent's request refused: {}", why.said());
+            return false;
+        }
+        cx.activate_window();
+        self.mode = mode;
+        self.remember();
+        self.numbers += 1;
+        self.outside = Some(Outside { mode, count: self.timer.max(LEAST_COUNT), cli: false, step: Step::Waiting, number: self.numbers });
+        cx.after(GIVE_UP, Msg::GiveUp(self.numbers));
+        self.advance(cx);
+        true
+    }
+
     /// The shutter: a photo, or a recording started or stopped, after the
-    /// timer's countdown.
+    /// timer's countdown; while counting, or while another program's
+    /// request waits, Cancel.
     fn shutter(&mut self, cx: &mut Cx<Self>) {
         if self.recording.is_some() {
             return self.stop_recording(cx);
         }
-        if self.countdown.is_some() {
-            // (Pressed again while counting: the count is called off.)
-            self.countdown = None;
-            return cx.invalidate();
+        if self.pending() {
+            return self.cancel(cx);
         }
         if self.opened().is_none() {
             return;
@@ -362,6 +738,13 @@ impl Camera {
 
     fn capture(&mut self, cx: &mut Cx<Self>) {
         self.note = None;
+        if let Some(o) = &mut self.outside {
+            o.step = Step::Captured;
+            if !o.cli {
+                // (An agent's request is done once the shutter has gone.)
+                self.outside = None;
+            }
+        }
         match self.mode {
             Mode::Photo => {
                 if let Some(s) = &self.stream {
@@ -376,7 +759,7 @@ impl Camera {
     fn photo(&mut self, frame: Frame, cx: &mut Cx<Self>) {
         match self.photo_for {
             PhotoFor::Thumb => {
-                let mirrored = self.mirrored();
+                let mirrored = self.recording.as_ref().is_some_and(|r| r.mirrored);
                 if let Some(last) = &mut self.last {
                     last.square = middle_square(&frame, mirrored);
                     last.thumb = None;
@@ -386,14 +769,18 @@ impl Camera {
                 self.flash = true;
                 cx.after(Duration::from_millis(120), Msg::FlashOff);
                 let to = self.asked.as_ref().and_then(|a| a.to.clone());
-                let mirrored = self.mirrored();
+                let mirrored = self.saves_mirrored();
+                let pending = Pending::new();
+                let put = pending.clone();
                 cx.work(
                     move || {
-                        let path = save_photo(&frame, mirrored, to)?;
-                        Ok((path, middle_square(&frame, mirrored)))
+                        let taken = save_photo(&frame, mirrored, to).map(|path| Taken { path, square: middle_square(&frame, mirrored), mirrored });
+                        put.put(taken.clone());
+                        taken
                     },
                     Msg::PhotoSaved,
                 );
+                self.photo_saving = Some(pending);
             }
         }
     }
@@ -401,13 +788,19 @@ impl Camera {
     fn start_recording(&mut self, cx: &mut Cx<Self>) {
         let Some((info, size)) = self.opened().cloned() else { return };
         let to = self.asked.as_ref().and_then(|a| a.to.clone());
-        let mirrored = self.mirrored();
-        let started = new_file(to, "VIDEOS", "Videos", "Video", "mp4").and_then(|(path, file)| Recording::start(path, file, size, true, mirrored));
+        let mirrored = self.saves_mirrored();
+        self.numbers += 1;
+        let number = self.numbers;
+        let tell = cx.messenger();
+        let trouble = move |why: String| {
+            tell.send(Msg::SoundTrouble(number, why));
+        };
+        let started = new_file(to, "VIDEOS", "Videos", "Video", "mp4").and_then(|(path, file)| Recording::start(path, file, size, true, mirrored, trouble));
         let (recording, feed) = match started {
             Ok(r) => r,
             Err(e) => {
                 if self.asked.is_some() {
-                    return answer(Err(e));
+                    return self.end_request(e, cx);
                 }
                 self.note = Some(tr!("The video couldn’t be started: {}", e).to_string());
                 return cx.invalidate();
@@ -415,7 +808,9 @@ impl Camera {
         };
         if let Some(why) = &recording.silent {
             eprintln!("olo-camera: recording {} without sound: {why}", info.name);
+            self.note = Some(tr!("Recording without sound: {}", why.clone()).to_string());
         }
+        self.no_sound = recording.silent.clone();
         let Some(s) = &self.stream else { return };
         *s.shared.recorder.lock().unwrap_or_else(|e| e.into_inner()) = Some(feed);
         // (The video's first frame becomes its thumbnail.)
@@ -423,22 +818,34 @@ impl Camera {
         s.shared.photo.store(true, Ordering::Relaxed);
         self.last = Some(Last { path: recording.path.clone(), square: None, thumb: None });
         self.recording = Some(recording);
-        self.numbers += 1;
-        cx.after(Duration::from_secs(1), Msg::Clock(self.numbers));
+        self.recorded = number;
+        cx.after(Duration::from_secs(1), Msg::Clock(number));
         if let Some(a) = &self.asked {
-            cx.after(Duration::from_secs(u64::from(a.seconds.max(1))), Msg::Enough(self.numbers));
+            cx.after(Duration::from_secs(u64::from(a.seconds.max(1))), Msg::Enough(number));
         }
         cx.invalidate();
     }
 
     /// Ends the recording, if one is under way: the camera's thread lets go
-    /// of its feed, and the file is finished on a worker.
+    /// of its feed, and the file is finished on a worker (the window keeps
+    /// answering meanwhile).
     fn stop_recording(&mut self, cx: &mut Cx<Self>) {
         let Some(recording) = self.recording.take() else { return };
         if let Some(s) = &self.stream {
             s.shared.recorder.lock().unwrap_or_else(|e| e.into_inner()).take();
         }
-        cx.work(move || recording.finish(), Msg::VideoSaved);
+        let pending = Pending::new();
+        let put = pending.clone();
+        cx.work(
+            move || {
+                let saved = recording.finish();
+                put.put(saved.clone());
+                saved
+            },
+            Msg::VideoSaved,
+        );
+        self.saving = Some(pending);
+        self.no_sound = None;
         if !self.shown {
             // (Kept on for the recording: off now.)
             self.end_stream();
@@ -446,16 +853,26 @@ impl Camera {
         cx.invalidate();
     }
 
-    /// The recording finished here and now, the program about to end
-    /// (the encoder's last frames and the file's index take a moment).
-    fn finish_now(&mut self) {
-        let Some(recording) = self.recording.take() else { return };
-        if let Some(s) = &self.stream {
-            s.shared.recorder.lock().unwrap_or_else(|e| e.into_inner()).take();
+    /// The recording finished here and now, or the one being finished
+    /// waited for: the program is about to end or re-execute (the
+    /// encoder's last frames and the file's index take a moment).
+    fn finish_now(&mut self) -> Option<Result<VideoSaved, String>> {
+        if let Some(recording) = self.recording.take() {
+            if let Some(s) = &self.stream {
+                s.shared.recorder.lock().unwrap_or_else(|e| e.into_inner()).take();
+            }
+            return Some(recording.finish());
         }
-        if let Err(e) = recording.finish() {
-            eprintln!("olo-camera: the video couldn't be finished: {e}");
+        let saved = self.saving.as_ref()?.wait(SAVE_WAIT);
+        if saved.is_none() {
+            eprintln!("olo-camera: the video wasn't finished in time");
         }
+        saved
+    }
+
+    /// Something is being saved: closing or quitting waits for it.
+    fn saving_any(&self) -> bool {
+        self.saving.is_some() || self.photo_saving.is_some()
     }
 
     /// (Not while a video records: it is of the camera it started with.)
@@ -475,29 +892,50 @@ impl Camera {
         self.cameras.get(at % self.cameras.len().max(1)).map(|c| c.key.clone())
     }
 
+    /// A video's answer for the command line.
+    fn video_answer(&self, saved: Result<VideoSaved, String>) -> serde_json::Value {
+        let camera = self.opened().map(|(i, _)| i.clone());
+        answer_json(saved.map(|s| (s.path, camera, Some(s.seconds), s.mirrored)))
+    }
+
+    fn photo_answer(&self, taken: Result<Taken, String>) -> serde_json::Value {
+        let camera = self.opened().map(|(i, _)| i.clone());
+        answer_json(taken.map(|t| (t.path, camera, None, t.mirrored)))
+    }
+
     fn menus(&self) -> Vec<Menu> {
         let can = self.opened().is_some();
         let recording = self.recording.is_some();
+        let pending = self.pending();
         let record_label = if recording { "Stop Recording" } else { "Start Recording" };
         let mut camera = Menu::new("Camera");
         for c in &self.cameras {
-            camera = camera.item(words::of_text(&c.name), format!("camera:{}", c.key)).checked(self.current() == Some(c.key.as_str())).enabled(!recording);
+            camera = camera.item(words::of_text(&c.name), format!("camera:{}", c.key)).checked(self.current() == Some(c.key.as_str())).enabled(!recording && !pending);
         }
         if self.cameras.is_empty() {
             camera = camera.item("No Camera", "no-camera").enabled(false);
         }
-        let timer = Menu::new("Timer").item("Off", "timer-0").checked(self.timer == 0).item("3 Seconds", "timer-3").checked(self.timer == 3).item("10 Seconds", "timer-10").checked(self.timer == 10);
+        let timer = Menu::new("Timer")
+            .item("Off", "timer-0")
+            .checked(self.timer == 0)
+            .enabled(!pending)
+            .item("3 Seconds", "timer-3")
+            .checked(self.timer == 3)
+            .enabled(!pending)
+            .item("10 Seconds", "timer-10")
+            .checked(self.timer == 10)
+            .enabled(!pending);
         camera = camera
             .item("Next Camera", "next-camera")
             .shift_key("]")
-            .enabled(self.cameras.len() > 1 && !recording)
+            .enabled(self.cameras.len() > 1 && !recording && !pending)
             .separator()
             .item("Photo", "mode-photo")
             .checked(self.mode == Mode::Photo)
-            .enabled(!recording)
+            .enabled(!recording && !pending)
             .item("Video", "mode-video")
             .checked(self.mode == Mode::Video)
-            .enabled(!recording)
+            .enabled(!recording && !pending)
             .submenu(timer)
             .separator()
             .item("Mirror Preview", "mirror")
@@ -505,13 +943,13 @@ impl Camera {
             .enabled(self.current().is_some() && !recording);
         vec![
             Menu::new("File")
-                .app_items(None)
+                .app_items(Some("camera"))
                 .item("Take Photo", "take-photo")
                 .key("t")
-                .enabled(can && !recording)
+                .enabled(can && !recording && !pending)
                 .item(record_label, "record")
                 .shift_key("r")
-                .enabled(can || recording)
+                .enabled((can && !pending) || recording)
                 .separator()
                 .item("Open Pictures Folder", "open-pictures")
                 .item("Open Videos Folder", "open-videos")
@@ -524,21 +962,22 @@ impl Camera {
     fn bar(&mut self, cx: &mut Cx<Self>) -> Element {
         let width = f32::from(cx.viewport_size().width);
         let recording = self.recording.is_some();
+        let pending = self.pending();
         let can = self.opened().is_some();
-        let label = match (self.mode, recording) {
-            (_, true) => "Stop Recording",
-            (Mode::Photo, false) => "Take Photo",
-            (Mode::Video, false) => "Start Recording",
+        let label = match (self.mode, recording, pending) {
+            (_, true, _) => "Stop Recording",
+            (_, false, true) => "Cancel",
+            (Mode::Photo, false, false) => "Take Photo",
+            (Mode::Video, false, false) => "Start Recording",
         };
         // (As wide as its widest words, so nothing beside it moves as they change.)
-        let widest = ["Take Photo", "Start Recording", "Stop Recording"].iter().map(|l| button_width(l, false)).fold(0.0, f32::max);
-        let shutter = Button::new(label).min_width(widest).default(true).enabled(can || recording).on_click(cx.msg(Msg::Shutter));
-        let modes = SegmentedControl::new("mode", [Segment::new("Photo"), Segment::new("Video")], usize::from(self.mode == Mode::Video)).enabled(self.recording.is_none()).on_choose(cx.listener(
+        let widest = ["Take Photo", "Start Recording", "Stop Recording", "Cancel"].iter().map(|l| button_width(l, false)).fold(0.0, f32::max);
+        let shutter = Button::new(label).min_width(widest).default(true).enabled(can || recording || pending).on_click(cx.msg(Msg::Shutter));
+        let modes = SegmentedControl::new("mode", [Segment::new("Photo"), Segment::new("Video")], usize::from(self.mode == Mode::Video)).enabled(!recording && !pending).on_choose(cx.listener(
             |v: &mut Camera, i: &usize, cx| {
-                if v.recording.is_none() {
+                if v.recording.is_none() && !v.pending() {
                     v.message(Msg::Mode(if *i == 1 { Mode::Video } else { Mode::Photo }), cx);
-                }
-            },
+                },
         ));
         // (The thumbnail made again for this scale: one made for another
         // would be drawn too big or too small.)
@@ -574,12 +1013,16 @@ impl Camera {
         let timer = (width >= NO_TIMER).then(|| {
             let names = vec!["Off".into(), "3 Seconds".into(), "10 Seconds".into()];
             let at = TIMERS.iter().position(|t| *t == self.timer).unwrap_or(0);
-            MenuField::new("timer", names, at).label("Timer:").on_change(cx.listener(|v: &mut Camera, i: &usize, cx| v.message(Msg::Timer(TIMERS[(*i).min(2)]), cx)))
+            MenuField::new("timer", names, at)
+                .label("Timer:")
+                .label_shown_open()
+                .enabled(!pending)
+                .on_change(cx.listener(|v: &mut Camera, i: &usize, cx| v.message(Msg::Timer(TIMERS[(*i).min(2)]), cx)))
         });
         let cameras = (width >= NO_CAMERA_FIELD && self.cameras.len() > 1).then(|| {
             let names: Vec<olo_kit::SharedString> = self.cameras.iter().map(|c| words::of_text(&c.name)).collect();
             let at = self.current().and_then(|k| self.cameras.iter().position(|c| c.key == k)).unwrap_or(0);
-            MenuField::new("camera", names, at).name("Camera").enabled(self.recording.is_none()).on_change(cx.listener(|v: &mut Camera, i: &usize, cx| {
+            MenuField::new("camera", names, at).name("Camera").enabled(!recording && !pending).on_change(cx.listener(|v: &mut Camera, i: &usize, cx| {
                 if let Some(key) = v.cameras.get(*i).map(|c| c.key.clone()) {
                     v.message(Msg::Choose(key), cx);
                 }
@@ -594,7 +1037,8 @@ impl Camera {
             .gap(px(m::SPACING))
             .px(px(m::WINDOW_INSET))
             .py(px(m::SPACING))
-            .child(side().min_w_0().children(thumb).children(cameras))
+            // (As tall as the thumbnail before there is one.)
+            .child(side().min_w_0().min_h(px(THUMB)).children(thumb).children(cameras))
             .child(div().flex().flex_shrink_0().items_center().gap(px(m::SPACING)).child(shutter).child(modes))
             .child(side().justify_end().children(timer))
             .into_element()
@@ -602,9 +1046,14 @@ impl Camera {
 
     fn preview(&mut self, cx: &mut Cx<Self>) -> Element {
         if let Some(problem) = &self.problem {
-            let (text, detail, again) = problem_words(problem);
+            // (Disconnected: another camera to go on with, if there is one.)
+            let gone = matches!(problem, Error::Gone { .. });
+            let other = self.cameras.iter().find(|c| gone && Some(c.key.as_str()) != self.current()).cloned();
+            let (text, detail, again) = problem_words(problem, other.is_some());
             let mut state = EmptyState::new(text).icon("camera").detail(detail);
-            if again {
+            if let Some(other) = other {
+                state = state.action(tr!("Use {}", words::of_text(&other.name)), cx.msg(Msg::Use(other.key)));
+            } else if again {
                 state = state.action("Try Again", cx.msg(Msg::TryAgain));
             }
             return div().flex_1().min_h_0().child(state).into_element();
@@ -631,27 +1080,51 @@ impl Camera {
             .key_by(|v: &Camera| style::key((v.frame.as_ref().map(Arc::as_ptr), v.mirrored())))
             .size_full();
         let white = hsla(0.0, 0.0, 1.0, 1.0);
+        // (The preview's height: the window less its menu bar and the bar
+        // under the preview, which is as tall as the thumbnail.)
+        let room = f32::from(cx.viewport_size().height) - m::MENU_BAR_HEIGHT - THUMB - 2.0 * m::SPACING;
+        let pill = |text: String| div().px(px(m::SPACING)).py(px(2.0)).rounded(px(4.0)).bg(hsla(0.0, 0.0, 0.0, 0.6)).text_color(white).text_center().child(text);
         let count = self.countdown.map(|(_, n)| {
-            // (On a dark disc, so it reads over a light picture too.)
+            // (On a dark disc, so it reads over a light picture too; smaller
+            // in a short window, so it fits with room round it.)
+            let disc = DISC.min((room - 2.0 * m::SPACING).max(48.0)).round();
             div().absolute().top_0().left_0().size_full().flex().items_center().justify_center().child(
                 div()
-                    .w(px(144.0))
-                    .h(px(144.0))
-                    .rounded(px(72.0))
+                    .w(px(disc))
+                    .h(px(disc))
+                    .rounded(px(disc / 2.0))
                     .bg(hsla(0.0, 0.0, 0.0, 0.45))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(px(96.0))
+                    .text_size(px((disc * 2.0 / 3.0).round()))
                     .font_weight(olo_kit::FontWeight::BOLD)
                     .text_color(white)
                     .agent("Status", format!("{n}"))
                     .child(n.to_string()),
             )
         });
+        // (Over the countdown, the top of the preview says what it is for
+        // and how to call it off; for another program's request, from the
+        // moment it comes.)
+        let what = self.pending().then(|| {
+            let said = match (self.outside.is_some(), self.mode) {
+                (false, Mode::Photo) => tr!("Taking a photo. Press Escape to cancel."),
+                (false, Mode::Video) => tr!("Starting a video. Press Escape to cancel."),
+                (true, Mode::Photo) => tr!("Another program asked for a photo. Press Escape to cancel."),
+                (true, Mode::Video) => tr!("Another program asked for a video. Press Escape to cancel."),
+            }
+            .to_string();
+            div().absolute().top(px(m::SPACING)).left_0().w_full().flex().justify_center().px(px(m::SPACING)).child(pill(said.clone()).max_w(px(420.0)).agent("Status", said))
+        });
         let clock = self.recording.as_ref().map(|r| {
             let secs = r.started.elapsed().as_secs();
             let time = format!("{}:{:02}", secs / 60, secs % 60);
+            // (A video without sound says so for as long as it records.)
+            let silent = self.no_sound.is_some().then(|| {
+                let said = tr!("No sound").to_string();
+                div().text_color(hsla(0.0, 0.0, 1.0, 0.75)).agent("Status", said.clone()).child(said)
+            });
             div().absolute().top(px(m::SPACING)).left_0().w_full().flex().justify_center().child(
                 div()
                     .flex()
@@ -664,40 +1137,34 @@ impl Camera {
                     .text_color(white)
                     .agent("Status", tr!("Recording {}", time.clone()).to_string())
                     .child(div().w(px(10.0)).h(px(10.0)).rounded(px(5.0)).bg(hsla(0.0, 0.8, 0.5, 1.0)))
-                    .child(time),
+                    .child(time)
+                    .children(silent),
             )
         });
-        let note = self.note.clone().map(|n| {
-            div()
-                .absolute()
-                .bottom(px(m::SPACING))
-                .left_0()
-                .w_full()
-                .flex()
-                .justify_center()
-                .px(px(m::SPACING))
-                .child(div().max_w(px(420.0)).px(px(m::SPACING)).py(px(m::TIGHT)).rounded(px(4.0)).bg(hsla(0.0, 0.0, 0.0, 0.6)).text_color(white).text_center().child(n))
+        // (A countdown's words take the place while one runs.)
+        let saving = (self.recording.is_none() && self.saving.is_some() && !self.pending()).then(|| {
+            let said = tr!("Saving the video…").to_string();
+            div().absolute().top(px(m::SPACING)).left_0().w_full().flex().justify_center().child(pill(said.clone()).agent("Status", said))
         });
+        let note = self.note.clone().map(|n| div().absolute().bottom(px(m::SPACING)).left_0().w_full().flex().justify_center().px(px(m::SPACING)).child(pill(n).max_w(px(420.0)).py(px(m::TIGHT))));
         let flash = self.flash.then(|| div().absolute().top_0().left_0().size_full().bg(white));
-        div().flex_1().min_h_0().relative().child(picture).children(count).children(clock).children(note).children(flash).into_element()
+        div().flex_1().min_h_0().relative().child(picture).children(count).children(what).children(clock).children(saving).children(note).children(flash).into_element()
     }
-}
 
-impl View for Camera {
-    type Message = Msg;
-
-    fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
+    fn handle(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
-            Msg::Stream(n, e) => return self.stream_event(n, e, cx),
-            Msg::Changed => return self.list(cx),
+            Msg::Stream(n, e) => self.stream_event(n, e, cx),
+            Msg::Changed => self.list(cx),
             Msg::Listed(list) => {
                 self.cameras = list;
                 self.listed = true;
                 self.follow(cx);
             }
             Msg::Shutter => self.shutter(cx),
-            Msg::Count(n) => match &mut self.countdown {
-                Some((now, left)) if *now == n => {
+            Msg::Count(n) => {
+                if let Some((now, left)) = &mut self.countdown
+                    && *now == n
+                {
                     *left -= 1;
                     if *left == 0 {
                         self.countdown = None;
@@ -706,50 +1173,56 @@ impl View for Camera {
                         cx.after(Duration::from_secs(1), Msg::Count(n));
                     }
                 }
-                _ => return,
-            },
+            }
             Msg::Clock(n) => {
-                if self.recording.is_none() || n != self.numbers {
-                    return;
+                if self.recording.is_some() && n == self.recorded {
+                    cx.after(Duration::from_secs(1), Msg::Clock(n));
                 }
-                cx.after(Duration::from_secs(1), Msg::Clock(n));
             }
             Msg::Enough(n) => {
-                if n == self.numbers {
+                if self.recording.is_some() && n == self.recorded {
                     self.stop_recording(cx);
                 }
             }
             Msg::FlashOff => self.flash = false,
-            Msg::PhotoSaved(saved) => {
+            Msg::PhotoSaved(taken) => {
+                self.photo_saving = None;
                 if self.asked.is_some() {
-                    return answer(saved.map(|(p, _)| (p, self.opened().map(|(i, _)| i.clone()), None, self.mirrored())));
+                    return print_answer(self.photo_answer(taken));
                 }
-                match saved {
-                    Ok((path, square)) => self.last = Some(Last { path, square, thumb: None }),
+                match taken {
+                    Ok(t) => self.last = Some(Last { path: t.path, square: t.square, thumb: None }),
                     Err(e) => self.note = Some(tr!("The photo couldn’t be saved: {}", e).to_string()),
                 }
-                self.remember();
+                self.after_saving(cx);
             }
             Msg::VideoSaved(saved) => {
+                self.saving = None;
                 if self.asked.is_some() {
-                    return answer(saved.map(|s| (s.path, self.opened().map(|(i, _)| i.clone()), Some(s.seconds), self.mirrored())));
+                    return print_answer(self.video_answer(saved));
                 }
                 if let Err(e) = saved {
                     self.note = Some(tr!("The video couldn’t be saved: {}", e).to_string());
                 }
-                self.remember();
+                self.after_saving(cx);
             }
             Msg::Choose(key) => self.choose(key, cx),
-            Msg::Mode(mode) => {
-                if self.recording.is_some() {
-                    return;
+            Msg::Use(key) => {
+                if self.recording.is_none() {
+                    self.open(Some(key), cx);
                 }
-                self.mode = mode;
-                self.remember();
+            }
+            Msg::Mode(mode) => {
+                if self.recording.is_none() && !self.pending() {
+                    self.mode = mode;
+                    self.remember();
+                }
             }
             Msg::Timer(t) => {
-                self.timer = t;
-                self.remember();
+                if !self.pending() {
+                    self.timer = t;
+                    self.remember();
+                }
             }
             Msg::TryAgain => {
                 let wanted = self.wanted();
@@ -760,30 +1233,205 @@ impl View for Camera {
                     open_in_viewer(&last.path);
                 }
             }
+            Msg::Settings(settings) => self.settings = settings,
+            Msg::ScreenOff(off) => {
+                self.screen_off = off;
+                if off && self.outside.as_ref().is_some_and(|o| matches!(o.step, Step::Confirming | Step::Counting)) {
+                    self.refuse(Refused::ScreenOff, cx);
+                } else if !off {
+                    self.advance(cx);
+                }
+            }
+            Msg::GiveUp(n) => {
+                if self.outside.as_ref().is_some_and(|o| o.number == n && o.step == Step::Waiting) {
+                    let why = self.unseen().unwrap_or(Refused::NoCamera);
+                    self.refuse(why, cx);
+                }
+            }
+            Msg::Microphone(name) => self.open_confirmation(name, cx),
+            Msg::Confirmed(ok) => {
+                if self.outside.as_ref().is_some_and(|o| o.step == Step::Confirming) {
+                    self.confirming = None;
+                    match (ok, self.unseen()) {
+                        (false, _) => self.refuse(Refused::Declined, cx),
+                        (true, Some(why)) => self.refuse(why, cx),
+                        (true, None) => self.start_count(cx),
+                    }
+                }
+            }
+            Msg::SoundTrouble(n, why) => {
+                if self.recording.is_some() && n == self.recorded {
+                    eprintln!("olo-camera: the sound stopped: {why}");
+                    self.note = Some(tr!("The sound stopped reaching the video: {}", why.clone()).to_string());
+                    self.no_sound = Some(why);
+                }
+            }
+            Msg::Replay(said) => print_answer(said),
         }
+    }
+
+    /// A capture saved: kept in mind, and the window closed or the
+    /// program ended if that waited for it.
+    fn after_saving(&mut self, cx: &mut Cx<Self>) {
+        self.remember();
+        if self.saving_any() {
+            return;
+        }
+        if self.quitting {
+            olo_kit::quit();
+        } else if self.closing {
+            cx.close_window();
+        }
+    }
+}
+
+impl View for Camera {
+    type Message = Msg;
+
+    fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
+        self.handle(message, cx);
+        self.mark_busy();
         cx.invalidate();
     }
 
     fn command(&mut self, command: &str, cx: &mut Cx<Self>) -> bool {
+        let taken = self.run_command(command, cx);
+        self.mark_busy();
+        taken
+    }
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        let bar = MenuBar::of(self, cx, |v, _| v.menus());
+        let p = theme::palette();
+        let preview = self.preview(cx);
+        let controls = self.bar(cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(style::c(p.panel_background))
+            .on_key_down(cx.listener(|v: &mut Camera, e: &KeyDownEvent, cx| {
+                if e.keystroke.modifiers.modified() {
+                    return;
+                }
+                match e.keystroke.key.as_str() {
+                    "space" | "enter" => v.shutter(cx),
+                    "escape" if v.pending() => v.cancel(cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+                v.mark_busy();
+            }))
+            .child(bar)
+            .child(preview)
+            .child(controls)
+            .into_element()
+    }
+
+    /// Out of sight, the camera stops (its light goes off), unless a video
+    /// is recording, and a countdown or a confirmation another program
+    /// asked for is called off; back in sight, the camera starts again.
+    fn window_shown(&mut self, shown: bool, cx: &mut Cx<Self>) {
+        self.shown = shown;
+        if let Some(s) = &self.stream {
+            s.shared.hidden.store(!shown, Ordering::Relaxed);
+        }
+        if shown {
+            self.follow(cx);
+            self.advance(cx);
+        } else {
+            if self.outside.as_ref().is_some_and(|o| matches!(o.step, Step::Confirming | Step::Counting)) {
+                self.refuse(Refused::OutOfSight, cx);
+            }
+            if self.recording.is_none() {
+                self.end_stream();
+                self.countdown = None;
+            }
+        }
+        self.mark_busy();
+        cx.invalidate();
+    }
+
+    /// Closing while a video records stops it, and the window closes once
+    /// the file is finished; a request another program made that hasn't
+    /// reached the shutter is refused.
+    fn close_requested(&mut self, cx: &mut Cx<Self>) -> bool {
+        if self.recording.is_some() {
+            self.stop_recording(cx);
+        }
+        if self.saving_any() {
+            self.closing = true;
+            self.mark_busy();
+            cx.invalidate();
+            return false;
+        }
+        if self.pending() {
+            self.refuse(Refused::Closed, cx);
+        }
+        true
+    }
+
+    /// Before the program re-executes (an upgrade, app_server restarting):
+    /// a recording finished, what is being saved waited for, and a command
+    /// line's capture kept so it runs once.
+    fn save_state(&mut self, _cx: &mut Cx<Self>) -> Option<String> {
+        let video = self.finish_now();
+        self.remember();
+        let mut saved = self.saved();
+        saved.request = self.outside.as_ref().filter(|o| o.cli).map(|o| match (o.step, o.mode) {
+            (Step::Captured, Mode::Video) => Kept::Answered(self.video_answer(video.clone().unwrap_or_else(|| Err("Camera restarted before the video was saved.".into())))),
+            (Step::Captured, Mode::Photo) => {
+                let taken = self.photo_saving.as_ref().and_then(|p| p.wait(SAVE_WAIT));
+                Kept::Answered(self.photo_answer(taken.unwrap_or_else(|| Err("Camera restarted before the photo was saved.".into()))))
+            }
+            _ => Kept::Again,
+        });
+        if self.asked.is_none()
+            && let Some(Err(e)) = video
+        {
+            eprintln!("olo-camera: the video couldn't be finished: {e}");
+        }
+        serde_json::to_string(&saved).ok()
+    }
+}
+
+impl Camera {
+    fn run_command(&mut self, command: &str, cx: &mut Cx<Self>) -> bool {
         if let Some(key) = command.strip_prefix("camera:") {
-            self.choose(key.to_owned(), cx);
+            if !self.pending() {
+                self.choose(key.to_owned(), cx);
+            }
             return true;
         }
         match command {
             "take-photo" => {
-                if self.recording.is_none() {
+                if olo_kit::agent::invoking() {
+                    return self.ask_from_outside(Mode::Photo, cx);
+                }
+                if self.pending() {
+                    self.cancel(cx);
+                } else if self.recording.is_none() {
                     self.mode = Mode::Photo;
                     self.shutter(cx);
                 }
             }
             "record" => {
-                if self.recording.is_none() {
+                if self.recording.is_some() {
+                    // (Stopping is anyone's.)
+                    self.stop_recording(cx);
+                } else if olo_kit::agent::invoking() {
+                    return self.ask_from_outside(Mode::Video, cx);
+                } else if self.pending() {
+                    self.cancel(cx);
+                } else {
                     self.mode = Mode::Video;
+                    self.shutter(cx);
                 }
-                self.shutter(cx);
             }
             "next-camera" => {
-                if let Some(key) = self.next_camera() {
+                if !self.pending()
+                    && let Some(key) = self.next_camera()
+                {
                     self.choose(key, cx);
                 }
             }
@@ -817,76 +1465,52 @@ impl View for Camera {
             }
             "open-pictures" => open_folder("PICTURES", "Pictures"),
             "open-videos" => open_folder("VIDEOS", "Videos"),
-            "close" => cx.close_window(),
+            "close" => {
+                if self.close_requested(cx) {
+                    cx.close_window();
+                }
+            }
             "quit" => {
-                self.finish_now();
-                olo_kit::quit();
+                // (Once a video being saved is saved.)
+                if self.recording.is_some() {
+                    self.stop_recording(cx);
+                }
+                if self.saving_any() {
+                    self.quitting = true;
+                } else {
+                    if self.pending() {
+                        self.refuse(Refused::Closed, cx);
+                    }
+                    olo_kit::quit();
+                }
             }
             _ => return false,
         }
         true
-    }
-
-    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-        let bar = MenuBar::of(self, cx, |v, _| v.menus());
-        let p = theme::palette();
-        let preview = self.preview(cx);
-        let controls = self.bar(cx);
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(style::c(p.panel_background))
-            .on_key_down(cx.listener(|v: &mut Camera, e: &KeyDownEvent, cx| {
-                if e.keystroke.modifiers.modified() || !matches!(e.keystroke.key.as_str(), "space" | "enter") {
-                    return;
-                }
-                cx.stop_propagation();
-                v.shutter(cx);
-            }))
-            .child(bar)
-            .child(preview)
-            .child(controls)
-            .into_element()
-    }
-
-    /// Out of sight, the camera stops (its light goes off), unless a video
-    /// is recording; back in sight, it starts again.
-    fn window_shown(&mut self, shown: bool, cx: &mut Cx<Self>) {
-        self.shown = shown;
-        if shown {
-            self.follow(cx);
-        } else if self.recording.is_none() {
-            self.end_stream();
-            self.countdown = None;
-        }
-        cx.invalidate();
-    }
-
-    /// Closing while a video records finishes the video first.
-    fn close_requested(&mut self, _cx: &mut Cx<Self>) -> bool {
-        self.finish_now();
-        true
-    }
-
-    /// Before an upgrade: a recording is finished first.
-    fn save_state(&mut self, _cx: &mut Cx<Self>) -> Option<String> {
-        self.finish_now();
-        self.remember();
-        serde_json::to_string(&self.saved()).ok()
     }
 }
 
 /// The window gone: its recording finished, its camera off.
 impl Drop for Camera {
     fn drop(&mut self) {
-        self.finish_now();
+        if let Some(Err(e)) = self.finish_now() {
+            eprintln!("olo-camera: the video couldn't be finished: {e}");
+        }
+        if let Some(p) = &self.photo_saving {
+            p.wait(SAVE_WAIT);
+        }
         self.end_stream();
     }
 }
 
-/// `frame`'s middle square, as saved (not mirrored), at most 256 pixels
-/// a side: enough for the bar's thumbnail at any scale.
+/// The default microphone's name, as Sound Preferences shows it.
+fn default_microphone() -> Option<String> {
+    let devices = olo_system::audio::devices().ok()?;
+    devices.default_device(olo_system::audio::Kind::Input).map(|d| d.description.clone())
+}
+
+/// `frame`'s middle square, flipped left to right when `mirrored`, at
+/// most 256 pixels a side: enough for the bar's thumbnail at any scale.
 fn middle_square(frame: &Frame, mirrored: bool) -> Option<Frame> {
     let s = frame.width.min(frame.height) as usize;
     let (x0, y0) = ((frame.width as usize - s) / 2, (frame.height as usize - s) / 2);
@@ -910,8 +1534,9 @@ fn camera_name(e: &Error) -> String {
 }
 
 /// What a problem says in the preview's place, and whether Try Again can
-/// help.
-fn problem_words(e: &Error) -> (String, String, bool) {
+/// help. `others`: another camera is connected (a disconnected camera's
+/// words offer it).
+fn problem_words(e: &Error, others: bool) -> (String, String, bool) {
     let name = words::of_text(&camera_name(e));
     match e {
         Error::None => (tr!("Olo found no camera on this computer.").to_string(), tr!("Connect a camera, and it shows here.").to_string(), false),
@@ -924,7 +1549,10 @@ fn problem_words(e: &Error) -> (String, String, bool) {
         Error::Bandwidth { .. } => {
             (tr!("There isn’t enough USB bandwidth for {}.", name).to_string(), tr!("Connect it to a port on the computer itself, or disconnect another camera on the same hub.").to_string(), true)
         }
-        Error::Gone { .. } => (tr!("{} was disconnected.", name).to_string(), tr!("Connect it again, or choose another in the Camera menu.").to_string(), false),
+        Error::Gone { .. } => {
+            let detail = if others { tr!("Connect it again, or use another camera.") } else { tr!("Connect it again.") };
+            (tr!("{} was disconnected.", name).to_string(), detail.to_string(), false)
+        }
         Error::Other { said, .. } => (tr!("Camera couldn’t open {}.", name).to_string(), said.clone(), true),
     }
 }
@@ -986,7 +1614,7 @@ pub fn new_file(to: Option<PathBuf>, folder: &str, fallback: &str, what: &str, e
 }
 
 /// `frame` as a JPEG in a new file, flipped left to right when
-/// `mirrored`, as the preview shows it.
+/// `mirrored`.
 fn save_photo(frame: &Frame, mirrored: bool, to: Option<PathBuf>) -> Result<PathBuf, String> {
     use std::io::Write as _;
     let (path, file) = new_file(to, "PICTURES", "Pictures", "Photo", "jpg")?;
@@ -1013,20 +1641,28 @@ fn save_photo(frame: &Frame, mirrored: bool, to: Option<PathBuf>) -> Result<Path
     Ok(path)
 }
 
-/// A command-line capture's answer, printed as JSON, and the program ends
-/// (with 1 when it failed).
-fn answer(result: Result<(PathBuf, Option<Info>, Option<f64>, bool), String>) {
-    let line = match &result {
+/// A command line's answer: the file, its size, a video's length, whether
+/// it is mirrored and the camera's key and name; or why there is none.
+fn answer_json(result: Result<(PathBuf, Option<Info>, Option<f64>, bool), String>) -> serde_json::Value {
+    match result {
         Ok((path, info, seconds, mirrored)) => serde_json::json!({
             "path": path,
             "seconds": seconds,
-            "bytes": std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
+            "bytes": std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
             "mirrored": mirrored,
             "camera": info.as_ref().map(|i| serde_json::json!({ "key": i.key, "name": i.name })),
         }),
         Err(e) => serde_json::json!({ "error": e }),
-    };
-    println!("{line}");
-    crate::FAILED.store(result.is_err(), Ordering::Relaxed);
+    }
+}
+
+/// The command line's answer printed, once, and the program ends (with 1
+/// when it failed).
+fn print_answer(said: serde_json::Value) {
+    if ANSWERED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    println!("{said}");
+    crate::FAILED.store(said.get("error").is_some(), Ordering::Relaxed);
     olo_kit::quit();
 }

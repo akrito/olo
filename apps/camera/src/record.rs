@@ -46,22 +46,27 @@ pub struct Recording {
     pub frames: Arc<AtomicU32>,
     /// Recorded without sound: why.
     pub silent: Option<String>,
+    /// Flipped left to right.
+    pub mirrored: bool,
     worker: JoinHandle<Result<(), String>>,
 }
 
-/// What a recording left: its file, and how long it is.
+/// What a recording left: its file, how long it is, and whether it is
+/// flipped left to right.
 #[derive(Debug, Clone)]
 pub struct Saved {
     pub path: PathBuf,
     pub seconds: f64,
+    pub mirrored: bool,
 }
 
 impl Recording {
     /// Starts a recording into `file` (made new at `path`), `size` as the
     /// camera streams, with the microphone when `sound`, flipped left to
-    /// right when `mirrored`, as the preview shows it. The feed goes to
-    /// the camera's thread; dropping it ends the recording.
-    pub fn start(path: PathBuf, file: File, size: (u32, u32), sound: bool, mirrored: bool) -> Result<(Recording, Feed), String> {
+    /// right when `mirrored`. The feed goes to the camera's thread;
+    /// dropping it ends the recording. `trouble` hears, on another
+    /// thread, if the sound stops reaching the file once it has started.
+    pub fn start(path: PathBuf, file: File, size: (u32, u32), sound: bool, mirrored: bool, trouble: impl Fn(String) + Send + 'static) -> Result<(Recording, Feed), String> {
         let (w, h) = size;
         let mut encoder = olo_video::H264::for_camera(w, h, 30)?;
         encoder.mirror(mirrored);
@@ -69,7 +74,7 @@ impl Recording {
         mp4.mark_olo();
         let started = Instant::now();
         let (sound, silent) = if sound {
-            match olo_video::sound::Sound::start(olo_video::sound::Which::Microphone, "Camera", started, &NEVER) {
+            match olo_video::sound::Sound::start(olo_video::sound::Which::Microphone, "Camera", started, &NEVER, trouble) {
                 Ok(s) => (Some(s), None),
                 Err(e) => (None, Some(e)),
             }
@@ -80,15 +85,15 @@ impl Recording {
         let frames = Arc::new(AtomicU32::new(0));
         let counted = frames.clone();
         let worker = std::thread::Builder::new().name("camera-recording".into()).spawn(move || encode(rx, encoder, mp4, sound, &counted)).map_err(|e| e.to_string())?;
-        Ok((Recording { path, started, frames, silent, worker }, Feed { frames: tx }))
+        Ok((Recording { path, started, frames, silent, mirrored, worker }, Feed { frames: tx }))
     }
 
     /// Waits for the file to be finished (its feed dropped first).
     pub fn finish(self) -> Result<Saved, String> {
-        let Recording { path, frames, worker, .. } = self;
+        let Recording { path, frames, mirrored, worker, .. } = self;
         worker.join().map_err(|_| "the recorder stopped".to_owned())??;
         let seconds = if frames.load(Ordering::Relaxed) > 0 { olo_video::read::Video::open(&path).map(|v| v.seconds()).unwrap_or_default() } else { 0.0 };
-        Ok(Saved { path, seconds })
+        Ok(Saved { path, seconds, mirrored })
     }
 }
 

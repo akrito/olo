@@ -1648,6 +1648,18 @@ Another Window
 Another account
 Другая учётная запись
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+Другая программа попросила «Камеру» сделать фото с {}. Оно будет сохранено в {}.
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Другая программа попросила «Камеру» записать видео с {} и {}. Оно будет сохранено в {}.
+
+Another program asked for a photo. Press Escape to cancel.
+Другая программа попросила фото. Нажмите Escape для отмены.
+
+Another program asked for a video. Press Escape to cancel.
+Другая программа попросила видео. Нажмите Escape для отмены.
+
 Another program has the phone
 Телефон занят другой программой
 
@@ -3907,6 +3919,9 @@ Configured Hosts
 Confirm
 Подтвердить
 
+Confirm on Screen
+Подтверждать на экране
+
 Confirm the Code
 Подтвердите код
 
@@ -3945,6 +3960,12 @@ Connect automatically when you put them in near this computer
 
 Connect it again, or choose another in the Camera menu.
 Подключите её снова или выберите другую в меню «Камера».
+
+Connect it again, or use another camera.
+Подключите её снова или используйте другую камеру.
+
+Connect it again.
+Подключите её снова.
 
 Connect it to a port on the computer itself, or disconnect another camera on the same hub.
 Подключите её к порту самого компьютера или отключите другую камеру от того же концентратора.
@@ -11260,6 +11281,9 @@ No sessions
 No sessions running
 Нет работающих сеансов
 
+No sound
+Без звука
+
 No space around an auto-tiled window alone
 Без отступов, если в мозаике одно окно
 
@@ -12760,6 +12784,9 @@ Other Applications
 Other Mice
 Другие мыши
 
+Other Programs
+Другие программы
+
 Other Updates
 Другие обновления
 
@@ -14056,6 +14083,9 @@ Recording a voice message, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 Запись голосового сообщения, {}. Отправьте сообщение или отмените запись
 
+Recording without sound: {}
+Запись без звука: {}
+
 Recording {} since {}
 Запись {0} с {1}
 
@@ -15100,6 +15130,9 @@ Save in:
 Save it first: it is opened from this computer.
 Сначала сохраните его: он открывается с этого компьютера.
 
+Save photos and videos as the preview shows them
+Сохранять фото и видео так, как их показывает просмотр
+
 Save the {n} files of this list not saved yet.
 one: Сохранить {n} ещё не сохранённый файл этого списка.
 few: Сохранить {n} ещё не сохранённых файла этого списка.
@@ -15157,6 +15190,9 @@ Saves Olo's settings and what apps keep between runs in one file, to bring back 
 Save…
 Сохранить…
 
+Saving
+Сохранение
+
 Saving Power
 Энергосбережение
 
@@ -15171,6 +15207,9 @@ Saving stopped: what was saved before is kept.
 
 Saving the log as {}… {}
 Журнал сохраняется как {}… {}
+
+Saving the video…
+Видео сохраняется…
 
 Saving {} of {}: {}…
 Сохранение {} из {}: {}…
@@ -16597,6 +16636,9 @@ Starting Tailscale…
 Starting Up
 Запуск
 
+Starting a video. Press Escape to cancel.
+Начинается видео. Нажмите Escape для отмены.
+
 Starting over…
 Начинаем заново…
 
@@ -17184,6 +17226,9 @@ Taken
 
 Taking Control…
 Перехват управления…
+
+Taking a photo. Press Escape to cancel.
+Делается фото. Нажмите Escape для отмены.
 
 Tap
 Касание
@@ -18168,6 +18213,9 @@ The sign-in wasn’t finished
 
 The sky and temperature now, and what's coming.
 Текущая погода и температура, а также ближайший прогноз.
+
+The sound stopped reaching the video: {}
+Звук перестал записываться в видео: {}
 
 The store
 Хранилище
@@ -20086,6 +20134,9 @@ Use the pool
 Use this account
 Использовать этот аккаунт
 
+Use {}
+Использовать {}
+
 Use:
 Использовать:
 
@@ -20695,6 +20746,9 @@ When am I free today?
 When am I free tomorrow?
 Когда у меня завтра есть свободное время?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+Когда другая программа просит фото или видео, «Камера» называет камеру, микрофон и место для файла и ждёт вашего OK перед обратным отсчётом.
+
 When does the sun rise tomorrow?
 Во сколько завтра восход?
 
@@ -20709,6 +20763,9 @@ When on, programs on this host, its agents included, can sign in with your keys 
 
 When pressed:
 При нажатии:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+Если выключено, «Камера» сохраняет то, что видит камера, и текст читается правильно. Если включено, фото и видео зеркалятся всякий раз, когда зеркален просмотр.
 
 When to Back Up
 Когда создавать копии
@@ -22680,6 +22737,9 @@ one: за последнюю {n} секунду
 few: за последние {n} секунды
 many: за последние {n} секунд
 other: за последние {n} секунды
+
+the microphone
+микрофон
 
 the newest {}
 последние {}
