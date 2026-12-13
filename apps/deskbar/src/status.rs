@@ -22,6 +22,7 @@ use olo_kit::{
     point, px, quad, size,
     style::{self, c},
     transparent_black,
+    widgets::month::Day,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -710,11 +711,9 @@ pub fn local_day(unix: i64) -> i64 {
     (unix + off).div_euclid(86_400)
 }
 
-/// The day `unix` is in here, in full: "Wednesday, November 18, 2026",
-/// or without the year.
+/// The day `unix` is in here, in full, in Olo's language and the region's
+/// order: "Wednesday, November 18, 2026", or without the year.
 pub fn long_date(unix: i64, year: bool) -> String {
-    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     // SAFETY: localtime_r writes into the zeroed struct we own.
     let tm = unsafe {
         tzset();
@@ -723,8 +722,13 @@ pub fn long_date(unix: i64, year: bool) -> String {
         libc::localtime_r(&t, &mut tm);
         tm
     };
-    let said = format!("{}, {} {}", DAYS[tm.tm_wday as usize % 7], MONTHS[tm.tm_mon as usize % 12], tm.tm_mday);
-    if year { format!("{said}, {}", tm.tm_year + 1900) } else { said }
+    let day = day_of(&tm);
+    format!("{}, {}", day.weekday_name(false), day.date(false, year))
+}
+
+/// The calendar day of a local time.
+fn day_of(tm: &libc::tm) -> Day {
+    Day::new(tm.tm_year + 1900, (tm.tm_mon + 1).clamp(1, 12) as u8, tm.tm_mday.clamp(1, 31) as u8)
 }
 
 pub fn time_of_day(unix: u64, clock: &olo_protocol::ClockSettings) -> String {
@@ -737,21 +741,43 @@ pub fn time_of_day(unix: u64, clock: &olo_protocol::ClockSettings) -> String {
         tm
     };
     let clock = olo_protocol::ClockSettings { show_seconds: false, show_day: false, ..clock.clone() };
-    format_clock(&tm, false, &clock)
+    format_clock(&tm, &clock)
 }
 
-/// The clock row's date ("Mon Oct 26") and time (in the clock's style;
-/// the date already names the day).
-pub fn clock_text(clock: &olo_protocol::ClockSettings) -> (String, String) {
-    let tm = local_now();
+/// What the clock shows, in Olo's language and the region's order.
+pub struct ClockText {
+    /// The short weekday and the date: "Mon Oct 26", "Mo. 26. Okt."
+    /// (`Day::short_with_weekday`).
+    pub date: String,
+    /// The date without its weekday ("Oct 26"), for the column when the
+    /// date and the time don't fit side by side.
+    pub day_month: String,
+    /// The time in the clock's style (the date already names the day).
+    pub time: String,
+}
+
+/// What the clock shows now.
+pub fn clock_text(clock: &olo_protocol::ClockSettings) -> ClockText {
+    clock_text_at(&local_now(), clock)
+}
+
+/// What the clock shows at the local time `tm`.
+pub fn clock_text_at(tm: &libc::tm, clock: &olo_protocol::ClockSettings) -> ClockText {
     let clock = olo_protocol::ClockSettings { show_day: false, ..clock.clone() };
-    (format_clock(&tm, true, &clock), format_clock(&tm, false, &clock))
+    let day = day_of(tm);
+    ClockText { date: day.short_with_weekday(), day_month: day.date(true, false), time: format_clock(tm, &clock) }
 }
 
-fn format_clock(tm: &libc::tm, date: bool, clock: &olo_protocol::ClockSettings) -> String {
-    if date {
-        return olo_protocol::ClockSettings::date(tm.tm_wday.max(0) as u32, tm.tm_mon.max(0) as u32, tm.tm_mday.max(0) as u32);
-    }
+/// The clock row's time, in the clock's style, at two two-digit hours,
+/// one in the morning and one in the afternoon. A row's clock is measured
+/// with these (`row_clock_width`): with each digit made the font's widest,
+/// no time `clock_text` gives is wider.
+pub fn clock_time_forms(clock: &olo_protocol::ClockSettings) -> [String; 2] {
+    let clock = olo_protocol::ClockSettings { show_day: false, ..clock.clone() };
+    [clock.format(10, 0, 0, 0), clock.format(22, 0, 0, 0)]
+}
+
+fn format_clock(tm: &libc::tm, clock: &olo_protocol::ClockSettings) -> String {
     let n = |v: i32| v.max(0) as u32;
     clock.format(n(tm.tm_hour), n(tm.tm_min), n(tm.tm_sec), n(tm.tm_wday))
 }
@@ -1500,15 +1526,14 @@ mod tests {
         let mut tm: libc::tm = unsafe { std::mem::zeroed() };
         (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (13, 5, 9, 1, 9, 26);
         let mut c = ClockSettings::default();
-        assert_eq!(format_clock(&tm, false, &c), "1:05 PM");
-        assert_eq!(format_clock(&tm, true, &c), "Mon Oct 26");
+        assert_eq!(format_clock(&tm, &c), "1:05 PM");
         c.twenty_four_hour = true;
         c.show_seconds = true;
-        assert_eq!(format_clock(&tm, false, &c), "13:05:09");
+        assert_eq!(format_clock(&tm, &c), "13:05:09");
         c.show_day = true;
         tm.tm_hour = 0;
-        assert_eq!(format_clock(&tm, false, &c), "Mon 00:05:09");
+        assert_eq!(format_clock(&tm, &c), "Mon 00:05:09");
         c.twenty_four_hour = false;
-        assert_eq!(format_clock(&tm, false, &c), "Mon 12:05:09 AM");
+        assert_eq!(format_clock(&tm, &c), "Mon 12:05:09 AM");
     }
 }

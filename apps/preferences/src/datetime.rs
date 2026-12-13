@@ -666,7 +666,8 @@ fn clock(ui: &mut Ui, clock: &ClockSettings, now: &Zoned) {
     // already, and this line showed a clock Deskbar doesn't: QA 006.)
     let weekday = now.weekday().to_sunday_zero_offset() as u32;
     let time = ClockSettings { show_day: false, ..clock.clone() }.format(now.hour() as u32, now.minute() as u32, now.second() as u32, weekday);
-    let sample = format!("{}, {time}", ClockSettings::date(weekday, now.month() as u32 - 1, now.day() as u32));
+    let date = olo_kit::widgets::month::Day::new(now.year().into(), now.month() as u8, now.day() as u8).short_with_weekday();
+    let sample = format!("{date}, {time}");
     ui.label(olo_kit::tr!("Deskbar shows: {}", sample));
 }
 

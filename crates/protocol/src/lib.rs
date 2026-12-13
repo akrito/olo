@@ -187,7 +187,9 @@ pub enum Request {
         app: launch::DesktopApp,
     },
     /// The direct child of the desktop launch on this connection.
-    DesktopChild { pid: u32 },
+    DesktopChild {
+        pid: u32,
+    },
     /// The launcher still held the unreaped child when app_server
     /// acknowledged opening the child's pidfd.
     ConfirmDesktopChild,
@@ -3203,15 +3205,6 @@ impl ClockSettings {
         };
         if self.show_day { format!("{} {time}", DAYS[weekday as usize % 7]) } else { time }
     }
-
-    /// Deskbar's date line ("Mon Oct 26"): the day of the week (Sunday 0),
-    /// the month (January 0) and the day of the month. It names the day,
-    /// so the time beside it never does.
-    pub fn date(weekday: u32, month: u32, day: u32) -> String {
-        const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        format!("{} {} {day}", DAYS[weekday as usize % 7], MONTHS[month as usize % 12])
-    }
 }
 
 /// A corner of the screen (BeOS's "Fade now" / "Don't fade" monitors).
@@ -4630,13 +4623,11 @@ mod tests {
     use super::*;
 
     /// Deskbar's clock as the person reads it, and as Preferences shows it
-    /// beside the clock's settings: the date names the day, so the time
-    /// never does (a box that added it to the time was offered, and
-    /// Deskbar never followed it: QA 006).
+    /// beside the clock's settings: the date names the day (Deskbar's
+    /// `status::ClockText`), so the time never does (a box that added it
+    /// to the time was offered, and Deskbar never followed it: QA 006).
     #[test]
     fn deskbars_date_names_the_day_and_its_time_does_not() {
-        assert_eq!(ClockSettings::date(2, 11, 1), "Tue Dec 1");
-        assert_eq!(ClockSettings::date(0, 0, 31), "Sun Jan 31");
         let clock = ClockSettings { twenty_four_hour: false, show_seconds: true, show_day: false };
         assert_eq!(clock.format(12, 37, 5, 2), "12:37:05 PM");
     }

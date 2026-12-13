@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Deskbar clock in Olo's language
+
+*13:34* — Deskbar's date, its tip and its menu follow Olo's language and the region's order. Top: a German row. Below: a German column with a 12-hour clock, and a Spanish one, whose long date leaves out the weekday so it stays clear of the time.
+
+![Deskbar clock in Olo's language](2026-12-13/133439-deskbar-clock-in-olo-s-language.png)
+
+### Deskbar row clock on one line
+
+*13:09* — In a row, the date and the time sit on one line with a word space between them, and the box is as wide as that line. The time is measured at its widest, so the tray moves only when the date changes. The column is unchanged.
+
+![Deskbar row clock on one line](2026-12-13/130920-deskbar-row-clock-on-one-line.png)
+
+### Deskbar row clock, before
+
+*13:09* — Along the top, the clock had a box as wide as the Deskbar column, with the date at its left and the time at its right. A short date left about 45 pt of empty space between them.
+
+![Deskbar row clock, before](2026-12-13/130919-deskbar-row-clock-before.png)
+
 ### Weather waits for Passwords in Deskbar
 
 *09:18* — When Weather needs its API key, the widget asks you to unlock Passwords. It reads the key when you unlock, without opening a window or asking every 15 minutes.

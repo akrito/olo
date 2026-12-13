@@ -67,7 +67,10 @@ fn region() -> &'static str {
     ENV.get_or_init(|| {
         let [all, time, lang] = ["LC_ALL", "LC_TIME", "LANG"].map(|name| std::env::var(name).ok());
         environment_region(all.as_deref(), time.as_deref(), lang.as_deref()).map(str::to_ascii_uppercase)
-    }).as_deref().or_else(|| territory(words::current().locale)).unwrap_or("US")
+    })
+    .as_deref()
+    .or_else(|| territory(words::current().locale))
+    .unwrap_or("US")
 }
 
 impl DateOrder {
@@ -90,10 +93,9 @@ fn week_start_of(region: &str) -> u8 {
     match region {
         "MV" => 4,
         "AF" | "BH" | "DJ" | "DZ" | "EG" | "IQ" | "IR" | "JO" | "KW" | "LY" | "OM" | "QA" | "SD" | "SY" => 5,
-        "AG" | "AS" | "BD" | "BR" | "BS" | "BT" | "BW" | "BZ" | "CA" | "CO" | "DM" | "DO" | "ET" | "GT" | "GU" | "HK" | "HN"
-        | "ID" | "IL" | "IN" | "IS" | "JM" | "JP" | "KE" | "KH" | "KR" | "LA" | "MH" | "MM" | "MO" | "MT" | "MX" | "MZ"
-        | "NI" | "NP" | "PA" | "PE" | "PH" | "PK" | "PR" | "PT" | "PY" | "SA" | "SG" | "SV" | "TH" | "TT" | "TW" | "UM"
-        | "US" | "VE" | "VI" | "WS" | "YE" | "ZA" | "ZW" => 6,
+        "AG" | "AS" | "BD" | "BR" | "BS" | "BT" | "BW" | "BZ" | "CA" | "CO" | "DM" | "DO" | "ET" | "GT" | "GU" | "HK" | "HN" | "ID" | "IL" | "IN" | "IS" | "JM" | "JP" | "KE" | "KH" | "KR" | "LA"
+        | "MH" | "MM" | "MO" | "MT" | "MX" | "MZ" | "NI" | "NP" | "PA" | "PE" | "PH" | "PK" | "PR" | "PT" | "PY" | "SA" | "SG" | "SV" | "TH" | "TT" | "TW" | "UM" | "US" | "VE" | "VI" | "WS"
+        | "YE" | "ZA" | "ZW" => 6,
         _ => 0,
     }
 }
@@ -153,11 +155,7 @@ impl Day {
         // The date-span keys are in apps/calendar/src/words.rs.
         let month = self.month_name(short);
         let year = self.year;
-        if date_order() == DateOrder::YearMonthDay {
-            crate::tr!("{0} {1}", year, month)
-        } else {
-            format!("{month} {year}")
-        }
+        if date_order() == DateOrder::YearMonthDay { crate::tr!("{0} {1}", year, month) } else { format!("{month} {year}") }
     }
 
     /// The date without a weekday, with month and day in regional order.
@@ -189,7 +187,9 @@ impl Day {
         let normal = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
         let text = normal(text);
         let unsigned = text.trim_start_matches(['-', '+']);
-        if unsigned.len() == 10 && unsigned.as_bytes()[4] == b'-' && unsigned.as_bytes()[7] == b'-'
+        if unsigned.len() == 10
+            && unsigned.as_bytes()[4] == b'-'
+            && unsigned.as_bytes()[7] == b'-'
             && let Ok(date) = text.parse::<NaiveDate>()
         {
             return Some(Self::new(date.year(), date.month() as u8, date.day() as u8));
@@ -198,8 +198,7 @@ impl Day {
             for short in [true, false] {
                 let name = normal(Self::new(2000, month, 1).month_name(short || words::current().code == "ru"));
                 for (at, _) in text.match_indices(&name) {
-                    let mut parts = [&text[..at], &text[at + name.len()..]].into_iter()
-                        .flat_map(|part| part.split(|c: char| !c.is_ascii_digit() && c != '-').filter(|part| !part.is_empty()));
+                    let mut parts = [&text[..at], &text[at + name.len()..]].into_iter().flat_map(|part| part.split(|c: char| !c.is_ascii_digit() && c != '-').filter(|part| !part.is_empty()));
                     if let (Some(day), Some(year), None) = (parts.next(), parts.next(), parts.next())
                         && year.trim_start_matches('-').len() >= 4
                         && let (Ok(day), Ok(year)) = (day.parse::<u8>(), year.parse::<i32>())
@@ -214,6 +213,13 @@ impl Day {
             }
         }
         None
+    }
+
+    /// The short weekday, then the month and day as `date` writes them
+    /// without the year: "Mon May 22", "Mo. 22. Mai" in German. Deskbar's
+    /// clock shows it.
+    pub fn short_with_weekday(self) -> String {
+        format!("{} {}", self.weekday_name(true), self.date(true, false))
     }
 
     /// A full date including weekday, e.g. "Wednesday, November 18, 2026".
