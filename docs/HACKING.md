@@ -7630,6 +7630,13 @@ share was compiled fourteen times over, one after another: Ben,
 other workspaces if one fails. `tools/dev/test-changed --self-test`
 checks the commands on a made-up tree without building anything.
 
+For a change under `data/words/`, even a deletion, the gate runs
+olo-kit-base and the workspace packages whose tests use the kit's words,
+set `OLO_LANGUAGE` or read catalog files. It scans Rust test modules and
+integration tests once for the batch. A catalog change alone selects no
+live tests. This covers cases such as Armada's Activity footer, where
+the Russian label for Archive once ran past the edge of the window.
+
 A live test needs a real server, helper, daemon or desktop, renders
 output, uses a codec or reads machine state. This marker keeps it out
 of the package's default run.

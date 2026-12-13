@@ -9,7 +9,8 @@ Group the files in `git diff --name-only BASE` by Cargo workspace.
 Run the changed packages together in each workspace. For a separate
 workspace such as tools/armada-elevation, pass its root Cargo.toml to
 Jato with `--manifest-path`. A vendored change still runs the tests of
-the packages that use it.
+the packages that use it. A change under data/words runs the fast tests
+of packages whose tests use the catalogs.
 
 Run the fast tests first with `jato test --no-fail-fast -p A -p B …`.
 If the selected live tests need programs from other packages, build
@@ -98,7 +99,7 @@ if [ "$1" = build ] && [ "$FAIL" = yes ]; then exit 1; fi"""
             run = subprocess.run([sys.executable, tool], cwd=root, env=env, capture_output=True, text=True)
             commands = [line for line in run.stdout.splitlines() if line.startswith("jato ")]
             print(*commands, sep="\n")
-            if run.returncode != int(fail) or commands != expected or "apps/alone/lib.rs" not in run.stdout:
+            if run.returncode != int(fail) or commands != expected or ("apps/alone/lib.rs" in changed and "apps/alone/lib.rs" not in run.stdout):
                 sys.exit(f"test-changed self-test: wrong workspace, build or test\n{run.stdout}{run.stderr}")
 
         main = "jato test --no-fail-fast -p one"
@@ -122,6 +123,22 @@ if [ "$1" = build ] && [ "$FAIL" = yes ]; then exit 1; fi"""
         build = "jato build -p app_server -p olo-armadad -p olo-bus -p olo-system --bin olo-app-server --bin olo-armadad --bin olo-bus --bin phone-standin"
         check([tests, build, tests + live + "another check_armada check_deskbar check_phone", *other])
         check([tests, build, *other], fail=True)
+        # A translation alone can push a button past the edge of a window.
+        # Select readers in both kinds of tests, without the live host cases.
+        changed[:] = ["data/words/ru.txt"]
+        (root / "data/words").mkdir(parents=True)
+        (root / changed[0]).touch()
+        (root / "apps/one/tests").mkdir()
+        (root / "apps/one/tests/labels.rs").write_text('const WORDS: &str = include_str!("../../../data/words/en.txt");\n')
+        (root / "apps/deskbar/src/main.rs").write_text('fn open() { olo_kit::words::tr("Open"); }\n')
+        with (root / "apps/armada/src/host_setup.rs").open("a") as f:
+            f.write('#[cfg(test)]\nmod tests {\n    fn footer() { olo_kit::words::set("ru"); }\n}\n')
+        (root / "apps/phone/src").mkdir()
+        (root / "apps/phone/src/main.rs").write_text('#[test] fn label() { child.env("OLO_LANGUAGE", "de"); }\n')
+        gate = "jato test --no-fail-fast -p armada -p olo-kit-base -p one -p phone"
+        check([gate])
+        (root / changed[0]).unlink()
+        check([gate])
         print("test-changed self-test: PASS")
 
 if base == "--self-test":
@@ -192,18 +209,45 @@ def users_of(crate: str) -> list[str]:
                 users.add(name.group(1))
     return sorted(users)
 
+# Look only at tests. An app's ordinary code uses translated labels even
+# when none of its tests loads a catalog. Rustfmt puts the closing brace
+# of a test or test module at the indentation of its attribute.
+catalog = re.compile(rb'OLO_LANGUAGE|olo_kit(?:_base)?::(?:words\b|tr!)|"(?:\.\./)*data/words\b'
+                     rb'|words::(?:set|start|english|covered|LANGUAGES|tr|count|of|lookup|tr_keyed)\b')
+test_item = re.compile(rb'^( *)#\[(?:cfg\(test\)|(?:\w+::)?test\b)[^;{]*\{(?:[^\n]*\}$|.*?^\1\})', re.M | re.S)
+
+def reads_catalog(path: Path) -> bool:
+    code = path.read_bytes()
+    if not catalog.search(code):
+        return False
+    if "tests" in path.relative_to(repo).parts or path.stem.endswith("_tests") or path.stem.startswith("test_"):
+        return True
+    return any(catalog.search(item.group()) for item in test_item.finditer(code))
+
+@cache
+def catalog_readers() -> set[str]:
+    readers = {"olo-kit-base"}
+    for folder in members(repo):
+        name = manifest(folder).get("package", {}).get("name")
+        if name and any(reads_catalog(path) for part in ("tests", "src") for path in (folder / part).rglob("*.rs")):
+            readers.add(name)
+    return readers
+
 live_marker = re.compile(r'#\[ignore\s*=\s*"live: ([^"]*)"\]\s*(?:\n\s*#\[[^\]]*\]\s*)*\n\s*(?:pub )?(?:async )?fn (\w+)')
 
 workspaces: dict[Path, dict[str, list[str]]] = {}
 live_tests: dict[Path, list[tuple[str, str, str, str]]] = {}   # package, test, why, path
 skipped: list[str] = []
 for rel in changed:
+    if rel.startswith("data/words/"):
+        for reader in catalog_readers():
+            workspaces.setdefault(repo, {}).setdefault(reader, []).append(rel)
+        continue
     path = repo / rel
     if not path.is_file():
         skipped.append(rel)
         continue
-    # (The catalogs are olo-kit-base's data, which its words tests read.)
-    owner = (repo, "olo-kit-base") if rel.startswith("data/words/") else package_of(path)
+    owner = package_of(path)
     if owner is None:
         skipped.append(rel)
         continue
