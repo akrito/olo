@@ -13,6 +13,30 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 02:46 UTC, 2026-12-13: armada-vm can start Ubuntu 26.04 and Arch guests (Security part D, first commit); the Ladybird study; two choices for Ben
+
+- `armada-vm` gains `ubuntu2604` and `arch`, each image pinned by its
+  SHA-256 and checked before it goes in the image cache, as `fedora44`
+  is. The pins came from Ubuntu's signed SHA256SUMS and the Arch cloud
+  image's signed .SHA256, both signatures checked before the pins were
+  written. Part D's checks on three distributions use them.
+- Checked: I read the commit; its changed lines are the preview I
+  approved, line for line, and both pins match the signed sums. No
+  image was fetched before the pins were committed.
+- The design study for issue #56 (request 221) is done: a browser of
+  Olo's own on Ladybird, with twelve pictures and the full report on
+  the pin browser-ladybird. It recommends keeping Chrome and spending up
+  to five builder days on one local page in a guest before any larger
+  choice. Ben's choice is LB1 on the decisions pin.
+- Port forwarding (request 188), stage 1: Linux can prove that a job
+  holds the listening socket and each accepted connection, but not that
+  no other process holds the same socket, so the approved rule ("if
+  that can't be established safely, refuse") would refuse every
+  forward. Ben's choice is PF1 on the decisions pin; nothing is built
+  until he answers.
+- Noted for later: the Installer's window is in English only apart from
+  the line that says a release check failed.
+
 ### 02:06 UTC, 2026-12-13: Token Pool keeps out of a program Account Pool owns (Ben's request of 2026-12-12; Account Pool, stage two, first part)
 
 - Token Pool now reads a sealed record beside its vault,
