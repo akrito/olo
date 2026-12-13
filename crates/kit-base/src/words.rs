@@ -888,7 +888,8 @@ mod tests {
         let labels = ["0% CPU", "12.5% CPU", "1.2 GB freed", "1,024 bytes", "2 of 3,000 files", "1.25 GB of 2.50 TB free", "1.2\u{a0}MB left", "3\u{2009}000 bytes", "3 min ago"];
         let missed: Vec<_> = labels.into_iter().filter(|s| audit(s) != Some(Audit::English)).collect();
         assert!(missed.is_empty(), "missed English labels: {missed:?}");
-        for line in ["2 test desktops are still running", "2 are running", "12 MB KB left"] {
+        for line in ["2 spare desktops are still running", "2 are running", "12 MB KB left"] {
+            assert!(!english().contains(&line), "{line:?} is now a catalog key. Choose another sentence.");
             assert_eq!(audit(line), Some(Audit::Unchecked), "{line}");
         }
     }
@@ -1066,16 +1067,19 @@ mod tests {
         assert_eq!(tr_keyed("Mail Archive", "Archive"), "Archiv");
         assert_eq!(tr("Archive"), "Archivieren");
         assert_eq!(tr_keyed("Missing mailbox key", "Archive"), "Archive");
-        // Doctor has no translation for these findings and buttons. Keep each one whole.
+        // Keep a finding or button without a translation whole.
         let findings = [
-            "2 test desktops are still running",
+            "2 spare desktops are still running",
             "Update It",
-            "Stop and Uninstall keyd",
+            "Stop and remove keyd",
             "keyd grabs the keyboards and mice",
             "The backup DiskBackup made at 09:12 on the backup disk “Archive” stopped part way through (the disk was unplugged), and the one before it is from 6 days ago. Back up again now, with the disk plugged in, so what changed since is kept.",
             "From the moment the computer starts until you log in, it shows the system’s own logos. Olo’s start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen’s scale (200%), and asks a disk’s password in Olo’s field. It’s made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.",
         ];
-        assert_eq!(findings.map(of_said), findings);
+        for line in findings {
+            assert!(!english().contains(&line), "{line:?} is now a catalog key. Choose another sentence.");
+            assert_eq!(of_said(line), line);
+        }
         // Calendar keeps the name of each undo step in English, including the event title.
         for (verb, german) in [
             ("Change", "Änderung an"),
