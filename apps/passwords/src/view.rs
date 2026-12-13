@@ -1895,7 +1895,14 @@ impl View for Detail {
                         vaults_seen.push(place);
                     }
                 }
-                let cat_summary = cats.into_iter().map(|(label, count)| olo_kit::tr!("{} × {}", words::tr(label), count)).collect::<Vec<_>>().join(", ");
+                let cat_summary = cats
+                    .into_iter()
+                    .map(|(label, count)| {
+                        let label = words::tr(label);
+                        if count == 1 { label.to_owned() } else { olo_kit::tr!("{} × {}", label, count) }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 let where_summary = match vaults_seen.as_slice() {
                     [] => String::new(),
                     [one] => olo_kit::tr!("in {}", one),

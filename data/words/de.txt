@@ -10180,7 +10180,7 @@ Move to Another Host…
 Auf anderen Host verschieben …
 
 Move to Archive
-Ins Archiv bewegen
+Ins Archiv verschieben
 
 Move to Blocked
 Nach „Blockiert“ verschieben
@@ -26819,7 +26819,7 @@ Merge Items…
 Objekte zusammenführen…
 
 Move to
-Bewegen nach
+Verschieben nach
 
 Merge Items
 Objekte zusammenführen
@@ -26838,7 +26838,7 @@ Primary item:
 Hauptobjekt:
 
 Move to Archive (recommended)
-Ins Archiv bewegen (empfohlen)
+Ins Archiv verschieben (empfohlen)
 
 Delete permanently
 Endgültig löschen
