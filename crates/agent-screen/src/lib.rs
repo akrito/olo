@@ -168,11 +168,24 @@ fn codex_at_work(lines: &[&str]) -> bool {
     // rows from the bottom. Only step over the field's own rule and
     // the tip. A finished reply can quote a status or a queue hint.
     const EDIT_HINT: &str = "shift+← edit last queued message";
-    let ruled = field >= 2 && lines[field - 1].trim_start().starts_with('─') && codex_ruled_field(lines).is_some_and(|(top, _)| top + 1 == field);
-    if ruled && lines[field - 2].trim() == EDIT_HINT {
-        return true;
-    }
+    let ruled = field > 0 && lines[field - 1].trim_start().starts_with('─') && codex_ruled_field(lines).is_some_and(|(top, _)| top + 1 == field);
     let top = if ruled { field - 1 } else { field };
+    if ruled {
+        // Codex 0.177.4 can leave a blank row after the queue. During
+        // a tool call the interrupt hint can be the only sign of work.
+        let above = &lines[..top];
+        if without_codex_warning(&foot) == "← for agents · esc to interrupt"
+            || above.last().is_some_and(|l| l.trim() == EDIT_HINT)
+            || matches!(above, [.., hint, gap] if gap.trim().is_empty() && hint.trim() == EDIT_HINT)
+        {
+            return true;
+        }
+        // A burst of steers can push the clock out of the last six rows.
+        let before = codex_pending_lists(above, |_, _| {});
+        if before.len() < above.len() && before.iter().rev().find(|l| !l.trim().is_empty()).is_some_and(|l| codex_status(l) || codex_unmarked_status(l)) {
+            return true;
+        }
+    }
     let mut above = lines[..top].iter().rev().map(|l| l.trim_end()).filter(|l| !l.is_empty());
     let Some(last) = above.next() else { return false };
     let status = if last.trim_start().starts_with("Tip:") { above.next().unwrap_or_default() } else { last };
@@ -3902,6 +3915,51 @@ pub enum CodexHolds {
     UntilTurnEnds,
 }
 
+/// Visit Codex's pending input lists above the composer's top rule,
+/// bottom first. Each slice starts with the first arrow and keeps the
+/// indentation of wrapped rows. Return the rows above the lists.
+pub fn codex_pending_lists<'a>(mut above: &'a [&'a str], mut visit: impl FnMut(CodexHolds, &'a [&'a str])) -> &'a [&'a str] {
+    const AFTER: &str = "• Messages to be submitted after next tool call";
+    const STEER: &str = "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)";
+    loop {
+        let mut end = above.len();
+        while end > 0 && above[end - 1].trim().is_empty() {
+            end -= 1;
+        }
+        let edit = end > 0 && above[end - 1].trim() == "shift+← edit last queued message";
+        if edit {
+            end -= 1;
+        }
+        let mut first = end;
+        // Codex can leave a blank row before an indented ellipsis.
+        while first > 0 && (above[first - 1].starts_with("  ↳ ") || above[first - 1].starts_with("    ") || above[first - 1].trim().is_empty()) {
+            first -= 1;
+        }
+        if first == end || !above[first].starts_with("  ↳ ") {
+            return above;
+        }
+        // At 80 columns Codex wraps "immediately)" onto a second row.
+        let mut head = first;
+        while head > 0 && above[head - 1].starts_with("  ") {
+            head -= 1;
+        }
+        if head == 0 || !above[head - 1].starts_with("• ") {
+            return above;
+        }
+        head -= 1;
+        let heading = |text: &str| above[head..first].iter().flat_map(|row| row.split_whitespace()).eq(text.split_whitespace());
+        let how = if heading("• Queued follow-up inputs") || heading("• Messages to be submitted at end of turn") {
+            CodexHolds::UntilTurnEnds
+        } else if !edit && (heading(STEER) || heading(AFTER)) {
+            CodexHolds::UntilStep
+        } else {
+            return above;
+        };
+        visit(how, &above[first..end]);
+        above = &above[..head];
+    }
+}
+
 /// Where Codex's screen lists `message` among what it holds
 /// ([`CodexHolds`]): under which head the line that begins as the
 /// message does stands (the last such, where an earlier message began
@@ -4334,6 +4392,24 @@ mod tests {
             "• Messages to be submitted after next tool call\n  ↳ [Message from another agent on this host. To answer it: olo agent tell\n\n• Queued follow-up inputs\n  ↳ [Message from another agent on this host. To answer it: olo agent tell\n{field}"
         );
         assert_eq!(codex_holds(&both, told), Some(CodexHolds::UntilTurnEnds));
+        // Return steers this turn. Tab queues a new one. The two
+        // headings can wrap independently on a narrow screen.
+        let clock = "• Working (7s • esc to interrupt)";
+        let heading = "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)";
+        let steer = "  ↳ Please check the last card\n    before you count.\n  ↳ And the blue pile.\n\n    …";
+        let queue = "  ↳ Count them again later.";
+        for (step, end) in [
+            (heading.to_owned(), "• Queued follow-up inputs"),
+            (heading.replace("send immediately)", "send\n  immediately)"), "• Queued follow-up inputs"),
+            ("• Messages to be submitted after\n  next tool call (press esc to\n  interrupt and send immediately)".to_owned(), "• Messages to be submitted at\n  end of turn"),
+        ] {
+            let screen = format!("{clock}\n\n{step}\n{steer}\n\n{end}\n{queue}\n    shift+← edit last queued message\n");
+            let rows: Vec<_> = screen.split('\n').collect();
+            let mut lists = Vec::new();
+            let before = codex_pending_lists(&rows, |how, lines| lists.push((how, lines.join("\n"))));
+            assert_eq!(before, [clock, ""]);
+            assert_eq!(lists, [(CodexHolds::UntilTurnEnds, queue.to_owned()), (CodexHolds::UntilStep, steer.to_owned())]);
+        }
         // Listed nowhere (it began a turn of its own); another's message listed; the words in what Codex wrote, not in its list.
         assert_eq!(codex_holds(&format!("• Working (0s • esc to interrupt)\n{field}"), told), None);
         assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ something else entirely\n{field}"), told), None);
@@ -4401,6 +4477,36 @@ mod tests {
         assert_eq!(classify(Agent::Codex, &waiting), State::Blocked);
         assert_eq!(codex_questions(&waiting).unwrap().waiting, 1);
         assert_eq!(parse_question(Agent::Codex, &format!("{waiting}\n{busy}\n{field}")), None);
+    }
+
+    #[test]
+    fn codex_busy_a_pending_steer_pushes_the_clock_above_the_last_six_rows() {
+        let field = "────────────────────────\n› Ask Codex to do anything\n────────────────────────\n  model high · Amber\n  ← for agents · ? for shortcuts";
+        let clock = "• Working (1s • esc to interrupt)";
+        let heading = "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)";
+        let message = "  ↳ Please check the last card\n    before you give the count.";
+        let steer = format!("{heading}\n{message}");
+        let screen = format!("{clock}\n\n{steer}\n\n{field}");
+        assert_eq!(classify(Agent::Codex, &format!("{steer}\n\n{field}")), State::Idle, "no clock");
+        assert_eq!(classify(Agent::Codex, &screen.replace(heading, "• Sam wrote")), State::Idle, "a quoted message");
+        assert_eq!(classify(Agent::Codex, &screen.replace("  ↳ ", "• ")), State::Idle, "an ordinary reply");
+        let two = screen.replace("before you give the count.", "before you give the count.\n  ↳ Count the blue cards too.");
+        let three = two.replace("send immediately)", "send\n  immediately)").replace("cards too.", "cards too.\n  ↳ Keep the red pile separate.");
+        assert_eq!(classify(Agent::Codex, &three.replace("immediately)", "later)")), State::Idle);
+        let states = [&screen, &two, &three].map(|s| classify(Agent::Codex, s));
+        assert_eq!(states, [State::Working; 3]);
+    }
+
+    #[test]
+    fn codex_busy_the_interrupt_footer_can_share_a_row_with_a_warning() {
+        let field = "────────────────────────\n› Ask Codex to do anything\n────────────────────────\n  model high · Amber";
+        let hint = "← for agents · esc to interrupt";
+        let warning = "⚠ 1 warning · f2 to view";
+        let screen = format!("{field}\n  {hint}     {warning}");
+        assert_eq!(classify(Agent::Codex, &screen.replace("esc to interrupt", "? for shortcuts")), State::Idle);
+        assert_eq!(classify(Agent::Codex, &screen.replace(warning, "⚠ check the output")), State::Idle);
+        assert_eq!(classify(Agent::Codex, &format!("{hint}     {warning}\n{field}")), State::Idle);
+        assert_eq!(classify(Agent::Codex, &screen), State::Working);
     }
 
     #[test]
