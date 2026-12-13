@@ -110,6 +110,8 @@ thread_local! {
     static ANSWERING: RefCell<Vec<Answering>> = const { RefCell::new(Vec::new()) };
     #[cfg(test)]
     static AFTER_MEMBERS: std::cell::Cell<Option<fn(&ArmadaEngine)>> = const { std::cell::Cell::new(None) };
+    #[cfg(test)]
+    static BEFORE_CLAIM: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
 }
 
 struct Answering {
@@ -581,8 +583,31 @@ impl ArmadaEngine {
             }
             if !news.is_empty() {
                 let ids: Vec<String> = news.iter().map(|(a, _)| a.agent_id.clone()).collect();
+                #[cfg(test)]
+                if let Some(before) = BEFORE_CLAIM.take() {
+                    before();
+                }
                 let free = self.waits.claim(&key, id, &ids, !peek);
                 news.retain(|(a, _)| free.contains(&a.agent_id));
+                if !peek {
+                    // Another wait may have written its reply and released its claim
+                    // since we read these events. Check again while we hold the claim.
+                    let mut empty = Vec::new();
+                    for (agent, events) in &mut news {
+                        let cursor = self.db.wait_cursor(&key, &agent.agent_id).map_err(|err| {
+                            self.waits.unclaim(&key, id, &free);
+                            dbe(err)
+                        })?;
+                        events.retain(|ev| cursor.is_some_and(|seq| ev.seq > seq));
+                        if events.is_empty() {
+                            empty.push(agent.agent_id.clone());
+                        }
+                    }
+                    if !empty.is_empty() {
+                        self.waits.unclaim(&key, id, &empty);
+                        news.retain(|(_, events)| !events.is_empty());
+                    }
+                }
             }
             let waited_on: Vec<String> = members.iter().map(|a| a.manifest.handle.clone()).collect();
             if !news.is_empty() {
@@ -890,6 +915,31 @@ mod tests {
         let peek = ask(&eng, &lead, wait_for(&[], 0, true));
         let Some(ResponseData::Waited(next)) = peek.data else { panic!("{:?}", peek.error) };
         assert!(next.happenings.is_empty(), "given again after the answer was written: {next:?}");
+    }
+
+    #[test]
+    fn a_wait_omits_a_turn_another_wait_delivered_after_the_read() {
+        let (eng, dir) = test_engine();
+        fleet(&eng, &dir);
+        let lead = agent_caller(&eng, "site", "lead");
+        let race = |words: &'static str, only_turn: bool| {
+            ended(&eng, "b-1", words);
+            let (e, l) = (eng.clone(), lead.clone());
+            // Another connection delivers b-1 after the first wait read it.
+            BEFORE_CLAIM.set(Some(Box::new(move || {
+                let other = std::thread::spawn(move || waited(&e, &l, &["b-1"], 60)).join().unwrap();
+                assert_eq!(said(&other), [by("b-1", words)]);
+                if only_turn {
+                    // The next turn ends only once the first wait looks again.
+                    AFTER_MEMBERS.set(Some(|eng| ended(eng, "b-1", "Next turn.")));
+                }
+            })));
+            said(&waited(&eng, &lead, &[], 60))
+        };
+        ended(&eng, "b-2", "Still owed.");
+        let partial = race("Once.", false);
+        let empty = race("Also taken.", true);
+        assert_eq!((partial, empty), (vec![by("b-2", "Still owed.")], vec![by("b-1", "Next turn.")]));
     }
 
     /// One end goes to one of a caller's waits, never two: while the answer that gave it is
