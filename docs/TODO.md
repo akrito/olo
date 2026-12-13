@@ -13,7 +13,102 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
-### 00:20 UTC, 2026-12-13: Armada skips Codex's update offer at start and quiets Claude Code (Ben's request of 2026-12-12; Account Pool, stage one)
+### 01:31 UTC, 2026-12-13: A working Codex agent is no longer shown as asking (Ben's report of 2026-12-13; CODEX-WORKING-READ-AS-ASKING)
+
+- With a tip, a ruled field and two footer lines under it, Codex's
+  working clock was seventh from the bottom, past where two checks
+  looked. The agent was shown as asking or idle in the middle of a turn,
+  and a message to it waited for an approval that did not exist. Both
+  checks now look right above the field and its tip for the clock and
+  the interrupt hint.
+- A turn's output that quoted a whole folded question left Armada
+  waiting for an answer. The count and its key are now read only at the
+  last prompt.
+- Checked: I read the commit. A stand-in through a terminal and made-up
+  screens of the same shape.
+
+### 01:31 UTC, 2026-12-13: An Antigravity agent started again after a quota stop gets its mail (another project's report)
+
+- Started again, Antigravity draws its conversation again, an old quota
+  warning included, above a prompt that works. Armada read the old
+  warning as a new stop and held the agent's mail until a reset more
+  than a day away. A warning with a mode hint or later output under it is
+  now passed over; one above the survey or a bare stop still counts. Its
+  reset is read by the engine's clock, and a restart no longer extends
+  it.
+- Checked: I read the commit. Stand-ins only.
+- Left: the second part, the project lead's message at a quota stop, is
+  in "Not started" with its fix.
+
+### 01:31 UTC, 2026-12-13: A paused Token Pool client stays paused when the host repairs its proxy settings (POOL-OFF-LOST-ON-NEW-CERT)
+
+- When the pool's port or certificate path changed, a start rewrote
+  every client's settings and turned a paused Claude Code back on.
+  Startup now runs one routine whether the proxy is ready at once or
+  later, and checks the pause under the client's lock. It repairs the
+  port and certificate path only where the pool still owns them, and
+  keeps the pause, the saved settings and other values. Turning a client
+  On still repairs it.
+- The Codex daemon test's stand-in no longer leaves `sleep` holding the
+  test's pipes: it reads a private pipe with the shell's own `read`, and
+  the test checks it ends at SIGTERM.
+- Checked: I read the three commits. Made-up settings in a private
+  home, no real account.
+
+### 01:31 UTC, 2026-12-13: Passwords, the window server and each lock screen connect at launch (Security, part A, second step)
+
+- The session gives the window server and Passwords a private
+  connection when either starts, and each lock screen its own. The
+  desktop opens as soon as the password checks out, and the vault key is
+  derived on a worker. Each approval check is answered to the caller
+  still waiting for it. Deskbar can change how long approval lasts
+  without asking again, and a reload ends approval.
+- No release goes out before Part D lands. Ben's word is that an update
+  neither locks the vault nor ends approve-without-asking, and with this
+  step alone an update of the window server ends it.
+- Checked: I read the commit. Private displays and buses, with stores
+  the tests make.
+
+### 01:31 UTC, 2026-12-13: Screen lock settings in one place in Preferences (Security, part C)
+
+- Power and Screen Saver link to Screen Lock. Sign-in methods, the
+  password manager's controls and one-time codes are separate groups.
+  Defaults and Revert change only the settings on the current page, and
+  the tab comes back after a reload. Password Manager's idle lock menu
+  label is translated.
+- Checked: I read both commits and their pictures.
+
+### 01:31 UTC, 2026-12-13: Activity says what people did in the person's language
+
+- A change a person made (an agent's harness switched, a reminder
+  changed) showed its whole row and preview in English. The daemon now
+  sends the action and the words the row shows, and keeps the English
+  line for older apps, sorting and `oa`. 47 keys in all 13 catalogs.
+- Checked: I read the commit. Its formatter is checked against 64 of the
+  daemon's lines.
+
+### 01:31 UTC, 2026-12-13: Armada keeps an SSH config file's permissions under a strict file mask (DAEMON-KEEPS-CONFIG-MODE)
+
+- A daemon running with umask 077 turned a 0644 SSH config into 0600
+  when it removed its old Include. It now writes the replacement, sets
+  the original mode on the open file, syncs it and renames it into
+  place. Tested under 022 and 077 in child processes.
+
+### 01:31 UTC, 2026-12-13: Tests that waited on the clock wait for events (CLOCK10)
+
+- Armada's engine tests count monitor passes or hold the engine's clock
+  in place of fixed pauses, a job test keeps its pipe open until the
+  runner has checked the slot, and the typed road's test no longer
+  infers why a message was kept from the time since the send. Chrome's
+  profile test and the Codex flag test count what they asked.
+- The folder trust dialog's keys use the engine's clock, which is still
+  `Instant::now()` on the host; the wait for its screen to redraw keeps
+  a real deadline.
+- The crash package's tests use private folders, so the package can join
+  a builder's gate.
+- Checked: I read all four commits.
+
+### 00:16 UTC, 2026-12-13: Armada skips Codex's update offer at start and quiets Claude Code (Ben's request of 2026-12-12; Account Pool, stage one)
 
 - When a Codex agent starts and its screen shows the update picker (the
   heading, the Skip row and the footer all as expected), Armada presses
@@ -28,13 +123,13 @@ something nobody here has is in "Blocked", with what it waits for.
   provider was touched. A switch for Pi was left out because it could
   not be confirmed here.
 
-### 00:20 UTC, 2026-12-13: The Command Palette finds the system updates switch
+### 00:16 UTC, 2026-12-13: The Command Palette finds the system updates switch
 
 - The switch for the automatic check for system updates (from pull
   request #24) was missing from the Palette's generated index of
   settings. One row added.
 
-### 00:20 UTC, 2026-12-13: The window server installs its crash hook first again
+### 00:16 UTC, 2026-12-13: The window server installs its crash hook first again
 
 - A change pushed on 2026-12-12 (a stop request kept during startup) set
   the window server's stop handlers ahead of its crash hook, so the
@@ -18594,38 +18689,46 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **A daemon started with a strict file mask narrows an existing config
-  file's mode (DAEMON-KEEPS-CONFIG-MODE, P2)**: found by builder-19.
-  `remove_old_keys_link` runs at every start and passes the old mode at
-  creation, which the inherited mask then restricts, so a 0644 file
-  becomes 0600 under umask 077. Set the mode on the new file itself and
-  leave a narrower file as it was. Tests under 077 and 022. builder-19,
-  after its Activity item.
-- **A working Codex agent is shown as asking a question
-  (CODEX-WORKING-READ-AS-ASKING, P2)**: Ben, 2026-12-13. The sidebar
-  said "Asks a question" for a Codex agent that was in the middle of a
-  long turn with nothing on screen to answer, a message sent to it was
-  held for an approval that did not exist, and the daemon also reported
-  it idle during a long tool call. Find which reader decides it, show it
-  with a made-up screen of the same shape, and fix it without loosening
-  the real questions and the person's dialogs. builder-20, cause first.
-- **The typed road's test can lose a race under load (P3)**:
-  `the_typed_road_types_only_into_an_empty_field_and_never_a_second_line_unanswered`
-  in armada-core failed once in a full run on a busy host on 2026-12-12
-  and passed alone and in the changed-packages run. Find what it races
-  and make it wait for the event. Test only.
-- **More tests that pass or fail by the clock (CLOCK10, P3)**:
-  `codex_flag::tests::only_an_exact_yes_passes_the_flag` (armada-core,
-  `codex_flag.rs`); eleven fixed pauses in armada-core's engine tests
-  (at `62f2ffd51`: `engine.rs` lines 16726, 16743, 16776, 16855, 16868,
-  16879, 16917, 17115, 17269, 17443 and 17525); and Chrome's
-  `the_other_profiles_trees_are_gathered`, which asserts an elapsed time
-  under one second. Each waits for its event with a hang guard or counts
-  work. Test only, no product change.
-- **The crash package's tests make folders under `/var/tmp` (P3)**: so
-  the package cannot join a builder's gate (`tools/dev/stay-home`
-  refuses it). Move them to `test_dir`. Test only. Part of the survey
-  below.
+- **Codex's queued questions reach the agent's lead
+  (CODEX-QUEUED-QUESTION-TO-LEAD, P1)**: Ben, 2026-12-13. Codex sometimes
+  shows "Queued follow-up inputs" with "? N questions" and "shift+← to
+  answer", and the agent's messages wait behind it. Armada raises each
+  question to the agent's lead with its words and choices from Codex's
+  own record, the lead answers it with `oa answer`, and the answer is
+  reported only once Codex took it. On 2026-12-13 two such questions on
+  builder-20 held six of the lead's messages until the lead opened and
+  answered them by keys. builder-20, building.
+- **A Codex agent with animations off can be read as not working
+  (CODEX-REDUCED-MOTION-STATUS, P2)**: found by builder-20. With
+  `tui.animations=false` or `tui.effects.progress=false`, Codex's status
+  reads "Working (1s • esc to interrupt)" with no leading mark, and the
+  shared status reader requires one. builder-20, with its P1 where it is
+  the same reader.
+- **`oa wait` can miss a turn that ends as the wait starts
+  (WAITS-FIRST-CURSOR-RACE, P2)**: found by builder-20 when
+  `engine::waits::tests::one_end_goes_to_one_of_a_callers_waits` failed
+  once ("the first wasn't woken"). After `waits.hold` registers,
+  `wait_members` takes a snapshot; a turn that ends before `first_cursor`
+  reads `latest_seq` can be passed over. Show it with a forced order,
+  then fix it.
+- **A dialog quoted in a Codex turn is read as a live one
+  (CODEX-QUOTED-DIALOG-READ-AS-LIVE, P2)**: a turn's output that quotes
+  a lock or hooks prompt, or a shell chooser, can be taken for the real
+  dialog. builder-20, after its P1, plan first.
+- **The project lead may send a message at a quota stop (part two of
+  the Antigravity quota fix)**: the lead and agents above it send
+  ordinary text at an empty prompt, checked against the parent chain at
+  delivery; peers, reminders and Keep It Going still wait. Read on
+  2026-12-13 and sent back for one fix: if a menu appears between the
+  paste and Return, the pasted words stay in the field and later read as
+  a person's draft. builder-23.
+- **Armada's request dispatcher may need half a megabyte of stack
+  (DISPATCH-STACK-FRAME, P3)**: Clippy warns that
+  `ArmadaEngine::dispatch` in `crates/armada-core/src/engine.rs` may put
+  564,667 bytes on the stack. Find which arms' locals make it, move them
+  out, and check the threads that call it have room.
+- **Passwords' status line says "0 items" in English in German (P3)**:
+  seen in builder-15's pictures of B3.
 - **Worktrees handed out from a small pool (TREE-POOL, P3, lead
   tooling)**: after Ben's choice on 2026-12-12 to keep a worktree for
   each agent and make them cheap. Today the lead makes a worktree by
@@ -18634,11 +18737,6 @@ spaces when another filter changes. Four tests, each failing on main
   who holds it and what it holds on disk, and takes it back when its
   item is accepted. Plan first; nothing removes a worktree whose HEAD no
   branch holds.
-- **A paused Token Pool client is turned on again when the pool's port
-  or certificate changes (POOL-OFF-LOST-ON-NEW-CERT, P3)**: a start that
-  must rewrite client settings rewrites every client and clears the
-  person's Off. Rewrite only clients that are on. pool-1, after its
-  first stage.
 - **Account Pool for Armada (Ben's request of 2026-12-12, design
   approved the same day)**: a third mode for a host and harness beside
   Token Pool and direct, in which each account's own sign-in lives in a

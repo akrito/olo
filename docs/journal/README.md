@@ -41,6 +41,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *22:11* — On Fedora and Arch, Olo checks for system updates in the background by default. Turn the check off in OS Updates Preferences to check only when you choose Check for Updates from the File menu.
 
 ![Automatic checks in OS Updates](2026-12-12/221120-automatic-checks-in-os-updates.png)
+
 ### Armada shows a model change in German
 
 *21:51* — dana switched studio from Claude Code to Pi. Activity names the old model and says that Pi will use its default. The reminder below keeps the words dana typed.
