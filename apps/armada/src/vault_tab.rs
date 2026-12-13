@@ -444,14 +444,12 @@ impl ArmadaApp {
         // title in the person's language too before the title's room is worked out: German's
         // "Hinzugefügt von" and "Hinzugefügt" grew after, and the last went out of the well.)
         let mut short: Vec<(&'static str, Column)> =
-            [("Shared", pane.share_w), ("Username", pane.user_w), ("For", pane.place_w), ("Added By", pane.by_w), ("Added", pane.added_w)]
+            [("Shared", pane.share_w), ("Username", pane.user_w), ("Site", pane.place_w), ("Added By", pane.by_w), ("Added", pane.added_w)]
                 .into_iter()
                 .filter(|(name, _)| *name != "Shared" || storage == VaultStorage::Service)
-                // ("For" in English, as a string the kit doesn't look up: the catalogs' "For" is a
-                // duration in six languages, and this column says the site a login is for.)
-                .map(|(name, w)| (name, Column::new(if name == "For" { SharedString::from(name.to_string()) } else { SharedString::from(name) }, w).fits_title()))
+                .map(|(name, w)| (name, Column::new(name, w).fits_title()))
                 .collect();
-        for drop in ["For", "Added", "Added By", "Username"] {
+        for drop in ["Site", "Added", "Added By", "Username"] {
             if TITLE_ROOM + short.iter().map(|c| c.1.width).sum::<f32>() <= table_w {
                 break;
             }
@@ -466,7 +464,7 @@ impl ArmadaApp {
             "Title" => sort_text(&items[row].title),
             "Shared" => SortKey::Time(match items[row].share { VaultShare::Off => 0, VaultShare::On => i64::MAX, VaultShare::Until(end) => end }),
             "Username" => sort_text(items[row].username.as_deref().unwrap_or_default()),
-            "For" => sort_text(self.vault_pane.places.get(row).map_or("", String::as_str)),
+            "Site" => sort_text(self.vault_pane.places.get(row).map_or("", String::as_str)),
             "Added By" => sort_text(self.vault_pane.bys.get(row).map_or("", String::as_str)),
             _ => SortKey::Time(items[row].created_at),
         });
@@ -490,7 +488,7 @@ impl ArmadaApp {
                 None => return cell.text(g, item.title.clone()),
                 Some(&"Shared") => or_none(this.vault_pane.sharing.get(row).map_or("", String::as_str)),
                 Some(&"Username") => or_none(item.username.as_deref().unwrap_or_default()),
-                Some(&"For") => or_none(this.vault_pane.places.get(row).map_or("", String::as_str)),
+                Some(&"Site") => or_none(this.vault_pane.places.get(row).map_or("", String::as_str)),
                 Some(&"Added By") => or_none(this.vault_pane.bys.get(row).map_or("", String::as_str)),
                 Some(_) => or_none(this.vault_pane.added.get(row).map_or("", String::as_str)),
             };
