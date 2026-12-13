@@ -7,6 +7,9 @@ use crate::{
 };
 use std::sync::Arc;
 
+#[path = "native_tests.rs"]
+mod native_tests;
+
 const HANG_GUARD: Duration = Duration::from_secs(75);
 
 fn isolated(name: &str, case: &str) {
@@ -418,4 +421,51 @@ fn a_raw_tunnel_uses_the_clients_sign_in_and_does_not_hold_the_change() {
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
         tokio::time::timeout(HANG_GUARD, exercise).await.expect("raw tunnel test hung");
     });
+}
+
+#[test]
+#[ignore = "live: an older ownership reader can still change a different program"]
+fn another_program_can_change_without_losing_a_native_record() {
+    use crate::ownership::{self, Change, Hold, Mode};
+    use serde_json::json;
+    if std::env::var_os("POOL_TEST_CASE").is_none() {
+        isolated("another_program_can_change_without_losing_a_native_record", "default");
+        return;
+    }
+    let store = fixture("default");
+    let native = json!({
+        "active": "0000000000000001",
+        "records": {"0000000000000001": {
+            "revision": 1, "operation": "save-sam",
+            "auth": {
+                "auth_method": "consumer", "id_token_email": "sam@example.invalid",
+                "token": {"access_token": "fictional access", "refresh_token": "fictional refresh",
+                          "token_type": "Bearer", "expiry": "2031-01-01T00:00:00Z", "expires_in": 3600}
+            }
+        }}
+    });
+    let doc = json!({"programs": {"agy": {"mode":"account_pool", "generation":1, "parked":[], "native":native}}});
+    store.write_ownership(&serde_json::to_vec(&doc).unwrap()).unwrap();
+    crate::clients::require_accounts(true).unwrap();
+    ownership::start();
+    let held = ownership::status().unwrap().held[&Provider::Antigravity];
+    assert!(ownership::admit(Provider::Antigravity).is_err());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let pool = Shared::new(Saved::default(), Some(store), Upstreams::fake(&format!("http://{}", listener.local_addr().unwrap())), || {});
+    let change = Change { provider: Provider::Codex, generation: 0, id: "first".into(), target: Mode::AccountPool };
+    change.begin(&pool).unwrap();
+    change.finish(&pool).unwrap();
+    let file = ownership_bytes();
+    assert!(file["programs"]["agy"]["native"] == native);
+    assert_eq!(file["programs"]["codex"]["mode"], "account_pool");
+    assert_eq!(held, Hold::Managed);
+
+    let back = Change { provider: Provider::Antigravity, generation: 1, id: "back".into(), target: Mode::Direct };
+    back.begin(&pool).unwrap();
+    back.finish(&pool).unwrap();
+    assert!(ownership_bytes()["programs"]["agy"]["native"] == native, "returning to direct use lost a sign-in");
+}
+
+fn ownership_bytes() -> serde_json::Value {
+    serde_json::from_slice(&super::ownership().unwrap().unwrap()).unwrap()
 }

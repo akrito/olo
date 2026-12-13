@@ -8,6 +8,10 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
+#[path = "native.rs"]
+#[cfg_attr(not(test), expect(dead_code, reason = "Only fixtures save native sign-ins until managed folders use the store."))]
+pub(crate) mod native;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
@@ -103,7 +107,13 @@ fn load() -> Result<Document, Hold> {
 impl Document {
     fn program(&self, p: Provider) -> Result<Program, Hold> {
         let Some(value) = self.programs.get(&p) else { return Ok(Program::initial(p)) };
-        let row: Program = serde_json::from_value(value.clone()).map_err(|_| Hold::Unknown)?;
+        // Never keep native sign-ins in LOCAL. Older builds reject the
+        // extra field and hold only this program.
+        let mut fields = value.clone();
+        if let Some(records) = fields.as_object_mut().and_then(|m| m.remove("native")) {
+            native::Accounts::decode(p, records).map_err(|_| Hold::Unknown)?;
+        }
+        let row: Program = serde_json::from_value(fields).map_err(|_| Hold::Unknown)?;
         let supported = |mode| mode == Mode::AccountPool || mode == Program::initial(p).mode;
         if row.generation == 0 || !supported(row.mode) || row.pending.as_ref().is_some_and(|c| c.id.is_empty() || c.target == row.mode || !supported(c.target)) {
             return Err(Hold::Unknown);
@@ -271,8 +281,12 @@ impl Change {
     }
 
     fn save(&self, store: &store::Store, doc: &mut Document, row: &Program) -> Result<(), String> {
-        doc.programs.insert(self.provider, serde_json::to_value(row).map_err(|e| e.to_string())?);
-        let bytes = serde_json::to_vec(doc).map_err(|e| e.to_string())?;
+        let mut value = serde_json::to_value(row).map_err(|e| e.to_string())?;
+        if let Some(records) = doc.programs.get_mut(&self.provider).and_then(|v| v.get_mut("native")) {
+            value["native"] = records.take();
+        }
+        doc.programs.insert(self.provider, value);
+        let bytes = zeroize::Zeroizing::new(serde_json::to_vec(doc).map_err(|e| e.to_string())?);
         let saved = store.write_ownership(&bytes);
         // The rename can succeed before a directory sync fails. Never
         // reopen admission on the assumption that the old file survived.

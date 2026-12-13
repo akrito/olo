@@ -33575,13 +33575,33 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   - `pool.accounts` beside `pool.vault` uses the same key and sealing
     as the vault, with its own authenticated header (`OAPN`, format 1).
     Each program has a mode, generation, parked Token Pool row IDs and,
-    during a change, an ID, target and phase. The record contains no
-    sign-ins. Neither `TABP` nor `TABL` changes. A host that has never
+    during a change, an ID, target and phase. The optional `native`
+    field holds the active account ID and a map of opaque account IDs
+    to sign-ins. Neither `TABP` nor `TABL` changes. A host that has never
     changed modes needs no new file or key. A surviving
     `accounts_required` in `pool-clients.json` makes a missing file a
     fault. Losing both records looks like first use.
     An unknown program or an unreadable record holds all three programs.
     A bad entry for a known program holds that program alone.
+  - Only the pool opens native sign-ins. Each record keeps its revision,
+    the last operation ID and the program’s own account fields. Codex
+    keeps its complete file including OAuth provenance. Claude Code
+    keeps `claudeAiOauth`, the matching `oauthAccount` and that account’s
+    entry and organization in `knownAccounts`. Antigravity keeps its
+    complete file, including method and email. The pool derives identity
+    from these fields. Local claims can reveal a mismatch. Only the
+    program can establish whether its provider accepts the sign-in.
+    The ownership cache and control socket carry none of these fields.
+    An OAPN reader from before `native` holds that program as unknown
+    and preserves the row when changing another program.
+  - A native save compares the program generation and the complete
+    prior record under the store lock. A retry of the same operation
+    with the same result confirms the directory sync and returns the
+    same revision. A late writer cannot replace a newer sign-in. A
+    refresh token already in another record or the proxy vault,
+    including a parked row, cannot enter a native record. The first
+    sign-in becomes active. Further sign-ins go on standby. No
+    command or window can add one yet.
   - The pool checks ownership before opening a tunnel, on each request
     over an existing connection and before a provider call, including a
     retry. A raw tunnel carries the client's own sign-in. The pool checks
