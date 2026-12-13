@@ -125,10 +125,13 @@ fn settings() -> Option<olo_protocol::Settings> {
     }
 }
 
-/// The words' language chosen again from Olo's setting (`words::choose`);
-/// as it was, where the window server can't be asked.
+/// Services and glance providers refresh the clock and the language
+/// together. Keep both if the server is between runs.
 pub(crate) fn choose_language() {
-    let setting = settings().map(|s| s.language);
+    let setting = settings().map(|s| {
+        crate::when::set_twenty_four_hour(s.clock.twenty_four_hour);
+        s.language
+    });
     if setting.is_some() || std::env::var_os("OLO_LANGUAGE").is_some_and(|v| !v.is_empty()) {
         olo_kit_base::words::start(setting.as_deref().unwrap_or(""));
     }

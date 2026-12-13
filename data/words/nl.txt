@@ -27276,3 +27276,66 @@ Apps wachten op Passwords.
 
 Unlock Passwords
 Passwords ontgrendelen
+
+Date {0} {1}
+{1} {0}
+
+Date {0} {1} {2}
+{1} {0} {2}
+
+Month {0} {1}
+{0} {1}
+
+Short weekday {0} {1}
+{0} {1}
+
+Long weekday {0} {1}
+{0} {1}
+
+Date and time {0} {1}
+{0}, {1}
+
+{} AM
+{} AM
+
+{} PM
+{} PM
+
+January in a date
+januari
+
+February in a date
+februari
+
+March in a date
+maart
+
+April in a date
+april
+
+May in a date
+mei
+
+June in a date
+juni
+
+July in a date
+juli
+
+August in a date
+augustus
+
+September in a date
+september
+
+October in a date
+oktober
+
+November in a date
+november
+
+December in a date
+december
+
+May as a month
+mei

@@ -2516,13 +2516,24 @@ for an English copy of a conversation or for an agent.
 and day for other dates. For a reset use `when::ahead`, which also
 gives the year when it differs from today's.
 
-`when::time` takes a Unix timestamp. For a local time or a scheduled
-start that needs seconds, use `when::clock_time`. Both use Deskbar's
-clock format. Read `when::twenty_four_hour()` when drawing the time.
-The kit watches that setting and redraws windows when it changes.
+`when::time` takes a Unix timestamp. Use `when::clock_time` for a
+`NaiveTime` and `when::civil_time` for an hour, minute and optional
+second in a known zone. Read `when::twenty_four_hour()` when drawing
+the time. The kit keeps Deskbar's choice in `kit-base/clock.rs` and
+redraws windows when it changes. Glance providers get the same choice
+at startup and when their settings watch refreshes the language.
 A body must avoid `settings::current()` for the clock because it makes
 a round trip to app_server on every draw.
 Keep the time itself so a change also reaches earlier events.
+
+For a calendar date use `Day::written`, or `Day::named` to include
+the weekday. `Day::month_year` makes a calendar heading. The catalogs
+give the order, punctuation and morning and afternoon markers. A month
+in a date can take a different form from a heading (Russian “13 мая”
+and “май”). English dates follow the session's region. The region also
+sets the week's first day and the order in editable `Day::date` fields.
+Use `when::with_time` to join a written date and a clock reading.
+
 Token Pool marks midnight on its graph and days other than today in
 its rows with a short weekday. Its command-line reports use 24 hours
 without connecting to the desktop.
@@ -10103,8 +10114,9 @@ lint at a time).
   time, zone and network time with polkit's interactive auth, so a
   password prompt never holds the window). Zone offsets and times come
   from jiff and the system tz database. Deskbar's clock format is
-  `Settings::clock` (`ClockSettings::format` is shared by Deskbar and the
-  panel's preview). **Tests must never press Set, Set Time Zone or the
+  `Settings::clock`. The panel previews the pending choice with
+  `when::civil_time` and reads back its own markers with
+  `clock::split_period`. **Tests must never press Set, Set Time Zone or the
   network-time box: they change the real machine.**
 * Backgrounds (`workspaces.rs`): a colour per workspace and one wallpaper,
   picked in a `ThumbnailPicker`: None (the workspace colour), a picture

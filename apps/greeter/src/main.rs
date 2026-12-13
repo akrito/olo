@@ -349,7 +349,7 @@ impl View for Screen {
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let [r, gr, b] = self.desktop;
         let now = olo_kit::clock::now();
-        let (time, date) = (now.time(), now.date());
+        let (time, date) = (now.clock(), now.date());
         let backdrop = canvas({
             let (time, date) = (time.clone(), date.clone());
             move |g, bounds| {

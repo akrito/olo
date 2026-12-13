@@ -19,7 +19,7 @@
 //! ([`MonthGrid::on_pick`]) and of the month turned
 //! ([`MonthGrid::on_turn`]).
 
-use std::{rc::Rc, sync::OnceLock};
+use std::rc::Rc;
 
 use olo_interface::{
     Bounds, Element, FontWeight, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, SharedString, Styled as _, WindowCx, agent, canvas, point, px, size,
@@ -38,70 +38,7 @@ pub struct Day {
     pub day: u8,
 }
 
-pub const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-pub const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-const SHORT_MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const SHORT_WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DateOrder {
-    MonthDayYear,
-    DayMonthYear,
-    YearMonthDay,
-}
-
-fn territory(locale: &str) -> Option<&str> {
-    let locale = locale.split(['.', '@']).next()?;
-    let (_, region) = locale.rsplit_once(['_', '-'])?;
-    (region.len() == 2 && region.bytes().all(|b| b.is_ascii_alphabetic())).then_some(region)
-}
-
-fn environment_region<'a>(lc_all: Option<&'a str>, lc_time: Option<&'a str>, lang: Option<&'a str>) -> Option<&'a str> {
-    let locale = [lc_all, lc_time, lang].into_iter().flatten().find(|locale| !locale.is_empty())?;
-    territory(locale)
-}
-
-fn region() -> &'static str {
-    static ENV: OnceLock<Option<String>> = OnceLock::new();
-    ENV.get_or_init(|| {
-        let [all, time, lang] = ["LC_ALL", "LC_TIME", "LANG"].map(|name| std::env::var(name).ok());
-        environment_region(all.as_deref(), time.as_deref(), lang.as_deref()).map(str::to_ascii_uppercase)
-    }).as_deref().or_else(|| territory(words::current().locale)).unwrap_or("US")
-}
-
-impl DateOrder {
-    fn of(region: &str) -> Self {
-        match region {
-            "US" | "PH" | "FM" | "PW" | "MH" => Self::MonthDayYear,
-            "CN" | "HK" | "HU" | "JP" | "KR" | "LT" | "SE" | "TW" => Self::YearMonthDay,
-            _ => Self::DayMonthYear,
-        }
-    }
-}
-
-/// The date order in the session's region.
-pub fn date_order() -> DateOrder {
-    DateOrder::of(region())
-}
-
-fn week_start_of(region: &str) -> u8 {
-    // Unicode CLDR 49 weekData/firstDay for calendar pages.
-    match region {
-        "MV" => 4,
-        "AF" | "BH" | "DJ" | "DZ" | "EG" | "IQ" | "IR" | "JO" | "KW" | "LY" | "OM" | "QA" | "SD" | "SY" => 5,
-        "AG" | "AS" | "BD" | "BR" | "BS" | "BT" | "BW" | "BZ" | "CA" | "CO" | "DM" | "DO" | "ET" | "GT" | "GU" | "HK" | "HN"
-        | "ID" | "IL" | "IN" | "IS" | "JM" | "JP" | "KE" | "KH" | "KR" | "LA" | "MH" | "MM" | "MO" | "MT" | "MX" | "MZ"
-        | "NI" | "NP" | "PA" | "PE" | "PH" | "PK" | "PR" | "PT" | "PY" | "SA" | "SG" | "SV" | "TH" | "TT" | "TW" | "UM"
-        | "US" | "VE" | "VI" | "WS" | "YE" | "ZA" | "ZW" => 6,
-        _ => 0,
-    }
-}
-
-/// The first weekday in the session's region, 0 Monday through 6 Sunday.
-pub fn week_start() -> u8 {
-    week_start_of(region())
-}
+pub use crate::clock::{DateOrder, MONTHS, WEEKDAYS, date_order, week_start};
 
 impl Day {
     pub fn new(year: i32, month: u8, day: u8) -> Day {
@@ -141,23 +78,24 @@ impl Day {
 
     /// Names in Olo's language. The short names fit in a date field.
     pub fn weekday_name(self, short: bool) -> &'static str {
-        words::tr((if short { &SHORT_WEEKDAYS } else { &WEEKDAYS })[self.weekday() as usize])
+        crate::clock::weekday_name(self.weekday(), short)
     }
 
     pub fn month_name(self, short: bool) -> &'static str {
-        words::tr((if short { &SHORT_MONTHS } else { &MONTHS })[(self.month as usize + 11) % 12])
+        crate::clock::month_name(self.month, short)
     }
 
     pub fn month_year(self, short: bool) -> String {
-        // The placeholder-only catalog keys here and in date_in are date formats.
-        // The date-span keys are in apps/calendar/src/words.rs.
-        let month = self.month_name(short);
-        let year = self.year;
-        if date_order() == DateOrder::YearMonthDay {
-            crate::tr!("{0} {1}", year, month)
-        } else {
-            format!("{month} {year}")
-        }
+        crate::clock::month_year(self.year, self.month, short)
+    }
+
+    /// A date in words. Editable fields use the region's order in `date`.
+    pub fn written(self, short: bool, with_year: bool) -> String {
+        crate::clock::written_date(self.year, self.month, self.day, short, with_year)
+    }
+
+    pub fn named(self, short: bool, with_year: bool) -> String {
+        crate::clock::with_weekday(self.weekday(), &self.written(short, with_year), short)
     }
 
     /// The date without a weekday, with month and day in regional order.
@@ -218,7 +156,7 @@ impl Day {
 
     /// A full date including weekday, e.g. "Wednesday, November 18, 2026".
     pub fn said(self) -> String {
-        format!("{}, {}", self.weekday_name(false), self.date(false, true))
+        self.named(false, true)
     }
 }
 
@@ -683,26 +621,6 @@ mod tests {
                     assert!(cap_top - line >= 0.5 - 1e-3, "{pitch} at {s}×, {height}: the number {} clear of the line", cap_top - line);
                 }
             }
-        }
-    }
-
-    #[test]
-    fn locale_precedence_sets_date_order_and_first_weekday() {
-        let region = |all, clock, lang| environment_region(all, clock, lang).unwrap_or("DE");
-        for (all, clock, lang, order, first) in [
-            (Some("en_US.UTF-8"), Some("de_DE.UTF-8"), Some("ja_JP"), DateOrder::MonthDayYear, 6),
-            (None, Some("ja_JP.UTF-8"), Some("en_US"), DateOrder::YearMonthDay, 6),
-            (None, None, Some("fa_IR"), DateOrder::DayMonthYear, 5),
-            (None, Some("ar_AE"), Some("en_US"), DateOrder::DayMonthYear, 0),
-            (None, Some("en_AU"), Some("en_US"), DateOrder::DayMonthYear, 0),
-            (None, Some("is_IS.UTF-8"), Some("en_US"), DateOrder::DayMonthYear, 6),
-            (None, Some("dv_MV"), Some("en_US"), DateOrder::DayMonthYear, 4),
-            (Some("C.UTF-8"), Some("en_US"), Some("ja_JP"), DateOrder::DayMonthYear, 0),
-            (Some("POSIX"), None, Some("en_US"), DateOrder::DayMonthYear, 0),
-            (None, None, None, DateOrder::DayMonthYear, 0),
-        ] {
-            let named = region(all, clock, lang);
-            assert_eq!((DateOrder::of(named), week_start_of(named)), (order, first));
         }
     }
 

@@ -27015,3 +27015,66 @@ Apps are waiting for Passwords.
 
 Unlock Passwords
 解鎖 Passwords
+
+Date {0} {1}
+{0}{1}日
+
+Date {0} {1} {2}
+{2}年{0}{1}日
+
+Month {0} {1}
+{1}年{0}
+
+Short weekday {0} {1}
+{1} 週{0}
+
+Long weekday {0} {1}
+{1} {0}
+
+Date and time {0} {1}
+{0} {1}
+
+{} AM
+上午{}
+
+{} PM
+下午{}
+
+January in a date
+1月
+
+February in a date
+2月
+
+March in a date
+3月
+
+April in a date
+4月
+
+May in a date
+5月
+
+June in a date
+6月
+
+July in a date
+7月
+
+August in a date
+8月
+
+September in a date
+9月
+
+October in a date
+10月
+
+November in a date
+11月
+
+December in a date
+12月
+
+May as a month
+五月

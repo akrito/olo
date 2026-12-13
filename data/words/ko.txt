@@ -27015,3 +27015,66 @@ Apps are waiting for Passwords.
 
 Unlock Passwords
 Passwords 잠금 해제
+
+Date {0} {1}
+{0} {1}일
+
+Date {0} {1} {2}
+{2}년 {0} {1}일
+
+Month {0} {1}
+{1}년 {0}
+
+Short weekday {0} {1}
+{1} ({0})
+
+Long weekday {0} {1}
+{1} {0}
+
+Date and time {0} {1}
+{0} {1}
+
+{} AM
+오전 {}
+
+{} PM
+오후 {}
+
+January in a date
+1월
+
+February in a date
+2월
+
+March in a date
+3월
+
+April in a date
+4월
+
+May in a date
+5월
+
+June in a date
+6월
+
+July in a date
+7월
+
+August in a date
+8월
+
+September in a date
+9월
+
+October in a date
+10월
+
+November in a date
+11월
+
+December in a date
+12월
+
+May as a month
+5월

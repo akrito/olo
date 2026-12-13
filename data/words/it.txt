@@ -27281,3 +27281,66 @@ Alcune app attendono Passwords.
 
 Unlock Passwords
 Sblocca Passwords
+
+Date {0} {1}
+{1} {0}
+
+Date {0} {1} {2}
+{1} {0} {2}
+
+Month {0} {1}
+{0} {1}
+
+Short weekday {0} {1}
+{0} {1}
+
+Long weekday {0} {1}
+{0} {1}
+
+Date and time {0} {1}
+{0}, {1}
+
+{} AM
+{} AM
+
+{} PM
+{} PM
+
+January in a date
+gennaio
+
+February in a date
+febbraio
+
+March in a date
+marzo
+
+April in a date
+aprile
+
+May in a date
+maggio
+
+June in a date
+giugno
+
+July in a date
+luglio
+
+August in a date
+agosto
+
+September in a date
+settembre
+
+October in a date
+ottobre
+
+November in a date
+novembre
+
+December in a date
+dicembre
+
+May as a month
+maggio

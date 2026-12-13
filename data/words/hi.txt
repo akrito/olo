@@ -27279,3 +27279,66 @@ Apps are waiting for Passwords.
 
 Unlock Passwords
 Passwords अनलॉक करें
+
+Date {0} {1}
+{1} {0}
+
+Date {0} {1} {2}
+{1} {0} {2}
+
+Month {0} {1}
+{0} {1}
+
+Short weekday {0} {1}
+{0} {1}
+
+Long weekday {0} {1}
+{0}, {1}
+
+Date and time {0} {1}
+{0}, {1}
+
+{} AM
+{} पूर्वाह्न
+
+{} PM
+{} अपराह्न
+
+January in a date
+जनवरी
+
+February in a date
+फ़रवरी
+
+March in a date
+मार्च
+
+April in a date
+अप्रैल
+
+May in a date
+मई
+
+June in a date
+जून
+
+July in a date
+जुलाई
+
+August in a date
+अगस्त
+
+September in a date
+सितंबर
+
+October in a date
+अक्टूबर
+
+November in a date
+नवंबर
+
+December in a date
+दिसंबर
+
+May as a month
+मई

@@ -9004,3 +9004,24 @@ Weather is waiting for its API key.
 {} is waiting for Passwords.
 Apps are waiting for Passwords.
 Unlock Passwords
+Date {0} {1}
+Date {0} {1} {2}
+Month {0} {1}
+Short weekday {0} {1}
+Long weekday {0} {1}
+Date and time {0} {1}
+{} AM
+{} PM
+January in a date
+February in a date
+March in a date
+April in a date
+May in a date
+June in a date
+July in a date
+August in a date
+September in a date
+October in a date
+November in a date
+December in a date
+May as a month

@@ -27801,3 +27801,66 @@ Apps are waiting for Passwords.
 
 Unlock Passwords
 Разблокировать Passwords
+
+Date {0} {1}
+{1} {0}
+
+Date {0} {1} {2}
+{1} {0} {2} г.
+
+Month {0} {1}
+{0} {1} г.
+
+Short weekday {0} {1}
+{0} {1}
+
+Long weekday {0} {1}
+{0}, {1}
+
+Date and time {0} {1}
+{0}, {1}
+
+{} AM
+{} AM
+
+{} PM
+{} PM
+
+January in a date
+января
+
+February in a date
+февраля
+
+March in a date
+марта
+
+April in a date
+апреля
+
+May in a date
+мая
+
+June in a date
+июня
+
+July in a date
+июля
+
+August in a date
+августа
+
+September in a date
+сентября
+
+October in a date
+октября
+
+November in a date
+ноября
+
+December in a date
+декабря
+
+May as a month
+май

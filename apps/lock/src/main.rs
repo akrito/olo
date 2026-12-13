@@ -97,7 +97,7 @@ struct Lock {
 
 fn clock_text() -> (String, String) {
     let now = olo_kit::clock::now();
-    (now.time(), now.date())
+    (now.clock(), now.date())
 }
 
 impl Lock {

@@ -1,28 +1,11 @@
 //! Local dates and times for lists, conversations and status lines.
 //! The settings watch keeps the Deskbar clock choice up to date.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 
-use crate::widgets::month::{DateOrder, Day, date_order};
-
-/// The Deskbar clock's style, as app_server last said it (the kit's watch
-/// of the look keeps it: `theme`).
-static TWENTY_FOUR_HOUR: AtomicBool = AtomicBool::new(false);
-
-/// Whether times are said in 24 hours, as the Deskbar clock says them
-/// (false outside Olo): kept as the settings change, and the windows
-/// draw again when it does. For a body, where `settings::current()`
-/// would be a round trip to app_server each time it is made.
-pub fn twenty_four_hour() -> bool {
-    TWENTY_FOUR_HOUR.load(Ordering::Relaxed)
-}
-
-/// The clock's style as app_server says it now: whether it changed.
-pub(crate) fn set_twenty_four_hour(on: bool) -> bool {
-    TWENTY_FOUR_HOUR.swap(on, Ordering::Relaxed) != on
-}
+use crate::widgets::month::Day;
+pub use crate::clock::{time as civil_time, twenty_four_hour, with_time};
+pub(crate) use crate::clock::set_twenty_four_hour;
 
 fn local(unix: i64) -> DateTime<Local> {
     Local.timestamp_opt(unix, 0).single().unwrap_or_else(Local::now)
@@ -30,8 +13,7 @@ fn local(unix: i64) -> DateTime<Local> {
 
 /// A local time in Deskbar's clock style, with seconds for scheduled starts.
 pub fn clock_time(at: NaiveTime, h24: bool, show_seconds: bool) -> String {
-    let clock = olo_protocol::ClockSettings { twenty_four_hour: h24, show_seconds, show_day: false };
-    clock.format(at.hour(), at.minute(), at.second(), 0)
+    civil_time(at.hour(), at.minute(), show_seconds.then(|| at.second()), h24)
 }
 
 /// "1:05 PM" or "13:05".
@@ -60,15 +42,7 @@ fn timestamp(t: DateTime<Local>, today: NaiveDate, h24: bool, year_if_different:
     }
     let day = calendar(t.date_naive());
     let with_year = year_if_different && t.year() != today.year();
-    if crate::words::current().code == "en" && date_order() != DateOrder::MonthDayYear {
-        return format!("{}, {at}", written_date(day, true, with_year));
-    }
-    let month = day.month_name(true);
-    if with_year {
-        crate::tr!("{} {}, {}, {}", month, t.day(), t.year(), at)
-    } else {
-        crate::tr!("{} {}, {}", month, t.day(), at)
-    }
+    with_time(&day.written(true, with_year), &at)
 }
 
 /// A list row shows the time today, a weekday for the last six days
@@ -88,21 +62,8 @@ fn past_day(date: NaiveDate, today: NaiveDate, short: bool) -> String {
     if (today - date).num_days() <= 6 {
         day.weekday_name(short).into()
     } else {
-        written_date(day, short, date.year() != today.year())
+        day.written(short, date.year() != today.year())
     }
-}
-
-/// A heading spells out the month even where the date field uses ISO.
-fn written_date(day: Day, short: bool, with_year: bool) -> String {
-    if matches!(crate::words::current().code, "ja" | "ko" | "zh-Hans" | "zh-Hant") {
-        let date = crate::tr!("{1} {0}", day.month_name(true), day.day);
-        return if with_year { crate::tr!("{0} {1}", day.year, date) } else { date };
-    }
-    if date_order() == DateOrder::YearMonthDay {
-        let month = if with_year { day.month_year(short) } else { day.month_name(short).into() };
-        return format!("{month} {}", day.day);
-    }
-    day.date(short, with_year)
 }
 
 /// A conversation's day heading in the selected language.
@@ -154,6 +115,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dates_one_road_headings_under_us_time() {
+        const CASE: &str = "OLO_TEST_DAY_HEADINGS";
+        if std::env::var_os(CASE).is_none() {
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "when::tests::dates_one_road_headings_under_us_time", "--nocapture"])
+                .env(CASE, "1")
+                .env("TZ", "UTC")
+                .env_remove("LC_ALL")
+                .env("LC_TIME", "en_US.UTF-8")
+                .output()
+                .unwrap();
+            assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"), "{result:?}");
+            return;
+        }
+        let at = 1_797_175_269;
+        for (lang, expected) in [
+            ("de", "13. Dezember"),
+            ("en", "December 13"),
+            ("es", "13 de diciembre"),
+            ("fr", "13 décembre"),
+            ("hi", "13 दिसंबर"),
+            ("it", "13 dicembre"),
+            ("ja", "12月13日"),
+            ("ko", "12월 13일"),
+            ("nl", "13 december"),
+            ("pt-BR", "13 de dezembro"),
+            ("ru", "13 декабря"),
+            ("zh-Hans", "12月13日"),
+            ("zh-Hant", "12月13日"),
+        ] {
+            crate::words::set(lang);
+            assert_eq!(day(at, at + 7 * 86_400), expected, "{lang}");
+        }
+
+        // English has only one word for May. A calendar heading, a
+        // short date and a long date can need different words elsewhere.
+        let may = Day::new(2026, 5, 13);
+        crate::words::set("es");
+        assert_eq!(may.written(true, false), "13 de may.");
+        assert_eq!(may.written(false, false), "13 de mayo");
+        crate::words::set("ru");
+        assert_eq!(may.month_year(false), "май 2026 г.");
+        assert_eq!(may.written(false, true), "13 мая 2026 г.");
+    }
+
+    #[test]
     fn dates_use_the_catalog_and_the_selected_clock() {
         // The catalog and time zone belong to the process. Keep the
         // other kit tests in their original language.
@@ -187,7 +194,13 @@ mod tests {
             "zh-Hans" => ("12月18日 ", "2027年1月2日 ", "五", "星期五 ", "12月18日", "2026年12月18日", "今天", "昨天"),
             _ => unreachable!(),
         };
-        for (h24, clock) in [(false, "3:21 PM"), (true, "15:21")] {
+        let (afternoon, midnight, noon) = match lang.as_str() {
+            "ja" => ("午後3:21", "午前12:21", "午後12:21"),
+            "ko" => ("오후 3:21", "오전 12:21", "오후 12:21"),
+            "zh-Hans" => ("下午3:21", "上午12:21", "下午12:21"),
+            _ => ("3:21 PM", "12:21 AM", "12:21 PM"),
+        };
+        for (h24, clock) in [(false, afternoon), (true, "15:21")] {
             assert_eq!(ahead(friday, before, h24), format!("{reset}{clock}"));
             assert_eq!(ahead(next_year, before, h24), format!("{rollover}{clock}"));
             assert_eq!(date_and_time(friday, monday, h24), format!("{reset}{clock}"));
@@ -204,7 +217,7 @@ mod tests {
             assert_eq!(day_at(friday, next_year, true), format!("{prior} 15:21"));
         }
         assert_eq!(day_en(friday, monday), "Friday");
-        assert_eq!(time(monday, false), "12:21 AM");
-        assert_eq!(time(before, false), "12:21 PM");
+        assert_eq!(time(monday, false), midnight);
+        assert_eq!(time(before, false), noon);
     }
 }

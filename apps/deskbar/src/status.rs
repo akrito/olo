@@ -713,8 +713,6 @@ pub fn local_day(unix: i64) -> i64 {
 /// The day `unix` is in here, in full: "Wednesday, November 18, 2026",
 /// or without the year.
 pub fn long_date(unix: i64, year: bool) -> String {
-    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     // SAFETY: localtime_r writes into the zeroed struct we own.
     let tm = unsafe {
         tzset();
@@ -723,8 +721,7 @@ pub fn long_date(unix: i64, year: bool) -> String {
         libc::localtime_r(&t, &mut tm);
         tm
     };
-    let said = format!("{}, {} {}", DAYS[tm.tm_wday as usize % 7], MONTHS[tm.tm_mon as usize % 12], tm.tm_mday);
-    if year { format!("{said}, {}", tm.tm_year + 1900) } else { said }
+    day(&tm).named(false, year)
 }
 
 pub fn time_of_day(unix: u64, clock: &olo_protocol::ClockSettings) -> String {
@@ -748,12 +745,16 @@ pub fn clock_text(clock: &olo_protocol::ClockSettings) -> (String, String) {
     (format_clock(&tm, true, &clock), format_clock(&tm, false, &clock))
 }
 
+fn day(tm: &libc::tm) -> olo_kit::widgets::month::Day {
+    olo_kit::widgets::month::Day::new(tm.tm_year + 1900, (tm.tm_mon + 1) as u8, tm.tm_mday as u8)
+}
+
 fn format_clock(tm: &libc::tm, date: bool, clock: &olo_protocol::ClockSettings) -> String {
     if date {
-        return olo_protocol::ClockSettings::date(tm.tm_wday.max(0) as u32, tm.tm_mon.max(0) as u32, tm.tm_mday.max(0) as u32);
+        return day(tm).named(true, false);
     }
-    let n = |v: i32| v.max(0) as u32;
-    clock.format(n(tm.tm_hour), n(tm.tm_min), n(tm.tm_sec), n(tm.tm_wday))
+    let time = olo_kit::when::civil_time(tm.tm_hour as u32, tm.tm_min as u32, clock.show_seconds.then_some(tm.tm_sec as u32), clock.twenty_four_hour);
+    if clock.show_day { olo_kit::clock::with_weekday(day(tm).weekday(), &time, true) } else { time }
 }
 
 /// Until the clock next changes: the next second, or the next minute.
@@ -1495,10 +1496,38 @@ mod tests {
     }
 
     #[test]
+    fn dates_one_road_deskbar_uses_the_desktop_language() {
+        const CASE: &str = "OLO_TEST_DESKBAR_DATE";
+        if std::env::var_os(CASE).is_none() {
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "status::tests::dates_one_road_deskbar_uses_the_desktop_language", "--nocapture"])
+                .env(CASE, "de")
+                .env("TZ", "UTC")
+                .output()
+                .unwrap();
+            assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"), "{result:?}");
+            return;
+        }
+        olo_kit::words::set("de");
+        // Sunday, December 13, 2026 at 15:21:09 UTC.
+        let at = 1_797_175_269;
+        // SAFETY: all fields of tm accept zero.
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (15, 21, 9, 0, 11, 13);
+        tm.tm_year = 126;
+        let clock = ClockSettings { twenty_four_hour: true, show_day: true, show_seconds: true };
+        assert_eq!(format_clock(&tm, true, &clock), "So. 13. Dez.");
+        assert_eq!(format_clock(&tm, false, &clock), "So. 15:21:09");
+        assert_eq!(long_date(at, true), "Sonntag, 13. Dezember 2026");
+        assert_eq!(time_of_day(at as u64, &clock), "15:21");
+    }
+
+    #[test]
     fn formats() {
         // SAFETY: an all-zero tm is a valid value.
         let mut tm: libc::tm = unsafe { std::mem::zeroed() };
         (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (13, 5, 9, 1, 9, 26);
+        tm.tm_year = 126;
         let mut c = ClockSettings::default();
         assert_eq!(format_clock(&tm, false, &c), "1:05 PM");
         assert_eq!(format_clock(&tm, true, &c), "Mon Oct 26");

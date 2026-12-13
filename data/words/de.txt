@@ -27276,3 +27276,66 @@ Apps warten auf Passwords.
 
 Unlock Passwords
 Passwords entsperren
+
+Date {0} {1}
+{1}. {0}
+
+Date {0} {1} {2}
+{1}. {0} {2}
+
+Month {0} {1}
+{0} {1}
+
+Short weekday {0} {1}
+{0} {1}
+
+Long weekday {0} {1}
+{0}, {1}
+
+Date and time {0} {1}
+{0}, {1}
+
+{} AM
+{} AM
+
+{} PM
+{} PM
+
+January in a date
+Januar
+
+February in a date
+Februar
+
+March in a date
+März
+
+April in a date
+April
+
+May in a date
+Mai
+
+June in a date
+Juni
+
+July in a date
+Juli
+
+August in a date
+August
+
+September in a date
+September
+
+October in a date
+Oktober
+
+November in a date
+November
+
+December in a date
+Dezember
+
+May as a month
+Mai

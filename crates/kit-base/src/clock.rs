@@ -1,6 +1,9 @@
-//! The local time, as the C library knows the zone (no tz database of
-//! our own), and as people read it: "9:41" and "Friday, November 6", as
-//! the lock screen and the login screen show it.
+//! Local time and calendar labels in the language of the desktop.
+//! The C library supplies the time zone.
+
+use std::sync::{OnceLock, atomic::{AtomicBool, Ordering}};
+
+use crate::words;
 
 /// A moment, local.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -51,22 +54,186 @@ pub fn now() -> Local {
     local(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64))
 }
 
-const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+pub const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+pub const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+const SHORT_MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SHORT_WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DateOrder {
+    MonthDayYear,
+    DayMonthYear,
+    YearMonthDay,
+}
+
+fn territory(locale: &str) -> Option<&str> {
+    let locale = locale.split(['.', '@']).next()?;
+    let (_, region) = locale.rsplit_once(['_', '-'])?;
+    (region.len() == 2 && region.bytes().all(|b| b.is_ascii_alphabetic())).then_some(region)
+}
+
+fn environment_region<'a>(lc_all: Option<&'a str>, lc_time: Option<&'a str>, lang: Option<&'a str>) -> Option<&'a str> {
+    let locale = [lc_all, lc_time, lang].into_iter().flatten().find(|locale| !locale.is_empty())?;
+    territory(locale)
+}
+
+fn region() -> &'static str {
+    static ENV: OnceLock<Option<String>> = OnceLock::new();
+    ENV.get_or_init(|| {
+        let [all, time, lang] = ["LC_ALL", "LC_TIME", "LANG"].map(|name| std::env::var(name).ok());
+        environment_region(all.as_deref(), time.as_deref(), lang.as_deref()).map(str::to_ascii_uppercase)
+    }).as_deref().or_else(|| territory(words::current().locale)).unwrap_or("US")
+}
+
+impl DateOrder {
+    fn of(region: &str) -> Self {
+        match region {
+            "US" | "PH" | "FM" | "PW" | "MH" => Self::MonthDayYear,
+            "CN" | "HK" | "HU" | "JP" | "KR" | "LT" | "SE" | "TW" => Self::YearMonthDay,
+            _ => Self::DayMonthYear,
+        }
+    }
+}
+
+/// The date order in the session's region.
+pub fn date_order() -> DateOrder {
+    DateOrder::of(region())
+}
+
+fn week_start_of(region: &str) -> u8 {
+    // Unicode CLDR 49 weekData/firstDay for calendar pages.
+    match region {
+        "MV" => 4,
+        "AF" | "BH" | "DJ" | "DZ" | "EG" | "IQ" | "IR" | "JO" | "KW" | "LY" | "OM" | "QA" | "SD" | "SY" => 5,
+        "AG" | "AS" | "BD" | "BR" | "BS" | "BT" | "BW" | "BZ" | "CA" | "CO" | "DM" | "DO" | "ET" | "GT" | "GU" | "HK" | "HN"
+        | "ID" | "IL" | "IN" | "IS" | "JM" | "JP" | "KE" | "KH" | "KR" | "LA" | "MH" | "MM" | "MO" | "MT" | "MX" | "MZ"
+        | "NI" | "NP" | "PA" | "PE" | "PH" | "PK" | "PR" | "PT" | "PY" | "SA" | "SG" | "SV" | "TH" | "TT" | "TW" | "UM"
+        | "US" | "VE" | "VI" | "WS" | "YE" | "ZA" | "ZW" => 6,
+        _ => 0,
+    }
+}
+
+/// The first weekday in the session's region, 0 Monday through 6 Sunday.
+pub fn week_start() -> u8 {
+    week_start_of(region())
+}
+
+const MONTHS_IN_DATES: [&str; 12] = ["January in a date", "February in a date", "March in a date", "April in a date", "May in a date", "June in a date", "July in a date", "August in a date", "September in a date", "October in a date", "November in a date", "December in a date"];
+
+/// The kit sets this on startup and when app_server sends new settings.
+/// A clock in a list row must never need a round trip.
+static TWENTY_FOUR_HOUR: AtomicBool = AtomicBool::new(false);
+
+pub fn twenty_four_hour() -> bool {
+    TWENTY_FOUR_HOUR.load(Ordering::Relaxed)
+}
+
+pub fn set_twenty_four_hour(on: bool) -> bool {
+    TWENTY_FOUR_HOUR.swap(on, Ordering::Relaxed) != on
+}
+
+/// Zero is Monday, as in the calendar.
+pub fn weekday_name(monday_zero: u8, short: bool) -> &'static str {
+    words::tr((if short { &SHORT_WEEKDAYS } else { &WEEKDAYS })[monday_zero as usize % 7])
+}
+
+/// Standalone month, counting from January = 1.
+pub fn month_name(month: u8, short: bool) -> &'static str {
+    let i = (month as usize + 11) % 12;
+    if !short && i == 4 {
+        // English uses May for both lengths. Spanish needs “may.” and
+        // “mayo”, and Russian headings need “май” instead of “мая”.
+        return words::tr_keyed("May as a month", "May");
+    }
+    words::tr((if short { &SHORT_MONTHS } else { &MONTHS })[i])
+}
+
+fn in_date(month: u8, short: bool) -> &'static str {
+    if short {
+        return month_name(month, true);
+    }
+    // A long date takes the genitive in Russian. A heading keeps the nominative.
+    let i = (month as usize + 11) % 12;
+    words::tr_keyed(MONTHS_IN_DATES[i], MONTHS[i])
+}
+
+pub fn month_year(year: i32, month: u8, short: bool) -> String {
+    let name = month_name(month, short);
+    words::fill(words::tr_keyed("Month {0} {1}", "{0} {1}"), &[&name, &year])
+}
+
+/// A written date follows the desktop language, even when a numeric
+/// date field uses another region's order. English has both orders.
+pub fn written_date(year: i32, month: u8, day: u8, short: bool, with_year: bool) -> String {
+    let month = in_date(month, short);
+    let british = words::current().code == "en" && date_order() != DateOrder::MonthDayYear;
+    if with_year {
+        let pattern = words::tr_keyed("Date {0} {1} {2}", if british { "{1} {0} {2}" } else { "{0} {1}, {2}" });
+        words::fill(pattern, &[&month, &day, &year])
+    } else {
+        let pattern = words::tr_keyed("Date {0} {1}", if british { "{1} {0}" } else { "{0} {1}" });
+        words::fill(pattern, &[&month, &day])
+    }
+}
+
+pub fn with_weekday(monday_zero: u8, date: &str, short: bool) -> String {
+    let pattern = if short {
+        words::tr_keyed("Short weekday {0} {1}", "{0} {1}")
+    } else {
+        words::tr_keyed("Long weekday {0} {1}", "{0}, {1}")
+    };
+    words::fill(pattern, &[&weekday_name(monday_zero, short), &date])
+}
+
+pub fn with_time(date: &str, time: &str) -> String {
+    words::fill(words::tr_keyed("Date and time {0} {1}", "{0}, {1}"), &[&date, &time])
+}
+
+fn half_day(pm: bool) -> &'static str {
+    if pm { words::tr("{} PM") } else { words::tr("{} AM") }
+}
+
+/// Strip the same morning or afternoon marker that the clock shows.
+/// The input field also checks for English suffixes.
+pub fn split_period(text: &str) -> (&str, Option<bool>) {
+    let text = text.trim();
+    for pm in [false, true] {
+        if let Some((before, after)) = half_day(pm).split_once("{}")
+            && !(before.is_empty() && after.is_empty())
+            && let Some(digits) = text.strip_prefix(before).and_then(|s| s.strip_suffix(after))
+        {
+            return (digits.trim(), Some(pm));
+        }
+    }
+    (text, None)
+}
+
+/// A clock reading in the caller's time zone. The preview in Preferences
+/// uses the pending choice, even before it reaches other apps.
+pub fn time(hour: u32, minute: u32, second: Option<u32>, h24: bool) -> String {
+    let mut text = if h24 { format!("{hour:02}:{minute:02}") } else { format!("{}:{minute:02}", (hour + 11) % 12 + 1) };
+    if let Some(second) = second {
+        use std::fmt::Write;
+        let _ = write!(text, ":{:02}", second.min(59));
+    }
+    if h24 { text } else { words::fill(half_day(hour >= 12), &[&text]) }
+}
 
 impl Local {
-    /// "9:41" (twelve hours).
+    /// The hour and minute without a period, for the old Rex record label.
     pub fn time(&self) -> String {
-        let h = match self.hour % 12 {
-            0 => 12,
-            h => h,
-        };
+        let h = (self.hour + 11) % 12 + 1;
         format!("{h}:{:02}", self.minute)
     }
 
-    /// "Friday, November 6".
+    pub fn clock(&self) -> String {
+        time(self.hour as u32, self.minute as u32, None, twenty_four_hour())
+    }
+
     pub fn date(&self) -> String {
-        format!("{}, {} {}", DAYS[self.weekday.clamp(0, 6) as usize], MONTHS[self.month.clamp(0, 11) as usize], self.day)
+        let date = written_date(self.year, (self.month + 1) as u8, self.day as u8, false, false);
+        with_weekday((self.weekday + 6) as u8 % 7, &date, false)
     }
 }
 
@@ -213,6 +380,26 @@ mod alarm_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_precedence_sets_date_order_and_first_weekday() {
+        let region = |all, clock, lang| environment_region(all, clock, lang).unwrap_or("DE");
+        for (all, clock, lang, order, first) in [
+            (Some("en_US.UTF-8"), Some("de_DE.UTF-8"), Some("ja_JP"), DateOrder::MonthDayYear, 6),
+            (None, Some("ja_JP.UTF-8"), Some("en_US"), DateOrder::YearMonthDay, 6),
+            (None, None, Some("fa_IR"), DateOrder::DayMonthYear, 5),
+            (None, Some("ar_AE"), Some("en_US"), DateOrder::DayMonthYear, 0),
+            (None, Some("en_AU"), Some("en_US"), DateOrder::DayMonthYear, 0),
+            (None, Some("is_IS.UTF-8"), Some("en_US"), DateOrder::DayMonthYear, 6),
+            (None, Some("dv_MV"), Some("en_US"), DateOrder::DayMonthYear, 4),
+            (Some("C.UTF-8"), Some("en_US"), Some("ja_JP"), DateOrder::DayMonthYear, 0),
+            (Some("POSIX"), None, Some("en_US"), DateOrder::DayMonthYear, 0),
+            (None, None, None, DateOrder::DayMonthYear, 0),
+        ] {
+            let named = region(all, clock, lang);
+            assert_eq!((DateOrder::of(named), week_start_of(named)), (order, first));
+        }
+    }
 
     #[test]
     fn as_people_read_it() {

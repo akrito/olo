@@ -27281,3 +27281,66 @@ Há apps aguardando o Passwords.
 
 Unlock Passwords
 Desbloquear o Passwords
+
+Date {0} {1}
+{1} de {0}
+
+Date {0} {1} {2}
+{1} de {0} de {2}
+
+Month {0} {1}
+{0} de {1}
+
+Short weekday {0} {1}
+{0} {1}
+
+Long weekday {0} {1}
+{0}, {1}
+
+Date and time {0} {1}
+{0}, {1}
+
+{} AM
+{} AM
+
+{} PM
+{} PM
+
+January in a date
+janeiro
+
+February in a date
+fevereiro
+
+March in a date
+março
+
+April in a date
+abril
+
+May in a date
+maio
+
+June in a date
+junho
+
+July in a date
+julho
+
+August in a date
+agosto
+
+September in a date
+setembro
+
+October in a date
+outubro
+
+November in a date
+novembro
+
+December in a date
+dezembro
+
+May as a month
+maio

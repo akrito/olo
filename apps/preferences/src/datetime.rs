@@ -396,8 +396,8 @@ fn calendar(g: &mut Painter, rect: Bounds<Pixels>, month: Date, date: Date, toda
     let bold = style::ui_font(FontWeight::BOLD);
     let plain = style::ui_font(FontWeight::NORMAL);
     let head = Bounds { origin: rect.origin, size: size(rect.size.width, px(CAL_HEADER)) };
-    let title = format!("{} {}", MONTHS[month.month() as usize - 1], month.year());
-    style::label(g, head.center().x, head.center().y, style::Align::Center, title, style::PLAIN_SIZE, bold.clone(), ink);
+    let title = olo_kit::clock::month_year(month.year().into(), month.month() as u8, false);
+    style::label(g, head.center().x, head.center().y, style::Align::Center, title.clone(), style::PLAIN_SIZE, bold.clone(), ink);
     let arrows = [(point(head.left() + px(10.0), head.center().y), -1i8), (point(head.right() - px(10.0), head.center().y), 1)];
     for (centre, dir) in arrows {
         let d = dir as f32 * 3.5;
@@ -416,12 +416,21 @@ fn calendar(g: &mut Painter, rect: Bounds<Pixels>, month: Date, date: Date, toda
     style::sunken(g, well, &p, false);
     let text = if enabled { c(p.document_text) } else { style::disabled_text(&p) };
     let grid = style::inset(g, well, 2.0);
-    for (i, d) in ["S", "M", "T", "W", "T", "F", "S"].iter().enumerate() {
+    let first = olo_kit::clock::week_start();
+    for i in 0..7 {
+        let weekday = (first + i) % 7;
+        let short = olo_kit::clock::weekday_name(weekday, true);
+        let caption = if olo_kit::words::current().code == "en" || style::text_width(short, style::SMALL_SIZE, bold.clone()) > px(CELL_W - 2.0) {
+            &short[..short.chars().next().map_or(0, char::len_utf8)]
+        } else {
+            short
+        };
         let x = grid.left() + px(CELL_W * (i as f32 + 0.5));
-        style::label(g, x, grid.top() + px(9.0), style::Align::Center, *d, style::SMALL_SIZE, bold.clone(), text);
+        let bounds = style::label(g, x, grid.top() + px(9.0), style::Align::Center, caption, style::SMALL_SIZE, bold.clone(), text);
+        olo_kit::agent::record(g, olo_kit::agent::Node::label(olo_kit::clock::weekday_name(weekday, false), bounds));
     }
     style::hline(g, grid.left() + px(4.0), grid.right() - px(4.0), grid.top() + px(18.0), style::shade(&p, p.document_background, 1.15));
-    let lead = month.weekday().to_sunday_zero_offset() as i16;
+    let lead = (month.weekday().to_monday_zero_offset() as i16 - i16::from(first)).rem_euclid(7);
     let mut cells = Vec::new();
     for day in 1..=month.days_in_month() {
         let i = lead + day as i16 - 1;
@@ -440,7 +449,7 @@ fn calendar(g: &mut Painter, rect: Bounds<Pixels>, month: Date, date: Date, toda
         g,
         olo_kit::agent::Node {
             role: "Calendar",
-            name: Some(format!("{} {}", MONTHS[month.month() as usize - 1], month.year()).into()),
+            name: Some(title.into()),
             value: Some(date.to_string().into()),
             bounds: rect,
             enabled,
@@ -512,17 +521,17 @@ fn paint_face(g: &mut Painter, b: Bounds<Pixels>, p: &olo_kit::palette::Palette,
     disc(g, centre, 3.0, ink);
 }
 
-const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
 fn time_text(t: Time, clock: &ClockSettings) -> String {
-    let c = ClockSettings { show_seconds: true, show_day: false, ..clock.clone() };
-    c.format(t.hour() as u32, t.minute() as u32, t.second() as u32, 0)
+    olo_kit::when::civil_time(t.hour() as u32, t.minute() as u32, Some(t.second() as u32), clock.twenty_four_hour)
 }
 
 /// "13:05", "13:05:09", "1:05 PM", "1:05:09pm", "12 am".
 fn parse_time(s: &str) -> Option<Time> {
-    let s = s.trim().to_ascii_lowercase();
-    let (digits, half) = if let Some(d) = s.strip_suffix("am").or_else(|| s.strip_suffix("a.m.")) {
+    let (s, localized) = olo_kit::clock::split_period(s);
+    let s = s.to_ascii_lowercase();
+    let (digits, half) = if localized.is_some() {
+        (s.as_str(), localized)
+    } else if let Some(d) = s.strip_suffix("am").or_else(|| s.strip_suffix("a.m.")) {
         (d.trim(), Some(false))
     } else if let Some(d) = s.strip_suffix("pm").or_else(|| s.strip_suffix("p.m.")) {
         (d.trim(), Some(true))
@@ -607,7 +616,7 @@ fn time_zone(ui: &mut Ui, clock: &ClockSettings, st: &mut State, current: &str, 
     let rows = rows.clone();
     // (All three in the list's width, no scrolling sideways: a long
     // zone's name is cut short.)
-    let columns = vec![Column::new("Time Zone", 186.0), Column::new("Offset", 84.0), Column::new("Time", 84.0).right()];
+    let columns = vec![Column::new("Time Zone", 158.0), Column::new("Offset", 84.0), Column::new("Time", 112.0).right()];
     let now = Timestamp::now();
     let (zones2, rows2, clock2) = (zones.clone(), rows.clone(), clock.clone());
     let list = ColumnListView::new(ui.cx, "zones", &st.zones, columns, rows.len(), move |_: &PanelView, cell, g| {
@@ -618,8 +627,9 @@ fn time_zone(ui: &mut Ui, clock: &ClockSettings, st: &mut State, current: &str, 
             (1, Ok(tz)) => cell.text(g, offset_text(&tz, now)),
             (2, Ok(tz)) => {
                 let t = now.to_zoned(tz);
-                let c = ClockSettings { show_seconds: false, ..clock2.clone() };
-                cell.text(g, c.format(t.hour() as u32, t.minute() as u32, 0, t.weekday().to_sunday_zero_offset() as u32));
+                let time = olo_kit::when::civil_time(t.hour() as u32, t.minute() as u32, None, clock2.twenty_four_hour);
+                let weekday = t.weekday().to_monday_zero_offset() as u8;
+                cell.text(g, if clock2.show_day { olo_kit::clock::with_weekday(weekday, &time, true) } else { time });
             }
             _ => {}
         }
@@ -664,9 +674,9 @@ fn clock(ui: &mut Ui, clock: &ClockSettings, now: &Zoned) {
     // in the clock's style. (A box, "Show the day of the week", was
     // offered here that Deskbar never followed, its date naming the day
     // already, and this line showed a clock Deskbar doesn't: QA 006.)
-    let weekday = now.weekday().to_sunday_zero_offset() as u32;
-    let time = ClockSettings { show_day: false, ..clock.clone() }.format(now.hour() as u32, now.minute() as u32, now.second() as u32, weekday);
-    let sample = format!("{}, {time}", ClockSettings::date(weekday, now.month() as u32 - 1, now.day() as u32));
+    let day = olo_kit::widgets::month::Day::new(now.year().into(), now.month() as u8, now.day() as u8);
+    let time = olo_kit::when::civil_time(now.hour() as u32, now.minute() as u32, clock.show_seconds.then_some(now.second() as u32), clock.twenty_four_hour);
+    let sample = olo_kit::when::with_time(&day.named(true, false), &time);
     ui.label(olo_kit::tr!("Deskbar shows: {}", sample));
 }
 
@@ -685,6 +695,32 @@ mod tests {
             assert!(!canonical(z), "{z}");
         }
         assert_eq!(ZONE_ROWS % 2, 1, "an odd number, a row in the middle");
+    }
+
+    #[test]
+    fn the_time_field_reads_its_own_clock_in_every_language() {
+        // The catalog is process-wide. Exercise the actual field and its
+        // parser together without switching the other panels' language.
+        const CHILD: &str = "OLO_TEST_PREFERENCES_CLOCK";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "datetime::tests::the_time_field_reads_its_own_clock_in_every_language", "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
+            return;
+        }
+        for language in &olo_kit::words::LANGUAGES {
+            olo_kit::words::set(language.code);
+            for hour in [0, 12, 15, 23] {
+                let at = Time::new(hour, 21, 9, 0).unwrap();
+                for twenty_four_hour in [true, false] {
+                    let text = time_text(at, &ClockSettings { twenty_four_hour, ..Default::default() });
+                    assert_eq!(parse_time(&text), Some(at), "{} {text}", language.code);
+                }
+            }
+        }
     }
 
     #[test]

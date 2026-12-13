@@ -27280,3 +27280,66 @@ Des apps attendent Passwords.
 
 Unlock Passwords
 Déverrouiller Passwords
+
+Date {0} {1}
+{1} {0}
+
+Date {0} {1} {2}
+{1} {0} {2}
+
+Month {0} {1}
+{0} {1}
+
+Short weekday {0} {1}
+{0} {1}
+
+Long weekday {0} {1}
+{0} {1}
+
+Date and time {0} {1}
+{0}, {1}
+
+{} AM
+{} AM
+
+{} PM
+{} PM
+
+January in a date
+janvier
+
+February in a date
+février
+
+March in a date
+mars
+
+April in a date
+avril
+
+May in a date
+mai
+
+June in a date
+juin
+
+July in a date
+juillet
+
+August in a date
+août
+
+September in a date
+septembre
+
+October in a date
+octobre
+
+November in a date
+novembre
+
+December in a date
+décembre
+
+May as a month
+mai
