@@ -332,8 +332,12 @@ pub struct OpenTurn {
     read_to: u64,
     passing: bool,
     /// The screen already reported ends up to this byte.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "nothing_reported")]
     told_through: u64,
+}
+
+fn nothing_reported(bytes: &u64) -> bool {
+    *bytes == 0
 }
 
 impl OpenTurn {
