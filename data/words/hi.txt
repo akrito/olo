@@ -1634,6 +1634,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 कोई दूसरा प्रोग्राम पैकेज बदल रहा है (pacman, शायद किसी टर्मिनल में)। उसके पूरा होने पर फिर से कोशिश करें।
 
+Another program set the fans’ curves
+किसी दूसरे प्रोग्राम ने पंखों के वक्र तय किए हैं
+
 Another skill of this name is there
 वहाँ इसी नाम का कोई दूसरा स्किल है
 
@@ -6213,6 +6216,9 @@ Fan Out
 Fan Out Others
 बाकी विंडो पंखे की तरह फैलाएँ
 
+Fan control unknown
+पंखों का नियंत्रण अज्ञात है
+
 Fan level {}
 पंखे का स्तर {}
 
@@ -6224,6 +6230,12 @@ Fan out all windows, tabs side by side
 
 Fan out the other windows, leaving this one
 बाकी विंडो पंखे की तरह फैलाएँ, इसे छोड़कर
+
+Fan reset paused to protect other curves ({})
+दूसरे कर्व बचाने के लिए रीसेट रुका है ({})
+
+Fan reset pending ({})
+पंखे रीसेट होने बाकी हैं ({})
 
 Fans
 पंखे
@@ -6464,6 +6476,9 @@ Firmer
 
 Firmware curve
 फ़र्मवेयर का वक्र
+
+Firmware curve · {}
+फ़र्मवेयर का वक्र · {}
 
 First Page
 पहला पेज
@@ -7885,6 +7900,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad और “oa” कमांड इंस्टॉल करें
 
+Install the Fan Service
+पंखा सेवा इंस्टॉल करें
+
 Install the Helper…
 सहायक इंस्टॉल करें…
 
@@ -7926,6 +7944,9 @@ Installed, but its service isn’t running.
 
 Installing
 इंस्टॉल हो रहा है
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+सेवा इंस्टॉल करने पर पंखे पहले चलने लगेंगे। डिफ़ॉल्ट रूप से अनुकूली प्रदर्शन मोड में ठंडा और कम विलंब मोड में और ठंडा प्रोफ़ाइल लागू होगी। बैटरी बचत और स्वतः पर सेट मोड फ़र्मवेयर की सेटिंग इस्तेमाल करते हैं।
 
 Installing {} ({}, {}%). Click to open Software Update.
 {} इंस्टॉल हो रहा है ({}, {}%)। सॉफ़्टवेयर अपडेट खोलने के लिए क्लिक करें।
@@ -8233,11 +8254,17 @@ Moving the Vault
 New items are shared with this project’s agents.
 नए आइटम प्रोजेक्ट के एजेंटों के साथ साझा होते हैं।
 
+Olo can’t verify the fan record
+Olo पंखों के रिकॉर्ड की जाँच नहीं कर सका
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo आपका Chrome का चुनाव सहेज नहीं सका। फिर कोशिश करें या «Olo की अपनी डाउनलोड करें» चुनें।
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ने आपका चुनाव सहेज लिया, लेकिन इंस्टॉल किया हुआ Chrome नहीं चला सका।
+
+Olo’s fan curve
+Olo का पंखा वक्र
 
 Remove Items
 आइटम हटाएँ
@@ -8271,6 +8298,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।
+
+The power modes can't set the fans
+पावर मोड पंखों को सेट नहीं कर सकते
 
 The provider account selection will be cleared.
 प्रदाता के खाते का चयन हट जाएगा।
@@ -21132,6 +21162,9 @@ other: और {n} पैनल
 and {} more
 और {} अन्य
 
+another program set the fans’ curves
+किसी दूसरे प्रोग्राम ने पंखों के वक्र तय किए हैं
+
 answered
 जवाब दिया गया
 
@@ -21397,6 +21430,12 @@ exit code {}
 
 exited
 बाहर निकला
+
+fan {} refused Olo’s curve
+पंखा {} ने Olo का वक्र नहीं लिया
+
+fans {} refused Olo’s curve
+पंखे {} ने Olo का वक्र नहीं लिया
 
 fields
 फ़ील्ड
@@ -21689,6 +21728,9 @@ last seen recently
 left to the firmware for now
 फ़िलहाल फ़र्मवेयर के हवाले
 
+left to the firmware: {}
+फ़र्मवेयर के हवाले: {}
+
 less than a minute
 एक मिनट से कम
 
@@ -21917,6 +21959,9 @@ olo-termd चल रहा है (प्रक्रिया {}, अवधि 
 
 on
 चालू
+
+on Olo’s fan curve
+Olo के पंखा वक्र पर
 
 on a fast core at a high clock
 तेज़ कोर पर ऊँची क्लॉक गति से
@@ -22413,6 +22458,9 @@ this event
 
 this host
 यह होस्ट
+
+this kernel can’t give the fans back to the firmware
+यह कर्नेल पंखों को वापस फ़र्मवेयर को नहीं सौंप सकता
 
 this site
 यह साइट
@@ -24181,6 +24229,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} profile · not in force: {}
 {} प्रोफ़ाइल · लागू नहीं: {}
 
+{} profile · {}
+{} प्रोफ़ाइल · {}
+
 {} put “{}” under {} on the Status Board
 {} ने स्थिति बोर्ड पर “{}” को “{}” में रखा
 
@@ -24447,6 +24498,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} {}, {}, {}
 {1} {0} {2}, {3}
+
+{} · the fan service is stopped
+{} · पंखा सेवा बंद है
 
 {}, {} there
 वहाँ {}, {} बजे

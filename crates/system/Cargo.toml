@@ -40,13 +40,13 @@ quick-xml = "0.42"
 async-io = "2"
 # nm-fake's --dump; the GPUs' tuning.
 serde_json.workspace = true
+tempfile = "3"
 # NVIDIA's library (NVML), loaded at run time: gpu_tuning.
 nvml-wrapper = "0.13"
 
 [dev-dependencies]
 olo-bus = { path = "../bus" }
 olo-pacman = { workspace = true, features = ["fixtures"] }
-tempfile = "3"
 # (The secrets tests' private bus: `Builder::p2p`/`server`, as olo-xdg's.)
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io", "p2p"] }
 

@@ -1634,6 +1634,9 @@ Outro programa controla os perfis de mensagens do celular (o obexd do BlueFerry 
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Outro programa está alterando pacotes (pacman, talvez em um terminal). Tente de novo quando ele terminar.
 
+Another program set the fans’ curves
+Outro programa definiu as curvas das ventoinhas
+
 Another skill of this name is there
 Há outra habilidade com este nome lá
 
@@ -6213,6 +6216,9 @@ Abrir em leque
 Fan Out Others
 Abrir as outras em leque
 
+Fan control unknown
+Controle de ventoinhas desconhecido
+
 Fan level {}
 Ventoinha no nível {}
 
@@ -6224,6 +6230,12 @@ Todas as janelas em leque, abas lado a lado
 
 Fan out the other windows, leaving this one
 As outras janelas em leque, menos esta
+
+Fan reset paused to protect other curves ({})
+Redefinição pausada para proteger outras curvas ({})
+
+Fan reset pending ({})
+Redefinição de ventoinhas pendente ({})
 
 Fans
 Ventoinhas
@@ -6464,6 +6476,9 @@ Mais firme
 
 Firmware curve
 Curva do firmware
+
+Firmware curve · {}
+Curva do firmware · {}
 
 First Page
 Primeira página
@@ -7885,6 +7900,9 @@ Instalar só
 Install olo-armadad and the “oa” command
 Instalar o olo-armadad e o comando “oa”
 
+Install the Fan Service
+Instalar o serviço de ventoinhas
+
 Install the Helper…
 Instalar componente auxiliar…
 
@@ -7926,6 +7944,9 @@ Instalado, mas o serviço dele não está rodando.
 
 Installing
 Instalando
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+A instalação do serviço faz as ventoinhas entrarem em ação mais cedo. Por padrão, Desempenho adaptável usa Fresco e Baixa latência usa Mais frio. Economia de bateria e os modos em Automático usam as configurações do firmware.
 
 Installing {} ({}, {}%). Click to open Software Update.
 Instalando {} ({}, {}%). Clique para abrir Atualização de software.
@@ -8233,11 +8254,17 @@ Movendo o cofre
 New items are shared with this project’s agents.
 Os novos itens são compartilhados com os agentes do projeto.
 
+Olo can’t verify the fan record
+O Olo não consegue verificar o registro das ventoinhas
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 O Olo não conseguiu salvar sua escolha do Chrome. Tente de novo ou selecione «Baixar a do Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 O Olo salvou sua escolha, mas não conseguiu abrir o Chrome instalado.
+
+Olo’s fan curve
+Curva de ventoinha do Olo
 
 Remove Items
 Remover itens
@@ -8271,6 +8298,9 @@ Compartilhar com os agentes do projeto
 
 The Vault service and its passwords and keys stay on this host.
 O serviço do cofre, suas senhas e chaves permanecem neste host.
+
+The power modes can't set the fans
+Os modos de energia não conseguem ajustar as ventoinhas
 
 The provider account selection will be cleared.
 A seleção da conta do provedor será desfeita.
@@ -21132,6 +21162,9 @@ other: e mais {n} painéis
 and {} more
 e mais {}
 
+another program set the fans’ curves
+outro programa definiu as curvas das ventoinhas
+
 answered
 respondido
 
@@ -21397,6 +21430,12 @@ código de saída {}
 
 exited
 encerrado
+
+fan {} refused Olo’s curve
+a ventoinha {} recusou a curva do Olo
+
+fans {} refused Olo’s curve
+as ventoinhas {} recusaram a curva do Olo
 
 fields
 campos
@@ -21689,6 +21728,9 @@ visto recentemente
 left to the firmware for now
 por enquanto, a cargo do firmware
 
+left to the firmware: {}
+a cargo do firmware: {}
+
 less than a minute
 menos de um minuto
 
@@ -21917,6 +21959,9 @@ olo-termd em execução (processo {}, ativo há {}).
 
 on
 ativado
+
+on Olo’s fan curve
+na curva de ventoinha do Olo
 
 on a fast core at a high clock
 em um núcleo rápido, em alta frequência
@@ -22413,6 +22458,9 @@ este evento
 
 this host
 este host
+
+this kernel can’t give the fans back to the firmware
+este kernel não consegue devolver as ventoinhas ao firmware
 
 this site
 este site
@@ -24183,6 +24231,9 @@ plano {}
 {} profile · not in force: {}
 Perfil {} · sem efeito: {}
 
+{} profile · {}
+Perfil {} · {}
+
 {} put “{}” under {} on the Status Board
 {} colocou “{}” em “{}” no quadro de status
 
@@ -24449,6 +24500,9 @@ Ficou na lixeira: {}.
 
 {} {}, {}, {}
 {1} de {0} de {2}, {3}
+
+{} · the fan service is stopped
+{} · o serviço de ventoinhas está parado
 
 {}, {} there
 {}, {} no local

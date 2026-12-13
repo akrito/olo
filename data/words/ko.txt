@@ -1627,6 +1627,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 다른 프로그램이 패키지를 바꾸고 있습니다(pacman, 아마 터미널에서). 끝난 뒤에 다시 시도하세요.
 
+Another program set the fans’ curves
+다른 프로그램이 팬 곡선을 설정함
+
 Another skill of this name is there
 같은 이름의 다른 스킬이 있습니다
 
@@ -6172,6 +6175,9 @@ Fan Out
 Fan Out Others
 나머지 창 펼치기
 
+Fan control unknown
+팬 제어 상태 알 수 없음
+
 Fan level {}
 팬 단계 {}
 
@@ -6183,6 +6189,12 @@ Fan out all windows, tabs side by side
 
 Fan out the other windows, leaving this one
 이 창을 빼고 나머지 창 부채꼴로 펼치기
+
+Fan reset paused to protect other curves ({})
+다른 곡선을 보호하기 위해 초기화 보류 중 ({})
+
+Fan reset pending ({})
+팬 초기화 대기 중 ({})
 
 Fans
 팬
@@ -6423,6 +6435,9 @@ Firmer
 
 Firmware curve
 펌웨어 곡선
+
+Firmware curve · {}
+펌웨어 곡선 · {}
 
 First Page
 첫 페이지
@@ -7840,6 +7855,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad와 “oa” 명령 설치
 
+Install the Fan Service
+팬 서비스 설치
+
 Install the Helper…
 보조 프로그램 설치…
 
@@ -7881,6 +7899,9 @@ Installed, but its service isn’t running.
 
 Installing
 설치 중
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+서비스를 설치하면 팬이 더 일찍 작동합니다. 기본적으로 적응형 성능 모드는 “시원하게”를, 저지연 모드는 “더 시원하게”를 사용합니다. 배터리 절약 모드와 자동으로 설정한 모드에서는 펌웨어 설정을 사용합니다.
 
 Installing {} ({}, {}%). Click to open Software Update.
 {} 설치 중({}, {}%). 클릭하여 소프트웨어 업데이트를 엽니다.
@@ -8188,11 +8209,17 @@ Moving the Vault
 New items are shared with this project’s agents.
 새 항목은 프로젝트 에이전트와 공유됩니다.
 
+Olo can’t verify the fan record
+Olo가 팬 기록을 확인할 수 없습니다
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo가 Chrome 선택을 저장하지 못했습니다. 다시 시도하거나 ‘Olo 자체 사본 다운로드’를 선택하세요.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 선택을 저장했지만 설치된 Chrome을 실행하지 못했습니다.
+
+Olo’s fan curve
+Olo 팬 곡선
 
 Remove Items
 항목 제거
@@ -8226,6 +8253,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.
+
+The power modes can't set the fans
+전원 모드가 팬을 설정할 수 없음
 
 The provider account selection will be cleared.
 제공업체 계정 선택이 해제됩니다.
@@ -21049,6 +21079,9 @@ other: 외 패널 {n}개
 and {} more
 외 {}개
 
+another program set the fans’ curves
+다른 프로그램이 팬 곡선을 설정함
+
 answered
 답변함
 
@@ -21312,6 +21345,12 @@ exit code {}
 
 exited
 종료됨
+
+fan {} refused Olo’s curve
+팬 {}이(가) Olo 곡선을 거부함
+
+fans {} refused Olo’s curve
+팬 {}이(가) Olo 곡선을 거부함
 
 fields
 필드
@@ -21601,6 +21640,9 @@ last seen recently
 left to the firmware for now
 지금은 펌웨어에 맡김
 
+left to the firmware: {}
+펌웨어에 맡김: {}
+
 less than a minute
 1분 미만
 
@@ -21828,6 +21870,9 @@ olo-termd 실행 중(프로세스 {}, 가동 시간 {}).
 
 on
 켬
+
+on Olo’s fan curve
+Olo 팬 곡선 사용 중
 
 on a fast core at a high clock
 빠른 코어에서 높은 클럭으로
@@ -22314,6 +22359,9 @@ this event
 
 this host
 이 호스트
+
+this kernel can’t give the fans back to the firmware
+이 커널은 팬을 펌웨어에 되돌려줄 수 없음
 
 this site
 이 사이트
@@ -23947,6 +23995,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} profile · not in force: {}
 {} 프로필 · 미적용: {}
 
+{} profile · {}
+{} 프로필 · {}
+
 {} put “{}” under {} on the Status Board
 {0}이(가) 상태 게시판의 ‘{2}’에 ‘{1}’을(를) 추가했습니다
 
@@ -24213,6 +24264,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} {}, {}, {}
 {2}년 {0} {1}일 {3}
+
+{} · the fan service is stopped
+{} · 팬 서비스가 중지됨
 
 {}, {} there
 현지 시각: {} {}

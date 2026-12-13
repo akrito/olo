@@ -1225,7 +1225,7 @@ impl Activity {
 
     fn sections(&self) -> Vec<Section> {
         let (gpu, sensors) = has_gpu_and_sensors(&self.sources);
-        sections_for(gpu, sensors)
+        sections_for(gpu, sensors || self.system.cooling.level == olo_system::fans::STUCK)
     }
 
     /// The main window's menu bar.

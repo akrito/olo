@@ -245,9 +245,12 @@ pub struct Cooling {
 /// read the missing line as "isn't running" once, of a service that was
 /// (Ben, 2026-11-12).
 fn fan_state(state: Option<&olo_system::fans::State>) -> (String, String, String, String) {
-    let Some(state) = state.filter(|s| s.installed) else { return Default::default() };
+    let Some(state) = state.filter(|s| s.installed || matches!(s.level(), Some((olo_system::fans::STUCK, _)))) else { return Default::default() };
     let (level, why) = state.level().map(|(l, w)| (l.to_owned(), w.to_owned())).unwrap_or_default();
-    (state.profile.word().to_owned(), level, why, state.amiss().map(|a| a.words().to_owned()).unwrap_or_default())
+    // (Fans left on Olo's curve by a service that has stopped: said so,
+    // on any profile.)
+    let amiss = if level == olo_system::fans::STUCK { (!state.running).then_some(olo_system::fans::Amiss::Stopped) } else { state.amiss() };
+    (state.profile.word().to_owned(), level, why, amiss.map(|a| a.words().to_owned()).unwrap_or_default())
 }
 
 fn cooling() -> Cooling {
@@ -554,7 +557,7 @@ fn probe() -> Probe {
     }
 
     let mut sensors = Vec::new();
-    let mut hwmons: Vec<PathBuf> = std::fs::read_dir("/sys/class/hwmon").into_iter().flatten().flatten().map(|e| e.path()).collect();
+    let mut hwmons: Vec<PathBuf> = std::fs::read_dir(olo_system::fans::Places::here().hwmon()).into_iter().flatten().flatten().map(|e| e.path()).collect();
     hwmons.sort_by_key(|h| h.file_name().and_then(|n| n.to_str()?.strip_prefix("hwmon")?.parse::<u32>().ok()).unwrap_or(u32::MAX));
     let mut seen: HashMap<String, usize> = HashMap::new();
     for h in hwmons {

@@ -1648,6 +1648,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Другая программа изменяет пакеты (pacman, возможно, в терминале). Попробуйте снова, когда она закончит.
 
+Another program set the fans’ curves
+Кривые вентиляторов задала другая программа
+
 Another skill of this name is there
 Там уже есть другой навык с этим именем
 
@@ -6295,6 +6298,9 @@ Fan Out
 Fan Out Others
 Остальные окна веером
 
+Fan control unknown
+Состояние управления вентиляторами неизвестно
+
 Fan level {}
 Уровень вентилятора: {}
 
@@ -6306,6 +6312,12 @@ Fan out all windows, tabs side by side
 
 Fan out the other windows, leaving this one
 Остальные окна веером, кроме этого
+
+Fan reset paused to protect other curves ({})
+Сброс приостановлен для защиты других кривых ({})
+
+Fan reset pending ({})
+Ожидается сброс вентиляторов ({})
 
 Fans
 Вентиляторы
@@ -6546,6 +6558,9 @@ Firmer
 
 Firmware curve
 Кривая из прошивки
+
+Firmware curve · {}
+Кривая из прошивки · {}
 
 First Page
 Первая страница
@@ -7975,6 +7990,9 @@ Install just
 Install olo-armadad and the “oa” command
 Установить olo-armadad и команду «oa»
 
+Install the Fan Service
+Установить службу вентиляторов
+
 Install the Helper…
 Установить помощник…
 
@@ -8016,6 +8034,9 @@ Installed, but its service isn’t running.
 
 Installing
 Установка
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+После установки службы вентиляторы будут включаться раньше. По умолчанию в режиме «Адаптивная производительность» используется профиль «Прохладно», а в режиме «Малая задержка» используется «Прохладнее». В режиме «Экономия заряда» и при выборе «Авто» действуют настройки прошивки.
 
 Installing {} ({}, {}%). Click to open Software Update.
 Установка {} ({}, {}%). Нажмите, чтобы открыть Обновление ПО.
@@ -8323,11 +8344,17 @@ Moving the Vault
 New items are shared with this project’s agents.
 Новые элементы доступны агентам проекта.
 
+Olo can’t verify the fan record
+Olo не может проверить запись о вентиляторах
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo не удалось сохранить ваш выбор Chrome. Повторите попытку или выберите «Скачать копию Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo сохранил ваш выбор, но не смог запустить установленный Chrome.
+
+Olo’s fan curve
+Кривая вентиляторов Olo
 
 Remove Items
 Удалить элементы
@@ -8361,6 +8388,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 Служба сейфа, пароли и ключи останутся на этом хосте.
+
+The power modes can't set the fans
+Режимы питания не могут управлять вентиляторами
 
 The provider account selection will be cleared.
 Выбор учётной записи провайдера будет отменён.
@@ -21298,6 +21328,9 @@ other: и ещё {n} панели
 and {} more
 и ещё {}
 
+another program set the fans’ curves
+кривые вентиляторов задала другая программа
+
 answered
 отвечено
 
@@ -21567,6 +21600,12 @@ exit code {}
 
 exited
 завершён
+
+fan {} refused Olo’s curve
+вентилятор {} не принял кривую Olo
+
+fans {} refused Olo’s curve
+вентиляторы {} не приняли кривую Olo
 
 fields
 поля
@@ -21865,6 +21904,9 @@ last seen recently
 left to the firmware for now
 пока управляет прошивка
 
+left to the firmware: {}
+управляет прошивка: {}
+
 less than a minute
 меньше минуты
 
@@ -22095,6 +22137,9 @@ olo-termd работает (процесс {}, время работы {}).
 
 on
 вкл.
+
+on Olo’s fan curve
+по кривой вентиляторов Olo
 
 on a fast core at a high clock
 на быстром ядре при высокой частоте
@@ -22611,6 +22656,9 @@ this event
 
 this host
 этот хост
+
+this kernel can’t give the fans back to the firmware
+это ядро не может вернуть вентиляторы прошивке
 
 this site
 этот сайт
@@ -24658,6 +24706,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} profile · not in force: {}
 Профиль {} · не действует: {}
 
+{} profile · {}
+Профиль {} · {}
+
 {} put “{}” under {} on the Status Board
 {} добавил «{}» в раздел «{}» на доске состояния
 
@@ -24924,6 +24975,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} {}, {}, {}
 {1} {0} {2} г., {3}
+
+{} · the fan service is stopped
+{} · служба вентиляторов остановлена
 
 {}, {} there
 {}, местное время {}

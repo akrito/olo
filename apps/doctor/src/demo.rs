@@ -32,6 +32,13 @@ fn finding(id: &str, severity: Severity, title: &str, detail: &str, fix: Option<
 }
 
 pub fn report() -> Report {
+    if std::env::var("OLO_DOCTOR_DEMO").as_deref() == Ok("fans") {
+        let mut r = Report::default();
+        if !FIXED.lock().unwrap_or_else(PoisonError::into_inner).contains("fans:missing") {
+            r.findings.push(crate::checks::fan_offer(Vec::new()));
+        }
+        return r;
+    }
     if std::env::var("OLO_DOCTOR_DEMO").as_deref() == Ok("pqc") {
         let fixed = FIXED.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let a = crate::pqc::demo_audit();

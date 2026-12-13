@@ -541,6 +541,7 @@ Another account
 Another program has the phone
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Another program set the fans’ curves
 Another skill of this name is there
 Answer
 Answer 1Password’s op command
@@ -2056,10 +2057,13 @@ Failed {n} minutes ago
 Failed: {}
 Fan Out
 Fan Out Others
+Fan control unknown
 Fan level {}
 Fan level {} · {}
 Fan out all windows, tabs side by side
 Fan out the other windows, leaving this one
+Fan reset paused to protect other curves ({})
+Fan reset pending ({})
 Fans
 Fans:
 Fast
@@ -2140,6 +2144,7 @@ Finnish
 Firm
 Firmer
 Firmware curve
+Firmware curve · {}
 First Page
 First folder
 First, as the main window
@@ -2612,6 +2617,7 @@ Install brush and make it olo-agent-armada’s shell
 Install from:
 Install just
 Install olo-armadad and the “oa” command
+Install the Fan Service
 Install the Helper…
 Install the Rule
 Install the Vault service again if it doesn’t start.
@@ -2626,6 +2632,7 @@ Installed in your home folder there, as you; git alone needs root.
 Installed in your home folder there, as you; nothing runs as root.
 Installed, but its service isn’t running.
 Installing
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
 Installing {} ({}, {}%). Click to open Software Update.
 Installing {}: {} ({}%)…
 Installing {}…
@@ -2728,8 +2735,10 @@ Its harness says it is in this one
 Launch options to remove · {}
 Moving the Vault
 New items are shared with this project’s agents.
+Olo can’t verify the fan record
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo saved your choice but couldn’t start the installed Chrome.
+Olo’s fan curve
 Remove Items
 Remove Items…
 Remove the olo-agent-armada account, its home and the Vault
@@ -2741,6 +2750,7 @@ Setting up the Vault service…
 Share For
 Share with project’s agents
 The Vault service and its passwords and keys stay on this host.
+The power modes can't set the fans
 The provider account selection will be cleared.
 Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
 Stopped before anything was changed.
@@ -7015,6 +7025,7 @@ and the {n} items in it
 and {n} more
 and {n} more panes
 and {} more
+another program set the fans’ curves
 answered
 answered by Auto Approve
 answered by an allow rule
@@ -7103,6 +7114,8 @@ every hour
 every {n} minutes
 exit code {}
 exited
+fan {} refused Olo’s curve
+fans {} refused Olo’s curve
 fields
 files
 filtered
@@ -7199,6 +7212,7 @@ key file not found at {}
 last resort
 last seen recently
 left to the firmware for now
+left to the firmware: {}
 less than a minute
 less than a minute left
 level {} of 7
@@ -7275,6 +7289,7 @@ olo-complete didn't answer while learning.
 olo-complete didn’t start: Deskbar’s Upgrade installs it.
 olo-termd is running (process {}, up {}).
 on
+on Olo’s fan curve
 on a fast core at a high clock
 on battery
 on battery: it waits for power
@@ -7437,6 +7452,7 @@ this computer
 this connection still uses it
 this event
 this host
+this kernel can’t give the fans back to the firmware
 this site
 through QUIC
 through SSH
@@ -7981,6 +7997,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} pressed in the last minute
 {} pressed {}
 {} profile · not in force: {}
+{} profile · {}
 {} put “{}” under {} on the Status Board
 {} ran out of quota ({})
 {} ran out of quota ({}). Choose an option in the terminal.
@@ -8070,6 +8087,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} words a minute · {}% right
 {} {}, {}
 {} {}, {}, {}
+{} · the fan service is stopped
 {}, {} there
 {} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} µs a report typically, the longest {} µs

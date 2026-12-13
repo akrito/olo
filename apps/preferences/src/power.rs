@@ -93,7 +93,8 @@ impl Facts {
         self.plan = gpu_tuning::Tuning::load().plan;
         self.gpus = olo_system::gpus::list().into_iter().filter(|g| matches!(g.driver.as_str(), "xe" | "nvidia")).map(|g| (g.pci.clone(), g.maker().to_owned(), g.vendor == 0x10de)).collect();
         self.drives = olo_system::nvme_power::drives().into_iter().map(|d| (d.serial, d.model)).collect();
-        self.fans = fans::look(&fans::Places::here()).is_some_and(|f| f.installed);
+        let places = fans::Places::here();
+        self.fans = places.available() && fans::look(&places).is_some_and(|f| f.installed);
         self.nvidia_idle = gpu_tuning::NvidiaIdle::read();
     }
 
@@ -213,7 +214,16 @@ impl Facts {
         let cooling = fans::look(&fans::Places::here())
             .and_then(|f| {
                 f.level().map(|(l, w)| {
-                    if l == "auto" {
+                    let fault = fans::CurveFault::parse(w);
+                    if l == fans::STUCK && !f.running {
+                        olo_kit::tr!("{} · the fan service is stopped", warning(w))
+                    } else if l == fans::STUCK {
+                        warning(w)
+                    } else if l == "curve" {
+                        olo_kit::words::tr("Olo’s fan curve").to_owned()
+                    } else if let (Some(fault), "auto") = (&fault, l) {
+                        olo_kit::tr!("Firmware curve · {}", curve_fault(fault))
+                    } else if l == "auto" {
                         olo_kit::words::tr("Firmware curve").to_owned()
                     } else if w.is_empty() {
                         olo_kit::tr!("Fan level {}", l)
@@ -223,7 +233,7 @@ impl Facts {
                 })
             })
             .unwrap_or_else(|| olo_kit::words::tr("Firmware curve").to_owned());
-        let pressure = std::fs::read_to_string("/run/olo-fans/pressure").unwrap_or_default();
+        let pressure = std::fs::read_to_string(fans::Places::here().running().join("pressure")).unwrap_or_default();
         let cooling = match pressure.trim() {
             "background" => olo_kit::tr!("{} · easing background work", cooling),
             "hot" => olo_kit::tr!("{} · limiting sustained power", cooling),
@@ -283,7 +293,8 @@ impl State {
         self.expanded.store(open, std::sync::atomic::Ordering::Relaxed);
         self.watch = if open && !demo() {
             let tx = self.refresh.clone();
-            olo_kit::watch::watch(["/run/olo-gpu-follow.json", "/run/olo-fans/status", "/run/olo-fans/pressure"].map(PathBuf::from), move |_| {
+            let p = fans::Places::here();
+            olo_kit::watch::watch([PathBuf::from("/run/olo-gpu-follow.json"), p.status(), p.running().join("pressure"), p.pid(), p.marker()], move |_| {
                 let _ = tx.try_send(());
             })
         } else {
@@ -868,6 +879,30 @@ fn presence_box(ui: &mut Ui, sensor: Option<bool>) {
         ui.check("Dim the display while you look away", p.dim_when_looking_away, |s, v| s.power.dim_when_looking_away = v);
         ui.note(if readable { "This computer's sensor sees when someone is in front of it." } else { "Olo can't read the sensor yet: Olo Doctor installs what it needs." });
     });
+}
+
+/// A failed reset may outlive the service and even the driver.
+fn warning(why: &str) -> String {
+    use olo_system::fans::CurveFault;
+    match CurveFault::parse(why) {
+        Some(CurveFault::Others) => olo_kit::words::tr("Another program set the fans’ curves").to_owned(),
+        fault => curve_fault(&fault.unwrap_or(CurveFault::Unknown)),
+    }
+}
+
+fn curve_fault(fault: &olo_system::fans::CurveFault) -> String {
+    use olo_system::fans::CurveFault;
+    let list = |fans: &[u8]| fans.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
+    match fault {
+        CurveFault::Others => olo_kit::words::tr("another program set the fans’ curves").to_owned(),
+        CurveFault::Kernel => olo_kit::words::tr("this kernel can’t give the fans back to the firmware").to_owned(),
+        CurveFault::Failed(f) if f.len() == 1 => olo_kit::tr!("fan {} refused Olo’s curve", list(f)),
+        CurveFault::Failed(f) => olo_kit::tr!("fans {} refused Olo’s curve", list(f)),
+        CurveFault::NotBack(f) => olo_kit::tr!("Fan reset pending ({})", list(f)),
+        CurveFault::Deferred(f) => olo_kit::tr!("Fan reset paused to protect other curves ({})", list(f)),
+        CurveFault::Record => olo_kit::words::tr("Olo can’t verify the fan record").to_owned(),
+        CurveFault::Unknown => olo_kit::words::tr("Fan control unknown").to_owned(),
+    }
 }
 
 #[cfg(test)]

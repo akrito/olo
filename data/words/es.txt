@@ -1634,6 +1634,9 @@ Otro programa tiene los perfiles de mensajes del teléfono (el obexd de BlueFerr
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Otro programa está cambiando paquetes (pacman, quizá en una terminal). Vuelva a intentarlo cuando termine.
 
+Another program set the fans’ curves
+Otro programa fijó las curvas de los ventiladores
+
 Another skill of this name is there
 Ahí hay otra habilidad con este nombre
 
@@ -6213,6 +6216,9 @@ Abanico
 Fan Out Others
 Las demás en abanico
 
+Fan control unknown
+Control de ventiladores desconocido
+
 Fan level {}
 Nivel de ventilador {}
 
@@ -6224,6 +6230,12 @@ Todas las ventanas en abanico, con las pestañas lado a lado
 
 Fan out the other windows, leaving this one
 Las demás ventanas en abanico, dejando esta
+
+Fan reset paused to protect other curves ({})
+Restablecimiento en pausa para proteger otras curvas ({})
+
+Fan reset pending ({})
+Restablecimiento de ventiladores pendiente ({})
 
 Fans
 Ventiladores
@@ -6464,6 +6476,9 @@ Más firme
 
 Firmware curve
 Curva del firmware
+
+Firmware curve · {}
+Curva del firmware · {}
 
 First Page
 Primera página
@@ -7885,6 +7900,9 @@ Instalar solo
 Install olo-armadad and the “oa” command
 Instalar olo-armadad y el comando «oa»
 
+Install the Fan Service
+Instalar el servicio de ventiladores
+
 Install the Helper…
 Instalar el ayudante…
 
@@ -7926,6 +7944,9 @@ Instalado, pero su servicio no está en marcha.
 
 Installing
 Instalando
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+Al instalar el servicio, los ventiladores se activan antes. De forma predeterminada, Rendimiento adaptativo usa Fresco y Baja latencia usa Más fresco. Ahorro de batería y los modos en Automático usan los ajustes del firmware.
 
 Installing {} ({}, {}%). Click to open Software Update.
 Instalando {} ({}, {}%). Haz clic para abrir Actualización de software.
@@ -8233,11 +8254,17 @@ Trasladando la bóveda
 New items are shared with this project’s agents.
 Los elementos nuevos se comparten con los agentes del proyecto.
 
+Olo can’t verify the fan record
+Olo no puede verificar el registro de ventiladores
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo no pudo guardar tu elección de Chrome. Vuelve a intentarlo o elige «Descargar la de Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo guardó tu elección, pero no pudo abrir el Chrome instalado.
+
+Olo’s fan curve
+Curva de ventilador de Olo
 
 Remove Items
 Quitar elementos
@@ -8271,6 +8298,9 @@ Compartir con los agentes del proyecto
 
 The Vault service and its passwords and keys stay on this host.
 El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este host.
+
+The power modes can't set the fans
+Los modos de energía no pueden ajustar los ventiladores
 
 The provider account selection will be cleared.
 Se borrará la selección de la cuenta del proveedor.
@@ -21132,6 +21162,9 @@ other: y {n} paneles más
 and {} more
 y {} más
 
+another program set the fans’ curves
+otro programa fijó las curvas de los ventiladores
+
 answered
 respondido
 
@@ -21397,6 +21430,12 @@ código de salida {}
 
 exited
 terminado
+
+fan {} refused Olo’s curve
+el ventilador {} rechazó la curva de Olo
+
+fans {} refused Olo’s curve
+los ventiladores {} rechazaron la curva de Olo
 
 fields
 campos
@@ -21689,6 +21728,9 @@ visto recientemente
 left to the firmware for now
 en manos del firmware por ahora
 
+left to the firmware: {}
+en manos del firmware: {}
+
 less than a minute
 menos de un minuto
 
@@ -21917,6 +21959,9 @@ olo-termd se está ejecutando (proceso {}, activo desde hace {}).
 
 on
 activado
+
+on Olo’s fan curve
+con la curva de ventilador de Olo
 
 on a fast core at a high clock
 en un núcleo rápido a alta frecuencia
@@ -22413,6 +22458,9 @@ este evento
 
 this host
 este host
+
+this kernel can’t give the fans back to the firmware
+este kernel no puede devolver los ventiladores al firmware
 
 this site
 este sitio
@@ -24183,6 +24231,9 @@ plan {}
 {} profile · not in force: {}
 Perfil {} · sin efecto: {}
 
+{} profile · {}
+Perfil {} · {}
+
 {} put “{}” under {} on the Status Board
 {} añadió «{}» a «{}» en el tablero de estado
 
@@ -24449,6 +24500,9 @@ No se importaron {}. «{}»: {}
 
 {} {}, {}, {}
 {1} {0} {2}, {3}
+
+{} · the fan service is stopped
+{} · el servicio de ventiladores está detenido
 
 {}, {} there
 {}, {} allí

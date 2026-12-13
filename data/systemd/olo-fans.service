@@ -1,14 +1,14 @@
 # olo-fans: a ThinkPad's fans run ahead of the heat, so the processor
-# isn't throttled for it (apps/fans). Installed by Preferences > Power's
+# isn't throttled for it, and an ASUS laptop's firmware is given earlier
+# fan curves (apps/fans). Installed by Preferences > Power's
 # Fan Profile (Olo Doctor's helper: `olo-doctor --fans cool`), which
 # also keeps /etc/olo/fans: "cool" (this service's curve) or "auto" (the
-# firmware's own; the service sleeps). If it stops, the firmware takes
-# the fans back by itself (its watchdog, 30 seconds). To go back for
-# good:
+# firmware's own). On a ThinkPad the driver has a watchdog. On ASUS
+# the service tries to restore the firmware curves when it stops.
+# To disable the service:
 #   sudo systemctl disable --now olo-fans.service
 [Unit]
 Description=Olo's fan profile (the fans run ahead of the heat)
-ConditionPathExists=/proc/acpi/ibm/fan
 StartLimitIntervalSec=120
 StartLimitBurst=3
 
@@ -18,6 +18,8 @@ ExecStart=/usr/local/libexec/olo/olo-fans
 Restart=on-failure
 RestartSec=5
 RuntimeDirectory=olo-fans
+# Keep outstanding fan numbers and curves for a safe retry after restart.
+RuntimeDirectoryPreserve=yes
 NoNewPrivileges=yes
 ProtectHome=yes
 PrivateNetwork=yes

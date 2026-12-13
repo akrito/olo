@@ -1634,6 +1634,9 @@ Een ander programma beheert de berichtprofielen van de telefoon (obexd van BlueF
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Een ander programma wijzigt pakketten (pacman, misschien in een terminal). Probeer het opnieuw als het klaar is.
 
+Another program set the fans’ curves
+Een ander programma heeft de ventilatorcurves ingesteld
+
 Another skill of this name is there
 Daar staat een andere skill met deze naam
 
@@ -6213,6 +6216,9 @@ Uitwaaieren
 Fan Out Others
 Overige vensters uitwaaieren
 
+Fan control unknown
+Ventilatorregeling onbekend
+
 Fan level {}
 Ventilatorstand {}
 
@@ -6224,6 +6230,12 @@ Alle vensters uitwaaieren, tabs naast elkaar
 
 Fan out the other windows, leaving this one
 De andere vensters uitwaaieren, dit blijft staan
+
+Fan reset paused to protect other curves ({})
+Herstel gepauzeerd om andere curves te beschermen ({})
+
+Fan reset pending ({})
+Ventilatoren wachten op herstel ({})
 
 Fans
 Ventilatoren
@@ -6464,6 +6476,9 @@ Steviger
 
 Firmware curve
 Firmwarecurve
+
+Firmware curve · {}
+Firmwarecurve · {}
 
 First Page
 Eerste pagina
@@ -7885,6 +7900,9 @@ Alleen installeren
 Install olo-armadad and the “oa” command
 olo-armadad en de opdracht ‘oa’ installeren
 
+Install the Fan Service
+Ventilatordienst installeren
+
 Install the Helper…
 Hulpprogramma installeren…
 
@@ -7926,6 +7944,9 @@ Geïnstalleerd, maar de dienst draait niet.
 
 Installing
 Installeren
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+Na installatie van de dienst slaan de ventilatoren eerder aan. Standaard gebruikt Adaptieve prestaties het profiel Koel en Lage latentie het profiel Koeler. Accubesparing en standen op Automatisch gebruiken de firmware-instellingen.
 
 Installing {} ({}, {}%). Click to open Software Update.
 {} installeren ({}, {}%). Klik om Software-update te openen.
@@ -8233,11 +8254,17 @@ Kluis wordt verplaatst
 New items are shared with this project’s agents.
 Nieuwe items worden gedeeld met de projectagenten.
 
+Olo can’t verify the fan record
+Olo kan de ventilatorgegevens niet controleren
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
+
+Olo’s fan curve
+Olo’s ventilatorcurve
 
 Remove Items
 Items verwijderen
@@ -8271,6 +8298,9 @@ Delen met projectagenten
 
 The Vault service and its passwords and keys stay on this host.
 De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host staan.
+
+The power modes can't set the fans
+De energiemodi kunnen de ventilatoren niet instellen
 
 The provider account selection will be cleared.
 De keuze van het provideraccount wordt gewist.
@@ -21132,6 +21162,9 @@ other: en nog {n} panelen
 and {} more
 en nog {}
 
+another program set the fans’ curves
+een ander programma heeft de ventilatorcurves ingesteld
+
 answered
 beantwoord
 
@@ -21397,6 +21430,12 @@ afsluitcode {}
 
 exited
 afgesloten
+
+fan {} refused Olo’s curve
+ventilator {} weigerde Olo’s curve
+
+fans {} refused Olo’s curve
+ventilatoren {} weigerden Olo’s curve
 
 fields
 velden
@@ -21689,6 +21728,9 @@ onlangs nog gezien
 left to the firmware for now
 voorlopig door de firmware geregeld
 
+left to the firmware: {}
+door de firmware geregeld: {}
+
 less than a minute
 minder dan een minuut
 
@@ -21917,6 +21959,9 @@ olo-termd is actief (proces {}, draait al {}).
 
 on
 aan
+
+on Olo’s fan curve
+op Olo’s ventilatorcurve
 
 on a fast core at a high clock
 op een snelle kern met hoge klokfrequentie
@@ -22413,6 +22458,9 @@ deze afspraak
 
 this host
 deze host
+
+this kernel can’t give the fans back to the firmware
+deze kernel kan de ventilatoren niet aan de firmware teruggeven
 
 this site
 deze site
@@ -24183,6 +24231,9 @@ abonnement {}
 {} profile · not in force: {}
 Profiel {} · niet actief: {}
 
+{} profile · {}
+Profiel {} · {}
+
 {} put “{}” under {} on the Status Board
 {} heeft ‘{}’ onder ‘{}’ op het statusbord gezet
 
@@ -24449,6 +24500,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} {}, {}, {}
 {1} {0} {2}, {3}
+
+{} · the fan service is stopped
+{} · de ventilatordienst is gestopt
 
 {}, {} there
 {}, {} plaatselijke tijd

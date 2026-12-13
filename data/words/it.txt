@@ -1634,6 +1634,9 @@ Un altro programma gestisce i profili dei messaggi del telefono (obexd di BlueFe
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Un altro programma sta modificando i pacchetti (pacman, forse in un terminale). Riprova quando ha finito.
 
+Another program set the fans’ curves
+Un altro programma ha impostato le curve delle ventole
+
 Another skill of this name is there
 Lì c’è un’altra skill con questo nome
 
@@ -6213,6 +6216,9 @@ Disponi a ventaglio
 Fan Out Others
 Disponi le altre a ventaglio
 
+Fan control unknown
+Controllo delle ventole sconosciuto
+
 Fan level {}
 Livello ventola {}
 
@@ -6224,6 +6230,12 @@ Disponi a ventaglio tutte le finestre, schede affiancate
 
 Fan out the other windows, leaving this one
 Disponi a ventaglio le altre finestre, lasciando questa
+
+Fan reset paused to protect other curves ({})
+Ripristino sospeso per proteggere le altre curve ({})
+
+Fan reset pending ({})
+Ripristino delle ventole in attesa ({})
 
 Fans
 Ventole
@@ -6464,6 +6476,9 @@ Più decisa
 
 Firmware curve
 Curva del firmware
+
+Firmware curve · {}
+Curva del firmware · {}
 
 First Page
 Prima pagina
@@ -7885,6 +7900,9 @@ Installa solo
 Install olo-armadad and the “oa” command
 Installa olo-armadad e il comando «oa»
 
+Install the Fan Service
+Installa il servizio delle ventole
+
 Install the Helper…
 Installa componente ausiliario…
 
@@ -7926,6 +7944,9 @@ Installato, ma il suo servizio non è in esecuzione.
 
 Installing
 Installazione
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+Installando il servizio le ventole si attivano prima. Per impostazione predefinita Prestazioni adattive usa Fresco e Bassa latenza usa Più fresco. Risparmio batteria e le modalità impostate su Automatico usano le impostazioni del firmware.
 
 Installing {} ({}, {}%). Click to open Software Update.
 Installazione di {} ({}, {}%). Fai clic per aprire Aggiornamento software.
@@ -8233,11 +8254,17 @@ Spostamento della cassaforte
 New items are shared with this project’s agents.
 I nuovi elementi sono condivisi con gli agenti del progetto.
 
+Olo can’t verify the fan record
+Olo non può verificare il registro delle ventole
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo non è riuscito a salvare la tua scelta di Chrome. Riprova o scegli «Scarica quella di Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ha salvato la tua scelta, ma non è riuscito ad avviare il Chrome installato.
+
+Olo’s fan curve
+Curva delle ventole di Olo
 
 Remove Items
 Rimuovi elementi
@@ -8271,6 +8298,9 @@ Condividi con gli agenti del progetto
 
 The Vault service and its passwords and keys stay on this host.
 Il servizio della cassaforte, le password e le chiavi restano su questo host.
+
+The power modes can't set the fans
+Le modalità energetiche non possono regolare le ventole
 
 The provider account selection will be cleared.
 La selezione dell’account del fornitore verrà annullata.
@@ -21132,6 +21162,9 @@ other: e altri {n} riquadri
 and {} more
 e altri {}
 
+another program set the fans’ curves
+un altro programma ha impostato le curve delle ventole
+
 answered
 risposto
 
@@ -21397,6 +21430,12 @@ codice di uscita {}
 
 exited
 terminato
+
+fan {} refused Olo’s curve
+la ventola {} ha rifiutato la curva di Olo
+
+fans {} refused Olo’s curve
+le ventole {} hanno rifiutato la curva di Olo
 
 fields
 campi
@@ -21689,6 +21728,9 @@ ultimo accesso di recente
 left to the firmware for now
 per ora gestito dal firmware
 
+left to the firmware: {}
+gestito dal firmware: {}
+
 less than a minute
 meno di un minuto
 
@@ -21917,6 +21959,9 @@ olo-termd è in esecuzione (processo {}, attivo da {}).
 
 on
 attivo
+
+on Olo’s fan curve
+sulla curva delle ventole di Olo
 
 on a fast core at a high clock
 su un core veloce ad alta frequenza
@@ -22413,6 +22458,9 @@ questo evento
 
 this host
 questo host
+
+this kernel can’t give the fans back to the firmware
+questo kernel non può restituire le ventole al firmware
 
 this site
 questo sito
@@ -24183,6 +24231,9 @@ piano {}
 {} profile · not in force: {}
 Profilo {} · non in vigore: {}
 
+{} profile · {}
+Profilo {} · {}
+
 {} put “{}” under {} on the Status Board
 {} ha inserito “{}” in “{}” sulla bacheca di stato
 
@@ -24449,6 +24500,9 @@ Rimasto nel cestino: {}.
 
 {} {}, {}, {}
 {1} {0} {2}, {3}
+
+{} · the fan service is stopped
+{} · il servizio delle ventole è fermo
 
 {}, {} there
 {}, {} ora locale

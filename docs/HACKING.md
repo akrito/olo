@@ -18792,6 +18792,118 @@ written again when the level or the profile changes. Its source's doc
 comment has the rest. Never run the service, or write a fan level,
 from a test: `--status` and its unit tests only.
 
+**An ASUS laptop's fans** follow curves its firmware keeps (asus-wmi's
+`asus_custom_fan_curve`, eight points a fan, one set a power mode), so
+`olo-fans` runs no controller there: for Cool, Cooler and Coolest it
+puts the firmware's own curve for the mode back with its points read
+from the firmware again (`pwmN_enable` 3), reads it, and gives the
+firmware an earlier one
+(`olo_system::fans::earlier`; `enable` 1). Every fan's own is read
+before any is given (`Keeper::follow`): putting one fan's own back turns
+every fan's given curve off where the power modes are the firmware's
+(asus-wmi's `throttle_thermal_policy`), and given one after the other,
+the PX13's first fan went back to its own as the second's was read
+(2026-12-12). `enable` 2 alone gives the fan back but keeps the points
+last written where the power modes are the firmware's, so read after
+it, Olo's last curve came back as the firmware's and each curve given
+was moved sooner from the one before: on the PX13, Cool given after a
+night of restarts and a run through the strengths had the processor's
+fan at full speed by 54 °C (`firmware_curve`).
+
+Installing the service on Auto leaves the curves alone. A change to
+Cool, Cooler or Coolest first asks the driver for every fan's baseline
+and checks all eight points. Temperatures must rise from at least 1 °C
+to at most 110 °C. Speeds must never fall. If any read or reset fails,
+Olo applies no new curve.
+
+Before enabling a custom curve, Olo records the fan number and all
+eight intended points in `/run/olo-fans/curves`. It writes a private file
+in the service directory and renames it into place. A failed write stops
+the change. The unit keeps this record across stops and restarts until
+the next boot. On Auto, at shutdown and before a new profile, Olo
+tries to restore only the fans in that record. It checks the result
+after each reset. If a fan disappears or refuses, the service keeps its
+entry. It can still try another fan when the reset is safe. No new
+profile takes effect until recovery finishes.
+
+Resetting one fan can turn off **both** custom curves. Before each
+reset Olo checks every visible fan, even one it never programmed.
+A different active curve ends Olo's claim to that fan. If any custom
+curve belongs to another program or Olo can't read a fan, the whole
+reset waits. An empty or malformed record gives no permission to reset.
+Olo checks the whole controller again after setting the last fan. If a
+write fails or the controller undoes an earlier change, Olo runs the
+same recovery checks.
+
+The driver offers no way to exclude a concurrent writer. Another
+program can change a curve between the check and the write, and Olo
+cannot tell if someone else wrote identical points.
+
+The service retries a failed change after 30 seconds, 2 minutes and
+8 minutes. Unrelated file changes leave the deadline alone. After
+that it sleeps until the profile or power mode changes or the computer
+wakes. A known foreign curve or an unsupported kernel needs no retries.
+
+The service writes its PID and kernel start time to `/run/olo-fans/pid`
+and tags each status line with that pair on the next line. Readers
+check the process name and start time in `/proc`. An Olo update leaves
+older ThinkPad services installed. Their unit removes the runtime
+folder on stop, so when the PID file is absent Olo still uses that
+folder and the single status line for the old unit. A stale status, a
+missing controller or a stopped service cannot hide a pending reset.
+Preferences ▸ Power and Activity Monitor show the fan numbers and
+say when a reset waits to protect another curve. A record error leaves
+control unknown. Olo Doctor offers no repair without a controller.
+
+Olo Doctor's offer says which modes will start the fans earlier.
+Adaptive Performance uses Cool and Low Latency uses Cooler by default.
+Battery Saver leaves the fans on Auto.
+
+The first point is the firmware's, so an
+idle computer is as quiet; each point after it comes sooner (4, 5 and
+6 °C for Cool, Cooler and Coolest), its speed raised toward full (by
+two thirds, five sixths and all the way at the last point, less at
+the points before), so Coolest's last point is full speed (a PX13's
+Balanced, which stops at 48% at 70 °C: Cool 83% by 66 °C, Cooler 91%
+by 65 °C, Coolest full by 64 °C). Then it sleeps until the profile's file, the
+power mode (`platform_profile`'s POLLPRI: a new mode puts the firmware's
+curves back) or a wake from sleep (logind) asks again. Its unit no
+longer needs `/proc/acpi/ibm/fan`; Olo Doctor installs it on either kind
+of computer, with no driver option on an ASUS. Where fans can be set, the
+power modes' follower is installed and the fan service isn't, Doctor
+says so ("The power modes can't set
+the fans", `fans:missing`): it came only with the power modes' own first
+install, so the PX13, whose follower was there before Olo could set its
+fans, was never offered it (2026-12-12). Its fix restarts the follower,
+which writes the profile the mode wants. Without the follower, the
+follower's own finding (`power-modes:missing`) installs both, so this
+one stays quiet.
+
+Reported by the contributor on the PX13 under a full load (every core busy for 3 minutes,
+Balanced, 2026-12-12; the last minute's averages, the second fan's
+speed after the first's):
+
+| Curve | Fans | Tctl | Cores | A minute after |
+|---|---|---|---|---|
+| The firmware's own (Auto) | 6,100 / 6,000 rpm | 82 °C | 3.11 GHz | 76 °C |
+| Raised by a third (Cool until then) | 5,700 / 5,400 rpm | 75 °C | 2.95 GHz | 68 °C |
+| Cool (Cooler until then) | 6,600 / 6,700 rpm | 85 °C | 3.15 GHz | 66 °C |
+| Cooler | 7,100 / 7,200 rpm | 84 °C | 3.15 GHz | 67 °C |
+| Coolest | 7,500 / 7,800 rpm (full) | 95 °C | 3.40 GHz | 53 °C |
+
+On every curve the processor reaches Tctl 95 °C, its limit, within 8
+seconds, and runs as fast as the heat lets it: the fans buy clock
+speed, not a cooler processor. Clocks differ by up to 200 MHz from run
+to run on the same curve (Cooler's first run, on a quiet computer
+after a restart, held 3.35 GHz), so only the gap from the firmware's
+own to full speed is beyond that. The firmware's curve is not what it
+does: on its own the fans ran past that curve's 48%, so a curve raised
+by a third from it ran them slower than the firmware, and the
+processor 5% slower with it. Cool was made what Cooler had been, and
+each strength now runs the fans at least as fast as the firmware does.
+`olo-fans --status` shows each fan's curve now and what each strength
+would give.
+
 **It never ends for something it can't do**, and what it can't do is
 said where people look. Two things went wrong on Ben's P1 on
 2026-11-12, both from one cause: levels had been turned on by loading
@@ -18952,6 +19064,62 @@ and what Olo does with each:
   the firmware this installation extracted) and the video decoder
   (`apple/avd-fw-v3-t0.bin`, not shipped). The lid's angle is an IIO
   device (`aop-sensors-las`), which Olo doesn't read.
+
+## An ASUS ProArt PX13 (HN7306WV, 2024)
+
+Read from one on 2026-12-11 (DMI "ProArt PX13 HN7306WV_HN7306WV",
+BIOS HN7306WV.316), CachyOS, kernel 7.3.6-zen1. What it has, and what
+Olo does with each:
+
+- **Processors**: AMD Ryzen AI 9 HX 370, 12 cores and 24 threads (Zen 5
+  and Zen 5c), `amd-pstate-epp`. The platform profile (`asus-nb-wmi`) is
+  `quiet balanced performance`; Battery Saver takes `quiet`
+  (`cpu_tuning`'s `CpuPreset::Saving`). `asus-armoury` lists the power
+  limits (`ppt_pl1_spl` and the rest) and the NVIDIA card's (`nv_tgp`,
+  `nv_dynamic_boost`), which Olo doesn't set.
+- **Graphics**: the Radeon 890M (`amdgpu`, card2) drives eDP-1 and the
+  USB-C ports; an NVIDIA RTX 4050/4060 laptop GPU (AD107, `nvidia`,
+  card1) drives HDMI-A-1 and sleeps when unused (Olo's
+  `72-olo-idle-gpu.rules`). The NVIDIA driver logs "failed to get
+  platform power mode from SBIOS" at start, harmlessly.
+- **Panel**: Samsung ATNA33AA08 OLED (SDC 0x41b0), 290 × 180 mm,
+  2880 × 1800 at 60 Hz only, no VRR. Its EDID's CTA block says BT.2020
+  and HDR10 (ST 2084), about 614 cd/m² at its peak and 400 across the
+  frame. The backlight is `amdgpu_bl2` (raw, 0 to 400,000).
+- **Keyboard**: "ASUSTeK Computer Inc. N-KEY Device" (USB 0b05:19b6,
+  `hid-asus`), whose top row types F1 to F12 and, with Fn, mute, volume
+  down and up, the keyboard's light, brightness down and up, the
+  display key, emoji, the microphone, the camera, Print Screen and
+  ASUS's own key. The light key sends nothing: the kernel cycles
+  `asus::kbd_backlight` (0 to 3) itself. Folding the screen back sends
+  KEY_PROG2 from "Asus WMI hotkeys".
+- **Touchpad**: "ASCF1A00:00 2808:0220 Touchpad" (I2C HID). It reports
+  positions and tool types, with no pressure and no contact size, so
+  Olo's palm models can't run on it: libinput's own palm detection
+  applies.
+- **Touch screen and pen**: ELAN9008 (04F3:4359), the pen with a battery
+  of its own.
+- **Convertible**: a 360° hinge with a tablet-mode switch ("AMD SFH
+  tablet mode switch") and the AMD Sensor Fusion Hub's accelerometer,
+  ambient light sensor and two presence sensors (`prox`, which Olo
+  reads for Presence). Folded back, the tablet switch comes on and the
+  keyboard sends nothing (its firmware's doing), and libinput already
+  leaves the touchpad alone.
+- **Sound**: Realtek ALC294 (subsystem 0x10431ed3) with two Cirrus
+  CS35L41 amplifiers on I2C, their firmware
+  (`cs35l41-dsp1-spk-prot-10431ed3-*`) present and loaded.
+- **Battery**: `charge_control_end_threshold` only, which UPower offers
+  (start 75 %, end 80 %), so Preferences ▸ Power's charge limit works.
+- **Fans**: `asus` hwmon (CPU and GPU fans) and `asus_custom_fan_curve`,
+  eight points a fan, one set a power mode. Balanced's (read
+  2026-12-12): 2/255 at 47 °C to 122/255 (48%) at 70 °C, both fans
+  alike. Olo's fan profiles give the firmware earlier curves ("The
+  fans").
+- **Sleep**: s2idle only.
+- **Radios**: MediaTek MT7925 (Wi-Fi 7, `mt7925e`), Bluetooth on USB
+  0489:e11e.
+- **Camera**: "ASUS FHD webcam" (USB 3277:0059) on a fixed port, with an
+  infrared camera in the same device, which Face unlock can use.
 
 ## Realtime threads and the kept core (`olo_app::realtime`, `olo_xdg::realtime`, `olo_system::cores`)
 

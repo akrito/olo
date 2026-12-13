@@ -1634,6 +1634,9 @@ Ein anderes Programm hat die Nachrichtenprofile des Telefons (obexd von BlueFerr
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Ein anderes Programm ändert gerade Pakete (pacman, vielleicht in einem Terminal). Versuchen Sie es erneut, wenn es fertig ist.
 
+Another program set the fans’ curves
+Ein anderes Programm hat die Lüfterkurven gesetzt
+
 Another skill of this name is there
 Dort liegt ein anderer Skill mit diesem Namen
 
@@ -6213,6 +6216,9 @@ Auffächern
 Fan Out Others
 Andere auffächern
 
+Fan control unknown
+Lüftersteuerung unbekannt
+
 Fan level {}
 Lüfterstufe {}
 
@@ -6224,6 +6230,12 @@ Alle Fenster auffächern, Tabs nebeneinander
 
 Fan out the other windows, leaving this one
 Die anderen Fenster auffächern, dieses bleibt
+
+Fan reset paused to protect other curves ({})
+Zum Schutz anderer Kurven ist das Zurücksetzen ausgesetzt ({})
+
+Fan reset pending ({})
+Lüfter noch zurückzusetzen ({})
 
 Fans
 Lüfter
@@ -6464,6 +6476,9 @@ Fester
 
 Firmware curve
 Firmware-Lüfterkurve
+
+Firmware curve · {}
+Firmware-Lüfterkurve · {}
 
 First Page
 Erste Seite
@@ -7885,6 +7900,9 @@ just installieren
 Install olo-armadad and the “oa” command
 olo-armadad und den Befehl „oa“ installieren
 
+Install the Fan Service
+Lüfterdienst installieren
+
 Install the Helper…
 Hilfsprogramm installieren …
 
@@ -7926,6 +7944,9 @@ Installiert, aber sein Dienst läuft nicht.
 
 Installing
 Installieren
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+Mit der Installation des Lüfterdienstes laufen die Lüfter früher an. Standardmäßig verwendet Adaptive Leistung die Stufe Kühl und Niedrige Latenz die Stufe Kühler. Im Akkusparmodus und bei Automatisch gelten die Einstellungen der Firmware.
 
 Installing {} ({}, {}%). Click to open Software Update.
 {} wird installiert ({}, {} %). Klicken, um Softwareupdate zu öffnen.
@@ -8233,11 +8254,17 @@ Tresor wird verschoben
 New items are shared with this project’s agents.
 Neue Objekte werden für die Projektagenten freigegeben.
 
+Olo can’t verify the fan record
+Olo kann die Lüfterdaten nicht prüfen
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo konnte Ihre Chrome-Auswahl nicht speichern. Versuchen Sie es erneut oder wählen Sie „Eigene Kopie laden“.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo hat Ihre Auswahl gespeichert, konnte das installierte Chrome aber nicht starten.
+
+Olo’s fan curve
+Olos Lüfterkurve
 
 Remove Items
 Objekte entfernen
@@ -8271,6 +8298,9 @@ Mit den Projektagenten teilen
 
 The Vault service and its passwords and keys stay on this host.
 Der Tresordienst bleibt mit allen Passwörtern und Schlüsseln auf diesem Host erhalten.
+
+The power modes can't set the fans
+Die Energiemodi können die Lüfter nicht einstellen
 
 The provider account selection will be cleared.
 Die Auswahl des Anbieterkontos wird aufgehoben.
@@ -21132,6 +21162,9 @@ other: und {n} weitere Bereiche
 and {} more
 und {} weitere
 
+another program set the fans’ curves
+ein anderes Programm hat die Lüfterkurven gesetzt
+
 answered
 beantwortet
 
@@ -21397,6 +21430,12 @@ Exit-Code {}
 
 exited
 beendet
+
+fan {} refused Olo’s curve
+Lüfter {} hat Olos Kurve abgelehnt
+
+fans {} refused Olo’s curve
+Lüfter {} haben Olos Kurve abgelehnt
 
 fields
 Felder
@@ -21689,6 +21728,9 @@ zuletzt kürzlich online
 left to the firmware for now
 vorerst der Firmware überlassen
 
+left to the firmware: {}
+der Firmware überlassen: {}
+
 less than a minute
 weniger als eine Minute
 
@@ -21917,6 +21959,9 @@ olo-termd läuft (Prozess {}, seit {}).
 
 on
 an
+
+on Olo’s fan curve
+auf Olos Lüfterkurve
 
 on a fast core at a high clock
 auf einem schnellen Kern bei hohem Takt
@@ -22413,6 +22458,9 @@ dieser Termin
 
 this host
 dieser Host
+
+this kernel can’t give the fans back to the firmware
+dieser Kernel kann die Lüfter nicht an die Firmware zurückgeben
 
 this site
 diese Website
@@ -24183,6 +24231,9 @@ Tarif {}
 {} profile · not in force: {}
 Profil {} · nicht in Kraft: {}
 
+{} profile · {}
+Profil {} · {}
+
 {} put “{}” under {} on the Status Board
 {} hat „{}“ auf dem Status-Board unter „{}“ eingetragen
 
@@ -24449,6 +24500,9 @@ Im Papierkorb geblieben: {}.
 
 {} {}, {}, {}
 {1}. {0} {2}, {3}
+
+{} · the fan service is stopped
+{} · der Lüfterdienst ist gestoppt
 
 {}, {} there
 {}, {} dort

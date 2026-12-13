@@ -1541,6 +1541,30 @@ fn times(n: u64) -> String {
     if n == 1 { "1 time".into() } else { format!("{} times", grouped(n)) }
 }
 
+/// A failed reset may outlive the service and even the driver.
+fn warning(why: &str) -> String {
+    use olo_system::fans::CurveFault;
+    match CurveFault::parse(why) {
+        Some(CurveFault::Others) => olo_kit::words::tr("Another program set the fans’ curves").to_owned(),
+        fault => curve_fault(&fault.unwrap_or(CurveFault::Unknown)),
+    }
+}
+
+fn curve_fault(fault: &olo_system::fans::CurveFault) -> String {
+    use olo_system::fans::CurveFault;
+    let list = |fans: &[u8]| fans.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
+    match fault {
+        CurveFault::Others => olo_kit::words::tr("another program set the fans’ curves").to_owned(),
+        CurveFault::Kernel => olo_kit::words::tr("this kernel can’t give the fans back to the firmware").to_owned(),
+        CurveFault::Failed(f) if f.len() == 1 => olo_kit::tr!("fan {} refused Olo’s curve", list(f)),
+        CurveFault::Failed(f) => olo_kit::tr!("fans {} refused Olo’s curve", list(f)),
+        CurveFault::NotBack(f) => olo_kit::tr!("Fan reset pending ({})", list(f)),
+        CurveFault::Deferred(f) => olo_kit::tr!("Fan reset paused to protect other curves ({})", list(f)),
+        CurveFault::Record => olo_kit::words::tr("Olo can’t verify the fan record").to_owned(),
+        CurveFault::Unknown => olo_kit::words::tr("Fan control unknown").to_owned(),
+    }
+}
+
 /// What the fan profile and the service's level say, for people: the
 /// card's caption, and the Profile and Level facts.
 fn fan_words(cool: &crate::sample::Cooling) -> (String, Option<&'static str>, Option<String>) {
@@ -1553,15 +1577,23 @@ fn fan_words(cool: &crate::sample::Cooling) -> (String, Option<&'static str>, Op
         _ => "Coolest: at the first sign of work, the loudest",
     };
     match (ours, cool.profile.as_str()) {
+        (_, _) if cool.level == olo_system::fans::STUCK => {
+            let still = if cool.amiss.is_empty() { warning(&cool.why) } else { olo_kit::tr!("{} · the fan service is stopped", warning(&cool.why)) };
+            (still, ours.map(fact).or(Some("Auto")), None)
+        }
         // Chosen and not what the fans are doing: said, with why.
         (Some(p), _) if !cool.amiss.is_empty() => (olo_kit::tr!("{} profile · not in force: {}", p.label(), cool.amiss), Some(fact(p)), Some(olo_kit::tr!("Not in force: {}", cool.amiss))),
         (Some(p), _) => {
             let (short, level) = match cool.level.as_str() {
+                "auto" if let Some(fault) = olo_system::fans::CurveFault::parse(&cool.why) => {
+                    (olo_kit::tr!("left to the firmware: {}", curve_fault(&fault)), olo_kit::words::tr("Left to the firmware for now").to_owned())
+                }
                 "" | "auto" => (olo_kit::words::tr("left to the firmware for now").to_owned(), olo_kit::words::tr("Left to the firmware for now").to_owned()),
+                "curve" => (olo_kit::words::tr("on Olo’s fan curve").to_owned(), olo_kit::words::tr("Olo’s fan curve").to_owned()),
                 "full-speed" => (olo_kit::words::tr("full speed").to_owned(), olo_kit::words::tr("Full speed").to_owned()),
                 n => (olo_kit::tr!("level {} of 7", n), format!("{n} of 7")),
             };
-            (format!("{} profile · {short}", p.label()), Some(fact(p)), Some(level))
+            (olo_kit::tr!("{} profile · {}", p.label(), short), Some(fact(p)), Some(level))
         }
         (None, "") => (String::new(), None, None),
         (None, _) => (olo_kit::words::tr("Auto profile · the firmware's own curve").to_owned(), Some("Auto: the firmware's own curve"), None),
@@ -1578,7 +1610,8 @@ fn fans_card(app: &Activity, inner: f32, cx: &Cx<Activity>) -> Option<Element> {
     let p = theme::palette();
     let fans: Vec<usize> = app.sources.iter().enumerate().filter(|(_, s)| s.group == Group::Sensors && s.unit == Unit::Rpm).map(|(i, _)| i).collect();
     if fans.is_empty() {
-        return None;
+        let cool = &app.system.cooling;
+        return (cool.level == olo_system::fans::STUCK).then(|| Card::new("fans", "Fans").caption_within(fan_words(cool).0, inner).into_any_element());
     }
     // (One that has never turned isn't a fan to watch, beside ones
     // that do: ACPI's `fan1` on a ThinkPad, whose own two say.)
@@ -1632,8 +1665,14 @@ fn fans_card(app: &Activity, inner: f32, cx: &Cx<Activity>) -> Option<Element> {
     if let Some(level) = level {
         rows.push(("Level".into(), level));
     }
-    if olo_system::fans::Profile::parse(&cool.profile).is_some_and(|p| p.ours()) && !cool.why.is_empty() {
-        rows.push(("Because".into(), cool.why.clone()));
+    if cool.level != olo_system::fans::STUCK && olo_system::fans::Profile::parse(&cool.profile).is_some_and(|p| p.ours()) && !cool.why.is_empty() {
+        // (An ASUS laptop's: why its curve isn't in force, said in words;
+        // the curve's own points are the service's log's.)
+        match (cool.level.as_str(), olo_system::fans::CurveFault::parse(&cool.why)) {
+            ("curve", _) => {}
+            (_, Some(fault)) => rows.push(("Because".into(), curve_fault(&fault))),
+            _ => rows.push(("Because".into(), cool.why.clone())),
+        }
     }
     if let Some(n) = cool.throttled {
         let long = cool.throttled_ms.filter(|ms| *ms >= 1000).map(|ms| format!(", {}", olo_kit::tr!("{} in all", duration(ms as f64 / 1000.0)))).unwrap_or_default();

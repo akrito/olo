@@ -1627,6 +1627,9 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 別のプログラムがパッケージを変更しています（pacman。ターミナルで動いているかもしれません）。終わってからもう一度試してください。
 
+Another program set the fans’ curves
+別のプログラムがファン曲線を設定しています
+
 Another skill of this name is there
 同じ名前の別のスキルがあります
 
@@ -6172,6 +6175,9 @@ Fan Out
 Fan Out Others
 ほかを扇状に並べる
 
+Fan control unknown
+ファンの制御状態が不明です
+
 Fan level {}
 ファンレベル {}
 
@@ -6183,6 +6189,12 @@ Fan out all windows, tabs side by side
 
 Fan out the other windows, leaving this one
 このウィンドウ以外を扇状に並べる
+
+Fan reset paused to protect other curves ({})
+他のカーブを保護するためリセットを保留中（{}）
+
+Fan reset pending ({})
+ファンのリセット待ち（{}）
 
 Fans
 ファン
@@ -6423,6 +6435,9 @@ Firmer
 
 Firmware curve
 ファームウェアの制御曲線
+
+Firmware curve · {}
+ファームウェアの制御曲線 · {}
 
 First Page
 最初のページ
@@ -7840,6 +7855,9 @@ Install just
 Install olo-armadad and the “oa” command
 olo-armadad と “oa” コマンドをインストール
 
+Install the Fan Service
+ファンサービスをインストール
+
 Install the Helper…
 補助プログラムをインストール…
 
@@ -7881,6 +7899,9 @@ Installed, but its service isn’t running.
 
 Installing
 インストール中
+
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+サービスをインストールすると、ファンが早めに作動します。既定では「負荷に応じて性能を調整」は「冷却」、「低遅延」は「より低温」を使用します。「バッテリー節約」と「自動」に設定したモードではファームウェアの設定を使用します。
 
 Installing {} ({}, {}%). Click to open Software Update.
 {}をインストール中（{}、{}%）。クリックしてソフトウェアアップデートを開きます。
@@ -8188,11 +8209,17 @@ Moving the Vault
 New items are shared with this project’s agents.
 新しい項目はプロジェクトのエージェントと共有されます。
 
+Olo can’t verify the fan record
+Olo はファンの記録を確認できません
+
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 起動するChromeの選択を保存できませんでした。もう一度試すか、「Olo独自のものをダウンロード」を選んでください。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 選択を保存しましたが、インストール済みのChromeを起動できませんでした。
+
+Olo’s fan curve
+Olo のファン曲線
 
 Remove Items
 項目を削除
@@ -8226,6 +8253,9 @@ Share with project’s agents
 
 The Vault service and its passwords and keys stay on this host.
 保管庫サービスと保管庫内のパスワードと鍵はこのホストに残ります。
+
+The power modes can't set the fans
+電源モードでファンを設定できません
 
 The provider account selection will be cleared.
 プロバイダーのアカウントの選択が解除されます。
@@ -21049,6 +21079,9 @@ other: ほか{n}個のペイン
 and {} more
 ほか{}件
 
+another program set the fans’ curves
+別のプログラムがファン曲線を設定しています
+
 answered
 回答済み
 
@@ -21312,6 +21345,12 @@ exit code {}
 
 exited
 終了
+
+fan {} refused Olo’s curve
+ファン {} が Olo の曲線を受け付けませんでした
+
+fans {} refused Olo’s curve
+ファン {} が Olo の曲線を受け付けませんでした
 
 fields
 フィールド
@@ -21601,6 +21640,9 @@ last seen recently
 left to the firmware for now
 現在はファームウェアに任せています
 
+left to the firmware: {}
+ファームウェアに任せています: {}
+
 less than a minute
 1分未満
 
@@ -21828,6 +21870,9 @@ olo-termdは実行中です（プロセス{}、稼働時間{}）。
 
 on
 オン
+
+on Olo’s fan curve
+Olo のファン曲線で動作中
 
 on a fast core at a high clock
 高速コアで高クロック動作
@@ -22314,6 +22359,9 @@ this event
 
 this host
 このホスト
+
+this kernel can’t give the fans back to the firmware
+このカーネルはファンをファームウェアに戻せません
 
 this site
 このサイト
@@ -23947,6 +23995,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} profile · not in force: {}
 {}プロファイル · 未適用：{}
 
+{} profile · {}
+{} プロファイル · {}
+
 {} put “{}” under {} on the Status Board
 {0} がステータスボードの「{2}」に「{1}」を追加しました
 
@@ -24213,6 +24264,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} {}, {}, {}
 {2}年{0}{1}日 {3}
+
+{} · the fan service is stopped
+{} · ファンサービスは停止しています
 
 {}, {} there
 現地時刻：{} {}
