@@ -27843,3 +27843,159 @@ this release
 
 Olo settings before an import ({})
 आयात से पहले की Olo सेटिंग ({})
+
+This account's processes
+इस खाते की प्रक्रियाएँ
+
+Asking for the password…
+पासवर्ड माँगा जा रहा है…
+
+Full: every process, every setting
+सभी प्रक्रियाओं और सेटिंग का पूरा ऐक्सेस
+
+{n} cores
+one: {n} कोर
+other: {n} कोर
+
+I/O
+इनपुट/आउटपुट
+
+Resource Pressure
+संसाधनों पर दबाव
+
+some: {}
+कुछ: {}
+
+all: {}
+सभी: {}
+
+Set {}
+{} सेट करें
+
+Double-click one to change it (with full access)
+पूरे ऐक्सेस के साथ बदलने के लिए डबल-क्लिक करें
+
+Double-click one to change it
+बदलने के लिए डबल-क्लिक करें
+
+How readily memory is swapped out (0 to 200)
+मेमोरी को स्वैप करने की प्रवृत्ति (0 से 200)
+
+How readily file metadata caches are freed
+फ़ाइल मेटाडेटा कैश खाली करने की प्रवृत्ति
+
+Memory that may wait to be written before writers wait (%)
+लेखक को रोकने से पहले लंबित मेमोरी (%)
+
+Memory that may wait before writing starts (%)
+लिखना शुरू होने से पहले लंबित मेमोरी (%)
+
+Memory overcommit (0 guess, 1 always, 2 never)
+अतिरिक्त आवंटन (0 स्वतः, 1 हमेशा, 2 कभी नहीं)
+
+Pages read from swap at once (2ⁿ)
+स्वैप से एक बार में पढ़े जाने वाले पेज (2ⁿ)
+
+Memory kept free (KB)
+खाली रखी गई मेमोरी (KB)
+
+Group a session's tasks for fairness
+उचित बँटवारे के लिए सत्र के कार्य समूह में रखें
+
+The highest process ID
+सबसे बड़ी प्रक्रिया आईडी
+
+The most threads at once
+एक साथ चलने वाले थ्रेड की सीमा
+
+The most open files at once
+एक साथ खुली फ़ाइलों की सीमा
+
+Files a user may watch for changes
+हर उपयोगकर्ता की निगरानी में फ़ाइलें
+
+Connections waiting to be accepted, at most
+प्रतीक्षारत कनेक्शन की सीमा
+
+TCP congestion control
+TCP संकुलन नियंत्रण
+
+Process {} · {} · {}
+प्रक्रिया {} · {} · {}
+
+Process {}
+प्रक्रिया {}
+
+{n} dropped
+one: {n} छूटा
+other: {n} छूटे
+
+{n} gaps
+one: {n} विराम
+other: {n} विराम
+
+{}{} · load {}
+{}{} · लोड {}
+
+Busy
+व्यस्त
+
+I/O wait
+I/O की प्रतीक्षा
+
+Used
+इस्तेमाल में
+
+Cached
+कैश में
+
+Network In
+प्राप्त
+
+Network Out
+भेजा गया
+
+Charge
+चार्ज
+
+{} taken
+{} स्वीकार किए
+
+under 1 µs
+1 µs से कम
+
+without SIMD
+SIMD के बिना
+
+Yes ({} before)
+हाँ (पहले {})
+
+Each suggestion, from the question to the answer sent
+हर सुझाव के अनुरोध से जवाब भेजने तक का समय
+
+Slower than brush waits: some hints are brush’s own
+जवाब देर से मिलता है। कुछ सुझाव brush खुद देता है।
+
+Disk Read
+पठन
+
+Disk Written
+लेखन
+
+Electrical Power
+शक्ति
+
+Charging
+चार्ज हो रहा है
+
+Discharging
+डिस्चार्ज हो रहा है
+
+Full
+पूरा चार्ज
+
+Not charging
+चार्ज नहीं हो रहा है
+
+Hottest: {}
+सबसे गर्म: {}

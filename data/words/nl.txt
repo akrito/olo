@@ -27840,3 +27840,159 @@ deze versie
 
 Olo settings before an import ({})
 Olo-instellingen vóór het importeren ({})
+
+This account's processes
+Processen van dit account
+
+Asking for the password…
+Wachtwoord opvragen…
+
+Full: every process, every setting
+Volledige toegang tot alle processen en instellingen
+
+{n} cores
+one: {n} kern
+other: {n} kernen
+
+I/O
+I/O
+
+Resource Pressure
+Druk op bronnen
+
+some: {}
+sommige: {}
+
+all: {}
+alle: {}
+
+Set {}
+{} instellen
+
+Double-click one to change it (with full access)
+Met volledige toegang kunt u dubbelklikken om een waarde te wijzigen
+
+Double-click one to change it
+Dubbelklik om een waarde te wijzigen
+
+How readily memory is swapped out (0 to 200)
+Neiging om te wisselen (0 tot 200)
+
+How readily file metadata caches are freed
+Neiging om metadatacache vrij te geven
+
+Memory that may wait to be written before writers wait (%)
+Schrijfbuffer tot blokkering (%)
+
+Memory that may wait before writing starts (%)
+Schrijfbuffer tot schrijven begint (%)
+
+Memory overcommit (0 guess, 1 always, 2 never)
+Overboeking (0 auto, 1 altijd, 2 nooit)
+
+Pages read from swap at once (2ⁿ)
+Wisselpagina’s per leesbewerking (2ⁿ)
+
+Memory kept free (KB)
+Vrij te houden geheugen (KB)
+
+Group a session's tasks for fairness
+Taken per sessie groeperen voor eerlijke verdeling
+
+The highest process ID
+Hoogste proces-ID
+
+The most threads at once
+Maximaal aantal gelijktijdige threads
+
+The most open files at once
+Maximaal aantal tegelijk geopende bestanden
+
+Files a user may watch for changes
+Bewaakte bestanden per gebruiker
+
+Connections waiting to be accepted, at most
+Maximaal aantal wachtende verbindingen
+
+TCP congestion control
+Congestiebeheer van TCP
+
+Process {} · {} · {}
+Proces {} · {} · {}
+
+Process {}
+Proces {}
+
+{n} dropped
+one: {n} gemist
+other: {n} gemist
+
+{n} gaps
+one: {n} pauze
+other: {n} pauzes
+
+{}{} · load {}
+{}{} · belasting {}
+
+Busy
+Bezet
+
+I/O wait
+I/O-wachttijd
+
+Used
+In gebruik
+
+Cached
+In cache
+
+Network In
+Inkomend
+
+Network Out
+Uitgaand
+
+Charge
+Lading
+
+{} taken
+{} overgenomen
+
+under 1 µs
+minder dan 1 µs
+
+without SIMD
+zonder SIMD
+
+Yes ({} before)
+Ja (voorheen {})
+
+Each suggestion, from the question to the answer sent
+Tijd van de aanvraag tot het verzenden van elk voorstel
+
+Slower than brush waits: some hints are brush’s own
+Het antwoord komt te laat. Sommige voorstellen komen van brush zelf.
+
+Disk Read
+Gelezen
+
+Disk Written
+Geschreven
+
+Electrical Power
+Vermogen
+
+Charging
+Wordt opgeladen
+
+Discharging
+Wordt ontladen
+
+Full
+Vol
+
+Not charging
+Laadt niet op
+
+Hottest: {}
+Warmst: {}

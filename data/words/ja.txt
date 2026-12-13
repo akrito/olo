@@ -27579,3 +27579,156 @@ this release
 
 Olo settings before an import ({})
 読み込み前のOloの設定（{}）
+
+This account's processes
+このアカウントのプロセス
+
+Asking for the password…
+パスワードを要求中…
+
+Full: every process, every setting
+すべてのプロセスと設定にアクセス可能
+
+{n} cores
+other: {n}コア
+
+I/O
+入出力
+
+Resource Pressure
+リソースの負荷
+
+some: {}
+一部：{}
+
+all: {}
+すべて：{}
+
+Set {}
+{}を設定
+
+Double-click one to change it (with full access)
+フルアクセス時はダブルクリックで変更
+
+Double-click one to change it
+ダブルクリックで変更
+
+How readily memory is swapped out (0 to 200)
+メモリのスワップのしやすさ（0～200）
+
+How readily file metadata caches are freed
+ファイルのメタデータキャッシュの解放傾向
+
+Memory that may wait to be written before writers wait (%)
+書き込み元を待機させるメモリ使用率（%）
+
+Memory that may wait before writing starts (%)
+書き込みを開始するメモリ使用率（%）
+
+Memory overcommit (0 guess, 1 always, 2 never)
+メモリの過剰割当（0 自動、1 常時、2 無効）
+
+Pages read from swap at once (2ⁿ)
+スワップから一度に読むページ数（2ⁿ）
+
+Memory kept free (KB)
+空けておくメモリ（KB）
+
+Group a session's tasks for fairness
+公平な配分のためセッションごとにタスクをまとめる
+
+The highest process ID
+プロセスIDの上限
+
+The most threads at once
+同時スレッド数の上限
+
+The most open files at once
+同時に開けるファイル数の上限
+
+Files a user may watch for changes
+ユーザーごとに変更を監視できるファイル数
+
+Connections waiting to be accepted, at most
+受付待ちの接続数の上限
+
+TCP congestion control
+TCPの輻輳制御
+
+Process {} · {} · {}
+プロセス {} · {} · {}
+
+Process {}
+プロセス {}
+
+{n} dropped
+other: {n}枚落ち
+
+{n} gaps
+other: 中断{n}回
+
+{}{} · load {}
+{}{} · 負荷 {}
+
+Busy
+使用中
+
+I/O wait
+入出力待ち
+
+Used
+使用中
+
+Cached
+キャッシュ
+
+Network In
+受信
+
+Network Out
+送信
+
+Charge
+充電量
+
+{} taken
+{}採用
+
+under 1 µs
+1 µs 未満
+
+without SIMD
+SIMD なし
+
+Yes ({} before)
+はい（変更前は{}）
+
+Each suggestion, from the question to the answer sent
+候補の要求から応答を送るまでの時間
+
+Slower than brush waits: some hints are brush’s own
+応答が間に合わないため、brush が一部の候補を表示します
+
+Disk Read
+読み取り
+
+Disk Written
+書き込み
+
+Electrical Power
+電力
+
+Charging
+充電中
+
+Discharging
+放電中
+
+Full
+満充電
+
+Not charging
+充電停止中
+
+Hottest: {}
+最高温度：{}

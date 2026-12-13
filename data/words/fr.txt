@@ -27844,3 +27844,159 @@ Démarrage de {} · {}
 
 Olo settings before an import ({})
 Réglages d’Olo avant l’importation ({})
+
+This account's processes
+Processus de ce compte
+
+Asking for the password…
+Demande du mot de passe…
+
+Full: every process, every setting
+Accès complet aux processus et aux réglages
+
+{n} cores
+one: {n} cœur
+other: {n} cœurs
+
+I/O
+E/S
+
+Resource Pressure
+Pression sur les ressources
+
+some: {}
+certains : {}
+
+all: {}
+tous : {}
+
+Set {}
+Régler {}
+
+Double-click one to change it (with full access)
+Avec l’accès complet, double-cliquez pour modifier une valeur
+
+Double-click one to change it
+Double-cliquez pour modifier une valeur
+
+How readily memory is swapped out (0 to 200)
+Tendance à utiliser le swap (0 à 200)
+
+How readily file metadata caches are freed
+Tendance à libérer le cache des métadonnées
+
+Memory that may wait to be written before writers wait (%)
+Mémoire à écrire avant blocage (%)
+
+Memory that may wait before writing starts (%)
+Mémoire en attente avant écriture (%)
+
+Memory overcommit (0 guess, 1 always, 2 never)
+Surallocation (0 auto, 1 oui, 2 non)
+
+Pages read from swap at once (2ⁿ)
+Pages lues à la fois dans le swap (2ⁿ)
+
+Memory kept free (KB)
+Mémoire à garder libre (Ko)
+
+Group a session's tasks for fairness
+Regrouper par session pour un partage équitable
+
+The highest process ID
+Identifiant de processus maximal
+
+The most threads at once
+Nombre maximal de threads simultanés
+
+The most open files at once
+Nombre maximal de fichiers ouverts
+
+Files a user may watch for changes
+Fichiers surveillés par utilisateur
+
+Connections waiting to be accepted, at most
+Nombre maximal de connexions en attente
+
+TCP congestion control
+Contrôle de congestion TCP
+
+Process {} · {} · {}
+Processus {} · {} · {}
+
+Process {}
+Processus {}
+
+{n} dropped
+one: {n} perdue
+other: {n} perdues
+
+{n} gaps
+one: {n} pause
+other: {n} pauses
+
+{}{} · load {}
+{}{} · charge {}
+
+Busy
+Occupé
+
+I/O wait
+Attente E/S
+
+Used
+Utilisée
+
+Cached
+En cache
+
+Network In
+Réception
+
+Network Out
+Envoi
+
+Charge
+Charge
+
+{} taken
+{} acceptées
+
+under 1 µs
+moins de 1 µs
+
+without SIMD
+sans SIMD
+
+Yes ({} before)
+Oui ({} avant)
+
+Each suggestion, from the question to the answer sent
+Délai entre la demande et l’envoi de chaque suggestion
+
+Slower than brush waits: some hints are brush’s own
+La réponse tarde trop. Certaines suggestions viennent de brush.
+
+Disk Read
+Lecture
+
+Disk Written
+Écriture
+
+Electrical Power
+Puissance
+
+Charging
+En charge
+
+Discharging
+En décharge
+
+Full
+Charge complète
+
+Not charging
+Pas en charge
+
+Hottest: {}
+Le plus chaud : {}

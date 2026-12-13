@@ -305,7 +305,7 @@ fn cell_text(app: &Activity, r: RowRef, column: usize) -> (String, Option<(u16, 
         8 => pr.sent.map_or_else(unknown, |v| Unit::Rate.format(v)),
         9 => pr.received.map_or_else(unknown, |v| Unit::Rate.format(v)),
         10 => pr.nice.to_string(),
-        11 => state_name(pr.state).to_owned(),
+        11 => olo_kit::words::tr(state_name(pr.state)).to_owned(),
         12 => cpu_time(pr.cpu_time),
         13 => started(app, pr.started),
         // A GPU's: how much of it this process keeps busy; blank if it

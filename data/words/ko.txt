@@ -27579,3 +27579,156 @@ this release
 
 Olo settings before an import ({})
 가져오기 전 Olo 설정({})
+
+This account's processes
+이 계정의 프로세스
+
+Asking for the password…
+암호 요청 중…
+
+Full: every process, every setting
+모든 프로세스와 설정에 대한 전체 접근
+
+{n} cores
+other: 코어 {n}개
+
+I/O
+입출력
+
+Resource Pressure
+리소스 압력
+
+some: {}
+일부: {}
+
+all: {}
+전체: {}
+
+Set {}
+{} 설정
+
+Double-click one to change it (with full access)
+전체 접근 시 두 번 클릭하여 변경
+
+Double-click one to change it
+두 번 클릭하여 변경
+
+How readily memory is swapped out (0 to 200)
+메모리 스왑 경향(0~200)
+
+How readily file metadata caches are freed
+파일 메타데이터 캐시 해제 경향
+
+Memory that may wait to be written before writers wait (%)
+기록 차단 전 대기 메모리 비율(%)
+
+Memory that may wait before writing starts (%)
+기록 시작 전 대기 메모리 비율(%)
+
+Memory overcommit (0 guess, 1 always, 2 never)
+메모리 초과 할당(0 자동, 1 항상, 2 안 함)
+
+Pages read from swap at once (2ⁿ)
+한 번에 읽는 스왑 페이지 수(2ⁿ)
+
+Memory kept free (KB)
+비워 둘 메모리(KB)
+
+Group a session's tasks for fairness
+공정한 배분을 위해 세션별로 작업 그룹화
+
+The highest process ID
+최대 프로세스 ID
+
+The most threads at once
+최대 동시 스레드 수
+
+The most open files at once
+동시에 열 수 있는 최대 파일 수
+
+Files a user may watch for changes
+사용자별 감시 가능 파일 수
+
+Connections waiting to be accepted, at most
+최대 대기 연결 수
+
+TCP congestion control
+TCP 혼잡 제어
+
+Process {} · {} · {}
+프로세스 {} · {} · {}
+
+Process {}
+프로세스 {}
+
+{n} dropped
+other: {n}개 누락
+
+{n} gaps
+other: {n}회 끊김
+
+{}{} · load {}
+{}{} · 부하 {}
+
+Busy
+사용 중
+
+I/O wait
+입출력 대기
+
+Used
+사용 중
+
+Cached
+캐시됨
+
+Network In
+수신
+
+Network Out
+송신
+
+Charge
+충전량
+
+{} taken
+{} 채택
+
+under 1 µs
+1µs 미만
+
+without SIMD
+SIMD 없음
+
+Yes ({} before)
+예(이전 {})
+
+Each suggestion, from the question to the answer sent
+각 제안의 요청부터 응답 전송까지 걸린 시간
+
+Slower than brush waits: some hints are brush’s own
+응답이 늦어 일부 힌트는 brush가 직접 제공합니다
+
+Disk Read
+읽기
+
+Disk Written
+쓰기
+
+Electrical Power
+전력
+
+Charging
+충전 중
+
+Discharging
+방전 중
+
+Full
+충전 완료
+
+Not charging
+충전 안 함
+
+Hottest: {}
+최고 온도: {}

@@ -25277,7 +25277,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {}: приложений: {}. Нажмите, чтобы показать их.
 
 {}: {} examples, {} steps, {} ms on the {}
-{0}: примеров — {1}, шагов — {2}, время на {4} — {3} мс
+{0}: примеров {1}, шагов {2}, {4}: {3} мс
 
 {}: {}. {}. {}
 {}: {}. {}. {}
@@ -28365,3 +28365,165 @@ this release
 
 Olo settings before an import ({})
 Настройки Olo до импорта ({})
+
+This account's processes
+Процессы этой учётной записи
+
+Asking for the password…
+Запрос пароля…
+
+Full: every process, every setting
+Полный доступ ко всем процессам и настройкам
+
+{n} cores
+one: {n} ядро
+few: {n} ядра
+many: {n} ядер
+other: {n} ядра
+
+I/O
+Ввод-вывод
+
+Resource Pressure
+Нагрузка на ресурсы
+
+some: {}
+часть: {}
+
+all: {}
+все: {}
+
+Set {}
+Задать {}
+
+Double-click one to change it (with full access)
+При полном доступе дважды нажмите, чтобы изменить значение
+
+Double-click one to change it
+Дважды нажмите, чтобы изменить значение
+
+How readily memory is swapped out (0 to 200)
+Склонность к подкачке (от 0 до 200)
+
+How readily file metadata caches are freed
+Частота очистки кеша метаданных файлов
+
+Memory that may wait to be written before writers wait (%)
+Порог блокировки записи (%)
+
+Memory that may wait before writing starts (%)
+Порог начала записи (%)
+
+Memory overcommit (0 guess, 1 always, 2 never)
+Сверхвыделение (0 авто, 1 да, 2 нет)
+
+Pages read from swap at once (2ⁿ)
+Страниц подкачки за чтение (2ⁿ)
+
+Memory kept free (KB)
+Запас свободной памяти (КБ)
+
+Group a session's tasks for fairness
+Группировка по сеансам для равных долей
+
+The highest process ID
+Наибольший ID процесса
+
+The most threads at once
+Максимум одновременных потоков
+
+The most open files at once
+Максимум одновременно открытых файлов
+
+Files a user may watch for changes
+Отслеживаемых файлов на пользователя
+
+Connections waiting to be accepted, at most
+Максимум ожидающих соединений
+
+TCP congestion control
+Управление перегрузкой TCP
+
+Process {} · {} · {}
+Процесс {} · {} · {}
+
+Process {}
+Процесс {}
+
+{n} dropped
+one: {n} пропуск
+few: {n} пропуска
+many: {n} пропусков
+other: {n} пропуска
+
+{n} gaps
+one: {n} пауза
+few: {n} паузы
+many: {n} пауз
+other: {n} паузы
+
+{}{} · load {}
+{}{} · нагрузка {}
+
+Busy
+Занято
+
+I/O wait
+Ожидание ввода-вывода
+
+Used
+Занято
+
+Cached
+В кеше
+
+Network In
+Входящие
+
+Network Out
+Исходящие
+
+Charge
+Заряд
+
+{} taken
+Принято {}
+
+under 1 µs
+менее 1 мкс
+
+without SIMD
+без SIMD
+
+Yes ({} before)
+Да (до этого {})
+
+Each suggestion, from the question to the answer sent
+Время от запроса до отправки каждой подсказки
+
+Slower than brush waits: some hints are brush’s own
+Ответ запаздывает. Часть подсказок даёт сам brush.
+
+Disk Read
+Чтение
+
+Disk Written
+Запись
+
+Electrical Power
+Мощность
+
+Charging
+Заряжается
+
+Discharging
+Разряжается
+
+Full
+Заряжена
+
+Not charging
+Не заряжается
+
+Hottest: {}
+Самый горячий датчик: {}

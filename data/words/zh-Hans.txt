@@ -27579,3 +27579,156 @@ this release
 
 Olo settings before an import ({})
 导入前的 Olo 设置（{}）
+
+This account's processes
+此账户的进程
+
+Asking for the password…
+正在请求密码…
+
+Full: every process, every setting
+可访问所有进程和设置
+
+{n} cores
+other: {n} 核
+
+I/O
+输入/输出
+
+Resource Pressure
+资源压力
+
+some: {}
+部分：{}
+
+all: {}
+全部：{}
+
+Set {}
+设置{}
+
+Double-click one to change it (with full access)
+有完全访问权限时，双击即可更改
+
+Double-click one to change it
+双击即可更改
+
+How readily memory is swapped out (0 to 200)
+内存换出倾向（0 至 200）
+
+How readily file metadata caches are freed
+文件元数据缓存释放倾向
+
+Memory that may wait to be written before writers wait (%)
+阻塞写入前待写内存占比（%）
+
+Memory that may wait before writing starts (%)
+开始写入前待写内存占比（%）
+
+Memory overcommit (0 guess, 1 always, 2 never)
+内存超量分配（0 自动，1 总是，2 从不）
+
+Pages read from swap at once (2ⁿ)
+每次读入的交换页数（2ⁿ）
+
+Memory kept free (KB)
+保留的空闲内存（KB）
+
+Group a session's tasks for fairness
+按会话分组任务以公平分配资源
+
+The highest process ID
+最大进程 ID
+
+The most threads at once
+最大并发线程数
+
+The most open files at once
+同时打开的文件数上限
+
+Files a user may watch for changes
+每位用户可监视的文件数
+
+Connections waiting to be accepted, at most
+待接受的连接数上限
+
+TCP congestion control
+TCP 拥塞控制
+
+Process {} · {} · {}
+进程 {} · {} · {}
+
+Process {}
+进程 {}
+
+{n} dropped
+other: 丢 {n} 帧
+
+{n} gaps
+other: 中断 {n} 次
+
+{}{} · load {}
+{}{} · 负载 {}
+
+Busy
+忙碌
+
+I/O wait
+I/O 等待
+
+Used
+已用
+
+Cached
+已缓存
+
+Network In
+接收
+
+Network Out
+发送
+
+Charge
+电量
+
+{} taken
+已采纳 {}
+
+under 1 µs
+不到 1 微秒
+
+without SIMD
+无 SIMD
+
+Yes ({} before)
+是（之前为 {}）
+
+Each suggestion, from the question to the answer sent
+每条建议从请求到发出回复所需的时间
+
+Slower than brush waits: some hints are brush’s own
+回复超时，部分提示由 brush 自行提供
+
+Disk Read
+读取
+
+Disk Written
+写入
+
+Electrical Power
+功率
+
+Charging
+正在充电
+
+Discharging
+正在放电
+
+Full
+已充满
+
+Not charging
+未充电
+
+Hottest: {}
+温度最高：{}

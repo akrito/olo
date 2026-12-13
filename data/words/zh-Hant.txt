@@ -27579,3 +27579,156 @@ this release
 
 Olo settings before an import ({})
 匯入前的 Olo 設定（{}）
+
+This account's processes
+此帳號的程序
+
+Asking for the password…
+正在要求密碼…
+
+Full: every process, every setting
+可存取所有程序和設定
+
+{n} cores
+other: {n} 核心
+
+I/O
+輸入/輸出
+
+Resource Pressure
+資源壓力
+
+some: {}
+部分：{}
+
+all: {}
+全部：{}
+
+Set {}
+設定 {}
+
+Double-click one to change it (with full access)
+有完整存取權時，按兩下即可變更
+
+Double-click one to change it
+按兩下即可變更
+
+How readily memory is swapped out (0 to 200)
+記憶體換出傾向（0 至 200）
+
+How readily file metadata caches are freed
+檔案中繼資料快取釋放傾向
+
+Memory that may wait to be written before writers wait (%)
+阻擋寫入前待寫記憶體比例（%）
+
+Memory that may wait before writing starts (%)
+開始寫入前待寫記憶體比例（%）
+
+Memory overcommit (0 guess, 1 always, 2 never)
+記憶體超額配置（0 自動，1 一律，2 永不）
+
+Pages read from swap at once (2ⁿ)
+每次讀入的交換頁數（2ⁿ）
+
+Memory kept free (KB)
+保留的可用記憶體（KB）
+
+Group a session's tasks for fairness
+依工作階段將工作分組以公平分配資源
+
+The highest process ID
+最大程序 ID
+
+The most threads at once
+最大並行執行緒數
+
+The most open files at once
+同時開啟的檔案數上限
+
+Files a user may watch for changes
+每位使用者可監看的檔案數
+
+Connections waiting to be accepted, at most
+等待接受的連線數上限
+
+TCP congestion control
+TCP 壅塞控制
+
+Process {} · {} · {}
+程序 {} · {} · {}
+
+Process {}
+程序 {}
+
+{n} dropped
+other: 遺失 {n} 格
+
+{n} gaps
+other: 中斷 {n} 次
+
+{}{} · load {}
+{}{} · 負載 {}
+
+Busy
+忙碌
+
+I/O wait
+I/O 等待
+
+Used
+已用
+
+Cached
+已快取
+
+Network In
+接收
+
+Network Out
+傳送
+
+Charge
+電量
+
+{} taken
+已採用 {}
+
+under 1 µs
+不到 1 微秒
+
+without SIMD
+無 SIMD
+
+Yes ({} before)
+是（先前為 {}）
+
+Each suggestion, from the question to the answer sent
+每則建議從請求到送出回覆所需的時間
+
+Slower than brush waits: some hints are brush’s own
+回覆逾時，部分提示由 brush 自行提供
+
+Disk Read
+讀取
+
+Disk Written
+寫入
+
+Electrical Power
+功率
+
+Charging
+充電中
+
+Discharging
+放電中
+
+Full
+已充飽
+
+Not charging
+未充電
+
+Hottest: {}
+溫度最高：{}

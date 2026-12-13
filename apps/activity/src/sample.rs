@@ -387,7 +387,7 @@ const SPREAD: [Hue; 10] = [Hue::Blue, Hue::Red, Hue::Green, Hue::Orange, Hue::Pu
 
 /// The kernel tunables shown under System: (name, what it does).
 pub const TUNABLES: &[(&str, &str)] = &[
-    ("vm.swappiness", "How readily memory is swapped out (0–200)"),
+    ("vm.swappiness", "How readily memory is swapped out (0 to 200)"),
     ("vm.vfs_cache_pressure", "How readily file metadata caches are freed"),
     ("vm.dirty_ratio", "Memory that may wait to be written before writers wait (%)"),
     ("vm.dirty_background_ratio", "Memory that may wait before writing starts (%)"),
@@ -402,6 +402,10 @@ pub const TUNABLES: &[(&str, &str)] = &[
     ("net.core.somaxconn", "Connections waiting to be accepted, at most"),
     ("net.ipv4.tcp_congestion_control", "TCP congestion control"),
 ];
+
+pub fn tunable_description(key: &str) -> &'static str {
+    TUNABLES.iter().find(|(name, _)| *name == key).map_or("", |(_, description)| olo_kit::words::tr(description))
+}
 
 pub fn sysctl_path(name: &str) -> PathBuf {
     Path::new("/proc/sys").join(name.replace('.', "/"))

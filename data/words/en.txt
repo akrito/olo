@@ -9191,5 +9191,55 @@ Agent Screens will update to {} when the running screens stop.
 Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
 this release
 {} started · {}
-
 Olo settings before an import ({})
+This account's processes
+Asking for the password…
+Full: every process, every setting
+{n} cores
+I/O
+Resource Pressure
+some: {}
+all: {}
+Set {}
+Double-click one to change it (with full access)
+Double-click one to change it
+How readily memory is swapped out (0 to 200)
+How readily file metadata caches are freed
+Memory that may wait to be written before writers wait (%)
+Memory that may wait before writing starts (%)
+Memory overcommit (0 guess, 1 always, 2 never)
+Pages read from swap at once (2ⁿ)
+Memory kept free (KB)
+Group a session's tasks for fairness
+The highest process ID
+The most threads at once
+The most open files at once
+Files a user may watch for changes
+Connections waiting to be accepted, at most
+TCP congestion control
+Process {} · {} · {}
+Process {}
+{n} dropped
+{n} gaps
+{}{} · load {}
+Busy
+I/O wait
+Used
+Cached
+Network In
+Network Out
+Charge
+{} taken
+under 1 µs
+without SIMD
+Yes ({} before)
+Each suggestion, from the question to the answer sent
+Slower than brush waits: some hints are brush’s own
+Disk Read
+Disk Written
+Electrical Power
+Charging
+Discharging
+Full
+Not charging
+Hottest: {}

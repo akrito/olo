@@ -18649,7 +18649,7 @@ Time tasks waited for disks
 Wartezeit von Aufgaben auf Datenträger
 
 Time tasks waited for each, over 10 s, 1 min and 5 min
-Wartezeit von Aufgaben auf jedes, über 10 s, 1 min und 5 min
+Wartezeiten der Prozesse in den letzten 10 s, 1 min und 5 min
 
 Time tasks waited for memory: 10 s, 1 min, 5 min
 Wartezeit von Aufgaben auf Speicher: 10 s, 1 min, 5 min
@@ -24802,7 +24802,7 @@ Kontingent von {}
 {}: {} Anwendungen. Klicken, um sie zu zeigen.
 
 {}: {} examples, {} steps, {} ms on the {}
-{}: {} Beispiele, {} Schritte, {} ms auf der {}
+{}: {} Beispiele, {} Schritte, {} ms auf dem {}
 
 {}: {}. {}. {}
 {}: {}. {}. {}
@@ -27840,3 +27840,159 @@ Start von {} · {}
 
 Olo settings before an import ({})
 Olo-Einstellungen vor dem Import ({})
+
+This account's processes
+Prozesse dieses Kontos
+
+Asking for the password…
+Passwort wird angefordert …
+
+Full: every process, every setting
+Vollzugriff auf alle Prozesse und Einstellungen
+
+{n} cores
+one: {n} Kern
+other: {n} Kerne
+
+I/O
+E/A
+
+Resource Pressure
+Ressourcendruck
+
+some: {}
+einige: {}
+
+all: {}
+alle: {}
+
+Set {}
+{} festlegen
+
+Double-click one to change it (with full access)
+Mit Vollzugriff per Doppelklick ändern
+
+Double-click one to change it
+Zum Ändern doppelklicken
+
+How readily memory is swapped out (0 to 200)
+Neigung zur Auslagerung (0 bis 200)
+
+How readily file metadata caches are freed
+Freigabe des Dateimetadaten-Caches
+
+Memory that may wait to be written before writers wait (%)
+Schreibpuffer bis zur Blockierung (%)
+
+Memory that may wait before writing starts (%)
+Schreibpuffer bis zum Schreibbeginn (%)
+
+Memory overcommit (0 guess, 1 always, 2 never)
+Überbuchung (0 Auto, 1 immer, 2 nie)
+
+Pages read from swap at once (2ⁿ)
+Auslagerungsseiten pro Lesevorgang (2ⁿ)
+
+Memory kept free (KB)
+Freizuhaltender Speicher (KB)
+
+Group a session's tasks for fairness
+Aufgaben je Sitzung fair gruppieren
+
+The highest process ID
+Höchste Prozess-ID
+
+The most threads at once
+Höchstzahl gleichzeitiger Threads
+
+The most open files at once
+Höchstzahl zugleich geöffneter Dateien
+
+Files a user may watch for changes
+Überwachte Dateien pro Benutzer
+
+Connections waiting to be accepted, at most
+Höchstzahl wartender Verbindungen
+
+TCP congestion control
+TCP-Überlaststeuerung
+
+Process {} · {} · {}
+Prozess {} · {} · {}
+
+Process {}
+Prozess {}
+
+{n} dropped
+one: {n} verworfen
+other: {n} verworfen
+
+{n} gaps
+one: {n} Lücke
+other: {n} Lücken
+
+{}{} · load {}
+{}{} · Last {}
+
+Busy
+Belegt
+
+I/O wait
+E/A-Wartezeit
+
+Used
+Belegt
+
+Cached
+Im Cache
+
+Network In
+Empfangen
+
+Network Out
+Gesendet
+
+Charge
+Ladestand
+
+{} taken
+{} übernommen
+
+under 1 µs
+unter 1 µs
+
+without SIMD
+ohne SIMD
+
+Yes ({} before)
+Ja (vorher {})
+
+Each suggestion, from the question to the answer sent
+Zeit von der Anfrage bis zum Versand des Vorschlags
+
+Slower than brush waits: some hints are brush’s own
+Die Antwort kommt zu spät. Manche Vorschläge stammen von brush selbst.
+
+Disk Read
+Gelesen
+
+Disk Written
+Geschrieben
+
+Electrical Power
+Leistung
+
+Charging
+Wird geladen
+
+Discharging
+Wird entladen
+
+Full
+Voll
+
+Not charging
+Wird nicht geladen
+
+Hottest: {}
+Am heißesten: {}

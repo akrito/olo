@@ -1081,7 +1081,7 @@ impl Activity {
         }
         let value = self.system.tunables.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone()).unwrap_or_default();
         let (name, main) = (name.to_owned(), cx.messenger());
-        let options = WindowOptions { fixed: true, ..WindowOptions::new(format!("Set {name}"), 420.0, 150.0).dialog() };
+        let options = WindowOptions { fixed: true, ..WindowOptions::new(olo_kit::tr!("Set {}", name), 420.0, 150.0).dialog() };
         self.tune = olo_kit::open_window_here(cx, options, move |cx| Tune::new(name, value, main, cx));
     }
 
@@ -1470,7 +1470,7 @@ impl View for Tune {
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-        let about = sample::TUNABLES.iter().find(|(n, _)| *n == self.name).map_or("", |(_, d)| *d);
+        let about = sample::tunable_description(&self.name);
         let ready = !self.field.read(cx).text().trim().is_empty();
         self.focus.focus_if_none(cx);
         div()
@@ -1489,15 +1489,11 @@ impl View for Tune {
                 cx.stop_propagation();
             }))
             .child(
-                AlertFrame::new("system")
-                    .child(paragraph(format!("Set {} ({}).", self.name, about.to_lowercase())))
-                    .child(div().mt(px(m::SPACING)).child(TextControl::new(cx, &self.field).label("Value:")))
-                    .child(div().flex_1())
-                    .child(
-                        button_row()
-                            .child(Button::new("Cancel").on_click(cx.msg_with(|_: &ClickEvent| TuneMsg::Cancel)))
-                            .child(Button::new("Set").default(true).enabled(ready).on_click(cx.msg_with(|_: &ClickEvent| TuneMsg::Set))),
-                    ),
+                AlertFrame::new("system").child(paragraph(about.to_owned())).child(div().mt(px(m::SPACING)).child(TextControl::new(cx, &self.field).label("Value:"))).child(div().flex_1()).child(
+                    button_row()
+                        .child(Button::new("Cancel").on_click(cx.msg_with(|_: &ClickEvent| TuneMsg::Cancel)))
+                        .child(Button::new("Set").default(true).enabled(ready).on_click(cx.msg_with(|_: &ClickEvent| TuneMsg::Set))),
+                ),
             )
             .into_any_element()
     }

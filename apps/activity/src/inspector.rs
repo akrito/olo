@@ -212,7 +212,7 @@ impl Inspector {
         ];
         if let Some(pr) = proc {
             let ago = self.seen.uptime - pr.started;
-            rows.push(("Started", format!("{} ago", duration(ago))));
+            rows.push(("Started", olo_kit::tr!("{} ago", duration(ago))));
             rows.push(("CPU time", duration(pr.cpu_time)));
         }
         rows.push(("Scheduling", d.policy.clone()));
@@ -283,8 +283,11 @@ impl Inspector {
             if asc { o } else { o.reverse() }
         });
         self.lists[0].state_mut().sort = Some((col, asc));
-        let cells: Rc<Vec<[String; 6]>> =
-            Rc::new(rows.iter().map(|t| [t.tid.to_string(), t.name.clone(), state_name(t.state).to_owned(), format!("{:.1}", cpu(t)), t.nice.to_string(), (t.core + 1).to_string()]).collect());
+        let cells: Rc<Vec<[String; 6]>> = Rc::new(
+            rows.iter()
+                .map(|t| [t.tid.to_string(), t.name.clone(), olo_kit::words::tr(state_name(t.state)).to_owned(), format!("{:.1}", cpu(t)), t.nice.to_string(), (t.core + 1).to_string()])
+                .collect(),
+        );
         // (Sorted as it is drawn, from the list's sort: nothing to be told.)
         list(ColumnListView::new(cx, format!("inspect-threads-{}", self.pid), &self.lists[0], columns, cells.len(), text_cells(cells)).on_sort(|_, _| {}))
     }
@@ -624,9 +627,9 @@ impl View for Inspector {
         // The head: its name and how it is doing.
         let name: SharedString = self.name.clone().into();
         let sub: SharedString = match &proc {
-            Some(pr) => format!("Process {} · {} · {}", pr.pid, pr.user, state_name(pr.state)),
+            Some(pr) => olo_kit::tr!("Process {} · {} · {}", pr.pid, pr.user, olo_kit::words::tr(state_name(pr.state))),
             None if gone => olo_kit::tr!("Process {} has quit", pid),
-            None => format!("Process {pid}"),
+            None => olo_kit::tr!("Process {}", pid),
         }
         .into();
         let figs: Option<SharedString> = proc.as_ref().map(|pr| {

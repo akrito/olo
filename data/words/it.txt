@@ -24802,7 +24802,7 @@ quota {1} di {0}
 {}: {} applicazioni. Fai clic per mostrarle.
 
 {}: {} examples, {} steps, {} ms on the {}
-{}: {} esempi, {} passaggi, {} ms su {}
+{}: {} esempi, {} passaggi, {} ms sul {}
 
 {}: {}. {}. {}
 {}: {}. {}. {}
@@ -27845,3 +27845,159 @@ Avvio di {} · {}
 
 Olo settings before an import ({})
 Impostazioni di Olo prima dell’importazione ({})
+
+This account's processes
+Processi di questo account
+
+Asking for the password…
+Richiesta della password…
+
+Full: every process, every setting
+Accesso completo a processi e impostazioni
+
+{n} cores
+one: {n} core
+other: {n} core
+
+I/O
+I/O
+
+Resource Pressure
+Pressione sulle risorse
+
+some: {}
+alcuni: {}
+
+all: {}
+tutti: {}
+
+Set {}
+Imposta {}
+
+Double-click one to change it (with full access)
+Con accesso completo, fai doppio clic per modificare un valore
+
+Double-click one to change it
+Fai doppio clic per modificare un valore
+
+How readily memory is swapped out (0 to 200)
+Propensione allo swap (da 0 a 200)
+
+How readily file metadata caches are freed
+Tendenza a liberare la cache dei metadati
+
+Memory that may wait to be written before writers wait (%)
+Memoria in attesa prima del blocco (%)
+
+Memory that may wait before writing starts (%)
+Memoria in attesa prima della scrittura (%)
+
+Memory overcommit (0 guess, 1 always, 2 never)
+Sovrallocazione (0 auto, 1 sì, 2 no)
+
+Pages read from swap at once (2ⁿ)
+Pagine lette dallo swap per volta (2ⁿ)
+
+Memory kept free (KB)
+Memoria da tenere libera (KB)
+
+Group a session's tasks for fairness
+Raggruppa per sessione per equità
+
+The highest process ID
+ID processo massimo
+
+The most threads at once
+Numero massimo di thread simultanei
+
+The most open files at once
+Numero massimo di file aperti insieme
+
+Files a user may watch for changes
+File monitorati per utente
+
+Connections waiting to be accepted, at most
+Massimo di connessioni in attesa
+
+TCP congestion control
+Controllo della congestione TCP
+
+Process {} · {} · {}
+Processo {} · {} · {}
+
+Process {}
+Processo {}
+
+{n} dropped
+one: {n} perso
+other: {n} persi
+
+{n} gaps
+one: {n} pausa
+other: {n} pause
+
+{}{} · load {}
+{}{} · carico {}
+
+Busy
+In uso
+
+I/O wait
+Attesa I/O
+
+Used
+In uso
+
+Cached
+In cache
+
+Network In
+Ricevuti
+
+Network Out
+Inviati
+
+Charge
+Carica
+
+{} taken
+{} accettati
+
+under 1 µs
+meno di 1 µs
+
+without SIMD
+senza SIMD
+
+Yes ({} before)
+Sì (prima {})
+
+Each suggestion, from the question to the answer sent
+Tempo dalla richiesta all’invio di ogni suggerimento
+
+Slower than brush waits: some hints are brush’s own
+La risposta tarda troppo. Alcuni suggerimenti vengono da brush.
+
+Disk Read
+Lettura
+
+Disk Written
+Scrittura
+
+Electrical Power
+Potenza
+
+Charging
+In carica
+
+Discharging
+In scarica
+
+Full
+Carica completa
+
+Not charging
+Non in carica
+
+Hottest: {}
+Temperatura più alta: {}
