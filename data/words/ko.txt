@@ -8621,7 +8621,7 @@ Keep Only on This Computer
 이 컴퓨터에만 보관
 
 Keep Them Off
-계속 끄기
+이 코어에서 제외
 
 Keep a busy program’s turn short
 바쁜 프로그램의 차례를 짧게 유지
@@ -28590,3 +28590,297 @@ Olo는 /{} 파일에 파일을 감시할 수 있는 프로그램 수와 감시�
 
 Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
 “한도 늘리기”를 선택하면 지금부터 재시작 후에도 필요한 파일을 모두 감시하고 프로그램마다 변경 알림을 {}개까지 보류할 수 있습니다. 파일 하나당 감시하는 동안에만 커널 메모리를 조금 사용합니다.
+
+The desktop's core can be moved out of memory
+데스크톱 핵심 프로그램이 메모리에서 밀려날 수 있습니다
+
+When memory fills (a build's files are enough), the kernel may move part of any program to swap, or drop its code to read it back from disk later: app_server's own, Deskbar's, the sound server's. Each such page is a wait for whoever is typing, watching or listening. Olo's core programs keep their memory in RAM themselves where the account may lock memory without limit; a login's limit is 8 MB. The fix lets it (now, and at every login), and keeps the sound server (PipeWire, WirePlumber) out of swap. Olo's core keeps its memory from its next start: an upgrade from Deskbar's tray, or a login.
+빌드 파일만으로도 메모리가 가득 찰 수 있습니다. 이때 커널은 어떤 프로그램이든 일부를 스왑으로 옮기거나 코드를 버렸다가 디스크에서 다시 읽습니다. app_server, Deskbar, 사운드 서버도 마찬가지입니다. 페이지를 다시 읽을 때마다 입력과 화면, 소리가 늦어집니다. 계정에 메모리 잠금 한도가 없으면 Olo 핵심 프로그램이 메모리를 RAM에 유지합니다. 로그인 시 한도는 8MB입니다. 수정하면 지금부터 로그인할 때마다 한도를 없애고 PipeWire와 WirePlumber도 스왑에서 제외합니다. 핵심 프로그램에는 다음 시작부터 적용됩니다. Deskbar 트레이에서 Olo를 업그레이드하거나 다시 로그인하세요.
+
+Keep the Core in Memory
+핵심 프로그램을 RAM에 유지
+
+The desktop's core keeps its memory from Olo's next start
+다음에 Olo를 시작하면 데스크톱 핵심 프로그램이 RAM에 남습니다
+
+The account may lock memory without limit now, but app_server was started before (or is an Olo from before it locked its own): upgrade Olo from Deskbar's tray, or log out and in, and it, Deskbar and the session keep their memory in RAM.
+계정은 이제 한도 없이 메모리를 잠글 수 있지만 app_server가 그 전에 시작했거나 잠금 기능이 없는 이전 버전입니다. Deskbar 트레이에서 Olo를 업그레이드하거나 다시 로그인하면 app_server와 Deskbar, 세션이 RAM에 남습니다.
+
+The desktop's core stays in memory
+데스크톱 핵심 프로그램이 RAM에 남습니다
+
+app_server, the session and Deskbar keep their own memory in RAM (no page of theirs is moved to swap, or read back from disk, while someone waits), and the sound server is never swapped.
+app_server와 세션, Deskbar가 메모리를 RAM에 유지하므로 스왑이나 디스크에서 페이지를 다시 읽을 때까지 기다릴 필요가 없습니다. 사운드 서버도 스왑되지 않습니다.
+
+Programs stay in memory while there's cache to drop
+캐시를 줄일 수 있는 동안 프로그램이 메모리에 남습니다
+
+vm.swappiness is {}: files' cache goes first, and swap is used when memory is truly short.
+vm.swappiness 값은 {}입니다. 파일 캐시를 먼저 줄이고 메모리가 정말 부족할 때만 스왑을 씁니다.
+
+Programs' memory is moved to swap while files' cache could go
+파일 캐시를 줄일 수 있는데도 프로그램을 스왑으로 옮깁니다
+
+vm.swappiness is {}: when memory fills with files' cache (a build, a big copy), the kernel moves part of programs' own memory to swap to keep more of the cache, and a program waits for it when it's next used. The fix sets it to 1, now and at every start: cache goes first, and swap is used when memory is truly short.
+vm.swappiness 값은 {}입니다. 빌드나 대량 복사로 파일 캐시가 메모리를 채우면 커널은 캐시를 더 남기려고 프로그램 일부를 스왑으로 옮깁니다. 다음에 접근할 때 프로그램이 기다려야 합니다. 수정하면 지금과 매번 부팅할 때 값을 1로 설정합니다. 캐시를 먼저 줄이고 메모리가 정말 부족할 때만 스왑을 씁니다.
+
+Keep Programs in Memory
+프로그램을 메모리에 유지
+
+More swap, for what should be swapped
+메모리 부족에 대비해 스왑 늘리기
+
+Swap is {} in compressed memory, and the computer has {} of memory. With swap as large as memory, what truly should be moved out when memory is short has room, where now the largest program is stopped once {} are full. Empty, it takes about {} for the kernel's own tables; beyond that, only what's in it, compressed. The fix sets its size to the computer's memory, now and at every start (what's in swap comes back into memory while it's made again).
+압축 메모리의 스왑은 {}이고 컴퓨터 메모리는 {}입니다. 스왑을 메모리만큼 늘리면 메모리가 부족할 때 데이터를 옮길 공간이 생깁니다. 지금은 {}가 차면 가장 큰 프로그램이 종료됩니다. 비어 있을 때는 커널 표에 약 {}가 필요하고 그 외에는 압축한 데이터만큼만 사용합니다. 수정하면 지금과 매번 부팅할 때 스왑 크기를 메모리에 맞춥니다. 스왑을 다시 만드는 동안 데이터는 메모리로 돌아옵니다.
+
+Make Swap as Large as Memory
+스왑을 메모리만큼 늘리기
+
+Olo's threads are realtime, with no time limit
+Olo 스레드가 시간 제한 없이 실시간으로 실행됩니다
+
+app_server's loop and input, the window with the keyboard and sound run before anything else wanting the processor, for as long as they have work: only a thread stuck for 30 s ends its program, with a report.
+app_server의 루프와 입력 처리, 키보드 입력을 받는 창과 소리 처리는 할 일이 있는 동안 다른 작업보다 먼저 실행됩니다. 스레드가 30초간 멈춘 경우에만 프로그램을 종료하고 보고합니다.
+
+Realtime for Olo's threads starts at your next login
+다음 로그인부터 Olo 스레드가 실시간으로 실행됩니다
+
+The account may make its threads realtime now, but this session was started before: log out and in, and app_server, the window with the keyboard and sound run realtime, with no time limit.
+이제 계정에서 직접 스레드를 실시간으로 실행할 수 있지만 이 세션은 그 전에 시작했습니다. 다시 로그인하면 app_server, 키보드 입력을 받는 창과 소리 처리가 시간 제한 없이 실시간으로 실행됩니다.
+
+Bluetooth listens for the AirPods
+Bluetooth가 AirPods 신호를 수신합니다
+
+BlueZ's advertisement monitor is on: they can connect and switch by themselves.
+BlueZ의 광고 모니터가 켜져 있어 AirPods이 자동으로 연결하고 기기를 전환할 수 있습니다.
+
+Let Bluetooth Listen
+수신 켜기
+
+Bluetooth doesn't listen for the AirPods
+Bluetooth가 AirPods 신호를 수신하지 않습니다
+
+Connecting automatically when you put them in, and switching between this computer and a phone, need their broadcasts heard: BlueZ's advertisement monitor, among its experimental interfaces. The fix starts Bluetooth with them; restarting it disconnects Bluetooth devices for a moment.
+AirPods을 착용할 때 자동 연결하고 컴퓨터와 휴대전화 사이를 전환하려면 방송 신호를 받아야 합니다. 수정하면 광고 모니터를 포함한 BlueZ 실험용 인터페이스를 켜고 Bluetooth를 다시 시작합니다. Bluetooth 기기 연결이 잠시 끊깁니다.
+
+Olo now speaks to your phone itself ({}). BlueFerry’s backend would hold the phone’s messages and contacts where Olo’s own can’t reach them. The fix removes BlueFerry and what was installed only for it, and starts Bluetooth as it was before (what’s connected comes back by itself). What BlueFerry kept (its history in ~/.local/state/blueferry and its settings in ~/.config/blueferry) is left for you to keep or delete.
+이제 Olo가 휴대전화와 직접 통신합니다({}). BlueFerry 백엔드가 메시지와 연락처에 대한 접근을 독점하면 Olo에서 이용할 수 없습니다. 수정하면 BlueFerry와 그 용도로만 설치한 패키지를 제거하고 이전 설정으로 Bluetooth를 다시 시작합니다. 기기는 자동으로 다시 연결됩니다. ~/.local/state/blueferry의 기록과 ~/.config/blueferry의 설정은 보관하거나 삭제할 수 있습니다.
+
+BlueFerry is installed, and Olo no longer uses it
+Olo가 더 이상 쓰지 않는 BlueFerry가 설치되어 있습니다
+
+Remove BlueFerry
+BlueFerry 제거
+
+The phone service isn’t running
+전화 서비스가 실행 중이 아닙니다
+
+A phone is paired, but Olo’s phone service, which its messages, contacts and one-time codes come through, isn’t running: it ended again and again, and the session left it stopped. Logging out and in starts it again; Log Viewer (olo-phone) says why it ended.
+휴대전화가 페어링되어 있지만 메시지, 연락처, 일회용 코드를 받는 Olo 전화 서비스가 반복해서 종료되어 세션에서 재시작을 중단했습니다. 다시 로그인하면 시작됩니다. 로그 뷰어에서 olo-phone의 종료 이유를 확인하세요.
+
+Olo’s phone service couldn’t register its profiles (the phone’s messages, its contacts, and the server it tells of new messages) with Bluetooth: {} It tries again every minute, and as soon as Bluetooth starts again.
+Olo 전화 서비스가 메시지, 연락처, 새 메시지 알림 프로필을 Bluetooth에 등록하지 못했습니다({}). 1분마다, 그리고 Bluetooth가 다시 시작될 때마다 시도합니다.
+
+The phone’s messages can’t reach Olo
+휴대전화 메시지가 Olo에 도착하지 않습니다
+
+The phone
+휴대전화
+
+{} is connected over Bluetooth, and for {} minutes Olo’s phone service hasn’t been able to open its messages, though it keeps asking.
+{} 기기가 Bluetooth로 연결되었지만 Olo 전화 서비스가 {}분 동안 계속 시도해도 메시지를 열지 못했습니다.
+
+The fix starts the phone service afresh. If it’s the same after: on the phone, turn its switches for this computer off and on (its Bluetooth settings), or pair again from {}.
+수정하면 전화 서비스를 다시 시작합니다. 그래도 안 되면 휴대전화의 Bluetooth 설정에서 이 컴퓨터의 스위치를 껐다 켜거나 {}에서 다시 페어링하세요.
+
+The phone is connected, but its messages aren’t reaching Olo
+휴대전화가 연결되었지만 메시지가 Olo에 도착하지 않습니다
+
+Start the Phone Service Again
+전화 서비스 다시 시작
+
+The phone’s messages can reach Olo
+Olo에서 휴대전화 메시지를 받을 수 있습니다
+
+Olo’s phone service is running, its profiles registered with Bluetooth. {}: {}.
+Olo 전화 서비스가 실행 중이고 프로필이 Bluetooth에 등록되어 있습니다. {} 상태는 ‘{}’입니다.
+
+Bluetooth presents this computer as an iPhone expects
+Bluetooth가 iPhone이 기대하는 기기 유형을 알립니다
+
+As a hands-free device: an iPhone offers its messages and contacts to it.
+핸즈프리 기기로 인식되어 iPhone에서 메시지와 연락처를 제공합니다.
+
+Bluetooth doesn’t present this computer as an iPhone expects
+Bluetooth가 알리는 기기 유형이 iPhone의 예상과 다릅니다
+
+For an iPhone: have Bluetooth present this computer as one expects
+iPhone에 이 컴퓨터를 Bluetooth 핸즈프리 기기로 알리기
+
+An iPhone offers its messages and contacts to a computer (Show Notifications and Sync Contacts, under it in the iPhone’s Bluetooth settings) by what the computer says it is as they pair, and it offers its contacts to one that says it’s a hands-free device; this one says it’s a laptop. The fix has Bluetooth say so from now on (Class in /etc/bluetooth/main.conf, and Bluetooth started without its hostname plugin, which would put a laptop’s class over it; the computer’s name kept) and starts it again. An iPhone paired before: forget this computer on the iPhone, remove the iPhone in {}, and pair again ({}). The iPhone may then also offer this computer for calls’ sound, and other devices see it as a headset.
+페어링 시 알린 기기 유형에 따라 iPhone의 Bluetooth 설정에 알림 표시와 연락처 동기화가 나타납니다. iPhone은 핸즈프리 기기와 연락처를 공유하는데 이 컴퓨터는 노트북으로 표시됩니다. 수정하면 /etc/bluetooth/main.conf의 Class를 변경하고 컴퓨터 이름은 유지한 채 노트북 유형으로 되돌리는 호스트 이름 플러그인 없이 Bluetooth를 다시 시작합니다. 이미 페어링했다면 iPhone에서 이 컴퓨터를 지우고 {}에서 iPhone을 제거한 뒤 {}에서 다시 페어링하세요. iPhone에서 통화 오디오를 이 컴퓨터로 보낼 수도 있습니다. 다른 기기에는 헤드셋으로 표시됩니다.
+
+Present as Hands-Free
+핸즈프리로 알리기
+
+Voice processing's sound is realtime
+음성 처리 소리가 실시간으로 재생됩니다
+
+The voice services' sound threads are realtime.
+음성 서비스의 오디오 스레드가 실시간으로 실행됩니다.
+
+{} started before the account could make threads realtime itself, and their sound runs at its nice: under load, a frame of a voice can wait behind other work, a click in a call. The fix makes their sound threads realtime now, with no time limit.
+{} 프로그램은 계정에서 직접 스레드를 실시간으로 실행할 수 있기 전에 시작해 소리에 일반 nice 값을 사용합니다. 부하가 높으면 음성 처리가 늦어져 통화 중 잡음이 날 수 있습니다. 수정하면 즉시 오디오 스레드를 시간 제한 없는 실시간 실행으로 바꿉니다.
+
+Voice processing's sound isn't realtime
+음성 처리가 실시간으로 실행되지 않습니다
+
+Make It Realtime
+실시간 실행으로 전환
+
+This kernel can't keep frames on the fast cores
+이 커널에서는 빠른 코어로 계속 그릴 수 없습니다
+
+It's built without utilization clamping (CONFIG_UCLAMP_TASK): on a computer of fast and slow cores, a frame after a pause may run on a slow core at a low clock, three or four times as long.
+커널을 빌드할 때 CONFIG_UCLAMP_TASK를 켜지 않았습니다. 코어 속도가 다르면 잠시 멈춘 뒤 첫 프레임을 낮은 주파수의 느린 코어에서 그리는 데 서너 배 오래 걸릴 수 있습니다.
+
+Frames' threads can't ask for the fast cores
+그리기 스레드가 빠른 코어를 요청할 수 없습니다
+
+kernel.sched_util_clamp_min is {} (of 1024): app_server and every window ask the scheduler for a fast core at a high clock while they draw, and get no more than that, so a frame after a pause can run on a slow core at a low clock, three or four times as long. The fix sets it to 1024, now and at every boot.
+kernel.sched_util_clamp_min 값은 1024 중 {}입니다. app_server와 각 창에서 그릴 때 높은 주파수의 빠른 코어를 요청해도 이 값까지만 허용됩니다. 잠시 멈춘 뒤 낮은 주파수의 느린 코어에서 그리면 서너 배 오래 걸릴 수 있습니다. 수정하면 지금과 매번 부팅할 때 1024로 설정합니다.
+
+Allow Fast Cores
+빠른 코어 허용
+
+Frames run on the fast cores
+빠른 코어에서 프레임을 그립니다
+
+app_server and every window can ask the scheduler for a fast core at a high clock while they draw.
+app_server와 각 창은 그릴 때 스케줄러에 높은 주파수의 빠른 코어를 요청할 수 있습니다.
+
+The desktop's share of the processor is the account's services'
+데스크톱과 계정 서비스의 CPU 배분이 같습니다
+
+Olo's session weighs {} beside your own services' {}: under load, a browser or a build run as a service can't take more of the processor than the desktop has.
+Olo 세션의 가중치는 {}, 계정 서비스는 {}입니다. 부하가 높을 때 서비스로 실행한 브라우저나 빌드가 데스크톱보다 CPU 시간을 더 받지 않습니다.
+
+Your own services get five times the desktop's share of the processor
+계정 서비스에 데스크톱의 5배에 이르는 CPU 시간이 배정됩니다
+
+The processor is shared between groups of programs before any program's priority counts. uresourced gives your account's services (a browser started from the desktop, a build or cache service) a weight of {}, made for desktops whose shell runs among them; Olo's session, where app_server, every app and the terminal's jobs run, has {}. Under load the desktop then gets {}% of what those services get, and lowering a build's priority doesn't help. The fix gives login sessions the same weight, now and at every login.
+개별 프로그램의 우선순위를 따지기 전에 그룹별로 CPU 시간을 나눕니다. uresourced는 계정 서비스(브라우저, 빌드, 캐시)에 가중치 {}을 부여합니다. 셸도 서비스로 실행되는 데스크톱을 위한 값입니다. app_server, 앱, 터미널 작업이 실행되는 Olo 세션의 가중치는 {}입니다. 부하가 높으면 서비스가 받는 시간의 {}%만 받습니다. 빌드 우선순위를 낮춰도 소용없습니다. 수정하면 지금과 매번 로그인할 때 두 가중치를 맞춥니다.
+
+Give the Desktop Its Share
+CPU 배분 맞추기
+
+The desktop and background work are kept apart
+데스크톱과 백그라운드 작업이 분리되어 있습니다
+
+This session is divided in two: compilers and linkers can be given only the processors and the memory the desktop isn't using ({}, {}).
+세션이 둘로 나뉘어 컴파일러와 링커에 데스크톱이 쓰지 않는 프로세서와 메모리만 배정할 수 있습니다({}의 ‘{}’).
+
+The session delegation setting is installed
+세션 위임 설정이 설치되어 있습니다
+
+This session isn't divided into the desktop and background work, though: it was started before the setting, or the login screen skipped it. Log out and in again through Olo's login screen; if it still isn't, the login screen says why in the journal (journalctl -t olo-login).
+설정 이전에 시작했거나 로그인 화면에서 분할을 건너뛰어 이 세션은 나뉘지 않았습니다. Olo 로그인 화면에서 다시 로그인하세요. 여전히 같다면 저널에서 이유를 확인하세요(journalctl -t olo-login).
+
+Olo's login screen can divide your session in two, the desktop and background work, so that compilers and linkers run when the desktop leaves the processors idle and are the first to give up memory when it runs short ({}, {}). systemd leaves such a division alone only where a setting for login sessions says so. This writes that setting. It applies to sessions started afterwards: log out and in again, or restart.
+Olo 로그인 화면은 세션을 데스크톱과 백그라운드 작업으로 나눌 수 있습니다. 컴파일러와 링커는 CPU가 빌 때 실행되고 메모리가 부족하면 가장 먼저 내놓습니다({}의 ‘{}’). 수정하면 systemd가 분할을 유지하는 데 필요한 설정을 기록합니다. 새 세션부터 적용되므로 다시 로그인하거나 재시작하세요.
+
+Builds can't be kept apart from the desktop
+빌드를 데스크톱에서 분리할 수 없습니다
+
+Let Olo Divide Sessions
+Olo의 세션 분할 허용
+
+Olo's window server waits its turn among the programs that draw with the Intel GPU. Moved to the front, its drawing goes ahead of theirs.
+Olo 창 서버는 Intel GPU로 그리는 다른 프로그램과 함께 차례를 기다립니다. 우선권을 주면 다른 프로그램보다 먼저 그립니다.
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back. This session has it from an earlier login and keeps it until you log out: without this, the next one starts without it.
+다음 로그인부터 이 계정의 창 서버만 Intel 드라이버가 요구하는 권한을 받습니다. 이 컴퓨터의 모든 프로세스의 실행 우선순위를 바꿀 수 있는 권한입니다. Olo Doctor에서 취소할 수 있습니다. 이 세션은 이전 로그인에서 얻은 권한을 로그아웃할 때까지 유지합니다. 변경하지 않으면 다음 세션에는 권한이 없습니다.
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back.
+다음 로그인부터 이 계정의 창 서버만 Intel 드라이버가 요구하는 권한을 받습니다. 이 컴퓨터의 모든 프로세스의 실행 우선순위를 바꿀 수 있는 권한입니다. Olo Doctor에서 취소할 수 있습니다.
+
+The desktop can come first on the GPU
+데스크톱에 GPU 우선권을 줄 수 있습니다
+
+Put the Desktop First
+데스크톱 우선
+
+An older switch still lets every account set priorities
+예전 설정으로 모든 계정이 여전히 우선순위를 바꿀 수 있습니다
+
+{} gave every account's Olo session the permission to set scheduling priorities, with the login screen of 2026-11-20. Olo's login screen goes by a file for each account now and doesn't read this one; a login screen of that day still installed would. Removing it changes nothing for a session that is running.
+2026년 11월 20일 버전의 로그인 화면에서 {} 파일은 모든 계정의 Olo 세션에 실행 우선순위 설정 권한을 줬습니다. 지금은 계정별 파일을 읽습니다. 예전 로그인 화면만 이 파일을 읽습니다. 제거해도 실행 중인 세션에는 영향이 없습니다.
+
+Remove the Older Switch
+예전 설정 제거
+
+The desktop comes first on the GPU
+데스크톱에 GPU 우선권이 있습니다
+
+Intel's driver gives the window server's drawing its high priority (the driver's own answer to it): this account was given the permission to set priorities at login, and the window server alone holds it.
+Intel 드라이버가 창 서버의 그리기를 우선한다고 확인했습니다. 로그인할 때 이 계정이 얻은 우선순위 설정 권한은 창 서버만 갖고 있습니다.
+
+The window server may set priorities, yet the GPU doesn't put it first
+창 서버는 우선순위를 정할 수 있지만 GPU 우선권은 없습니다
+
+This account was given the permission at login and the window server holds it, but Intel's driver answers that its drawing gets the ordinary priority. The kernel's security policy can refuse what the permission allows, and says so in the journal (journalctl -b -g sys_nice). Nothing here mends that.
+로그인할 때 계정이 권한을 받아 창 서버가 갖고 있지만 Intel 드라이버는 보통 우선순위로 그린다고 답했습니다. 커널 보안 정책이 권한 사용을 거부할 수 있습니다. 이 경우 저널에 기록됩니다(journalctl -b -g sys_nice). Doctor에서 수정할 수 없습니다.
+
+The window server may set priorities
+창 서버는 우선순위를 정할 수 있습니다
+
+This account was given the permission at login, for the GPU's high priority, and the window server alone holds it. Whether the driver gives it that priority isn't known here: this driver doesn't say, or the window server is one from before it asked.
+로그인할 때 계정이 얻은 GPU 우선권에 필요한 권한은 창 서버만 갖고 있습니다. 드라이버가 우선권을 주는지는 알 수 없습니다. 드라이버가 알리지 않거나 창 서버가 오래되어 묻지 않습니다.
+
+The desktop comes first on the GPU from the next login
+다음 로그인부터 데스크톱에 GPU 우선권이 있습니다
+
+This account has the permission to set priorities, and this session was started without it. Log out and in again through Olo's login screen. If it is the same after that, the login screen is an older one (Doctor says so above) or says why in the journal (journalctl -t olo-login).
+이 계정은 우선순위를 정할 수 있지만 세션이 권한 없이 시작했습니다. Olo 로그인 화면에서 다시 로그인하세요. 여전히 같다면 로그인 화면이 오래되었거나(위 참조) 저널에 이유가 나옵니다(journalctl -t olo-login).
+
+The desktop is set to come first on the GPU
+데스크톱이 GPU에서 우선하도록 설정되어 있습니다
+
+This account has the permission to set priorities for its next logins. Whether this display's window server holds it now couldn't be told: it wasn't found among this session's programs.
+다음 로그인부터 이 계정이 우선순위를 정할 수 있습니다. 세션의 프로그램에서 이 화면의 창 서버를 찾지 못해 현재 권한을 확인할 수 없었습니다.
+
+The window server still holds the permission to set priorities
+창 서버에 아직 우선순위 설정 권한이 있습니다
+
+From an earlier login, until you log out. Intel's driver gives its drawing the high priority meanwhile (the driver's own answer to it).
+이전 로그인에서 받은 권한이 로그아웃할 때까지 유지됩니다. Intel 드라이버는 그동안 그리기를 우선한다고 답했습니다.
+
+From an earlier login, until you log out.
+이전 로그인에서 받은 권한이 로그아웃할 때까지 유지됩니다.
+
+Processor {} is kept for the window server
+프로세서 {}은 창 서버 전용입니다
+
+Every key press and every frame go through app_server's loop and input thread, which have it to themselves: neither your programs nor the system's services run there.
+모든 키 입력과 프레임은 app_server의 루프와 입력 스레드를 거칩니다. 이 코어는 두 스레드만 쓰고 개인 프로그램과 시스템 서비스는 다른 코어를 씁니다.
+
+Processor {} is kept for app_server's loop and input thread ({}), and your programs run on the others, but the system's (an update, an indexer, a service's build) can still run there. The fix keeps them off it too: systemd starts them on the other {} from now on, and those running now are moved.
+프로세서 {}은 app_server의 루프와 입력 스레드 전용입니다({}). 개인 프로그램은 다른 프로세서를 쓰지만 업데이트, 색인, 빌드 같은 시스템 서비스는 여기에서 실행될 수 있습니다. 수정하면 실행 중인 서비스를 옮기고 systemd가 앞으로 나머지 {}개 프로세서에서 시작합니다.
+
+The system's services can run on the window server's core
+시스템 서비스가 창 서버의 코어를 쓸 수 있습니다
+
+No core is kept for the window server now ({}), but systemd still starts the system's services on the other processors. The fix lets them use every one.
+이제 창 서버 전용 코어가 없지만({}) systemd는 아직 다른 프로세서에서만 시스템 서비스를 시작합니다. 수정하면 모두 쓸 수 있습니다.
+
+The system's services are kept off processor {}
+시스템 서비스에서 프로세서 {} 사용이 제외되어 있습니다
+
+Let Them Back
+이 코어도 허용
+
+The system's services are still kept off it.
+시스템 서비스는 아직 이 코어를 쓸 수 없습니다.
+
+Now: {} is scheduling.
+현재 스케줄러: {}

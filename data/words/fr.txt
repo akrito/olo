@@ -8668,7 +8668,7 @@ Keep Only on This Computer
 Garder seulement sur cet ordinateur
 
 Keep Them Off
-Les laisser éteints
+Exclure de ce cœur
 
 Keep a busy program’s turn short
 Garder court le tour d’un programme occupé
@@ -28870,3 +28870,297 @@ Olo indique dans /{} combien de programmes peuvent surveiller des fichiers et co
 
 Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
 « Augmenter la limite » permet de surveiller tous les fichiers nécessaires, avec jusqu’à {} modifications en attente par programme, dès maintenant et à chaque démarrage. Chaque fichier occupe un peu de mémoire du noyau pendant sa surveillance.
+
+The desktop's core can be moved out of memory
+Le cœur du bureau peut quitter la mémoire vive
+
+When memory fills (a build's files are enough), the kernel may move part of any program to swap, or drop its code to read it back from disk later: app_server's own, Deskbar's, the sound server's. Each such page is a wait for whoever is typing, watching or listening. Olo's core programs keep their memory in RAM themselves where the account may lock memory without limit; a login's limit is 8 MB. The fix lets it (now, and at every login), and keeps the sound server (PipeWire, WirePlumber) out of swap. Olo's core keeps its memory from its next start: an upgrade from Deskbar's tray, or a login.
+Quand la mémoire se remplit, par exemple avec les fichiers d’une compilation, le noyau peut placer des pages en mémoire d’échange ou écarter du code pour le relire sur disque. Même app_server, la Deskbar et le serveur audio sont concernés. Chaque page à récupérer retarde la saisie, l’image ou le son. Les programmes centraux d’Olo gardent leur mémoire en RAM si le compte peut la verrouiller sans limite. La limite à la connexion est de 8 Mo. La correction la lève maintenant et à chaque connexion et exclut PipeWire et WirePlumber de l’échange. Pour les programmes d’Olo, mettez Olo à jour depuis la zone d’état de la Deskbar ou reconnectez-vous.
+
+Keep the Core in Memory
+Garder le cœur du bureau en RAM
+
+The desktop's core keeps its memory from Olo's next start
+Le cœur du bureau restera en RAM au prochain démarrage d’Olo
+
+The account may lock memory without limit now, but app_server was started before (or is an Olo from before it locked its own): upgrade Olo from Deskbar's tray, or log out and in, and it, Deskbar and the session keep their memory in RAM.
+Le compte peut désormais verrouiller sa mémoire sans limite, mais app_server était déjà lancé ou date d’avant cette fonction. Mettez Olo à jour depuis la zone d’état de la Deskbar ou reconnectez-vous pour garder app_server, la Deskbar et la session en RAM.
+
+The desktop's core stays in memory
+Le cœur du bureau reste en RAM
+
+app_server, the session and Deskbar keep their own memory in RAM (no page of theirs is moved to swap, or read back from disk, while someone waits), and the sound server is never swapped.
+app_server, la session et la Deskbar gardent leur mémoire en RAM, sans attendre la relecture des pages sur disque. Le serveur audio ne passe jamais en mémoire d’échange.
+
+Programs stay in memory while there's cache to drop
+Les programmes restent en RAM tant que le cache peut diminuer
+
+vm.swappiness is {}: files' cache goes first, and swap is used when memory is truly short.
+vm.swappiness vaut {}. Le noyau réduit le cache de fichiers avant de recourir à l’échange en cas de manque de mémoire.
+
+Programs' memory is moved to swap while files' cache could go
+Le noyau utilise l’échange alors qu’il pourrait réduire le cache
+
+vm.swappiness is {}: when memory fills with files' cache (a build, a big copy), the kernel moves part of programs' own memory to swap to keep more of the cache, and a program waits for it when it's next used. The fix sets it to 1, now and at every start: cache goes first, and swap is used when memory is truly short.
+vm.swappiness vaut {}. Quand le cache de fichiers remplit la mémoire pendant une compilation ou une copie volumineuse, le noyau envoie des pages de programmes en mémoire d’échange pour garder plus de cache. Le prochain accès doit attendre. La correction fixe la valeur à 1 maintenant et à chaque démarrage pour réduire le cache avant de recourir à l’échange.
+
+Keep Programs in Memory
+Garder les programmes en RAM
+
+More swap, for what should be swapped
+Agrandir la mémoire d’échange
+
+Swap is {} in compressed memory, and the computer has {} of memory. With swap as large as memory, what truly should be moved out when memory is short has room, where now the largest program is stopped once {} are full. Empty, it takes about {} for the kernel's own tables; beyond that, only what's in it, compressed. The fix sets its size to the computer's memory, now and at every start (what's in swap comes back into memory while it's made again).
+L’espace d’échange en mémoire comprimée est de {} pour {} de RAM. Avec autant d’espace que de RAM, les pages à déplacer en cas de pénurie auront de la place. Actuellement, dès que les {} sont pleins, le plus gros programme s’arrête. À vide, les tables du noyau occupent environ {}. Seules les données comprimées s’y ajoutent. La correction aligne les tailles maintenant et à chaque démarrage. Les données reviennent en RAM pendant la recréation de l’espace.
+
+Make Swap as Large as Memory
+Aligner la taille sur la RAM
+
+Olo's threads are realtime, with no time limit
+Les fils d’Olo travaillent en temps réel sans limite de durée
+
+app_server's loop and input, the window with the keyboard and sound run before anything else wanting the processor, for as long as they have work: only a thread stuck for 30 s ends its program, with a report.
+La boucle et les entrées d’app_server, la fenêtre qui reçoit la frappe et le son passent en premier tant qu’ils ont du travail. Seul un blocage de 30 s arrête le programme et produit un rapport.
+
+Realtime for Olo's threads starts at your next login
+Les fils d’Olo passeront en temps réel à la prochaine connexion
+
+The account may make its threads realtime now, but this session was started before: log out and in, and app_server, the window with the keyboard and sound run realtime, with no time limit.
+Le compte peut lancer ses fils en temps réel, mais cette session a commencé avant le changement. Reconnectez-vous pour qu’app_server, la fenêtre qui reçoit la frappe et le son passent en temps réel sans limite de durée.
+
+Bluetooth listens for the AirPods
+Bluetooth écoute les AirPods
+
+BlueZ's advertisement monitor is on: they can connect and switch by themselves.
+La surveillance des annonces de BlueZ permet aux AirPods de se connecter et de changer d’appareil automatiquement.
+
+Let Bluetooth Listen
+Activer l’écoute
+
+Bluetooth doesn't listen for the AirPods
+Bluetooth n’écoute pas les AirPods
+
+Connecting automatically when you put them in, and switching between this computer and a phone, need their broadcasts heard: BlueZ's advertisement monitor, among its experimental interfaces. The fix starts Bluetooth with them; restarting it disconnects Bluetooth devices for a moment.
+Pour se connecter dès que vous les mettez et basculer entre cet ordinateur et un téléphone, les AirPods doivent être entendus. La correction relance Bluetooth avec les interfaces expérimentales de BlueZ, dont la surveillance des annonces. Les appareils Bluetooth se déconnectent un instant.
+
+Olo now speaks to your phone itself ({}). BlueFerry’s backend would hold the phone’s messages and contacts where Olo’s own can’t reach them. The fix removes BlueFerry and what was installed only for it, and starts Bluetooth as it was before (what’s connected comes back by itself). What BlueFerry kept (its history in ~/.local/state/blueferry and its settings in ~/.config/blueferry) is left for you to keep or delete.
+Olo communique directement avec le téléphone ({}). Le service de BlueFerry monopoliserait l’accès aux messages et aux contacts. La correction supprime BlueFerry et ses dépendances exclusives puis relance Bluetooth comme avant. Les appareils se reconnectent seuls. Vous pouvez garder ou supprimer l’historique dans ~/.local/state/blueferry et les réglages dans ~/.config/blueferry.
+
+BlueFerry is installed, and Olo no longer uses it
+BlueFerry est installé mais Olo ne s’en sert plus
+
+Remove BlueFerry
+Supprimer BlueFerry
+
+The phone service isn’t running
+Le service de téléphonie est arrêté
+
+A phone is paired, but Olo’s phone service, which its messages, contacts and one-time codes come through, isn’t running: it ended again and again, and the session left it stopped. Logging out and in starts it again; Log Viewer (olo-phone) says why it ended.
+Un téléphone est associé, mais le service d’Olo qui reçoit les messages, contacts et codes à usage unique s’est arrêté à répétition. La session a cessé de le relancer. Reconnectez-vous pour le redémarrer. Consultez le journal d’olo-phone pour connaître la cause.
+
+Olo’s phone service couldn’t register its profiles (the phone’s messages, its contacts, and the server it tells of new messages) with Bluetooth: {} It tries again every minute, and as soon as Bluetooth starts again.
+Le service de téléphonie d’Olo n’a pas pu enregistrer ses profils Bluetooth pour les messages, les contacts et les avis de nouveaux messages : « {} ». Il réessaie chaque minute et dès que Bluetooth redémarre.
+
+The phone’s messages can’t reach Olo
+Les messages du téléphone ne parviennent pas à Olo
+
+The phone
+Le téléphone
+
+{} is connected over Bluetooth, and for {} minutes Olo’s phone service hasn’t been able to open its messages, though it keeps asking.
+{} est connecté en Bluetooth. Depuis {} minutes, le service de téléphonie d’Olo tente en vain d’ouvrir ses messages.
+
+The fix starts the phone service afresh. If it’s the same after: on the phone, turn its switches for this computer off and on (its Bluetooth settings), or pair again from {}.
+La correction relance le service de téléphonie. Si le problème persiste, désactivez puis réactivez les options de cet ordinateur dans les réglages Bluetooth du téléphone ou recommencez l’association depuis {}.
+
+The phone is connected, but its messages aren’t reaching Olo
+Le téléphone est connecté mais ses messages ne parviennent pas à Olo
+
+Start the Phone Service Again
+Relancer le service de téléphonie
+
+The phone’s messages can reach Olo
+Olo peut recevoir les messages du téléphone
+
+Olo’s phone service is running, its profiles registered with Bluetooth. {}: {}.
+Le service de téléphonie d’Olo fonctionne et ses profils Bluetooth sont enregistrés. État de {} : {}.
+
+Bluetooth presents this computer as an iPhone expects
+Bluetooth présente cet ordinateur comme le prévoit l’iPhone
+
+As a hands-free device: an iPhone offers its messages and contacts to it.
+Un iPhone propose ses messages et ses contacts aux appareils mains libres.
+
+Bluetooth doesn’t present this computer as an iPhone expects
+Bluetooth ne présente pas cet ordinateur comme le prévoit l’iPhone
+
+For an iPhone: have Bluetooth present this computer as one expects
+Présenter cet ordinateur en Bluetooth comme appareil mains libres pour l’iPhone
+
+An iPhone offers its messages and contacts to a computer (Show Notifications and Sync Contacts, under it in the iPhone’s Bluetooth settings) by what the computer says it is as they pair, and it offers its contacts to one that says it’s a hands-free device; this one says it’s a laptop. The fix has Bluetooth say so from now on (Class in /etc/bluetooth/main.conf, and Bluetooth started without its hostname plugin, which would put a laptop’s class over it; the computer’s name kept) and starts it again. An iPhone paired before: forget this computer on the iPhone, remove the iPhone in {}, and pair again ({}). The iPhone may then also offer this computer for calls’ sound, and other devices see it as a headset.
+La classe annoncée à l’association détermine si l’iPhone propose d’afficher les notifications et de synchroniser les contacts dans ses réglages Bluetooth. Il partage ses contacts avec un appareil mains libres, mais cet ordinateur se présente comme un portable. La correction règle Class dans /etc/bluetooth/main.conf et relance Bluetooth sans le module de nom d’hôte qui rétablirait la classe portable. Le nom reste inchangé. Si l’iPhone est déjà associé, oubliez cet ordinateur sur l’iPhone, retirez l’iPhone dans {} et recommencez l’association dans {}. L’iPhone pourra aussi proposer l’ordinateur pour le son des appels. Les autres appareils le verront comme un casque.
+
+Present as Hands-Free
+Présenter comme mains libres
+
+Voice processing's sound is realtime
+Le son de la voix est traité en temps réel
+
+The voice services' sound threads are realtime.
+Les fils audio des services vocaux fonctionnent en temps réel.
+
+{} started before the account could make threads realtime itself, and their sound runs at its nice: under load, a frame of a voice can wait behind other work, a click in a call. The fix makes their sound threads realtime now, with no time limit.
+{} a démarré avant que le compte puisse passer ses fils en temps réel. Le son garde sa priorité nice ordinaire. En charge, un retard de traitement de la voix peut faire craquer le son d’un appel. La correction passe immédiatement les fils audio en temps réel sans limite de durée.
+
+Voice processing's sound isn't realtime
+Le son de la voix n’est pas traité en temps réel
+
+Make It Realtime
+Passer en temps réel
+
+This kernel can't keep frames on the fast cores
+Ce noyau ne peut pas réserver le dessin aux cœurs rapides
+
+It's built without utilization clamping (CONFIG_UCLAMP_TASK): on a computer of fast and slow cores, a frame after a pause may run on a slow core at a low clock, three or four times as long.
+Il a été compilé sans CONFIG_UCLAMP_TASK. Sur un processeur à cœurs de vitesses différentes, après une pause, une image peut prendre trois à quatre fois plus de temps sur un cœur lent à basse fréquence.
+
+Frames' threads can't ask for the fast cores
+Les fils de dessin ne peuvent pas demander les cœurs rapides
+
+kernel.sched_util_clamp_min is {} (of 1024): app_server and every window ask the scheduler for a fast core at a high clock while they draw, and get no more than that, so a frame after a pause can run on a slow core at a low clock, three or four times as long. The fix sets it to 1024, now and at every boot.
+kernel.sched_util_clamp_min vaut {} sur 1024. C’est le maximum accordé à app_server et aux fenêtres qui demandent un cœur rapide à haute fréquence pour dessiner. Après une pause, un cœur lent à basse fréquence peut mettre trois à quatre fois plus de temps. La correction fixe la valeur à 1024 maintenant et à chaque démarrage.
+
+Allow Fast Cores
+Autoriser les cœurs rapides
+
+Frames run on the fast cores
+Les cœurs rapides dessinent les images
+
+app_server and every window can ask the scheduler for a fast core at a high clock while they draw.
+app_server et chaque fenêtre peuvent demander un cœur rapide à haute fréquence pour dessiner.
+
+The desktop's share of the processor is the account's services'
+Le bureau et vos services ont la même part du processeur
+
+Olo's session weighs {} beside your own services' {}: under load, a browser or a build run as a service can't take more of the processor than the desktop has.
+La session d’Olo a un poids de {} et vos services de {}. En charge, un navigateur ou une compilation lancé comme service n’obtient pas plus de temps processeur que le bureau.
+
+Your own services get five times the desktop's share of the processor
+Vos services reçoivent cinq fois la part du bureau
+
+The processor is shared between groups of programs before any program's priority counts. uresourced gives your account's services (a browser started from the desktop, a build or cache service) a weight of {}, made for desktops whose shell runs among them; Olo's session, where app_server, every app and the terminal's jobs run, has {}. Under load the desktop then gets {}% of what those services get, and lowering a build's priority doesn't help. The fix gives login sessions the same weight, now and at every login.
+Le processeur est partagé entre groupes avant que la priorité de chaque programme intervienne. uresourced attribue à vos services (navigateur, compilation, cache) un poids de {}, prévu pour les bureaux dont l’interface fait partie de ces services. La session d’Olo avec app_server, les applications et les tâches du terminal pèse {}. En charge elle reçoit {} % du temps processeur accordé aux services. Réduire la priorité d’une compilation ne suffit pas. La correction égalise les poids maintenant et à chaque connexion.
+
+Give the Desktop Its Share
+Équilibrer les parts
+
+The desktop and background work are kept apart
+Le bureau et les tâches de fond sont séparés
+
+This session is divided in two: compilers and linkers can be given only the processors and the memory the desktop isn't using ({}, {}).
+La session est divisée en deux. On peut réserver aux compilateurs et éditeurs de liens les processeurs et la mémoire que le bureau laisse libres ({}, « {} »).
+
+The session delegation setting is installed
+Le réglage de délégation des sessions est installé
+
+This session isn't divided into the desktop and background work, though: it was started before the setting, or the login screen skipped it. Log out and in again through Olo's login screen; if it still isn't, the login screen says why in the journal (journalctl -t olo-login).
+Cette session n’est pas divisée. Elle a commencé avant le changement ou l’écran de connexion a omis la division. Reconnectez-vous depuis l’écran d’Olo. Si rien ne change, consultez le journal (journalctl -t olo-login).
+
+Olo's login screen can divide your session in two, the desktop and background work, so that compilers and linkers run when the desktop leaves the processors idle and are the first to give up memory when it runs short ({}, {}). systemd leaves such a division alone only where a setting for login sessions says so. This writes that setting. It applies to sessions started afterwards: log out and in again, or restart.
+L’écran de connexion d’Olo peut séparer le bureau des tâches de fond. Les compilateurs et éditeurs de liens utilisent alors le temps processeur libre et libèrent la mémoire en premier quand elle manque ({}, « {} »). La correction écrit le réglage dont systemd a besoin pour respecter cette division. Il s’applique aux nouvelles sessions. Reconnectez-vous ou redémarrez.
+
+Builds can't be kept apart from the desktop
+Impossible de séparer les compilations du bureau
+
+Let Olo Divide Sessions
+Autoriser Olo à diviser les sessions
+
+Olo's window server waits its turn among the programs that draw with the Intel GPU. Moved to the front, its drawing goes ahead of theirs.
+Le serveur de fenêtres d’Olo attend son tour parmi les programmes qui dessinent sur le GPU Intel. Avec la priorité, il passe devant eux.
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back. This session has it from an earlier login and keeps it until you log out: without this, the next one starts without it.
+À la prochaine connexion, seul le serveur de fenêtres de ce compte obtiendra l’autorisation demandée par le pilote Intel. Il pourra changer la priorité d’exécution de tout processus de l’ordinateur. Olo Doctor peut retirer ce droit. Cette session le conserve d’une connexion antérieure jusqu’à la déconnexion. Sans changement, la suivante ne l’aura pas.
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back.
+À la prochaine connexion, seul le serveur de fenêtres de ce compte obtiendra l’autorisation demandée par le pilote Intel. Il pourra changer la priorité d’exécution de tout processus de l’ordinateur. Olo Doctor peut retirer ce droit.
+
+The desktop can come first on the GPU
+Le bureau peut passer en premier sur le GPU
+
+Put the Desktop First
+Donner la priorité au bureau
+
+An older switch still lets every account set priorities
+Un ancien réglage permet encore à tous les comptes de fixer les priorités
+
+{} gave every account's Olo session the permission to set scheduling priorities, with the login screen of 2026-11-20. Olo's login screen goes by a file for each account now and doesn't read this one; a login screen of that day still installed would. Removing it changes nothing for a session that is running.
+Avec l’écran de connexion du 20 novembre 2026, {} permettait à chaque session d’Olo de régler les priorités d’exécution. Olo lit désormais un fichier par compte. Seul l’ancien écran lirait encore celui-ci. Sa suppression ne change rien aux sessions en cours.
+
+Remove the Older Switch
+Supprimer l’ancien réglage
+
+The desktop comes first on the GPU
+Le bureau a la priorité sur le GPU
+
+Intel's driver gives the window server's drawing its high priority (the driver's own answer to it): this account was given the permission to set priorities at login, and the window server alone holds it.
+Le pilote Intel confirme que le serveur de fenêtres dessine en priorité. Le compte a reçu à la connexion le droit de fixer les priorités. Seul ce serveur le détient.
+
+The window server may set priorities, yet the GPU doesn't put it first
+Le serveur de fenêtres peut fixer les priorités mais le GPU ne le privilégie pas
+
+This account was given the permission at login and the window server holds it, but Intel's driver answers that its drawing gets the ordinary priority. The kernel's security policy can refuse what the permission allows, and says so in the journal (journalctl -b -g sys_nice). Nothing here mends that.
+Le compte a obtenu ce droit à la connexion et le serveur de fenêtres le détient, mais le pilote Intel signale une priorité normale. La politique de sécurité du noyau peut bloquer ce droit. Le refus figure alors dans le journal (journalctl -b -g sys_nice). Doctor ne peut pas le corriger.
+
+The window server may set priorities
+Le serveur de fenêtres peut fixer les priorités
+
+This account was given the permission at login, for the GPU's high priority, and the window server alone holds it. Whether the driver gives it that priority isn't known here: this driver doesn't say, or the window server is one from before it asked.
+Seul le serveur de fenêtres détient le droit reçu à la connexion pour obtenir la priorité sur le GPU. On ignore si le pilote l’accorde. Il ne le précise pas ou le serveur est trop ancien pour le demander.
+
+The desktop comes first on the GPU from the next login
+Le bureau aura la priorité sur le GPU à la prochaine connexion
+
+This account has the permission to set priorities, and this session was started without it. Log out and in again through Olo's login screen. If it is the same after that, the login screen is an older one (Doctor says so above) or says why in the journal (journalctl -t olo-login).
+Ce compte peut fixer les priorités mais cette session a démarré sans ce droit. Reconnectez-vous depuis l’écran d’Olo. Si rien ne change, l’écran est ancien (voir plus haut) ou donne la raison dans le journal (journalctl -t olo-login).
+
+The desktop is set to come first on the GPU
+Le bureau est configuré pour passer en premier sur le GPU
+
+This account has the permission to set priorities for its next logins. Whether this display's window server holds it now couldn't be told: it wasn't found among this session's programs.
+Le compte pourra fixer les priorités aux prochaines connexions. Impossible de vérifier le droit actuel du serveur de fenêtres de cet écran car il est introuvable parmi les programmes de la session.
+
+The window server still holds the permission to set priorities
+Le serveur de fenêtres peut toujours fixer les priorités
+
+From an earlier login, until you log out. Intel's driver gives its drawing the high priority meanwhile (the driver's own answer to it).
+Le droit acquis lors d’une connexion précédente reste valable jusqu’à la déconnexion. Le pilote Intel confirme que le dessin est prioritaire entre-temps.
+
+From an earlier login, until you log out.
+Le droit acquis lors d’une connexion précédente reste valable jusqu’à la déconnexion.
+
+Processor {} is kept for the window server
+Le processeur {} est réservé au serveur de fenêtres
+
+Every key press and every frame go through app_server's loop and input thread, which have it to themselves: neither your programs nor the system's services run there.
+La boucle et le fil d’entrée d’app_server traitent chaque frappe et chaque image. Eux seuls utilisent ce cœur. Vos programmes et les services système utilisent les autres.
+
+Processor {} is kept for app_server's loop and input thread ({}), and your programs run on the others, but the system's (an update, an indexer, a service's build) can still run there. The fix keeps them off it too: systemd starts them on the other {} from now on, and those running now are moved.
+Le processeur {} est réservé à la boucle et au fil d’entrée d’app_server ({}). Vos programmes utilisent les autres, mais des services système (mise à jour, indexation, compilation) peuvent encore y tourner. La correction les déplace et demande à systemd de les lancer sur les {} autres processeurs.
+
+The system's services can run on the window server's core
+Les services système peuvent utiliser le cœur du serveur de fenêtres
+
+No core is kept for the window server now ({}), but systemd still starts the system's services on the other processors. The fix lets them use every one.
+Aucun cœur n’est plus réservé au serveur de fenêtres ({}), mais systemd lance toujours les services sur les autres processeurs. La correction leur permet de tous les utiliser.
+
+The system's services are kept off processor {}
+Les services système sont exclus du processeur {}
+
+Let Them Back
+Autoriser ce cœur
+
+The system's services are still kept off it.
+Les services système restent exclus de ce cœur.
+
+Now: {} is scheduling.
+Ordonnanceur actif : {}

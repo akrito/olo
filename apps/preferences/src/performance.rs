@@ -868,7 +868,10 @@ fn scheduler_tab(ui: &mut Ui, shared: &Arc<Mutex<Scheduler>>) {
         match (&sch.applying, &sch.said) {
             (Some(_), _) => ui.note("Setting it: an administrator’s password is asked…"),
             (None, Some(Err(why))) => ui.add(StringView::new(olo_kit::tr!("Not changed. {}", why)).wrap(true).color(style::c(theme::palette().failure))),
-            _ => ui.note(state.now()),
+            _ => match state.loaded.as_deref().and_then(scheduler::lavd_version) {
+                Some(name) => ui.note(olo_kit::tr!("Now: {} is scheduling.", name)),
+                None => ui.note(state.now()),
+            },
         }
         ui.note("Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.");
     });
@@ -1186,4 +1189,38 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     });
     let tabs: Vec<SharedString> = TABS.into_iter().map(SharedString::from).collect();
     ui.add(div().flex_1().flex().flex_col().child(TabView::new("performance-tabs", tabs, tab).grows().on_select(pick).child(div().flex_1().flex().flex_col().gap(px(m::SPACING)).children(items))));
+}
+
+#[test]
+fn scheduler_names_the_running_version_and_the_reserved_core_action_in_german() {
+    use olo_kit::{WindowOptions, lint::Lint};
+
+    crate::test_language::in_language("de", || {
+        let mut lint = Lint::new();
+        // Starting the headless window reads the language from the environment.
+        olo_kit::words::set("de");
+        let panel = panel::Panel::Performance;
+        let (w, h) = panel.design();
+        let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
+        for (keep_core, action) in [(true, "Vom Kern fernhalten"), (false, "Kern wieder freigeben")] {
+            let settings = olo_protocol::Settings { keep_core, ..Default::default() };
+            crate::set_for_tests(crate::Prefs { settings: Some(settings.clone()), ..crate::lint::fresh_prefs() });
+            let open = move |cx: &mut Cx<PanelView>| {
+                let mut view = PanelView::new(panel, settings.clone(), cx);
+                let st = state_of(&mut view).unwrap();
+                if !keep_core {
+                    st.scheduler.lock().unwrap().system_kept = Some(vec![2]);
+                }
+                show_tab(st, "Scheduler");
+                view
+            };
+            let nodes = lint.tree_after(&options, open, |_, _| {});
+            let names: Vec<_> = nodes.iter().filter_map(|n| n.name.as_deref()).collect();
+            assert!(names.contains(&"Aktiver Scheduler: LAVD 1.1.4"), "{names:?}");
+            assert!(names.contains(&action), "{names:?}");
+            if !keep_core {
+                assert!(names.contains(&"Systemdienste dürfen diesen Kern noch nicht verwenden."), "{names:?}");
+            }
+        }
+    });
 }

@@ -8668,7 +8668,7 @@ Keep Only on This Computer
 केवल इस कंप्यूटर पर रखें
 
 Keep Them Off
-बंद रखें
+इस कोर से अलग रखें
 
 Keep a busy program’s turn short
 व्यस्त प्रोग्राम की बारी छोटी रखें
@@ -28869,3 +28869,297 @@ Olo /{} में तय करता है कि कितने प्रो
 
 Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
 “सीमा बढ़ाएँ” से अभी और हर बार शुरू होने पर प्रोग्राम सभी ज़रूरी फ़ाइलों पर नज़र रख सकेंगे। हर प्रोग्राम के लिए {} बदलावों की सूचनाएँ कतार में रह सकेंगी। हर फ़ाइल केवल निगरानी के दौरान कर्नेल की थोड़ी मेमोरी लेती है।
+
+The desktop's core can be moved out of memory
+डेस्कटॉप के मुख्य प्रोग्राम मेमोरी से बाहर जा सकते हैं
+
+When memory fills (a build's files are enough), the kernel may move part of any program to swap, or drop its code to read it back from disk later: app_server's own, Deskbar's, the sound server's. Each such page is a wait for whoever is typing, watching or listening. Olo's core programs keep their memory in RAM themselves where the account may lock memory without limit; a login's limit is 8 MB. The fix lets it (now, and at every login), and keeps the sound server (PipeWire, WirePlumber) out of swap. Olo's core keeps its memory from its next start: an upgrade from Deskbar's tray, or a login.
+बिल्ड की फ़ाइलों से भी मेमोरी भर सकती है। तब कर्नेल किसी भी प्रोग्राम के कुछ पेज स्वैप में भेज सकता है या कोड हटाकर बाद में डिस्क से फिर पढ़ सकता है। यह app_server, Deskbar और साउंड सर्वर पर भी लागू होता है। हर पेज को वापस पढ़ने में लगने वाला समय टाइप करते, देखते या सुनते समय महसूस होता है। अगर खाते को बिना सीमा के मेमोरी लॉक करने की अनुमति हो तो Olo के मुख्य प्रोग्राम RAM में रहते हैं। लॉगिन पर सीमा 8 MB है। सुधार अभी और हर लॉगिन पर सीमा हटाता है और PipeWire व WirePlumber को स्वैप से बाहर रखता है। मुख्य प्रोग्राम को फिर शुरू करने के लिए Deskbar की ट्रे से Olo को अपग्रेड करें या फिर लॉगिन करें।
+
+Keep the Core in Memory
+मुख्य प्रोग्राम RAM में रखें
+
+The desktop's core keeps its memory from Olo's next start
+अगली बार Olo शुरू होने पर मुख्य प्रोग्राम RAM में रहेंगे
+
+The account may lock memory without limit now, but app_server was started before (or is an Olo from before it locked its own): upgrade Olo from Deskbar's tray, or log out and in, and it, Deskbar and the session keep their memory in RAM.
+खाता अब बिना सीमा के मेमोरी लॉक कर सकता है, लेकिन app_server पहले शुरू हुआ था या ऐसे पुराने संस्करण का है जो मेमोरी लॉक नहीं करता। Deskbar की ट्रे से Olo को अपग्रेड करें या फिर लॉगिन करें। तब app_server, Deskbar और सत्र RAM में रहेंगे।
+
+The desktop's core stays in memory
+डेस्कटॉप के मुख्य प्रोग्राम RAM में रहते हैं
+
+app_server, the session and Deskbar keep their own memory in RAM (no page of theirs is moved to swap, or read back from disk, while someone waits), and the sound server is never swapped.
+app_server, सत्र और Deskbar अपनी मेमोरी RAM में रखते हैं। स्वैप या डिस्क से पेज वापस पढ़ने का इंतज़ार नहीं करना पड़ता। साउंड सर्वर भी स्वैप में नहीं जाता।
+
+Programs stay in memory while there's cache to drop
+जब तक कैश घट सकता है, प्रोग्राम मेमोरी में रहते हैं
+
+vm.swappiness is {}: files' cache goes first, and swap is used when memory is truly short.
+vm.swappiness का मान {} है। पहले फ़ाइल कैश घटता है। मेमोरी की कमी होने पर ही स्वैप का उपयोग होता है।
+
+Programs' memory is moved to swap while files' cache could go
+फ़ाइल कैश घटाने की गुंजाइश होते हुए भी प्रोग्राम स्वैप में जाते हैं
+
+vm.swappiness is {}: when memory fills with files' cache (a build, a big copy), the kernel moves part of programs' own memory to swap to keep more of the cache, and a program waits for it when it's next used. The fix sets it to 1, now and at every start: cache goes first, and swap is used when memory is truly short.
+vm.swappiness का मान {} है। बिल्ड या बड़ी फ़ाइलें कॉपी करने से कैश मेमोरी भर दे तो कर्नेल कैश बचाने के लिए प्रोग्राम के कुछ पेज स्वैप में भेजता है। अगली बार प्रोग्राम को उनका इंतज़ार करना पड़ता है। सुधार अभी और हर बार शुरू होने पर मान 1 करता है। तब पहले कैश घटता है और ज़रूरत पड़ने पर ही स्वैप का उपयोग होता है।
+
+Keep Programs in Memory
+प्रोग्राम मेमोरी में रखें
+
+More swap, for what should be swapped
+स्वैप के लिए और जगह
+
+Swap is {} in compressed memory, and the computer has {} of memory. With swap as large as memory, what truly should be moved out when memory is short has room, where now the largest program is stopped once {} are full. Empty, it takes about {} for the kernel's own tables; beyond that, only what's in it, compressed. The fix sets its size to the computer's memory, now and at every start (what's in swap comes back into memory while it's made again).
+संपीड़ित मेमोरी में {} स्वैप है और कंप्यूटर में {} RAM है। स्वैप को RAM जितना बड़ा करने पर मेमोरी कम पड़ने पर भी डेटा रखने की जगह रहेगी। अभी {} भरते ही सबसे बड़ा प्रोग्राम रुक जाता है। खाली स्वैप में कर्नेल की तालिकाएँ करीब {} लेती हैं। इसके अलावा सिर्फ़ संपीड़ित डेटा की जगह लगती है। सुधार अभी और हर बार शुरू होने पर स्वैप का आकार RAM जितना करता है। स्वैप दोबारा बनाते समय डेटा RAM में लौटता है।
+
+Make Swap as Large as Memory
+स्वैप को RAM जितना करें
+
+Olo's threads are realtime, with no time limit
+Olo के थ्रेड बिना समय सीमा के रीयल टाइम में चलते हैं
+
+app_server's loop and input, the window with the keyboard and sound run before anything else wanting the processor, for as long as they have work: only a thread stuck for 30 s ends its program, with a report.
+जब तक काम है, app_server के लूप और इनपुट, कीबोर्ड से इनपुट लेने वाली विंडो और आवाज़ को प्राथमिकता मिलती है। थ्रेड 30 सेकंड तक अटकने पर ही प्रोग्राम बंद होता है और रिपोर्ट बनती है।
+
+Realtime for Olo's threads starts at your next login
+अगले लॉगिन से Olo के थ्रेड रीयल टाइम में चलेंगे
+
+The account may make its threads realtime now, but this session was started before: log out and in, and app_server, the window with the keyboard and sound run realtime, with no time limit.
+खाता अब अपने थ्रेड रीयल टाइम में चला सकता है लेकिन यह सत्र पहले शुरू हुआ था। फिर लॉगिन करें ताकि app_server, कीबोर्ड से इनपुट लेने वाली विंडो और आवाज़ बिना समय सीमा के रीयल टाइम में चलें।
+
+Bluetooth listens for the AirPods
+Bluetooth को AirPods के सिग्नल मिल रहे हैं
+
+BlueZ's advertisement monitor is on: they can connect and switch by themselves.
+BlueZ का विज्ञापन मॉनिटर चालू है। AirPods अपने आप कनेक्ट हो सकते हैं और डिवाइस बदल सकते हैं।
+
+Let Bluetooth Listen
+सिग्नल लेना शुरू करें
+
+Bluetooth doesn't listen for the AirPods
+Bluetooth को AirPods के सिग्नल नहीं मिल रहे
+
+Connecting automatically when you put them in, and switching between this computer and a phone, need their broadcasts heard: BlueZ's advertisement monitor, among its experimental interfaces. The fix starts Bluetooth with them; restarting it disconnects Bluetooth devices for a moment.
+AirPods पहनते ही कनेक्ट होने और कंप्यूटर व फ़ोन के बीच स्विच करने के लिए इनके सिग्नल मिलने चाहिए। सुधार BlueZ के विज्ञापन मॉनिटर सहित प्रयोगात्मक इंटरफ़ेस चालू करके Bluetooth फिर शुरू करता है। Bluetooth डिवाइस थोड़ी देर के लिए डिस्कनेक्ट होंगे।
+
+Olo now speaks to your phone itself ({}). BlueFerry’s backend would hold the phone’s messages and contacts where Olo’s own can’t reach them. The fix removes BlueFerry and what was installed only for it, and starts Bluetooth as it was before (what’s connected comes back by itself). What BlueFerry kept (its history in ~/.local/state/blueferry and its settings in ~/.config/blueferry) is left for you to keep or delete.
+अब Olo सीधे आपके फ़ोन से बात करता है ({})। BlueFerry का बैकएंड संदेशों और संपर्कों का कनेक्शन अपने पास रखता है, जिससे Olo उन तक नहीं पहुँच पाता। सुधार BlueFerry और सिर्फ़ उसके लिए इंस्टॉल किए पैकेज हटाकर Bluetooth को पहले की तरह शुरू करता है। डिवाइस अपने आप फिर जुड़ जाते हैं। आप ~/.local/state/blueferry का इतिहास और ~/.config/blueferry की सेटिंग रख या मिटा सकते हैं।
+
+BlueFerry is installed, and Olo no longer uses it
+BlueFerry इंस्टॉल है लेकिन Olo अब उसका उपयोग नहीं करता
+
+Remove BlueFerry
+BlueFerry हटाएँ
+
+The phone service isn’t running
+फ़ोन सेवा नहीं चल रही
+
+A phone is paired, but Olo’s phone service, which its messages, contacts and one-time codes come through, isn’t running: it ended again and again, and the session left it stopped. Logging out and in starts it again; Log Viewer (olo-phone) says why it ended.
+फ़ोन पेयर है लेकिन संदेश, संपर्क और एक बार इस्तेमाल होने वाले कोड लाने वाली Olo की सेवा बार-बार बंद हुई, इसलिए सत्र ने उसे फिर शुरू करना छोड़ दिया। फिर लॉगिन करने पर सेवा शुरू होगी। कारण लॉग व्यूअर में olo-phone के तहत देखें।
+
+Olo’s phone service couldn’t register its profiles (the phone’s messages, its contacts, and the server it tells of new messages) with Bluetooth: {} It tries again every minute, and as soon as Bluetooth starts again.
+Olo की फ़ोन सेवा संदेश, संपर्क और नए संदेशों की सूचना के प्रोफ़ाइल Bluetooth में दर्ज नहीं कर सकी ({})। यह हर मिनट और Bluetooth फिर शुरू होते ही दोबारा कोशिश करती है।
+
+The phone’s messages can’t reach Olo
+फ़ोन के संदेश Olo तक नहीं पहुँच रहे
+
+The phone
+फ़ोन
+
+{} is connected over Bluetooth, and for {} minutes Olo’s phone service hasn’t been able to open its messages, though it keeps asking.
+{} Bluetooth से जुड़ा है लेकिन Olo की फ़ोन सेवा {} मिनट से बार-बार कोशिश करके भी संदेश नहीं खोल पाई है।
+
+The fix starts the phone service afresh. If it’s the same after: on the phone, turn its switches for this computer off and on (its Bluetooth settings), or pair again from {}.
+सुधार फ़ोन सेवा फिर शुरू करता है। समस्या रहे तो फ़ोन की Bluetooth सेटिंग में इस कंप्यूटर के स्विच बंद करके फिर चालू करें या {} से दोबारा पेयर करें।
+
+The phone is connected, but its messages aren’t reaching Olo
+फ़ोन जुड़ा है लेकिन संदेश Olo तक नहीं पहुँच रहे
+
+Start the Phone Service Again
+फ़ोन सेवा फिर शुरू करें
+
+The phone’s messages can reach Olo
+Olo फ़ोन के संदेश पा सकता है
+
+Olo’s phone service is running, its profiles registered with Bluetooth. {}: {}.
+Olo की फ़ोन सेवा चल रही है और प्रोफ़ाइल Bluetooth में दर्ज हैं। {} की स्थिति “{}” है।
+
+Bluetooth presents this computer as an iPhone expects
+Bluetooth कंप्यूटर को उसी तरह पहचानता है जैसा iPhone चाहता है
+
+As a hands-free device: an iPhone offers its messages and contacts to it.
+iPhone हैंड्सफ़्री डिवाइस को संदेश और संपर्क देता है।
+
+Bluetooth doesn’t present this computer as an iPhone expects
+Bluetooth कंप्यूटर का वह प्रकार नहीं बता रहा जो iPhone चाहता है
+
+For an iPhone: have Bluetooth present this computer as one expects
+iPhone के लिए कंप्यूटर को Bluetooth पर हैंड्सफ़्री डिवाइस बताएँ
+
+An iPhone offers its messages and contacts to a computer (Show Notifications and Sync Contacts, under it in the iPhone’s Bluetooth settings) by what the computer says it is as they pair, and it offers its contacts to one that says it’s a hands-free device; this one says it’s a laptop. The fix has Bluetooth say so from now on (Class in /etc/bluetooth/main.conf, and Bluetooth started without its hostname plugin, which would put a laptop’s class over it; the computer’s name kept) and starts it again. An iPhone paired before: forget this computer on the iPhone, remove the iPhone in {}, and pair again ({}). The iPhone may then also offer this computer for calls’ sound, and other devices see it as a headset.
+पेयर करते समय कंप्यूटर की पहचान से तय होता है कि iPhone की Bluetooth सेटिंग में सूचनाएँ दिखाने और संपर्क सिंक करने के विकल्प मिलेंगे या नहीं। iPhone हैंड्सफ़्री डिवाइस से संपर्क साझा करता है लेकिन यह कंप्यूटर खुद को लैपटॉप बताता है। सुधार /etc/bluetooth/main.conf में Class बदलता है और नाम बरकरार रखकर Bluetooth को उस होस्टनाम प्लगइन के बिना फिर शुरू करता है जो लैपटॉप की पहचान वापस लगा देता। पहले से पेयर है तो iPhone पर इस कंप्यूटर को भूलें, {} में iPhone हटाएँ और {} में फिर पेयर करें। iPhone कॉल की आवाज़ के लिए भी यह कंप्यूटर दिखा सकता है। बाकी डिवाइस इसे हेडसेट मानेंगे।
+
+Present as Hands-Free
+हैंड्सफ़्री के रूप में दिखाएँ
+
+Voice processing's sound is realtime
+आवाज़ की प्रोसेसिंग रीयल टाइम में होती है
+
+The voice services' sound threads are realtime.
+वॉइस सेवाओं के ऑडियो थ्रेड रीयल टाइम में चलते हैं।
+
+{} started before the account could make threads realtime itself, and their sound runs at its nice: under load, a frame of a voice can wait behind other work, a click in a call. The fix makes their sound threads realtime now, with no time limit.
+{} तब शुरू हुआ जब खाता अपने थ्रेड रीयल टाइम में नहीं चला सकता था। ऑडियो सामान्य nice मान पर चलता है। लोड बढ़ने पर आवाज़ का कोई हिस्सा देर से आने से कॉल में चटक सुनाई दे सकती है। सुधार ऑडियो थ्रेड तुरंत बिना समय सीमा के रीयल टाइम में चलाता है।
+
+Voice processing's sound isn't realtime
+आवाज़ की प्रोसेसिंग रीयल टाइम में नहीं होती
+
+Make It Realtime
+रीयल टाइम में चलाएँ
+
+This kernel can't keep frames on the fast cores
+यह कर्नेल फ़्रेम को तेज़ कोर पर बनाए नहीं रख सकता
+
+It's built without utilization clamping (CONFIG_UCLAMP_TASK): on a computer of fast and slow cores, a frame after a pause may run on a slow core at a low clock, three or four times as long.
+कर्नेल CONFIG_UCLAMP_TASK के बिना बना है। अलग-अलग गति वाले कोर हों तो विराम के बाद पहला फ़्रेम कम फ़्रीक्वेंसी वाले धीमे कोर पर तीन या चार गुना समय ले सकता है।
+
+Frames' threads can't ask for the fast cores
+फ़्रेम बनाने वाले थ्रेड तेज़ कोर नहीं माँग सकते
+
+kernel.sched_util_clamp_min is {} (of 1024): app_server and every window ask the scheduler for a fast core at a high clock while they draw, and get no more than that, so a frame after a pause can run on a slow core at a low clock, three or four times as long. The fix sets it to 1024, now and at every boot.
+kernel.sched_util_clamp_min का मान 1024 में से {} है। फ़्रेम बनाते समय app_server और विंडो तेज़ फ़्रीक्वेंसी वाला कोर माँगें तो भी यही सीमा है। विराम के बाद धीमे कोर पर कम फ़्रीक्वेंसी में तीन या चार गुना समय लग सकता है। सुधार अभी और हर बूट पर इसे 1024 करता है।
+
+Allow Fast Cores
+तेज़ कोर की अनुमति दें
+
+Frames run on the fast cores
+फ़्रेम तेज़ कोर पर बनते हैं
+
+app_server and every window can ask the scheduler for a fast core at a high clock while they draw.
+app_server और हर विंडो चित्र बनाते समय शेड्यूलर से ऊँची फ़्रीक्वेंसी वाला तेज़ कोर माँग सकते हैं।
+
+The desktop's share of the processor is the account's services'
+डेस्कटॉप और खाते की सेवाओं को प्रोसेसर का बराबर हिस्सा मिलता है
+
+Olo's session weighs {} beside your own services' {}: under load, a browser or a build run as a service can't take more of the processor than the desktop has.
+Olo सत्र का भार {} और आपकी सेवाओं का {} है। ज़्यादा लोड में सेवा के रूप में चलने वाले ब्राउज़र या बिल्ड को डेस्कटॉप से अधिक CPU समय नहीं मिलता।
+
+Your own services get five times the desktop's share of the processor
+आपकी सेवाओं को डेस्कटॉप से पाँच गुना CPU समय मिलता है
+
+The processor is shared between groups of programs before any program's priority counts. uresourced gives your account's services (a browser started from the desktop, a build or cache service) a weight of {}, made for desktops whose shell runs among them; Olo's session, where app_server, every app and the terminal's jobs run, has {}. Under load the desktop then gets {}% of what those services get, and lowering a build's priority doesn't help. The fix gives login sessions the same weight, now and at every login.
+हर प्रोग्राम की प्राथमिकता देखने से पहले CPU समय समूहों में बँटता है। uresourced आपकी सेवाओं (ब्राउज़र, बिल्ड या कैश) को {} भार देता है। यह उन डेस्कटॉप के लिए है जहाँ शेल भी इन सेवाओं में चलता है। app_server, ऐप और टर्मिनल के काम वाले Olo सत्र का भार {} है। लोड बढ़ने पर इसे सेवाओं के समय का {}% मिलता है। बिल्ड की प्राथमिकता घटाने से मदद नहीं मिलती। सुधार अभी और हर लॉगिन पर दोनों का भार बराबर करता है।
+
+Give the Desktop Its Share
+CPU का हिस्सा बराबर करें
+
+The desktop and background work are kept apart
+डेस्कटॉप और पृष्ठभूमि के काम अलग हैं
+
+This session is divided in two: compilers and linkers can be given only the processors and the memory the desktop isn't using ({}, {}).
+सत्र दो हिस्सों में बँटा है। कंपाइलर और लिंकर को सिर्फ़ डेस्कटॉप से बचे प्रोसेसर और मेमोरी तक सीमित कर सकते हैं ({} में “{}”)।
+
+The session delegation setting is installed
+सत्र सौंपने की सेटिंग इंस्टॉल है
+
+This session isn't divided into the desktop and background work, though: it was started before the setting, or the login screen skipped it. Log out and in again through Olo's login screen; if it still isn't, the login screen says why in the journal (journalctl -t olo-login).
+यह सत्र सेटिंग से पहले शुरू हुआ या लॉगिन स्क्रीन ने इसे बाँटा नहीं। Olo की लॉगिन स्क्रीन से फिर लॉगिन करें। सत्र फिर भी न बँटे तो कारण जर्नल में देखें (journalctl -t olo-login)।
+
+Olo's login screen can divide your session in two, the desktop and background work, so that compilers and linkers run when the desktop leaves the processors idle and are the first to give up memory when it runs short ({}, {}). systemd leaves such a division alone only where a setting for login sessions says so. This writes that setting. It applies to sessions started afterwards: log out and in again, or restart.
+Olo की लॉगिन स्क्रीन डेस्कटॉप को पृष्ठभूमि के काम से अलग कर सकती है। तब कंपाइलर और लिंकर खाली CPU समय में चलते हैं और मेमोरी कम पड़ने पर सबसे पहले उसे छोड़ते हैं ({} में “{}”)। सुधार वह सेटिंग लिखता है जिससे systemd नए सत्रों में यह विभाजन बनाए रखता है। फिर से लॉगिन करें या कंप्यूटर फिर शुरू करें।
+
+Builds can't be kept apart from the desktop
+बिल्ड को डेस्कटॉप से अलग नहीं रख सकते
+
+Let Olo Divide Sessions
+Olo को सत्र बाँटने दें
+
+Olo's window server waits its turn among the programs that draw with the Intel GPU. Moved to the front, its drawing goes ahead of theirs.
+Olo का विंडो सर्वर Intel GPU पर चित्र बनाने वाले दूसरे प्रोग्राम के साथ अपनी बारी का इंतज़ार करता है। प्राथमिकता मिलने पर यह उनसे पहले चित्र बनाता है।
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back. This session has it from an earlier login and keeps it until you log out: without this, the next one starts without it.
+अगले लॉगिन से सिर्फ़ इस खाते के विंडो सर्वर को Intel ड्राइवर की ज़रूरी अनुमति मिलेगी। इससे वह कंप्यूटर के किसी भी प्रोसेस की शेड्यूलिंग प्राथमिकता बदल सकता है। Olo Doctor यह अनुमति वापस ले सकता है। मौजूदा सत्र को यह पहले के लॉगिन से मिली थी और लॉगआउट तक रहेगी। बदलाव के बिना अगले सत्र को नहीं मिलेगी।
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back.
+अगले लॉगिन से सिर्फ़ इस खाते के विंडो सर्वर को Intel ड्राइवर की ज़रूरी अनुमति मिलेगी। इससे वह कंप्यूटर के किसी भी प्रोसेस की शेड्यूलिंग प्राथमिकता बदल सकता है। Olo Doctor यह अनुमति वापस ले सकता है।
+
+The desktop can come first on the GPU
+डेस्कटॉप को GPU पर प्राथमिकता मिल सकती है
+
+Put the Desktop First
+डेस्कटॉप को प्राथमिकता दें
+
+An older switch still lets every account set priorities
+पुरानी सेटिंग अब भी सभी खातों को प्राथमिकताएँ बदलने देती है
+
+{} gave every account's Olo session the permission to set scheduling priorities, with the login screen of 2026-11-20. Olo's login screen goes by a file for each account now and doesn't read this one; a login screen of that day still installed would. Removing it changes nothing for a session that is running.
+20 नवंबर 2026 की लॉगिन स्क्रीन के साथ {} हर खाते के Olo सत्र को शेड्यूलिंग प्राथमिकताएँ तय करने देता था। अब Olo हर खाते के लिए अलग फ़ाइल पढ़ता है। सिर्फ़ पुरानी स्क्रीन यह फ़ाइल पढ़ेगी। हटाने से चालू सत्र नहीं बदलेंगे।
+
+Remove the Older Switch
+पुरानी सेटिंग हटाएँ
+
+The desktop comes first on the GPU
+डेस्कटॉप को GPU पर प्राथमिकता है
+
+Intel's driver gives the window server's drawing its high priority (the driver's own answer to it): this account was given the permission to set priorities at login, and the window server alone holds it.
+Intel ड्राइवर ने पुष्टि की कि विंडो सर्वर के चित्रों को प्राथमिकता है। लॉगिन पर खाते को मिली प्राथमिकता तय करने की अनुमति सिर्फ़ विंडो सर्वर के पास है।
+
+The window server may set priorities, yet the GPU doesn't put it first
+विंडो सर्वर प्राथमिकता तय कर सकता है लेकिन GPU उसे पहले नहीं चलाता
+
+This account was given the permission at login and the window server holds it, but Intel's driver answers that its drawing gets the ordinary priority. The kernel's security policy can refuse what the permission allows, and says so in the journal (journalctl -b -g sys_nice). Nothing here mends that.
+लॉगिन पर खाते को अनुमति मिली और विंडो सर्वर के पास है, पर Intel ड्राइवर सामान्य प्राथमिकता बताता है। कर्नेल की सुरक्षा नीति अनुमति का उपयोग रोक सकती है और जर्नल में कारण दर्ज करती है (journalctl -b -g sys_nice)। Doctor इसे ठीक नहीं कर सकता।
+
+The window server may set priorities
+विंडो सर्वर प्राथमिकता तय कर सकता है
+
+This account was given the permission at login, for the GPU's high priority, and the window server alone holds it. Whether the driver gives it that priority isn't known here: this driver doesn't say, or the window server is one from before it asked.
+लॉगिन पर खाते को GPU प्राथमिकता के लिए मिली अनुमति सिर्फ़ विंडो सर्वर के पास है। ड्राइवर प्राथमिकता देता है या नहीं, पता नहीं। ड्राइवर बताता नहीं या विंडो सर्वर इतना पुराना है कि पूछता नहीं।
+
+The desktop comes first on the GPU from the next login
+अगले लॉगिन से डेस्कटॉप को GPU पर प्राथमिकता मिलेगी
+
+This account has the permission to set priorities, and this session was started without it. Log out and in again through Olo's login screen. If it is the same after that, the login screen is an older one (Doctor says so above) or says why in the journal (journalctl -t olo-login).
+खाता प्राथमिकता तय कर सकता है लेकिन सत्र इस अनुमति के बिना शुरू हुआ। Olo की लॉगिन स्क्रीन से फिर लॉगिन करें। समस्या रहे तो लॉगिन स्क्रीन पुरानी है (ऊपर देखें) या कारण जर्नल में है (journalctl -t olo-login)।
+
+The desktop is set to come first on the GPU
+GPU पर डेस्कटॉप को प्राथमिकता देने की सेटिंग है
+
+This account has the permission to set priorities for its next logins. Whether this display's window server holds it now couldn't be told: it wasn't found among this session's programs.
+अगले लॉगिन से खाता प्राथमिकता तय कर सकेगा। सत्र के प्रोग्राम में इस डिस्प्ले का विंडो सर्वर नहीं मिला इसलिए उसकी मौजूदा अनुमति की जाँच नहीं हो सकी।
+
+The window server still holds the permission to set priorities
+विंडो सर्वर अब भी प्राथमिकताएँ तय कर सकता है
+
+From an earlier login, until you log out. Intel's driver gives its drawing the high priority meanwhile (the driver's own answer to it).
+पहले के लॉगिन में मिली अनुमति लॉगआउट तक है। Intel ड्राइवर के अनुसार तब तक चित्र बनाने को प्राथमिकता है।
+
+From an earlier login, until you log out.
+पहले के लॉगिन में मिली अनुमति लॉगआउट तक है।
+
+Processor {} is kept for the window server
+प्रोसेसर {} विंडो सर्वर के लिए आरक्षित है
+
+Every key press and every frame go through app_server's loop and input thread, which have it to themselves: neither your programs nor the system's services run there.
+हर कुंजी और फ़्रेम app_server के लूप और इनपुट थ्रेड से गुजरता है। इस कोर पर सिर्फ़ ये दोनों चलते हैं। आपके प्रोग्राम और सिस्टम सेवाएँ बाकी कोर पर चलते हैं।
+
+Processor {} is kept for app_server's loop and input thread ({}), and your programs run on the others, but the system's (an update, an indexer, a service's build) can still run there. The fix keeps them off it too: systemd starts them on the other {} from now on, and those running now are moved.
+प्रोसेसर {} app_server के लूप और इनपुट थ्रेड के लिए आरक्षित है ({})। आपके प्रोग्राम बाकी प्रोसेसर पर चलते हैं, लेकिन सिस्टम अपडेट, अनुक्रमण और बिल्ड अब भी यहाँ चल सकते हैं। सुधार इन्हें हटाकर दूसरे प्रोसेसर पर ले जाता है और systemd आगे से सेवाएँ बाकी {} प्रोसेसर पर शुरू करता है।
+
+The system's services can run on the window server's core
+सिस्टम सेवाएँ विंडो सर्वर के कोर पर चल सकती हैं
+
+No core is kept for the window server now ({}), but systemd still starts the system's services on the other processors. The fix lets them use every one.
+अब विंडो सर्वर के लिए कोई कोर आरक्षित नहीं है ({}), फिर भी systemd सेवाएँ बाकी प्रोसेसर पर ही शुरू करता है। सुधार उन्हें सभी प्रोसेसर इस्तेमाल करने देता है।
+
+The system's services are kept off processor {}
+सिस्टम सेवाएँ प्रोसेसर {} पर नहीं चल सकतीं
+
+Let Them Back
+इस कोर को फिर अनुमति दें
+
+The system's services are still kept off it.
+सिस्टम सेवाएँ अब भी इस कोर का उपयोग नहीं कर सकतीं।
+
+Now: {} is scheduling.
+अभी {} शेड्यूल कर रहा है।

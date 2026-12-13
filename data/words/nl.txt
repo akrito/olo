@@ -8668,7 +8668,7 @@ Keep Only on This Computer
 Alleen op deze computer bewaren
 
 Keep Them Off
-Uit laten
+Kern uitsluiten
 
 Keep a busy program’s turn short
 De beurt van een druk programma kort houden
@@ -28866,3 +28866,297 @@ In /{} legt Olo vast hoeveel programma’s bestanden mogen volgen en hoeveel bes
 
 Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
 Met ‘Limiet verhogen’ kunnen programma’s nu en na elke start alle nodige bestanden volgen. Per programma kunnen tot {} wijzigingen wachten. Een bestand gebruikt alleen wat kernelgeheugen zolang het wordt gevolgd.
+
+The desktop's core can be moved out of memory
+De kern van het bureaublad kan uit het geheugen verdwijnen
+
+When memory fills (a build's files are enough), the kernel may move part of any program to swap, or drop its code to read it back from disk later: app_server's own, Deskbar's, the sound server's. Each such page is a wait for whoever is typing, watching or listening. Olo's core programs keep their memory in RAM themselves where the account may lock memory without limit; a login's limit is 8 MB. The fix lets it (now, and at every login), and keeps the sound server (PipeWire, WirePlumber) out of swap. Olo's core keeps its memory from its next start: an upgrade from Deskbar's tray, or a login.
+Als het geheugen volloopt, bijvoorbeeld met bestanden van een build, kan de kernel delen van programma’s naar het wisselgeheugen verplaatsen of code later opnieuw van schijf lezen. Dat geldt ook voor app_server, Deskbar en de geluidsserver. Elke pagina kost tijd tijdens het typen, kijken of luisteren. De kernprogramma’s van Olo houden hun geheugen in RAM als de account onbeperkt geheugen mag vastzetten. Bij aanmelding is de grens 8 MB. De reparatie heft de grens nu en bij elke aanmelding op en houdt PipeWire en WirePlumber uit het wisselgeheugen. Werk Olo bij via het systeemvak van de Deskbar of meld u opnieuw aan om de kernprogramma’s opnieuw te starten.
+
+Keep the Core in Memory
+Kern in RAM houden
+
+The desktop's core keeps its memory from Olo's next start
+De kern blijft bij de volgende start van Olo in RAM
+
+The account may lock memory without limit now, but app_server was started before (or is an Olo from before it locked its own): upgrade Olo from Deskbar's tray, or log out and in, and it, Deskbar and the session keep their memory in RAM.
+De account mag nu onbeperkt geheugen vastzetten, maar app_server draaide al of is een oudere versie die dat nog niet deed. Werk Olo bij via het systeemvak van de Deskbar of meld u opnieuw aan. Dan blijven app_server, Deskbar en de sessie in RAM.
+
+The desktop's core stays in memory
+De kern van het bureaublad blijft in RAM
+
+app_server, the session and Deskbar keep their own memory in RAM (no page of theirs is moved to swap, or read back from disk, while someone waits), and the sound server is never swapped.
+app_server, de sessie en Deskbar houden hun geheugen in RAM. Niemand hoeft te wachten op pagina’s van schijf of uit het wisselgeheugen. Ook de geluidsserver blijft in RAM.
+
+Programs stay in memory while there's cache to drop
+Programma’s blijven in RAM zolang er cache vrij te maken is
+
+vm.swappiness is {}: files' cache goes first, and swap is used when memory is truly short.
+vm.swappiness is {}. Eerst krimpt de bestandscache. Pas bij een tekort gebruikt de kernel wisselgeheugen.
+
+Programs' memory is moved to swap while files' cache could go
+Programma’s gaan naar het wisselgeheugen terwijl de cache nog kan krimpen
+
+vm.swappiness is {}: when memory fills with files' cache (a build, a big copy), the kernel moves part of programs' own memory to swap to keep more of the cache, and a program waits for it when it's next used. The fix sets it to 1, now and at every start: cache goes first, and swap is used when memory is truly short.
+vm.swappiness is {}. Als de bestandscache bij een build of grote kopie het RAM vult, verplaatst de kernel delen van programma’s naar het wisselgeheugen om meer cache te behouden. Het programma moet er later op wachten. De reparatie stelt nu en bij elke start 1 in. Zo krimpt eerst de cache en komt het wisselgeheugen pas bij een tekort in gebruik.
+
+Keep Programs in Memory
+Programma’s in RAM houden
+
+More swap, for what should be swapped
+Meer wisselgeheugen
+
+Swap is {} in compressed memory, and the computer has {} of memory. With swap as large as memory, what truly should be moved out when memory is short has room, where now the largest program is stopped once {} are full. Empty, it takes about {} for the kernel's own tables; beyond that, only what's in it, compressed. The fix sets its size to the computer's memory, now and at every start (what's in swap comes back into memory while it's made again).
+Er is {} wisselruimte in gecomprimeerd geheugen en {} RAM. Met evenveel wisselruimte als RAM is er bij een tekort plaats voor de te verplaatsen gegevens. Nu stopt het grootste programma zodra {} vol is. Leeg kost de ruimte ongeveer {} voor de tabellen van de kernel. Daar komen alleen de gecomprimeerde gegevens bij. De reparatie maakt beide nu en bij elke start even groot. Tijdens het opnieuw aanmaken gaan de gegevens terug naar RAM.
+
+Make Swap as Large as Memory
+Even groot maken als RAM
+
+Olo's threads are realtime, with no time limit
+De threads van Olo werken in realtime zonder tijdslimiet
+
+app_server's loop and input, the window with the keyboard and sound run before anything else wanting the processor, for as long as they have work: only a thread stuck for 30 s ends its program, with a report.
+De lus en invoer van app_server, het venster met toetsenbordfocus en het geluid krijgen voorrang zolang er werk is. Alleen als een thread 30 s vastloopt, stopt het programma met een rapport.
+
+Realtime for Olo's threads starts at your next login
+De threads van Olo werken vanaf de volgende aanmelding in realtime
+
+The account may make its threads realtime now, but this session was started before: log out and in, and app_server, the window with the keyboard and sound run realtime, with no time limit.
+De account mag nu zelf threads in realtime uitvoeren, maar deze sessie begon daarvoor. Meld u opnieuw aan om app_server, het venster met toetsenbordfocus en geluid zonder tijdslimiet in realtime te laten werken.
+
+Bluetooth listens for the AirPods
+Bluetooth luistert naar de AirPods
+
+BlueZ's advertisement monitor is on: they can connect and switch by themselves.
+De advertentiemonitor van BlueZ staat aan. De AirPods kunnen zelf verbinden en van apparaat wisselen.
+
+Let Bluetooth Listen
+Luisteren inschakelen
+
+Bluetooth doesn't listen for the AirPods
+Bluetooth luistert niet naar de AirPods
+
+Connecting automatically when you put them in, and switching between this computer and a phone, need their broadcasts heard: BlueZ's advertisement monitor, among its experimental interfaces. The fix starts Bluetooth with them; restarting it disconnects Bluetooth devices for a moment.
+Om bij het indoen te verbinden en tussen computer en telefoon te wisselen moet Bluetooth de signalen van de AirPods ontvangen. De reparatie herstart Bluetooth met de experimentele interfaces van BlueZ, waaronder de advertentiemonitor. Bluetooth-apparaten verliezen even de verbinding.
+
+Olo now speaks to your phone itself ({}). BlueFerry’s backend would hold the phone’s messages and contacts where Olo’s own can’t reach them. The fix removes BlueFerry and what was installed only for it, and starts Bluetooth as it was before (what’s connected comes back by itself). What BlueFerry kept (its history in ~/.local/state/blueferry and its settings in ~/.config/blueferry) is left for you to keep or delete.
+Olo communiceert nu zelf met uw telefoon ({}). De dienst van BlueFerry zou de toegang tot berichten en contacten bezet houden. De reparatie verwijdert BlueFerry en wat alleen daarvoor is geïnstalleerd en herstart Bluetooth als voorheen. Apparaten verbinden vanzelf opnieuw. U kunt de geschiedenis in ~/.local/state/blueferry en de instellingen in ~/.config/blueferry houden of wissen.
+
+BlueFerry is installed, and Olo no longer uses it
+BlueFerry is geïnstalleerd maar Olo gebruikt het niet meer
+
+Remove BlueFerry
+BlueFerry verwijderen
+
+The phone service isn’t running
+De telefoondienst draait niet
+
+A phone is paired, but Olo’s phone service, which its messages, contacts and one-time codes come through, isn’t running: it ended again and again, and the session left it stopped. Logging out and in starts it again; Log Viewer (olo-phone) says why it ended.
+Er is een telefoon gekoppeld, maar Olo’s dienst voor berichten, contacten en eenmalige codes stopte steeds. De sessie heeft de dienst daarom niet meer gestart. Meld u opnieuw aan om de dienst te starten. Het logboek van olo-phone geeft de reden.
+
+Olo’s phone service couldn’t register its profiles (the phone’s messages, its contacts, and the server it tells of new messages) with Bluetooth: {} It tries again every minute, and as soon as Bluetooth starts again.
+De telefoondienst van Olo kon de profielen voor berichten, contacten en meldingen van nieuwe berichten niet bij Bluetooth registreren: ‘{}’. De dienst probeert het elke minuut en na elke herstart van Bluetooth opnieuw.
+
+The phone’s messages can’t reach Olo
+Berichten van de telefoon bereiken Olo niet
+
+The phone
+De telefoon
+
+{} is connected over Bluetooth, and for {} minutes Olo’s phone service hasn’t been able to open its messages, though it keeps asking.
+{} is via Bluetooth verbonden. De telefoondienst van Olo probeert al {} minuten tevergeefs de berichten te openen.
+
+The fix starts the phone service afresh. If it’s the same after: on the phone, turn its switches for this computer off and on (its Bluetooth settings), or pair again from {}.
+De reparatie herstart de telefoondienst. Helpt dat niet, zet dan in de Bluetooth-instellingen van de telefoon de schakelaars voor deze computer uit en weer aan of koppel de telefoon opnieuw via {}.
+
+The phone is connected, but its messages aren’t reaching Olo
+De telefoon is verbonden maar de berichten bereiken Olo niet
+
+Start the Phone Service Again
+Telefoondienst herstarten
+
+The phone’s messages can reach Olo
+Berichten van de telefoon kunnen Olo bereiken
+
+Olo’s phone service is running, its profiles registered with Bluetooth. {}: {}.
+De telefoondienst van Olo draait en de profielen zijn bij Bluetooth geregistreerd. Status van {}: {}.
+
+Bluetooth presents this computer as an iPhone expects
+Bluetooth meldt deze computer aan zoals een iPhone verwacht
+
+As a hands-free device: an iPhone offers its messages and contacts to it.
+Een iPhone deelt berichten en contacten met een handsfreeapparaat.
+
+Bluetooth doesn’t present this computer as an iPhone expects
+Bluetooth meldt deze computer anders aan dan een iPhone verwacht
+
+For an iPhone: have Bluetooth present this computer as one expects
+Deze computer via Bluetooth als handsfreeapparaat aanmelden voor een iPhone
+
+An iPhone offers its messages and contacts to a computer (Show Notifications and Sync Contacts, under it in the iPhone’s Bluetooth settings) by what the computer says it is as they pair, and it offers its contacts to one that says it’s a hands-free device; this one says it’s a laptop. The fix has Bluetooth say so from now on (Class in /etc/bluetooth/main.conf, and Bluetooth started without its hostname plugin, which would put a laptop’s class over it; the computer’s name kept) and starts it again. An iPhone paired before: forget this computer on the iPhone, remove the iPhone in {}, and pair again ({}). The iPhone may then also offer this computer for calls’ sound, and other devices see it as a headset.
+Hoe de computer zich bij het koppelen aanmeldt bepaalt of de iPhone meldingen en synchronisatie van contacten aanbiedt in de Bluetooth-instellingen. De iPhone deelt contacten met een handsfreeapparaat. Deze computer meldt zich als laptop. De reparatie wijzigt Class in /etc/bluetooth/main.conf en herstart Bluetooth zonder de hostnaamplug-in die weer de laptopklasse zou kiezen. De naam blijft behouden. Bij een eerdere koppeling laat u de iPhone deze computer vergeten, verwijdert u de iPhone in {} en koppelt u opnieuw in {}. De iPhone kan de computer ook aanbieden voor gespreksgeluid. Andere apparaten zien een headset.
+
+Present as Hands-Free
+Als handsfreeapparaat melden
+
+Voice processing's sound is realtime
+Stemgeluid wordt in realtime verwerkt
+
+The voice services' sound threads are realtime.
+De audiothreads van de spraakdiensten werken in realtime.
+
+{} started before the account could make threads realtime itself, and their sound runs at its nice: under load, a frame of a voice can wait behind other work, a click in a call. The fix makes their sound threads realtime now, with no time limit.
+{} startte voordat de account zelf threads in realtime kon uitvoeren. Het geluid gebruikt de gewone nice-waarde. Bij drukte kan een vertraging in de spraak een tik geven tijdens een gesprek. De reparatie zet de audiothreads meteen op realtime zonder tijdslimiet.
+
+Voice processing's sound isn't realtime
+Stemgeluid wordt niet in realtime verwerkt
+
+Make It Realtime
+Realtime inschakelen
+
+This kernel can't keep frames on the fast cores
+Deze kernel kan beelden niet op de snelle kernen houden
+
+It's built without utilization clamping (CONFIG_UCLAMP_TASK): on a computer of fast and slow cores, a frame after a pause may run on a slow core at a low clock, three or four times as long.
+De kernel is gebouwd zonder CONFIG_UCLAMP_TASK. Bij kernen van verschillende snelheden kan het eerste beeld na een pauze op een trage kern met een lage klokfrequentie drie tot vier keer zo lang duren.
+
+Frames' threads can't ask for the fast cores
+Tekenthreads kunnen geen snelle kernen aanvragen
+
+kernel.sched_util_clamp_min is {} (of 1024): app_server and every window ask the scheduler for a fast core at a high clock while they draw, and get no more than that, so a frame after a pause can run on a slow core at a low clock, three or four times as long. The fix sets it to 1024, now and at every boot.
+kernel.sched_util_clamp_min is {} van 1024. Meer krijgen app_server en vensters niet als ze voor het tekenen een snelle kern met hoge klokfrequentie vragen. Na een pauze kan een beeld op een trage kern met lage frequentie drie tot vier keer zo lang duren. De reparatie stelt nu en bij elke start 1024 in.
+
+Allow Fast Cores
+Snelle kernen toestaan
+
+Frames run on the fast cores
+Snelle kernen tekenen de beelden
+
+app_server and every window can ask the scheduler for a fast core at a high clock while they draw.
+app_server en elk venster kunnen voor het tekenen een snelle kern met hoge klokfrequentie vragen.
+
+The desktop's share of the processor is the account's services'
+Bureaublad en eigen diensten krijgen evenveel processortijd
+
+Olo's session weighs {} beside your own services' {}: under load, a browser or a build run as a service can't take more of the processor than the desktop has.
+De sessie van Olo heeft gewicht {} en uw diensten {}. Bij drukte krijgt een browser of build die als dienst draait niet meer processortijd dan het bureaublad.
+
+Your own services get five times the desktop's share of the processor
+Uw diensten krijgen vijf keer zoveel processortijd als het bureaublad
+
+The processor is shared between groups of programs before any program's priority counts. uresourced gives your account's services (a browser started from the desktop, a build or cache service) a weight of {}, made for desktops whose shell runs among them; Olo's session, where app_server, every app and the terminal's jobs run, has {}. Under load the desktop then gets {}% of what those services get, and lowering a build's priority doesn't help. The fix gives login sessions the same weight, now and at every login.
+De processor wordt over groepen verdeeld voordat de prioriteit van losse programma’s meetelt. uresourced geeft uw diensten (browser, build of cache) gewicht {}, bedoeld voor bureaubladen waarvan de interface zelf een dienst is. De sessie van Olo met app_server, apps en terminaltaken heeft gewicht {}. Bij drukte krijgt die {}% van de tijd van de diensten. Het helpt niet om een build minder prioriteit te geven. De reparatie maakt de gewichten nu en bij elke aanmelding gelijk.
+
+Give the Desktop Its Share
+Processortijd gelijk verdelen
+
+The desktop and background work are kept apart
+Het bureaublad en achtergrondwerk zijn gescheiden
+
+This session is divided in two: compilers and linkers can be given only the processors and the memory the desktop isn't using ({}, {}).
+Deze sessie is in tweeën gedeeld. Compilers en linkers kunnen beperkt worden tot de vrije processors en het vrije geheugen van het bureaublad ({}, ‘{}’).
+
+The session delegation setting is installed
+De instelling voor sessiedelegatie is geïnstalleerd
+
+This session isn't divided into the desktop and background work, though: it was started before the setting, or the login screen skipped it. Log out and in again through Olo's login screen; if it still isn't, the login screen says why in the journal (journalctl -t olo-login).
+De sessie is nog niet verdeeld. Ze begon vóór de wijziging of het aanmeldscherm sloeg de verdeling over. Meld u opnieuw aan via het aanmeldscherm van Olo. Blijft het zo, kijk dan in het journaal (journalctl -t olo-login).
+
+Olo's login screen can divide your session in two, the desktop and background work, so that compilers and linkers run when the desktop leaves the processors idle and are the first to give up memory when it runs short ({}, {}). systemd leaves such a division alone only where a setting for login sessions says so. This writes that setting. It applies to sessions started afterwards: log out and in again, or restart.
+Het aanmeldscherm van Olo kan het bureaublad scheiden van achtergrondwerk. Compilers en linkers gebruiken dan vrije processortijd en geven bij een tekort als eerste geheugen vrij ({}, ‘{}’). De reparatie schrijft de instelling die systemd nodig heeft om de verdeling te behouden. Dat geldt voor nieuwe sessies. Meld u opnieuw aan of start opnieuw op.
+
+Builds can't be kept apart from the desktop
+Builds kunnen niet van het bureaublad worden gescheiden
+
+Let Olo Divide Sessions
+Olo sessies laten verdelen
+
+Olo's window server waits its turn among the programs that draw with the Intel GPU. Moved to the front, its drawing goes ahead of theirs.
+De vensterserver van Olo wacht op zijn beurt tussen programma’s die met de Intel-GPU tekenen. Met voorrang tekent hij vóór de andere programma’s.
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back. This session has it from an earlier login and keeps it until you log out: without this, the next one starts without it.
+Vanaf de volgende aanmelding krijgt alleen de vensterserver van deze account het recht dat het Intel-stuurprogramma vraagt. Hij kan daarmee de uitvoeringsprioriteit van elk proces op deze computer wijzigen. Olo Doctor kan het recht intrekken. Deze sessie houdt het recht van een eerdere aanmelding totdat u zich afmeldt. Zonder wijziging heeft de volgende sessie dit recht niet.
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back.
+Vanaf de volgende aanmelding krijgt alleen de vensterserver van deze account het recht dat het Intel-stuurprogramma vraagt. Hij kan daarmee de uitvoeringsprioriteit van elk proces op deze computer wijzigen. Olo Doctor kan het recht intrekken.
+
+The desktop can come first on the GPU
+Het bureaublad kan voorrang krijgen op de GPU
+
+Put the Desktop First
+Bureaublad voorrang geven
+
+An older switch still lets every account set priorities
+Met een oude instelling kunnen alle accounts nog prioriteiten wijzigen
+
+{} gave every account's Olo session the permission to set scheduling priorities, with the login screen of 2026-11-20. Olo's login screen goes by a file for each account now and doesn't read this one; a login screen of that day still installed would. Removing it changes nothing for a session that is running.
+Met het aanmeldscherm van 20 november 2026 gaf {} elke Olo-sessie het recht om uitvoeringsprioriteiten te wijzigen. Nu leest Olo een bestand per account. Alleen het oude aanmeldscherm zou dit bestand nog lezen. Verwijderen verandert niets aan lopende sessies.
+
+Remove the Older Switch
+Oude instelling verwijderen
+
+The desktop comes first on the GPU
+Het bureaublad heeft voorrang op de GPU
+
+Intel's driver gives the window server's drawing its high priority (the driver's own answer to it): this account was given the permission to set priorities at login, and the window server alone holds it.
+Het Intel-stuurprogramma bevestigt dat de vensterserver met hoge prioriteit tekent. Alleen de vensterserver heeft het recht om prioriteiten in te stellen dat de account bij aanmelding kreeg.
+
+The window server may set priorities, yet the GPU doesn't put it first
+De vensterserver mag prioriteiten instellen maar krijgt geen voorrang op de GPU
+
+This account was given the permission at login and the window server holds it, but Intel's driver answers that its drawing gets the ordinary priority. The kernel's security policy can refuse what the permission allows, and says so in the journal (journalctl -b -g sys_nice). Nothing here mends that.
+De account kreeg het recht bij aanmelding en de vensterserver bezit het, maar het Intel-stuurprogramma meldt normale prioriteit. Het beveiligingsbeleid van de kernel kan het gebruik weigeren en meldt dat dan in het journaal (journalctl -b -g sys_nice). Doctor kan dit niet repareren.
+
+The window server may set priorities
+De vensterserver mag prioriteiten instellen
+
+This account was given the permission at login, for the GPU's high priority, and the window server alone holds it. Whether the driver gives it that priority isn't known here: this driver doesn't say, or the window server is one from before it asked.
+Alleen de vensterserver heeft het bij aanmelding verkregen recht voor voorrang op de GPU. Of het stuurprogramma die geeft is onbekend. Het meldt dat niet of de vensterserver is te oud om ernaar te vragen.
+
+The desktop comes first on the GPU from the next login
+Vanaf de volgende aanmelding krijgt het bureaublad voorrang op de GPU
+
+This account has the permission to set priorities, and this session was started without it. Log out and in again through Olo's login screen. If it is the same after that, the login screen is an older one (Doctor says so above) or says why in the journal (journalctl -t olo-login).
+De account mag prioriteiten instellen maar de sessie begon zonder dat recht. Meld u opnieuw aan via Olo. Blijft het zo, dan is het aanmeldscherm verouderd (zie boven) of staat de reden in het journaal (journalctl -t olo-login).
+
+The desktop is set to come first on the GPU
+Het bureaublad is ingesteld voor voorrang op de GPU
+
+This account has the permission to set priorities for its next logins. Whether this display's window server holds it now couldn't be told: it wasn't found among this session's programs.
+De account mag bij volgende aanmeldingen prioriteiten instellen. De vensterserver van dit scherm is niet gevonden tussen de programma’s van de sessie. Het huidige recht kon niet worden gecontroleerd.
+
+The window server still holds the permission to set priorities
+De vensterserver mag nog prioriteiten instellen
+
+From an earlier login, until you log out. Intel's driver gives its drawing the high priority meanwhile (the driver's own answer to it).
+Het recht van een eerdere aanmelding geldt tot u zich afmeldt. Het Intel-stuurprogramma bevestigt dat het tekenen intussen voorrang heeft.
+
+From an earlier login, until you log out.
+Het recht van een eerdere aanmelding geldt tot u zich afmeldt.
+
+Processor {} is kept for the window server
+Processor {} is gereserveerd voor de vensterserver
+
+Every key press and every frame go through app_server's loop and input thread, which have it to themselves: neither your programs nor the system's services run there.
+Elke toetsaanslag en elk beeld gaat door de lus en invoerthread van app_server. Alleen die gebruiken de kern. Uw programma’s en systeemdiensten draaien elders.
+
+Processor {} is kept for app_server's loop and input thread ({}), and your programs run on the others, but the system's (an update, an indexer, a service's build) can still run there. The fix keeps them off it too: systemd starts them on the other {} from now on, and those running now are moved.
+Processor {} is gereserveerd voor de lus en invoerthread van app_server ({}). Uw programma’s gebruiken de andere processors maar systeemdiensten zoals updates, indexering en builds kunnen hier nog draaien. De reparatie verplaatst ze en laat systemd ze voortaan op de andere {} processors starten.
+
+The system's services can run on the window server's core
+Systeemdiensten kunnen op de kern van de vensterserver draaien
+
+No core is kept for the window server now ({}), but systemd still starts the system's services on the other processors. The fix lets them use every one.
+Er is geen kern meer gereserveerd voor de vensterserver ({}), maar systemd start systeemdiensten nog steeds alleen op de andere processors. De reparatie geeft alle processors vrij.
+
+The system's services are kept off processor {}
+Systeemdiensten mogen processor {} niet gebruiken
+
+Let Them Back
+Kern weer toestaan
+
+The system's services are still kept off it.
+Systeemdiensten mogen deze kern nog niet gebruiken.
+
+Now: {} is scheduling.
+Actieve planner: {}

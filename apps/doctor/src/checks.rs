@@ -3062,9 +3062,9 @@ fn memory_kept(roots: &Roots, procs: &[Proc], r: &mut Report) {
         r.findings.push(Finding {
             id: "memory-kept".into(),
             severity: Severity::Advice,
-            title: "The desktop's core can be moved out of memory".into(),
-            detail: "When memory fills (a build's files are enough), the kernel may move part of any program to swap, or drop its code to read it back from disk later: app_server's own, Deskbar's, the sound server's. Each such page is a wait for whoever is typing, watching or listening. Olo's core programs keep their memory in RAM themselves where the account may lock memory without limit; a login's limit is 8 MB. The fix lets it (now, and at every login), and keeps the sound server (PipeWire, WirePlumber) out of swap. Olo's core keeps its memory from its next start: an upgrade from Deskbar's tray, or a login.".into(),
-            fix: Some(Fix { label: "Keep the Core in Memory".into(), root: true, steps }),
+            title: en!("The desktop's core can be moved out of memory").into(),
+            detail: en!("When memory fills (a build's files are enough), the kernel may move part of any program to swap, or drop its code to read it back from disk later: app_server's own, Deskbar's, the sound server's. Each such page is a wait for whoever is typing, watching or listening. Olo's core programs keep their memory in RAM themselves where the account may lock memory without limit; a login's limit is 8 MB. The fix lets it (now, and at every login), and keeps the sound server (PipeWire, WirePlumber) out of swap. Olo's core keeps its memory from its next start: an upgrade from Deskbar's tray, or a login.").into(),
+            fix: Some(Fix { label: en!("Keep the Core in Memory").into(), root: true, steps }),
         });
         return;
     }
@@ -3077,13 +3077,13 @@ fn memory_kept(roots: &Roots, procs: &[Proc], r: &mut Report) {
         Some(p) if locked(p.pid) == 0 => r.findings.push(Finding {
             id: "memory-kept".into(),
             severity: Severity::Advice,
-            title: "The desktop's core keeps its memory from Olo's next start".into(),
-            detail: "The account may lock memory without limit now, but app_server was started before (or is an Olo from before it locked its own): upgrade Olo from Deskbar's tray, or log out and in, and it, Deskbar and the session keep their memory in RAM.".into(),
+            title: en!("The desktop's core keeps its memory from Olo's next start").into(),
+            detail: en!("The account may lock memory without limit now, but app_server was started before (or is an Olo from before it locked its own): upgrade Olo from Deskbar's tray, or log out and in, and it, Deskbar and the session keep their memory in RAM.").into(),
             fix: None,
         }),
         _ => r.fine.push(Fine {
-            title: "The desktop's core stays in memory".into(),
-            detail: "app_server, the session and Deskbar keep their own memory in RAM (no page of theirs is moved to swap, or read back from disk, while someone waits), and the sound server is never swapped.".into(),
+            title: en!("The desktop's core stays in memory").into(),
+            detail: en!("app_server, the session and Deskbar keep their own memory in RAM (no page of theirs is moved to swap, or read back from disk, while someone waits), and the sound server is never swapped.").into(),
         }),
     }
 }
@@ -3127,20 +3127,18 @@ fn swappiness(roots: &Roots, r: &mut Report) {
     let Some(now) = read(&fs.join(SWAPPINESS_PATH)).and_then(|v| v.parse::<u32>().ok()) else { return };
     if now <= 1 {
         r.fine.push(Fine {
-            title: "Programs stay in memory while there's cache to drop".into(),
-            detail: format!("vm.swappiness is {now}: files' cache goes first, and swap is used when memory is truly short."),
+            title: en!("Programs stay in memory while there's cache to drop").into(),
+            detail: en!("vm.swappiness is {}: files' cache goes first, and swap is used when memory is truly short.", now),
         });
         return;
     }
     r.findings.push(Finding {
         id: "swappiness".into(),
         severity: Severity::Advice,
-        title: "Programs' memory is moved to swap while files' cache could go".into(),
-        detail: format!(
-            "vm.swappiness is {now}: when memory fills with files' cache (a build, a big copy), the kernel moves part of programs' own memory to swap to keep more of the cache, and a program waits for it when it's next used. The fix sets it to 1, now and at every start: cache goes first, and swap is used when memory is truly short."
-        ),
+        title: en!("Programs' memory is moved to swap while files' cache could go").into(),
+        detail: en!("vm.swappiness is {}: when memory fills with files' cache (a build, a big copy), the kernel moves part of programs' own memory to swap to keep more of the cache, and a program waits for it when it's next used. The fix sets it to 1, now and at every start: cache goes first, and swap is used when memory is truly short.", now),
         fix: Some(Fix {
-            label: "Keep Programs in Memory".into(),
+            label: en!("Keep Programs in Memory").into(),
             root: true,
             steps: {
                 let mut steps = vec![Step::WriteFile { path: PathBuf::from("/").join(MEMORY_SYSCTL_PATH), content: MEMORY_SYSCTL.into(), mode: 0o644 }];
@@ -3202,15 +3200,15 @@ fn swap_size(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     r.findings.push(Finding {
         id: "swap-size".into(),
         severity: Severity::Suggestion,
-        title: "More swap, for what should be swapped".into(),
-        detail: format!(
+        title: en!("More swap, for what should be swapped").into(),
+        detail: en!(
             "Swap is {} in compressed memory, and the computer has {} of memory. With swap as large as memory, what truly should be moved out when memory is short has room, where now the largest program is stopped once {} are full. Empty, it takes about {} for the kernel's own tables; beyond that, only what's in it, compressed. The fix sets its size to the computer's memory, now and at every start (what's in swap comes back into memory while it's made again).",
             words(total),
             words(memory),
             words(total),
             words(memory / 290)
         ),
-        fix: Some(Fix { label: "Make Swap as Large as Memory".into(), root: true, steps }),
+        fix: Some(Fix { label: en!("Make Swap as Large as Memory").into(), root: true, steps }),
     });
 }
 
@@ -3226,8 +3224,8 @@ fn realtime(roots: &Roots, r: &mut Report) -> bool {
     let most = olo_system::realtime::MOST_PRIORITY;
     if rtprio >= most && long_enough {
         r.fine.push(Fine {
-            title: "Olo's threads are realtime, with no time limit".into(),
-            detail: "app_server's loop and input, the window with the keyboard and sound run before anything else wanting the processor, for as long as they have work: only a thread stuck for 30 s ends its program, with a report.".into(),
+            title: en!("Olo's threads are realtime, with no time limit").into(),
+            detail: en!("app_server's loop and input, the window with the keyboard and sound run before anything else wanting the processor, for as long as they have work: only a thread stuck for 30 s ends its program, with a report.").into(),
         });
         return true;
     }
@@ -3235,8 +3233,8 @@ fn realtime(roots: &Roots, r: &mut Report) -> bool {
         r.findings.push(Finding {
             id: "realtime".into(),
             severity: Severity::Advice,
-            title: "Realtime for Olo's threads starts at your next login".into(),
-            detail: "The account may make its threads realtime now, but this session was started before: log out and in, and app_server, the window with the keyboard and sound run realtime, with no time limit.".into(),
+            title: en!("Realtime for Olo's threads starts at your next login").into(),
+            detail: en!("The account may make its threads realtime now, but this session was started before: log out and in, and app_server, the window with the keyboard and sound run realtime, with no time limit.").into(),
             fix: None,
         });
         return false;
@@ -3244,10 +3242,10 @@ fn realtime(roots: &Roots, r: &mut Report) -> bool {
     r.findings.push(Finding {
         id: "realtime".into(),
         severity: Severity::Problem,
-        title: "Olo's threads can't be realtime without being ended at 200 ms".into(),
+        title: en!("Olo's threads can't be realtime without being ended at 200 ms").into(),
         detail: olo_kit::en!("This account’s realtime priority limit is {}. With rtkit, a program ends when its realtime thread runs for 200 ms without a pause. Allow Realtime raises the limit to {} at your next login so display, input and sound can run in realtime. Olo ends threads that stall for 30 s and reports them.", rtprio, most),
         fix: Some(Fix {
-            label: "Allow Realtime".into(),
+            label: en!("Allow Realtime").into(),
             root: true,
             steps: vec![Step::WriteFile { path: PathBuf::from("/").join(REALTIME_LIMITS_CONF), content: realtime_limits_conf(roots.uid), mode: 0o644 }],
         }),
@@ -3268,14 +3266,14 @@ fn airpods_listening(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let cmdline = std::fs::read(roots.fs.join(format!("proc/{}/cmdline", bluez.pid))).unwrap_or_default();
     let args: Vec<String> = cmdline.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
     if args.iter().any(|a| a == "-E" || a == "--experimental") {
-        r.fine.push(Fine { title: "Bluetooth listens for the AirPods".into(), detail: "BlueZ's advertisement monitor is on: they can connect and switch by themselves.".into() });
+        r.fine.push(Fine { title: en!("Bluetooth listens for the AirPods").into(), detail: en!("BlueZ's advertisement monitor is on: they can connect and switch by themselves.").into() });
         return;
     }
     // Its program: the exe link is root's to read; the command line's
     // first word is anyone's.
     let program = bluez.exe.clone().map(|e| e.trim_end_matches(" (deleted)").to_owned()).or_else(|| args.first().cloned()).filter(|e| e.starts_with('/'));
     let fix = program.map(|program| Fix {
-        label: "Let Bluetooth Listen".into(),
+        label: en!("Let Bluetooth Listen").into(),
         root: true,
         steps: vec![
             Step::WriteFile { path: format!("/{BLUETOOTH_DROP_IN}").into(), content: bluetooth_drop_in(&program, drop_in_hands_free(roots)), mode: 0o644 },
@@ -3286,8 +3284,8 @@ fn airpods_listening(roots: &Roots, procs: &[Proc], r: &mut Report) {
     r.findings.push(Finding {
         id: "airpods-listening".into(),
         severity: Severity::Advice,
-        title: "Bluetooth doesn't listen for the AirPods".into(),
-        detail: "Connecting automatically when you put them in, and switching between this computer and a phone, need their broadcasts heard: BlueZ's advertisement monitor, among its experimental interfaces. The fix starts Bluetooth with them; restarting it disconnects Bluetooth devices for a moment.".into(),
+        title: en!("Bluetooth doesn't listen for the AirPods").into(),
+        detail: en!("Connecting automatically when you put them in, and switching between this computer and a phone, need their broadcasts heard: BlueZ's advertisement monitor, among its experimental interfaces. The fix starts Bluetooth with them; restarting it disconnects Bluetooth devices for a moment.").into(),
         fix,
     });
 }
@@ -3339,12 +3337,13 @@ fn phone(roots: &Roots, r: &mut Report) {
         steps.push(Step::Unit { name: "bluetooth.service".into(), action: UnitAction::Reload });
         steps.push(Step::Unit { name: "bluetooth.service".into(), action: UnitAction::Restart });
     }
+    let detail = r.describe("phone-blueferry", Phrase(en!("Olo now speaks to your phone itself ({}). BlueFerry’s backend would hold the phone’s messages and contacts where Olo’s own can’t reach them. The fix removes BlueFerry and what was installed only for it, and starts Bluetooth as it was before (what’s connected comes back by itself). What BlueFerry kept (its history in ~/.local/state/blueferry and its settings in ~/.config/blueferry) is left for you to keep or delete."), vec![Menu(&["Preferences", "Phone"])]));
     r.findings.push(Finding {
         id: "phone-blueferry".into(),
         severity: Severity::Advice,
-        title: "BlueFerry is installed, and Olo no longer uses it".into(),
-        detail: "Olo now speaks to your phone itself (Preferences ▸ Phone). BlueFerry’s backend would hold the phone’s messages and contacts where Olo’s own can’t reach them. The fix removes BlueFerry and what was installed only for it, and starts Bluetooth as it was before (what’s connected comes back by itself). What BlueFerry kept (its history in ~/.local/state/blueferry and its settings in ~/.config/blueferry) is left for you to keep or delete.".into(),
-        fix: Some(Fix { label: "Remove BlueFerry".into(), root: true, steps }),
+        title: en!("BlueFerry is installed, and Olo no longer uses it").into(),
+        detail,
+        fix: Some(Fix { label: en!("Remove BlueFerry").into(), root: true, steps }),
     });
 }
 
@@ -3370,24 +3369,19 @@ fn phone_link(roots: &Roots, r: &mut Report) {
         r.findings.push(Finding {
             id: "phone-service".into(),
             severity: Severity::Problem,
-            title: "The phone service isn’t running".into(),
-            detail: "A phone is paired, but Olo’s phone service, which its messages, contacts and one-time codes come through, isn’t running: it ended again and again, and the session left it stopped. Logging out and in starts it again; Log Viewer (olo-phone) says why it ended.".into(),
+            title: en!("The phone service isn’t running").into(),
+            detail: en!("A phone is paired, but Olo’s phone service, which its messages, contacts and one-time codes come through, isn’t running: it ended again and again, and the session left it stopped. Logging out and in starts it again; Log Viewer (olo-phone) says why it ended.").into(),
             fix: None,
         });
         return;
     };
     if !state.profiles {
-        let trouble = if state.trouble.is_empty() { "Bluetooth isn’t answering.".to_owned() } else { state.trouble.clone() };
-        r.findings.push(Finding {
-            id: "phone-profiles".into(),
-            severity: Severity::Problem,
-            title: "The phone’s messages can’t reach Olo".into(),
-            detail: format!("Olo’s phone service couldn’t register its profiles (the phone’s messages, its contacts, and the server it tells of new messages) with Bluetooth: {trouble} It tries again every minute, and as soon as Bluetooth starts again."),
-            fix: None,
-        });
+        let trouble = if state.trouble.is_empty() { Phrase(en!("Bluetooth isn’t answering."), vec![]) } else { Data(state.trouble) };
+        let detail = r.describe("phone-profiles", Phrase(en!("Olo’s phone service couldn’t register its profiles (the phone’s messages, its contacts, and the server it tells of new messages) with Bluetooth: {} It tries again every minute, and as soon as Bluetooth starts again."), vec![trouble]));
+        r.findings.push(Finding { id: "phone-profiles".into(), severity: Severity::Problem, title: en!("The phone’s messages can’t reach Olo").into(), detail, fix: None });
         return;
     }
-    let name = if state.name.is_empty() { "The phone".to_owned() } else { format!("“{}”", state.name) };
+    let name = if state.name.is_empty() { Phrase(en!("The phone"), vec![]) } else { Phrase(en!("“{}”"), vec![Data(state.name)]) };
     // The phone is there (BlueZ has it connected) and its messages have
     // not reached Olo for minutes. The service asks again by itself, and
     // every wait of its has an end, so this long is something it can't
@@ -3396,23 +3390,32 @@ fn phone_link(roots: &Roots, r: &mut Report) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let waiting = matches!(state.link, olo_protocol::phone::Link::Away | olo_protocol::phone::Link::Connecting);
     if roots.phone_connected && waiting && state.since > 0 && now.saturating_sub(state.since) > PHONE_STALLED {
-        let why = if state.trouble.is_empty() { String::new() } else { format!(" {}", state.trouble) };
+        let minutes = now.saturating_sub(state.since) / 60;
+        let mut sentences = vec![Phrase(
+            en!("{} is connected over Bluetooth, and for {} minutes Olo’s phone service hasn’t been able to open its messages, though it keeps asking."),
+            vec![name, Data(minutes.to_string())],
+        )];
+        if !state.trouble.is_empty() {
+            sentences.push(Data(state.trouble));
+        }
+        sentences.push(Phrase(
+            en!("The fix starts the phone service afresh. If it’s the same after: on the phone, turn its switches for this computer off and on (its Bluetooth settings), or pair again from {}."),
+            vec![Menu(&["Preferences", "Phone"])],
+        ));
+        let detail = r.describe("phone-messages", List(Join::Sentences, sentences));
         r.findings.push(Finding {
             id: "phone-messages".into(),
             severity: Severity::Problem,
-            title: "The phone is connected, but its messages aren’t reaching Olo".into(),
-            detail: format!(
-                "{name} is connected over Bluetooth, and for {} minutes Olo’s phone service hasn’t been able to open its messages, though it keeps asking.{why} The fix starts the phone service afresh. If it’s the same after: on the phone, turn its switches for this computer off and on (its Bluetooth settings), or pair again from Preferences ▸ Phone.",
-                now.saturating_sub(state.since) / 60
-            ),
-            fix: Some(Fix { label: "Start the Phone Service Again".into(), root: false, steps: vec![Step::Signal { pid: state.pid as i32, signal: libc::SIGTERM }] }),
+            title: en!("The phone is connected, but its messages aren’t reaching Olo").into(),
+            detail,
+            fix: Some(Fix { label: en!("Start the Phone Service Again").into(), root: false, steps: vec![Step::Signal { pid: state.pid as i32, signal: libc::SIGTERM }] }),
         });
         return;
     }
-    r.fine.push(Fine {
-        title: "The phone’s messages can reach Olo".into(),
-        detail: format!("Olo’s phone service is running, its profiles registered with Bluetooth. {name}: {}.", state.link.words().trim_end_matches('.')),
-    });
+    let title = en!("The phone’s messages can reach Olo");
+    let link = Phrase(state.link.words().trim_end_matches('.'), vec![]);
+    let detail = r.describe(title, Phrase(en!("Olo’s phone service is running, its profiles registered with Bluetooth. {}: {}."), vec![name, link]));
+    r.fine.push(Fine { title: title.into(), detail });
 }
 
 /// BlueZ's settings file.
@@ -3516,13 +3519,14 @@ fn phone_class(roots: &Roots, procs: &[Proc], r: &mut Report) {
     // minor classes: BlueZ takes no more); without it, the settings.
     let says = roots.bluetooth_class.map(|c| c & 0x1ffc == HANDS_FREE);
     if says.unwrap_or(set && drop_in_hands_free(roots)) {
-        r.fine.push(Fine { title: "Bluetooth presents this computer as an iPhone expects".into(), detail: "As a hands-free device: an iPhone offers its messages and contacts to it.".into() });
+        r.fine
+            .push(Fine { title: en!("Bluetooth presents this computer as an iPhone expects").into(), detail: en!("As a hands-free device: an iPhone offers its messages and contacts to it.").into() });
         return;
     }
     let (severity, title) = if roots.iphone {
-        (Severity::Problem, "Bluetooth doesn’t present this computer as an iPhone expects")
+        (Severity::Problem, en!("Bluetooth doesn’t present this computer as an iPhone expects"))
     } else {
-        (Severity::Advice, "For an iPhone: have Bluetooth present this computer as one expects")
+        (Severity::Advice, en!("For an iPhone: have Bluetooth present this computer as one expects"))
     };
     // The class, in BlueZ's settings; and, since BlueZ's hostname plugin
     // puts its own over it (a laptop's, from the chassis: Ben's, after
@@ -3554,13 +3558,8 @@ fn phone_class(roots: &Roots, procs: &[Proc], r: &mut Report) {
         steps.push(Step::Unit { name: "bluetooth.service".into(), action: UnitAction::Reload });
     }
     steps.push(Step::Unit { name: "bluetooth.service".into(), action: UnitAction::Restart });
-    r.findings.push(Finding {
-        id: "phone-class".into(),
-        severity,
-        title: title.into(),
-        detail: "An iPhone offers its messages and contacts to a computer (Show Notifications and Sync Contacts, under it in the iPhone’s Bluetooth settings) by what the computer says it is as they pair, and it offers its contacts to one that says it’s a hands-free device; this one says it’s a laptop. The fix has Bluetooth say so from now on (Class in /etc/bluetooth/main.conf, and Bluetooth started without its hostname plugin, which would put a laptop’s class over it; the computer’s name kept) and starts it again. An iPhone paired before: forget this computer on the iPhone, remove the iPhone in Preferences ▸ Bluetooth, and pair again (Preferences ▸ Phone). The iPhone may then also offer this computer for calls’ sound, and other devices see it as a headset.".into(),
-        fix: Some(Fix { label: "Present as Hands-Free".into(), root: true, steps }),
-    });
+    let detail = r.describe("phone-class", Phrase(en!("An iPhone offers its messages and contacts to a computer (Show Notifications and Sync Contacts, under it in the iPhone’s Bluetooth settings) by what the computer says it is as they pair, and it offers its contacts to one that says it’s a hands-free device; this one says it’s a laptop. The fix has Bluetooth say so from now on (Class in /etc/bluetooth/main.conf, and Bluetooth started without its hostname plugin, which would put a laptop’s class over it; the computer’s name kept) and starts it again. An iPhone paired before: forget this computer on the iPhone, remove the iPhone in {}, and pair again ({}). The iPhone may then also offer this computer for calls’ sound, and other devices see it as a headset."), vec![Menu(&["Preferences", "Bluetooth"]), Menu(&["Preferences", "Phone"])]));
+    r.findings.push(Finding { id: "phone-class".into(), severity, title: title.into(), detail, fix: Some(Fix { label: en!("Present as Hands-Free").into(), root: true, steps }) });
 }
 
 /// The voice services' sound (olo-voice, olo-airpods): PipeWire's thread
@@ -3581,19 +3580,17 @@ fn voice_realtime(roots: &Roots, procs: &[Proc], leave: bool, r: &mut Report) {
             not.push(t.program.clone());
         }
     }
-    if not.is_empty() {
-        r.fine.push(Fine { title: "Voice processing's sound is realtime".into(), detail: "The voice services' sound threads are realtime.".into() });
+    let Some(names) = not.into_iter().map(Data).reduce(|a, b| Phrase(en!("{} and {}"), vec![a, b])) else {
+        r.fine.push(Fine { title: en!("Voice processing's sound is realtime").into(), detail: en!("The voice services' sound threads are realtime.").into() });
         return;
-    }
+    };
+    let detail = r.describe("voice-realtime", Phrase(en!("{} started before the account could make threads realtime itself, and their sound runs at its nice: under load, a frame of a voice can wait behind other work, a click in a call. The fix makes their sound threads realtime now, with no time limit."), vec![names]));
     r.findings.push(Finding {
         id: "voice-realtime".into(),
         severity: Severity::Advice,
-        title: "Voice processing's sound isn't realtime".into(),
-        detail: format!(
-            "{} started before the account could make threads realtime itself, and their sound runs at its nice: under load, a frame of a voice can wait behind other work, a click in a call. The fix makes their sound threads realtime now, with no time limit.",
-            not.join(" and ")
-        ),
-        fix: Some(Fix { label: "Make It Realtime".into(), root: false, steps: Vec::new() }),
+        title: en!("Voice processing's sound isn't realtime").into(),
+        detail,
+        fix: Some(Fix { label: en!("Make It Realtime").into(), root: false, steps: Vec::new() }),
     });
 }
 
@@ -3688,8 +3685,8 @@ fn util_clamp(roots: &Roots, r: &mut Report) {
         r.findings.push(Finding {
             id: "uclamp".into(),
             severity: Severity::Advice,
-            title: "This kernel can't keep frames on the fast cores".into(),
-            detail: "It's built without utilization clamping (CONFIG_UCLAMP_TASK): on a computer of fast and slow cores, a frame after a pause may run on a slow core at a low clock, three or four times as long.".into(),
+            title: en!("This kernel can't keep frames on the fast cores").into(),
+            detail: en!("It's built without utilization clamping (CONFIG_UCLAMP_TASK): on a computer of fast and slow cores, a frame after a pause may run on a slow core at a low clock, three or four times as long.").into(),
             fix: None,
         });
         return;
@@ -3698,12 +3695,10 @@ fn util_clamp(roots: &Roots, r: &mut Report) {
         Ok(cap) if cap < 1024 => r.findings.push(Finding {
             id: "uclamp".into(),
             severity: Severity::Problem,
-            title: "Frames' threads can't ask for the fast cores".into(),
-            detail: format!(
-                "kernel.sched_util_clamp_min is {cap} (of 1024): app_server and every window ask the scheduler for a fast core at a high clock while they draw, and get no more than that, so a frame after a pause can run on a slow core at a low clock, three or four times as long. The fix sets it to 1024, now and at every boot."
-            ),
+            title: en!("Frames' threads can't ask for the fast cores").into(),
+            detail: en!("kernel.sched_util_clamp_min is {} (of 1024): app_server and every window ask the scheduler for a fast core at a high clock while they draw, and get no more than that, so a frame after a pause can run on a slow core at a low clock, three or four times as long. The fix sets it to 1024, now and at every boot.", cap),
             fix: Some(Fix {
-                label: "Allow Fast Cores".into(),
+                label: en!("Allow Fast Cores").into(),
                 root: true,
                 steps: vec![
                     Step::WriteFile { path: PathBuf::from("/").join(UTIL_CLAMP_CONF_PATH), content: UTIL_CLAMP_CONF.into(), mode: 0o644 },
@@ -3711,7 +3706,7 @@ fn util_clamp(roots: &Roots, r: &mut Report) {
                 ],
             }),
         }),
-        _ => r.fine.push(Fine { title: "Frames run on the fast cores".into(), detail: "app_server and every window can ask the scheduler for a fast core at a high clock while they draw.".into() }),
+        _ => r.fine.push(Fine { title: en!("Frames run on the fast cores").into(), detail: en!("app_server and every window can ask the scheduler for a fast core at a high clock while they draw.").into() }),
     }
 }
 
@@ -3742,8 +3737,8 @@ fn session_weight(roots: &Roots, r: &mut Report) {
     let (Some(ours), Some(theirs)) = (weight(scope, "cpu.weight"), weight(&format!("user@{}.service", roots.uid), "cpu.weight")) else { return };
     if ours >= theirs {
         r.fine.push(Fine {
-            title: "The desktop's share of the processor is the account's services'".into(),
-            detail: format!("Olo's session weighs {ours} beside your own services' {theirs}: under load, a browser or a build run as a service can't take more of the processor than the desktop has."),
+            title: en!("The desktop's share of the processor is the account's services'").into(),
+            detail: en!("Olo's session weighs {} beside your own services' {}: under load, a browser or a build run as a service can't take more of the processor than the desktop has.", ours, theirs),
         });
         return;
     }
@@ -3759,12 +3754,14 @@ fn session_weight(roots: &Roots, r: &mut Report) {
     r.findings.push(Finding {
         id: "session-weight".into(),
         severity: Severity::Problem,
-        title: "Your own services get five times the desktop's share of the processor".into(),
-        detail: format!(
-            "The processor is shared between groups of programs before any program's priority counts. uresourced gives your account's services (a browser started from the desktop, a build or cache service) a weight of {theirs}, made for desktops whose shell runs among them; Olo's session, where app_server, every app and the terminal's jobs run, has {ours}. Under load the desktop then gets {:.0}% of what those services get, and lowering a build's priority doesn't help. The fix gives login sessions the same weight, now and at every login.",
-            ours as f64 / theirs as f64 * 100.0
+        title: en!("Your own services get five times the desktop's share of the processor").into(),
+        detail: en!(
+            "The processor is shared between groups of programs before any program's priority counts. uresourced gives your account's services (a browser started from the desktop, a build or cache service) a weight of {}, made for desktops whose shell runs among them; Olo's session, where app_server, every app and the terminal's jobs run, has {}. Under load the desktop then gets {}% of what those services get, and lowering a build's priority doesn't help. The fix gives login sessions the same weight, now and at every login.",
+            theirs,
+            ours,
+            format!("{:.0}", ours as f64 / theirs as f64 * 100.0)
         ),
-        fix: Some(Fix { label: "Give the Desktop Its Share".into(), root: true, steps }),
+        fix: Some(Fix { label: en!("Give the Desktop Its Share").into(), root: true, steps }),
     });
 }
 
@@ -3783,25 +3780,35 @@ fn session_groups(roots: &Roots, r: &mut Report) {
     let olo = roots.fs.join(format!("sys/fs/cgroup/user.slice/user-{}.slice/{scope}/olo", roots.uid));
     let divided = olo.join("bg/memory.high").exists() && read(&olo.join("desk/cgroup.procs")).is_some_and(|list| !list.trim().is_empty());
     if divided {
-        r.fine.push(Fine {
-            title: "The desktop and background work are kept apart".into(),
-            detail: "This session is divided in two: compilers and linkers can be given only the processors and the memory the desktop isn't using (Preferences ▸ Performance, Give compilers and linkers only spare memory).".into(),
-        });
+        let title = en!("The desktop and background work are kept apart");
+        let detail = r.describe(
+            title,
+            Phrase(
+                en!("This session is divided in two: compilers and linkers can be given only the processors and the memory the desktop isn't using ({}, {})."),
+                vec![Menu(&["Preferences", "Performance"]), Phrase(en!("Give compilers and linkers only spare memory"), vec![])],
+            ),
+        );
+        r.fine.push(Fine { title: title.into(), detail });
         return;
     }
     if std::fs::read_to_string(roots.fs.join(DELEGATE_CONF)).is_ok_and(|text| text == DELEGATE_CONF_TEXT) {
         r.fine.push(Fine {
-            title: "The session delegation setting is installed".into(),
-            detail: "This session isn't divided into the desktop and background work, though: it was started before the setting, or the login screen skipped it. Log out and in again through Olo's login screen; if it still isn't, the login screen says why in the journal (journalctl -t olo-login).".into(),
+            title: en!("The session delegation setting is installed").into(),
+            detail: en!("This session isn't divided into the desktop and background work, though: it was started before the setting, or the login screen skipped it. Log out and in again through Olo's login screen; if it still isn't, the login screen says why in the journal (journalctl -t olo-login).").into(),
         });
         return;
     }
+    let detail = r.describe("session-groups", Phrase(en!("Olo's login screen can divide your session in two, the desktop and background work, so that compilers and linkers run when the desktop leaves the processors idle and are the first to give up memory when it runs short ({}, {}). systemd leaves such a division alone only where a setting for login sessions says so. This writes that setting. It applies to sessions started afterwards: log out and in again, or restart."), vec![Menu(&["Preferences", "Performance"]), Phrase(en!("Give compilers and linkers only spare memory"), vec![])]));
     r.findings.push(Finding {
         id: "session-groups".into(),
         severity: Severity::Advice,
-        title: "Builds can't be kept apart from the desktop".into(),
-        detail: "Olo's login screen can divide your session in two, the desktop and background work, so that compilers and linkers run when the desktop leaves the processors idle and are the first to give up memory when it runs short (Preferences ▸ Performance, Give compilers and linkers only spare memory). systemd leaves such a division alone only where a setting for login sessions says so. This writes that setting. It applies to sessions started afterwards: log out and in again, or restart.".into(),
-        fix: Some(Fix { label: "Let Olo Divide Sessions".into(), root: true, steps: vec![Step::WriteFile { path: PathBuf::from("/").join(DELEGATE_CONF), content: DELEGATE_CONF_TEXT.into(), mode: 0o644 }] }),
+        title: en!("Builds can't be kept apart from the desktop").into(),
+        detail,
+        fix: Some(Fix {
+            label: en!("Let Olo Divide Sessions").into(),
+            root: true,
+            steps: vec![Step::WriteFile { path: PathBuf::from("/").join(DELEGATE_CONF), content: DELEGATE_CONF_TEXT.into(), mode: 0o644 }],
+        }),
     });
 }
 
@@ -3821,21 +3828,28 @@ fn gpu_first() -> Option<bool> {
 /// earlier login or doesn't. Its fix is the one a batch never takes
 /// ([`Fix::batchable`]).
 pub(crate) fn desktop_first_offer(uid: u32, running_with_it: bool) -> Finding {
-    let now = if running_with_it { " This session has it from an earlier login and keeps it until you log out: without this, the next one starts without it." } else { "" };
+    let why = en!("Olo's window server waits its turn among the programs that draw with the Intel GPU. Moved to the front, its drawing goes ahead of theirs.");
+    let permission = if running_with_it {
+        en!(
+            "From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back. This session has it from an earlier login and keeps it until you log out: without this, the next one starts without it."
+        )
+    } else {
+        en!(
+            "From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back."
+        )
+    };
     Finding {
         id: "compositor-first".into(),
         severity: Severity::Suggestion,
-        title: "The desktop can come first on the GPU".into(),
+        title: en!("The desktop can come first on the GPU").into(),
         // (What it is for; then the permission, said by itself and of the
         // window server by name, and when it starts: both reviewers'
         // looks, 2026-11-21, found the permission buried in the middle of
         // one paragraph and an "it" to work out. How it is undone isn't
         // here: Doctor lists what it changed with a button to put it
         // back, as for every fix.)
-        detail: format!(
-            "Olo's window server waits its turn among the programs that draw with the Intel GPU. Moved to the front, its drawing goes ahead of theirs.\n\nFrom your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo\u{a0}Doctor can take it back.{now}"
-        ),
-        fix: Some(Fix { label: "Put the Desktop First".into(), root: true, steps: vec![Step::SetCompositorGrant { uid, enabled: true }] }),
+        detail: format!("{why}\n\n{permission}"),
+        fix: Some(Fix { label: en!("Put the Desktop First").into(), root: true, steps: vec![Step::SetCompositorGrant { uid, enabled: true }] }),
     }
 }
 
@@ -3881,45 +3895,49 @@ fn compositor_first(roots: &Roots, procs: &[Proc], r: &mut Report) {
         r.findings.push(Finding {
             id: "compositor-first-old".into(),
             severity: Severity::Advice,
-            title: "An older switch still lets every account set priorities".into(),
-            detail: format!("{} gave every account's Olo session the permission to set scheduling priorities, with the login screen of 2026-11-20. Olo's login screen goes by a file for each account now and doesn't read this one; a login screen of that day still installed would. Removing it changes nothing for a session that is running.", old.display()),
-            fix: Some(Fix { label: "Remove the Older Switch".into(), root: true, steps: vec![Step::RemoveFile { path: old }] }),
+            title: en!("An older switch still lets every account set priorities").into(),
+            detail: en!("{} gave every account's Olo session the permission to set scheduling priorities, with the login screen of 2026-11-20. Olo's login screen goes by a file for each account now and doesn't read this one; a login screen of that day still installed would. Removing it changes nothing for a session that is running.", old.display()),
+            fix: Some(Fix { label: en!("Remove the Older Switch").into(), root: true, steps: vec![Step::RemoveFile { path: old }] }),
         });
     }
     match (chosen, held, roots.gpu_first) {
         (true, Some(true), Some(true)) => r.fine.push(Fine {
-            title: "The desktop comes first on the GPU".into(),
-            detail: "Intel's driver gives the window server's drawing its high priority (the driver's own answer to it): this account was given the permission to set priorities at login, and the window server alone holds it.".into(),
+            title: en!("The desktop comes first on the GPU").into(),
+            detail: en!("Intel's driver gives the window server's drawing its high priority (the driver's own answer to it): this account was given the permission to set priorities at login, and the window server alone holds it.").into(),
         }),
         (true, Some(true), Some(false)) => r.findings.push(Finding {
             id: "compositor-first-refused".into(),
             severity: Severity::Advice,
-            title: "The window server may set priorities, yet the GPU doesn't put it first".into(),
-            detail: "This account was given the permission at login and the window server holds it, but Intel's driver answers that its drawing gets the ordinary priority. The kernel's security policy can refuse what the permission allows, and says so in the journal (journalctl -b -g sys_nice). Nothing here mends that.".into(),
+            title: en!("The window server may set priorities, yet the GPU doesn't put it first").into(),
+            detail: en!("This account was given the permission at login and the window server holds it, but Intel's driver answers that its drawing gets the ordinary priority. The kernel's security policy can refuse what the permission allows, and says so in the journal (journalctl -b -g sys_nice). Nothing here mends that.").into(),
             fix: None,
         }),
         (true, Some(true), None) => r.fine.push(Fine {
-            title: "The window server may set priorities".into(),
-            detail: "This account was given the permission at login, for the GPU's high priority, and the window server alone holds it. Whether the driver gives it that priority isn't known here: this driver doesn't say, or the window server is one from before it asked.".into(),
+            title: en!("The window server may set priorities").into(),
+            detail: en!("This account was given the permission at login, for the GPU's high priority, and the window server alone holds it. Whether the driver gives it that priority isn't known here: this driver doesn't say, or the window server is one from before it asked.").into(),
         }),
         (true, Some(false), _) => r.findings.push(Finding {
             id: "compositor-grant-status".into(),
             severity: Severity::Advice,
-            title: "The desktop comes first on the GPU from the next login".into(),
-            detail: "This account has the permission to set priorities, and this session was started without it. Log out and in again through Olo's login screen. If it is the same after that, the login screen is an older one (Doctor says so above) or says why in the journal (journalctl -t olo-login).".into(),
+            title: en!("The desktop comes first on the GPU from the next login").into(),
+            detail: en!("This account has the permission to set priorities, and this session was started without it. Log out and in again through Olo's login screen. If it is the same after that, the login screen is an older one (Doctor says so above) or says why in the journal (journalctl -t olo-login).").into(),
             fix: None,
         }),
         (true, None, _) => r.findings.push(Finding {
             id: "compositor-grant-status".into(),
             severity: Severity::Advice,
-            title: "The desktop is set to come first on the GPU".into(),
-            detail: "This account has the permission to set priorities for its next logins. Whether this display's window server holds it now couldn't be told: it wasn't found among this session's programs.".into(),
+            title: en!("The desktop is set to come first on the GPU").into(),
+            detail: en!("This account has the permission to set priorities for its next logins. Whether this display's window server holds it now couldn't be told: it wasn't found among this session's programs.").into(),
             fix: None,
         }),
         (false, Some(true), first) => {
             r.fine.push(Fine {
-                title: "The window server still holds the permission to set priorities".into(),
-                detail: format!("From an earlier login, until you log out.{}", if first == Some(true) { " Intel's driver gives its drawing the high priority meanwhile (the driver's own answer to it)." } else { "" }),
+                title: en!("The window server still holds the permission to set priorities").into(),
+                detail: if first == Some(true) {
+                    en!("From an earlier login, until you log out. Intel's driver gives its drawing the high priority meanwhile (the driver's own answer to it).")
+                } else {
+                    en!("From an earlier login, until you log out.")
+                }.into(),
             });
             r.findings.push(desktop_first_offer(roots.uid, true));
         }
@@ -3940,32 +3958,39 @@ fn kept_core(roots: &Roots, r: &mut Report) {
     if steps.is_empty() {
         if settings.keep_core {
             r.fine.push(Fine {
-                title: format!("Processor {list} is kept for the window server"),
-                detail: "Every key press and every frame go through app_server's loop and input thread, which have it to themselves: neither your programs nor the system's services run there.".into(),
+                title: en!("Processor {} is kept for the window server", list),
+                detail: en!("Every key press and every frame go through app_server's loop and input thread, which have it to themselves: neither your programs nor the system's services run there.")
+                    .into(),
             });
         }
         return;
     }
-    r.findings.push(if settings.keep_core {
+    let finding = if settings.keep_core {
+        let detail = r.describe("kept-core", Phrase(en!("Processor {} is kept for app_server's loop and input thread ({}), and your programs run on the others, but the system's (an update, an indexer, a service's build) can still run there. The fix keeps them off it too: systemd starts them on the other {} from now on, and those running now are moved."), vec![Data(list), Menu(&["Preferences", "Performance", "Scheduler"]), Data((online.len() - kept.len()).to_string())]));
         Finding {
             id: "kept-core".into(),
             severity: Severity::Advice,
-            title: "The system's services can run on the window server's core".into(),
-            detail: format!(
-                "Processor {list} is kept for app_server's loop and input thread (Preferences ▸ Performance ▸ Scheduler), and your programs run on the others, but the system's (an update, an indexer, a service's build) can still run there. The fix keeps them off it too: systemd starts them on the other {} from now on, and those running now are moved.",
-                online.len() - kept.len()
-            ),
-            fix: Some(Fix { label: "Keep Them Off".into(), root: true, steps }),
+            title: en!("The system's services can run on the window server's core").into(),
+            detail,
+            fix: Some(Fix { label: en!("Keep Them Off").into(), root: true, steps }),
         }
     } else {
+        let detail = r.describe(
+            "kept-core",
+            Phrase(
+                en!("No core is kept for the window server now ({}), but systemd still starts the system's services on the other processors. The fix lets them use every one."),
+                vec![Menu(&["Preferences", "Performance", "Scheduler"])],
+            ),
+        );
         Finding {
             id: "kept-core".into(),
             severity: Severity::Advice,
-            title: format!("The system's services are kept off processor {list}"),
-            detail: "No core is kept for the window server now (Preferences ▸ Performance ▸ Scheduler), but systemd still starts the system's services on the other processors. The fix lets them use every one.".into(),
-            fix: Some(Fix { label: "Let Them Back".into(), root: true, steps }),
+            title: en!("The system's services are kept off processor {}", list),
+            detail,
+            fix: Some(Fix { label: en!("Let Them Back").into(), root: true, steps }),
         }
-    });
+    };
+    r.findings.push(finding);
 }
 
 /// A PCI device, as sysfs has it.
@@ -7574,6 +7599,51 @@ mod tests {
         assert_eq!(f.fix.unwrap().label, "Set Them Again");
         save(&followed, 1);
         assert!(scan(&roots).find("power-modes:changed").is_none(), "just written: the follower may be on its way");
+    }
+
+    #[test]
+    fn the_window_translates_the_phone_path_but_keeps_the_service_error() {
+        crate::test_language::in_language("de", || {
+            let (fs, mut roots) = machine("phone-words");
+            let backend = fs.join(PHONE_BACKEND[0]);
+            std::fs::create_dir_all(backend.parent().unwrap()).unwrap();
+            std::fs::write(backend, "").unwrap();
+            roots.phone = true;
+            roots.temp.runtime = fs.join("run/user/1000");
+            std::fs::create_dir_all(&roots.temp.runtime).unwrap();
+            let state = olo_protocol::phone::PhoneState { pid: 900, trouble: "sam (E42)".into(), ..Default::default() };
+            std::fs::write(roots.temp.runtime.join("olo-phone.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+            let mut r = Report::default();
+            phone(&roots, &mut r);
+            phone_link(&roots, &mut r);
+            let report = serde_json::to_value(&r).unwrap();
+            assert!(r.find("phone-blueferry").unwrap().detail.contains("Preferences ▸ Phone"));
+            for (lang, path, again) in [("de", "Einstellungen\u{a0}▸\u{a0}Telefon", "jede Minute"), ("ja", "環境設定\u{a0}▸\u{a0}電話", "1分ごと")] {
+                let text = crate::app::shown(&r, lang);
+                for part in [path, "sam (E42)", again] {
+                    assert!(text.contains(part), "missing {part} in {text}");
+                }
+            }
+            assert_eq!(serde_json::to_value(&r).unwrap(), report);
+        });
+    }
+
+    #[test]
+    fn the_window_explains_the_scope_and_duration_of_desktop_priority() {
+        crate::test_language::in_language("ja", || {
+            for active in [false, true] {
+                let mut r = Report::default();
+                r.findings.push(desktop_first_offer(1000, active));
+                for (lang, who, scope, previous) in [("ja", "次回のログイン", "すべてのプロセス", "以前のログイン"), ("de", "nächsten Anmeldung", "jedes Prozesses", "früheren Anmeldung")]
+                {
+                    let text = crate::app::shown(&r, lang);
+                    for part in [who, scope, "Olo\u{a0}Doctor"] {
+                        assert!(text.contains(part), "missing {part} in {text}");
+                    }
+                    assert_eq!(text.contains(previous), active, "{text}");
+                }
+            }
+        });
     }
 
     #[test]

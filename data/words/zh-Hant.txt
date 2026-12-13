@@ -8621,7 +8621,7 @@ Keep Only on This Computer
 僅在本機保留
 
 Keep Them Off
-保持關閉
+排除此核心
 
 Keep a busy program’s turn short
 縮短忙碌程式的每輪執行時間
@@ -28590,3 +28590,297 @@ Olo 在 /{} 中指定能監看檔案的程式數量和能監看的檔案數量�
 
 Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
 「提高上限」讓程式從現在起和每次啟動後都能監看所有需要的檔案，每個程式最多能保留 {} 則待處理的變更通知。只有監看檔案期間，每個檔案才會占用少量核心記憶體。
+
+The desktop's core can be moved out of memory
+桌面核心程式可能被移出記憶體
+
+When memory fills (a build's files are enough), the kernel may move part of any program to swap, or drop its code to read it back from disk later: app_server's own, Deskbar's, the sound server's. Each such page is a wait for whoever is typing, watching or listening. Olo's core programs keep their memory in RAM themselves where the account may lock memory without limit; a login's limit is 8 MB. The fix lets it (now, and at every login), and keeps the sound server (PipeWire, WirePlumber) out of swap. Olo's core keeps its memory from its next start: an upgrade from Deskbar's tray, or a login.
+光是建置產生的檔案就可能佔滿記憶體。此時核心可將任何程式的部分記憶體移到交換空間，或捨棄程式碼，稍後再從磁碟讀取。app_server、Deskbar 和音效伺服器也不例外。每讀回一頁，打字、畫面或聲音都得等候。帳號若能不限容量地鎖定記憶體，Olo 的核心程式就能常駐記憶體。登入時的上限是 8 MB。修正後會立刻及在每次登入時解除限制，並避免將音效伺服器（PipeWire、WirePlumber）移到交換空間。請從 Deskbar 的系統匣升級 Olo 或重新登入，讓核心程式從下次啟動起常駐記憶體。
+
+Keep the Core in Memory
+讓核心程式常駐記憶體
+
+The desktop's core keeps its memory from Olo's next start
+下次啟動 Olo 時桌面核心程式將常駐記憶體
+
+The account may lock memory without limit now, but app_server was started before (or is an Olo from before it locked its own): upgrade Olo from Deskbar's tray, or log out and in, and it, Deskbar and the session keep their memory in RAM.
+帳號現在可以不限容量地鎖定記憶體，但 app_server 已經啟動或版本較舊，還不會鎖定記憶體。請從 Deskbar 的系統匣升級 Olo 或重新登入，讓 app_server、Deskbar 和工作階段常駐記憶體。
+
+The desktop's core stays in memory
+桌面核心程式常駐記憶體
+
+app_server, the session and Deskbar keep their own memory in RAM (no page of theirs is moved to swap, or read back from disk, while someone waits), and the sound server is never swapped.
+app_server、工作階段和 Deskbar 將自己的資料留在記憶體，無須等候從交換空間或磁碟讀回頁面。音效伺服器也不會移到交換空間。
+
+Programs stay in memory while there's cache to drop
+只要還能縮減快取，程式就會留在記憶體中
+
+vm.swappiness is {}: files' cache goes first, and swap is used when memory is truly short.
+vm.swappiness 為 {}。核心先縮減檔案快取，確實缺少記憶體時才使用交換空間。
+
+Programs' memory is moved to swap while files' cache could go
+還能縮減檔案快取時，核心卻將程式移到交換空間
+
+vm.swappiness is {}: when memory fills with files' cache (a build, a big copy), the kernel moves part of programs' own memory to swap to keep more of the cache, and a program waits for it when it's next used. The fix sets it to 1, now and at every start: cache goes first, and swap is used when memory is truly short.
+vm.swappiness 為 {}。建置或大量複製檔案時，檔案快取可能佔滿記憶體。核心為了保留更多快取，會將程式的部分記憶體移到交換空間，下次存取時程式就得等候。修正後會立刻及在每次開機時設為 1，先縮減快取，確實缺少記憶體時才使用交換空間。
+
+Keep Programs in Memory
+讓程式留在記憶體
+
+More swap, for what should be swapped
+擴充交換空間以備記憶體不足
+
+Swap is {} in compressed memory, and the computer has {} of memory. With swap as large as memory, what truly should be moved out when memory is short has room, where now the largest program is stopped once {} are full. Empty, it takes about {} for the kernel's own tables; beyond that, only what's in it, compressed. The fix sets its size to the computer's memory, now and at every start (what's in swap comes back into memory while it's made again).
+壓縮記憶體中的交換空間為 {}，電腦有 {} 記憶體。將交換空間擴充到與記憶體一樣大，記憶體不足時就有足夠的地方暫存資料。現在只要 {} 用完，最大的程式就會停止。空的交換空間約需 {} 存放核心的資料表，其餘只佔壓縮後資料的實際大小。修正後會立刻及在每次開機時調整容量。重建期間資料會先回到記憶體。
+
+Make Swap as Large as Memory
+設為與記憶體一樣大
+
+Olo's threads are realtime, with no time limit
+Olo 的執行緒可即時執行，沒有時限
+
+app_server's loop and input, the window with the keyboard and sound run before anything else wanting the processor, for as long as they have work: only a thread stuck for 30 s ends its program, with a report.
+app_server 的主迴圈與輸入執行緒、接收鍵盤輸入的視窗和音效處理只要有工作就會優先執行。只有執行緒卡住 30 秒才會結束程式並產生報告。
+
+Realtime for Olo's threads starts at your next login
+Olo 的執行緒將從下次登入起即時執行
+
+The account may make its threads realtime now, but this session was started before: log out and in, and app_server, the window with the keyboard and sound run realtime, with no time limit.
+帳號現在可以自行讓執行緒即時執行，但這個工作階段開始得更早。請重新登入，讓 app_server、接收鍵盤輸入的視窗和音效處理即時執行，不受時間限制。
+
+Bluetooth listens for the AirPods
+藍牙正在接收 AirPods 的廣播
+
+BlueZ's advertisement monitor is on: they can connect and switch by themselves.
+BlueZ 已開啟廣播監聽，AirPods 可以自動連線及切換裝置。
+
+Let Bluetooth Listen
+開啟廣播監聽
+
+Bluetooth doesn't listen for the AirPods
+藍牙未接收 AirPods 的廣播
+
+Connecting automatically when you put them in, and switching between this computer and a phone, need their broadcasts heard: BlueZ's advertisement monitor, among its experimental interfaces. The fix starts Bluetooth with them; restarting it disconnects Bluetooth devices for a moment.
+戴上 AirPods 時要自動連線，或在這部電腦和手機之間切換，都必須接收 AirPods 的廣播。修正後會啟用 BlueZ 的實驗性介面（包括廣播監聽）並重新啟動藍牙。藍牙裝置會暫時中斷連線。
+
+Olo now speaks to your phone itself ({}). BlueFerry’s backend would hold the phone’s messages and contacts where Olo’s own can’t reach them. The fix removes BlueFerry and what was installed only for it, and starts Bluetooth as it was before (what’s connected comes back by itself). What BlueFerry kept (its history in ~/.local/state/blueferry and its settings in ~/.config/blueferry) is left for you to keep or delete.
+Olo 現在直接與手機通訊（{}）。BlueFerry 的背景服務會獨佔簡訊和聯絡人的存取權，讓 Olo 無法讀取。修正後會移除 BlueFerry 和僅供它使用的套件，按原設定重新啟動藍牙。裝置會自動重新連線。您可以保留或刪除 ~/.local/state/blueferry 中的記錄和 ~/.config/blueferry 中的設定。
+
+BlueFerry is installed, and Olo no longer uses it
+已安裝 BlueFerry，但 Olo 已不再使用
+
+Remove BlueFerry
+移除 BlueFerry
+
+The phone service isn’t running
+手機服務未執行
+
+A phone is paired, but Olo’s phone service, which its messages, contacts and one-time codes come through, isn’t running: it ended again and again, and the session left it stopped. Logging out and in starts it again; Log Viewer (olo-phone) says why it ended.
+手機已配對，但負責接收簡訊、聯絡人和一次性驗證碼的 Olo 手機服務反覆結束，工作階段已停止重新啟動服務。重新登入即可啟動。請在記錄檢視器中查看 olo-phone 的結束原因。
+
+Olo’s phone service couldn’t register its profiles (the phone’s messages, its contacts, and the server it tells of new messages) with Bluetooth: {} It tries again every minute, and as soon as Bluetooth starts again.
+Olo 手機服務無法向藍牙註冊簡訊、聯絡人和新簡訊通知所需的設定檔（{}）。服務會每分鐘重試一次，藍牙重新啟動時也會立即重試。
+
+The phone’s messages can’t reach Olo
+Olo 收不到手機簡訊
+
+The phone
+手機
+
+{} is connected over Bluetooth, and for {} minutes Olo’s phone service hasn’t been able to open its messages, though it keeps asking.
+{}已透過藍牙連線，但 Olo 手機服務已反覆嘗試開啟簡訊 {} 分鐘，仍未成功。
+
+The fix starts the phone service afresh. If it’s the same after: on the phone, turn its switches for this computer off and on (its Bluetooth settings), or pair again from {}.
+修正後會重新啟動手機服務。如果問題依舊，請在手機的藍牙設定中關閉再開啟這部電腦的各個選項，或在{}中重新配對。
+
+The phone is connected, but its messages aren’t reaching Olo
+手機已連線，但 Olo 收不到簡訊
+
+Start the Phone Service Again
+重新啟動手機服務
+
+The phone’s messages can reach Olo
+Olo 可以收到手機簡訊
+
+Olo’s phone service is running, its profiles registered with Bluetooth. {}: {}.
+Olo 手機服務正在執行，已向藍牙註冊設定檔。{}的狀態為「{}」。
+
+Bluetooth presents this computer as an iPhone expects
+藍牙向 iPhone 回報了預期的裝置類型
+
+As a hands-free device: an iPhone offers its messages and contacts to it.
+這部電腦被辨識為免持裝置，iPhone 會提供簡訊和聯絡人。
+
+Bluetooth doesn’t present this computer as an iPhone expects
+藍牙回報的裝置類型與 iPhone 的預期不符
+
+For an iPhone: have Bluetooth present this computer as one expects
+讓藍牙向 iPhone 回報這部電腦是免持裝置
+
+An iPhone offers its messages and contacts to a computer (Show Notifications and Sync Contacts, under it in the iPhone’s Bluetooth settings) by what the computer says it is as they pair, and it offers its contacts to one that says it’s a hands-free device; this one says it’s a laptop. The fix has Bluetooth say so from now on (Class in /etc/bluetooth/main.conf, and Bluetooth started without its hostname plugin, which would put a laptop’s class over it; the computer’s name kept) and starts it again. An iPhone paired before: forget this computer on the iPhone, remove the iPhone in {}, and pair again ({}). The iPhone may then also offer this computer for calls’ sound, and other devices see it as a headset.
+配對時電腦回報的類型決定 iPhone 的藍牙設定中是否有「顯示通知」與「同步聯絡人」。iPhone 會與免持裝置分享聯絡人，但這部電腦自稱筆記型電腦。修正後會修改 /etc/bluetooth/main.conf 中的 Class，保留電腦名稱，並在重新啟動藍牙時停用會將類型改回筆電的主機名稱外掛程式。若先前已配對，請在 iPhone 上忘記這部電腦，在{}中移除 iPhone，再到{}配對。iPhone 也可能讓您選擇透過電腦接聽通話。其他裝置會將它視為耳麥。
+
+Present as Hands-Free
+回報為免持裝置
+
+Voice processing's sound is realtime
+語音處理的音效執行緒正在即時執行
+
+The voice services' sound threads are realtime.
+語音服務的音效執行緒正在即時執行。
+
+{} started before the account could make threads realtime itself, and their sound runs at its nice: under load, a frame of a voice can wait behind other work, a click in a call. The fix makes their sound threads realtime now, with no time limit.
+{}啟動時，帳號還無法讓執行緒即時執行。音效執行緒沿用一般的 nice 值。負載高時，一個音框的延遲就可能在通話中產生雜音。修正後會立即讓音效執行緒即時執行，不設時限。
+
+Voice processing's sound isn't realtime
+語音處理的音效執行緒未即時執行
+
+Make It Realtime
+改為即時執行
+
+This kernel can't keep frames on the fast cores
+此核心無法確保在高速核心上繪圖
+
+It's built without utilization clamping (CONFIG_UCLAMP_TASK): on a computer of fast and slow cores, a frame after a pause may run on a slow core at a low clock, three or four times as long.
+編譯系統核心時未啟用 CONFIG_UCLAMP_TASK。如果處理器核心速度不同，暫停後的第一個畫面可能在低時脈的慢速核心上繪製，耗時達平常的三到四倍。
+
+Frames' threads can't ask for the fast cores
+繪圖執行緒無法要求高速核心
+
+kernel.sched_util_clamp_min is {} (of 1024): app_server and every window ask the scheduler for a fast core at a high clock while they draw, and get no more than that, so a frame after a pause can run on a slow core at a low clock, three or four times as long. The fix sets it to 1024, now and at every boot.
+kernel.sched_util_clamp_min 為 {}，滿值為 1024。app_server 和各視窗繪圖時要求高時脈的高速核心，最多只能得到這個值。暫停後的畫面可能在低時脈的慢速核心上繪製，耗時達平常的三到四倍。修正後會立即及在每次開機時設為 1024。
+
+Allow Fast Cores
+允許使用高速核心
+
+Frames run on the fast cores
+畫面在高速核心上繪製
+
+app_server and every window can ask the scheduler for a fast core at a high clock while they draw.
+app_server 和各視窗繪圖時都能向排程器要求高時脈的高速核心。
+
+The desktop's share of the processor is the account's services'
+桌面與帳號服務分到的處理器時間相同
+
+Olo's session weighs {} beside your own services' {}: under load, a browser or a build run as a service can't take more of the processor than the desktop has.
+Olo 工作階段的權重為 {}，您的服務為 {}。負載高時，以服務執行的瀏覽器或建置分到的處理器時間不會超過桌面。
+
+Your own services get five times the desktop's share of the processor
+您的服務分到的處理器時間是桌面的五倍
+
+The processor is shared between groups of programs before any program's priority counts. uresourced gives your account's services (a browser started from the desktop, a build or cache service) a weight of {}, made for desktops whose shell runs among them; Olo's session, where app_server, every app and the terminal's jobs run, has {}. Under load the desktop then gets {}% of what those services get, and lowering a build's priority doesn't help. The fix gives login sessions the same weight, now and at every login.
+處理器時間先按程式群組分配，再考慮個別程式的優先順序。uresourced 為帳號服務（瀏覽器、建置或快取服務）指定權重 {}，適用於桌面介面也當作服務執行的系統。執行 app_server、各應用程式與終端機工作的 Olo 工作階段權重為 {}。負載高時，桌面分到的時間只有服務的 {}%。降低建置的優先順序也無濟於事。修正後會立刻及在每次登入時將工作階段和服務的權重調成一樣。
+
+Give the Desktop Its Share
+平分處理器時間
+
+The desktop and background work are kept apart
+桌面和背景工作已分開
+
+This session is divided in two: compilers and linkers can be given only the processors and the memory the desktop isn't using ({}, {}).
+這個工作階段已分為兩組。您可以限制編譯器和連結器只使用桌面空出的處理器和記憶體（{}中的「{}」）。
+
+The session delegation setting is installed
+已安裝工作階段委派設定
+
+This session isn't divided into the desktop and background work, though: it was started before the setting, or the login screen skipped it. Log out and in again through Olo's login screen; if it still isn't, the login screen says why in the journal (journalctl -t olo-login).
+這個工作階段開始時還沒有這項設定，或登入畫面略過了分組。請從 Olo 登入畫面重新登入。若仍未分組，請查看日誌中的原因（journalctl -t olo-login）。
+
+Olo's login screen can divide your session in two, the desktop and background work, so that compilers and linkers run when the desktop leaves the processors idle and are the first to give up memory when it runs short ({}, {}). systemd leaves such a division alone only where a setting for login sessions says so. This writes that setting. It applies to sessions started afterwards: log out and in again, or restart.
+Olo 登入畫面可將工作階段分為桌面和背景工作兩組。編譯器和連結器只在處理器閒置時執行，記憶體不足時會先釋出記憶體（{}中的「{}」）。修正後會寫入登入工作階段的設定，讓 systemd 保留分組。新工作階段才會生效，請重新登入或重新開機。
+
+Builds can't be kept apart from the desktop
+無法將建置與桌面分開
+
+Let Olo Divide Sessions
+允許 Olo 將工作階段分組
+
+Olo's window server waits its turn among the programs that draw with the Intel GPU. Moved to the front, its drawing goes ahead of theirs.
+Olo 視窗伺服器與其他使用 Intel GPU 繪圖的程式一起排隊。取得優先權後會先繪圖。
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back. This session has it from an earlier login and keeps it until you log out: without this, the next one starts without it.
+從下次登入起，只有這個帳號的視窗伺服器會取得 Intel 驅動程式要求的權限，可以變更這部電腦上任意行程的排程優先順序。Olo Doctor 可以撤銷此權限。目前的工作階段保留先前登入時取得的權限，直到登出。如果不變更，下次工作階段將沒有此權限。
+
+From your next login, only this account's window server gets the permission Intel's driver asks for. That permission lets the window server change the scheduling priority of any process on this computer. Olo Doctor can take it back.
+從下次登入起，只有這個帳號的視窗伺服器會取得 Intel 驅動程式要求的權限，可以變更這部電腦上任意行程的排程優先順序。Olo Doctor 可以撤銷此權限。
+
+The desktop can come first on the GPU
+桌面可以優先使用 GPU
+
+Put the Desktop First
+優先處理桌面
+
+An older switch still lets every account set priorities
+舊開關仍允許所有帳號設定優先順序
+
+{} gave every account's Olo session the permission to set scheduling priorities, with the login screen of 2026-11-20. Olo's login screen goes by a file for each account now and doesn't read this one; a login screen of that day still installed would. Removing it changes nothing for a session that is running.
+使用 2026 年 11 月 20 日版的登入畫面時，{}允許每個帳號的 Olo 工作階段設定排程優先順序。現在 Olo 為每個帳號讀取個別檔案。只有舊登入畫面仍會讀取這個檔案。移除它不影響執行中的工作階段。
+
+Remove the Older Switch
+移除舊開關
+
+The desktop comes first on the GPU
+桌面優先使用 GPU
+
+Intel's driver gives the window server's drawing its high priority (the driver's own answer to it): this account was given the permission to set priorities at login, and the window server alone holds it.
+Intel 驅動程式確認視窗伺服器的繪圖優先順序高。帳號登入時取得的優先順序設定權限只有視窗伺服器持有。
+
+The window server may set priorities, yet the GPU doesn't put it first
+視窗伺服器能設定優先順序，但 GPU 未優先處理它
+
+This account was given the permission at login and the window server holds it, but Intel's driver answers that its drawing gets the ordinary priority. The kernel's security policy can refuse what the permission allows, and says so in the journal (journalctl -b -g sys_nice). Nothing here mends that.
+登入時帳號取得了權限，視窗伺服器也持有權限，但 Intel 驅動程式回報繪圖優先順序為一般。系統核心的安全性原則可能拒絕使用這項權限並記錄在日誌中（journalctl -b -g sys_nice）。Doctor 無法修正這個問題。
+
+The window server may set priorities
+視窗伺服器可以設定優先順序
+
+This account was given the permission at login, for the GPU's high priority, and the window server alone holds it. Whether the driver gives it that priority isn't known here: this driver doesn't say, or the window server is one from before it asked.
+只有視窗伺服器持有帳號登入時為優先使用 GPU 取得的權限。不清楚驅動程式是否給予優先權，因為驅動程式不回報，或視窗伺服器版本太舊，還不會查詢。
+
+The desktop comes first on the GPU from the next login
+下次登入時桌面將優先使用 GPU
+
+This account has the permission to set priorities, and this session was started without it. Log out and in again through Olo's login screen. If it is the same after that, the login screen is an older one (Doctor says so above) or says why in the journal (journalctl -t olo-login).
+這個帳號能設定優先順序，但工作階段啟動時沒有這項權限。請從 Olo 登入畫面重新登入。若仍然如此，登入畫面版本過舊（見上文），或日誌中有原因（journalctl -t olo-login）。
+
+The desktop is set to come first on the GPU
+已設定桌面優先使用 GPU
+
+This account has the permission to set priorities for its next logins. Whether this display's window server holds it now couldn't be told: it wasn't found among this session's programs.
+這個帳號從下次登入起可以設定優先順序。在工作階段的程式中找不到此螢幕的視窗伺服器，無法確認它現在是否持有權限。
+
+The window server still holds the permission to set priorities
+視窗伺服器仍有權設定優先順序
+
+From an earlier login, until you log out. Intel's driver gives its drawing the high priority meanwhile (the driver's own answer to it).
+先前登入時取得的權限持續到登出。Intel 驅動程式確認在此期間優先處理它的繪圖。
+
+From an earlier login, until you log out.
+先前登入時取得的權限持續到登出。
+
+Processor {} is kept for the window server
+處理器 {} 已保留給視窗伺服器
+
+Every key press and every frame go through app_server's loop and input thread, which have it to themselves: neither your programs nor the system's services run there.
+每次按鍵和每個畫面都由 app_server 的主迴圈和輸入執行緒處理。它們獨佔這個核心。您的程式和系統服務在其他核心上執行。
+
+Processor {} is kept for app_server's loop and input thread ({}), and your programs run on the others, but the system's (an update, an indexer, a service's build) can still run there. The fix keeps them off it too: systemd starts them on the other {} from now on, and those running now are moved.
+處理器 {} 保留給 app_server 的主迴圈和輸入執行緒（{}）。您的程式在其他處理器上執行，但更新、索引和建置等系統服務仍可在這裡執行。修正後會移走現有服務，讓 systemd 以後在其餘 {} 個處理器上啟動服務。
+
+The system's services can run on the window server's core
+系統服務可以在視窗伺服器的核心上執行
+
+No core is kept for the window server now ({}), but systemd still starts the system's services on the other processors. The fix lets them use every one.
+視窗伺服器已不再保留核心（{}），但 systemd 仍只在其他處理器上啟動系統服務。修正後會允許服務使用全部處理器。
+
+The system's services are kept off processor {}
+系統服務不能使用處理器 {}
+
+Let Them Back
+允許使用此核心
+
+The system's services are still kept off it.
+系統服務仍無法使用這個核心。
+
+Now: {} is scheduling.
+目前的排程器為 {}。

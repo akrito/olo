@@ -102,7 +102,7 @@ fn fresh() {
 }
 
 /// [`fresh`]'s.
-fn fresh_prefs() -> Prefs {
+pub(super) fn fresh_prefs() -> Prefs {
     crate::form::EVERY_RESET.store(false, std::sync::atomic::Ordering::Relaxed);
     static STYLES: std::sync::OnceLock<std::sync::Arc<olo_kit::FontFamilyStyles>> = std::sync::OnceLock::new();
     let family = olo_kit::style::MONO_FONT;
