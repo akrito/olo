@@ -1505,7 +1505,7 @@ impl Session {
                     self.shutdown(0);
                 }
                 log(format!("app_server died ({}); restarting it", describe(status)));
-                if !note_crash(&mut self.server) {
+                if !note_crash(&mut self.server, Instant::now()) {
                     log("app_server keeps crashing; giving up");
                     self.shutdown(1);
                 }
@@ -1524,7 +1524,7 @@ impl Session {
                     continue;
                 }
                 log(format!("olo-wlproxy exited ({}); other programs lost their windows", describe(status)));
-                if note_crash(c) {
+                if note_crash(c, Instant::now()) {
                     self.start_proxy();
                 } else {
                     log("olo-wlproxy keeps exiting; app_server takes the socket itself from now on");
@@ -1559,7 +1559,7 @@ impl Session {
                     continue;
                 } else {
                     log(format!("{} exited ({}); restarting it", c.argv[0], describe(status)));
-                    if restart_service(c, self.real, clean) {
+                    if restart_service(c, self.real, status, Instant::now()) {
                         c.pid = spawn_child(&c.argv, &[], false, self.real.then_some(&mut self.links)).unwrap_or(0);
                         c.since = now_secs();
                         c.restarts += 1;
@@ -1640,25 +1640,30 @@ impl Session {
     }
 }
 
-fn restart_service(c: &mut Child, real: bool, clean: bool) -> bool {
-    // With SSH off, closing Passwords drops the store and exits. The
-    // next copy waits for a launch on the same display.
-    let closed = real && clean && Path::new(&c.argv[0]).file_name().is_some_and(|n| n == "olo-passwords");
-    closed || note_crash(c)
+fn restart_service(c: &mut Child, real: bool, status: i32, now: Instant) -> bool {
+    // A normal return from the kit can mean the display went away.
+    // Only an explicit close returns the supervised copy to dormancy.
+    let closed = real && libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == olo_xdg::PASSWORDS_DORMANT && Path::new(&c.argv[0]).file_name().is_some_and(|n| n == "olo-passwords");
+    closed || note_crash(c, now)
 }
 
 #[test]
 fn closing_passwords_repeatedly_keeps_the_private_receiver_available() {
     let mut service = Child::started(vec!["/bin/olo-passwords".into(), "--agent".into()], 0);
+    let now = Instant::now();
+    // waitpid reports the exit code in the high byte.
+    let closed = olo_xdg::PASSWORDS_DORMANT << 8;
     for _ in 0..=CRASH_LIMIT {
-        assert!(restart_service(&mut service, true, true), "closing Passwords stopped its receiver");
+        assert!(restart_service(&mut service, true, closed, now), "closing Passwords stopped its receiver");
     }
-    assert!(restart_service(&mut service, true, false), "ordinary closes spent the crash budget");
+    for _ in 0..CRASH_LIMIT {
+        assert!(restart_service(&mut service, true, 0, now), "ordinary closes spent the crash budget");
+    }
+    assert!(!restart_service(&mut service, true, 0, now), "repeated exits with status zero kept restarting Passwords");
 }
 
 /// Record a crash; false once it has crashed too often recently.
-fn note_crash(c: &mut Child) -> bool {
-    let now = Instant::now();
+fn note_crash(c: &mut Child, now: Instant) -> bool {
     c.crashes.push_back(Some(now));
     c.crashes.retain(|t| t.is_some_and(|t| now.duration_since(t) < CRASH_WINDOW));
     c.crashes.len() <= CRASH_LIMIT

@@ -530,6 +530,10 @@ pub fn runtime_dir() -> std::path::PathBuf {
 /// asks its services to start once more).
 pub const SERVICE_NOT_WANTED: i32 = 75;
 
+/// Closing the supervised Passwords window with SSH off returns it to
+/// the launch listener. The session starts a fresh copy for that.
+pub const PASSWORDS_DORMANT: i32 = 76;
+
 /// Passwords' SSH agent's socket for this session (`SSH_AUTH_SOCK`): in
 /// the runtime folder, one a display (an Agent Screen's Passwords has its
 /// own).

@@ -203,6 +203,7 @@ fn run_case(case: &str) {
         a.security.ssh_agent = false;
         a.lock.cached = true;
         assert!(a.close_requested());
+        assert!(a.return_to_dormancy);
         assert!(a.lock.locked && !a.lock.cached && !a.unlocked, "closing without SSH kept the vault open");
         return;
     }

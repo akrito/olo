@@ -31876,8 +31876,10 @@ Passwords hides any revealed fields and clears unfinished password input.
 
 When SSH is off, closing the window locks Passwords, forgets its keys
 and exits after any clipboard delay. Olo-session starts the next copy
-with its private link. These clean exits do not count against the
-session's crash limit. Passwords waits for a launch on the ordinary
+with its private link. Only that close returns status 76
+(`olo_xdg::PASSWORDS_DORMANT`). The session restarts it without
+counting a crash. A return with status 0 still counts against the
+crash limit. Passwords waits for a launch on the ordinary
 instance listener. It keeps the same socket when it starts the kit
 (`instance::Listener::wait`, then `listen`). Until then, it opens no
 SSH or keychain socket and starts no kit connection, window or timer.

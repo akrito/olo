@@ -705,6 +705,7 @@ pub struct Passwords {
     /// Closed with a secret still on the clipboard: running on without
     /// its windows until that has left (`quit`).
     leaving: bool,
+    return_to_dormancy: bool,
     /// The sockets this Passwords serves (the keychain, the SSH agent),
     /// let go of as it quits (`Served`).
     served: Vec<Served>,
@@ -3040,6 +3041,7 @@ impl Passwords {
             s.release();
         }
         self.main = None;
+        self.return_to_dormancy = !self.security.ssh_agent;
         olo_kit::quit();
     }
 
@@ -4117,7 +4119,8 @@ fn main() {
         return;
     }
     let agent_only = args.first().map(String::as_str) == Some(AGENT_FLAG);
-    let sleeping = agent_only && session.is_some() && std::env::var_os("OLO_RESTORE").is_none() && receiver::dormant();
+    let supervised = session.is_some();
+    let sleeping = agent_only && supervised && std::env::var_os("OLO_RESTORE").is_none() && receiver::dormant();
     let (listener, agent_only) = if sleeping {
         let Some((listener, agent)) = receiver::listen_for_launch(|| {}) else {
             std::process::exit(olo_xdg::SERVICE_NOT_WANTED);
@@ -4273,6 +4276,7 @@ fn main() {
             ui: Ui::default(),
             secret_until: None,
             leaving: false,
+            return_to_dormancy: false,
             served,
             agent,
             proxy: proxy.clone(),
@@ -4358,6 +4362,9 @@ fn main() {
             saved
         });
     });
+    if supervised && APP.get().is_some_and(|app| app.lock().is_ok_and(|a| a.return_to_dormancy)) {
+        std::process::exit(olo_xdg::PASSWORDS_DORMANT);
+    }
 }
 
 /// A socket this Passwords serves, as it bound it (its file's device and
