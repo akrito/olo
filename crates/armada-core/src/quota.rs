@@ -132,8 +132,13 @@ impl Window {
         if let Some(at) = self.samples.iter().find(|s| s.source == Source::Native).map(|s| s.observed) {
             fresh.retain(|s| s.source == Source::Native || s.observed > at);
         }
+        // A tool in the run can pose as the status command. Its report
+        // can prompt a check but cannot start or prevent a pause.
+        let status = fresh.iter().copied().find(|s| s.source == Source::Status);
+        fresh.retain(|s| s.source != Source::Status);
         // Prefer the precise measurement over its rounded display.
-        let Some(&best) = fresh.iter().max_by_key(|s| (s.source != Source::Footer, s.observed)) else {
+        let measured = fresh.iter().copied().max_by_key(|s| (s.source != Source::Footer, s.observed));
+        let Some(best) = measured.or(status) else {
             self.asked = false;
             return;
         };
@@ -144,15 +149,9 @@ impl Window {
         if conflict {
             result.conflicts.extend(fresh.iter().copied().cloned());
         }
-        // A status command may share its ancestry with a tool. Even an
-        // admitted status report alone cannot cause a pause or a stop.
-        let mut check = conflict;
+        let mut check = conflict || status.is_some_and(|s| measured.map_or(s.remaining <= 5.0, |known| !s.agrees(known)));
         for sample in &fresh {
             let left = sample.remaining;
-            if sample.source == Source::Status {
-                check |= left <= 5.0 && !fresh.iter().any(|s| s.source != Source::Status && s.agrees(sample));
-                continue;
-            }
             let upper = if sample.source == Source::Footer { left + 0.5 } else { left };
             if upper <= 1.0 {
                 result.action = Action::Stop;

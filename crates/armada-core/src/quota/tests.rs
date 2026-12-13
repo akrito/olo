@@ -99,6 +99,30 @@ fn footer(five: u8, week: u8) -> String {
 }
 
 #[test]
+fn a_status_report_cannot_cancel_a_pause_or_a_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let run = run(CliKind::Codex);
+    let mut account = CODEX;
+    for (source, left, action) in [(Source::Native, 5., Action::Pause), (Source::Footer, 4., Action::Pause), (Source::Native, 1., Action::Stop), (Source::Footer, 5., Action::None)] {
+        let reading = run.sample(Period::FiveHours, source, left, NOW, None).unwrap();
+        let high = run.sample(Period::FiveHours, Source::Status, 80., NOW + 1, None).unwrap();
+        for first in [false, true] {
+            account.generation += 1;
+            let observe = |s| account.observe(&db, clock(NOW + 1), &["standard"], vec![s], false).unwrap();
+            let (a, b) = if first { (high.clone(), reading.clone()) } else { (reading.clone(), high.clone()) };
+            let before = observe(a);
+            let after = observe(b);
+            assert_eq!(after.action, action);
+            assert_eq!(after.lowest.as_ref(), Some(&reading));
+            assert!(after.conflicts.is_empty());
+            assert_ne!(before.recheck, after.recheck, "expected one check");
+            assert!(!observe(high.clone()).recheck);
+        }
+    }
+}
+
+#[test]
 fn a_rounded_footer_cannot_overrule_the_rollout_or_repeat_a_recheck() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path().join("state")).unwrap();
