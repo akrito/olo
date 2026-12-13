@@ -6143,11 +6143,14 @@ exec "$@""#);
             StepAction::InstallBinaryFromLocal { target_user: "sam".into(), local_path: source.clone(), sha256_hex: sha.clone(), len: source.metadata().unwrap().len() },
             StepAction::InstallBinaryFromRelease { target_user: "sam".into(), arch: "x86_64".into(), fetcher: Fetcher::Curl },
         ] {
+            // TestDir can itself be under /var/tmp. Leave the local source
+            // path intact and redirect only the installer's temporary folder.
             let script = render_step_script(&action, true, false)
-                .replace("/var/tmp/", &format!("{}/", dir.display()))
+                .replace("mktemp -d /var/tmp/", "mktemp -d \"$HOME\"/")
                 .replace(INSTALL_BIN_PATH, installed.to_str().unwrap())
                 .replace(INSTALL_CLI_PATH, dir.join("oa").to_str().unwrap());
-            assert!(!script.contains("/usr/local/") && !script.contains("/var/tmp/"));
+            let outside = script.replace(&format!("{}/", dir.display()), "");
+            assert!(!outside.contains("/usr/local/") && !outside.contains("/var/tmp/"));
             let run = || Command::new("/bin/sh").args(["-ec", &script]).env_clear().env("PATH", &tools).env("HOME", &*dir)
                 .env("CODEX_HOME", dir.join("codex")).env("CLAUDE_CONFIG_DIR", dir.join("claude")).env("TMPDIR", &*dir).output().unwrap();
             let result = run();
