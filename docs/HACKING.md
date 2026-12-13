@@ -26694,6 +26694,13 @@ deferred so the Tracker can update the window back):
   name being edited keeps ⌘Z for its text (a menu's keys reach the
   window only when nothing in it took them). Emptying the Trash isn't
   undone.
+  For each move to the Trash, Tracker keeps the original path and the
+  identities of the item and its `.trashinfo` record in Undo history.
+  It keeps no files open. Before restoring, the worker claims the record
+  and checks the path, device, inode, creation time where available and
+  change time. If another item took that place, Undo leaves it alone.
+  Even a permission change can make Undo refuse. Use Put Back on the
+  current item after checking it. A busy record can be retried with Undo.
 - `quicklook.rs`: olo-preview's `PreviewView` with the footer and keys;
   its window opens when the preview comes (or after 120 ms with a
   spinner) and has the keyboard.

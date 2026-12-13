@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Tracker leaves a replacement in the Trash
+
+*15:50* — Undo checks the item, its Trash record and the original path. If another file took the same place, Tracker leaves it there and says the original is gone.
+
+![Tracker leaves a replacement in the Trash](2026-12-13/155032-tracker-leaves-a-replacement-in-the-trash.png)
+
 ### Armada explains host updates in your language
 
 *15:22* — Activity shows why an Agent Screens update failed and how to retry it. Vault notices, Codex menu choices and the settings an agent uses at startup follow your language choice too.

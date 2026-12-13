@@ -368,10 +368,83 @@ pub fn move_to_trash_in(
     from: &Path,
     name: impl AsRef<OsStr>,
     origin: &Path,
+    check: impl FnMut() -> io::Result<()>,
+    move_into: impl FnMut(&Path, &Path) -> Result<(), Moved>,
+) -> io::Result<PathBuf> {
+    place(trash, from, name.as_ref(), origin, check, move_into).map(|(slot, _, ())| slot.target)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Identity {
+    dev: u64,
+    ino: u64,
+    created: Option<std::time::SystemTime>,
+    changed: (i64, i64),
+}
+
+impl Identity {
+    fn of(md: &fs::Metadata) -> Self {
+        Self { dev: md.dev(), ino: md.ino(), created: md.created().ok(), changed: (md.ctime(), md.ctime_nsec()) }
+    }
+
+    fn at(&self, path: &Path) -> io::Result<bool> {
+        match fs::symlink_metadata(path) {
+            Ok(md) => Ok(*self == Self::of(&md)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// What Tracker needs to undo one move. Keeping metadata instead of open
+/// files lets Empty Trash free the space even while the step is in history.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Receipt {
+    pub origin: PathBuf,
+    pub at: PathBuf,
+    info: PathBuf,
+    item: Identity,
+    record: Identity,
+}
+
+impl Receipt {
+    /// Claim only the pair we moved. A missing or replaced entry ends
+    /// this Undo step. A busy lock or an I/O error can be tried again.
+    pub fn claim(&self) -> io::Result<Option<Claim>> {
+        if !self.item.at(&self.at)? || !self.record.at(&self.info)? {
+            return Ok(None);
+        }
+        let held = claim(&self.at)?;
+        if held.origin().as_os_str() != self.origin.as_os_str() || Identity::of(&held.record.metadata()?) != self.record || !self.item.at(&self.at)? {
+            return Ok(None);
+        }
+        Ok(Some(held))
+    }
+}
+
+/// Like [`move_to_trash_in`], but for Undo. The mover opens the item
+/// before publishing it (the staged copy on a different volume). Compare
+/// it with the file that arrived while both it and the record are open.
+pub fn move_to_trash_recorded(trash: &Path, from: &Path, origin: &Path, check: impl FnMut() -> io::Result<()>, move_into: impl FnMut(&Path, &Path) -> Result<File, Moved>) -> io::Result<Receipt> {
+    let name = origin.file_name().unwrap_or_default();
+    let origin = std::path::absolute(origin)?;
+    let (slot, there, published) = place(trash, from, name, &origin, check, move_into)?;
+    let item = Identity::of(&published.metadata()?);
+    if item != Identity::of(&there) {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "the item moved to the Trash is gone"));
+    }
+    Ok(Receipt { origin, at: slot.target, info: slot.info, item, record: Identity::of(&slot.record.metadata()?) })
+}
+
+fn place<T>(
+    trash: &Path,
+    from: &Path,
+    name: &OsStr,
+    origin: &Path,
     mut check: impl FnMut() -> io::Result<()>,
-    mut move_into: impl FnMut(&Path, &Path) -> Result<(), Moved>,
-) -> std::io::Result<PathBuf> {
-    let name = check_name(name.as_ref())?;
+    mut move_into: impl FnMut(&Path, &Path) -> Result<T, Moved>,
+) -> io::Result<(Slot, fs::Metadata, T)> {
+    let name = check_name(name)?;
     // (As a person reads it, in what is said of it.)
     let said = name.to_string_lossy();
     let mut next = 1;
@@ -379,7 +452,7 @@ pub fn move_to_trash_in(
         check()?;
         let slot = reserve(trash, name, origin, &mut next, &mut check)?;
         match move_into(from, &slot.target) {
-            Ok(()) => {
+            Ok(published) => {
                 // (It is there only if nothing has taken it, or its record,
                 // meanwhile: nothing is ever moved back over what another
                 // writer has put there.)
@@ -396,7 +469,7 @@ pub fn move_to_trash_in(
                 }
                 match hold {
                     Hold::Ours => match fs::symlink_metadata(&slot.target) {
-                        Ok(_) => return Ok(slot.target),
+                        Ok(there) => return Ok((slot, there, published)),
                         // (Nothing there is not the same as nothing to be seen:
                         // a lookup that fails for another reason is said as it
                         // is, never taken for the item having gone.)

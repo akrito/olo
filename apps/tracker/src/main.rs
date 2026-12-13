@@ -722,7 +722,7 @@ impl Hub {
         let same_host_move =
             kind == ops::Kind::Move && dest.as_deref().and_then(fs::rex_path).is_some_and(|dr| sources.iter().all(|s| fs::rex_path(s).is_some_and(|sr| sr.host.eq_ignore_ascii_case(&dr.host))));
         let record = (kind != ops::Kind::EmptyTrash && kind != ops::Kind::Delete && (!any_remote || same_host_move)).then(|| (undo::name_of(kind).to_owned(), undo::Purpose::Do));
-        self.run_job(kind, sources, dest, Vec::new(), origin, record);
+        self.run_job(kind, sources, dest, ops::Targets::Paths(Vec::new()), origin, record);
     }
 
     /// Edit ▸ Undo (or Redo): the step's inverse run as a job, what it
@@ -733,7 +733,7 @@ impl Hub {
         let purpose = if redo { undo::Purpose::Redo } else { undo::Purpose::Undo };
         match step.change.inverse() {
             Some((kind, sources, targets)) => {
-                self.undoing.insert(self.next_job, step.change.clone());
+                self.undoing.insert(self.next_job, step.change);
                 self.run_job(kind, sources, None, targets, origin, Some((step.name, purpose)));
             }
             // Desktop icons: back where they were, at once.
@@ -771,7 +771,7 @@ impl Hub {
         self.refresh();
     }
 
-    fn run_job(&mut self, kind: ops::Kind, sources: Vec<PathBuf>, dest: Option<PathBuf>, targets: Vec<PathBuf>, origin: Option<u64>, record: Option<(String, undo::Purpose)>) {
+    fn run_job(&mut self, kind: ops::Kind, sources: Vec<PathBuf>, dest: Option<PathBuf>, targets: ops::Targets, origin: Option<u64>, record: Option<(String, undo::Purpose)>) {
         self.run_job_with(kind, sources, dest, targets, origin, record, None);
     }
 
@@ -851,7 +851,7 @@ impl Hub {
         kind: ops::Kind,
         sources: Vec<PathBuf>,
         dest: Option<PathBuf>,
-        targets: Vec<PathBuf>,
+        targets: ops::Targets,
         origin: Option<u64>,
         record: Option<(String, undo::Purpose)>,
         password: Option<String>,
@@ -885,7 +885,7 @@ impl Hub {
             // (What an Undo or a Redo didn't take back and still could —
             // refused, stopped, part of it failed — stays the next to try:
             // dropped, the same ⌘Z took back an older step instead.)
-            if let Some(left) = undoing.map(|step| step.left_after(&outcome.moved)).filter(|left| !left.is_empty()) {
+            if let Some(left) = undoing.map(|step| step.left_after(&outcome)).filter(|left| !left.is_empty()) {
                 self.history.put_back(purpose, name.clone(), left);
             }
             if let Some(change) = undo::Change::of(job.kind, &outcome) {
@@ -956,6 +956,10 @@ impl Hub {
             archives::AskPassword::open(archives::Again { kind: job.kind, sources: job.sources.clone(), dest: job.dest.clone(), origin }, wrong);
         }
         if let Some(e) = outcome.error {
+            if outcome.stale_trash {
+                error(e);
+                return;
+            }
             let what = job.title.chars().next().map(|c| c.to_lowercase().chain(job.title.chars().skip(1)).collect::<String>());
             error(olo_kit::tr!("An error occurred while {}: {}", what.unwrap_or_default(), e));
         }
@@ -1126,7 +1130,7 @@ impl Hub {
                 if keep && let Some(pw) = &password {
                     self.keep_password.insert(self.next_job, pw.clone());
                 }
-                self.run_job_with(kind, sources, dest, targets, origin, record, password);
+                self.run_job_with(kind, sources, dest, targets.into(), origin, record, password);
             }
             ToHub::Asked(FolderAsk::Said(message)) => error(message),
             ToHub::Done(name, change) => self.done(&name, change),

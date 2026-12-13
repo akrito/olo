@@ -31,6 +31,7 @@ use std::{
 };
 
 use crate::fs;
+use olo_files::trash::Receipt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -95,6 +96,20 @@ impl Job {
     }
 }
 
+/// An Undo of a Trash move needs the original pair, even when its
+/// slot has the same name as the item there today.
+#[derive(Debug, PartialEq)]
+pub enum Targets {
+    Paths(Vec<PathBuf>),
+    Trashed(Vec<Receipt>),
+}
+
+impl From<Vec<PathBuf>> for Targets {
+    fn from(paths: Vec<PathBuf>) -> Self {
+        Self::Paths(paths)
+    }
+}
+
 /// What a finished job did.
 #[derive(Debug, Default)]
 pub struct Outcome {
@@ -102,6 +117,9 @@ pub struct Outcome {
     pub created: Vec<PathBuf>,
     /// What was moved (moved, put back, trashed, restored): from, to.
     pub moved: Vec<(PathBuf, PathBuf)>,
+    pub trashed: Vec<Receipt>,
+    /// Drop this entry from Undo even if something else occupies its slot.
+    pub stale_trash: bool,
     pub error: Option<String>,
     pub cancelled: bool,
     /// An archive wants a password: none was given (false), or the one
@@ -142,15 +160,16 @@ fn finished(kind: Kind, sources: &[PathBuf], dest: Option<&Path>) -> String {
     format!("Finished {first}{}", lower.as_str())
 }
 
-/// Start a job on a worker thread (`targets`: each source's own, for
-/// `Kind::PutBack`); `done` runs on that thread when it ends.
+/// Start a job on a worker thread. Targets hold paths for Put Back or
+/// receipts for Undo. The worker calls `done` when the job ends.
 #[cfg(test)]
-pub fn start(id: u64, kind: Kind, sources: Vec<PathBuf>, dest: Option<PathBuf>, targets: Vec<PathBuf>, done: impl FnOnce(Outcome) + Send + 'static) -> Job {
+pub fn start(id: u64, kind: Kind, sources: Vec<PathBuf>, dest: Option<PathBuf>, targets: impl Into<Targets>, done: impl FnOnce(Outcome) + Send + 'static) -> Job {
     start_with(id, kind, sources, dest, targets, None, done)
 }
 
 /// `start`, with an archive's password (Compress, Extract).
-pub fn start_with(id: u64, kind: Kind, sources: Vec<PathBuf>, dest: Option<PathBuf>, targets: Vec<PathBuf>, password: Option<String>, done: impl FnOnce(Outcome) + Send + 'static) -> Job {
+pub fn start_with(id: u64, kind: Kind, sources: Vec<PathBuf>, dest: Option<PathBuf>, targets: impl Into<Targets>, password: Option<String>, done: impl FnOnce(Outcome) + Send + 'static) -> Job {
+    let targets = targets.into();
     let job = Job {
         id,
         kind,
@@ -169,9 +188,13 @@ pub fn start_with(id: u64, kind: Kind, sources: Vec<PathBuf>, dest: Option<PathB
         .spawn(move || {
             let w = Worker { p: &progress, cancel: &cancel, cancel_wake: &cancel_wake };
             let mut out = Outcome::default();
+            let (targets, receipts) = match targets {
+                Targets::Paths(paths) => (paths, None),
+                Targets::Trashed(items) => (Vec::new(), Some(items)),
+            };
             let r = match kind {
                 Kind::Compress(_) | Kind::Extract => w.archive(kind, &sources, dest.as_deref(), targets.first().map(PathBuf::as_path), password.as_deref(), &mut out),
-                _ => w.run(kind, &sources, dest.as_deref(), &targets, &mut out),
+                _ => w.run(kind, &sources, dest.as_deref(), &targets, receipts.as_deref(), &mut out),
             };
             match r {
                 Ok(()) => {}
@@ -299,7 +322,7 @@ impl Worker<'_> {
         if self.cancel.load(Ordering::Relaxed) { Err(cancelled()) } else { Ok(()) }
     }
 
-    fn run(&self, kind: Kind, sources: &[PathBuf], dest: Option<&Path>, targets: &[PathBuf], out: &mut Outcome) -> io::Result<()> {
+    fn run(&self, kind: Kind, sources: &[PathBuf], dest: Option<&Path>, targets: &[PathBuf], receipts: Option<&[Receipt]>, out: &mut Outcome) -> io::Result<()> {
         let created = &mut out.created;
         let moved = &mut out.moved;
         let any_remote = sources.iter().any(|s| fs::is_remote(s)) || dest.is_some_and(fs::is_remote) || targets.iter().any(|t| fs::is_remote(t));
@@ -382,34 +405,44 @@ impl Worker<'_> {
                 for (s, origin) in items {
                     self.check()?;
                     self.p.set_current(fs::leaf_name(origin));
-                    let name = origin.file_name().unwrap_or_default();
                     // (A copy across volumes is staged in the Trash's own folder,
                     // out of `files` and `info`, so an Empty Trash can't retire
                     // the copy; its record is in `info`, which one running
                     // alongside can still retire — BUG-22.)
                     let mut mover = Moving::new(self, s, &trash);
-                    let went = fs::move_to_trash_in(&trash, s, name, origin, || self.check(), |_, to| mover.to(to)).map_err(|e| context(e, origin));
-                    let target = moved_or(went, &mut mover, origin, &mut out.stayed)?;
+                    let receipt = olo_files::trash::move_to_trash_recorded(&trash, s, origin, || self.check(), |_, to| mover.publish_to_trash(to)).map_err(|e| context(e, origin))?;
+                    let target = moved_or(Ok(receipt.at.clone()), &mut mover, origin, &mut out.stayed)?;
                     moved.push((origin.clone(), target));
+                    out.trashed.push(receipt);
                     self.p.done_items.fetch_add(1, Ordering::Relaxed);
                 }
             }
             Kind::Restore => {
-                // (Where each goes back to, by its record; one without is met
-                // below, and said there.)
-                self.measure_moves(sources.iter().map(|s| (s.as_path(), fs::trash_origin(s).ok().and_then(|(origin, _)| origin.parent().map(standing)).unwrap_or_else(|| s.to_path_buf()))))?;
-                for s in sources {
+                if let Some(items) = receipts {
+                    if items.iter().map(|r| &r.at).ne(sources) {
+                        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Undo needs one receipt per Trash item"));
+                    }
+                    self.measure_moves(items.iter().map(|r| (r.at.as_path(), r.origin.parent().map(standing).unwrap_or_else(|| r.at.clone()))))?;
+                } else {
+                    self.measure_moves(sources.iter().map(|s| (s.as_path(), fs::trash_origin(s).ok().and_then(|(origin, _)| origin.parent().map(standing)).unwrap_or_else(|| s.to_path_buf()))))?;
+                }
+                for (i, s) in sources.iter().enumerate() {
                     self.check()?;
                     self.p.set_current(fs::leaf_name(s));
-                    // (Emptied, or put back by hand, since: an undo said so.)
-                    if sfs::symlink_metadata(s).is_err() {
-                        return Err(io::Error::other(olo_kit::tr!("“{}” isn't in the Trash any more", s.file_name().unwrap_or_default().to_string_lossy())));
-                    }
-                    // (Held for this restore alone, with its record: another
-                    // window's Put Back of it, or an undo's, waits its end
-                    // and finds it gone, never something newly deleted that
-                    // took its place.)
-                    let claim = fs::claim(s)?;
+                    // Hold the claim through publication and removal of the record.
+                    // No destination folder is made for a stale Undo.
+                    let claim = if let Some(items) = receipts {
+                        let Some(claim) = items[i].claim()? else {
+                            out.stale_trash = true;
+                            return Err(io::Error::other(olo_kit::tr!("“{}” isn't in the Trash any more", fs::leaf_name(&items[i].origin))));
+                        };
+                        claim
+                    } else {
+                        if sfs::symlink_metadata(s).is_err() {
+                            return Err(io::Error::other(olo_kit::tr!("“{}” isn't in the Trash any more", s.file_name().unwrap_or_default().to_string_lossy())));
+                        }
+                        fs::claim(s)?
+                    };
                     let origin = claim.origin().to_owned();
                     let dir = origin.parent().ok_or_else(|| io::Error::other("no folder to restore into"))?;
                     // Its folder may have gone too; something new in its
@@ -994,9 +1027,38 @@ impl<'a, 'w> Moving<'a, 'w> {
     /// other failure, `There` where it is published and only part of the source
     /// could not be let go of.
     fn to(&mut self, to: &Path) -> Result<(), fs::Moved> {
+        self.publish(to, |_| Ok(()))
+    }
+
+    fn publish_to_trash(&mut self, to: &Path) -> Result<File, fs::Moved> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut held = None;
+        let from = self.from;
+        let result = self.publish(to, |stage| {
+            let child;
+            let at = match stage {
+                None => from,
+                Some(stage) => {
+                    child = PathBuf::from(format!("/proc/self/fd/{}", stage.fd.as_raw_fd())).join(&stage.child);
+                    &child
+                }
+            };
+            held = Some(sfs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(at)?);
+            Ok(())
+        });
+        // A whole copy reached the Trash even if part of the source
+        // stayed behind. Keep its receipt and report the leftovers.
+        match result {
+            Ok(()) | Err(fs::Moved::There(_)) => Ok(held.expect("opened before publication")),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn publish(&mut self, to: &Path, mut before: impl FnMut(Option<&Staged>) -> io::Result<()>) -> Result<(), fs::Moved> {
         // (Stop between names, before anything is committed.)
         self.w.check().map_err(fs::Moved::Nowhere)?;
         if self.staged.is_none() {
+            before(None)?;
             match fs::rename_new(self.from, to) {
                 Ok(()) => return Ok(()),
                 Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {}
@@ -1028,6 +1090,7 @@ impl<'a, 'w> Moving<'a, 'w> {
         // published, and before every publish after a name taken.)
         self.w.check().map_err(fs::Moved::Nowhere)?;
         let staged = self.staged.as_ref().expect("a stage");
+        before(Some(staged))?;
         match fs::rename_new_from(&staged.fd, &staged.child, to) {
             Ok(()) => {}
             Err(e) if e.raw_os_error() == Some(libc::EEXIST) => return Err(fs::Moved::Nowhere(io::Error::from_raw_os_error(libc::EEXIST))),
@@ -1088,7 +1151,7 @@ impl<'a, 'w> Moving<'a, 'w> {
 /// moving" (it moved: QA 021). Any other failure is the caller's.
 fn moved_or(result: io::Result<PathBuf>, mover: &mut Moving, from: &Path, stayed: &mut Option<Leftovers>) -> io::Result<PathBuf> {
     match (result, mover.left.take()) {
-        (Err(_), Some((at, why))) => {
+        (_, Some((at, why))) => {
             stayed.get_or_insert_with(|| Leftovers {
                 title: "Tracker",
                 message: format!(
