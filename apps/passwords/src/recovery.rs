@@ -146,6 +146,11 @@ impl Passwords {
         self.lock.cached = true;
         self.cleanup = opened.pending.into();
         self.now_unlocked();
+        if opened.source == OpenSource::Reload
+            && let Some(at) = self.receiver.previous_use.take()
+        {
+            self.last_use = at;
+        }
         self.sync_lost = opened.sync_lost;
         if let Some(kept) = opened.kept {
             self.files_kept(kept.original, kept.copy);

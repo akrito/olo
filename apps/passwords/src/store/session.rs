@@ -15,12 +15,14 @@ pub enum OpenSource {
     Screen,
     Deskbar,
     Biometric,
+    Reload,
 }
 
 pub enum Open {
     Verified(PasswordKey, OpenSource),
     Cached,
     ScreenCached,
+    Reload,
     Previous(Zeroizing<String>),
     Retry,
     Confirm,
@@ -70,6 +72,15 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn carry(&mut self, generation: u64, open: bool) -> crate::reload::Held {
+        crate::reload::Held { generation, open: open && self.cached.is_some(), cached: self.cached.take(), draft: self.draft.take() }
+    }
+
+    pub(super) fn resume(&mut self, held: crate::reload::Held) {
+        self.cached = held.cached;
+        self.draft = held.draft;
+    }
+
     pub(super) fn close(&mut self, forget: bool) {
         self.pending = None;
         if forget {
@@ -87,8 +98,12 @@ impl Session {
         let mut cached = None;
         let (key, source) = match method {
             Open::Verified(key, source) if source != OpenSource::Biometric => (key, source),
-            how @ (Open::Cached | Open::ScreenCached) => {
-                let source = if matches!(how, Open::ScreenCached) { OpenSource::Screen } else { OpenSource::Biometric };
+            how @ (Open::Cached | Open::ScreenCached | Open::Reload) => {
+                let source = match how {
+                    Open::ScreenCached => OpenSource::Screen,
+                    Open::Reload => OpenSource::Reload,
+                    _ => OpenSource::Biometric,
+                };
                 let Some((id, key)) = &self.cached else { return Err((source, Need::Password)) };
                 cached = Some(*id);
                 (key.clone(), source)

@@ -58,6 +58,8 @@ pub enum Job {
         forget: bool,
         draft: Option<Box<crate::edit::Editor>>,
     },
+    Carry(mpsc::Sender<crate::reload::Held>),
+    Resume(crate::reload::Held),
     DraftTaken,
     Get {
         vault: String,
@@ -398,6 +400,18 @@ impl Store {
         self.transition(Job::Close { forget, draft });
     }
 
+    /// Enqueue after Close so local saves and the sealed edit come first.
+    pub(crate) fn carry(&self) -> mpsc::Receiver<crate::reload::Held> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Job::Carry(tx));
+        rx
+    }
+
+    pub(crate) fn resume(&mut self, held: crate::reload::Held) {
+        self.generation = self.generation.max(held.generation);
+        self.transition(Job::Resume(held));
+    }
+
     pub fn reset(&mut self) {
         self.transition(Job::Reset);
     }
@@ -561,6 +575,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
     // What's shared with agent screens, written again after anything that
     // may have changed it (an unchanged copy isn't).
     let mut written: HashMap<std::path::PathBuf, u64> = HashMap::new();
+    let mut closed_open = false;
     let mut copies_due = false;
     loop {
         if std::mem::take(&mut copies_due)
@@ -691,7 +706,25 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
                 session.draft = None;
                 continue;
             }
+            Job::Carry(sender) => {
+                if applying {
+                    // The in-flight send owns the file lock until it writes
+                    // its receipt. Close has already dropped the working key.
+                    reopen = Some((gen_of_job, Job::Carry(sender)));
+                } else if fresh() && vault.is_none() {
+                    let _ = sender.send(session.carry(generation, closed_open));
+                }
+                continue;
+            }
+            Job::Resume(held) => {
+                if generation == 0 && vault.is_none() {
+                    session.resume(held);
+                    generation = gen_of_job;
+                }
+                continue;
+            }
             Job::Close { forget, draft } => {
+                closed_open = vault.is_some() && !forget;
                 if let (Some(editor), Some(v)) = (draft, &vault) {
                     session.draft = crate::vault::draft::Draft::seal(v, gen_of_job, &editor);
                 }
@@ -773,7 +806,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
         }
         let Some(v) = vault.as_mut() else { continue };
         match job {
-            Job::Open(_) | Job::End | Job::Cleanup | Job::DraftTaken | Job::Close { .. } | Job::SyncDone(_) | Job::Planned(_) | Job::Reset => unreachable!(),
+            Job::Open(_) | Job::End | Job::Cleanup | Job::Carry(_) | Job::Resume(_) | Job::DraftTaken | Job::Close { .. } | Job::SyncDone(_) | Job::Planned(_) | Job::Reset => unreachable!(),
             Job::Sync { accounts } => {
                 if syncing {
                     continue;

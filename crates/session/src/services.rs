@@ -62,28 +62,7 @@ pub(super) fn signalled(fd: i32) -> bool {
 /// A session from before the handoff ignores extra fields in Resume.
 /// It would pass the socket on to every child it starts. Look for the
 /// reader in the replacement only when we are about to exec it.
-pub fn supports(program: &Path, marker: &[u8]) -> bool {
-    use std::os::unix::fs::OpenOptionsExt;
-    let Ok(mut file) = std::fs::File::options().read(true).custom_flags(libc::O_NONBLOCK).open(program) else { return false };
-    if !file.metadata().is_ok_and(|m| m.is_file()) {
-        return false;
-    }
-    let mut buf = [0u8; 32768];
-    let mut kept = 0;
-    while let Ok(n) = file.read(&mut buf[kept..]) {
-        if n == 0 {
-            break;
-        }
-        let end = kept + n;
-        // SAFETY: both slices are readable for the lengths given.
-        if !unsafe { libc::memmem(buf.as_ptr().cast(), end, marker.as_ptr().cast(), marker.len()) }.is_null() {
-            return true;
-        }
-        kept = end.min(marker.len() - 1);
-        buf.copy_within(end - kept..end, 0);
-    }
-    false
-}
+pub use olo_xdg::supports_reader as supports;
 
 pub const LISTENER: &[u8] = b"olo-session/services-listener/1";
 

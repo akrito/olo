@@ -107,6 +107,9 @@ impl Links {
                 match link.control(role) {
                     Ok(Control::Online(n)) if n <= self.connection => *ready = n == self.connection,
                     Ok(Control::Upgrade(n)) => requested |= *ready && n == self.connection,
+                    // A reply can cross Abort. It belongs to the retired
+                    // pair and cannot act on the new one.
+                    Ok(Control::Change(x, Phase::Prepared | Phase::Joined | Phase::Abort, _)) if x.login == self.login && x.serial == self.serial && x.new < self.connection => (),
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
                     _ => {
                         *ready = false;
@@ -155,10 +158,17 @@ impl Links {
 
     pub fn abort(&mut self, transfer: &Transfer) {
         self.replacing = false;
+        // Even a candidate that never reached Joined owns its number.
+        self.connection = self.connection.max(transfer.change.new);
+        self.server_online = false;
+        self.passwords_online = false;
+        let mut connected = true;
         for role in transfer.roles() {
-            if let Ok(peer) = self.peer(role) {
-                let _ = peer.change(role, transfer.change, Phase::Abort, None);
-            }
+            connected &= self.peer(role).and_then(|peer| peer.change(role, transfer.change, Phase::Abort, None)).is_ok();
+        }
+        // A child that has exited gets its introduction at the next start.
+        if connected && let Err(e) = self.introduce() {
+            super::log(format!("could not reconnect Passwords after Abort: {e}"));
         }
     }
 
@@ -310,6 +320,29 @@ mod tests {
         passwords.request_upgrade(4).unwrap();
         assert!(links.requests());
         (links, server, passwords)
+    }
+
+    #[test]
+    fn an_aborted_upgrade_restores_private_checks_on_a_fresh_pair() {
+        let (mut links, server, passwords) = pair();
+        let child = std::thread::spawn(move || {
+            for (role, peer) in [(Role::Server, &server), (Role::Passwords, &passwords)] {
+                let Control::Change(x, Phase::Begin, None) = packet(peer, role) else { panic!("expected Begin") };
+                peer.change(role, x, Phase::Prepared, None).unwrap();
+            }
+            (server, passwords)
+        });
+        let transfer = links.begin(Role::Passwords, std::process::id() as i32).unwrap();
+        let (server, passwords) = child.join().unwrap();
+        links.abort(&transfer);
+        for (role, peer) in [(Role::Server, &server), (Role::Passwords, &passwords)] {
+            assert!(matches!(packet(peer, role), Control::Change(_, Phase::Abort, None)));
+        }
+        let fresh = server.accept(Role::Server).expect("Abort left the server without a pair");
+        let client = passwords.accept(Role::Passwords).unwrap();
+        assert!(fresh.connection() > transfer.change.new);
+        client.send(Message::Check(42)).unwrap();
+        assert!(matches!(fresh.receive(), Ok(Message::Check(42))));
     }
 
     #[test]

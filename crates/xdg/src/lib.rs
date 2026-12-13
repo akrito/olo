@@ -484,6 +484,34 @@ pub fn exec_self(cmd: &std::process::Command) -> std::io::Error {
     std::io::Error::last_os_error()
 }
 
+/// Check the installed replacement before passing it a reader at exec.
+/// The reader still has to authenticate every packet.
+pub fn supports_reader(program: &Path, marker: &[u8]) -> bool {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    if marker.is_empty() || marker.len() > 32768 {
+        return false;
+    }
+    let Ok(mut file) = std::fs::File::options().read(true).custom_flags(libc::O_NONBLOCK).open(program) else { return false };
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return false;
+    }
+    let mut buf = [0u8; 32768];
+    let mut kept = 0;
+    while let Ok(n) = file.read(&mut buf[kept..]) {
+        if n == 0 {
+            break;
+        }
+        let end = kept + n;
+        // SAFETY: both slices are readable for the lengths given.
+        if !unsafe { libc::memmem(buf.as_ptr().cast(), end, marker.as_ptr().cast(), marker.len()) }.is_null() {
+            return true;
+        }
+        kept = end.min(marker.len() - 1);
+        buf.copy_within(end - kept..end, 0);
+    }
+    false
+}
+
 /// Give this process's replacement a single private reader. Only its
 /// descriptor number goes in the environment. Claim it before starting
 /// any threads or children and immediately restore close-on-exec.

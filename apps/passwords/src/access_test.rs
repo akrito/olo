@@ -27,7 +27,27 @@ fn passwords_questions_and_lock() {
     }
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
     let mut failures = Vec::new();
-    for case in ["late", "store", "cancel", "relock", "close", "reference", "cancel-write", "screen", "edit", "public", "no-ssh", "private", "sleep"] {
+    for case in [
+        "late",
+        "store",
+        "cancel",
+        "relock",
+        "close",
+        "reference",
+        "cancel-write",
+        "screen",
+        "edit",
+        "public",
+        "no-ssh",
+        "private",
+        "reload",
+        "reload-locked",
+        "reload-idle",
+        "reload-abort",
+        "reload-early",
+        "reload-exec",
+        "sleep",
+    ] {
         eprintln!("case {case}");
         let dir = test_dir::TestDir::new("pw");
         let address = format!("unix:path={}/bus", dir.display());
@@ -152,6 +172,9 @@ fn run_case(case: &str) {
             break;
         }
     };
+    if case.starts_with("reload") {
+        return reload_open(&mut a, rx, case);
+    }
     if case == "private" {
         return private(&mut a, rx);
     }
@@ -324,7 +347,7 @@ fn private(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>)
     let (passwords, p) = Link::local_pair().unwrap();
     Link::introduce(&server, &passwords, 7).unwrap();
     let peer = s.accept(Role::Server).unwrap();
-    receiver::start(p, a.proxy.clone());
+    let _bridge = receiver::start(reload::Launch { parent: p, record: None }, a.proxy.clone());
     let event = || loop {
         if let Ok(packet) = rx.recv().unwrap().downcast::<receiver::Event>() {
             return *packet;
@@ -339,6 +362,7 @@ fn private(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>)
     };
     a.private_event(event());
     assert!(matches!(next(), Message::Ready));
+    assert!(matches!(next(), Message::Check(0)));
     let deliver = |a: &mut Passwords, msg| {
         peer.send(msg).unwrap();
         a.private_event(event());
@@ -443,4 +467,123 @@ fn private(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>)
     drop(peer);
     a.private_event(event());
     assert!(a.lock.locked && !a.lock.cached);
+}
+
+/// Drive both images of the private receiver. The old one stops reading
+/// before Replace is queued. The worker and the direct socket are new.
+fn reload_open(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>, case: &str) {
+    use olo_protocol::passwords_link::{
+        Link, Message, Policy, Role,
+        reload::{Control, Exchange, Phase},
+    };
+    use std::os::fd::{AsFd, AsRawFd};
+    let (server, s) = Link::local_pair().unwrap();
+    let (passwords, p) = Link::local_pair().unwrap();
+    let old = receiver::start(reload::Launch { parent: p, record: None }, a.proxy.clone());
+    let next = |link: &Link| {
+        let mut fd = libc::pollfd { fd: link.as_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: the child has a hang guard and the descriptor belongs to link.
+        assert_eq!(unsafe { libc::poll(&mut fd, 1, -1) }, 1);
+    };
+    let event = |a: &mut Passwords, private: bool| loop {
+        let msg = rx.recv().unwrap();
+        if msg.is::<receiver::Event>() || (!private && msg.is::<FromStore>()) {
+            a.message(msg);
+            return;
+        }
+    };
+    let locked = case == "reload-locked";
+    let idle = case == "reload-idle";
+    let policy = Policy { locked: false, olo: true, unlock_with_screen: true, manual: false };
+    let ready = |a: &mut Passwords, link: &Link, locked| {
+        next(link);
+        assert!(matches!(link.receive(), Ok(Message::Ready)));
+        next(link);
+        assert!(matches!(link.receive(), Ok(Message::Check(0))));
+        link.send(Message::State(1, Policy { locked, ..policy })).unwrap();
+        link.send(Message::Decision { request: 0, interval: 5, until: if idle { 0 } else { i64::MAX as u64 } }).unwrap();
+        for _ in 0..3 {
+            event(a, true);
+        }
+    };
+    Link::introduce(&server, &passwords, 7).unwrap();
+    let peer = s.accept(Role::Server).unwrap();
+    a.store = Store::new(a.proxy.clone());
+    ready(a, &peer, false);
+    next(&passwords);
+    assert!(matches!(passwords.control(Role::Passwords), Ok(Control::Online(7))));
+    a.open_verified(olo_login_key::vault_key(b"sam", [8; 16]), OpenSource::Prompt);
+    while a.loading {
+        event(a, false);
+    }
+    assert!(a.unlocked);
+    let x = Exchange { login: [9; 16], serial: 1, old: 7, new: 8, server: std::process::id() as i32, replacing: Role::Server };
+    passwords.change(Role::Passwords, x, Phase::Begin, None).unwrap();
+    next(&passwords);
+    assert!(matches!(passwords.control(Role::Passwords), Ok(Control::Change(y, Phase::Prepared, None)) if x == y));
+    let abort = |a: &mut Passwords| {
+        passwords.change(Role::Passwords, x, Phase::Abort, None).unwrap();
+        Link::introduce(&server, &passwords, 9).expect("Passwords stopped listening after Abort");
+        let replacement = s.accept(Role::Server).unwrap();
+        if case != "reload-abort" {
+            event(a, true);
+        }
+        next(&passwords);
+        assert!(matches!(passwords.control(Role::Passwords), Ok(Control::Online(9))));
+        ready(a, &replacement, false);
+        assert!(a.lock.locked && !a.lock.cached && !a.loading);
+    };
+    if case == "reload-early" {
+        return abort(a);
+    }
+    passwords.change(Role::Passwords, x, Phase::Replace, None).unwrap();
+    Link::introduce(&server, &passwords, 8).unwrap();
+    let fresh = s.accept(Role::Server).unwrap();
+    // The original idle deadline is past. Only an active interval
+    // can keep the vault open without changing that deadline.
+    a.security.lock_minutes = 1;
+    a.last_use = Instant::now() - Duration::from_secs(120);
+    let last = a.last_use;
+    let capture = a.capture();
+    let reader = old.reader(false, capture).unwrap();
+    if case == "reload-exec" {
+        drop(reader);
+        old.exec_failed();
+        next(&passwords);
+        assert!(matches!(passwords.control(Role::Passwords), Ok(Control::Change(y, Phase::Abort, None)) if x == y));
+        return abort(a);
+    }
+    // SAFETY: only this test owns the one-use reader.
+    let reader = unsafe { Link::resume(std::os::fd::IntoRawFd::into_raw_fd(reader).to_string().into()) }.unwrap();
+    let launch = reload::Launch::claim(reader, std::process::id() as i32).unwrap();
+    a.store = Store::new(a.proxy.clone());
+    a.receiver = Default::default();
+    a.lock.cached = false;
+    let _new = receiver::start(launch, a.proxy.clone());
+    next(&passwords);
+    assert!(matches!(passwords.control(Role::Passwords), Ok(Control::Change(y, Phase::Joined, None)) if y == x));
+    assert!(matches!(fresh.receive(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
+    assert!(a.lock.locked);
+    if case == "reload-abort" {
+        return abort(a);
+    }
+    passwords.change(Role::Passwords, x, Phase::Commit, None).unwrap();
+    ready(a, &fresh, locked);
+    if locked || idle {
+        assert!(a.lock.locked && !a.loading && !a.unlocked);
+        if locked {
+            fresh.send(Message::State(1, policy)).unwrap();
+            event(a, true);
+        }
+        assert!(a.open_cached(), "lost the verified key under the locked screen");
+    }
+    while a.loading {
+        event(a, false);
+    }
+    assert!(a.unlocked && a.main.is_none(), "the replacement lost the hidden open vault");
+    if !locked && !idle {
+        assert!(a.last_use <= last, "the update reset the idle interval");
+    }
+    drop(passwords);
+    old.abort();
 }

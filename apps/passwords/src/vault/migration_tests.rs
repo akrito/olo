@@ -721,3 +721,63 @@ fn a_lock_protects_a_changed_editor_until_the_next_verified_open() {
         assert!(open(&mut store).is_none(), "a replacement store received the old draft");
     });
 }
+
+#[test]
+fn a_reload_preserves_only_a_verified_open_and_its_draft() {
+    with_service("vault::migration_tests::a_reload_preserves_only_a_verified_open_and_its_draft", |_, _, _| {
+        let key = olo_login_key::vault_key(b"ana", [4; 16]);
+        let (mut store, next) = worker();
+        store.open(Open::Verified(key.clone(), OpenSource::Prompt));
+        loop {
+            match next(&store) {
+                Reply::Loaded => break,
+                Reply::Locked(..) => panic!("initial open failed"),
+                _ => (),
+            }
+        }
+        let mut editor = crate::edit::Editor::new_item(onepassword::ItemCategory::Login, 0, None);
+        editor.title = "Maps".to_owned();
+        editor.fields[1].value = "unfinished".to_owned();
+        let carry = |mut store: Store, draft| {
+            use crate::reload::Resume;
+            use olo_protocol::passwords_link::{Role, reload::Exchange};
+            store.close_with_draft(false, draft);
+            let held = store.carry().recv_timeout(HANG_GUARD).expect("worker did not hand off the closed store");
+            let x = Exchange { login: [7; 16], serial: 9, old: 3, new: 4, server: std::process::id() as i32, replacing: Role::Server };
+            let last_use = std::time::Instant::now();
+            let saved = Resume { held, manual: false, last_use };
+            let fd = saved.record(x).unwrap();
+            drop(store);
+            let restored = Resume::read(x, fd).unwrap();
+            assert!(restored.last_use <= last_use, "reload reset the idle clock");
+            restored.held
+        };
+        let held = carry(store, Some(Box::new(editor)));
+        assert!(held.open, "the replacement lost an open vault");
+        let (mut replacement, next) = worker();
+        replacement.resume(held);
+        replacement.open(Open::Reload);
+        let mut drafts = Vec::new();
+        loop {
+            match next(&replacement) {
+                Reply::Loaded => break,
+                Reply::Locked(..) => panic!("the replacement lost an open vault"),
+                Reply::Draft(e) => drafts.push(e),
+                _ => (),
+            }
+        }
+        assert_eq!(drafts.len(), 1);
+        assert_eq!(drafts[0].fields[1].value, "unfinished");
+        replacement.send(crate::store::Job::DraftTaken);
+        replacement.close(false);
+        let locked = carry(replacement, None);
+        assert!(!locked.open && locked.cached.is_some() && locked.draft.is_none(), "reload undid an idle lock or repeated the edit");
+        let (mut last, next) = worker();
+        last.resume(locked);
+        last.open(Open::Cached);
+        assert!(matches!(next(&last), Reply::Opened(_)));
+        last.close(true);
+        let forgotten = carry(last, None);
+        assert!(!forgotten.open && forgotten.cached.is_none(), "File Lock left an opening key behind");
+    });
+}

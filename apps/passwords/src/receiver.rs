@@ -2,9 +2,10 @@
 //! The server sends a decision for each caller. A decision never adds
 //! a terminal to the list the person has allowed.
 use super::*;
+use olo_protocol::passwords_link::reload::{Control, Phase};
 use olo_protocol::{
     PasswordManager,
-    passwords_link::{Link, Message, Method, Policy, Role},
+    passwords_link::{Link, Message, Method, Policy},
 };
 use std::{
     io,
@@ -60,12 +61,15 @@ impl Direct {
 pub(super) struct Event(u64, Packet);
 
 enum Packet {
-    Joined(Arc<Direct>),
+    Joined(Arc<Direct>, Option<Box<reload::Resume>>),
     FromServer(u64, Message),
     Lost,
 }
 
-pub(super) fn start(parent: Link, proxy: Proxy) {
+pub(super) fn start(launch: reload::Launch, proxy: Proxy) -> Arc<reload::Bridge> {
+    let reload::Launch { parent, mut record } = launch;
+    let handle = reload::Bridge::new(parent);
+    let bridge = handle.clone();
     std::thread::Builder::new()
         .name("passwords link".into())
         .spawn(move || {
@@ -79,7 +83,7 @@ pub(super) fn start(parent: Link, proxy: Proxy) {
             };
             loop {
                 let input = |fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-                let mut fds = [input(parent.as_fd().as_raw_fd()), input(direct.as_ref().map_or(-1, |p| p.link.lock().unwrap().as_fd().as_raw_fd()))];
+                let mut fds = [input(bridge.fd()), input(direct.as_ref().map_or(-1, |p| p.link.lock().unwrap().as_fd().as_raw_fd()))];
                 // SAFETY: both owners outlive this blocking wait. A negative
                 // descriptor disables the second entry until Session introduces it.
                 if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
@@ -89,18 +93,63 @@ pub(super) fn start(parent: Link, proxy: Proxy) {
                     break;
                 }
                 if fds[0].revents != 0 {
-                    let link = match parent.accept(Role::Passwords) {
-                        Ok(link) if link.connection() > last => link,
+                    let link = match bridge.control() {
+                        Ok(Control::Change(x, Phase::Begin, None)) if direct.is_some() && x.old == last => {
+                            if let Some(peer) = &direct {
+                                peer.revision.fetch_add(1, Ordering::Release);
+                            }
+                            if bridge.suspend(x).is_err() {
+                                break;
+                            }
+                            retire(&mut direct, last);
+                            continue;
+                        }
+                        Ok(Control::Change(x, Phase::Abort, None)) if record.as_ref().is_some_and(|(expected, _)| x == *expected) => {
+                            record = None;
+                            continue;
+                        }
+                        Ok(Control::Pair(link)) if link.connection() > last => link,
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
                         _ => break,
                     };
                     retire(&mut direct, last);
                     last = link.connection();
-                    if link.send(Message::Ready).is_ok() {
-                        let peer = Arc::new(Direct { link: Mutex::new(link), revision: AtomicU64::new(0) });
-                        proxy.send(Event(last, Packet::Joined(peer.clone())));
-                        direct = Some(peer);
+                    let mut resume = None;
+                    if let Some((x, fd)) = record.take() {
+                        if last != x.new {
+                            break;
+                        }
+                        let Ok(saved) = reload::Resume::read(x, fd) else {
+                            if bridge.cancel(x).is_err() {
+                                break;
+                            }
+                            continue;
+                        };
+                        if bridge.joined(x).is_err() {
+                            break;
+                        }
+                        match bridge.outcome(x, Phase::Commit) {
+                            Ok(true) => resume = Some(saved),
+                            Ok(false) => continue,
+                            Err(_) => break,
+                        }
                     }
+                    if link.send(Message::Ready).is_err() {
+                        // Introductions queued while dormant can already
+                        // belong to a server that has since exited.
+                        if resume.is_some() {
+                            break;
+                        }
+                        continue;
+                    }
+                    // Zero asks which interval is live on the fresh pair.
+                    // No caller can spend the reply.
+                    if link.send(Message::Check(0)).is_err() || bridge.online(last, resume.is_some()).is_err() {
+                        break;
+                    }
+                    let peer = Arc::new(Direct { link: Mutex::new(link), revision: AtomicU64::new(0) });
+                    proxy.send(Event(last, Packet::Joined(peer.clone(), resume.map(Box::new))));
+                    direct = Some(peer);
                     continue;
                 }
                 let Some(peer) = direct.as_ref() else { continue };
@@ -117,12 +166,17 @@ pub(super) fn start(parent: Link, proxy: Proxy) {
                         proxy.send(Event(last, Packet::FromServer(peer.revision.load(Ordering::Acquire), message)));
                     }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => (),
-                    _ => retire(&mut direct, last),
+                    _ => {
+                        let _ = bridge.online(0, false);
+                        retire(&mut direct, last);
+                    }
                 }
             }
+            bridge.abort();
             retire(&mut direct, last);
         })
         .expect("Passwords link");
+    handle
 }
 
 enum Check {
@@ -146,6 +200,8 @@ pub(super) struct Receiver {
     // When an idle lock comes due, ask the server once. An End packet
     // or a change of settings brings the original deadline back.
     idle: Option<Instant>,
+    resume: Option<Instant>,
+    pub(super) previous_use: Option<Instant>,
 }
 
 impl Receiver {
@@ -157,8 +213,13 @@ impl Receiver {
         self.direct.as_ref().is_some_and(|d| d.current(stamp))
     }
 
+    pub(super) fn manual(&self) -> bool {
+        self.manual
+    }
+
     pub(super) fn file_lock(&mut self) {
         self.manual = true;
+        self.resume = None;
         self.armed = false;
         self.send(Message::FileLock);
     }
@@ -170,6 +231,7 @@ impl Receiver {
     }
 
     pub(super) fn cancel_checks(&mut self) {
+        self.resume = None;
         self.checks.clear();
         self.idle = None;
     }
@@ -213,6 +275,7 @@ impl Receiver {
     pub(super) fn permits(&self, source: OpenSource) -> bool {
         match source {
             OpenSource::Screen | OpenSource::Deskbar => self.opening.is_some_and(|r| self.current(r)),
+            OpenSource::Reload => !self.manual && self.opening.is_some_and(|r| self.current(r)),
             OpenSource::Biometric => !self.manual,
             OpenSource::Prompt => true,
         }
@@ -222,9 +285,26 @@ impl Receiver {
 impl Passwords {
     pub(super) fn private_event(&mut self, Event(id, packet): Event) {
         match packet {
-            Packet::Joined(peer) => {
+            Packet::Joined(peer, resume) => {
                 self.receiver.id = id;
                 self.receiver.direct = Some(peer);
+                if let Some(saved) = resume
+                    && self.store.generation == 0
+                    && self.lock.locked
+                    && !self.unlocked
+                    && self.opening.is_none()
+                {
+                    // Queue the draft and key before the first State. A locked
+                    // screen closes the store even before Check(0) returns.
+                    let reload::Resume { mut held, manual, last_use } = *saved;
+                    self.receiver.manual |= manual;
+                    if self.receiver.manual {
+                        held.cached = None;
+                    }
+                    self.lock.cached = held.cached.is_some();
+                    self.receiver.resume = (held.open && self.lock.cached).then_some(last_use);
+                    self.store.resume(held);
+                }
             }
             _ if self.receiver.id != id => return,
             Packet::Lost => {
@@ -263,7 +343,7 @@ impl Passwords {
                     // The replacement server has yet to hear File > Lock.
                     r.send(Message::FileLock);
                 }
-                if self.opening.is_some_and(|s| !self.receiver.permits(s)) {
+                if policy.manual && self.lock.cached || self.opening.is_some_and(|s| !self.receiver.permits(s)) {
                     self.close_store(true);
                 }
                 self.screen_changed(policy.locked);
@@ -316,6 +396,12 @@ impl Passwords {
                     }
                 }
             }
+            Message::Decision { request: 0, interval, until } => {
+                self.receiver.interval = self.receiver.interval.max(interval);
+                if let Some(saved) = self.receiver.resume.take() {
+                    self.resume_vault(saved, stamp, until);
+                }
+            }
             Message::Decision { request, interval, until } => {
                 let r = &mut self.receiver;
                 let Some((cycle, asked, check)) = r.checks.remove(&request) else { return };
@@ -348,6 +434,21 @@ impl Passwords {
         match self.receiver.check(Check::Caller(Box::new(incoming))) {
             Err(Check::Caller(i)) => Some(*i),
             _ => None,
+        }
+    }
+
+    fn resume_vault(&mut self, last_use: Instant, stamp: u64, until: u64) {
+        let r = &mut self.receiver;
+        if r.manual || !self.lock.cached || self.opening.is_some() || self.unlocked || !self.lock.locked {
+            return;
+        }
+        let elapsed = self.security.lock_minutes != 0 && last_use.elapsed() >= Duration::from_secs(u64::from(self.security.lock_minutes) * 60);
+        let approved = r.policy.is_some_and(|p| p.olo) && SystemTime::now().duration_since(UNIX_EPOCH).is_ok_and(|now| now.as_secs() < until);
+        let reopen = !self.screen_locked && r.current(stamp) && r.policy.is_some_and(|p| !p.locked && !p.manual) && (!elapsed || approved);
+        if reopen {
+            r.opening = Some(stamp);
+            r.previous_use = Some(last_use);
+            self.begin_open(Open::Reload, OpenSource::Reload);
         }
     }
 

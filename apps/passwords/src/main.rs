@@ -29,6 +29,7 @@ mod qr;
 mod questions;
 mod receiver;
 mod recovery;
+mod reload;
 mod sshkey;
 mod store;
 mod sync;
@@ -4113,7 +4114,7 @@ fn main() {
     olo_crash::install();
     // SAFETY: take the launcher's socket immediately, before threads can
     // read the environment or a child can inherit the descriptor.
-    let session = unsafe { olo_protocol::passwords_link::Link::inherited("olo-session") }.filter(|_| !on_screen());
+    let session = unsafe { reload::Launch::take() }.filter(|_| !on_screen());
     // A session or install from before the rename (Tabula) carries on.
     olo_xdg::legacy::adopt();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -4183,12 +4184,11 @@ fn main() {
             let carried = security.clone();
             olo_kit::settings::update(move |s| s.security.passwords = carried);
         }
+        let private = session.map(|launch| receiver::start(launch, proxy.clone()));
         {
             let settings = proxy.clone();
             olo_kit::settings::watch(move |s| settings.send(s.security.passwords));
-            if let Some(parent) = session {
-                receiver::start(parent, proxy.clone());
-            } else if !on_screen() {
+            if private.is_none() && !on_screen() {
                 // In a standalone copy, screen status can only lock.
                 let proxy = proxy.clone();
                 let was = AtomicBool::new(false);
@@ -4358,12 +4358,17 @@ fn main() {
             };
             crate::app().message(message);
         });
-        olo_kit::on_upgrade(|_| {
+        let captured = private.map(reload::install);
+        olo_kit::on_upgrade(move |_| {
             let mut a = crate::app();
             a.save_settings();
             let window = a.main.as_ref().is_some_and(|w| w.is_open());
             let saved = serde_json::to_string(&Saved { source: a.source.clone(), selected: a.selected.clone(), search: a.search.clone(), window }).ok();
-            a.close_store(true);
+            if let Some(slot) = &captured {
+                *slot.lock().unwrap() = Some(a.capture());
+            } else {
+                a.close_store(true);
+            }
             saved
         });
     });
