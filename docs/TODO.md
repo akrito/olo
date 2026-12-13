@@ -13,6 +13,36 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 09:25 UTC, 2026-12-13: pull request #58 on main (a window told when it is out of sight); Security part C (choose a password manager); Account Pool stage three, second part; OS Updates shows whole package sizes
+
+- Pull request #58 (contributed in pull request #58): a window is told
+  when it is out of sight, so it can stop drawing. The window server
+  keeps a parked window drawing while a screen share needs it, and a
+  window being resized still hears it is hidden.
+- Security part C: Preferences ▸ Security ▸ Password Manager chooses
+  Olo Passwords or 1Password, and SSH, `op` and the Palette's searches
+  follow it. Every screen lock now locks Olo Passwords, so the "Lock
+  when the screen locks" box is gone, and Unlock with the Screen is on
+  after the update. An error saving the SSH settings shows under the
+  button. Shared Passwords stay available on agent screens.
+- Account Pool stage three, second part: managed sign-ins are kept in
+  private folders, and a write cut short is recovered at the next start.
+- OS Updates' review fits its Size column to the widest download or
+  removal in every language, where it showed "121.2…" for a 121.2 MB
+  download. Package and Version give up room so Why stays in view.
+- Tests: test hosts are forgotten before another listener takes their
+  ports (TEST-ROADS); each Logs test gets a temporary folder; input
+  timestamps are counted through a pause; unlock cancellation is
+  exercised with the worker socket still open.
+- Checked: each commit read whole; #58's live head against the head we
+  reviewed; the size test red on the old code; Security C's and OS
+  Updates' pictures in light, dark and night at 1x to 2x, in English
+  and German; each push's gate.
+- Next: release v2026.12.13 is being built from f43fca976, unsigned as
+  Ben chose; issue #61 (request 222) with builder-18; pull request #62
+  integrating; the Agent tab's head, third part (a layout fix); Rex's
+  German lint race; Account Pool stage three, third part.
+
 ### 07:05 UTC, 2026-12-13: Account Pool stage three, first part; the gate runs translation readers' tests when only words change; the Agent tab's head (198, second part)
 
 - Account Pool keeps each program's own sign-in whole in its sealed
@@ -19011,6 +19041,34 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
+- **Weather's Deskbar widget brings up Passwords' unlock window by
+  itself (request 222, from issue #61, P1)**: being fixed by builder-18.
+  Each Deskbar start replaced the widget's provider, the new one started
+  without the key, and its read waited for Passwords to unlock, so a
+  locked Passwords put up its window with nobody asking. An unlock
+  window that appears by itself teaches people to type their password
+  into it. Reads made in the background say so and never ask to unlock;
+  Deskbar keeps a provider it already runs. The commit says "Fixes #61".
+- **Touchpad swipes for workspaces and the Overview (request 223, from
+  issue #60, P2)**: Ben, 2026-12-13 1:08 AM PT (TP1): yes, as proposed.
+  Its author builds it and sends a pull request, which we review as an
+  outside one. Preferences ▸ Touchpad & Mouse chooses what a sideways
+  three-finger swipe does: Back and Forward (the default, as now) or
+  switching workspaces, and the other moves to four fingers. Workspaces
+  slide with the fingers and settle on the nearer one; three fingers up
+  opens the Overview and down closes it.
+- **The Deskbar row's clock fits its text (request 224, from issue #63,
+  P2)**: Ben, 2026-12-13 1:10 AM PT (DB1): fit the text. Its author
+  builds it. In a row only, the date and the time sit on one line with
+  a word space, and the box is as wide as that line, the time measured
+  at its widest so the tray moves only when the date changes. The
+  column stays as it is.
+- **Pull request #55, one frame per display: look again around
+  2026-12-16 (WS1, P3)**: Ben, 2026-12-13 1:14 AM PT: he likes the idea,
+  but many window and tab changes are in flight, so it stays open and we
+  come back to it once they settle. There are many edge cases to think
+  through, above all how it works with the other window and tab changes.
+  Nothing is built meanwhile.
 - **A Codex agent with animations off can be read as not working
   (CODEX-REDUCED-MOTION-STATUS, P2)**: found by builder-20. With
   `tui.animations=false` or `tui.effects.progress=false`, Codex's status
