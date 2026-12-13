@@ -23,6 +23,29 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:00* — Map.txt gets 97 points while the German title takes 390.
 
 ![Window tabs before the width limit](2026-12-13/140005-window-tabs-before-the-width-limit.png)
+### A longer date at the bottom of the screen
+
+*14:46* — The Brazilian Portuguese date and time take 180 points here, eight more than the old box allowed.
+
+![A longer date at the bottom of the screen](2026-12-13/144607-a-longer-date-at-the-bottom-of-the-screen.png)
+
+### Deskbar with seconds in German
+
+*14:45* — The clock leaves room for a two-digit hour, seconds and PM without pushing the tray icons back and forth.
+
+![Deskbar with seconds in German](2026-12-13/144533-deskbar-with-seconds-in-german.png)
+
+### One space between the date and time
+
+*14:44* — This clock needs 116 points. Deskbar keeps the tray icons still as the time changes.
+
+![One space between the date and time](2026-12-13/144439-one-space-between-the-date-and-time.png)
+
+### The row clock before it fit the text
+
+*14:44* — At the top of the screen the clock took the same 172 points as a column, leaving a wide gap before the time.
+
+![The row clock before it fit the text](2026-12-13/144433-the-row-clock-before-it-fit-the-text.png)
 
 ### Click beside the camera bubble
 
