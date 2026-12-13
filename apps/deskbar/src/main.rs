@@ -5228,55 +5228,55 @@ fn watch_server(proxy: olo_kit::Proxy) {
         .name("deskbar-events".into())
         .spawn(move || {
             loop {
-                if let Ok(mut c) = Client::connect() {
-                    if let Ok(Reply::Windows { windows }) = c.request(&Request::ListWindows) {
-                        proxy.send(Msg::Windows(windows));
-                    }
-                    if let Ok(Reply::Workspaces { current, count, displays }) = c.request(&Request::Workspaces) {
-                        proxy.send(Msg::Workspace(current, count, displays));
-                    }
-                    if let Ok(Reply::Power { status }) = c.request(&Request::PowerStatus) {
-                        proxy.send(Msg::Power(status));
-                    }
-                    if let Ok(Reply::ArrangementUndo { undo, redo }) = c.request(&Request::ArrangementUndo) {
-                        proxy.send(Msg::Arrangement(undo, redo));
-                    }
-                    if let Ok(Reply::Settings { settings }) = c.request(&Request::GetSettings) {
-                        proxy.send(settings_msg(settings));
-                    }
-                    if let Ok(Reply::Outputs { outputs }) = c.request(&Request::Outputs) {
-                        proxy.send(Msg::Outputs(outputs));
-                    }
-                    use olo_protocol::EventKind as K;
-                    if let Ok(events) = c.into_events_of(&[K::Windows, K::Workspace, K::Power, K::Settings, K::Outputs, K::ArrangementUndo, K::PowerButton]) {
-                        // Displays that came while this was subscribing
-                        // (after an upgrade they come one by one): asked
-                        // again, now that what changes from here comes as
-                        // an event.
-                        if let Ok(mut again) = Client::connect()
-                            && let Ok(Reply::Outputs { outputs }) = again.request(&Request::Outputs)
-                        {
-                            proxy.send(Msg::Outputs(outputs));
-                        }
-                        for e in events.flatten() {
-                            match e {
-                                Event::WindowsChanged { windows } => proxy.send(Msg::Windows(windows)),
-                                Event::WorkspaceChanged { current, count, displays } => proxy.send(Msg::Workspace(current, count, displays)),
-                                Event::PowerChanged { status } => proxy.send(Msg::Power(status)),
-                                Event::ArrangementUndoChanged { undo, redo } => proxy.send(Msg::Arrangement(undo, redo)),
-                                Event::SettingsChanged { settings } => proxy.send(settings_msg(settings)),
-                                Event::OutputsChanged { outputs } => proxy.send(Msg::Outputs(outputs)),
-                                Event::PowerButton { action: olo_protocol::power_button::PowerAction::RestartAsk, done: true } => proxy.send(Msg::PowerButton(Power::Restart)),
-                                Event::PowerButton { action: olo_protocol::power_button::PowerAction::ShutDownAsk, done: true } => proxy.send(Msg::PowerButton(Power::ShutDown)),
-                                _ => {}
-                            }
-                        }
-                    }
+                if let Some(path) = olo_protocol::socket_path() {
+                    watch_connection(&path, |msg| proxy.send(msg));
                 }
                 std::thread::sleep(Duration::from_secs(1));
             }
         })
         .expect("thread");
+}
+
+fn watch_connection(path: &std::path::Path, mut send: impl FnMut(Msg)) {
+    use olo_protocol::EventKind as K;
+    // During reload, the new server can restore approval or bring up
+    // a display while Deskbar connects. Subscribe before asking for
+    // the current state so no change can fall between the two.
+    let Ok(watch) = Client::connect_to(path) else { return };
+    let Ok(events) = watch.into_events_of(&[K::Windows, K::Workspace, K::Power, K::Settings, K::Outputs, K::ArrangementUndo, K::PowerButton]) else { return };
+    let Ok(mut c) = Client::connect_to(path) else { return };
+    if let Ok(Reply::Windows { windows }) = c.request(&Request::ListWindows) {
+        send(Msg::Windows(windows));
+    }
+    if let Ok(Reply::Workspaces { current, count, displays }) = c.request(&Request::Workspaces) {
+        send(Msg::Workspace(current, count, displays));
+    }
+    if let Ok(Reply::Power { status }) = c.request(&Request::PowerStatus) {
+        send(Msg::Power(status));
+    }
+    if let Ok(Reply::ArrangementUndo { undo, redo }) = c.request(&Request::ArrangementUndo) {
+        send(Msg::Arrangement(undo, redo));
+    }
+    if let Ok(Reply::Settings { settings }) = c.request(&Request::GetSettings) {
+        send(settings_msg(settings));
+    }
+    if let Ok(Reply::Outputs { outputs }) = c.request(&Request::Outputs) {
+        send(Msg::Outputs(outputs));
+    }
+    drop(c);
+    for e in events.flatten() {
+        match e {
+            Event::WindowsChanged { windows } => send(Msg::Windows(windows)),
+            Event::WorkspaceChanged { current, count, displays } => send(Msg::Workspace(current, count, displays)),
+            Event::PowerChanged { status } => send(Msg::Power(status)),
+            Event::ArrangementUndoChanged { undo, redo } => send(Msg::Arrangement(undo, redo)),
+            Event::SettingsChanged { settings } => send(settings_msg(settings)),
+            Event::OutputsChanged { outputs } => send(Msg::Outputs(outputs)),
+            Event::PowerButton { action: olo_protocol::power_button::PowerAction::RestartAsk, done: true } => send(Msg::PowerButton(Power::Restart)),
+            Event::PowerButton { action: olo_protocol::power_button::PowerAction::ShutDownAsk, done: true } => send(Msg::PowerButton(Power::ShutDown)),
+            _ => {}
+        }
+    }
 }
 
 /// The app's looper: the model kept as word comes, a bar on each
@@ -5578,6 +5578,50 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approval_restored_while_deskbar_subscribes_reaches_the_tray() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+
+        let dir = test_dir::new("tray");
+        let path = dir.path().join("server");
+        let listener = UnixListener::bind(&path).unwrap();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut until = None;
+            watch_connection(&path, |msg| {
+                if let Msg::Power(status) = msg {
+                    until = status.auto_approve_until;
+                }
+            });
+            tx.send(until).unwrap();
+        });
+        // The new server commits the handover just before registering
+        // Deskbar. Only a current status query can see the approval.
+        let mut status = olo_protocol::PowerStatus::default();
+        for _ in 0..2 {
+            let (mut peer, _) = listener.accept().unwrap();
+            peer.set_read_timeout(Some(HANG_GUARD)).unwrap();
+            for line in BufReader::new(peer.try_clone().unwrap()).lines() {
+                let request: Request = serde_json::from_str(&line.unwrap()).unwrap();
+                let reply = match request {
+                    Request::PowerStatus => Reply::Power { status: status.clone() },
+                    Request::SubscribeTo { .. } => {
+                        status.auto_approve_until = Some(42);
+                        Reply::Ok
+                    }
+                    _ => Reply::Ok,
+                };
+                writeln!(peer, "{}", serde_json::to_string(&reply).unwrap()).unwrap();
+                if matches!(request, Request::SubscribeTo { .. }) {
+                    break;
+                }
+            }
+        }
+        assert_eq!(rx.recv_timeout(HANG_GUARD).unwrap(), Some(42), "Deskbar missed the restored approval");
+    }
 
     fn note(desktop_entry: Option<&str>, name: &str) -> NoteApp {
         NoteApp { desktop_entry: desktop_entry.map(str::to_owned), name: name.into(), newest: (1, 1), ..Default::default() }
