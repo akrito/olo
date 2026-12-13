@@ -32877,6 +32877,10 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   mirrored in `Shared::paused`): its settings stay pointed at the proxy,
   which checks each request (`Shared::route`) and passes it through
   on the client's own sign-in while paused (`intercept::through`).
+  At startup the host checks the pause under the client settings
+  lock, even if the proxy starts late. A new proxy port or certificate
+  path leaves a paused client's files untouched until someone turns
+  it on again.
   Checking and unchecking takes effect
   from the client's next request, with nothing restarted (Codex's
   service neither) and nothing under way cut. `olo-pool --put-back

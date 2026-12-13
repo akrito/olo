@@ -466,6 +466,22 @@ fn pointed_in(paths: &Paths, provider: Provider, port: u16) -> bool {
     through_proxy_in(paths, provider, port) && our_certificate_in(paths, provider)
 }
 
+/// Repair a hosted client's proxy settings at startup. Someone may have
+/// paused it while the host was waiting for the certificate.
+pub fn point_on_start(provider: Provider, port: u16) -> Result<(), String> {
+    let paths = Paths::from_env();
+    let _lock = lock_clients_in(&paths)?;
+    if !provider.is_served() || pointed_in(&paths, provider, port) {
+        return Ok(());
+    }
+    let mut manifest = manifest_as_it_is(&paths).map_err(|u| u.to_string())?;
+    if manifest.paused.contains(key(provider)) {
+        return Ok(());
+    }
+    point_in(&paths, provider, &mut manifest, port)?;
+    write_manifest_in(&paths, &manifest)
+}
+
 fn expected_agy_source_line(paths: &Paths) -> String {
     let sh_q = sh_single_quote(&paths.agy_sh_path().display().to_string());
     format!("[ -r {sh_q} ] && . {sh_q}")

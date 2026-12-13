@@ -17724,6 +17724,84 @@ exec cat"#;
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// The host passes its proxy to Claude and Codex only. Pi keeps its endpoint file.
+    #[test]
+    #[ignore = "live: four stand-in programs and a private pool socket"]
+    fn default_pool_routes_at_launch() {
+        use std::io::{BufRead, Write};
+        use std::os::unix::net::UnixListener;
+
+        // Only the child inherits this proxy. Never change another test's environment.
+        let Some(root) = std::env::var_os("OLO_TEST_POOL_ROOT").map(std::path::PathBuf::from) else {
+            let d = short_test_dir("pool");
+            let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--exact", "engine::tests::default_pool_routes_at_launch"])
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .env("HOME", d.join("home"))
+                .env("TMPDIR", &*d)
+                .env("XDG_RUNTIME_DIR", d.join("run"))
+                .env("OLO_TEST_POOL_ROOT", &*d)
+                .env("HTTPS_PROXY", format!("http://{}", proxy.local_addr().unwrap()))
+                .env("PI_CODING_AGENT_DIR", d.join("pi"))
+                .env("CODEX_HOME", d.join("home/.codex"))
+                .env("CLAUDE_CONFIG_DIR", d.join("home/.claude"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        };
+        assert_eq!(root, std::env::temp_dir());
+        std::fs::create_dir(root.join("home")).unwrap();
+        let socket = root.join("pool.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            let view = r#"{"off":false,"clients":[["claude",true],["codex",true]]}"#;
+            for mut stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                std::io::BufReader::new(&stream).read_line(&mut line).unwrap();
+                writeln!(stream, "{view}").unwrap();
+            }
+        });
+        let (state, home, run) = (root.join("state"), root.join("home"), root.join("run"));
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
+        let temp = crate::temp::AccountTemp::find(&home, &state, None);
+        let eng = ArmadaEngine::open_with(state, root.join("daemon.sock"), home.clone(), "sam".into(), run.clone(), run.join("olo-armada"), temp, crate::pool::PoolAt::Named(socket)).unwrap();
+        eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({"tree_id":"t", "name":"Site", "root_cwd":root, "owner_role_handle":"lead"})).unwrap()).unwrap();
+        let proxy = std::env::var("HTTPS_PROXY").unwrap();
+        let files = [
+            (home.join(".claude/settings.json"), format!(r#"{{"env":{{"HTTPS_PROXY":"{proxy}"}}}}"#)),
+            (home.join(".codex/.env"), format!("HTTPS_PROXY={proxy}\n")),
+            (home.join(".gemini/antigravity-cli/settings.json"), "{}".into()),
+            (root.join("pi/models.json"), serde_json::json!({"providers":{"local":{"baseUrl":format!("{proxy}/v1")}}}).to_string()),
+        ];
+        for (path, text) in &files {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let fake = write_fake_script(&root, "fake", r#"#!/bin/sh
+[ -n "$OLO_ARMADA_AGENT" ] || exit 0
+printf '%s\n%s\n%s\n' "$HOME" "$HTTPS_PROXY" "$PI_CODING_AGENT_DIR" > "$OLO_ARMADA_AGENT.part"
+mv "$OLO_ARMADA_AGENT.part" "$OLO_ARMADA_AGENT.env"
+"#);
+        for (cli, pooled) in [(CliKind::Claude, true), (CliKind::Codex, true), (CliKind::Antigravity, false), (CliKind::Pi, false)] {
+            eng.agy_auth.override_cli(cli, fake.clone());
+            let name = cli.as_str();
+            let manifest = AgentManifest::minimal("t", name, cli, root.to_string_lossy());
+            let reply = ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest, start_now: true });
+            assert!(reply.ok, "{:?}", reply.error);
+            let out = root.join(format!("{name}.env"));
+            const START_GUARD_SECS: u64 = 75;
+            until("the stand-in reported its launch environment", START_GUARD_SECS, &|| out.exists());
+            let expected = if pooled { proxy.as_str() } else { "" };
+            assert_eq!(std::fs::read_to_string(out).unwrap(), format!("{}\n{expected}\n{}\n", home.display(), root.join("pi").display()), "{name}");
+        }
+        for (path, text) in files {
+            assert_eq!(std::fs::read_to_string(path).unwrap(), text);
+        }
+    }
+
     /// What takes effect at an agent's next start never restarts it: its view says so while
     /// it runs. A lead turns the Token Pool off for an agent below it but never on (the
     /// host's accounts are a person's to lend), and never changes its own; the audit

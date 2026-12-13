@@ -360,21 +360,8 @@ fn serve() -> std::process::ExitCode {
     // Wait for CA + TLS proxy initialization before pointing clients.
     let ready = shared.wait_proxy_ready(std::time::Duration::from_secs(10));
     let proxy = intercept::port();
-    let point_clients = |ready: &gateway::ProxyReady| {
-        if ready.proxy_ok {
-            for p in Provider::SERVED {
-                if !clients::pointed(p, proxy)
-                    && let Err(e) = clients::set(p, true, proxy)
-                {
-                    eprintln!("olo-pool-host: {e}");
-                }
-            }
-        } else if let Some(why) = &ready.error {
-            eprintln!("olo-pool-host: proxy not ready; skipping client configuration: {why}");
-        }
-    };
     if ready.finished {
-        point_clients(&ready);
+        point_clients(&ready, proxy);
     } else {
         // CA initialization is still running; finish client setup once it
         // completes rather than abandoning configuration on slow startups.
@@ -382,17 +369,7 @@ fn serve() -> std::process::ExitCode {
         let _ = std::thread::Builder::new().name("pool-host-clients".into()).spawn(move || {
             let later = s.wait_proxy_ready(std::time::Duration::from_secs(300));
             if later.finished {
-                if later.proxy_ok {
-                    for p in Provider::SERVED {
-                        if !clients::pointed(p, proxy)
-                            && let Err(e) = clients::set(p, true, proxy)
-                        {
-                            eprintln!("olo-pool-host: {e}");
-                        }
-                    }
-                } else if let Some(why) = &later.error {
-                    eprintln!("olo-pool-host: proxy not ready; skipping client configuration: {why}");
-                }
+                point_clients(&later, proxy);
             }
         });
     }
@@ -405,4 +382,103 @@ fn serve() -> std::process::ExitCode {
     shared.drain.retire();
     let _ = std::fs::remove_file(host::socket());
     std::process::ExitCode::SUCCESS
+}
+
+fn point_clients(ready: &gateway::ProxyReady, proxy: u16) {
+    if ready.proxy_ok {
+        for p in Provider::SERVED {
+            if let Err(e) = clients::point_on_start(p, proxy) {
+                eprintln!("olo-pool-host: {e}");
+            }
+        }
+    } else if let Some(why) = &ready.error {
+        eprintln!("olo-pool-host: proxy not ready; skipping client configuration: {why}");
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[test]
+#[ignore = "live: host startup with a loopback pool in a private home"]
+fn restarting_the_host_repairs_only_clients_that_are_on() {
+    use olo_token_pool::{authority::Authority, store::Saved, upstream::Upstreams};
+    use std::{fs, sync::Arc};
+
+    // Run the host's startup code with its own client and state directories.
+    if std::env::var_os("OLO_TEST_HOST_START").is_none() {
+        let home = test_dir::new("pool-start-");
+        let root = home.path();
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "restarting_the_host_repairs_only_clients_that_are_on"])
+            .env_clear()
+            .current_dir(root)
+            .env("OLO_TEST_HOST_START", "1")
+            .env("HOME", root)
+            .env("XDG_CONFIG_HOME", root.join("config"))
+            .env("XDG_STATE_HOME", root.join("state"))
+            .env("XDG_RUNTIME_DIR", root.join("run"))
+            .env("CODEX_HOME", root.join("codex"))
+            .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+            .env("TMPDIR", root)
+            .env("OLO_POOL_PORT", "0")
+            .env("OLO_POOL_PROXY_PORT", "0")
+            .env("OLO_POOL_NO_TUNNEL", "1")
+            .status()
+            .unwrap();
+        assert!(child.success());
+        return;
+    }
+
+    let root = std::env::current_dir().unwrap();
+    assert_eq!(std::env::temp_dir(), root);
+    assert_eq!(clients::claude_dir(), root.join("claude"));
+    assert_eq!(clients::codex_dir(), root.join("codex"));
+    assert_eq!(olo_xdg::config_dir(), root.join("config/olo"));
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let upstream = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let start = || {
+        let pool = gateway::Shared::new(Saved::default(), None, Upstreams::fake(&format!("http://{}", upstream.local_addr().unwrap())), || {});
+        runtime.block_on(intercept::serve(pool, Arc::new(Authority::ephemeral()), 0, intercept::Who::Anyone)).unwrap().port()
+    };
+    let ready = gateway::ProxyReady { finished: true, proxy_ok: true, error: None };
+    let port = start();
+    let claude = clients::claude_dir().join("settings.json");
+    let codex = clients::codex_dir().join(".env");
+    fs::create_dir_all(clients::claude_dir()).unwrap();
+    fs::create_dir_all(clients::codex_dir()).unwrap();
+    fs::write(&claude, r#"{"theme":"dark"}"#).unwrap();
+    fs::write(&codex, "OTHER=keep\n").unwrap();
+    point_clients(&ready, port);
+    for p in Provider::SERVED {
+        assert!(clients::enabled(p, port) && clients::pointed(p, port));
+    }
+
+    // A moved home leaves both clients naming the old CA. Only Codex is on.
+    clients::set(Provider::Claude, false, port).unwrap();
+    for path in [&claude, &codex] {
+        let old = fs::read_to_string(path).unwrap().replace("/config/olo/pool-ca", "/previous/olo/pool-ca");
+        fs::write(path, old).unwrap();
+    }
+    let paused = fs::read(&claude).unwrap();
+    point_clients(&ready, port);
+    assert!(clients::paused(Provider::Claude));
+    assert_eq!(fs::read(&claude).unwrap(), paused);
+    assert!(!clients::pointed(Provider::Claude, port) && clients::pointed(Provider::Codex, port));
+    clients::set(Provider::Claude, true, port).unwrap();
+    assert!(clients::enabled(Provider::Claude, port) && clients::pointed(Provider::Claude, port));
+
+    // Pause Codex while the replacement host waits for readiness.
+    let next = start();
+    point_clients(&gateway::ProxyReady::default(), next);
+    clients::set(Provider::Codex, false, port).unwrap();
+    let paused = fs::read(&codex).unwrap();
+    assert!(clients::pointed(Provider::Codex, port));
+    point_clients(&ready, next);
+    assert!(clients::paused(Provider::Codex));
+    assert_eq!(fs::read(&codex).unwrap(), paused);
+    assert!(!clients::pointed(Provider::Codex, next) && clients::pointed(Provider::Claude, next));
+    clients::set(Provider::Codex, true, next).unwrap();
+    assert!(clients::enabled(Provider::Codex, next) && clients::pointed(Provider::Codex, next));
 }
