@@ -6,23 +6,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
-### The full bundle name above the document
-
-*14:01* — Point at the shortened name to read it in full while Map.txt and the other tabs stay open.
-
-![The full bundle name above the document](2026-12-13/140152-the-full-bundle-name-above-the-document.png)
-
-### Window tabs share the strip evenly
-
-*14:01* — Each tab here takes 240 points. A tip shows the full title when the tab runs out of room.
-
-![Window tabs share the strip evenly](2026-12-13/140142-window-tabs-share-the-strip-evenly.png)
-
-### Window tabs before the width limit
-
-*14:00* — Map.txt gets 97 points while the German title takes 390.
-
-![Window tabs before the width limit](2026-12-13/140005-window-tabs-before-the-width-limit.png)
 ### A longer date at the bottom of the screen
 
 *14:46* — The Brazilian Portuguese date and time take 180 points here, eight more than the old box allowed.
@@ -46,6 +29,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:44* — At the top of the screen the clock took the same 172 points as a column, leaving a wide gap before the time.
 
 ![The row clock before it fit the text](2026-12-13/144433-the-row-clock-before-it-fit-the-text.png)
+
+### The full bundle name above the document
+
+*14:01* — Point at the shortened name to read it in full while Map.txt and the other tabs stay open.
+
+![The full bundle name above the document](2026-12-13/140152-the-full-bundle-name-above-the-document.png)
+
+### Window tabs share the strip evenly
+
+*14:01* — Each tab here takes 240 points. A tip shows the full title when the tab runs out of room.
+
+![Window tabs share the strip evenly](2026-12-13/140142-window-tabs-share-the-strip-evenly.png)
+
+### Window tabs before the width limit
+
+*14:00* — Map.txt gets 97 points while the German title takes 390.
+
+![Window tabs before the width limit](2026-12-13/140005-window-tabs-before-the-width-limit.png)
 
 ### Click beside the camera bubble
 

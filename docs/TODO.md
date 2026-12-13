@@ -13,6 +13,36 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 14:58 UTC, 2026-12-13: pull request #68 on main (the Deskbar row's clock fits its text; request 224, from issue #63); Token Pool keeps a renewed sign-in when it stops (POOL-STOP-FLUSH, P1); Doctor, the Installer and Passwords in every language
+
+- Pull request #68 (contributed in pull request #68): along the top
+  or bottom of a display, Deskbar's date and time sit on one line with
+  one space between them, in a box as wide as that line. Each bar
+  measures the date with the widest time in the chosen format at its
+  own scale, so the tray icons stand still as the clock ticks and move
+  only when the date, format, language or scale changes. The column
+  is as before. Fixes #63.
+- Token Pool: Stop and Upgrade wait for the vault to be saved,
+  including while another copy renews a sign-in under the store's lock,
+  and save again if an account or sign-in changed meanwhile; usage
+  counted after the last save can be lost, so a busy pool still stops.
+  A save that fails keeps the pool running and says why. `ctl` exits
+  nonzero on an error reply; `service stop` stops the unit only once
+  the pool confirms, or when no pool answers. On SIGTERM the pool
+  takes 35 seconds to save. A refusal to take an account still returns
+  it to the computer that gave it.
+- Doctor's Try Again, Undoing, a fix's progress and result, and the
+  order of a number and its action; the Installer's licence prompt,
+  instructions, options, progress, completion and failure messages,
+  carried with it before Olo is installed; Passwords' first question,
+  empty panes and the Archive in Move To: all in the 13 catalogs.
+- Checked: each commit read whole; #68's live head against the head
+  we reviewed, and its merge on this main against the reviewed merge;
+  the Token Pool's red runs for each new test; the pictures; the gate.
+- Next: Activity stage B (builder-22); dates stage three (builder-18);
+  WORDS-PATTERN (builder-24); Account Pool stage four's fixes (pool-1);
+  pull request #59 waits on its author.
+
 ### 14:22 UTC, 2026-12-13: pull requests #66 and #67 on main (programs ask Tracker to move files to the Trash; even window tabs); dates and times stage two; Activity in the person's language, stage A
 
 - Pull request #66 (contributed in pull request #66): another program
@@ -19195,17 +19225,6 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **Token Pool can lose a rotated credential when it stops
-  (POOL-STOP-FLUSH, P1)**: proved by builder-15 on main 7b825f9c3 with
-  the unmodified hosted binary. If another holder has the store's lock
-  when the host is asked to stop, Stop waits 3 s for the pending write,
-  ignores its result and retires; the saver, which can wait 60 s for the
-  lock, then refuses to write after retirement. The test reopens the
-  vault with the old credential, and a real account would be signed
-  out. Stop must never retire while a write is pending or running; a
-  write that can't finish in its time keeps the host up and says so; a
-  write begun before retirement may finish. builder-15, plan first, in
-  `gateway.rs` and `host.rs`; red with the same contention, then green.
 - **Touchpad swipes for workspaces and the Overview (request 223, from
   issue #60, P2)**: Ben, 2026-12-13 1:08 AM PT (TP1): yes, as proposed.
   Its author builds it and sends a pull request, which we review as an
@@ -19214,12 +19233,6 @@ spaces when another filter changes. Four tests, each failing on main
   switching workspaces, and the other moves to four fingers. Workspaces
   slide with the fingers and settle on the nearer one; three fingers up
   opens the Overview and down closes it.
-- **The Deskbar row's clock fits its text (request 224, from issue #63,
-  P2)**: Ben, 2026-12-13 1:10 AM PT (DB1): fit the text. Its author
-  builds it. In a row only, the date and the time sit on one line with
-  a word space, and the box is as wide as that line, the time measured
-  at its widest so the tray moves only when the date changes. The
-  column stays as it is.
 - **Pull request #55, one frame per display: look again around
   2026-12-16 (WS1, P3)**: Ben, 2026-12-13 1:14 AM PT: he likes the idea,
   but many window and tab changes are in flight, so it stays open and we
@@ -19269,6 +19282,23 @@ spaces when another filter changes. Four tests, each failing on main
   laufen", "It aktualisieren". A sentence with no entry should stay whole
   in English. A test on real Doctor finding text in German that fails
   today. builder-24, after its words patches land.
+- **Activity Monitor's System section is half English (P2)**: found in
+  builder-18's German pictures of 2026-12-13, on main. "This computer"
+  (Model, Name, Kernel, Processor, Memory, Access, the account's
+  processes, uptime, cores, bytes and open files) is drawn from plain
+  strings in `apps/activity/src/sections.rs` (~1713), though most have
+  catalog entries; the Tuning hint has none. The shared key "Pressure"
+  is Weather's air pressure in German ("Luftdruck"), where Activity
+  Monitor means time waiting under load, and "Tuning" reads as a vote
+  ("Abstimmung"). Activity Monitor gets keys of its own for both, with
+  German and Japanese pictures. builder-24, after WORDS-PATTERN.
+- **Armada reads a rate-limit menu that isn't on a Codex agent's screen
+  (P2)**: reported by another project's lead on 2026-12-13 at 14:52 UTC.
+  Their Codex agent showed "slow-menu" in `oa list` with "Model kept at
+  rate-limit menus: 1" while it waited on its own job with no menu
+  drawn, and three messages to it were held behind the menu. Find what
+  on the screen matched, and never hold messages for a menu that isn't
+  there. Waiting for their agent's details.
 - **Tracker's Undo can take another item out of the Trash (TRASH-UNDO,
   P2)**: found reading pull request #66; the File menu's Move to Trash
   has it today. Undo of a move to the Trash keeps only where the file
@@ -19286,6 +19316,15 @@ spaces when another filter changes. Four tests, each failing on main
   folder's changed settings. Stage A was accepted at 5:57 AM and goes to
   main with the batch of 14:22 UTC; stage B is being built. See the
   entry below on the daemon's lines.
+- **Activity Monitor's empty Tuning table runs past its header (P3)**:
+  with no readable tunables the table is 6 points wider than its header,
+  and in a vertical third its horizontal scroll bar covers the headings
+  (`apps/activity/src/sections.rs:1760`; builder-18, 2026-12-13).
+- **The words tool skips four crates whose messages people read (P3)**:
+  `tools/dev/words` gathers apps, the kit and the folder view, but not
+  `protocol`, `armada-core`, `armada-proto` or `pool`, whose messages
+  reach the apps' translation of what other programs say. Gather them
+  too, or mark their templates where they are made.
 - **Armada builds need glibc 2.44 on a 2.44 host (GLIBC-244, P3)**: glibc
   2.44 gives `cosh` and `sinh` new versions, and
   `apps/armada/src/glibc_compat.rs` binds only six f32 functions to their
