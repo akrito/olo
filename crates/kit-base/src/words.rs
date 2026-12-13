@@ -1070,11 +1070,11 @@ mod tests {
         // Keep a finding or button without a translation whole.
         let findings = [
             "2 spare desktops are still running",
-            "Update It",
+            "Update This Draft",
             "Stop and remove keyd",
             "keyd grabs the keyboards and mice",
             "The backup DiskBackup made at 09:12 on the backup disk “Archive” stopped part way through (the disk was unplugged), and the one before it is from 6 days ago. Back up again now, with the disk plugged in, so what changed since is kept.",
-            "From the moment the computer starts until you log in, it shows the system’s own logos. Olo’s start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen’s scale (200%), and asks a disk’s password in Olo’s field. It’s made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.",
+            "From the moment the computer starts until you log in, the start-up screen shows a logo and the name of the desktop.",
         ];
         for line in findings {
             assert!(!english().contains(&line), "{line:?} is now a catalog key. Choose another sentence.");
