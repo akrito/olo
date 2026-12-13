@@ -13,19 +13,29 @@ mod native_tests;
 const HANG_GUARD: Duration = Duration::from_secs(75);
 
 fn run_child(command: &mut std::process::Command, name: &str) {
-    let mut child = command.stdout(std::process::Stdio::piped()).spawn().unwrap();
+    use std::io::{Read, Seek};
+
+    // A long panic can fill a pipe while the parent waits for exit.
+    let dir = command.get_current_dir().map(Path::to_owned).unwrap_or_else(crate::test_dir::root);
+    let mut output = tempfile::tempfile_in(dir).unwrap();
+    let mut child = command.stdout(output.try_clone().unwrap()).spawn().unwrap();
     let guard = std::time::Instant::now() + HANG_GUARD;
-    while child.try_wait().unwrap().is_none() {
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
         if std::time::Instant::now() >= guard {
             let _ = child.kill();
             let _ = child.wait();
             panic!("{name} exceeded the 75 s hang guard");
         }
         std::thread::sleep(Duration::from_millis(10));
-    }
-    let output = child.wait_with_output().unwrap();
-    let log = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success() && log.contains("1 passed"), "{name} failed in the child: {log}");
+    };
+    output.rewind().unwrap();
+    let mut bytes = Vec::new();
+    output.read_to_end(&mut bytes).unwrap();
+    let log = String::from_utf8_lossy(&bytes);
+    assert!(status.success() && log.contains("test result: ok. 1 passed;"), "{name} failed in the child: {log}");
 }
 
 fn isolated(name: &str, case: &str) {
