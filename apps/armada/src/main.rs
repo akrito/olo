@@ -11027,6 +11027,23 @@ mod tree_rows {
         let asked = serde_json::json!({ "approval_id": "ap-1", "tool": "Bash", "command": "rm -rf build", "summary": "Bash command", "choices": [], "raw_box": "", "raised_at": 0 });
         now(vec![agent("a", AgentState::WaitingApproval(serde_json::from_value(asked).unwrap()))]);
         assert!(!shows(bar), "the bar's line for an agent at an ordinary box");
+
+        // In a quarter the tree folds away and the refusal sits directly under Show Agents.
+        now(vec![refused(agent("a", AgentState::Working))]);
+        let quarter = olo_kit::size(px(618.0), px(357.0));
+        ask(&window, move |app, cx| {
+            app.side_pane.show_rest();
+            cx.resize_window(quarter);
+        });
+        let until = std::time::Instant::now() + WAIT;
+        while !ask(&window, move |_, cx| cx.viewport_size() == quarter) {
+            assert!(std::time::Instant::now() < until, "the window never reached a quarter");
+        }
+        let nodes = olo_kit::lint::nodes(&window);
+        let button = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("missing {name}"));
+        let back = button("Show Agents");
+        let gap = button("Refusals (1)…").y - (back.y + back.height);
+        assert!(gap >= m::TIGHT, "Show Agents and Refusals are {gap} pt apart");
         window.close();
     }
 

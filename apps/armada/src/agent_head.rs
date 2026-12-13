@@ -155,7 +155,8 @@ impl ArmadaApp {
             menus = menus.child(menu_button("Settings", "agent-settings", settings_menu(Menu::new("Settings"), Some(agent)), cx));
         }
         menus = menus.child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
-        let title = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().h(px(HEAD_ROW)).child(row).child(menus);
+        // Show Agents is taller than the small buttons. Let it set the row height when present.
+        let title = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(row).child(menus);
         div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(title).children(below.into_iter().map(caution_state)).into_element()
     }
 
