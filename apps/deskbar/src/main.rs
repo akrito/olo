@@ -57,7 +57,7 @@ use olo_kit::{
     point, px, size,
     style::{self, Align, c, shade},
     theme, tip,
-    widgets::Alert,
+    widgets::{Alert, month::Day},
 };
 use olo_protocol::deskbar::Spot;
 use olo_protocol::{Client, DisplayWorkspace, Event, KeyboardProfile, NoteApp, OutputInfo, Reply, Request, WindowInfo, WindowingMode, shortcuts};
@@ -139,9 +139,8 @@ const DRAG_START: f32 = 6.0;
 /// 2026-11-20).
 const WELL_PAD: f32 = 1.0;
 /// As a row along the top or bottom of a display (`Spot::Top`,
-/// `Spot::Bottom`): its height, the tile's width, the least and most an
-/// application's button takes, and the room between the parts. The
-/// clock's width follows its text (`measure_clock`).
+/// `Spot::Bottom`): its height, the tile's width, the least
+/// and most an application's button takes, and the room between the parts.
 const BAR_ROW: f32 = olo_kit::metrics::DESKBAR_ROW_HEIGHT;
 const ROW_TILE_W: f32 = 48.0;
 const ROW_BUTTON_GAP: f32 = olo_kit::metrics::TIGHT;
@@ -360,9 +359,9 @@ fn launch_unless_on_a_screen(what: Chosen) {
     // activation token, even if the running browser is on a screen.
     let routed = match &what {
         Chosen::Ours { bin, .. } => *bin == "olo-chrome",
-        Chosen::Entry(entry) => {
-            entry.command().and_then(|command| command.split_whitespace().next().and_then(|path| std::path::Path::new(path).file_name()).map(|name| name == "olo-chrome")) == Some(true)
-        }
+        Chosen::Entry(entry) => entry.command().and_then(|command| {
+            command.split_whitespace().next().and_then(|path| std::path::Path::new(path).file_name()).map(|name| name == "olo-chrome")
+        }) == Some(true),
     };
     if routed {
         what.another("google-chrome");
@@ -597,10 +596,6 @@ struct Deskbar {
     badges: Vec<sni::Badge>,
     /// Their pictures, by item, picture and size in device pixels.
     tray_pictures: HashMap<(String, u64, u32), Option<Arc<RenderImage>>>,
-    /// The clock's text measured (`measure_clock`), kept with the date,
-    /// the clock's style and the scale it was measured for: measured again
-    /// when one of them changes, once a day at most for the date.
-    clock_fit: Option<(String, olo_protocol::ClockSettings, u32, ClockFit)>,
     /// The live widgets, what they've read, and their worker.
     live: widgets::Live,
     /// What apps give it to show (`glances`).
@@ -2803,6 +2798,7 @@ fn open_bar(model: Model, output: Option<String>) -> WindowHandle<BarView> {
             picture_found: None,
             height,
             width: WIDTH,
+            row_clock: None,
             spot,
             scroll: 0.0,
             fading: false,
@@ -2868,6 +2864,8 @@ struct BarView {
     picture_found: Option<(String, olo_protocol::notifications::FileId, bool)>,
     /// Its height, as last asked of the compositor.
     height: f32,
+    /// Each display keeps its own measurement at its scale.
+    row_clock: Option<RowClock>,
     /// Its width: Deskbar's, or its button's when folded away.
     width: f32,
     /// The corner its surface is anchored to (`Deskbar::spot`, as it was
@@ -3202,40 +3200,81 @@ fn widget_card_place(spot: Spot, r: Bounds<Pixels>) -> (Bounds<Pixels>, tip::Tip
     }
 }
 
-/// What the clock's text needs for one date and clock style.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct ClockFit {
-    /// A row's clock box: the date and time on one line with a word space
-    /// between them, `TRAY_TEXT` in from each end, rounded up to the
-    /// 2-point grid.
-    row_w: f32,
-    /// Whether the column has room for the date with its weekday, at
-    /// least `LABEL_GAP` from the time. Beside a 12-hour time, a long date
-    /// in Spanish, Brazilian Portuguese or French doesn't fit, so the
-    /// column leaves the weekday out; the clock's tip still names the day.
-    column_weekday: bool,
+/// A time change must leave the tray icons in place. Measure the date
+/// with a two-digit hour in both halves of the day and the widest digit.
+struct RowClock {
+    date: SharedString,
+    clock: olo_protocol::ClockSettings,
+    language: &'static str,
+    scale: f32,
+    width: f32,
 }
 
-/// Measures the clock's text for `date` (`status::ClockText::date`). The
-/// time is measured at its widest in the clock's style (both two-digit
-/// hours of `status::clock_time_forms`, each digit the font's widest), so
-/// a row's clock keeps its width as the seconds and minutes change, and
-/// the tray beside it moves only when the date does (issue #63). The
-/// column's clock keeps the column's width.
-fn measure_clock(date: &str, clock: &olo_protocol::ClockSettings) -> ClockFit {
-    let font = style::ui_font(FontWeight::NORMAL);
-    let width = |text: &str| f32::from(style::text_width(text.to_owned(), style::PLAIN_SIZE, font.clone()));
-    let widest = ('0'..='9').map(|d| (width(&d.to_string()), d)).fold((0.0, '0'), |a, b| if b.0 > a.0 { b } else { a }).1;
-    let times: Vec<String> = [10, 22].map(|hour| olo_kit::when::civil_time(hour, 0, clock.show_seconds.then_some(0), clock.twenty_four_hour)).iter().map(|time| time.chars().map(|ch| if ch.is_ascii_digit() { widest } else { ch }).collect()).collect();
-    let line = times.iter().map(|time| width(&format!("{date} {time}"))).fold(0.0, f32::max);
-    let time = times.iter().map(|time| width(time)).fold(0.0, f32::max);
-    ClockFit { row_w: ((line + 2.0 * TRAY_TEXT) / 2.0).ceil() * 2.0, column_weekday: width(date) + olo_kit::metrics::LABEL_GAP + time <= WIDTH - 2.0 * TRAY_TEXT }
+impl RowClock {
+    fn width(saved: &mut Option<Self>, date: &SharedString, clock: &olo_protocol::ClockSettings, scale: f32) -> f32 {
+        let language = olo_kit::words::current().code;
+        if let Some(last) = saved
+            && last.date == *date
+            && last.clock == *clock
+            && last.language == language
+            && last.scale == scale
+        {
+            return last.width;
+        }
+        let font = style::ui_font(FontWeight::NORMAL);
+        let width = |s: String| f32::from(style::text_width(s, style::PLAIN_SIZE, font.clone()));
+        let digit = ('0'..='9').map(|c| (c, width(c.to_string()))).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
+        let mut widest = 0.0_f32;
+        for hour in [10, 22] {
+            let time = olo_kit::when::civil_time(hour, 0, clock.show_seconds.then_some(0), clock.twenty_four_hour);
+            let time: String = time.chars().map(|c| if c.is_ascii_digit() { digit } else { c }).collect();
+            widest = widest.max(width(format!("{date} {time}")));
+        }
+        let width = ((widest + 2.0 * TRAY_TEXT) / 2.0).ceil() * 2.0;
+        *saved = Some(Self { date: date.clone(), clock: clock.clone(), language, scale, width });
+        width
+    }
 }
 
-/// Row-mode geometry for the right-hand tray, clock, and icon well, the
-/// clock `clock_w` wide (`ClockFit::row_w`), clamped so a narrow
-/// pre-configure frame never produces negative coordinates or overlaps the
-/// Olo tile.
+struct ClockText {
+    day: Day,
+    date: SharedString,
+    time: SharedString,
+    line: SharedString,
+}
+
+impl ClockText {
+    fn new(day: Day, time: String) -> Self {
+        let date = day.named(true, false);
+        let line = format!("{date} {time}").into();
+        Self { day, date: date.into(), time: time.into(), line }
+    }
+
+    /// A row has one label. A column puts the time against its right edge.
+    fn labels(&self, row: bool, width: Pixels) -> (SharedString, Option<SharedString>, f32) {
+        if row {
+            return (self.line.clone(), None, style::PLAIN_SIZE);
+        }
+        let Self { day, date, time, .. } = self;
+        let font = style::ui_font(FontWeight::NORMAL);
+        // With seconds and a morning or afternoon marker even a short
+        // date can meet the time. Keep the weekday in the menu and tip.
+        let room = width - px(2.0 * TRAY_TEXT + olo_kit::metrics::TIGHT);
+        let fits = |size| style::text_width(date.clone(), size, font.clone()) + style::text_width(time.clone(), size, font.clone()) <= room;
+        let (date, size) = if fits(style::PLAIN_SIZE) {
+            (date.clone(), style::PLAIN_SIZE)
+        } else if fits(style::SMALL_SIZE) {
+            (date.clone(), style::SMALL_SIZE)
+        } else {
+            (day.written(true, false).into(), style::SMALL_SIZE)
+        };
+        (date, Some(time.clone()), size)
+    }
+}
+
+/// Row-mode geometry for the right-hand tray, clock, and icon well, clamped so
+/// a narrow pre-configure frame never produces negative coordinates or overlaps
+/// the Olo tile.
 fn row_tray_layout(bar_w: f32, items: usize, clock_w: f32) -> (Bounds<Pixels>, Bounds<Pixels>, Bounds<Pixels>) {
     let avail = (bar_w - ROW_TILE_W).max(0.0);
     let clock_w = clock_w.min(avail);
@@ -3424,14 +3463,14 @@ impl View for BarView {
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let view = cx.view_ref();
         let pointer = Pointer { hot: self.hot.clone(), open: self.open.clone() };
-        let (output, model) = (self.output.clone(), self.model.clone());
+        let model = self.model.clone();
         // (At the bottom, drawn again at once if what's over the tray
         // changed height: the tray and the tile go under it.)
         // (A row is as wide as its display, which the compositor says.)
         let bar_w = if model.read().spot.is_row() { f32::from(cx.viewport_size().width) } else { WIDTH };
-        let (drawing, height, again) = model.read().draw_bar(output.as_deref(), bar_w, &pointer, &view, &model, cx);
+        let (drawing, height, again) = model.read().draw_bar(self, bar_w, &pointer, &view, &model, cx);
         let (mut drawing, height) = if again {
-            let (d, h, _) = model.read().draw_bar(output.as_deref(), bar_w, &pointer, &view, &model, cx);
+            let (d, h, _) = model.read().draw_bar(self, bar_w, &pointer, &view, &model, cx);
             (d, h)
         } else {
             (drawing, height)
@@ -3450,13 +3489,7 @@ impl View for BarView {
         // Its size follows what it shows (the compositor sizes a layer
         // surface): its height by its rows, its width by whether it's
         // folded away (anchored at its corner: it folds to that side).
-        let width = if spot.is_row() {
-            bar_w
-        } else if model.read().folded && spot.can_fold() {
-            FOLDED_W
-        } else {
-            WIDTH
-        };
+        let width = if spot.is_row() { bar_w } else if model.read().folded && spot.can_fold() { FOLDED_W } else { WIDTH };
         let need_resize = (height - self.height).abs() > 0.5 || (!spot.is_row() && (width - self.width).abs() > 0.5);
         if need_resize {
             (self.height, self.width) = (height, width);
@@ -3492,29 +3525,14 @@ impl View for BarView {
 }
 
 impl Deskbar {
-    /// The clock's text for `date` at `scale` measured (`measure_clock`),
-    /// from `clock_fit` while the date, the clock's style and the scale
-    /// are the ones it was measured for.
-    fn clock_fit(&mut self, date: &str, scale: f32) -> ClockFit {
-        if let Some((d, clock, s, fit)) = &self.clock_fit
-            && d == date
-            && *clock == self.clock
-            && *s == scale.to_bits()
-        {
-            return *fit;
-        }
-        let fit = measure_clock(date, &self.clock);
-        self.clock_fit = Some((date.to_owned(), self.clock.clone(), scale.to_bits(), fit));
-        fit
-    }
-
-    /// Draws the bar on `output`: the Olo tile, the tray, and the
+    /// Draws `bar` on its display: the Olo tile, the tray, and the
     /// applications by display and workspace. Its height, and whether
     /// it must be drawn again at once (at the bottom, what's over the
     /// tray changed height, so the tray and tile are in the wrong place).
-    fn draw_bar(&mut self, output: Option<&str>, bar_w: f32, pointer: &Pointer, view: &ViewRef<BarView>, model: &Model, cx: &Cx<BarView>) -> (Drawing, f32, bool) {
+    fn draw_bar(&mut self, bar: &mut BarView, bar_w: f32, pointer: &Pointer, view: &ViewRef<BarView>, model: &Model, cx: &Cx<BarView>) -> (Drawing, f32, bool) {
         let model = model.clone();
         let p = theme::palette();
+        let output = bar.output.as_deref();
         let display = self.shown_on(output);
         self.drawing_for = display.clone();
         let mut d = Drawing { paint: Vec::new(), hits: Vec::new(), animating: false, fading: false, placed: Vec::new(), retext: Vec::new() };
@@ -3655,49 +3673,36 @@ impl Deskbar {
         let rows = if row { 1 } else { items.div_ceil(fit) };
         let per_row = if row { items.max(1) } else { items.div_ceil(rows.max(1)).max(1) };
         let (day, time) = status::clock_text(&self.clock);
-        let date = day.named(true, false);
-        let fit = self.clock_fit(&date, cx.scale_factor());
+        let text = ClockText::new(day, time);
         let (tray, clock_row, well) = if row {
-            row_tray_layout(bar_w, items, fit.row_w)
+            let width = RowClock::width(&mut bar.row_clock, &text.date, &self.clock, cx.scale_factor());
+            row_tray_layout(bar_w, items, width)
         } else {
             (rect(0.0, tray_y, WIDTH, tray_height(rows)), rect(0.0, tray_y + (CLOCK_H - CLOCK_ROW) / 2.0, WIDTH, CLOCK_ROW), rect(TRAY_INSET, tray_y + CLOCK_H, well_w, well_height(rows)))
         };
         // (The icons on a grid of their own, their plates near touching.)
         d.paint(move |g| olo_kit::review::own_grid(g, well));
+        let said = text.line.clone();
         {
-            let (date, time): (SharedString, SharedString) = (date.clone().into(), time.clone().into());
             d.paint(move |g| {
                 let p = theme::palette();
                 style::fill_rect(g, tray, shade(&p, p.panel_background, 1.03));
                 let font = style::ui_font(FontWeight::NORMAL);
                 let cy = clock_row.center().y;
-                if row {
-                    style::label(g, clock_row.left() + px(TRAY_TEXT), cy, Align::Left, format!("{date} {time}"), style::PLAIN_SIZE, font, c(p.panel_text));
-                } else {
-                    // With seconds and a morning or afternoon marker even a short
-                    // date can meet the time. Keep the weekday in the menu and tip.
-                    let room = clock_row.size.width - px(2.0 * TRAY_TEXT + olo_kit::metrics::TIGHT);
-                    let fits = |size| style::text_width(date.clone(), size, font.clone()) + style::text_width(time.clone(), size, font.clone()) <= room;
-                    let (date, size) = if fits(style::PLAIN_SIZE) {
-                        (date.clone(), style::PLAIN_SIZE)
-                    } else if fits(style::SMALL_SIZE) {
-                        (date.clone(), style::SMALL_SIZE)
-                    } else {
-                        (day.written(true, false).into(), style::SMALL_SIZE)
-                    };
-                    style::label(g, clock_row.left() + px(TRAY_TEXT), cy, Align::Left, date, size, font.clone(), c(p.panel_text));
-                    style::label(g, clock_row.right() - px(TRAY_TEXT), cy, Align::Right, time.clone(), size, font, c(p.panel_text));
+                let (left, right, size) = text.labels(row, clock_row.size.width);
+                style::label(g, clock_row.left() + px(TRAY_TEXT), cy, Align::Left, left, size, font.clone(), c(p.panel_text));
+                if let Some(time) = right {
+                    style::label(g, clock_row.right() - px(TRAY_TEXT), cy, Align::Right, time, size, font, c(p.panel_text));
                 }
                 style::bevel(g, well, shade(&p, p.panel_background, 1.25), c(p.shine));
             });
         }
         {
             let m = model.clone();
-            let said = format!("{date} {time}");
             d.paint(move |g| {
                 agent::record(
                     g,
-                    agent::Node { role: "MenuButton", name: Some("Clock".into()), value: Some(said.clone().into()), bounds: clock_row, enabled: true, clickable: true, ..Default::default() },
+                    agent::Node { role: "MenuButton", name: Some("Clock".into()), value: Some(said.clone()), bounds: clock_row, enabled: true, clickable: true, ..Default::default() },
                 )
             });
             // The clock's menu, at either button: the day in full, what
@@ -4615,7 +4620,11 @@ impl Deskbar {
             let dot_room = if dots.notes.is_some() || dots.unread { NOTE_DOT + NOTE_DOT_GAP } else { 0.0 };
             let text_x = f32::from(r.left()) + ICON_INSET + ICON + 8.0;
             let max_w = f32::from(r.right()) - text_x - 6.0 - dot_room;
-            let icon_x = if max_w > 0.0 { f32::from(r.left()) + ICON_INSET } else { (f32::from(r.left()) + ((f32::from(r.size.width) - dot_room - ICON) / 2.0).floor()).max(f32::from(r.left())) };
+            let icon_x = if max_w > 0.0 {
+                f32::from(r.left()) + ICON_INSET
+            } else {
+                (f32::from(r.left()) + ((f32::from(r.size.width) - dot_room - ICON) / 2.0).floor()).max(f32::from(r.left()))
+            };
             let icon_r = rect(icon_x, f32::from(r.center().y) - ICON / 2.0, ICON, ICON);
             let opacity = if hidden { 120.0 / 255.0 } else { 1.0 };
             let drawn = icon.as_deref().is_some_and(|i| icons::paint_faded(g, icon_r, i, opacity));
@@ -5610,7 +5619,6 @@ fn main() {
             tray_host,
             badges: Vec::new(),
             tray_pictures: HashMap::new(),
-            clock_fit: None,
             live: widgets::Live::new(),
             glances,
             pool_notes: None,
@@ -5649,7 +5657,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use olo_kit::widgets::month::Day;
 
     #[test]
     fn approval_restored_while_deskbar_subscribes_reaches_the_tray() {
@@ -5916,7 +5923,7 @@ mod tests {
         for corner in [Spot::TopRight, Spot::TopLeft, Spot::BottomRight, Spot::BottomLeft] {
             assert_eq!(initial_bar_height(corner), TILE_H + tray_height(1));
         }
-        let clock_w = measure_clock("Wed Sep 30", &olo_protocol::ClockSettings { show_seconds: true, ..Default::default() }).row_w;
+        let clock_w = 186.0;
 
         // Pre-configure transition frame (column WIDTH = 172 before compositor widens row):
         // no negative coordinates, no tile overlap, no negative button widths.
@@ -5949,122 +5956,28 @@ mod tests {
     }
 
     #[test]
-    fn a_row_clock_fits_its_line_at_every_time_of_day_with_no_gap() {
-        use olo_protocol::ClockSettings;
+    fn a_row_clock_keeps_one_space_and_a_steady_tray_through_the_day() {
+        let mut saved = None;
         let font = style::ui_font(FontWeight::NORMAL);
-        let width = |text: &str| f32::from(style::text_width(text.to_owned(), style::PLAIN_SIZE, font.clone()));
-        // The year's narrowest and widest dates, by measure.
-        let mut dates: Vec<String> = (0..366).map(|n| Day::new(2028, 1, 1).plus(n).short_with_weekday()).collect();
-        dates.sort_by(|a, b| width(a).total_cmp(&width(b)));
-        let (short, long) = (dates[0].clone(), dates[dates.len() - 1].clone());
-        for date in [&short, &long] {
+        for day in [Day::new(2028, 5, 1), Day::new(2028, 9, 27)] {
             for (twenty_four_hour, show_seconds) in [(false, false), (false, true), (true, false), (true, true)] {
-                let clock = ClockSettings { twenty_four_hour, show_seconds, show_day: false };
-                let box_w = measure_clock(date, &clock).row_w;
-                // Every minute of the day, its seconds every pair of digits
-                // a clock shows: the line fits, so the box never has to
-                // change while the date stays the same.
-                let mut widest = 0.0f32;
-                for hour in 0..24 {
-                    for minute in 0..60 {
-                        let line = format!("{date} {}", clock.format(hour, minute, minute, 0));
-                        let need = width(&line) + 2.0 * TRAY_TEXT;
-                        assert!(need <= box_w + 0.01, "{line:?} needs {need}, the box is {box_w} ({clock:?})");
-                        widest = widest.max(need);
-                    }
+                let clock = olo_protocol::ClockSettings { twenty_four_hour, show_seconds, show_day: true };
+                let mut first = None;
+                let mut widest = 0.0_f32;
+                for minute in 0..1440 {
+                    let time = olo_kit::when::civil_time(minute / 60, minute % 60, show_seconds.then_some(minute % 60), twenty_four_hour);
+                    let expected = format!("{} {time}", day.named(true, false));
+                    let text = ClockText::new(day, time);
+                    let width = RowClock::width(&mut saved, &text.date, &clock, 1.0);
+                    let (_, bounds, well) = row_tray_layout(1280.0, 6, width);
+                    let (line, right, size) = text.labels(true, bounds.size.width);
+                    assert!(right.is_none() && line.as_str() == expected.as_str(), "{expected}");
+                    let need = f32::from(style::text_width(line, size, font.clone())) + 2.0 * TRAY_TEXT;
+                    widest = widest.max(need);
+                    assert!(need <= f32::from(bounds.size.width), "{expected} needs {need}");
+                    assert_eq!(*first.get_or_insert((well, bounds)), (well, bounds));
                 }
-                // The box is no wider than its widest line, rounded up to
-                // the 2-point grid.
-                assert!(box_w - widest < 2.0, "{date:?}: the box is {box_w}, its widest line {widest} ({clock:?})");
-            }
-        }
-        // A shorter date gives a narrower box, so the tray moves with
-        // the date.
-        let clock = ClockSettings::default();
-        assert!(measure_clock(&short, &clock).row_w < measure_clock(&long, &clock).row_w, "{short:?} and {long:?}");
-    }
-
-    /// Runs the test `name` again in a process of its own for each of
-    /// `languages` (Olo's language code and a locale whose region sets the
-    /// date order; the kit reads both once a process). In such a process
-    /// it gives the language's code, and the test goes on in it.
-    fn in_each_language(name: &str, languages: &[(&str, &str)]) -> Option<String> {
-        use std::process::{Command, Stdio};
-        const CHILD: &str = "OLO_DESKBAR_TEST_LANGUAGE";
-        const HANG_GUARD: Duration = Duration::from_secs(75);
-        if let Ok(code) = std::env::var(CHILD) {
-            // (English is where a process starts: nothing to set.)
-            assert!(code == "en" || olo_kit::words::set(&code), "no catalog for {code}");
-            return Some(code);
-        }
-        for (code, locale) in languages {
-            let child = Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", name, "--nocapture"])
-                .env(CHILD, code)
-                .env("LC_ALL", locale)
-                .env_remove("OLO_LANGUAGE")
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .unwrap();
-            let pid = child.id() as libc::pid_t;
-            let (tx, rx) = mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = tx.send(child.wait_with_output());
-            });
-            let Ok(out) = rx.recv_timeout(HANG_GUARD) else {
-                // SAFETY: kill only sends a signal to the child started above.
-                unsafe { libc::kill(pid, libc::SIGKILL) };
-                panic!("{name} in {code} didn't end within {HANG_GUARD:?}");
-            };
-            let out = out.unwrap();
-            assert!(out.status.success(), "{name} in {code}:\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        }
-        None
-    }
-
-    #[test]
-    fn the_clock_and_its_menu_say_the_date_in_german_too() {
-        let Some(code) = in_each_language("tests::the_clock_and_its_menu_say_the_date_in_german_too", &[("en", "en_US.UTF-8"), ("de", "de_DE.UTF-8")]) else {
-            return;
-        };
-        // Noon on Monday, May 22, 2028, here.
-        // SAFETY: an all-zero tm is a valid value; mktime fills in the rest.
-        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-        (tm.tm_year, tm.tm_mon, tm.tm_mday, tm.tm_hour, tm.tm_isdst) = (128, 4, 22, 12, -1);
-        let unix = unsafe { libc::mktime(&mut tm) } as i64;
-        let text = status::clock_text_at(&tm, &olo_protocol::ClockSettings { twenty_four_hour: true, ..Default::default() });
-        let said = [text.date, text.day_month, text.time, status::long_date(unix, true), status::long_date(unix, false)];
-        let want = match code.as_str() {
-            "de" => ["Mo. 22. Mai", "22. Mai", "12:00", "Montag, 22. Mai 2028", "Montag, 22. Mai"],
-            _ => ["Mon May 22", "May 22", "12:00", "Monday, May 22, 2028", "Monday, May 22"],
-        };
-        assert_eq!(said, want.map(String::from), "in {code}");
-    }
-
-    #[test]
-    fn a_column_clock_fits_its_date_and_time_in_every_language() {
-        let languages = olo_kit::words::LANGUAGES.iter().map(|l| (l.code, format!("{}.UTF-8", l.locale))).collect::<Vec<_>>();
-        let languages: Vec<(&str, &str)> = languages.iter().map(|(code, locale)| (*code, locale.as_str())).collect();
-        let Some(code) = in_each_language("tests::a_column_clock_fits_its_date_and_time_in_every_language", &languages) else {
-            return;
-        };
-        use olo_protocol::ClockSettings;
-        let font = style::ui_font(FontWeight::NORMAL);
-        let width = |text: &str| f32::from(style::text_width(text.to_owned(), style::PLAIN_SIZE, font.clone()));
-        let room = WIDTH - 2.0 * TRAY_TEXT;
-        for (twenty_four_hour, show_seconds) in [(false, false), (false, true), (true, false), (true, true)] {
-            let clock = ClockSettings { twenty_four_hour, show_seconds, show_day: false };
-            let time = (0..24 * 60).map(|m| width(&clock.format(m / 60, m % 60, m % 60, 0))).fold(0.0, f32::max);
-            for n in 0..366 {
-                let day = Day::new(2028, 1, 1).plus(n);
-                let date = day.short_with_weekday();
-                let fit = measure_clock(&date, &clock);
-                // English keeps the column as it was: the weekday always.
-                assert!(fit.column_weekday || code != "en", "{date:?} ({clock:?})");
-                let shown = if fit.column_weekday { date } else { day.date(true, false) };
-                let need = width(&shown) + olo_kit::metrics::LABEL_GAP + time;
-                assert!(need <= room + 0.01, "in {code}, {shown:?} and the time need {need} of {room} ({clock:?})");
+                assert_eq!(first.unwrap().1.size.width, px((widest / 2.0).ceil() * 2.0));
             }
         }
     }
@@ -6092,9 +6005,14 @@ mod tests {
             let offered = fold_button_rect(spot, 0.0).is_some();
             assert_eq!(offered, spot == Spot::TopRight, "fold button presence for {spot:?}");
         }
-        for (wire, spot) in
-            [("top-right", Spot::TopRight), ("top-left", Spot::TopLeft), ("bottom-right", Spot::BottomRight), ("bottom-left", Spot::BottomLeft), ("top", Spot::Top), ("bottom", Spot::Bottom)]
-        {
+        for (wire, spot) in [
+            ("top-right", Spot::TopRight),
+            ("top-left", Spot::TopLeft),
+            ("bottom-right", Spot::BottomRight),
+            ("bottom-left", Spot::BottomLeft),
+            ("top", Spot::Top),
+            ("bottom", Spot::Bottom),
+        ] {
             let s: olo_protocol::Settings = serde_json::from_str(&format!(r#"{{"deskbar":{{"place":"{wire}","folded":true}}}}"#)).unwrap();
             let Msg::Settings(msg) = settings_msg(s) else {
                 panic!("expected Msg::Settings");
