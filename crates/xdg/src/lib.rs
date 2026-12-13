@@ -598,6 +598,12 @@ pub fn ssh_agent_socket() -> std::path::PathBuf {
     runtime_dir().join(format!("olo-ssh-agent-{}.sock", if display.is_empty() { "wayland-0".into() } else { display }))
 }
 
+/// The Linux desktop app's standard SSH socket. Selecting it for the
+/// next login doesn't start 1Password or require it to be running now.
+pub fn onepassword_agent_socket() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute()).map(|p| p.join(".1password/agent.sock"))
+}
+
 /// This session's Wayland display by its name (`wayland-1`; empty if
 /// none), for files and sockets kept per display: `WAYLAND_DISPLAY` may
 /// name the socket by its full path instead.
@@ -845,8 +851,15 @@ pub fn link_op_here(on: bool) {
     if dir.parent().and_then(|p| p.file_name()).is_some_and(|n| n == "target") {
         return;
     }
+    // Workers may start out of order when the user switches back.
+    // Read the latest choice after the previous link change finishes.
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static REQUESTED: AtomicBool = AtomicBool::new(false);
+    static ONE_AT_A_TIME: olo_sync::Mutex<()> = olo_sync::Mutex::new(());
+    REQUESTED.store(on, Ordering::Release);
     std::thread::spawn(move || {
-        let _ = link_op(&dir, on);
+        let _guard = ONE_AT_A_TIME.lock().unwrap();
+        let _ = link_op(&dir, REQUESTED.load(Ordering::Acquire));
     });
 }
 

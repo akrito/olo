@@ -1885,7 +1885,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 let settings = crate::desktop::load_settings();
                 olo_kit_base::words::start(&settings.language);
                 // `op` is there (or not) as Preferences ▸ Security says.
-                olo_xdg::link_op_here(settings.security.passwords.op_cli);
+                olo_xdg::link_op_here(settings.security.passwords.provides_op());
                 crate::shell::deco::set_title_chars(settings.tab_title_chars);
                 crate::desktop::set_unread_fade(settings.unread_dot_fade());
                 olo_xdg::themes::set(settings.appearance.icons());

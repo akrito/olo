@@ -1102,6 +1102,8 @@ mod tests {
         settings.power.lock_on_display_off = false;
         settings.power.lock_when_away_seconds = 60;
         settings.security.passwords.ssh_agent = false;
+        settings.security.passwords.manager = olo_protocol::PasswordManager::OnePassword;
+        settings.security.passwords.unlock_with_screen = false;
         settings.security.passwords.lock_minutes = 5;
         let security = settings.clone();
         for defaults in [true, false] {
@@ -1113,6 +1115,12 @@ mod tests {
             }
             assert!(settings == security, "Reset changed settings on another page");
         }
+        let manager = Page::Security(security::Tab::Manager);
+        manager.reset(&mut settings, &Settings::default(), true);
+        assert_eq!(settings.security.passwords.manager, olo_protocol::PasswordManager::Olo);
+        assert!(settings.security.passwords.unlock_with_screen);
+        manager.reset(&mut settings, &security, false);
+        assert!(settings == security, "Revert did not restore the manager's settings");
     }
 
     #[test]

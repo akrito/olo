@@ -213,15 +213,22 @@ pub fn run() {
     }
 }
 
-/// Passwords is the SSH agent (`security.passwords.ssh_agent` in the
-/// settings app_server keeps; on unless turned off).
-fn ssh_agent_on() -> bool {
+/// Choose the socket once at sign-in. Older files use Olo Passwords
+/// unless the user turned off its SSH agent.
+fn selected_ssh_agent() -> Option<PathBuf> {
     let path = std::env::var_os("OLO_APP_SERVER_SETTINGS").map(PathBuf::from).unwrap_or_else(|| {
         let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
         config.join("olo/app_server.json")
     });
-    let Ok(text) = std::fs::read_to_string(path) else { return true };
-    serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.pointer("/security/passwords/ssh_agent")?.as_bool()).unwrap_or(true)
+    let settings = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+    let passwords = settings.as_ref().and_then(|s| s.pointer("/security/passwords"));
+    if passwords.and_then(|p| p.get("ssh_agent")?.as_bool()) == Some(false) {
+        return None;
+    }
+    match passwords.and_then(|p| p.get("manager")?.as_str()) {
+        Some("1password") => olo_xdg::onepassword_agent_socket(),
+        _ => Some(olo_xdg::ssh_agent_socket()),
+    }
 }
 
 /// Where programs keep temporary files, from Olo Doctor's file for it
@@ -1931,11 +1938,12 @@ fn set_session_env(display: &str, ipc: &Path) {
         // SAFETY: single-threaded start-up.
         unsafe { std::env::set_var(k, v) };
     }
-    // Passwords as the SSH agent (Preferences ▸ Security, on by default),
-    // unless the login gave one.
-    if std::env::var_os("SSH_AUTH_SOCK").is_none() && ssh_agent_on() {
+    // Keep any value inherited from the login, including an empty one.
+    if std::env::var_os("SSH_AUTH_SOCK").is_none()
+        && let Some(socket) = selected_ssh_agent()
+    {
         // SAFETY: single-threaded start-up.
-        unsafe { std::env::set_var("SSH_AUTH_SOCK", olo_xdg::ssh_agent_socket()) };
+        unsafe { std::env::set_var("SSH_AUTH_SOCK", socket) };
     }
     // The login screen's PATH needn't include where we're installed
     // (~/.local/bin): put our directory first, for everything we start.
@@ -1983,6 +1991,49 @@ mod test_dir;
 
 #[cfg(test)]
 mod tmpdir_tests {
+    #[test]
+    fn the_selected_ssh_agent_applies_at_sign_in_unless_the_login_supplied_one() {
+        const CHILD: &str = "OLO_CHECK_SSH_AGENT";
+        if let Some(expected) = std::env::var_os(CHILD) {
+            super::set_session_env("wayland-sam", std::path::Path::new("test.sock"));
+            let actual = std::env::var_os("SSH_AUTH_SOCK");
+            let expected = match expected.to_str().unwrap() {
+                "olo" => Some(olo_xdg::ssh_agent_socket().into_os_string()),
+                "1password" => Some(std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join(".1password/agent.sock").into_os_string()),
+                "off" => None,
+                _ => Some(expected),
+            };
+            assert_eq!(actual, expected);
+            return;
+        }
+        let root = super::test_dir::new("olo-sign-in-");
+        let file = root.path().join("settings.json");
+        for (manager, on, inherited, expected) in [
+            ("olo", true, None, "olo"),
+            ("olo", false, None, "off"),
+            ("1password", true, Some("ana.sock"), "ana.sock"),
+            ("1password", true, Some(""), ""),
+            ("1password", false, None, "off"),
+            ("1password", true, None, "1password"),
+        ] {
+            let settings = serde_json::json!({"security": {"passwords": {"manager": manager, "ssh_agent": on}}});
+            std::fs::write(&file, settings.to_string()).unwrap();
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .args(["--exact", "tmpdir_tests::the_selected_ssh_agent_applies_at_sign_in_unless_the_login_supplied_one"])
+                .env(CHILD, expected)
+                .env("HOME", root.path())
+                .env("XDG_RUNTIME_DIR", root.path())
+                .env("OLO_APP_SERVER_SETTINGS", &file)
+                .env_remove("SSH_AUTH_SOCK");
+            if let Some(value) = inherited {
+                child.env("SSH_AUTH_SOCK", value);
+            }
+            let out = child.output().unwrap();
+            assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"), "{out:?}");
+        }
+    }
+
     #[test]
     fn logout_removes_only_this_displays_layout_and_bundle_names() {
         let dir = super::test_dir::new("olo-session-layout-");

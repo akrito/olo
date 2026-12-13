@@ -9938,6 +9938,27 @@ lint at a time).
   Settings for sync, clipboard and `op`. Defaults and Revert apply only
   to the current page. Codes & Secrets shows the status of Programs’
   Secrets and the controls for one-time codes, saved in `phone.json`.
+* In `get_settings`, `security.passwords.manager` defaults to `"olo"`
+  and `security.passwords.unlock_with_screen` to `true`. To change
+  managers, edit the returned settings, set `manager` to `"1password"`
+  and send them with `set_settings`. Keep the other fields as read.
+  If an older client omits either new field, app_server keeps its current
+  value. Preferences disables the new choices when a server omits them.
+  An older server cannot preserve new fields when it saves the file.
+* The Password Manager tab sets `lock_minutes` for Olo Passwords.
+  With Olo selected, Unlock with the screen lets Passwords reopen a
+  vault after sign-in or its idle lock. File ▸ Lock keeps it closed
+  across screen unlocks. 1Password controls its own locks.
+  Selecting it stops the Palette's Passwords searches and discards their
+  results. The tab launches 1Password only when the user clicks Open
+  1Password. Olo provides its own `op`
+  link only while `manager` is `"olo"` and `op_cli` is set. Switching
+  managers keeps the choice. Programs can still open Olo Passwords.
+* At sign-in, olo-session keeps any inherited `SSH_AUTH_SOCK`, even
+  an empty value. Otherwise, if `security.passwords.ssh_agent` is on,
+  it sets the socket for this display's Olo Passwords or
+  `~/.1password/agent.sock` for 1Password. With the box cleared it sets
+  nothing. Changing managers leaves the current session's socket alone.
 * Touch ID (`touchid.rs`, Security ▸ Sign In's box) lists, enrols
   (`fingerprint::enroll`, with a StatusBar per touch, cancellable) and
   removes fingers through fprintd.

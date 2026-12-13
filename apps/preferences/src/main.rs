@@ -205,6 +205,14 @@ impl Shown {
     }
 }
 
+// Box Reset and Undo rebuild settings from JSON. Only the server's
+// reply tells us which Password Manager controls it supports.
+fn keep_server_support(new: &mut Settings, before: &Settings) {
+    let p = &mut new.security.passwords;
+    p.manager_omitted = before.security.passwords.manager_omitted;
+    p.unlock_with_screen_omitted = before.security.passwords.unlock_with_screen_omitted;
+}
+
 impl Prefs {
     /// Changes the settings: app_server is sent them, and every window
     /// showing them is drawn again. (Not connected yet: nothing to change.)
@@ -219,6 +227,7 @@ impl Prefs {
         let Some(s) = self.settings.as_mut() else { return };
         let before = s.clone();
         f(s);
+        keep_server_support(s, &before);
         if *s != before {
             // The panel and each box probe copies to decide whether to
             // show Reset. Only a real edit reaches this point.
@@ -244,8 +253,9 @@ impl Prefs {
         let step = if redo { self.history.take_redo() } else { self.history.take_undo() };
         let Some(step) = step else { return };
         if let Some(s) = self.settings.as_mut()
-            && let Some(new) = undo::apply(s, &step.change, redo)
+            && let Some(mut new) = undo::apply(s, &step.change, redo)
         {
+            keep_server_support(&mut new, s);
             if s.language != new.language {
                 language::tell_others(&new.language);
             }

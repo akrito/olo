@@ -26904,3 +26904,72 @@ ends {}
 
 {} min left
 {}분 남음
+
+Update Olo to choose a password manager and unlock with the screen.
+암호 관리자를 선택하고 화면과 함께 잠금을 해제하려면 Olo를 업데이트하세요.
+
+Default Manager
+기본 관리자
+
+1Password
+1Password
+
+Use this manager for SSH and Git
+SSH와 Git에 이 관리자 사용
+
+Change how Olo Passwords syncs with 1Password, clears the clipboard and answers the op command.
+Olo Passwords의 1Password 동기화, 클립보드 지우기, op 명령 응답 방식을 설정합니다.
+
+Olo Passwords stays locked when you unlock the screen. It keeps your settings for when you switch back.
+화면 잠금을 해제해도 Olo Passwords는 잠겨 있습니다. 다시 전환할 때를 위해 설정이 유지됩니다.
+
+Locking and Unlocking
+잠금 및 잠금 해제
+
+Locking your screen always locks Olo Passwords.
+화면을 잠그면 Olo Passwords도 항상 잠깁니다.
+
+Unlock with the screen
+화면과 함께 잠금 해제
+
+Enter your password once to unlock both. If you chose Lock in the File menu, Passwords stays locked.
+암호를 한 번 입력하면 둘 다 잠금이 해제됩니다. 파일 메뉴에서 잠금을 선택한 경우 Passwords는 잠겨 있습니다.
+
+Face and Fingerprint
+얼굴 및 지문
+
+After you use your password once this session, your face or fingerprint can unlock both if Passwords allows it.
+이 세션에서 암호를 한 번 입력한 후 Passwords가 허용하면 얼굴이나 지문으로 둘 다 잠금을 해제할 수 있습니다.
+
+1Password decides when to lock. Unlocking your screen won’t unlock 1Password.
+잠금 시점은 1Password에서 결정합니다. 화면 잠금을 해제해도 1Password는 잠겨 있습니다.
+
+In 1Password, open Settings, then Security to choose when it locks and how to unlock it.
+1Password 설정에서 보안을 열어 잠금 시점과 잠금 해제 방법을 선택하세요.
+
+Open 1Password
+1Password 열기
+
+Olo couldn’t open 1Password. Check that it’s installed.
+Olo가 1Password를 열 수 없습니다. 설치되어 있는지 확인하세요.
+
+Approve Without Asking
+묻지 않고 승인
+
+During approval, Olo can say yes when 1Password asks to unlock for you. You’ll see a notice each time. Other requests still ask. Locking your screen ends approval.
+승인 중에는 Olo가 1Password 잠금 해제 요청을 수락하고 매번 알립니다. 다른 요청은 계속 확인을 받습니다. 화면을 잠그면 승인이 종료됩니다.
+
+At your next sign-in, Olo will leave your SSH agent alone.
+다음 로그인 시 Olo는 SSH 에이전트를 변경하지 않습니다.
+
+Your SSH configuration names another agent, {}. Check IdentityAgent in ~/.ssh/config.
+SSH 설정에 다른 에이전트 {}이(가) 지정되어 있습니다. ~/.ssh/config의 IdentityAgent를 확인하세요.
+
+Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.
+이 관리자를 SSH에 사용하려면 다시 로그인하세요. 로그인 시 에이전트가 제공되면 Olo는 이를 유지합니다.
+
+SSH uses Olo Passwords in this session.
+이 세션에서 SSH는 Olo Passwords를 사용합니다.
+
+SSH uses 1Password in this session.
+이 세션에서 SSH는 1Password를 사용합니다.

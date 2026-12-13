@@ -2767,8 +2767,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             || settings.mouse_speed != self.settings.mouse_speed
             || settings.mice != self.settings.mice
             || settings.input_thread != self.settings.input_thread;
-        if settings.security.passwords.op_cli != self.settings.security.passwords.op_cli {
-            olo_xdg::link_op_here(settings.security.passwords.op_cli);
+        if settings.security.passwords.provides_op() != self.settings.security.passwords.provides_op() {
+            olo_xdg::link_op_here(settings.security.passwords.provides_op());
         }
         if settings.keep_core != self.settings.keep_core {
             crate::realtime::keep_core(settings.keep_core);

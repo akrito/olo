@@ -26904,3 +26904,72 @@ ends {}
 
 {} min left
 还剩 {} 分钟
+
+Update Olo to choose a password manager and unlock with the screen.
+更新 Olo 后，即可选择密码管理器并在解锁屏幕时一并解锁。
+
+Default Manager
+默认管理器
+
+1Password
+1Password
+
+Use this manager for SSH and Git
+让 SSH 和 Git 使用此管理器
+
+Change how Olo Passwords syncs with 1Password, clears the clipboard and answers the op command.
+设置 Olo Passwords 如何与 1Password 同步、清空剪贴板并响应 op 命令。
+
+Olo Passwords stays locked when you unlock the screen. It keeps your settings for when you switch back.
+解锁屏幕时，Olo Passwords 仍会保持锁定。切换回来时，你的设置会保留。
+
+Locking and Unlocking
+锁定与解锁
+
+Locking your screen always locks Olo Passwords.
+锁定屏幕时，Olo Passwords 也会锁定。
+
+Unlock with the screen
+随屏幕一起解锁
+
+Enter your password once to unlock both. If you chose Lock in the File menu, Passwords stays locked.
+输入一次密码即可同时解锁两者。如果你在“文件”菜单中选择了“锁定”，Passwords 将保持锁定。
+
+Face and Fingerprint
+面容与指纹
+
+After you use your password once this session, your face or fingerprint can unlock both if Passwords allows it.
+在本次会话中输入一次密码后，如果 Passwords 允许，即可通过面容或指纹同时解锁两者。
+
+1Password decides when to lock. Unlocking your screen won’t unlock 1Password.
+1Password 自行决定何时锁定。解锁屏幕不会解锁 1Password。
+
+In 1Password, open Settings, then Security to choose when it locks and how to unlock it.
+在 1Password 的“设置”中打开“安全性”，选择锁定时间和解锁方式。
+
+Open 1Password
+打开 1Password
+
+Olo couldn’t open 1Password. Check that it’s installed.
+Olo 无法打开 1Password。请检查是否已安装。
+
+Approve Without Asking
+直接批准
+
+During approval, Olo can say yes when 1Password asks to unlock for you. You’ll see a notice each time. Other requests still ask. Locking your screen ends approval.
+授权期间，Olo 可代你同意 1Password 的解锁请求，每次都会通知你。其他请求仍需确认。锁定屏幕即结束授权。
+
+At your next sign-in, Olo will leave your SSH agent alone.
+下次登录时，Olo 不会更改你的 SSH 代理。
+
+Your SSH configuration names another agent, {}. Check IdentityAgent in ~/.ssh/config.
+SSH 配置指定了另一个代理 {}。请检查 ~/.ssh/config 中的 IdentityAgent。
+
+Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.
+请重新登录以让 SSH 使用此管理器。如果登录时已有代理，Olo 将保留该代理。
+
+SSH uses Olo Passwords in this session.
+本次会话中 SSH 使用 Olo Passwords。
+
+SSH uses 1Password in this session.
+本次会话中 SSH 使用 1Password。

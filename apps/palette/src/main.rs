@@ -183,6 +183,7 @@ impl Hub {
         let proxy = olo_kit::proxy();
         let _ = std::thread::Builder::new().name("palette-context".into()).spawn(move || {
             let (front, items) = sources::context();
+            let front = front.map(Arc::new);
             proxy.send(Found::Context { front: front.clone(), items });
             if let Some(f) = front {
                 proxy.send(Found::Menus(sources::menus(&f)));
@@ -360,6 +361,7 @@ struct Palette {
     menus: Vec<Item>,
     files: Vec<Item>,
     passwords: Vec<Item>,
+    password_version: Option<u64>,
     /// Calendar's events for what's typed.
     events: Vec<Item>,
     /// Go to the path in the clipboard, if it holds one that's there
@@ -372,7 +374,7 @@ struct Palette {
     /// Each result's features, as the model ranked it (None: not its,
     /// a sum, a path typed, a web search): what a choice is learnt from.
     features: Vec<Option<[f32; model::F]>>,
-    front: Option<WindowInfo>,
+    front: Option<Arc<WindowInfo>>,
     recents: Arc<Mutex<Recents>>,
     ranker: Arc<Mutex<model::Ranker>>,
     /// An answer showing (/ask).
@@ -459,7 +461,7 @@ fn snapped_centred(scale: f32, center: Point<Pixels>, w: f32, h: f32) -> Bounds<
 }
 
 impl Palette {
-    fn new(shared: Shared, front: Option<WindowInfo>, context: Vec<Item>, cx: &mut Cx<Self>) -> Palette {
+    fn new(shared: Shared, front: Option<Arc<WindowInfo>>, context: Vec<Item>, cx: &mut Cx<Self>) -> Palette {
         let query = text_field(cx, |f| f.name("Search").font_size(QUERY_SIZE).hint(Scope::Olo.hint()));
         query.focus(cx);
         cx.subscribe(&query, |p: &mut Palette, e: &TextFieldEvent, cx| match e {
@@ -497,6 +499,7 @@ impl Palette {
             menus: Vec::new(),
             files: Vec::new(),
             passwords: Vec::new(),
+            password_version: None,
             events: Vec::new(),
             copied: None,
             read_copied: false,
@@ -633,6 +636,16 @@ impl Palette {
         }
     }
 
+    fn search_passwords(&mut self) {
+        self.passwords.clear();
+        self.password_version = self.shared.workers.search.current();
+        if let Some(version) = self.password_version
+            && !self.query_text.is_empty()
+        {
+            let _ = self.shared.workers.passwords.send((self.asked, version, self.query_text.clone()));
+        }
+    }
+
     fn query_changed(&mut self, cx: &mut Cx<Self>) {
         let text = self.query.read(cx).text().to_owned();
         if text == self.query_text {
@@ -647,7 +660,7 @@ impl Palette {
         if self.scope == Scope::Files {
             let _ = self.shared.workers.files.send((self.asked, rank::words(&self.query_text)));
         }
-        let _ = self.shared.workers.passwords.send((self.asked, self.query_text.clone()));
+        self.search_passwords();
         let _ = self.shared.workers.events.send((self.asked, self.query_text.clone()));
         // A path written whole: looked for on a worker, offered if it's
         // there.
@@ -712,7 +725,7 @@ impl Palette {
 
     fn choose(&mut self, index: usize, cx: &mut Cx<Self>) {
         let Some(item) = self.results.get(index).cloned() else { return };
-        if !item.enabled {
+        if !item.enabled || (item.kind == Kind::Password && self.password_version != self.shared.workers.search.current()) {
             return;
         }
         if let Some(k) = item.action.key() {
@@ -1102,7 +1115,12 @@ impl View for Palette {
             Msg::Fixed(items) => self.fixed = items,
             Msg::Found(Found::Menus(items)) => self.menus = items,
             Msg::Found(Found::Files(n, items)) if n == self.asked => self.files = items,
-            Msg::Found(Found::Passwords(n, items)) if n == self.asked => self.passwords = items,
+            Msg::Found(Found::Passwords(n, version, items)) if n == self.asked && self.password_version == Some(version) && self.shared.workers.search.current() == Some(version) => {
+                self.passwords = items
+            }
+            Msg::Found(Found::PasswordManagerChanged) if self.password_version != self.shared.workers.search.current() => {
+                self.search_passwords();
+            }
             Msg::Found(Found::Events(n, items)) if n == self.asked => self.events = items,
             Msg::Found(_) => return,
             Msg::Asked(asked) => return self.asked(asked, cx),

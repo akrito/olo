@@ -198,6 +198,43 @@ fn the_pointer_menu_keeps_its_theme_while_appearance_reopens() {
 
 #[ignore = "live: rendering, headless windows"]
 #[test]
+fn ui_lint_password_manager_follows_the_server() {
+    let mut lint = Lint::new();
+    let language = olo_kit::words::current().code;
+    if language != "en" {
+        return;
+    }
+    for (one, old) in [(false, false), (true, false), (false, true)] {
+        let mut settings = Settings::default();
+        let p = &mut settings.security.passwords;
+        if one {
+            p.manager = olo_protocol::PasswordManager::OnePassword;
+        }
+        p.manager_omitted.0 = old;
+        p.unlock_with_screen_omitted.0 = old;
+        crate::set_for_tests(Prefs { settings: Some(settings.clone()), ..fresh_prefs() });
+        if old {
+            // An unrelated Undo must not enable controls on an older server.
+            let mut prefs = crate::prefs();
+            prefs.edit(|s| s.security.passwords.lock_minutes = 30);
+            prefs.undo_redo(false);
+        }
+        let panel = Panel::Security;
+        let (w, h) = panel.design();
+        let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
+        let tree = lint.trees(&options, move |cx| PanelView::new(panel, settings.clone(), cx));
+        let (_, nodes) = tree.iter().find(|(name, _)| name.as_deref() == Some("Password Manager")).unwrap();
+        let enabled = |name: &str, role: &str| nodes.iter().find(|n| n.name.as_deref() == Some(name) && n.role == role).map(|n| n.enabled);
+        assert_eq!(enabled("1Password", "RadioButton"), Some(!old));
+        assert_eq!(enabled("Use this manager for SSH and Git", "CheckBox"), Some(!old));
+        assert_eq!(enabled("Unlock with the screen", "CheckBox"), (!one).then_some(!old));
+        assert_eq!(enabled("Open 1Password", "Button"), one.then_some(true));
+        assert_eq!(enabled("Olo Passwords Settings…", "Button"), Some(true));
+    }
+}
+
+#[ignore = "live: rendering, headless windows"]
+#[test]
 fn ui_lint_security_controls_are_on_their_own_tabs() {
     let mut lint = Lint::new();
     fresh();

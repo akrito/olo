@@ -2325,12 +2325,10 @@ pub struct PasswordsSecurity {
     pub lock_with_screen: bool,
     /// Take copied secrets off the clipboard after this many seconds.
     pub clear_seconds: u32,
-    /// Olo's `op` (1Password's command-line tool, answered by
-    /// Passwords) is installed and answers.
+    /// Provide Olo's `op` command when Olo Passwords is selected.
     pub op_cli: bool,
-    /// Passwords is the session's SSH agent (`SSH_AUTH_SOCK`): the SSH
-    /// keys in it sign for ssh, git and the rest, each program's first
-    /// use allowed by the person. On by default.
+    /// Use the selected manager for SSH and Git at sign-in when
+    /// the login has not already set `SSH_AUTH_SOCK`. On by default.
     pub ssh_agent: bool,
     // (Programs' secrets: always Olo's now, olo-secrets, nothing of
     // GNOME's; the switch that once handed them back to GNOME Keyring,
@@ -2355,6 +2353,11 @@ impl Default for PasswordsSecurity {
 }
 
 impl PasswordsSecurity {
+    /// Keep the user's choice while another manager handles passwords.
+    pub fn provides_op(&self) -> bool {
+        self.manager == PasswordManager::Olo && self.op_cli
+    }
+
     fn deserialized_omitted() -> Self {
         Self { manager_omitted: OmittedFlag(true), unlock_with_screen_omitted: OmittedFlag(true), ..Self::default() }
     }
@@ -4439,6 +4442,18 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_op_link_follows_the_manager_without_losing_the_users_choice() {
+        let mut passwords = PasswordsSecurity { op_cli: true, ..Default::default() };
+        assert!(passwords.provides_op());
+        passwords.manager = PasswordManager::OnePassword;
+        assert!(!passwords.provides_op());
+        passwords.manager = PasswordManager::Olo;
+        assert!(passwords.provides_op());
+        passwords.op_cli = false;
+        assert!(!passwords.provides_op());
+    }
 
     #[test]
     fn preferences_can_tell_an_older_server_from_explicit_password_defaults() {

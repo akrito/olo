@@ -27165,3 +27165,72 @@ tot {}
 
 {} min left
 Nog {} min
+
+Update Olo to choose a password manager and unlock with the screen.
+Werk Olo bij om een wachtwoordbeheerder te kiezen en die samen met het scherm te ontgrendelen.
+
+Default Manager
+Standaardbeheerder
+
+1Password
+1Password
+
+Use this manager for SSH and Git
+Deze beheerder gebruiken voor SSH en Git
+
+Change how Olo Passwords syncs with 1Password, clears the clipboard and answers the op command.
+Stel in hoe Olo Passwords synchroniseert met 1Password, het klembord wist en de opdracht op afhandelt.
+
+Olo Passwords stays locked when you unlock the screen. It keeps your settings for when you switch back.
+Olo Passwords blijft vergrendeld als u het scherm ontgrendelt. Uw instellingen blijven bewaard voor als u terugschakelt.
+
+Locking and Unlocking
+Vergrendelen en ontgrendelen
+
+Locking your screen always locks Olo Passwords.
+Als u het scherm vergrendelt, vergrendelt u ook altijd Olo Passwords.
+
+Unlock with the screen
+Samen met het scherm ontgrendelen
+
+Enter your password once to unlock both. If you chose Lock in the File menu, Passwords stays locked.
+Voer één keer uw wachtwoord in om beide te ontgrendelen. Als u Vergrendel in het menu Bestand koos, blijft Passwords vergrendeld.
+
+Face and Fingerprint
+Gezicht en vingerafdruk
+
+After you use your password once this session, your face or fingerprint can unlock both if Passwords allows it.
+Nadat u deze sessie eenmaal uw wachtwoord hebt gebruikt, kunt u beide met uw gezicht of vingerafdruk ontgrendelen als Passwords dit toestaat.
+
+1Password decides when to lock. Unlocking your screen won’t unlock 1Password.
+1Password bepaalt zelf wanneer het vergrendelt. Het scherm ontgrendelen ontgrendelt 1Password niet.
+
+In 1Password, open Settings, then Security to choose when it locks and how to unlock it.
+Open in 1Password Instellingen en dan Beveiliging om te kiezen wanneer het vergrendelt en hoe u het ontgrendelt.
+
+Open 1Password
+1Password openen
+
+Olo couldn’t open 1Password. Check that it’s installed.
+Olo kon 1Password niet openen. Controleer of het is geïnstalleerd.
+
+Approve Without Asking
+Goedkeuren zonder te vragen
+
+During approval, Olo can say yes when 1Password asks to unlock for you. You’ll see a notice each time. Other requests still ask. Locking your screen ends approval.
+Tijdens de toestemming kan Olo ontgrendelverzoeken van 1Password goedkeuren. U krijgt elke keer bericht. Andere verzoeken moet u zelf bevestigen. De toestemming eindigt zodra u het scherm vergrendelt.
+
+At your next sign-in, Olo will leave your SSH agent alone.
+Als u zich opnieuw aanmeldt, laat Olo uw SSH-agent ongemoeid.
+
+Your SSH configuration names another agent, {}. Check IdentityAgent in ~/.ssh/config.
+Uw SSH-configuratie noemt een andere agent, {}. Controleer IdentityAgent in ~/.ssh/config.
+
+Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.
+Meld u opnieuw aan om deze beheerder voor SSH te gebruiken. Als de aanmelding een agent levert, behoudt Olo die.
+
+SSH uses Olo Passwords in this session.
+SSH gebruikt Olo Passwords in deze sessie.
+
+SSH uses 1Password in this session.
+SSH gebruikt 1Password in deze sessie.

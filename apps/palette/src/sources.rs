@@ -4,7 +4,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{Arc, mpsc},
     time::Duration,
 };
 
@@ -72,7 +72,7 @@ impl Kind {
 #[derive(Clone, PartialEq, Debug)]
 pub enum Action {
     /// Keep the command for the recents key. Ranking uses it on every keystroke.
-    Launch(String, std::sync::Arc<desktop_entry::DesktopEntry>),
+    Launch(String, Arc<desktop_entry::DesktopEntry>),
     /// One of our programs, with arguments.
     Spawn(Vec<String>),
     /// The shortcut id and, for Focus and Swap Main without a front
@@ -161,13 +161,17 @@ pub enum Found {
     /// Applications, preference panels and settings (on start).
     Fixed(Vec<Item>),
     /// The windows and the window in front (before opening).
-    Context { front: Option<WindowInfo>, items: Vec<Item> },
+    Context {
+        front: Option<Arc<WindowInfo>>,
+        items: Vec<Item>,
+    },
     /// The front app's menu commands.
     Menus(Vec<Item>),
     /// Files for query number `.0`.
     Files(u64, Vec<Item>),
     /// Passwords for query number `.0`.
-    Passwords(u64, Vec<Item>),
+    Passwords(u64, u64, Vec<Item>),
+    PasswordManagerChanged,
     /// Calendar's events for query number `.0`.
     Events(u64, Vec<Item>),
 }
@@ -943,12 +947,43 @@ fn search_url(text: &str) -> String {
     format!("https://www.google.com/search?q={q}")
 }
 
+/// A search belongs to one uninterrupted choice of Olo Passwords.
+/// Even a switch away and back invalidates results in flight.
+#[derive(Clone, Default)]
+pub struct PasswordSearch(Arc<std::sync::atomic::AtomicU64>);
+
+impl PasswordSearch {
+    // Even means off (including before the first settings reply).
+    pub fn current(&self) -> Option<u64> {
+        let version = self.0.load(std::sync::atomic::Ordering::Acquire);
+        (version % 2 == 1).then_some(version)
+    }
+
+    fn select(&self, manager: olo_protocol::PasswordManager) -> bool {
+        // Only the settings watcher writes this counter.
+        if self.current().is_some() == (manager == olo_protocol::PasswordManager::Olo) {
+            return false;
+        }
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Release);
+        true
+    }
+
+    fn search(&self, version: u64, query: &str, find: impl FnOnce(&str) -> Vec<Item>) -> Option<Vec<Item>> {
+        if self.current() != Some(version) {
+            return None;
+        }
+        let items = find(query);
+        (self.current() == Some(version)).then_some(items)
+    }
+}
+
 /// Work done off the UI thread: one channel per kind, so a slow
 /// Passwords never holds up files.
 #[derive(Clone)]
 pub struct Workers {
     pub files: mpsc::Sender<(u64, Vec<String>)>,
-    pub passwords: mpsc::Sender<(u64, String)>,
+    pub passwords: mpsc::Sender<(u64, u64, String)>,
+    pub search: PasswordSearch,
     pub events: mpsc::Sender<(u64, String)>,
 }
 
@@ -1019,7 +1054,16 @@ pub fn workers(proxy: Proxy) -> Workers {
             events_to_ui.send(Found::Events(q.0, found));
         }
     });
-    let (passwords, pass_rx) = mpsc::channel::<(u64, String)>();
+    let search = PasswordSearch::default();
+    let manager = search.clone();
+    let changes = proxy.clone();
+    olo_kit::settings::watch(move |s| {
+        if manager.select(s.security.passwords.manager) {
+            changes.send(Found::PasswordManagerChanged);
+        }
+    });
+    let worker = search.clone();
+    let (passwords, pass_rx) = mpsc::channel::<(u64, u64, String)>();
     let _ = std::thread::Builder::new().name("palette-passwords".into()).spawn(move || {
         while let Ok(mut q) = pass_rx.recv() {
             // Typing fast: wait for a pause, take the newest.
@@ -1027,14 +1071,38 @@ pub fn workers(proxy: Proxy) -> Workers {
             while let Ok(newer) = pass_rx.try_recv() {
                 q = newer;
             }
-            proxy.send(Found::Passwords(q.0, find_passwords(&q.1)));
+            if let Some(items) = worker.search(q.1, &q.2, find_passwords) {
+                proxy.send(Found::Passwords(q.0, q.1, items));
+            }
         }
     });
-    Workers { files, passwords, events }
+    Workers { files, passwords, events, search }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn switching_managers_cancels_queued_and_in_flight_password_searches() {
+        use olo_protocol::PasswordManager::{Olo, OnePassword};
+
+        let search = PasswordSearch::default();
+        assert_eq!(search.current(), None);
+        search.select(Olo);
+        let version = search.current().unwrap();
+        let reply = search.search(version, "sam", |_| {
+            search.select(OnePassword);
+            vec![Item::new(Kind::Password, "Sam", Action::Copy("Amber".to_owned()))]
+        });
+        assert!(reply.is_none());
+        assert!(search.search(version, "ana", |_| panic!("queried Olo after switching to 1Password")).is_none());
+        search.select(Olo);
+        assert!(search.search(version, "ana", |_| panic!("replayed an old query")).is_none());
+        let new = search.current().unwrap();
+        search.select(Olo);
+        let reply = search.search(new, "kim", |q| vec![Item::new(Kind::Password, q, Action::Copy("Blue".to_owned()))]);
+        assert_eq!(reply.unwrap()[0].title, "kim");
+    }
+
     /// Rex's index: a session is shown, a pane of it gone to, and each
     /// says where it is (the host, and for a pane its session and tab);
     /// an index written before panes were in it still reads.

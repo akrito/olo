@@ -48,6 +48,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Open a vault after changing your login password](2026-12-13/005713-open-a-vault-after-changing-your-login-password.png)
 
+### Choose a password manager
+
+*00:23* — In Preferences, Security, choose Olo Passwords or 1Password. Clear the SSH and Git box to keep your own agent at sign-in.
+
+![Choose a password manager](2026-12-13/002328-choose-a-password-manager.png)
+
 ## 2026-12-12
 
 ### Screen Lock in Security

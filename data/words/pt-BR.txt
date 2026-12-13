@@ -27170,3 +27170,72 @@ até {}
 
 {} min left
 Restam {} min
+
+Update Olo to choose a password manager and unlock with the screen.
+Atualize o Olo para escolher um gerenciador de senhas e desbloqueá-lo com a tela.
+
+Default Manager
+Gerenciador padrão
+
+1Password
+1Password
+
+Use this manager for SSH and Git
+Usar este gerenciador para SSH e Git
+
+Change how Olo Passwords syncs with 1Password, clears the clipboard and answers the op command.
+Configure como o Olo Passwords sincroniza com o 1Password, limpa a área de transferência e responde ao comando op.
+
+Olo Passwords stays locked when you unlock the screen. It keeps your settings for when you switch back.
+O Olo Passwords permanece bloqueado ao desbloquear a tela. Suas configurações ficam salvas caso você volte a usá-lo.
+
+Locking and Unlocking
+Bloqueio e desbloqueio
+
+Locking your screen always locks Olo Passwords.
+Bloquear a tela sempre bloqueia o Olo Passwords.
+
+Unlock with the screen
+Desbloquear junto com a tela
+
+Enter your password once to unlock both. If you chose Lock in the File menu, Passwords stays locked.
+Digite a senha uma vez para desbloquear ambos. Se você escolheu Bloquear no menu Arquivo, o Passwords permanece bloqueado.
+
+Face and Fingerprint
+Rosto e impressão digital
+
+After you use your password once this session, your face or fingerprint can unlock both if Passwords allows it.
+Depois de usar a senha uma vez nesta sessão, você pode desbloquear ambos com o rosto ou a impressão digital se o Passwords permitir.
+
+1Password decides when to lock. Unlocking your screen won’t unlock 1Password.
+O 1Password decide quando bloquear. Desbloquear a tela não desbloqueia o 1Password.
+
+In 1Password, open Settings, then Security to choose when it locks and how to unlock it.
+No 1Password, abra Configurações e depois Segurança para escolher quando bloquear e como desbloquear.
+
+Open 1Password
+Abrir o 1Password
+
+Olo couldn’t open 1Password. Check that it’s installed.
+O Olo não conseguiu abrir o 1Password. Verifique se ele está instalado.
+
+Approve Without Asking
+Aprovar sem perguntar
+
+During approval, Olo can say yes when 1Password asks to unlock for you. You’ll see a notice each time. Other requests still ask. Locking your screen ends approval.
+Durante a autorização, o Olo pode aceitar pedidos de desbloqueio do 1Password. Você receberá um aviso a cada vez. Os outros pedidos exigem confirmação. Bloquear a tela encerra a autorização.
+
+At your next sign-in, Olo will leave your SSH agent alone.
+No próximo início de sessão, o Olo manterá seu agente SSH como está.
+
+Your SSH configuration names another agent, {}. Check IdentityAgent in ~/.ssh/config.
+Sua configuração SSH indica outro agente, {}. Confira IdentityAgent em ~/.ssh/config.
+
+Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.
+Entre novamente para usar esse gerenciador com SSH. Se o login fornecer um agente, o Olo o manterá.
+
+SSH uses Olo Passwords in this session.
+O SSH usa o Olo Passwords nesta sessão.
+
+SSH uses 1Password in this session.
+O SSH usa o 1Password nesta sessão.

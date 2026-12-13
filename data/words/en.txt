@@ -8967,3 +8967,26 @@ Turn off Full Permissions for {}?
 Turn on Full Permissions for {}?
 ends {}
 {} min left
+Update Olo to choose a password manager and unlock with the screen.
+Default Manager
+1Password
+Use this manager for SSH and Git
+Change how Olo Passwords syncs with 1Password, clears the clipboard and answers the op command.
+Olo Passwords stays locked when you unlock the screen. It keeps your settings for when you switch back.
+Locking and Unlocking
+Locking your screen always locks Olo Passwords.
+Unlock with the screen
+Enter your password once to unlock both. If you chose Lock in the File menu, Passwords stays locked.
+Face and Fingerprint
+After you use your password once this session, your face or fingerprint can unlock both if Passwords allows it.
+1Password decides when to lock. Unlocking your screen won’t unlock 1Password.
+In 1Password, open Settings, then Security to choose when it locks and how to unlock it.
+Open 1Password
+Olo couldn’t open 1Password. Check that it’s installed.
+Approve Without Asking
+During approval, Olo can say yes when 1Password asks to unlock for you. You’ll see a notice each time. Other requests still ask. Locking your screen ends approval.
+At your next sign-in, Olo will leave your SSH agent alone.
+Your SSH configuration names another agent, {}. Check IdentityAgent in ~/.ssh/config.
+Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.
+SSH uses Olo Passwords in this session.
+SSH uses 1Password in this session.

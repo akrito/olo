@@ -27169,3 +27169,72 @@ jusqu’à {}
 
 {} min left
 Il reste {} min
+
+Update Olo to choose a password manager and unlock with the screen.
+Mettez Olo à jour pour choisir un gestionnaire de mots de passe et le déverrouiller avec l’écran.
+
+Default Manager
+Gestionnaire par défaut
+
+1Password
+1Password
+
+Use this manager for SSH and Git
+Utiliser ce gestionnaire pour SSH et Git
+
+Change how Olo Passwords syncs with 1Password, clears the clipboard and answers the op command.
+Réglez la synchronisation d’Olo Passwords avec 1Password, l’effacement du presse-papiers et la commande op.
+
+Olo Passwords stays locked when you unlock the screen. It keeps your settings for when you switch back.
+Olo Passwords reste verrouillé quand vous déverrouillez l’écran. Il conserve vos réglages si vous le choisissez à nouveau.
+
+Locking and Unlocking
+Verrouillage et déverrouillage
+
+Locking your screen always locks Olo Passwords.
+Verrouiller l’écran verrouille toujours Olo Passwords.
+
+Unlock with the screen
+Déverrouiller avec l’écran
+
+Enter your password once to unlock both. If you chose Lock in the File menu, Passwords stays locked.
+Saisissez votre mot de passe une fois pour déverrouiller les deux. Si vous avez choisi Verrouiller dans le menu Fichier, Passwords reste verrouillé.
+
+Face and Fingerprint
+Visage et empreinte
+
+After you use your password once this session, your face or fingerprint can unlock both if Passwords allows it.
+Après la première saisie de votre mot de passe dans cette session, votre visage ou votre empreinte peut déverrouiller les deux si Passwords le permet.
+
+1Password decides when to lock. Unlocking your screen won’t unlock 1Password.
+1Password décide quand se verrouiller. Déverrouiller l’écran ne déverrouille pas 1Password.
+
+In 1Password, open Settings, then Security to choose when it locks and how to unlock it.
+Dans 1Password, ouvrez Réglages puis Sécurité pour choisir quand le verrouiller et comment le déverrouiller.
+
+Open 1Password
+Ouvrir 1Password
+
+Olo couldn’t open 1Password. Check that it’s installed.
+Olo n’a pas pu ouvrir 1Password. Vérifiez qu’il est installé.
+
+Approve Without Asking
+Approuver sans demander
+
+During approval, Olo can say yes when 1Password asks to unlock for you. You’ll see a notice each time. Other requests still ask. Locking your screen ends approval.
+Pendant l’autorisation, Olo peut accepter les demandes de déverrouillage de 1Password. Un avis apparaît à chaque fois. Les autres demandes restent à confirmer. Le verrouillage de l’écran met fin à l’autorisation.
+
+At your next sign-in, Olo will leave your SSH agent alone.
+À la prochaine connexion, Olo laissera votre agent SSH tel quel.
+
+Your SSH configuration names another agent, {}. Check IdentityAgent in ~/.ssh/config.
+La configuration SSH indique un autre agent, {}. Vérifiez IdentityAgent dans ~/.ssh/config.
+
+Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.
+Reconnectez-vous pour utiliser ce gestionnaire avec SSH. Si la connexion fournit un agent, Olo le conserve.
+
+SSH uses Olo Passwords in this session.
+SSH utilise Olo Passwords dans cette session.
+
+SSH uses 1Password in this session.
+SSH utilise 1Password dans cette session.

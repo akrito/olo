@@ -26904,3 +26904,72 @@ ends {}
 
 {} min left
 残り {} 分
+
+Update Olo to choose a password manager and unlock with the screen.
+Olo を更新すると、パスワードマネージャーを選んで画面と一緒にロックを解除できます。
+
+Default Manager
+既定のマネージャー
+
+1Password
+1Password
+
+Use this manager for SSH and Git
+SSH と Git にこのマネージャーを使う
+
+Change how Olo Passwords syncs with 1Password, clears the clipboard and answers the op command.
+Olo Passwords と 1Password の同期、クリップボードの消去、op コマンドへの応答を設定します。
+
+Olo Passwords stays locked when you unlock the screen. It keeps your settings for when you switch back.
+画面のロックを解除しても Olo Passwords はロックされたままです。切り替え前の設定は保存されます。
+
+Locking and Unlocking
+ロックと解除
+
+Locking your screen always locks Olo Passwords.
+画面をロックすると Olo Passwords も必ずロックされます。
+
+Unlock with the screen
+画面と一緒にロックを解除
+
+Enter your password once to unlock both. If you chose Lock in the File menu, Passwords stays locked.
+パスワードを一度入力すると両方のロックが解除されます。「ファイル」メニューで「ロック」を選んだ場合、Passwords はロックされたままです。
+
+Face and Fingerprint
+顔と指紋
+
+After you use your password once this session, your face or fingerprint can unlock both if Passwords allows it.
+このセッションで一度パスワードを入力すると、Passwords で許可されていれば顔や指紋で両方のロックを解除できます。
+
+1Password decides when to lock. Unlocking your screen won’t unlock 1Password.
+ロックするタイミングは 1Password が決めます。画面のロックを解除しても 1Password のロックは解除されません。
+
+In 1Password, open Settings, then Security to choose when it locks and how to unlock it.
+1Password の「設定」で「セキュリティ」を開き、ロックするタイミングと解除方法を選びます。
+
+Open 1Password
+1Password を開く
+
+Olo couldn’t open 1Password. Check that it’s installed.
+1Password を開けませんでした。インストールされているか確認してください。
+
+Approve Without Asking
+確認せずに承認
+
+During approval, Olo can say yes when 1Password asks to unlock for you. You’ll see a notice each time. Other requests still ask. Locking your screen ends approval.
+承認中は、1Password のロック解除の要求に Olo が応答し、その都度通知します。他の要求には確認が必要です。画面をロックすると承認は終了します。
+
+At your next sign-in, Olo will leave your SSH agent alone.
+次回のサインイン時に Olo は SSH エージェントを変更しません。
+
+Your SSH configuration names another agent, {}. Check IdentityAgent in ~/.ssh/config.
+SSH 設定で別のエージェント {} が指定されています。~/.ssh/config の IdentityAgent を確認してください。
+
+Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.
+再度サインインすると SSH にこのマネージャーが使われます。サインイン時にエージェントが指定されていれば、Olo はそれを使います。
+
+SSH uses Olo Passwords in this session.
+このセッションでは SSH は Olo Passwords を使います。
+
+SSH uses 1Password in this session.
+このセッションでは SSH は 1Password を使います。
