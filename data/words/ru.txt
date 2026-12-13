@@ -29871,3 +29871,6 @@ Olo использует графический процессор для отр
 
 Olo's login screen couldn't show this time
 В этот раз Olo не удалось показать экран входа
+
+Press a button to send
+Чтобы отправить, нажмите кнопку

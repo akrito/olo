@@ -29321,3 +29321,6 @@ O Olo desenha com a GPU. Sem uma GPU compatível ou se o driver de vídeo não c
 
 Olo's login screen couldn't show this time
 Desta vez o Olo não conseguiu mostrar a tela de login
+
+Press a button to send
+Pressione um botão para enviar

@@ -29040,3 +29040,6 @@ Olo는 GPU로 화면을 그립니다. 호환되는 GPU가 없거나 그래픽 �
 
 Olo's login screen couldn't show this time
 이번에는 Olo 로그인 화면을 표시하지 못했습니다
+
+Press a button to send
+보내려면 버튼을 누르세요

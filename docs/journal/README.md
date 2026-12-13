@@ -24,6 +24,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Window names in the overview](2026-12-13/214518-window-names-in-the-overview.png)
 
+### Armada sends pin notes with Enter
+
+*20:55* — Pressing Enter in the notes field disables Send Notes and shows “Sending…” until the host replies. When a pin offers several buttons without a default, Armada asks you to choose one.
+
+![Armada sends pin notes with Enter](2026-12-13/205502-armada-sends-pin-notes-with-enter.png)
+
 ### More space above Armada preview headings
 
 *20:48* — At 1.5×, the Board selection count and Activity time sat too close to the divider. The examples on the right show two more points of space above each heading.

@@ -13902,6 +13902,29 @@ for i in range(0, len(args), 2):
         assert!(set.ok, "{:?}", set.error);
     }
 
+    #[test]
+    fn pin_set_and_look_warn_about_an_ambiguous_field_even_without_a_drawing() {
+        let (eng, dir) = test_engine();
+        pin_tree(&eng, &dir);
+        let caller = agent_caller(&eng, "website", "b-1");
+        let mut view = serde_json::json!({ "type": "column", "children": [
+            {"type":"field", "id":"title"}, {"type":"button", "action":"rename"},
+            {"type":"field", "id":"notes"}, {"type":"row", "children":[
+                {"type":"button", "action":"approve"}, {"type":"button", "action":"send"}
+            ]}
+        ]});
+        let set = |view| looked(set_pin(&eng, caller.clone(), view, serde_json::json!({}), true));
+        let look = || looked(eng.handle(RpcEnvelope { id: 30, caller: caller.clone(), request: Request::PinLook { tree_id: "website".into(), name: "standup".into(), bytes: false } }));
+        let expected = serde_json::json!(["field notes: Enter has no button; mark one default"]);
+        for answer in [set(view.clone()), look()] {
+            assert_eq!(serde_json::to_value(answer).unwrap()["warnings"], expected);
+        }
+        view["children"][3]["children"][1]["default"] = true.into();
+        assert!(serde_json::to_value(set(view.clone())).unwrap().get("warnings").is_none());
+        view["children"][3]["children"][0]["default"] = true.into();
+        assert_eq!(set(view).warnings, ["field notes: Enter has no button; mark one default"]);
+    }
+
     /// An agent's `oa pin set` answers what its pin looks like to the person, drawn by the
     /// person's own app: the app that draws pins is asked on its own channel, with the pin as
     /// set; its PNG is written in the agent's folder of pins' pictures as a plain file

@@ -29320,3 +29320,6 @@ Olo utilise le GPU pour l’affichage. Sans GPU compatible ou si le pilote graph
 
 Olo's login screen couldn't show this time
 L’écran de connexion d’Olo n’a pas pu s’afficher cette fois-ci
+
+Press a button to send
+Cliquez sur un bouton pour envoyer

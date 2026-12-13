@@ -29321,3 +29321,6 @@ Olo usa la GPU per disegnare. Senza una GPU compatibile o se il driver grafico n
 
 Olo's login screen couldn't show this time
 Questa volta Olo non ha potuto mostrare la schermata di accesso
+
+Press a button to send
+Premi un pulsante per inviare

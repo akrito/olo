@@ -136,7 +136,13 @@ impl ArmadaEngine {
     /// also gives them whole, as a person's `oa` asks), and what of it was cut. Never fails
     /// for want of a picture: why there is none is said.
     pub(crate) fn pin_look(&self, pin: &PinInfo, agent: Option<&StoredAgent>, bytes: bool, asked: Asked) -> PinLooked {
-        let mut looked = PinLooked { tree_id: pin.tree_id.clone(), name: pin.name.clone(), caps: olo_armada_proto::pin_view::cut_by_caps(&pin.view, &pin.data), ..PinLooked::default() };
+        let mut looked = PinLooked {
+            tree_id: pin.tree_id.clone(),
+            name: pin.name.clone(),
+            caps: olo_armada_proto::pin_view::cut_by_caps(&pin.view, &pin.data),
+            warnings: olo_armada_proto::pin_view::field_warnings(pin),
+            ..PinLooked::default()
+        };
         let key = (pin.tree_id.clone(), pin.name.clone());
         let wait = asked.waits();
         let deadline = self.clock_at() + wait;

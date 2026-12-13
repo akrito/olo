@@ -49145,7 +49145,18 @@ in it is a fixture, a demo or a painted stand-in):
   "Changed since you last looked") until the tab is left. Their notes are
   Activity's (`arrivals.rs`), each of a pin's taking the person to the
   Pins tab with that pin brought into view (`pin_reveal`: its holder,
-  laid out anew, says where it is, `on_bounds_changed`). *A press's fate*
+  laid out anew, says where it is, `on_bounds_changed`). *Return in a pin field.*
+  Each `field` takes one line. Return presses the single button directly
+  after it in the same column, section or row. A row of buttons directly
+  after the field also counts. When several buttons follow, mark exactly
+  one of them with `"default": true`. If no buttons follow, Return uses the
+  only marked button on that pin. Give each field its own id and each
+  button its own action. Return never chooses a grid row or approves a
+  built-in plan. If it cannot pick a button, the field shows a hint.
+  `oa pin set` and `oa pin look` warn the author even without a connected
+  app. They use the same rule as the app (`pin_view::field_actions`).
+  The app sends the enabled button's own `PinsMsg::Press`, so the pin
+  shows the same progress and result as a click. *A press's fate*
   (`PinInfo::presses`, the last `PIN_PRESSES_KEPT`; request 109): the
   daemon keeps each press, a grid row's (`row`, `grid`) and a tick's
   (`ticked`) too, with its receipt, or why it wasn't given its agent (the

@@ -489,6 +489,111 @@ pub fn button_action(block: &Value, data: Option<&Value>) -> String {
     }
 }
 
+/// Return in a field belongs to the buttons immediately following it in
+/// the same container. Without such a group only this pin's own default
+/// counts. A grid button would answer a particular row on the user's behalf.
+pub fn field_actions(pin: &crate::PinInfo) -> std::collections::BTreeMap<String, Option<String>> {
+    fn children(block: &Value) -> &[Value] {
+        block.get("children").and_then(Value::as_array).map_or(&[], Vec::as_slice)
+    }
+
+    fn group(after: &[Value]) -> &[Value] {
+        if let Some(row) = after.first()
+            && kind_of(row) == "row"
+            && children(row).iter().all(|b| kind_of(b) == "button")
+        {
+            return children(row);
+        }
+        &after[..after.iter().take_while(|b| kind_of(b) == "button").count()]
+    }
+
+    fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
+        let first = items.next()?;
+        items.next().is_none().then_some(first)
+    }
+
+    #[derive(Default)]
+    struct Form {
+        buttons: std::collections::HashMap<String, usize>,
+        defaults: Vec<String>,
+        fields: Vec<(String, Option<String>, bool)>,
+        count: usize,
+    }
+    impl Form {
+        fn visit(&mut self, block: &Value, after: &[Value], data: Option<&Value>, depth: usize, grid: bool) {
+            if depth > DEEPEST || self.count >= MOST_BLOCKS {
+                return;
+            }
+            self.count += 1;
+            match kind_of(block) {
+                "column" | "row" | "section" => {
+                    let blocks = children(block);
+                    for (i, child) in blocks.iter().enumerate() {
+                        self.visit(child, &blocks[i + 1..], data, depth + 1, grid);
+                    }
+                }
+                "button" if !grid => {
+                    let action = button_action(block, data);
+                    if prop_flag(block, "default") {
+                        self.defaults.push(action.clone());
+                    }
+                    *self.buttons.entry(action).or_default() += 1;
+                }
+                "field" => {
+                    let id = block.get("id").and_then(Value::as_str).unwrap_or("field");
+                    let buttons = group(after);
+                    let chosen = match buttons {
+                        [button] => Some(button),
+                        many => unique(many.iter().filter(|b| prop_flag(b, "default"))),
+                    };
+                    self.fields.push((id.to_owned(), chosen.filter(|_| !grid).map(|b| button_action(b, data)), !grid && buttons.is_empty()));
+                }
+                "grid" => {
+                    let Value::Array(rows) = prop(block, data, "rows") else { return };
+                    let across = block.get("columns").and_then(Value::as_array).map_or(0, |c| c.len().min(GRID_COLUMNS));
+                    for row in rows.iter().take(GRID_ROWS) {
+                        let cells = row.get("cells").unwrap_or(row);
+                        for cell in cells.as_array().into_iter().flatten().take(across) {
+                            let blocks = cell.as_array().map_or(std::slice::from_ref(cell), Vec::as_slice);
+                            for block in blocks.iter().take(CELL_BLOCKS) {
+                                self.visit(block, &[], None, depth + 1, true);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut form = Form::default();
+    form.visit(&pin.view, &[], Some(&pin.data), 0, false);
+    let default = unique(form.defaults.into_iter());
+    let mut actions = std::collections::BTreeMap::new();
+    for (id, button, use_default) in form.fields {
+        // A repeated id or action cannot identify a single drawn control.
+        let action = if use_default { default.clone() } else { button };
+        actions.entry(id).and_modify(|a| *a = None).or_insert_with(|| action.filter(|a| form.buttons.get(a) == Some(&1)));
+    }
+    actions
+}
+
+/// An author can fix an ambiguous view even when no app can draw it.
+pub fn field_warnings(pin: &crate::PinInfo) -> Vec<String> {
+    field_actions(pin)
+        .into_iter()
+        .filter(|(_, action)| action.is_none())
+        .map(|(id, _)| {
+            let id = shown(&id, 64, false).0;
+            if pin.kind.as_deref() == Some("plan") {
+                format!("field {id}: Enter has no button. Plans require an explicit choice.")
+            } else {
+                format!("field {id}: Enter has no button; mark one default")
+            }
+        })
+        .collect()
+}
+
 /// A `tick` block's action: its own, else `tick:ID`.
 pub fn tick_action(block: &Value) -> String {
     match block.get("action").and_then(Value::as_str) {

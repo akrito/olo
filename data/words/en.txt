@@ -9679,3 +9679,4 @@ Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow).
 Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot.
 Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
 Olo's login screen couldn't show this time
+Press a button to send

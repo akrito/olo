@@ -29040,3 +29040,6 @@ OloはGPUで描画します。利用できるGPUがない場合やグラフィ�
 
 Olo's login screen couldn't show this time
 今回はOloのログイン画面を表示できませんでした
+
+Press a button to send
+送信するにはボタンを押してください

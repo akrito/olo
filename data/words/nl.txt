@@ -29316,3 +29316,6 @@ Olo tekent met de GPU. Zonder geschikte GPU of als de grafische driver niet gela
 
 Olo's login screen couldn't show this time
 Olo kon het aanmeldscherm dit keer niet tonen
+
+Press a button to send
+Druk op een knop om te verzenden

@@ -664,6 +664,9 @@ pub struct PinLooked {
     /// most, what doesn't show as itself.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caps: Vec<String>,
+    /// Advice to the pin's author, even when no app can draw the pin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     /// Its pictures: the narrowest the Pins tab gives a pin first, then the width it has in
     /// front of the person, where another.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

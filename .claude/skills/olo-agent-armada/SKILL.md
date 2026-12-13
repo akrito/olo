@@ -939,6 +939,15 @@ oa pin source <TREE_ID> ci --pause | --resume | --off
 | `button` | `label`, `action`, `default` (true for the one Return presses; never in a grid's row, where Return would answer one row for the person: there it is ignored), `pressed` (words said in its place once it is pressed, until the press ends: "You chose {}", its label at `{}`; a row of such buttons gives way whole to the one pressed; another person's press says "dana pressed Approve"). Held to the width it has: a label longer than that is cut, said whole in its tip |
 | `attach` | `id` (a key, as a picture's; "attach" without one; each its own), `label`, `most` (the files it takes: 1 without it, 20 at most), `"kind": "pictures"` (the person's file panel shows pictures first): asks the person for files, which go to you with their next press of one of the pin's buttons (Files from the person, below). Never in a grid's row. In `oa pin look` it shows as they see it before attaching: Attach… and its line naming who gets them ("For b-api, sent with this pin’s next press") |
 
+**Enter in a field** presses the button immediately after it in the same column, section
+or row. You can also put a row of buttons immediately after the field. If several buttons
+follow, mark exactly one in that group, for example
+`{"type":"button","label":"Send Notes","action":"send","default":true}`.
+If no buttons follow, Enter uses the only button marked `"default":true` on that pin.
+Give each field a different id and each button a different action. Enter never chooses
+a grid row or a built-in plan's answer. If Enter has no button, the app asks the person
+to press one. Check the warnings from `oa pin set` or `oa pin look`.
+
 The view's top block may say `"collapsed": true`: the pin starts folded to its title.
 
 **What the person presses comes back to you** as a message in your terminal, from them, naming the

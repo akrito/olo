@@ -29319,3 +29319,6 @@ Olo स्क्रीन बनाने के लिए GPU का उपय�
 
 Olo's login screen couldn't show this time
 इस बार Olo की लॉगिन स्क्रीन नहीं दिख सकी
+
+Press a button to send
+भेजने के लिए कोई बटन दबाएँ

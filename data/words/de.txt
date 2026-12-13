@@ -29316,3 +29316,6 @@ Olo zeichnet mit der GPU. Ohne eine geeignete GPU oder wenn der Grafiktreiber ni
 
 Olo's login screen couldn't show this time
 Olo konnte den Anmeldebildschirm diesmal nicht anzeigen
+
+Press a button to send
+Klicken Sie zum Senden auf eine Schaltfläche

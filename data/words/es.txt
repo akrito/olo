@@ -29321,3 +29321,6 @@ Olo dibuja con la GPU. Si el equipo físico o virtual no tiene una GPU compatibl
 
 Olo's login screen couldn't show this time
 Esta vez no se pudo mostrar la pantalla de inicio de sesión de Olo
+
+Press a button to send
+Pulsa un botón para enviar

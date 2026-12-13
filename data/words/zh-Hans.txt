@@ -29040,3 +29040,6 @@ Olo使用GPU绘图。无论是实体机还是虚拟机，如果没有可用的GP
 
 Olo's login screen couldn't show this time
 此次无法显示Olo登录界面
+
+Press a button to send
+请按按钮发送
