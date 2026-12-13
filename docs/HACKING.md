@@ -45282,12 +45282,14 @@ in it is a fixture, a demo or a painted stand-in):
   where that is the caller's; else `/var/tmp/olo-armada-vm-ACCOUNT`)
   is never one of another account's, nor one others can write (its
   group may, where that group is the caller's alone, as a person's
-  umask of 002 leaves their folders): such a folder is refused. Images come over https alone (a mirror's redirect
-  to plain http is refused) and are checked before they are put in
-  place: Fedora's against its SHA-256 pinned in the tool (from
-  Fedora's CHECKSUM, its signature checked with Fedora 44's own key),
-  Debian's moving `latest` against its `SHA512SUMS`, which Debian
-  doesn't sign (tests only). A share's path has no comma, space or
+  umask of 002 leaves their folders): such a folder is refused.
+  `armada-vm` fetches base images over HTTPS and refuses redirects
+  to plain HTTP. Before installing `fedora44`, `ubuntu2604` or `arch`,
+  it checks the image against the SHA-256 pinned in the tool. When
+  changing a pin, verify the signature on Fedora's CHECKSUM,
+  Ubuntu's SHA256SUMS or the Arch cloud image's .SHA256 first.
+  For `debian13` it checks the moving `latest` against Debian's
+  unsigned `SHA512SUMS` (tests only). A share's path has no comma, space or
   backslash (QEMU and the guest's fstab end a path there); Debian's
   image takes none (its cloud kernel has no 9p); and `up` sees every
   share mounted at its path in the guest before it ends, or says which

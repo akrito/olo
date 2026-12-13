@@ -3,7 +3,7 @@
 Linux of a host's own (its kernel, its systemd, its sshd), started from a
 distribution's cloud image under QEMU with KVM.
 
-  tools/dev/armada-vm up NAME [--image fedora44|debian13|PREPARED] [--ssh-port P]
+  tools/dev/armada-vm up NAME [--image fedora44|debian13|ubuntu2604|arch|PREPARED] [--ssh-port P]
                              [--quic-port Q] [--memory MB] [--cpus N]
                              [--disk GB] [--share PATH[:ro]]…
                              [--packages NAME,…] [--attach KEPT:GB]…
@@ -58,9 +58,10 @@ each machine takes:
 Where neither can run, `up` says what to install.
 
 `up` boots NAME from a copy-on-write disk over the image (fetched once into
-ROOT/images, over https alone, and checked before it is put there: Fedora's
-against its SHA-256 pinned here, Debian's `latest` against its SHA512SUMS), with cloud-init giving it the account `sam` (sudo without a
-password) and this harness's own SSH key (ROOT/key), and waits until its
+ROOT/images over HTTPS). Before installing a base image, the tool checks
+Fedora, Ubuntu and Arch against pinned SHA-256 sums and Debian's `latest`
+against its SHA512SUMS. Cloud-init creates `sam` with passwordless sudo and
+the tool's SSH key (ROOT/key). The tool waits until the guest's
 sshd answers. Its SSH is 127.0.0.1:P here. QUIC: the guest's
 /etc/environment sets OLO_ARMADA_QUIC_BIND=0.0.0.0:Q and UDP Q is forwarded
 to 127.0.0.1:Q, so the app's QUIC bridge to `…@127.0.0.1:P` reaches it (each
@@ -144,6 +145,8 @@ ROOT = home_root()
 IMAGES = {
     "fedora44": "https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2",
     "debian13": "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2",
+    "ubuntu2604": "https://cloud-images.ubuntu.com/releases/resolute/release-20261129/ubuntu-26.04-server-cloudimg-amd64.img",
+    "arch": "https://geo.mirror.pkgbuild.com/images/v20261201.633489/Arch-Linux-x86_64-cloudimg-20261201.633489.qcow2",
 }
 # How each is known to be the one asked for, checked before it is put in place. Fedora's:
 # pinned, its SHA-256 from Fedora's CHECKSUM for 44-1.7, whose signature was checked with
@@ -151,7 +154,16 @@ IMAGES = {
 # Fedora (44)", 36F612DC…6D9F90A6, 2026-12-08); a release is built in it. Debian's `latest`
 # moves, and it signs no sums for its cloud images: its SHA512SUMS beside it, over https
 # (tests only).
-PINNED = {"fedora44": ("sha256", "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f")}
+# On 2026-12-13 gpgv verified Ubuntu's SHA256SUMS and the Arch cloud image's
+# .SHA256 with the keys published in the Ubuntu public images guide and
+# the arch-boxes README, respectively.
+# Ubuntu: D2EB44626FDDC30B513D5BB71A5D6C4C7DB87C81
+# Arch:   1B9A16984A4E8CB448712D2AE0B78BF4326C6F8F
+PINNED = {
+    "fedora44": ("sha256", "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f"),
+    "ubuntu2604": ("sha256", "28e6cfe70a195c262710462f8047639f7948b48adcb4a3f1417fe1a53850ab6d"),
+    "arch": ("sha256", "5f4797b16fa8a3eb8a0fcb1bb14ba779e5f229122a23c605715ad43a4d57f361"),
+}
 SUMS = {"debian13": ("sha512", "https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS")}
 # Images whose kernel has no 9p, so no share can be mounted in them (Debian's cloud kernel:
 # "Module 9p not found in directory /lib/modules/6.12.118+deb13-cloud-amd64", 2026-12-08).
