@@ -13,6 +13,46 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 03:33 UTC, 2026-12-13: Passwords talks to the session privately and keeps edits through a lock (Security part D, three more commits); Account Pool 2b's first three commits; Archive in every language; issue #56 open to a contributor
+
+- Passwords takes its checks from the session over a private
+  connection, made for each launch, and no longer asks the server
+  whether approval runs without asking. With SSH off it sleeps until
+  launched and leaves with status 76, which the session restarts
+  without counting; status 0 counts again (the fix for a restart loop
+  found in review, with a test that failed before it).
+- An unfinished Passwords edit now survives a lock: it is sealed under
+  the vault key as a draft and restored only into the same vault with a
+  newer generation. Locks no longer wait for the edit.
+- The control links between the session, the server and Passwords
+  carry across exec: one reader survives, the counters go on, and a
+  server's private record is bound to the pid of the server that wrote
+  it. D5 to D7 drive the phases; Unlock with the Screen stays off.
+- Account Pool 2b: installed clients stay visible during an account
+  change, a raw CONNECT tunnel no longer holds a change open, and an
+  account change cancels only that program's open sign-ins.
+- oa wait no longer misses a turn that ends as the wait starts.
+- Archive the noun and Archive the command are separate words in every
+  catalog; Phone's archive commands and Passwords' archive details,
+  selection and merge dialog are translated. German uses "verschieben"
+  for Move. A selection's summary no longer says "× 1".
+- Issue #56: Ben chose a native browser on Ladybird, built by a
+  contributor. The study and its twelve mockups are on the issue, which
+  carries the new label `rfb` (request for builder); the issue skill
+  says what it means. Nothing of the study is in the repository.
+- Port forwarding (request 188): Ben's word replaces PF1. The lead
+  creates, lists, changes and removes forwards when a person asks; the
+  port appears on that person's computer at 127.0.0.1 until removed,
+  relayed as plain TCP. No job link, no Allow step, no time limit.
+- Checked: I read every commit whole and looked at the Archive pictures
+  (34 folders, light and dark, 1x and 2x); every patch id matches its
+  builder's; no word is missing in the 12 catalogs.
+- Noted: `auto_approve_answers_antigravitys_box_from_its_screen_but_never_what_it_denies`
+  failed once beside other tests under stay-home and passed alone three
+  times; watch it. Passwords' sidebar shows "Categories" and its
+  category names in English under other languages (next item, with a
+  wider sidebar so "Social Security Numbers" fits).
+
 ### 02:46 UTC, 2026-12-13: armada-vm can start Ubuntu 26.04 and Arch guests (Security part D, first commit); the Ladybird study; two choices for Ben
 
 - `armada-vm` gains `ubuntu2604` and `arch`, each image pinned by its
