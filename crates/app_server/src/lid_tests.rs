@@ -150,3 +150,167 @@ fn a_display_that_cant_be_switched_off_stays_lit_and_says_so() {
         assert!(rig.state.backend_data.off.contains("DSI-2"));
     });
 }
+
+fn set_off(rig: &mut Rig, name: &str, off: bool) -> Result<(), String> {
+    let config = olo_protocol::OutputConfig { enabled: Some(!off), mirror: Some(String::new()), ..Default::default() };
+    rig.state.configure_output(name, config)
+}
+
+fn lit(rig: &Rig) -> Vec<String> {
+    let mut names: Vec<String> = rig.state.space.outputs().map(|o| o.name()).filter(|n| !rig.state.backend_data.off.contains(n)).collect();
+    names.sort();
+    names
+}
+
+/// With every monitor set to Off, a panel the brightness slider put dark
+/// doesn't count as lit: the main monitor lights until it brightens.
+/// Closing the lid lights none (the computer sleeps, as logind has it).
+/// Refusing to switch off the last lit screen changes no saved setting.
+#[test]
+fn a_monitor_set_to_off_lights_while_no_other_screen_can() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_monitor_set_to_off_lights_while_no_other_screen_can", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.attach("DP-1");
+        rig.attach("DP-2");
+        rig.state.settings.display.main = Some(display_key(&rig.state.space.outputs().find(|o| o.name() == "DP-2").unwrap().clone()));
+        set_off(&mut rig, "DP-1", true).unwrap();
+        set_off(&mut rig, "DP-2", true).unwrap();
+        assert_eq!(lit(&rig), ["DSI-1", "DSI-2"]);
+
+        // The lid shut: no monitor lit.
+        rig.state.lid_changed(true);
+        assert!(!lit(&rig).iter().any(|n| n.starts_with("DP")), "{:?}", lit(&rig));
+        rig.state.lid_changed(false);
+        assert_eq!(lit(&rig), ["DSI-1", "DSI-2"]);
+
+        // The other panel off too, and the slider at the bottom: the
+        // main monitor lights, and goes dark as the panel comes back.
+        set_off(&mut rig, "DSI-2", true).unwrap();
+        rig.state.set_brightness(0.0);
+        assert_eq!(lit(&rig), ["DP-2"]);
+        rig.state.set_brightness(0.6);
+        assert_eq!(lit(&rig), ["DSI-1"]);
+
+        // The last lit screen can't be switched off, and nothing is saved.
+        let saved = rig.state.settings.display.clone();
+        assert!(set_off(&mut rig, "DSI-1", true).unwrap_err().contains("only display on"));
+        assert_eq!(rig.state.settings.display, saved);
+        assert_eq!(lit(&rig), ["DSI-1"]);
+    });
+}
+
+/// The last lit monitor unplugged, with the laptop's screens set to Off:
+/// a panel lights until the monitor returns.
+#[test]
+fn unplugging_the_last_lit_monitor_lights_a_screen_until_it_returns() {
+    isolated("input_handler::touch_input_tests::lid_tests::unplugging_the_last_lit_monitor_lights_a_screen_until_it_returns", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.attach("DP-1");
+        set_off(&mut rig, "DSI-1", true).unwrap();
+        set_off(&mut rig, "DSI-2", true).unwrap();
+        assert_eq!(lit(&rig), ["DP-1"]);
+        rig.state.plug_display("DP-1", false).unwrap();
+        assert_eq!(lit(&rig).len(), 1, "one panel lit: {:?}", lit(&rig));
+        rig.state.plug_display("DP-1", true).unwrap();
+        assert_eq!(lit(&rig), ["DP-1"]);
+    });
+}
+
+/// Off is kept when an app built before it saves all its settings, and a
+/// monitor's saved Off follows it to another port, though its serial
+/// number arrives after it was set up.
+#[test]
+fn off_is_remembered_through_an_older_save_and_a_late_serial_number() {
+    isolated("input_handler::touch_input_tests::lid_tests::off_is_remembered_through_an_older_save_and_a_late_serial_number", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.attach("DP-1");
+        set_off(&mut rig, "DP-1", true).unwrap();
+        let mut older = serde_json::to_value(&rig.state.settings).unwrap();
+        for config in older["display"]["outputs"].as_object_mut().unwrap().values_mut() {
+            config.as_object_mut().unwrap().remove("enabled");
+        }
+        older["tiling"]["gap"] = serde_json::json!(12);
+        rig.state.set_settings(serde_json::from_value(older).unwrap());
+        assert!(rig.state.displays_off.iter().any(|o| o.name() == "DP-1"), "still off");
+        assert_eq!(lit(&rig), ["DSI-1", "DSI-2"]);
+
+        // A monitor known by make, model and serial, off, on a new port
+        // that says who it is only after it was set up.
+        rig.state.settings.display.outputs.insert("Studio Monitor 4417".into(), olo_protocol::OutputConfig { enabled: Some(false), ..Default::default() });
+        let late = rig.attach("DP-3");
+        assert!(lit(&rig).contains(&"DP-3".to_owned()), "not known yet: on");
+        rig.state.display_identified(&late, "Studio".into(), "Monitor".into(), "4417".into());
+        assert!(!lit(&rig).contains(&"DP-3".to_owned()), "its saved Off, once known");
+    });
+}
+
+/// Rescue lights every screen, one switched off too, on Rescue's
+/// workspace; a screenshot of a switched-off display is refused at once,
+/// and one still waiting when its display goes off is refused then.
+#[test]
+fn rescue_and_screenshots_with_a_display_switched_off() {
+    isolated("input_handler::touch_input_tests::lid_tests::rescue_and_screenshots_with_a_display_switched_off", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        let monitor = rig.attach("DP-1");
+        let shot = |output: &str| crate::screenshot::Shot { output: Some(output.into()), ..crate::screenshot::Shot::screen("/nonexistent/shot.png".into()) };
+        rig.state.request_screenshot(shot("DP-1")).unwrap();
+        set_off(&mut rig, "DP-1", true).unwrap();
+        assert!(rig.state.ipc.pending_screenshots.is_empty(), "the waiting one refused as it went off");
+        assert!(rig.state.request_screenshot(shot("DP-1")).unwrap_err().contains("switched off"));
+
+        rig.state.enter_rescue();
+        let workspace = rig.state.rescue.as_ref().unwrap().workspace;
+        assert_eq!(lit(&rig), ["DP-1", "DSI-1", "DSI-2"]);
+        assert_eq!(rig.state.showing(&monitor), workspace);
+        rig.state.leave_rescue();
+        assert_eq!(lit(&rig), ["DSI-1", "DSI-2"], "off again after Rescue");
+    });
+}
+
+/// Extended desktop gives a switched-off display back as it was: its
+/// place, the main role, and each window's display, place and workspace,
+/// after another display went off meanwhile too. A window moved by hand
+/// while it was away stays where it was put.
+#[test]
+fn switching_back_on_restores_the_arrangement_and_windows() {
+    isolated("input_handler::touch_input_tests::lid_tests::switching_back_on_restores_the_arrangement_and_windows", || {
+        let mut rig = Rig::start();
+        // (The scale the stand-in panels were set up at, as Olo would have
+        // applied it from the settings.)
+        rig.state.settings.display.scale = 1.0;
+        rig.state.displays_changed();
+        let _clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1), Window::framed(&mut rig, 1)];
+        let on = |rig: &Rig, n: usize| rig.state.space.elements().filter(|w| rig.state.display_of(w).as_ref() == Some(&rig.panels[n])).cloned().collect::<Vec<_>>();
+        let [left] = on(&rig, 0).try_into().unwrap();
+        let [kept, moved]: [_; 2] = on(&rig, 1).try_into().unwrap();
+        for w in [&left, &kept, &moved] {
+            w.meta().placed.set(true);
+        }
+        rig.state.settings.workspace_count = 2;
+        rig.state.move_to_workspace(&kept, 1);
+        rig.state.settings.display.main = Some(display_key(&rig.panels[1]));
+        let monitor = rig.attach("DP-1");
+        let layout = |rig: &Rig| rig.state.space.outputs().map(|o| (o.name(), rig.state.space.output_geometry(o).unwrap().loc)).collect::<std::collections::BTreeMap<_, _>>();
+        let before = layout(&rig);
+        let places = |rig: &Rig| [&left, &kept].map(|w| (rig.state.display_of(w), rig.state.space.element_location(w), rig.state.workspace_of(w)));
+        let was = places(&rig);
+
+        set_off(&mut rig, "DSI-2", true).unwrap();
+        set_off(&mut rig, "DSI-1", true).unwrap();
+        assert!(rig.state.display_of(&kept).is_some_and(|o| o == monitor));
+        // Moved by hand while its display was off: it stays.
+        rig.request_ok(Request::MoveToWorkspace { id: moved.id(), index: 1, output: None });
+        let moved_to = rig.state.display_of(&moved);
+
+        set_off(&mut rig, "DSI-1", false).unwrap();
+        set_off(&mut rig, "DSI-2", false).unwrap();
+        assert_eq!(layout(&rig), before);
+        assert_eq!(rig.state.main_output().as_ref(), Some(&rig.panels[1]));
+        assert_eq!(places(&rig), was);
+        assert_eq!(rig.state.display_of(&moved), moved_to);
+    });
+}

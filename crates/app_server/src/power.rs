@@ -1072,7 +1072,20 @@ impl<B: Backend> AnvilState<B> {
             return;
         }
         self.power.panel_off = off;
+        // (A monitor set to Off lights while this panel is dark, if no
+        // other screen is lit: `apply_mirroring`. It also syncs the panel.)
+        self.apply_mirroring();
         self.sync_lid_panel();
+    }
+
+    /// Whether `output` is dark whatever it is set to: the built-in
+    /// panel the brightness slider has put at the bottom. Such a screen
+    /// isn't counted as lit. (Not one under the closed lid: with every
+    /// monitor set to Off, closing it leaves no screen the person chose,
+    /// and the computer sleeps as logind has it, no monitor lit.)
+    pub(crate) fn dark_anyway(&self, output: &smithay::output::Output) -> bool {
+        let name = output.name();
+        is_internal(&name) && self.power.panel_off && self.power.default_panel(&name)
     }
 
     /// Backlights still belong to their connectors while the lid hides them.

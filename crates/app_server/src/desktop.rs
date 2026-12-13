@@ -590,18 +590,18 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
     }
 }
 
-/// Older clients omit the sensor choices in SetSettings. Only
+/// Older clients omit the sensor choices and Off in SetSettings. Only
 /// ConfigureOutput and the brightness controls change them.
 fn keep_sensor_choices(settings: &mut Settings, current: &Settings) {
     for config in settings.display.outputs.values_mut() {
-        (config.auto_rotate, config.auto_brightness, config.light_bias) = (None, None, None);
+        (config.auto_rotate, config.auto_brightness, config.light_bias, config.enabled) = (None, None, None, None);
     }
     for (key, own) in &current.display.outputs {
-        if (own.auto_rotate, own.auto_brightness, own.light_bias) == (None, None, None) {
+        if (own.auto_rotate, own.auto_brightness, own.light_bias, own.enabled) == (None, None, None, None) {
             continue;
         }
         let config = settings.display.outputs.entry(key.clone()).or_default();
-        (config.auto_rotate, config.auto_brightness, config.light_bias) = (own.auto_rotate, own.auto_brightness, own.light_bias);
+        (config.auto_rotate, config.auto_brightness, config.light_bias, config.enabled) = (own.auto_rotate, own.auto_brightness, own.light_bias, own.enabled);
     }
 }
 
@@ -2128,8 +2128,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             // A second monitor can leave before the lid opens. Keep the
             // original panel and workspace through that move, including
             // when the outside monitor goes back to mirroring the panel.
+            // So too for a display switched off: it comes back, and a
+            // second one going off meanwhile isn't the window's home.
             let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| {
                 self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home)
+                    || self.displays_off.iter().any(|o| o != gone && display_key(o) == *home)
             });
             if w.meta().moved_on_purpose.replace(false) || !returning {
                 *w.meta().away.borrow_mut() = Some((key.clone(), ws));
@@ -2449,6 +2452,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         // Its saved workspace, switched to from the one it showed.
         let saved = self.showing.insert(key, was);
         self.apply_output_settings(output);
+        // Its saved Off (or mirroring), kept by who it is, not its port:
+        // known only now.
+        self.apply_mirroring();
         let pointer = self.pointer.current_location();
         fixup_positions(&mut self.space, &self.settings.display, pointer);
         self.rehome_windows();
@@ -2538,14 +2544,18 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     fn remap_mirrors(&mut self) -> bool {
         let all: Vec<Output> = self.space.outputs().chain(self.mirrors.iter()).cloned().collect();
+        // (A panel put dark by the brightness slider lights nothing
+        // whatever it is set to.)
+        let usable: Vec<Output> = all.iter().filter(|o| !self.dark_anyway(o)).cloned().collect();
         let display = &self.settings.display;
         // Screens switched off (`OutputConfig::enabled`): out of the
-        // desktop as a mirror is, drawing nothing. Never all of them: with
-        // every one off, the main display (else the first) stays on, so
-        // unplugging the monitor brings the laptop's screen back.
+        // desktop as a mirror is, drawing nothing. Never every usable one:
+        // with none of those lit, the main display (else the first) stays
+        // on until another lights (the panel brightens, the monitor comes
+        // back), so unplugging the monitor never leaves every screen dark.
         let mut off: Vec<Output> = all.iter().filter(|o| display.config(&display_key(o), &o.name()).is_some_and(|c| c.enabled == Some(false))).cloned().collect();
-        if !all.is_empty() && off.len() == all.len() {
-            let keep = all.iter().find(|o| display.is_main(&display_key(o), &o.name())).unwrap_or(&all[0]).clone();
+        if !usable.is_empty() && usable.iter().all(|o| off.contains(o)) {
+            let keep = usable.iter().find(|o| display.is_main(&display_key(o), &o.name())).unwrap_or(&usable[0]).clone();
             off.retain(|o| *o != keep);
         }
         let wanted = |o: &Output| display.config(&display_key(o), &o.name()).and_then(|c| c.mirror.clone()).filter(|k| !k.is_empty());
@@ -2582,6 +2592,9 @@ impl<B: Backend + 'static> AnvilState<B> {
                 info!(output = o.name(), off = is_off, "display switched off or on");
             }
             crate::render::set_mirror_source(o, source.clone());
+            if is_off {
+                self.ipc.refuse_shots_for(&o.name());
+            }
             if source.is_some() || is_off {
                 // Its windows go as an unplugged display's do, and come
                 // back as it stops mirroring.
@@ -2710,7 +2723,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         // Never the last display on switched off: it would come on anyway
         // (`apply_mirroring`), and its saved "off" switch it off later,
         // as soon as another is on.
-        if config.enabled == Some(false) && !self.space.outputs().any(|o| *o != output) {
+        // (Nor the last one lit: a panel dark at the bottom of its
+        // brightness doesn't count.)
+        if config.enabled == Some(false) && !self.space.outputs().any(|o| *o != output && !self.dark_anyway(o)) {
             return Err(format!("{name} is the only display on, so it can't be switched off"));
         }
         // Switched off, it keeps its place and whether it's the main
