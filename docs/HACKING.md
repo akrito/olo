@@ -18825,8 +18825,9 @@ reset Olo checks every visible fan, even one it never programmed.
 A different active curve ends Olo's claim to that fan. If any custom
 curve belongs to another program or Olo can't read a fan, the whole
 reset waits. An empty or malformed record gives no permission to reset.
-A write that fails after some curves took effect triggers the same
-recovery checks.
+Olo checks the whole controller again after setting the last fan. If a
+write fails or the controller undoes an earlier change, Olo runs the
+same recovery checks.
 
 The driver offers no way to exclude a concurrent writer. Another
 program can change a curve between the check and the write, and Olo

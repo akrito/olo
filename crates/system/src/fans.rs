@@ -680,6 +680,21 @@ impl Keeper {
         if self.ours() { Err(CurveFault::NotBack(self.pending())) } else { Ok(()) }
     }
 
+    // Giving one fan a curve can also change an earlier fan. Keep
+    // another program's curves safe during any resulting rollback.
+    fn verify(&mut self, firmware: &mut dyn Firmware, fans: &[u8], applied: usize) -> Result<(), CurveFault> {
+        if firmware.fans() != fans {
+            self.restore(firmware)?;
+            return Err(CurveFault::Unknown);
+        }
+        self.check(firmware, fans)?;
+        if self.given.len() != applied {
+            self.restore(firmware)?;
+            return Err(CurveFault::Unknown);
+        }
+        Ok(())
+    }
+
     /// Auto and shutdown stop after recovery. For Cool, read every
     /// baseline before applying anything, since each read resets a fan.
     pub fn follow(&mut self, firmware: &mut dyn Firmware, strength: Option<u8>) -> Result<Vec<(u8, Curve)>, CurveFault> {
@@ -709,16 +724,7 @@ impl Keeper {
             return Err(CurveFault::Failed(failed));
         }
         for (i, &(fan, curve)) in curves.iter().enumerate() {
-            let visible = firmware.fans();
-            if visible != fans {
-                self.restore(firmware)?;
-                return Err(CurveFault::Unknown);
-            }
-            self.check(firmware, &visible)?;
-            if self.given.len() != i {
-                self.restore(firmware)?;
-                return Err(CurveFault::Unknown);
-            }
+            self.verify(firmware, &fans, i)?;
             // A crash after enable must leave a record. A crash before
             // enable leaves an inactive fan, which check() drops.
             self.given.insert(fan, curve);
@@ -736,6 +742,7 @@ impl Keeper {
                 return Err(CurveFault::Failed(vec![fan]));
             }
         }
+        self.verify(firmware, &fans, curves.len())?;
         Ok(curves)
     }
 }
@@ -832,6 +839,7 @@ mod tests {
         refuses: Option<u8>,
         old_kernel: bool,
         mixed: bool,
+        coupled_write: bool,
         block_record: Option<PathBuf>,
         /// Its own curves can't be put back (`enable` 3 fails).
         stuck: bool,
@@ -843,7 +851,19 @@ mod tests {
     const OWN: Curve = [(47, 2), (49, 15), (51, 30), (57, 51), (60, 66), (63, 86), (66, 102), (70, 122)];
     impl Px13 {
         fn new() -> Px13 {
-            Px13 { enable: [2, 2], given: [None, None], writes: 0, refuses: None, old_kernel: false, mixed: false, block_record: None, stuck: false, own: OWN, present: vec![1, 2] }
+            Px13 {
+                enable: [2, 2],
+                given: [None, None],
+                writes: 0,
+                refuses: None,
+                old_kernel: false,
+                mixed: false,
+                coupled_write: false,
+                block_record: None,
+                stuck: false,
+                own: OWN,
+                present: vec![1, 2],
+            }
         }
     }
     impl Firmware for Px13 {
@@ -883,10 +903,26 @@ mod tests {
                 return Err(std::io::Error::other("EIO"));
             }
             self.writes += 1;
+            if self.coupled_write && fan == 2 {
+                self.enable[0] = 2;
+                self.given[0] = None;
+            }
             self.enable[usize::from(fan - 1)] = 1;
             self.given[usize::from(fan - 1)] = Some(*curve);
             Ok(())
         }
+    }
+
+    #[test]
+    fn setting_the_last_fan_must_not_undo_the_first() {
+        let (_root, p) = tree("coupled");
+        std::fs::create_dir_all(p.running()).unwrap();
+        let mut fw = Px13::new();
+        fw.coupled_write = true;
+        let result = Keeper::marked(p.marker()).follow(&mut fw, Some(1));
+        assert_eq!(result, Err(CurveFault::Unknown));
+        assert_eq!(fw.enable, [2, 2]);
+        assert!(!p.marker().exists());
     }
 
     #[test]
