@@ -33,6 +33,17 @@ pub struct AutoApprove {
     unlocks: Vec<Unlock>,
 }
 
+impl AutoApprove {
+    pub(super) fn suspend(self) -> Zeroizing<String> {
+        // Dropping the unlocks cancels every waiting helper.
+        self.secret
+    }
+
+    pub(super) fn resume(until: SystemTime, secret: Zeroizing<String>) -> Self {
+        Self { until, secret, unlocks: Vec::new() }
+    }
+}
+
 impl std::fmt::Debug for AutoApprove {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Never the password.
@@ -131,6 +142,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.end_auto_approve("turned off");
             return Some(Reply::Ok);
         };
+        if self.passwords_suspended() {
+            return Some(ask());
+        }
         let minutes = minutes.clamp(SHORTEST, LONGEST);
         let until = SystemTime::now() + Duration::from_secs(minutes as u64 * 60);
         if self.lock.locked() {
@@ -232,6 +246,7 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// Drop the password and stop any helpers still waiting.
     pub fn end_auto_approve(&mut self, why: &str) {
+        self.cancel_passwords_reload();
         if let Some(status) = self.stop_approval(why) {
             self.send_power_change(status);
         }
@@ -594,6 +609,109 @@ mod tests {
                 rig.step();
             }
             assert!(rig.state.auto_approve_until().is_none(), "approval survived a broken connection");
+        });
+    }
+
+    fn control(rig: &mut Rig, parent: &olo_protocol::passwords_link::Link) -> olo_protocol::passwords_link::reload::Control {
+        loop {
+            match parent.control(olo_protocol::passwords_link::Role::Server) {
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => rig.step(),
+                other => return other.expect("the server dropped the private reload"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_replacement_keeps_the_original_approval_deadline_and_file_lock() {
+        use crate::passwords::{from_session, next};
+        use olo_protocol::passwords_link::{
+            Link, Role,
+            reload::{Control, Exchange, Phase},
+        };
+        use std::os::fd::AsFd;
+        isolated("approve::tests::a_replacement_keeps_the_original_approval_deadline_and_file_lock", || {
+            for (manual, expired) in [(false, false), (true, false), (false, true)] {
+                let (parent, server) = Link::local_pair().unwrap();
+                let (other, passwords) = Link::local_pair().unwrap();
+                from_session(server);
+                let mut rig = approving();
+                rig.state.passwords.interval = 7;
+                if expired {
+                    rig.state.auto_approve.as_mut().unwrap().until = SystemTime::UNIX_EPOCH;
+                }
+                let original = rig.state.auto_approve.as_ref().unwrap().until;
+                Link::introduce(&parent, &other, 4).unwrap();
+                let direct = passwords.accept(Role::Passwords).unwrap();
+                direct.send(Message::Ready).unwrap();
+                assert!(matches!(next(&mut rig, &direct), Message::State(..)));
+                if manual {
+                    direct.send(Message::FileLock).unwrap();
+                    assert!(matches!(next(&mut rig, &direct), Message::End(7)));
+                    assert!(matches!(next(&mut rig, &direct), Message::State(_, p) if p.manual));
+                }
+                let x = Exchange { login: [3; 16], serial: 1, old: 4, new: 5, server: std::process::id() as i32, replacing: Role::Server };
+                parent.change(Role::Server, x, Phase::Begin, None).unwrap();
+                let packet = control(&mut rig, &parent);
+                let packet = if matches!(packet, Control::Online(4)) { control(&mut rig, &parent) } else { packet };
+                let Control::Change(y, Phase::Prepared, Some(record)) = packet else { panic!("no private record") };
+                assert!(x == y && rig.state.auto_approve.is_none());
+                drop(rig);
+                let (parent, server) = Link::local_pair().unwrap();
+                from_session(server);
+                let mut rig = Rig::start();
+                parent.change(Role::Server, x, Phase::Replace, Some(record.as_fd())).unwrap();
+                Link::introduce(&parent, &other, 5).unwrap();
+                let fresh = passwords.accept(Role::Passwords).unwrap();
+                assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Joined, None) if y == x));
+                assert!(rig.state.auto_approve.is_none(), "approval began before Commit");
+                parent.change(Role::Server, x, Phase::Commit, None).unwrap();
+                fresh.send(Message::Ready).unwrap();
+                assert!(matches!(next(&mut rig, &fresh), Message::State(_, p) if p.manual == manual));
+                let restored = rig.state.auto_approve.as_ref();
+                if manual || expired {
+                    assert!(restored.is_none());
+                    fresh.send(Message::Check(2)).unwrap();
+                    assert!(matches!(next(&mut rig, &fresh), Message::Decision { request: 2, until: 0, .. }));
+                } else {
+                    let a = restored.unwrap();
+                    assert!(a.until == original && a.secret.as_str() == "sample" && a.unlocks.is_empty());
+                    fresh.send(Message::Check(2)).unwrap();
+                    assert!(matches!(next(&mut rig, &fresh), Message::Decision { request: 2, interval: 7, until } if until == i64::MAX as u64));
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn ask_again_during_a_passwords_upgrade_cancels_the_transfer() {
+        use crate::passwords::{from_session, next};
+        use olo_protocol::passwords_link::{
+            Link, Role,
+            reload::{Control, Exchange, Phase},
+        };
+        isolated("approve::tests::ask_again_during_a_passwords_upgrade_cancels_the_transfer", || {
+            let (parent, server) = Link::local_pair().unwrap();
+            let (other, passwords) = Link::local_pair().unwrap();
+            from_session(server);
+            let mut rig = approving();
+            rig.state.passwords.interval = 9;
+            Link::introduce(&parent, &other, 1).unwrap();
+            let direct = passwords.accept(Role::Passwords).unwrap();
+            direct.send(Message::Ready).unwrap();
+            assert!(matches!(next(&mut rig, &direct), Message::State(..)));
+            assert!(matches!(control(&mut rig, &parent), Control::Online(1)));
+            let x = Exchange { login: [4; 16], serial: 2, old: 1, new: 2, server: std::process::id() as i32, replacing: Role::Passwords };
+            parent.change(Role::Server, x, Phase::Begin, None).unwrap();
+            assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Prepared, None) if y == x));
+            parent.change(Role::Server, x, Phase::Replace, None).unwrap();
+            Link::introduce(&parent, &other, 2).unwrap();
+            let fresh = passwords.accept(Role::Passwords).unwrap();
+            assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Joined, None) if y == x));
+            let (caller, _peer) = Conn::test_pair();
+            assert!(matches!(rig.state.set_auto_approve(None, None, caller), Some(Reply::Ok)));
+            assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Abort, None) if y == x));
+            assert!(fresh.send(Message::Ready).is_err());
+            assert!(rig.state.auto_approve_until().is_none());
         });
     }
 }

@@ -9,6 +9,8 @@ use smithay::reexports::calloop::{Interest, Mode, PostAction, RegistrationToken,
 
 use crate::state::{AnvilState, Backend};
 
+mod reload;
+
 static SESSION: Mutex<Option<Link>> = Mutex::new(None);
 
 /// Set once in main, before the backend starts its threads.
@@ -18,6 +20,8 @@ pub fn from_session(link: Link) {
 
 #[derive(Default)]
 pub(crate) struct Passwords {
+    parent: Option<Link>,
+    pending: Option<reload::Pending>,
     direct: Option<(Link, RegistrationToken)>,
     pub(crate) ready: bool,
     manual: bool,
@@ -36,17 +40,23 @@ impl std::fmt::Debug for Passwords {
 impl<B: Backend + 'static> AnvilState<B> {
     pub(crate) fn connect_passwords(&mut self) {
         if let Some(link) = SESSION.lock().unwrap().take() {
-            let _ = self.handle.insert_source(Generic::new(link, Interest::READ, Mode::Level), |_, parent, state| {
-                match parent.accept(Role::Server) {
-                    Ok(link) => state.attach_passwords(link),
-                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => (),
+            let Ok(fd) = link.as_fd().try_clone_to_owned() else { return };
+            self.passwords.parent = Some(link);
+            let registration = self.handle.insert_source(Generic::new(fd, Interest::READ, Mode::Level), |_, _, state| {
+                match state.private_control() {
+                    Ok(()) => (),
                     Err(_) => {
+                        state.passwords.parent = None;
+                        state.passwords.pending = None;
                         state.disconnect_passwords();
                         return Ok(PostAction::Remove);
                     }
                 }
                 Ok(PostAction::Continue)
             });
+            if registration.is_err() {
+                self.passwords.parent = None;
+            }
         }
     }
 
@@ -71,11 +81,16 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
+    fn retire_direct(&mut self) -> Option<Link> {
+        self.cancel_proof();
+        self.passwords.ready = false;
+        let (link, token) = self.passwords.direct.take()?;
+        self.handle.remove(token);
+        Some(link)
+    }
+
     fn disconnect_passwords(&mut self) {
-        if let Some((_, token)) = self.passwords.direct.take() {
-            self.handle.remove(token);
-            self.passwords.ready = false;
-            self.cancel_proof();
+        if self.retire_direct().is_some() {
             self.end_auto_approve("Passwords disconnected");
         }
     }
@@ -127,6 +142,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     pub(crate) fn passwords_changed(&mut self) {
+        self.cancel_passwords_reload();
         self.cancel_proof();
         self.passwords.cycle += 1;
         self.tell_passwords(Message::State(self.passwords.cycle, self.passwords_policy()));

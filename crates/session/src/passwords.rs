@@ -206,22 +206,38 @@ impl Transfer {
         if send == Phase::Replace {
             links.introduce()?;
         }
+        // The server can exit after it has answered, while Passwords
+        // still owes a reply. Watch both controls until the last reply.
+        let peers = self.roles().map(|role| links.peer(role).map(|link| (role, link))).collect::<io::Result<Vec<_>>>()?;
+        let mut fds = peers.iter().map(|(_, link)| libc::pollfd { fd: link.as_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 }).collect::<Vec<_>>();
         let deadline = Instant::now() + Duration::from_secs(15);
-        for role in self.roles() {
-            let link = links.peer(role)?;
-            let mut fd = libc::pollfd { fd: link.as_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        while fds.iter().any(|p| p.events != 0) {
             let left = deadline.saturating_duration_since(Instant::now());
-            // SAFETY: this link stays open throughout the wait.
-            if unsafe { libc::poll(&mut fd, 1, left.as_millis() as i32) } != 1 || fd.revents != libc::POLLIN {
-                return Err(invalid());
+            // SAFETY: peers keep each control open for the entire wait.
+            let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, left.as_millis() as i32) };
+            if ready < 0 {
+                return Err(io::Error::last_os_error());
             }
-            match link.control(role)? {
-                Control::Change(x, phase, record) if x == self.change && phase == expect => {
-                    if role == Role::Server {
-                        self.record = record;
-                    }
+            if ready == 0 {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            if fds.iter().any(|p| p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0) {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            for (fd, &(role, link)) in fds.iter_mut().zip(&peers) {
+                if fd.revents & libc::POLLIN == 0 {
+                    continue;
                 }
-                _ => return Err(invalid()),
+                match link.control(role)? {
+                    Control::Change(x, phase, record) if x == self.change && phase == expect => {
+                        if role == Role::Server {
+                            self.record = record;
+                        }
+                        // poll still reports a hangup with events cleared.
+                        fd.events = 0;
+                    }
+                    _ => return Err(invalid()),
+                }
             }
         }
         Ok(())
@@ -308,6 +324,34 @@ mod tests {
         });
         assert!(links.begin(Role::Passwords, std::process::id() as i32).is_err());
         child.join().unwrap();
+    }
+
+    #[test]
+    fn either_exit_interrupts_a_join_with_no_reply_from_the_other_child() {
+        for leaving in [Role::Server, Role::Passwords] {
+            let (mut links, server, passwords) = pair();
+            let run = move |peer: Link, role| {
+                let Control::Change(x, Phase::Begin, None) = packet(&peer, role) else { panic!("expected Begin") };
+                peer.change(role, x, Phase::Prepared, None).unwrap();
+                assert!(matches!(packet(&peer, role), Control::Change(_, Phase::Replace, None)));
+                let Control::Pair(_direct) = packet(&peer, role) else { panic!("expected the replacement pair") };
+                if role == leaving {
+                    peer.change(role, x, Phase::Joined, None).unwrap();
+                    return;
+                }
+                // Keep the control open but never answer. The session must
+                // see the other child's exit and cancel this transfer.
+                assert!(matches!(packet(&peer, role), Control::Change(y, Phase::Abort, None) if x == y));
+            };
+            let a = std::thread::spawn(move || run(server, Role::Server));
+            let b = std::thread::spawn(move || run(passwords, Role::Passwords));
+            let mut transfer = links.begin(Role::Passwords, std::process::id() as i32).unwrap();
+            let result = transfer.complete(&mut links);
+            links.abort(&transfer);
+            a.join().unwrap();
+            b.join().unwrap();
+            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::BrokenPipe, "the session missed the child's exit");
+        }
     }
 
     #[test]
