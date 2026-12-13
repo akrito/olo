@@ -8463,6 +8463,7 @@ dependencies = [
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
  "zstd 0.14.3",
 ]
 

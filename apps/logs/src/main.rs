@@ -1303,9 +1303,8 @@ mod tests {
     /// A log file is read whole, then followed as it grows.
     #[test]
     fn reads_and_follows_a_file() {
-        let dir = std::path::Path::new("/var/tmp").join(format!("olo-logs-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("agent-olo-chrome.log");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agent-olo-chrome.log");
         std::fs::write(&path, "2026-10-30T10:00:00Z  INFO olo: one\npanicked at src/main.rs:3\n    a backtrace line\n").unwrap();
         let mut lines: Vec<super::Line> = Vec::new();
         let mut appended = false;
@@ -1333,7 +1332,6 @@ mod tests {
         assert!(appended);
         assert_eq!(&*lines[0].program, "agent-olo-chrome");
         assert_eq!((lines[1].level, lines[2].message.as_str()), (super::Level::Error, "two"));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The bar's filters read in the person's language: Program's name and what it says
@@ -1346,17 +1344,15 @@ mod tests {
         use std::time::{Duration, Instant};
         const CASE: &str = "OLO_LOGS_TEST_BAR_IN_GERMAN";
         let Some(dir) = std::env::var_os(CASE).map(std::path::PathBuf::from) else {
-            let dir = std::path::Path::new("/var/tmp").join(format!("olo-logs-test-bar-{}", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("olo-pool.log"), "2026-12-09T10:00:00Z  INFO olo: ready\n2026-12-09T10:00:01Z  WARN olo: an account paused\n").unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("olo-pool.log"), "2026-12-09T10:00:00Z  INFO olo: ready\n2026-12-09T10:00:01Z  WARN olo: an account paused\n").unwrap();
             let out = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "tests::the_bar_reads_in_german", "--nocapture", "--test-threads", "1"])
-                .env(CASE, &dir)
+                .env(CASE, dir.path())
                 .env("OLO_LANGUAGE", "de")
-                .env("XDG_CONFIG_HOME", dir.join("config"))
+                .env("XDG_CONFIG_HOME", dir.path().join("config"))
                 .output()
                 .unwrap();
-            std::fs::remove_dir_all(&dir).unwrap();
             let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
             assert!(out.status.success() && said.contains("1 passed"), "in German: {said}");
             return;

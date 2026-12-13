@@ -304,13 +304,11 @@ mod tests {
     /// the time asked for on still comes, and with no time asked, all of it.
     #[test]
     fn files_that_end_before_what_is_asked_for_are_not_read() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-logs-reader-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let s = 1_000_000u64;
         let mut files = Vec::new();
         for (name, times) in [("old", [100, 200]), ("middle", [300, 400]), ("written", [500, 600])] {
-            let path = dir.join(format!("{name}.journal"));
+            let path = dir.path().join(format!("{name}.journal"));
             let said: Vec<String> = times.iter().map(|t| format!("{name} at {t}")).collect();
             let entries: Vec<(u64, Vec<(&str, &str)>)> = times.iter().zip(&said).map(|(t, m)| (t * s, vec![("MESSAGE", m.as_str()), ("_COMM", "olo-app-serv")])).collect();
             let entries: Vec<(u64, &[(&str, &str)])> = entries.iter().map(|(t, f)| (*t, f.as_slice())).collect();
@@ -331,6 +329,5 @@ mod tests {
         assert_eq!(read(Some(450 * s)), ["middle at 300", "middle at 400", "written at 500", "written at 600"]);
         assert_eq!(read(Some(700 * s)), ["written at 500", "written at 600"], "the file being written is always read");
         assert_eq!(read(None).len(), 6);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
