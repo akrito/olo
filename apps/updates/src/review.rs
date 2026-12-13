@@ -81,9 +81,15 @@ pub struct ArchPlan {
     pub note: String,
 }
 
+const REVIEW_WIDTH: f32 = 780.0;
+
+fn list_room(width: f32) -> f32 {
+    width - 2.0 * m::WINDOW_INSET - olo_kit::widgets::SCROLL_BAR - 4.0
+}
+
 pub fn open(plan: Plan, to_main: Messenger<AppMsg>) {
     let title = plan.title.clone();
-    olo_kit::open_window(WindowOptions::new(title, 780.0, 560.0).min_size(640.0, 440.0).dialog(), move |cx| Review::new(plan, to_main, cx));
+    olo_kit::open_window(WindowOptions::new(title, REVIEW_WIDTH, 560.0).min_size(640.0, 440.0).dialog(), move |cx| Review::new(plan, to_main, cx));
 }
 
 /// Packages that need the computer started again to take effect.
@@ -727,28 +733,39 @@ impl Review {
 
     fn set_items(&mut self, resolved: &Resolved) {
         let rows = Self::rows_of(resolved);
+        let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+        // Include removals and sizes beyond the first screenful. Count the
+        // glyph advances once, without shaping a line per package.
+        let widest = rows.iter().map(|row| style::text_width_app(&row[4], style::PLAIN_SIZE, &font)).fold(0.0, f32::max);
         let mut columns = [
             Column::new("Action", 100.0),
             Column::new("Package", 168.0),
             Column::new("Version", 200.0),
             Column::new("From", 92.0),
-            Column::new("Size", 62.0).right(),
+            Column::new("Size", widest.ceil() + 2.0 * m::CELL_INSET + 1.0).right().no_sort().fits_title(),
             Column::new("Why", 104.0),
         ];
         if self.plan.arch.is_some() {
             // A short version can leave room for the whole repository
             // name. Measure once, with a limit on work for large updates.
-            let font = style::ui_font(olo_kit::FontWeight::NORMAL);
-            let limits = [100.0, 200.0, 200.0, 176.0, 84.0, 200.0];
-            for (i, column) in columns.iter_mut().enumerate() {
-                let mut width = if rows.len() > 32 { [100.0, 168.0, 144.0, 144.0, 84.0, 150.0][i] } else { 0.0_f32 };
+            for (i, usual, limit) in [(0, 100.0, 100.0), (1, 168.0, 200.0), (2, 144.0, 200.0), (3, 144.0, 176.0), (5, 150.0, 200.0)] {
+                let mut width = if rows.len() > 32 { usual } else { 0.0_f32 };
                 for row in rows.iter().take(32) {
                     let text = style::text_width(row[i].clone(), style::PLAIN_SIZE, font.clone());
                     width = width.max(f32::from(text).ceil() + 2.0 * m::CELL_INSET + 1.0);
                 }
-                column.width = width.min(limits[i]);
+                columns[i].width = width.min(limit);
             }
             columns = columns.map(|column| column.no_sort().fits_title());
+        }
+        // Share any excess between Package and Version so the last column
+        // stays in view when the review opens.
+        let excess = columns.iter().map(|c| c.width).sum::<f32>() - list_room(REVIEW_WIDTH);
+        if excess > 0.0 {
+            let shared = columns[1].width + columns[2].width;
+            let package = (excess * columns[1].width / shared).floor();
+            columns[1].width -= package;
+            columns[2].width -= excess - package;
         }
         self.columns = Rc::from(columns);
         self.rows = Rc::new(rows);
@@ -757,7 +774,7 @@ impl Review {
     fn items_list(&self, cx: &mut Cx<Self>) -> Element {
         // Keep the replacement visible at the minimum width. The summary
         // still gives the total download and disk space.
-        let room = f32::from(cx.viewport_size().width) - 2.0 * m::WINDOW_INSET - olo_kit::widgets::SCROLL_BAR - 4.0;
+        let room = list_room(f32::from(cx.viewport_size().width));
         let total: f32 = self.columns.iter().map(|c| c.width).sum();
         let compact = self.plan.arch.is_some() && self.columns.len() == 6 && total > room && total - self.columns[4].width <= room;
         let columns = if compact {
@@ -1147,6 +1164,45 @@ impl View for Review {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[ignore = "live: rendering, headless windows"]
+    #[test]
+    fn review_shows_the_whole_size_and_the_reason() {
+        let mut lint = olo_kit::lint::Lint::new();
+        for arch in [false, true] {
+            let window = WindowOptions::new("OS Updates", REVIEW_WIDTH, 560.0);
+            let trees = lint.trees(&window, move |cx: &mut Cx<Review>| {
+                let plan = Plan {
+                    title: "Update garden".into(),
+                    ops: vec![(Op::Upgrade, vec!["garden".into()])],
+                    release: None,
+                    offline_only: false,
+                    comment: String::new(),
+                    arch: arch.then(ArchPlan::default),
+                };
+                let mut review = Review::waiting(plan, cx.messenger().map(|_| Msg::Close), None);
+                let mut items = vec![dnf::Item { action: "Upgrade".into(), reason: "User".into(), ..Default::default() }; 33];
+                items[0].package.download_size = 121_200_000;
+                // A removal beyond the first 32 rows can need more digits than any download.
+                items[32].action = "Remove".into();
+                items[32].package.install_size = 1_234_500_000_000;
+                let resolved = Resolved { items, ..Default::default() };
+                review.set_items(&resolved);
+                review.stage = Stage::Resolved(resolved);
+                review
+            });
+            let check = |title: &str, text: String| {
+                let header = trees[0].1.iter().find(|n| n.role == "ColumnHeader" && n.name.as_deref() == Some(title)).expect("missing column");
+                let room = px(header.width - 2.0 * m::CELL_INSET);
+                let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+                let shown = style::fit_with(&olo_kit::thread_text_system(), text.clone().into(), style::PLAIN_SIZE, &font, room);
+                assert_eq!(shown.as_ref(), text, "{title} has {room:?} for text");
+            };
+            check(olo_kit::tr!("Size"), dnf::size_words(121_200_000));
+            check(olo_kit::tr!("Size"), dnf::size_words(1_234_500_000_000));
+            check(olo_kit::tr!("Why"), olo_kit::tr!("Chosen").to_owned());
+        }
+    }
 
     #[ignore = "live: rendering, headless windows"]
     #[test]

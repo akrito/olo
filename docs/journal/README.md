@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Package sizes in OS Updates
+
+*09:00* — The review fits the Size column to the widest download or removal and keeps the reason beside it.
+
+![Package sizes in OS Updates](2026-12-13/090037-package-sizes-in-os-updates.png)
+
+### OS Updates before the Size column fix
+
+*09:00* — The review showed “121.2…” for a 121.2 MB download. The unit did not fit.
+
+![OS Updates before the Size column fix](2026-12-13/090037-os-updates-before-the-size-column-fix.png)
+
 ### Changing the SSH agent in Security
 
 *07:41* — If Preferences can’t save the SSH configuration, the Password Manager tab shows the error below the button. You can try again there.
