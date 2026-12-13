@@ -86,25 +86,12 @@ pub fn report() -> Report {
     let fixed = FIXED.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let mut r = Report::default();
     crate::checks::damaged_backup(&mut r, &["Archive/Notes.txt".into()], Some(Fix { label: "Back Up Now".into(), root: false, steps: Vec::new() }));
+    r.findings.push(finding("gpu:stuck:0000:01:00.0", Severity::Problem, crate::checks::stuck_title(), &crate::checks::stuck_detail("nvidia_drm"), None));
+    crate::checks::login_handover(&mut r, "Olo's login screen didn't show 3 times in a row; the login screen was handed to another for this boot.");
+    let (title, detail, label) = crate::checks::console_kept();
+    r.findings.push(finding("gpu:console:0000:01:00.0", Severity::Advice, title, detail, Some((label, true))));
+    crate::checks::older_follower(&mut r, "power-modes:follower-old", Vec::new());
     r.findings.extend([
-        // (A finding with no fix and the most words of any: how a card
-        // holds four sentences.)
-        finding("gpu:stuck:0000:01:00.0", Severity::Problem, crate::checks::STUCK_TITLE, &crate::checks::stuck_detail("nvidia_drm"), None),
-        finding(
-            "login:handed-over",
-            Severity::Problem,
-            "Olo's login screen couldn't show this time",
-            "At this start Olo's login screen didn't come up within 20 seconds, so GDM's was shown in its place. Its log has why: open Logs on olo-greeter. Restarting the computer tries again.",
-            None,
-        ),
-        finding("gpu:console:0000:01:00.0", Severity::Advice, crate::checks::CONSOLE_KEPT.0, crate::checks::CONSOLE_KEPT.1, Some((crate::checks::CONSOLE_KEPT.2, true))),
-        finding(
-            "power-modes:follower-old",
-            Severity::Advice,
-            "Olo's power mode follower is out of date",
-            "The service that sets the processors and the disk as each power mode plans is an older version than this Olo's: Balanced doesn't hold the processors to 75% yet.",
-            Some(("Update It", true)),
-        ),
         finding(
             "video:intel",
             Severity::Advice,
@@ -170,7 +157,6 @@ pub fn report() -> Report {
         ("rtkit is running", "Olo's frames and voice processing can ask for realtime."),
         ("The Wi-Fi heals itself", "Olo's Wi-Fi healer is running."),
         ("Bluetooth's hardware answers", ""),
-        ("The power modes are set as Olo plans them", "Balanced: the processors at most 75%; the disk's deepest sleep allowed."),
         ("Temporary files are on disk", "TMPDIR is /var/tmp/kim."),
         ("Token Pool's gateway is running", "On port 17891."),
         ("just is installed", "just runs a project's commands. It's in /usr/bin."),

@@ -4223,21 +4223,25 @@ fn gpu_stuck(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     }
     let nvidia = pcis.iter().find(|p| p.display() && p.vendor == 0x10de);
     if let (Some(module), Some(card)) = (stuck, nvidia) {
-        r.findings.push(Finding { id: format!("gpu:stuck:{}", card.address), severity: Severity::Problem, title: STUCK_TITLE.into(), detail: stuck_detail(module), fix: None });
+        r.findings.push(Finding { id: format!("gpu:stuck:{}", card.address), severity: Severity::Problem, title: stuck_title().into(), detail: stuck_detail(module), fix: None });
     }
     for p in pcis.iter().filter(|p| p.display() && read(&p.dir.join("power/runtime_status")).as_deref().map(str::trim) == Some("error")) {
         // (NVIDIA's with its driver stuck is said above, once.)
         if stuck.is_some() && nvidia.is_some_and(|n| n.address == p.address) {
             continue;
         }
-        let why = if p.vendor == 0x10de { " Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel." } else { "" };
-        r.findings.push(Finding {
-            id: format!("gpu:stuck:{}", p.address),
-            severity: Severity::Problem,
-            title: format!("The {} graphics card's power management failed", p.maker()),
-            detail: format!("The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.{why}"),
-            fix: None,
-        });
+        let id = format!("gpu:stuck:{}", p.address);
+        let mut explanation = vec![Phrase(
+            en!(
+                "The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first."
+            ),
+            vec![],
+        )];
+        if p.vendor == 0x10de {
+            explanation.push(Phrase(en!("Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel."), vec![]));
+        }
+        let detail = r.describe(&id, List(Join::Sentences, explanation));
+        r.findings.push(Finding { id, severity: Severity::Problem, title: en!("The {} graphics card's power management failed", p.maker()), detail, fix: None });
     }
 }
 
@@ -4247,10 +4251,14 @@ const STUCK_FOR: std::time::Duration = if cfg!(test) { std::time::Duration::ZERO
 
 /// What is said of NVIDIA's driver stuck unloading: its title, and its
 /// words with the module's name (the demo's too).
-pub(crate) const STUCK_TITLE: &str = "NVIDIA's graphics driver is stuck";
+pub(crate) fn stuck_title() -> &'static str {
+    en!("NVIDIA's graphics driver is stuck")
+}
+
 pub(crate) fn stuck_detail(module: &str) -> String {
-    format!(
-        "Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {module}.)"
+    en!(
+        "Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {}.)",
+        module
     )
 }
 
@@ -4292,7 +4300,10 @@ fn nvidia_console(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Repor
     match says("parameters/fbdev").as_deref() {
         Some("N") => {
             if kept {
-                r.fine.push(Fine { title: "NVIDIA's driver takes no console".into(), detail: "The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).".into() });
+                r.fine.push(Fine {
+                    title: en!("NVIDIA's driver takes no console").into(),
+                    detail: en!("The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).").into(),
+                });
             }
             return;
         }
@@ -4307,15 +4318,15 @@ fn nvidia_console(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Repor
         let written = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
         if started.zip(written).is_none_or(|(started, written)| written >= started) {
             r.fine.push(Fine {
-                title: "NVIDIA's driver takes no console from the next start".into(),
-                detail: "The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.".into(),
+                title: en!("NVIDIA's driver takes no console from the next start").into(),
+                detail: en!("The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.").into(),
             });
         } else {
             r.findings.push(Finding {
                 id: "gpu:console:kept".into(),
                 severity: Severity::Advice,
-                title: "NVIDIA's console option isn't in force".into(),
-                detail: "The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.".into(),
+                title: en!("NVIDIA's console option isn't in force").into(),
+                detail: en!("The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.").into(),
                 fix: None,
             });
         }
@@ -4347,22 +4358,27 @@ fn nvidia_console(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Repor
     }
     let all_without_display = nvidias.iter().all(|p| p.secondary_match.is_some() && p.driver.as_deref() == Some("nvidia") && no_connectors(p).unwrap_or(false));
     let Some(card) = nvidias.first().filter(|_| all_without_display) else { return };
+    let (title, detail, label) = console_kept();
     r.findings.push(Finding {
         id: format!("gpu:console:{}", card.address),
         severity: Severity::Advice,
-        title: CONSOLE_KEPT.0.into(),
-        detail: CONSOLE_KEPT.1.into(),
-        fix: Some(Fix { label: CONSOLE_KEPT.2.into(), root: true, steps: vec![Step::WriteFile { path: PathBuf::from("/").join(NVIDIA_CONSOLE_PATH), content: NVIDIA_CONSOLE.into(), mode: 0o644 }] }),
+        title: title.into(),
+        detail: detail.into(),
+        fix: Some(Fix { label: label.into(), root: true, steps: vec![Step::WriteFile { path: PathBuf::from("/").join(NVIDIA_CONSOLE_PATH), content: NVIDIA_CONSOLE.into(), mode: 0o644 }] }),
     });
 }
 
 /// What is said of it: its title, its words and its fix's name (the
 /// demo's too).
-pub(crate) const CONSOLE_KEPT: (&str, &str, &str) = (
-    "NVIDIA's driver keeps a console no one can see",
-    "NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts.",
-    "Turn Off the Console",
-);
+pub(crate) fn console_kept() -> (&'static str, &'static str, &'static str) {
+    (
+        en!("NVIDIA's driver keeps a console no one can see"),
+        en!(
+            "NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts."
+        ),
+        en!("Turn Off the Console"),
+    )
+}
 
 /// A graphics card no driver has, when one tried (nouveau loaded and
 /// gone): a card newer than the kernel's driver knows.
@@ -5489,16 +5505,17 @@ fn power_now(roots: &Roots, r: &mut Report) {
     let unit = roots.fs.join(olo_protocol::power_button::HELPER_UNIT_PATH.trim_start_matches('/'));
     let installed = std::fs::read_to_string(&unit).ok();
     if installed.as_deref() == Some(POWER_NOW_UNIT) {
-        r.fine.push(Fine { title: "The power button can restart and shut down at once".into(), detail: "Olo's helper is installed (olo-power-now@.service).".into() });
+        r.fine.push(Fine { title: en!("The power button can restart and shut down at once").into(), detail: en!("Olo's helper is installed (olo-power-now@.service).").into() });
         return;
     }
+    let detail = r.describe("power-now",Phrase(en!("Held, the power button can restart or shut the computer down immediately ({}: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else."),vec![Menu(&["Preferences","Keyboard"])]));
     r.findings.push(Finding {
         id: "power-now".into(),
         severity: Severity::Advice,
-        title: if installed.is_some() { "Olo's power button helper is out of date".into() } else { "The power button can't restart or shut down at once".into() },
-        detail: "Held, the power button can restart or shut the computer down immediately (Preferences ▸ Keyboard: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else.".into(),
+        title: if installed.is_some() { en!("Olo's power button helper is out of date").into() } else { en!("The power button can't restart or shut down at once").into() },
+        detail,
         fix: Some(Fix {
-            label: if installed.is_some() { "Update the Helper".into() } else { "Install the Helper".into() },
+            label: if installed.is_some() { en!("Update the Helper").into() } else { en!("Install the Helper").into() },
             root: true,
             steps: vec![
                 Step::WriteFile { path: PathBuf::from(olo_protocol::power_button::HELPER_UNIT_PATH), content: POWER_NOW_UNIT.into(), mode: 0o644 },
@@ -5511,7 +5528,24 @@ fn power_now(roots: &Roots, r: &mut Report) {
 
 /// What Olo's power mode follower does (`olo-gpu-tune follow`), said in
 /// each finding about it.
-const FOLLOWER_DOES: &str = "Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.";
+fn follower_detail(r: &mut Report, id: &str, reason: Detail) -> String {
+    let what = Phrase(
+        en!("Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep."),
+        vec![],
+    );
+    r.describe(id, List(Join::Sentences, vec![what, reason]))
+}
+
+pub(crate) fn older_follower(r: &mut Report, id: &str, steps: Vec<Step>) {
+    let detail = follower_detail(r, id, Phrase(en!("The running version predates adaptive power modes. The fix brings it up to date and starts it again."), vec![]));
+    r.findings.push(Finding {
+        id: id.into(),
+        severity: Severity::Advice,
+        title: en!("Olo's power mode follower is out of date").into(),
+        detail,
+        fix: Some(Fix { label: en!("Update It").into(), root: true, steps }),
+    });
+}
 
 /// The power modes as Olo plans them (Preferences ▸ Power ▸ Power
 /// Modes; Ben, 2026-11-13: "olo doctor should make sure those profiles
@@ -5583,51 +5617,46 @@ fn power_modes(roots: &Roots, r: &mut Report) {
     let again = || vec![Step::Unit { name: g::FOLLOWER_SERVICE.into(), action: UnitAction::Restart }];
     let fix = |label: &str, steps: Vec<Step>| Some(Fix { label: label.into(), root: true, steps });
     if !installed {
-        r.findings.push(Finding {
-            id: "power-modes:missing".into(),
-            severity: Severity::Advice,
-            title: "The power modes aren't set as Olo plans them".into(),
-            detail: format!(
-                "{FOLLOWER_DOES} It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root.",
-                g::FOLLOWER_PROGRAM
+        let id = "power-modes:missing";
+        let detail = follower_detail(
+            r,
+            id,
+            Phrase(
+                en!("It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root."),
+                vec![Data(g::FOLLOWER_PROGRAM.into())],
             ),
-            fix: fix("Install It", install()),
-        });
+        );
+        r.findings.push(Finding { id: id.into(), severity: Severity::Advice, title: en!("The power modes aren't set as Olo plans them").into(), detail, fix: fix(en!("Install It"), install()) });
         return;
     }
     if !running {
+        let id = "power-modes:stopped";
+        let reason = if same_program {
+            en!("It's installed but not running, so the mode's settings are the daemon's own. The fix starts it.")
+        } else {
+            en!("It's installed but not running, so the mode's settings are the daemon's own. The fix starts it, from the installed version of Olo.")
+        };
+        let detail = follower_detail(r, id, Phrase(reason, vec![]));
         r.findings.push(Finding {
-            id: "power-modes:stopped".into(),
+            id: id.into(),
             severity: Severity::Problem,
-            title: "Olo's power mode follower isn't running".into(),
-            detail: format!(
-                "{FOLLOWER_DOES} It's installed but not running, so the mode's settings are the daemon's own. The fix starts it{}.",
-                if same_program { "" } else { ", from the installed version of Olo" }
-            ),
-            fix: fix("Start It", if same_program { again() } else { install() }),
+            title: en!("Olo's power mode follower isn't running").into(),
+            detail,
+            fix: fix(en!("Start It"), if same_program { again() } else { install() }),
         });
         return;
     }
     let Some(f) = followed.filter(|_| current) else {
-        r.findings.push(Finding {
-            id: "power-modes:older".into(),
-            severity: Severity::Advice,
-            title: "Olo's power mode follower is out of date".into(),
-            detail: format!("{FOLLOWER_DOES} The running version predates adaptive power modes. The fix brings it up to date and starts it again."),
-            fix: fix("Update It", install()),
-        });
+        older_follower(r, "power-modes:older", install());
         return;
     };
-    let mode = Mode::from_id(&f.mode).map_or(f.mode.clone(), |m| m.label().to_owned());
-    let when = format!("{mode}{}", if f.on_battery { " on battery" } else { "" });
+    let mode = Mode::from_id(&f.mode).map_or(Data(f.mode), |m| Phrase(m.label(), vec![]));
+    let when = if f.on_battery { Phrase(en!("{} on battery"), vec![mode]) } else { mode };
     if !f.failed.is_empty() {
-        r.findings.push(Finding {
-            id: "power-modes:failed".into(),
-            severity: Severity::Advice,
-            title: "Some of the power mode's settings couldn't be set".into(),
-            detail: format!("Setting what {when} plans, Olo's power mode follower was refused: {}. The fix tries again.", f.failed.join("; ")),
-            fix: fix("Try Again", again()),
-        });
+        let id = "power-modes:failed";
+        let errors = List(Join::Descriptions, f.failed.into_iter().map(Data).collect());
+        let detail = r.describe(id, Phrase(en!("Setting what {} plans, Olo's power mode follower was refused: {}. The fix tries again."), vec![when, errors]));
+        r.findings.push(Finding { id: id.into(), severity: Severity::Advice, title: en!("Some of the power mode's settings couldn't be set").into(), detail, fix: fix(en!("Try Again"), again()) });
         return;
     }
     // The processors as they are against as it left them (a moment after
@@ -5636,32 +5665,40 @@ fn power_modes(roots: &Roots, r: &mut Report) {
     let now = Sys { cpu, firmware: roots.fs.join("sys/firmware/acpi") }.caps();
     if settled && let (Some(was), Some(now)) = (&f.cpu_after, &now) {
         let said = |c: &CpuCaps| {
+            let percent = |value: Option<u8>| Data(value.map(|t| format!("{t}%")).unwrap_or_default());
             [
-                ("governor", c.governor.clone()),
-                ("energy preference", c.preference.clone()),
-                ("turbo", if c.turbo { "on" } else { "off" }.to_owned()),
-                ("platform profile", c.platform.clone()),
-                ("minimum performance", c.floor.map(|t| format!("{t}%")).unwrap_or_default()),
-                ("top speed", c.top.map(|t| format!("{t}%")).unwrap_or_default()),
+                (en!("the governor {} (Olo set {})"), Data(c.governor.clone())),
+                (en!("the energy preference {} (Olo set {})"), Data(c.preference.clone())),
+                (en!("the turbo {} (Olo set {})"), Phrase(if c.turbo { en!("on") } else { en!("off") }, vec![])),
+                (en!("the platform profile {} (Olo set {})"), Data(c.platform.clone())),
+                (en!("the minimum performance {} (Olo set {})"), percent(c.floor)),
+                (en!("the top speed {} (Olo set {})"), percent(c.top)),
             ]
         };
-        let changed: Vec<String> = said(now).into_iter().zip(said(was)).filter(|(n, w)| n.1 != w.1).map(|((what, n), (_, w))| format!("the {what} {n} (Olo set {w})")).collect();
+        let changed: Vec<_> = said(now).into_iter().zip(said(was)).filter(|(n, w)| n.1 != w.1).map(|((key, n), (_, w))| Phrase(key, vec![n, w])).collect();
         if !changed.is_empty() {
-            r.findings.push(Finding {
-                id: "power-modes:changed".into(),
-                severity: Severity::Advice,
-                title: "Something changed the processors' settings since Olo set them".into(),
-                detail: format!(
-                    "For {when}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as Preferences ▸ Power plans. The fix sets them again.",
-                    changed.join(", ")
+            let id = "power-modes:changed";
+            let detail = r.describe(
+                id,
+                Phrase(
+                    en!("For {}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as {} plans. The fix sets them again."),
+                    vec![when, List(Join::Names, changed), Menu(&["Preferences", "Power"])],
                 ),
-                fix: fix("Set Them Again", again()),
+            );
+            r.findings.push(Finding {
+                id: id.into(),
+                severity: Severity::Advice,
+                title: en!("Something changed the processors' settings since Olo set them").into(),
+                detail,
+                fix: fix(en!("Set Them Again"), again()),
             });
             return;
         }
     }
-    let preset = CpuPreset::parse(&f.cpu).map_or(f.cpu.clone(), |p| p.name().to_owned());
-    r.fine.push(Fine { title: "The power modes are set as Olo plans them".into(), detail: format!("Now {when}: the processors {preset}, at up to {}% of their top speed (olo-gpu-follow).", f.top) });
+    let preset = CpuPreset::parse(&f.cpu).map_or(Data(f.cpu), |p| Phrase(p.name(), vec![]));
+    let title = en!("The power modes are set as Olo plans them");
+    let detail = r.describe(title, Phrase(en!("Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow)."), vec![when, preset, Data(f.top.to_string())]));
+    r.fine.push(Fine { title: title.into(), detail });
 }
 
 fn presence_rule(roots: &Roots, r: &mut Report) {
@@ -6134,16 +6171,26 @@ fn token_pool(roots: &Roots, procs: &[Proc], r: &mut Report) {
 /// a note in /run/olo-login: said, with what usually causes it.
 fn login_screen_handed_over(roots: &Roots, r: &mut Report) {
     let Ok(note) = std::fs::read_to_string(roots.fs.join("run/olo-login/handed-over")) else { return };
-    r.findings.push(Finding {
-        id: "login:handed-over".into(),
-        severity: Severity::Problem,
-        title: "Olo's login screen couldn't show this time".into(),
-        detail: format!(
-            "{} Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.",
-            note.trim()
+    login_handover(r, note.trim());
+}
+
+pub(crate) fn login_handover(r: &mut Report, note: &str) {
+    // Only the note written by olo-login belongs to our catalog.
+    let reason = match note.strip_prefix("Olo's login screen didn't show ").and_then(|s| s.strip_suffix(" times in a row; the login screen was handed to another for this boot.")) {
+        Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => {
+            Phrase(en!("Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot."), vec![Data(n.into())])
+        }
+        _ => Data(note.into()),
+    };
+    let advice = Phrase(
+        en!(
+            "Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good."
         ),
-        fix: None,
-    });
+        vec![],
+    );
+    let id = "login:handed-over";
+    let detail = r.describe(id, List(Join::Sentences, vec![reason, advice]));
+    r.findings.push(Finding { id: id.into(), severity: Severity::Problem, title: en!("Olo's login screen couldn't show this time").into(), detail, fix: None });
 }
 
 /// Olo's own login screen (login_screen.rs): offered while another is
@@ -8571,6 +8618,71 @@ WantedBy=multi-user.target
     }
 
     #[test]
+    fn the_window_explains_both_the_login_handover_and_the_next_start() {
+        crate::test_language::in_language("de", || {
+            let (fs, roots) = machine("login-words");
+            let note = fs.join("run/olo-login/handed-over");
+            std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+            let why = "Olo's login screen didn't show 3 times in a row; the login screen was handed to another for this boot.";
+            std::fs::write(&note, format!("{why}\n")).unwrap();
+            let mut report = Report::default();
+            login_screen_handed_over(&roots, &mut report);
+            let english = serde_json::to_value(&report).unwrap();
+            assert!(report.find("login:handed-over").unwrap().detail.starts_with(why));
+            for (lang, reason, advice) in [
+                (
+                    "de",
+                    "Olos Anmeldebildschirm erschien 3-mal hintereinander nicht. Für diesen Start hat ein anderer Anmeldebildschirm übernommen.",
+                    "Olo zeichnet mit der GPU. Ohne eine geeignete GPU oder wenn der Grafiktreiber nicht geladen wurde, kann Olo den Anmeldebildschirm auch auf einer virtuellen Maschine nicht anzeigen. Beim nächsten Start versucht Olo es erneut. Mit tools/install-login.sh --revert richten Sie GDM dauerhaft als Anmeldebildschirm ein.",
+                ),
+                (
+                    "ja",
+                    "Oloのログイン画面が3回続けて表示されなかったため、今回は別のログイン画面に切り替わりました。",
+                    "OloはGPUで描画します。利用できるGPUがない場合やグラフィックドライバーを読み込めなかった場合は、仮想マシンでも実機でもログイン画面を表示できません。次の起動時にもう一度試します。今後もGDMを使うにはtools/install-login.sh --revertを実行します。",
+                ),
+            ] {
+                let text = crate::app::shown(&report, lang);
+                for sentence in [reason, advice] {
+                    assert!(text.contains(sentence), "{lang}: missing {sentence} in {text}");
+                }
+            }
+            assert_eq!(serde_json::to_value(&report).unwrap(), english);
+            std::fs::write(&note, "sam (E42)").unwrap();
+            let mut other = Report::default();
+            login_screen_handed_over(&roots, &mut other);
+            assert!(crate::app::shown(&other, "ja").contains("sam (E42)"));
+        });
+    }
+
+    #[test]
+    fn the_window_names_the_power_mode_but_keeps_the_followers_errors() {
+        crate::test_language::in_language("de", || {
+            use olo_system::gpu_tuning::{self as g, Followed};
+            let (fs, mut roots) = machine("power-words");
+            roots.units = Box::new(|_| Ok(UnitState { active: true, ..UnitState::default() }));
+            std::fs::create_dir_all(fs.join("sys/devices/system/cpu/cpufreq")).unwrap();
+            std::fs::write(roots.bin.join("olo-gpu-tune"), "sample").unwrap();
+            for path in [g::FOLLOWER_PROGRAM, g::FOLLOWER_UNIT_PATH] {
+                let file = fs.join(path.trim_start_matches('/'));
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, "sample").unwrap();
+            }
+            let followed = Followed { version: g::FOLLOWER_VERSION, mode: "balanced".into(), on_battery: true, failed: vec!["turbo (E42)".into(), "profile (E43)".into()], ..Default::default() };
+            let path = Followed::path(&fs);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, serde_json::to_vec(&followed).unwrap()).unwrap();
+            let mut r = Report::default();
+            power_modes(&roots, &mut r);
+            for (lang, mode, errors) in [("de", "Adaptive Leistung im Akkubetrieb", "turbo (E42); profile (E43)"), ("ja", "バッテリー使用時の「負荷に応じて性能を調整」", "turbo (E42)、profile (E43)")]
+            {
+                let text = crate::app::shown(&r, lang);
+                assert!(text.contains(mode) && text.contains(errors), "{text}");
+            }
+            assert!(r.find("power-modes:failed").unwrap().detail.contains("Adaptive Performance on battery plans, Olo's power mode follower was refused: turbo (E42); profile (E43)."));
+        });
+    }
+
+    #[test]
     fn a_login_screen_handed_over_is_said() {
         let (fs, roots) = machine("handed");
         assert!(scan(&roots).find("login:handed-over").is_none());
@@ -10004,10 +10116,10 @@ WantedBy=multi-user.target
         // card's own state reads.
         w("sys/module/nvidia_drm/initstate", "going\n");
         let f = scan(&roots).find(id).cloned().unwrap();
-        assert_eq!(f.title, STUCK_TITLE);
+        assert_eq!(f.title, stuck_title());
         assert!(f.fix.is_none() && f.detail.contains("may fail or hang") && f.detail.contains("Save your work, then restart.") && f.detail.ends_with("is called nvidia_drm.)"), "{}", f.detail);
         w(&format!("{card}/power/runtime_status"), "active\n");
-        assert_eq!(scan(&roots).find(id).map(|f| f.title.clone()).as_deref(), Some(STUCK_TITLE));
+        assert_eq!(scan(&roots).find(id).map(|f| f.title.clone()).as_deref(), Some(stuck_title()));
         // Answering, and nothing unloading: nothing to say.
         w("sys/module/nvidia_drm/initstate", "live\n");
         assert!(scan(&roots).find(id).is_none());
@@ -10054,7 +10166,7 @@ WantedBy=multi-user.target
         // the computer started on: offered.
         w("sys/module/nvidia_drm/parameters/fbdev", "Y\n");
         let f = scan(&roots).find(id).cloned().expect("the console");
-        assert_eq!((f.severity, f.title.as_str()), (Severity::Advice, CONSOLE_KEPT.0));
+        assert_eq!((f.severity, f.title.as_str()), (Severity::Advice, console_kept().0));
         assert!(!f.detail.contains("as before") && !f.detail.contains("again"), "no more is claimed than is so: {}", f.detail);
         let fix = f.fix.expect("a fix");
         assert_eq!((fix.label.as_str(), fix.root), ("Turn Off the Console", true));

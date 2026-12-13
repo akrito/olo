@@ -28884,3 +28884,144 @@ The system's services are still kept off it.
 
 Now: {} is scheduling.
 현재 스케줄러: {}
+
+The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.
+커널이 그래픽 카드의 전원 상태 전환을 마치지 못해 오류를 보고했습니다. 동영상 디코딩, 화면 녹화 인코딩, 연결한 모니터로의 출력 중에 드라이버가 응답하지 않을 수 있습니다. 작업을 저장한 후 컴퓨터를 다시 시작하면 카드를 다시 쓸 수 있습니다.
+
+Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel.
+이 상태에서 드라이버를 내리면 커널에서 작업이 멈출 수 있어 Olo는 카드만 따로 다시 시작하지 않습니다.
+
+The {} graphics card's power management failed
+{} 그래픽 카드의 전원 관리에 실패했습니다
+
+NVIDIA's graphics driver is stuck
+NVIDIA 그래픽 드라이버가 멈췄습니다
+
+Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {}.)
+Linux가 NVIDIA 그래픽 드라이버 종료를 시작했지만 끝내지 못했습니다. 다시 시작할 때까지 그래픽 카드를 쓸 수 없고 프로세서 하나가 계속 점유되거나 절전 모드 전환이 실패하거나 멈출 수 있습니다. 작업을 저장하고 컴퓨터를 다시 시작하세요. 멈춘 모듈은 {}입니다.
+
+NVIDIA's driver takes no console
+NVIDIA 드라이버가 콘솔을 사용하지 않습니다
+
+The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).
+실행 중인 드라이버에서 fbdev가 꺼져 있습니다. 설정은 olo-nvidia-console.conf에 저장되어 있습니다.
+
+NVIDIA's driver takes no console from the next start
+다음 부팅부터 NVIDIA 드라이버가 콘솔을 사용하지 않습니다
+
+The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.
+드라이버가 옵션을 읽은 후에 설정이 olo-nvidia-console.conf에 저장되었습니다. 다음 부팅 때 옵션을 다시 읽습니다.
+
+NVIDIA's console option isn't in force
+NVIDIA 콘솔 옵션이 적용되지 않았습니다
+
+The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.
+olo-nvidia-console.conf에서 콘솔을 끄고 컴퓨터를 다시 시작했지만 드라이버가 여전히 콘솔을 사용합니다. 커널 명령줄이나 /etc/modprobe.d 안의 다른 설정이 우선하거나, 옵션을 바꾸기 전의 부팅 이미지에서 드라이버를 불러왔을 수 있습니다.
+
+NVIDIA's driver keeps a console no one can see
+NVIDIA 드라이버가 보이지 않는 콘솔을 사용합니다
+
+NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts.
+NVIDIA 드라이버는 모니터가 연결되지 않은 그래픽 카드에 텍스트 콘솔을 유지합니다. 종료할 때 콘솔을 반환하는 과정에서 드라이버가 멈출 수 있습니다. 수정하면 다음 부팅부터 모든 NVIDIA 카드에서 콘솔이 꺼집니다. 그리기나 연산에는 콘솔이 필요하지 않습니다.
+
+Turn Off the Console
+콘솔 끄기
+
+The power button can restart and shut down at once
+전원 버튼으로 즉시 재시작하거나 시스템을 종료할 수 있습니다
+
+Olo's helper is installed (olo-power-now@.service).
+Olo 도우미가 설치되어 있습니다(olo-power-now@.service).
+
+Held, the power button can restart or shut the computer down immediately ({}: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else.
+전원 버튼을 길게 누르면({}의 기본값은 10초) 즉시 재시작하거나 시스템을 종료할 수 있습니다. 정상 종료 절차를 기다리지 않고 모든 프로그램을 종료하고 디스크에 데이터를 씁니다. 관리자만 설치할 수 있는 도우미가 필요합니다. 설치하기 전에는 즉시 실행을 선택해도 일반 재시작 및 시스템 종료와 같은 방식으로 동작합니다. 수정하면 olo-power-now@.service와 컴퓨터를 사용 중인 사람에게 이 서비스 시작 권한만 주는 polkit 규칙을 설치합니다.
+
+Olo's power button helper is out of date
+Olo 전원 버튼 도우미가 오래되었습니다
+
+The power button can't restart or shut down at once
+전원 버튼으로 즉시 재시작하거나 시스템을 종료할 수 없습니다
+
+Update the Helper
+도우미 업데이트
+
+Install the Helper
+도우미 설치
+
+Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.
+Olo는 ‘배터리 절약’, ‘적응형 성능’, ‘저지연’에 맞춰 프로세서와 그래픽, 냉각을 설정합니다. CPU 성능 하한을 복원하고 사용하지 않는 별도 GPU를 절전 모드로 전환할 수 있게 합니다.
+
+The running version predates adaptive power modes. The fix brings it up to date and starts it again.
+실행 중인 버전은 적응형 전원 모드를 지원하기 전의 버전입니다. 수정하면 서비스를 업데이트하고 다시 시작합니다.
+
+Olo's power mode follower is out of date
+Olo 전원 모드 전환 서비스가 오래되었습니다
+
+It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root.
+서비스가 설치되지 않아 시스템 전원 프로필 데몬이 하드웨어를 관리합니다. 수정하면 root 권한으로 {} 프로그램을 실행하는 olo-gpu-follow.service를 설치합니다.
+
+The power modes aren't set as Olo plans them
+전원 모드가 Olo의 설정과 다릅니다
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it.
+서비스가 설치되었지만 실행 중이 아니어서 전원 프로필 데몬 자체의 설정을 사용합니다. 수정하면 서비스를 시작합니다.
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it, from the installed version of Olo.
+서비스가 설치되었지만 실행 중이 아니어서 전원 프로필 데몬 자체의 설정을 사용합니다. 수정하면 설치된 Olo 버전의 서비스를 시작합니다.
+
+Olo's power mode follower isn't running
+Olo 전원 모드 전환 서비스가 실행되고 있지 않습니다
+
+{} on battery
+배터리 사용 시 ‘{}’
+
+Setting what {} plans, Olo's power mode follower was refused: {}. The fix tries again.
+Olo 전원 모드 전환 서비스가 {} 설정 적용을 요청했지만 거부되었습니다({}). 수정하면 다시 시도합니다.
+
+Some of the power mode's settings couldn't be set
+전원 모드 설정 일부를 적용하지 못했습니다
+
+the governor {} (Olo set {})
+조절기 {}(Olo 설정 {})
+
+the energy preference {} (Olo set {})
+에너지 기본 설정 {}(Olo 설정 {})
+
+the turbo {} (Olo set {})
+터보 {}(Olo 설정 {})
+
+off
+끔
+
+the platform profile {} (Olo set {})
+플랫폼 프로필 {}(Olo 설정 {})
+
+the minimum performance {} (Olo set {})
+최소 성능 {}(Olo 설정 {})
+
+the top speed {} (Olo set {})
+최고 속도 {}(Olo 설정 {})
+
+For {}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as {} plans. The fix sets them again.
+{} 모드의 현재 프로세서 설정은 {}입니다. 조정 도구나 스크립트 같은 다른 프로그램이 값을 바꿨습니다. 수정하면 {}의 설정을 다시 적용합니다.
+
+Something changed the processors' settings since Olo set them
+다른 프로그램이 Olo의 프로세서 설정을 바꿨습니다
+
+Set Them Again
+다시 적용
+
+The power modes are set as Olo plans them
+전원 모드가 Olo의 설정과 일치합니다
+
+Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow).
+현재 모드는 {}이며 프로세서는 ‘{}’ 설정으로 최고 속도의 {}%까지 작동합니다(olo-gpu-follow).
+
+Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot.
+Olo 로그인 화면이 연속 {}회 나타나지 않아 이번 부팅에서는 다른 로그인 화면으로 전환했습니다.
+
+Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
+Olo는 GPU로 화면을 그립니다. 호환되는 GPU가 없거나 그래픽 드라이버를 불러오지 못하면 가상 컴퓨터에서도 로그인 화면을 표시할 수 없습니다. 다음 부팅 때 다시 시도합니다. 항상 GDM을 사용하려면 tools/install-login.sh --revert를 실행하세요.
+
+Olo's login screen couldn't show this time
+이번에는 Olo 로그인 화면을 표시하지 못했습니다

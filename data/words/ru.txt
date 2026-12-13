@@ -29715,3 +29715,144 @@ The system's services are still kept off it.
 
 Now: {} is scheduling.
 Текущий планировщик: {}
+
+The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.
+Ядру не удалось переключить режим питания видеокарты. Из-за ошибки драйвер может не отвечать при декодировании видео, записи экрана или выводе изображения на подключённый монитор. Сохраните работу и перезагрузите компьютер, чтобы снова пользоваться картой.
+
+Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel.
+Olo не пытается перезапустить видеокарту отдельно, поскольку выгрузка драйвера в таком состоянии может привести к зависанию ядра.
+
+The {} graphics card's power management failed
+Сбой управления питанием видеокарты {}
+
+NVIDIA's graphics driver is stuck
+Графический драйвер NVIDIA завис
+
+Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {}.)
+Linux начал останавливать графический драйвер NVIDIA, но не завершил операцию. До перезагрузки видеокарта недоступна, один из процессоров может оставаться занятым, а при переходе в спящий режим возможны сбой или зависание. Сохраните работу и перезагрузите компьютер. Завис модуль {}.
+
+NVIDIA's driver takes no console
+Драйвер NVIDIA не занимает консоль
+
+The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).
+Драйвер сообщает, что fbdev отключён. Настройка сохранена в olo-nvidia-console.conf.
+
+NVIDIA's driver takes no console from the next start
+При следующей загрузке драйвер NVIDIA перестанет занимать консоль
+
+The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.
+Настройка сохранена в olo-nvidia-console.conf. Драйвер прочитал параметры до изменения и прочтёт их снова при загрузке.
+
+NVIDIA's console option isn't in force
+Настройка консоли NVIDIA не действует
+
+The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.
+Консоль отключена в olo-nvidia-console.conf, но даже после перезагрузки драйвер её занимает. Возможно, действует другая настройка из командной строки ядра или файла в /etc/modprobe.d, либо драйвер загружается из образа, созданного до изменения.
+
+NVIDIA's driver keeps a console no one can see
+Драйвер NVIDIA занимает консоль, которую никто не видит
+
+NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts.
+Драйвер NVIDIA держит текстовую консоль на видеокарте, к которой не подключён монитор. При остановке драйвер может зависнуть, освобождая консоль. Исправление отключит консоль на всех картах NVIDIA со следующей загрузки. Для отрисовки и вычислений консоль не нужна.
+
+Turn Off the Console
+Отключить консоль
+
+The power button can restart and shut down at once
+Кнопкой питания можно немедленно перезапустить или выключить компьютер
+
+Olo's helper is installed (olo-power-now@.service).
+Вспомогательная программа Olo установлена (olo-power-now@.service).
+
+Held, the power button can restart or shut the computer down immediately ({}: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else.
+Удерживайте кнопку питания (по умолчанию десять секунд в разделе «{}»), чтобы немедленно перезапустить или выключить компьютер. Система завершит все программы и запишет данные на диски, не дожидаясь штатного завершения работы. Для этого нужна программа, которую может установить только администратор. Без неё немедленные действия выполняются как обычные перезапуск и выключение. Исправление установит olo-power-now@.service и правило polkit, дающее пользователю за компьютером право только на запуск этой службы.
+
+Olo's power button helper is out of date
+Вспомогательная программа Olo для кнопки питания устарела
+
+The power button can't restart or shut down at once
+Кнопка питания не позволяет немедленно перезапустить или выключить компьютер
+
+Update the Helper
+Обновить программу
+
+Install the Helper
+Установить программу
+
+Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.
+Olo настраивает процессоры, графику и охлаждение для режимов «Экономия заряда», «Адаптивная производительность» и «Малая задержка». Olo восстанавливает нижний предел производительности ЦП и позволяет неиспользуемой дискретной видеокарте переходить в спящий режим.
+
+The running version predates adaptive power modes. The fix brings it up to date and starts it again.
+Текущая версия выпущена до появления адаптивных режимов питания. Исправление обновит службу и перезапустит её.
+
+Olo's power mode follower is out of date
+Служба режимов питания Olo устарела
+
+It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root.
+Служба не установлена, поэтому оборудованием управляет системная служба профилей питания. Исправление установит olo-gpu-follow.service, которая запускает {} от имени root.
+
+The power modes aren't set as Olo plans them
+Режимы питания отличаются от настроек Olo
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it.
+Служба установлена, но остановлена, поэтому действуют настройки системной службы профилей питания. Исправление запустит службу Olo.
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it, from the installed version of Olo.
+Служба установлена, но остановлена, поэтому действуют настройки системной службы профилей питания. Исправление запустит службу из установленной версии Olo.
+
+Olo's power mode follower isn't running
+Служба режимов питания Olo не работает
+
+{} on battery
+{} при питании от батареи
+
+Setting what {} plans, Olo's power mode follower was refused: {}. The fix tries again.
+Система отклонила настройки, которые служба Olo попыталась применить для режима «{}» ({}). При исправлении Olo повторит попытку.
+
+Some of the power mode's settings couldn't be set
+Не удалось применить некоторые настройки режима питания
+
+the governor {} (Olo set {})
+регулятор {} (в Olo выбрано {})
+
+the energy preference {} (Olo set {})
+предпочтение энергопотребления {} (в Olo выбрано {})
+
+the turbo {} (Olo set {})
+турборежим {} (в Olo выбрано {})
+
+off
+выкл.
+
+the platform profile {} (Olo set {})
+профиль платформы {} (в Olo выбрано {})
+
+the minimum performance {} (Olo set {})
+минимальная производительность {} (в Olo выбрано {})
+
+the top speed {} (Olo set {})
+максимальная скорость {} (в Olo выбрано {})
+
+For {}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as {} plans. The fix sets them again.
+В режиме «{}» у процессоров теперь такие настройки: {}. Их изменила другая программа, например утилита настройки или скрипт. Исправление восстановит значения из раздела «{}».
+
+Something changed the processors' settings since Olo set them
+Другая программа изменила настройки процессоров после Olo
+
+Set Them Again
+Применить заново
+
+The power modes are set as Olo plans them
+Режимы питания соответствуют настройкам Olo
+
+Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow).
+Текущий режим: {}. У процессоров профиль «{}», скорость ограничена {} % от максимальной (olo-gpu-follow).
+
+Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot.
+Экран входа Olo так и не появился. Попыток подряд: {}. При этой загрузке его заменил другой экран входа.
+
+Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
+Olo использует графический процессор для отрисовки. Без подходящего графического процессора или при сбое загрузки драйвера экран входа не появится даже на виртуальной машине. При следующей загрузке Olo повторит попытку. Чтобы всегда использовать GDM, выполните tools/install-login.sh --revert.
+
+Olo's login screen couldn't show this time
+В этот раз Olo не удалось показать экран входа

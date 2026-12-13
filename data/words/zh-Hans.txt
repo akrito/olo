@@ -28884,3 +28884,144 @@ The system's services are still kept off it.
 
 Now: {} is scheduling.
 当前调度器为 {}。
+
+The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.
+内核未能完成显卡电源状态切换，已将显卡标为出错。解码视频、编码屏幕录像或向连接的显示器输出画面时，驱动程序可能不响应。请先保存工作，再重新启动计算机以恢复显卡。
+
+Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel.
+在这种状态下卸载驱动程序可能会卡在内核中，因此Olo不会尝试单独重启显卡。
+
+The {} graphics card's power management failed
+{}显卡的电源管理出错
+
+NVIDIA's graphics driver is stuck
+NVIDIA显卡驱动程序卡住了
+
+Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {}.)
+Linux已开始关闭NVIDIA显卡驱动程序，但一直未能完成。重启前显卡无法使用，某个处理器可能一直被占用，计算机也可能无法睡眠或在进入睡眠时卡住。请保存工作，然后重新启动。卡住的模块是{}。
+
+NVIDIA's driver takes no console
+NVIDIA驱动程序未占用控制台
+
+The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).
+当前驱动程序报告fbdev已关闭。该选项已保存在olo-nvidia-console.conf中。
+
+NVIDIA's driver takes no console from the next start
+下次启动时NVIDIA驱动程序将不再占用控制台
+
+The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.
+驱动程序读取选项后，设置才保存到olo-nvidia-console.conf中。下次启动时驱动程序会重新读取。
+
+NVIDIA's console option isn't in force
+NVIDIA控制台选项未生效
+
+The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.
+在olo-nvidia-console.conf中关闭控制台并重启后，驱动程序仍在使用控制台。内核命令行或/etc/modprobe.d中的其他设置可能覆盖了此选项，也可能是从更改前生成的启动映像中加载了驱动程序。
+
+NVIDIA's driver keeps a console no one can see
+NVIDIA驱动程序占用了无法显示的控制台
+
+NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts.
+NVIDIA驱动程序在显卡上保留了文本控制台，但显卡没有连接显示器。驱动程序关闭时可能会在释放控制台这一步卡住。修复后，从下次启动起所有NVIDIA显卡都会关闭控制台。显卡绘图和计算都不需要控制台。
+
+Turn Off the Console
+关闭控制台
+
+The power button can restart and shut down at once
+电源按钮可以立即强制重启或关机
+
+Olo's helper is installed (olo-power-now@.service).
+已安装Olo辅助程序（olo-power-now@.service）。
+
+Held, the power button can restart or shut the computer down immediately ({}: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else.
+长按电源按钮（{}中默认为10秒）可以立即强制重启或关机。系统会结束所有程序并将数据写入磁盘，无需等待正常关机流程。这需要由管理员安装辅助程序。未安装时，立即强制操作与普通重启和关机相同。修复会安装olo-power-now@.service和一条polkit规则，仅授予正在操作这台计算机的人启动此服务的权限。
+
+Olo's power button helper is out of date
+Olo的电源按钮辅助程序已过时
+
+The power button can't restart or shut down at once
+电源按钮无法立即强制重启或关机
+
+Update the Helper
+更新辅助程序
+
+Install the Helper
+安装辅助程序
+
+Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.
+Olo按“省电模式”“自适应性能”和“低延迟”设置处理器、显卡和散热，恢复CPU性能下限，并允许闲置的独立显卡进入睡眠。
+
+The running version predates adaptive power modes. The fix brings it up to date and starts it again.
+当前版本尚不支持自适应电源模式。修复会更新并重启服务。
+
+Olo's power mode follower is out of date
+Olo的电源模式切换服务已过时
+
+It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root.
+未安装此服务，因此硬件由系统电源配置守护进程管理。修复会安装olo-gpu-follow.service，以root身份运行{}。
+
+The power modes aren't set as Olo plans them
+电源模式与Olo的设置不符
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it.
+服务已安装但未运行，因此使用的是电源配置守护进程自己的设置。修复会启动此服务。
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it, from the installed version of Olo.
+服务已安装但未运行，因此使用的是电源配置守护进程自己的设置。修复会启动已安装的Olo版本所带的服务。
+
+Olo's power mode follower isn't running
+Olo的电源模式切换服务未运行
+
+{} on battery
+使用电池时的“{}”
+
+Setting what {} plans, Olo's power mode follower was refused: {}. The fix tries again.
+Olo的电源模式切换服务尝试应用{}的设置时被拒绝（{}）。修复时会重试。
+
+Some of the power mode's settings couldn't be set
+部分电源模式设置无法应用
+
+the governor {} (Olo set {})
+调速器为{}（Olo设置为{}）
+
+the energy preference {} (Olo set {})
+能耗偏好为{}（Olo设置为{}）
+
+the turbo {} (Olo set {})
+睿频为{}（Olo设置为{}）
+
+off
+关
+
+the platform profile {} (Olo set {})
+平台配置为{}（Olo设置为{}）
+
+the minimum performance {} (Olo set {})
+最低性能为{}（Olo设置为{}）
+
+the top speed {} (Olo set {})
+最高速度为{}（Olo设置为{}）
+
+For {}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as {} plans. The fix sets them again.
+{}模式下，处理器的当前设置为{}。其他程序（如调优工具或脚本）更改了这些设置。修复会重新应用{}中的设置。
+
+Something changed the processors' settings since Olo set them
+其他程序更改了Olo的处理器设置
+
+Set Them Again
+重新应用
+
+The power modes are set as Olo plans them
+电源模式与Olo的设置一致
+
+Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow).
+当前为{}，处理器使用“{}”，速度上限为最高速度的{}%（olo-gpu-follow）。
+
+Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot.
+Olo登录界面连续{}次未能显示，本次启动已改用其他登录界面。
+
+Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
+Olo使用GPU绘图。无论是实体机还是虚拟机，如果没有可用的GPU或显卡驱动程序加载失败，Olo就无法显示登录界面。下次启动时会重试。如要一直使用GDM，请运行tools/install-login.sh --revert。
+
+Olo's login screen couldn't show this time
+此次无法显示Olo登录界面

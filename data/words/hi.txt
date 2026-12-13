@@ -29163,3 +29163,144 @@ The system's services are still kept off it.
 
 Now: {} is scheduling.
 अभी {} शेड्यूल कर रहा है।
+
+The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.
+कर्नेल ग्राफ़िक्स कार्ड की पावर स्थिति नहीं बदल पाया और उसने त्रुटि दर्ज की है। वीडियो डिकोड करते समय, स्क्रीन रिकॉर्डिंग को एनकोड करते समय या जुड़े मॉनिटर पर चित्र दिखाते समय ड्राइवर जवाब देना बंद कर सकता है। अपना काम सहेजें और कार्ड को फिर से चलाने के लिए कंप्यूटर रीस्टार्ट करें।
+
+Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel.
+Olo अकेले कार्ड को रीस्टार्ट नहीं करता क्योंकि इस स्थिति में ड्राइवर हटाते समय कर्नेल अटक सकता है।
+
+The {} graphics card's power management failed
+{} ग्राफ़िक्स कार्ड की पावर संभालने में त्रुटि हुई
+
+NVIDIA's graphics driver is stuck
+NVIDIA का ग्राफ़िक्स ड्राइवर अटक गया है
+
+Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {}.)
+Linux ने NVIDIA का ग्राफ़िक्स ड्राइवर बंद करना शुरू किया था, पर काम पूरा नहीं हुआ। रीस्टार्ट करने तक ग्राफ़िक्स कार्ड काम नहीं करेगा। एक प्रोसेसर व्यस्त रह सकता है और कंप्यूटर स्लीप में जाते समय अटक सकता है या स्लीप में नहीं जा पाएगा। अपना काम सहेजकर रीस्टार्ट करें। अटके हुए मॉड्यूल का नाम {} है।
+
+NVIDIA's driver takes no console
+NVIDIA का ड्राइवर किसी कंसोल का उपयोग नहीं करता
+
+The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).
+अभी चल रहे ड्राइवर के अनुसार fbdev बंद है। यह सेटिंग olo-nvidia-console.conf में सहेजी गई है।
+
+NVIDIA's driver takes no console from the next start
+अगली बार कंप्यूटर शुरू होने पर NVIDIA का ड्राइवर कंसोल का उपयोग नहीं करेगा
+
+The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.
+ड्राइवर के विकल्प पढ़ लेने के बाद यह सेटिंग olo-nvidia-console.conf में सहेजी गई। अगली बार कंप्यूटर शुरू होने पर ड्राइवर विकल्प फिर से पढ़ेगा।
+
+NVIDIA's console option isn't in force
+NVIDIA की कंसोल सेटिंग लागू नहीं हुई
+
+The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.
+olo-nvidia-console.conf में कंसोल बंद करके कंप्यूटर रीस्टार्ट करने पर भी ड्राइवर कंसोल का उपयोग कर रहा है। कर्नेल की कमांड लाइन या /etc/modprobe.d की किसी दूसरी फ़ाइल की सेटिंग को प्राथमिकता मिली होगी या ड्राइवर बदलाव से पहले बनी बूट इमेज से लोड हुआ होगा।
+
+NVIDIA's driver keeps a console no one can see
+NVIDIA का ड्राइवर ऐसा कंसोल रखता है जो किसी को नहीं दिखता
+
+NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts.
+NVIDIA का ड्राइवर ग्राफ़िक्स कार्ड पर टेक्स्ट कंसोल रखता है, जबकि कार्ड से कोई स्क्रीन जुड़ी नहीं है। बंद होते समय कंसोल छोड़ने के दौरान ड्राइवर अटक सकता है। सुधार के बाद अगली बार कंप्यूटर शुरू होने से सभी NVIDIA कार्ड पर कंसोल बंद रहेगा। चित्र बनाने या गणना के लिए इसकी ज़रूरत नहीं है।
+
+Turn Off the Console
+कंसोल बंद करें
+
+The power button can restart and shut down at once
+पावर बटन से तुरंत रीस्टार्ट और शट डाउन कर सकते हैं
+
+Olo's helper is installed (olo-power-now@.service).
+Olo का सहायक इंस्टॉल है (olo-power-now@.service)।
+
+Held, the power button can restart or shut the computer down immediately ({}: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else.
+पावर बटन दबाए रखने पर ({} में डिफ़ॉल्ट समय दस सेकंड है) आप तुरंत रीस्टार्ट या शट डाउन कर सकते हैं। सामान्य प्रक्रिया का इंतज़ार किए बिना सभी प्रोग्राम बंद होते हैं और डेटा डिस्क पर लिखा जाता है। इसके लिए सहायक चाहिए जिसे केवल व्यवस्थापक इंस्टॉल कर सकता है। इसके बिना तुरंत वाले विकल्प सामान्य रीस्टार्ट और शट डाउन की तरह काम करते हैं। सुधार से olo-power-now@.service और एक polkit नियम इंस्टॉल होंगे। यह नियम कंप्यूटर पर मौजूद व्यक्ति को केवल यही सेवा शुरू करने की अनुमति देगा।
+
+Olo's power button helper is out of date
+पावर बटन के लिए Olo का सहायक पुराना है
+
+The power button can't restart or shut down at once
+पावर बटन से तुरंत रीस्टार्ट या शट डाउन नहीं कर सकते
+
+Update the Helper
+सहायक अपडेट करें
+
+Install the Helper
+सहायक इंस्टॉल करें
+
+Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.
+Olo “बैटरी बचत”, “अनुकूली प्रदर्शन” और “कम विलंब” के अनुसार प्रोसेसर, ग्राफ़िक्स और कूलिंग की सेटिंग बदलता है। यह CPU के न्यूनतम प्रदर्शन की सीमा बहाल करता है और अलग GPU का उपयोग न होने पर उसे स्लीप में जाने देता है।
+
+The running version predates adaptive power modes. The fix brings it up to date and starts it again.
+चल रहा संस्करण अनुकूली पावर मोड से पहले का है। सुधार करने पर सेवा अपडेट होकर फिर शुरू होगी।
+
+Olo's power mode follower is out of date
+Olo की पावर मोड सेवा पुरानी है
+
+It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root.
+सेवा इंस्टॉल नहीं है, इसलिए सिस्टम का पावर प्रोफ़ाइल डेमन हार्डवेयर संभाल रहा है। सुधार करने पर olo-gpu-follow.service इंस्टॉल होगी जो {} को root के तौर पर चलाती है।
+
+The power modes aren't set as Olo plans them
+पावर मोड की सेटिंग Olo की योजना से अलग हैं
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it.
+सेवा इंस्टॉल है लेकिन चल नहीं रही, इसलिए पावर प्रोफ़ाइल डेमन की सेटिंग लागू हैं। सुधार करने पर सेवा शुरू होगी।
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it, from the installed version of Olo.
+सेवा इंस्टॉल है लेकिन चल नहीं रही, इसलिए पावर प्रोफ़ाइल डेमन की सेटिंग लागू हैं। सुधार करने पर Olo के इंस्टॉल किए गए संस्करण की सेवा शुरू होगी।
+
+Olo's power mode follower isn't running
+Olo की पावर मोड सेवा नहीं चल रही है
+
+{} on battery
+बैटरी पर “{}”
+
+Setting what {} plans, Olo's power mode follower was refused: {}. The fix tries again.
+Olo की पावर मोड सेवा को {} की सेटिंग लागू करने की अनुमति नहीं मिली ({})। सुधार करने पर फिर से कोशिश होगी।
+
+Some of the power mode's settings couldn't be set
+पावर मोड की कुछ सेटिंग लागू नहीं हो सकीं
+
+the governor {} (Olo set {})
+गवर्नर {} (Olo की सेटिंग {})
+
+the energy preference {} (Olo set {})
+ऊर्जा प्राथमिकता {} (Olo की सेटिंग {})
+
+the turbo {} (Olo set {})
+टर्बो {} (Olo की सेटिंग {})
+
+off
+बंद
+
+the platform profile {} (Olo set {})
+प्लैटफ़ॉर्म प्रोफ़ाइल {} (Olo की सेटिंग {})
+
+the minimum performance {} (Olo set {})
+न्यूनतम प्रदर्शन {} (Olo की सेटिंग {})
+
+the top speed {} (Olo set {})
+अधिकतम गति {} (Olo की सेटिंग {})
+
+For {}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as {} plans. The fix sets them again.
+{} के लिए प्रोसेसर की मौजूदा सेटिंग हैं: {}। किसी दूसरे प्रोग्राम, जैसे ट्यूनिंग टूल या स्क्रिप्ट, ने इन्हें बदल दिया है। सुधार करने पर {} की सेटिंग फिर से लागू होंगी।
+
+Something changed the processors' settings since Olo set them
+Olo के सेट करने के बाद किसी और प्रोग्राम ने प्रोसेसर की सेटिंग बदल दीं
+
+Set Them Again
+फिर से लागू करें
+
+The power modes are set as Olo plans them
+पावर मोड Olo की योजना के अनुसार सेट हैं
+
+Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow).
+अभी {} लागू है। प्रोसेसर “{}” पर अपनी अधिकतम गति के {}% तक चलते हैं (olo-gpu-follow)।
+
+Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot.
+Olo की लॉगिन स्क्रीन लगातार {} बार नहीं दिखी। इस बार कंप्यूटर शुरू होने पर दूसरी लॉगिन स्क्रीन ने उसकी जगह ले ली।
+
+Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
+Olo स्क्रीन बनाने के लिए GPU का उपयोग करता है। उपयुक्त GPU न होने या ग्राफ़िक्स ड्राइवर लोड न होने पर लॉगिन स्क्रीन नहीं दिखेगी, वर्चुअल मशीन में भी नहीं। अगली बार कंप्यूटर शुरू होने पर Olo फिर कोशिश करेगा। हमेशा GDM का उपयोग करने के लिए tools/install-login.sh --revert चलाएँ।
+
+Olo's login screen couldn't show this time
+इस बार Olo की लॉगिन स्क्रीन नहीं दिख सकी

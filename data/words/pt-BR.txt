@@ -29165,3 +29165,144 @@ Os serviços do sistema ainda não podem usar este núcleo.
 
 Now: {} is scheduling.
 Escalonador ativo: {}
+
+The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.
+O kernel não conseguiu concluir uma mudança de energia da placa de vídeo e indica um erro. O driver pode não responder ao decodificar vídeos, codificar gravações da tela ou enviar imagens a um monitor conectado. Salve seu trabalho e reinicie o computador para voltar a usar a placa.
+
+Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel.
+O Olo não tenta reiniciar só a placa porque descarregar o driver nesse estado pode travar o kernel.
+
+The {} graphics card's power management failed
+Falha no gerenciamento de energia da placa de vídeo {}
+
+NVIDIA's graphics driver is stuck
+O driver de vídeo da NVIDIA travou
+
+Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {}.)
+O Linux começou a encerrar o driver de vídeo da NVIDIA e não terminou. Até você reiniciar, a placa ficará indisponível, um processador poderá permanecer ocupado e a suspensão poderá falhar ou travar. Salve seu trabalho e reinicie o computador. O módulo que travou se chama {}.
+
+NVIDIA's driver takes no console
+O driver da NVIDIA não usa um console
+
+The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).
+O driver em execução indica que o fbdev está desativado. A opção foi salva em olo-nvidia-console.conf.
+
+NVIDIA's driver takes no console from the next start
+Na próxima inicialização, o driver da NVIDIA deixará de usar o console
+
+The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.
+A opção foi salva em olo-nvidia-console.conf depois que o driver leu as configurações. Ele voltará a lê-las na próxima inicialização.
+
+NVIDIA's console option isn't in force
+A opção do console da NVIDIA não teve efeito
+
+The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.
+O console foi desativado em olo-nvidia-console.conf e o computador já foi reiniciado, mas o driver ainda usa o console. Outra opção na linha de comando do kernel ou em /etc/modprobe.d pode ter prioridade, ou o driver vem de uma imagem de inicialização anterior à mudança.
+
+NVIDIA's driver keeps a console no one can see
+O driver da NVIDIA mantém um console que ninguém vê
+
+NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts.
+O driver da NVIDIA mantém um console de texto na placa de vídeo mesmo sem nenhum monitor conectado a ela. O driver pode travar ao liberar o console durante o encerramento. A correção desativa o console em todas as placas NVIDIA a partir da próxima inicialização. As placas não precisam dele para desenhar ou calcular.
+
+Turn Off the Console
+Desativar o console
+
+The power button can restart and shut down at once
+O botão liga/desliga permite reiniciar e desligar imediatamente
+
+Olo's helper is installed (olo-power-now@.service).
+O auxiliar do Olo está instalado (olo-power-now@.service).
+
+Held, the power button can restart or shut the computer down immediately ({}: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else.
+Mantenha o botão liga/desliga pressionado (dez segundos por padrão em {}) para reiniciar ou desligar de imediato. O sistema encerra todos os programas e grava os dados nos discos sem esperar pelo desligamento normal. Isso exige um auxiliar que só um administrador pode instalar. Sem ele, as opções imediatas funcionam como “Reiniciar” e “Desligar”. A correção instala olo-power-now@.service e uma regra do polkit que só permite a quem está no computador iniciar esse serviço.
+
+Olo's power button helper is out of date
+O auxiliar do Olo para o botão liga/desliga está desatualizado
+
+The power button can't restart or shut down at once
+O botão liga/desliga não permite reiniciar nem desligar imediatamente
+
+Update the Helper
+Atualizar o auxiliar
+
+Install the Helper
+Instalar o auxiliar
+
+Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.
+O Olo ajusta os processadores, os gráficos e a refrigeração conforme o modo “Economia de bateria”, “Desempenho adaptável” ou “Baixa latência”. Restaura o limite mínimo de desempenho da CPU e permite suspender a GPU dedicada quando ociosa.
+
+The running version predates adaptive power modes. The fix brings it up to date and starts it again.
+A versão em execução é anterior aos modos de energia adaptáveis. A correção atualiza o serviço e o reinicia.
+
+Olo's power mode follower is out of date
+O serviço de modos de energia do Olo está desatualizado
+
+It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root.
+O serviço não está instalado, por isso o gerenciador de perfis de energia do sistema controla o hardware. A correção instala olo-gpu-follow.service, que executa {} como root.
+
+The power modes aren't set as Olo plans them
+Os modos de energia diferem dos ajustes do Olo
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it.
+O serviço está instalado, mas parado. Por isso valem os ajustes do gerenciador de perfis. A correção inicia o serviço.
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it, from the installed version of Olo.
+O serviço está instalado, mas parado. Por isso valem os ajustes do gerenciador de perfis. A correção inicia o serviço da versão instalada do Olo.
+
+Olo's power mode follower isn't running
+O serviço de modos de energia do Olo está parado
+
+{} on battery
+{} na bateria
+
+Setting what {} plans, Olo's power mode follower was refused: {}. The fix tries again.
+O sistema recusou os ajustes que o serviço de energia do Olo tentou aplicar para “{}” ({}). A correção tenta de novo.
+
+Some of the power mode's settings couldn't be set
+Não foi possível aplicar alguns ajustes do modo de energia
+
+the governor {} (Olo set {})
+regulador {} (o Olo definiu {})
+
+the energy preference {} (Olo set {})
+preferência de energia {} (o Olo definiu {})
+
+the turbo {} (Olo set {})
+turbo {} (o Olo definiu {})
+
+off
+desativado
+
+the platform profile {} (Olo set {})
+perfil da plataforma {} (o Olo definiu {})
+
+the minimum performance {} (Olo set {})
+desempenho mínimo {} (o Olo definiu {})
+
+the top speed {} (Olo set {})
+velocidade máxima {} (o Olo definiu {})
+
+For {}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as {} plans. The fix sets them again.
+Em “{}”, os processadores agora usam estes ajustes: {}. Outro programa, como um otimizador ou um script, alterou os valores. A correção restaura os ajustes de “{}”.
+
+Something changed the processors' settings since Olo set them
+Outro programa alterou os ajustes dos processadores definidos pelo Olo
+
+Set Them Again
+Aplicar de novo
+
+The power modes are set as Olo plans them
+Os modos de energia correspondem aos ajustes do Olo
+
+Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow).
+Modo atual: {}. Os processadores usam “{}” com até {}% da velocidade máxima (olo-gpu-follow).
+
+Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot.
+A tela de login do Olo não apareceu após {} tentativas seguidas. Outra tela assumiu nesta inicialização.
+
+Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
+O Olo desenha com a GPU. Sem uma GPU compatível ou se o driver de vídeo não carregar, o Olo não consegue mostrar a tela de login, mesmo em uma máquina virtual. O Olo tentará de novo na próxima inicialização. Para usar sempre o GDM, execute tools/install-login.sh --revert.
+
+Olo's login screen couldn't show this time
+Desta vez o Olo não conseguiu mostrar a tela de login

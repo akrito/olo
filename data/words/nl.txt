@@ -29160,3 +29160,144 @@ Systeemdiensten mogen deze kern nog niet gebruiken.
 
 Now: {} is scheduling.
 Actieve planner: {}
+
+The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.
+De kernel kon de energiestand van de grafische kaart niet wijzigen en meldt een fout. De driver reageert mogelijk niet bij het decoderen van video, het coderen van schermopnamen of het aansturen van een aangesloten scherm. Bewaar je werk en herstart de computer om de kaart weer te gebruiken.
+
+Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel.
+Olo probeert de kaart niet afzonderlijk te herstarten omdat de kernel bij het ontladen van de driver kan vastlopen.
+
+The {} graphics card's power management failed
+Het energiebeheer van de grafische kaart van {} is mislukt
+
+NVIDIA's graphics driver is stuck
+De grafische driver van NVIDIA zit vast
+
+Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {}.)
+Linux is begonnen de grafische driver van NVIDIA te stoppen, maar komt niet verder. Tot de computer opnieuw start, kun je de kaart niet gebruiken. Een processor kan bezet blijven en de slaapstand kan mislukken of vastlopen. Bewaar je werk en herstart de computer. De vastgelopen module heet {}.
+
+NVIDIA's driver takes no console
+De NVIDIA-driver gebruikt geen console
+
+The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).
+De actieve driver meldt dat fbdev uitstaat. De instelling is bewaard in olo-nvidia-console.conf.
+
+NVIDIA's driver takes no console from the next start
+Vanaf de volgende start gebruikt de NVIDIA-driver geen console meer
+
+The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.
+De instelling is in olo-nvidia-console.conf bewaard nadat de driver de opties had gelezen. Bij de volgende start leest de driver ze opnieuw.
+
+NVIDIA's console option isn't in force
+De console-instelling van NVIDIA heeft geen effect
+
+The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.
+De console is uitgezet in olo-nvidia-console.conf en de computer is daarna opnieuw gestart. Toch gebruikt de driver de console nog. Mogelijk heeft een optie op de opdrachtregel van de kernel of in /etc/modprobe.d voorrang, of komt de driver uit een opstartkopie van vóór de wijziging.
+
+NVIDIA's driver keeps a console no one can see
+De NVIDIA-driver houdt een onzichtbare console bezet
+
+NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts.
+De NVIDIA-driver houdt een tekstconsole op de grafische kaart bezet terwijl er geen scherm op is aangesloten. De driver kan bij het stoppen vastlopen als hij de console vrijgeeft. De reparatie zet de console vanaf de volgende start uit op alle NVIDIA-kaarten. Voor tekenen en rekenen is de console niet nodig.
+
+Turn Off the Console
+Console uitzetten
+
+The power button can restart and shut down at once
+Met de aan-uitknop kun je onmiddellijk herstarten en uitschakelen
+
+Olo's helper is installed (olo-power-now@.service).
+Het hulpprogramma van Olo is geïnstalleerd (olo-power-now@.service).
+
+Held, the power button can restart or shut the computer down immediately ({}: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else.
+Houd de aan-uitknop ingedrukt (standaard tien seconden in {}) om de computer onmiddellijk te herstarten of uit te schakelen. Het systeem sluit alle programma’s en schrijft de gegevens naar schijf zonder op de normale afsluiting te wachten. Alleen een beheerder kan het vereiste hulpprogramma installeren. Zonder dat programma werken de onmiddellijke opties als ‘Herstarten’ en ‘Uitschakelen’. De reparatie installeert olo-power-now@.service en een polkit-regel die de gebruiker aan de computer alleen toestemming geeft om deze dienst te starten.
+
+Olo's power button helper is out of date
+Olo’s hulpprogramma voor de aan-uitknop is verouderd
+
+The power button can't restart or shut down at once
+Met de aan-uitknop kun je niet onmiddellijk herstarten of uitschakelen
+
+Update the Helper
+Hulpprogramma bijwerken
+
+Install the Helper
+Hulpprogramma installeren
+
+Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.
+Olo past de processors, grafische kaart en koeling aan voor ‘Accubesparing’, ‘Adaptieve prestaties’ en ‘Lage latentie’. Het herstelt de ondergrens van de CPU en laat een ongebruikte aparte GPU in slaap vallen.
+
+The running version predates adaptive power modes. The fix brings it up to date and starts it again.
+De actieve versie is ouder dan de adaptieve energiestanden. De reparatie werkt de dienst bij en herstart hem.
+
+Olo's power mode follower is out of date
+Olo’s dienst voor energiestanden is verouderd
+
+It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root.
+De dienst is niet geïnstalleerd. Daarom beheert de systeemdienst voor energieprofielen de hardware. De reparatie installeert olo-gpu-follow.service, die {} als root uitvoert.
+
+The power modes aren't set as Olo plans them
+De energiestanden wijken af van Olo’s instellingen
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it.
+De dienst is geïnstalleerd maar staat stil. Daarom gelden de instellingen van de systeemdienst voor energieprofielen. De reparatie start Olo’s dienst.
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it, from the installed version of Olo.
+De dienst is geïnstalleerd maar staat stil. Daarom gelden de instellingen van de systeemdienst voor energieprofielen. De reparatie start de dienst uit de geïnstalleerde versie van Olo.
+
+Olo's power mode follower isn't running
+Olo’s dienst voor energiestanden draait niet
+
+{} on battery
+{} op de accu
+
+Setting what {} plans, Olo's power mode follower was refused: {}. The fix tries again.
+Het systeem weigerde de instellingen die Olo’s energiedienst voor ‘{}’ wilde toepassen ({}). De reparatie probeert het opnieuw.
+
+Some of the power mode's settings couldn't be set
+Sommige instellingen van de energiestand konden niet worden toegepast
+
+the governor {} (Olo set {})
+regelaar {} (Olo koos {})
+
+the energy preference {} (Olo set {})
+energievoorkeur {} (Olo koos {})
+
+the turbo {} (Olo set {})
+turbo {} (Olo koos {})
+
+off
+uit
+
+the platform profile {} (Olo set {})
+platformprofiel {} (Olo koos {})
+
+the minimum performance {} (Olo set {})
+minimale prestaties {} (Olo koos {})
+
+the top speed {} (Olo set {})
+topsnelheid {} (Olo koos {})
+
+For {}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as {} plans. The fix sets them again.
+Voor ‘{}’ gebruiken de processors nu de volgende instellingen: {}. Een ander programma, zoals een afstelprogramma of script, heeft ze gewijzigd. De reparatie herstelt de instellingen uit ‘{}’.
+
+Something changed the processors' settings since Olo set them
+Een ander programma heeft Olo’s processorinstellingen gewijzigd
+
+Set Them Again
+Opnieuw instellen
+
+The power modes are set as Olo plans them
+De energiestanden komen overeen met Olo’s instellingen
+
+Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow).
+Nu geldt ‘{}’. De processors gebruiken ‘{}’ met maximaal {}% van hun topsnelheid (olo-gpu-follow).
+
+Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot.
+Olo’s aanmeldscherm verscheen {} keer achter elkaar niet. Voor deze start heeft een ander aanmeldscherm het overgenomen.
+
+Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
+Olo tekent met de GPU. Zonder geschikte GPU of als de grafische driver niet geladen is, kan Olo het aanmeldscherm ook op een virtuele machine niet tonen. Bij de volgende start probeert Olo het opnieuw. Voer tools/install-login.sh --revert uit om altijd GDM te gebruiken.
+
+Olo's login screen couldn't show this time
+Olo kon het aanmeldscherm dit keer niet tonen

@@ -28884,3 +28884,144 @@ The system's services are still kept off it.
 
 Now: {} is scheduling.
 現在のスケジューラーは{}です。
+
+The kernel has the card in an error state after a power change it couldn't finish, and its driver may not answer: video it would decode, screen recordings it would encode, a display on its ports. Restarting the computer is what starts it again: save your work first.
+電源状態の切り替えが完了せず、カーネルがグラフィックカードのエラーを報告しています。動画のデコード、画面録画のエンコード、接続したディスプレイへの出力時にドライバーが応答しないことがあります。作業を保存してからコンピューターを再起動すると、カードが再び使えるようになります。
+
+Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel.
+この状態でドライバーをアンロードするとカーネル内で処理が止まることがあるため、Oloはカードだけを再起動しません。
+
+The {} graphics card's power management failed
+{}のグラフィックカードで電源管理に失敗しました
+
+NVIDIA's graphics driver is stuck
+NVIDIAのグラフィックドライバーが停止処理中に応答しなくなりました
+
+Linux began shutting down NVIDIA's graphics driver and hasn't finished. Until the computer restarts, the graphics card can't be used, one of the processors may stay busy with it, and putting the computer to sleep may fail or hang. Save your work, then restart. (The part that is stuck is called {}.)
+LinuxがNVIDIAのグラフィックドライバーの終了処理を完了できません。再起動するまでグラフィックカードを使えず、プロセッサーの1つが処理に占有されたままになったり、スリープに失敗したり途中で止まったりすることがあります。作業を保存してから再起動してください。応答しないモジュールは{}です。
+
+NVIDIA's driver takes no console
+NVIDIAドライバーはコンソールを使用していません
+
+The running driver says so (fbdev is off), and the option is kept (olo-nvidia-console.conf).
+動作中のドライバーでfbdevがオフになっています。この設定はolo-nvidia-console.confに保存されています。
+
+NVIDIA's driver takes no console from the next start
+次回の起動からNVIDIAドライバーはコンソールを使用しません
+
+The option is kept (olo-nvidia-console.conf); the driver read its options before it was, and reads them again as the computer starts.
+設定はolo-nvidia-console.confに保存されました。ドライバーは変更前に設定を読み込んでいたため、次の起動時に読み直します。
+
+NVIDIA's console option isn't in force
+NVIDIAのコンソール設定が反映されていません
+
+The option that turns the console off is kept (olo-nvidia-console.conf) and the computer has started since, yet the running driver still has its console. Another setting says otherwise (the kernel's command line, another file in /etc/modprobe.d), or the driver is loaded from the start-up image, which was made before the option was there.
+olo-nvidia-console.confでコンソールをオフにしてから再起動しましたが、ドライバーは今もコンソールを使用しています。カーネルのコマンドラインや/etc/modprobe.d内の別のファイルが設定を上書きしているか、変更前に作成した起動イメージからドライバーを読み込んでいます。
+
+NVIDIA's driver keeps a console no one can see
+NVIDIAドライバーが表示先のないコンソールを使用しています
+
+NVIDIA's driver keeps a text console on its graphics card, though no screen is connected to the card to show it. Handing that console back is one of the steps where the driver can get stuck when it is shut down. This turns the console off on every NVIDIA card; drawing and computing on a card don't need it. It takes effect the next time the computer starts.
+NVIDIAドライバーは、ディスプレイが接続されていないグラフィックカード上にテキストコンソールを確保しています。終了時にコンソールを解放する処理でドライバーが応答しなくなることがあります。修復すると次の起動からすべてのNVIDIAカードでコンソールがオフになります。カードでの描画や計算にコンソールは不要です。
+
+Turn Off the Console
+コンソールをオフにする
+
+The power button can restart and shut down at once
+電源ボタンですぐに再起動やシステム終了ができます
+
+Olo's helper is installed (olo-power-now@.service).
+Oloの補助プログラムがインストールされています（olo-power-now@.service）。
+
+Held, the power button can restart or shut the computer down immediately ({}: by default, held ten seconds): every program ended and the disks written out, without waiting for the orderly stop. That takes a small system helper, which only the administrator can install; without it, Immediately does what Restart and Shut Down do. The fix installs olo-power-now@.service and a polkit rule that lets the person at the computer start it, nothing else.
+電源ボタンを長押しすると、直ちに再起動またはシステム終了ができます（{}の初期設定は10秒）。通常の終了手順を待たずにすべてのプログラムを終了し、ディスクへの書き込みを済ませます。この機能には管理者だけがインストールできる補助プログラムが必要です。それまでは「直ちに」を選んでも通常の再起動やシステム終了と同じ動作になります。修復するとolo-power-now@.serviceと、このコンピューターを操作中の人にこのサービスの起動だけを許可するpolkitルールをインストールします。
+
+Olo's power button helper is out of date
+Oloの電源ボタン用補助プログラムが古くなっています
+
+The power button can't restart or shut down at once
+電源ボタンですぐに再起動やシステム終了ができません
+
+Update the Helper
+補助プログラムを更新
+
+Install the Helper
+補助プログラムをインストール
+
+Olo applies Battery Saver, Adaptive Performance and Low Latency to the processors, graphics and cooling. It restores the CPU floor and lets an unused discrete GPU sleep.
+Oloは「バッテリー節約」「負荷に応じて性能を調整」「低遅延」に合わせてプロセッサー、グラフィックス、冷却を設定します。CPUの性能の下限を元に戻し、使っていない独立GPUをスリープさせます。
+
+The running version predates adaptive power modes. The fix brings it up to date and starts it again.
+実行中のバージョンは適応型電源モードに対応していません。修復するとサービスを更新して再起動します。
+
+Olo's power mode follower is out of date
+Oloの電源モード切り替えサービスが古くなっています
+
+It isn't installed, so the system power profiles daemon is managing the hardware. The fix installs it: olo-gpu-follow.service, running {} as root.
+このサービスがインストールされていないため、システムの電源プロファイルデーモンがハードウェアを管理しています。修復するとolo-gpu-follow.serviceをインストールし、{}をrootとして実行します。
+
+The power modes aren't set as Olo plans them
+電源モードがOloの設定と異なります
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it.
+サービスはインストール済みですが停止中のため、電源プロファイルデーモンの設定が使われています。修復するとサービスを起動します。
+
+It's installed but not running, so the mode's settings are the daemon's own. The fix starts it, from the installed version of Olo.
+サービスはインストール済みですが停止中のため、電源プロファイルデーモンの設定が使われています。修復するとインストール済みのOloに含まれるサービスを起動します。
+
+Olo's power mode follower isn't running
+Oloの電源モード切り替えサービスが動作していません
+
+{} on battery
+バッテリー使用時の「{}」
+
+Setting what {} plans, Olo's power mode follower was refused: {}. The fix tries again.
+{}の設定を適用しようとしましたが、Oloの電源モード切り替えサービスが拒否されました（{}）。修復するともう一度試します。
+
+Some of the power mode's settings couldn't be set
+電源モードの一部の設定を適用できませんでした
+
+the governor {} (Olo set {})
+ガバナーが{}（Oloの設定は{}）
+
+the energy preference {} (Olo set {})
+電力の優先設定が{}（Oloの設定は{}）
+
+the turbo {} (Olo set {})
+ターボが{}（Oloの設定は{}）
+
+off
+オフ
+
+the platform profile {} (Olo set {})
+プラットフォームプロファイルが{}（Oloの設定は{}）
+
+the minimum performance {} (Olo set {})
+最低性能が{}（Oloの設定は{}）
+
+the top speed {} (Olo set {})
+最高速度が{}（Oloの設定は{}）
+
+For {}, the processors now have {}: another program (a tuning tool, a script) changed them, so they aren't as {} plans. The fix sets them again.
+現在の電源モードは{}です。調整ツールやスクリプトなど別のプログラムがプロセッサーの設定を変更しました。現在の値は{}です。修復すると{}の設定を適用し直します。
+
+Something changed the processors' settings since Olo set them
+Oloが設定した後にプロセッサーの設定が変わりました
+
+Set Them Again
+設定を再適用
+
+The power modes are set as Olo plans them
+電源モードはOloの設定どおりです
+
+Now {}: the processors {}, at up to {}% of their top speed (olo-gpu-follow).
+現在は{}で、プロセッサーは「{}」、速度の上限は最大速度の{}%です（olo-gpu-follow）。
+
+Olo's login screen didn't show {} times in a row; the login screen was handed to another for this boot.
+Oloのログイン画面が{}回続けて表示されなかったため、今回は別のログイン画面に切り替わりました。
+
+Olo draws with the GPU: a computer (or virtual machine) without one it can render on, or a graphics driver that failed to load, keeps its login screen from showing. It tries again at the next start; tools/install-login.sh --revert makes GDM the login screen for good.
+OloはGPUで描画します。利用できるGPUがない場合やグラフィックドライバーを読み込めなかった場合は、仮想マシンでも実機でもログイン画面を表示できません。次の起動時にもう一度試します。今後もGDMを使うにはtools/install-login.sh --revertを実行します。
+
+Olo's login screen couldn't show this time
+今回はOloのログイン画面を表示できませんでした
