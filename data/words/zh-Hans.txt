@@ -24571,8 +24571,8 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {}: {}. {}. {}
 {}：{}。{}。{}
 
-{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
-{}:00 命中 {} 次，未命中 {} 次，增量构建 {} 次，不可缓存 {} 次
+{} · {} hits, {} misses, {} built incrementally, {} not cacheable
+{} · 命中 {} 次，未命中 {} 次，增量构建 {} 次，不可缓存 {} 次
 
 {}; not allowed {} (sign in again)
 {}；未获准使用{}（请重新登录）
@@ -27546,3 +27546,6 @@ Apply {} {}
 
 Apply {}
 应用 {} 项
+
+At {}
+{} 时的记录

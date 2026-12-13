@@ -25282,8 +25282,8 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {}: {}. {}. {}
 {}: {}. {}. {}
 
-{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
-{}:00 · попаданий: {}, промахов: {}, частичных сборок: {}, вне кэша: {}
+{} · {} hits, {} misses, {} built incrementally, {} not cacheable
+{} · попаданий: {}, промахов: {}, частичных сборок: {}, вне кэша: {}
 
 {}; not allowed {} (sign in again)
 {} · нет разрешения на {} (войдите снова)
@@ -28332,3 +28332,6 @@ Apply {} {}
 
 Apply {}
 Применить {}
+
+At {}
+В {}

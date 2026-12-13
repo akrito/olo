@@ -24807,8 +24807,8 @@ quota de {}
 {}: {}. {}. {}
 {} : {}. {}. {}
 
-{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
-{}:00 {} réussites, {} échecs, {} compilés de façon incrémentale, {} non mis en cache
+{} · {} hits, {} misses, {} built incrementally, {} not cacheable
+{} · {} réussites, {} échecs, {} compilés de façon incrémentale, {} non mis en cache
 
 {}; not allowed {} (sign in again)
 {} ; pas autorisé {} (reconnectez-vous)
@@ -27811,3 +27811,6 @@ Appliquer {} {}
 
 Apply {}
 Appliquer {}
+
+At {}
+À {}

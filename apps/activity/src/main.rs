@@ -32,6 +32,10 @@ mod sample;
 mod sections;
 mod smart;
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     rc::Rc,

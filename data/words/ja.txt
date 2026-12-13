@@ -24571,8 +24571,8 @@ Tailscale経由で{}
 {}: {}. {}. {}
 {}：{}。{}。{}
 
-{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
-{}:00 ヒット{}件、ミス{}件、差分ビルド{}件、キャッシュ不可{}件
+{} · {} hits, {} misses, {} built incrementally, {} not cacheable
+{} · ヒット{}件、ミス{}件、差分ビルド{}件、キャッシュ不可{}件
 
 {}; not allowed {} (sign in again)
 {}。{}は未許可（再サインインしてください）
@@ -27546,3 +27546,6 @@ Apply {} {}
 
 Apply {}
 {} 件の適用
+
+At {}
+{}時点

@@ -24571,8 +24571,8 @@ RAM의 {}%
 {}: {}. {}. {}
 {}: {}. {}. {}
 
-{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
-{}시 캐시 적중 {}건, 미스 {}건, 증분 빌드 {}건, 캐시 불가 {}건
+{} · {} hits, {} misses, {} built incrementally, {} not cacheable
+{} · 캐시 적중 {}건, 미스 {}건, 증분 빌드 {}건, 캐시 불가 {}건
 
 {}; not allowed {} (sign in again)
 {}. {} 권한 없음 (다시 로그인)
@@ -27546,3 +27546,6 @@ Apply {} {}
 
 Apply {}
 {}개 적용
+
+At {}
+{} 기준

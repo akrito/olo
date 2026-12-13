@@ -24807,8 +24807,8 @@ cota de {1} de {0}
 {}: {}. {}. {}
 {}: {}. {}. {}
 
-{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
-{}:00: {} acertos, {} falhas, {} compilados de forma incremental, {} sem suporte a cache
+{} · {} hits, {} misses, {} built incrementally, {} not cacheable
+{} · {} acertos, {} falhas, {} compilados de forma incremental, {} sem suporte a cache
 
 {}; not allowed {} (sign in again)
 {}. Acesso a {} não permitido (entre de novo)
@@ -27812,3 +27812,6 @@ Aplicar {} {}
 
 Apply {}
 Aplicar {}
+
+At {}
+Às {}

@@ -24040,7 +24040,7 @@ noch {}
 {} hat den Pool verlassen.
 
 {} likely from {}
-{} wahrscheinlich ab {}
+{} wohl ab {}
 
 {} link clipping.txt
 {} Link-Ausschnitt.txt
@@ -24406,7 +24406,7 @@ Im Papierkorb geblieben: {}.
 {} üblich, {} beim 99. Perzentil, der längste {} ({} Meldungen in der letzten Minute)
 
 {} until about {}
-{} bis etwa {}
+{} bis ca. {}
 
 {} updated this pin at {}.
 {} hat diesen Pin um {} aktualisiert.
@@ -24807,8 +24807,8 @@ Kontingent von {}
 {}: {}. {}. {}
 {}: {}. {}. {}
 
-{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
-{}:00 {} Treffer, {} Fehltreffer, {} inkrementell gebaut, {} nicht zwischenspeicherbar
+{} · {} hits, {} misses, {} built incrementally, {} not cacheable
+{} · {} Treffer, {} Fehltreffer, {} inkrementell gebaut, {} nicht zwischenspeicherbar
 
 {}; not allowed {} (sign in again)
 {}; {} nicht erlaubt (erneut anmelden)
@@ -27807,3 +27807,6 @@ Apply {} {}
 
 Apply {}
 {} anwenden
+
+At {}
+Um {}

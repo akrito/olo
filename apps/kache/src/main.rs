@@ -32,6 +32,10 @@ mod test_dir;
 
 mod data;
 mod glance;
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
 mod held;
 
 use std::{rc::Rc, sync::Mutex, time::Duration};
@@ -141,6 +145,7 @@ struct Kache {
     saved_values: Vec<Option<String>>,
     builds: ListModel,
     rows: Rc<Vec<[String; 6]>>,
+    row_clock: Option<(&'static str, bool)>,
     /// Status's and Settings' scroll.
     status_scroll: olo_kit::ScrollHandle,
     settings_scroll: olo_kit::ScrollHandle,
@@ -183,6 +188,7 @@ impl Kache {
             saved_values: values,
             builds: ListModel::new(false),
             rows: Rc::default(),
+            row_clock: None,
             status_scroll: olo_kit::ScrollHandle::new(),
             settings_scroll: olo_kit::ScrollHandle::new(),
             _watch: watch,
@@ -562,12 +568,12 @@ impl Kache {
         olo_kit::widgets::ScrollView::new(&self.status_scroll).border(false).auto_hide(true).child(col.pr(px(m::SPACING))).into_element()
     }
 
-    /// The latest builds, each a row of the list: made as they're read.
+    /// The latest builds, one row per event. Reuse the rows until the snapshot or clock changes.
     fn rows(recent: &[data::Event]) -> Vec<[String; 6]> {
         recent
             .iter()
             .map(|e| {
-                let when = chrono::DateTime::from_timestamp_millis(e.at_ms as i64).map(|t| t.with_timezone(&chrono::Local).format("%H:%M:%S").to_string()).unwrap_or_default();
+                let when = chrono::DateTime::from_timestamp_millis(e.at_ms as i64).map(|t| olo_kit::when::clock_time(t.with_timezone(&chrono::Local).time(), olo_kit::when::twenty_four_hour(), true)).unwrap_or_default();
                 let result = e.said();
                 // (In the columns' order: see `builds`.)
                 [when, e.crate_name.clone(), result, e.project.clone(), data::span(e.elapsed_ms), if e.size > 0 { data::bytes(e.size) } else { String::new() }]
@@ -576,6 +582,11 @@ impl Kache {
     }
 
     fn builds(&mut self, cx: &mut Cx<Self>) -> Element {
+        let clock = (olo_kit::words::current().code, olo_kit::when::twenty_four_hour());
+        if self.row_clock != Some(clock) {
+            self.rows = Rc::new(Self::rows(&self.snap.recent));
+            self.row_clock = Some(clock);
+        }
         if self.rows.is_empty() {
             return EmptyState::new("No builds yet").detail("Each crate kache sees compiled is listed here as it's built.").icon("terminal").into_element();
         }
@@ -615,10 +626,11 @@ impl Kache {
         // (What a list wider than its columns has to spare goes to Result,
         // the longest words, not past Size at the end: the figures stay
         // together at the right. Codex's look.)
-        let fixed = if narrow { 70.0 + 116.0 } else { 90.0 + 160.0 } + 110.0 + 80.0 + 80.0;
+        let when = if clock.1 { 74.0 } else { 100.0 };
+        let fixed = when + if narrow { 116.0 } else { 160.0 } + 110.0 + 80.0 + 80.0;
         let result = (width - fixed - olo_kit::widgets::SCROLL_BAR - 2.0).max(if narrow { 166.0 } else { 210.0 });
         let columns = vec![
-            Column::new("When", if narrow { 70.0 } else { 90.0 }),
+            Column::new("When", when),
             Column::new("Crate", if narrow { 116.0 } else { 160.0 }),
             Column::new("Result", result),
             Column::new("Project", 110.0),
@@ -845,13 +857,21 @@ fn sentence_case(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
+fn hour(at: u64) -> String {
+    use chrono::Timelike;
+    chrono::DateTime::from_timestamp_millis(at as i64).map(|t| {
+        let local = t.with_timezone(&chrono::Local);
+        olo_kit::clock::tick_time(local.hour(), local.minute(), olo_kit::when::twenty_four_hour())
+    }).unwrap_or_default()
+}
+
 /// The last 24 hours, a bar an hour: hits, misses, what was built
 /// incrementally and what couldn't be cached, stacked; the hours under
 /// them every six.
 fn hours_chart(day: &data::Day) -> Element {
     let hours = day.hours.clone();
     let from = day.from_ms;
-    let key = style::key((&hours, from));
+    let key = style::key((&hours, from, olo_kit::words::current().code, olo_kit::when::twenty_four_hour()));
     canvas(move |g, b| {
         let p = theme::palette();
         let s = g.scale_factor();
@@ -877,11 +897,11 @@ fn hours_chart(day: &data::Day) -> Element {
                 y -= hgt;
             }
             let at = from + i as u64 * 3_600_000;
-            let hour = chrono::DateTime::from_timestamp_millis(at as i64).map(|t| t.with_timezone(&chrono::Local).format("%H").to_string()).unwrap_or_default();
+            let hour = hour(at);
             if i % 6 == 0 {
                 style::label(g, px(x0), chart.bottom() + px(label_h / 2.0 + 1.0), style::Align::Left, hour.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), style::secondary_text(&p));
             }
-            said.push(olo_kit::tr!("{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable", hour, h[0], h[1], h[2], h[3]));
+            said.push(olo_kit::tr!("{} · {} hits, {} misses, {} built incrementally, {} not cacheable", hour, h[0], h[1], h[2], h[3]));
         }
         let _ = s;
         olo_kit::agent::record(
@@ -955,7 +975,7 @@ impl View for Kache {
             }
             Msg::Read(snap) => {
                 self.looking = false;
-                self.rows = Rc::new(Kache::rows(&snap.recent));
+                self.row_clock = None;
                 self.snap = Rc::new(*snap);
                 if self.again {
                     self.again = false;

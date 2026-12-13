@@ -723,6 +723,7 @@ At the Start
 At the start
 At the time it's due
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
+At {}
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 At {} pixels per inch, pixels are too small to see: text is drawn exactly as designed, as macOS does on Retina displays.
 At {} pixels per inch, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
@@ -8189,7 +8190,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {}: {} applications. Click to show them.
 {}: {} examples, {} steps, {} ms on the {}
 {}: {}. {}. {}
-{}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
+{} · {} hits, {} misses, {} built incrementally, {} not cacheable
 {}; not allowed {} (sign in again)
 {}Run by {}. Echo cancellation isn't tried: a recording has no speakers' sound beside it to take out.
 {}a heading {}

@@ -239,15 +239,8 @@ fn mini_grid(cells: Vec<Element>, width: f32) -> Element {
 }
 
 fn clock(secs: f64) -> String {
-    let t = secs as libc::time_t;
-    // SAFETY: localtime_r fills the zeroed tm we own.
-    let tm = unsafe {
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&t, &mut tm);
-        tm
-    };
-    let h = tm.tm_hour % 12;
-    format!("{}:{:02}:{:02} {}", if h == 0 { 12 } else { h }, tm.tm_min, tm.tm_sec, if tm.tm_hour < 12 { "AM" } else { "PM" })
+    let t = olo_kit::clock::local(secs as i64);
+    olo_kit::clock::time(t.hour as u32, t.minute as u32, Some(t.second as u32), olo_kit::clock::twenty_four_hour())
 }
 
 /// How long `secs` is, for people ("3 days, 4 hours").
@@ -455,7 +448,7 @@ fn busiest(app: &Activity, me: &Me, inner: f32) -> Element {
     let (title, caption) = match moment {
         Some(m) => {
             let ago = app.t() - m.at;
-            (format!("At {}", clock(wall(app, m.at))), olo_kit::tr!("{} ago · click a graph for another moment", duration(ago)))
+            (olo_kit::tr!("At {}", clock(wall(app, m.at))), olo_kit::tr!("{} ago · click a graph for another moment", duration(ago)))
         }
         None => (olo_kit::words::tr("Busiest Now").to_owned(), olo_kit::words::tr("Click a graph to see what was busy then").to_owned()),
     };
@@ -1285,7 +1278,12 @@ fn ai(app: &Activity, inner: f32, cx: &Cx<Activity>) -> Vec<Element> {
     )];
     let mut figure = "—".to_owned();
     if let Some(t) = &s.last_tune {
-        let when = jiff::Timestamp::from_second(s.last_tune_at).ok().map(|w| w.to_zoned(jiff::tz::TimeZone::system()).strftime("%-d %B at %H:%M").to_string()).unwrap_or_default();
+        let when = jiff::Timestamp::from_second(s.last_tune_at).ok().map(|w| {
+            let t = w.to_zoned(jiff::tz::TimeZone::system());
+            let day = olo_kit::clock::written_date(t.year() as i32, t.month() as u8, t.day() as u8, false, false);
+            let at = olo_kit::clock::time(t.hour() as u32, t.minute() as u32, None, olo_kit::clock::twenty_four_hour());
+            olo_kit::tr!("{} at {}", day, at)
+        }).unwrap_or_default();
         let ms = t.micros as f64 / 1000.0;
         rows.push(("Last".into(), olo_kit::tr!("{}: {} examples, {} steps, {} ms on the {}", when, style::thousands(t.examples), style::thousands(t.steps), format!("{:.1}", ms), t.backend)));
         // (What's in use: the new weights if kept, else those before.)
@@ -1352,7 +1350,10 @@ fn inputs(app: &Activity, inner: f32, cx: &Cx<Activity>) -> Vec<Element> {
         let palms = if t.model && t.trained == 0 {
             olo_kit::tr!("Olo's own palm model, made from {} touches of real hands (Preferences ▸ Touchpad & Mouse ▸ Touch trains one of yours)", t.contacts)
         } else if t.model {
-            let when = jiff::Timestamp::from_second(t.trained as i64).ok().map(|w| w.to_zoned(jiff::tz::TimeZone::system()).strftime("%-d %B %Y").to_string()).unwrap_or_default();
+            let when = jiff::Timestamp::from_second(t.trained as i64).ok().map(|w| {
+                let t = w.to_zoned(jiff::tz::TimeZone::system());
+                olo_kit::clock::written_date(t.year() as i32, t.month() as u8, t.day() as u8, false, true)
+            }).unwrap_or_default();
             olo_kit::tr!("Your palm model, trained {} on {} touches", when, t.contacts)
         } else if t.filter {
             olo_kit::words::tr("By their size alone: the palm model is off (Preferences ▸ Touchpad & Mouse ▸ Touch)").into()
@@ -2028,6 +2029,17 @@ fn supervisor(app: &Activity, me: &Me, inner: f32, _: &Cx<Activity>) -> Vec<Elem
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_clock_activity_keeps_seconds_at_noon() {
+        crate::test_language::in_language("ja", || {
+            let moment = 12.0 * 3600.0 + 9.0;
+            olo_kit::clock::set_twenty_four_hour(true);
+            assert_eq!(clock(moment), "12:00:09");
+            olo_kit::clock::set_twenty_four_hour(false);
+            assert_eq!(clock(moment), "午後12:00:09");
+        });
+    }
 
     #[test]
     fn durations() {

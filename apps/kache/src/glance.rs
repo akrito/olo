@@ -75,7 +75,7 @@ pub fn glance(snap: &data::Snapshot, span: usize) -> Glance {
         .enumerate()
         .map(|(i, h)| {
             let at = day.from_ms + ((first + i) as u64) * 3_600_000;
-            let label = chrono::DateTime::from_timestamp_millis(at as i64).map(|t| t.with_timezone(&chrono::Local).format("%H").to_string()).unwrap_or_default();
+            let label = crate::hour(at);
             let cacheable = h[0] + h[1];
             Slot { label, icon: None, value: style_count(h.iter().sum()), level: (cacheable > 0).then(|| h[0] as f32 / cacheable as f32) }
         })
@@ -114,6 +114,22 @@ fn style_count(n: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_clock_build_and_widget_agree_after_a_switch() {
+        crate::test_language::in_language("ja", || {
+            let mut snapshot = data::Snapshot::default();
+            snapshot.day.from_ms = 15 * 3_600_000;
+            snapshot.day.hours.push([1, 0, 0, 0]);
+            snapshot.recent.push(data::Event { at_ms: snapshot.day.from_ms + 21_000, ..Default::default() });
+            for (h24, time, tick) in [(true, "15:00:21", "15"), (false, "午後3:00:21", "午後3時")] {
+                olo_kit::clock::set_twenty_four_hour(h24);
+                let Some(Body::Slots { slots, .. }) = glance(&snapshot, 1).body else { panic!() };
+                let rows = crate::Kache::rows(&snapshot.recent);
+                assert_eq!((&*rows[0][0], &*slots[0].label), (time, tick));
+            }
+        });
+    }
 
     #[test]
     fn what_the_widget_says() {

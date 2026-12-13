@@ -194,25 +194,8 @@ fn cpu_time(s: f64) -> String {
 
 /// When a process started (since boot), as a time today or a date.
 fn started(app: &Activity, since_boot: f64) -> String {
-    let secs = app.system.boot as f64 + since_boot;
-    let t = secs as libc::time_t;
-    // SAFETY: localtime_r fills the zeroed tm we own (twice).
-    let (tm, today) = unsafe {
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&t, &mut tm);
-        let now = libc::time(std::ptr::null_mut());
-        let mut tn: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&now, &mut tn);
-        (tm, tn.tm_yday == tm.tm_yday && tn.tm_year == tm.tm_year)
-    };
-    let h = tm.tm_hour % 12;
-    let time = format!("{}:{:02} {}", if h == 0 { 12 } else { h }, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" });
-    if today {
-        time
-    } else {
-        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        format!("{} {}, {time}", MONTHS[tm.tm_mon as usize % 12], tm.tm_mday)
-    }
+    use olo_kit::when;
+    when::date_and_time((app.system.boot as f64 + since_boot) as i64, when::now(), when::twenty_four_hour())
 }
 
 /// "12" or "12,40,41", for a command.
@@ -397,7 +380,7 @@ fn list(app: &mut Activity, cx: &mut Cx<Activity>) -> Element {
         Column::new("Nice", 44.0).right(),
         Column::new("State", 72.0),
         Column::new("CPU Time", 76.0).right(),
-        Column::new("Started", 120.0),
+        Column::new("Started", 160.0),
     ];
     // A column for each GPU (% of it this process keeps busy), after the
     // rest (so a sort kept from before is the same column), named by the

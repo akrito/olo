@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Kache follows Deskbar’s clock
+
+*14:47* — Kache shows build times down to the second. When you change clocks, Kache updates the list and its chart even if no new build has started. Activity Monitor uses the same clock for process starts and graph readings.
+
+![Kache follows Deskbar’s clock](2026-12-13/144713-kache-follows-deskbar-s-clock.png)
+
+### Weather shows the local time for each place
+
+*14:47* — The timeline, its pop-up and the daylight hours use the language and clock you chose for Deskbar. The forecast follows the time zone of the place you’re looking at.
+
+![Weather shows the local time for each place](2026-12-13/144712-weather-shows-the-local-time-for-each-place.png)
+
 ### A longer date at the bottom of the screen
 
 *14:46* — The Brazilian Portuguese date and time take 180 points here, eight more than the old box allowed.
