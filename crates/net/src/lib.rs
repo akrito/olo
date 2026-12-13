@@ -361,6 +361,10 @@ pub fn wait_online(until: Option<Instant>, stop: &dyn Fn() -> bool) -> bool {
         return true;
     }
     let mut w = NET.wake.lock().unwrap();
+    #[cfg(all(test, feature = "ureq"))]
+    if tests::record_wait("route") {
+        return false;
+    }
     NET.waiting.fetch_add(1, SeqCst);
     if let Some(waiting) = testing::WAITING.get() {
         waiting.notify_all();
@@ -392,6 +396,14 @@ pub fn rest(d: Duration) -> bool {
     let seen = generation();
     let until = Instant::now() + d;
     let mut w = NET.wake.lock().unwrap();
+    #[cfg(all(test, feature = "ureq"))]
+    if tests::record_wait("backoff") {
+        return false;
+    }
+    #[cfg(test)]
+    if let Some(ready) = tests::RESTING.take() {
+        ready.send(()).unwrap();
+    }
     let woken = *w;
     while generation() == seen && *w == woken {
         let Some(left) = until.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()) else { break };
@@ -407,7 +419,11 @@ pub const TRIES: u32 = 4;
 /// the network changed while it went (on the new one), and when there was
 /// none, once one comes (waiting up to `patience`). What else fails it is
 /// its own; at most [`TRIES`] tries.
-pub fn across_changes<T, E: std::fmt::Display>(patience: Duration, mut attempt: impl FnMut() -> Result<T, E>) -> Result<T, E> {
+pub fn across_changes<T, E: std::fmt::Display>(patience: Duration, attempt: impl FnMut() -> Result<T, E>) -> Result<T, E> {
+    retry(patience, &|| false, |_| true, attempt)
+}
+
+fn retry<T, E: std::fmt::Display>(patience: Duration, stop: &dyn Fn() -> bool, retryable: impl Fn(&E) -> bool, mut attempt: impl FnMut() -> Result<T, E>) -> Result<T, E> {
     watch();
     let mut tries = 0;
     loop {
@@ -417,14 +433,14 @@ pub fn across_changes<T, E: std::fmt::Display>(patience: Duration, mut attempt: 
             Err(e) => e,
         };
         tries += 1;
-        if tries >= TRIES {
+        if tries >= TRIES || !retryable(&e) || stop() {
             return Err(e);
         }
         if generation() != seen {
             tracing::info!("network: changed under a request ({e}): again, the new way");
             continue;
         }
-        if !online() && wait_online(Some(Instant::now() + patience), &|| false) {
+        if !online() && wait_online(Some(Instant::now() + patience), stop) && !stop() {
             tracing::info!("network: back after a request failed ({e}): again");
             continue;
         }
@@ -512,6 +528,28 @@ mod tests {
     /// (2026-11-19: `a_nudge_wakes_a_waiter`, now and then).
     static SHARED: Mutex<()> = Mutex::new(());
 
+    #[cfg(feature = "ureq")]
+    thread_local! {
+        static WAITS: std::cell::RefCell<Option<Vec<&'static str>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    #[cfg(feature = "ureq")]
+    pub(super) fn without_waits(f: impl FnOnce()) {
+        WAITS.set(Some(Vec::new()));
+        f();
+        let asked = WAITS.take().unwrap();
+        assert!(asked.is_empty(), "unexpected waits: {asked:?}");
+    }
+
+    #[cfg(feature = "ureq")]
+    pub(super) fn record_wait(what: &'static str) -> bool {
+        WAITS.with_borrow_mut(|waits| {
+            let Some(asked) = waits else { return false };
+            asked.push(what);
+            true
+        })
+    }
+
     pub(super) fn network(online: bool) -> olo_sync::MutexGuard<'static, ()> {
         let guard = SHARED.lock().unwrap();
         static SEED: Once = Once::new();
@@ -543,6 +581,26 @@ mod tests {
             Err::<(), _>("404")
         });
         assert_eq!((r, tries), (Err("404"), 1));
+    }
+
+    thread_local! {
+        pub(super) static RESTING: std::cell::Cell<Option<std::sync::mpsc::Sender<()>>> = const { std::cell::Cell::new(None) };
+    }
+
+    #[test]
+    fn a_nudge_ends_backoff_without_a_network_change() {
+        let _shared = network(true);
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let (ready, resting) = std::sync::mpsc::channel();
+        let (done, result) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            RESTING.set(Some(ready));
+            done.send(rest(Duration::from_secs(120))).unwrap();
+        });
+        resting.recv_timeout(HANG_GUARD).expect("worker never entered backoff");
+        nudge();
+        assert!(!result.recv_timeout(HANG_GUARD).expect("nudge did not end backoff"));
+        worker.join().unwrap();
     }
 
     #[test]

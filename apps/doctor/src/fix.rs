@@ -2211,15 +2211,20 @@ mod tests {
     /// answer said when nowhere has it (a local server for the places).
     #[test]
     fn a_release_package_comes_from_the_first_place_that_has_it() {
-        use std::io::{Read, Write};
+        use std::io::{BufRead, BufReader, Write};
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = server.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for stream in server.incoming().flatten() {
                 let mut stream = stream;
-                let mut buf = [0u8; 1024];
-                let n = stream.read(&mut buf).unwrap_or(0);
-                let path = String::from_utf8_lossy(&buf[..n]).split_whitespace().nth(1).unwrap_or("").to_owned();
+                let mut lines = BufReader::new(&stream).lines();
+                let request = lines.next().unwrap().unwrap();
+                let path = request.split_whitespace().nth(1).unwrap_or("").to_owned();
+                for line in lines {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
                 let (status, body): (&str, &[u8]) = match path.as_str() {
                     "/good.rpm" => ("200 OK", &[0xed, 0xab, 0xee, 0xdb, 3, 0]),
                     "/page.rpm" => ("200 OK", b"<html>busy</html>"),

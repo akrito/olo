@@ -8,7 +8,7 @@
 //! 2. **Agent Screens** (`~/.local/share/olo/desktop`): when installed and behind the daemon's
 //!    exact release `X` (or missing per-agent screen isolation `OLO_SCREENS_STATE`), locate the
 //!    `olo-rex-link` helper whose `screen --protocol` reports release `X` (never picking by
-//!    mtime) and run `<helper> screen install --tag <X> --no-chrome` (never `--under-screens`,
+//!    mtime) and run `<helper> screen install --tag <X> --no-chrome --wait-for-network` (never `--under-screens`,
 //!    never `latest`).
 //!    - While any screen runs, the install exits `4` / `"held"`: record `Held { screens }`,
 //!      emit one Activity item for the person, park on a condvar (zero timers), and retry
@@ -316,7 +316,7 @@ impl HostSync {
                 return;
             };
 
-            // 5. Run `<helper> screen install --tag <X> --no-chrome` (never `--under-screens`).
+            // 5. Run `<helper> screen install --tag <X> --no-chrome --wait-for-network` (never `--under-screens`).
             let stop_seq_before = self.state.lock().unwrap_or_else(|e| e.into_inner()).screen_stopped_seq;
             status.screens.sync = PieceSyncState::Updating;
             rebuild_pending(&mut status, &release, engine.screens.stale_installed().as_deref());
@@ -739,11 +739,12 @@ impl HostSync {
         rel
     }
 
-    /// Run `<helper> screen install --tag <spec> --no-chrome` (never `--under-screens`,
+    /// Run `<helper> screen install --tag <spec> --no-chrome --wait-for-network` (never `--under-screens`,
     /// never `latest`).
     fn run_screens_install(&self, engine: &ArmadaEngine, helper: &Path, target_spec: &str) -> InstallOutcome {
+        use std::os::unix::process::CommandExt as _;
         let mut cmd = olo_armada_proto::fds::command(helper);
-        cmd.args(["screen", "install", "--tag", target_spec, "--no-chrome"])
+        cmd.args(["screen", "install", "--tag", target_spec, "--no-chrome", "--wait-for-network"])
             .env("HOME", &engine.home_dir)
             .env("XDG_RUNTIME_DIR", engine.screens.runtime())
             .env("OLO_ARMADA_STATE_DIR", &engine.state_dir)
@@ -752,14 +753,34 @@ impl HostSync {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => return InstallOutcome::Failed(format!("could not start helper: {e}")),
-        };
-        {
-            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            st.active_child_pid = Some(child.id());
+        // The spawning thread waits for this child below. If the daemon
+        // dies during a route wait, the helper must leave with it.
+        let parent = std::process::id() as libc::pid_t;
+        // SAFETY: only system calls between fork and exec. Check the parent
+        // after setting the signal in case it already died.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::getppid() != parent {
+                    libc::_exit(1);
+                }
+                Ok(())
+            });
         }
+        let child = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if self.stop.load(Ordering::SeqCst) {
+                return InstallOutcome::Failed("host sync stopped".into());
+            }
+            let child = match cmd.spawn() {
+                Ok(c) => c,
+                Err(e) => return InstallOutcome::Failed(format!("could not start helper: {e}")),
+            };
+            st.active_child_pid = Some(child.id());
+            child
+        };
         let output = child.wait_with_output();
         {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());

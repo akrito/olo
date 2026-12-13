@@ -4518,6 +4518,9 @@ fn install(args: &[String]) -> ! {
     }
     let ask = olo_release::Install { from: option(args, "--from"), tag: option(args, "--tag"), retire: Vec::new(), without: vec!["olo-wallpapers-".into()] };
     let mut told = Told { doing: "", last: None };
+    if ask.from.is_none() && args.iter().any(|a| a == "--wait-for-network") {
+        olo_release::wait_for_network();
+    }
     // The release asked for is the one here already: nothing is fetched
     // (600 MB, to find every program the same). `--again` fetches it
     // all the same; an archive given is always put.

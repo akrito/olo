@@ -1355,10 +1355,23 @@ network:
   request)`, or by hand with `generation()` taken before it (DiskBackup's
   Drive, the Token Pool's gateway, both before anything of the answer is
   passed on);
-- a download goes on where it broke off (`http::Download`: `Range` from
-  where it got to, `If-Range` so it's the same file, the whole file again
-  passed over to there from a server that takes no ranges), Chrome's,
-  the Installer's and Doctor's;
+- `olo_net::http::request` and `Download::start` try once even without a
+  public route. A local mirror may answer. If the request started offline
+  and failed, the caller gets the error at once. An HTTP status such as
+  404 goes back to the caller even if the route changed. Loopback URLs
+  with a numeric address never wait for a route or pause between tries.
+  Doctor can try the next mirror straight away.
+- Chrome's quiet update and Armada's automatic Agent Screens install
+  allow up to ten minutes for a route before asking for release metadata.
+  Armada passes `--wait-for-network` to the helper and ends it on shutdown.
+  Styled Edit gives a background picture fetch the same allowance.
+  Starting an install by hand skips that wait.
+- A download that loses its route can wait up to ten minutes for it to
+  return. Set the stop flag and call `olo_net::nudge()` to cancel the wait.
+  `http::Download` asks for the rest with `Range` and checks the version
+  with `If-Range`. If the server sends the whole file again, the reader
+  skips the bytes it already has. A 429 or 5xx on a range request counts
+  against the eight retries. It calls for backoff but no route wait.
 - a wait for a network is `wait_online(until, stop)`, woken by a change
   or `nudge()` (call it after asking a worker to stop); say so while it
   waits (`waiting()`: DiskBackup's "Waiting for the network");
@@ -1366,6 +1379,14 @@ network:
   (Telegram's updates) is asked again on a change (`on_change`):
   Telegram's stream is handed its own "too many to send" (`updatesTooLong`)
   and catches up at once, on a new connection.
+
+Tests can call `olo_net::testing::seed_online()` or `seed_offline()` once,
+before any client starts the watcher. That process never reads the host's
+routes. Tests sharing the process must serialize route changes.
+`testing::wait_for_waiter()` lets a test reconnect or cancel once the
+worker has entered `wait_online`. DiskBackup's command and service run
+in separate processes. They can use a loopback `OLO_DISKBACKUP_GOOGLE_API`
+without a route and leave the watcher alone.
 
 `pretend_change(online, port)` does what a change does, for tests of what
 uses it (DiskBackup's `tests/network.rs`, the Token Pool's

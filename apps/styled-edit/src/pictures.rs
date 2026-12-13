@@ -128,6 +128,10 @@ fn fetch(url: &str, to: &Path) -> Result<(), String> {
         .build()
         .into();
     // (Across a network change, on where it broke off: `olo_net`.)
+    // This background fetch runs only once for each picture.
+    if !olo_net::http::is_loopback(url) {
+        olo_net::http::wait_for_network();
+    }
     let body = olo_net::http::Download::start(&agent, url, Some("image/*"), None).map_err(|e| format!("{url}: {e}"))?;
     let mut bytes = Vec::new();
     body.take(MOST_FETCHED + 1).read_to_end(&mut bytes).map_err(|e| format!("{url}: {e}"))?;

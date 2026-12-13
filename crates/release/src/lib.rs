@@ -321,9 +321,15 @@ impl Release {
     }
 }
 
+/// Give an automatic Agent Screens install up to ten minutes to get a
+/// route at login, before the first request for release metadata.
+pub fn wait_for_network() {
+    olo_net::http::wait_for_network();
+}
+
 /// GitHub's answer to `url` (its API's JSON).
 fn api_json(url: &str, what: &str) -> Result<serde_json::Value, String> {
-    let body = olo_net::across_changes(Duration::from_secs(30), || agent().get(url).header("Accept", "application/vnd.github+json").call()).map_err(|e| match e {
+    let body = olo_net::http::request(url, Duration::from_secs(30), None, || agent().get(url).header("Accept", "application/vnd.github+json").call()).map_err(|e| match e {
         ureq::Error::StatusCode(404) => format!("GitHub has no {what}"),
         ureq::Error::StatusCode(code) => format!("GitHub answered {code} when asked for {what}"),
         e => format!("GitHub couldn't be reached: {e}"),
@@ -629,7 +635,7 @@ pub fn parse_time(s: &str) -> Option<u64> {
 /// A checksum file's text, from where it is.
 fn read_sums(sums: &Origin) -> Result<String, String> {
     match sums {
-        Origin::Url(u) => olo_net::across_changes(Duration::from_secs(30), || agent().get(u).call())
+        Origin::Url(u) => olo_net::http::request(u, Duration::from_secs(30), None, || agent().get(u).call())
             .map_err(|e| format!("the checksum couldn't be downloaded ({u}): {e}"))?
             .into_body()
             .read_to_string()

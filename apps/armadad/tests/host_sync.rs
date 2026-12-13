@@ -332,7 +332,7 @@ exit 1
 
     assert!(!wrong_flag.exists(), "older helper with newer mtime must never be invoked");
     let calls = std::fs::read_to_string(&calls_log).expect("matching helper logged its call");
-    assert_eq!(calls.lines().collect::<Vec<_>>(), vec!["screen install --tag v2026.12.10.3 --no-chrome"]);
+    assert_eq!(calls.lines().collect::<Vec<_>>(), vec!["screen install --tag v2026.12.10.3 --no-chrome --wait-for-network"]);
 
     // Skills refreshed (Olo-marked updated; custom skill untouched).
     let refreshed = std::fs::read_to_string(claude_skills.join("olo-agent-armada/SKILL.md")).unwrap();
@@ -369,6 +369,56 @@ exit 1
     assert_eq!(ds["release_tag"], "v2026.12.10.3");
     assert_eq!(ds["host_pieces"]["screens"]["release"], "v2026.12.10.3");
     assert_eq!(ds["host_pieces"]["pending_updates"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn stopping_armada_ends_the_screen_installs_network_wait() {
+    use std::io::{Read, Write};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::net::UnixListener;
+
+    let mut host = ScratchHost::new("wait");
+    host.seed_desktop("2026.12.07-9951366e", None, false);
+    let ready = UnixListener::bind(host.home.join("waiting")).unwrap();
+    host.install_helper(
+        "waiting",
+        r#"#!/usr/bin/python3 -I
+import os, socket, sys
+if sys.argv[1:] == ["screen", "--protocol"]:
+    print('{"protocol":1,"release":"v2026.12.10.3","release_version":"2026.12.10-bbbbbbbb","capabilities":["screens-state"]}')
+else:
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.connect(os.path.join(os.environ["HOME"], "waiting"))
+        sock.sendall(b"W" if "--wait-for-network" in sys.argv else b"N")
+        if sock.recv(1) == b"G":
+            print('{"installed":"2026.12.10-bbbbbbbb","changed":1}')
+"#,
+    );
+    let install = |host: &mut ScratchHost| {
+        host.start_daemon(true, Some("v2026.12.10.3"), Some("2026.12.10-bbbbbbbb"));
+        let mut fd = libc::pollfd { fd: ready.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: fd describes the live listener for this call.
+        assert_eq!(unsafe { libc::poll(&mut fd, 1, HANG_GUARD.as_millis() as i32) }, 1, "the helper never started");
+        let (mut helper, _) = ready.accept().unwrap();
+        helper.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        let mut flag = [0];
+        helper.read_exact(&mut flag).unwrap();
+        assert_eq!(flag, *b"W", "the automatic install did not ask to wait for a route");
+        helper
+    };
+    let mut helper = install(&mut host);
+    let mut flag = [0];
+    host.status();
+    host.stop_daemon();
+    assert_eq!(helper.read(&mut flag).expect("the helper outlived its daemon"), 0);
+
+    // Even if the program was replaced, the old version still calls
+    // for an install until the helper finishes copying the release.
+    host.seed_desktop("2026.12.07-9951366e", None, true);
+    let mut retry = install(&mut host);
+    host.seed_desktop("2026.12.10-bbbbbbbb", Some("v2026.12.10.3"), true);
+    retry.write_all(b"G").unwrap();
+    host.wait_status("new daemon finished the install", |s| s.host_pieces.as_ref().is_some_and(|hp| hp.screens.sync == PieceSyncState::Current && hp.screens_isolate));
 }
 
 #[test]

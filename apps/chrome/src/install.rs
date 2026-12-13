@@ -94,7 +94,7 @@ fn agent() -> ureq::Agent {
 
 /// `url`'s answer (asked again across a network change: `olo_net`).
 fn get(agent: &ureq::Agent, url: &str) -> Result<ureq::Body, String> {
-    olo_net::across_changes(Duration::from_secs(30), || agent.get(url).call()).map(|r| r.into_body()).map_err(|e| match e {
+    olo_net::http::request(url, Duration::from_secs(30), None, || agent.get(url).call()).map(|r| r.into_body()).map_err(|e| match e {
         ureq::Error::StatusCode(code) => format!("Google's server answered {code} for {url}."),
         e => format!("Couldn't reach Google's server: {e}."),
     })
@@ -270,6 +270,7 @@ pub fn update_quietly() {
     if fs::OpenOptions::new().write(true).create_new(true).open(&lock).is_err() {
         return;
     }
+    olo_net::http::wait_for_network();
     let outcome = latest().and_then(|package| {
         if current_version().as_deref() == Some(package.version.as_str()) {
             return Ok(None);

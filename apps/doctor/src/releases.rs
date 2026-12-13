@@ -28,7 +28,14 @@ pub struct Release {
 fn agent() -> ureq::Agent {
     olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-    ureq::Agent::config_builder().tls_config(tls).max_redirects(10).user_agent("Olo").timeout_connect(Some(Duration::from_secs(30))).timeout_per_read(Some(Duration::from_secs(60))).build().into()
+    let builder = ureq::Agent::config_builder();
+    #[cfg(test)]
+    let builder = {
+        static SEED: std::sync::Once = std::sync::Once::new();
+        SEED.call_once(olo_net::testing::seed_offline);
+        builder.proxy(None)
+    };
+    builder.tls_config(tls).max_redirects(10).user_agent("Olo").timeout_connect(Some(Duration::from_secs(30))).timeout_per_read(Some(Duration::from_secs(60))).build().into()
 }
 
 /// `url`'s body, at most `limit` bytes: across a network change (a cable
