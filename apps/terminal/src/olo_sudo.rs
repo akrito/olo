@@ -237,15 +237,18 @@ impl Messages {
         }
         let start = pending.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
         let tail = &pending[start..];
-        let password = tail.ends_with(PROMPT.as_bytes());
-        // Only sudo's complete -p marker can request the automatic answer.
+        // sudo-rs puts the value of -p inside its own question. Neither
+        // the marker inside a partial wrapper nor a line quoting it counts.
+        const WRAPPED: &[u8] = b"[sudo: [olo-sudo] Password: ] Password: ";
+        let password = tail == PROMPT.as_bytes() || tail == WRAPPED;
+        // Only the complete question can request the automatic answer.
         // A person can also answer a separate PAM question.
-        let question = password || ((!self.approved || self.asked) && (tail.ends_with(b": ") || tail.ends_with(b"? ")));
+        let other = !WRAPPED.starts_with(tail) && (tail.ends_with(b": ") || tail.ends_with(b"? "));
+        let question = password || ((!self.approved || self.asked) && other);
         if !self.asked && question {
             // Keep the lecture visible in the shell. Its words depend
             // on the locale and the administrator's choice of text.
-            let intro = if password { pending.len() - PROMPT.len() } else { start };
-            let _ = std::io::stderr().write_all(&pending[..intro]);
+            let _ = std::io::stderr().write_all(&pending[..start]);
         } else if self.asked || bytes.is_empty() {
             for line in String::from_utf8_lossy(&pending[..start]).lines().map(str::trim).filter(|s| !s.is_empty()) {
                 out.push(Event::Error(line.to_owned()));
@@ -716,6 +719,20 @@ exit 1
             w.reply(Reply::Answer("right".into()));
             assert_eq!(w.next(), Ask::Done(true));
             assert!(w.finish());
+        }
+    }
+
+    #[test]
+    fn sudo_rs_waits_for_the_end_of_its_password_question() {
+        let mut pipe = Messages { approved: true, ..Default::default() };
+        // Ubuntu's sudo-rs wraps the value of -p in its own question.
+        for chunk in ["[sudo: [olo-su", "do] Password: ", "] Pass"] {
+            assert!(pipe.read(0, chunk.as_bytes()).is_empty(), "answered inside the sudo-rs wrapper");
+        }
+        assert!(matches!(&pipe.read(0, b"word: ")[..], [Event::Prompt(0, p)] if p == "Password:"));
+        for extra in ["Note: [olo-sudo] Password: ", "[sudo: [olo-sudo] Password: ] Password: more"] {
+            let mut pipe = Messages { approved: true, ..Default::default() };
+            assert!(pipe.read(0, extra.as_bytes()).is_empty());
         }
     }
 
