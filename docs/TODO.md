@@ -13,6 +13,28 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:37 UTC, 2026-12-13: Codex's questions during a turn reach the agent's lead (Ben's request of 2026-12-12, 4:19 PM; CODEX-QUEUED-QUESTION-TO-LEAD)
+
+- Codex can fold a question under "Queued follow-up inputs" with a count,
+  a countdown and "shift+← to answer", and the agent's messages wait
+  behind it. Armada now reads the question's words and choices from
+  Codex's own record of the turn (never from prose that quotes one), and
+  sends one notice to the agent's parent, or the project's lead where it
+  has none, with the id to answer. The id stays the same while the
+  countdown runs, the question opens or folds; `oa wait --for asking`
+  shows it as it stands now.
+- `oa answer` opens a folded question once, from an empty prompt, checks
+  the open question is the one told, and sends a printed choice or a
+  short written answer (into Other, where the list has an empty one). It
+  calls it answered only when the count falls or the main prompt comes
+  back. A person's draft, a question someone answered first, a different
+  question and a choice that needs scrolling all stop it with no further
+  keys. Auto Approve never answers one.
+- A direct parent may answer its own child's queued Codex question; every
+  other menu and approval still needs the lead.
+- Checked: I read the commit. A stand-in Codex on a terminal with a
+  private daemon.
+
 ### 01:31 UTC, 2026-12-13: A working Codex agent is no longer shown as asking (Ben's report of 2026-12-13; CODEX-WORKING-READ-AS-ASKING)
 
 - With a tip, a ruled field and two footer lines under it, Codex's
@@ -18689,21 +18711,12 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **Codex's queued questions reach the agent's lead
-  (CODEX-QUEUED-QUESTION-TO-LEAD, P1)**: Ben, 2026-12-13. Codex sometimes
-  shows "Queued follow-up inputs" with "? N questions" and "shift+← to
-  answer", and the agent's messages wait behind it. Armada raises each
-  question to the agent's lead with its words and choices from Codex's
-  own record, the lead answers it with `oa answer`, and the answer is
-  reported only once Codex took it. On 2026-12-13 two such questions on
-  builder-20 held six of the lead's messages until the lead opened and
-  answered them by keys. builder-20, building.
 - **A Codex agent with animations off can be read as not working
   (CODEX-REDUCED-MOTION-STATUS, P2)**: found by builder-20. With
   `tui.animations=false` or `tui.effects.progress=false`, Codex's status
   reads "Working (1s • esc to interrupt)" with no leading mark, and the
-  shared status reader requires one. builder-20, with its P1 where it is
-  the same reader.
+  shared status reader (`codex_status`) requires one. Not the reader the
+  queued-question fix changed; queued on its own.
 - **`oa wait` can miss a turn that ends as the wait starts
   (WAITS-FIRST-CURSOR-RACE, P2)**: found by builder-20 when
   `engine::waits::tests::one_end_goes_to_one_of_a_callers_waits` failed
