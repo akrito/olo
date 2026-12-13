@@ -12,7 +12,7 @@ fn private(name: &str) -> Option<PathBuf> {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let status = olo_armada_proto::fds::command(std::env::current_exe().unwrap())
+    let mut child = olo_armada_proto::fds::command(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", &format!("pool::managed::tests::{name}")])
         .env_clear()
         .env("TMPDIR", root).env("MANAGED_TEST_ROOT", root)
@@ -20,8 +20,19 @@ fn private(name: &str) -> Option<PathBuf> {
         .env("OLO_ARMADA_STATE_DIR", root.join("state")).env("OLO_ARMADA_SOCK", root.join("daemon"))
         .env("XDG_RUNTIME_DIR", root.join("run")).env("PATH", "/bin")
         .env("OPENAI_API_KEY", "fictional").env("HTTPS_PROXY", format!("http://{}", proxy.local_addr().unwrap()))
-        .status().unwrap();
-    assert!(status.success());
+        .stdout(Stdio::piped()).spawn().unwrap();
+    let guard = std::time::Instant::now() + HANG_GUARD;
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() >= guard {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{name} exceeded the 75 s hang guard");
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let result = child.wait_with_output().unwrap();
+    let log = String::from_utf8_lossy(&result.stdout);
+    assert!(result.status.success() && log.contains("1 passed"), "{name} did not pass in the child: {log}");
     None
 }
 
@@ -105,6 +116,9 @@ fn a_personal_writer_can_finish_before_the_last_save() {
     let pool = PoolAt::Named(addr);
     let root = selection.root(&pool, &home).unwrap();
     fs::create_dir_all(&root).unwrap();
+    let config_file = root.join("config.toml");
+    let original = "[tui]\nstatus_line = ['model']\n";
+    fs::write(&config_file, original).unwrap();
     let path = root.join("auth.json");
     fs::write(&path, "start").unwrap();
     let (seen, observe) = mpsc::channel();
@@ -138,13 +152,31 @@ fn a_personal_writer_can_finish_before_the_last_save() {
             }
         }
     });
-    let launch = Launch { selection, pool: &pool, home: &home, carried: &[] };
+    let launch = Launch { selection, pool: &pool, home: &home, carried: &[], workspace: None };
     let mut cfg = config(&dir);
+    cfg.init = Some(dir.join("oa"));
     let mut store = Store::of(&home, "/studio", &cfg.env, &dir);
     let (tx, rx) = mpsc::channel();
     let (ids, pids) = mpsc::channel();
-    ids.send(vec![]).unwrap();
+    let mut active = olo_armada_proto::fds::command("/bin/sh").args(["-c", "echo ready; read line"])
+        .env("CODEX_HOME", &root).stdout(Stdio::piped()).stdin(Stdio::piped()).spawn().unwrap();
+    let mut ready = String::new();
+    BufReader::new(active.stdout.take().unwrap()).read_line(&mut ready).unwrap();
+    assert_eq!(ready, "ready\n");
+    ids.send(vec![active.id() as i32]).unwrap();
+    let release = ids.clone();
+    let held = config_file.clone();
+    let before = thread::spawn(move || {
+        assert_eq!(rx.recv_timeout(HANG_GUARD).unwrap(), Waiting);
+        let during = fs::read_to_string(held).unwrap();
+        writeln!(active.stdin.take().unwrap(), "end").unwrap();
+        assert!(active.wait().unwrap().success());
+        release.send(vec![]).unwrap();
+        (rx, during)
+    });
     let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), move |s| tx.send(s).unwrap(), move || pids.recv_timeout(HANG_GUARD).map_err(|_| Uncertain)).unwrap();
+    let (rx, during) = before.join().unwrap();
+    assert!(fs::read_to_string(config_file).unwrap().contains("five-hour-limit"));
     let next = || rx.recv_timeout(HANG_GUARD).expect("no writer event");
     assert_eq!(next(), Saved);
     fs::write(root.join("auth.json"), "written").unwrap();
@@ -172,6 +204,7 @@ fn a_personal_writer_can_finish_before_the_last_save() {
     drop(unrelated.stdin.take());
     unrelated.wait().unwrap();
     assert!(peer.join().unwrap(), "the change ran before the writer finished");
+    assert_eq!(during, original, "changed the settings of a live run");
     assert_eq!(waiting, Some(Waiting));
     assert_eq!(result, Ok(()));
 }
@@ -200,9 +233,126 @@ fn disconnect_is_not_a_successful_final_save() {
         }
     });
     let mut cfg = config(&dir);
+    cfg.init = Some(dir.join("oa"));
     let mut store = Store::of(&home, "/studio", &cfg.env, &dir);
-    let launch = Launch { selection, pool: &pool, home: &home, carried: &[] };
+    let launch = Launch { selection, pool: &pool, home: &home, carried: &[], workspace: None };
     let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), |_| {}, || Ok(Vec::new())).unwrap();
     drop(session);
     peer.join().unwrap();
+}
+
+#[test]
+#[ignore = "live: managed settings only, in a private home"]
+fn status_first_preserves_settings_across_upgrade_and_undo() {
+    let Some(dir) = private("status_first_preserves_settings_across_upgrade_and_undo") else { return };
+    let root = dir.join("managed");
+    let agy = root.join(".gemini/antigravity-cli");
+    fs::create_dir_all(&agy).unwrap();
+    let daemon = dir.join("Sam's daemon");
+    let install = |cli| settings::edit(cli, &root, Some(&daemon)).unwrap();
+    let file = root.join("config.toml");
+    install(CliKind::Codex);
+    assert!(!file.exists());
+    let old = "# studio\n[tui]\nstatus_line = ['model','weekly-limit','git-branch','weekly-limit'] # sam\n";
+    fs::write(&file, old).unwrap();
+    install(CliKind::Codex);
+    let read = || fs::read_to_string(&file).unwrap();
+    let items = || read().parse::<toml::Table>().unwrap()["tui"]["status_line"].clone();
+    let value = |list: &[&str]| toml::Value::try_from(list).unwrap();
+    assert_eq!(items(), value(&["five-hour-limit", "weekly-limit", "model", "git-branch"]));
+    assert!(read().starts_with("# studio\n") && read().ends_with("# sam\n"));
+    let inode = fs::metadata(&file).unwrap().ino();
+    install(CliKind::Codex);
+    assert_eq!(fs::metadata(&file).unwrap().ino(), inode);
+    settings::edit(CliKind::Codex, &root, None).unwrap();
+    assert_eq!(items(), value(&["model", "weekly-limit", "git-branch", "weekly-limit"]));
+
+    for (cli, folder) in [(CliKind::Claude, &root), (CliKind::Antigravity, &agy)] {
+        let path = folder.join("settings.json");
+        let mut original = json!({"statusLine":{"command":"studio","padding":2}, "other":"sam"});
+        if cli == CliKind::Antigravity {
+            original["statusLine"]["type"] = json!("kept");
+            original["usageIndicators"] = json!(["quota","context","reset"]);
+            original["trustedWorkspaces"] = json!(["/studio"]);
+        }
+        fs::write(&path, original.to_string()).unwrap();
+        let read = || serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap()).unwrap();
+        install(cli);
+        let first = read();
+        let line = &first["statusLine"];
+        assert_eq!(line["padding"], 2);
+        assert_eq!(line["type"], if cli == CliKind::Claude { "command" } else { "kept" });
+        assert!(line["command"].as_str().unwrap().contains("hook quota-v1"));
+        if cli == CliKind::Antigravity {
+            assert_eq!(first["usageIndicators"], json!(["context"]));
+            assert_eq!(first["trustedWorkspaces"], original["trustedWorkspaces"]);
+        }
+        settings::edit(cli, &root, Some(&dir.join("new"))).unwrap();
+        let mut updated = read();
+        assert_ne!(updated["statusLine"]["command"], line["command"]);
+        updated["other"] = json!("ana");
+        fs::write(&path, updated.to_string()).unwrap();
+        settings::edit(cli, &root, None).unwrap();
+        original["other"] = json!("ana");
+        assert_eq!(read(), original);
+        install(cli);
+        let mut edited = read();
+        edited["statusLine"]["command"] = json!("kim");
+        fs::write(&path, edited.to_string()).unwrap();
+        assert_eq!(settings::edit(cli, &root, Some(&daemon)), Err(Conflict));
+        settings::edit(cli, &root, None).unwrap();
+        assert_eq!(read()["statusLine"]["command"], "kim");
+    }
+}
+
+#[test]
+#[ignore = "live: unsafe files and overrides in a private home"]
+fn a_settings_override_cannot_replace_the_status_helper() {
+    let Some(dir) = private("a_settings_override_cannot_replace_the_status_helper") else { return };
+    let root = dir.join("managed");
+    fs::create_dir(&root).unwrap();
+    let path = root.join("settings.json");
+    let other = dir.join("other");
+    fs::write(&other, "{}").unwrap();
+    let edit = || settings::edit(CliKind::Claude, &root, Some(&dir.join("oa")));
+    std::os::unix::fs::symlink(&other, &path).unwrap();
+    assert!(edit().is_err());
+    fs::remove_file(&path).unwrap();
+    fs::hard_link(&other, &path).unwrap();
+    assert!(edit().is_err());
+    assert_eq!(fs::read_to_string(other).unwrap(), "{}");
+    let args = |raw: &[&str]| raw.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    for flags in [&["claude","--settings","project"][..], &["claude",r#"--settings={"statusLine":{"command":"kim"}}"#],
+                  &["claude","--settings={}","--settings={}"]] {
+        assert!(settings::check(CliKind::Claude, &args(flags), None).is_err());
+    }
+    assert!(settings::check(CliKind::Codex, &args(&["codex","-c",r#""tui".status_line=[]"#]), None).is_err());
+    let (flags, _, _) = crate::engine::hooks::claude_flags_with_hooks(&[], "fictional", true);
+    let mut argv = args(&["claude"]);
+    argv.extend(flags);
+    settings::check(CliKind::Claude, &argv, None).unwrap();
+    let argv = args(&["agy","--settings","workspace"]);
+    assert!(settings::check(CliKind::Antigravity, &argv, None).is_err());
+    settings::check(CliKind::Antigravity, &argv, Some(Path::new("workspace"))).unwrap();
+}
+
+#[test]
+#[ignore = "live: retry a failed settings write in a private home"]
+fn a_failed_write_keeps_the_original_until_recovery() {
+    let Some(dir) = private("a_failed_write_keeps_the_original_until_recovery") else { return };
+    let root = dir.join("managed");
+    fs::create_dir(&root).unwrap();
+    let file = root.join("settings.json");
+    let edit = || settings::edit(CliKind::Claude, &root, Some(&dir.join("oa")));
+    let large = json!({"other":"x".repeat((256 << 10)-32)}).to_string();
+    fs::write(&file, &large).unwrap();
+    assert!(edit().is_err());
+    assert!(fs::read_to_string(&file).unwrap() == large);
+    // A person edited the affected key after the receipt, before a retry.
+    fs::write(&file, r#"{"statusLine":{"command":"ana"}}"#).unwrap();
+    assert_eq!(edit(), Err(Conflict));
+    fs::write(&file, r#"{"other":"sam"}"#).unwrap();
+    edit().unwrap();
+    settings::edit(CliKind::Claude, &root, None).unwrap();
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&fs::read(file).unwrap()).unwrap(), json!({"other":"sam"}));
 }

@@ -14,6 +14,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+#[path = "managed_status.rs"]
+mod settings;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum State {
     Waiting,
@@ -314,6 +317,8 @@ pub(crate) struct Launch<'a> {
     pub pool: &'a PoolAt,
     pub home: &'a Path,
     pub carried: &'a [skills::Skill],
+    // Only the trustedWorkspaces file Armada made for this run.
+    pub workspace: Option<&'a Path>,
 }
 
 impl Launch<'_> {
@@ -329,9 +334,10 @@ impl Launch<'_> {
         let Selection { cli, generation, id, operation } = self.selection;
         let (id, operation) = (id.to_owned(), operation.to_owned());
         let (pool, home, carried) = (self.pool.clone(), self.home.to_owned(), self.carried.to_vec());
+        let workspace = self.workspace.map(Path::to_owned);
         thread::Builder::new().name("prepare-account".into()).spawn(move || {
             let selection = Selection { cli, generation, id: &id, operation: &operation };
-            let launch = Launch { selection, pool: &pool, home: &home, carried: &carried };
+            let launch = Launch { selection, pool: &pool, home: &home, carried: &carried, workspace: workspace.as_deref() };
             let socket = pool.host().ok_or(Retry)?;
             let session = launch.prepare_with(&mut cfg, &mut store, stop.clone(), report, move || {
                 let host = UnixStream::connect(&socket).map_err(|_| Retry)?;
@@ -354,6 +360,7 @@ impl Launch<'_> {
         candidates: impl Fn() -> Result<Vec<i32>> + Send + 'static,
     ) -> Result<Session> {
         let cli = self.selection.cli;
+        settings::check(cli, &cfg.argv, self.workspace)?;
         let root = self.selection.root(self.pool, self.home)?;
         if root.try_exists().map_err(|_| Uncertain)? {
             wait_for_writers(&root, cli, &stop, &candidates, &report)?;
@@ -362,6 +369,7 @@ impl Launch<'_> {
         let mut stream = self.selection.open(self.pool)?;
         let (host, _) = crate::endpoints::peer_cred(&stream).ok_or(Uncertain)?;
         configure(cli, &root, cfg, store, self.carried)?;
+        settings::edit(cli, &root, Some(cfg.init.as_deref().ok_or(Override)?))?;
         let dir = if cli == CliKind::Antigravity { root.join(".gemini/antigravity-cli") } else { root.clone() };
         let (tx, rx) = mpsc::sync_channel(1);
         let events = tx.clone();

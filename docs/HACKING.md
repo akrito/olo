@@ -33981,6 +33981,26 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     `armada-core/src/quota.rs` currently run only in fixtures. They
     decide whether to pause, stop or check a reading. They start no
     program and send no messages. No personal settings change.
+  - After other writers exit and the host grants the managed writer
+    lease, the preparation worker checks the launch flags and updates
+    that account's settings. It never follows a settings path from a
+    manifest. Keep Claude Code's single inline settings argument with
+    its hooks and Antigravity's workspace file for this run.
+  - The 0600 file `.armada-status` beside the managed settings records
+    version 1, the program, which file or section Armada created, the
+    original and last applied keys and any pending edit. Sync it before
+    replacing the settings. A retry accepts the values before or after
+    the write. A different edit or unknown version blocks installation.
+    Restore only owned keys under the lease before a planned rollback.
+    Older daemons ignore the record.
+  - In managed Codex `config.toml`, move `five-hour-limit` and
+    `weekly-limit` to the front of an existing `tui.status_line` list.
+    Leave an absent list alone. Codex 0.177.4 lists the IDs and key
+    without an example of the value. In managed `settings.json`, set
+    Claude Code's `statusLine.type` to `command` and install the local
+    command in `statusLine.command` for Claude Code and Antigravity.
+    Keep Antigravity's type and remove only duplicate `quota` and
+    `reset` entries from its existing `usageIndicators` list.
   - The first managed observation creates SQLite table
     `account_quota_v1`. Ordinary startup never creates it. Each program
     and opaque account ID has one row. The generation and sign-in number
