@@ -2540,6 +2540,8 @@ gives the year when it differs from today's.
 `NaiveTime` and `when::civil_time` for an hour, minute and optional
 second in a known zone. Calendar, To Do and the Palette use
 `when::compact_time` to show whole hours as “3 PM” or “15:00”.
+Weather and Kache use `clock::tick_time` on hourly charts. It shortens
+“15:00” to “15” and keeps the minutes in “15:30”.
 `Day::brief` includes the weekday and `Day::span` shares a month
 or year across a range. Keep editable dates in regional order.
 Read `when::twenty_four_hour()` when drawing

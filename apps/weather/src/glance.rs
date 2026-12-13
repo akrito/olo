@@ -196,10 +196,9 @@ fn at(f: &Forecast, t: i64) -> (Step, impl Fn(Layer) -> Option<f64>) {
     (s, move |l: Layer| s2.get(l).or_else(|| h.as_ref().and_then(|h| h.get(l))))
 }
 
-/// "14" (or "14:30") in the place's clock.
-fn hour_label(local: i64, minutes: bool) -> String {
+fn hour_label(local: i64) -> String {
     let (h, mi, _, _) = olo_kit::widgets::timeline::parts(local);
-    if minutes && mi != 0 { format!("{h:02}:{mi:02}") } else { format!("{h:02}") }
+    olo_kit::clock::tick_time(h, mi, olo_kit::when::twenty_four_hour())
 }
 
 /// The day holding `t`, as the provider gives days.
@@ -255,14 +254,13 @@ fn hours(f: &Forecast, place: &Place, units: &Units, t: i64, every: i64, level: 
         times.push(next);
         next += every;
     }
-    let half_hours = every < 3600;
     let mut said = Vec::new();
     let slots: Vec<Slot> = times
         .iter()
         .enumerate()
         .map(|(i, &at_t)| {
             let (s, get) = at(f, at_t);
-            let label = if i == 0 { olo_kit::words::tr("Now").into() } else { hour_label(local(at_t), half_hours) };
+            let label = if i == 0 { olo_kit::words::tr("Now").into() } else { hour_label(local(at_t)) };
             let value = get(Layer::Temperature).map(|v| units.degrees(v)).unwrap_or_default();
             let level = match level {
                 "cloud" => get(Layer::CloudCover).map(|c| (c / 100.0) as f32),
@@ -292,10 +290,7 @@ fn hours(f: &Forecast, place: &Place, units: &Units, t: i64, every: i64, level: 
                 Kind::None => Kind::Rain.said(),
                 k => k.said(),
             };
-            let clock = |x: i64| {
-                let (h, mi, _, _) = olo_kit::widgets::timeline::parts(local(x));
-                format!("{h:02}:{mi:02}")
-            };
+            let clock = |x: i64| crate::view::hhmm(local(x));
             match (wet(&get), wet_at.iter().position(|w| *w != wet(&get))) {
                 (true, Some(i)) => olo_kit::tr!("{} until about {}", what(t), clock(times[i])),
                 (true, None) => olo_kit::tr!("{} for the next {} hours", what(t), span_h),
@@ -325,8 +320,8 @@ fn days(f: &Forecast, place: &Place, units: &Units, t: i64, n: usize, local: &im
         .enumerate()
         .filter_map(|(i, d)| {
             let (lo, hi) = (d.get(Layer::Temperature, Stat::Min)?, d.get(Layer::Temperature, Stat::Max)?);
-            let (_, _, wd, _) = olo_kit::widgets::timeline::parts(local(d.time + 12 * 3600));
-            let label = if i == 0 { "Today".to_owned() } else { olo_kit::widgets::timeline::WEEKDAYS[wd].to_owned() };
+            let day = olo_kit::widgets::month::Day::from_number(local(d.time + 12 * 3600).div_euclid(86_400));
+            let label = if i == 0 { olo_kit::words::tr("Today") } else { day.weekday_name(true) }.to_owned();
             let code = [Layer::WeatherCodeFullDay, Layer::WeatherCodeDay, Layer::WeatherCode].iter().map(|l| d.code(*l)).find(|c| *c != 0).unwrap_or(0);
             Some(Span { label, icon: Some(model::icon(code, false).into()), low: lo as f32, high: hi as f32, low_text: units.degrees(lo), high_text: units.degrees(hi) })
         })
@@ -461,6 +456,24 @@ mod tests {
         assert_eq!(spans.len(), 5);
         assert_eq!(spans[0].label, "Today");
         assert!(spans.iter().all(|s| *min <= s.low && s.low <= s.high && s.high <= *max));
+    }
+
+    #[test]
+    fn local_clock_forecast_crosses_midnight_at_the_place() {
+        crate::test_language::in_language("ja", || {
+            let place = Place { timezone: Some("Asia/Kolkata".into()), ..Place::demo() };
+            // Saturday at 18:10 UTC is 23:40 there.
+            let now = 1_794_614_400 + 18 * 3600 + 600;
+            let f = crate::provider::Provider::parse(&crate::demo::Demo, &crate::demo::raw(&place, now), now).unwrap();
+            let show = |kind| timeline(&ask(kind, &[("span", "3")]), &f, &place, &Units::default(), now);
+            for (h24, midnight, half) in [(false, "午前12時", "午前12:30"), (true, "00", "00:30")] {
+                olo_kit::clock::set_twenty_four_hour(h24);
+                let Some(Body::Slots { slots, .. }) = &show("hours").entries[0].glance.body else { panic!() };
+                assert_eq!((&*slots[1].label, &*slots[2].label), (midnight, half));
+            }
+            let Some(Body::Spans { spans, .. }) = &show("days").entries[0].glance.body else { panic!() };
+            assert_eq!((&*spans[0].label, &*spans[1].label), ("今日", "日"));
+        });
     }
 
     /// The times are the place's own: a half-hour zone's hours start on

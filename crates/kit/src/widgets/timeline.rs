@@ -402,7 +402,7 @@ impl Timeline {
             paint_axis(g, rect.top(), plots, start, end, now, &*local, true, false);
             style::hline_above(g, rect.left(), rect.right(), rect.bottom(), style::c(olo_theme::mix(p.document_text, p.document_background, 0.78)));
         })
-        .paint_key(style::key((self.key, "axis")))
+        .paint_key(style::key((self.key, "axis", crate::words::current().code, crate::clock::twenty_four_hour())))
         .w_full()
         .h(px(AXIS))
         .flex_shrink_0()
@@ -462,13 +462,11 @@ pub fn parts(local: i64) -> (u32, u32, usize, u32) {
     ((secs / 3600) as u32, ((secs % 3600) / 60) as u32, weekday, day)
 }
 
-pub const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 /// "Sat 15, 14:00".
 fn when(local: i64) -> String {
     let (h, m, _, _) = parts(local);
     let day = super::month::Day::from_number(local.div_euclid(86_400));
-    crate::tr!("{}, {}", day_label(day), format!("{h:02}:{m:02}"))
+    crate::clock::with_time(&day_label(day), &crate::clock::time(h, m, None, crate::clock::twenty_four_hour()))
 }
 
 /// A short weekday and its day of the month, as on the timeline.
@@ -854,7 +852,7 @@ impl IntoElement for Timeline {
                 super::charts::readout(g, inside, pos, &lines, when(local(at)));
             }
         })
-        .paint_key(key)
+        .paint_key(style::key((key, crate::words::current().code, crate::clock::twenty_four_hour())))
         .id(id)
         .on_mouse_move(move |e: &MouseMoveEvent, cx| {
             let (shown, window) = (cx.listener_shown(), cx.listener_bounds().origin);
@@ -946,14 +944,22 @@ fn paint_axis(g: &mut Painter, top: Pixels, plots: Bounds<Pixels>, start: f64, e
     let (hour_y, day_y) = if on_top { (top + px(25.0), top + px(8.0)) } else { (top + px(8.0), top + px(25.0)) };
     // The ticks, in the gap between the axis and the plots.
     let (tick_a, tick_z) = if on_top { (top + px(AXIS), top + px(AXIS + 3.0)) } else { (top - px(GAP), top - px(GAP - 3.0)) };
+    let h24 = crate::clock::twenty_four_hour();
+    let mut right = plots.left() - px(GUTTER);
+    // A whole hour here can be half past the hour at the forecast place.
     let first_hour = (start / 3600.0).ceil() * 3600.0;
     let mut t = first_hour;
     while t <= end {
-        let (h, _, _, _) = parts(local(t));
+        let (h, m, _, _) = parts(local(t));
         if h % every == 0 {
             let x = snap_x(t);
-            style::vline(g, x, tick_a, tick_z, midnight_line);
-            style::label(g, x, hour_y, style::Align::Center, format!("{h:02}"), style::SMALL_SIZE, small.clone(), dim);
+            let label = crate::clock::tick_time(h, m, h24);
+            let half = style::text_width(label.clone(), style::SMALL_SIZE, small.clone()) / 2.0;
+            if x - half >= right && x + half <= plots.right() + px(GUTTER) {
+                style::vline(g, x, tick_a, tick_z, midnight_line);
+                style::label(g, x, hour_y, style::Align::Center, label, style::SMALL_SIZE, small.clone(), dim);
+                right = x + half + px(5.0);
+            }
         }
         t += 3600.0;
     }
@@ -1024,7 +1030,7 @@ mod tests {
         assert_eq!(parts(t), (0, 0, 6, 14));
         assert_eq!(parts(t + 14 * 3600 + 30 * 60), (14, 30, 6, 14));
         assert_eq!(parts(t - 1), (23, 59, 5, 13));
-        assert_eq!(when(t + 3600), "Sat 14, 01:00");
+        assert_eq!(when(t + 3600), "Sat 14, 1:00 AM");
     }
 
     #[test]

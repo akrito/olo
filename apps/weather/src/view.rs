@@ -83,9 +83,9 @@ fn local_of(place: &Place, f: &Forecast) -> impl Fn(f64) -> i64 + Clone + 'stati
 }
 
 /// "14:05" in the place's clock.
-fn hhmm(local: i64) -> String {
+pub(crate) fn hhmm(local: i64) -> String {
     let (h, mi, _, _) = olo_kit::widgets::timeline::parts(local);
-    format!("{h:02}:{mi:02}")
+    olo_kit::when::civil_time(h, mi, None, olo_kit::when::twenty_four_hour())
 }
 
 pub fn body(w: &mut Weather, cx: &mut Cx<Weather>) -> Element {
@@ -395,9 +395,8 @@ fn header(place: &Place, f: &Forecast, units: &Units, now: i64, (status, wrong):
     let night = f.is_night(now);
     let today = today(f, place, now).cloned();
     let local = local_of(place, f)(now as f64);
-    let (h, mi, _, _) = olo_kit::widgets::timeline::parts(local);
     let day = CalendarDay::from_number(local.div_euclid(86_400));
-    let clock = olo_kit::tr!("{}, {} there", day_label(day), format!("{h:02}:{mi:02}"));
+    let clock = olo_kit::tr!("{}, {} there", day_label(day), hhmm(local));
     let name = place.title().to_owned();
     let mut about = vec![];
     // (Its own name in the title: what it was found as beside, then.)
@@ -937,7 +936,7 @@ fn daily(f: &Forecast, units: &Units, now: i64, local: impl Fn(f64) -> i64, widt
             olo_kit::agent::record(g, olo_kit::agent::Node { role: "Row", name: Some(title.clone().into()), value: Some(details.clone().into()), bounds: b, enabled: true, ..Default::default() });
         }).paint_key(key).w_full().h(px(32.0)).flex_shrink_0();
         div().flex().flex_col().min_w_0().px(px(m::WINDOW_INSET)).child(head)
-            .child(div().flex().flex_col().min_w_0().pl(px(if inline { details_at } else { 0.0 })).pb(px(m::TIGHT)).gap(px(2.0))
+            .child(div().flex().flex_col().min_w_0().pl(px(if inline { details_at } else { 0.0 })).pb(px(m::TIGHT)).gap(px(m::TIGHT))
                 .children((!inline).then(|| StringView::new(olo_kit::SharedString::new(what)).wrap(true)))
                 .children([weather, later].into_iter().filter(|line| !line.is_empty()).map(|line| StringView::new(line).small(true).dim(true).wrap(true))))
             .children((i < last).then(|| div().h(px(1.0)).bg(rule)))
@@ -1120,11 +1119,11 @@ pub fn summary(w: &Weather) -> String {
         out.push(format!("Now ({}): {}. {}.", hhmm(local(now as f64)), model::describe(s.code()), parts.join(", ")));
     }
     for d in f.daily.iter().filter(|d| d.time + 86_400 > now) {
-        let (_, _, wd, dd) = olo_kit::widgets::timeline::parts(local(d.time as f64 + 6.0 * 3600.0));
+        let day = CalendarDay::from_number(local(d.time as f64 + 6.0 * 3600.0).div_euclid(86_400));
         let hi = d.get(Layer::Temperature, Stat::Max).map(|v| u.degrees(v)).unwrap_or_default();
         let lo = d.get(Layer::Temperature, Stat::Min).map(|v| u.degrees(v)).unwrap_or_default();
         let chance = d.get(Layer::PrecipitationProbability, Stat::Max).map(|c| format!(", precipitation {}%", c.round())).unwrap_or_default();
-        out.push(format!("{} {dd}: {}, {lo} to {hi}{chance}", olo_kit::widgets::timeline::WEEKDAYS[wd], model::describe(d.code(Layer::WeatherCodeDay).max(d.code(Layer::WeatherCode)))));
+        out.push(format!("{}: {}, {lo} to {hi}{chance}", day_label(day), model::describe(d.code(Layer::WeatherCodeDay).max(d.code(Layer::WeatherCode)))));
     }
     out.join("\n")
 }
@@ -1267,16 +1266,22 @@ mod tests {
 
     #[test]
     fn spans_say_their_day() {
-        // (The place's clock is UTC here; day0 is a Sunday.)
-        let local = |t: f64| t as i64;
-        let day0 = 1_794_700_800;
-        let now = day0 + 10 * 3600;
-        let h = |n: i64| day0 + n * 3600;
-        assert_eq!(span_when(local, now, h(12), h(13)), "12:00–13:00");
-        assert_eq!(span_when(local, now, h(20), h(24)), "20:00–00:00");
-        assert_eq!(span_when(local, now, h(24 + 9), h(24 + 12)), "tomorrow 09:00–12:00");
-        assert_eq!(span_when(local, now, h(22), h(24 + 3)), "22:00 – tomorrow 03:00");
-        assert_eq!(span_when(local, now, h(48 + 14), h(48 + 16)), "Tue 14:00–16:00");
+        crate::test_language::in_language("en", || {
+            olo_kit::clock::set_twenty_four_hour(true);
+            // (The place's clock is UTC here; day0 is a Sunday.)
+            let local = |t: f64| t as i64;
+            let day0 = 1_794_700_800;
+            let now = day0 + 10 * 3600;
+            let h = |n: i64| day0 + n * 3600;
+            assert_eq!(span_when(local, now, h(12), h(13)), "12:00–13:00");
+            assert_eq!(span_when(local, now, h(20), h(24)), "20:00–00:00");
+            assert_eq!(span_when(local, now, h(24 + 9), h(24 + 12)), "tomorrow 09:00–12:00");
+            assert_eq!(span_when(local, now, h(22), h(24 + 3)), "22:00 – tomorrow 03:00");
+            assert_eq!(span_when(local, now, h(48 + 14), h(48 + 16)), "Tue 14:00–16:00");
+            olo_kit::words::set("ja");
+            olo_kit::clock::set_twenty_four_hour(false);
+            assert_eq!(span_when(local, now, h(22), h(27)), "午後10:00 – 明日 午前3:00");
+        });
     }
 
     #[test]

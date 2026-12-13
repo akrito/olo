@@ -26,6 +26,10 @@ mod assistant;
 mod demo;
 mod dialogs;
 mod glance;
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
 mod key;
 mod model;
 mod places;

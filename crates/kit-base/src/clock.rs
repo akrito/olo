@@ -224,6 +224,12 @@ pub fn compact_time(hour: u32, minute: u32, h24: bool) -> String {
     }
 }
 
+/// A tick on an hourly chart. Keep the minutes for a half-hour slot
+/// or a bucket that starts between hours in the viewer's time zone.
+pub fn tick_time(hour: u32, minute: u32, h24: bool) -> String {
+    if h24 && minute == 0 { format!("{hour:02}") } else { compact_time(hour, minute, h24) }
+}
+
 /// A clock reading in the caller's time zone. The preview in Preferences
 /// uses the pending choice, even before it reaches other apps.
 pub fn time(hour: u32, minute: u32, second: Option<u32>, h24: bool) -> String {

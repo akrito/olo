@@ -1329,10 +1329,18 @@ fn paint_slots(g: &mut Painter, left: f32, right: f32, top: f32, slots: &[Slot],
     let colour = hue_of(p, hue);
     let ground = style::c(olo_theme::mix(p.panel_background, p.panel_text, 0.07));
     let s = g.scale_factor();
+    // Keep every column and its accessible label. On a narrow strip
+    // leave space between complete times instead of drawing “10:…”.
+    let mut next_label = left;
     for (i, slot) in slots.iter().enumerate() {
         let cx = left + w * (i as f32 + 0.5);
         let cell = Bounds::from_corners(point(px(left + w * i as f32), px(top)), point(px(left + w * (i + 1) as f32), px(top + slots_height(slots))));
-        style::label_fit(g, px(cx), px(top + 6.0), Align::Center, slot.label.clone(), style::SMALL_SIZE, plain.clone(), dim, px(w));
+        let width = style::text_width_app(&slot.label, style::SMALL_SIZE, &plain);
+        let x = (cx - width / 2.0).max(left);
+        if x >= next_label && x + width <= right {
+            style::label(g, px(x), px(top + 6.0), Align::Left, slot.label.clone(), style::SMALL_SIZE, plain.clone(), dim);
+            next_label = x + width + 3.0;
+        }
         if let Some(icon) = &slot.icon {
             let b = style::snap_centred(g, point(px(cx), px(top + 13.0 + 10.0)), icon_size, icon_size);
             icons::paint(g, b, icon);
