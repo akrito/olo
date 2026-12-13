@@ -410,6 +410,53 @@ impl IntoElement for ArrowButton {
     }
 }
 
+/// Width of the small lock button. Both positions use the same frame.
+pub const LOCK_BUTTON_WIDTH: f32 = 22.0;
+
+/// A framed lock beside small buttons aligned with plain text. Give it the
+/// action as its name and tip, and the current state as its accessible value.
+pub fn lock_button(id: impl Into<olo_interface::ElementId>, locked: bool) -> super::Control {
+    control(id, LOCK_BUTTON_WIDTH, SMALL_BUTTON_HEIGHT, move |g, mut r, state| {
+        let mid = r.center().y;
+        r.origin.y += style::baseline_at(g, mid, style::PLAIN_SIZE) - style::baseline_at(g, mid, style::DETAIL_SIZE) + small_lift(g, mid, style::DETAIL_SIZE);
+        button_face(g, r, state);
+        let p = theme::palette();
+        let ink = if !state.enabled {
+            style::disabled_text(&p)
+        } else if locked {
+            style::c(p.control_text)
+        } else {
+            style::c(olo_theme::readable(p.warning, p.control_background, 4.5))
+        };
+        // Measure in device pixels. The body and keyhole have matching
+        // parity so the keyhole stays centred at fractional scales.
+        let scale = g.scale_factor();
+        let t = scale.round() as i32;
+        let width = 2 * (4.0 * scale).round() as i32 + t;
+        let arch = (5.0 * scale).round() as i32;
+        let body = (7.0 * scale).round() as i32;
+        let centre = r.center();
+        let off = i32::from(state.pressed);
+        let x = (f32::from(centre.x) * scale - width as f32 / 2.0).round() as i32 + off;
+        let y = (f32::from(centre.y) * scale - (arch + body) as f32 / 2.0).round() as i32 + off;
+        let unit = |v: i32| px(v as f32 / scale);
+        let mut bar = |left, top, w, h, color| style::fill_rect(g, Bounds::new(point(unit(x + left), unit(y + top)), size(unit(w), unit(h))), color);
+        let inset = (1.5 * scale).round() as i32;
+        bar(inset, 0, width - 2 * inset, t, ink);
+        bar(inset, t, t, arch - t, ink);
+        let gap = if locked { 0 } else { (2.5 * scale).round() as i32 };
+        bar(width - inset - t, t, t, arch - t - gap, ink);
+        bar(0, arch, width, body, ink);
+        let hole = (3.0 * scale).round() as i32;
+        bar((width - t) / 2, arch + (body - hole) / 2, t, hole, style::c(p.control_background));
+        if state.focused {
+            style::frame_rect(g, style::snap(g, r), style::c(p.keyboard_navigation));
+        }
+    })
+    .look(locked)
+    .focusable()
+}
+
 /// What a [`GlyphButton`] has on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Glyph {

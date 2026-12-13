@@ -2719,6 +2719,9 @@ impl ArmadaApp {
         for todo in dos {
             match todo {
                 term_sync::Do::Load { bytes, numbered } => {
+                    // The header can now offer Unlock even if the host
+                    // already gave us the terminal ID in the agent list.
+                    cx.invalidate();
                     // (One whose program has ended, kept to show why: no cursor, which
                     // said it could be typed in.)
                     let ended = self.current_agent().is_some_and(|a| !a.state.is_live());
@@ -6613,6 +6616,7 @@ impl ArmadaApp {
             }
             Msg::Terminal(TerminalEvent::OpenPath(found)) => self.show_path(found, cx),
             Msg::PathLooked(of, written, look, host) => self.path_looked(of, written, look, host, cx),
+            Msg::Terminal(TerminalEvent::AskUnlock) => self.ask_unlock(cx),
             Msg::Terminal(TerminalEvent::LockChanged { locked }) => {
                 if let Some(agent) = self.current_agent() {
                     let key = self.agent_key(&agent.tree_id, &agent.handle);
@@ -12052,7 +12056,7 @@ mod tree_rows {
                     let tight = height < TIGHT_WINDOW_H;
                     let foot = height - if tight { 0.0 } else { 22.0 } - if tight { 4.0 } else { m::SPACING } - m::WINDOW_INSET;
                     looked += 1;
-                    if (send.y + send.height - foot).abs() > 0.75 || named("Actions").is_none() || (fork && named("Make It the Lead").is_none()) {
+                    if (send.y + send.height - foot).abs() > 0.75 || named("Actions").is_none() || named("Unlock Terminal…").is_some() == fork || (fork && named("Make It the Lead").is_none()) {
                         let terminal = nodes.iter().find(|n| n.role == "Terminal").map_or(0.0, |n| n.height);
                         let refusal = nodes.iter().any(|n| n.name.as_deref().is_some_and(|t| t.contains("refused") || t.starts_with("Refusals (")));
                         let head = named("Actions").is_some();
@@ -12156,6 +12160,144 @@ mod tree_rows {
                 break;
             }
         }
+        window.close();
+    }
+
+    #[test]
+    fn agent_lock_rejects_an_answer_after_switching_away_and_back() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, _asked, _dir) = app_on_a_host(1060.0, 680.0);
+        ask(&window, |app, cx| {
+            let mut sam = agent("sam", AgentState::Working);
+            sam.has_pty = true;
+            sam.pty_id = Some("one".into());
+            app.agents = vec![sam, agent("ana", AgentState::Working)];
+            app.choose_agent("sam".into());
+            app.sync_terminal_for_selected(cx);
+            assert!(app.command("agent.toggle_lock", cx));
+        });
+        ask(&window, |app, cx| {
+            let old = app.asking.as_ref().expect("the unlock warning").question.clone();
+            for name in ["ana", "sam"] {
+                app.choose_agent(name.into());
+                app.sync_terminal_for_selected(cx);
+            }
+            app.message(Msg::ChangeAnswered(old, true), cx);
+        });
+        ask(&window, |app, cx| {
+            assert!(app.terminal.read(cx).is_locked(), "a late answer unlocked the terminal");
+            assert!(app.unlocked_terminals.is_empty());
+            assert!(app.command("agent.toggle_lock", cx));
+        });
+        ask(&window, |app, cx| {
+            let old = app.asking.as_ref().expect("a fresh warning").question.clone();
+            app.message(Msg::SelectTab(MainTab::Board.index()), cx);
+            app.message(Msg::SelectTab(MainTab::Agent.index()), cx);
+            app.message(Msg::ChangeAnswered(old, true), cx);
+            assert!(app.terminal.read(cx).is_locked(), "a late answer after changing tabs unlocked the terminal");
+        });
+        window.close();
+    }
+
+    #[test]
+    fn agent_lock_stays_beside_actions_during_a_question() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, asked, _dir) = app_on_a_host(1060.0, 680.0);
+        ask(&window, |app, cx| {
+            let mut sam = agent(
+                "sam",
+                AgentState::WaitingQuestion(olo_armada_proto::QuestionBox {
+                    question_id: "day".into(),
+                    prompt: "Which day?".into(),
+                    options: vec!["Monday".into(), "Tuesday".into()],
+                    queued: false,
+                    raised_at: 0,
+                    dialog: None,
+                }),
+            );
+            sam.has_pty = true;
+            sam.pty_id = Some("one".into());
+            app.agents = vec![sam];
+            app.choose_agent("sam".into());
+            app.sync_terminal_for_selected(cx);
+            let attached = AttachAnswer::Snapshot { pty_id: "one".into(), seq: None, bytes: b"Which day? Monday or Tuesday?".to_vec() };
+            app.message(Msg::Attached(Arc::downgrade(app.conn.as_ref().unwrap()), app.term_sync.attachment(), "t".into(), "sam".into(), attached), cx);
+            cx.invalidate();
+        });
+        let nodes = olo_kit::lint::nodes(&window);
+        let button = |name: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(name));
+        let actions = button("Actions").expect("the Actions menu");
+        let lock = button("Unlock Terminal…").expect("a lock beside Actions");
+        assert!(lock.enabled && lock.x + lock.width <= actions.x);
+        let at = point(px(lock.x + lock.width / 2.0), px(lock.y + lock.height / 2.0));
+        let click = |down| {
+            ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, down)).recv_timeout(WAIT).unwrap();
+        };
+        ask(&window, |app, cx| {
+            app.agent_message.field.update(cx, |f, cx| {
+                f.set_text("Keep this draft.", cx);
+                f.set_selection(5..9, cx);
+            });
+            app.agent_message.field.focus(cx);
+        });
+        ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).unwrap();
+        click(true);
+        ask(&window, |app, cx| {
+            app.agents[0].restart_pending = true;
+            cx.invalidate();
+        });
+        click(false);
+        let answer = |index| {
+            ask(&window, move |app, cx| {
+                assert!(app.terminal.read(cx).is_locked());
+                let alert = app.asking.as_ref().expect("the lock opens the warning").alert.unwrap();
+                alert.update(cx, move |a, cx| a.message(olo_kit::widgets::alert::AlertMessage::Choose(index), cx)).unwrap();
+            });
+        };
+        // The same agent attaches again on a host that sends no
+        // sequence numbers. A late answer must leave the new warning open.
+        let old = ask(&window, |app, cx| {
+            let old = app.asking.as_ref().expect("the first warning").question.clone();
+            app.message(Msg::ShowAgent("sam".into()), cx);
+            let again = AttachAnswer::Snapshot { pty_id: "one".into(), seq: None, bytes: b"Which day?".to_vec() };
+            app.message(Msg::Attached(Arc::downgrade(app.conn.as_ref().unwrap()), app.term_sync.attachment(), "t".into(), "sam".into(), again), cx);
+            assert!(app.asking.is_none(), "the old warning stayed open across an attach");
+            old
+        });
+        click(true);
+        click(false);
+        ask(&window, move |app, cx| app.message(Msg::ChangeAnswered(old, true), cx));
+        answer(1);
+        ask(&window, |app, cx| {
+            assert!(app.terminal.read(cx).is_locked());
+            assert_eq!(app.agent_message.field.read(cx).text(), "Keep this draft.");
+            assert_eq!(app.agent_message.field.read(cx).selection(), 5..9);
+        });
+        click(true);
+        click(false);
+        answer(0);
+        ask(&window, |app, cx| {
+            assert!(matches!(app.terminal.read(cx).lock(), Lock::Unlocked(_)));
+            assert!(matches!(app.agents[0].state, AgentState::WaitingQuestion(_)));
+            let saved: SavedWindowState = serde_json::from_str(&app.save_state(cx).unwrap()).unwrap();
+            assert_eq!(saved.unlocked_terminals, [app.agent_key("t", "sam")]);
+            assert!(saved.message_drafts.values().any(|draft| draft == "Keep this draft."));
+        });
+        let open = olo_kit::lint::nodes(&window);
+        assert!(open.iter().any(|n| n.name.as_deref() == Some("Terminal Unlocked")));
+        assert!(open.iter().any(|n| n.name.as_deref() == Some("Lock Terminal") && n.x == lock.x));
+        click(true);
+        click(false);
+        ask(&window, |app, cx| {
+            assert!(app.terminal.read(cx).is_locked());
+            assert!(app.agent_message.field.is_focused(cx));
+            assert_eq!(app.agent_message.field.read(cx).text(), "Keep this draft.");
+            assert_eq!(app.agent_message.field.read(cx).selection(), 5..9);
+            app.agents[0].state = AgentState::Stopped;
+            cx.invalidate();
+        });
+        assert!(olo_kit::lint::nodes(&window).iter().any(|n| n.name.as_deref() == Some("Unlock Terminal…") && !n.enabled));
+        assert!(!asked.try_iter().any(|r| matches!(r, Request::PtyInput { .. } | Request::AnswerQuestion { .. })));
         window.close();
     }
 

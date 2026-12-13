@@ -43,8 +43,8 @@ pub use alert::{
 };
 pub use banner::{Banner, Tone, WARNING_AMBER, banner_back, banner_height, countdown_box, countdown_box_about, verdict_mark};
 pub use buttons::{
-    ArrowButton, Button, CheckBox, DEFAULT_RING, GLYPH_BUTTON, Glyph, GlyphButton, LinkButton, MENU_MARK_ROOM, PaneSwitch, RadioButton, SMALL_BUTTON_HEIGHT, TEXT_BUTTON_PAD, TextButton, button_face,
-    button_width, button_width_of, check_box_look, check_box_width, glyph_inset, link_button_width, text_button_width,
+    ArrowButton, Button, CheckBox, DEFAULT_RING, GLYPH_BUTTON, Glyph, GlyphButton, LOCK_BUTTON_WIDTH, LinkButton, MENU_MARK_ROOM, PaneSwitch, RadioButton, SMALL_BUTTON_HEIGHT, TEXT_BUTTON_PAD,
+    TextButton, button_face, button_width, button_width_of, check_box_look, check_box_width, glyph_inset, link_button_width, lock_button, text_button_width,
 };
 pub use charts::{CellGrid, Graph, GridCell, LegendItem, SPECTRUM_LABELS, Series, Spectrum, SpectrumSeries, legend, legend_height, nice_ceiling};
 pub use color::{ColorControl, ColorWell, color_control_height};

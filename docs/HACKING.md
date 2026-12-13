@@ -5530,6 +5530,11 @@ it.
   folded workspaces), is `style::latch(g, r, open, color)`,
   BOutlineListView's: pointing right while what's under it is away,
   down while it shows (`PaneSwitch`'s too).
+- `widgets::lock_button(id, locked)` draws a closed or open padlock on a
+  small button beside plain text. Reserve `LOCK_BUTTON_WIDTH` for either
+  state. Give it a stable ID, the next action as its name and tip, and
+  the current state as its accessible value. Tab reaches the button and
+  Space presses it. The caller handles confirmation and owns the lock.
 - `widgets::GlyphButton::new(name, Glyph::Plus | Close | Minimize |
   SplitRight | SplitDown)` (`.id`, `.enabled`, `.on_click`): a small button that is
   only its mark, 18 points square (`GLYPH_BUTTON`), for an action set
@@ -48260,17 +48265,20 @@ in it is a fixture, a demo or a painted stand-in):
   a person reads back through a harness's own view; never as arrows on
   an alternate screen that asked for no reports (arrows are keys: they
   recalled history into a prompt), and a press, a drag or motion never
-  (a press selects, as with Shift). Unlock Terminal… (Actions, the
-  Agent menu, the row's context menu) asks first, Cancel the default and
-  Unlock not dressed as the safe choice; unlocked, "Terminal Unlocked"
-  says so on the head's line, a state that asks for care (the warning's
-  triangle and its ink, `caution_state`), and Lock Terminal locks it
-  again. Kept unlocked by agent while the window is open, and through a
-  re-execution of the run on the person's display (an upgrade in
-  place, app_server or the GPU lost and back); never across quitting,
-  and never onto an agent screen (the app or a window moved there
-  arrives locked: an agent has the keyboard there). A
-  person's shell is never locked, a fork's pane never written in; a
+  (a press selects, as with Shift).
+  The padlock beside Actions shows the current state in both Agent
+  headers. It shares the Unlock Terminal… warning with Actions, the
+  Agent menu and the row and terminal context menus. Return and Escape
+  cancel. Only Unlock Terminal confirms, and only for the same run and
+  attachment. Switching tabs or agents closes the warning and discards
+  any late answer.
+  The open padlock and “Terminal Unlocked” warn that typing in the
+  terminal goes to the program. Press the open lock to lock it again
+  and return to the message bar. The window remembers which agents
+  you unlocked through a reload or upgrade. Quitting clears that choice.
+  An app or window moved to an Agent Screen arrives locked because the
+  agent controls the keyboard there. A person's shell stays open and
+  the terminal of a read-only fork accepts no input. A
   job's terminal (the Jobs pane) is locked from its start
   (`TerminalView::lockable`, `Redirect::None`: it has no bar, the notice
   says so). What has no way while locked: typing into the program's own

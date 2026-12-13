@@ -142,6 +142,14 @@ pub struct LockSay {
     pub redirect: Redirect,
 }
 
+impl LockSay {
+    pub fn confirm(&self, cx: &mut WindowCx, answer: impl Fn(&Option<usize>, &mut WindowCx) + 'static) -> Option<olo_kit::LocalWindow<olo_kit::widgets::Alert>> {
+        // Cancel stays last so Return and Escape both cancel.
+        let message = format!("{}\n\n{}", self.ask, self.means);
+        olo_kit::widgets::open_alert(cx, &self.title, "warning", &message, &[self.unlock.as_str(), "Cancel"], answer)
+    }
+}
+
 /// Where what is typed in a locked terminal goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Redirect {
@@ -160,6 +168,8 @@ pub enum TerminalEvent {
     /// stops is stopped all the same (Olo Agent Armada's Auto Approve countdown, as Rex
     /// Terminal's), the key itself kept from the program.
     Refused,
+    /// The Agent window owns the confirmation for the selected run.
+    AskUnlock,
     /// Unlocked (`false`) or locked again (`true`) by the person.
     LockChanged { locked: bool },
     /// Where its rows lie changed ([`TerminalView::row_grid`]: its text's size, a new
@@ -482,12 +492,10 @@ impl TerminalView {
     /// Locked, asks to unlock it; unlocked, locks it again (which asks nothing).
     pub fn toggle_lock(&mut self, cx: &mut Cx<Self>) {
         match self.lock.clone() {
+            Lock::Locked(say) if say.redirect == Redirect::Bar => cx.emit(TerminalEvent::AskUnlock),
             Lock::Locked(say) => {
-                // (Cancel last, the default and Escape's: unlocking is the choice to make
-                // on purpose. `open_alert`.)
                 let view = cx.view_ref();
-                let message = format!("{}\n\n{}", say.ask, say.means);
-                let _ = olo_kit::widgets::open_alert(cx, &say.title, "warning", &message, &[say.unlock.as_str(), "Cancel"], move |choice, wcx| {
+                let _ = say.confirm(cx, move |choice, wcx| {
                     if *choice == Some(0) {
                         view.send(wcx, TermMsg::Command("unlocked".into()));
                     }
@@ -499,6 +507,16 @@ impl TerminalView {
                 cx.invalidate();
             }
             Lock::Open | Lock::Fork | Lock::Ended { .. } => {}
+        }
+    }
+
+    pub(super) fn unlock(&mut self, cx: &mut Cx<Self>) {
+        if let Lock::Locked(say) = self.lock.clone() {
+            self.put_lock(Lock::Unlocked(say));
+            self.clear_notice(cx);
+            self.focus.focus(cx);
+            cx.emit(TerminalEvent::LockChanged { locked: false });
+            cx.invalidate();
         }
     }
 
@@ -1492,16 +1510,7 @@ impl View for TerminalView {
                 "select-all" => self.select_all(cx),
                 "show-path" => self.show_menu_path(cx),
                 "toggle-lock" => self.toggle_lock(cx),
-                // (The question answered Unlock.)
-                "unlocked" => {
-                    if let Lock::Locked(say) = self.lock.clone() {
-                        self.put_lock(Lock::Unlocked(say));
-                        self.clear_notice(cx);
-                        self.focus.focus(cx);
-                        cx.emit(TerminalEvent::LockChanged { locked: false });
-                        cx.invalidate();
-                    }
-                }
+                "unlocked" if matches!(&self.lock, Lock::Locked(say) if say.redirect == Redirect::None) => self.unlock(cx),
                 _ => {}
             },
             TermMsg::ScrollTo(to) => self.scroll_to(to, cx),

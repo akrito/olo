@@ -1,7 +1,7 @@
 //! The selected agent above its terminal. Agent Details keeps the facts a narrow tab leaves out.
 
 use super::*;
-use olo_kit::widgets::{MENU_MARK_ROOM, PaneSwitch, button_width};
+use olo_kit::widgets::{LOCK_BUTTON_WIDTH, MENU_MARK_ROOM, PaneSwitch, button_width, lock_button};
 
 fn label_width(s: &str, size: f32, weight: FontWeight) -> f32 {
     f32::from(style::text_width(s.to_owned(), size, style::ui_font(weight))).ceil() + 1.0
@@ -83,6 +83,40 @@ impl ArmadaApp {
         facts
     }
 
+    fn terminal_button(&self, agent: &AgentView, cx: &Cx<Self>) -> Option<Element> {
+        if !settings(agent) {
+            return None;
+        }
+        let lock = self.term_lock.borrow();
+        let (locked, action, state) = match &*lock {
+            Lock::Locked(say) => (true, olo_kit::tr!("Unlock Terminal…"), say.notice.as_str()),
+            Lock::Unlocked(_) => (false, olo_kit::tr!("Lock Terminal"), olo_kit::tr!("Terminal Unlocked")),
+            _ => return None,
+        };
+        // Always let the person revoke an unlock this window remembers.
+        let reason = if !locked {
+            None
+        } else if agent.start_waits.is_some() || matches!(agent.state, AgentState::Starting) {
+            Some(olo_kit::tr!("Starting the agent…").to_owned())
+        } else if !agent.state.is_live() {
+            Some(olo_kit::tr!("{} isn't running. Start it to see its terminal.", agent.handle))
+        } else if self.conn.is_none() || !agent.has_pty || agent.pty_id.as_deref().is_none_or(|id| !self.term_sync.attached_to(id)) {
+            Some(olo_kit::tr!("Not connected").to_owned())
+        } else {
+            None
+        };
+        let button = lock_button(format!("terminal-lock-{}", agent.agent_id), locked);
+        Some(match reason {
+            Some(why) => {
+                // Disabled controls get no hover events. Let the space
+                // around the button explain why it cannot be pressed.
+                let disabled = button.enabled(false).agent_value("Button", action, why.clone());
+                olo_kit::tip::on(div().flex_shrink_0().child(disabled).into_element(), format!("terminal-unavailable-{}", agent.agent_id), why)
+            }
+            None => button.agent_value("Button", action, state.to_owned()).tip(action).on_click(cx.msg(Msg::ToggleTerminalLock)).into_element(),
+        })
+    }
+
     fn heading(&self, agent: &AgentView, room: f32, compact: bool, cx: &mut Cx<Self>) -> Element {
         let mut row = div().flex().flex_row().items_center().gap(px(m::TIGHT)).flex_1().min_w_0();
         if self.back_in_page() {
@@ -99,7 +133,11 @@ impl ArmadaApp {
             AttentionSeverity::Warning => word.color(warning_ink_on(p.panel_background, &p)),
             AttentionSeverity::None => word,
         };
+        let lock = self.terminal_button(agent, cx);
         let mut left = room - button_width("Actions", true) - MENU_MARK_ROOM - m::SPACING;
+        if lock.is_some() {
+            left -= LOCK_BUTTON_WIDTH + m::TIGHT;
+        }
         let mut below = Vec::new();
         let mut beside = Vec::new();
         let state_w = label_width(&state, style::PLAIN_SIZE, FontWeight::NORMAL);
@@ -159,7 +197,7 @@ impl ArmadaApp {
             }
             menus = menus.child(menu_button("Settings", "agent-settings", settings_menu(Menu::new("Settings"), Some(agent)), cx));
         }
-        menus = menus.child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
+        menus = menus.children(lock).child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
         // Show Agents is taller than the small buttons. Let it set the row height when present.
         let title = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(row).child(menus);
         div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(title).children(below.into_iter().map(caution_state)).into_element()
@@ -369,6 +407,7 @@ impl Run {
 #[derive(PartialEq)]
 pub(super) enum Change {
     Permissions(bool),
+    Unlock { tab: MainTab, attachment: u64, live: bool },
     Lead(Option<String>),
 }
 
@@ -401,10 +440,37 @@ impl ArmadaApp {
         }
     }
 
+    fn unlock_change(&self, agent: &AgentView) -> Change {
+        Change::Unlock { tab: self.tab, attachment: self.term_sync.attachment(), live: agent.has_pty && agent.state.is_live() }
+    }
+
+    fn still_asking(&self, question: &Question, agent: &AgentView) -> bool {
+        question.run.matches(self, agent)
+            && match question.change {
+                Change::Unlock { .. } => settings(agent) && matches!(*self.term_lock.borrow(), Lock::Locked(_)) && question.change == self.unlock_change(agent),
+                _ => self.proposed(agent).as_ref() == Some(&question.change),
+            }
+    }
+
+    pub(super) fn ask_unlock(&mut self, cx: &mut Cx<Self>) {
+        let Some(agent) = self.current_agent_ref().filter(|a| settings(a)) else { return };
+        let Some(run) = Run::new(self, agent) else { return };
+        if self.asking.is_some() {
+            return;
+        }
+        let lock = self.term_lock.borrow();
+        let Lock::Locked(say) = &*lock else { return };
+        let question = Arc::new(Question { run, change: self.unlock_change(agent) });
+        let which = question.clone();
+        let answer = cx.msg_with(move |choice: &Option<usize>| Msg::ChangeAnswered(which.clone(), *choice == Some(0)));
+        if let Some(alert) = say.confirm(cx, answer) {
+            self.asking = Some(Asking { question, alert: Some(alert) });
+        }
+    }
+
     pub(super) fn check_question(&mut self, cx: &mut Cx<Self>) {
         if let Some(open) = &self.asking
-            && ((matches!(open.question.change, Change::Lead(_)) && self.tab != MainTab::Agent)
-                || !self.current_agent().is_some_and(|a| open.question.run.matches(self, &a) && self.proposed(&a).as_ref() == Some(&open.question.change)))
+            && ((matches!(open.question.change, Change::Lead(_)) && self.tab != MainTab::Agent) || !self.current_agent().is_some_and(|a| self.still_asking(&open.question, &a)))
         {
             self.drop_question(cx);
         }
@@ -455,8 +521,9 @@ impl ArmadaApp {
         }
         self.drop_question(cx);
         cx.invalidate();
-        let Some(a) = self.current_agent().filter(|a| yes && which.run.matches(self, a) && self.proposed(a).as_ref() == Some(&which.change)) else { return };
+        let Some(a) = self.current_agent().filter(|a| yes && self.still_asking(&which, a)) else { return };
         match which.change {
+            Change::Unlock { .. } => self.terminal.update(cx, |t, cx| t.unlock(cx)),
             Change::Lead(_) => self.run_daemon_action(Request::TreeAdopt { tree_id: a.tree_id, new_owner_handle: a.handle, from_fork: true }, olo_kit::words::tr("This fork is the project’s lead now."), cx),
             Change::Permissions(enable) => self.run_daemon_action(Request::AgentSetAssist {
                 tree_id: a.tree_id,
@@ -595,7 +662,7 @@ impl ArmadaApp {
         let mut line = div().flex().flex_row().items_center().gap(px(m::TIGHT)).child(caution_state(mark));
         let left = elevation::banner(until, now);
         let time = olo_kit::tr!("ends {}", olo_kit::when::time(until, olo_kit::when::twenty_four_hour()));
-        let required = caution_width(mark) + label_width(&left, style::SMALL_SIZE, FontWeight::NORMAL) + 2.0 * m::TIGHT + button_width("End Elevation", true);
+        let required = access_line_width(mark, &left);
         let said = if required + label_width(&time, style::SMALL_SIZE, FontWeight::NORMAL) + m::SPACING * 2.0 <= room { format!("{left} · {time}") } else { left };
         line = line.child(StringView::new(said).small(true).dim(true).beside(style::PLAIN_SIZE).height(HEAD_ROW));
         let end = Button::new("End Elevation").id("end-elevation-now").small().beside(style::PLAIN_SIZE).on_click(cx.msg(Msg::ElevationEnd));
@@ -609,6 +676,10 @@ impl ArmadaApp {
     }
 }
 
+fn access_line_width(mark: &str, left: &str) -> f32 {
+    caution_width(mark) + label_width(left, style::SMALL_SIZE, FontWeight::NORMAL) + 2.0 * m::TIGHT + button_width("End Elevation", true)
+}
+
 fn refusal_label(refused: &olo_armada_proto::AutoModeRefused) -> String {
     olo_kit::tr!("Refusals ({})…", refused.count)
 }
@@ -620,7 +691,11 @@ pub(super) fn refusals(refused: &olo_armada_proto::AutoModeRefused, cx: &Cx<Arma
 impl ArmadaApp {
     pub(super) fn short_head(&self, agent: &AgentView, page: f32, now: i64, cx: &mut Cx<Self>) -> Element {
         let mut row = div().flex().flex_row().w_full().items_center().gap(px(m::TIGHT));
+        let lock = self.terminal_button(agent, cx);
         let mut room = page - button_width("Actions", true) - MENU_MARK_ROOM - m::SPACING;
+        if lock.is_some() {
+            room -= LOCK_BUTTON_WIDTH + m::TIGHT;
+        }
         if self.back_in_page() {
             row = row.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
             room -= m::CONTROL_HEIGHT + m::TIGHT;
@@ -632,16 +707,29 @@ impl ArmadaApp {
             room -= olo_kit::widgets::button_width_of(refusal_label(history), true) + m::TIGHT;
             row = row.child(refusals(history, cx));
         }
+        let active = elevation::active(agent, now);
+        let keep = active.map_or(0.0, |a| 2.0 * m::CARD_INSET + 2.0 + access_line_width(olo_kit::tr!("Passwordless sudo"), &elevation::banner(a.until_epoch_secs, now)));
+        let mut below = Vec::new();
         for label in warnings(agent, matches!(*self.term_lock.borrow(), Lock::Unlocked(_))) {
-            room -= caution_width(label) + m::TIGHT;
-            row = row.child(caution_state(label));
+            let cost = caution_width(label) + m::TIGHT;
+            if room >= cost + keep {
+                room -= cost;
+                row = row.child(caution_state(label));
+            } else {
+                below.push(caution_state(label));
+            }
         }
         let mut space = div().flex_1().min_w_0();
-        if let Some(active) = elevation::active(agent, now) {
+        if let Some(active) = active {
             space = space.child(self.access_banner(active.until_epoch_secs, now, room, cx));
         } else if agent.lineage.read_only_fork {
             space = space.child(self.fork_banner(agent, room, cx));
         }
-        row.child(space).child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx)).into_element()
+        let row = row.child(space).children(lock).child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
+        if below.is_empty() {
+            return row.into_element();
+        }
+        let warnings = div().flex().flex_row().flex_wrap().gap(px(m::TIGHT)).children(below);
+        div().flex().flex_col().w_full().gap(px(m::TIGHT)).child(row).child(warnings).into_element()
     }
 }

@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### The terminal lock beside Actions
+
+*23:07* — An open padlock warns that typing in the terminal goes to the program. Click it to return to the message bar without answering the approval request.
+
+![The terminal lock beside Actions](2026-12-13/230717-the-terminal-lock-beside-actions.png)
+
 ### Passwords reports automatic approval
 
 *21:49* — When the session confirms that Approve Without Asking covers the request, Passwords names the program and the action. It leaves the camera and fingerprint reader alone.

@@ -74,6 +74,8 @@ pub struct TermSync {
     /// The terminal the copy is of and the number of the last change it holds: none till a
     /// numbered snapshot of it is loaded, or where one is missing.
     at: Option<(String, u64)>,
+    /// Older hosts send a snapshot without a sequence number.
+    unnumbered: Option<String>,
     /// Pushed while the copy had no place, or while a snapshot is asked for (applied to
     /// the copy in step as well): applied after the snapshot, from its number on.
     kept: VecDeque<(String, u64, Change)>,
@@ -114,6 +116,15 @@ impl TermSync {
         Some(self.asks)
     }
 
+    pub fn attached_to(&self, pty: &str) -> bool {
+        self.at.as_ref().map(|(id, _)| id.as_str()).or(self.unnumbered.as_deref()) == Some(pty)
+    }
+
+    /// Changes on every attach, even when the same agent comes back.
+    pub fn attachment(&self) -> u64 {
+        self.asks
+    }
+
     /// Whether ask `n` is the one waiting for its answer.
     pub fn asking(&self, n: u64) -> bool {
         self.asked == Some(n)
@@ -134,6 +145,7 @@ impl TermSync {
         let mut out = Vec::new();
         match answer {
             Answer::Snapshot { pty_id, seq: Some(seq), bytes } => {
+                self.unnumbered = None;
                 self.refused = false;
                 out.push(Do::Load { bytes, numbered: true });
                 // (What was let go of after the snapshot's last change is missing from it.)
@@ -162,7 +174,8 @@ impl TermSync {
                 }
             }
             // (From a daemon that numbers nothing: loaded, and what comes written as it comes.)
-            Answer::Snapshot { seq: None, bytes, .. } => {
+            Answer::Snapshot { pty_id, seq: None, bytes } => {
+                self.unnumbered = Some(pty_id);
                 self.refused = false;
                 out.push(Do::Load { bytes, numbered: false });
                 self.clear_kept();
