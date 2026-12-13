@@ -27367,14 +27367,38 @@ A running program is using this account.
 Replace the sign-in for this standby account?
 इस आरक्षित खाते का साइन इन बदलें?
 
-The pool could not save this sign-in.
-पूल इस साइन इन को सहेज नहीं सका।
-
-Retry
-फिर से कोशिश करें
-
 The sign-in terminal disconnected.
 साइन इन टर्मिनल का कनेक्शन टूट गया।
 
-The program has exited. Close the terminal to save the sign-in.
-प्रोग्राम बंद हो गया है। साइन इन सहेजने के लिए टर्मिनल बंद करें।
+Add {} Account
+{} खाता जोड़ें
+
+Save Account
+खाता सहेजें
+
+Sign-in ended
+साइन इन समाप्त हुआ
+
+Reconnect before the sign-in expires to continue.
+जारी रखने के लिए साइन इन की समय सीमा खत्म होने से पहले दोबारा कनेक्ट करें।
+
+Account Pool couldn’t save this sign-in.
+Account Pool इस साइन इन को सहेज नहीं सका।
+
+Cancel discards the unsaved sign-in.
+रद्द करने पर यह साइन इन बिना सहेजे हटा दिया जाएगा।
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool पुराने साइन इन को हटा देगा। खाता आरक्षित रहेगा।
+
+Account Pool kept the existing sign-in.
+Account Pool ने मौजूदा साइन इन को बनाए रखा।
+
+The program keeps its account and continues working.
+प्रोग्राम उसी खाते से काम करता रहेगा।
+
+Running programs keep their current accounts.
+चल रहे प्रोग्राम अपने मौजूदा खातों का उपयोग करते रहेंगे।
+
+Try Again opens a new sign-in terminal.
+“फिर कोशिश करें” से साइन इन के लिए नया टर्मिनल खुलता है।

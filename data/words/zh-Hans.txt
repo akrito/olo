@@ -27103,14 +27103,38 @@ A running program is using this account.
 Replace the sign-in for this standby account?
 要替换此备用账号的登录信息吗？
 
-The pool could not save this sign-in.
-账号池无法保存此次登录信息。
-
-Retry
-重试
-
 The sign-in terminal disconnected.
 登录终端已断开连接。
 
-The program has exited. Close the terminal to save the sign-in.
-程序已退出。请关闭终端以保存登录信息。
+Add {} Account
+添加 {} 账号
+
+Save Account
+保存账号
+
+Sign-in ended
+登录已结束
+
+Reconnect before the sign-in expires to continue.
+请在登录超时前重新连接以继续。
+
+Account Pool couldn’t save this sign-in.
+Account Pool 无法保存此次登录信息。
+
+Cancel discards the unsaved sign-in.
+取消将丢弃未保存的登录信息。
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool 将丢弃原来的登录信息。此账号仍为备用账号。
+
+Account Pool kept the existing sign-in.
+Account Pool 保留了现有的登录信息。
+
+The program keeps its account and continues working.
+该程序将继续使用原账号工作。
+
+Running programs keep their current accounts.
+正在运行的程序会继续使用当前账号。
+
+Try Again opens a new sign-in terminal.
+选择“重试”会打开新的登录终端。

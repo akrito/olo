@@ -27364,14 +27364,38 @@ Ein laufendes Programm verwendet dieses Konto.
 Replace the sign-in for this standby account?
 Die Anmeldung für dieses Reservekonto ersetzen?
 
-The pool could not save this sign-in.
-Der Pool konnte diese Anmeldung nicht speichern.
-
-Retry
-Erneut speichern
-
 The sign-in terminal disconnected.
 Die Verbindung zum Anmeldeterminal wurde getrennt.
 
-The program has exited. Close the terminal to save the sign-in.
-Das Programm ist beendet. Schließen Sie das Terminal, um die Anmeldung zu speichern.
+Add {} Account
+{}-Konto hinzufügen
+
+Save Account
+Konto speichern
+
+Sign-in ended
+Anmeldung beendet
+
+Reconnect before the sign-in expires to continue.
+Stellen Sie die Verbindung wieder her, bevor die Anmeldung abläuft.
+
+Account Pool couldn’t save this sign-in.
+Account Pool konnte diese Anmeldung nicht speichern.
+
+Cancel discards the unsaved sign-in.
+Wenn Sie abbrechen, geht die ungespeicherte Anmeldung verloren.
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool verwirft die bisherige Anmeldung. Das Konto bleibt in Reserve.
+
+Account Pool kept the existing sign-in.
+Account Pool hat die bisherige Anmeldung beibehalten.
+
+The program keeps its account and continues working.
+Das Programm arbeitet mit demselben Konto weiter.
+
+Running programs keep their current accounts.
+Laufende Programme behalten ihre bisherigen Konten.
+
+Try Again opens a new sign-in terminal.
+„Erneut versuchen“ öffnet ein neues Terminal für die Anmeldung.

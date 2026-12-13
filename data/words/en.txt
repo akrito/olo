@@ -9034,7 +9034,15 @@ Account added
 This account is already active.
 A running program is using this account.
 Replace the sign-in for this standby account?
-The pool could not save this sign-in.
-Retry
 The sign-in terminal disconnected.
-The program has exited. Close the terminal to save the sign-in.
+Add {} Account
+Save Account
+Sign-in ended
+Reconnect before the sign-in expires to continue.
+Account Pool couldn’t save this sign-in.
+Cancel discards the unsaved sign-in.
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool kept the existing sign-in.
+The program keeps its account and continues working.
+Running programs keep their current accounts.
+Try Again opens a new sign-in terminal.

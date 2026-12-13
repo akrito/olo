@@ -33852,15 +33852,19 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     last 64 KiB of output in memory for this purpose. The app clears
     the terminal on disconnect. No saved window, activity record,
     agent terminal, history or handover carries its contents or key.
+    The private terminal ignores `OLO_ARMADA_TERM_DUMP` in debug builds.
     A move or reload loses the key. These checks govern Armada’s
     interfaces. Processes sharing the same Unix account still share
     that account’s file permissions.
   - The ten minutes for sign-in run from the first connection. A
     reconnect cannot extend them. Daemon replacement waits until
-    sign-in ends. A hard stop cancels it. Both process exit and
-    an explicit Close are needed to save. Adding or replacing an
-    account never moves a running conversation to another account
-    or resumes one. Only fixtures open the dialog at this stage.
+    sign-in ends. A hard stop cancels it. While the program runs,
+    Return goes to its terminal and the dialog offers only Cancel.
+    Once it exits, Save Account becomes the default. Try Again opens
+    a clean terminal after an incomplete sign-in or retries the same
+    save after a storage error. Adding or replacing an account never
+    moves a running conversation to another account or resumes one.
+    Only fixtures open the dialog at this stage.
   - On pool socket v3, `account_pool` revision 1 also accepts a
     private `login` request from the verified daemon. It names the
     provider and a fresh 16-digit hexadecimal operation ID. The host
@@ -33872,7 +33876,7 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   - The daemon sends `C` to capture, `Y` to confirm a standby replacement,
     `R` to retry or `X` to cancel. The host replies `?` for confirmation,
     `B` for an active account in use, `=` for an idle active account,
-    `R` for Retry, `N` for no account or `A` for a durable save.
+    `R` for Try Again, `N` for no account or `A` for a durable save.
     The first account becomes active. Other accounts go on standby.
     Replacing one requires the same identity and revision the host
     offered. Neither path changes a running program’s files.

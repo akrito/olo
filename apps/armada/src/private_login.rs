@@ -39,8 +39,12 @@ enum Msg {
     Dismiss,
 }
 
-fn options() -> WindowOptions {
-    WindowOptions { fixed: true, ..WindowOptions::new("Add Account", 660., 120.).dialog().child().fits_content() }
+fn title(program: CliKind) -> String {
+    olo_kit::tr!("Add {} Account", program.display_name())
+}
+
+fn options(program: CliKind) -> WindowOptions {
+    WindowOptions { fixed: true, ..WindowOptions::new(title(program), 660., 120.).dialog().child().fits_content() }
 }
 
 // Providers supplies the current connection and presence ticket when
@@ -50,7 +54,7 @@ pub(super) fn open(program: CliKind, connection: impl Fn() -> Option<(Arc<Armada
         let (conn, ticket) = connection().ok_or(io::ErrorKind::NotConnected)?;
         conn.open_login(ticket, program).map_err(|_| io::ErrorKind::NotConnected.into())
     });
-    open_window(options(), move |cx| Dialog::new(program, dial, cx));
+    open_window(options(program), move |cx| Dialog::new(program, dial, cx));
 }
 
 impl Dialog {
@@ -62,7 +66,7 @@ impl Dialog {
                 let bytes = [cols.to_be_bytes(), rows.to_be_bytes()].concat();
                 resized.send(wcx, Msg::Send(Kind::Size, Zeroizing::new(bytes)));
             })),
-        ));
+        ).without_debug_dump());
         let mut dlg = Self { program, dial, terminal, sender: None, phase: Kind::Start, key: None, epoch: 0, disconnected: false };
         dlg.connect(cx);
         dlg
@@ -139,7 +143,10 @@ impl View for Dialog {
                     self.terminal.focus(cx);
                 }
                 Output => self.terminal.update(cx, |term, cx| term.write_vt(&bytes, cx)),
-                Exited => self.phase = Exited,
+                Exited => {
+                    self.phase = Exited;
+                    cx.blur();
+                }
                 Standby | SaveFailed | NoAccount | AlreadyActive | InUse | Added => {
                     self.phase = kind;
                     self.terminal.update(cx, |term, cx| term.empty(cx));
@@ -164,39 +171,48 @@ impl View for Dialog {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         use Kind::*;
-        let (title, action, verb) = if self.disconnected {
-            ("The sign-in terminal disconnected.", "Reconnect", Msg::Again)
-        } else {
-            let send = |kind| Msg::Send(kind, Zeroizing::new(Vec::new()));
-            match self.phase {
-                SaveFailed => ("The pool could not save this sign-in.", "Retry", send(Retry)),
-                Standby => ("Replace the sign-in for this standby account?", "Replace", send(Confirm)),
-                AlreadyActive => ("This account is already active.", "Close", Msg::Dismiss),
-                InUse => ("A running program is using this account.", "Close", Msg::Dismiss),
-                Added => ("Account added", "Close", Msg::Dismiss),
-                NoAccount => ("No account added", "Try Again", Msg::Again),
-                Exited => ("The program has exited. Close the terminal to save the sign-in.", "Close", send(Close)),
-                _ => ("Signing in", "Close", send(Close)),
-            }
-        };
-        let mut buttons = button_row();
-        if !matches!(verb, Msg::Dismiss) {
-            let cancel = match self.phase {
-                _ if self.disconnected => Msg::Dismiss,
-                Standby => Msg::Send(Decline, Zeroizing::new(Vec::new())),
-                NoAccount => Msg::Dismiss,
-                _ => Msg::Send(Cancel, Zeroizing::new(Vec::new())),
+        let send = |kind| Msg::Send(kind, Zeroizing::new(Vec::new()));
+        let cancel = |msg| Button::new("Cancel").on_click(cx.msg(msg));
+        let mut col = div().w_full().flex().flex_col().gap(px(m::SPACING)).p(px(m::WINDOW_INSET));
+        if !self.disconnected && matches!(self.phase, Start | Exited) {
+            let mut buttons = button_row().child(cancel(send(Cancel)));
+            let heading = if self.phase == Exited {
+                buttons = buttons.child(Button::new("Save Account").default(true).on_click(cx.msg(send(Close))));
+                "Sign-in ended"
+            } else {
+                "Signing in"
             };
-            buttons = buttons.child(Button::new("Cancel").on_click(cx.msg(cancel)));
+            col = col.child(StringView::new(heading).bold(true))
+                .child(div().h(px(256.)).w_full().child(self.terminal.element()))
+                .child(buttons);
+        } else {
+            let close = || button_row().child(Button::new("Close").default(true).on_click(cx.msg(Msg::Dismiss)));
+            let again = |dismiss, retry| button_row().child(cancel(dismiss))
+                .child(Button::new("Try Again").default(true).on_click(cx.msg(retry)));
+            let (title, detail, buttons) = if self.disconnected {
+                ("The sign-in terminal disconnected.", "Reconnect before the sign-in expires to continue.",
+                    button_row().child(cancel(Msg::Dismiss)).child(Button::new("Reconnect").default(true).on_click(cx.msg(Msg::Again))))
+            } else {
+                match self.phase {
+                    SaveFailed => ("Account Pool couldn’t save this sign-in.", "Cancel discards the unsaved sign-in.", again(send(Cancel), send(Retry))),
+                    Standby => ("Replace the sign-in for this standby account?", "Account Pool will discard the old sign-in. The account will stay on standby.",
+                        crate::keep_or_go(cx, Button::new("Replace").on_click(cx.msg(send(Confirm))), "Cancel", send(Decline))),
+                    AlreadyActive => ("This account is already active.", "Account Pool kept the existing sign-in.", close()),
+                    InUse => ("A running program is using this account.", "The program keeps its account and continues working.", close()),
+                    Added => ("Account added", "Running programs keep their current accounts.", close()),
+                    NoAccount => ("No account added", "Try Again opens a new sign-in terminal.", again(Msg::Dismiss, Msg::Again)),
+                    _ => unreachable!(),
+                }
+            };
+            let (icon, accent) = if !self.disconnected && matches!(self.phase, AlreadyActive | Added) {
+                ("info", crate::theme::palette().keyboard_navigation)
+            } else {
+                ("warning", olo_kit::widgets::WARNING_AMBER)
+            };
+            let body = vec![StringView::new(detail).wrap(true).into_element()];
+            col = col.child(crate::beos_alert_card("private-login-outcome", icon, accent, title, body, buttons));
         }
-        buttons = buttons.child(Button::new(action).on_click(cx.msg(verb)));
-        let mut col = div().w_full().flex().flex_col().gap(px(m::SPACING)).p(px(m::WINDOW_INSET))
-            .child(StringView::new(self.program.display_name()).bold(true))
-            .child(StringView::new(title).wrap(true));
-        if matches!(self.phase, Start | Exited) && !self.disconnected {
-            col = col.child(div().h(px(256.)).w_full().child(self.terminal.element()));
-        }
-        crate::dialog_csd_wrap("Add Account", "private-login", col.child(buttons).into_element(), cx)
+        crate::dialog_csd_wrap(&title(self.program), "private-login", col.into_element(), cx)
     }
 }
 
@@ -204,10 +220,44 @@ impl View for Dialog {
 fn private_bytes_never_go_with_a_window_on_move_or_reload() {
     use std::{sync::Mutex, time::Duration};
     const HANG_GUARD: Duration = Duration::from_secs(75);
+    // TerminalView reads the dump setting once per process.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("ARMADA_TEST_LOGIN_DUMP").is_none() {
+        use tokio::io::AsyncReadExt as _;
+        const TEST: &str = "private_login::private_bytes_never_go_with_a_window_on_move_or_reload";
+        let home = crate::test_dir::TestDir::new("login");
+        let dump = home.join("screen.json");
+        let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
+        command.args(["--exact", TEST])
+            .env_clear().current_dir(&*home)
+            .env("HOME", &*home).env("TMPDIR", &*home)
+            .env("CODEX_HOME", home.join("codex")).env("CLAUDE_CONFIG_DIR", home.join("claude"))
+            .env("XDG_RUNTIME_DIR", &*home)
+            .env("ARMADA_TEST_LOGIN_DUMP", "1").env("OLO_ARMADA_TERM_DUMP", &dump)
+            .stdout(std::process::Stdio::piped());
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let mut child = command.spawn().unwrap();
+            let mut stdout = child.stdout.take().unwrap();
+            let mut report = String::new();
+            let result = tokio::time::timeout(HANG_GUARD, async {
+                stdout.read_to_string(&mut report).await.unwrap();
+                child.wait().await.unwrap()
+            }).await;
+            let Ok(status) = result else {
+                let _ = child.kill().await;
+                panic!("{TEST} exceeded the 75 s hang guard");
+            };
+            assert!(status.success() && report.contains("1 passed"), "{TEST} did not pass in the child: {report}");
+        });
+        assert!(!dump.exists(), "the private terminal wrote a debug dump");
+        return;
+    }
+    let _lint = olo_kit::lint::Lint::new();
     let (app, mut server) = UnixStream::pair().unwrap();
     server.set_read_timeout(Some(HANG_GUARD)).unwrap();
     let socket = Mutex::new(Some(app));
-    let win = open_window(options(), move |cx| Dialog::new(CliKind::Codex,
+    let win = open_window(options(CliKind::Codex), move |cx| Dialog::new(CliKind::Codex,
         Arc::new(move || socket.lock().unwrap().take().ok_or(io::ErrorKind::NotConnected.into())), cx));
     assert_eq!(Kind::read(&mut server).unwrap().0, Kind::Start);
     let (tx, rx) = mpsc::channel();
@@ -218,10 +268,15 @@ fn private_bytes_never_go_with_a_window_on_move_or_reload() {
         dlg.message(Msg::Send(Kind::Input, Zeroizing::new(b"fictional input".to_vec())), cx);
         let shown = dlg.terminal.read(cx).copy_text().contains("fictional output");
         let private = dlg.save_state(cx).is_none();
-        dlg.message(Msg::Gone(epoch), cx);
+        cx.after_flush(move |_| tx.send((shown, private)).unwrap());
+    });
+    assert_eq!(rx.recv_timeout(HANG_GUARD).unwrap(), (true, true));
+    let (tx, rx) = mpsc::channel();
+    win.update(move |dlg, cx| {
+        dlg.message(Msg::Gone(dlg.epoch), cx);
         let cleared = !dlg.terminal.read(cx).copy_text().contains("fictional output");
         let detached = dlg.save_state(cx).is_none();
-        tx.send((shown, private, cleared, detached)).unwrap();
+        tx.send((cleared, detached)).unwrap();
         cx.close_window();
     });
     loop {
@@ -230,5 +285,42 @@ fn private_bytes_never_go_with_a_window_on_move_or_reload() {
         assert!(kind == Kind::Input && *bytes == b"fictional input");
         break;
     }
-    assert_eq!(rx.recv_timeout(HANG_GUARD).unwrap(), (true, true, true, true));
+    assert_eq!(rx.recv_timeout(HANG_GUARD).unwrap(), (true, true));
+}
+
+#[test]
+fn return_belongs_to_the_program_until_it_exits_then_saves_the_account() {
+    use std::{sync::Mutex, time::Duration};
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+    let _lint = olo_kit::lint::Lint::new();
+    let (app, mut server) = UnixStream::pair().unwrap();
+    server.set_read_timeout(Some(HANG_GUARD)).unwrap();
+    let socket = Mutex::new(Some(app));
+    let win = open_window(options(CliKind::Codex), move |cx| Dialog::new(CliKind::Codex,
+        Arc::new(move || socket.lock().unwrap().take().ok_or(io::ErrorKind::NotConnected.into())), cx));
+    assert_eq!(Kind::read(&mut server).unwrap().0, Kind::Start);
+    for (phase, expected, command) in [
+        (Kind::Key, vec!["Cancel"], Kind::Input),
+        (Kind::Exited, vec!["Cancel", "Save Account"], Kind::Close),
+    ] {
+        let (tx, rx) = mpsc::channel();
+        win.update(move |dlg, cx| {
+            let bytes = if phase == Kind::Key { vec![7; 32] } else { Vec::new() };
+            dlg.message(Msg::Incoming(dlg.epoch, phase, Zeroizing::new(bytes)), cx);
+            cx.after_flush(move |_| tx.send(()).unwrap());
+        });
+        rx.recv_timeout(HANG_GUARD).unwrap();
+        let buttons: Vec<_> = olo_kit::lint::nodes(&win).into_iter().filter(|n| n.role == "Button").filter_map(|n| n.name).collect();
+        assert_eq!(buttons, expected);
+        let (tx, rx) = mpsc::channel();
+        win.update(move |_, cx| tx.send(cx.headless_key("enter")).unwrap());
+        rx.recv_timeout(HANG_GUARD).unwrap().recv_timeout(HANG_GUARD).unwrap();
+        loop {
+            let (kind, _) = Kind::read(&mut server).unwrap();
+            if kind == Kind::Size { continue }
+            assert_eq!(kind, command);
+            break;
+        }
+    }
+    win.update(|_, cx| cx.close_window());
 }

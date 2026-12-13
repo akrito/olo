@@ -302,6 +302,7 @@ pub struct TerminalView {
     /// The height of the band its standing words had when it was last prepared, in points
     /// ([`TerminalView::band`]): where it changes, its rows have moved.
     band_was: f32,
+    allow_debug_dump: bool,
     /// How many times its text was measured ([`Self::metrics_at`]).
     #[cfg(test)]
     measured: Cell<u32>,
@@ -349,9 +350,16 @@ impl TerminalView {
             blank: false,
             waiting: None,
             band_was: 0.0,
+            allow_debug_dump: true,
             #[cfg(test)]
             measured: Cell::new(0),
         }
+    }
+
+    /// Sign-in screens must stay private even during a terminal check.
+    pub fn without_debug_dump(mut self) -> Self {
+        self.allow_debug_dump = false;
+        self
     }
 
     /// Where a key pressed goes with its name ([`OnKey`]).
@@ -1540,7 +1548,9 @@ impl View for TerminalView {
             }))
             .child(
                 cx.canvas(move |this, g, b| {
-                    this.dump();
+                    if this.allow_debug_dump {
+                        this.dump();
+                    }
                     let (Some(theme), Some(metrics)) = (&this.theme, &this.metrics) else { return };
                     let inner = style::inset(g, b, BORDER_INSET);
                     let (copy, whole) = this.copy_rect(inner, metrics);

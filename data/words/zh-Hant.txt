@@ -27103,14 +27103,38 @@ A running program is using this account.
 Replace the sign-in for this standby account?
 要取代這個備用帳號的登入資訊嗎？
 
-The pool could not save this sign-in.
-帳號池無法儲存這次登入資訊。
-
-Retry
-重試
-
 The sign-in terminal disconnected.
 登入終端機已中斷連線。
 
-The program has exited. Close the terminal to save the sign-in.
-程式已結束。請關閉終端機以儲存登入資訊。
+Add {} Account
+加入 {} 帳號
+
+Save Account
+儲存帳號
+
+Sign-in ended
+登入已結束
+
+Reconnect before the sign-in expires to continue.
+請在登入逾時前重新連線以繼續。
+
+Account Pool couldn’t save this sign-in.
+Account Pool 無法儲存這次的登入資訊。
+
+Cancel discards the unsaved sign-in.
+取消會捨棄未儲存的登入資訊。
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool 將捨棄原本的登入資訊。此帳號仍為備用帳號。
+
+Account Pool kept the existing sign-in.
+Account Pool 保留了現有的登入資訊。
+
+The program keeps its account and continues working.
+程式會繼續使用原本的帳號工作。
+
+Running programs keep their current accounts.
+執行中的程式會繼續使用目前的帳號。
+
+Try Again opens a new sign-in terminal.
+選擇「再試一次」會開啟新的登入終端機。

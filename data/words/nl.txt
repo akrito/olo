@@ -27364,14 +27364,38 @@ Een actief programma gebruikt dit account.
 Replace the sign-in for this standby account?
 De aanmelding voor dit reserveaccount vervangen?
 
-The pool could not save this sign-in.
-De pool kon deze aanmelding niet opslaan.
-
-Retry
-Opnieuw proberen
-
 The sign-in terminal disconnected.
 De verbinding met de aanmeldterminal is verbroken.
 
-The program has exited. Close the terminal to save the sign-in.
-Het programma is afgesloten. Sluit de terminal om de aanmelding op te slaan.
+Add {} Account
+{}-account toevoegen
+
+Save Account
+Account opslaan
+
+Sign-in ended
+Aanmelding beëindigd
+
+Reconnect before the sign-in expires to continue.
+Maak opnieuw verbinding voordat de aanmelding verloopt om door te gaan.
+
+Account Pool couldn’t save this sign-in.
+Account Pool kon deze aanmelding niet opslaan.
+
+Cancel discards the unsaved sign-in.
+Als u annuleert, vervalt de niet-opgeslagen aanmelding.
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool verwijdert de oude aanmelding. Het account blijft in reserve.
+
+Account Pool kept the existing sign-in.
+Account Pool heeft de bestaande aanmelding behouden.
+
+The program keeps its account and continues working.
+Het programma werkt verder met hetzelfde account.
+
+Running programs keep their current accounts.
+Actieve programma’s behouden hun huidige accounts.
+
+Try Again opens a new sign-in terminal.
+“Opnieuw proberen” opent een nieuwe aanmeldterminal.

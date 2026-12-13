@@ -27103,14 +27103,38 @@ A running program is using this account.
 Replace the sign-in for this standby account?
 이 대기 계정의 로그인 정보를 교체할까요?
 
-The pool could not save this sign-in.
-풀에서 이 로그인 정보를 저장하지 못했습니다.
-
-Retry
-다시 시도
-
 The sign-in terminal disconnected.
 로그인 터미널 연결이 끊어졌습니다.
 
-The program has exited. Close the terminal to save the sign-in.
-프로그램이 종료되었습니다. 로그인 정보를 저장하려면 터미널을 닫으세요.
+Add {} Account
+{} 계정 추가
+
+Save Account
+계정 저장
+
+Sign-in ended
+로그인 종료
+
+Reconnect before the sign-in expires to continue.
+계속하려면 로그인 시간이 만료되기 전에 다시 연결하세요.
+
+Account Pool couldn’t save this sign-in.
+Account Pool에서 이 로그인 정보를 저장하지 못했습니다.
+
+Cancel discards the unsaved sign-in.
+취소하면 저장하지 않은 로그인 정보가 삭제됩니다.
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool에서 이전 로그인 정보를 삭제합니다. 계정은 대기 상태로 유지됩니다.
+
+Account Pool kept the existing sign-in.
+Account Pool에서 기존 로그인 정보를 유지했습니다.
+
+The program keeps its account and continues working.
+프로그램은 같은 계정으로 계속 작업합니다.
+
+Running programs keep their current accounts.
+실행 중인 프로그램은 현재 계정을 계속 사용합니다.
+
+Try Again opens a new sign-in terminal.
+“다시 시도”를 선택하면 새 로그인 터미널이 열립니다.

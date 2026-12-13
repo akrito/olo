@@ -27368,14 +27368,38 @@ Un programme en cours utilise ce compte.
 Replace the sign-in for this standby account?
 Remplacer la connexion de ce compte de réserve ?
 
-The pool could not save this sign-in.
-Le groupe n’a pas pu enregistrer cette connexion.
-
-Retry
-Réessayer
-
 The sign-in terminal disconnected.
 Le terminal de connexion a été déconnecté.
 
-The program has exited. Close the terminal to save the sign-in.
-Le programme est terminé. Fermez le terminal pour enregistrer la connexion.
+Add {} Account
+Ajouter un compte {}
+
+Save Account
+Enregistrer le compte
+
+Sign-in ended
+Connexion terminée
+
+Reconnect before the sign-in expires to continue.
+Reconnectez-vous avant l’expiration de la connexion pour continuer.
+
+Account Pool couldn’t save this sign-in.
+Account Pool n’a pas pu enregistrer cette connexion.
+
+Cancel discards the unsaved sign-in.
+Si vous annulez, la connexion non enregistrée sera perdue.
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool supprimera l’ancienne connexion. Le compte restera en réserve.
+
+Account Pool kept the existing sign-in.
+Account Pool a conservé la connexion existante.
+
+The program keeps its account and continues working.
+Le programme continue de fonctionner avec le même compte.
+
+Running programs keep their current accounts.
+Les programmes en cours conservent leurs comptes actuels.
+
+Try Again opens a new sign-in terminal.
+« Réessayer » ouvre un nouveau terminal de connexion.

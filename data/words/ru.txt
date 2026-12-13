@@ -27889,14 +27889,38 @@ A running program is using this account.
 Replace the sign-in for this standby account?
 Заменить данные входа для этого резервного аккаунта?
 
-The pool could not save this sign-in.
-Пулу не удалось сохранить данные входа.
-
-Retry
-Повторить
-
 The sign-in terminal disconnected.
 Связь с терминалом входа прервана.
 
-The program has exited. Close the terminal to save the sign-in.
-Программа завершилась. Закройте терминал, чтобы сохранить данные входа.
+Add {} Account
+Добавить учётную запись {}
+
+Save Account
+Сохранить учётную запись
+
+Sign-in ended
+Вход завершён
+
+Reconnect before the sign-in expires to continue.
+Чтобы продолжить, подключитесь снова до истечения срока входа.
+
+Account Pool couldn’t save this sign-in.
+Account Pool не удалось сохранить данные входа.
+
+Cancel discards the unsaved sign-in.
+При отмене несохранённые данные входа будут удалены.
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool удалит прежние данные входа. Учётная запись останется в резерве.
+
+Account Pool kept the existing sign-in.
+Account Pool сохранил прежние данные входа.
+
+The program keeps its account and continues working.
+Программа продолжит работу с той же учётной записью.
+
+Running programs keep their current accounts.
+Запущенные программы продолжат использовать текущие учётные записи.
+
+Try Again opens a new sign-in terminal.
+«Попробовать снова» открывает новый терминал для входа.

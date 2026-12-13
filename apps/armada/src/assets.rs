@@ -17,6 +17,7 @@ static BUNDLED_ICONS: &[(&str, &[u8])] = &[
     ("passwords", include_bytes!("../../../data/icons/svg/passwords.svg")),
     ("activity", include_bytes!("../../../data/icons/svg/activity.svg")),
     ("network", include_bytes!("../../../data/icons/svg/network.svg")),
+    ("info", include_bytes!("../../../data/icons/svg/info.svg")),
     ("warning", include_bytes!("../../../data/icons/svg/warning.svg")),
     ("stop", include_bytes!("../../../data/icons/svg/stop.svg")),
     ("key", include_bytes!("../../../data/icons/svg/key.svg")),

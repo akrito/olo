@@ -27369,14 +27369,38 @@ Un programa en ejecución usa esta cuenta.
 Replace the sign-in for this standby account?
 ¿Reemplazar el inicio de sesión de esta cuenta de reserva?
 
-The pool could not save this sign-in.
-El grupo no pudo guardar este inicio de sesión.
-
-Retry
-Reintentar
-
 The sign-in terminal disconnected.
 Se perdió la conexión con el terminal de inicio de sesión.
 
-The program has exited. Close the terminal to save the sign-in.
-El programa ha terminado. Cierra el terminal para guardar el inicio de sesión.
+Add {} Account
+Añadir cuenta de {}
+
+Save Account
+Guardar cuenta
+
+Sign-in ended
+Inicio de sesión finalizado
+
+Reconnect before the sign-in expires to continue.
+Vuelve a conectarte antes de que caduque el inicio de sesión para continuar.
+
+Account Pool couldn’t save this sign-in.
+Account Pool no pudo guardar este inicio de sesión.
+
+Cancel discards the unsaved sign-in.
+Si cancelas, se descartará el inicio de sesión sin guardar.
+
+Account Pool will discard the old sign-in. The account will stay on standby.
+Account Pool descartará el inicio de sesión anterior. La cuenta seguirá en reserva.
+
+Account Pool kept the existing sign-in.
+Account Pool conservó el inicio de sesión anterior.
+
+The program keeps its account and continues working.
+El programa sigue trabajando con la misma cuenta.
+
+Running programs keep their current accounts.
+Los programas en ejecución conservan sus cuentas actuales.
+
+Try Again opens a new sign-in terminal.
+“Reintentar” abre un nuevo terminal de inicio de sesión.
