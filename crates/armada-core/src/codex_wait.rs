@@ -29,6 +29,7 @@ pub(super) struct WaitPicker {
     pub(super) wait_for_prompt: bool,
     pub(super) footer: Option<Box<(String, String)>>,
     rate_limit_left: bool,
+    update_skipped: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -80,6 +81,27 @@ fn cursor_after_digit(screen: &str, cursor: Option<(u16, u16)>) -> bool {
 }
 
 impl ArmadaEngine {
+    /// The question can outlive the screen. Check the live title, Skip row
+    /// and footer even when the last frame was also an update offer.
+    pub(super) fn skip_codex_update(&self, id: &(String, String), sess: &PtySession, screen: &str, stamp: InputScreenStamp) -> bool {
+        if stamp.human_input != 0
+            || !screen.split_whitespace().take(3).eq(["Update", "available", "·"])
+            || !olo_agent_screen::codex_update_offer(screen)
+            || !screen.lines().any(|row| matches!(row.trim(), "2. Skip" | "› 2. Skip"))
+        {
+            return false;
+        }
+        let startup = self.with_run(id, |run| {
+            !run.taken_up && !run.prompt_seen && run.typed.is_none() && !run.codex_wait.holds_input() && run.codex_wait.default_keys == Some(true) && !run.codex_wait.update_skipped
+        });
+        // A timeout can follow a write. Retry only if the writer refused the key.
+        if startup && !matches!(sess.write_seen_key(&key("escape", ""), stamp), Ok(false)) {
+            self.with_run(id, |run| run.codex_wait.update_skipped = true);
+            return true;
+        }
+        false
+    }
+
     pub(super) fn keep_for_codex_picker(&self, stored: &StoredAgent) {
         if let Err(error) = self.db.note_inbox_deferral(&stored.manifest.tree_id, &stored.manifest.handle, KeptBecause::CodexWaitMenu) {
             tracing::warn!(agent = %stored.manifest.handle, %error, "could not record why the inbox was kept");

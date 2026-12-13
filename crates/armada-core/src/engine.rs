@@ -2074,6 +2074,14 @@ impl ArmadaEngine {
                         let (mut next_state, compacted) = codex_input
                             .and_then(|(cursor, stamp)| eng.watch_codex_model_menu(&mut stored, &sess, &bottom, cursor, stamp))
                             .map_or_else(|| classify_screen(stored.manifest.cli, &bottom, &stored.state), |state| (state, false));
+                        if let Some((_, stamp)) = codex_input
+                            && PersonsDialog::in_record(&next_state) == Some(PersonsDialog::CodexUpdateOffer)
+                            && !persons_terminal(&stored)
+                            && eng.skip_codex_update(&key, &sess, &bottom, stamp)
+                        {
+                            // Read the redraw before raising a question or delivering mail.
+                            continue;
+                        }
                         // (Its harness's hour of a reset is read in this host's zone; one whose
                         // environment names another is given its words and no time: a wrong
                         // time is worse than none.)
@@ -7185,8 +7193,12 @@ impl ArmadaEngine {
         }
         // (None of the account's claude.ai connectors unless a person switched them on, its
         // manifest's word for it set aside: see `hooks::claude_flags_with_hooks`.)
-        if stored.manifest.cli == CliKind::Claude && !stored.manifest.policy.account_mcp {
-            env.insert("ENABLE_CLAUDEAI_MCP_SERVERS".into(), "false".into());
+        if stored.manifest.cli == CliKind::Claude {
+            if !stored.manifest.policy.account_mcp {
+                env.insert("ENABLE_CLAUDEAI_MCP_SERVERS".into(), "false".into());
+            }
+            env.insert("DISABLE_AUTOUPDATER".into(), "1".into());
+            env.insert("CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY".into(), "1".into());
         }
         // (Codex's own settings for this start, the one list of them, after its manifest's own
         // flags and before a `--`, past which all is words: its effort; its rules, as its
@@ -23605,9 +23617,9 @@ while True:
         let codex_prompt = include_str!("../../agent-screen/tests/fixtures/codex-0.174.0-at-prompt.txt");
         let rule = "─".repeat(50);
         let claude_with_survey = format!(
-            "● Done.\n{rule}\n● How is Claude doing this session? (optional)\n  1: Bad    2: Fine   3: Good   0: Dismiss\n{rule}\n❯\u{a0}\n{rule}\n  ? for shortcuts\n"
+            "Tip: Type /help for help.\n● Done.\n{rule}\n● How is Claude doing this session? (optional)\n  1: Bad    2: Fine   3: Good   0: Dismiss\n{rule}\n❯\u{a0}\n{rule}\n  ? for shortcuts\n"
         );
-        let pi_prompt = format!("{}Pi ready\n> \nEnter to send\n", "\n".repeat(45));
+        let pi_prompt = format!("{}What's new in Pi\nUpdate available\nPi ready\n> \nEnter to send\n", "\n".repeat(45));
 
         let fake_py = r#"#!/usr/bin/python3 -u
 import os, select, sys, termios, tty

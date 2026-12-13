@@ -42690,19 +42690,58 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   limit … try again at 2:23 PM" (its curly apostrophe read as `'`),
   "Quota exceeded …". The time it names is the next such time in this
   host's zone; none where the agent's environment names another `TZ`.
-- **Codex's update offer.** Every start and resume passes
-  `-c check_for_update_on_startup=false` after the manifest's flags
-  and before `--`. The start event says when Armada set aside the
-  manifest's value. `oa agent show` says what this run received.
-  Codex's managed requirements can override that setting. If the
-  picker appears, Armada shows "Codex update offer" and raises one
-  question (`codex_update_offer`). Only a person can answer in the
-  terminal. Escape skips once. A person can also send `oa key TREE
-  HANDLE esc`. Even a person's `oa answer` is refused. Codex ignores
-  pasted text on this screen, so the Return after a pasted 2 would
-  take the highlighted choice, initially "Update now". That would
-  replace the program every project uses. Auto Approve and Keep It
-  Going send no keys. Messages wait for the prompt.
+- **Startup notices.** Armada changes launch options for the run. It
+  leaves the account's settings alone.
+  - **Codex.** Every start and resume passes
+    `-c check_for_update_on_startup=false` after the manifest's flags
+    and before `--`. The start event says when Armada set aside the
+    manifest's value. `oa agent show` says what this run received.
+    Managed requirements can still force the picker. Before the first
+    prompt, Armada sends Escape once if it sees the update heading,
+    "2. Skip" and the Escape hint. The PTY writer checks that neither
+    the screen nor the person's input has changed. Armada leaves the
+    choice to the person after any human input, with a custom keymap
+    or after a daemon restart.
+    If the choice is missing or the picker stays up, Armada raises
+    `codex_update_offer`. A person can press Escape in the terminal or
+    use `oa key TREE HANDLE esc`. Even a person's `oa answer` is refused.
+    Codex ignores pasted text in this picker. Return would accept the
+    highlighted choice, initially "Update now", for every project on
+    the host. The passive update line and F2 warning count take no key.
+  - **Claude Code.** Under Armada, Claude Code does not update itself,
+    so a person must update it on the host. Armada sets
+    `DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`.
+    It sets `spinnerTipsEnabled` to false in the inline settings it
+    prepares with its hooks. Plugins and `spinnerTipsOverride` can
+    still supply tips. Armada sends no key to a survey above a live
+    editor. A zero could land in the person's draft.
+  - **Pi.** A changelog or update notice above the editor needs no key.
+  - **Antigravity.** Armada presses 0 for Skip on the foreground
+    survey. If it stays up, Armada tries Escape once.
+    We have no verified launch switch for its updater.
+  - **Other notices.** A tip or release note above a recognized editor
+    needs no response. Armada has no verified key for a blocking
+    tips or release notes screen. Folder trust, permission and
+    spending questions keep their own rules.
+
+  **Where Armada reads or types.** In `crates/armada-core/src`,
+  `engine.rs` reads the active screen, startup and exit messages,
+  checks trust and surveys, and handles answers, approvals, slow
+  menus, compact, effort and stop. `harness.rs` reads state with
+  `olo-agent-screen` and recognizes Pi's editor and choosers itself.
+  `codex_flag.rs` reads a startup refusal. `codex_wait.rs`,
+  `codex_choice.rs` and `codex_effort.rs` read the footer and pickers
+  and send checked keys. `activity.rs` checks the prompt when showing
+  a question. `waits.rs` reports the last lines of a turn when the
+  record has no words. `access.rs` checks who may read a stalled
+  screen. `auto_answer.rs` checks the approval before typing.
+  `deliver.rs` and `hooks.rs` handle messages, reminders, handovers,
+  retries and clearing a draft the daemon typed. `agy_auth.rs` reads
+  sign-in screens, selects Google OAuth and submits codes. Terminal
+  reads, attachment, manual keys and paste go through the engine and
+  `crates/armada-pty/src/session.rs`. The app uses `terminal_view.rs`,
+  `term_sync.rs` and `keyboard.rs` for those requests. Armada never
+  dismisses a notice in a person's shell or a command job.
 - **Three other Codex screens require a person at the terminal**, each a question
   named by its `dialog` that no agent's key reaches, nothing is typed
   into (`at_prompt` is false on each) and nothing answers:

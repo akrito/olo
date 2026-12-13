@@ -360,9 +360,12 @@ oa inbox <TREE_ID> <HANDLE> --id <ID> [--json]
 # at an agent out of quota till its reset (`out_of_quota`): a person's message, or the reset, moves it
 oa key <TREE_ID> <HANDLE> esc
 
+# Under Armada, Claude Code does not update itself, so a person must
+# update it on the host.
 # Armada asks Codex to skip its update check at each start and resume.
-# If the shared program still offers an update (codex_update_offer), only
-# a person can answer in the terminal. They can press Escape or use
+# Before the first prompt Armada can press Escape once if it sees the
+# update heading, "2. Skip" and the Escape hint. If Armada raises
+# codex_update_offer, only a person can answer. They can press Escape or use
 # oa key TREE HANDLE esc to skip it. Even a person's oa answer is refused.
 # Codex ignores the paste and Return takes the highlighted choice, initially
 # "Update now". Messages wait for the prompt.

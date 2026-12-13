@@ -23,6 +23,8 @@ if "--version" in sys.argv:
 assert Path(os.environ["HOME"]).resolve() == Path.cwd().parent / "home"
 assert Path(os.environ["CODEX_HOME"]).resolve() == Path.cwd().parent / "codex"
 Path("start-effort").write_text(next((arg for arg in sys.argv if arg.startswith("model_reasoning_effort=")), "default"))
+quiet = [k for k in ("DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY") if os.getenv(k) == "1"]
+Path("suppressed").write_text(" ".join(quiet))
 tty.setraw(0)
 mode = "prompt"
 draft = bytearray()
@@ -43,7 +45,11 @@ def prompt():
     # The tests wait for the barrier after the redraw before reading this file.
     Path("composer").write_bytes(draft)
 
-prompt()
+if Path("opening").exists():
+    mode = "menu"
+    draw(Path("menu").read_text())
+else:
+    prompt()
 while True:
     if Path("next").exists():
         command = Path("next").read_text()
@@ -170,12 +176,18 @@ struct CodexWaitPty {
     dir: TestDir,
 }
 
+enum Opening {
+    Prompt,
+    WithRule,
+    Menu,
+}
+
 impl CodexWaitPty {
     fn new(cli: CliKind, auto_approve: bool, menu: &str, custom_keys: bool) -> Self {
-        Self::with_rule(cli, auto_approve, menu, custom_keys, false)
+        Self::launch(cli, auto_approve, menu, custom_keys, Opening::Prompt)
     }
 
-    fn with_rule(cli: CliKind, auto_approve: bool, menu: &str, custom_keys: bool, rule: bool) -> Self {
+    fn launch(cli: CliKind, auto_approve: bool, menu: &str, custom_keys: bool, opening: Opening) -> Self {
         let id = new_id();
         let dir = TestDir(std::env::temp_dir().join(format!("ow{}", &id[id.len() - 6..])));
         let work = dir.join("work");
@@ -187,6 +199,9 @@ impl CodexWaitPty {
         let prompt = if cli == CliKind::Claude { CLAUDE_PROMPT.lines().skip(4).collect::<Vec<_>>().join("\n").replace("half typed words, theirs", "") } else { PROMPT.trim().into() };
         std::fs::write(work.join("prompt"), prompt).unwrap();
         std::fs::write(work.join("menu"), menu).unwrap();
+        if matches!(opening, Opening::Menu) {
+            std::fs::write(work.join("opening"), "").unwrap();
+        }
         let eng = ArmadaEngine::open_in(dir.join("state"), dir.join("daemon"), home, "dana".into(), run).unwrap();
         eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({"tree_id": "site", "name": "Site", "root_cwd": work, "owner_role_handle": "lead"})).unwrap()).unwrap();
         let fake = write_fake_script(&work, "fake", FAKE_CODEX);
@@ -201,7 +216,7 @@ impl CodexWaitPty {
             manifest.effort = Some(Effort::XHigh);
         }
         manifest.policy.allow_token_pool = false;
-        if rule {
+        if matches!(opening, Opening::WithRule) {
             manifest.policy.auto_allow.push(olo_armada_proto::AllowRule { command_prefix: Some("make ".into()), ..Default::default() });
         }
         manifest.policy.auto_approve = auto_approve;
@@ -533,10 +548,56 @@ fn codex_faster_model_changed_words_get_no_key() {
     assert_eq!(rig.count(), 0);
 }
 
+#[test]
+fn quiet_start_disables_updates_and_surveys_for_claude_only() {
+    let mut switches = Vec::new();
+    for cli in [CliKind::Claude, CliKind::Pi, CliKind::Antigravity, CliKind::Codex] {
+        let rig = CodexWaitPty::new(cli, false, "", false);
+        until("the stand-in drew its first prompt", HANG_GUARD_SECS, &|| rig.visible(|s| !s.trim().is_empty()));
+        switches.push(std::fs::read_to_string(rig.dir.join("work/suppressed")).unwrap());
+    }
+    assert_eq!(switches, ["DISABLE_AUTOUPDATER CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", "", "", ""]);
+}
+
+// Handwritten from the Codex 0.177.1 picker. No installer command.
+const OFFER: &str = "  Update available · 0.177.1 → 0.177.3\n\n› 1. Update now\n  2. Skip\n  3. Skip until next version\n\n  enter continue · esc skip";
+
+#[test]
+fn quiet_start_skips_the_codex_picker_once_with_escape() {
+    let changed = OFFER.replace("2. Skip", "2. Skip and restart");
+    let rig = CodexWaitPty::launch(CliKind::Codex, true, &changed, false, Opening::Menu);
+    until("the changed offer", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Skip and restart")));
+    rig.wait_for_redraw_check();
+    assert_eq!(rig.all_queued_bytes(), b"");
+    let short = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-update-short.txt");
+    std::fs::write(rig.dir.join("work/menu"), short).unwrap();
+    rig.draw("menu");
+    until("the clipped picker", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("esc skip") && !s.contains("2. Skip")));
+    rig.wait_for_redraw_check();
+    assert_eq!(rig.all_queued_bytes(), b"");
+    std::fs::write(rig.dir.join("work/menu"), OFFER).unwrap();
+    rig.draw("menu");
+    until("the complete picker", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("esc skip") && s.contains("2. Skip")));
+    rig.wait_for_redraw_check();
+    assert_eq!(rig.all_queued_bytes(), b"\x1b");
+    let receipt = rig.send("Check the totals.");
+    assert_eq!(receipt.kept_because, Some(KeptBecause::PersonsDialog));
+    let narrow = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-update-narrow.txt");
+    std::fs::write(rig.dir.join("work/menu"), narrow).unwrap();
+    rig.draw("menu");
+    until("the redrawn picker", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("› 3.")));
+    rig.wait_for_redraw_check();
+    assert_eq!(rig.all_queued_bytes(), b"\x1b");
+    rig.draw("prompt");
+    until("delivery after the picker closed", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\r") && kept_ids(&rig.eng, "builder").is_empty());
+    let sent = rig.all_queued_bytes();
+    assert_eq!(String::from_utf8_lossy(&sent).matches("Check the totals.").count(), 1);
+}
+
 /// Codex ignores a pasted answer here. The Return after it would accept
 /// the highlighted “Update now” for everyone using this installation.
 #[test]
-fn only_a_person_at_the_terminal_can_answer_codexs_update_offer() {
+fn after_the_first_prompt_only_a_person_can_answer_codexs_update_offer() {
     let menu = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-update.txt");
     let narrow = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-update-narrow.txt");
     let short = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-update-short.txt");
@@ -550,6 +611,8 @@ fn only_a_person_at_the_terminal_can_answer_codexs_update_offer() {
         full_permissions: None, keep_going_message: None, account_mcp: None,
     });
     assert!(assist.ok, "{:?}", assist.error);
+    until("the first prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Ask Codex to do anything")));
+    rig.wait_for_redraw_check();
     rig.draw("offer");
     until("the update picker", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Update available")));
     rig.wait_for_redraw_check();
@@ -899,7 +962,7 @@ fn a_codex_approval_sends_only_its_shortcut_and_never_a_reason_into_the_next_pro
 fn codex_auto_approve_and_allow_rules_leave_an_unverified_choice_for_a_person_once() {
     for auto in [true, false] {
         for rebound in [true, false] {
-            let rig = CodexWaitPty::with_rule(CliKind::Codex, auto, &codex_box("make check"), rebound, !auto);
+            let rig = CodexWaitPty::launch(CliKind::Codex, auto, &codex_box("make check"), rebound, if auto { Opening::Prompt } else { Opening::WithRule });
             let eng = &rig.eng;
             if auto {
                 eng.db.update_agent("site", "builder", |a| a.lineage.started_with.as_mut().unwrap().codex_default_keys = None).unwrap();

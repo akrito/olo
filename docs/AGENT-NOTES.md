@@ -4149,6 +4149,15 @@ and push"). Building beside the checks only slows them now.
   upgrade. A program's behaviour with a service away is worth a run of
   its own.
 
+### Codex's update picker on a short terminal (2026-12-12)
+
+In the Codex 0.177.1 fixtures the title and "esc skip" survive a resize
+that hides "2. Skip". That screen still blocks delivery. Armada needs
+the row as well before it can press Escape. The narrow fixture wraps
+the title and footer but keeps that row. The PTY test in
+`codex_wait_tests.rs` uses a handwritten picker and a stand-in program.
+Never try an update choice on the shared installation.
+
 ### Codex 0.177.1 on GPT 6.3 Astra (2026-12-11)
 
 - A Codex agent gets the context window in Codex’s own model catalog.

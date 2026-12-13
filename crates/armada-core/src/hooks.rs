@@ -186,6 +186,7 @@ pub fn claude_flags_with_hooks(flags: &[String], hook_cmd: &str, account_mcp: bo
         [] => {
             let mut settings = serde_json::Map::new();
             settings.insert("hooks".into(), ours);
+            settings.insert("spinnerTipsEnabled".into(), Value::Bool(false));
             connectors(&mut settings);
             out.push("--settings".into());
             out.push(Value::Object(settings).to_string());
@@ -204,6 +205,7 @@ pub fn claude_flags_with_hooks(flags: &[String], hook_cmd: &str, account_mcp: bo
             // (The hooks added to a copy: where they can't be, its settings go with the
             // connectors' setting alone.)
             let mut with_hooks = theirs.clone();
+            with_hooks.insert("spinnerTipsEnabled".into(), Value::Bool(false));
             let why = if with_hooks.get("disableAllHooks").is_some_and(|v| v == &Value::Bool(true)) {
                 Some("its --settings turns every hook off")
             } else {
@@ -1260,6 +1262,7 @@ mod tests {
         assert_eq!(why, None);
         let given = settings(&flags);
         assert_eq!(given.len(), 1);
+        assert_eq!(given[0]["spinnerTipsEnabled"], false);
         assert_eq!(given[0]["hooks"]["PermissionRequest"][0]["hooks"][0]["command"], cmd);
         assert_eq!(given[0]["hooks"]["PermissionDenied"][0]["hooks"][0]["command"], cmd, "what auto mode refuses wouldn't be heard of");
         // Its own JSON, as Olo's agents pass it: one flag, both in it, its hooks first.
@@ -1271,6 +1274,7 @@ mod tests {
             let given = settings(&out);
             assert_eq!(given.len(), 1, "never two --settings");
             assert_eq!(given[0]["autoMemoryEnabled"], false);
+            assert_eq!(given[0]["spinnerTipsEnabled"], false);
             assert_eq!(given[0]["hooks"]["Stop"][0]["hooks"][0]["command"], "theirs");
             assert_eq!(given[0]["hooks"]["Stop"][1]["hooks"][0]["command"], cmd);
             assert!(given[0]["hooks"]["SessionStart"].is_array());
