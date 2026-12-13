@@ -28392,3 +28392,350 @@ Olo kon de wijziging niet toepassen. {}
 
 Olo can’t control display {} directly.
 Olo kan beeldscherm {} niet rechtstreeks aansturen.
+
+Show Olo's start-up screen as the computer starts
+Bij het opstarten het startscherm van Olo tonen
+
+From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.
+Tot u inlogt ziet u de systeemlogo’s. In plaats daarvan kan Olo op de schaal van uw scherm ({}) zijn naam tonen met pictogrammen die een voor een oplichten. Olo vraagt dan ook het schijfwachtwoord in een eigen veld. Opname in het opstartbestand duurt een of twee minuten. Olo Doctor kan het vorige bestand terugzetten.
+
+Use Olo's Start-Up Screen
+Startscherm van Olo gebruiken
+
+Olo's start-up screen is out of date
+Het startscherm van Olo is verouderd
+
+It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.
+Het is getekend op {}. Het ingebouwde scherm staat nu in Olo op {}. Opnieuw tekenen maakt het weer scherp.
+
+It was drawn by an older version of Olo: drawn again as this one draws it.
+Een oudere versie van Olo heeft het getekend. Deze versie kan het opnieuw tekenen.
+
+Update It
+Bijwerken
+
+Olo's start-up screen isn't in the start-up image yet
+Het startscherm van Olo ontbreekt nog in het opstartbestand
+
+It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.
+Het is geïnstalleerd, maar het opstartbestand (initramfs) is ouder. Daarom ziet u nog het vorige scherm. Opnieuw aanmaken duurt een of twee minuten.
+
+Make It Again
+Opnieuw aanmaken
+
+Olo's start-up screen shows as the computer starts
+Het startscherm van Olo verschijnt bij het opstarten
+
+Drawn at {}, in the start-up image.
+Getekend op {} en opgenomen in het opstartbestand.
+
+Use the One Before
+Vorige terugzetten
+
+Play Olo's chime as the computer starts
+Het geluid van Olo bij het opstarten afspelen
+
+Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in {}, and none if anyone on this computer turned the start-up sound off.
+Het geluid klinkt nu bij het inloggen. Net als op een Mac kan het ook op het startscherm klinken, via de ingebouwde luidsprekers op het laatst gekozen volume, tenzij ze gedempt zijn. Kies het geluid bij {}. Als iemand op deze computer het opstartgeluid heeft uitgezet, blijft het stil.
+
+Play It as the Computer Starts
+Bij het opstarten afspelen
+
+and this one's is newer
+de huidige versie een nieuwer exemplaar bevat
+
+and its service isn't set up as this version sets it up
+de dienst in deze versie anders is ingesteld
+
+It plays as the computer starts from a copy of its own ({}) that an upgrade doesn't replace, {}. The fix brings it up to date.
+Bij het opstarten wordt een aparte kopie ({}) gebruikt die een upgrade niet vervangt. Hier geldt dat {}. De reparatie werkt de kopie bij.
+
+Olo's start-up chime is an older version
+Het opstartgeluid van Olo gebruikt een oudere versie
+
+Olo's chime plays as the computer starts
+Het geluid van Olo klinkt bij het opstarten
+
+From the computer's own speakers, while the start-up screen shows.
+Via de ingebouwde luidsprekers terwijl het startscherm zichtbaar is.
+
+Play It as You Log In
+Bij het inloggen afspelen
+
+{} isn't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without it).
+Het pakket {} uit de pakketbronnen van het systeem ontbreekt. Olo heeft het nodig, maar een installatie zonder bureaublad bevat het niet.
+
+{} aren't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without them).
+De pakketten {} uit de pakketbronnen van het systeem ontbreken. Olo heeft ze nodig, maar een installatie zonder bureaublad bevat ze niet.
+
+Olo needs {}
+Olo heeft {} nodig
+
+Olo needs {n} packages that aren't installed
+one: Olo mist {n} pakket
+other: Olo mist {n} pakketten
+
+Open Kache
+Kache openen
+
+The build cache isn't running
+De bouwcache staat stil
+
+kache's daemon (kache.service) isn't running: builds go on, but compile everything again, and nothing keeps kache's store under its limit until it starts.
+De dienst van kache (kache.service) draait niet. Tot die start wordt alles opnieuw gecompileerd en kan de opslag de limiet overschrijden.
+
+The build cache is running
+De bouwcache werkt
+
+kache's daemon is running.
+De dienst van kache draait.
+
+The build cache can't keep under its limit
+De bouwcache overschrijdt de limiet
+
+Builds' target folders still share {} with kache's store ({} entries), more than its {} limit: no clean-up can take them while those folders are there. They go as the folders do: have kache clean idle target folders sooner ({}), or remove old projects' target folders.
+De doelmappen delen nog {} met kache ({} vermeldingen), meer dan de limiet van {}. De ruimte komt pas vrij als de mappen weg zijn. Laat Kache ongebruikte doelen eerder opruimen via {} of verwijder de doelmappen van oude projecten.
+
+kache's daemon is running, and its store can keep under its {} limit.
+De dienst van kache draait en kan de limiet van {} aanhouden.
+
+kache skips syncing its index to disk
+kache synchroniseert de index niet met de schijf
+
+cache.index_mode is off (SQLite synchronous=OFF), avoiding a filesystem sync on every build.
+cache.index_mode staat uit (SQLite synchronous=OFF). Het bestandssysteem hoeft niet bij elke bouw te synchroniseren.
+
+its default (auto / SQLite synchronous=NORMAL)
+de standaardwaarde (auto / SQLite synchronous=NORMAL)
+
+The fix updates {} and restarts kache.
+De reparatie werkt {} bij en herstart kache.
+
+The fix updates {}.
+De reparatie werkt {} bij.
+
+kache's cache.index_mode is {}, so SQLite checkpoints call fsync(), forcing full filesystem commits on every build (especially costly on Btrfs + LUKS). Because index.db is a rebuildable cache index, setting cache.index_mode = {} eliminates those sync stalls with low risk on a laptop.
+Met cache.index_mode op {} roept SQLite bij controlepunten fsync() aan. Elke bouw schrijft dan alle wijzigingen van het bestandssysteem weg, wat vooral op Btrfs met LUKS tijd kost. Met cache.index_mode = {} vervalt die wachttijd. Het risico op een laptop is klein omdat index.db opnieuw kan worden opgebouwd.
+
+kache syncs its SQLite index on every build
+kache synchroniseert de SQLite-index bij elke bouw
+
+Skip Index Sync
+Synchronisatie overslaan
+
+kache's index avoids Btrfs fragmentation
+De index van kache voorkomt fragmentatie op Btrfs
+
+index.db has copy-on-write disabled (NOCOW), while kache's store stays copy-on-write for reflinks.
+Kopiëren bij schrijven staat uit voor index.db (NOCOW) en blijft aan voor reflinks in de opslag van kache.
+
+{} ({}, 1 extent)
+{} ({}, 1 extent)
+
+{} ({}, {} extents)
+{} ({}, {} extents)
+
+The fix briefly stops kache, rewrites index.db with NOCOW, and starts kache again.
+De reparatie stopt kache kort, herschrijft index.db met NOCOW en start kache weer.
+
+The fix rewrites index.db with NOCOW.
+De reparatie herschrijft index.db met NOCOW.
+
+kache's SQLite index at {} uses copy-on-write on Btrfs: random 4 KB page writes fragment it into tens of thousands of extents and slow clean-ups. Disabling copy-on-write on index.db alone, leaving kache's store copy-on-write so zero-copy reflinks keep working, stops that fragmentation.
+De SQLite-index van kache in {} gebruikt kopiëren bij schrijven op Btrfs. Verspreide schrijfacties van 4 KB verdelen de index over tienduizenden extents en vertragen het opruimen. Door dit alleen voor index.db uit te schakelen voorkomt u fragmentatie en blijven reflinks zonder kopieën werken.
+
+kache's index uses copy-on-write on Btrfs
+De index van kache gebruikt kopiëren bij schrijven op Btrfs
+
+Disable Copy-on-Write
+Kopiëren bij schrijven uitzetten
+
+Programs' “Show in folder” opens Tracker
+‘Tonen in map’ opent Tracker
+
+While Olo runs, D-Bus starts Tracker when a program asks for the file manager and none is running yet (Olo's session names it, in {}).
+Vraagt een programma om bestandsbeheer terwijl er geen bestandsbeheerder draait, dan start D-Bus Tracker. De Olo-sessie legt dit vast in {}.
+
+D-Bus starts Tracker when a program asks for the file manager and none is running yet ({}).
+Vraagt een programma om bestandsbeheer terwijl er geen bestandsbeheerder draait, dan start D-Bus Tracker ({}).
+
+Programs may open GNOME's Files instead of Tracker
+Programma’s openen mogelijk GNOME Bestanden in plaats van Tracker
+
+D-Bus starts GNOME's Files (Nautilus) for it, which then keeps the name till Tracker waits it out
+start D-Bus GNOME Bestanden (Nautilus), dat de naam vasthoudt en Tracker laat wachten
+
+Programs may open {} instead of Tracker
+Programma’s openen mogelijk {} in plaats van Tracker
+
+D-Bus starts {} for it
+start D-Bus {}
+
+Programs' “Show in folder” can go nowhere
+‘Tonen in map’ kan zonder gevolg blijven
+
+nothing answers it
+antwoordt er niets
+
+When a program asks the file manager to show something (Chrome's Show in folder, an app's Open Containing Folder) while no Tracker is answering yet (as Olo restarts after an upgrade), {}. The fix installs {} so D-Bus always starts Tracker instead. It's yours alone, and also applies in another desktop's session on this account; removing it undoes it.
+Als een programma om een map vraagt terwijl Tracker nog niet reageert, bijvoorbeeld vanuit Chrome na een upgrade, {}. De reparatie installeert {} zodat D-Bus altijd Tracker start. Dit geldt alleen voor uw account, ook in andere bureaubladomgevingen. Verwijder het bestand om dit ongedaan te maken.
+
+Always Use Tracker
+Altijd Tracker gebruiken
+
+Temporary files are kept on disk
+Tijdelijke bestanden staan op schijf
+
+Programs keep them in {} (TMPDIR), not in memory.
+Programma’s bewaren ze in {} (TMPDIR) buiten het werkgeheugen.
+
+/tmp is on disk here.
+/tmp staat hier op schijf.
+
+TMPDIR is {}, in memory too
+TMPDIR verwijst naar {}, ook in het geheugen
+
+TMPDIR isn't set, so they go to /tmp
+TMPDIR is niet ingesteld, dus programma’s gebruiken /tmp
+
+/tmp is held in memory here, and programs keep their temporary files there ({}): a build, a download, a copy of something big all take RAM until they're removed. The fix tells programs to use {} instead (TMPDIR, TMP and TEMP), on disk: for everything started from now on (programs already running keep theirs until they start again), and from each login after, through {}. Removing that file undoes it.
+/tmp staat in het geheugen en programma’s bewaren er tijdelijke bestanden ({}). Bouwtaken, downloads en grote kopieën nemen geheugen in tot u ze wist. De reparatie stelt TMPDIR, TMP en TEMP in op {} op schijf voor nieuw gestarte programma’s. Herstart de programma’s die al draaien. Het bestand {} past dit bij elke aanmelding toe. Verwijder het om dit ongedaan te maken.
+
+Temporary files take memory
+Tijdelijke bestanden nemen geheugen in
+
+Keep Temporary Files on Disk
+Tijdelijke bestanden op schijf bewaren
+
+Olo's input rule is installed
+De invoerregel van Olo is geïnstalleerd
+
+USB mice, keyboards, receivers and security keys are never put to sleep (95-olo-input.rules).
+USB-muizen, toetsenborden, ontvangers en beveiligingssleutels blijven actief (95-olo-input.rules).
+
+1 USB input device stays awake
+1 USB-invoerapparaat blijft actief
+
+{n} USB input devices stay awake
+one: {n} USB-invoerapparaat blijft actief
+other: {n} USB-invoerapparaten blijven actief
+
+The fix keeps it on.
+De reparatie houdt het apparaat actief.
+
+The fix keeps it on and installs Olo's input rule so it stays on.
+De reparatie activeert het apparaat en installeert de invoerregel van Olo zodat het actief blijft.
+
+USB power management autosuspends it (power/control is “{}” at USB port {}): a receiver asleep loses the first reports when the hand moves again, and the pointer sits still for a moment.
+USB-energiebeheer zet het apparaat automatisch in slaapstand (power/control staat op ‘{}’ voor USB-poort {}). De ontvanger mist dan de eerste bewegingen en de aanwijzer staat even stil.
+
+{} may be put to sleep
+{} kan in slaapstand gaan
+
+Keep It Awake
+Actief houden
+
+Olo's display rule is installed
+De beeldschermregel van Olo is geïnstalleerd
+
+The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
+De lokale gebruiker kan de helderheid van via USB bestuurde schermen aanpassen (70-olo-displays.rules).
+
+; none is connected now
+. Er is nu geen scherm aangesloten
+
+: {}
+: {}
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+De lokale gebruiker kan hiermee de helderheid van schermen via USB aanpassen (Apple Studio Display, Pro Display XDR, LG UltraFine){}. De reparatie installeert /etc/udev/rules.d/70-olo-displays.rules.
+
+Olo's healer does this by itself; this one it couldn't, or not yet.
+De hersteldienst van Olo doet dit automatisch. Hier is dat nog niet gelukt.
+
+Olo's healer, once installed, prevents this and recovers it automatically.
+Na installatie voorkomt de hersteldienst van Olo dit en herstelt de verbinding automatisch.
+
+Olo's healer, once installed, does it by itself the moment it happens.
+Na installatie grijpt de hersteldienst van Olo meteen in.
+
+Its controller ({}, {}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be).
+De controller ({}, {}) weigert alle verzoeken. AirPods en andere apparaten blijven op ‘Verbinden…’ staan. Bluetooth uit- en aanzetten helpt niet. Bij een herstart van de hardware geeft het stuurprogramma het apparaat vrij, stelt het zo mogelijk opnieuw in en koppelt het weer.
+
+Restart Bluetooth
+Bluetooth herstarten
+
+Its controller ({}, {}) isn't attached to its driver, so Bluetooth is unavailable, commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver.
+De controller ({}, {}) is los van het stuurprogramma en Bluetooth werkt niet. Dit komt vaak door gebrek aan aaneengesloten geheugen na een reset. Een herstart voegt zo nodig vrij geheugen samen en koppelt het stuurprogramma.
+
+Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.
+De controller ({}) heeft geen stuurprogramma gekoppeld. Herstart de computer of laad het kernelstuurprogramma om Bluetooth te herstellen.
+
+Bluetooth's hardware has no driver
+Bluetooth-hardware heeft geen stuurprogramma
+
+Olo's healer watches {} and Bluetooth
+De hersteldienst van Olo bewaakt {} en Bluetooth
+
+Olo's healer watches {}
+De hersteldienst van Olo bewaakt {}
+
+Olo's healer watches Bluetooth
+De hersteldienst van Olo bewaakt Bluetooth
+
+A Wi-Fi chip whose firmware stops joining, or a Bluetooth controller that stops answering, is started again by itself.
+De dienst herstart de wifi-chip als de firmware geen verbinding meer maakt of de Bluetooth-controller als die niet reageert.
+
+Olo's Wi-Fi and Bluetooth healer isn't installed
+De hersteldienst van Olo voor wifi en Bluetooth ontbreekt
+
+Install the Healer
+Hersteldienst installeren
+
+Olo's Wi-Fi and Bluetooth healer is out of date
+De hersteldienst van Olo voor wifi en Bluetooth is verouderd
+
+Update the Healer
+Hersteldienst bijwerken
+
+Olo's Wi-Fi and Bluetooth healer isn't running
+De hersteldienst van Olo voor wifi en Bluetooth draait niet
+
+Start the Healer
+Hersteldienst starten
+
+This Mac's Wi-Fi chip ({}, {}) can get stuck in its firmware after failed joins: every join then fails, as if the password were wrong, until the chip is started again.
+De firmware van de wifi-chip van deze Mac ({}, {}) kan vastlopen na mislukte verbindingen. Tot de chip herstart mislukt elke poging alsof het wachtwoord fout is.
+
+A Bluetooth controller can stop answering (its driver failing everything it's asked), and nothing connects until its hardware starts again.
+Als de Bluetooth-controller niet reageert, mislukt elk verzoek en kan niets verbinding maken tot de hardware herstart.
+
+Olo's healer, a small system service, notices, starts it again (and joins the network again) and tells you.
+De hersteldienst van Olo merkt dit, herstart de hardware, maakt opnieuw verbinding en meldt dit aan u.
+
+The fix installs it as a program only the administrator can change ({}), and has NetworkManager keep the chip's own address while it scans.
+De reparatie installeert de dienst waar alleen de beheerder hem kan wijzigen ({}). NetworkManager behoudt het adres van de chip bij het zoeken naar netwerken.
+
+The fix installs it as a program only the administrator can change ({}).
+De reparatie installeert de dienst waar alleen de beheerder hem kan wijzigen ({}).
+
+rtkit isn't installed
+rtkit is niet geïnstalleerd
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit (the package is rtkit on Fedora, rtkit on Debian and Ubuntu). Without it they run at the normal priority.
+Prestatiebeheer geeft app_server, de sessie en Deskbar via rtkit voorrang. Zonder het pakket rtkit (Fedora, Debian en Ubuntu) geldt de normale prioriteit.
+
+rtkit isn't running
+rtkit draait niet
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit; while it's down they run at the normal priority. The fix starts it and has it start at boot.
+Prestatiebeheer geeft app_server, de sessie en Deskbar via rtkit voorrang. Zolang de dienst stilstaat geldt de normale prioriteit. De reparatie start rtkit nu en bij elke systeemstart.
+
+Start rtkit
+rtkit starten
+
+rtkit is running
+rtkit draait
+
+The Performance supervisor can raise Olo's threads.
+Prestatiebeheer kan de prioriteit van Olo-threads verhogen.

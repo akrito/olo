@@ -144,14 +144,8 @@ pub fn report() -> Report {
             "From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale (200%), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.",
             Some(("Use Olo's Start-Up Screen", true)),
         ),
-        finding(
-            "start-up-chime",
-            Severity::Suggestion,
-            "Play Olo's chime as the computer starts",
-            "Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in Preferences ▸ Sound, and none if anyone on this computer turned the start-up sound off.",
-            Some(("Play It as the Computer Starts", true)),
-        ),
     ]);
+    crate::checks::offer_chime(&mut r, Vec::new());
     crate::checks::remapper(&mut r, "keyd", "a key remapping daemon", Vec::new(), (true, true), true, Vec::new());
     crate::checks::gnome_finding(&mut r, vec![crate::checks::Detail::Data("GNOME Online Accounts".into()), crate::checks::Detail::Data("gvfs".into())], true, Vec::new());
     crate::checks::test_desktops_finding(&mut r, vec![("lint-3".into(), 2.0 * 86400.0), ("shots".into(), 5.0 * 3600.0)], Vec::new());

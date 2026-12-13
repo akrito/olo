@@ -28119,3 +28119,348 @@ Olo は変更を適用できませんでした。{}
 
 Olo can’t control display {} directly.
 Olo はディスプレイ {} を直接制御できません。
+
+Show Olo's start-up screen as the computer starts
+起動時にOloの起動画面を表示する
+
+From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.
+起動からログインまでシステムのロゴが表示されます。代わりに画面の倍率（{}）に合わせたOloのロゴと順に点灯するアイコンを表示し、ディスクのパスワードもOloの入力欄で受け取れます。起動イメージへの組み込みには1、2分かかります。Olo Doctorで元に戻せます。
+
+Use Olo's Start-Up Screen
+Oloの起動画面を使う
+
+Olo's start-up screen is out of date
+Oloの起動画面が古くなっています
+
+It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.
+描画時の倍率は{}ですが、現在の内蔵画面の倍率は{}です。描き直すと鮮明になります。
+
+It was drawn by an older version of Olo: drawn again as this one draws it.
+以前のOloで描いた画面を現在の版で描き直します。
+
+Update It
+更新
+
+Olo's start-up screen isn't in the start-up image yet
+Oloの起動画面がまだ起動イメージに入っていません
+
+It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.
+インストール済みですが、起動イメージ（initramfs）がそれより古いため、以前の画面が表示されます。イメージの再作成には1、2分かかります。
+
+Make It Again
+再作成
+
+Olo's start-up screen shows as the computer starts
+起動時にOloの起動画面が表示されます
+
+Drawn at {}, in the start-up image.
+倍率{}で描画し、起動イメージに組み込みました。
+
+Use the One Before
+以前の画面に戻す
+
+Play Olo's chime as the computer starts
+起動時にOloの起動音を鳴らす
+
+Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in {}, and none if anyone on this computer turned the start-up sound off.
+今はログイン時に鳴ります。Macのように起動画面の表示中に内蔵スピーカーで鳴らすこともできます。前回の音量を使い、消音中は鳴りません。音は{}で選べます。このコンピューターで誰かが起動音をオフにすると鳴りません。
+
+Play It as the Computer Starts
+起動時に鳴らす
+
+and this one's is newer
+現在の版のほうが新しくなっています
+
+and its service isn't set up as this version sets it up
+サービスの設定が現在の版と異なります
+
+It plays as the computer starts from a copy of its own ({}) that an upgrade doesn't replace, {}. The fix brings it up to date.
+起動時に使うコピー（{}）はアップグレードで置き換わりません。{}。修復すると最新版になります。
+
+Olo's start-up chime is an older version
+Oloの起動音のプログラムが古くなっています
+
+Olo's chime plays as the computer starts
+起動時にOloの起動音が鳴ります
+
+From the computer's own speakers, while the start-up screen shows.
+起動画面の表示中に内蔵スピーカーから鳴ります。
+
+Play It as You Log In
+ログイン時に鳴らす
+
+{} isn't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without it).
+システムのリポジトリにある{}が未インストールです。Oloのプログラムに必要ですが、デスクトップなしの構成には含まれません。
+
+{} aren't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without them).
+システムのリポジトリにある{}が未インストールです。いずれもOloのプログラムに必要ですが、デスクトップなしの構成には含まれません。
+
+Olo needs {}
+Oloには{}が必要です
+
+Olo needs {n} packages that aren't installed
+other: Oloに必要なパッケージが{n}個ありません
+
+Open Kache
+Kacheを開く
+
+The build cache isn't running
+ビルドキャッシュが停止しています
+
+kache's daemon (kache.service) isn't running: builds go on, but compile everything again, and nothing keeps kache's store under its limit until it starts.
+kacheのデーモン（kache.service）が停止しています。再開するまでビルドのたびにすべてを再コンパイルし、保存容量の上限も守れません。
+
+The build cache is running
+ビルドキャッシュが動作中です
+
+kache's daemon is running.
+kacheのデーモンが動作中です。
+
+The build cache can't keep under its limit
+ビルドキャッシュが上限を超えています
+
+Builds' target folders still share {} with kache's store ({} entries), more than its {} limit: no clean-up can take them while those folders are there. They go as the folders do: have kache clean idle target folders sooner ({}), or remove old projects' target folders.
+ビルドの出力フォルダーがkacheと共有する領域は{}（{}件）で、上限の{}を超えています。フォルダーが残る限り解放できません。{}で削除までの期間を短くするか、古いプロジェクトの出力フォルダーを削除してください。
+
+kache's daemon is running, and its store can keep under its {} limit.
+kacheのデーモンが動作し、保存容量を上限の{}以内に保てます。
+
+kache skips syncing its index to disk
+kacheの索引をディスクに同期しない設定です
+
+cache.index_mode is off (SQLite synchronous=OFF), avoiding a filesystem sync on every build.
+cache.index_modeがオフ（SQLite synchronous=OFF）なので、ビルドごとのファイルシステム同期を省けます。
+
+its default (auto / SQLite synchronous=NORMAL)
+既定値（auto / SQLite synchronous=NORMAL）
+
+The fix updates {} and restarts kache.
+{}を更新してkacheを再起動します。
+
+The fix updates {}.
+{}を更新します。
+
+kache's cache.index_mode is {}, so SQLite checkpoints call fsync(), forcing full filesystem commits on every build (especially costly on Btrfs + LUKS). Because index.db is a rebuildable cache index, setting cache.index_mode = {} eliminates those sync stalls with low risk on a laptop.
+cache.index_modeが{}のため、SQLiteがチェックポイントでfsync()を呼び、ビルドのたびにファイルシステム全体の変更を書き込みます。特にBtrfsとLUKSの併用時に時間がかかります。cache.index_mode = {}にすると待ち時間がなくなります。index.dbは再作成できるため、ノートパソコンでもリスクは小さく済みます。
+
+kache syncs its SQLite index on every build
+kacheがビルドごとにSQLiteの索引を同期しています
+
+Skip Index Sync
+索引の同期を省く
+
+kache's index avoids Btrfs fragmentation
+kacheの索引はBtrfsでの断片化を防いでいます
+
+index.db has copy-on-write disabled (NOCOW), while kache's store stays copy-on-write for reflinks.
+index.dbのコピーオンライトは無効（NOCOW）ですが、kacheの保存領域ではreflinkのため有効です。
+
+{} ({}, 1 extent)
+{}（{}、1エクステント）
+
+{} ({}, {} extents)
+{}（{}、{}エクステント）
+
+The fix briefly stops kache, rewrites index.db with NOCOW, and starts kache again.
+kacheを一時停止し、NOCOWでindex.dbを書き直してからkacheを再開します。
+
+The fix rewrites index.db with NOCOW.
+NOCOWでindex.dbを書き直します。
+
+kache's SQLite index at {} uses copy-on-write on Btrfs: random 4 KB page writes fragment it into tens of thousands of extents and slow clean-ups. Disabling copy-on-write on index.db alone, leaving kache's store copy-on-write so zero-copy reflinks keep working, stops that fragmentation.
+kacheのSQLite索引（{}）はBtrfsのコピーオンライトを使っています。4 KB単位のランダム書き込みで数万のエクステントに分かれ、整理が遅くなります。index.dbだけコピーオンライトを無効にすれば、保存領域のreflinkでデータを複製せずに済み、断片化も防げます。
+
+kache's index uses copy-on-write on Btrfs
+kacheの索引がBtrfsのコピーオンライトを使っています
+
+Disable Copy-on-Write
+コピーオンライトを無効にする
+
+Programs' “Show in folder” opens Tracker
+「フォルダーに表示」でTrackerが開きます
+
+While Olo runs, D-Bus starts Tracker when a program asks for the file manager and none is running yet (Olo's session names it, in {}).
+Oloの実行中にファイルマネージャーの要求があり、まだ起動していない場合、D-BusがTrackerを起動します。Oloのセッションが{}で指定しています。
+
+D-Bus starts Tracker when a program asks for the file manager and none is running yet ({}).
+ファイルマネージャーの要求があり、まだ起動していない場合、D-BusがTrackerを起動します（{}）。
+
+Programs may open GNOME's Files instead of Tracker
+Trackerの代わりにGNOMEのファイルが開くことがあります
+
+D-Bus starts GNOME's Files (Nautilus) for it, which then keeps the name till Tracker waits it out
+D-BusがGNOMEのファイル（Nautilus）を起動し、名前を保持するためTrackerが待たされます
+
+Programs may open {} instead of Tracker
+Trackerの代わりに{}が開くことがあります
+
+D-Bus starts {} for it
+D-Busが{}を起動します
+
+Programs' “Show in folder” can go nowhere
+「フォルダーに表示」が反応しないことがあります
+
+nothing answers it
+応答がありません
+
+When a program asks the file manager to show something (Chrome's Show in folder, an app's Open Containing Folder) while no Tracker is answering yet (as Olo restarts after an upgrade), {}. The fix installs {} so D-Bus always starts Tracker instead. It's yours alone, and also applies in another desktop's session on this account; removing it undoes it.
+更新後の再起動中などTrackerがまだ応答できないときにChromeの「フォルダーに表示」などを使うと、{}。修復すると{}をインストールし、D-Busが常にTrackerを起動します。この設定はこのアカウントだけに適用され、別のデスクトップでも有効です。ファイルを消すと元に戻ります。
+
+Always Use Tracker
+常にTrackerを使う
+
+Temporary files are kept on disk
+一時ファイルはディスクにあります
+
+Programs keep them in {} (TMPDIR), not in memory.
+プログラムはメモリーを使わず、{}（TMPDIR）に保存します。
+
+/tmp is on disk here.
+この環境では/tmpはディスク上にあります。
+
+TMPDIR is {}, in memory too
+TMPDIRの{}もメモリー上です
+
+TMPDIR isn't set, so they go to /tmp
+TMPDIRが未設定なので/tmpを使います
+
+/tmp is held in memory here, and programs keep their temporary files there ({}): a build, a download, a copy of something big all take RAM until they're removed. The fix tells programs to use {} instead (TMPDIR, TMP and TEMP), on disk: for everything started from now on (programs already running keep theirs until they start again), and from each login after, through {}. Removing that file undoes it.
+/tmpはメモリー上にあり、プログラムが一時ファイルを置いています（{}）。ビルド、ダウンロード、大きなコピーが削除までメモリーを使います。修復すると新しく起動するプログラムはディスク上の{}を使います（TMPDIR、TMP、TEMP）。実行中のものには再起動後に反映されます。ログイン時に読み込む{}を削除すれば元に戻ります。
+
+Temporary files take memory
+一時ファイルがメモリーを使っています
+
+Keep Temporary Files on Disk
+一時ファイルをディスクに保存
+
+Olo's input rule is installed
+Oloの入力ルールがインストールされています
+
+USB mice, keyboards, receivers and security keys are never put to sleep (95-olo-input.rules).
+USBマウス、キーボード、受信機、セキュリティキーはスリープしません（95-olo-input.rules）。
+
+1 USB input device stays awake
+USB入力機器1台が常に動作します
+
+{n} USB input devices stay awake
+other: USB入力機器{n}台が常に動作します
+
+The fix keeps it on.
+修復すると常に動作します。
+
+The fix keeps it on and installs Olo's input rule so it stays on.
+修復するとスリープを解除し、Oloの入力ルールで今後もスリープを防ぎます。
+
+USB power management autosuspends it (power/control is “{}” at USB port {}): a receiver asleep loses the first reports when the hand moves again, and the pointer sits still for a moment.
+USBの電源管理が自動的に機器を休止させます（USBポート{1}のpower/controlは「{0}」）。受信機が最初の動きを取りこぼし、ポインターが一瞬止まります。
+
+{} may be put to sleep
+{}がスリープすることがあります
+
+Keep It Awake
+スリープを防ぐ
+
+Olo's display rule is installed
+Oloのディスプレイルールがインストールされています
+
+The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
+本体の利用者はUSB制御のモニターの明るさを調整できます（70-olo-displays.rules）。
+
+; none is connected now
+。今は接続されていません
+
+: {}
+（{}）
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+本体の利用者がUSB経由でモニター（Apple Studio Display、Pro Display XDR、LG UltraFine）の明るさを調整できます{}。修復すると/etc/udev/rules.d/70-olo-displays.rulesをインストールします。
+
+Olo's healer does this by itself; this one it couldn't, or not yet.
+通常はOloの復旧サービスが対処しますが、今回はまだ復旧していません。
+
+Olo's healer, once installed, prevents this and recovers it automatically.
+Oloの復旧サービスをインストールすると、障害を防ぎ、自動で復旧します。
+
+Olo's healer, once installed, does it by itself the moment it happens.
+Oloの復旧サービスをインストールすると、発生時にすぐ対処します。
+
+Its controller ({}, {}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be).
+コントローラー（{}、{}）がすべての要求に失敗し、AirPodsなどが「接続中…」のままになります。Bluetoothのオンとオフでは直りません。ハードウェアを再起動するとドライバーが機器を解放し、可能ならリセットして接続し直します。
+
+Restart Bluetooth
+Bluetoothを再起動
+
+Its controller ({}, {}) isn't attached to its driver, so Bluetooth is unavailable, commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver.
+コントローラー（{}、{}）がドライバーに接続されず、Bluetoothを使えません。リセット時に連続したメモリーを確保できないとよく起きます。再起動すると必要に応じてメモリーを集約し、ドライバーを接続します。
+
+Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.
+コントローラー（{}）にドライバーが接続されていません。コンピューターを再起動するかカーネルドライバーを読み込むとBluetoothが使えます。
+
+Bluetooth's hardware has no driver
+Bluetooth機器にドライバーがありません
+
+Olo's healer watches {} and Bluetooth
+Oloの復旧サービスが{}とBluetoothを監視しています
+
+Olo's healer watches {}
+Oloの復旧サービスが{}を監視しています
+
+Olo's healer watches Bluetooth
+Oloの復旧サービスがBluetoothを監視しています
+
+A Wi-Fi chip whose firmware stops joining, or a Bluetooth controller that stops answering, is started again by itself.
+Wi-Fiチップのファームウェアが接続できなくなった場合やBluetoothコントローラーが応答しなくなった場合に自動で再起動します。
+
+Olo's Wi-Fi and Bluetooth healer isn't installed
+OloのWi-FiとBluetoothの復旧サービスがありません
+
+Install the Healer
+復旧サービスをインストール
+
+Olo's Wi-Fi and Bluetooth healer is out of date
+OloのWi-FiとBluetoothの復旧サービスが古くなっています
+
+Update the Healer
+復旧サービスを更新
+
+Olo's Wi-Fi and Bluetooth healer isn't running
+OloのWi-FiとBluetoothの復旧サービスが停止しています
+
+Start the Healer
+復旧サービスを開始
+
+This Mac's Wi-Fi chip ({}, {}) can get stuck in its firmware after failed joins: every join then fails, as if the password were wrong, until the chip is started again.
+このMacのWi-Fiチップ（{}、{}）は接続失敗後にファームウェアが停止することがあります。チップを再起動するまでパスワードを間違えたように毎回失敗します。
+
+A Bluetooth controller can stop answering (its driver failing everything it's asked), and nothing connects until its hardware starts again.
+Bluetoothコントローラーが応答しなくなるとドライバーの処理がすべて失敗し、機器を再起動するまで接続できません。
+
+Olo's healer, a small system service, notices, starts it again (and joins the network again) and tells you.
+Oloの復旧サービスが検出して機器を再起動し、ネットワークに再接続して通知します。
+
+The fix installs it as a program only the administrator can change ({}), and has NetworkManager keep the chip's own address while it scans.
+修復すると管理者だけが変更できる場所（{}）にインストールし、NetworkManagerが検索中もチップ本来のアドレスを使うようにします。
+
+The fix installs it as a program only the administrator can change ({}).
+修復すると管理者だけが変更できる場所（{}）にインストールします。
+
+rtkit isn't installed
+rtkitがインストールされていません
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit (the package is rtkit on Fedora, rtkit on Debian and Ubuntu). Without it they run at the normal priority.
+パフォーマンス監視機能はrtkitでapp_server、セッション、Deskbarの優先度を上げます。rtkit（Fedora、Debian、Ubuntuでのパッケージ名）がないと通常の優先度になります。
+
+rtkit isn't running
+rtkitが停止しています
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit; while it's down they run at the normal priority. The fix starts it and has it start at boot.
+パフォーマンス監視機能はrtkitでapp_server、セッション、Deskbarの優先度を上げます。停止中は通常の優先度になります。修復すると今すぐ起動し、次回から自動で起動します。
+
+Start rtkit
+rtkitを起動
+
+rtkit is running
+rtkitが動作中です
+
+The Performance supervisor can raise Olo's threads.
+パフォーマンス監視機能がOloのスレッドの優先度を上げられます。

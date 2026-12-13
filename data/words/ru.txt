@@ -28941,3 +28941,354 @@ Olo не удалось применить изменение. {}
 
 Olo can’t control display {} directly.
 Olo не может управлять экраном {} напрямую.
+
+Show Olo's start-up screen as the computer starts
+Показывать заставку Olo при включении компьютера
+
+From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.
+До входа в систему видны её логотипы. Вместо них можно показать название Olo и ряд загорающихся по очереди значков в масштабе экрана ({}). Пароль диска можно будет ввести в поле Olo. Добавление заставки в загрузочный образ занимает одну-две минуты. Olo Doctor может вернуть прежний образ.
+
+Use Olo's Start-Up Screen
+Использовать заставку Olo
+
+Olo's start-up screen is out of date
+Заставка Olo устарела
+
+It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.
+Заставка создана в масштабе {}, а встроенный экран теперь использует в Olo масштаб {}. Если нарисовать её заново, она станет чёткой.
+
+It was drawn by an older version of Olo: drawn again as this one draws it.
+Заставка создана в старой версии Olo. Текущая версия нарисует её заново.
+
+Update It
+Обновить
+
+Olo's start-up screen isn't in the start-up image yet
+В загрузочном образе ещё нет заставки Olo
+
+It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.
+Заставка установлена, но загрузочный образ (initramfs) создан раньше. Поэтому видна прежняя заставка. На пересборку образа уйдёт одна-две минуты.
+
+Make It Again
+Создать заново
+
+Olo's start-up screen shows as the computer starts
+При включении компьютера видна заставка Olo
+
+Drawn at {}, in the start-up image.
+Заставка создана в масштабе {} и добавлена в загрузочный образ.
+
+Use the One Before
+Вернуть прежнюю
+
+Play Olo's chime as the computer starts
+Воспроизводить звук Olo при включении компьютера
+
+Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in {}, and none if anyone on this computer turned the start-up sound off.
+Сейчас звук слышен при входе. Как на Mac, он может звучать уже во время заставки через встроенные динамики с последней заданной громкостью, если звук не выключен. Выберите звук в разделе «{}». Если кто-то отключил звук запуска на этом компьютере, он не прозвучит.
+
+Play It as the Computer Starts
+При включении компьютера
+
+and this one's is newer
+в текущей версии есть более новая копия
+
+and its service isn't set up as this version sets it up
+служба настроена иначе, чем в текущей версии
+
+It plays as the computer starts from a copy of its own ({}) that an upgrade doesn't replace, {}. The fix brings it up to date.
+При запуске используется отдельная копия ({}), которая не меняется при обновлении системы. Сейчас {}. Исправление обновит копию.
+
+Olo's start-up chime is an older version
+Звук запуска Olo воспроизводит старая версия программы
+
+Olo's chime plays as the computer starts
+Звук Olo слышен при включении компьютера
+
+From the computer's own speakers, while the start-up screen shows.
+Через встроенные динамики во время показа заставки.
+
+Play It as You Log In
+При входе в систему
+
+{} isn't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without it).
+Не установлен пакет {} из системных репозиториев. Он нужен программам Olo, но в системе без рабочего стола его нет.
+
+{} aren't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without them).
+Не установлены пакеты {} из системных репозиториев. Они нужны программам Olo, но в системе без рабочего стола их нет.
+
+Olo needs {}
+Для Olo требуется {}
+
+Olo needs {n} packages that aren't installed
+one: Для Olo нужен ещё {n} пакет
+few: Для Olo нужны ещё {n} пакета
+many: Для Olo нужно ещё {n} пакетов
+other: Для Olo нужно ещё {n} пакета
+
+Open Kache
+Открыть Kache
+
+The build cache isn't running
+Кеш сборки не работает
+
+kache's daemon (kache.service) isn't running: builds go on, but compile everything again, and nothing keeps kache's store under its limit until it starts.
+Служба kache (kache.service) остановлена. До её запуска сборки будут компилировать всё заново, а размер кеша может превысить лимит.
+
+The build cache is running
+Кеш сборки работает
+
+kache's daemon is running.
+Служба kache работает.
+
+The build cache can't keep under its limit
+Кеш сборки превышает лимит
+
+Builds' target folders still share {} with kache's store ({} entries), more than its {} limit: no clean-up can take them while those folders are there. They go as the folders do: have kache clean idle target folders sooner ({}), or remove old projects' target folders.
+Папки сборки по-прежнему делят с хранилищем kache {0} (записей: {1}) при лимите {2}. Пока папки на месте, очистка не освободит это место. Сократите срок хранения неактивных папок в разделе «{3}» или удалите папки сборки старых проектов.
+
+kache's daemon is running, and its store can keep under its {} limit.
+Служба kache работает и может удерживать размер хранилища в пределах {}.
+
+kache skips syncing its index to disk
+kache не синхронизирует индекс с диском
+
+cache.index_mode is off (SQLite synchronous=OFF), avoiding a filesystem sync on every build.
+Параметр cache.index_mode выключен (SQLite synchronous=OFF). Синхронизировать файловую систему при каждой сборке не требуется.
+
+its default (auto / SQLite synchronous=NORMAL)
+значение по умолчанию (auto / SQLite synchronous=NORMAL)
+
+The fix updates {} and restarts kache.
+Исправление обновит {} и перезапустит kache.
+
+The fix updates {}.
+Исправление обновит {}.
+
+kache's cache.index_mode is {}, so SQLite checkpoints call fsync(), forcing full filesystem commits on every build (especially costly on Btrfs + LUKS). Because index.db is a rebuildable cache index, setting cache.index_mode = {} eliminates those sync stalls with low risk on a laptop.
+Значение cache.index_mode настроено на {}. В контрольных точках SQLite вызывает fsync(), поэтому каждая сборка записывает все изменения файловой системы. Особенно много времени это занимает на Btrfs с LUKS. Параметр cache.index_mode = {} устраняет задержки с небольшим риском даже на ноутбуке, поскольку index.db можно создать заново.
+
+kache syncs its SQLite index on every build
+kache синхронизирует индекс SQLite при каждой сборке
+
+Skip Index Sync
+Пропускать синхронизацию
+
+kache's index avoids Btrfs fragmentation
+Индекс kache защищён от фрагментации на Btrfs
+
+index.db has copy-on-write disabled (NOCOW), while kache's store stays copy-on-write for reflinks.
+Копирование при записи отключено для index.db (NOCOW), но работает в хранилище kache для поддержки reflink.
+
+{} ({}, 1 extent)
+{} ({}, 1 экстент)
+
+{} ({}, {} extents)
+{} ({}, экстентов: {})
+
+The fix briefly stops kache, rewrites index.db with NOCOW, and starts kache again.
+Исправление ненадолго остановит kache, перезапишет index.db с NOCOW и снова запустит kache.
+
+The fix rewrites index.db with NOCOW.
+Исправление перезапишет index.db с NOCOW.
+
+kache's SQLite index at {} uses copy-on-write on Btrfs: random 4 KB page writes fragment it into tens of thousands of extents and slow clean-ups. Disabling copy-on-write on index.db alone, leaving kache's store copy-on-write so zero-copy reflinks keep working, stops that fragmentation.
+Индекс SQLite в {} использует копирование при записи на Btrfs. Запись страниц по 4 КБ вразброс дробит индекс на десятки тысяч экстентов и замедляет очистку. Отключение копирования при записи только для index.db устраняет фрагментацию и сохраняет работу reflink без копирования в хранилище.
+
+kache's index uses copy-on-write on Btrfs
+Индекс kache использует копирование при записи на Btrfs
+
+Disable Copy-on-Write
+Отключить копирование при записи
+
+Programs' “Show in folder” opens Tracker
+Команда «Показать в папке» открывает Tracker
+
+While Olo runs, D-Bus starts Tracker when a program asks for the file manager and none is running yet (Olo's session names it, in {}).
+Когда программа запрашивает файловый менеджер, а он ещё не запущен, D-Bus запускает Tracker согласно настройке сеанса Olo в {}.
+
+D-Bus starts Tracker when a program asks for the file manager and none is running yet ({}).
+Когда программа запрашивает файловый менеджер, а он ещё не запущен, D-Bus запускает Tracker ({}).
+
+Programs may open GNOME's Files instead of Tracker
+Программы могут открыть «Файлы» GNOME вместо Tracker
+
+D-Bus starts GNOME's Files (Nautilus) for it, which then keeps the name till Tracker waits it out
+D-Bus запускает «Файлы» GNOME (Nautilus), и Tracker ждёт освобождения имени
+
+Programs may open {} instead of Tracker
+Программы могут открыть {} вместо Tracker
+
+D-Bus starts {} for it
+D-Bus запускает {}
+
+Programs' “Show in folder” can go nowhere
+Команда «Показать в папке» может не сработать
+
+nothing answers it
+никто не отвечает
+
+When a program asks the file manager to show something (Chrome's Show in folder, an app's Open Containing Folder) while no Tracker is answering yet (as Olo restarts after an upgrade), {}. The fix installs {} so D-Bus always starts Tracker instead. It's yours alone, and also applies in another desktop's session on this account; removing it undoes it.
+Если программа просит показать папку, пока Tracker ещё не отвечает, например из Chrome после обновления, {}. Исправление установит {}, чтобы D-Bus всегда запускал Tracker. Это действует только для вашей учётной записи, в том числе на других рабочих столах. Для отмены удалите файл.
+
+Always Use Tracker
+Всегда использовать Tracker
+
+Temporary files are kept on disk
+Временные файлы хранятся на диске
+
+Programs keep them in {} (TMPDIR), not in memory.
+Программы хранят их в {} (TMPDIR), вне оперативной памяти.
+
+/tmp is on disk here.
+/tmp находится на диске.
+
+TMPDIR is {}, in memory too
+TMPDIR указывает на {}, тоже в памяти
+
+TMPDIR isn't set, so they go to /tmp
+TMPDIR не задан, используется /tmp
+
+/tmp is held in memory here, and programs keep their temporary files there ({}): a build, a download, a copy of something big all take RAM until they're removed. The fix tells programs to use {} instead (TMPDIR, TMP and TEMP), on disk: for everything started from now on (programs already running keep theirs until they start again), and from each login after, through {}. Removing that file undoes it.
+Каталог /tmp находится в памяти. Программы хранят там временные файлы ({}). Сборки, загрузки и большие копии занимают оперативную память до удаления файлов. Исправление направит TMPDIR, TMP и TEMP в {} на диске для вновь запущенных программ. Уже открытые программы нужно перезапустить. Файл {} применяет настройку при каждом входе. Для отмены удалите его.
+
+Temporary files take memory
+Временные файлы занимают оперативную память
+
+Keep Temporary Files on Disk
+Хранить временные файлы на диске
+
+Olo's input rule is installed
+Правило Olo для устройств ввода установлено
+
+USB mice, keyboards, receivers and security keys are never put to sleep (95-olo-input.rules).
+Мыши, клавиатуры, приёмники и ключи безопасности USB не засыпают (95-olo-input.rules).
+
+1 USB input device stays awake
+1 устройство ввода USB остаётся активным
+
+{n} USB input devices stay awake
+one: {n} устройство ввода USB остаётся активным
+few: {n} устройства ввода USB остаются активными
+many: {n} устройств ввода USB остаются активными
+other: {n} устройства ввода USB остаются активными
+
+The fix keeps it on.
+Исправление не даст устройству засыпать.
+
+The fix keeps it on and installs Olo's input rule so it stays on.
+Исправление разбудит устройство и установит правило Olo, чтобы оно не засыпало.
+
+USB power management autosuspends it (power/control is “{}” at USB port {}): a receiver asleep loses the first reports when the hand moves again, and the pointer sits still for a moment.
+Управление питанием USB автоматически усыпляет устройство (значение power/control «{}» на порту USB {}). Приёмник пропускает первые движения, и указатель на мгновение замирает.
+
+{} may be put to sleep
+{} может перейти в спящий режим
+
+Keep It Awake
+Не давать засыпать
+
+Olo's display rule is installed
+Правило Olo для мониторов установлено
+
+The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
+Местный пользователь может регулировать яркость мониторов с управлением по USB (70-olo-displays.rules).
+
+; none is connected now
+. Сейчас такие мониторы не подключены
+
+: {}
+: {}
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+Местный пользователь сможет регулировать яркость мониторов по USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. Исправление установит /etc/udev/rules.d/70-olo-displays.rules.
+
+Olo's healer does this by itself; this one it couldn't, or not yet.
+Обычно это делает служба восстановления Olo. В этот раз ей пока не удалось.
+
+Olo's healer, once installed, prevents this and recovers it automatically.
+После установки служба восстановления Olo предотвратит сбой и автоматически восстановит работу.
+
+Olo's healer, once installed, does it by itself the moment it happens.
+После установки служба восстановления Olo сразу отреагирует на сбой.
+
+Its controller ({}, {}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be).
+Контроллер ({}, {}) отклоняет все запросы. AirPods и другие устройства остаются в состоянии «Подключение…». Выключение и включение Bluetooth не помогает. При перезапуске оборудования драйвер освобождает устройство, по возможности сбрасывает его и подключает заново.
+
+Restart Bluetooth
+Перезапустить Bluetooth
+
+Its controller ({}, {}) isn't attached to its driver, so Bluetooth is unavailable, commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver.
+Контроллер ({}, {}) не связан с драйвером, поэтому Bluetooth недоступен. Часто это бывает, когда при сбросе не удалось выделить непрерывный участок памяти. При перезапуске память при необходимости уплотняется и драйвер подключается.
+
+Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.
+Контроллер ({}) не связан с драйвером. Чтобы вернуть Bluetooth, перезапустите компьютер или загрузите драйвер ядра.
+
+Bluetooth's hardware has no driver
+У оборудования Bluetooth нет драйвера
+
+Olo's healer watches {} and Bluetooth
+Служба восстановления Olo следит за {} и Bluetooth
+
+Olo's healer watches {}
+Служба восстановления Olo следит за {}
+
+Olo's healer watches Bluetooth
+Служба восстановления Olo следит за Bluetooth
+
+A Wi-Fi chip whose firmware stops joining, or a Bluetooth controller that stops answering, is started again by itself.
+Служба автоматически перезапускает чип Wi-Fi, если прошивка не может подключиться к сети, или контроллер Bluetooth, если он не отвечает.
+
+Olo's Wi-Fi and Bluetooth healer isn't installed
+Служба восстановления Wi-Fi и Bluetooth в Olo не установлена
+
+Install the Healer
+Установить службу
+
+Olo's Wi-Fi and Bluetooth healer is out of date
+Служба восстановления Wi-Fi и Bluetooth в Olo устарела
+
+Update the Healer
+Обновить службу
+
+Olo's Wi-Fi and Bluetooth healer isn't running
+Служба восстановления Wi-Fi и Bluetooth в Olo не работает
+
+Start the Healer
+Запустить службу
+
+This Mac's Wi-Fi chip ({}, {}) can get stuck in its firmware after failed joins: every join then fails, as if the password were wrong, until the chip is started again.
+После неудачных подключений прошивка чипа Wi-Fi этого Mac ({}, {}) может зависнуть. До перезапуска чипа каждая попытка завершается ошибкой, как при неверном пароле.
+
+A Bluetooth controller can stop answering (its driver failing everything it's asked), and nothing connects until its hardware starts again.
+Если контроллер Bluetooth перестаёт отвечать, все запросы к драйверу завершаются ошибкой. Подключения невозможны до перезапуска оборудования.
+
+Olo's healer, a small system service, notices, starts it again (and joins the network again) and tells you.
+Служба восстановления Olo обнаружит сбой, перезапустит оборудование, снова подключится к сети и сообщит вам.
+
+The fix installs it as a program only the administrator can change ({}), and has NetworkManager keep the chip's own address while it scans.
+Служба будет установлена туда, где её может изменить только администратор ({}). При поиске сетей NetworkManager сохранит собственный адрес чипа.
+
+The fix installs it as a program only the administrator can change ({}).
+Служба будет установлена туда, где её может изменить только администратор ({}).
+
+rtkit isn't installed
+rtkit не установлен
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit (the package is rtkit on Fedora, rtkit on Debian and Ubuntu). Without it they run at the normal priority.
+Диспетчер производительности повышает приоритет app_server, сеанса и Deskbar через rtkit. Без этого пакета (rtkit в Fedora, Debian и Ubuntu) они работают с обычным приоритетом.
+
+rtkit isn't running
+rtkit не работает
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit; while it's down they run at the normal priority. The fix starts it and has it start at boot.
+Диспетчер производительности повышает приоритет app_server, сеанса и Deskbar через rtkit. Пока служба остановлена, приоритет обычный. Исправление запустит её сейчас и при каждом включении.
+
+Start rtkit
+Запустить rtkit
+
+rtkit is running
+rtkit работает
+
+The Performance supervisor can raise Olo's threads.
+Диспетчер производительности может повышать приоритет потоков Olo.

@@ -28396,3 +28396,350 @@ Olo n’a pas pu appliquer la modification. {}
 
 Olo can’t control display {} directly.
 Olo ne peut pas contrôler directement l’écran {}.
+
+Show Olo's start-up screen as the computer starts
+Afficher l’écran de démarrage d’Olo au démarrage de l’ordinateur
+
+From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.
+Jusqu’à la connexion, le système affiche ses logos. Olo peut afficher à leur place son nom et ses icônes qui s’allument une à une, à l’échelle de votre écran ({}), et demander le mot de passe du disque dans son propre champ. L’intégration à l’image de démarrage prend une à deux minutes. Olo Doctor peut restaurer l’image précédente.
+
+Use Olo's Start-Up Screen
+Utiliser l’écran d’Olo
+
+Olo's start-up screen is out of date
+L’écran de démarrage d’Olo est obsolète
+
+It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.
+Il a été dessiné à {}. L’écran intégré est maintenant à {} dans Olo. Le redessiner à cette échelle le rendra net.
+
+It was drawn by an older version of Olo: drawn again as this one draws it.
+Une ancienne version d’Olo l’a dessiné. La version actuelle le redessinera.
+
+Update It
+Mettre à jour
+
+Olo's start-up screen isn't in the start-up image yet
+L’écran d’Olo manque encore dans l’image de démarrage
+
+It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.
+Il est installé mais l’image de démarrage (initramfs) est plus ancienne. L’ancien écran apparaît donc toujours. Recréer l’image prend une à deux minutes.
+
+Make It Again
+Recréer l’image
+
+Olo's start-up screen shows as the computer starts
+L’écran d’Olo apparaît au démarrage
+
+Drawn at {}, in the start-up image.
+Dessiné à {} et intégré à l’image de démarrage.
+
+Use the One Before
+Revenir au précédent
+
+Play Olo's chime as the computer starts
+Jouer le son d’Olo au démarrage
+
+Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in {}, and none if anyone on this computer turned the start-up sound off.
+Le son retentit à la connexion. Comme sur un Mac, il peut retentir dès l’écran de démarrage sur les haut-parleurs intégrés, au dernier volume choisi, sauf en mode silencieux. Choisissez le son dans {}. Si quelqu’un a désactivé le son de démarrage sur cet ordinateur, il reste coupé.
+
+Play It as the Computer Starts
+Jouer au démarrage
+
+and this one's is newer
+la version actuelle contient une copie plus récente
+
+and its service isn't set up as this version sets it up
+la configuration du service diffère de celle de la version actuelle
+
+It plays as the computer starts from a copy of its own ({}) that an upgrade doesn't replace, {}. The fix brings it up to date.
+Le démarrage utilise une copie distincte ({}) que les mises à niveau ne remplacent pas. Ici, {}. La réparation la met à jour.
+
+Olo's start-up chime is an older version
+Le son de démarrage d’Olo utilise une ancienne version
+
+Olo's chime plays as the computer starts
+Le son d’Olo retentit au démarrage
+
+From the computer's own speakers, while the start-up screen shows.
+Sur les haut-parleurs intégrés, pendant l’affichage de l’écran de démarrage.
+
+Play It as You Log In
+Jouer à la connexion
+
+{} isn't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without it).
+Le paquet {} des dépôts du système manque. Les programmes d’Olo en ont besoin, mais une installation sans bureau ne l’inclut pas.
+
+{} aren't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without them).
+Les paquets {} des dépôts du système manquent. Les programmes d’Olo en ont besoin, mais une installation sans bureau ne les inclut pas.
+
+Olo needs {}
+Olo a besoin de {}
+
+Olo needs {n} packages that aren't installed
+one: Il manque {n} paquet à Olo
+other: Il manque {n} paquets à Olo
+
+Open Kache
+Ouvrir Kache
+
+The build cache isn't running
+Le cache de compilation est arrêté
+
+kache's daemon (kache.service) isn't running: builds go on, but compile everything again, and nothing keeps kache's store under its limit until it starts.
+Le service de kache (kache.service) est arrêté. En attendant son démarrage, tout est recompilé à chaque fois et le cache peut dépasser sa limite.
+
+The build cache is running
+Le cache de compilation fonctionne
+
+kache's daemon is running.
+Le service de kache fonctionne.
+
+The build cache can't keep under its limit
+Le cache de compilation dépasse sa limite
+
+Builds' target folders still share {} with kache's store ({} entries), more than its {} limit: no clean-up can take them while those folders are there. They go as the folders do: have kache clean idle target folders sooner ({}), or remove old projects' target folders.
+Les dossiers cibles partagent encore {} avec kache ({} entrées), au-delà de la limite de {}. Les données restent tant que ces dossiers existent. Avancez leur nettoyage dans {} ou supprimez les dossiers cibles des anciens projets.
+
+kache's daemon is running, and its store can keep under its {} limit.
+Le service de kache fonctionne et peut respecter la limite de {}.
+
+kache skips syncing its index to disk
+kache ne synchronise pas son index sur disque
+
+cache.index_mode is off (SQLite synchronous=OFF), avoiding a filesystem sync on every build.
+cache.index_mode est désactivé (SQLite synchronous=OFF). Cela évite de synchroniser le système de fichiers à chaque compilation.
+
+its default (auto / SQLite synchronous=NORMAL)
+la valeur par défaut (auto / SQLite synchronous=NORMAL)
+
+The fix updates {} and restarts kache.
+La réparation met à jour {} et redémarre kache.
+
+The fix updates {}.
+La réparation met à jour {}.
+
+kache's cache.index_mode is {}, so SQLite checkpoints call fsync(), forcing full filesystem commits on every build (especially costly on Btrfs + LUKS). Because index.db is a rebuildable cache index, setting cache.index_mode = {} eliminates those sync stalls with low risk on a laptop.
+Avec cache.index_mode sur {}, SQLite appelle fsync() à chaque point de contrôle. Chaque compilation force alors l’écriture de toutes les modifications du système de fichiers, opération lente sur Btrfs avec LUKS. Régler cache.index_mode = {} évite ces pauses avec peu de risques sur un portable, car index.db peut être reconstruit.
+
+kache syncs its SQLite index on every build
+kache synchronise son index SQLite à chaque compilation
+
+Skip Index Sync
+Éviter la synchronisation
+
+kache's index avoids Btrfs fragmentation
+L’index de kache évite la fragmentation sur Btrfs
+
+index.db has copy-on-write disabled (NOCOW), while kache's store stays copy-on-write for reflinks.
+La copie sur écriture est désactivée pour index.db (NOCOW) et reste active dans le cache pour les reflinks.
+
+{} ({}, 1 extent)
+{} ({}, 1 étendue)
+
+{} ({}, {} extents)
+{} ({}, {} étendues)
+
+The fix briefly stops kache, rewrites index.db with NOCOW, and starts kache again.
+La réparation arrête brièvement kache, réécrit index.db avec NOCOW et relance kache.
+
+The fix rewrites index.db with NOCOW.
+La réparation réécrit index.db avec NOCOW.
+
+kache's SQLite index at {} uses copy-on-write on Btrfs: random 4 KB page writes fragment it into tens of thousands of extents and slow clean-ups. Disabling copy-on-write on index.db alone, leaving kache's store copy-on-write so zero-copy reflinks keep working, stops that fragmentation.
+L’index SQLite de kache dans {} utilise la copie sur écriture de Btrfs. Les écritures aléatoires de pages de 4 Ko le divisent en dizaines de milliers d’étendues et ralentissent le nettoyage. Désactiver la copie sur écriture pour index.db seul évite cette fragmentation et préserve les reflinks sans copie dans le cache.
+
+kache's index uses copy-on-write on Btrfs
+L’index de kache utilise la copie sur écriture de Btrfs
+
+Disable Copy-on-Write
+Désactiver la copie sur écriture
+
+Programs' “Show in folder” opens Tracker
+« Afficher dans le dossier » ouvre Tracker
+
+While Olo runs, D-Bus starts Tracker when a program asks for the file manager and none is running yet (Olo's session names it, in {}).
+Sous Olo, si un programme demande un gestionnaire de fichiers et qu’aucun ne tourne, D-Bus lance Tracker selon le choix de la session dans {}.
+
+D-Bus starts Tracker when a program asks for the file manager and none is running yet ({}).
+Si un programme demande un gestionnaire de fichiers et qu’aucun ne tourne, D-Bus lance Tracker ({}).
+
+Programs may open GNOME's Files instead of Tracker
+Les programmes risquent d’ouvrir Fichiers de GNOME au lieu de Tracker
+
+D-Bus starts GNOME's Files (Nautilus) for it, which then keeps the name till Tracker waits it out
+D-Bus lance Fichiers de GNOME (Nautilus), qui garde le nom et fait attendre Tracker
+
+Programs may open {} instead of Tracker
+Les programmes risquent d’ouvrir {} au lieu de Tracker
+
+D-Bus starts {} for it
+D-Bus lance {}
+
+Programs' “Show in folder” can go nowhere
+« Afficher dans le dossier » risque de rester sans effet
+
+nothing answers it
+rien ne répond
+
+When a program asks the file manager to show something (Chrome's Show in folder, an app's Open Containing Folder) while no Tracker is answering yet (as Olo restarts after an upgrade), {}. The fix installs {} so D-Bus always starts Tracker instead. It's yours alone, and also applies in another desktop's session on this account; removing it undoes it.
+Si un programme demande d’afficher un dossier alors que Tracker ne répond pas encore, par exemple dans Chrome après une mise à niveau, {}. La réparation installe {} pour que D-Bus lance toujours Tracker. Cela ne concerne que votre compte, même sous un autre bureau. Supprimez ce fichier pour annuler.
+
+Always Use Tracker
+Toujours utiliser Tracker
+
+Temporary files are kept on disk
+Les fichiers temporaires sont sur disque
+
+Programs keep them in {} (TMPDIR), not in memory.
+Les programmes les placent dans {} (TMPDIR), hors de la mémoire vive.
+
+/tmp is on disk here.
+/tmp est sur disque.
+
+TMPDIR is {}, in memory too
+TMPDIR désigne {}, aussi en mémoire
+
+TMPDIR isn't set, so they go to /tmp
+TMPDIR n’est pas défini, donc les programmes utilisent /tmp
+
+/tmp is held in memory here, and programs keep their temporary files there ({}): a build, a download, a copy of something big all take RAM until they're removed. The fix tells programs to use {} instead (TMPDIR, TMP and TEMP), on disk: for everything started from now on (programs already running keep theirs until they start again), and from each login after, through {}. Removing that file undoes it.
+/tmp est en mémoire vive et les programmes y gardent leurs fichiers temporaires ({}). Compilations, téléchargements et copies volumineuses occupent la mémoire jusqu’à leur suppression. La réparation dirige TMPDIR, TMP et TEMP vers {} sur disque pour les nouveaux programmes. Redémarrez ceux déjà ouverts. Le fichier {} applique ce choix à chaque connexion. Supprimez-le pour annuler.
+
+Temporary files take memory
+Les fichiers temporaires occupent la mémoire vive
+
+Keep Temporary Files on Disk
+Garder les fichiers temporaires sur disque
+
+Olo's input rule is installed
+La règle de saisie d’Olo est installée
+
+USB mice, keyboards, receivers and security keys are never put to sleep (95-olo-input.rules).
+Les souris, claviers, récepteurs et clés de sécurité USB restent actifs (95-olo-input.rules).
+
+1 USB input device stays awake
+1 périphérique de saisie USB reste actif
+
+{n} USB input devices stay awake
+one: {n} périphérique de saisie USB reste actif
+other: {n} périphériques de saisie USB restent actifs
+
+The fix keeps it on.
+La réparation le maintient actif.
+
+The fix keeps it on and installs Olo's input rule so it stays on.
+La réparation le réactive et installe la règle de saisie d’Olo pour le maintenir actif.
+
+USB power management autosuspends it (power/control is “{}” at USB port {}): a receiver asleep loses the first reports when the hand moves again, and the pointer sits still for a moment.
+La gestion de l’énergie USB le met en veille automatiquement (power/control vaut « {} » sur le port USB {}). Le récepteur manque les premiers mouvements au réveil et le pointeur reste un instant immobile.
+
+{} may be put to sleep
+{} peut se mettre en veille
+
+Keep It Awake
+Garder actif
+
+Olo's display rule is installed
+La règle d’affichage d’Olo est installée
+
+The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
+L’utilisateur local peut régler la luminosité des écrans pilotés par USB (70-olo-displays.rules).
+
+; none is connected now
+. Aucun n’est connecté actuellement
+
+: {}
+ : {}
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+L’utilisateur local peut ainsi régler la luminosité des écrans par USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. La réparation installe /etc/udev/rules.d/70-olo-displays.rules.
+
+Olo's healer does this by itself; this one it couldn't, or not yet.
+Le service de récupération d’Olo s’en charge normalement. Ici, il n’y est pas encore parvenu.
+
+Olo's healer, once installed, prevents this and recovers it automatically.
+Une fois installé, le service de récupération d’Olo prévient cette panne et rétablit le fonctionnement automatiquement.
+
+Olo's healer, once installed, does it by itself the moment it happens.
+Une fois installé, le service de récupération d’Olo intervient dès la panne.
+
+Its controller ({}, {}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be).
+Le contrôleur ({}, {}) échoue à chaque demande. Les AirPods et les autres appareils restent sur « Connexion… ». Désactiver et réactiver Bluetooth ne suffit pas. Au redémarrage du matériel, le pilote libère le périphérique, le réinitialise si possible et le reprend.
+
+Restart Bluetooth
+Redémarrer Bluetooth
+
+Its controller ({}, {}) isn't attached to its driver, so Bluetooth is unavailable, commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver.
+Le contrôleur ({}, {}) est détaché de son pilote, ce qui rend Bluetooth indisponible. Il manque souvent de la mémoire contiguë lors d’une réinitialisation. Le redémarrage compacte la mémoire si nécessaire et rattache le pilote.
+
+Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.
+Le contrôleur ({}) n’est lié à aucun pilote. Redémarrez l’ordinateur ou chargez le pilote du noyau pour rétablir Bluetooth.
+
+Bluetooth's hardware has no driver
+Le matériel Bluetooth n’a pas de pilote
+
+Olo's healer watches {} and Bluetooth
+Le service de récupération d’Olo surveille {} et Bluetooth
+
+Olo's healer watches {}
+Le service de récupération d’Olo surveille {}
+
+Olo's healer watches Bluetooth
+Le service de récupération d’Olo surveille Bluetooth
+
+A Wi-Fi chip whose firmware stops joining, or a Bluetooth controller that stops answering, is started again by itself.
+Le service redémarre automatiquement la puce Wi-Fi dont le micrologiciel ne se connecte plus ou le contrôleur Bluetooth qui ne répond plus.
+
+Olo's Wi-Fi and Bluetooth healer isn't installed
+Le service de récupération Wi-Fi et Bluetooth d’Olo manque
+
+Install the Healer
+Installer le service
+
+Olo's Wi-Fi and Bluetooth healer is out of date
+Le service de récupération Wi-Fi et Bluetooth d’Olo est obsolète
+
+Update the Healer
+Mettre à jour le service
+
+Olo's Wi-Fi and Bluetooth healer isn't running
+Le service de récupération Wi-Fi et Bluetooth d’Olo est arrêté
+
+Start the Healer
+Démarrer le service
+
+This Mac's Wi-Fi chip ({}, {}) can get stuck in its firmware after failed joins: every join then fails, as if the password were wrong, until the chip is started again.
+Le micrologiciel de la puce Wi-Fi de ce Mac ({}, {}) peut se bloquer après des échecs de connexion. Jusqu’au redémarrage de la puce, chaque tentative échoue comme si le mot de passe était faux.
+
+A Bluetooth controller can stop answering (its driver failing everything it's asked), and nothing connects until its hardware starts again.
+Quand le contrôleur Bluetooth ne répond plus, son pilote échoue à chaque demande. Aucune connexion n’aboutit avant le redémarrage du matériel.
+
+Olo's healer, a small system service, notices, starts it again (and joins the network again) and tells you.
+Le service de récupération d’Olo le détecte, redémarre le matériel, rétablit la connexion au réseau et vous avertit.
+
+The fix installs it as a program only the administrator can change ({}), and has NetworkManager keep the chip's own address while it scans.
+La réparation installe le service à un emplacement que seul l’administrateur peut modifier ({}). NetworkManager conserve l’adresse de la puce lors de la recherche de réseaux.
+
+The fix installs it as a program only the administrator can change ({}).
+La réparation installe le service à un emplacement que seul l’administrateur peut modifier ({}).
+
+rtkit isn't installed
+rtkit n’est pas installé
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit (the package is rtkit on Fedora, rtkit on Debian and Ubuntu). Without it they run at the normal priority.
+Le superviseur de performances donne la priorité à app_server, à la session et à Deskbar avec rtkit. Sans ce paquet, nommé rtkit sous Fedora, Debian et Ubuntu, leur priorité reste normale.
+
+rtkit isn't running
+rtkit est arrêté
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit; while it's down they run at the normal priority. The fix starts it and has it start at boot.
+Le superviseur de performances donne la priorité à app_server, à la session et à Deskbar avec rtkit. À l’arrêt, leur priorité reste normale. La réparation lance rtkit maintenant et à chaque démarrage.
+
+Start rtkit
+Démarrer rtkit
+
+rtkit is running
+rtkit fonctionne
+
+The Performance supervisor can raise Olo's threads.
+Le superviseur de performances peut augmenter la priorité des fils d’exécution d’Olo.

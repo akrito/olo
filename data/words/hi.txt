@@ -28395,3 +28395,350 @@ Olo बदलाव लागू नहीं कर सका। {}
 
 Olo can’t control display {} directly.
 Olo डिस्प्ले {} को सीधे नियंत्रित नहीं कर सकता।
+
+Show Olo's start-up screen as the computer starts
+कंप्यूटर चालू होने पर Olo की आरंभ स्क्रीन दिखाएँ
+
+From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.
+लॉगिन तक सिस्टम के लोगो दिखते हैं। उनकी जगह Olo का नाम और एक-एक कर जलते आइकन स्क्रीन के पैमाने ({}) पर दिख सकते हैं। डिस्क का पासवर्ड भी Olo के खाने में भर सकेंगे। इसे बूट इमेज में जोड़ने में एक या दो मिनट लगते हैं। Olo Doctor पिछली इमेज वापस ला सकता है।
+
+Use Olo's Start-Up Screen
+Olo की आरंभ स्क्रीन इस्तेमाल करें
+
+Olo's start-up screen is out of date
+Olo की आरंभ स्क्रीन पुरानी है
+
+It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.
+इसे {} पर बनाया था। अब Olo में अंदरूनी स्क्रीन का पैमाना {} है। इसे फिर बनाने पर यह साफ़ दिखेगी।
+
+It was drawn by an older version of Olo: drawn again as this one draws it.
+इसे Olo के पुराने संस्करण ने बनाया था। मौजूदा संस्करण इसे फिर बनाएगा।
+
+Update It
+अपडेट करें
+
+Olo's start-up screen isn't in the start-up image yet
+बूट इमेज में Olo की आरंभ स्क्रीन अभी नहीं है
+
+It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.
+स्क्रीन इंस्टॉल है, पर बूट इमेज (initramfs) उससे पुरानी है। इसलिए अभी पुरानी स्क्रीन दिखती है। इमेज फिर बनाने में एक या दो मिनट लगते हैं।
+
+Make It Again
+फिर बनाएँ
+
+Olo's start-up screen shows as the computer starts
+कंप्यूटर चालू होने पर Olo की आरंभ स्क्रीन दिखती है
+
+Drawn at {}, in the start-up image.
+{} पर बनाकर बूट इमेज में जोड़ा गया है।
+
+Use the One Before
+पिछली स्क्रीन इस्तेमाल करें
+
+Play Olo's chime as the computer starts
+कंप्यूटर चालू होने पर Olo की धुन बजाएँ
+
+Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in {}, and none if anyone on this computer turned the start-up sound off.
+अभी धुन लॉगिन पर बजती है। Mac की तरह आरंभ स्क्रीन दिखते समय भी इसे अंदरूनी स्पीकर से पिछले वॉल्यूम पर बजा सकते हैं। म्यूट होने पर यह नहीं बजेगी। धुन {} में चुनें। इस कंप्यूटर पर किसी ने आरंभ की ध्वनि बंद की है तो यह नहीं बजेगी।
+
+Play It as the Computer Starts
+चालू होने पर बजाएँ
+
+and this one's is newer
+मौजूदा संस्करण की कॉपी नई है
+
+and its service isn't set up as this version sets it up
+सेवा का सेटअप मौजूदा संस्करण से अलग है
+
+It plays as the computer starts from a copy of its own ({}) that an upgrade doesn't replace, {}. The fix brings it up to date.
+चालू होते समय एक अलग कॉपी ({}) काम आती है जिसे अपग्रेड नहीं बदलता। {}। सुधार इसे अपडेट करेगा।
+
+Olo's start-up chime is an older version
+Olo की आरंभ धुन का प्रोग्राम पुराना है
+
+Olo's chime plays as the computer starts
+चालू होने पर Olo की धुन बजती है
+
+From the computer's own speakers, while the start-up screen shows.
+आरंभ स्क्रीन दिखते समय अंदरूनी स्पीकर से।
+
+Play It as You Log In
+लॉगिन पर बजाएँ
+
+{} isn't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without it).
+सिस्टम के स्रोतों का {} पैकेज इंस्टॉल नहीं है। Olo के प्रोग्राम को इसकी ज़रूरत है। डेस्कटॉप के बिना इंस्टॉल किए सिस्टम में यह नहीं मिलता।
+
+{} aren't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without them).
+सिस्टम के स्रोतों के {} पैकेज इंस्टॉल नहीं हैं। Olo के प्रोग्राम को इनकी ज़रूरत है। डेस्कटॉप के बिना इंस्टॉल किए सिस्टम में ये नहीं मिलते।
+
+Olo needs {}
+Olo को {} चाहिए
+
+Olo needs {n} packages that aren't installed
+one: Olo का {n} ज़रूरी पैकेज नहीं है
+other: Olo के {n} ज़रूरी पैकेज नहीं हैं
+
+Open Kache
+Kache खोलें
+
+The build cache isn't running
+बिल्ड कैश नहीं चल रहा है
+
+kache's daemon (kache.service) isn't running: builds go on, but compile everything again, and nothing keeps kache's store under its limit until it starts.
+kache की सेवा (kache.service) बंद है। इसके शुरू होने तक बिल्ड में सब कुछ फिर से कंपाइल होगा और कैश अपनी सीमा पार कर सकता है।
+
+The build cache is running
+बिल्ड कैश चल रहा है
+
+kache's daemon is running.
+kache की सेवा चल रही है।
+
+The build cache can't keep under its limit
+बिल्ड कैश अपनी सीमा पार कर रहा है
+
+Builds' target folders still share {} with kache's store ({} entries), more than its {} limit: no clean-up can take them while those folders are there. They go as the folders do: have kache clean idle target folders sooner ({}), or remove old projects' target folders.
+बिल्ड के लक्ष्य फ़ोल्डर अभी भी kache के साथ {} ({} प्रविष्टियाँ) साझा करते हैं। यह {} की सीमा से ज़्यादा है। फ़ोल्डर हटने पर ही जगह खाली होगी। {} में सफ़ाई का समय घटाएँ या पुराने प्रोजेक्ट के लक्ष्य फ़ोल्डर हटाएँ।
+
+kache's daemon is running, and its store can keep under its {} limit.
+kache की सेवा चल रही है और कैश {} की सीमा में रह सकता है।
+
+kache skips syncing its index to disk
+kache इंडेक्स को डिस्क से सिंक नहीं करता
+
+cache.index_mode is off (SQLite synchronous=OFF), avoiding a filesystem sync on every build.
+cache.index_mode बंद है (SQLite synchronous=OFF)। हर बिल्ड पर फ़ाइल सिस्टम को सिंक नहीं करना पड़ता।
+
+its default (auto / SQLite synchronous=NORMAL)
+डिफ़ॉल्ट मान (auto / SQLite synchronous=NORMAL)
+
+The fix updates {} and restarts kache.
+सुधार {} को अपडेट कर kache फिर शुरू करेगा।
+
+The fix updates {}.
+सुधार {} को अपडेट करेगा।
+
+kache's cache.index_mode is {}, so SQLite checkpoints call fsync(), forcing full filesystem commits on every build (especially costly on Btrfs + LUKS). Because index.db is a rebuildable cache index, setting cache.index_mode = {} eliminates those sync stalls with low risk on a laptop.
+cache.index_mode का मान {} है। SQLite हर चेकपॉइंट पर fsync() बुलाता है, इसलिए हर बिल्ड पर फ़ाइल सिस्टम के सभी बदलाव लिखे जाते हैं। Btrfs और LUKS साथ हों तो ख़ास तौर पर समय लगता है। cache.index_mode = {} से यह रुकावट हटती है। index.db फिर बन सकता है इसलिए लैपटॉप पर भी जोखिम कम है।
+
+kache syncs its SQLite index on every build
+kache हर बिल्ड पर SQLite इंडेक्स सिंक करता है
+
+Skip Index Sync
+इंडेक्स सिंक छोड़ें
+
+kache's index avoids Btrfs fragmentation
+kache का इंडेक्स Btrfs पर टुकड़ों में नहीं बँटता
+
+index.db has copy-on-write disabled (NOCOW), while kache's store stays copy-on-write for reflinks.
+index.db के लिए लिखते समय कॉपी करना बंद है (NOCOW)। kache के भंडार में reflink के लिए यह चालू है।
+
+{} ({}, 1 extent)
+{} ({}, 1 एक्सटेंट)
+
+{} ({}, {} extents)
+{} ({}, {} एक्सटेंट)
+
+The fix briefly stops kache, rewrites index.db with NOCOW, and starts kache again.
+सुधार थोड़ी देर के लिए kache रोककर NOCOW के साथ index.db फिर लिखेगा और kache शुरू करेगा।
+
+The fix rewrites index.db with NOCOW.
+सुधार NOCOW के साथ index.db फिर लिखेगा।
+
+kache's SQLite index at {} uses copy-on-write on Btrfs: random 4 KB page writes fragment it into tens of thousands of extents and slow clean-ups. Disabling copy-on-write on index.db alone, leaving kache's store copy-on-write so zero-copy reflinks keep working, stops that fragmentation.
+{} में kache का SQLite इंडेक्स Btrfs पर लिखते समय कॉपी बनाता है। अलग-अलग जगह 4 KB के पन्ने लिखने से इंडेक्स हज़ारों टुकड़ों में बँटकर सफ़ाई धीमी करता है। सिर्फ़ index.db के लिए यह सुविधा बंद करने से टुकड़े नहीं बनेंगे और भंडार में बिना कॉपी के reflink काम करते रहेंगे।
+
+kache's index uses copy-on-write on Btrfs
+kache का इंडेक्स Btrfs पर लिखते समय कॉपी बनाता है
+
+Disable Copy-on-Write
+लिखते समय कॉपी बंद करें
+
+Programs' “Show in folder” opens Tracker
+“फ़ोल्डर में दिखाएँ” से Tracker खुलता है
+
+While Olo runs, D-Bus starts Tracker when a program asks for the file manager and none is running yet (Olo's session names it, in {}).
+Olo में कोई प्रोग्राम फ़ाइल प्रबंधक माँगे और कोई न चल रहा हो तो D-Bus सत्र की {} में दी सेटिंग के अनुसार Tracker शुरू करता है।
+
+D-Bus starts Tracker when a program asks for the file manager and none is running yet ({}).
+कोई प्रोग्राम फ़ाइल प्रबंधक माँगे और कोई न चल रहा हो तो D-Bus Tracker शुरू करता है ({})।
+
+Programs may open GNOME's Files instead of Tracker
+प्रोग्राम Tracker की जगह GNOME फ़ाइलें खोल सकते हैं
+
+D-Bus starts GNOME's Files (Nautilus) for it, which then keeps the name till Tracker waits it out
+D-Bus GNOME फ़ाइलें (Nautilus) शुरू करता है जो नाम अपने पास रखता है और Tracker को इंतज़ार करना पड़ता है
+
+Programs may open {} instead of Tracker
+प्रोग्राम Tracker की जगह {} खोल सकते हैं
+
+D-Bus starts {} for it
+D-Bus {} शुरू करता है
+
+Programs' “Show in folder” can go nowhere
+“फ़ोल्डर में दिखाएँ” बेअसर हो सकता है
+
+nothing answers it
+कोई जवाब नहीं देता
+
+When a program asks the file manager to show something (Chrome's Show in folder, an app's Open Containing Folder) while no Tracker is answering yet (as Olo restarts after an upgrade), {}. The fix installs {} so D-Bus always starts Tracker instead. It's yours alone, and also applies in another desktop's session on this account; removing it undoes it.
+अगर Tracker अभी जवाब नहीं दे रहा है, जैसे अपग्रेड के बाद, और आप Chrome में “फ़ोल्डर में दिखाएँ” जैसा आदेश दें तो {}। सुधार {} इंस्टॉल करेगा ताकि D-Bus हमेशा Tracker शुरू करे। यह सिर्फ़ आपके खाते पर लागू होगा, दूसरे डेस्कटॉप में भी। बदलाव वापस लेने के लिए फ़ाइल हटाएँ।
+
+Always Use Tracker
+हमेशा Tracker इस्तेमाल करें
+
+Temporary files are kept on disk
+अस्थायी फ़ाइलें डिस्क पर हैं
+
+Programs keep them in {} (TMPDIR), not in memory.
+प्रोग्राम इन्हें मेमोरी के बजाय {} (TMPDIR) में रखते हैं।
+
+/tmp is on disk here.
+यहाँ /tmp डिस्क पर है।
+
+TMPDIR is {}, in memory too
+TMPDIR भी मेमोरी में मौजूद {} की ओर इशारा करता है
+
+TMPDIR isn't set, so they go to /tmp
+TMPDIR तय नहीं है इसलिए /tmp इस्तेमाल होता है
+
+/tmp is held in memory here, and programs keep their temporary files there ({}): a build, a download, a copy of something big all take RAM until they're removed. The fix tells programs to use {} instead (TMPDIR, TMP and TEMP), on disk: for everything started from now on (programs already running keep theirs until they start again), and from each login after, through {}. Removing that file undoes it.
+/tmp मेमोरी में है और प्रोग्राम अस्थायी फ़ाइलें वहीं रखते हैं ({})। बिल्ड, डाउनलोड और बड़ी कॉपी हटाने तक RAM घेरते हैं। सुधार नए प्रोग्राम के लिए TMPDIR, TMP और TEMP को डिस्क पर {} पर सेट करेगा। खुले प्रोग्राम फिर शुरू करें। हर लॉगिन पर {} से सेटिंग लागू होगी। बदलाव वापस लेने के लिए यह फ़ाइल हटाएँ।
+
+Temporary files take memory
+अस्थायी फ़ाइलें मेमोरी घेरती हैं
+
+Keep Temporary Files on Disk
+अस्थायी फ़ाइलें डिस्क पर रखें
+
+Olo's input rule is installed
+Olo का इनपुट नियम इंस्टॉल है
+
+USB mice, keyboards, receivers and security keys are never put to sleep (95-olo-input.rules).
+USB माउस, कीबोर्ड, रिसीवर और सुरक्षा कुंजियाँ सक्रिय रहते हैं (95-olo-input.rules)।
+
+1 USB input device stays awake
+1 USB इनपुट डिवाइस सक्रिय रहता है
+
+{n} USB input devices stay awake
+one: {n} USB इनपुट डिवाइस सक्रिय रहता है
+other: {n} USB इनपुट डिवाइस सक्रिय रहते हैं
+
+The fix keeps it on.
+सुधार इसे सक्रिय रखेगा।
+
+The fix keeps it on and installs Olo's input rule so it stays on.
+सुधार इसे सक्रिय करके Olo का इनपुट नियम इंस्टॉल करेगा ताकि यह सक्रिय रहे।
+
+USB power management autosuspends it (power/control is “{}” at USB port {}): a receiver asleep loses the first reports when the hand moves again, and the pointer sits still for a moment.
+USB पावर प्रबंधन इसे अपने आप सुला देता है (USB पोर्ट {1} पर power/control का मान “{0}” है)। रिसीवर शुरुआत की हलचल चूक जाता है और पॉइंटर कुछ पल रुकता है।
+
+{} may be put to sleep
+{} स्लीप में जा सकता है
+
+Keep It Awake
+सक्रिय रखें
+
+Olo's display rule is installed
+Olo का डिस्प्ले नियम इंस्टॉल है
+
+The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
+कंप्यूटर पर बैठा उपयोगकर्ता USB से नियंत्रित मॉनिटर की चमक बदल सकता है (70-olo-displays.rules)।
+
+; none is connected now
+। अभी कोई जुड़ा नहीं है
+
+: {}
+: {}
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+इससे कंप्यूटर पर बैठा उपयोगकर्ता USB से मॉनिटर (Apple Studio Display, Pro Display XDR, LG UltraFine) की चमक बदल सकता है{}। सुधार /etc/udev/rules.d/70-olo-displays.rules इंस्टॉल करेगा।
+
+Olo's healer does this by itself; this one it couldn't, or not yet.
+Olo की बहाली सेवा यह अपने आप करती है। इस बार अभी तक सफल नहीं हुई।
+
+Olo's healer, once installed, prevents this and recovers it automatically.
+इंस्टॉल होने पर Olo की बहाली सेवा इसे रोकेगी और अपने आप बहाल करेगी।
+
+Olo's healer, once installed, does it by itself the moment it happens.
+इंस्टॉल होने पर Olo की बहाली सेवा समस्या होते ही कार्रवाई करेगी।
+
+Its controller ({}, {}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be).
+कंट्रोलर ({}, {}) हर अनुरोध पर विफल होता है। AirPods और दूसरे डिवाइस “जुड़ रहा है…” पर अटकते हैं। Bluetooth बंद करके चालू करने से मदद नहीं मिलती। हार्डवेयर फिर शुरू करने पर ड्राइवर डिवाइस छोड़ता है, संभव हो तो रीसेट करता है और फिर जोड़ता है।
+
+Restart Bluetooth
+Bluetooth फिर शुरू करें
+
+Its controller ({}, {}) isn't attached to its driver, so Bluetooth is unavailable, commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver.
+कंट्रोलर ({}, {}) अपने ड्राइवर से नहीं जुड़ा इसलिए Bluetooth उपलब्ध नहीं है। अक्सर रीसेट के दौरान लगातार खाली मेमोरी न मिलने पर ऐसा होता है। फिर शुरू करने पर ज़रूरत के अनुसार मेमोरी समेटकर ड्राइवर जोड़ा जाता है।
+
+Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.
+कंट्रोलर ({}) किसी ड्राइवर से नहीं जुड़ा। Bluetooth के लिए कंप्यूटर फिर शुरू करें या कर्नेल ड्राइवर लोड करें।
+
+Bluetooth's hardware has no driver
+Bluetooth हार्डवेयर का ड्राइवर नहीं है
+
+Olo's healer watches {} and Bluetooth
+Olo की बहाली सेवा {} और Bluetooth की निगरानी करती है
+
+Olo's healer watches {}
+Olo की बहाली सेवा {} की निगरानी करती है
+
+Olo's healer watches Bluetooth
+Olo की बहाली सेवा Bluetooth की निगरानी करती है
+
+A Wi-Fi chip whose firmware stops joining, or a Bluetooth controller that stops answering, is started again by itself.
+वाई-फ़ाई चिप का फ़र्मवेयर जुड़ना बंद करे या Bluetooth कंट्रोलर जवाब न दे तो सेवा उसे फिर शुरू करती है।
+
+Olo's Wi-Fi and Bluetooth healer isn't installed
+Olo की वाई-फ़ाई और Bluetooth बहाली सेवा इंस्टॉल नहीं है
+
+Install the Healer
+बहाली सेवा इंस्टॉल करें
+
+Olo's Wi-Fi and Bluetooth healer is out of date
+Olo की वाई-फ़ाई और Bluetooth बहाली सेवा पुरानी है
+
+Update the Healer
+बहाली सेवा अपडेट करें
+
+Olo's Wi-Fi and Bluetooth healer isn't running
+Olo की वाई-फ़ाई और Bluetooth बहाली सेवा नहीं चल रही है
+
+Start the Healer
+बहाली सेवा शुरू करें
+
+This Mac's Wi-Fi chip ({}, {}) can get stuck in its firmware after failed joins: every join then fails, as if the password were wrong, until the chip is started again.
+जुड़ने की कोशिश नाकाम होने पर इस Mac की वाई-फ़ाई चिप ({}, {}) का फ़र्मवेयर अटक सकता है। चिप फिर शुरू करने तक हर कोशिश ऐसे विफल होती है जैसे पासवर्ड ग़लत हो।
+
+A Bluetooth controller can stop answering (its driver failing everything it's asked), and nothing connects until its hardware starts again.
+Bluetooth कंट्रोलर जवाब देना बंद कर सकता है। तब ड्राइवर के सभी अनुरोध विफल होते हैं और हार्डवेयर फिर शुरू करने तक कुछ नहीं जुड़ता।
+
+Olo's healer, a small system service, notices, starts it again (and joins the network again) and tells you.
+Olo की बहाली सेवा समस्या पहचानती है, हार्डवेयर फिर शुरू करती है, नेटवर्क से दोबारा जुड़ती है और आपको बताती है।
+
+The fix installs it as a program only the administrator can change ({}), and has NetworkManager keep the chip's own address while it scans.
+सुधार सेवा को ऐसी जगह ({}) इंस्टॉल करता है जहाँ सिर्फ़ प्रशासक इसे बदल सकता है। NetworkManager नेटवर्क खोजते समय चिप का अपना पता रखेगा।
+
+The fix installs it as a program only the administrator can change ({}).
+सुधार सेवा को ऐसी जगह ({}) इंस्टॉल करता है जहाँ सिर्फ़ प्रशासक इसे बदल सकता है।
+
+rtkit isn't installed
+rtkit इंस्टॉल नहीं है
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit (the package is rtkit on Fedora, rtkit on Debian and Ubuntu). Without it they run at the normal priority.
+प्रदर्शन पर्यवेक्षक rtkit से app_server, सत्र और Deskbar को ज़्यादा प्राथमिकता देता है। इस पैकेज (Fedora, Debian और Ubuntu पर rtkit) के बिना ये सामान्य प्राथमिकता पर चलते हैं।
+
+rtkit isn't running
+rtkit नहीं चल रहा है
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit; while it's down they run at the normal priority. The fix starts it and has it start at boot.
+प्रदर्शन पर्यवेक्षक rtkit से app_server, सत्र और Deskbar को ज़्यादा प्राथमिकता देता है। सेवा बंद हो तो प्राथमिकता सामान्य रहती है। सुधार इसे अभी और हर बूट पर शुरू करेगा।
+
+Start rtkit
+rtkit शुरू करें
+
+rtkit is running
+rtkit चल रहा है
+
+The Performance supervisor can raise Olo's threads.
+प्रदर्शन पर्यवेक्षक Olo के थ्रेड की प्राथमिकता बढ़ा सकता है।

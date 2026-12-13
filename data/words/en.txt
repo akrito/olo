@@ -9372,3 +9372,118 @@ This connection to {} doesn’t support HDR.
 Olo couldn’t set HDR on {}.
 Olo couldn’t apply the change. {}
 Olo can’t control display {} directly.
+Show Olo's start-up screen as the computer starts
+From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.
+Use Olo's Start-Up Screen
+Olo's start-up screen is out of date
+It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.
+It was drawn by an older version of Olo: drawn again as this one draws it.
+Update It
+Olo's start-up screen isn't in the start-up image yet
+It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.
+Make It Again
+Olo's start-up screen shows as the computer starts
+Drawn at {}, in the start-up image.
+Use the One Before
+Play Olo's chime as the computer starts
+Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in {}, and none if anyone on this computer turned the start-up sound off.
+Play It as the Computer Starts
+and this one's is newer
+and its service isn't set up as this version sets it up
+It plays as the computer starts from a copy of its own ({}) that an upgrade doesn't replace, {}. The fix brings it up to date.
+Olo's start-up chime is an older version
+Olo's chime plays as the computer starts
+From the computer's own speakers, while the start-up screen shows.
+Play It as You Log In
+{} isn't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without it).
+{} aren't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without them).
+Olo needs {}
+Olo needs {n} packages that aren't installed
+Open Kache
+The build cache isn't running
+kache's daemon (kache.service) isn't running: builds go on, but compile everything again, and nothing keeps kache's store under its limit until it starts.
+The build cache is running
+kache's daemon is running.
+The build cache can't keep under its limit
+Builds' target folders still share {} with kache's store ({} entries), more than its {} limit: no clean-up can take them while those folders are there. They go as the folders do: have kache clean idle target folders sooner ({}), or remove old projects' target folders.
+kache's daemon is running, and its store can keep under its {} limit.
+kache skips syncing its index to disk
+cache.index_mode is off (SQLite synchronous=OFF), avoiding a filesystem sync on every build.
+its default (auto / SQLite synchronous=NORMAL)
+The fix updates {} and restarts kache.
+The fix updates {}.
+kache's cache.index_mode is {}, so SQLite checkpoints call fsync(), forcing full filesystem commits on every build (especially costly on Btrfs + LUKS). Because index.db is a rebuildable cache index, setting cache.index_mode = {} eliminates those sync stalls with low risk on a laptop.
+kache syncs its SQLite index on every build
+Skip Index Sync
+kache's index avoids Btrfs fragmentation
+index.db has copy-on-write disabled (NOCOW), while kache's store stays copy-on-write for reflinks.
+{} ({}, 1 extent)
+{} ({}, {} extents)
+The fix briefly stops kache, rewrites index.db with NOCOW, and starts kache again.
+The fix rewrites index.db with NOCOW.
+kache's SQLite index at {} uses copy-on-write on Btrfs: random 4 KB page writes fragment it into tens of thousands of extents and slow clean-ups. Disabling copy-on-write on index.db alone, leaving kache's store copy-on-write so zero-copy reflinks keep working, stops that fragmentation.
+kache's index uses copy-on-write on Btrfs
+Disable Copy-on-Write
+Programs' “Show in folder” opens Tracker
+While Olo runs, D-Bus starts Tracker when a program asks for the file manager and none is running yet (Olo's session names it, in {}).
+D-Bus starts Tracker when a program asks for the file manager and none is running yet ({}).
+Programs may open GNOME's Files instead of Tracker
+D-Bus starts GNOME's Files (Nautilus) for it, which then keeps the name till Tracker waits it out
+Programs may open {} instead of Tracker
+D-Bus starts {} for it
+Programs' “Show in folder” can go nowhere
+nothing answers it
+When a program asks the file manager to show something (Chrome's Show in folder, an app's Open Containing Folder) while no Tracker is answering yet (as Olo restarts after an upgrade), {}. The fix installs {} so D-Bus always starts Tracker instead. It's yours alone, and also applies in another desktop's session on this account; removing it undoes it.
+Always Use Tracker
+Temporary files are kept on disk
+Programs keep them in {} (TMPDIR), not in memory.
+/tmp is on disk here.
+TMPDIR is {}, in memory too
+TMPDIR isn't set, so they go to /tmp
+/tmp is held in memory here, and programs keep their temporary files there ({}): a build, a download, a copy of something big all take RAM until they're removed. The fix tells programs to use {} instead (TMPDIR, TMP and TEMP), on disk: for everything started from now on (programs already running keep theirs until they start again), and from each login after, through {}. Removing that file undoes it.
+Temporary files take memory
+Keep Temporary Files on Disk
+Olo's input rule is installed
+USB mice, keyboards, receivers and security keys are never put to sleep (95-olo-input.rules).
+1 USB input device stays awake
+{n} USB input devices stay awake
+The fix keeps it on.
+The fix keeps it on and installs Olo's input rule so it stays on.
+USB power management autosuspends it (power/control is “{}” at USB port {}): a receiver asleep loses the first reports when the hand moves again, and the pointer sits still for a moment.
+{} may be put to sleep
+Keep It Awake
+Olo's display rule is installed
+The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
+; none is connected now
+: {}
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+Olo's healer does this by itself; this one it couldn't, or not yet.
+Olo's healer, once installed, prevents this and recovers it automatically.
+Olo's healer, once installed, does it by itself the moment it happens.
+Its controller ({}, {}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be).
+Restart Bluetooth
+Its controller ({}, {}) isn't attached to its driver, so Bluetooth is unavailable, commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver.
+Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.
+Bluetooth's hardware has no driver
+Olo's healer watches {} and Bluetooth
+Olo's healer watches {}
+Olo's healer watches Bluetooth
+A Wi-Fi chip whose firmware stops joining, or a Bluetooth controller that stops answering, is started again by itself.
+Olo's Wi-Fi and Bluetooth healer isn't installed
+Install the Healer
+Olo's Wi-Fi and Bluetooth healer is out of date
+Update the Healer
+Olo's Wi-Fi and Bluetooth healer isn't running
+Start the Healer
+This Mac's Wi-Fi chip ({}, {}) can get stuck in its firmware after failed joins: every join then fails, as if the password were wrong, until the chip is started again.
+A Bluetooth controller can stop answering (its driver failing everything it's asked), and nothing connects until its hardware starts again.
+Olo's healer, a small system service, notices, starts it again (and joins the network again) and tells you.
+The fix installs it as a program only the administrator can change ({}), and has NetworkManager keep the chip's own address while it scans.
+The fix installs it as a program only the administrator can change ({}).
+rtkit isn't installed
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit (the package is rtkit on Fedora, rtkit on Debian and Ubuntu). Without it they run at the normal priority.
+rtkit isn't running
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit; while it's down they run at the normal priority. The fix starts it and has it start at boot.
+Start rtkit
+rtkit is running
+The Performance supervisor can raise Olo's threads.

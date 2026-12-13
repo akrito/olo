@@ -28119,3 +28119,348 @@ Olo 无法应用更改。{}
 
 Olo can’t control display {} directly.
 Olo 无法直接控制显示器 {}。
+
+Show Olo's start-up screen as the computer starts
+开机时显示 Olo 启动画面
+
+From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.
+从开机到登录，屏幕上显示系统标志。你可以改为按屏幕比例（{}）显示 Olo 字样和依次点亮的图标，并在 Olo 的输入框中输入磁盘密码。将画面加入启动映像需要一两分钟。Olo Doctor 可以恢复原来的映像。
+
+Use Olo's Start-Up Screen
+使用 Olo 启动画面
+
+Olo's start-up screen is out of date
+Olo 启动画面已过时
+
+It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.
+绘制时的比例是 {}，目前内置屏幕在 Olo 中的比例是 {}。重新绘制即可恢复清晰度。
+
+It was drawn by an older version of Olo: drawn again as this one draws it.
+画面由旧版 Olo 绘制。可用当前版本重新绘制。
+
+Update It
+更新
+
+Olo's start-up screen isn't in the start-up image yet
+启动映像中还没有 Olo 启动画面
+
+It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.
+画面已安装，但启动映像（initramfs）生成得更早，开机时仍显示旧画面。重新生成映像需要一两分钟。
+
+Make It Again
+重新生成
+
+Olo's start-up screen shows as the computer starts
+开机时显示 Olo 启动画面
+
+Drawn at {}, in the start-up image.
+已按 {} 绘制并加入启动映像。
+
+Use the One Before
+恢复原画面
+
+Play Olo's chime as the computer starts
+开机时播放 Olo 提示音
+
+Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in {}, and none if anyone on this computer turned the start-up sound off.
+目前在登录时播放。也可以像 Mac 一样，在显示启动画面时通过内置扬声器按上次的音量播放。静音时不播放。可在“{}”中选取提示音。如果这台电脑上有人关闭了开机声音，就不会播放。
+
+Play It as the Computer Starts
+开机时播放
+
+and this one's is newer
+当前版本的副本较新
+
+and its service isn't set up as this version sets it up
+服务配置与当前版本不同
+
+It plays as the computer starts from a copy of its own ({}) that an upgrade doesn't replace, {}. The fix brings it up to date.
+开机时使用独立副本（{}），升级时不会替换。{}。修复后将使用最新版本。
+
+Olo's start-up chime is an older version
+Olo 开机提示音使用旧版程序
+
+Olo's chime plays as the computer starts
+开机时会播放 Olo 提示音
+
+From the computer's own speakers, while the start-up screen shows.
+在显示启动画面时通过内置扬声器播放。
+
+Play It as You Log In
+登录时播放
+
+{} isn't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without it).
+尚未安装系统软件源中的 {}。Olo 程序需要这个软件包，不带桌面的系统默认不安装它。
+
+{} aren't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without them).
+尚未安装系统软件源中的 {}。Olo 程序需要这些软件包，不带桌面的系统默认不安装它们。
+
+Olo needs {}
+Olo 需要 {}
+
+Olo needs {n} packages that aren't installed
+other: 缺少 Olo 所需的 {n} 个软件包
+
+Open Kache
+打开 Kache
+
+The build cache isn't running
+构建缓存未运行
+
+kache's daemon (kache.service) isn't running: builds go on, but compile everything again, and nothing keeps kache's store under its limit until it starts.
+kache 守护进程（kache.service）未运行。在它启动前，仍可构建，但每次都要重新编译全部内容，缓存也可能超过容量限制。
+
+The build cache is running
+构建缓存正在运行
+
+kache's daemon is running.
+kache 守护进程正在运行。
+
+The build cache can't keep under its limit
+构建缓存超出上限
+
+Builds' target folders still share {} with kache's store ({} entries), more than its {} limit: no clean-up can take them while those folders are there. They go as the folders do: have kache clean idle target folders sooner ({}), or remove old projects' target folders.
+构建目标文件夹仍与 kache 共享 {}（{} 项），超过了 {} 的上限。只有移除这些文件夹才能释放空间。请在“{}”中提前清理，或删除旧项目的目标文件夹。
+
+kache's daemon is running, and its store can keep under its {} limit.
+kache 守护进程正在运行，缓存可以保持在 {} 以内。
+
+kache skips syncing its index to disk
+kache 跳过索引写盘同步
+
+cache.index_mode is off (SQLite synchronous=OFF), avoiding a filesystem sync on every build.
+cache.index_mode 已关闭（SQLite synchronous=OFF），无需每次构建都同步文件系统。
+
+its default (auto / SQLite synchronous=NORMAL)
+默认值（auto / SQLite synchronous=NORMAL）
+
+The fix updates {} and restarts kache.
+修复将更新 {} 并重启 kache。
+
+The fix updates {}.
+修复将更新 {}。
+
+kache's cache.index_mode is {}, so SQLite checkpoints call fsync(), forcing full filesystem commits on every build (especially costly on Btrfs + LUKS). Because index.db is a rebuildable cache index, setting cache.index_mode = {} eliminates those sync stalls with low risk on a laptop.
+cache.index_mode 为 {}，因此 SQLite 在检查点调用 fsync()，每次构建都要提交整个文件系统的更改，尤其在 Btrfs 配合 LUKS 时较慢。设置 cache.index_mode = {} 可避免等待。由于 index.db 可以重建，在笔记本电脑上风险也很小。
+
+kache syncs its SQLite index on every build
+kache 每次构建都同步 SQLite 索引
+
+Skip Index Sync
+跳过索引同步
+
+kache's index avoids Btrfs fragmentation
+kache 的索引可避免 Btrfs 碎片
+
+index.db has copy-on-write disabled (NOCOW), while kache's store stays copy-on-write for reflinks.
+index.db 已关闭写时复制（NOCOW），kache 存储区仍启用写时复制以支持 reflink。
+
+{} ({}, 1 extent)
+{}（{}，1 个区段）
+
+{} ({}, {} extents)
+{}（{}，{} 个区段）
+
+The fix briefly stops kache, rewrites index.db with NOCOW, and starts kache again.
+修复将暂停 kache，以 NOCOW 重写 index.db，然后重新启动 kache。
+
+The fix rewrites index.db with NOCOW.
+修复将以 NOCOW 重写 index.db。
+
+kache's SQLite index at {} uses copy-on-write on Btrfs: random 4 KB page writes fragment it into tens of thousands of extents and slow clean-ups. Disabling copy-on-write on index.db alone, leaving kache's store copy-on-write so zero-copy reflinks keep working, stops that fragmentation.
+kache 的 SQLite 索引 {} 在 Btrfs 上启用了写时复制。随机写入 4 KB 的页面会将索引分成数万个区段，拖慢清理速度。只对 index.db 关闭写时复制即可避免碎片，存储区仍可使用无需复制数据的 reflink。
+
+kache's index uses copy-on-write on Btrfs
+kache 的索引在 Btrfs 上使用写时复制
+
+Disable Copy-on-Write
+关闭写时复制
+
+Programs' “Show in folder” opens Tracker
+“在文件夹中显示”会打开 Tracker
+
+While Olo runs, D-Bus starts Tracker when a program asks for the file manager and none is running yet (Olo's session names it, in {}).
+在 Olo 中，程序请求文件管理器且尚无文件管理器运行时，D-Bus 会按 Olo 会话在 {} 中的指定启动 Tracker。
+
+D-Bus starts Tracker when a program asks for the file manager and none is running yet ({}).
+程序请求文件管理器且尚无文件管理器运行时，D-Bus 会启动 Tracker（{}）。
+
+Programs may open GNOME's Files instead of Tracker
+程序可能打开 GNOME 文件而非 Tracker
+
+D-Bus starts GNOME's Files (Nautilus) for it, which then keeps the name till Tracker waits it out
+D-Bus 会启动 GNOME 文件（Nautilus），它会占用服务名，让 Tracker 等待
+
+Programs may open {} instead of Tracker
+程序可能打开 {} 而非 Tracker
+
+D-Bus starts {} for it
+D-Bus 会启动 {}
+
+Programs' “Show in folder” can go nowhere
+“在文件夹中显示”可能没有反应
+
+nothing answers it
+没有程序响应
+
+When a program asks the file manager to show something (Chrome's Show in folder, an app's Open Containing Folder) while no Tracker is answering yet (as Olo restarts after an upgrade), {}. The fix installs {} so D-Bus always starts Tracker instead. It's yours alone, and also applies in another desktop's session on this account; removing it undoes it.
+在 Tracker 尚未响应时（例如升级重启后），如果程序请求显示文件所在的文件夹（如 Chrome 的“在文件夹中显示”），{}。修复将安装 {}，让 D-Bus 始终启动 Tracker。仅适用于你的账户，在其他桌面会话中也生效。删除该文件即可撤销。
+
+Always Use Tracker
+始终使用 Tracker
+
+Temporary files are kept on disk
+临时文件保存在磁盘上
+
+Programs keep them in {} (TMPDIR), not in memory.
+程序将临时文件保存在 {}（TMPDIR），不占用内存。
+
+/tmp is on disk here.
+这里的 /tmp 位于磁盘上。
+
+TMPDIR is {}, in memory too
+TMPDIR 指向的 {} 也在内存中
+
+TMPDIR isn't set, so they go to /tmp
+未设置 TMPDIR，程序使用 /tmp
+
+/tmp is held in memory here, and programs keep their temporary files there ({}): a build, a download, a copy of something big all take RAM until they're removed. The fix tells programs to use {} instead (TMPDIR, TMP and TEMP), on disk: for everything started from now on (programs already running keep theirs until they start again), and from each login after, through {}. Removing that file undoes it.
+/tmp 位于内存中，程序在此保存临时文件（{}）。构建、下载和复制大文件都会占用内存，直到删除文件。修复会将新启动程序的 TMPDIR、TMP 和 TEMP 指向磁盘上的 {}。已运行的程序需重启。每次登录时通过 {} 应用设置，删除该文件即可撤销。
+
+Temporary files take memory
+临时文件占用内存
+
+Keep Temporary Files on Disk
+将临时文件保存在磁盘上
+
+Olo's input rule is installed
+已安装 Olo 输入规则
+
+USB mice, keyboards, receivers and security keys are never put to sleep (95-olo-input.rules).
+USB 鼠标、键盘、接收器和安全密钥不会休眠（95-olo-input.rules）。
+
+1 USB input device stays awake
+1 台 USB 输入设备保持唤醒
+
+{n} USB input devices stay awake
+other: {n} 台 USB 输入设备保持唤醒
+
+The fix keeps it on.
+修复将让设备保持唤醒。
+
+The fix keeps it on and installs Olo's input rule so it stays on.
+修复将唤醒设备并安装 Olo 输入规则，使其保持唤醒。
+
+USB power management autosuspends it (power/control is “{}” at USB port {}): a receiver asleep loses the first reports when the hand moves again, and the pointer sits still for a moment.
+USB 电源管理会自动挂起设备（USB 端口 {1} 的 power/control 为“{0}”）。接收器在休眠时会漏掉最初的移动信号，指针会短暂停顿。
+
+{} may be put to sleep
+{} 可能会休眠
+
+Keep It Awake
+保持唤醒
+
+Olo's display rule is installed
+已安装 Olo 显示规则
+
+The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
+本机用户可以调节 USB 控制的显示器亮度（70-olo-displays.rules）。
+
+; none is connected now
+。当前未连接此类显示器
+
+: {}
+，当前已连接的有 {}
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+本机用户可以通过 USB 调节显示器的亮度（Apple Studio Display、Pro Display XDR、LG UltraFine）{}。修复将安装 /etc/udev/rules.d/70-olo-displays.rules。
+
+Olo's healer does this by itself; this one it couldn't, or not yet.
+Olo 的恢复服务通常会自动处理，但这次尚未成功。
+
+Olo's healer, once installed, prevents this and recovers it automatically.
+安装 Olo 恢复服务后，可预防此故障并自动恢复。
+
+Olo's healer, once installed, does it by itself the moment it happens.
+安装 Olo 恢复服务后，故障一出现就会自动处理。
+
+Its controller ({}, {}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be).
+控制器（{}、{}）无法处理任何请求，AirPods 等设备停在“正在连接…”状态。开关蓝牙无效。重启硬件后，驱动程序会释放设备，尽可能将其重置，然后重新绑定。
+
+Restart Bluetooth
+重启蓝牙
+
+Its controller ({}, {}) isn't attached to its driver, so Bluetooth is unavailable, commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver.
+控制器（{}、{}）未绑定驱动程序，蓝牙不可用。常见原因是重置硬件时无法分配连续内存。重启时会按需整理内存并绑定驱动程序。
+
+Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.
+控制器（{}）未绑定驱动程序。重启电脑或加载内核驱动程序即可恢复蓝牙。
+
+Bluetooth's hardware has no driver
+蓝牙硬件缺少驱动程序
+
+Olo's healer watches {} and Bluetooth
+Olo 恢复服务正在监控 {} 和蓝牙
+
+Olo's healer watches {}
+Olo 恢复服务正在监控 {}
+
+Olo's healer watches Bluetooth
+Olo 恢复服务正在监控蓝牙
+
+A Wi-Fi chip whose firmware stops joining, or a Bluetooth controller that stops answering, is started again by itself.
+Wi-Fi 芯片固件无法连接网络或蓝牙控制器停止响应时，服务会自动重启相应硬件。
+
+Olo's Wi-Fi and Bluetooth healer isn't installed
+未安装 Olo 的 Wi-Fi 和蓝牙恢复服务
+
+Install the Healer
+安装恢复服务
+
+Olo's Wi-Fi and Bluetooth healer is out of date
+Olo 的 Wi-Fi 和蓝牙恢复服务已过时
+
+Update the Healer
+更新恢复服务
+
+Olo's Wi-Fi and Bluetooth healer isn't running
+Olo 的 Wi-Fi 和蓝牙恢复服务未运行
+
+Start the Healer
+启动恢复服务
+
+This Mac's Wi-Fi chip ({}, {}) can get stuck in its firmware after failed joins: every join then fails, as if the password were wrong, until the chip is started again.
+连接失败后，这台 Mac 的 Wi-Fi 芯片（{}、{}）固件可能卡住。在重启芯片前，每次连接都会失败，看起来像是密码错误。
+
+A Bluetooth controller can stop answering (its driver failing everything it's asked), and nothing connects until its hardware starts again.
+蓝牙控制器可能停止响应，驱动程序的所有请求都会失败，重启硬件前无法连接任何设备。
+
+Olo's healer, a small system service, notices, starts it again (and joins the network again) and tells you.
+Olo 的恢复服务检测到故障后会重启硬件、重新连接网络并通知你。
+
+The fix installs it as a program only the administrator can change ({}), and has NetworkManager keep the chip's own address while it scans.
+修复将把服务安装到只有管理员能修改的位置（{}），并让 NetworkManager 在搜索网络时保留芯片原有的地址。
+
+The fix installs it as a program only the administrator can change ({}).
+修复将把服务安装到只有管理员能修改的位置（{}）。
+
+rtkit isn't installed
+未安装 rtkit
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit (the package is rtkit on Fedora, rtkit on Debian and Ubuntu). Without it they run at the normal priority.
+性能监控程序通过 rtkit 提高 app_server、会话和 Deskbar 的优先级。没有该软件包（在 Fedora、Debian 和 Ubuntu 上均为 rtkit）时，它们以普通优先级运行。
+
+rtkit isn't running
+rtkit 未运行
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit; while it's down they run at the normal priority. The fix starts it and has it start at boot.
+性能监控程序通过 rtkit 提高 app_server、会话和 Deskbar 的优先级。服务停止时，它们以普通优先级运行。修复将立即启动服务并设置开机自启。
+
+Start rtkit
+启动 rtkit
+
+rtkit is running
+rtkit 正在运行
+
+The Performance supervisor can raise Olo's threads.
+性能监控程序可以提高 Olo 线程的优先级。

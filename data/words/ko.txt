@@ -28119,3 +28119,348 @@ Olo가 변경 사항을 적용하지 못했습니다. {}
 
 Olo can’t control display {} directly.
 Olo가 디스플레이 {}을(를) 직접 제어할 수 없습니다.
+
+Show Olo's start-up screen as the computer starts
+컴퓨터를 켤 때 Olo 시작 화면 표시
+
+From the moment the computer starts until you log in, it shows the system's own logos. Olo's start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen's scale ({}), and asks a disk's password in Olo's field. It's made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.
+로그인할 때까지 시스템 로고 대신 화면 배율({})에 맞춘 Olo 글자와 차례로 켜지는 아이콘을 표시할 수 있습니다. 디스크 암호도 Olo 입력란에서 받습니다. 부팅 이미지에 넣는 데 1~2분이 걸립니다. Olo Doctor에서 이전 이미지로 복원할 수 있습니다.
+
+Use Olo's Start-Up Screen
+Olo 시작 화면 사용
+
+Olo's start-up screen is out of date
+Olo 시작 화면이 오래되었습니다
+
+It was drawn at {}, and the computer's own screen is at {} in Olo now: drawn again, it's sharp at that scale.
+그릴 때 배율은 {}였지만 현재 Olo의 내장 화면 배율은 {}입니다. 다시 그리면 선명해집니다.
+
+It was drawn by an older version of Olo: drawn again as this one draws it.
+이전 버전의 Olo에서 그린 화면입니다. 현재 버전으로 다시 그립니다.
+
+Update It
+업데이트
+
+Olo's start-up screen isn't in the start-up image yet
+부팅 이미지에 Olo 시작 화면이 아직 없습니다
+
+It's installed, but the start-up image (initramfs) the computer starts from was made before it, so the computer starts with what was there. Making the image again takes a minute or two.
+시작 화면은 설치했지만 부팅 이미지(initramfs)가 더 오래되어 이전 화면이 나타납니다. 이미지를 다시 만드는 데 1~2분이 걸립니다.
+
+Make It Again
+다시 만들기
+
+Olo's start-up screen shows as the computer starts
+컴퓨터를 켜면 Olo 시작 화면이 나타납니다
+
+Drawn at {}, in the start-up image.
+{} 배율로 그려 부팅 이미지에 넣었습니다.
+
+Use the One Before
+이전 화면 사용
+
+Play Olo's chime as the computer starts
+컴퓨터를 켤 때 Olo 시작음 재생
+
+Olo's chime plays as you log in. It can play as the computer starts instead, as a Mac's does: from its own speakers while the start-up screen shows, at the volume they were last set to (none while they're muted). It plays the chime chosen in {}, and none if anyone on this computer turned the start-up sound off.
+지금은 로그인할 때 시작음이 납니다. Mac처럼 시작 화면이 보일 때 내장 스피커에서 마지막 음량으로 재생할 수 있습니다. 음소거 상태에서는 재생하지 않습니다. {}에서 소리를 고르세요. 이 컴퓨터에서 누군가 시작음을 끄면 소리가 나지 않습니다.
+
+Play It as the Computer Starts
+부팅할 때 재생
+
+and this one's is newer
+현재 버전의 복사본이 더 새롭습니다
+
+and its service isn't set up as this version sets it up
+서비스 설정이 현재 버전과 다릅니다
+
+It plays as the computer starts from a copy of its own ({}) that an upgrade doesn't replace, {}. The fix brings it up to date.
+부팅 시 별도 복사본({})을 사용하며 업그레이드해도 바뀌지 않습니다. {}. 복구하면 최신 버전으로 바뀝니다.
+
+Olo's start-up chime is an older version
+Olo 시작음 프로그램이 이전 버전입니다
+
+Olo's chime plays as the computer starts
+부팅할 때 Olo 시작음이 납니다
+
+From the computer's own speakers, while the start-up screen shows.
+시작 화면이 보일 때 내장 스피커로 재생합니다.
+
+Play It as You Log In
+로그인할 때 재생
+
+{} isn't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without it).
+시스템 저장소의 {} 패키지가 없습니다. Olo 프로그램에 필요하지만 데스크톱 없이 설치한 시스템에는 포함되지 않습니다.
+
+{} aren't installed from the system's repositories, which Olo's programs need to run (a computer set up without a desktop comes without them).
+시스템 저장소의 다음 패키지가 없습니다({}). Olo 프로그램에 필요하지만 데스크톱 없이 설치한 시스템에는 포함되지 않습니다.
+
+Olo needs {}
+Olo에 {} 필요
+
+Olo needs {n} packages that aren't installed
+other: Olo에 필요한 패키지 {n}개가 없습니다
+
+Open Kache
+Kache 열기
+
+The build cache isn't running
+빌드 캐시가 멈췄습니다
+
+kache's daemon (kache.service) isn't running: builds go on, but compile everything again, and nothing keeps kache's store under its limit until it starts.
+kache 데몬(kache.service)이 멈췄습니다. 다시 시작할 때까지 빌드할 때마다 모두 다시 컴파일하며 캐시가 용량 제한을 넘을 수 있습니다.
+
+The build cache is running
+빌드 캐시가 실행 중입니다
+
+kache's daemon is running.
+kache 데몬이 실행 중입니다.
+
+The build cache can't keep under its limit
+빌드 캐시가 용량 제한을 넘었습니다
+
+Builds' target folders still share {} with kache's store ({} entries), more than its {} limit: no clean-up can take them while those folders are there. They go as the folders do: have kache clean idle target folders sooner ({}), or remove old projects' target folders.
+빌드 대상 폴더와 kache가 공유하는 {}({}개 항목)가 제한인 {}보다 큽니다. 폴더를 지우기 전에는 공간을 비울 수 없습니다. {}에서 정리 시점을 앞당기거나 이전 프로젝트의 대상 폴더를 지우세요.
+
+kache's daemon is running, and its store can keep under its {} limit.
+kache 데몬이 실행 중이며 저장 용량을 {} 이내로 유지할 수 있습니다.
+
+kache skips syncing its index to disk
+kache가 색인을 디스크에 동기화하지 않습니다
+
+cache.index_mode is off (SQLite synchronous=OFF), avoiding a filesystem sync on every build.
+cache.index_mode가 꺼져 있어(SQLite synchronous=OFF) 빌드마다 파일 시스템을 동기화하지 않습니다.
+
+its default (auto / SQLite synchronous=NORMAL)
+기본값(auto / SQLite synchronous=NORMAL)
+
+The fix updates {} and restarts kache.
+{} 업데이트 후 kache를 다시 시작합니다.
+
+The fix updates {}.
+{} 파일을 업데이트합니다.
+
+kache's cache.index_mode is {}, so SQLite checkpoints call fsync(), forcing full filesystem commits on every build (especially costly on Btrfs + LUKS). Because index.db is a rebuildable cache index, setting cache.index_mode = {} eliminates those sync stalls with low risk on a laptop.
+cache.index_mode가 {}이므로 SQLite가 체크포인트에서 fsync()를 호출해 빌드마다 파일 시스템 전체의 변경 사항을 기록합니다. 특히 Btrfs와 LUKS를 함께 쓰면 오래 걸립니다. cache.index_mode = {} 설정으로 대기를 없앨 수 있습니다. index.db를 다시 만들 수 있어 노트북에서도 위험이 낮습니다.
+
+kache syncs its SQLite index on every build
+kache가 빌드마다 SQLite 색인을 동기화합니다
+
+Skip Index Sync
+색인 동기화 건너뛰기
+
+kache's index avoids Btrfs fragmentation
+kache 색인이 Btrfs 조각화를 방지합니다
+
+index.db has copy-on-write disabled (NOCOW), while kache's store stays copy-on-write for reflinks.
+index.db는 쓰기 시 복사를 끄고(NOCOW) kache 저장소는 reflink를 위해 켜 둡니다.
+
+{} ({}, 1 extent)
+{}({}, 익스텐트 1개)
+
+{} ({}, {} extents)
+{}({}, 익스텐트 {}개)
+
+The fix briefly stops kache, rewrites index.db with NOCOW, and starts kache again.
+kache를 잠시 멈추고 NOCOW로 index.db를 다시 쓴 다음 kache를 시작합니다.
+
+The fix rewrites index.db with NOCOW.
+NOCOW로 index.db를 다시 씁니다.
+
+kache's SQLite index at {} uses copy-on-write on Btrfs: random 4 KB page writes fragment it into tens of thousands of extents and slow clean-ups. Disabling copy-on-write on index.db alone, leaving kache's store copy-on-write so zero-copy reflinks keep working, stops that fragmentation.
+kache의 SQLite 색인 {}에 Btrfs 쓰기 시 복사가 켜져 있습니다. 4 KB 페이지를 임의 위치에 쓰면 익스텐트 수만 개로 쪼개져 정리가 느려집니다. index.db에서만 쓰기 시 복사를 끄면 조각화를 막고 저장소에서는 복사 없는 reflink를 계속 쓸 수 있습니다.
+
+kache's index uses copy-on-write on Btrfs
+kache 색인이 Btrfs 쓰기 시 복사를 사용합니다
+
+Disable Copy-on-Write
+쓰기 시 복사 끄기
+
+Programs' “Show in folder” opens Tracker
+“폴더에 표시”로 Tracker가 열립니다
+
+While Olo runs, D-Bus starts Tracker when a program asks for the file manager and none is running yet (Olo's session names it, in {}).
+Olo에서 프로그램이 파일 관리자를 요청할 때 실행 중인 관리자가 없으면 세션이 {}에 지정한 대로 D-Bus가 Tracker를 시작합니다.
+
+D-Bus starts Tracker when a program asks for the file manager and none is running yet ({}).
+프로그램이 파일 관리자를 요청할 때 실행 중인 관리자가 없으면 D-Bus가 Tracker를 시작합니다({}).
+
+Programs may open GNOME's Files instead of Tracker
+Tracker 대신 GNOME 파일이 열릴 수 있습니다
+
+D-Bus starts GNOME's Files (Nautilus) for it, which then keeps the name till Tracker waits it out
+D-Bus가 GNOME 파일(Nautilus)을 시작하고 이 프로그램이 이름을 점유해 Tracker가 기다립니다
+
+Programs may open {} instead of Tracker
+Tracker 대신 {} 프로그램이 열릴 수 있습니다
+
+D-Bus starts {} for it
+D-Bus가 {} 프로그램을 시작합니다
+
+Programs' “Show in folder” can go nowhere
+“폴더에 표시”가 동작하지 않을 수 있습니다
+
+nothing answers it
+응답이 없습니다
+
+When a program asks the file manager to show something (Chrome's Show in folder, an app's Open Containing Folder) while no Tracker is answering yet (as Olo restarts after an upgrade), {}. The fix installs {} so D-Bus always starts Tracker instead. It's yours alone, and also applies in another desktop's session on this account; removing it undoes it.
+업그레이드 후 다시 시작할 때처럼 Tracker가 아직 응답하지 못할 때 Chrome의 “폴더에 표시” 등을 사용하면 {}. 복구하면 {} 파일을 설치해 D-Bus가 항상 Tracker를 시작합니다. 이 계정에만 적용되며 다른 데스크톱에서도 유효합니다. 파일을 지우면 되돌릴 수 있습니다.
+
+Always Use Tracker
+항상 Tracker 사용
+
+Temporary files are kept on disk
+임시 파일이 디스크에 있습니다
+
+Programs keep them in {} (TMPDIR), not in memory.
+프로그램이 메모리 대신 {}(TMPDIR)에 저장합니다.
+
+/tmp is on disk here.
+/tmp가 디스크에 있습니다.
+
+TMPDIR is {}, in memory too
+TMPDIR이 가리키는 {}도 메모리에 있습니다
+
+TMPDIR isn't set, so they go to /tmp
+TMPDIR이 설정되지 않아 /tmp를 사용합니다
+
+/tmp is held in memory here, and programs keep their temporary files there ({}): a build, a download, a copy of something big all take RAM until they're removed. The fix tells programs to use {} instead (TMPDIR, TMP and TEMP), on disk: for everything started from now on (programs already running keep theirs until they start again), and from each login after, through {}. Removing that file undoes it.
+/tmp가 메모리에 있고 프로그램이 임시 파일을 여기에 둡니다({}). 빌드나 다운로드, 큰 파일 복사로 생긴 파일은 삭제할 때까지 RAM을 차지합니다. 복구하면 새로 실행하는 프로그램의 TMPDIR, TMP, TEMP가 디스크의 {} 경로를 가리킵니다. 이미 실행 중인 프로그램은 다시 시작해야 합니다. 로그인할 때마다 읽는 {} 파일을 지우면 되돌릴 수 있습니다.
+
+Temporary files take memory
+임시 파일이 메모리를 차지합니다
+
+Keep Temporary Files on Disk
+임시 파일을 디스크에 저장
+
+Olo's input rule is installed
+Olo 입력 규칙이 설치되었습니다
+
+USB mice, keyboards, receivers and security keys are never put to sleep (95-olo-input.rules).
+USB 마우스, 키보드, 수신기, 보안 키가 절전 모드로 바뀌지 않습니다(95-olo-input.rules).
+
+1 USB input device stays awake
+USB 입력 장치 1대가 깨어 있습니다
+
+{n} USB input devices stay awake
+other: USB 입력 장치 {n}대가 깨어 있습니다
+
+The fix keeps it on.
+복구하면 장치가 깨어 있습니다.
+
+The fix keeps it on and installs Olo's input rule so it stays on.
+복구하면 장치를 깨우고 Olo 입력 규칙을 설치해 계속 깨어 있게 합니다.
+
+USB power management autosuspends it (power/control is “{}” at USB port {}): a receiver asleep loses the first reports when the hand moves again, and the pointer sits still for a moment.
+USB 전원 관리가 장치를 자동으로 정지합니다(USB 포트 {1}의 power/control 값은 “{0}”). 수신기가 처음 움직임을 놓쳐 포인터가 잠시 멈춥니다.
+
+{} may be put to sleep
+{} 장치가 절전 모드로 바뀔 수 있습니다
+
+Keep It Awake
+절전 방지
+
+Olo's display rule is installed
+Olo 디스플레이 규칙이 설치되었습니다
+
+The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
+컴퓨터 앞의 사용자가 USB로 제어하는 모니터의 밝기를 조절할 수 있습니다(70-olo-displays.rules).
+
+; none is connected now
+. 현재 연결된 모니터가 없습니다
+
+: {}
+(연결된 모니터는 {})
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+컴퓨터 앞의 사용자가 USB로 모니터(Apple Studio Display, Pro Display XDR, LG UltraFine)의 밝기를 조절할 수 있습니다{}. 복구하면 /etc/udev/rules.d/70-olo-displays.rules를 설치합니다.
+
+Olo's healer does this by itself; this one it couldn't, or not yet.
+보통 Olo 복구 서비스가 처리하지만 이번에는 아직 복구하지 못했습니다.
+
+Olo's healer, once installed, prevents this and recovers it automatically.
+Olo 복구 서비스를 설치하면 이 문제를 예방하고 자동으로 복구합니다.
+
+Olo's healer, once installed, does it by itself the moment it happens.
+Olo 복구 서비스를 설치하면 문제가 생기는 즉시 처리합니다.
+
+Its controller ({}, {}) fails everything it's asked, so nothing connects: AirPods and other devices stay at Connecting…. Turning Bluetooth off and on doesn't reach it; starting its hardware again does (its driver lets go of it and takes it up again, the device reset where it can be).
+컨트롤러({}, {})가 모든 요청에 실패해 AirPods 등의 장치가 “연결 중…”에 머뭅니다. Bluetooth를 껐다 켜도 해결되지 않습니다. 하드웨어를 다시 시작하면 드라이버가 장치를 해제하고 가능하면 초기화한 다음 다시 연결합니다.
+
+Restart Bluetooth
+Bluetooth 다시 시작
+
+Its controller ({}, {}) isn't attached to its driver, so Bluetooth is unavailable, commonly after a hardware reset couldn't allocate contiguous memory. Starting it again compacts memory if needed and attaches its driver.
+컨트롤러({}, {})가 드라이버와 분리되어 Bluetooth를 쓸 수 없습니다. 하드웨어 초기화 때 연속된 메모리를 확보하지 못하면 자주 발생합니다. 다시 시작하면 필요에 따라 메모리를 정리하고 드라이버를 연결합니다.
+
+Its controller ({}) isn't attached to a driver, so Bluetooth is unavailable. Restarting the computer or loading its kernel driver brings it back.
+컨트롤러({})에 드라이버가 연결되지 않았습니다. 컴퓨터를 다시 시작하거나 커널 드라이버를 불러오면 Bluetooth를 쓸 수 있습니다.
+
+Bluetooth's hardware has no driver
+Bluetooth 하드웨어에 드라이버가 없습니다
+
+Olo's healer watches {} and Bluetooth
+Olo 복구 서비스가 {} 및 Bluetooth를 감시합니다
+
+Olo's healer watches {}
+Olo 복구 서비스가 {} 인터페이스를 감시합니다
+
+Olo's healer watches Bluetooth
+Olo 복구 서비스가 Bluetooth를 감시합니다
+
+A Wi-Fi chip whose firmware stops joining, or a Bluetooth controller that stops answering, is started again by itself.
+Wi-Fi 칩의 펌웨어가 연결하지 못하거나 Bluetooth 컨트롤러가 응답하지 않으면 해당 장치를 자동으로 다시 시작합니다.
+
+Olo's Wi-Fi and Bluetooth healer isn't installed
+Olo Wi-Fi 및 Bluetooth 복구 서비스가 없습니다
+
+Install the Healer
+복구 서비스 설치
+
+Olo's Wi-Fi and Bluetooth healer is out of date
+Olo Wi-Fi 및 Bluetooth 복구 서비스가 오래되었습니다
+
+Update the Healer
+복구 서비스 업데이트
+
+Olo's Wi-Fi and Bluetooth healer isn't running
+Olo Wi-Fi 및 Bluetooth 복구 서비스가 멈췄습니다
+
+Start the Healer
+복구 서비스 시작
+
+This Mac's Wi-Fi chip ({}, {}) can get stuck in its firmware after failed joins: every join then fails, as if the password were wrong, until the chip is started again.
+이 Mac의 Wi-Fi 칩({}, {})은 연결에 실패한 뒤 펌웨어가 멈출 수 있습니다. 칩을 다시 시작할 때까지 암호가 틀린 것처럼 연결에 실패합니다.
+
+A Bluetooth controller can stop answering (its driver failing everything it's asked), and nothing connects until its hardware starts again.
+Bluetooth 컨트롤러가 응답을 멈추면 드라이버의 모든 요청이 실패해 하드웨어를 다시 시작할 때까지 연결할 수 없습니다.
+
+Olo's healer, a small system service, notices, starts it again (and joins the network again) and tells you.
+Olo 복구 서비스가 이를 감지해 하드웨어를 다시 시작하고 네트워크에 다시 연결한 뒤 알려 줍니다.
+
+The fix installs it as a program only the administrator can change ({}), and has NetworkManager keep the chip's own address while it scans.
+관리자만 변경할 수 있는 위치({})에 서비스를 설치하고 NetworkManager가 검색 중에도 칩의 원래 주소를 쓰도록 설정합니다.
+
+The fix installs it as a program only the administrator can change ({}).
+관리자만 변경할 수 있는 위치({})에 서비스를 설치합니다.
+
+rtkit isn't installed
+rtkit이 설치되지 않았습니다
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit (the package is rtkit on Fedora, rtkit on Debian and Ubuntu). Without it they run at the normal priority.
+성능 관리자는 rtkit으로 app_server, 세션, Deskbar의 우선순위를 높입니다. rtkit 패키지(Fedora, Debian, Ubuntu)가 없으면 일반 우선순위로 실행됩니다.
+
+rtkit isn't running
+rtkit이 멈췄습니다
+
+The Performance supervisor raises app_server, the session and Deskbar above other programs through rtkit; while it's down they run at the normal priority. The fix starts it and has it start at boot.
+성능 관리자는 rtkit으로 app_server, 세션, Deskbar의 우선순위를 높입니다. 서비스가 멈추면 일반 우선순위로 실행됩니다. 복구하면 지금 바로 시작하고 부팅 시 자동 실행합니다.
+
+Start rtkit
+rtkit 시작
+
+rtkit is running
+rtkit이 실행 중입니다
+
+The Performance supervisor can raise Olo's threads.
+성능 관리자가 Olo 스레드의 우선순위를 높일 수 있습니다.
