@@ -13,6 +13,29 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 04:00 UTC, 2026-12-13: the session carries Passwords' private links across its own restart (Security part D, fifth commit); oa wait gives a turn to one wait; Passwords' sidebar in every language
+
+- The session and the kit hand one private reader to their next image
+  alone, from a thread with its own descriptor table, and only when the
+  new binary says it can take it. The session coordinates a restart of
+  app_server or Passwords: both must join before it commits, a bad
+  packet or a child's exit aborts it, and a server that left anything
+  but 0 aborts it too. Unlock with the Screen stays off.
+- oa wait reads its agents' places again once it holds them, so a turn
+  another wait has just given is not given twice.
+- Passwords' sidebar, source menu and back row show the 24 category
+  names in the chosen language, sorted by the name shown there, in a
+  sidebar wide enough for "Social Security Numbers" and a three-digit
+  count. It folds into a menu below 850 pt instead of 802.
+- Checked: I read each commit whole and looked at the sidebar in
+  English, German, Japanese and Russian, light and dark, full, half
+  and quarter, with the menu open; every patch id matches its
+  builder's; no word is missing in the 12 catalogs.
+- Next: Security D6 (approval through a reload) is back for one fix,
+  so that approval ended by a change that didn't commit is shown as
+  ended. builder-22 builds port forwarding; builder-24 the Agent tab's
+  head, option A (request 198).
+
 ### 03:33 UTC, 2026-12-13: Passwords talks to the session privately and keeps edits through a lock (Security part D, three more commits); Account Pool 2b's first three commits; Archive in every language; issue #56 open to a contributor
 
 - Passwords takes its checks from the session over a private
