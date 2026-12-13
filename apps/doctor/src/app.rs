@@ -658,7 +658,11 @@ impl Doctor {
         };
         let kinds: Vec<(Severity, usize)> = [Severity::Critical, Severity::Problem, Severity::Advice, Severity::Suggestion].into_iter().map(|s| (s, r.count(s))).filter(|(_, n)| *n > 0).collect();
         let parts: Vec<String> = kinds.iter().map(|&(s, n)| counted(n, s, kinds.len() == 1)).collect();
-        let title = if parts.is_empty() { olo_kit::tr!("Nothing to fix.").to_owned() } else { format!("{}.", and_list(&parts)) };
+        let title = match parts.as_slice() {
+            [] => olo_kit::tr!("Nothing to fix.").to_owned(),
+            [one] => olo_kit::words::fill(olo_kit::words::tr_keyed("Doctor summary: {}.", "{}."), &[one]),
+            [rest @ .., last] => olo_kit::tr!("{} and {}.", rest.join(&checks::Join::Names.separator(true)), last),
+        };
         let detail = if !self.queued.is_empty() && !self.helper_ready {
             olo_kit::tr!("Waiting for the administrator’s password…").to_owned()
         } else if self.busy() {
@@ -1420,12 +1424,8 @@ mod tests {
     /// The summary counts each kind; a critical one alone says what it is.
     #[test]
     fn the_summary_counts_each_kind() {
-        let summary = |findings: Vec<Finding>| {
-            let r = Report { findings, ..Report::default() };
-            let kinds: Vec<(Severity, usize)> = [Severity::Critical, Severity::Problem, Severity::Advice, Severity::Suggestion].into_iter().map(|s| (s, r.count(s))).filter(|(_, n)| *n > 0).collect();
-            and_list(&kinds.iter().map(|&(s, n)| counted(n, s, kinds.len() == 1)).collect::<Vec<_>>())
-        };
-        assert_eq!(summary(vec![finding("a", Severity::Critical)]), "1 critical problem");
+        let summary = |findings: Vec<Finding>| Doctor { report: Some(Report { findings, ..Report::default() }), ..Doctor::default() }.summary().0;
+        assert_eq!(summary(vec![finding("a", Severity::Critical)]), "1 critical problem.");
         assert_eq!(
             summary(vec![
                 finding("a", Severity::Critical),
@@ -1435,10 +1435,10 @@ mod tests {
                 finding("e", Severity::Suggestion),
                 finding("f", Severity::Suggestion)
             ]),
-            "1 critical, 2 problems, 1 recommendation and 2 suggestions"
+            "1 critical, 2 problems, 1 recommendation and 2 suggestions."
         );
-        assert_eq!(summary(vec![finding("e", Severity::Suggestion)]), "1 suggestion");
-        assert_eq!(summary(vec![]), "");
+        assert_eq!(summary(vec![finding("e", Severity::Suggestion)]), "1 suggestion.");
+        assert_eq!(summary(vec![]), "Nothing to fix.");
     }
 
     /// What's fixed (`--fix all`, checked to begin with) leaves the

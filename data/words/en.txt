@@ -9454,9 +9454,6 @@ USB power management autosuspends it (power/control is “{}” at USB port {}):
 Keep It Awake
 Olo's display rule is installed
 The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
-; none is connected now
-: {}
-It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
 Olo's healer does this by itself; this one it couldn't, or not yet.
 Olo's healer, once installed, prevents this and recovers it automatically.
 Olo's healer, once installed, does it by itself the moment it happens.
@@ -9487,3 +9484,48 @@ The Performance supervisor raises app_server, the session and Deskbar above othe
 Start rtkit
 rtkit is running
 The Performance supervisor can raise Olo's threads.
+Doctor summary: {}.
+{} and {}.
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine): {}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+Programs know their language
+They start with {}.
+Programs started on demand don't know their language
+The programs you open here start with {}, but what the session starts on demand (services other programs ask for) has no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. The fix gives it to them from now on, until you log out; from the next login the session sets it itself.
+Set the Language
+Programs here don't know their language
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer's is set ({}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it.
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer has none set (no LANG in /etc/locale.conf). The fix sets {} for the computer: what you open from now on has it, and so does what's started on demand.
+The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray.
+The window server may keep any number open, and has some.
+The window server may keep any number open, and has {}.
+The window server may keep {} open, and has some.
+The window server may keep {} open, and has {}.
+Olo's programs may keep the files they need open
+Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.
+Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.
+Raise the Limit raises it now for those already running, and for what they start from now on.
+Olo keeps how many files every program may keep open in /{} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.
+Olo's limits on open files are an older Olo's
+Raise the Limit
+Olo's window server may keep only {} files open
+{} may keep only {} files open
+Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.
+It has {} open now.
+Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.
+One other Olo program is held the same.
+{n} other Olo programs are held the same.
+Olo's programs raise this limit themselves as they start, as far as this computer lets them.
+Programs may follow as many files as they need as they change, with up to {} changes waiting for each.
+Programs may follow as many files as they need as they change.
+Programs may follow the files they need
+Only {} programs may follow files at once
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.
+Programs may follow only {} files and folders at once
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.
+Only {} changes may wait for a program that follows files
+A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.
+Only {} files may be open at once on this computer
+Every program's open files count towards this computer's {}. With none left, no program can open a file.
+Olo's limits on following files are an older Olo's
+Olo keeps how many programs may follow files as they change, and how many files, in /{}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again.
+Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).

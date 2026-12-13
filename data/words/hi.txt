@@ -8105,7 +8105,7 @@ It leaves:
 यह रहेगा:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-यह नियम Olo को USB से Apple Studio Display, Pro Display XDR और LG UltraFine जैसे मॉनिटर की चमक बदलने देता है। अभी ऐसा कोई मॉनिटर जुड़ा नहीं है। सुधार /etc/udev/rules.d/70-olo-displays.rules इंस्टॉल करता है।
+कंप्यूटर पर बैठा व्यक्ति USB से Apple Studio Display, Pro Display XDR और LG UltraFine जैसे मॉनिटर की चमक बदल सकता है। अभी ऐसा कोई मॉनिटर जुड़ा नहीं है। सुधार से /etc/udev/rules.d/70-olo-displays.rules इंस्टॉल होगी।
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 हो सकता है यह दर्ज की गई बातचीत के बजाय किसी दूसरी बातचीत में हो, और यह साबित नहीं हो सका: {}।
@@ -28644,15 +28644,6 @@ Olo का डिस्प्ले नियम इंस्टॉल है
 The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
 कंप्यूटर पर बैठा उपयोगकर्ता USB से नियंत्रित मॉनिटर की चमक बदल सकता है (70-olo-displays.rules)।
 
-; none is connected now
-। अभी कोई जुड़ा नहीं है
-
-: {}
-: {}
-
-It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-इससे कंप्यूटर पर बैठा उपयोगकर्ता USB से मॉनिटर (Apple Studio Display, Pro Display XDR, LG UltraFine) की चमक बदल सकता है{}। सुधार /etc/udev/rules.d/70-olo-displays.rules इंस्टॉल करेगा।
-
 Olo's healer does this by itself; this one it couldn't, or not yet.
 Olo की बहाली सेवा यह अपने आप करती है। इस बार अभी तक सफल नहीं हुई।
 
@@ -28742,3 +28733,139 @@ rtkit चल रहा है
 
 The Performance supervisor can raise Olo's threads.
 प्रदर्शन पर्यवेक्षक Olo के थ्रेड की प्राथमिकता बढ़ा सकता है।
+
+Doctor summary: {}.
+{}।
+
+{} and {}.
+{} और {}।
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine): {}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+कंप्यूटर पर बैठा व्यक्ति USB से Apple Studio Display, Pro Display XDR और LG UltraFine जैसे मॉनिटर की चमक बदल सकता है। अभी जुड़े मॉनिटर: {}। सुधार से /etc/udev/rules.d/70-olo-displays.rules इंस्टॉल होगी।
+
+Programs know their language
+प्रोग्राम की भाषा तय है
+
+They start with {}.
+वे {} के साथ शुरू होते हैं।
+
+Programs started on demand don't know their language
+माँग पर शुरू होने वाले प्रोग्राम की भाषा तय नहीं है
+
+The programs you open here start with {}, but what the session starts on demand (services other programs ask for) has no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. The fix gives it to them from now on, until you log out; from the next login the session sets it itself.
+यहाँ खोले गए प्रोग्राम {} के साथ शुरू होते हैं, लेकिन दूसरे प्रोग्राम की माँग पर सत्र जिन सेवाओं को शुरू करता है, उनमें LANG नहीं है। वे छँटाई, तारीख और संख्याओं के लिए {} लोकेल के नियम अपनाती हैं। जो सेवाएँ लोकेल से पाठ की एन्कोडिंग तय करती हैं, वे ASCII इस्तेमाल करती हैं। सुधार से लॉग आउट करने तक LANG तय हो जाएगा। अगले लॉगिन से सत्र खुद इसे तय करेगा।
+
+Set the Language
+भाषा तय करें
+
+Programs here don't know their language
+इस सत्र के प्रोग्राम की भाषा तय नहीं है
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer's is set ({}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it.
+इस सत्र के प्रोग्राम बिना LANG के शुरू होते हैं। वे छँटाई, तारीख और संख्याओं के लिए {} लोकेल के नियम अपनाते हैं। जो प्रोग्राम लोकेल से पाठ की एन्कोडिंग तय करते हैं, वे ASCII इस्तेमाल करते हैं। कंप्यूटर की भाषा तय है (/etc/locale.conf में {}), लेकिन यह सत्र तब से चल रहा है जब Olo इस सेटिंग को नहीं पढ़ता था और Deskbar भी पुराना है। Deskbar की ट्रे से Olo को अपग्रेड करें या फिर से लॉग इन करें। इसके बाद शुरू होने वाले प्रोग्राम को भाषा मिल जाएगी।
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer has none set (no LANG in /etc/locale.conf). The fix sets {} for the computer: what you open from now on has it, and so does what's started on demand.
+इस सत्र के प्रोग्राम बिना LANG के शुरू होते हैं। वे छँटाई, तारीख और संख्याओं के लिए {} लोकेल के नियम अपनाते हैं। जो प्रोग्राम लोकेल से पाठ की एन्कोडिंग तय करते हैं, वे ASCII इस्तेमाल करते हैं। /etc/locale.conf में LANG नहीं है। सुधार कंप्यूटर की भाषा {} तय करेगा। इसके बाद शुरू होने वाले सभी प्रोग्राम को यह भाषा मिलेगी, चाहे वे माँग पर शुरू हों।
+
+The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray.
+Deskbar अभी पुराने संस्करण पर है। इसकी ट्रे से Olo को अपग्रेड करें ताकि Deskbar आगे से शुरू किए गए प्रोग्राम को भाषा की सेटिंग दे सके।
+
+The window server may keep any number open, and has some.
+विंडो सर्वर कितनी भी फ़ाइलें खोल सकता है। अभी कुछ फ़ाइलें खुली हैं।
+
+The window server may keep any number open, and has {}.
+विंडो सर्वर कितनी भी फ़ाइलें खोल सकता है। अभी {} खुली हैं।
+
+The window server may keep {} open, and has some.
+विंडो सर्वर {} फ़ाइलें खुली रख सकता है। अभी कुछ फ़ाइलें खुली हैं।
+
+The window server may keep {} open, and has {}.
+विंडो सर्वर {} फ़ाइलें खुली रख सकता है। अभी {} खुली हैं।
+
+Olo's programs may keep the files they need open
+Olo के प्रोग्राम सभी ज़रूरी फ़ाइलें खुली रख सकते हैं
+
+Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.
+“सीमा बढ़ाएँ” से चल रहे प्रोग्राम और उनसे आगे शुरू होने वाले प्रोग्राम की सीमा तुरंत बढ़ती है। Olo की सेटिंग के बाद सिस्टम {} पढ़ता है। यह फ़ाइल इस खाते को कम फ़ाइलें खोलने देती है। हर लॉगिन और सेवा शुरू होने पर फिर से कम सीमा लागू होगी। Olo Doctor इस फ़ाइल को नहीं बदलता।
+
+Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.
+“सीमा बढ़ाएँ” से हर प्रोग्राम {} फ़ाइलें खुली रख सकेगा। Olo के प्रोग्राम और उनसे शुरू होने वाले प्रोग्राम पर यह तुरंत लागू होगा। खाते और सिस्टम की सेवाओं पर अगली बार शुरू होने पर और नए सत्रों पर अगले लॉगिन से लागू होगा।
+
+Raise the Limit raises it now for those already running, and for what they start from now on.
+“सीमा बढ़ाएँ” से चल रहे प्रोग्राम और उनसे आगे शुरू होने वाले प्रोग्राम की सीमा तुरंत बढ़ती है।
+
+Olo keeps how many files every program may keep open in /{} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.
+Olo हर प्रोग्राम की खुली फ़ाइलों की सीमा /{} और systemd की सेटिंग में रखता है। सिस्टम इन्हें हर लॉगिन पर और सेवाएँ शुरू करते समय पढ़ता है। यहाँ सीमा Olo के मौजूदा संस्करण से कम है। अगले लॉगिन पर यह फिर घट जाएगी।
+
+Olo's limits on open files are an older Olo's
+खुली फ़ाइलों की सीमा Olo के पुराने संस्करण की है
+
+Raise the Limit
+सीमा बढ़ाएँ
+
+Olo's window server may keep only {} files open
+Olo का विंडो सर्वर केवल {} फ़ाइलें खुली रख सकता है
+
+{} may keep only {} files open
+{} केवल {} फ़ाइलें खुली रख सकता है
+
+Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.
+विंडो सर्वर हर विंडो की तस्वीर, हर प्रोग्राम के कनेक्शन और स्क्रीन के साथ साझा किए गए हर बफ़र को खुली फ़ाइल मानता है। टर्मिनल के शेल और फ़ोल्डर की फ़ाइलें भी अपने प्रोग्राम में इसी तरह गिनी जाती हैं।
+
+It has {} open now.
+अभी {} खुली हैं।
+
+Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.
+सीमा पार होने पर संदेश रास्ते में खो जाते हैं और प्रोग्राम की विंडो गायब हो जाती हैं या प्रोग्राम माँगी गई फ़ाइलें नहीं खोल पाते।
+
+One other Olo program is held the same.
+Olo के एक और प्रोग्राम पर यही सीमा है।
+
+{n} other Olo programs are held the same.
+one: Olo के {n} और प्रोग्राम पर यही सीमा है।
+other: Olo के {n} और प्रोग्रामों पर यही सीमा है।
+
+Olo's programs raise this limit themselves as they start, as far as this computer lets them.
+Olo के प्रोग्राम शुरू होते ही सीमा को उतना बढ़ा देते हैं जितना यह कंप्यूटर अनुमति देता है।
+
+Programs may follow as many files as they need as they change, with up to {} changes waiting for each.
+प्रोग्राम सभी ज़रूरी फ़ाइलों पर नज़र रख सकते हैं। हर प्रोग्राम के लिए {} बदलावों की सूचनाएँ कतार में रह सकती हैं।
+
+Programs may follow as many files as they need as they change.
+प्रोग्राम सभी ज़रूरी फ़ाइलों पर नज़र रख सकते हैं।
+
+Programs may follow the files they need
+प्रोग्राम ज़रूरी फ़ाइलों पर नज़र रख सकते हैं
+
+Only {} programs may follow files at once
+एक साथ केवल {} प्रोग्राम फ़ाइलों पर नज़र रख सकते हैं
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.
+फ़ाइलों पर नज़र रखने वाला हर प्रोग्राम (Tracker, प्राथमिकताएँ, कैलेंडर, DiskBackup, Chrome और हर एजेंट स्क्रीन के प्रोग्राम) इस खाते के {} स्थानों में से एक लेता है। अभी {} भरे हैं। जगह न बचने पर नए प्रोग्राम अपनी फ़ाइलों में बदलाव नहीं देख पाते।
+
+Programs may follow only {} files and folders at once
+एक साथ केवल {} फ़ाइलों और फ़ोल्डरों पर नज़र रखी जा सकती है
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.
+Tracker, प्राथमिकताएँ, कैलेंडर, DiskBackup, Chrome और हर एजेंट स्क्रीन के प्रोग्राम जिस फ़ाइल या फ़ोल्डर पर नज़र रखते हैं, उसके लिए इस खाते के {} स्थानों में से एक लेते हैं। जगह न बचने पर उन्हें बाकी फ़ाइलों और फ़ोल्डरों में बदलाव नहीं दिखते।
+
+Only {} changes may wait for a program that follows files
+हर प्रोग्राम के लिए केवल {} बदलावों की सूचनाएँ कतार में रह सकती हैं
+
+A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.
+प्रोग्राम को हर उस फ़ाइल में बदलाव की सूचना मिलती है जिस पर वह नज़र रखता है। अगर {} से ज़्यादा सूचनाएँ बिना पढ़े जमा हो जाएँ तो उसे सभी फ़ाइलें फिर से जाँचनी पड़ती हैं।
+
+Only {} files may be open at once on this computer
+इस कंप्यूटर पर एक साथ केवल {} फ़ाइलें खुल सकती हैं
+
+Every program's open files count towards this computer's {}. With none left, no program can open a file.
+इस कंप्यूटर की {} फ़ाइलों की सीमा में सभी प्रोग्राम की खुली फ़ाइलें गिनी जाती हैं। सीमा पूरी होने पर कोई प्रोग्राम दूसरी फ़ाइल नहीं खोल सकता।
+
+Olo's limits on following files are an older Olo's
+फ़ाइलों पर नज़र रखने की सीमाएँ Olo के पुराने संस्करण की हैं
+
+Olo keeps how many programs may follow files as they change, and how many files, in /{}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again.
+Olo /{} में तय करता है कि कितने प्रोग्राम कितनी फ़ाइलों पर नज़र रख सकते हैं। कंप्यूटर शुरू होते समय यह फ़ाइल पढ़ता है। इसमें सीमाएँ मौजूदा Olo से कम हैं और अगली बार शुरू होने पर फिर लागू होंगी।
+
+Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
+“सीमा बढ़ाएँ” से अभी और हर बार शुरू होने पर प्रोग्राम सभी ज़रूरी फ़ाइलों पर नज़र रख सकेंगे। हर प्रोग्राम के लिए {} बदलावों की सूचनाएँ कतार में रह सकेंगी। हर फ़ाइल केवल निगरानी के दौरान कर्नेल की थोड़ी मेमोरी लेती है।

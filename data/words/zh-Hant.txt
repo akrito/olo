@@ -8060,7 +8060,7 @@ It leaves:
 保留：
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-這項規則讓 Olo 能透過 USB 調整 Apple Studio Display、Pro Display XDR 和 LG UltraFine 等顯示器的亮度。目前未連接對應的顯示器。修正操作會安裝 /etc/udev/rules.d/70-olo-displays.rules。
+在電腦前操作的使用者可以透過 USB 調整 Apple Studio Display、Pro Display XDR 和 LG UltraFine 等顯示器的亮度。目前未連接這類顯示器。修正時會安裝 /etc/udev/rules.d/70-olo-displays.rules。
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 它可能在記錄之外的另一個對話中，但無法證明：{}。
@@ -28366,15 +28366,6 @@ Olo's display rule is installed
 The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
 本機使用者可以調整 USB 控制的顯示器亮度（70-olo-displays.rules）。
 
-; none is connected now
-。目前未連接此類顯示器
-
-: {}
-，目前已連接的有 {}
-
-It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-本機使用者可以透過 USB 調整顯示器的亮度（Apple Studio Display、Pro Display XDR、LG UltraFine）{}。修復會安裝 /etc/udev/rules.d/70-olo-displays.rules。
-
 Olo's healer does this by itself; this one it couldn't, or not yet.
 Olo 的復原服務通常會自動處理，但這次尚未成功。
 
@@ -28464,3 +28455,138 @@ rtkit 正在執行
 
 The Performance supervisor can raise Olo's threads.
 效能監控程式可以提高 Olo 執行緒的優先順序。
+
+Doctor summary: {}.
+{}。
+
+{} and {}.
+{}和{}。
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine): {}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+在電腦前操作的使用者可以透過 USB 調整 Apple Studio Display、Pro Display XDR 和 LG UltraFine 等顯示器的亮度。目前連接的顯示器：{}。修正時會安裝 /etc/udev/rules.d/70-olo-displays.rules。
+
+Programs know their language
+程式已設定語言
+
+They start with {}.
+程式使用 {} 啟動。
+
+Programs started on demand don't know their language
+依需求啟動的程式未設定語言
+
+The programs you open here start with {}, but what the session starts on demand (services other programs ask for) has no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. The fix gives it to them from now on, until you log out; from the next login the session sets it itself.
+在這裡開啟的程式使用 {} 啟動，但工作階段應其他程式要求啟動的服務沒有設定 LANG。這些服務依 {} 地區設定排序、顯示日期和數字。依地區設定決定文字編碼的程式會使用 ASCII。修正後，LANG 會持續生效到登出。從下次登入起，工作階段會自動設定 LANG。
+
+Set the Language
+設定語言
+
+Programs here don't know their language
+這個工作階段的程式未設定語言
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer's is set ({}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it.
+這個工作階段的程式啟動時沒有 LANG。程式依 {} 地區設定排序、顯示日期和數字。依地區設定決定文字編碼的程式會使用 ASCII。電腦已在 /etc/locale.conf 中設定語言（{}），但工作階段開始時 Olo 還不會讀取這項設定，Deskbar 也還是舊版。請從 Deskbar 系統匣升級 Olo 或重新登入，之後啟動的程式就能使用這項設定。
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer has none set (no LANG in /etc/locale.conf). The fix sets {} for the computer: what you open from now on has it, and so does what's started on demand.
+這個工作階段的程式啟動時沒有 LANG。程式依 {} 地區設定排序、顯示日期和數字。依地區設定決定文字編碼的程式會使用 ASCII。/etc/locale.conf 中沒有 LANG。修正時會將電腦的語言設為 {}，之後開啟的程式和依需求啟動的服務都會使用這項設定。
+
+The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray.
+Deskbar 仍是舊版。從系統匣升級 Olo 後，Deskbar 就會將語言設定傳給它啟動的程式。
+
+The window server may keep any number open, and has some.
+視窗伺服器開啟檔案的數量不限，目前已開啟一些檔案。
+
+The window server may keep any number open, and has {}.
+視窗伺服器開啟檔案的數量不限，目前已開啟 {} 個。
+
+The window server may keep {} open, and has some.
+視窗伺服器最多能開啟 {} 個檔案，目前已開啟一些檔案。
+
+The window server may keep {} open, and has {}.
+視窗伺服器最多能開啟 {} 個檔案，目前已開啟 {} 個。
+
+Olo's programs may keep the files they need open
+Olo 程式可以開啟所有需要的檔案
+
+Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.
+「提高上限」立即對執行中的程式及其之後啟動的程式生效。系統讀取 Olo 設定後還會讀取 {}，這個檔案為此帳號設定了較低的上限。每次登入和啟動服務時都會恢復較低的上限。Olo Doctor 不會修改這個檔案。
+
+Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.
+「提高上限」讓每個程式最多能開啟 {} 個檔案。對 Olo 程式及其之後啟動的程式立即生效，對帳號服務和系統服務在各自下次啟動時生效，對新工作階段從下次登入起生效。
+
+Raise the Limit raises it now for those already running, and for what they start from now on.
+「提高上限」立即對執行中的程式及其之後啟動的程式生效。
+
+Olo keeps how many files every program may keep open in /{} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.
+Olo 將每個程式能開啟的檔案數量上限儲存在 /{} 和 systemd 設定中。登入和啟動服務時會讀取這些設定。這裡的上限低於目前版本的 Olo，下次登入又會恢復較低的上限。
+
+Olo's limits on open files are an older Olo's
+開啟檔案數量上限沿用了舊版 Olo 的設定
+
+Raise the Limit
+提高上限
+
+Olo's window server may keep only {} files open
+Olo 的視窗伺服器只能同時開啟 {} 個檔案
+
+{} may keep only {} files open
+{} 只能同時開啟 {} 個檔案
+
+Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.
+對視窗伺服器來說，每張視窗影像、每個程式連線和每個與螢幕共用的緩衝區都算一個開啟的檔案。終端機的 shell 和檔案夾內的檔案在各自的程式中也這樣計算。
+
+It has {} open now.
+目前已開啟 {} 個。
+
+Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.
+超過上限後，程式送出的訊息可能遺失，導致視窗消失，或程式無法開啟指定的檔案。
+
+One other Olo program is held the same.
+另有一個 Olo 程式受同樣的限制。
+
+{n} other Olo programs are held the same.
+other: 另有 {n} 個 Olo 程式受同樣的限制。
+
+Olo's programs raise this limit themselves as they start, as far as this computer lets them.
+Olo 程式啟動時會自行將上限提高到電腦允許的最大值。
+
+Programs may follow as many files as they need as they change, with up to {} changes waiting for each.
+程式可以監看所有需要的檔案，每個程式最多能保留 {} 則待處理的變更通知。
+
+Programs may follow as many files as they need as they change.
+程式可以監看所有需要的檔案。
+
+Programs may follow the files they need
+程式可以監看需要的檔案
+
+Only {} programs may follow files at once
+只能有 {} 個程式同時監看檔案
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.
+每個監看檔案變更的程式（包括 Tracker、偏好設定、行事曆、DiskBackup、Chrome 和各代理程式螢幕上的程式）會占用此帳號的一個監看名額。共有 {} 個名額，已用 {} 個。名額用完後，新啟動的程式無法監看檔案，也就無法察覺檔案變更。
+
+Programs may follow only {} files and folders at once
+只能同時監看 {} 個檔案和檔案夾
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.
+Tracker、偏好設定、行事曆、DiskBackup、Chrome 和各代理程式螢幕上的程式每監看一個檔案或檔案夾，就會占用此帳號的 {} 個名額之一。名額用完後，程式無法察覺其他檔案或檔案夾的變更。
+
+Only {} changes may wait for a program that follows files
+每個程式只能保留 {} 則待處理的變更通知
+
+A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.
+程式監看的檔案每次變更時，程式都會收到通知。未讀通知超過 {} 則後，程式就得重新檢查所有檔案。
+
+Only {} files may be open at once on this computer
+這部電腦只能同時開啟 {} 個檔案
+
+Every program's open files count towards this computer's {}. With none left, no program can open a file.
+所有程式開啟的檔案都計入這部電腦的 {} 個檔案上限。達到上限後，任何程式都無法再開啟檔案。
+
+Olo's limits on following files are an older Olo's
+檔案監看上限沿用了舊版 Olo 的設定
+
+Olo keeps how many programs may follow files as they change, and how many files, in /{}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again.
+Olo 在 /{} 中指定能監看檔案的程式數量和能監看的檔案數量。電腦啟動時會讀取這個檔案。其中的上限低於目前版本的 Olo，下次啟動時又會恢復較低的上限。
+
+Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
+「提高上限」讓程式從現在起和每次啟動後都能監看所有需要的檔案，每個程式最多能保留 {} 則待處理的變更通知。只有監看檔案期間，每個檔案才會占用少量核心記憶體。

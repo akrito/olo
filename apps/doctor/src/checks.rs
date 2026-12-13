@@ -239,7 +239,7 @@ pub(crate) enum Join {
 }
 
 impl Join {
-    fn separator(&self, window: bool) -> String {
+    pub(crate) fn separator(&self, window: bool) -> String {
         let (key, english) = match self {
             Self::Names => (en!("Names: {}, {}"), "{}, {}"),
             Self::Descriptions => (en!("Descriptions: {}; {}"), "{}; {}"),
@@ -2052,12 +2052,14 @@ fn display_rule(roots: &Roots, r: &mut Report) {
     for (_, dir) in &displays {
         steps.push(Step::WriteSysfs { path: PathBuf::from("/").join(dir.strip_prefix(&roots.fs).unwrap_or(dir)).join("uevent"), value: "change".into() });
     }
-    let connected =
-        if displays.is_empty() { Phrase(en!("; none is connected now"), vec![]) } else { Phrase(en!(": {}"), vec![List(Join::Names, displays.iter().map(|(n, _)| Data(n.clone())).collect())]) };
-    let detail = r.describe("rule:displays", Phrase(
-        en!("It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules."),
-        vec![connected],
-    ));
+    let detail = if displays.is_empty() {
+        en!("It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.").into()
+    } else {
+        r.describe("rule:displays", Phrase(
+            en!("It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine): {}. The fix installs /etc/udev/rules.d/70-olo-displays.rules."),
+            vec![List(Join::Names, displays.iter().map(|(n, _)| Data(n.clone())).collect())],
+        ))
+    };
     r.findings.push(Finding {
         id: "rule:displays".into(),
         severity: if displays.is_empty() { Severity::Advice } else { Severity::Problem },
@@ -2561,7 +2563,7 @@ fn language(roots: &Roots, procs: &[Proc], r: &mut Report) {
     let started = known("LC_ALL").or_else(|| known("LANG")).or_else(|| given.iter().find(|(name, _)| *name == "LANG").map(|(_, v)| v.clone()));
     // What's started on demand: the user manager's (not known: not judged).
     let on_demand = roots.temp.session_env.as_ref().map(|env| env.iter().any(|(k, v)| (k == "LC_ALL" || k == "LANG") && !v.is_empty()));
-    let what_c_does = "they sort, write dates and numbers as the bare \"C\" locale does, and those that take their text's encoding from it take ASCII";
+    let locale = "\"C\"";
     let to_session = |lang: &str| -> Vec<(String, String)> {
         let mut vars: Vec<(String, String)> = olo_xdg::locale::missing(&system_text, &own_text, |_| false).into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
         if !vars.iter().any(|(k, _)| k == "LANG") {
@@ -2571,23 +2573,27 @@ fn language(roots: &Roots, procs: &[Proc], r: &mut Report) {
     };
     let (title, detail, fix) = match (&started, set, on_demand) {
         (Some(which), _, Some(true) | None) => {
-            r.fine.push(Fine { title: "Programs know their language".into(), detail: format!("They start with {which}.") });
+            r.fine.push(Fine { title: en!("Programs know their language").into(), detail: en!("They start with {}.", which) });
             return;
         }
         // The person's programs have it; what's started on demand doesn't.
         (Some(which), _, Some(false)) => (
-            "Programs started on demand don't know their language",
-            format!(
-                "The programs you open here start with {which}, but what the session starts on demand (services other programs ask for) has no LANG: {what_c_does}. The fix gives it to them from now on, until you log out; from the next login the session sets it itself."
+            en!("Programs started on demand don't know their language"),
+            en!(
+                "The programs you open here start with {}, but what the session starts on demand (services other programs ask for) has no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. The fix gives it to them from now on, until you log out; from the next login the session sets it itself.",
+                which,
+                locale
             ),
-            Some(Fix { label: "Set the Language".into(), root: false, steps: vec![Step::SetSessionEnvironment { vars: to_session(which) }] }),
+            Some(Fix { label: en!("Set the Language").into(), root: false, steps: vec![Step::SetSessionEnvironment { vars: to_session(which) }] }),
         ),
         // The computer has a language; this Deskbar, from before an
         // upgrade, hands none down. Nothing to press: the upgrade does it.
         (None, Some(lang), _) => (
-            "Programs here don't know their language",
-            format!(
-                "Programs started in this session have no LANG: {what_c_does}. This computer's is set ({lang}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it."
+            en!("Programs here don't know their language"),
+            en!(
+                "Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer's is set ({}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it.",
+                locale,
+                lang
             ),
             None,
         ),
@@ -2602,14 +2608,16 @@ fn language(roots: &Roots, procs: &[Proc], r: &mut Report) {
                 Step::WriteFile { path: PathBuf::from("/").join(olo_xdg::locale::SYSTEM_CONF), content, mode: 0o644 },
                 Step::SetSessionEnvironment { vars: vec![("LANG".to_owned(), lang.clone())] },
             ];
-            let after = if replaced { " The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray." } else { "" };
-            (
-                "Programs here don't know their language",
-                format!(
-                    "Programs started in this session have no LANG: {what_c_does}. This computer has none set (no LANG in /etc/locale.conf). The fix sets {lang} for the computer: what you open from now on has it, and so does what's started on demand.{after}"
+            let mut parts = vec![Phrase(
+                en!(
+                    "Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer has none set (no LANG in /etc/locale.conf). The fix sets {} for the computer: what you open from now on has it, and so does what's started on demand."
                 ),
-                Some(Fix { label: "Set the Language".into(), root: true, steps }),
-            )
+                vec![Data(locale.into()), Data(lang)],
+            )];
+            if replaced {
+                parts.push(Phrase(en!("The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray."), vec![]));
+            }
+            (en!("Programs here don't know their language"), r.describe("language", List(Join::Sentences, parts)), Some(Fix { label: en!("Set the Language").into(), root: true, steps }))
         }
     };
     r.findings.push(Finding { id: "language".into(), severity: Severity::Advice, title: title.into(), detail, fix });
@@ -2703,10 +2711,13 @@ fn open_files_said(uid: u32, wanted: (u64, u64), ours: &[Held], confs: Vec<Step>
     let root = hard_low || older;
     if low.is_empty() && !older {
         if let Some(server) = ours.iter().find(|p| p.name == "olo-app-server") {
-            r.fine.push(Fine {
-                title: "Olo's programs may keep the files they need open".into(),
-                detail: format!("The window server may keep {} open, and has {}.", if server.soft == u64::MAX { "any number".to_owned() } else { thousands(server.soft) }, open_now(ours)),
-            });
+            let detail = match (server.soft, server.open) {
+                (u64::MAX, None) => en!("The window server may keep any number open, and has some.").into(),
+                (u64::MAX, Some(n)) => en!("The window server may keep any number open, and has {}.", thousands(n as u64)),
+                (limit, None) => en!("The window server may keep {} open, and has some.", thousands(limit)),
+                (limit, Some(n)) => en!("The window server may keep {} open, and has {}.", thousands(limit), thousands(n as u64)),
+            };
+            r.fine.push(Fine { title: en!("Olo's programs may keep the files they need open").into(), detail });
         }
         return;
     }
@@ -2714,17 +2725,21 @@ fn open_files_said(uid: u32, wanted: (u64, u64), ours: &[Held], confs: Vec<Step>
     steps.push(Step::LetOloOpenFiles { uid, hard: most });
     // When each has it: said where it isn't at once.
     let when = if let Some(file) = held {
-        format!(
-            " Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.",
-            file.display()
+        Phrase(
+            en!(
+                "Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file."
+            ),
+            vec![Data(file.display().to_string())],
         )
     } else if root {
-        format!(
-            " Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.",
-            thousands(n)
+        Phrase(
+            en!(
+                "Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next."
+            ),
+            vec![Data(thousands(n))],
         )
     } else {
-        " Raise the Limit raises it now for those already running, and for what they start from now on.".to_owned()
+        Phrase(en!("Raise the Limit raises it now for those already running, and for what they start from now on."), vec![])
     };
     // The one that matters most, and how near it is: the window server
     // (this session's first), else whichever is nearest its limit.
@@ -2733,33 +2748,49 @@ fn open_files_said(uid: u32, wanted: (u64, u64), ours: &[Held], confs: Vec<Step>
     let Some(who) = nearest else {
         // (Every program as Olo would have it, and Olo's own files an
         // older Olo's: what the next login would have again.)
+        let why = Phrase(
+            en!(
+                "Olo keeps how many files every program may keep open in /{} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again."
+            ),
+            vec![Data(OPEN_FILES_LIMITS_CONF.into())],
+        );
+        let detail = r.describe("open-files", List(Join::Sentences, vec![why, when]));
         r.findings.push(Finding {
             id: "open-files".into(),
             severity: Severity::Advice,
-            title: "Olo's limits on open files are an older Olo's".into(),
-            detail: format!(
-                "Olo keeps how many files every program may keep open in /{OPEN_FILES_LIMITS_CONF} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.{when}"
-            ),
-            fix: Some(Fix { label: "Raise the Limit".into(), root, steps }),
+            title: en!("Olo's limits on open files are an older Olo's").into(),
+            detail,
+            fix: Some(Fix { label: en!("Raise the Limit").into(), root, steps }),
         });
         return;
     };
-    let name = if who.name == "olo-app-server" { "Olo's window server".to_owned() } else { who.name.clone() };
+    let title =
+        if who.name == "olo-app-server" { en!("Olo's window server may keep only {} files open", thousands(who.soft)) } else { en!("{} may keep only {} files open", who.name, thousands(who.soft)) };
     let near = who.open.is_some_and(|n| n as u64 * 2 >= who.soft);
-    let has = who.open.map_or(String::new(), |n| format!(" It has {} open now.", thousands(n as u64)));
-    let more = match low.len() - 1 {
-        0 => String::new(),
-        1 => " One other Olo program is held the same.".to_owned(),
-        n => format!(" {n} other Olo programs are held the same."),
-    };
+    let mut parts = vec![Phrase(
+        en!(
+            "Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs."
+        ),
+        vec![],
+    )];
+    if let Some(n) = who.open {
+        parts.push(Phrase(en!("It has {} open now."), vec![Data(thousands(n as u64))]));
+    }
+    parts.push(Phrase(en!("Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to."), vec![]));
+    match low.len() - 1 {
+        0 => {}
+        1 => parts.push(Phrase(en!("One other Olo program is held the same."), vec![])),
+        n => parts.push(Count(en!("{n} other Olo programs are held the same."), n as u64)),
+    }
+    parts.push(Phrase(en!("Olo's programs raise this limit themselves as they start, as far as this computer lets them."), vec![]));
+    parts.push(when);
+    let detail = r.describe("open-files", List(Join::Sentences, parts));
     r.findings.push(Finding {
         id: "open-files".into(),
         severity: if near { Severity::Problem } else { Severity::Advice },
-        title: format!("{name} may keep only {} files open", thousands(who.soft)),
-        detail: format!(
-            "Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.{has} Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.{more} Olo's programs raise this limit themselves as they start, as far as this computer lets them.{when}"
-        ),
-        fix: Some(Fix { label: "Raise the Limit".into(), root, steps }),
+        title,
+        detail,
+        fix: Some(Fix { label: en!("Raise the Limit").into(), root, steps }),
     });
 }
 
@@ -2894,64 +2925,69 @@ fn inotify_said(now: &[(&'static str, u64, u64)], used: u64, steps: Vec<Step>, o
     let short: Vec<&(&str, u64, u64)> = now.iter().filter(|(_, is, wanted)| is < wanted).collect();
     let of = |name: &str| now.iter().find(|(n, ..)| *n == name).map(|(_, is, _)| *is);
     if short.is_empty() && !older {
-        let queued = of("fs.inotify.max_queued_events").map_or(String::new(), |q| format!(", with up to {} changes waiting for each", thousands(q)));
-        r.fine.push(Fine { title: "Programs may follow the files they need".into(), detail: format!("Programs may follow as many files as they need as they change{queued}.") });
+        let detail = match of("fs.inotify.max_queued_events") {
+            Some(q) => en!("Programs may follow as many files as they need as they change, with up to {} changes waiting for each.", thousands(q)),
+            None => en!("Programs may follow as many files as they need as they change.").into(),
+        };
+        r.fine.push(Fine { title: en!("Programs may follow the files they need").into(), detail });
         return;
     }
     let (severity, title, why) = match short.first().map(|(name, is, _)| (*name, *is)) {
         Some(("fs.inotify.max_user_instances", limit)) => (
             if used * 4 >= limit * 3 { Severity::Problem } else { Severity::Advice },
-            format!("Only {} programs may follow files at once", thousands(limit)),
-            format!(
-                "Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.",
-                thousands(limit),
-                thousands(used)
+            en!("Only {} programs may follow files at once", thousands(limit)),
+            Phrase(
+                en!(
+                    "Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change."
+                ),
+                vec![Data(thousands(limit)), Data(thousands(used))],
             ),
         ),
         Some(("fs.inotify.max_user_watches", limit)) => (
             Severity::Advice,
-            format!("Programs may follow only {} files and folders at once", thousands(limit)),
-            format!(
-                "Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.",
-                thousands(limit)
+            en!("Programs may follow only {} files and folders at once", thousands(limit)),
+            Phrase(
+                en!(
+                    "Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow."
+                ),
+                vec![Data(thousands(limit))],
             ),
         ),
         Some(("fs.inotify.max_queued_events", limit)) => (
             Severity::Advice,
-            format!("Only {} changes may wait for a program that follows files", thousands(limit)),
-            format!("A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.", thousands(limit)),
+            en!("Only {} changes may wait for a program that follows files", thousands(limit)),
+            Phrase(
+                en!("A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again."),
+                vec![Data(thousands(limit))],
+            ),
         ),
         Some((_, limit)) => (
             Severity::Advice,
-            format!("Only {} files may be open at once on this computer", thousands(limit)),
-            format!("Every program's open files count towards this computer's {}. With none left, no program can open a file.", thousands(limit)),
+            en!("Only {} files may be open at once on this computer", thousands(limit)),
+            Phrase(en!("Every program's open files count towards this computer's {}. With none left, no program can open a file."), vec![Data(thousands(limit))]),
         ),
         None => (
             Severity::Advice,
-            "Olo's limits on following files are an older Olo's".into(),
-            format!(
-                "Olo keeps how many programs may follow files as they change, and how many files, in /{FILE_SYSCTL_PATH}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again."
+            en!("Olo's limits on following files are an older Olo's").into(),
+            Phrase(
+                en!(
+                    "Olo keeps how many programs may follow files as they change, and how many files, in /{}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again."
+                ),
+                vec![Data(FILE_SYSCTL_PATH.into())],
             ),
         ),
     };
-    r.findings.push(Finding {
-        id: "inotify-instances".into(),
-        severity,
-        title,
-        detail: format!(
-            "{why} Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).",
-            thousands(of("fs.inotify.max_queued_events").unwrap_or(0).max(olo_crash::INOTIFY_QUEUED))
+    let queued = of("fs.inotify.max_queued_events").unwrap_or(0).max(olo_crash::INOTIFY_QUEUED);
+    let change = Phrase(
+        en!(
+            "Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed)."
         ),
-        fix: Some(Fix { label: "Raise the Limit".into(), root: true, steps }),
-    });
+        vec![Data(thousands(queued))],
+    );
+    let detail = r.describe("inotify-instances", List(Join::Sentences, vec![why, change]));
+    r.findings.push(Finding { id: "inotify-instances".into(), severity, title, detail, fix: Some(Fix { label: en!("Raise the Limit").into(), root: true, steps }) });
 }
 
-/// How many files the window server has open, in words.
-fn open_now(ours: &[Held]) -> String {
-    ours.iter().find(|p| p.name == "olo-app-server").and_then(|p| p.open).map_or("some".to_owned(), |n| thousands(n as u64))
-}
-
-/// 1024 → "1,024".
 fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
@@ -7538,6 +7574,54 @@ mod tests {
         assert_eq!(f.fix.unwrap().label, "Set Them Again");
         save(&followed, 1);
         assert!(scan(&roots).find("power-modes:changed").is_none(), "just written: the follower may be on its way");
+    }
+
+    #[test]
+    fn the_window_counts_the_findings_and_names_the_connected_display_in_japanese() {
+        crate::test_language::in_language("ja", || {
+            let (fs, roots) = machine("display-words");
+            let mut r = Report::default();
+            input_rule(&roots, &mut r);
+            display_rule(&roots, &mut r);
+            file_limits_demo(&mut r);
+            offer_chime(&mut r, Vec::new());
+            let ja = crate::app::shown(&r, "ja");
+            for text in ["問題 3 件、推奨事項 1 件と提案 1 件。", "Oloの入力ルール", "USB入力機器", "95-olo-input.rulesに", "Oloのディスプレイルール", "接続中のモニターはStudio Displayです。"]
+            {
+                assert!(ja.contains(text), "missing {text} in {ja}");
+            }
+            std::fs::remove_file(fs.join("sys/bus/usb/devices/3-1.4/idVendor")).unwrap();
+            let mut r = Report::default();
+            display_rule(&roots, &mut r);
+            assert!(crate::app::shown(&r, "ja").contains("現在、対象のモニターは接続されていません。"));
+            assert!(r.find("rule:displays").unwrap().detail.contains("; none is connected now."));
+        });
+    }
+
+    #[test]
+    fn the_window_explains_language_and_file_limits_without_translating_the_report() {
+        crate::test_language::in_language("de", || {
+            let (fs, mut roots) = machine("language-and-limits");
+            std::fs::write(fs.join("proc/900/cgroup"), "0::/user.slice/user-1000.slice/session-2.scope\n").unwrap();
+            std::fs::write(fs.join("proc/900/environ"), "LANG=en_GB.UTF-8\0").unwrap();
+            roots.temp.session_env = Some(vec![]);
+            let mut r = Report::default();
+            language(&roots, &processes(&fs), &mut r);
+            file_limits_demo(&mut r);
+            let report = serde_json::to_value(&r).unwrap();
+            assert!(r.find("language").unwrap().detail.contains("en_GB.UTF-8"));
+            assert!(r.find("open-files").unwrap().detail.contains("2 other Olo programs"));
+            assert!(r.find("inotify-instances").unwrap().detail.contains("101 are taken"));
+            let de = crate::app::shown(&r, "de");
+            for text in ["Sprache festlegen", "en_GB.UTF-8", "Olos Fensterserver", "2 weitere Olo-Programme", "101 davon", "Grenze erhöhen"] {
+                assert!(de.contains(text), "missing {text} in {de}");
+            }
+            let ja = crate::app::shown(&r, "ja");
+            for text in ["言語を設定", "en_GB.UTF-8", "Oloのウィンドウサーバー", "ほかのOloプログラム2本", "101個", "上限を引き上げる"] {
+                assert!(ja.contains(text), "missing {text} in {ja}");
+            }
+            assert_eq!(serde_json::to_value(&r).unwrap(), report);
+        });
     }
 
     #[test]

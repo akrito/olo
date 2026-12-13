@@ -8105,7 +8105,7 @@ It leaves:
 Blijft staan:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-Met deze regel kan Olo via USB de helderheid regelen van onder meer Apple Studio Display, Pro Display XDR en LG UltraFine. Er is geen geschikt scherm aangesloten. De correctie installeert /etc/udev/rules.d/70-olo-displays.rules.
+Wie achter de computer zit, kan via USB de helderheid van beeldschermen als de Apple Studio Display, Pro Display XDR en LG UltraFine regelen. Er is nu geen geschikt scherm aangesloten. De correctie installeert /etc/udev/rules.d/70-olo-displays.rules.
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Het is misschien in een ander gesprek dan het vastgelegde, en dat kon niet worden aangetoond: {}.
@@ -28641,15 +28641,6 @@ De beeldschermregel van Olo is geïnstalleerd
 The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
 De lokale gebruiker kan de helderheid van via USB bestuurde schermen aanpassen (70-olo-displays.rules).
 
-; none is connected now
-. Er is nu geen scherm aangesloten
-
-: {}
-: {}
-
-It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-De lokale gebruiker kan hiermee de helderheid van schermen via USB aanpassen (Apple Studio Display, Pro Display XDR, LG UltraFine){}. De reparatie installeert /etc/udev/rules.d/70-olo-displays.rules.
-
 Olo's healer does this by itself; this one it couldn't, or not yet.
 De hersteldienst van Olo doet dit automatisch. Hier is dat nog niet gelukt.
 
@@ -28739,3 +28730,139 @@ rtkit draait
 
 The Performance supervisor can raise Olo's threads.
 Prestatiebeheer kan de prioriteit van Olo-threads verhogen.
+
+Doctor summary: {}.
+{}.
+
+{} and {}.
+{} en {}.
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine): {}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+Wie achter de computer zit, kan via USB de helderheid van beeldschermen als de Apple Studio Display, Pro Display XDR en LG UltraFine regelen. Aangesloten: {}. De correctie installeert /etc/udev/rules.d/70-olo-displays.rules.
+
+Programs know their language
+De taal van programma’s is ingesteld
+
+They start with {}.
+Ze starten met {}.
+
+Programs started on demand don't know their language
+Programma’s die op verzoek starten hebben geen taalinstelling
+
+The programs you open here start with {}, but what the session starts on demand (services other programs ask for) has no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. The fix gives it to them from now on, until you log out; from the next login the session sets it itself.
+Programma’s die u hier opent starten met {}, maar diensten die de sessie op verzoek van andere programma’s start hebben geen LANG. Ze sorteren en schrijven datums en getallen volgens de regels van {}. Als ze daar de tekstcodering aan ontlenen, gebruiken ze ASCII. De correctie stelt LANG in tot u zich afmeldt. Vanaf de volgende aanmelding doet de sessie dat zelf.
+
+Set the Language
+Taal instellen
+
+Programs here don't know their language
+Programma’s in deze sessie hebben geen taalinstelling
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer's is set ({}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it.
+Programma’s in deze sessie starten zonder LANG. Ze sorteren en schrijven datums en getallen volgens de regels van {}. Als ze daar de tekstcodering aan ontlenen, gebruiken ze ASCII. De computer heeft een taalinstelling ({} in /etc/locale.conf), maar de sessie en de Deskbar dateren van voordat Olo deze overnam. Werk Olo bij via het systeemvak van de Deskbar of meld u opnieuw aan. Programma’s die daarna starten krijgen de instelling mee.
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer has none set (no LANG in /etc/locale.conf). The fix sets {} for the computer: what you open from now on has it, and so does what's started on demand.
+Programma’s in deze sessie starten zonder LANG. Ze sorteren en schrijven datums en getallen volgens de regels van {}. Als ze daar de tekstcodering aan ontlenen, gebruiken ze ASCII. LANG ontbreekt in /etc/locale.conf. De correctie stelt {} in voor deze computer. Dat geldt ook voor programma’s die voortaan op verzoek starten.
+
+The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray.
+De Deskbar draait nog op de vorige versie. Werk Olo bij via het systeemvak om de taal door te geven aan de programma’s die de Deskbar start.
+
+The window server may keep any number open, and has some.
+De vensterserver mag onbeperkt bestanden openen. Er zijn er enkele open.
+
+The window server may keep any number open, and has {}.
+De vensterserver mag onbeperkt bestanden openen. Er zijn er nu {} open.
+
+The window server may keep {} open, and has some.
+De vensterserver mag tot {} bestanden openhouden. Er zijn er enkele open.
+
+The window server may keep {} open, and has {}.
+De vensterserver mag tot {} bestanden openhouden. Er zijn er nu {} open.
+
+Olo's programs may keep the files they need open
+Olo-programma’s mogen de nodige bestanden openhouden
+
+Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.
+‘Limiet verhogen’ geldt meteen voor actieve programma’s en de programma’s die ze starten. Na de instellingen van Olo leest het systeem {}. Dit bestand staat voor dit account minder open bestanden toe. De lagere limiet geldt weer bij de volgende aanmelding en bij de start van elke dienst. Olo Doctor wijzigt dit bestand niet.
+
+Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.
+‘Limiet verhogen’ staat {} open bestanden per programma toe. Dit geldt meteen voor Olo-programma’s en wat ze starten, bij de volgende start van elke gebruikers- en systeemdienst en vanaf de volgende aanmelding voor nieuwe sessies.
+
+Raise the Limit raises it now for those already running, and for what they start from now on.
+‘Limiet verhogen’ geldt meteen voor actieve programma’s en de programma’s die ze starten.
+
+Olo keeps how many files every program may keep open in /{} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.
+Olo bewaart de limiet voor open bestanden per programma in /{} en in de instellingen van systemd. Het systeem leest die bij aanmelding en bij het starten van diensten. Ze staan minder bestanden toe dan de huidige versie van Olo. Bij de volgende aanmelding zou de lagere limiet weer gelden.
+
+Olo's limits on open files are an older Olo's
+De limiet voor open bestanden komt uit een oudere versie van Olo
+
+Raise the Limit
+Limiet verhogen
+
+Olo's window server may keep only {} files open
+De vensterserver van Olo mag maar {} bestanden openhouden
+
+{} may keep only {} files open
+{} mag maar {} bestanden openhouden
+
+Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.
+Voor de vensterserver telt elke vensterafbeelding, verbinding met een programma en buffer die hij met het scherm deelt als een open bestand. Hetzelfde geldt in de bijbehorende programma’s voor shells in een terminal en bestanden in een map.
+
+It has {} open now.
+Er zijn er nu {} open.
+
+Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.
+Boven de limiet gaan berichten verloren. Programma’s verliezen dan hun vensters of kunnen de gevraagde bestanden niet openen.
+
+One other Olo program is held the same.
+Voor één ander Olo-programma geldt dezelfde limiet.
+
+{n} other Olo programs are held the same.
+one: Voor {n} ander Olo-programma geldt dezelfde limiet.
+other: Voor {n} andere Olo-programma’s geldt dezelfde limiet.
+
+Olo's programs raise this limit themselves as they start, as far as this computer lets them.
+Olo-programma’s verhogen de limiet bij het starten zo ver als de computer toestaat.
+
+Programs may follow as many files as they need as they change, with up to {} changes waiting for each.
+Programma’s kunnen alle nodige bestanden volgen. Per programma kunnen tot {} wijzigingen wachten.
+
+Programs may follow as many files as they need as they change.
+Programma’s kunnen alle nodige bestanden volgen.
+
+Programs may follow the files they need
+Programma’s kunnen de nodige bestanden volgen
+
+Only {} programs may follow files at once
+Slechts {} programma’s kunnen tegelijk bestanden volgen
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.
+Elk programma dat bestanden op wijzigingen controleert (Tracker, Voorkeuren, Agenda, DiskBackup, Chrome en de programma’s van elk agentscherm) gebruikt een van de {} plaatsen van dit account. Er zijn er {} bezet. Als ze op zijn, zien nieuwe programma’s geen wijzigingen in hun bestanden.
+
+Programs may follow only {} files and folders at once
+Er kunnen maar {} bestanden en mappen tegelijk worden gevolgd
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.
+Tracker, Voorkeuren, Agenda, DiskBackup, Chrome en de programma’s van elk agentscherm gebruiken voor elk bestand en elke map die ze volgen een van de {} plaatsen van dit account. Als ze op zijn, zien ze geen wijzigingen in andere bestanden of mappen.
+
+Only {} changes may wait for a program that follows files
+Er kunnen maar {} wijzigingen per programma wachten
+
+A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.
+Een programma krijgt bericht van elke wijziging in een bestand dat het volgt. Als er meer dan {} ongelezen berichten zijn, moet het alle bestanden opnieuw controleren.
+
+Only {} files may be open at once on this computer
+Op deze computer mogen maar {} bestanden tegelijk open zijn
+
+Every program's open files count towards this computer's {}. With none left, no program can open a file.
+De open bestanden van alle programma’s tellen mee voor de limiet van {} bestanden op deze computer. Zodra die bereikt is, kan geen programma nog een bestand openen.
+
+Olo's limits on following files are an older Olo's
+De limieten voor het volgen van bestanden komen uit een oudere versie van Olo
+
+Olo keeps how many programs may follow files as they change, and how many files, in /{}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again.
+In /{} legt Olo vast hoeveel programma’s bestanden mogen volgen en hoeveel bestanden ze mogen volgen. De computer leest dit bestand bij het starten. De limieten zijn lager dan die van de huidige versie van Olo en zouden bij de volgende start weer gelden.
+
+Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
+Met ‘Limiet verhogen’ kunnen programma’s nu en na elke start alle nodige bestanden volgen. Per programma kunnen tot {} wijzigingen wachten. Een bestand gebruikt alleen wat kernelgeheugen zolang het wordt gevolgd.

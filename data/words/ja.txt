@@ -8060,7 +8060,7 @@ It leaves:
 残るもの：
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-このルールにより、Olo は Apple Studio Display、Pro Display XDR、LG UltraFine などの明るさを USB で調整できます。現在、対象のディスプレイは接続されていません。修正すると /etc/udev/rules.d/70-olo-displays.rules がインストールされます。
+本体の利用者がUSB経由でモニター（Apple Studio Display、Pro Display XDR、LG UltraFine）の明るさを調整できます。現在、対象のモニターは接続されていません。修復すると/etc/udev/rules.d/70-olo-displays.rulesをインストールします。
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 記録された会話とは別の会話にいる可能性がありますが、それを証明できませんでした: {}。
@@ -12008,16 +12008,16 @@ Olo's boot splash
 Oloの起動画面
 
 Olo's display rule is out of date
-Olo のディスプレイルールが古くなっています
+Oloのディスプレイルールが古くなっています
 
 Olo's display rule isn't installed
-Olo のディスプレイルールがインストールされていません
+Oloのディスプレイルールがインストールされていません
 
 Olo's input rule is out of date
-Olo の入力ルールが古くなっています
+Oloの入力ルールが古くなっています
 
 Olo's input rule isn't installed
-Olo の入力ルールがインストールされていません
+Oloの入力ルールがインストールされていません
 
 Olo's login screen
 Oloのログイン画面
@@ -19157,7 +19157,7 @@ URL:
 URL:
 
 USB input devices can miss events as they wake up. The smart-card rule can also put some security keys to sleep. Install the Rule writes /etc/udev/rules.d/95-olo-input.rules and applies it to devices already connected.
-USB 入力機器がスリープから復帰するときに、入力を取りこぼすことがあります。スマートカードのルールにより、一部のセキュリティキーもスリープします。「ルールをインストール」は /etc/udev/rules.d/95-olo-input.rules に書き込み、接続済みの機器にも適用します。
+USB入力機器がスリープから復帰するときに、入力を取りこぼすことがあります。スマートカードのルールにより、一部のセキュリティキーもスリープします。「ルールをインストール」は/etc/udev/rules.d/95-olo-input.rulesに書き込み、接続済みの機器にも適用します。
 
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USBの省電力機能で機器が休止すると、次に手を動かした際に最初の動きを取りこぼすことがあります。
@@ -28366,15 +28366,6 @@ Oloのディスプレイルールがインストールされています
 The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
 本体の利用者はUSB制御のモニターの明るさを調整できます（70-olo-displays.rules）。
 
-; none is connected now
-。今は接続されていません
-
-: {}
-（{}）
-
-It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-本体の利用者がUSB経由でモニター（Apple Studio Display、Pro Display XDR、LG UltraFine）の明るさを調整できます{}。修復すると/etc/udev/rules.d/70-olo-displays.rulesをインストールします。
-
 Olo's healer does this by itself; this one it couldn't, or not yet.
 通常はOloの復旧サービスが対処しますが、今回はまだ復旧していません。
 
@@ -28464,3 +28455,138 @@ rtkitが動作中です
 
 The Performance supervisor can raise Olo's threads.
 パフォーマンス監視機能がOloのスレッドの優先度を上げられます。
+
+Doctor summary: {}.
+{}。
+
+{} and {}.
+{}と{}。
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine): {}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+本体の利用者がUSB経由でモニター（Apple Studio Display、Pro Display XDR、LG UltraFine）の明るさを調整できます。接続中のモニターは{}です。修復すると/etc/udev/rules.d/70-olo-displays.rulesをインストールします。
+
+Programs know their language
+プログラムの言語が設定されています
+
+They start with {}.
+{}で起動します。
+
+Programs started on demand don't know their language
+必要に応じて起動するプログラムの言語が未設定です
+
+The programs you open here start with {}, but what the session starts on demand (services other programs ask for) has no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. The fix gives it to them from now on, until you log out; from the next login the session sets it itself.
+ここで開くプログラムは{}で起動しますが、ほかのプログラムの要求でセッションが起動するサービスにはLANGがありません。並べ替えや日付、数値の表記には{}ロケールが使われ、ロケールに従う文字コードはASCIIになります。修復するとログアウトまでLANGを設定します。次回のログインからはセッションが設定します。
+
+Set the Language
+言語を設定
+
+Programs here don't know their language
+このセッションのプログラムの言語が未設定です
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer's is set ({}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it.
+このセッションで起動するプログラムにはLANGがありません。並べ替えや日付、数値の表記には{}ロケールが使われ、ロケールに従う文字コードはASCIIになります。コンピューターには{}が設定されています（/etc/locale.conf）。このセッションはOloがその設定を読み込むようになる前から続いており、Deskbarも更新前のものです。DeskbarのトレイでOloを更新するか、再度ログインすると、以降に起動するプログラムに設定が反映されます。
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer has none set (no LANG in /etc/locale.conf). The fix sets {} for the computer: what you open from now on has it, and so does what's started on demand.
+このセッションで起動するプログラムにはLANGがありません。並べ替えや日付、数値の表記には{}ロケールが使われ、ロケールに従う文字コードはASCIIになります。/etc/locale.confにLANGがありません。修復するとコンピューターの言語を{}に設定します。以降に開くプログラムと、必要に応じて起動するサービスに反映されます。
+
+The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray.
+実行中のDeskbarは更新前のものです。トレイからOloを更新すると、以降に起動するプログラムに言語が引き継がれます。
+
+The window server may keep any number open, and has some.
+ウィンドウサーバーが開けるファイル数に上限はありません。現在いくつか開いています。
+
+The window server may keep any number open, and has {}.
+ウィンドウサーバーが開けるファイル数に上限はありません。現在{}個開いています。
+
+The window server may keep {} open, and has some.
+ウィンドウサーバーはファイルを{}個まで開けます。現在いくつか開いています。
+
+The window server may keep {} open, and has {}.
+ウィンドウサーバーはファイルを{}個まで開けます。現在{}個開いています。
+
+Olo's programs may keep the files they need open
+Oloのプログラムは必要なファイルをすべて開けます
+
+Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.
+「上限を引き上げる」は実行中のプログラムとそこから起動するプログラムにすぐに反映されます。Oloの設定の後に読み込まれる{}では、このアカウントの上限が低く設定されています。次回のログインやサービスの起動時には低い上限に戻ります。Olo Doctorはこのファイルを変更しません。
+
+Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.
+「上限を引き上げる」で各プログラムが開けるファイル数を{}個にします。Oloのプログラムとそこから起動するものにはすぐに、ユーザーとシステムのサービスにはそれぞれの次回起動時に、新しいセッションには次回ログイン時に反映されます。
+
+Raise the Limit raises it now for those already running, and for what they start from now on.
+「上限を引き上げる」は実行中のプログラムとそこから起動するプログラムにすぐに反映されます。
+
+Olo keeps how many files every program may keep open in /{} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.
+Oloは/{}とsystemdの設定で、各プログラムが開けるファイル数を指定します。ログイン時やサービスの起動時に読み込むこれらの設定には、現在のOloより低い上限が残っています。次回ログインすると低い上限に戻ります。
+
+Olo's limits on open files are an older Olo's
+開けるファイル数の上限が古いOloのままです
+
+Raise the Limit
+上限を引き上げる
+
+Olo's window server may keep only {} files open
+Oloのウィンドウサーバーはファイルを{}個しか開けません
+
+{} may keep only {} files open
+{}はファイルを{}個しか開けません
+
+Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.
+ウィンドウサーバーはウィンドウの画像、プログラムとの接続、画面と共有するバッファをそれぞれ開いているファイルとして数えます。ターミナルのシェルやフォルダー内のファイルも、各プログラムで同様に数えます。
+
+It has {} open now.
+現在{}個開いています。
+
+Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.
+上限を超えると、プログラムが送ったデータが届かずウィンドウが消えたり、指定したファイルを開けなくなったりします。
+
+One other Olo program is held the same.
+ほかのOloプログラム1本にも同じ上限が適用されます。
+
+{n} other Olo programs are held the same.
+other: ほかのOloプログラム{n}本にも同じ上限が適用されます。
+
+Olo's programs raise this limit themselves as they start, as far as this computer lets them.
+Oloのプログラムは起動時にコンピューターが許す範囲でこの上限を引き上げます。
+
+Programs may follow as many files as they need as they change, with up to {} changes waiting for each.
+必要な数のファイルを監視でき、各プログラムで{}件まで変更を保留できます。
+
+Programs may follow as many files as they need as they change.
+プログラムは必要な数のファイルを監視できます。
+
+Programs may follow the files they need
+プログラムは必要なファイルをすべて監視できます
+
+Only {} programs may follow files at once
+同時にファイルを監視できるプログラムは{}本だけです
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.
+ファイルの変更を監視するプログラム（Tracker、環境設定、カレンダー、DiskBackup、Chrome、各エージェント画面のプログラムなど）は、このアカウントの監視枠{}個のうち1個を使います。現在{}個が使用中です。空きがなくなると、新しく起動したプログラムはファイルを監視できず、変更に気づけません。
+
+Programs may follow only {} files and folders at once
+同時に監視できるファイルとフォルダーは{}個だけです
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.
+Tracker、環境設定、カレンダー、DiskBackup、Chromeや各エージェント画面のプログラムは、ファイルやフォルダーを1つ監視するごとに、このアカウントの監視枠{}個のうち1個を使います。空きがなくなると、それ以上のファイルやフォルダーの変更を検知できません。
+
+Only {} changes may wait for a program that follows files
+ファイルを監視するプログラムが保留できる変更は{}件だけです
+
+A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.
+ファイルを監視するプログラムには変更のたびに通知が届きます。未読の通知が{}件を超えると、すべてのファイルを再確認する必要があります。
+
+Only {} files may be open at once on this computer
+このコンピューターで同時に開けるファイルは{}個だけです
+
+Every program's open files count towards this computer's {}. With none left, no program can open a file.
+すべてのプログラムが開いているファイルの合計が上限の{}個に達すると、どのプログラムも新たにファイルを開けません。
+
+Olo's limits on following files are an older Olo's
+ファイル監視の上限が古いOloのままです
+
+Olo keeps how many programs may follow files as they change, and how many files, in /{}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again.
+Oloは/{}で、ファイルを監視できるプログラム数と監視できるファイル数を指定します。コンピューターの起動時に読み込むこのファイルには、現在のOloより低い上限が残っています。次回起動すると低い上限に戻ります。
+
+Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
+「上限を引き上げる」で今すぐ、また次回以降の起動時にも、必要な数のファイルを監視し、プログラムごとに{}件まで変更を保留できます。ファイルの監視中だけカーネルのメモリを少し使います。

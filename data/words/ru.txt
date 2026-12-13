@@ -8195,7 +8195,7 @@ It leaves:
 Останется:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-Это правило позволяет Olo менять по USB яркость мониторов, таких как Apple Studio Display, Pro Display XDR и LG UltraFine. Подходящих мониторов сейчас нет. Исправление устанавливает /etc/udev/rules.d/70-olo-displays.rules.
+За этим компьютером можно менять по USB яркость мониторов Apple Studio Display, Pro Display XDR и LG UltraFine. Сейчас ни один из них не подключён. При исправлении устанавливается /etc/udev/rules.d/70-olo-displays.rules.
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Возможно, он в другой беседе, а не в записанной, и подтвердить это не удалось: {}.
@@ -29194,15 +29194,6 @@ Olo's display rule is installed
 The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
 Местный пользователь может регулировать яркость мониторов с управлением по USB (70-olo-displays.rules).
 
-; none is connected now
-. Сейчас такие мониторы не подключены
-
-: {}
-: {}
-
-It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-Местный пользователь сможет регулировать яркость мониторов по USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. Исправление установит /etc/udev/rules.d/70-olo-displays.rules.
-
 Olo's healer does this by itself; this one it couldn't, or not yet.
 Обычно это делает служба восстановления Olo. В этот раз ей пока не удалось.
 
@@ -29292,3 +29283,141 @@ rtkit работает
 
 The Performance supervisor can raise Olo's threads.
 Диспетчер производительности может повышать приоритет потоков Olo.
+
+Doctor summary: {}.
+{}.
+
+{} and {}.
+{} и {}.
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine): {}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+За этим компьютером можно менять по USB яркость мониторов Apple Studio Display, Pro Display XDR и LG UltraFine. Подключённые мониторы: {}. При исправлении устанавливается /etc/udev/rules.d/70-olo-displays.rules.
+
+Programs know their language
+Для программ задан язык
+
+They start with {}.
+При запуске они получают настройку {}.
+
+Programs started on demand don't know their language
+Для программ, запускаемых по запросу, не задан язык
+
+The programs you open here start with {}, but what the session starts on demand (services other programs ask for) has no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. The fix gives it to them from now on, until you log out; from the next login the session sets it itself.
+Открываемые здесь программы получают настройку {}, а службы, которые сеанс запускает по запросу других программ, не получают LANG. Они сортируют данные и выводят даты и числа по правилам локали {}. Программы, которые определяют кодировку текста по локали, используют ASCII. Исправление задаст LANG до выхода из системы. При следующем входе это сделает сам сеанс.
+
+Set the Language
+Задать язык
+
+Programs here don't know their language
+Для программ в этом сеансе не задан язык
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer's is set ({}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it.
+В этом сеансе программы запускаются без LANG. Они сортируют данные и выводят даты и числа по правилам локали {}. Программы, которые определяют кодировку текста по локали, используют ASCII. На компьютере задан язык ({} в /etc/locale.conf), но сеанс начался до того, как Olo стал учитывать эту настройку. У вас ещё старая версия Deskbar. Обновите Olo через трей Deskbar или войдите в систему заново. При запуске программы будут получать настройку языка.
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer has none set (no LANG in /etc/locale.conf). The fix sets {} for the computer: what you open from now on has it, and so does what's started on demand.
+В этом сеансе программы запускаются без LANG. Они сортируют данные и выводят даты и числа по правилам локали {}. Программы, которые определяют кодировку текста по локали, используют ASCII. В /etc/locale.conf нет LANG. Исправление задаст для компьютера язык {}. Его получат все программы при запуске, в том числе по запросу.
+
+The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray.
+Сейчас работает прежняя версия Deskbar. Обновите Olo через её трей, чтобы Deskbar передавал настройку языка запускаемым программам.
+
+The window server may keep any number open, and has some.
+Число открытых файлов оконного сервера не ограничено. Сейчас открыто несколько файлов.
+
+The window server may keep any number open, and has {}.
+Число открытых файлов оконного сервера не ограничено. Сейчас открыто {}.
+
+The window server may keep {} open, and has some.
+Оконный сервер может открыть до {} файлов. Сейчас открыто несколько файлов.
+
+The window server may keep {} open, and has {}.
+Оконный сервер может открыть до {} файлов. Сейчас открыто {}.
+
+Olo's programs may keep the files they need open
+Программы Olo могут держать открытыми все нужные файлы
+
+Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.
+«Поднять лимит» сразу повышает лимит для работающих программ и тех, которые они запустят. После настроек Olo система читает файл {}, где для этой учётной записи задан меньший лимит. При входе и запуске служб снова будет действовать меньший лимит. Olo Doctor не меняет этот файл.
+
+Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.
+«Поднять лимит» разрешает каждой программе держать открытыми до {} файлов. Для программ Olo и тех, что они запускают, это действует сразу, для пользовательских и системных служб при их следующем запуске, а для новых сеансов при следующем входе.
+
+Raise the Limit raises it now for those already running, and for what they start from now on.
+«Поднять лимит» сразу повышает лимит для работающих программ и тех, которые они запустят.
+
+Olo keeps how many files every program may keep open in /{} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.
+Olo хранит лимит открытых файлов для каждой программы в /{} и настройках systemd. Система читает их при входе и запуске служб. Здесь лимит ниже, чем в текущей версии Olo. При следующем входе он снова снизится.
+
+Olo's limits on open files are an older Olo's
+Лимит открытых файлов остался от прежней версии Olo
+
+Raise the Limit
+Поднять лимит
+
+Olo's window server may keep only {} files open
+Оконный сервер Olo может держать открытыми лишь {} файлов
+
+{} may keep only {} files open
+{} может держать открытыми лишь {} файлов
+
+Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.
+Для оконного сервера каждое изображение окна, подключение программы и общий с экраном буфер считается открытым файлом. Так же учитываются оболочки в терминале и файлы в папке в соответствующих программах.
+
+It has {} open now.
+Сейчас открыто {}.
+
+Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.
+При превышении лимита сообщения теряются, и программы лишаются окон или не могут открыть нужные файлы.
+
+One other Olo program is held the same.
+Такой же лимит действует ещё для одной программы Olo.
+
+{n} other Olo programs are held the same.
+one: Такой же лимит имеет ещё {n} программа Olo.
+few: Такой же лимит имеют ещё {n} программы Olo.
+many: Такой же лимит имеют ещё {n} программ Olo.
+other: Такой же лимит имеют ещё {n} программы Olo.
+
+Olo's programs raise this limit themselves as they start, as far as this computer lets them.
+При запуске программы Olo сами повышают лимит до максимума, разрешённого на этом компьютере.
+
+Programs may follow as many files as they need as they change, with up to {} changes waiting for each.
+Программы могут следить за всеми нужными файлами. В очереди каждой программы может ждать до {} изменений.
+
+Programs may follow as many files as they need as they change.
+Программы могут следить за всеми нужными файлами.
+
+Programs may follow the files they need
+Программы могут следить за нужными файлами
+
+Only {} programs may follow files at once
+Лишь {} программ могут одновременно следить за файлами
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.
+Каждая программа, которая следит за файлами (Tracker, Настройки, Календарь, DiskBackup, Chrome и программы каждого экрана агента), занимает одно из {} мест этой учётной записи. Занято {}. Когда свободных мест нет, новые программы не замечают изменений в своих файлах.
+
+Programs may follow only {} files and folders at once
+Можно следить одновременно лишь за {} файлами и папками
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.
+Tracker, Настройки, Календарь, DiskBackup, Chrome и программы каждого экрана агента используют одно из {} мест этой учётной записи для каждого файла и каждой папки под наблюдением. Когда места заканчиваются, программы не замечают изменений в остальных файлах и папках.
+
+Only {} changes may wait for a program that follows files
+В очереди программы может ждать лишь {} изменений
+
+A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.
+Программа получает уведомление о каждом изменении в файлах под наблюдением. Если накопится больше {} непрочитанных уведомлений, ей придётся проверить все файлы заново.
+
+Only {} files may be open at once on this computer
+На этом компьютере можно открыть одновременно лишь {} файлов
+
+Every program's open files count towards this computer's {}. With none left, no program can open a file.
+Все открытые файлы программ учитываются в общем лимите компьютера ({}). Когда лимит исчерпан, ни одна программа не может открыть новый файл.
+
+Olo's limits on following files are an older Olo's
+Лимиты наблюдения за файлами остались от прежней версии Olo
+
+Olo keeps how many programs may follow files as they change, and how many files, in /{}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again.
+В /{} Olo указывает, сколько программ могут следить за файлами и за сколькими файлами. Компьютер читает этот файл при запуске. Лимиты в нём ниже, чем в текущей версии Olo. При следующем запуске они снова снизятся.
+
+Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
+«Поднять лимит» позволяет следить за всеми нужными файлами сейчас и после каждого запуска. В очереди каждой программы может ждать до {} изменений. Каждый файл занимает немного памяти ядра только на время наблюдения.

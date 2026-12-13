@@ -8105,7 +8105,7 @@ It leaves:
 Resta:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-Questa regola permette a Olo di regolare via USB la luminosità di monitor come Apple Studio Display, Pro Display XDR e LG UltraFine. Nessuno di questi è collegato. La correzione installa /etc/udev/rules.d/70-olo-displays.rules.
+Chi è davanti al computer può regolare via USB la luminosità di monitor come Apple Studio Display, Pro Display XDR e LG UltraFine. Nessuno di questi monitor è collegato. La correzione installa /etc/udev/rules.d/70-olo-displays.rules.
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Potrebbe essere in un’altra conversazione rispetto a quella registrata, e non è stato possibile provarlo: {}.
@@ -28646,15 +28646,6 @@ La regola per gli schermi di Olo è installata
 The brightness of USB-controlled monitors can be set from the seat (70-olo-displays.rules).
 Chi usa il computer può regolare la luminosità dei monitor controllati via USB (70-olo-displays.rules).
 
-; none is connected now
-. Ora nessuno è collegato
-
-: {}
-: {}
-
-It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine){}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
-Permette a chi usa il computer di regolare via USB la luminosità dei monitor (Apple Studio Display, Pro Display XDR, LG UltraFine){}. La riparazione installa /etc/udev/rules.d/70-olo-displays.rules.
-
 Olo's healer does this by itself; this one it couldn't, or not yet.
 Il servizio di ripristino di Olo interviene automaticamente. Stavolta non ci è ancora riuscito.
 
@@ -28744,3 +28735,139 @@ rtkit è attivo
 
 The Performance supervisor can raise Olo's threads.
 Il supervisore delle prestazioni può aumentare la priorità dei thread di Olo.
+
+Doctor summary: {}.
+{}.
+
+{} and {}.
+{} e {}.
+
+It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine): {}. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+Chi è davanti al computer può regolare via USB la luminosità di monitor come Apple Studio Display, Pro Display XDR e LG UltraFine. Monitor collegati: {}. La correzione installa /etc/udev/rules.d/70-olo-displays.rules.
+
+Programs know their language
+I programmi hanno una lingua impostata
+
+They start with {}.
+Si avviano con {}.
+
+Programs started on demand don't know their language
+I programmi avviati su richiesta non hanno una lingua impostata
+
+The programs you open here start with {}, but what the session starts on demand (services other programs ask for) has no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. The fix gives it to them from now on, until you log out; from the next login the session sets it itself.
+I programmi che apri qui si avviano con {}, ma i servizi avviati dalla sessione su richiesta di altri programmi non hanno LANG. Per l’ordinamento, le date e i numeri usano le convenzioni di {}. Se ne ricavano la codifica del testo, usano ASCII. La correzione imposta LANG fino alla disconnessione. Dal prossimo accesso la imposterà la sessione.
+
+Set the Language
+Imposta la lingua
+
+Programs here don't know their language
+I programmi di questa sessione non hanno una lingua impostata
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer's is set ({}, /etc/locale.conf), but this session is from before Olo took it, and the Deskbar running is from before an upgrade: upgrade Olo from Deskbar's tray (or log out and in), and what's started from then on has it.
+I programmi di questa sessione si avviano senza LANG. Per l’ordinamento, le date e i numeri usano le convenzioni di {}. Se ne ricavano la codifica del testo, usano ASCII. Il computer ha una lingua ({} in /etc/locale.conf), ma la sessione e la Deskbar risalgono a prima che Olo leggesse questa impostazione. Aggiorna Olo dall’area di notifica della Deskbar o accedi di nuovo. I programmi avviati da quel momento useranno la lingua impostata.
+
+Programs started in this session have no LANG: they sort, write dates and numbers as the bare {} locale does, and those that take their text's encoding from it take ASCII. This computer has none set (no LANG in /etc/locale.conf). The fix sets {} for the computer: what you open from now on has it, and so does what's started on demand.
+I programmi di questa sessione si avviano senza LANG. Per l’ordinamento, le date e i numeri usano le convenzioni di {}. Se ne ricavano la codifica del testo, usano ASCII. LANG manca in /etc/locale.conf. La correzione imposta {} sul computer per tutti i programmi avviati da ora in poi, anche su richiesta.
+
+The Deskbar running is from before an upgrade: what it starts has it once Olo is upgraded from its tray.
+La Deskbar è ancora alla versione precedente. Aggiorna Olo dall’area di notifica perché trasmetta la lingua ai programmi che avvia.
+
+The window server may keep any number open, and has some.
+Il server delle finestre può aprire file senza limiti. Ne ha aperti alcuni.
+
+The window server may keep any number open, and has {}.
+Il server delle finestre può aprire file senza limiti. Ne ha aperti {}.
+
+The window server may keep {} open, and has some.
+Il server delle finestre può tenere aperti fino a {} file. Ne ha aperti alcuni.
+
+The window server may keep {} open, and has {}.
+Il server delle finestre può tenere aperti fino a {} file. Ne ha aperti {}.
+
+Olo's programs may keep the files they need open
+I programmi di Olo possono tenere aperti tutti i file necessari
+
+Raise the Limit raises it now for those already running, and for what they start from now on. {} is read after Olo's own settings and allows this account fewer open files, so each login and each service started after it has fewer again. Olo Doctor doesn't change that file.
+«Aumenta il limite» ha effetto immediato sui programmi in esecuzione e su quelli che avviano. Il file {}, letto dopo le impostazioni di Olo, consente a questo account di aprire meno file. Il limite scenderà al prossimo accesso e all’avvio di ogni servizio. Olo Doctor non modifica il file.
+
+Raise the Limit makes it {} for every program: at once for Olo's programs and what they start from now on; for the account's services and the system's as each next starts; and for every login from the next.
+«Aumenta il limite» consente {} file aperti per programma. Vale subito per i programmi di Olo e per quelli che avviano, dal prossimo avvio per ogni servizio dell’account e del sistema e dal prossimo accesso per le nuove sessioni.
+
+Raise the Limit raises it now for those already running, and for what they start from now on.
+«Aumenta il limite» ha effetto immediato sui programmi in esecuzione e su quelli che avviano.
+
+Olo keeps how many files every program may keep open in /{} and in systemd's settings, which are read at each login and as services start. Those here give fewer than Olo gives now, so the next login would have fewer again.
+Olo salva il limite di file aperti per programma in /{} e nelle impostazioni di systemd, lette a ogni accesso e all’avvio dei servizi. Qui consentono meno file della versione attuale di Olo. Al prossimo accesso il limite scenderebbe di nuovo.
+
+Olo's limits on open files are an older Olo's
+Il limite di file aperti risale a una versione precedente di Olo
+
+Raise the Limit
+Aumenta il limite
+
+Olo's window server may keep only {} files open
+Il server delle finestre di Olo può tenere aperti solo {} file
+
+{} may keep only {} files open
+{} può tenere aperti solo {} file
+
+Every window's pictures, every program's connection and every buffer shared with the screen is an open file to the window server, and a terminal's shells and a folder's files are to their programs.
+Per il server delle finestre ogni immagine di una finestra, connessione di un programma e buffer condiviso con lo schermo conta come un file aperto. Lo stesso vale per le shell del terminale e i file di una cartella nei rispettivi programmi.
+
+It has {} open now.
+Ora ne ha aperti {}.
+
+Past the limit, programs lose their windows (what they send is dropped on the way), or can't open what they're asked to.
+Oltre il limite, i messaggi si perdono e i programmi perdono le finestre o non riescono ad aprire i file richiesti.
+
+One other Olo program is held the same.
+Un altro programma di Olo ha lo stesso limite.
+
+{n} other Olo programs are held the same.
+one: {n} altro programma di Olo ha lo stesso limite.
+other: Altri {n} programmi di Olo hanno lo stesso limite.
+
+Olo's programs raise this limit themselves as they start, as far as this computer lets them.
+All’avvio i programmi di Olo alzano il limite fin dove il computer lo consente.
+
+Programs may follow as many files as they need as they change, with up to {} changes waiting for each.
+I programmi possono monitorare tutti i file necessari, con un massimo di {} modifiche in attesa per programma.
+
+Programs may follow as many files as they need as they change.
+I programmi possono monitorare tutti i file necessari.
+
+Programs may follow the files they need
+I programmi possono monitorare i file necessari
+
+Only {} programs may follow files at once
+Solo {} programmi possono monitorare file contemporaneamente
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) takes one of this account's {}, and {} are taken. With none left, a program that starts can't follow its files and doesn't see them change.
+Ogni programma che monitora i file (Tracker, Preferenze, Calendario, DiskBackup, Chrome e quelli di ogni schermo agente) usa uno dei {} posti dell’account. Ne sono occupati {}. Se si esauriscono, i programmi che si avviano non possono rilevare le modifiche ai propri file.
+
+Programs may follow only {} files and folders at once
+Si possono monitorare solo {} file e cartelle contemporaneamente
+
+Every program that follows files as they change (Tracker, Preferences, Calendar, DiskBackup, Chrome, and each agent screen's own) follows each file and folder with one of this account's {}. With none left, a program doesn't see what changes in those it couldn't follow.
+Tracker, Preferenze, Calendario, DiskBackup, Chrome e i programmi di ogni schermo agente usano uno dei {} posti dell’account per ogni file o cartella monitorata. Esauriti i posti, non rilevano modifiche ad altri file o cartelle.
+
+Only {} changes may wait for a program that follows files
+Solo {} modifiche possono restare in attesa per programma
+
+A program that follows files as they change is told of each, and up to {} may wait for it to read them. Past that, it has to look at every file again.
+Il programma riceve un avviso per ogni modifica ai file monitorati. Se si accumulano più di {} avvisi non letti, deve ricontrollare tutti i file.
+
+Only {} files may be open at once on this computer
+Su questo computer possono restare aperti solo {} file alla volta
+
+Every program's open files count towards this computer's {}. With none left, no program can open a file.
+I file aperti da tutti i programmi contano per il limite di {} file del computer. Raggiunto il limite, nessun programma può aprirne altri.
+
+Olo's limits on following files are an older Olo's
+I limiti di monitoraggio dei file risalgono a una versione precedente di Olo
+
+Olo keeps how many programs may follow files as they change, and how many files, in /{}, which is read as the computer starts. What is there gives fewer than Olo gives now, so the next start would have fewer again.
+In /{} Olo indica quanti programmi possono monitorare i file e quanti file possono monitorare. Il computer legge questo file all’avvio. I limiti sono inferiori a quelli attuali di Olo e tornerebbero in vigore al prossimo avvio.
+
+Raise the Limit lets programs follow as many files as they need, with up to {} changes waiting for each, now and at every start (a file followed holds a little of the kernel's memory, and only while it's followed).
+«Aumenta il limite» consente di monitorare tutti i file necessari, con un massimo di {} modifiche in attesa per programma, ora e a ogni avvio. Ogni file usa un po’ di memoria del kernel solo durante il monitoraggio.
