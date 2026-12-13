@@ -318,49 +318,33 @@ mod tests {
         assert_eq!(store.snoozed(), [s], "kept, for later");
     }
 
-    /// Asking whether a service runs (as the window does at each change in
-    /// the store) changes nothing the store's watch hears, with a service
-    /// holding the lock and after it's gone: no wake, no reading again, at
-    /// rest. (Opened to write, the asking woke the window, which asked
-    /// again: forty times a second: Astra's and Neon's reviews.)
+    /// A write to service.lock wakes the window, which asks again. Checking
+    /// whether Mail runs must leave the store quiet even when the lock is free.
     #[test]
     fn asking_whether_a_service_runs_is_quiet() {
         let dir = crate::test_dir::new("mail-quiet-");
         let store = Store::at(dir.path());
-        std::fs::create_dir_all(store.root()).unwrap();
-        let lock = File::options().create(true).truncate(false).write(true).open(store.root().join("service.lock")).unwrap();
+        let path = store.root().join("service.lock");
+        let lock = File::options().create(true).truncate(false).write(true).open(&path).unwrap();
         lock.lock().unwrap();
-        let heard = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let h = heard.clone();
-        let _watch = olo_kit::watch::watch(vec![store.root().to_path_buf()], move |_| {
-            h.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let (tx, rx) = mpsc::channel();
+        let _watch = olo_kit::watch::watch([store.root().to_owned()], move |paths| {
+            let _ = tx.send(paths.to_vec());
         })
         .expect("watched");
-        std::thread::sleep(Duration::from_millis(100));
-        for _ in 0..20 {
-            assert!(running(&store), "the service's lock is held");
-        }
-        std::thread::sleep(Duration::from_millis(400));
-        assert_eq!(heard.load(std::sync::atomic::Ordering::SeqCst), 0, "asking woke the store's watchers");
-        // (The service gone: asked again, still quiet. Its lock was open
-        // to write, so letting go of it is a change the watch does hear:
-        // waited for, however busy the computer, before the count begins
-        // again. A fixed 100 ms wasn't enough with 49 of 64 cores busy,
-        // and the release's suite failed on it, 2026-12-02.)
+        let next = || rx.recv_timeout(Duration::from_secs(10)).expect("store watch stalled");
+        let check = |held, marker: &str| {
+            assert_eq!(running(&store), held);
+            // The watch delivers a close for writing before the marker or in
+            // the same batch. Creating a directory sends one event.
+            let marker = dir.path().join(marker);
+            std::fs::create_dir(&marker).unwrap();
+            assert_eq!(next(), [store.root().to_owned(), marker], "checking the service woke the store watch");
+        };
+        check(true, "held");
         drop(lock);
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while heard.load(std::sync::atomic::Ordering::SeqCst) == 0 && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        std::thread::sleep(Duration::from_millis(100));
-        heard.store(0, std::sync::atomic::Ordering::SeqCst);
-        for _ in 0..20 {
-            assert!(!running(&store));
-        }
-        std::thread::sleep(Duration::from_millis(400));
-        // (Counted before the folder is removed, which the watch hears too.)
-        let after = heard.load(std::sync::atomic::Ordering::SeqCst);
-        assert_eq!(after, 0, "asking woke the store's watchers, the service gone");
+        assert!(next().contains(&path), "the watch missed the service closing its lock");
+        check(false, "free");
     }
 
     /// A snooze made (written by the window) wakes the service at once,

@@ -1316,8 +1316,8 @@ mod tests {
     /// as it goes, and what it put in place handed to the session.
     #[test]
     fn a_release_offered_then_installed() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-release-watch-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("olo-release-watch-");
+        let dir = scratch.path();
         let bin = dir.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::create_dir_all(dir.join("share/olo")).unwrap();
@@ -1332,9 +1332,12 @@ mod tests {
         // (A copy of the session's: no build tree here.)
         let mut w = Watcher::new(&bin, &display, true).expect("an install to watch for releases");
         assert!(w.from.is_none());
+        w.state = dir.join("state.json");
+        w.heard = dir.join("heard.json");
+        w.settings = dir.join("updates.json");
         w.releases.as_mut().unwrap().next = Instant::now();
         let until = Instant::now() + Duration::from_secs(10);
-        let state = state_path(&display);
+        let state = w.state.clone();
         let read = || -> serde_json::Value { std::fs::read(&state).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() };
         while read()["release"]["version"] != "2" {
             assert!(Instant::now() < until, "never offered");
@@ -1355,10 +1358,6 @@ mod tests {
         };
         assert_eq!(done, ["olo-a"]);
         assert!(!state.exists(), "nothing on offer any more");
-        let _ = std::fs::remove_dir_all(&dir);
-        // (What it heard, kept in the runtime folder the person's session
-        // shares: one a run was left there, 2026-11-24.)
-        let _ = std::fs::remove_file(heard_path(&display));
     }
 
     /// Which upgrade: as said in its file, read once.
@@ -1384,8 +1383,8 @@ mod tests {
     #[test]
     fn a_program_whose_display_has_gone_is_left_over() {
         // One of ours (by name) three times: its display gone, there, none.
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-leftovers-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("olo-leftovers-");
+        let dir = scratch.path();
         let ours = dir.join("olo-test-sleep");
         std::fs::copy("/usr/bin/sleep", &ours).unwrap();
         std::fs::write(dir.join("wayland-here"), b"").unwrap();
@@ -1401,14 +1400,13 @@ mod tests {
         let mut here = run(Some("wayland-here"));
         let mut none = run(None);
         std::thread::sleep(std::time::Duration::from_millis(100));
-        let found: Vec<i32> = leftovers_aged(&dir, &[], 0.0).into_iter().map(|l| l.0).collect();
+        let found: Vec<i32> = leftovers_aged(dir, &[], 0.0).into_iter().map(|l| l.0).collect();
         // Too young for the real thing (a session starting).
-        let young: Vec<i32> = leftovers(&dir, &[]).into_iter().map(|l| l.0).collect();
+        let young: Vec<i32> = leftovers(dir, &[]).into_iter().map(|l| l.0).collect();
         for c in [&mut gone, &mut here, &mut none] {
             let _ = c.kill();
             let _ = c.wait();
         }
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(found.contains(&(gone.id() as i32)), "{found:?}");
         assert!(!found.contains(&(here.id() as i32)) && !found.contains(&(none.id() as i32)), "{found:?}");
         assert!(!young.contains(&(gone.id() as i32)));
@@ -1418,16 +1416,15 @@ mod tests {
     fn a_screen_on_a_replaced_session_is_old() {
         // Sessions (bash under its name, to have a process to look at):
         // a screen's and a real one's, then the installed program replaced.
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-old-screens-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::new("olo-old-screens-");
+        let dir = scratch.path();
         let session = dir.join("olo-session");
         std::fs::copy("/usr/bin/bash", &session).unwrap();
         let run = |backend: &str| spawn_just_copied(std::process::Command::new(&session).args(["-c", "sleep 5; :", backend]));
         let (mut screen, mut real) = (run("--headless"), run("--tty-udev"));
         let w = Watcher {
             from: Some(dir.join("build")),
-            to: dir.clone(),
+            to: dir.to_owned(),
             state: dir.join("state.json"),
             pending: Vec::new(),
             build_made: None,
@@ -1447,7 +1444,6 @@ mod tests {
             let _ = c.kill();
             let _ = c.wait();
         }
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(old.contains(&(screen.id() as i32)), "{old:?}");
         assert!(!old.contains(&(real.id() as i32)), "{old:?}");
     }
@@ -1477,8 +1473,8 @@ mod tests {
     /// tree (its last build still there), and an upgrade takes it away.
     #[test]
     fn a_retired_program_is_taken_away() {
-        let base = PathBuf::from(format!("/var/tmp/olo-retired-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let scratch = crate::test_dir::new("olo-retired-");
+        let base = scratch.path();
         let (from, to) = (base.join("build"), base.join("bin"));
         std::fs::create_dir_all(&from).unwrap();
         std::fs::create_dir_all(&to).unwrap();
@@ -1500,7 +1496,6 @@ mod tests {
         };
         assert_eq!(w.install(None), ["olo-deskbar"]);
         assert!(to.join("olo-deskbar").exists() && !to.join(RETIRED[0]).exists());
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -1620,8 +1615,8 @@ mod tests {
     /// was renamed from).
     #[test]
     fn a_releases_data_is_kept_from_an_older_tree() {
-        let base = PathBuf::from(format!("/var/tmp/olo-after-install-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let scratch = crate::test_dir::new("olo-after-install-");
+        let base = scratch.path();
         let (tree, bin) = (base.join("repo/target/release"), base.join("prefix/bin"));
         let icons = base.join("prefix/share/olo/icons/svg");
         for dir in [&tree, &bin, &icons, &base.join("repo/data/icons/svg")] {
@@ -1639,7 +1634,6 @@ mod tests {
         std::fs::write(bin.join("olo-session"), "built from the tree").unwrap();
         sync_data_after_install(&tree, &bin, &bin.join("olo-session"));
         assert!(icons.join("agent-factory.svg").is_file() && !icons.join("agent-armada.svg").exists());
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
