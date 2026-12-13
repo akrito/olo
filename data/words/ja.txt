@@ -26775,3 +26775,6 @@ Pool offline. Restart it.
 
 Update the pool host
 プールサービスを更新
+
+Passwords couldn’t reopen the vault after the update.
+アップデート後に Passwords が保管庫を開き直せませんでした。

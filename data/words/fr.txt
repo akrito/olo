@@ -27040,3 +27040,6 @@ Pool hors ligne. Redémarrez-le.
 
 Update the pool host
 Mettez le service du pool à jour
+
+Passwords couldn’t reopen the vault after the update.
+Passwords n’a pas pu rouvrir le coffre après la mise à jour.

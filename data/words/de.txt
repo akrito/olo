@@ -27036,3 +27036,6 @@ Pool offline. Neu starten.
 
 Update the pool host
 Pool-Dienst aktualisieren
+
+Passwords couldn’t reopen the vault after the update.
+Passwords konnte den Tresor nach dem Update nicht wieder öffnen.

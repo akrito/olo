@@ -14868,8 +14868,10 @@ check. Send `minutes: None` to turn it off.
 app_server drops the password (`Zeroizing`) when approval expires,
 the user turns it off or the screen locks. It also ends approval if
 polkit rejects the stored password. Sleep locks the screen first.
-A reload ends approval because app_server leaves the password and timer
-out of the handover files. Pending unlock requests end when the connection closes.
+A coordinated update keeps approval until the original deadline over
+the private control sockets. An abort ends approval. The password and
+timer never enter the handover files. Pending unlock requests end when
+the connection closes.
 `PowerStatus` carries `auto_approve_until`.
 
 Terminal asks for `Request::AutoApproveSecret` before showing the sudo
@@ -32091,6 +32093,43 @@ The next verified open of that store restores the edit with concealed
 fields hidden. If a lock overtakes the reply, the worker keeps the draft
 until the app accepts it. Reset and sign-out discard it. The draft never
 goes into the kit's saved window state.
+
+**Updating Passwords in place.** Olo-session coordinates the window
+server and the running copy of Passwords on their private control
+sockets. An update of Session itself keeps both sockets and their
+sequence numbers. Replacing either child gives the two a fresh pair,
+even when exec keeps the same pid. A dormant Passwords has no open
+vault. The server can reload alone while Passwords waits for a launch.
+
+`crates/protocol/src/passwords_link/reload.rs` defines the OLRD version 1
+packets. Each exchange names the login, serial number, outgoing server,
+program being replaced and both connection numbers. On Begin, both
+readers stop taking requests and answer Prepared. Replace introduces
+the new pair. Both sides must answer Joined before Session sends Commit.
+A bad packet or a lost participant ends the exchange. Questions, checks,
+locker connections and unused proofs end with the old pair.
+
+Only a replacement that knows the reader format inherits the one-use
+socket at exec. `OLO_UPGRADE_FD` holds its descriptor number. The new
+program checks the sender and the exchange before using a record.
+The server keeps File ▸ Lock and checks the screen, manager and original
+approval deadline again at Commit. An abort ends suspended approval
+and tells Deskbar.
+
+Passwords queues Close after any local saves. A sync already sending
+finishes its receipt before the worker hands over the cached password
+key, vault id, generation and sealed edit. Only the ciphertext of an
+edit travels in a sealed anonymous file. The working key and decrypted
+items stay in the old worker. The replacement checks the fresh policy
+and approval interval, then reopens the same vault from disk if it was
+open and its idle lock is not due. Approval can defer that lock but
+never resets the last activity time. A locked vault stays locked.
+
+The kit restores the window, selection and search. None of those data
+can open a vault. If Passwords cannot resume an open vault, it stays
+locked and explains why at the next password prompt. A crash leaves
+the committed vault and any completed sync receipt on disk. An unsaved
+edit held only in memory cannot survive a crash.
 
 Passwords handles requests from programs running as the same user
 (`SO_PEERCRED`) as keychain requests

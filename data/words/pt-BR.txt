@@ -27041,3 +27041,6 @@ Pool offline. Reinicie-o.
 
 Update the pool host
 Atualize o serviço do pool
+
+Passwords couldn’t reopen the vault after the update.
+O Passwords não conseguiu reabrir o cofre após a atualização.

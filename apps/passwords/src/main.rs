@@ -193,6 +193,9 @@ struct Saved {
     /// Its window was open (not running for the SSH agent alone).
     #[serde(default = "yes")]
     window: bool,
+    // A hint for the lock panel. Only the private reader can reopen a vault.
+    #[serde(default, alias = "unlocked")]
+    expected_open: bool,
 }
 
 fn yes() -> bool {
@@ -613,6 +616,7 @@ pub struct Passwords {
     recovery: recovery::Panel,
     cleanup: recovery::Cleanup,
     sync_lost: bool,
+    reload_failed: bool,
     pub conn: Conn,
     /// The setup's choices: listed accounts ticked, and one named by hand.
     pub chosen: Vec<String>,
@@ -1339,6 +1343,7 @@ impl Passwords {
         self.cleanup = recovery::Cleanup::Done;
         self.sync_lost = false;
         self.invalidate();
+        self.reload_failed = false;
         self.flash("Passwords was reset");
     }
 
@@ -2158,6 +2163,7 @@ impl Passwords {
     /// The worker has opened the store. The item list follows in the
     /// same generation. Only Loaded can release the waiting callers.
     fn now_unlocked(&mut self) {
+        self.reload_failed = false;
         self.opening = None;
         self.recovery = recovery::Panel::Login;
         self.lock.opening = false;
@@ -4184,6 +4190,7 @@ fn main() {
             let carried = security.clone();
             olo_kit::settings::update(move |s| s.security.passwords = carried);
         }
+        let resuming = session.as_ref().is_some_and(|s| s.record.is_some());
         let private = session.map(|launch| receiver::start(launch, proxy.clone()));
         {
             let settings = proxy.clone();
@@ -4225,6 +4232,7 @@ fn main() {
             recovery: recovery::Panel::Login,
             cleanup: recovery::Cleanup::Done,
             sync_lost: false,
+            reload_failed: locked && !resuming && saved.as_ref().is_some_and(|s| s.expected_open),
             lock: Lock::new(proxy.clone(), locked),
             conn: if locked { Conn::Connecting } else { Conn::Setup },
             settings,
@@ -4363,7 +4371,10 @@ fn main() {
             let mut a = crate::app();
             a.save_settings();
             let window = a.main.as_ref().is_some_and(|w| w.is_open());
-            let saved = serde_json::to_string(&Saved { source: a.source.clone(), selected: a.selected.clone(), search: a.search.clone(), window }).ok();
+            let expected_open = a.conn == Conn::Ready && !a.lock.locked;
+            let saved = serde_json::to_string(&Saved { expected_open, source: a.source.clone(), selected: a.selected.clone(), search: a.search.clone(), window }).ok();
+            // If exec returns, this copy will show the locked window.
+            a.reload_failed |= expected_open;
             if let Some(slot) = &captured {
                 *slot.lock().unwrap() = Some(a.capture());
             } else {

@@ -98,6 +98,13 @@ impl Passwords {
             return;
         }
         self.loading = false;
+        if source == OpenSource::Reload {
+            self.clear_open();
+            self.lock.cached = false;
+            self.receiver.file_lock();
+            self.reload_failed = true;
+            return;
+        }
         let error = match need {
             Need::Previous => {
                 if self.recovery == Panel::Previous {

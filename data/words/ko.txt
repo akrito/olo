@@ -26775,3 +26775,6 @@ Pool offline. Restart it.
 
 Update the pool host
 풀 서비스 업데이트
+
+Passwords couldn’t reopen the vault after the update.
+업데이트 후 Passwords에서 보관함을 다시 열 수 없었습니다.

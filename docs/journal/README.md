@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Unlock Passwords after an interrupted update
+
+*04:37* — When Passwords cannot reopen the vault after an update, the lock panel explains why it asks for your login password again.
+
+![Unlock Passwords after an interrupted update](2026-12-13/043758-unlock-passwords-after-an-interrupted-update.png)
+
 ### Doctor explains when the fans will start earlier
 
 *00:58* — Before installing the fan service, you can see which power modes will use earlier fan curves and which leave control to the firmware.

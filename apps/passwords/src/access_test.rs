@@ -43,6 +43,7 @@ fn passwords_questions_and_lock() {
         "reload",
         "reload-locked",
         "reload-idle",
+        "interrupted",
         "reload-abort",
         "reload-early",
         "reload-exec",
@@ -67,7 +68,7 @@ fn passwords_questions_and_lock() {
             .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/absent", dir.display()))
             .args(["--ignored", "--exact", std::thread::current().name().unwrap(), "--nocapture"]);
         let restore = dir.join("restore");
-        let saved = serde_json::json!({"window":case == "close","source":"All","selected":null,"search":""});
+        let saved = serde_json::json!({"unlocked":case == "interrupted","idle_secs":0,"window":case == "close","source":"All","selected":null,"search":""});
         std::fs::write(&restore, saved.to_string()).unwrap();
         if case != "sleep" {
             child.env("OLO_RESTORE", restore);
@@ -172,6 +173,22 @@ fn run_case(case: &str) {
             break;
         }
     };
+    if case == "interrupted" {
+        assert!(a.lock.locked && !a.unlocked && !a.lock.cached);
+        assert!(a.reload_failed, "a missing private handover left no explanation");
+        a.store = Store::new(a.proxy.clone());
+        a.open_verified(olo_login_key::vault_key(b"kim", [3; 16]), OpenSource::Prompt);
+        while a.loading {
+            let msg = rx.recv().unwrap();
+            if msg.is::<FromStore>() {
+                a.message(msg);
+            }
+        }
+        assert!(a.unlocked);
+        a.do_lock();
+        assert!(!a.reload_failed, "the update notice returned on a later lock");
+        return;
+    }
     if case.starts_with("reload") {
         return reload_open(&mut a, rx, case);
     }
@@ -526,9 +543,8 @@ fn reload_open(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Sen
         passwords.change(Role::Passwords, x, Phase::Abort, None).unwrap();
         Link::introduce(&server, &passwords, 9).expect("Passwords stopped listening after Abort");
         let replacement = s.accept(Role::Server).unwrap();
-        if case != "reload-abort" {
-            event(a, true);
-        }
+        event(a, true);
+        assert!(a.reload_failed, "an aborted handover left no explanation");
         next(&passwords);
         assert!(matches!(passwords.control(Role::Passwords), Ok(Control::Online(9))));
         ready(a, &replacement, false);

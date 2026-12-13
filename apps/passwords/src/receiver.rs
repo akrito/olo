@@ -64,6 +64,7 @@ enum Packet {
     Joined(Arc<Direct>, Option<Box<reload::Resume>>),
     FromServer(u64, Message),
     Lost,
+    Interrupted,
 }
 
 pub(super) fn start(launch: reload::Launch, proxy: Proxy) -> Arc<reload::Bridge> {
@@ -74,6 +75,8 @@ pub(super) fn start(launch: reload::Launch, proxy: Proxy) -> Arc<reload::Bridge>
         .name("passwords link".into())
         .spawn(move || {
             let mut last = 0;
+            let mut resuming = record.is_some();
+            let interrupted = || proxy.send(Event(0, Packet::Interrupted));
             let mut direct: Option<Arc<Direct>> = None;
             let retire = |link: &mut Option<Arc<Direct>>, id| {
                 if let Some(peer) = link.take() {
@@ -98,14 +101,19 @@ pub(super) fn start(launch: reload::Launch, proxy: Proxy) -> Arc<reload::Bridge>
                             if let Some(peer) = &direct {
                                 peer.revision.fetch_add(1, Ordering::Release);
                             }
-                            if bridge.suspend(x).is_err() {
+                            // Only a failed update returns to the outgoing reader.
+                            let outcome = bridge.suspend(x);
+                            direct = None;
+                            proxy.send(Event(last, Packet::Interrupted));
+                            if outcome.is_err() {
                                 break;
                             }
-                            retire(&mut direct, last);
                             continue;
                         }
                         Ok(Control::Change(x, Phase::Abort, None)) if record.as_ref().is_some_and(|(expected, _)| x == *expected) => {
                             record = None;
+                            resuming = false;
+                            interrupted();
                             continue;
                         }
                         Ok(Control::Pair(link)) if link.connection() > last => link,
@@ -120,6 +128,8 @@ pub(super) fn start(launch: reload::Launch, proxy: Proxy) -> Arc<reload::Bridge>
                             break;
                         }
                         let Ok(saved) = reload::Resume::read(x, fd) else {
+                            resuming = false;
+                            interrupted();
                             if bridge.cancel(x).is_err() {
                                 break;
                             }
@@ -130,7 +140,11 @@ pub(super) fn start(launch: reload::Launch, proxy: Proxy) -> Arc<reload::Bridge>
                         }
                         match bridge.outcome(x, Phase::Commit) {
                             Ok(true) => resume = Some(saved),
-                            Ok(false) => continue,
+                            Ok(false) => {
+                                resuming = false;
+                                interrupted();
+                                continue;
+                            }
                             Err(_) => break,
                         }
                     }
@@ -147,6 +161,7 @@ pub(super) fn start(launch: reload::Launch, proxy: Proxy) -> Arc<reload::Bridge>
                     if link.send(Message::Check(0)).is_err() || bridge.online(last, resume.is_some()).is_err() {
                         break;
                     }
+                    resuming = false;
                     let peer = Arc::new(Direct { link: Mutex::new(link), revision: AtomicU64::new(0) });
                     proxy.send(Event(last, Packet::Joined(peer.clone(), resume.map(Box::new))));
                     direct = Some(peer);
@@ -173,6 +188,9 @@ pub(super) fn start(launch: reload::Launch, proxy: Proxy) -> Arc<reload::Bridge>
                 }
             }
             bridge.abort();
+            if resuming {
+                interrupted();
+            }
             retire(&mut direct, last);
         })
         .expect("Passwords link");
@@ -307,6 +325,17 @@ impl Passwords {
                 }
             }
             _ if self.receiver.id != id => return,
+            Packet::Interrupted => {
+                if id != 0 {
+                    self.receiver = Receiver { manual: true, ..Default::default() };
+                    self.screen_locked = false;
+                    self.close_store(true);
+                    self.reload_failed = true;
+                } else if self.store.generation == 0 && self.lock.locked && self.opening.is_none() {
+                    self.receiver.file_lock();
+                    self.reload_failed = true;
+                }
+            }
             Packet::Lost => {
                 let manual = self.receiver.manual;
                 self.receiver = Receiver { manual, ..Default::default() };

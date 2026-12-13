@@ -26775,3 +26775,6 @@ Pool offline. Restart it.
 
 Update the pool host
 更新集區服務
+
+Passwords couldn’t reopen the vault after the update.
+更新後，Passwords 無法重新開啟保險庫。

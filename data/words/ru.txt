@@ -27561,3 +27561,6 @@ Pool offline. Restart it.
 
 Update the pool host
 Обновите службу пула
+
+Passwords couldn’t reopen the vault after the update.
+Passwords не удалось снова открыть хранилище после обновления.

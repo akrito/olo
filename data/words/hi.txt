@@ -27039,3 +27039,6 @@ Pool offline. Restart it.
 
 Update the pool host
 पूल सेवा अपडेट करें
+
+Passwords couldn’t reopen the vault after the update.
+अपडेट के बाद Passwords तिजोरी दोबारा नहीं खोल सका।

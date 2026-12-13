@@ -646,6 +646,10 @@ impl MainView {
             (_, Some(k)) => k.clone(),
             _ => olo_kit::tr!("Enter the password for “{}” to unlock it.", a.lock.user()),
         };
+        if a.reload_failed {
+            let why = olo_kit::words::tr("Passwords couldn’t reopen the vault after the update.");
+            message = format!("{why} {message}");
+        }
         // Who is waiting: the app by name, or apps, if more than one.
         if let Some(first) = a.waiting.first() {
             let who = if a.waiting.iter().all(|w| w.from == first.from) {

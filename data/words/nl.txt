@@ -27036,3 +27036,6 @@ Pool offline. Herstart de pool.
 
 Update the pool host
 Werk de pooldienst bij
+
+Passwords couldn’t reopen the vault after the update.
+Passwords kon de kluis na de update niet opnieuw openen.
