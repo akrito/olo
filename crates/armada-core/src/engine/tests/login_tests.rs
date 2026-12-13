@@ -63,8 +63,22 @@ fn only_the_person_can_return_to_the_terminal_and_replacement_waits() {
                 std::thread::spawn(move || {
                     let mut cmd = [0];
                     if stream.read_exact(&mut cmd).is_ok() {
-                        capture.send(cmd[0]).unwrap();
-                        stream.write_all(b"A").unwrap();
+                        if cmd[0] == b'X' {
+                            capture.send(0).unwrap();
+                        } else {
+                            let command = cmd[0];
+                            if request["provider"] == "claude" {
+                                for (outcome, expected) in [(b'R', b'R'), (b'?', b'Y')] {
+                                    stream.write_all(&[outcome]).unwrap();
+                                    stream.read_exact(&mut cmd).unwrap();
+                                    assert_eq!(cmd[0], expected);
+                                }
+                            }
+                            stream.write_all(b"A").unwrap();
+                            stream.read_exact(&mut cmd).unwrap();
+                            assert_eq!(cmd, *b"D");
+                            capture.send(command).unwrap();
+                        }
                     } else {
                         capture.send(0).unwrap();
                     }
@@ -150,6 +164,12 @@ printf 'finished\n'
             if i == 1 {
                 assert!(captured.try_recv().is_err());
                 Kind::Close.send(&mut app, &[]).unwrap();
+                expect(&mut app, Kind::SaveFailed);
+                Kind::Close.send(&mut app, &[]).unwrap();
+                Kind::Retry.send(&mut app, &[]).unwrap();
+                expect(&mut app, Kind::Standby);
+                assert!(woken.try_recv().is_err());
+                Kind::Confirm.send(&mut app, &[]).unwrap();
             }
             expect(&mut app, Kind::Added);
             assert_eq!(captured.recv_timeout(HANG_GUARD).unwrap(), b'C');

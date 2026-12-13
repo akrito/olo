@@ -11,6 +11,10 @@ use crate::{
 use serde_json::{Value, json};
 
 fn pool() -> Arc<Shared> {
+    pool_with_listener(&std::net::TcpListener::bind("127.0.0.1:0").unwrap())
+}
+
+fn pool_with_listener(listener: &std::net::TcpListener) -> Arc<Shared> {
     let store = fixture("default");
     let mut saved = Saved::default();
     saved.accounts.push(Account::new("sam".into(), "sam".into(), Provider::Codex));
@@ -23,12 +27,15 @@ fn pool() -> Arc<Shared> {
     let mut doc = json!({"programs":{"agy":row, "claude":row, "codex":row}});
     doc["programs"]["codex"]["parked"] = json!(["sam"]);
     store.write_ownership(&serde_json::to_vec(&doc).unwrap()).unwrap();
-    open(store, saved)
+    open_at(store, saved, listener)
 }
 
 fn open(store: Store, saved: Saved) -> Arc<Shared> {
+    open_at(store, saved, &std::net::TcpListener::bind("127.0.0.1:0").unwrap())
+}
+
+fn open_at(store: Store, saved: Saved, listener: &std::net::TcpListener) -> Arc<Shared> {
     ownership::start();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     Shared::new(saved, Some(store), Upstreams::fake(&format!("http://{}", listener.local_addr().unwrap())), || {})
 }
 

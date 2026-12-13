@@ -33861,6 +33861,28 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     an explicit Close are needed to save. Adding or replacing an
     account never moves a running conversation to another account
     or resumes one. Only fixtures open the dialog at this stage.
+  - On pool socket v3, `account_pool` revision 1 also accepts a
+    private `login` request from the verified daemon. It names the
+    provider and a fresh 16-digit hexadecimal operation ID. The host
+    locks the program folder, asking its current writer to save first
+    if one is running. A second lock admits one sign-in at a time.
+    The host replies `O` for a clean 0700 home in
+    `<program>/.login-<operation>`, `R` for a pending save or `N` on
+    refusal. An older host cannot authorize a launch.
+  - The daemon sends `C` to capture, `Y` to confirm a standby replacement,
+    `R` to retry or `X` to cancel. The host replies `?` for confirmation,
+    `B` for an active account in use, `=` for an idle active account,
+    `R` for Retry, `N` for no account or `A` for a durable save.
+    The first account becomes active. Other accounts go on standby.
+    Replacing one requires the same identity and revision the host
+    offered. Neither path changes a running program’s files.
+  - Before saving, the host writes a 0600 `.pending-login` receipt
+    with the operation, generation and SHA-256 digest of the validated
+    set. It keeps the folder on a save failure or a lost reply.
+    After `A` the daemon acknowledges with `D`. A retry verifies
+    the saved operation and syncs the directory without writing a
+    second revision. A pending receipt blocks an ownership change.
+    The daemon never receives a credential through this socket.
   - The pool checks ownership before opening a tunnel, on each request
     over an existing connection and before a provider call, including a
     retry. A raw tunnel carries the client's own sign-in. The pool checks

@@ -15,6 +15,10 @@ use Failure::{Busy, Invalid, Stale, Store, Temporary};
 type Result<T> = std::result::Result<T, Failure>;
 const LIMIT: u64 = 2 << 20;
 
+#[path = "login.rs"]
+mod login;
+pub(crate) use login::Writers;
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Run {
@@ -67,7 +71,7 @@ pub(super) fn idle(provider: Provider) -> Result<Option<File>> {
     }
     let program = directory(&path, false)?;
     program.try_lock().map_err(|_| Busy)?;
-    if present(&at(&program).join(".writer"))? {
+    if present(&at(&program).join(".writer"))? || present(&at(&program).join(login::PENDING))? {
         return Err(Busy);
     }
     Ok(Some(program))
@@ -150,20 +154,24 @@ pub(crate) struct Writer {
     root: File,
 }
 
+fn program(provider: Provider) -> Result<File> {
+    let config = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(olo_xdg::config_dir()).map_err(|_| Invalid)?;
+    let m = config.metadata().map_err(|_| Store)?;
+    // SAFETY: geteuid has no preconditions.
+    if m.uid() != unsafe { libc::geteuid() } || m.mode() & 0o022 != 0 {
+        return Err(Invalid);
+    }
+    let base = directory(&at(&config).join("managed"), true)?;
+    directory(&at(&base).join(provider.key()), true)
+}
+
 impl Writer {
     pub fn open(pool: &Shared, run: Run) -> Result<Self> {
         if !valid_id(&run.id) || !valid_id(&run.operation) {
             return Err(Invalid);
         }
-        let config = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open(olo_xdg::config_dir()).map_err(|_| Invalid)?;
-        let m = config.metadata().map_err(|_| Store)?;
-        // SAFETY: geteuid has no preconditions.
-        if m.uid() != unsafe { libc::geteuid() } || m.mode() & 0o022 != 0 {
-            return Err(Invalid);
-        }
-        let base = directory(&at(&config).join("managed"), true)?;
-        let program = directory(&at(&base).join(run.provider.key()), true)?;
+        let program = program(run.provider)?;
         program.try_lock().map_err(|_| Busy)?;
         let saved = run.account().active(pool)?;
         let path = at(&program).join(run.name());
@@ -257,6 +265,7 @@ pub(super) fn finish(mut sync: impl FnMut() -> Result<()>) -> Result<()> {
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Request {
     Manage { run: Run },
+    Login { provider: Provider, operation: String },
 }
 
 fn peer(stream: &UnixStream) -> Option<i32> {
@@ -290,12 +299,20 @@ fn reply(socket: &mut UnixStream, result: Result<()>) -> io::Result<()> {
     writeln!(socket, "{{\"managed\":\"{state}\"}}")
 }
 
-pub(crate) fn serve(pool: &Shared, mut stream: UnixStream, Request::Manage { run }: Request) -> io::Result<()> {
-    if !super::holds().contains(&(run.provider, super::Hold::Managed)) || !verified(&stream) {
+pub(crate) fn serve(pool: &Shared, mut stream: UnixStream, request: Request) -> io::Result<()> {
+    let provider = match &request {
+        Request::Manage { run } => run.provider,
+        Request::Login { provider, .. } => *provider,
+    };
+    if !super::holds().contains(&(provider, super::Hold::Managed)) || !verified(&stream) {
         return reply(&mut stream, Err(Invalid));
     }
+    let run = match request {
+        Request::Manage { run } => run,
+        Request::Login { provider, operation } => return login::serve(pool, stream, provider, operation),
+    };
     let writer = match Writer::open(pool, run) {
-        Ok(writer) => writer,
+        Ok(writer) => pool.writers.register(writer),
         Err(e) => return reply(&mut stream, Err(e)),
     };
     reply(&mut stream, Ok(()))?;
@@ -304,9 +321,9 @@ pub(crate) fn serve(pool: &Shared, mut stream: UnixStream, Request::Manage { run
     let mut command = [0];
     while stream.read_exact(&mut command).is_ok() {
         match command[0] {
-            b'S' => reply(&mut stream, writer.sync(pool))?,
+            b'S' => reply(&mut stream, writer.lock().unwrap().sync(pool))?,
             b'F' => {
-                let result = writer.finish(pool);
+                let result = writer.lock().unwrap().finish(pool);
                 if result.is_ok() {
                     drop(writer);
                     return reply(&mut stream, Ok(()));

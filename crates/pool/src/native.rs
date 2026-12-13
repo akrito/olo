@@ -316,3 +316,41 @@ impl Account<'_> {
         })
     }
 }
+
+/// A confirmation names one record at the revision the person was shown.
+/// The program's own files carry the identity. The daemon supplies no name.
+pub(super) enum Match {
+    New,
+    Active,
+    Standby(String, Record),
+    Saved,
+}
+
+impl Account<'_> {
+    pub(super) fn login_generation(provider: Provider) -> Result<u64> {
+        let local = LOCAL.get().ok_or(Stale)?;
+        let entries = local.entries.lock().unwrap();
+        let row = entries[&provider].program.as_ref().map_err(|_| Stale)?;
+        if row.mode != Mode::AccountPool || row.pending.is_some() { return Err(Invalid) }
+        Ok(row.generation)
+    }
+
+    pub(super) fn matches(&self, pool: &Shared, candidate: &Record) -> Result<Match> {
+        self.with_store(pool, |_, doc| {
+            let Some(value) = doc.programs[&self.provider].get("native") else { return Ok(Match::New) };
+            let saved = Accounts::decode(self.provider, value.clone())?;
+            let identity = candidate.identity(self.provider)?;
+            for (id, record) in saved.records {
+                if record.saved_by(self.id) {
+                    if candidate.auth != record.auth || candidate.metadata != record.metadata { return Err(Stale) }
+                    std::fs::File::open(olo_xdg::config_dir()).and_then(|dir| dir.sync_all()).map_err(|_| Failure::Store)?;
+                    return Ok(Match::Saved);
+                }
+                if record.identity(self.provider)? == identity {
+                    return Ok(if id == saved.active { Match::Active } else { Match::Standby(id, record) });
+                }
+            }
+            Ok(Match::New)
+        })
+    }
+}

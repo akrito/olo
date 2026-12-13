@@ -289,6 +289,7 @@ type AccountClient = Arc<olo_net::PerNetwork<reqwest::Client>>;
 pub struct Shared {
     pub pool: Mutex<Pool>,
     store: Mutex<Option<Store>>,
+    pub(crate) writers: crate::ownership::managed::Writers,
     /// The HTTP client for the network there is now.
     http: olo_net::PerNetwork<reqwest::Client>,
     up: Upstreams,
@@ -693,6 +694,7 @@ impl Shared {
         let shared = Arc::new(Shared {
             pool: Mutex::new(Pool { saved, loaded: true, ..Default::default() }),
             store: Mutex::new(store),
+            writers: Default::default(),
             http,
             up,
             reports: reports::Reports::default(),

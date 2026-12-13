@@ -158,6 +158,7 @@ impl ArmadaEngine {
         thread::Builder::new().name("private-sign-in".into()).spawn(move || {
             let mut terminal = Terminal::new();
             let result = terminal.run(&lease, &s, bin, rx).unwrap_or(Kind::NoAccount);
+            s.pool.lock().unwrap().take();
             terminal.dispose(result);
         }).ok()?;
         Some(session)
@@ -262,8 +263,14 @@ impl Terminal {
         let (mut stage, root) = Stage::open(lease, deadline, session)?;
         let stopped = || Instant::now() >= deadline || session.stop.load(Ordering::Acquire);
         if stopped() { return Ok(NoAccount) }
-        self.launch(lease.program, bin, root, session.events.clone())?;
-        let (mut closed, mut exited, mut eof) = (false, false, false);
+        let retry = root.is_none();
+        if let Some(root) = root {
+            self.launch(lease.program, bin, root, session.events.clone())?;
+        } else {
+            self.state = Some(SaveFailed);
+            self.send(SaveFailed, &[]);
+        }
+        let (mut closed, mut exited, mut eof) = (retry, retry, retry);
         loop {
             let Ok(event) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) else { return Ok(NoAccount) };
             #[cfg(test)]
@@ -293,7 +300,11 @@ impl Terminal {
                 Event::Command(Close, _) if !closed => { closed = true; None }
                 Event::Command(Confirm, _) if self.state == Some(Standby) => Some(b'Y'),
                 Event::Command(Retry, _) if self.state == Some(SaveFailed) => Some(b'R'),
-                Event::Command(Decline | Cancel, _) | Event::Stop => return Ok(NoAccount),
+                Event::Command(Decline | Cancel, _) => {
+                    stage.0.write_all(b"X")?;
+                    return Ok(NoAccount);
+                }
+                Event::Stop => return Ok(NoAccount),
                 _ => continue,
             };
             if !(exited && eof) { continue }
@@ -315,7 +326,7 @@ impl Terminal {
 // This socket owns the clean folder. Losing it never means "capture".
 struct Stage(UnixStream);
 impl Stage {
-    fn open(lease: &Lease, deadline: Instant, session: &Session) -> io::Result<(Self, PathBuf)> {
+    fn open(lease: &Lease, deadline: Instant, session: &Session) -> io::Result<(Self, Option<PathBuf>)> {
         let pool = &lease.engine.pool;
         let mut id = [0; 8];
         getrandom::fill(&mut id).map_err(|_| io::ErrorKind::Other)?;
@@ -331,8 +342,11 @@ impl Stage {
         let request = serde_json::json!({"do":"login","provider":program,"operation":id});
         writeln!(stream, "{request}")?;
         let mut stage = Self(stream);
-        if stage.reply(deadline)? != b'O' { return Err(io::ErrorKind::PermissionDenied.into()) }
-        Ok((stage, root))
+        match stage.reply(deadline)? {
+            b'O' => Ok((stage, Some(root))),
+            b'R' => Ok((stage, None)),
+            _ => Err(io::ErrorKind::PermissionDenied.into()),
+        }
     }
 
     fn reply(&mut self, deadline: Instant) -> io::Result<u8> {
@@ -346,7 +360,10 @@ impl Stage {
     fn capture(&mut self, command: u8, deadline: Instant) -> io::Result<Kind> {
         self.0.write_all(&[command])?;
         Ok(match self.reply(deadline)? {
-            b'A' => Kind::Added,
+            b'A' => {
+                let _ = self.0.write_all(b"D");
+                Kind::Added
+            },
             b'?' => Kind::Standby,
             b'R' => Kind::SaveFailed,
             b'B' => Kind::InUse,
