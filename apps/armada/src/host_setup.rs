@@ -7719,6 +7719,7 @@ if [ "$n" -lt 20 ]; then echo activating; else echo active; fi"#,
     /// for it (`tools/dev/armada-vm`: a kernel, systemd and sshd of its own, and QUIC
     /// reaching it), whatever image the test names.
     struct TestHost {
+        roads: Option<crate::transport::test_roads::Started>,
         // Remove the container before its temporary files.
         _container: Option<test_container::Container>,
         name: String,
@@ -7861,7 +7862,7 @@ PROBE"#);
                 let id = olo_armada_proto::new_id();
                 let name = format!("t{}", &id[id.len() - 12..]);
                 let dir = crate::test_dir::TestDir::new(tag);
-                let mut host = Self { _container: None, name, port: tcp, dir, known: Self::known_hosts(), login: "sam", key: Self::vm_root().join("key"), vm: true };
+                let mut host = Self { roads: None, _container: None, name, port: tcp, dir, known: Self::known_hosts(), login: "sam", key: Self::vm_root().join("key"), vm: true };
                 let out = Command::new(Self::vm_tool())
                     // (Down with this run however it ends: killed, its VMs ran on for hours.)
                     .args([
@@ -7886,7 +7887,7 @@ PROBE"#);
                 let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
                 match out.status.code() {
                     Some(0) => {
-                        crate::transport::test_roads::host_started(&[tcp, udp]);
+                        host.roads = Some(crate::transport::test_roads::host_started(tcp, Some(udp)));
                         return host;
                     }
                     Some(3) => {
@@ -7964,7 +7965,7 @@ PROBE"#);
             let args = [&["--systemd=always", "-p", "127.0.0.1::22"][..], unmask, &[named]].concat();
             let container = test_container::Container::start(dir.file_name().unwrap().to_str().unwrap(), &args);
             let name = container.id.clone();
-            let mut host = Self { _container: Some(container), name, port: 0, dir, known: Self::known_hosts(), login: "admin", key, vm: false };
+            let mut host = Self { roads: None, _container: Some(container), name, port: 0, dir, known: Self::known_hosts(), login: "admin", key, vm: false };
 
             let deadline = std::time::Instant::now() + Duration::from_secs(40);
             // (Debian's is `ssh.service`.)
@@ -7985,7 +7986,7 @@ PROBE"#);
 
             let (ok, said) = podman(&["port", &host.name, "22/tcp"], None);
             host.port = said.trim().rsplit(':').next().and_then(|p| p.parse().ok()).filter(|_| ok).unwrap_or_else(|| panic!("the test host has no SSH port: {said}"));
-            crate::transport::test_roads::host_started(&[host.port]);
+            host.roads = Some(crate::transport::test_roads::host_started(host.port, None));
             host
         }
 
@@ -8184,6 +8185,8 @@ PROBE"#);
 
     impl Drop for TestHost {
         fn drop(&mut self) {
+            // Forget both ports before stopping the host frees them for other listeners.
+            self.roads.take();
             if self.name.is_empty() {
                 return; // The VM with that name belonged to another run.
             }

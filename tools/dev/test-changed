@@ -137,8 +137,9 @@ if [ "$1" = build ] && [ "$FAIL" = yes ]; then exit 1; fi"""
         (root / "apps/phone/src/main.rs").write_text('#[test] fn label() { child.env("OLO_LANGUAGE", "de"); }\n')
         gate = "jato test --no-fail-fast -p armada -p olo-kit-base -p one -p phone"
         check([gate])
+        (root / "apps/deskbar/src/tests.rs").write_text('fn german() { olo_kit::words::set("de"); }\n')
         (root / changed[0]).unlink()
-        check([gate])
+        check(["jato test --no-fail-fast -p armada -p deskbar -p olo-kit-base -p one -p phone"])
         print("test-changed self-test: PASS")
 
 if base == "--self-test":
@@ -220,7 +221,7 @@ def reads_catalog(path: Path) -> bool:
     code = path.read_bytes()
     if not catalog.search(code):
         return False
-    if "tests" in path.relative_to(repo).parts or path.stem.endswith("_tests") or path.stem.startswith("test_"):
+    if "tests" in path.relative_to(repo).parts or path.stem == "tests" or path.stem.endswith("_tests") or path.stem.startswith("test_"):
         return True
     return any(catalog.search(item.group()) for item in test_item.finditer(code))
 

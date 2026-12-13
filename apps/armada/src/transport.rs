@@ -1565,6 +1565,7 @@ pub(crate) static TEST_KNOWN_HOSTS: std::sync::Mutex<std::sync::Weak<crate::test
 /// wasn't on PATH, and its answer listed the host again under the test's asserts.)
 #[cfg(test)]
 pub(crate) mod test_roads {
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
 
@@ -1575,17 +1576,21 @@ pub(crate) mod test_roads {
     /// The answers of each test that gave them, by its host's socket.
     static SHELLS: Mutex<Vec<(PathBuf, Answers)>> = Mutex::new(Vec::new());
 
-    /// The ports on loopback of the hosts the tests have started: SSH's, and QUIC's where one
-    /// is forwarded.
-    static STARTED: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+    // Each test host forwards SSH on 127.0.0.1. Only the VMs forward QUIC.
+    static STARTED: Mutex<BTreeMap<u16, Option<u16>>> = Mutex::new(BTreeMap::new());
 
-    /// A host a test has started on this computer, at `ports` on loopback.
-    pub(crate) fn host_started(ports: &[u16]) {
-        STARTED.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(ports);
+    #[must_use]
+    pub(crate) struct Started(u16);
+
+    pub(crate) fn host_started(ssh: u16, quic: Option<u16>) -> Started {
+        STARTED.lock().unwrap_or_else(|e| e.into_inner()).insert(ssh, quic);
+        Started(ssh)
     }
 
-    fn started(port: u16) -> bool {
-        STARTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&port)
+    impl Drop for Started {
+        fn drop(&mut self) {
+            STARTED.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+        }
     }
 
     /// `host` connected to by `road`: its socket a test's own, or a host the test started.
@@ -1608,13 +1613,13 @@ pub(crate) mod test_roads {
 
     /// A host at `name`:`port`, reached by `road`.
     pub(crate) fn host(name: &str, port: u16, road: &str) {
-        let on_loopback = matches!(name, "127.0.0.1" | "::1" | "[::1]" | "localhost");
-        assert!(on_loopback && started(port), "a test reached a host it didn't start, by {road}: no test of the app reaches a host over the network; a live test starts its own (TestHost)");
+        let started = name == "127.0.0.1" && STARTED.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&port);
+        assert!(started, "a test reached a host it didn't start, by {road}: no test of the app reaches a host over the network; a live test starts its own (TestHost)");
     }
 
     /// Whether QUIC may go to `addr`: a port forwarded to a host the test started.
     pub(crate) fn quic(addr: std::net::SocketAddr) -> bool {
-        addr.ip().is_loopback() && started(addr.port())
+        addr.ip() == std::net::Ipv4Addr::LOCALHOST && STARTED.lock().unwrap_or_else(|e| e.into_inner()).values().any(|&port| port == Some(addr.port()))
     }
 
     /// The desktop asked for the person's SSH keys, for a host.
@@ -2578,7 +2583,23 @@ mod tests {
         let dir = crate::test_dir::TestDir::new("roads-test");
         let unix = UnixListener::bind(dir.join("d.sock")).unwrap();
         unix.set_nonblocking(true).unwrap();
-        let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        // A later listener can get the same port. Bind it again here
+        // instead of waiting for the kernel to pick it a second time.
+        // Try a fresh pair if another test takes a port as we release it.
+        let (tcp, udp) = (0..3)
+            .find_map(|_| {
+                let ssh = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+                let addr = ssh.local_addr().unwrap();
+                let quic = udp.local_addr().unwrap();
+                let host = test_roads::host_started(addr.port(), Some(quic.port()));
+                test_roads::host("127.0.0.1", addr.port(), "SSH");
+                assert!(test_roads::quic(quic));
+                drop((host, ssh, udp));
+                Some((std::net::TcpListener::bind(addr).ok()?, std::net::UdpSocket::bind(quic).ok()?))
+            })
+            .expect("could not bind the test host's ports again");
+        assert!(!test_roads::quic(udp.local_addr().unwrap()), "another listener inherited the test host's QUIC port");
         tcp.set_nonblocking(true).unwrap();
         let port = tcp.local_addr().unwrap().port();
         // (The test's own socket, by a path from outside its folder.)
@@ -3222,7 +3243,6 @@ pub(crate) mod test_rpc {
             srv_cfg.keys.push(host_key);
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
-            test_roads::host_started(&[addr.port()]);
             tokio::spawn(async move {
                 let mut srv = MockSshServer { ctrl };
                 let _ = srv.run_on_socket(Arc::new(srv_cfg), &listener).await;
@@ -3308,7 +3328,6 @@ pub(crate) mod test_rpc {
             let srv_cfg = quinn::ServerConfig::with_crypto(Arc::new(srv_crypto));
             let srv_ep = quinn::Endpoint::server(srv_cfg, "127.0.0.1:0".parse().unwrap()).unwrap();
             let quic_addr = srv_ep.local_addr().unwrap();
-            test_roads::host_started(&[ssh_addr.port(), quic_addr.port()]);
             let token = "test-quic-token".to_owned();
             let expected_auth = format!("AUTH {token} RPC");
 
