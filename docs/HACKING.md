@@ -31904,6 +31904,15 @@ the attempt again when the worker replies. A face or finger needs a
 cached key. The release gate in the receiver currently discards every
 screen proof. An agent screen or a standalone copy has no private link.
 
+When a lock interrupts an edit, Passwords sends the unfinished item to
+the store worker before releasing the vault. The worker seals the edit
+under the working key with a separate purpose, the store id and the
+generation that closed it. It keeps only the sealed draft in memory.
+The next verified open of that store restores the edit with concealed
+fields hidden. If a lock overtakes the reply, the worker keeps the draft
+until the app accepts it. Reset and sign-out discard it. The draft never
+goes into the kit's saved window state.
+
 Passwords handles requests from programs running as the same user
 (`SO_PEERCRED`) as keychain requests
 (`Request::SshKeys`, `SshSign`, made in process with

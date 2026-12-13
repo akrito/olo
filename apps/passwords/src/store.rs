@@ -56,7 +56,9 @@ pub enum Job {
     },
     Close {
         forget: bool,
+        draft: Option<Box<crate::edit::Editor>>,
     },
+    DraftTaken,
     Get {
         vault: String,
         item: String,
@@ -227,6 +229,7 @@ pub enum Reply {
     },
     Connected,
     Opened(Opened),
+    Draft(Box<crate::edit::Editor>),
     Locked(OpenSource, Need),
     Cleanup(bool),
     Failed(String),
@@ -388,7 +391,11 @@ impl Store {
     }
 
     pub fn close(&mut self, forget: bool) {
-        self.transition(Job::Close { forget });
+        self.close_with_draft(forget, None);
+    }
+
+    pub fn close_with_draft(&mut self, forget: bool, draft: Option<Box<crate::edit::Editor>>) {
+        self.transition(Job::Close { forget, draft });
     }
 
     pub fn reset(&mut self) {
@@ -404,6 +411,10 @@ impl Drop for Store {
 }
 
 fn refresh(v: &Vault, reply: &impl Fn(Reply)) {
+    load(v, reply, None);
+}
+
+fn load(v: &Vault, reply: &impl Fn(Reply), draft: Option<crate::edit::Editor>) {
     let vaults = v.vaults();
     reply(Reply::Vaults { vaults: vaults.clone(), accounts: v.data.vault_account.clone() });
     for vault in vaults {
@@ -411,6 +422,9 @@ fn refresh(v: &Vault, reply: &impl Fn(Reply)) {
     }
     reply(Reply::Index(index(v)));
     reply(Reply::Allowed(v.data.allowed.clone()));
+    if let Some(editor) = draft {
+        reply(Reply::Draft(Box::new(editor)));
+    }
     reply(Reply::Loaded);
 }
 
@@ -586,7 +600,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
         if matches!(job, Job::Get { .. }) && queue.iter().any(|(_, j)| matches!(j, Job::Get { .. })) {
             continue;
         }
-        copies_due = !matches!(job, Job::Get { .. } | Job::GetMany(_) | Job::Close { .. } | Job::Cli { .. } | Job::Sync { .. } | Job::Decline);
+        copies_due = !matches!(job, Job::Get { .. } | Job::GetMany(_) | Job::DraftTaken | Job::Close { .. } | Job::Cli { .. } | Job::Sync { .. } | Job::Decline);
         // What's shared with an agent screen is read only.
         if vault.as_ref().is_some_and(Vault::is_shared)
             && matches!(
@@ -664,13 +678,23 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
                     }
                 };
                 if fresh() {
+                    let draft = if matches!(opened.1, Reply::Opened(_)) { session.draft.as_ref().and_then(|d| d.restore(&opened.0, generation)) } else { None };
                     reply(opened.1);
-                    refresh(&opened.0, &reply);
+                    load(&opened.0, &reply, draft);
                     vault = Some(opened.0);
                 }
                 continue;
             }
-            Job::Close { forget } => {
+            Job::DraftTaken => {
+                // A lock can overtake the reply. Keep the sealed copy
+                // until the app accepts it in the same generation.
+                session.draft = None;
+                continue;
+            }
+            Job::Close { forget, draft } => {
+                if let (Some(editor), Some(v)) = (draft, &vault) {
+                    session.draft = crate::vault::draft::Draft::seal(v, gen_of_job, &editor);
+                }
                 generation = gen_of_job;
                 waiting = None;
                 syncing = false;
@@ -749,7 +773,7 @@ fn worker(rx: mpsc::Receiver<(u64, Job)>, back: mpsc::Sender<(u64, Job)>, proxy:
         }
         let Some(v) = vault.as_mut() else { continue };
         match job {
-            Job::Open(_) | Job::End | Job::Cleanup | Job::Close { .. } | Job::SyncDone(_) | Job::Planned(_) | Job::Reset => unreachable!(),
+            Job::Open(_) | Job::End | Job::Cleanup | Job::DraftTaken | Job::Close { .. } | Job::SyncDone(_) | Job::Planned(_) | Job::Reset => unreachable!(),
             Job::Sync { accounts } => {
                 if syncing {
                     continue;

@@ -354,7 +354,7 @@ impl Passwords {
     pub(super) fn screen_changed(&mut self, locked: bool) {
         self.screen_locked = locked;
         if locked {
-            if (self.lock.locked || self.security.lock_with_screen) && self.editor.as_ref().is_none_or(|e| !e.changed()) {
+            if self.lock.locked || self.security.lock_with_screen {
                 self.close_store(false);
             } else {
                 self.retire_questions();

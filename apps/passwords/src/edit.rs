@@ -14,7 +14,7 @@ use onepassword::{AddressFieldDetails, AutofillBehavior, Item, ItemCategory, Ite
 
 use crate::{app, view::Detail};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct EditField {
     pub id: String,
     pub section: Option<String>,
@@ -23,9 +23,11 @@ pub struct EditField {
     pub value: String,
     /// An address field's parts (its value is made from them).
     pub address: AddressFieldDetails,
+    #[serde(skip)]
     pub reveal: bool,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Editor {
     /// The item as it was (None: a new one).
     pub base: Option<Item>,
@@ -39,16 +41,19 @@ pub struct Editor {
     pub notes: String,
     pub tags: String,
     /// Why the last Save didn't (what 1Password wouldn't take).
+    #[serde(skip)]
     pub error: Option<String>,
     /// A key file being imported into an SSH key field that waits for its
     /// passphrase (asked for under the field).
     pub key_import: Option<KeyImport>,
     /// The SSH key field a key is being made or opened for, on a worker
     /// thread (an RSA key of 4096 bits takes a second or more).
+    #[serde(skip)]
     pub key_busy: Option<String>,
 }
 
 /// A key file under a passphrase, being imported into field `field`.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct KeyImport {
     pub field: String,
     /// The file's text (its key still sealed by the passphrase).
@@ -149,6 +154,32 @@ const ADDABLE: [ItemFieldType; 9] = [
 /// Whether a field's value is hidden until shown.
 pub fn concealed(kind: ItemFieldType) -> bool {
     matches!(kind, ItemFieldType::Concealed | ItemFieldType::Totp | ItemFieldType::SshKey)
+}
+
+impl Drop for Editor {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        for field in &mut self.fields {
+            field.value.zeroize();
+            let AddressFieldDetails { street, city, country, zip, state } = &mut field.address;
+            for part in [street, city, country, zip, state] {
+                part.zeroize();
+            }
+        }
+        if let Some(item) = &mut self.base {
+            for field in &mut item.fields {
+                field.value.zeroize();
+                if let Some(ItemFieldDetails::Otp(otp)) = &mut field.details {
+                    otp.code.zeroize();
+                }
+            }
+            item.notes.zeroize();
+        }
+        if let Some(import) = &mut self.key_import {
+            import.text.zeroize();
+        }
+        self.notes.zeroize();
+    }
 }
 
 impl Editor {
@@ -316,8 +347,18 @@ impl Editor {
 
     /// Whether saving would change anything.
     pub fn changed(&self) -> bool {
+        if self.key_import.is_some() {
+            return true;
+        }
         match &self.base {
-            None => !self.title.trim().is_empty() || self.fields.iter().any(|f| !f.value.is_empty()) || self.websites.iter().any(|w| !w.0.trim().is_empty()) || !self.notes.is_empty(),
+            None => {
+                !self.title.trim().is_empty()
+                    || self.fields.iter().any(|f| !f.value.is_empty() || f.address != AddressFieldDetails::default())
+                    || self.websites.iter().any(|w| !w.0.trim().is_empty())
+                    || !self.sections.is_empty()
+                    || !self.tags.trim().is_empty()
+                    || !self.notes.is_empty()
+            }
             Some(base) => {
                 self.vault != self.base_vault
                     || self.to_item(&[]).is_some_and(|i| {
@@ -328,6 +369,7 @@ impl Editor {
                         };
                         i.title != base.title
                             || i.notes != base.notes
+                            || i.sections != base.sections
                             || i.tags != base.tags
                             || i.websites != base.websites
                             || i.fields.len() != base.fields.len()

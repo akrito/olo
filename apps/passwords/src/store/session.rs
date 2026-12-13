@@ -66,6 +66,7 @@ struct Pending {
 pub(super) struct Session {
     cached: Option<([u8; 16], PasswordKey)>,
     pending: Option<Pending>,
+    pub(super) draft: Option<vault::draft::Draft>,
 }
 
 impl Session {

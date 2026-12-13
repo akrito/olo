@@ -1108,7 +1108,14 @@ impl View for MainView {
     type Message = MainMsg;
 
     fn message(&mut self, _: MainMsg, cx: &mut Cx<Self>) {
-        self.detail.update(cx, |_, cx| cx.invalidate());
+        let locked = app().lock.locked;
+        self.detail.update(cx, |detail, cx| {
+            if locked {
+                detail.form = None;
+                detail.reveals.clear();
+            }
+            cx.invalidate();
+        });
         cx.invalidate();
     }
 

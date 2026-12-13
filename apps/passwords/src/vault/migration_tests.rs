@@ -675,3 +675,49 @@ fn a_newer_vault_is_not_reported_as_damaged() {
         }
     });
 }
+
+#[test]
+fn a_lock_protects_a_changed_editor_until_the_next_verified_open() {
+    with_service("vault::migration_tests::a_lock_protects_a_changed_editor_until_the_next_verified_open", |_, _, _| {
+        use crate::edit::Editor;
+        let blob = olo_login_key::vault_key(b"ana", [3; 16]);
+        let mut editor = Editor::new_item(onepassword::ItemCategory::Login, 0, None);
+        editor.title = "Maps".to_owned();
+        editor.fields[1].value = "unfinished".to_owned();
+        editor.fields[1].reveal = true;
+        let (mut store, next) = worker();
+        let open = |store: &mut Store| {
+            store.open(Open::Verified(blob.clone(), OpenSource::Prompt));
+            let mut draft = None;
+            loop {
+                match next(store) {
+                    Reply::Draft(editor) => draft = Some(editor),
+                    Reply::Loaded => return draft,
+                    Reply::Locked(..) => panic!("the verified open failed"),
+                    _ => (),
+                }
+            }
+        };
+        assert!(open(&mut store).is_none());
+        store.close_with_draft(true, Some(Box::new(editor)));
+        store.open(Open::Cached);
+        assert!(matches!(next(&store), Reply::Locked(OpenSource::Biometric, Need::Password)));
+        // The next lock arrives before the UI takes the first reply.
+        assert!(open(&mut store).is_some(), "File Lock dropped the draft");
+        store.close(false);
+        let restored = open(&mut store).expect("a second lock lost the draft");
+        assert!(restored.title == "Maps" && restored.fields[1].value == "unfinished");
+        assert!(!restored.fields[1].reveal);
+        store.send(crate::store::Job::DraftTaken);
+        store.close(false);
+        assert!(open(&mut store).is_none(), "a discarded edit returned");
+
+        // A different vault under the same login must not inherit an edit.
+        store.close_with_draft(true, Some(restored));
+        store.open(Open::Cached);
+        assert!(matches!(next(&store), Reply::Locked(OpenSource::Biometric, Need::Password)));
+        let file = super::path();
+        fs::rename(&file, file.with_extension("saved")).unwrap();
+        assert!(open(&mut store).is_none(), "a replacement store received the old draft");
+    });
+}

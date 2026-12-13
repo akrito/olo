@@ -45,6 +45,7 @@ use onepassword::{Error, Item, ItemCreateParams, ItemOverview, ItemState, Result
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
+pub(crate) mod draft;
 pub(crate) mod migrate;
 pub(crate) mod receipt;
 mod sealed;

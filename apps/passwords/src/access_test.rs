@@ -173,8 +173,13 @@ fn run_case(case: &str) {
             let _ = go.lock().unwrap().recv();
         }
     }));
-    let result = a.lock.checked(LockMsg::Face(olo_system::face::Look::Match));
-    a.message(Box::new(result));
+    let edit_key = || olo_login_key::vault_key(b"ana", [5; 16]);
+    if case == "edit" {
+        a.open_verified(edit_key(), OpenSource::Prompt);
+    } else {
+        let result = a.lock.checked(LockMsg::Face(olo_system::face::Look::Match));
+        a.message(Box::new(result));
+    }
     while a.loading {
         a.message(pause.recv().unwrap());
     }
@@ -210,7 +215,7 @@ fn run_case(case: &str) {
     if matches!(case, "screen" | "edit") {
         let pending = (case == "edit").then(|| {
             let mut editor = Editor::new_item(ItemCategory::Login, 0, None);
-            editor.title = "sample draft".into();
+            editor.tags = "maps".into();
             a.editor = Some(editor);
             a.grants.allow(cli::Session::of_olo());
             let (ask, socket) = signin();
@@ -223,7 +228,7 @@ fn run_case(case: &str) {
         if let Some(socket) = pending {
             assert!(!a.grants.check(cli::Session::of_olo()), "an unsaved edit kept a grant alive");
             assert!(a.allow_shown.is_empty() && read_reply(&socket).is_none());
-            assert!(a.unlocked);
+            assert!(a.lock.locked && a.editor.is_none(), "an edit kept the vault open during a screen lock");
         } else {
             assert!(a.lock.locked);
         }
@@ -233,7 +238,12 @@ fn run_case(case: &str) {
         assert!(matches!(read_reply(&socket), Some(Response::Locked)));
         a.message(Box::new(ScreenLocked(false)));
         if case == "edit" {
-            assert_eq!(a.editor.as_ref().unwrap().title, "sample draft");
+            assert!(a.editor.is_none());
+            a.open_verified(edit_key(), OpenSource::Prompt);
+            while a.loading {
+                a.message(pause.recv().unwrap());
+            }
+            assert_eq!(a.editor.as_ref().unwrap().tags, "maps");
         } else {
             assert!(a.main.is_none());
             let (ask, _socket) = signin();

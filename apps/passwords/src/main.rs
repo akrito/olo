@@ -177,7 +177,6 @@ enum Then {
     Go(isize),
     New(ItemCategory),
     Close,
-    Lock,
 }
 
 /// Saved for an in-place upgrade.
@@ -2221,16 +2220,14 @@ impl Passwords {
         if on_screen() {
             return;
         }
-        if self.editor.as_ref().is_some_and(|e| e.changed()) {
-            self.ask_discard(Then::Lock);
-            return;
-        }
         self.receiver.file_lock();
         self.close_store(true);
     }
 
     fn close_store(&mut self, forget: bool) {
         self.retire_questions();
+        let draft = self.editor.take().filter(|e| e.changed()).map(Box::new);
+        self.ui.form_value = None;
         self.close_editor();
         if let Some(w) = self.problems.take().and_then(|p| p.window) {
             w.close();
@@ -2264,7 +2261,7 @@ impl Passwords {
         // A waiting plan holds secrets too; it is worked out again later.
         self.end_review();
         // Undo and the worker's copy both hold secrets.
-        self.store.close(forget);
+        self.store.close_with_draft(forget, draft);
         self.history.clear();
         self.sync = None;
         self.show_review = false;
@@ -2985,7 +2982,6 @@ impl Passwords {
             Then::Go(by) => self.go(by),
             Then::New(c) => self.new_item(c),
             Then::Close => self.quit(),
-            Then::Lock => self.do_lock(),
         }
         self.changed();
     }
@@ -3104,6 +3100,12 @@ impl Passwords {
             }
             Reply::Connected => self.now_unlocked(),
             Reply::Opened(opened) => self.opened(opened),
+            Reply::Draft(editor) => {
+                if !self.lock.locked && self.editor.is_none() {
+                    self.open_editor(*editor);
+                    self.store.send(Job::DraftTaken);
+                }
+            }
             Reply::Locked(source, need) => self.needs(source, need),
             Reply::Cleanup(pending) => self.cleanup = recovery::Cleanup::from(pending),
             Reply::Renamed { old, new } => {
@@ -3384,14 +3386,14 @@ impl Passwords {
     fn next_due(&self) -> Option<Instant> {
         let mut due: Vec<Instant> = Vec::new();
         // (Only what the tick would do something about: a sync not while
-        // one runs or its review is open, the lock not over an edit.
+        // one runs or its review is open.
         // Each is looked at again when those change.)
         let reviewing = self.review.as_ref().is_some_and(|r| r.window.is_some());
         if self.security.auto_sync && !self.lock.locked && self.conn == Conn::Ready && !self.settings.accounts.is_empty() && self.sync != Some(SyncState::Running) && !reviewing {
             due.extend(self.sync_due);
             due.extend(self.sync_asked.map(|t| t + SYNC_EVERY));
         }
-        if self.receiver.idle_due(self.last_use) && self.set_up() && !self.lock.locked && self.security.lock_minutes > 0 && !on_screen() && self.editor.as_ref().is_none_or(|e| !e.changed()) {
+        if self.receiver.idle_due(self.last_use) && self.set_up() && !self.lock.locked && self.security.lock_minutes > 0 && !on_screen() {
             due.push(self.last_use + Duration::from_secs(self.security.lock_minutes as u64 * 60));
         }
         due.extend(self.status.until());
@@ -3423,7 +3425,6 @@ impl Passwords {
             && !self.lock.locked
             && self.security.lock_minutes > 0
             && idle >= Duration::from_secs(self.security.lock_minutes as u64 * 60)
-            && self.editor.as_ref().is_none_or(|e| !e.changed())
             && !self.receiver.defer_idle(self.last_use)
         {
             self.close_store(false);
