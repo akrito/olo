@@ -6,9 +6,12 @@
 //! a sound is put back. One test: the server's address is the process's
 //! environment.
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use std::{
     io::{BufRead, BufReader},
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex, atomic::Ordering},
     time::{Duration, Instant},
@@ -99,16 +102,14 @@ fn play(file: &Path) {
 
 #[test]
 fn a_sound_of_a_set_loudness() {
-    let dir = PathBuf::from(format!("/var/tmp/olo-preview-loudness-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let (socket, file) = (dir.join("sound.sock"), dir.join("tone.wav"));
+    let dir = test_dir::new("volume");
+    let (socket, file) = (dir.path().join("sound.sock"), dir.path().join("tone.wav"));
     tone(&file, 2.5);
     // SAFETY: the only test in this process; set before any thread of
     // ours reads the environment.
     unsafe {
         std::env::set_var("PULSE_SERVER", format!("unix:{}", socket.display()));
-        std::env::set_var("PULSE_RUNTIME_PATH", &dir);
+        std::env::set_var("PULSE_RUNTIME_PATH", dir.path());
     }
     let soon = Duration::from_secs(5);
 
@@ -134,7 +135,8 @@ fn a_sound_of_a_set_loudness() {
     {
         let server = Server::start(&socket, &[("FAKESOUND_VOLUME", "44"), ("FAKESOUND_MUTED", "1")]);
         play(&file);
-        assert!(!server.says("stream", Duration::from_millis(300)), "{}", server.all());
+        assert!(server.says("client 0 gone", soon), "{}", server.all());
+        assert!(!server.all().contains("stream "), "muted output opened a stream\n{}", server.all());
     }
     // An output's volume lent and put back; left alone if it was changed
     // meanwhile (here, by a second lending).
@@ -148,9 +150,8 @@ fn a_sound_of_a_set_loudness() {
         let first = audio::lend_output(0.25).expect("lent");
         let second = audio::lend_output(0.5).expect("lent again");
         drop(first);
-        assert!(!server.says("set to 10.0% (it was 50.0%)", Duration::from_millis(300)), "changed since: not put back\n{}", server.all());
+        assert_eq!(audio::output().unwrap().level, 0.5, "the second volume should still be in effect");
         drop(second);
         assert!(server.says("set to 25.0% (it was 50.0%)", soon), "{}", server.all());
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

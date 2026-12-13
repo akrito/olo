@@ -8007,11 +8007,13 @@ dependencies = [
 name = "olo-fakesound"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "log",
  "olo-crash",
  "olo-preview",
  "olo-sync",
  "pulseaudio",
+ "tempfile",
 ]
 
 [[package]]
