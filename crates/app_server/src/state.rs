@@ -408,6 +408,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// The built-in display's accelerometer and light sensor, and what
     /// they're doing (sensors.rs).
     pub sensors: crate::sensors::Sensors,
+    /// The registered ASUS laptop keyboards, and what their row's keys
+    /// are doing (asus_keys.rs).
+    pub asus_rows: crate::asus_keys::Keyboards,
     /// Their Globe key, pressed alone (apple_keys.rs).
     pub globe: crate::apple_keys::Globe,
     /// The display a workspace was last switched on (its connector): the
@@ -1882,6 +1885,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             security_key_taps: Default::default(),
             apple_rows: Default::default(),
             sensors: Default::default(),
+            asus_rows: Default::default(),
             globe: Default::default(),
             last_display: None,
             pressed_display: None,
@@ -2013,6 +2017,13 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             if state.sensors.tilt.is_some() || state.sensors.light.is_some() {
                 state.listen_to_sensors();
             }
+        }
+        if let Some(changed) = state.power.keyboard_changed.take() {
+            let _ = state.handle.insert_source(changed, |event, _, state| {
+                if let smithay::reexports::calloop::channel::Event::Msg(raw) = event {
+                    state.keyboard_changed_by_hardware(raw);
+                }
+            });
         }
         if let Some(presence) = state.power.presence_rx.take() {
             let _ = state.handle.insert_source(presence, |event, _, state| {
