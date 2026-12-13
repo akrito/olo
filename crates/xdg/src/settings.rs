@@ -407,6 +407,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "rex", tab: "Remote Access", group: "", name: "Let your other devices reach this computer’s sessions over Tailscale", role: "CheckBox" },
     Setting { panel: "rex", tab: "Diagnostics", group: "", name: "Copy Version Info", role: "Button" },
     Setting { panel: "rex", tab: "Diagnostics", group: "", name: "Copy Debug Info", role: "Button" },
+    Setting { panel: "updates", tab: "General", group: "", name: "Check for system updates automatically", role: "CheckBox" },
     Setting { panel: "terminal", tab: "General", group: "Git Worktrees", name: "New ones go in", role: "TextInput" },
     Setting { panel: "terminal", tab: "General", group: "Git Worktrees", name: "Choose…", role: "Button" },
     Setting { panel: "terminal", tab: "General", group: "Administrator Commands", name: "Ask for sudo’s password in a window", role: "CheckBox" },
