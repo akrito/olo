@@ -5434,7 +5434,9 @@ it.
   `on_pick` reports the day clicked and `on_turn` the month requested.
   `month::Day` is a plain day (`number()` counts days from 1970).
   `said` formats a full date, `date` can use short month names and omit
-  the year, and `month_year` formats a month heading. `parse_date`
+  the year, `short_with_weekday` puts the short weekday before the short
+  date ("Mon May 22", "Mo. 22. Mai": Deskbar's clock), and `month_year`
+  formats a month heading. `parse_date`
   reads the displayed date with its year, or an ISO date. Calendar and
   To-Do use it alongside their existing typed-date input. `month::turned`
   changes the displayed month. 168 × 177 points
@@ -28998,9 +29000,27 @@ corner-to-row switch cannot clobber the display width.
   left, the active workspace's applications as buttons sharing the
   middle (`row_team_rects`, separated by `metrics::TIGHT`, clamped on
   narrow frames, up to `ROW_BUTTON_MAX`), and the tray's icons in a
-  20 pt well (`ROW_WELL_H`) before a `WIDTH`-wide clock (`ROW_CLOCK_W`)
-  so `show_seconds` and localized dates fit without clipping. A row
-  does not fold and shows no widgets or other workspaces.
+  20 pt well (`ROW_WELL_H`) before the clock. The row's clock sets its
+  date and time on one line with a word space between them, in a box as
+  wide as that line (`measure_clock`'s `row_w`, kept in `clock_fit`
+  until the date, the clock's style or the scale changes). The time is
+  measured at its widest in the clock's style
+  (`status::clock_time_forms`, each digit the font's widest), so the
+  tray keeps its place as the seconds change and moves only when the
+  date does. The column's clock keeps the date at the left and the time
+  at the right of its full width. A row does not fold and shows no
+  widgets or other workspaces.
+- *The clock's words.* The date is in Olo's language and the region's
+  order (`status::clock_text`, from the kit's
+  `month::Day::short_with_weekday`): "Mon May 22", "Mo. 22. Mai". The
+  clock's tip, the first line of its menu (`status::long_date`) and
+  Preferences' "Deskbar shows" line use the same words. Where the date
+  and the time don't fit side by side in the column, at least
+  `metrics::LABEL_GAP` apart, the column leaves the weekday out
+  (`ClockFit::column_weekday`) and the tip still names the day. Only a
+  12-hour clock needs that: with seconds, on most days in Spanish and
+  Brazilian Portuguese and a few in French; without them, a few days in
+  Spanish. A row has room for the whole date.
 - `place` is an `Option`: `DeskbarSettings::default()` sets
   `Some(Spot::TopRight)` so Preferences' Defaults and Revert reset it,
   while JSON omitting `"place"` (or `"deskbar"`) deserializes as `None`
