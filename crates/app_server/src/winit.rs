@@ -72,6 +72,8 @@ impl DmabufHandler for AnvilState<WinitData> {
 
 impl Backend for WinitData {
     const HAS_GESTURES: bool = true;
+    /// (Nested in a window on the developer's own desktop.)
+    const LOCAL_SCREENS: bool = true;
 
     fn seat_name(&self) -> String {
         String::from("winit")

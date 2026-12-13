@@ -275,6 +275,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *04:56* — Status > Ports shows the local address for each forwarded port. Select a row to open it in a browser, copy the address or stop forwarding.
 
 ![Armada forwards a host port](2026-12-13/045654-armada-forwards-a-host-port.png)
+### Camera: a capture cancelled when its window goes out of sight
+
+*17:47* — Camera counts down for another program only once app_server says a person sees its window. Covering, minimizing or moving the window off its screen, or the screen locking, turning off or being unplugged, cancels the request before the shutter, and the window then says why.
+
+![Camera: a capture cancelled when its window goes out of sight](2026-12-13/174745-camera-a-capture-cancelled-when-its-window-goes-.png)
+
+### Camera: a video with no microphone says it has no sound
+
+*17:47* — With Confirm on Screen on and no microphone to name, the alert says the video will be saved without sound. With a microphone, Camera records from the one the alert named, even if the default changes after OK.
+
+![Camera: a video with no microphone says it has no sound](2026-12-13/174745-camera-a-video-with-no-microphone-says-it-has-no.png)
+
 ### Preferences: a Camera pane
 
 *14:45* — Confirm on Screen makes Camera name the camera, the microphone and the folder, and wait for OK, before another program's capture. Saving as the preview shows them brings back mirrored photos and videos; they are no longer mirrored by default.

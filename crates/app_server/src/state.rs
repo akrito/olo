@@ -2372,6 +2372,14 @@ pub trait Backend {
     /// Running as the real desktop session (not nested for development).
     /// Only then do we touch user-global settings like the GTK colour scheme.
     const IS_SESSION: bool = false;
+    /// Its displays are screens a person in front of this computer sees
+    /// (not a headless app_server's virtual ones).
+    const LOCAL_SCREENS: bool = false;
+    /// Whether `output` is lit (not switched off on its own: the lid
+    /// closed, the built-in panel at the bottom of its brightness).
+    fn output_on(&self, _output: &Output) -> bool {
+        true
+    }
     fn seat_name(&self) -> String;
     /// Push touchpad/mouse settings to input devices.
     fn apply_input_settings(&mut self, _settings: &olo_protocol::Settings) {}

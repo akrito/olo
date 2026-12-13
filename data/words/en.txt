@@ -543,6 +543,7 @@ Another Window
 Another account
 Another program asked Camera for a photo with {}. It will be saved to {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
 Another program asked for a photo. Press Escape to cancel.
 Another program asked for a video. Press Escape to cancel.
 Another program has the phone
@@ -550,6 +551,8 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Another program is using {}.
 Another program set the fans’ curves
+Another program’s photo was cancelled because Camera’s window was out of sight.
+Another program’s video was cancelled because Camera’s window was out of sight.
 Another skill of this name is there
 Answer
 Answer 1Password’s op command
@@ -7481,7 +7484,6 @@ the last backup didn’t finish ({})
 the last {n} hours
 the last {n} minutes
 the last {n} seconds
-the microphone
 the newest {}
 the package {}
 the phone didn't take it: {}

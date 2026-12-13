@@ -1640,6 +1640,9 @@ Outro programa pediu à Câmera uma foto com {}. Ela será salva em {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
 Outro programa pediu à Câmera um vídeo com {} e {}. Ele será salvo em {}.
 
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+Outro programa pediu à Câmera um vídeo com {}, sem som. Ele será salvo em {}.
+
 Another program asked for a photo. Press Escape to cancel.
 Outro programa pediu uma foto. Pressione Escape para cancelar.
 
@@ -1660,6 +1663,12 @@ Outro programa está usando {}.
 
 Another program set the fans’ curves
 Outro programa definiu as curvas das ventoinhas
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+A foto de outro programa foi cancelada porque a janela da Câmera não estava visível.
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+O vídeo de outro programa foi cancelado porque a janela da Câmera não estava visível.
 
 Another skill of this name is there
 Há outra habilidade com este nome lá
@@ -22541,9 +22550,6 @@ other: os últimos {n} minutos
 the last {n} seconds
 one: o último {n} segundo
 other: os últimos {n} segundos
-
-the microphone
-o microfone
 
 the newest {}
 os {} mais recentes

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use olo_protocol::{Client, Event, EventKind, PowerStatus, Reply, Request, Settings};
+use olo_protocol::{Client, Event, EventKind, PowerStatus, Reply, Request, Settings, Sight};
 
 /// The settings now, asked once (a local round trip; fine at startup).
 pub fn current() -> Option<Settings> {
@@ -11,6 +11,66 @@ pub fn current() -> Option<Settings> {
     match Client::connect().ok()?.request(&Request::GetSettings).ok()? {
         Reply::Settings { settings } => Some(settings),
         _ => None,
+    }
+}
+
+/// app_server's power status now, asked once (a local round trip).
+pub fn power_now() -> Option<PowerStatus> {
+    olo_protocol::socket_path()?;
+    match Client::connect().ok()?.request(&Request::PowerStatus).ok()? {
+        Reply::Power { status } => Some(status),
+        _ => None,
+    }
+}
+
+/// Whether a person can see this process's window `surface` (its
+/// `wl_surface`'s protocol id), from app_server: `f` is called on a
+/// thread with each [`Sight`], the first at once, until the watch is
+/// dropped. `f(None)` says the watch couldn't start or has ended (no
+/// app_server, one from before the request, a restart of it), once.
+pub fn watch_sight(surface: u32, f: impl Fn(Option<Sight>) + Send + 'static) -> SightWatch {
+    let watch = SightWatch(std::sync::Arc::default());
+    let shared = watch.0.clone();
+    let started = std::thread::Builder::new().name("sight-watch".into()).spawn(move || {
+        let watched = (|| {
+            let mut client = Client::connect().ok()?;
+            {
+                let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
+                if s.0 {
+                    return Some(());
+                }
+                s.1 = client.closer().ok();
+            }
+            if !matches!(client.request(&Request::WatchSight { surface }).ok()?, Reply::Ok) {
+                return None;
+            }
+            while let Ok(reply) = client.read() {
+                if let Reply::Event { event: Event::SightChanged { sight } } = reply {
+                    f(Some(sight));
+                }
+            }
+            None
+        })();
+        if watched.is_none() && !shared.lock().unwrap_or_else(|e| e.into_inner()).0 {
+            f(None);
+        }
+    });
+    if started.is_err() {
+        tracing::warn!("couldn't start a thread to watch whether the window is seen");
+    }
+    watch
+}
+
+/// A [`watch_sight`] under way: dropped, it ends.
+pub struct SightWatch(std::sync::Arc<std::sync::Mutex<(bool, Option<std::os::unix::net::UnixStream>)>>);
+
+impl Drop for SightWatch {
+    fn drop(&mut self) {
+        let mut s = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        s.0 = true;
+        if let Some(stream) = s.1.take() {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
     }
 }
 

@@ -1835,7 +1835,22 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   new folder windows open in, column view by default) this way.
   `update(edit)` changes them from an app (read, `edit`, `SetSettings`, on
   a thread), and `watch_power(f)` follows `PowerStatus` the same way
-  (the screen locking, the displays sleeping).
+  (the screen locking, the displays sleeping); `power_now()` reads it
+  once. `watch_sight(surface, f)` asks app_server whether a person can
+  see one of the process's own windows (`Request::WatchSight`, the
+  window's `cx.surface_id()`): `f` gets a `Sight` on a thread at once
+  and at each change (`seen`, what hides it if not, its display and
+  whether that is one of the computer's screens), or `None` once if
+  app_server can't be asked. Dropping the returned `SightWatch` ends
+  it. app_server works it out at each tick while a connection watches
+  (sight.rs), and does nothing for it otherwise. A window is seen when
+  all its content is on a lit display with nothing over it: no window
+  above it, no panel, no Focus mode, overview, Twitcher, keyboard hints
+  or upgrade veil. It must not be minimized, rolled up, behind another
+  tab, on a workspace no display shows or still undrawn, and the screen
+  must be unlocked, awake and free of the screen saver. When the
+  display a window was seen on is unplugged, the next `Sight` says
+  `Disconnected`. Camera uses it for other programs' captures.
 * **Menus for the command palette** (`olo_kit::commands`, automatic):
   every kit app answers on `$XDG_RUNTIME_DIR/olo-menus-<pid>.sock`
   with the menu bar of its last active window, flattened
@@ -6630,7 +6645,11 @@ for a 3-second `sleep`.
 * Olo's apps notice the lost connection (olo-kit's
   `upgrade::lost_compositor`), save their state (`olo_kit::on_upgrade`),
   re-execute themselves (same pid and arguments) and read it back with
-  `olo_kit::restored_state()` at start-up; the Wayland client's connect waits up to
+  `olo_kit::restored_state()` at start-up. Every re-execution sets
+  `OLO_RESTARTED`, whether or not there was state to carry, so
+  `olo_kit::restore::restarted()` tells a program started again with
+  the same arguments from a fresh start (Camera refuses a command
+  line's capture that comes back with nothing it can read); the Wayland client's connect waits up to
   15 s for app_server to be back. An upgrade of an app's own binary
   does the same when olo-session signals it (SIGURG), unless
   `upgrade_waits_while` says it is doing something re-executing would
@@ -17055,30 +17074,56 @@ recording's bubble does.
   the palette's) brings the window forward and counts down from the
   person's timer, at least 3 seconds, with the shutter as Cancel and
   "Another program asked for a photo. Press Escape to cancel." at the
-  top of the preview from the moment it comes. With Preferences ▸
-  Camera ▸ Confirm on Screen (`CameraSettings::confirm_on_screen`, off
-  by default; an `Option`, as `save_as_previewed` is, so an older client
+  top of the preview from the moment it comes. With Preferences ▸ Camera
+  ▸ Confirm on Screen (`CameraSettings::confirm_on_screen`, off by
+  default; an `Option`, as `save_as_previewed` is, so an older client
   saving another setting leaves it as it was: app_server's
-  `keep_omitted_rex_settings`), an alert first names the camera, the microphone (a
-  video's; `olo_system::audio`'s default input) and where the file goes,
-  and the countdown starts only after OK. A request is refused, and the
-  command line says why, when nobody would see it: no display for the
-  computer's own cameras (the command line refuses at once; the
-  stand-ins run headless for tests), the screen locked, asleep or
-  showing the screen saver (`settings::watch_power`), or the window out
-  of sight once the countdown or the alert is up. It is also refused
-  when the person cancels or declines, closes the window first, or the
-  camera hasn't opened within 15 seconds. A socket request while
-  another is pending or a video records is not taken (its `ok` is
-  false); Stop Recording is anyone's. Each request runs once. Camera
-  marks itself busy while a request, a recording or a save is under way,
-  and an upgrade waits for it (`olo_kit::upgrade_waits_while`). If the
-  program re-executes anyway (app_server restarting), `save_state`
-  finishes the recording, waits for what is being saved (at most 1.8 s)
-  and keeps the command line's request in the state handed over: one
-  that ended is answered by the program that comes back, which prints
-  the same JSON and captures nothing, and one not yet captured starts
-  again from its countdown.
+  `keep_omitted_rex_settings`), an alert first names the camera, the
+  microphone (a video's: the default input as Sound Preferences shows
+  it) and where the file goes. Once the window is in sight and the
+  camera is open, Camera reads the settings and the power status again
+  on a worker (`settings::current`, `settings::power_now`), and refuses
+  the request if either read fails or the screen is locked, asleep or
+  showing the screen saver. After the person's OK (or at once, without
+  Confirm on Screen) it asks app_server whether the person sees the
+  window (`settings::watch_sight`), and the countdown starts only once
+  app_server says so. For the computer's own cameras the window must
+  also be on one of the computer's screens (`Sight::local`); a stand-in
+  counts on a headless app_server's virtual screen too, for tests and
+  pictures. From then to the shutter, anything that hides the window
+  ends the request, with the reason app_server gave: covered, minimized,
+  on another workspace, off its screen, the display off, locked or
+  unplugged. The window then says another program's photo or video was
+  cancelled because Camera's window was out of sight. A video records
+  from the microphone the alert named, even if the default changes after
+  OK (`record::Microphone::Named`: the default source, which is the
+  voice service's while it processes that microphone; once the default
+  moves to another, that microphone directly, without the processing).
+  The recording fails, with why, if that microphone is gone. With no
+  microphone to name, the alert says the video will be without sound,
+  and it has none. A request is refused, and the command line says why,
+  when nobody would see it: no display for the computer's own cameras
+  (the command line refuses at once; the stand-ins run headless for
+  tests), app_server not saying within 15 seconds that the person sees
+  the window, or the window out of sight once the alert is up. It is
+  also refused when the person cancels or declines, closes the window
+  first, or the camera hasn't opened within 15 seconds. A socket request
+  while another is pending, a video records or a capture is being saved
+  is not taken (its `ok` is false): the shutter and File ▸ Take Photo
+  and Start Recording are disabled until the save is done. Stop
+  Recording is anyone's. Each request runs once. Camera marks itself
+  busy while a request, a recording or a save is under way, and an
+  upgrade waits for it (`olo_kit::upgrade_waits_while`). If the program
+  re-executes anyway (app_server restarting), `save_state` finishes the
+  recording, waits for what is being saved (at most 1.8 s) and keeps the
+  command line's request in the state handed over: one that ended is
+  answered by the program that comes back, which prints the same JSON
+  and captures nothing, and one not yet captured starts again from its
+  countdown. A program that comes back (`restore::restarted()`) with no
+  state, or state it can't read, refuses the command line's request
+  rather than start it over. The tests run Camera against a stand-in
+  app_server in the test's process (apps/camera/tests/desk), which
+  answers what each test says.
 - **The preview's cost.** The camera's worker converts each frame
   straight to the preview's size in device pixels (`stream::fit`:
   halved while it is twice that size or more, then bilinear), and the

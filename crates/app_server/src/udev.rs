@@ -626,6 +626,10 @@ impl Backend for UdevData {
     const HAS_RELATIVE_MOTION: bool = true;
     const HAS_GESTURES: bool = true;
     const IS_SESSION: bool = true;
+    const LOCAL_SCREENS: bool = true;
+    fn output_on(&self, output: &Output) -> bool {
+        !self.outputs_off.contains(&output.name())
+    }
     fn pointer_trace(&mut self, output: &str) -> Vec<olo_protocol::PointerFrame> {
         self.backends.values_mut().flat_map(|b| b.surfaces.values_mut()).find(|s| s.output.name() == output).map(|s| s.pacing.pointer.iter().cloned().collect()).unwrap_or_default()
     }

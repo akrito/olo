@@ -896,6 +896,17 @@ Reading the window's geometry in a post-commit hook gives the previous
 buffer's size. That made top and left resizes place a window one commit
 behind (pull request #19, 2026-12-11).
 
+### A surface's protocol id names it only within its connection
+
+A `wl_surface`'s protocol id is numbered per Wayland connection. A
+program normally has one connection, so app_server names one of its
+windows by the process (`SO_PEERCRED`) and the id (`Request::WatchSight`,
+`Request::SetWindowUnread`). The live test clients of app_server's tests
+(`touch_input_tests::Window`) are separate connections in the test's own
+process, and each makes the same objects in the same order, so their
+windows share pid and id. `Window::framed_apart(rig, n, spare)` makes
+`spare` surfaces first, so its window's id differs (2026-12-13).
+
 ### A program with no network, without root
 
 `unshare -rn PROGRAM` runs it in a network of its own with only
@@ -4920,7 +4931,10 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
 - The pre-commit hook runs rustfmt on each staged Rust file. Rustfmt
   follows `mod` declarations and can leave another file changed and
   unstaged. Formatting `crates/protocol/src/lib.rs` also formatted
-  `updates.rs` on this Mac.
+  `updates.rs` on this Mac. Build again after undoing such changes by
+  hand. One reverse patch also dropped a closing brace in Camera's
+  view.rs, and that commit was pushed without compiling (fd12bbd76,
+  pull request #59, 2026-12-13).
 - **The trackpad's y runs from its top edge (−7363) to its bottom
   (163)**, the M2 pads' way round: palms resting while typing (the
   pad's top corners) sat near −6900, a heel on the bottom edge near

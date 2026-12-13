@@ -101,12 +101,19 @@ impl Sound {
     /// sound stops reaching the file after it started (its encoder
     /// failed), once.
     pub fn start(which: Which, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
-        let (computer, microphone) = (format!("{what}: the computer's sound"), format!("{what}: the microphone"));
+        Self::start_from(which, None, what, start, paused, trouble)
+    }
+
+    /// [`Sound::start`] with the microphone the sound server names
+    /// `microphone` (`Device::name`), not whichever is the default: the
+    /// one a person agreed to. It fails if that microphone isn't there.
+    pub fn start_from(which: Which, microphone: Option<&str>, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
+        let (computer, named) = (format!("{what}: the computer's sound"), format!("{what}: the microphone"));
         let sources: Vec<(Option<&str>, &str)> = match which {
             Which::Nothing => return Err("no sound asked for".into()),
             Which::Computer => vec![(Some(COMPUTER), &computer)],
-            Which::Microphone => vec![(None, &microphone)],
-            Which::Both => vec![(Some(COMPUTER), &computer), (None, &microphone)],
+            Which::Microphone => vec![(microphone, &named)],
+            Which::Both => vec![(Some(COMPUTER), &computer), (microphone, &named)],
         };
         let aac = Aac::new(RATE, 2, BITRATE)?;
         let track = aac.track();

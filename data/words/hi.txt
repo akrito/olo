@@ -1640,6 +1640,9 @@ Another program asked Camera for a photo with {}. It will be saved to {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
 किसी दूसरे प्रोग्राम ने कैमरा से {} और {} से वीडियो माँगा है। यह {} में सहेजा जाएगा।
 
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+किसी दूसरे प्रोग्राम ने कैमरा से {} से बिना आवाज़ का वीडियो माँगा है। यह {} में सहेजा जाएगा।
+
 Another program asked for a photo. Press Escape to cancel.
 किसी दूसरे प्रोग्राम ने फ़ोटो माँगी है। रद्द करने के लिए Escape दबाएँ।
 
@@ -1660,6 +1663,12 @@ Another program is using {}.
 
 Another program set the fans’ curves
 किसी दूसरे प्रोग्राम ने पंखों के वक्र तय किए हैं
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+किसी दूसरे प्रोग्राम का फ़ोटो रद्द कर दिया गया, क्योंकि कैमरा की विंडो दिख नहीं रही थी।
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+किसी दूसरे प्रोग्राम का वीडियो रद्द कर दिया गया, क्योंकि कैमरा की विंडो दिख नहीं रही थी।
 
 Another skill of this name is there
 वहाँ इसी नाम का कोई दूसरा स्किल है
@@ -22541,9 +22550,6 @@ other: पिछले {n} मिनट
 the last {n} seconds
 one: पिछले {n} सेकंड
 other: पिछले {n} सेकंड
-
-the microphone
-माइक्रोफ़ोन
 
 the newest {}
 नवीनतम {}

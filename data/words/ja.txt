@@ -1633,6 +1633,9 @@ Another program asked Camera for a photo with {}. It will be saved to {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
 ほかのプログラムが「カメラ」に{}と{}でのビデオを求めました。{}に保存されます。
 
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+ほかのプログラムが「カメラ」に{}での音声なしのビデオを求めました。{}に保存されます。
+
 Another program asked for a photo. Press Escape to cancel.
 ほかのプログラムが写真を求めました。Escapeでキャンセルします。
 
@@ -1653,6 +1656,12 @@ Another program is using {}.
 
 Another program set the fans’ curves
 別のプログラムがファン曲線を設定しています
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+「カメラ」のウィンドウが見えていなかったため、ほかのプログラムの写真はキャンセルされました。
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+「カメラ」のウィンドウが見えていなかったため、ほかのプログラムのビデオはキャンセルされました。
 
 Another skill of this name is there
 同じ名前の別のスキルがあります
@@ -22443,9 +22452,6 @@ other: 過去{n}分間
 
 the last {n} seconds
 other: 過去{n}秒間
-
-the microphone
-マイク
 
 the newest {}
 最新の{}

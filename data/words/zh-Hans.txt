@@ -1633,6 +1633,9 @@ Another program asked Camera for a photo with {}. It will be saved to {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
 另一个程序请求“相机”用 {} 和 {} 录制视频。视频将存储到 {}。
 
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+另一个程序请求“相机”用 {} 录制无声视频。视频将存储到 {}。
+
 Another program asked for a photo. Press Escape to cancel.
 另一个程序请求拍照。按 Escape 取消。
 
@@ -1653,6 +1656,12 @@ Another program is using {}.
 
 Another program set the fans’ curves
 另一个程序设置了风扇曲线
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+由于“相机”的窗口不可见，另一个程序请求的照片已取消。
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+由于“相机”的窗口不可见，另一个程序请求的视频已取消。
 
 Another skill of this name is there
 那里已有同名的其他技能
@@ -22443,9 +22452,6 @@ other: 过去 {n} 分钟
 
 the last {n} seconds
 other: 过去 {n} 秒
-
-the microphone
-麦克风
 
 the newest {}
 最新的 {}

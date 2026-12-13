@@ -16,11 +16,12 @@
 //!   records a video, `ID` a camera's key, node or name (else the camera
 //!   chosen in Camera). Each opens the window, waits for the person's OK
 //!   when Preferences ▸ Camera asks for that, and counts down from at
-//!   least 3 with a Cancel button, so the person sees the camera on, then
-//!   prints the file's path and whether it is mirrored as JSON, or why it
-//!   couldn't (no display, the window out of sight, cancelled, a camera
-//!   that isn't connected). An agent's Take Photo or Start Recording
-//!   through the commands socket goes the same way.
+//!   least 3 with a Cancel button once app_server says the person sees
+//!   the window, so the person sees the camera on, then prints the
+//!   file's path and whether it is mirrored as JSON, or why it couldn't
+//!   (no display, the window covered or out of sight, the screen locked,
+//!   cancelled, a camera that isn't connected). An agent's Take Photo or
+//!   Start Recording through the commands socket goes the same way.
 //!
 //! `OLO_CAMERA_FAKE` gives Camera stand-ins instead (`olo_camera::Source`).
 

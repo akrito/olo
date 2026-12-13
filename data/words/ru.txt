@@ -1654,6 +1654,9 @@ Another program asked Camera for a photo with {}. It will be saved to {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
 Другая программа попросила «Камеру» записать видео с {} и {}. Оно будет сохранено в {}.
 
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+Другая программа попросила «Камеру» записать видео с {}, без звука. Оно будет сохранено в {}.
+
 Another program asked for a photo. Press Escape to cancel.
 Другая программа попросила фото. Нажмите Escape для отмены.
 
@@ -1674,6 +1677,12 @@ Another program is using {}.
 
 Another program set the fans’ curves
 Кривые вентиляторов задала другая программа
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+Фото другой программы отменено, потому что окна «Камеры» не было видно.
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+Видео другой программы отменено, потому что окна «Камеры» не было видно.
 
 Another skill of this name is there
 Там уже есть другой навык с этим именем
@@ -22737,9 +22746,6 @@ one: за последнюю {n} секунду
 few: за последние {n} секунды
 many: за последние {n} секунд
 other: за последние {n} секунды
-
-the microphone
-микрофон
 
 the newest {}
 последние {}

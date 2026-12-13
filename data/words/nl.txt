@@ -1640,6 +1640,9 @@ Een ander programma vroeg Camera om een foto met {}. Die wordt bewaard in {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
 Een ander programma vroeg Camera om een video met {} en {}. Die wordt bewaard in {}.
 
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+Een ander programma vroeg Camera om een video met {}, zonder geluid. Die wordt bewaard in {}.
+
 Another program asked for a photo. Press Escape to cancel.
 Een ander programma vroeg om een foto. Druk op Escape om te annuleren.
 
@@ -1660,6 +1663,12 @@ Een ander programma gebruikt {}.
 
 Another program set the fans’ curves
 Een ander programma heeft de ventilatorcurves ingesteld
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+De foto van een ander programma is geannuleerd omdat het venster van Camera niet in zicht was.
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+De video van een ander programma is geannuleerd omdat het venster van Camera niet in zicht was.
 
 Another skill of this name is there
 Daar staat een andere skill met deze naam
@@ -22541,9 +22550,6 @@ other: de afgelopen {n} minuten
 the last {n} seconds
 one: de afgelopen {n} seconde
 other: de afgelopen {n} seconden
-
-the microphone
-de microfoon
 
 the newest {}
 de nieuwste {}

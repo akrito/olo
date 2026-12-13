@@ -51,6 +51,21 @@ pub struct Recording {
     worker: JoinHandle<Result<(), String>>,
 }
 
+/// Where a recording's sound comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Microphone {
+    /// Nowhere: the video has no sound.
+    Off,
+    /// The sound server's default microphone when the recording starts.
+    Default,
+    /// The microphone the person agreed to (`mic`, its `Device::name`),
+    /// whichever is the default by then, recorded from `source`: itself,
+    /// or the voice service's processed source while that listens to it.
+    /// Once the voice service listens to another, `mic` is recorded
+    /// directly, without its processing.
+    Named { source: String, mic: String },
+}
+
 /// What a recording left: its file, how long it is, and whether it is
 /// flipped left to right.
 #[derive(Debug, Clone)]
@@ -62,25 +77,52 @@ pub struct Saved {
 
 impl Recording {
     /// Starts a recording into `file` (made new at `path`), `size` as the
-    /// camera streams, with the microphone when `sound`, flipped left to
-    /// right when `mirrored`. The feed goes to the camera's thread;
-    /// dropping it ends the recording. `trouble` hears, on another
-    /// thread, if the sound stops reaching the file once it has started.
-    pub fn start(path: PathBuf, file: File, size: (u32, u32), sound: bool, mirrored: bool, trouble: impl Fn(String) + Send + 'static) -> Result<(Recording, Feed), String> {
+    /// camera streams, its sound from `microphone`, flipped left to right
+    /// when `mirrored`. The feed goes to the camera's thread; dropping it
+    /// ends the recording. `trouble` hears, on another thread, if the
+    /// sound stops reaching the file once it has started. A microphone
+    /// named that isn't there fails it: the person agreed to that one.
+    pub fn start(path: PathBuf, file: File, size: (u32, u32), microphone: Microphone, mirrored: bool, trouble: impl Fn(String) + Send + 'static) -> Result<(Recording, Feed), String> {
         let (w, h) = size;
         let mut encoder = olo_video::H264::for_camera(w, h, 30)?;
         encoder.mirror(mirrored);
         let mut mp4 = olo_video::Mp4::create_in(file, w, h, TIMESCALE, olo_video::Codec::H264).map_err(|e| e.to_string())?;
         mp4.mark_olo();
         let started = Instant::now();
-        let (sound, silent) = if sound {
-            match olo_video::sound::Sound::start(olo_video::sound::Which::Microphone, "Camera", started, &NEVER, trouble) {
-                Ok(s) => (Some(s), None),
-                Err(e) => (None, Some(e)),
+        let named = match &microphone {
+            Microphone::Off => return Self::begin(path, encoder, mp4, started, None, Some("there was no microphone".into()), mirrored),
+            Microphone::Default => None,
+            Microphone::Named { source, mic } => {
+                // (The sound server could quietly take the default for a
+                // microphone it no longer has: asked first.)
+                let devices = olo_system::audio::devices().map_err(|e| format!("the sound server can't be asked about the microphone: {e}"))?;
+                if !devices.inputs.iter().any(|d| d.name == *mic) {
+                    return Err("the microphone the person agreed to isn't connected any more".into());
+                }
+                // (The voice service's source is the default microphone's,
+                // whichever that is now.)
+                let moved = source != mic && devices.default_device(olo_system::audio::Kind::Input).is_none_or(|d| d.name != *mic);
+                Some(if moved { mic.as_str() } else { source.as_str() })
             }
-        } else {
-            (None, None)
         };
+        let (sound, silent) = match olo_video::sound::Sound::start_from(olo_video::sound::Which::Microphone, named, "Camera", started, &NEVER, trouble) {
+            Ok(s) => (Some(s), None),
+            Err(e) if named.is_some() => return Err(format!("the microphone the person agreed to couldn't be opened: {e}")),
+            Err(e) => (None, Some(e)),
+        };
+        Self::begin(path, encoder, mp4, started, sound, silent, mirrored)
+    }
+
+    /// The recorder's thread started, with the sound found.
+    fn begin(
+        path: PathBuf,
+        encoder: olo_video::H264,
+        mp4: olo_video::Mp4,
+        started: Instant,
+        sound: Option<olo_video::sound::Sound>,
+        silent: Option<String>,
+        mirrored: bool,
+    ) -> Result<(Recording, Feed), String> {
         let (tx, rx) = sync_channel(1);
         let frames = Arc::new(AtomicU32::new(0));
         let counted = frames.clone();

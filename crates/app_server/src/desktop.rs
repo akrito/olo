@@ -1122,6 +1122,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.last_window_infos = infos.clone();
             self.ipc.broadcast(Event::WindowsChanged { windows: infos });
         }
+        self.tell_sight_watchers();
     }
 
     // ---- workspaces ----------------------------------------------------

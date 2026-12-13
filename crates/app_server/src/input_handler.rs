@@ -2957,3 +2957,7 @@ mod touch_input_tests;
 #[cfg(all(test, feature = "udev"))]
 #[path = "bundle_input_tests.rs"]
 mod bundle_input_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "sight_tests.rs"]
+mod sight_tests;

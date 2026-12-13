@@ -36,7 +36,7 @@ fn the_camera_is_off_while_its_window_is_out_of_sight_and_once_it_closes() {
     let _lint = olo_kit::lint::Lint::new();
     let dir = folder(&[("a", "Test A")]);
     let cams = dir.path().join("cams");
-    let watch = Watch::new(&[&cams]);
+    let watch = Watch::new(&[&cams], watch::guard());
     let window = open(&cams, None);
     watch.until("the camera on", || on(&cams, "a"));
     window.update(|_, cx| cx.headless_suspended(true));
@@ -56,7 +56,7 @@ fn the_chosen_camera_is_remembered_waits_and_comes_back() {
     let _lint = olo_kit::lint::Lint::new();
     let dir = folder(&[("a", "Test A"), ("b", "Test B")]);
     let cams = dir.path().join("cams");
-    let watch = Watch::new(&[&cams]);
+    let watch = Watch::new(&[&cams], watch::guard());
     let store = dir.path().join("camera.json");
     let window = open(&cams, Some(store.clone()));
     watch.until("the first camera on", || on(&cams, "a"));
