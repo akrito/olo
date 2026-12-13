@@ -2076,7 +2076,7 @@ mod tests {
             parts
         };
         let names = |parts: &[olo_kit_base::commands::UiNode]| parts.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>();
-        let mut was: Vec<String> = Vec::new();
+        let mut pages = Vec::new();
         // (From the window's least width, `MIN_WIDTH`.)
         for width in (348..=1000).step_by(4).map(|w| w as f32) {
             let (nodes, _) = drawn_sized(&window, width, 680.0, |nodes| !footer(nodes).is_empty());
@@ -2093,8 +2093,14 @@ mod tests {
                     assert!(part.x >= before.x + before.width - 0.5, "at {width}, “{name}” is over the part before it: {:?}", names(&parts));
                 }
             }
-            let now = names(&parts);
-            assert!(was.iter().all(|name| now.contains(name)), "wider, at {width}, the footer lost a part: {was:?} to {now:?}");
+            pages.push((side - parts[0].x, names(&parts)));
+        }
+        // When the tabs unfold, their panel takes room on both sides. In Russian
+        // the page at 696 points was narrower than the one at 692.
+        pages.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut was: Vec<String> = Vec::new();
+        for (width, now) in pages {
+            assert!(was.iter().all(|name| now.contains(name)), "on a wider page ({width}), the footer lost a part: {was:?} to {now:?}");
             was = now;
         }
         assert_eq!(was.len(), 7, "at 1000 not every part of the footer: {was:?}");
