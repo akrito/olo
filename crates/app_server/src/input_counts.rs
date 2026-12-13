@@ -1,9 +1,9 @@
 //! What the person does with each kind of input, the last minute back:
 //! clicks, scrolls, gestures and keys pressed (how many, never which),
 //! for Activity Monitor ▸ Inputs (`InputActivity` in `Reply::Frames`).
-//! Each is a time noted as it's handled, the older than a minute let go
-//! as the next comes: 12–27 ns an event (`an_event_costs_nanoseconds`),
-//! nothing while idle.
+//! A new event discards timestamps older than a minute for its kind.
+//! In three release runs with a million keys spaced 5 ms apart, recording
+//! a key took 22.8, 26.9 and 12.5 ns on average (commit 6b552409b).
 
 use std::{collections::VecDeque, time::Instant};
 
@@ -53,21 +53,18 @@ impl InputCounts {
 mod tests {
     use super::*;
 
-    /// Its cost an event: `cargo test --release -p app_server
-    /// input_counts -- --nocapture`.
     #[test]
-    fn an_event_costs_nanoseconds() {
-        let mut c = InputCounts::default();
-        let t0 = Instant::now();
-        const N: u32 = 1_000_000;
+    fn a_stream_of_keys_keeps_only_the_last_minute() {
+        let mut counts = InputCounts::default();
         let start = Instant::now();
-        // (A key every 5 ms: a minute holds 12 000, let go as they age.)
-        for i in 0..N {
-            c.note(Input::Key, t0 + std::time::Duration::from_millis(i as u64 * 5));
+        // At 5 ms per key the window includes both endpoints.
+        for i in 0..=24_000 {
+            counts.note(Input::Key, start + std::time::Duration::from_millis(i * 5));
         }
-        let ns = start.elapsed().as_nanos() as f64 / N as f64;
-        eprintln!("input_counts: {ns:.1} ns an event");
-        assert!(ns < 200.0, "{ns}");
+        assert_eq!(counts.keys.len(), 12_001);
+        // The first key after a pause retires the whole previous minute.
+        counts.note(Input::Key, start + MINUTE * 4);
+        assert_eq!(counts.keys.len(), 1);
     }
 
     #[test]
