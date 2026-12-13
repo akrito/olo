@@ -42658,8 +42658,13 @@ typed road is what is left where none is open
   the screen's rows with faint cells left out as well
   (`active_bottom_text_unfaint`, `field_empty_drawn`): a person's words
   are theirs whatever they say. Never within 2 s of a person's key
-  (`PtyInput.typed`), never on a box, never into a dialog. For Claude
-  Code with hooks it types a fixed line (`deliver::FIXED_LINE`), never
+  (`PtyInput.typed`), never on a box, never into a dialog. For Codex
+  the daemon checks the terminal's key count as it queues the paste
+  and again as it queues Return. A key before the paste leaves the
+  message in the inbox. A key between the two leaves the draft for
+  the person to send or clear. Armada records a `not_taken` notice
+  and never pastes that message again.
+  For Claude Code with hooks it types a fixed line (`deliver::FIXED_LINE`), never
   the message: its `UserPromptSubmit` hook gives the messages with it.
   Two of its callers at once (a send's own try and the watch's look,
   two sends) type once: a command agent's message by the one whose take

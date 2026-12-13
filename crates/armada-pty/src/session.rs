@@ -117,7 +117,7 @@ pub enum PromptWrite {
 
 enum InputCheck {
     Stamp(InputScreenStamp),
-    Screen(ScreenAllowsInput),
+    Screen(ScreenAllowsInput, u64),
 }
 
 pub type ScreenAllowsInput = fn(&str, &str) -> bool;
@@ -345,7 +345,7 @@ impl PtySession {
                                 Instant::now() < before
                                     && match check {
                                         InputCheck::Stamp(stamp) => writer_seq.load(Ordering::Acquire) == stamp.seq && writer_human.load(Ordering::Acquire) == stamp.human_input,
-                                        InputCheck::Screen(allows) => {
+                                        InputCheck::Screen(allows, _) => {
                                             let (screen, unfaint) = term.active_bottom_text_unfaint(u16::MAX);
                                             allows(&screen, &unfaint)
                                         }
@@ -726,9 +726,15 @@ impl PtySession {
         self.checked_input(bytes, InputCheck::Stamp(stamp))
     }
 
-    /// Send daemon input if the screen at the writer still permits it.
-    pub fn write_checked_input(&self, bytes: Vec<u8>, allows: ScreenAllowsInput) -> io::Result<bool> {
-        self.checked_input(bytes, InputCheck::Screen(allows))
+    /// Count of writes from a person in this terminal.
+    pub fn human_input(&self) -> u64 {
+        self.human_input.load(Ordering::Acquire)
+    }
+
+    /// Queue the daemon's input only if no key intervened. The writer
+    /// still checks the screen when it reaches these bytes.
+    pub fn write_checked_input(&self, bytes: Vec<u8>, allows: ScreenAllowsInput, human_input: u64) -> io::Result<bool> {
+        self.checked_input(bytes, InputCheck::Screen(allows, human_input))
     }
 
     fn checked_input(&self, bytes: Vec<u8>, check: InputCheck) -> io::Result<bool> {
@@ -738,6 +744,18 @@ impl PtySession {
             let handing = self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner());
             if *handing != Hand::Reading {
                 return Ok(false);
+            }
+            // enqueue holds this same lock from counting a person's key
+            // through sending it to the one writer. A key that comes
+            // after this check therefore goes behind our bytes.
+            if let InputCheck::Screen(_, expected) = &check {
+                if self.human_input() != *expected {
+                    return Ok(false);
+                }
+                let mut typist = self.typist.lock().unwrap_or_else(|e| e.into_inner());
+                if typist.0.is_some() {
+                    *typist = (None, typist.1 + 1);
+                }
             }
             self.input_tx.send(Input::Checked { bytes, check, before, written }).map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "pty writer closed"))?;
         }
@@ -1002,18 +1020,13 @@ impl PtySession {
         self.type_and_submit(text, Some(look), None).map(|_| ())
     }
 
-    /// Check the screen separately at the writer for the paste and Return.
-    pub fn write_checked_prompt(&self, text: &str, look: ScreenLook<'_>, may_paste: ScreenAllowsInput, may_submit: ScreenAllowsInput) -> io::Result<PromptWrite> {
-        {
-            let mut typist = self.typist.lock().unwrap_or_else(|e| e.into_inner());
-            if typist.0.is_some() {
-                *typist = (None, typist.1 + 1);
-            }
-        }
-        self.type_and_submit(text, Some(look), Some((may_paste, may_submit)))
+    /// Both the paste and Return must follow the same last human key.
+    /// Check the screen separately at the writer for each.
+    pub fn write_checked_prompt(&self, text: &str, look: ScreenLook<'_>, human_input: u64, may_paste: ScreenAllowsInput, may_submit: ScreenAllowsInput) -> io::Result<PromptWrite> {
+        self.type_and_submit(text, Some(look), Some((human_input, may_paste, may_submit)))
     }
 
-    fn type_and_submit(&self, text: &str, look: Option<ScreenLook<'_>>, checks: Option<(ScreenAllowsInput, ScreenAllowsInput)>) -> io::Result<PromptWrite> {
+    fn type_and_submit(&self, text: &str, look: Option<ScreenLook<'_>>, checks: Option<(u64, ScreenAllowsInput, ScreenAllowsInput)>) -> io::Result<PromptWrite> {
         let _one_at_a_time = self.typing.lock().unwrap_or_else(|e| e.into_inner());
         let (_, _, bracketed_paste) = self.input_modes();
         let clean = text.trim_end_matches(['\r', '\n']);
@@ -1026,8 +1039,8 @@ impl PtySession {
         // was said left as typed (the lead's review, 2026-12-08). Drawn after the Return,
         // nothing is counted before its mark.)
         self.typed_drawn.store(u64::MAX, Ordering::Release);
-        if let Some((may_paste, _)) = checks {
-            if !self.write_checked_input(body_bytes, may_paste)? {
+        if let Some((human_input, may_paste, _)) = checks {
+            if !self.write_checked_input(body_bytes, may_paste, human_input)? {
                 return Ok(PromptWrite::Blocked);
             }
         } else {
@@ -1040,8 +1053,8 @@ impl PtySession {
             look(&plain, &unfaint, since);
         }
         let _ = self.input_tx.send(Input::TypedWritten);
-        if let Some((_, may_submit)) = checks {
-            if !self.write_checked_input(b"\r".to_vec(), may_submit)? {
+        if let Some((human_input, _, may_submit)) = checks {
+            if !self.write_checked_input(b"\r".to_vec(), may_submit, human_input)? {
                 return Ok(PromptWrite::Drafted);
             }
         } else {

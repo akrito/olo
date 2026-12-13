@@ -485,9 +485,11 @@ struct RunMarks {
     blocked_stop_at: Option<Instant>,
     /// Since when the watch has read it idle at its prompt, look after look.
     idle_since: Option<Instant>,
-    /// A person's last key to its terminal: nothing is typed there for a moment after
-    /// ([`deliver::PERSON_TYPING`]).
+    /// The engine clock at the last key the person typed in this terminal.
+    /// Delivery waits [`deliver::PERSON_TYPING`] from that key.
     person_typed_at: Option<Instant>,
+    /// The terminal's input count when we recorded that key.
+    person_input: u64,
     codex_wait: codex_wait::WaitPicker,
     codex_question: Option<codex_choice::Standing>,
     codex_answering: bool,
@@ -587,6 +589,7 @@ impl RunMarks {
             blocked_stop_at: None,
             idle_since: None,
             person_typed_at: None,
+            person_input: 0,
             codex_wait: codex_wait::WaitPicker::default(),
             codex_question: None,
             codex_answering: false,
@@ -4976,7 +4979,7 @@ impl ArmadaEngine {
                 let typist = self.typist_of(caller)?;
                 sess.write_human_input(bytes).map_err(|e| ("pty_write_err".into(), e.to_string()))?;
                 self.typed(&tree_id, &handle, typist);
-                self.persons_key(&tree_id, &handle);
+                self.persons_key(&sess);
                 let _ = self.db.record_audit(caller.user.as_ref(), "send_key", &format!("{tree_id}/{handle}"), serde_json::json!({ "key": key }));
                 Ok(ResponseData::Ok)
             }
@@ -5342,7 +5345,7 @@ impl ArmadaEngine {
                 // reply to a query) are nobody's. A person's terminal has no agent to tell.)
                 if any && typed && !sess.personal {
                     self.typed(&tree_id, &handle, hooks::Typist::of(caller, None));
-                    self.persons_key(&tree_id, &handle);
+                    self.persons_key(sess);
                     // (A person typing in its terminal stops Auto Approve's countdowns, as in
                     // Rex Terminal, a request held among them: the box standing is theirs,
                     // whether one was over it yet or not.)
@@ -9000,7 +9003,7 @@ impl ArmadaEngine {
             return AgySurveyLook::None;
         }
         let (person_at, state) = self.with_run(&key, |m| (m.person_typed_at, m.survey));
-        if person_at.is_some_and(|at| at.elapsed() < deliver::PERSON_TYPING) {
+        if self.person_typing(person_at) {
             return AgySurveyLook::WaitingForPerson;
         }
         match state {
@@ -9431,16 +9434,17 @@ impl ArmadaEngine {
         ))
     }
 
-    /// A person's key typed into `key`'s terminal: a folder's trust its run has seen is
-    /// theirs from now on (a person has answered it, or is answering it).
-    fn persons_key(&self, tree_id: &str, handle: &str) {
-        if let Some(marks) = self.runs.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&(tree_id.to_owned(), handle.to_owned())) {
+    /// Record the key and the start of the pause together. If a key
+    /// has reached the terminal but not this point, the writer will
+    /// refuse a paste based on the previous count.
+    fn persons_key(&self, sess: &olo_armada_pty::PtySession) {
+        self.with_run(&(sess.tree_id.clone(), sess.handle.clone()), |marks| {
             if marks.trust.is_some() {
                 marks.trust = Some(TrustKey::Left);
             }
-            // (Nothing is typed there for a moment: `deliver::PERSON_TYPING`.)
-            marks.person_typed_at = Some(Instant::now());
-        }
+            marks.person_input = sess.human_input();
+            marks.person_typed_at = Some(self.clock_at());
+        });
     }
 }
 
@@ -16612,7 +16616,14 @@ done"#;
     fn typed_road_said(eng: &Arc<ArmadaEngine>, tree: &str, handle: &str) -> String {
         let key = (tree.to_owned(), handle.to_owned());
         let kept = eng.db.list_undelivered_inbox(tree, handle).map(|k| k.len());
-        let run = eng.with_run(&key, |m| format!("typing {:?}, typings {}, a person's key {:?} ago", m.typed.as_ref().map(|t| (t.fixed, t.seen_holding, t.taken, t.at.elapsed())), m.typings, m.person_typed_at.map(|at| at.elapsed())));
+        let run = eng.with_run(&key, |m| {
+            format!(
+                "typing {:?}, typings {}, a person's key {:?} ago",
+                m.typed.as_ref().map(|t| (t.fixed, t.seen_holding, t.taken, t.at.elapsed())),
+                m.typings,
+                m.person_typed_at.map(|at| eng.clock_at().saturating_duration_since(at))
+            )
+        });
         let (Some(sess), Ok(stored)) = (eng.ptys.get(tree, handle), eng.db.get_agent(tree, handle)) else { return format!("kept {kept:?}; {run}; no terminal or record") };
         let (screen, unfaint) = sess.active_bottom_text_unfaint(u16::MAX);
         let agent = crate::harness::screen_agent(CliKind::Claude).unwrap();
@@ -18785,16 +18796,10 @@ done"#;
             let (plain, unfaint) = eng.ptys.get("site", "bare").unwrap().active_bottom_text_unfaint(u16::MAX);
             unfaint.contains("Try \"fix lint errors\"") && plain.contains("? for shortcuts")
         });
-        // The last key uses a real Instant. Hold it fresh across the send,
-        // then age it with the same draft still on screen.
         let key = ("site".to_owned(), "bare".to_owned());
-        eng.with_run(&key, |m| {
-            let last = m.person_typed_at.as_mut().expect("the person's key");
-            *last = Instant::now() + Duration::from_secs(WATCH_HANG_GUARD_SECS);
-        });
         let r = send_to(&eng, "bare", "second");
         assert_eq!((r.status, r.kept_because), (DeliveryStatus::StoredInInbox, Some(olo_armada_proto::KeptBecause::PersonTyping)));
-        eng.with_run(&key, |m| m.person_typed_at = Some(Instant::now() - deliver::PERSON_TYPING));
+        eng.turn_clock(deliver::PERSON_TYPING.as_millis() as i64);
         let r = send_to(&eng, "bare", "third");
         assert_eq!((r.status, r.kept_because), (DeliveryStatus::StoredInInbox, Some(olo_armada_proto::KeptBecause::PersonsDraft)));
         // (Kept behind their words a minute, its lead is told, once: the minute's start moved
@@ -18809,6 +18814,7 @@ done"#;
         assert_eq!(log("bare").matches("typed: ").count(), 1, "typed over a person's words");
         // (Their field emptied: what was kept, typed in the order sent.)
         person_types("bare", &[0x15]);
+        eng.turn_clock(deliver::PERSON_TYPING.as_millis() as i64);
         taken("bare", 2);
         until("both kept messages delivered", WATCH_HANG_GUARD_SECS, &|| kept_ids(&eng, "bare").is_empty() && eng.with_run(&key, |m| m.typed.is_none()));
         assert_eq!(log("bare").matches("typed: ").count(), 2);

@@ -543,6 +543,8 @@ pub struct Typed {
     submit: Submit,
     /// At a quota stop every key for a supervisor needs the quota prompt check.
     supervised: bool,
+    /// A later key leaves the draft to the person who typed it.
+    human_input: u64,
     /// When it was typed: which typing it is.
     pub at: Instant,
     /// When it was typed by the engine's clock ([`ArmadaEngine::clock_at`]): what
@@ -1529,6 +1531,10 @@ impl ArmadaEngine {
         }
     }
 
+    pub(super) fn person_typing(&self, last_key: Option<Instant>) -> bool {
+        last_key.is_some_and(|at| self.clock_at().saturating_duration_since(at) < PERSON_TYPING)
+    }
+
     /// The typed road, for `stored` on `sess`, whose screen was just read (`screen`, and
     /// `unfaint`: the same rows with what is drawn faint left out): what is kept typed where
     /// nothing else can carry it, its field empty as drawn, no person's key in
@@ -1544,7 +1550,8 @@ impl ArmadaEngine {
         }
         let kept = self.db.list_undelivered_inbox(tree, handle).unwrap_or_default();
         let first = kept.first()?;
-        let (hooked, typing, person_at, silent, idle_since, typings) = self.with_run(&key, |m| (m.hooked, m.typed.is_some(), m.person_typed_at, m.hook_silent, m.idle_since, m.typings));
+        let (hooked, typing, person_at, human_input, silent, idle_since, typings) =
+            self.with_run(&key, |m| (m.hooked, m.typed.is_some(), m.person_typed_at, m.person_input, m.hook_silent, m.idle_since, m.typings));
         if typing {
             return None;
         }
@@ -1588,7 +1595,7 @@ impl ArmadaEngine {
             if !olo_agent_screen::at_prompt(agent, screen) {
                 return Some(KeptBecause::NoPrompt);
             }
-            if person_at.is_some_and(|at| at.elapsed() < PERSON_TYPING) {
+            if self.person_typing(person_at) {
                 return Some(KeptBecause::PersonTyping);
             }
             if !olo_agent_screen::field_empty_drawn(agent, screen, unfaint) {
@@ -1599,7 +1606,7 @@ impl ArmadaEngine {
             return Some(KeptBecause::NoPrompt);
         }
         // (A harness no reader reads, Pi or a command: a person's key alone says they type.)
-        if person_at.is_some_and(|at| at.elapsed() < PERSON_TYPING) {
+        if self.person_typing(person_at) {
             return Some(KeptBecause::PersonTyping);
         }
         if hooked && !command && silent {
@@ -1655,6 +1662,7 @@ impl ArmadaEngine {
         let supervised = !command && !supervisors.is_empty();
         let agent = crate::harness::screen_agent(stored.manifest.cli);
         let seen = agent.is_some();
+        let checked_prompt = supervised || stored.manifest.cli == CliKind::Codex;
         let (at, by_clock) = (Instant::now(), self.clock_at());
         // (Its typing claimed as it is set, where none was claimed since this one read the
         // road free: another of its callers that read it so at once typed already, and its
@@ -1666,8 +1674,9 @@ impl ArmadaEngine {
                 let free = m.typed.is_none() && m.typings == typings;
                 if free {
                     m.typings += 1;
-                    let submit = if supervised { Submit::Writing } else { Submit::Submitted };
-                    m.typed = Some(Typed { at, by_clock, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only, supervised, submit });
+                    let submit = if checked_prompt { Submit::Writing } else { Submit::Submitted };
+                    m.typed =
+                        Some(Typed { at, by_clock, human_input, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only, supervised, submit });
                 }
                 free
             })
@@ -1696,9 +1705,14 @@ impl ArmadaEngine {
             }
         };
         use olo_armada_pty::PromptWrite;
+        if checked_prompt {
+            let mut typists = self.typists.lock().unwrap_or_else(|e| e.into_inner());
+            if sess.human_input() == human_input {
+                typists.remove(&key);
+            }
+        }
         let submitted = if supervised {
-            self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
-            let checked = |paste: fn(&str, &str) -> bool, submit: fn(&str, &str) -> bool| sess.write_checked_prompt(&text, &look, paste, submit);
+            let checked = |paste: fn(&str, &str) -> bool, submit: fn(&str, &str) -> bool| sess.write_checked_prompt(&text, &look, human_input, paste, submit);
             match stored.manifest.cli {
                 CliKind::Claude => checked(|s, u| quota_prompt(CliKind::Claude, s, u, true), |s, u| quota_prompt(CliKind::Claude, s, u, false)),
                 CliKind::Antigravity => checked(|s, u| quota_prompt(CliKind::Antigravity, s, u, true), |s, u| quota_prompt(CliKind::Antigravity, s, u, false)),
@@ -1706,8 +1720,7 @@ impl ArmadaEngine {
                 _ => Ok(PromptWrite::Blocked),
             }
         } else if stored.manifest.cli == CliKind::Codex {
-            self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
-            sess.write_checked_prompt(&text, &look, super::codex_wait::may_paste, super::codex_wait::may_submit)
+            sess.write_checked_prompt(&text, &look, human_input, super::codex_wait::may_paste, super::codex_wait::may_submit)
         } else {
             self.submit(sess, &text, seen.then_some(&look as olo_armada_pty::ScreenLook<'_>)).map(|()| PromptWrite::Submitted)
         };
@@ -1718,7 +1731,7 @@ impl ArmadaEngine {
             if rules {
                 self.rules_due_again(&key);
             }
-        } else if supervised || matches!(submitted, Ok(PromptWrite::Drafted)) {
+        } else if checked_prompt {
             self.with_run(&key, |m| {
                 if let Some(typed) = m.typed.as_mut().filter(|typed| typed.at == at) {
                     typed.submit = if matches!(submitted, Ok(PromptWrite::Drafted)) { Submit::Drafted } else { Submit::Submitted };
@@ -1726,6 +1739,10 @@ impl ArmadaEngine {
             });
         }
         if !matches!(submitted, Ok(PromptWrite::Submitted)) {
+            if sess.human_input() != human_input {
+                // A paste already written still needs its delivery receipt.
+                return if matches!(submitted, Ok(PromptWrite::Drafted)) { None } else { Some(KeptBecause::PersonTyping) };
+            }
             return Some(if self.codex_wait_holds(stored, &sess.active_bottom_text(u16::MAX)) { KeptBecause::CodexWaitMenu } else { KeptBecause::NoPrompt });
         }
         if !seen {
@@ -1778,7 +1795,15 @@ impl ArmadaEngine {
                 let Some(field) = olo_agent_screen::field_text(agent, s) else { return false };
                 if typed.supervised { field == typed.text.trim_end_matches(['\r', '\n']) } else { words(&field) == words(&typed.text) }
             };
-            let person = self.with_run(&key, |m| m.person_typed_at.is_some_and(|at| at >= typed.at));
+            let person = sess.human_input() != typed.human_input;
+            if person && !typed.fixed {
+                // The paste reached the field. The person can edit, send
+                // or clear it. Never submit it for them or paste it again.
+                if resolve(false) {
+                    self.left_in_field(stored, &typed, format!("{handle}: someone typed after Armada pasted the message. Armada left it in the field without pressing Return."));
+                }
+                return;
+            }
             if !person && !allowed(screen, unfaint) {
                 return;
             }
@@ -1798,12 +1823,12 @@ impl ArmadaEngine {
             // Check again on the screen we stamp. The writer refuses the key
             // if the program redraws or a person types after this read.
             let Some(live) = sess.input_screen() else { return };
-            if !allowed(&live.text, &live.text) || !ours(&live.text) {
+            if live.stamp.human_input != typed.human_input || !allowed(&live.text, &live.text) || !ours(&live.text) {
                 return;
             }
             let claimed = self.with_run(&key, |m| {
                 let Some(t) = m.typed.as_mut() else { return false };
-                if t.at != typed.at || t.taken || t.submit != typed.submit || m.person_typed_at.is_some_and(|at| at >= typed.at) {
+                if t.at != typed.at || t.taken || t.submit != typed.submit {
                     return false;
                 }
                 t.submit = Submit::Writing;
@@ -1880,7 +1905,7 @@ impl ArmadaEngine {
                 _ => false,
             });
             if again {
-                let _ = sess.write_checked_input(b"\r".to_vec(), super::codex_wait::may_submit);
+                let _ = sess.write_checked_input(b"\r".to_vec(), super::codex_wait::may_submit, typed.human_input);
             }
             return;
         }
@@ -1903,19 +1928,23 @@ impl ArmadaEngine {
         } else {
             // (Its words stand in its field as typed, and can't be cleared exactly: given, as
             // they are there for whoever presses Return, and said so; never typed again.)
-            let items = self.db.list_inbox_ids(&typed.ids).unwrap_or_default();
-            let agent_id = Some(stored.agent_id.as_str());
-            let _ = self.emit(
-                tree,
-                agent_id,
-                Some(handle),
-                EventKind::DaemonNotice,
-                format!("{handle}: what was typed into its field wasn't sent by {} in {} s; it is left there as typed, and isn't typed again", stored.manifest.cli.provider_name(), TAKEN_WITHIN.as_secs()),
-                json!({ "msg_ids": typed.ids, "not_taken": true }),
-                None,
+            self.left_in_field(
+                stored,
+                &typed,
+                format!(
+                    "{handle}: what was typed into its field wasn't sent by {} in {} s; it is left there as typed, and isn't typed again",
+                    stored.manifest.cli.provider_name(),
+                    TAKEN_WITHIN.as_secs()
+                ),
             );
-            self.given(tree, handle, DeliveryRoad::Typed, &items);
         }
+    }
+
+    fn left_in_field(&self, stored: &StoredAgent, typed: &Typed, notice: String) {
+        let (tree, handle) = (&stored.manifest.tree_id, &stored.manifest.handle);
+        let items = self.db.list_inbox_ids(&typed.ids).unwrap_or_default();
+        let _ = self.emit(tree, Some(&stored.agent_id), Some(handle), EventKind::DaemonNotice, notice, json!({ "msg_ids": typed.ids, "not_taken": true }), None);
+        self.given(tree, handle, DeliveryRoad::Typed, &items);
     }
 }
 

@@ -313,6 +313,10 @@ impl CodexWaitPty {
         }
     }
 
+    fn type_choice(&self) -> RpcReply {
+        ask(&self.eng, &person("dana"), Request::PtyInput { tree_id: "site".into(), handle: "builder".into(), bytes: b"2".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() })
+    }
+
     fn send(&self, text: &str) -> SendReceipt {
         let reply = ask(
             &self.eng,
@@ -665,6 +669,7 @@ fn after_the_first_prompt_only_a_person_can_answer_codexs_update_offer() {
 
     let skipped = ask(eng, &dana, esc());
     assert!(skipped.ok, "{:?}", skipped.error);
+    eng.turn_clock(deliver::PERSON_TYPING.as_millis() as i64);
     until("the kept message reached the prompt", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\r") && kept_ids(eng, "builder").is_empty());
     let keys = rig.all_queued_bytes();
     assert!(keys.starts_with(b"\x1b"), "{keys:?}");
@@ -765,16 +770,62 @@ fn codex_rate_limit_changed_choice_waits_for_terminal_input() {
     rig.check_persons_rate_limit_question("changed", b"");
     assert_eq!(rig.send("Continue when ready.").kept_because, Some(KeptBecause::CodexWaitMenu));
     assert_eq!(rig.all_queued_bytes(), b"");
-    let person_key = ask(
-        &rig.eng,
-        &person("dana"),
-        Request::PtyInput { tree_id: "site".into(), handle: "builder".into(), bytes: b"2".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() },
-    );
+    let person_key = rig.type_choice();
     assert!(person_key.ok, "{:?}", person_key.error);
     assert_eq!(rig.all_queued_bytes(), b"2");
     rig.draw("working");
     until("the question cleared when Codex resumed work", HANG_GUARD_SECS, &|| rig.state() == AgentState::Working);
     assert_eq!(rig.all_queued_bytes(), b"2");
+
+    // Let the watcher see the empty field before the pause ends.
+    rig.eng.turn_clock(1_999);
+    rig.wait_for_redraw_check();
+    assert_eq!(rig.all_queued_bytes(), b"2");
+    rig.eng.turn_clock(1);
+    until("the held message reached Codex", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"Continue when ready.\r"));
+    let bytes = rig.all_queued_bytes();
+    assert!(bytes.starts_with(b"2[Message from dana, a person,"), "{bytes:?}");
+}
+
+/// The menu can disappear before the person's choice reaches the writer.
+/// Stop the watcher on each side of the paste and type into the terminal.
+#[test]
+fn codex_delivery_yields_to_a_key_before_the_paste_or_before_return() {
+    for after_paste in [true, false] {
+        let changed = LIMIT.replace("2. Keep current model", "2. Keep current model and hide future reminders");
+        let rig = CodexWaitPty::new(CliKind::Codex, true, &changed, false);
+        rig.eng.hold_clock();
+        rig.question("menu");
+        let receipt = rig.send("Continue when ready.");
+        assert_eq!(receipt.kept_because, Some(KeptBecause::CodexWaitMenu));
+
+        let hold = if after_paste { &rig.eng.submit_hold } else { &rig.eng.typing_hold };
+        hold.hold(("site".into(), "builder".into()));
+        rig.draw("working");
+        let reached = hold.reached(HANG_GUARD_SECS);
+        let key = rig.type_choice();
+        hold.let_go();
+        assert!(reached, "the watcher never tried to deliver the held message");
+        assert!(key.ok, "{:?}", key.error);
+        rig.wait_for_redraw_check();
+        let bytes = rig.all_queued_bytes();
+        if after_paste {
+            let draft = String::from_utf8(bytes.clone()).unwrap();
+            assert!(draft.ends_with("Continue when ready.2"), "{draft:?}");
+            assert!(!draft.contains('\r'));
+            rig.eng.turn_clock(10_000);
+            rig.wait_for_redraw_check();
+            assert_eq!(rig.all_queued_bytes(), bytes, "Armada changed the person's draft");
+            assert!(events_of(&rig.eng, EventKind::DaemonNotice).iter().any(|e| e.payload["not_taken"] == true && e.payload["msg_ids"][0] == receipt.msg_id));
+        } else {
+            assert_eq!(bytes, b"2");
+            assert_eq!(kept_ids(&rig.eng, "builder"), [receipt.msg_id]);
+            rig.eng.turn_clock(2_000);
+            until("the next open prompt received the message", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\r"));
+            let sent = String::from_utf8(rig.all_queued_bytes()).unwrap();
+            assert_eq!(sent.matches("Continue when ready.").count(), 1, "{sent:?}");
+        }
+    }
 }
 
 #[test]
