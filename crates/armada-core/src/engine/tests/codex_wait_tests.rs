@@ -1109,3 +1109,44 @@ fn a_numbered_message_in_codexs_queue_or_echo_is_never_a_question() {
         assert!(!matches!(rig.state(), AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_)));
     }
 }
+
+#[test]
+fn a_codex_turn_with_a_tip_and_goal_takes_messages_while_it_works() {
+    let sample = format!(
+        "› [Message from the agent orchard/lea, through Olo Agent Armada]
+  Can we use yesterday's packing slip?
+  The example showed this question and prompt.
+
+{QUEUED}
+
+  Count the pears too.
+
+• Ran wc -l slips
+  └ 54 slips
+• Edited crates.txt (+2 -0)
+    21 +six boxes
+    22 +five baskets
+  + Show details
+
+◦ Working (7h 32m 19s • esc to interrupt) · 2 background terminals running · /ps to view · /stop to close
+  Tip: Try /voice to dictate a message.
+──────────────────────────────────────────────────
+› Ask Codex to do anything
+──────────────────────────────────────────────────
+  GPT-6.3-Astra high · ~/orchard · Count the boxes
+  ← for agents · ? for shortcuts               Pursuing goal (12h 16m)   ⚠ 2 warnings · f2 to view"
+    );
+    let rig = CodexWaitPty::new(CliKind::Codex, false, &sample, false);
+    let resize = Request::PtyResize { tree_id: "site".into(), handle: "builder".into(), cols: 120, rows: 40, cell_w: 9, cell_h: 18 };
+    assert!(ask(&rig.eng, &CallerContext::operator(), resize).ok);
+    rig.draw("menu");
+    until("Codex drew the quote and goal", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("shift+← to answer") && s.contains("f2 to view")));
+    rig.wait_for_redraw_check();
+    let state = rig.agent_view().state;
+    let message = "Check the count for Friday.";
+    let receipt = rig.send(message);
+    assert_eq!(state, AgentState::Working, "{receipt:?}");
+    assert_ne!(receipt.status, DeliveryStatus::HeldWaitingApproval);
+    assert!(events_of(&rig.eng, EventKind::QuestionNeeded).is_empty());
+    until("the message reached Codex", HANG_GUARD_SECS, &|| String::from_utf8_lossy(&rig.keys()).contains(message));
+}

@@ -127,10 +127,9 @@ fn codex_status(line: &str) -> bool {
 /// choices with the mark on one of them is not), and the status line is
 /// looked for among the sixteen lines above it, no further up than the
 /// line Codex ends a turn with ("Worked for 16s • 1:04 PM", as 0.172
-/// draws it) or a rule drawn across the screen. Codex puts the queue
-/// edit hint immediately above the field's upper rule.
-fn codex_at_work(screen: &str) -> bool {
-    let lines: Vec<&str> = screen.lines().collect();
+/// draws it) or a rule drawn across the screen. A field between rules
+/// has its own status and hints immediately above the top rule.
+fn codex_at_work(lines: &[&str]) -> bool {
     let numbered = |s: &str| s.trim_start().split_once('.').is_some_and(|(n, rest)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && rest.starts_with(' '));
     let Some(field) = lines.iter().rposition(|l| l.starts_with(['›', '»'])) else { return false };
     // (A chooser: the mark on one numbered choice, another numbered one
@@ -153,11 +152,17 @@ fn codex_at_work(screen: &str) -> bool {
     if foot == "tab to queue message" {
         return true;
     }
-    // Look across the field's rule only for the hint next to it.
-    // An earlier line can quote the hint in a finished reply.
+    // A tip above the field and two footer rows put the clock seven
+    // rows from the bottom. Only step over the field's own rule and
+    // the tip. A finished reply can quote a status or a queue hint.
     const EDIT_HINT: &str = "shift+← edit last queued message";
-    if field >= 2 && lines[field - 2].trim() == EDIT_HINT && codex_ruled_field(&lines).is_some_and(|(top, _)| top + 1 == field) {
-        return true;
+    if field >= 2 && lines[field - 1].trim_start().starts_with('─') && codex_ruled_field(lines).is_some_and(|(top, _)| top + 1 == field) {
+        if lines[field - 2].trim() == EDIT_HINT {
+            return true;
+        }
+        let mut above = lines[..field - 1].iter().rev().map(|l| l.trim()).filter(|l| !l.is_empty());
+        let Some(last) = above.next() else { return false };
+        return codex_status(last) || (last.starts_with("Tip:") && above.next().is_some_and(codex_status));
     }
     // (Sixteen lines: what is queued stands between the status line and
     // the field, "• Queued follow-up inputs" and a line for each.)
@@ -1115,7 +1120,7 @@ pub fn classify(agent: Agent, screen: &str) -> State {
     // field above the `esc to interrupt` footer — never a bare footer or a
     // partial dialog repaint.)
     let at_work = match agent {
-        Agent::Codex => non_empty.iter().rev().take(6).any(|l| codex_status(l)) || codex_at_work(screen),
+        Agent::Codex => non_empty.iter().rev().take(6).any(|l| codex_status(l)) || codex_at_work(&lines),
         _ => {
             !dialog_frag
                 && ((bottom6.contains("esc to interrupt")
@@ -3871,10 +3876,13 @@ pub fn codex_questions(screen: &str) -> Option<CodexQuestions> {
     // (What is queued, a line or more each: "  ↳ words", and what they go on with, set in further.)
     let queued = |l: &str| l.is_empty() || l.starts_with("  ↳") || l.starts_with("    ");
     let set_in_two = |l: &str| l.starts_with("  ") && !l[2..].starts_with(' ');
-    let field = under.iter().position(|l| l.starts_with(['›', '»']));
+    // A transcript can quote a whole queue, including its prompt.
+    // Only the last prompt can have a question waiting above it.
+    let field = under.iter().rposition(|l| l.starts_with(['›', '»']));
     if let Some(field) = field {
         // Folded: the count and the key, the two last lines over the field.
-        let rows: Vec<&str> = under[..field].iter().copied().filter(|l| !l.is_empty()).collect();
+        let top = codex_ruled_field(under).filter(|(top, _)| top + 1 == field).map_or(field, |(top, _)| top);
+        let rows: Vec<&str> = under[..top].iter().copied().filter(|l| !l.is_empty()).collect();
         let [.., count, hint] = rows.as_slice() else { return None };
         if !rows[..rows.len() - 2].iter().all(|l| queued(l)) {
             return None;
@@ -4257,6 +4265,36 @@ mod tests {
         assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ something else entirely\n{field}"), told), None);
         assert_eq!(codex_holds(&format!("• Queued follow-up inputs\n  ↳ stop\n{field}"), "stop after this file"), None, "a word isn't a message's start");
         assert_eq!(codex_holds(&format!("• I read: Queued follow-up inputs\n  ↳ stop after this file\n{field}"), "stop after this file"), None);
+    }
+
+    #[test]
+    fn a_tip_and_goal_do_not_hide_codexs_work() {
+        let rule = "─".repeat(60);
+        let field = format!("{rule}\n› Ask Codex to do anything\n{rule}\n  GPT-6.3-Astra high · ~/orchard · Count the boxes");
+        let goal = "  ← for agents · ? for shortcuts     Pursuing goal (3h 12m)   ⚠ 2 warnings · f2 to view";
+        let work = "◦ Working (2h 14m 33s • esc to interrupt)";
+        for footer in [field.clone(), format!("{field}\n{goal}"), format!("{field}\n{goal}\n  ⚠ 2 warnings · f2 to view")] {
+            for tip in ["", "\n  Tip: Try /voice.\n"] {
+                for background in ["", " · 2 background terminals running · /ps to view · /stop to close"] {
+                    let screen = format!("{work}{background}{tip}\n{footer}");
+                    assert_eq!(classify(Agent::Codex, &screen), State::Working, "{screen}");
+                }
+            }
+        }
+        for end in ["Worked for 13s", &rule, "• Done."] {
+            assert_eq!(classify(Agent::Codex, &format!("{work}\n{end}\n{field}\n{goal}")), State::Idle, "{end}");
+        }
+    }
+
+    #[test]
+    fn a_tip_and_goal_leave_a_live_folded_question_waiting() {
+        let field = "───────────\n› Ask Codex to do anything\n───────────\n  GPT-6.3-Astra high · ~/orchard\n  ← for agents · ? for shortcuts   Pursuing goal (3h 12m)";
+        let busy = "◦ Working (12s • esc to interrupt)\n  Tip: Try /voice.";
+        let queue = "• Queued follow-up inputs\n  ? 1 question · 14s\n    shift+← to answer";
+        let waiting = format!("{busy}\n{queue}\n{field}");
+        assert_eq!(classify(Agent::Codex, &waiting), State::Blocked);
+        assert_eq!(codex_questions(&waiting).unwrap().waiting, 1);
+        assert_eq!(parse_question(Agent::Codex, &format!("{waiting}\n{busy}\n{field}")), None);
     }
 
     #[test]

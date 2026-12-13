@@ -43639,9 +43639,12 @@ the words in `armada-proto`'s `wait.rs`):
   they stand. It can miss a keymap removed since such a run began.
   The next start records the verdict.
 - **Codex's queue.** A message under "Queued follow-up inputs" can
-  contain a numbered plan. Only the question count and answer key
-  above the composer or the open editor with its own footer count
-  as a question. Armada uses Shift+Left only for a folded question
+  contain a numbered plan. A transcript can even quote a question
+  and its prompt. Armada looks for the count and answer key above
+  the last prompt, or an open editor with its own footer. A tip above
+  the composer's top rule can push the working line past the last
+  six rows. The screen reader checks above the tip for the clock
+  and interrupt hint. Armada uses Shift+Left only for a folded question
   and reads the open editor before choosing. The answer and cursor
   must fit between Codex's two-column margins on one row. Armada
   checks that before pasting into an empty field with the cursor

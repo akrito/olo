@@ -3327,6 +3327,28 @@ mod tests {
     }
 
     #[test]
+    fn a_queued_key_in_a_command_and_the_shortcuts_hint_are_not_a_codex_question() {
+        let screen = "› [Message from orchard/lea]
+  Please count the parcels for today.
+
+• Ran jq '{queued: .parcels}' manifest.json
+  └ 17
+• Edited list.txt (+2 -0)
+    21 +six boxes
+    22 +five baskets
+  + Show details
+◦ Working (7h 32m 19s • esc to interrupt) · 2 background terminals running · /ps to view · /stop to close
+  Tip: Try /voice to dictate a message.
+
+──────────────────────────────────────────────────
+› Ask Codex to do anything
+──────────────────────────────────────────────────
+  GPT-6.3-Astra high · ~/orchard · Count parcels
+  ← for agents · ? for shortcuts               Pursuing goal (12h 16m)   ⚠ 2 warnings · f2 to view";
+        assert_eq!(classify_screen(CliKind::Codex, screen, &AgentState::Working).0, AgentState::Working);
+    }
+
+    #[test]
     fn codexs_queue_edit_hint_never_asks_for_an_answer() {
         let rule = "─".repeat(64);
         let screen = format!(
