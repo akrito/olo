@@ -693,10 +693,17 @@ fn detach(c: &mut std::process::Command, program: Option<&std::ffi::OsStr>) {
     if !program.is_some_and(scope::ours) {
         c.stderr(std::process::Stdio::null());
     }
-    // SAFETY: setsid is async-signal-safe.
+    // SAFETY: setsid, sigemptyset and sigprocmask are async-signal-safe.
+    // The set lives on the child's stack. On error we only capture errno.
     unsafe {
         c.pre_exec(|| {
             libc::setsid();
+            // The login worker blocks signals for the session's wait loop.
+            // A detached app needs to receive them, including SIGTERM.
+            let mut empty: libc::sigset_t = std::mem::zeroed();
+            if libc::sigemptyset(&mut empty) != 0 || libc::sigprocmask(libc::SIG_SETMASK, &empty, std::ptr::null_mut()) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
             Ok(())
         });
     }
