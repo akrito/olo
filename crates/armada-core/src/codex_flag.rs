@@ -277,16 +277,25 @@ mod tests {
         );
         let refuses = program(&dir, "refuses", sh, "echo \"error: unexpected argument '--dangerously-bypass-hook-trust' found\" >&2; exit 2");
         let other = program(&dir, "other", sh, "echo 'codex 0.174.0'");
-        let hangs = program(&dir, "hangs", sh, "sleep 30");
-        assert_eq!(probes.takes(&yes, PLAIN, &scratch, &Instant::now), Answer::Yes);
-        assert_eq!(probes.takes(&refuses, PLAIN, &scratch, &Instant::now), Answer::No);
-        assert_eq!(probes.takes(&other, PLAIN, &scratch, &Instant::now), Answer::No);
-        let began = Instant::now();
-        assert_eq!(probes.takes(&hangs, PLAIN, &scratch, &Instant::now), Answer::No);
-        assert!(began.elapsed() < PROBE_TIME + Duration::from_secs(2), "{:?}", began.elapsed());
-        assert!(matches!(probes.takes(&dir.join("none"), PLAIN, &scratch, &Instant::now), Answer::Unrun(_)));
+        // Let slow starts answer. Only the last program runs out of time.
+        let now = Instant::now();
+        let held = || now;
+        assert_eq!(probes.takes(&yes, PLAIN, &scratch, &held), Answer::Yes);
+        assert_eq!(probes.takes(&refuses, PLAIN, &scratch, &held), Answer::No);
+        assert_eq!(probes.takes(&other, PLAIN, &scratch, &held), Answer::No);
+        // The probe sets its deadline, then sees that instant on its next
+        // read. Even a program that prints yes must exit before the deadline.
+        const HANG_GUARD_SECS: u64 = 75;
+        let hangs = program(&dir, "hangs", sh, &format!(r#"echo 'codex-cli 0.174.0'; : > "$0.ready"; exec sleep {HANG_GUARD_SECS}"#));
+        let next = std::cell::Cell::new(now);
+        let clock = || {
+            crate::engine::tests::until("the probe printed its version", HANG_GUARD_SECS, &|| dir.join("hangs.ready").exists());
+            next.replace(now + PROBE_TIME)
+        };
+        assert_eq!(probes.takes(&hangs, PLAIN, &scratch, &clock), Answer::No);
+        assert!(matches!(probes.takes(&dir.join("none"), PLAIN, &scratch, &held), Answer::Unrun(_)));
         assert!(probes.refused(&yes, PLAIN));
-        assert_eq!(probes.takes(&yes, PLAIN, &scratch, &Instant::now), Answer::Refused, "a stale yes is refused while the program is the same");
+        assert_eq!(probes.takes(&yes, PLAIN, &scratch, &held), Answer::Refused, "a stale yes is refused while the program is the same");
         assert!(!probes.refused(&yes, PLAIN), "once");
         assert_eq!(std::fs::read_dir(&scratch).unwrap().count(), 0, "a probe's home left");
     }

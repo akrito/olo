@@ -718,30 +718,36 @@ mod tests {
         let scratch = crate::test_dir::with_limit("trees-", 107 - "/700-1.sock".len());
         let dir = scratch.path();
         let tree = |title: &str| WindowTree { title: title.into(), width: 800, height: 600, ..Default::default() };
-        // A host: answers a tree asking with `answer`.
+        // Keep the listeners so we can count requests once the gather
+        // returns. The two excluded hosts should have no connections.
+        let bind = |name: &str| std::os::unix::net::UnixListener::bind(dir.join(name)).unwrap();
+        let mine = bind("700-1.sock");
+        let other = bind("900-1.sock");
+        let (answered, replies) = std::sync::mpsc::channel();
         let host = |name: &str, answer: String| {
-            let listener = std::os::unix::net::UnixListener::bind(dir.join(name)).unwrap();
+            let listener = bind(name);
+            let answered = answered.clone();
             std::thread::spawn(move || {
-                for s in listener.incoming().flatten() {
-                    let mut line = String::new();
-                    std::io::BufReader::new(&s).read_line(&mut line).unwrap();
-                    assert!(serde_json::from_str::<Value>(&line).unwrap().get("tree").is_some(), "{line}");
-                    let _ = (&s).write_all(format!("{answer}\n").as_bytes());
-                }
+                let (s, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(&s).read_line(&mut line).unwrap();
+                assert_eq!(serde_json::from_str::<Value>(&line).unwrap(), json!({ "tree": true }));
+                answered.send(listener).unwrap();
+                writeln!(&s, "{answer}").unwrap();
             });
         };
-        host("700-1.sock", serde_json::to_string(&vec![tree("Mine")]).unwrap());
         host("700-2.sock", serde_json::to_string(&vec![tree("Work - Inbox"), tree("Work - Docs")]).unwrap());
         host("700-3.sock", serde_json::to_string(&vec![tree("Home - News")]).unwrap());
         host("700-4.sock", "not trees".into());
-        host("900-1.sock", serde_json::to_string(&vec![tree("Another Chrome's")]).unwrap());
-        // A host that ended: its socket left, nobody behind it.
-        drop(std::os::unix::net::UnixListener::bind(dir.join("700-5.sock")).unwrap());
-        let started = Instant::now();
+        drop(bind("700-5.sock")); // A host that exited and left its socket.
         let titles: Vec<String> = others_trees(dir, 700, 1).into_iter().map(|t| t.title).collect();
         assert_eq!(titles, ["Work - Inbox", "Work - Docs", "Home - News"]);
-        assert!(started.elapsed() < Duration::from_secs(1), "nothing waited for: {:?}", started.elapsed());
-        // With no others, none.
         assert!(others_trees(dir, 900, 1).is_empty());
+        let asked: Vec<_> = replies.try_iter().collect();
+        assert_eq!(asked.len(), 3, "each other live profile, including the invalid reply");
+        for listener in asked.into_iter().chain([mine, other]) {
+            listener.set_nonblocking(true).unwrap();
+            assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock, "{listener:?}");
+        }
     }
 }

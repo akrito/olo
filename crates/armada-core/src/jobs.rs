@@ -3150,26 +3150,31 @@ mod tests {
     /// forgotten, `Running` for good, and its places with it.)
     #[test]
     fn jobs_running_as_the_daemon_went_are_taken_up_or_said_to_have_ended() {
+        const HANG_GUARD_SECS: u64 = 75;
         let dir = crate::engine::tests::TestDir::make("olo-jobs-", "", usize::MAX, None);
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
         let saved = |id: &str, by: &str, pid: i32| {
             let record = JobRecord { pid: Some(pid), pid_started: proc_start(pid).map(|(at, _)| at), started_at: Some(now_ms()), ..a_job(id, by, JobStatus::Running) };
             db.save_job(&record).unwrap();
         };
+        // All three commands wait for EOF. The gate stays open through
+        // take_up, even if the test loses its turn just before the call.
+        let (input, gate) = pipe().unwrap();
         let running = |id: &str, by: &str, script: &str| {
             // (Its `Child` dropped unwaited: the runner waits for it, as a daemon's next image
             // does. In a group of its own, as a job is.)
-            let pid = Command::new("sh").args(["-c", script]).process_group(0).spawn().unwrap().id() as i32;
+            let pid = Command::new("sh").args(["-c", script]).stdin(input.try_clone().unwrap()).process_group(0).spawn().unwrap().id() as i32;
             saved(id, by, pid);
             pid
         };
-        running("persons", "@olo-test", "sleep 0.5; exit 7");
-        let agents = running("agents", "builder-1", "sleep 60");
+        running("persons", "@olo-test", "read line; exit 7");
+        let agents = running("agents", "builder-1", "read line");
         let waited = dir.join("waited");
         db.save_job(&JobRecord { command: vec!["/bin/sh".into(), "-c".into(), format!("echo >> {}", waited.display())], output_path: Some(dir.join("waiting.log").to_string_lossy().into_owned()), ..a_job("waiting", "@olo-test", JobStatus::Queued) }).unwrap();
         // (A person's job a daemon stopped left running: no child of this process, its
         // shell gone and it handed on; holding a place of the build slot.)
-        let out = Command::new("sh").args(["-c", "sleep 1.5 </dev/null >/dev/null 2>&1 & echo $!"]).output().unwrap();
+        // Save stdin before the shell redirects its background job to /dev/null.
+        let out = Command::new("sh").args(["-c", "exec 3<&0; cat <&3 >/dev/null 2>&1 & echo $!"]).stdin(input).output().unwrap();
         let outlived: i32 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
         db.save_job(&JobRecord { pid: Some(outlived), pid_started: proc_start(outlived).map(|(at, _)| at), started_at: Some(now_ms()), slot_name: Some("build".into()), ..a_job("outlived", "@olo-test", JobStatus::Running) }).unwrap();
         db.save_slot(&SlotInfo { name: "build".into(), capacity: 4, held_by: vec!["outlived".into()], queued: Vec::new(), holders: Vec::new(), waiting: Vec::new() }).unwrap();
@@ -3192,17 +3197,18 @@ mod tests {
         assert_eq!(db.get_job("outlived").unwrap().unwrap().status, JobStatus::Running);
         assert_eq!(runner.list_slots().iter().find(|s| s.name == "build").map(|s| s.held_by.clone()), Some(vec!["outlived".to_owned()]));
         assert!(runner.cancel_by("outlived", Some("@olo-test")).is_err());
-        let after = runner.wait_job("outlived", 10).unwrap();
+        drop(gate);
+        let after = runner.wait_job("outlived", HANG_GUARD_SECS).unwrap();
         assert!(how_it_ended(&after).starts_with("ended after the daemon that started it was stopped or started again"), "{}", how_it_ended(&after));
         assert!(runner.list_slots().iter().find(|s| s.name == "build").is_some_and(|s| s.held_by.is_empty()));
         assert!(how_it_ended(&db.get_job("gone").unwrap().unwrap()).starts_with("ended while the daemon was away"));
-        let persons = runner.wait_job("persons", 10).unwrap();
+        let persons = runner.wait_job("persons", HANG_GUARD_SECS).unwrap();
         assert_eq!((persons.status, persons.exit_code), (JobStatus::Failed, Some(7)), "{persons:?}");
         let ended = db.get_job("agents").unwrap().unwrap();
         assert_eq!(ended.status, JobStatus::Failed);
         assert!(how_it_ended(&ended).starts_with("ended as the daemon was updated"), "{}", how_it_ended(&ended));
         assert!(!std::path::Path::new(&format!("/proc/{agents}")).exists(), "the agent's job was left running");
-        let waiting = runner.wait_job("waiting", 10).unwrap();
+        let waiting = runner.wait_job("waiting", HANG_GUARD_SECS).unwrap();
         assert_eq!(waiting.status, JobStatus::Succeeded, "{}", how_it_ended(&waiting));
         assert_eq!(lines(&waited), 1);
     }

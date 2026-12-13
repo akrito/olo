@@ -8980,7 +8980,7 @@ impl ArmadaEngine {
             *slot = Some(TrustKey::Left);
             return TrustLook::Person;
         }
-        let now = Instant::now();
+        let now = self.clock_at();
         let within = |at: Instant| now.saturating_duration_since(at) < TRUST_KEY_SEEN_WITHIN;
         let enter = |slot: &mut Option<TrustKey>| match sess.write_input(b"\r".to_vec()) {
             Ok(()) => {
@@ -16406,21 +16406,15 @@ done
 
     /// Claude Code's folder-trust dialog (2.1.339's words), drawn by a fake that reads its
     /// keys raw, as the program does, logs each to `keys.log` in its folder, and whose list
-    /// wraps (Down on its last answer is its first). By its folder's name: `late` redraws
-    /// the mark 1.5 s after a move; `stuck` never moves it; `stays` redraws late and is
-    /// still there after Return; `other…` asks of the folder above, not its own;
-    /// `narrows` names a repository two folders up (not the person's choice), then 3 s on
-    /// draws itself again as the folder's alone (another size's form, its words unknown);
-    /// `warns`, once trusted, draws Claude Code's Full Permissions warning (2.1.339's) in
-    /// place of its prompt; `blanks` is `narrows` with its screen blank for 2 s between;
-    /// `slow` draws nothing for its first second; `again` draws its dialog again 2 s after
-    /// its prompt; `again-blank` too, then once `blank` is made in its folder blanks for 2 s
-    /// and draws it again, and later, at its prompt, draws half a frame of it (a rule, no
-    /// field) once `half` is made, and its prompt once `whole` is. Else the folder asked of
-    /// is in no repository. (Only `late` and `stays` are slow to redraw on purpose; every
-    /// other mode redraws as it reads the key: a 1.5 s wait in all of them, on a release
-    /// machine's test run under load, came after the daemon's 5 s to see the mark move, and
-    /// the dialog was left to a person, 2026-12-08.)
+    /// wraps (Down on its last answer is its first). The test releases each
+    /// redraw with a file in the agent's folder. `late` and `stays` hold
+    /// the move until then. `stays` keeps the dialog after Return, `stuck`
+    /// never moves and `other…` asks about the parent folder. `narrows` and
+    /// `blanks` drop the repository from the question, the latter after a
+    /// blank frame. `warns` shows the Full Permissions warning and `slow`
+    /// delays its first draw. `again` shows the dialog after its prompt.
+    /// `again-blank` does that too, then blanks and redraws the dialog,
+    /// and later draws a partial prompt before the whole one.
     const TRUST_FAKE: &str = r#"mode=$(basename "$PWD")
 log="$PWD/keys.log"
 shown=$PWD
@@ -16447,8 +16441,10 @@ line=
 [ "$mode" = slow ] && sleep 1
 draw 0
 : > "$PWD/drawn"
-if [ "$mode" = narrows ]; then sleep 3; repo=; draw 0; fi
-if [ "$mode" = blanks ]; then sleep 3; printf '\033[2J\033[H'; sleep 2; repo=; draw 0; fi
+await_file() { while [ ! -f "$PWD/$1" ]; do sleep 0.1; done; }
+blank() { await_file blank; printf '\033[2J\033[H'; await_file redraw; }
+if [ "$mode" = narrows ]; then await_file redraw; repo=; draw 0; fi
+if [ "$mode" = blanks ]; then blank; repo=; draw 0; fi
 while :; do
   if [ -n "$prompted" ]; then
     chunk=$(dd bs=65536 count=1 2>/dev/null | tr -d '\n')
@@ -16466,12 +16462,12 @@ while :; do
     [ "$c" = '[B' ] || [ "$c" = '[A' ] || continue
     echo move >> "$log"
     [ "$mode" = stuck ] && continue
-    case "$mode" in late|stays) sleep 1.5;; esac
+    case "$mode" in late|stays) await_file redraw;; esac
     mark=$(( (mark + 1) % 2 ))
     draw $mark
   elif [ "$c" = "$cr" ]; then
     echo return >> "$log"
-    if [ "$mode" = stays ]; then sleep 0.3; draw $mark; continue; fi
+    if [ "$mode" = stays ]; then draw $mark; continue; fi
     [ "$mark" = 1 ] || exit 0
     case "$mode" in warns*)
       printf '\033[2J\033[H'
@@ -16480,12 +16476,15 @@ while :; do
       continue;;
     esac
     prompt
-    if [ "$mode" = again ]; then sleep 2; prompted=; mark=0; mode=again-drawn; draw 0; fi
-    if [ "$mode" = again-blank ]; then
-      sleep 2; prompted=; mark=0; mode=again-drawn; draw 0
-      while [ ! -f "$PWD/blank" ]; do sleep 0.1; done; printf '\033[2J\033[H'; sleep 2; draw 0
-      ( while [ ! -f "$PWD/half" ]; do sleep 0.1; done; printf '\033[2J\033[H%s\r\n' '────'; while [ ! -f "$PWD/whole" ]; do sleep 0.1; done; prompt ) &
-    fi
+    case "$mode" in
+      again|again-blank)
+        await_file again; prompted=; mark=0; draw 0
+        if [ "$mode" = again-blank ]; then
+          blank; draw 0
+          ( await_file half; printf '\033[2J\033[H%s\r\n' '────'; await_file whole; prompt ) &
+        fi
+        mode=again-drawn;;
+    esac
   else
     printf '%s' "$c" >> "$PWD/dropped"
   fi
@@ -16531,9 +16530,14 @@ done"#;
 
     /// [`trust_agents`], each started with `flags`.
     fn trust_agents_with(modes: &[&str], flags: &[&str]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
-        project(&eng, "site");
+        let folder = start_trust_agents(&eng, &dir, modes, flags);
+        (eng, dir, folder)
+    }
+
+    fn start_trust_agents(eng: &Arc<ArmadaEngine>, dir: &std::path::Path, modes: &[&str], flags: &[&str]) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        project(eng, "site");
         let fake = dir.join("fake-claude");
         std::fs::write(&fake, format!("#!/bin/sh\n{TRUST_FAKE}\n")).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -16552,7 +16556,36 @@ done"#;
             let made = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
             assert!(made.ok, "{:?}", made.error);
         }
-        (eng, dir, folder)
+        folder
+    }
+
+    const WATCH_HANG_GUARD_SECS: u64 = 75;
+
+    fn trust_screen(eng: &ArmadaEngine, mode: &str) -> String {
+        eng.ptys.get("site", mode).unwrap().active_bottom_text(40)
+    }
+
+    // Wait until the monitor has seen the intermediate screen before
+    // allowing the stand-in to replace it.
+    fn show_trust_again(eng: &ArmadaEngine, folder: &std::path::Path, mode: &str) {
+        until("the first prompt", WATCH_HANG_GUARD_SECS, &|| eng.db.get_agent("site", mode).unwrap().state == AgentState::Idle);
+        std::fs::write(folder.join(mode).join("again"), "").unwrap();
+    }
+
+    fn blank_trust(eng: &Arc<ArmadaEngine>, folder: &std::path::Path, mode: &str) {
+        std::fs::write(folder.join(mode).join("blank"), "").unwrap();
+        until("blank trust screen", WATCH_HANG_GUARD_SECS, &|| trust_screen(eng, mode).trim().is_empty());
+        three_looks(eng);
+        eng.turn_clock(BOX_KEPT_BLANK.as_millis() as i64);
+        three_looks(eng);
+    }
+
+    fn redraw_trust(eng: &ArmadaEngine, folder: &std::path::Path, mode: &str) {
+        std::fs::write(folder.join(mode).join("redraw"), "").unwrap();
+        until("trust redrawn for the folder alone", WATCH_HANG_GUARD_SECS, &|| {
+            let screen = trust_screen(eng, mode);
+            screen.contains("Enter to confirm") && !screen.contains("repository at:")
+        });
     }
 
     /// A conversation to resume is the agent's own by its harness's record: one recorded
@@ -16731,11 +16764,11 @@ exec sleep 60
         agent.env.insert("CODEX_HOME".into(), dir.join("codex-home").to_string_lossy().into_owned());
         let made = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
         assert!(made.ok, "{:?}", made.error);
-        until("at its prompt", 20, &|| matches!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Idle));
+        until("at its prompt", WATCH_HANG_GUARD_SECS, &|| matches!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Idle));
         let told = || events_of(&eng, EventKind::AgentIdle).into_iter().filter(|e| e.handle.as_deref() == Some("b-1")).filter_map(|e| e.last_message).collect::<Vec<_>>();
 
         std::fs::write(folder.join("go"), "").unwrap();
-        until("its first turn told", 15, &|| told().iter().any(|w| w == "quick answer"));
+        until("its first turn told", WATCH_HANG_GUARD_SECS, &|| told().iter().any(|w| w == "quick answer"));
         // (A second, its conversation known.)
         let rollout = eng.db.get_agent("site", "b-1").unwrap().lineage.transcript_path.expect("its rollout recorded");
         let turn = |kind: &str, said: Option<&str>| {
@@ -16747,9 +16780,8 @@ exec sleep 60
         };
         let mut file = std::fs::OpenOptions::new().append(true).open(&rollout).unwrap();
         std::io::Write::write_all(&mut file, format!("{}{}", turn("task_started", None), turn("task_complete", Some("second answer"))).as_bytes()).unwrap();
-        until("its second turn told", 15, &|| told().iter().any(|w| w == "second answer"));
-        // (A moment more, for an end told twice.)
-        std::thread::sleep(Duration::from_secs(2));
+        until("its second turn told", WATCH_HANG_GUARD_SECS, &|| told().iter().any(|w| w == "second answer"));
+        three_looks(&eng);
         let ends = told();
         assert_eq!((ends.iter().filter(|w| *w == "quick answer").count(), ends.iter().filter(|w| *w == "second answer").count()), (1, 1), "{ends:?}");
         let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
@@ -16757,16 +16789,30 @@ exec sleep 60
 
     #[test]
     fn a_folders_trust_gets_a_key_only_once_the_last_ones_effect_is_seen() {
-        let (eng, dir, folder) = trust_agents(&["late", "stuck", "stays"]);
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        let modes = ["late", "stuck", "stays"];
+        let folder = start_trust_agents(&eng, &dir, &modes, &[]);
         let keys = |mode: &str| std::fs::read_to_string(folder.join(mode).join("keys.log")).unwrap_or_default().lines().map(str::to_owned).collect::<Vec<_>>();
         let raised = |mode: &str| events_of(&eng, EventKind::ApprovalNeeded).iter().filter(|e| e.handle.as_deref() == Some(mode)).count();
         let trusted = |mode: &str| events_of(&eng, EventKind::DaemonNotice).iter().filter(|e| e.handle.as_deref() == Some(mode) && e.summary.contains("trusted its own folder")).count();
-        let until = Instant::now() + Duration::from_secs(40);
-        while Instant::now() < until && !(keys("late").len() >= 2 && raised("stuck") > 0 && raised("stays") > 0) {
-            std::thread::sleep(Duration::from_millis(200));
+        until("all three trust dialogs seen", WATCH_HANG_GUARD_SECS, &|| {
+            modes.iter().all(|mode| eng.with_run(&("site".into(), (*mode).into()), |m| matches!(m.trust, Some(TrustKey::Seen { .. }))))
+        });
+        eng.turn_clock(TRUST_FIRST_KEY_AFTER.as_millis() as i64);
+        until("all three moves received", WATCH_HANG_GUARD_SECS, &|| modes.iter().all(|mode| !keys(mode).is_empty()));
+        three_looks(&eng);
+        for mode in ["late", "stays"] {
+            std::fs::write(folder.join(mode).join("redraw"), "").unwrap();
         }
-        // (A moment more, for any key sent after.)
-        std::thread::sleep(Duration::from_secs(2));
+        until("both Returns received and the late dialog gone", WATCH_HANG_GUARD_SECS, &|| {
+            keys("stays").len() >= 2 && eng.db.get_agent("site", "late").unwrap().state == AgentState::Idle
+        });
+        eng.turn_clock(TRUST_KEY_SEEN_WITHIN.as_millis() as i64);
+        until("trust settled", WATCH_HANG_GUARD_SECS, &|| {
+            keys("late").len() >= 2 && trusted("late") > 0 && raised("stuck") > 0 && raised("stays") > 0
+        });
+        three_looks(&eng);
         assert_eq!(keys("late"), ["move", "return"], "a late redraw");
         assert_eq!((trusted("late"), raised("late")), (1, 0), "told once, raised never");
         assert_eq!(keys("stuck"), ["move"], "a mark that never moved");
@@ -16793,13 +16839,13 @@ exec sleep 60
         let (eng, dir, folder) = trust_agents(&["narrows", "blanks", "again"]);
         let keys = |mode: &str| std::fs::read_to_string(folder.join(mode).join("keys.log")).unwrap_or_default();
         let raised = |mode: &str| events_of(&eng, EventKind::ApprovalNeeded).iter().filter(|e| e.handle.as_deref() == Some(mode)).count();
-        let until = Instant::now() + Duration::from_secs(30);
-        while !(raised("narrows") > 0 && raised("blanks") > 0 && raised("again") > 0) {
-            assert!(Instant::now() < until, "not all raised: {} {} {}", raised("narrows"), raised("blanks"), raised("again"));
-            std::thread::sleep(Duration::from_millis(200));
+        show_trust_again(&eng, &folder, "again");
+        until("all three dialogs raised", WATCH_HANG_GUARD_SECS, &|| ["narrows", "blanks", "again"].iter().all(|mode| raised(mode) > 0));
+        blank_trust(&eng, &folder, "blanks");
+        for mode in ["narrows", "blanks"] {
+            redraw_trust(&eng, &folder, mode);
         }
-        // (The redraws as the folder's alone, and the looks after them.)
-        std::thread::sleep(Duration::from_secs(7));
+        three_looks(&eng);
         assert_eq!((keys("narrows"), keys("blanks")), (String::new(), String::new()), "a key reached a trust read as the person's");
         // (Its record stood through the blank: never "idle", and raised no more often than
         // the same redraw with no blank before it. Each is raised again as it is drawn in its
@@ -16855,12 +16901,12 @@ exec sleep 60
             }
         };
         let behind_persons = [(DeliveryStatus::HeldWaitingApproval, Some(olo_armada_proto::KeptBecause::PersonsDialog))];
-        let wait = |what: &str, secs: u64, done: &dyn Fn() -> bool| {
-            let until = Instant::now() + Duration::from_secs(secs);
+        let wait = |what: &str, done: &dyn Fn() -> bool| {
+            let until = Instant::now() + Duration::from_secs(WATCH_HANG_GUARD_SECS);
             while !done() {
                 assert!(
                     Instant::now() < until,
-                    "{what}: keys {:?}; it is {:?}; its screen {:?}; {}",
+                    "{what}: keys {:?}, state {:?}, screen {:?}, {}",
                     keys(),
                     state(),
                     eng.ptys.get("site", "again-blank").map(|sess| sess.active_bottom_text(12)),
@@ -16871,14 +16917,15 @@ exec sleep 60
         };
         let typed = || keys().lines().filter(|l| l.starts_with("typed: ")).map(str::to_owned).collect::<Vec<_>>();
 
-        wait("never raised", 40, &|| told(EventKind::ApprovalNeeded) > 0);
+        show_trust_again(&eng, &folder, "again-blank");
+        wait("never raised", &|| told(EventKind::ApprovalNeeded) > 0);
         assert_eq!(keys(), "move\nreturn\n", "its own folder trusted, then nothing to the dialog seen again");
         let AgentState::WaitingApproval(asked) = state() else { panic!("not standing: {:?}", state()) };
         assert_eq!(send("first, while its dialog stands"), behind_persons);
         let idle_before = told(EventKind::AgentIdle);
-        std::fs::write(at("blank"), "").unwrap();
-        // (Its blank 2 s, its redraw, and the looks after.)
-        std::thread::sleep(Duration::from_secs(5));
+        blank_trust(&eng, &folder, "again-blank");
+        redraw_trust(&eng, &folder, "again-blank");
+        three_looks(&eng);
         assert_eq!(keys(), "move\nreturn\n", "typed into its dialog; it is {:?}", state());
         assert!(matches!(state(), AgentState::WaitingApproval(b) if b.approval_id == asked.approval_id), "its record didn't stand: {:?}", state());
         assert_eq!((told(EventKind::ApprovalNeeded), told(EventKind::AgentIdle)), (1, idle_before), "told for a redraw");
@@ -16890,8 +16937,8 @@ exec sleep 60
             let pressed = eng.handle(RpcEnvelope { id: 9, caller: CallerContext::operator(), request: Request::SendKey { tree_id: "site".into(), handle: "again-blank".into(), key: key.into() } });
             assert!(pressed.ok, "{:?}", pressed.error);
         }
-        wait("not typed at its prompt", 20, &|| !typed().is_empty());
-        std::thread::sleep(Duration::from_secs(1));
+        wait("not typed at its prompt", &|| !typed().is_empty() && kept() == 0);
+        three_looks(&eng);
         let lines = typed();
         let in_order = |line: &str, a: &str, b: &str| line.find(a).is_some_and(|a| line.find(b).is_some_and(|b| a < b));
         assert!(lines.len() == 1 && in_order(&lines[0], "first, while its dialog stands", "second, after its redraw") && lines[0].matches("[Message from sam, a person").count() == 2, "{:?}", keys());
@@ -16900,12 +16947,12 @@ exec sleep 60
 
         // Half a frame: neither a dialog nor its prompt.
         std::fs::write(at("half"), "").unwrap();
-        wait("half a frame never drawn", 10, &|| eng.ptys.get("site", "again-blank").is_some_and(|sess| sess.active_bottom_text(40).contains('─') && !sess.active_bottom_text(40).contains('❯')));
+        wait("half a frame never drawn", &|| trust_screen(&eng, "again-blank").trim() == "────");
         assert_eq!(send("third, on half a frame").iter().map(|r| r.0.clone()).collect::<Vec<_>>(), [DeliveryStatus::StoredInInbox]);
-        std::thread::sleep(Duration::from_secs(2));
+        three_looks(&eng);
         assert_eq!((typed().len(), kept()), (1, 1), "typed where no prompt was read");
         std::fs::write(at("whole"), "").unwrap();
-        wait("not typed once its prompt was drawn again", 10, &|| typed().len() >= 2);
+        wait("not typed once its prompt was drawn again", &|| typed().len() >= 2 && kept() == 0);
         assert!(typed()[1].contains("third, on half a frame") && kept() == 0, "{:?}", keys());
         let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "again-blank".into(), tree_subtree: false } });
         let _ = std::fs::remove_dir_all(&dir);
@@ -16919,14 +16966,9 @@ exec sleep 60
     #[test]
     fn a_full_permissions_warning_is_a_persons() {
         let (eng, dir, folder) = trust_agents(&["warns-auto"]);
-        let until = Instant::now() + Duration::from_secs(20);
-        let asked = loop {
-            match eng.db.get_agent("site", "warns-auto").unwrap().state {
-                AgentState::WaitingQuestion(q) => break q,
-                other => assert!(Instant::now() < until, "its warning never raised: {other:?}"),
-            }
-            std::thread::sleep(Duration::from_millis(200));
-        };
+        let state = || eng.db.get_agent("site", "warns-auto").unwrap().state;
+        until("Full Permissions warning raised", WATCH_HANG_GUARD_SECS, &|| matches!(state(), AgentState::WaitingQuestion(_)));
+        let AgentState::WaitingQuestion(asked) = state() else { panic!("warning disappeared") };
         assert_eq!(asked.dialog.as_deref(), Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG));
         assert!(asked.prompt.contains("A person answers it in its terminal") && asked.prompt.contains("kept in the account's Claude Code settings"), "{}", asked.prompt);
         let keys_before = std::fs::read_to_string(folder.join("warns-auto/keys.log")).unwrap_or_default();
@@ -16939,8 +16981,8 @@ exec sleep 60
             request: Request::AnswerQuestion { tree_id: "site".into(), handle: "warns-auto".into(), question_id: asked.question_id.clone(), answer: "1".into() },
         });
         assert_eq!(answer.error_code.as_deref(), Some("persons_dialog"), "{:?}", answer.error);
-        // (Past Auto Approve's 2.5 s.)
-        std::thread::sleep(Duration::from_secs(4));
+        eng.turn_clock(60_000);
+        three_looks(&eng);
         assert_eq!(std::fs::read_to_string(folder.join("warns-auto/keys.log")).unwrap_or_default(), keys_before, "a key reached it");
         assert!(matches!(eng.db.get_agent("site", "warns-auto").unwrap().state, AgentState::WaitingQuestion(q) if q.question_id == asked.question_id), "it isn't standing");
         let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "warns-auto".into(), tree_subtree: false } });
@@ -17138,7 +17180,7 @@ exec cat > "$PWD/$OLO_ARMADA_AGENT.keys""#;
         let standing = |handle: &str| eng.db.get_agent("site", handle).unwrap().state.needs_attention();
         turned_until(&eng, "both left for a person", &|| standing("b-1") && standing("b-2"));
         eng.turn_clock(60_000);
-        std::thread::sleep(Duration::from_secs(2));
+        three_looks(&eng);
         for handle in ["b-1", "b-2"] {
             assert_eq!(std::fs::read_to_string(work.join(format!("{handle}.keys"))).unwrap_or_default(), "", "{handle}'s box was pressed");
             assert!(standing(handle), "{handle}: {:?}", eng.db.get_agent("site", handle).unwrap().state);
@@ -17317,10 +17359,10 @@ exec cat"#;
         };
         // (As a look between the program's start and its record's would read it.)
         set(AgentState::Stopped);
-        std::thread::sleep(Duration::from_secs(2));
+        three_looks(&eng);
         assert_eq!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Stopped, "a record not of this run, left as it is");
         set(AgentState::Starting);
-        std::thread::sleep(Duration::from_secs(2));
+        three_looks(&eng);
         assert_eq!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Starting, "nothing drawn yet");
         assert!(events_of(&eng, EventKind::AgentIdle).is_empty());
         let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
@@ -17491,8 +17533,9 @@ exec cat"#;
         set_state(AgentState::Idle);
         let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "website".into(), handle: "reader".into() });
         assert!(started.ok, "{:?}", started.error);
-        std::thread::sleep(Duration::from_millis(2500));
         let sess = eng.ptys.get("website", "reader").expect("the agent runs");
+        until("the reader echoed the reminder", WATCH_HANG_GUARD_SECS, &|| sess.plain_text(200).lines().any(|l| l.starts_with("got<remember-the-gate")));
+        three_looks(&eng);
         let screen = sess.plain_text(200);
         assert_eq!(screen.lines().filter(|l| l.starts_with("got<remember-the-gate")).count(), 1, "not given once:\n{screen}");
         sess.terminate(Duration::from_millis(300));
@@ -17545,22 +17588,13 @@ exec cat"#;
         }
         let taller = ask(&eng, &CallerContext::operator(), Request::PtyResize { tree_id: "site".into(), handle: "pi".into(), cols: 120, rows: 72, cell_w: 9, cell_h: 18 });
         assert!(taller.ok, "{:?}", taller.error);
-        // (Waits for what it asserts, however loaded the machine: the release's suite runs
-        // this beside every other.)
-        let until = |what: &str, done: &dyn Fn() -> bool| {
-            let end = Instant::now() + Duration::from_secs(60);
-            while !done() {
-                assert!(Instant::now() < end, "{what}: not within 60 s");
-                std::thread::sleep(Duration::from_millis(50));
-            }
-        };
         let screen_of = |handle: &str| eng.ptys.get("site", handle).map(|sess| sess.plain_text(200)).unwrap_or_default();
         let given = |handle: &str| screen_of(handle).lines().filter(|l| l.starts_with("got<") && l.contains(&format!("remember-{handle}"))).count();
         // Claude Code's reports: as its session starts, and once it has compacted, after its
         // screen has shown the compaction (to be read as the same one, giving nothing).
         hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "source": "startup" }));
         std::fs::write(&go, "").unwrap();
-        until("b-1's and sh's screens showing a compaction", &|| screen_of("b-1").contains("Conversation compacted") && screen_of("sh").contains("Conversation compacted"));
+        until("b-1's and sh's screens showing a compaction", WATCH_HANG_GUARD_SECS, &|| screen_of("b-1").contains("Conversation compacted") && screen_of("sh").contains("Conversation compacted"));
         hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "source": "compact" }));
         // (b-1, a Claude Code with the daemon's hooks, is handed it at its next tool's end,
         // under its line; Pi has its words typed.)
@@ -17571,9 +17605,8 @@ exec cat"#;
         };
         let handed = at_tool_end().expect("b-1's reminder not handed at its tool's end");
         assert!(handed.matches("remember-b-1").count() == 1 && handed.contains("a standing instruction, given again after compaction; id "), "{handed}");
-        until("pi's reminder given, and its compaction told", &|| given("pi") >= 1 && events_of(&eng, EventKind::Compacted).iter().any(|e| e.handle.as_deref() == Some("pi")));
-        // (A moment more, for a second giving or a second event to show if there were one.)
-        std::thread::sleep(Duration::from_millis(1500));
+        until("pi's reminder given, and its compaction told", WATCH_HANG_GUARD_SECS, &|| given("pi") >= 1 && events_of(&eng, EventKind::Compacted).iter().any(|e| e.handle.as_deref() == Some("pi")));
+        three_looks(&eng);
         assert_eq!(at_tool_end(), None, "b-1's reminder handed again");
         let told = events_of(&eng, EventKind::Compacted);
         // (The shell's screen showed the words all along: no compaction read, nothing typed.)
@@ -18510,7 +18543,7 @@ done"#;
         until("the engine before still runs", 20, &|| engine.upgrade().is_none() && !crate::db::open_dbs::is_open(db));
     }
 
-    pub(super) fn until(what: &str, secs: u64, done: &dyn Fn() -> bool) {
+    pub(crate) fn until(what: &str, secs: u64, done: &dyn Fn() -> bool) {
         let end = Instant::now() + Duration::from_secs(secs);
         while !done() {
             assert!(Instant::now() < end, "{what}: not within {secs} s");
@@ -21510,11 +21543,12 @@ exec cat > "$PWD/keys""#;
         format!("{}{text}", "\n".repeat(24usize.saturating_sub(text.lines().count())))
     }
 
-    /// Three looks of the watch, from now.
+    /// The heartbeat changes at the start of a pass. Three changes
+    /// leave two complete passes to catch a repeated key or event.
     fn three_looks(eng: &Arc<ArmadaEngine>) {
         for _ in 0..3 {
             let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
-            until("a look of the watch", 10, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+            until("a look of the watch", WATCH_HANG_GUARD_SECS, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
         }
     }
 
