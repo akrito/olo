@@ -364,6 +364,7 @@ pub trait View: Sized + 'static {
     fn command(&mut self, command: &str, cx: &mut Cx<Self>) -> bool { false }
     fn close_requested(&mut self, cx: &mut Cx<Self>) -> bool { true }
     fn window_activated(&mut self, active: bool, cx: &mut Cx<Self>) {}
+    fn window_shown(&mut self, shown: bool, cx: &mut Cx<Self>) {}
     fn window_closing(&mut self, cx: &mut Cx<Self>) {}
     fn save_state(&mut self, cx: &mut Cx<Self>) -> Option<String> { None }
     // drops: takes_drops, drop_over, dropped; displays_changed
@@ -389,6 +390,14 @@ pub trait View: Sized + 'static {
 - **`close_requested`** is `QuitRequested`: return false to keep the
   window (unsaved changes: ask, then `cx.close_window()` from the
   answer).
+- **`window_shown`** tells the window's own view when the compositor
+  suspends it (`false`) or asks it to draw again (`true`). A view can
+  pause a video preview while its window is minimized, on another
+  workspace or put away in the scratchpad. A share or the overview can
+  keep a window on another workspace drawing. A direct share can do
+  this even for a minimized window. Check `cx.is_window_shown()` when
+  starting work later. It stays true for covered windows and on older
+  servers that never send the suspended state.
 
 `Cx<V>` is what a view is handed with everything it's told. It derefs
 to `WindowCx` (the window: its size, scale, title, the pointer,

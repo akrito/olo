@@ -1914,8 +1914,9 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   a tab page not chosen, `invisible`) is set aside, not drawn, and
   drawn in the flush it comes back into sight in (`check_visible`,
   run at each scroll and flush); one that is gone is forgotten. A
-  window not shown at all (minimized, on another workspace) gets no
-  frames, so no clock; a covered one gets app_server's frames a second.
+  parked window gets no regular frames unless a share or the overview
+  needs it. Its view can pause work such as a video preview when
+  `View::window_shown` reports that the window is hidden.
   What moves with time is drawn at the moment the clock last ticked
   (`Painter::moment`; the kit's `style::turned(g, period)`), never at
   the time it's drawn: everything one tick draws is at one place in its
@@ -11084,6 +11085,26 @@ same, and is sent when another display becomes the active one too;
 out: the active display); a window's `WindowInfo::workspace` is its
 display's. Fewer workspaces asked for: the windows on those gone join
 the last, and a display showing one goes to it.
+
+app_server sends xdg_toplevel's `suspended` state to clients that bind
+xdg_wm_base version 6 or later. The kit binds up to version 6. A parked
+window is normally suspended. The overview and live workspace shares
+keep the windows they show drawing. A direct window share also keeps a
+minimized window drawing. A window behind another tab in its group
+stays mapped like a covered window (`groups::mark_behind`).
+
+When a window moves, a share starts or ends, the overview changes or
+displays or workspaces change, `sight_changed` tells the next `tick` to
+check again. `tell_sight` sends a configure only when the bit changes.
+A window parked before its first commit gets the bit in its first
+configure. The kit tells the window's own view right away, even during
+a resize. A hide alone needs no new drawing. Work already queued can
+still finish. `WindowCx::is_window_shown` and `View::window_shown`
+report the compositor's state. A covered window still counts as shown.
+
+`tests/out_of_sight.rs` checks the protocol with real clients, including
+one on version 5, and compares consecutive frames of a minimized window
+shared directly.
 
 ## The overview (app_server overview.rs)
 

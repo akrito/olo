@@ -65,6 +65,12 @@ pub trait View: Sized + 'static {
     /// The window got the keyboard, or lost it.
     fn window_activated(&mut self, _active: bool, _cx: &mut Cx<Self>) {}
 
+    /// The compositor suspended or resumed this window. Its own view can
+    /// pause work such as a video preview while hidden. A direct share
+    /// keeps even a minimized window drawing.
+    /// See [`WindowCx::is_window_shown`].
+    fn window_shown(&mut self, _shown: bool, _cx: &mut Cx<Self>) {}
+
     /// The window is closing (for the window's own view): the last
     /// thing it's told.
     fn window_closing(&mut self, _cx: &mut Cx<Self>) {}
@@ -130,6 +136,7 @@ pub(crate) trait AnyView: 'static {
     fn command(&mut self, id: ViewId, command: &str, cx: &mut WindowCx) -> bool;
     fn close_requested(&mut self, id: ViewId, cx: &mut WindowCx) -> bool;
     fn window_activated(&mut self, id: ViewId, active: bool, cx: &mut WindowCx);
+    fn window_shown(&mut self, id: ViewId, shown: bool, cx: &mut WindowCx);
     fn window_closing(&mut self, id: ViewId, cx: &mut WindowCx);
     fn displays_changed(&mut self, id: ViewId, cx: &mut WindowCx);
     fn save_state(&mut self, id: ViewId, cx: &mut WindowCx) -> Option<String>;
@@ -166,6 +173,10 @@ impl<V: View> AnyView for V {
 
     fn window_activated(&mut self, id: ViewId, active: bool, cx: &mut WindowCx) {
         View::window_activated(self, active, &mut Cx::new(cx, id))
+    }
+
+    fn window_shown(&mut self, id: ViewId, shown: bool, cx: &mut WindowCx) {
+        View::window_shown(self, shown, &mut Cx::new(cx, id))
     }
 
     fn takes_drops(&self) -> bool {

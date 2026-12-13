@@ -377,6 +377,12 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn tiling(&self) -> Tiling {
         Tiling::default()
     }
+    /// Olo: whether the compositor has the window out of sight
+    /// (xdg_toplevel's `suspended`): minimized, on a workspace its display
+    /// doesn't show, or a scratchpad window put away.
+    fn is_suspended(&self) -> bool {
+        false
+    }
     /// Olo: draw in `space` from the next frame, telling the compositor;
     /// whether it does (a compositor without colour management: sRGB).
     fn set_gamut(&mut self, _space: crate::Gamut) -> bool {
@@ -401,6 +407,11 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// no longer, as a compositor says it (a test of what follows it: a
     /// tab's items marked seen only in the window in front).
     fn headless_active(&self, _active: bool) {}
+    /// Olo: a window with no display put out of sight, or back in it, as
+    /// a compositor says it with xdg_toplevel's `suspended` (a test of
+    /// what a view does then: a camera's preview stopped). Its stage is
+    /// told after (`Stage::tell_state`), the window no longer borrowed.
+    fn headless_suspended(&self, _suspended: bool) {}
 
     /// Olo: the wheel's notches still easing in aren't dropped though
     /// the step just handed out drew nothing in its frame: what took it

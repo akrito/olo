@@ -2679,6 +2679,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// display, cascaded; the rest are fitted to the display they are on
     /// (re-tiled, re-zoomed, or shrunk to fit).
     pub fn rehome_windows(&mut self) {
+        // A change of layout can put a parked window on another display
+        // when its original display is missing (display_of).
+        self.sight_changed = true;
         let all: Vec<WindowElement> = self.space.elements().cloned().collect();
         for w in &all {
             self.rehome_window(w);

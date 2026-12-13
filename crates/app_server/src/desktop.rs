@@ -3,7 +3,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -15,7 +15,7 @@ use smithay::{
     desktop::layer_map_for_output,
     desktop::space::SpaceElement,
     output::{Output, Scale},
-    reexports::wayland_server::Resource,
+    reexports::{wayland_protocols::xdg::shell::server::xdg_toplevel, wayland_server::Resource},
     utils::{IsAlive, Logical, Point, Rectangle, Size},
     wayland::seat::WaylandFocus,
 };
@@ -781,12 +781,11 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// The windows parked on `output` that a share open shows live: on a
     /// workspace of its shown while it shows another, or shown alone.
     pub(crate) fn followed_parked(&self, output: &Output) -> Vec<WindowElement> {
-        let (workspaces, windows) = self.captures.followed(output);
+        let last = self.settings.workspace_count.max(1) - 1;
+        let (workspaces, windows) = self.captures.followed(output, last);
         if workspaces.is_empty() && windows.is_empty() {
             return Vec::new();
         }
-        let last = self.settings.workspace_count.max(1) - 1;
-        let workspaces: Vec<u32> = workspaces.into_iter().map(|i| i.min(last)).collect();
         self.parked
             .0
             .borrow()
@@ -795,6 +794,44 @@ impl<B: Backend + 'static> AnvilState<B> {
             .filter(|w| self.display_of(w).as_ref() == Some(output))
             .cloned()
             .collect()
+    }
+
+    /// Shares and the overview keep these parked windows drawing.
+    pub(crate) fn followed_ids(&self) -> HashSet<u64> {
+        let mut ids = HashSet::new();
+        if self.captures.live() {
+            for output in self.space.outputs() {
+                ids.extend(self.followed_parked(output).iter().map(WindowElement::id));
+            }
+        }
+        if let Some(overview) = &self.overview {
+            ids.extend(overview.cells.iter().map(|cell| cell.window.id()));
+        }
+        ids
+    }
+
+    /// Update the pending configure. The first configure waits for the
+    /// client's first commit, even if the window is already parked.
+    pub(crate) fn set_suspended(toplevel: &smithay::wayland::shell::xdg::ToplevelSurface, away: bool) -> bool {
+        const SUSPENDED_SINCE: u32 = 6;
+        if toplevel.xdg_toplevel().version() < SUSPENDED_SINCE {
+            return false;
+        }
+        toplevel.with_pending_state(|s| if away { s.states.set(xdg_toplevel::State::Suspended) } else { s.states.unset(xdg_toplevel::State::Suspended) })
+    }
+
+    /// Tell clients when they can pause work such as a video preview.
+    /// Covered windows stay mapped and the server still sends them frames.
+    fn tell_sight(&self) {
+        let followed = self.followed_ids();
+        let parked = self.parked.0.borrow();
+        let showing = self.space.elements().map(|w| (w, false));
+        for (w, away) in showing.chain(parked.iter().map(|w| (w, !followed.contains(&w.id())))) {
+            let Some(t) = w.0.toplevel() else { continue };
+            if w.alive() && t.is_initial_configure_sent() && Self::set_suspended(t, away) {
+                t.send_pending_configure();
+            }
+        }
     }
 
     /// Window `id` for a share of it, shown or parked, and the scale of
@@ -995,6 +1032,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.last_tick = Some(t);
         self.tick_owed = false;
         self.parked.0.borrow_mut().retain(|w| w.alive());
+        if std::mem::take(&mut self.sight_changed) {
+            self.tell_sight();
+        }
         self.sync_groups();
         crate::render::part("tick: groups", t);
         let t = std::time::Instant::now();
@@ -1105,6 +1145,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         *window.meta().left_among.borrow_mut() = self.display_frames();
         self.space.unmap_elem(window);
         self.parked.0.borrow_mut().push(window.clone());
+        self.sight_changed = true;
         self.repoint_soon();
     }
 
@@ -1146,6 +1187,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         let home = self.display_of(window);
         self.space.map_element(window.clone(), loc, false);
+        self.sight_changed = true;
         self.repoint_soon();
         self.welcome_back(window, changed);
         if window.meta().refit_on_map.replace(false) {
@@ -1947,7 +1989,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.focus_topmost_on(o);
             }
         }
-        window.meta().workspace.set(Some(index));
+        // A window can enter or leave a live share while it stays parked.
+        self.sight_changed |= window.meta().workspace.replace(Some(index)) != Some(index);
     }
 
     /// Move every window on `from`'s workspace `index` to `to`'s workspace
@@ -2191,11 +2234,12 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // away again).
                     self.parked.0.borrow_mut().retain(|p| p != w);
                     self.space.map_element(w.clone(), w.meta().saved_location.get(), false);
+                    self.sight_changed = true;
                 }
                 self.move_to_output(w, from, to, home);
             }
             let mapped = self.space.element_location(w).is_some();
-            w.meta().workspace.set(Some(to_index));
+            self.sight_changed |= w.meta().workspace.replace(Some(to_index)) != Some(to_index);
             if shown_there && !minimized {
                 if !mapped {
                     self.unpark(w);
@@ -2758,6 +2802,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.bundle_language(&settings.language);
         }
         let before = self.passwords_policy();
+        // A share of a workspace past the end follows the last one.
+        self.sight_changed |= settings.workspace_count != self.settings.workspace_count;
         self.settings = settings;
         let after = self.passwords_policy();
         if before != after {
