@@ -3,6 +3,7 @@
 //! they change: nothing polled while nothing changes), and the small
 //! vector glyphs that show them.
 
+use olo_kit::widgets::month::Day;
 use olo_sync::Mutex;
 use std::{
     path::PathBuf,
@@ -734,25 +735,21 @@ pub fn time_of_day(unix: u64, clock: &olo_protocol::ClockSettings) -> String {
         tm
     };
     let clock = olo_protocol::ClockSettings { show_seconds: false, show_day: false, ..clock.clone() };
-    format_clock(&tm, false, &clock)
+    format_clock(&tm, &clock)
 }
 
-/// The clock row's date ("Mon Oct 26") and time (in the clock's style;
-/// the date already names the day).
-pub fn clock_text(clock: &olo_protocol::ClockSettings) -> (String, String) {
+/// Keep the day so the tray can fit the date beside a long clock.
+pub fn clock_text(clock: &olo_protocol::ClockSettings) -> (Day, String) {
     let tm = local_now();
     let clock = olo_protocol::ClockSettings { show_day: false, ..clock.clone() };
-    (format_clock(&tm, true, &clock), format_clock(&tm, false, &clock))
+    (day(&tm), format_clock(&tm, &clock))
 }
 
-fn day(tm: &libc::tm) -> olo_kit::widgets::month::Day {
-    olo_kit::widgets::month::Day::new(tm.tm_year + 1900, (tm.tm_mon + 1) as u8, tm.tm_mday as u8)
+fn day(tm: &libc::tm) -> Day {
+    Day::new(tm.tm_year + 1900, (tm.tm_mon + 1) as u8, tm.tm_mday as u8)
 }
 
-fn format_clock(tm: &libc::tm, date: bool, clock: &olo_protocol::ClockSettings) -> String {
-    if date {
-        return day(tm).named(true, false);
-    }
+fn format_clock(tm: &libc::tm, clock: &olo_protocol::ClockSettings) -> String {
     let time = olo_kit::when::civil_time(tm.tm_hour as u32, tm.tm_min as u32, clock.show_seconds.then_some(tm.tm_sec as u32), clock.twenty_four_hour);
     if clock.show_day { olo_kit::clock::with_weekday(day(tm).weekday(), &time, true) } else { time }
 }
@@ -1516,8 +1513,8 @@ mod tests {
         (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (15, 21, 9, 0, 11, 13);
         tm.tm_year = 126;
         let clock = ClockSettings { twenty_four_hour: true, show_day: true, show_seconds: true };
-        assert_eq!(format_clock(&tm, true, &clock), "So. 13. Dez.");
-        assert_eq!(format_clock(&tm, false, &clock), "So. 15:21:09");
+        assert_eq!(day(&tm).named(true, false), "So. 13. Dez.");
+        assert_eq!(format_clock(&tm, &clock), "So. 15:21:09");
         assert_eq!(long_date(at, true), "Sonntag, 13. Dezember 2026");
         assert_eq!(time_of_day(at as u64, &clock), "15:21");
     }
@@ -1529,15 +1526,15 @@ mod tests {
         (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (13, 5, 9, 1, 9, 26);
         tm.tm_year = 126;
         let mut c = ClockSettings::default();
-        assert_eq!(format_clock(&tm, false, &c), "1:05 PM");
-        assert_eq!(format_clock(&tm, true, &c), "Mon Oct 26");
+        assert_eq!(format_clock(&tm, &c), "1:05 PM");
+        assert_eq!(day(&tm).named(true, false), "Mon Oct 26");
         c.twenty_four_hour = true;
         c.show_seconds = true;
-        assert_eq!(format_clock(&tm, false, &c), "13:05:09");
+        assert_eq!(format_clock(&tm, &c), "13:05:09");
         c.show_day = true;
         tm.tm_hour = 0;
-        assert_eq!(format_clock(&tm, false, &c), "Mon 00:05:09");
+        assert_eq!(format_clock(&tm, &c), "Mon 00:05:09");
         c.twenty_four_hour = false;
-        assert_eq!(format_clock(&tm, false, &c), "Mon 12:05:09 AM");
+        assert_eq!(format_clock(&tm, &c), "Mon 12:05:09 AM");
     }
 }

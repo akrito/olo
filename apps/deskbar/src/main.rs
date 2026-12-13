@@ -3602,18 +3602,30 @@ impl Deskbar {
         } else {
             (rect(0.0, tray_y, WIDTH, tray_height(rows)), rect(0.0, tray_y + (CLOCK_H - CLOCK_ROW) / 2.0, WIDTH, CLOCK_ROW), rect(TRAY_INSET, tray_y + CLOCK_H, well_w, well_height(rows)))
         };
-        let (date, time) = status::clock_text(&self.clock);
+        let (day, time) = status::clock_text(&self.clock);
+        let date = day.named(true, false);
         // (The icons on a grid of their own, their plates near touching.)
         d.paint(move |g| olo_kit::review::own_grid(g, well));
         {
-            let (date, time) = (date.clone(), time.clone());
+            let (date, time): (SharedString, SharedString) = (date.clone().into(), time.clone().into());
             d.paint(move |g| {
                 let p = theme::palette();
                 style::fill_rect(g, tray, shade(&p, p.panel_background, 1.03));
                 let font = style::ui_font(FontWeight::NORMAL);
                 let cy = clock_row.center().y;
-                style::label(g, clock_row.left() + px(TRAY_TEXT), cy, Align::Left, date.clone(), style::PLAIN_SIZE, font.clone(), c(p.panel_text));
-                style::label(g, clock_row.right() - px(TRAY_TEXT), cy, Align::Right, time.clone(), style::PLAIN_SIZE, font, c(p.panel_text));
+                // With seconds and a morning or afternoon marker even a short
+                // date can meet the time. Keep the weekday in the menu and tip.
+                let room = clock_row.size.width - px(2.0 * TRAY_TEXT + olo_kit::metrics::TIGHT);
+                let fits = |size| style::text_width(date.clone(), size, font.clone()) + style::text_width(time.clone(), size, font.clone()) <= room;
+                let (date, size) = if fits(style::PLAIN_SIZE) {
+                    (date.clone(), style::PLAIN_SIZE)
+                } else if fits(style::SMALL_SIZE) {
+                    (date.clone(), style::SMALL_SIZE)
+                } else {
+                    (day.written(true, false).into(), style::SMALL_SIZE)
+                };
+                style::label(g, clock_row.left() + px(TRAY_TEXT), cy, Align::Left, date, size, font.clone(), c(p.panel_text));
+                style::label(g, clock_row.right() - px(TRAY_TEXT), cy, Align::Right, time.clone(), size, font, c(p.panel_text));
                 style::bevel(g, well, shade(&p, p.panel_background, 1.25), c(p.shine));
             });
         }

@@ -11,6 +11,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *09:37* — On this convertible, the screen rotates when you turn the tablet. To let the screen adapt to the light in the room, turn on “Adjust brightness automatically”.
 
 ![Automatic rotation and brightness in Display preferences](2026-12-13/093744-automatic-rotation-and-brightness-in-display-pre.png)
+### Deskbar leaves room for seconds
+
+*11:55* — The Spanish date (top) and Brazilian Portuguese date (bottom) ran into the time on the left. On the right, Deskbar uses smaller type to keep them apart.
+
+![Deskbar leaves room for seconds](2026-12-13/115538-deskbar-leaves-room-for-seconds.png)
+
 ### Deskbar shows the date in the desktop language
 
 *11:03* — On a German desktop, Sunday appears as “So.” in Deskbar and “Sonntag” above the calendar events. Date & Time, the lock screen and the sign-in screen use the same date and clock formats.
