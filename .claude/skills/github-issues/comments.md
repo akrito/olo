@@ -24,7 +24,12 @@ gh label create "priority: urgent" --color B60205 --description "Data loss or ex
 gh label create "priority: high"   --color D93F0B --description "Major bug or widely met fault"
 gh label create "priority: normal" --color 0075CA --description "Standard bug or high-fit feature"
 gh label create "priority: low"    --color C5DEF5 --description "Minor bug or lower-priority feature"
+
+# Request for builder (beside `olo: accepted`, on Ben's word only)
+gh label create "rfb" --color C2E0C6 --description "Request for builder: we'd like a contributor to point their agent at this and build it"
 ```
+
+`rfb` means "request for builder" (Ben, 2026-12-13, on issue #56). We want the change, and we would like a contributor to point their own agent at the issue and build it. Only `olo-lead` adds it, on Ben's word. The issue keeps `olo: accepted`, and a comment on it holds everything a builder needs: the design, its pictures, the stages and what is out of scope. A pull request for it goes through the `external-pr` skill like any other.
 
 Transitioning labels and posting comments from `$TMPDIR`:
 
