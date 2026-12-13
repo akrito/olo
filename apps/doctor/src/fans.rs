@@ -112,7 +112,7 @@ pub fn steps_with(profile: Profile, bin: &Path, places: &Places, units: &dyn Fn(
 /// line. As root where it needs to be (the helper, through pkexec: the
 /// password is asked once), and not at all where nothing is to change.
 pub fn apply(profile: Profile, places: &Places, progress: &mut dyn FnMut(String)) -> Result<String, String> {
-    if look(places).is_none() {
+    if !places.available() {
         return Err(CANT.into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -152,7 +152,7 @@ pub fn from_the_command_line(args: &[String]) -> i32 {
                     if let Some((level, why)) = &s.held {
                         println!("level: {level}{}", if why.is_empty() { String::new() } else { format!(" ({why})") });
                     }
-                    if !s.control {
+                    if !s.control && places.fan().exists() {
                         println!("thinkpad_acpi doesn't take levels (fan_control): a profile waits for the next start of the computer.");
                     }
                 }

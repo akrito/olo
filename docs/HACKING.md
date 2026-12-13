@@ -18804,56 +18804,50 @@ was moved sooner from the one before: on the PX13, Cool given after a
 night of restarts and a run through the strengths had the processor's
 fan at full speed by 54 °C (`firmware_curve`).
 
-Olo writes to the firmware only to give its curve and to give the fans
-back after (Ben's review, 2026-12-12: "Installing the service must
-leave the curves untouched. Stay on Auto unless the firmware's original
-curve is known and Auto can be restored reliably. If one fan fails,
-restore all fans and show what failed"):
+Installing the service on Auto leaves the curves alone. A change to
+Cool, Cooler or Coolest first asks the driver for every fan's baseline
+and checks all eight points. Temperatures must rise from at least 1 °C
+to at most 110 °C. Speeds must never fall. If any read or reset fails,
+Olo applies no new curve.
 
-- On Auto it writes nothing, at its start, at a wake or a change of
-  mode. Where Olo's curve was in force, Auto and the service's end put
-  the firmware's own back (`enable` 3 on every fan).
-- Cool leaves the fans alone where another program set their curves
-  (`enable` 1 before Olo gave any), and where the kernel refuses
-  `enable` 3, since there the firmware's own curve can't be put back.
-- `/run/olo-fans/curves` names the fans on Olo's curve ("1,2";
-  `Keeper::marked`), each from when Olo gives it a curve until it is
-  back on the firmware's own. A fan that goes from the files before it
-  is given back, or whose driver stops putting the firmware's curve
-  back, stays on the list, and nothing more is given while one is
-  gone (Ben's review of #51, 2026-12-13). The file is removed only once
-  every fan is back on the firmware's own, and the unit keeps it when it stops or restarts
-  (`RuntimeDirectoryPreserve=yes`; the computer's next start clears
-  it, and the firmware with it). So a service that couldn't give a fan
-  back as it ended gives it back when it starts again, even on Auto,
-  rather than taking the curve for another program's (Ben's review of
-  #51, 2026-12-13).
-- A curve read from the firmware is checked before Olo makes an
-  earlier one from it (`fans::valid`): its temperatures rising, from
-  1 °C to `HOTTEST_POINT` (110 °C), its speeds never falling. A fan
-  whose curve fails the check failed, and every fan goes back to the
-  firmware, as for any other failure.
-- A fan that refuses Olo's curve, or one that can't be given back,
-  puts every fan back on the firmware's own where it can. The service
-  tries again after 30 seconds, 2 minutes and 8 minutes, then waits
-  for the profile, the power mode or a wake from sleep to ask again.
+Before enabling a custom curve, Olo records the fan number and all
+eight intended points in `/run/olo-fans/curves`. It writes a private file
+in the service directory and renames it into place. A failed write stops
+the change. The unit keeps this record across stops and restarts until
+the next boot. On Auto, at shutdown and before a new profile, Olo
+tries to restore only the fans in that record. It checks the result
+after each reset. If a fan disappears or refuses, the service keeps its
+entry. It can still try another fan when the reset is safe. No new
+profile takes effect until recovery finishes.
 
-The service writes its pid to `/run/olo-fans/pid` while it runs, and
-that, a live process called `olo-fans`, is what says it runs: the
-folder outlives it. Stopped with fans on the marker's list, the state
-is still `stuck` with their numbers, and Preferences and Activity add
-that the fan service is stopped.
+Resetting one fan can turn off **both** custom curves. Before each
+reset Olo checks every visible fan, even one it never programmed.
+A different active curve ends Olo's claim to that fan. If any custom
+curve belongs to another program or Olo can't read a fan, the whole
+reset waits. An empty or malformed record gives no permission to reset.
+A write that fails after some curves took effect triggers the same
+recovery checks.
 
-The faults are statuses whose `why` names them
-(`olo_system::fans::CurveFault`: `others`, `kernel`, `failed:2`,
-`not-back:1,2`). The level is `auto` where the firmware has every fan,
-and `stuck` where fans couldn't be given back and still follow Olo's
-curve, whatever the profile. Preferences ▸ Power and Activity Monitor
-say it in words: "Firmware curve · fan 2 refused Olo’s curve", "Olo’s
-curve still on fan 2", and "Olo’s fan curve" while Olo's curve is in
-force. Olo Doctor's offer of the service says that installing it turns
-the earlier curves on in every power mode whose profile is Cool or
-stronger (as Olo comes, Balanced and Performance).
+The driver offers no way to exclude a concurrent writer. Another
+program can change a curve between the check and the write, and Olo
+cannot tell if someone else wrote identical points.
+
+The service retries a failed change after 30 seconds, 2 minutes and
+8 minutes. Unrelated file changes leave the deadline alone. After
+that it sleeps until the profile or power mode changes or the computer
+wakes. A known foreign curve or an unsupported kernel needs no retries.
+
+The service writes its PID and kernel start time to `/run/olo-fans/pid`
+and tags each status line with that pair on the next line. Readers
+check the process name and start time in `/proc`. A stale status, a
+missing controller or a stopped service cannot hide a pending reset.
+Preferences ▸ Power and Activity Monitor show the fan numbers and
+say when a reset waits to protect another curve. A record error leaves
+control unknown. Olo Doctor offers no repair without a controller.
+
+Olo Doctor's offer says which modes will start the fans earlier.
+Adaptive Performance uses Cool and Low Latency uses Cooler by default.
+Battery Saver leaves the fans on Auto.
 
 The first point is the firmware's, so an
 idle computer is as quiet; each point after it comes sooner (4, 5 and
@@ -18875,7 +18869,7 @@ which writes the profile the mode wants. Without the follower, the
 follower's own finding (`power-modes:missing`) installs both, so this
 one stays quiet.
 
-Measured on the PX13 under a full load (every core busy for 3 minutes,
+Reported by the contributor on the PX13 under a full load (every core busy for 3 minutes,
 Balanced, 2026-12-12; the last minute's averages, the second fan's
 speed after the first's):
 

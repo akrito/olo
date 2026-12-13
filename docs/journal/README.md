@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Doctor explains when the fans will start earlier
+
+*00:58* — Before installing the fan service, you can see which power modes will use earlier fan curves and which leave control to the firmware.
+
+![Doctor explains when the fans will start earlier](2026-12-13/005851-doctor-explains-when-the-fans-will-start-earlier.png)
+
+### Activity remembers a pending fan reset
+
+*00:58* — The fan service stopped and the controller disappeared. Activity Monitor keeps the warning visible even without speed readings.
+
+![Activity remembers a pending fan reset](2026-12-13/005851-activity-remembers-a-pending-fan-reset.png)
+
+### Power shows why a fan reset must wait
+
+*00:58* — Here, resetting fan 2 on an ASUS laptop would also change a curve set by another program. Olo waits and shows which fan still needs a reset.
+
+![Power shows why a fan reset must wait](2026-12-13/005850-power-shows-why-a-fan-reset-must-wait.png)
+
 ### Open a vault after changing your login password
 
 *00:57* — Enter your previous login password once. Passwords opens the vault and uses your current password the next time.

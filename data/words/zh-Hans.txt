@@ -2308,9 +2308,6 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 自动配置 · 使用固件风扇曲线
 
-Auto profile · {}
-自动配置文件 · {}
-
 Auto-Tiling
 自动平铺
 
@@ -6175,6 +6172,9 @@ Fan Out
 Fan Out Others
 扇形排列其他窗口
 
+Fan control unknown
+风扇控制状态未知
+
 Fan level {}
 风扇档位 {}
 
@@ -6186,6 +6186,12 @@ Fan out all windows, tabs side by side
 
 Fan out the other windows, leaving this one
 扇形排列其他窗口，保留此窗口
+
+Fan reset paused to protect other curves ({})
+为保护其他曲线，已暂停重置（{}）
+
+Fan reset pending ({})
+风扇等待重置（{}）
 
 Fans
 风扇
@@ -7891,6 +7897,9 @@ Installed, but its service isn’t running.
 Installing
 正在安装
 
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+安装服务后，风扇会更早启动。默认情况下，“自适应性能”使用“凉爽”，“低延迟”使用“更凉爽”。“省电模式”和设为“自动”的模式使用固件设置。
+
 Installing {} ({}, {}%). Click to open Software Update.
 正在安装 {}（{}，{}%）。点击打开软件更新。
 
@@ -8197,20 +8206,14 @@ Moving the Vault
 New items are shared with this project’s agents.
 新条目会与项目智能体共享。
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
-Olo 可以按每种电源模式的配置文件（偏好设置 ▸ 电源）让这台电脑的风扇先于热量转起来，使处理器在负载下不因过热而降速。它的风扇服务 (olo-fans) 尚未安装。修复会安装它，之后在配置文件为凉爽、更凉爽或最凉爽的每种电源模式中，更早的风扇曲线都会生效：按 Olo 的默认设置，即平衡（凉爽）和性能（更凉爽）。省电，以及设为自动的任何模式，保持固件自己的曲线。
+Olo can’t verify the fan record
+Olo 无法验证风扇记录
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo 无法保存你选择的 Chrome 版本。请重试，或选择“下载 Olo 自己的副本”。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo 已保存你的选择，但无法启动已安装的 Chrome。
-
-Olo’s curve still on fan {}
-风扇 {} 仍在使用 Olo 的曲线
-
-Olo’s curve still on fans {}
-风扇 {} 仍在使用 Olo 的曲线
 
 Olo’s fan curve
 Olo 的风扇曲线
@@ -21340,14 +21343,8 @@ exit code {}
 exited
 已退出
 
-fan {} couldn’t be given back to the firmware
-无法把风扇 {} 交还给固件
-
 fan {} refused Olo’s curve
 风扇 {} 拒绝了 Olo 的曲线
-
-fans {} couldn’t be given back to the firmware
-无法把风扇 {} 交还给固件
 
 fans {} refused Olo’s curve
 风扇 {} 拒绝了 Olo 的曲线
@@ -23994,6 +23991,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} profile · not in force: {}
 {} 配置 · 未生效：{}
+
+{} profile · {}
+{} 配置 · {}
 
 {} put “{}” under {} on the Status Board
 {} 将“{}”添加到了状态板的“{}”中

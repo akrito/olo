@@ -5399,7 +5399,7 @@ fn power_modes(roots: &Roots, r: &mut Report) {
             }
         }
         let places = if roots.fs == std::path::Path::new("/") { olo_system::fans::Places::here() } else { olo_system::fans::Places::under(&roots.fs) };
-        if olo_system::fans::look(&places).is_some() && roots.bin.join(crate::fans::PROGRAM).is_file() {
+        if places.available() && roots.bin.join(crate::fans::PROGRAM).is_file() {
             steps.extend(crate::fans::steps_with(olo_system::fans::Profile::Cool, &roots.bin, &places, &*roots.units));
         }
         for action in [UnitAction::Reload, UnitAction::Enable, UnitAction::Restart] {
@@ -6070,6 +6070,17 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
     });
 }
 
+pub(crate) fn fan_offer(steps: Vec<Step>) -> Finding {
+    Finding {
+        id: "fans:missing".into(),
+        severity: Severity::Advice,
+        title: "The power modes can't set the fans".into(),
+        detail: "Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings."
+            .into(),
+        fix: Some(Fix { label: "Install the Fan Service".into(), root: true, steps }),
+    }
+}
+
 /// The fan profile (fans.rs): Cool, chosen, that isn't what the fans are
 /// doing, and a service an upgrade has left older (Ben, 2026-11-12: "why
 /// does it say the fan service isn't started in activity monitor?": it
@@ -6079,6 +6090,9 @@ fn own_login_screen(roots: &Roots, r: &mut Report) {
 fn fan_profile(roots: &Roots, r: &mut Report) {
     use olo_system::fans::{Amiss, Places, look};
     let places = if roots.fs == Path::new("/") { Places::here() } else { Places::under(&roots.fs) };
+    if !places.available() {
+        return;
+    }
     let Some(state) = look(&places) else { return };
     // (Any of Olo's own curves: Cool, Cooler, Coolest. Only Cool was
     // asked after the profiles became three, and "cool" as kept before
@@ -6095,13 +6109,7 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
         let mut steps = crate::fans::steps_with(olo_system::fans::Profile::Cool, &roots.bin, &places, &*roots.units);
         // (The follower writes the profile the mode wants, at once.)
         steps.push(Step::Unit { name: olo_system::gpu_tuning::FOLLOWER_SERVICE.into(), action: UnitAction::Restart });
-        r.findings.push(Finding {
-            id: "fans:missing".into(),
-            severity: Severity::Advice,
-            title: "The power modes can't set the fans".into(),
-            detail: "Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.".into(),
-            fix: Some(Fix { label: "Install the Fan Service".into(), root: true, steps }),
-        });
+        r.findings.push(fan_offer(steps));
         return;
     }
     if !state.installed || !state.profile.ours() {
@@ -6119,7 +6127,8 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
         steps.push(Step::Unit { name: crate::fans::SERVICE.into(), action: UnitAction::Restart });
     }
     let older = steps.iter().any(|s| matches!(s, Step::CopyFile { .. }));
-    let firmware = "Until then the fans are the firmware's own, which wait for the heat and fall behind it: the processor is slowed for it under load.";
+    let recovering = matches!(state.level(), Some((olo_system::fans::STUCK, _)));
+    let firmware = if recovering { "" } else { "Until then the fans are the firmware's own, which wait for the heat and fall behind it: the processor is slowed for it under load." };
     let fix = |label: &str, steps: Vec<Step>| Some(Fix { label: label.into(), root: true, steps });
     match amiss {
         Some(Amiss::NextStart) => r.findings.push(Finding {
@@ -6145,7 +6154,7 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
             id: "fans:stopped".into(),
             severity: Severity::Problem,
             title: format!("The {chosen} fan profile isn't in force"),
-            detail: format!("Olo's fan service (olo-fans) isn't running. The fix starts it{}. {firmware}", if older { ", from the installed version of Olo" } else { "" }),
+            detail: format!("Olo's fan service (olo-fans) isn't running. The fix starts it{}. {firmware}", if older { ", from the installed version of Olo" } else { "" }).trim_end().into(),
             fix: fix("Start the Fan Service", steps),
         }),
         None if !steps.is_empty() => r.findings.push(Finding {
@@ -6155,6 +6164,7 @@ fn fan_profile(roots: &Roots, r: &mut Report) {
             detail: "It runs as the system's, from a copy of its own (/usr/local/libexec/olo/olo-fans) that an upgrade doesn't replace. The fix brings the copy and its settings up to date and starts it again; the fans are the firmware's for the moment that takes.".into(),
             fix: fix("Update the Fan Service", steps),
         }),
+        None if recovering => {}
         None => r.fine.push(Fine { title: "The fans run ahead of the heat".into(), detail: format!("The {chosen} fan profile is in force: Olo's fan service is running, the installed version.") }),
     }
 }
@@ -8064,9 +8074,10 @@ mod tests {
         w(places.unit(), crate::fans::UNIT);
         w(places.profile(), "cool\n");
         w(places.modprobe(), CONF);
-        w(places.status(), "level=auto why=\n");
+        w(places.status(), "level=auto why=\n77 32\n");
         // (Running: its pid names a live olo-fans.)
-        w(places.pid(), "77\n");
+        w(places.pid(), "77 32\n");
+        w(roots.fs.join("proc/77/stat"), &format!("77 (olo-fans) S {}32 0\n", "0 ".repeat(18)));
         w(roots.fs.join("proc/77/comm"), "olo-fans\n");
         let r = scan(&roots);
         assert!(ids(&r).is_empty(), "{:?}", ids(&r));
@@ -8092,13 +8103,20 @@ mod tests {
         assert_eq!(ids(&r), ["fans:stopped"]);
         assert!(matches!(r.find("fans:stopped").unwrap().fix.as_ref().unwrap().steps.as_slice(), [Step::Unit { action: UnitAction::Restart, .. }]));
         // Running, and older than the installed Olo.
-        w(places.pid(), "77\n");
-        w(places.status(), "level=4 why=19 W\n");
+        w(places.pid(), "77 32\n");
+        w(roots.fs.join("proc/77/stat"), &format!("77 (olo-fans) S {}32 0\n", "0 ".repeat(18)));
+        w(places.status(), "level=4 why=19 W\n77 32\n");
         w(roots.bin.join(crate::fans::PROGRAM), "the program, a newer build's");
         let r = scan(&roots);
         assert_eq!(ids(&r), ["fans:older"]);
         let f = r.find("fans:older").unwrap();
         assert_eq!((f.severity, f.title.as_str(), f.fix.as_ref().unwrap().label.as_str()), (Severity::Advice, "Olo's fan service runs an older version", "Update the Fan Service"));
+
+        // The warning can survive unplugging the controller. A record
+        // alone must never offer to install or change the service.
+        std::fs::remove_file(places.fan()).unwrap();
+        w(places.marker(), "");
+        assert!(ids(&scan(&roots)).is_empty());
     }
 
     /// Olo's input rule has the last word on a USB input device's

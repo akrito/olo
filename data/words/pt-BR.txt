@@ -2320,9 +2320,6 @@ Recusado pelo modo automático: {}
 Auto profile · the firmware's own curve
 Perfil automático · curva do firmware
 
-Auto profile · {}
-Perfil Automático · {}
-
 Auto-Tiling
 Organização automática
 
@@ -6216,6 +6213,9 @@ Abrir em leque
 Fan Out Others
 Abrir as outras em leque
 
+Fan control unknown
+Controle de ventoinhas desconhecido
+
 Fan level {}
 Ventoinha no nível {}
 
@@ -6227,6 +6227,12 @@ Todas as janelas em leque, abas lado a lado
 
 Fan out the other windows, leaving this one
 As outras janelas em leque, menos esta
+
+Fan reset paused to protect other curves ({})
+Redefinição pausada para proteger outras curvas ({})
+
+Fan reset pending ({})
+Redefinição de ventoinhas pendente ({})
 
 Fans
 Ventoinhas
@@ -7936,6 +7942,9 @@ Instalado, mas o serviço dele não está rodando.
 Installing
 Instalando
 
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+A instalação do serviço faz as ventoinhas entrarem em ação mais cedo. Por padrão, Desempenho adaptável usa Fresco e Baixa latência usa Mais frio. Economia de bateria e os modos em Automático usam as configurações do firmware.
+
 Installing {} ({}, {}%). Click to open Software Update.
 Instalando {} ({}, {}%). Clique para abrir Atualização de software.
 
@@ -8242,20 +8251,14 @@ Movendo o cofre
 New items are shared with this project’s agents.
 Os novos itens são compartilhados com os agentes do projeto.
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
-O Olo pode girar as ventoinhas deste computador à frente do calor, com um perfil para cada modo de energia (Preferências ▸ Energia), para que o processador não fique lento pelo calor sob carga. O serviço de ventoinhas (olo-fans) não está instalado. A correção o instala, e as curvas de ventoinha antecipadas passam a valer em todo modo de energia cujo perfil seja Fresco, Mais frio ou O mais frio: como o Olo vem, Equilibrado (Fresco) e Desempenho (Mais frio). Economia de energia, e qualquer modo em Automático, mantêm as curvas próprias do firmware.
+Olo can’t verify the fan record
+O Olo não consegue verificar o registro das ventoinhas
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 O Olo não conseguiu salvar sua escolha do Chrome. Tente de novo ou selecione «Baixar a do Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 O Olo salvou sua escolha, mas não conseguiu abrir o Chrome instalado.
-
-Olo’s curve still on fan {}
-Curva do Olo ainda na ventoinha {}
-
-Olo’s curve still on fans {}
-Curva do Olo ainda nas ventoinhas {}
 
 Olo’s fan curve
 Curva de ventoinha do Olo
@@ -21425,14 +21428,8 @@ código de saída {}
 exited
 encerrado
 
-fan {} couldn’t be given back to the firmware
-não foi possível devolver a ventoinha {} ao firmware
-
 fan {} refused Olo’s curve
 a ventoinha {} recusou a curva do Olo
-
-fans {} couldn’t be given back to the firmware
-não foi possível devolver as ventoinhas {} ao firmware
 
 fans {} refused Olo’s curve
 as ventoinhas {} recusaram a curva do Olo
@@ -24230,6 +24227,9 @@ plano {}
 
 {} profile · not in force: {}
 Perfil {} · sem efeito: {}
+
+{} profile · {}
+Perfil {} · {}
 
 {} put “{}” under {} on the Status Board
 {} colocou “{}” em “{}” no quadro de status

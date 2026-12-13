@@ -2344,9 +2344,6 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 Автопрофиль · кривая вентиляторов из прошивки
 
-Auto profile · {}
-Профиль Авто · {}
-
 Auto-Tiling
 Автомозаика
 
@@ -6298,6 +6295,9 @@ Fan Out
 Fan Out Others
 Остальные окна веером
 
+Fan control unknown
+Состояние управления вентиляторами неизвестно
+
 Fan level {}
 Уровень вентилятора: {}
 
@@ -6309,6 +6309,12 @@ Fan out all windows, tabs side by side
 
 Fan out the other windows, leaving this one
 Остальные окна веером, кроме этого
+
+Fan reset paused to protect other curves ({})
+Сброс приостановлен для защиты других кривых ({})
+
+Fan reset pending ({})
+Ожидается сброс вентиляторов ({})
 
 Fans
 Вентиляторы
@@ -8026,6 +8032,9 @@ Installed, but its service isn’t running.
 Installing
 Установка
 
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+После установки службы вентиляторы будут включаться раньше. По умолчанию в режиме «Адаптивная производительность» используется профиль «Прохладно», а в режиме «Малая задержка» используется «Прохладнее». В режиме «Экономия заряда» и при выборе «Авто» действуют настройки прошивки.
+
 Installing {} ({}, {}%). Click to open Software Update.
 Установка {} ({}, {}%). Нажмите, чтобы открыть Обновление ПО.
 
@@ -8332,20 +8341,14 @@ Moving the Vault
 New items are shared with this project’s agents.
 Новые элементы доступны агентам проекта.
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
-Olo может запускать вентиляторы этого компьютера раньше, чем придёт нагрев, с профилем для каждого режима питания (Настройки ▸ Питание), чтобы процессор не замедлялся из-за перегрева под нагрузкой. Его служба вентиляторов (olo-fans) не установлена. Исправление устанавливает её, и тогда ранние кривые вентиляторов действуют в каждом режиме питания с профилем Прохладно, Прохладнее или Минимальный нагрев: по умолчанию в Olo это Сбалансированный (Прохладно) и Производительность (Прохладнее). Энергосбережение и любой режим с профилем Авто сохраняют собственные кривые прошивки.
+Olo can’t verify the fan record
+Olo не может проверить запись о вентиляторах
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo не удалось сохранить ваш выбор Chrome. Повторите попытку или выберите «Скачать копию Olo».
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo сохранил ваш выбор, но не смог запустить установленный Chrome.
-
-Olo’s curve still on fan {}
-На вентиляторе {} всё ещё кривая Olo
-
-Olo’s curve still on fans {}
-На вентиляторах {} всё ещё кривая Olo
 
 Olo’s fan curve
 Кривая вентиляторов Olo
@@ -21595,14 +21598,8 @@ exit code {}
 exited
 завершён
 
-fan {} couldn’t be given back to the firmware
-вентилятор {} не удалось вернуть прошивке
-
 fan {} refused Olo’s curve
 вентилятор {} не принял кривую Olo
-
-fans {} couldn’t be given back to the firmware
-вентиляторы {} не удалось вернуть прошивке
 
 fans {} refused Olo’s curve
 вентиляторы {} не приняли кривую Olo
@@ -24705,6 +24702,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} profile · not in force: {}
 Профиль {} · не действует: {}
+
+{} profile · {}
+Профиль {} · {}
 
 {} put “{}” under {} on the Status Board
 {} добавил «{}» в раздел «{}» на доске состояния

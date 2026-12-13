@@ -2320,9 +2320,6 @@ Geweigerd door de automatische modus: {}
 Auto profile · the firmware's own curve
 Automatisch profiel · curve van de firmware
 
-Auto profile · {}
-Profiel Automatisch · {}
-
 Auto-Tiling
 Automatisch tegelen
 
@@ -6216,6 +6213,9 @@ Uitwaaieren
 Fan Out Others
 Overige vensters uitwaaieren
 
+Fan control unknown
+Ventilatorregeling onbekend
+
 Fan level {}
 Ventilatorstand {}
 
@@ -6227,6 +6227,12 @@ Alle vensters uitwaaieren, tabs naast elkaar
 
 Fan out the other windows, leaving this one
 De andere vensters uitwaaieren, dit blijft staan
+
+Fan reset paused to protect other curves ({})
+Herstel gepauzeerd om andere curves te beschermen ({})
+
+Fan reset pending ({})
+Ventilatoren wachten op herstel ({})
 
 Fans
 Ventilatoren
@@ -7936,6 +7942,9 @@ Geïnstalleerd, maar de dienst draait niet.
 Installing
 Installeren
 
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+Na installatie van de dienst slaan de ventilatoren eerder aan. Standaard gebruikt Adaptieve prestaties het profiel Koel en Lage latentie het profiel Koeler. Accubesparing en standen op Automatisch gebruiken de firmware-instellingen.
+
 Installing {} ({}, {}%). Click to open Software Update.
 {} installeren ({}, {}%). Klik om Software-update te openen.
 
@@ -8242,20 +8251,14 @@ Kluis wordt verplaatst
 New items are shared with this project’s agents.
 Nieuwe items worden gedeeld met de projectagenten.
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
-Olo kan de ventilatoren van deze computer de warmte voor laten zijn, met een profiel voor elke energiemodus (Voorkeuren ▸ Energie), zodat de processor onder belasting niet door hitte wordt afgeremd. De ventilatordienst (olo-fans) is niet geïnstalleerd. De oplossing installeert hem, en daarna gelden de vroegere ventilatorcurves in elke energiemodus met als profiel Koel, Koeler of Koelst: zoals Olo wordt geleverd, Gebalanceerd (Koel) en Prestaties (Koeler). Energiebesparing, en elke modus op Automatisch, houden de eigen curves van de firmware.
+Olo can’t verify the fan record
+Olo kan de ventilatorgegevens niet controleren
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
 
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
-
-Olo’s curve still on fan {}
-Olo’s curve nog op ventilator {}
-
-Olo’s curve still on fans {}
-Olo’s curve nog op ventilatoren {}
 
 Olo’s fan curve
 Olo’s ventilatorcurve
@@ -21425,14 +21428,8 @@ afsluitcode {}
 exited
 afgesloten
 
-fan {} couldn’t be given back to the firmware
-ventilator {} kon niet aan de firmware worden teruggegeven
-
 fan {} refused Olo’s curve
 ventilator {} weigerde Olo’s curve
-
-fans {} couldn’t be given back to the firmware
-ventilatoren {} konden niet aan de firmware worden teruggegeven
 
 fans {} refused Olo’s curve
 ventilatoren {} weigerden Olo’s curve
@@ -24230,6 +24227,9 @@ abonnement {}
 
 {} profile · not in force: {}
 Profiel {} · niet actief: {}
+
+{} profile · {}
+Profiel {} · {}
 
 {} put “{}” under {} on the Status Board
 {} heeft ‘{}’ onder ‘{}’ op het statusbord gezet

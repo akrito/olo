@@ -2308,9 +2308,6 @@ Auto mode refused: {}
 Auto profile · the firmware's own curve
 自動プロファイル · ファームウェアの制御曲線
 
-Auto profile · {}
-自動プロファイル · {}
-
 Auto-Tiling
 自動タイル表示
 
@@ -6175,6 +6172,9 @@ Fan Out
 Fan Out Others
 ほかを扇状に並べる
 
+Fan control unknown
+ファンの制御状態が不明です
+
 Fan level {}
 ファンレベル {}
 
@@ -6186,6 +6186,12 @@ Fan out all windows, tabs side by side
 
 Fan out the other windows, leaving this one
 このウィンドウ以外を扇状に並べる
+
+Fan reset paused to protect other curves ({})
+他のカーブを保護するためリセットを保留中（{}）
+
+Fan reset pending ({})
+ファンのリセット待ち（{}）
 
 Fans
 ファン
@@ -7891,6 +7897,9 @@ Installed, but its service isn’t running.
 Installing
 インストール中
 
+Installing the fan service makes the fans start earlier. By default, Adaptive Performance uses Cool and Low Latency uses Cooler. Battery Saver and modes set to Auto use the firmware settings.
+サービスをインストールすると、ファンが早めに作動します。既定では「負荷に応じて性能を調整」は「冷却」、「低遅延」は「より低温」を使用します。「バッテリー節約」と「自動」に設定したモードではファームウェアの設定を使用します。
+
 Installing {} ({}, {}%). Click to open Software Update.
 {}をインストール中（{}、{}%）。クリックしてソフトウェアアップデートを開きます。
 
@@ -8197,20 +8206,14 @@ Moving the Vault
 New items are shared with this project’s agents.
 新しい項目はプロジェクトのエージェントと共有されます。
 
-Olo can run this computer's fans ahead of the heat, with a profile for each power mode (Preferences ▸ Power), so the processor isn't slowed for heat under load. Its fan service (olo-fans) isn't installed. The fix installs it, and the earlier fan curves are then on in every power mode whose profile is Cool, Cooler or Coolest: as Olo comes, Balanced (Cool) and Performance (Cooler). Power Saver, and any mode set to Auto, keep the firmware's own curves.
-Olo は、電源モードごとのプロファイル（環境設定 ▸ 電源）で、このコンピューターのファンを熱より先に回せます。負荷がかかっても、プロセッサーが熱で遅くなりません。ファンサービス (olo-fans) がインストールされていません。修正するとインストールされ、プロファイルが冷却、より低温、冷却優先の電源モードでは早めのファン曲線が有効になります。Olo の初期設定では、バランス（冷却）とパフォーマンス（より低温）です。省電力と、自動に設定したモードでは、ファームウェア自身の曲線のままです。
+Olo can’t verify the fan record
+Olo はファンの記録を確認できません
 
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 起動するChromeの選択を保存できませんでした。もう一度試すか、「Olo独自のものをダウンロード」を選んでください。
 
 Olo saved your choice but couldn’t start the installed Chrome.
 選択を保存しましたが、インストール済みのChromeを起動できませんでした。
-
-Olo’s curve still on fan {}
-ファン {} はまだ Olo の曲線
-
-Olo’s curve still on fans {}
-ファン {} はまだ Olo の曲線
 
 Olo’s fan curve
 Olo のファン曲線
@@ -21340,14 +21343,8 @@ exit code {}
 exited
 終了
 
-fan {} couldn’t be given back to the firmware
-ファン {} をファームウェアに戻せませんでした
-
 fan {} refused Olo’s curve
 ファン {} が Olo の曲線を受け付けませんでした
-
-fans {} couldn’t be given back to the firmware
-ファン {} をファームウェアに戻せませんでした
 
 fans {} refused Olo’s curve
 ファン {} が Olo の曲線を受け付けませんでした
@@ -23994,6 +23991,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} profile · not in force: {}
 {}プロファイル · 未適用：{}
+
+{} profile · {}
+{} プロファイル · {}
 
 {} put “{}” under {} on the Status Board
 {0} がステータスボードの「{2}」に「{1}」を追加しました
