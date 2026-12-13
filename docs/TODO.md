@@ -13,6 +13,42 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 10:20 UTC, 2026-12-13: release v2026.12.13 stopped in its suite and runs again; pull request #62 on main; issue #61's fix; the Agent tab's request strip (198); Codex with animations off
+
+- Release v2026.12.13 stopped at 10:01 UTC in its suite, before
+  anything was published. Three tests failed that the gate passed,
+  because the gate gives tests an empty home and the release machine
+  has a real one: Token Pool's main asked for its accounts before
+  installing the crash handler; Set Up's installer test fell back to
+  `/var/tmp` on a long folder name and then found the script outside
+  its folder; the desktop child's PATH test ran a login shell that read
+  `~/.bashrc`. Each is fixed here, and the release runs again from this
+  push.
+- Pull request #62 (contributed in pull request #62): when an Olo
+  program is done with the sound server, its connection and the thread
+  behind it close at once, without an error in the log. Our test checks
+  it over a socket pair, and the loudness test has a private folder.
+- Issue #61: Weather's Deskbar widget never brings up Passwords' unlock
+  window. Its reads made in the background are answered at once while
+  Passwords is locked, and it shows "Unlock Passwords" until Passwords
+  writes its unlock counter. Deskbar keeps a widget's program running
+  across its own reload unless that program was upgraded. Passwords'
+  window says "Weather is waiting for its API key."
+- The Agent tab shows an agent's current request beside its terminal
+  (198); a quarter window gives Show Agents its full height.
+- A Codex agent with animations off is read as working from its status
+  line without the spinner.
+- Preferences keeps the Rex server page when an older window closes.
+- Checked: each commit read whole; #62's live head against the head we
+  reviewed; #61's red tests on the old code and its pictures in English
+  and German, light, dark and night, 1x to 2x; the strip's quarter
+  pictures; each push's gate.
+- Next: the release; dates and times in the person's language
+  (builder-18); Armada's Activity in the person's language
+  (builder-22); Passwords' and Doctor's English words in German
+  (builder-24); Account Pool part 3c (pool-1); the dispatcher's stack
+  frame (builder-15).
+
 ### 09:25 UTC, 2026-12-13: pull request #58 on main (a window told when it is out of sight); Security part C (choose a password manager); Account Pool stage three, second part; OS Updates shows whole package sizes
 
 - Pull request #58 (contributed in pull request #58): a window is told
@@ -19041,14 +19077,6 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **Weather's Deskbar widget brings up Passwords' unlock window by
-  itself (request 222, from issue #61, P1)**: being fixed by builder-18.
-  Each Deskbar start replaced the widget's provider, the new one started
-  without the key, and its read waited for Passwords to unlock, so a
-  locked Passwords put up its window with nobody asking. An unlock
-  window that appears by itself teaches people to type their password
-  into it. Reads made in the background say so and never ask to unlock;
-  Deskbar keeps a provider it already runs. The commit says "Fixes #61".
 - **Touchpad swipes for workspaces and the Overview (request 223, from
   issue #60, P2)**: Ben, 2026-12-13 1:08 AM PT (TP1): yes, as proposed.
   Its author builds it and sends a pull request, which we review as an
@@ -19069,19 +19097,6 @@ spaces when another filter changes. Four tests, each failing on main
   come back to it once they settle. There are many edge cases to think
   through, above all how it works with the other window and tab changes.
   Nothing is built meanwhile.
-- **A Codex agent with animations off can be read as not working
-  (CODEX-REDUCED-MOTION-STATUS, P2)**: found by builder-20. With
-  `tui.animations=false` or `tui.effects.progress=false`, Codex's status
-  reads "Working (1s • esc to interrupt)" with no leading mark, and the
-  shared status reader (`codex_status`) requires one. Not the reader the
-  queued-question fix changed; queued on its own.
-- **`oa wait` can miss a turn that ends as the wait starts
-  (WAITS-FIRST-CURSOR-RACE, P2)**: found by builder-20 when
-  `engine::waits::tests::one_end_goes_to_one_of_a_callers_waits` failed
-  once ("the first wasn't woken"). After `waits.hold` registers,
-  `wait_members` takes a snapshot; a turn that ends before `first_cursor`
-  reads `latest_seq` can be passed over. Show it with a forced order,
-  then fix it.
 - **A browser of Olo's own on Ladybird: a design spike (request 221,
   from issue #56)**: Ben, 2026-12-13 5:45 PM PT, on IS56: "can you
   actually put an astra design agent on a design spike for building an
@@ -19096,8 +19111,35 @@ spaces when another filter changes. Four tests, each failing on main
   `ArmadaEngine::dispatch` in `crates/armada-core/src/engine.rs` may put
   564,667 bytes on the stack. Find which arms' locals make it, move them
   out, and check the threads that call it have room.
-- **Passwords' status line says "0 items" in English in German (P3)**:
-  seen in builder-15's pictures of B3.
+- **Passwords' empty-store labels are English in German (P3)**: "No
+  items.", "No item selected" and the first-use heading "Sync with
+  1Password?" (builder-24's pictures on 53d9ee95c). The "0 items" count
+  seen earlier reads "0 Objekte" on main. builder-24, after Doctor's
+  buttons.
+- **Weather's widget waits 15 minutes when Passwords isn't running
+  (P3, after issue #61)**: the widget's read fails with "Passwords can't
+  be reached" and tries again a quarter of an hour later, even when
+  Passwords starts and unlocks meanwhile. The unlock counter Passwords
+  writes since #61 could end that wait too.
+- **Dates and times in the person's language and clock (DATES-ONE-ROAD,
+  P2)**: builder-18, plan first. See the entry below on dates and times.
+- **Armada's Activity in the person's language (ACTIVITY-WORDS, P2)**:
+  builder-22, plan first. See the entry below on the daemon's lines.
+- **A Passwords test can see its server's end late
+  (DORMANT-SERVER-EOF, P2)**: `passwords::tests::a_server_can_be_replaced_while_passwords_is_dormant`
+  failed once in builder-15's stay-home run: it drops the test server
+  and expects the end at once on a nonblocking socket, while a child
+  forked by another test may hold the descriptor until it execs. A
+  flaky test can stop the release suite. builder-15 next, proven with a
+  forced order first.
+- **The gate runs tests with an empty home only (P2, lead tooling)**:
+  release v2026.12.13's first run failed three tests the gate passed,
+  each depending on what the machine's home holds: Token Pool's crash
+  handler order, Set Up's installer test on a long folder name, and
+  the desktop child's PATH after a login shell read `~/.bashrc`. Add a
+  gate pass whose tests see a populated home (a made-up one with
+  `~/.bashrc`, `~/.local/bin` and a long folder name), still apart from
+  the account's real one.
 - **Worktrees handed out from a small pool (TREE-POOL, P3, lead
   tooling)**: after Ben's choice on 2026-12-12 to keep a worktree for
   each agent and make them cheap. Today the lead makes a worktree by
@@ -19114,12 +19156,6 @@ spaces when another filter changes. Four tests, each failing on main
   another account when one runs low. Seven stages, each read before it
   lands; it cannot be chosen in the app until the last. Token Pool stays
   the default. pool-1.
-- **Archive as a noun in Passwords and Phone, and Russian's verb (P3)**:
-  the command Archive is a verb, but Passwords and Phone also use the
-  word for a place. Give those their own key through `words::tr_keyed`,
-  fix the German noun there, then make Russian's command a verb. Also
-  OS Updates' On column, 30 points wide, cuts Japanese "オン" to "…".
-  builder-24, from main after the next push.
 - **Five session upgrade tests allocate under /var/tmp (P3)**:
   `crates/session/src/upgrade.rs` tests near lines 1319, 1387, 1421,
   1480 and 1623 make their folders in the shared temporary folder. Use
