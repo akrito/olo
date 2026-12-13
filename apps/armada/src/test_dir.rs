@@ -7,7 +7,7 @@ pub(crate) use scratch::TestDir;
 
 impl TestDir {
     pub(crate) fn new(kind: &str) -> Self {
-        Self::make(&format!("olo-armada-{kind}."), "", 107 - "/mock-rpc.sock".len(), None)
+        Self::make("olo-armada-t.", &format!("{kind}."), 107 - "/mock-rpc.sock".len(), None)
     }
 }
 
