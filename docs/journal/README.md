@@ -24,6 +24,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Window names in the overview](2026-12-13/214518-window-names-in-the-overview.png)
 
+### More space above Armada preview headings
+
+*20:48* — At 1.5×, the Board selection count and Activity time sat too close to the divider. The examples on the right show two more points of space above each heading.
+
+![More space above Armada preview headings](2026-12-13/204830-more-space-above-armada-preview-headings.png)
+
 ### Typing continues after leaving a tab bundle
 
 *20:31* — After the same switch, the message bar reads “abcjk”. When Super or Alt comes up, app_server tells the window that has the keyboard.

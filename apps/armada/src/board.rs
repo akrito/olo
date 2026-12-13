@@ -53,8 +53,9 @@ pub(crate) type ReaderHolds = (Vec<(String, i64, String)>, bool);
 /// (`body_h`) inside `middle_h` points, where the upper view needs at least `rest`.
 /// Shared by Status's reader and Activity's preview pane: one pattern, two users.
 pub(crate) fn split_heights(split: &olo_kit::widgets::Split, middle_h: f32, rest: f32) -> (f32, f32) {
-    let pane_h = split.shown((middle_h - m::STACK).max(0.0), rest);
-    let body_h = if !split.gave_way() { middle_h - m::STACK - pane_h } else { middle_h };
+    let room = (middle_h - m::SPACING).max(0.0);
+    let pane_h = split.shown(room, rest);
+    let body_h = if !split.gave_way() { room - pane_h } else { middle_h };
     (pane_h, body_h)
 }
 
@@ -71,10 +72,11 @@ pub(crate) fn split_under(
 ) -> Element {
     let mut middle = div().flex_1().min_h_0().w_full().flex().flex_col().child(div().flex_1().min_h_0().w_full().child(upper));
     if !split.gave_way() {
-        // (The divider in the gap over the pane, or at the view's foot where the pane is
-        // away, to bring it back from.)
-        let divider = olo_kit::widgets::split_divider(split, m::STACK, name, on_change);
-        let mut under = div().relative().w_full().flex_shrink_0().h(px(m::STACK + pane_h)).pt(px(m::STACK)).child(divider);
+        // Leave space below the grip for the preview heading. When the pane
+        // is closed, keep the grip at the bottom so it can be dragged open.
+        let grip_end = if pane_h > 0.0 { m::STACK } else { m::SPACING };
+        let divider = olo_kit::widgets::split_divider(split, grip_end, name, on_change);
+        let mut under = div().relative().w_full().flex_shrink_0().h(px(m::SPACING + pane_h)).pt(px(m::SPACING)).child(divider);
         if pane_h > 0.0 {
             under = under.child(lower(pane_h));
         }
