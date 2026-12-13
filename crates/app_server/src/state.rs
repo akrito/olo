@@ -396,6 +396,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub security_key_taps: crate::security_key::Taps,
     /// The registered devices with Apple's top row.
     pub apple_rows: crate::apple_keys::Keyboards,
+    /// The built-in display's accelerometer and light sensor, and what
+    /// they're doing (sensors.rs).
+    pub sensors: crate::sensors::Sensors,
     /// Their Globe key, pressed alone (apple_keys.rs).
     pub globe: crate::apple_keys::Globe,
     /// The display a workspace was last switched on (its connector): the
@@ -1875,6 +1878,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             security_key_ids: Vec::new(),
             security_key_taps: Default::default(),
             apple_rows: Default::default(),
+            sensors: Default::default(),
             globe: Default::default(),
             last_display: None,
             pressed_display: None,
@@ -1999,6 +2003,17 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                     state.show_indicator(shown);
                 }
             });
+        }
+        // (The session's: a test's desktop reads none, its stand-ins
+        // only shown.)
+        if BackendData::IS_SESSION {
+            state.sensors = crate::sensors::Sensors::find();
+            state.listen_to_sensors();
+        } else {
+            state.sensors = crate::sensors::Sensors::stand_in();
+            if state.sensors.reads() {
+                state.listen_to_sensors();
+            }
         }
         if let Some(presence) = state.power.presence_rx.take() {
             let _ = state.handle.insert_source(presence, |event, _, state| {

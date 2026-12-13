@@ -399,7 +399,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // its display was away. A shortcut can leave it where it was.
         let moved = |changed: bool| {
             if changed && let Some(w) = &focused {
-                w.meta().moved_on_purpose.set(true);
+                w.meta().moved_by_hand();
             }
         };
         let workspaces = self.settings.workspace_count.max(1);
@@ -546,7 +546,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 let here = self.workspace_of(&w);
                 let to = if shortcut == S::WindowToNextWorkspace { (here + 1).min(workspaces - 1) } else { here.saturating_sub(1) };
                 if to != here {
-                    w.meta().moved_on_purpose.set(true);
+                    w.meta().moved_by_hand();
                     self.remember_moves(std::slice::from_ref(&w), &format!("Move to Workspace {}", to + 1));
                     self.move_to_workspace(&w, to);
                     self.restore(&w);
@@ -556,7 +556,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 let Some(w) = focused else { return };
                 let to = u32::from(i);
                 if to < workspaces && to != self.workspace_of(&w) {
-                    w.meta().moved_on_purpose.set(true);
+                    w.meta().moved_by_hand();
                     self.remember_moves(std::slice::from_ref(&w), &format!("Move to Workspace {}", to + 1));
                     self.move_to_workspace(&w, to);
                     self.restore(&w);
@@ -736,7 +736,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 // display, it fills that one; hidden, it stays so.)
                 if w.meta().fullscreen.get() || crate::shell::autotile::fullscreen(&w) {
                     self.leave_fullscreen(&w);
-                    w.meta().moved_on_purpose.set(true);
+                    w.meta().moved_by_hand();
                     if shortcut == S::Restore {
                         return;
                     }
@@ -745,7 +745,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     // (Where a shortcut puts one window, it glides: `glide`.)
                     S::Tile(tile) => {
                         if self.auto_tile_window(&w, tile) {
-                            w.meta().moved_on_purpose.set(true);
+                            w.meta().moved_by_hand();
                         } else {
                             self.glided(|s| s.tile_window(&w, tile));
                         }
@@ -756,7 +756,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     S::ZoomVertical | S::ZoomHorizontal => {
                         let axis = if shortcut == S::ZoomVertical { crate::shell::tiling::Axis::Vertical } else { crate::shell::tiling::Axis::Horizontal };
                         if self.auto_zoom_along(&w, axis) {
-                            w.meta().moved_on_purpose.set(true);
+                            w.meta().moved_by_hand();
                         } else {
                             self.toggle_zoom_along(&w, axis);
                         }
@@ -790,7 +790,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                     _ => {}
                 }
                 if destination(self) != before {
-                    w.meta().moved_on_purpose.set(true);
+                    w.meta().moved_by_hand();
                 }
             }
         }
@@ -2451,6 +2451,12 @@ impl AnvilState<UdevData> {
                     self.touch_screen_removed(device.touch_id());
                 }
                 self.on_device_removed::<B>(device);
+            }
+            InputEvent::SwitchToggle { event } => {
+                use smithay::backend::input::{Switch, SwitchState, SwitchToggleEvent as _};
+                if event.switch() == Some(Switch::TabletMode) {
+                    self.tablet_mode(event.state() == SwitchState::On);
+                }
             }
             _ => {
                 // other events are not handled in anvil (yet)

@@ -1028,6 +1028,9 @@ Grootte aanpassen
 Adjust Size…
 Grootte aanpassen…
 
+Adjust brightness automatically
+Helderheid automatisch aanpassen
+
 Admin SSH Key for This Computer
 SSH-beheersleutel voor deze computer
 
@@ -8283,6 +8286,9 @@ De geselecteerde kluisitems zijn verwijderd.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 Als je dit account verwijdert, worden de wachtwoorden en sleutels in de kluis op deze host definitief gewist.
+
+Rotate automatically in tablet mode
+Automatisch draaien in tabletmodus
 
 Saving which Chrome to start…
 Chrome-keuze opslaan…

@@ -340,6 +340,7 @@ Addresses can’t be looked up: {}
 Add…
 Adjust Size
 Adjust Size…
+Adjust brightness automatically
 Admin SSH Key for This Computer
 Admin SSH Key for {}
 Administrator Commands
@@ -2745,6 +2746,7 @@ Remove the olo-agent-armada account, its home and the Vault
 Remove {} Vault items?
 Removed the selected Vault items.
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
+Rotate automatically in tablet mode
 Saving which Chrome to start…
 Setting up the Vault service…
 Share For

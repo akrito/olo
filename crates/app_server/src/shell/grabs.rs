@@ -230,6 +230,9 @@ impl<BackendData: Backend> PointerGrab<AnvilState<BackendData>> for PointerMoveS
             data.auto_dropped(&self.window, self.start_data.location);
             return;
         }
+        // Let go where it was taken: a move by hand, counted
+        // (`WindowMeta::counted_move`).
+        self.window.meta().counted_move();
         // Placed by a drag-guide key: it's there (`snap`).
         if data.snap_end(&self.window, super::snap::End::Dropped) {
             self.window.meta().ghost.set(false);
@@ -355,6 +358,9 @@ impl<BackendData: Backend> TouchGrab<AnvilState<BackendData>> for TouchMoveSurfa
         // Let go in a place's pad: it's there; taken away: as it was
         // (`snap`).
         let how = if self.cancelled { super::snap::End::Cancelled } else { super::snap::End::Dropped };
+        if !self.cancelled {
+            self.window.meta().counted_move();
+        }
         if data.snap_end(&self.window, how) {
             return;
         }
@@ -458,6 +464,10 @@ fn end_resize<BackendData: Backend>(
     last: Size<i32, Logical>,
     serial: Serial,
 ) {
+    // (A resize finished; a cancelled one never comes here.)
+    if last != initial.1 {
+        window.meta().counted_move();
+    }
     let WindowSurface::Wayland(xdg) = window.0.underlying_surface();
     xdg.with_pending_state(|state| {
         state.states.unset(xdg_toplevel::State::Resizing);

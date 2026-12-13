@@ -1036,6 +1036,9 @@ Adjust Size
 Adjust Size…
 Изменить размер…
 
+Adjust brightness automatically
+Автоматически настраивать яркость
+
 Admin SSH Key for This Computer
 Ключ SSH администратора для этого компьютера
 
@@ -8373,6 +8376,9 @@ Removed the selected Vault items.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 При удалении этой учётной записи все пароли и ключи из сейфа на этом хосте будут удалены навсегда.
+
+Rotate automatically in tablet mode
+Автоматически поворачивать в режиме планшета
 
 Saving which Chrome to start…
 Сохранение выбранной версии Chrome…

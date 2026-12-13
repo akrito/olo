@@ -1028,6 +1028,9 @@ Ajuster la taille
 Adjust Size…
 Ajuster la taille…
 
+Adjust brightness automatically
+Régler la luminosité automatiquement
+
 Admin SSH Key for This Computer
 Clé SSH d’administration pour cet ordinateur
 
@@ -8283,6 +8286,9 @@ Les éléments sélectionnés ont été retirés du coffre.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 La suppression de ce compte efface définitivement les mots de passe et les clés du coffre sur cet hôte.
+
+Rotate automatically in tablet mode
+Faire pivoter automatiquement en mode tablette
 
 Saving which Chrome to start…
 Enregistrement du choix de Chrome…

@@ -1024,6 +1024,9 @@ Adjust Size
 Adjust Size…
 크기 조절…
 
+Adjust brightness automatically
+밝기 자동 조절
+
 Admin SSH Key for This Computer
 이 컴퓨터 관리자 SSH 키
 
@@ -8238,6 +8241,9 @@ Removed the selected Vault items.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 이 계정을 제거하면 이 호스트의 금고에 있는 암호와 키가 영구 삭제됩니다.
+
+Rotate automatically in tablet mode
+태블릿 모드에서 자동으로 회전
 
 Saving which Chrome to start…
 실행할 Chrome 선택을 저장하는 중…

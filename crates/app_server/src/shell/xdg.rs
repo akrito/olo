@@ -121,6 +121,8 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
         window.meta().fullscreen.set(false);
         self.clear_fullscreen_surface(surface.wl_surface(), None);
         self.remember_placement(&window);
+        // (Its frame for a display's turn back goes with it: sensors.rs.)
+        self.forget_kept_frame(&window);
         if self.space.element_location(&window).is_none() {
             return; // parked: not on screen, nothing to refocus
         }

@@ -3556,7 +3556,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             // (On purpose: what a restart saved isn't put back over it.
             // Floated by an agent, a window that came back as a tile was
             // put back in its old tile's place, floating, 11 s later.)
-            m.meta().moved_on_purpose.set(true);
+            m.meta().moved_by_hand();
         }
         if self.floats(w) && !was && self.auto_tiled(w) {
             let id = w.id();

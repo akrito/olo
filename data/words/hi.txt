@@ -1028,6 +1028,9 @@ Adjust Size
 Adjust Size…
 आकार बदलें…
 
+Adjust brightness automatically
+चमक अपने-आप समायोजित करें
+
 Admin SSH Key for This Computer
 इस कंप्यूटर के लिए व्यवस्थापक SSH कुंजी
 
@@ -8283,6 +8286,9 @@ Removed the selected Vault items.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 यह खाता हटाने पर इस होस्ट की तिजोरी के पासवर्ड और कुंजियाँ हमेशा के लिए मिट जाएँगे।
+
+Rotate automatically in tablet mode
+टैबलेट मोड में अपने-आप घुमाएँ
 
 Saving which Chrome to start…
 Chrome का चुनाव सहेजा जा रहा है…

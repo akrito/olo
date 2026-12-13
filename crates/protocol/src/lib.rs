@@ -1918,6 +1918,17 @@ pub struct OutputInfo {
     /// (`OutputConfig::touch`). None: no touch screen.
     #[serde(default)]
     pub touch: Option<bool>,
+    /// Its picture turned as the computer is, in tablet mode
+    /// (`OutputConfig::auto_rotate`). None: it can't be (not the built-in
+    /// display, two built-in displays, or no accelerometer of its own and
+    /// tablet switch).
+    #[serde(default)]
+    pub auto_rotate: Option<bool>,
+    /// Its brightness follows the room's light
+    /// (`OutputConfig::auto_brightness`). None: it can't (not the
+    /// built-in display, two built-in displays, or no light sensor).
+    #[serde(default)]
+    pub auto_brightness: Option<bool>,
 }
 
 /// The number display `output` (a connector) goes by, from the main
@@ -2014,6 +2025,23 @@ pub struct OutputConfig {
     /// Its touch screen's touches taken (a display with one). None: on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch: Option<bool>,
+    /// The built-in display's picture turned as the computer is, in
+    /// tablet mode (one with an accelerometer and a tablet switch).
+    /// None: on. Set only through `Request::ConfigureOutput`: app_server
+    /// keeps its own over a client's copy in `SetSettings`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_rotate: Option<bool>,
+    /// The built-in display's brightness follows the room's light (one
+    /// with a light sensor). None: off, until the person turns it on
+    /// (Ben's review, 2026-12-12). Set only through
+    /// `Request::ConfigureOutput`, as `auto_rotate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_brightness: Option<bool>,
+    /// How far above or below the light's own level the person keeps the
+    /// brightness (`olo_system::light::bias_for`): set by app_server as
+    /// they change it while it follows the light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_bias: Option<f32>,
 }
 
 impl OutputConfig {
@@ -2034,6 +2062,9 @@ impl OutputConfig {
             hdr: self.hdr.or(other.hdr),
             sdr_nits: self.sdr_nits.or(other.sdr_nits),
             touch: self.touch.or(other.touch),
+            auto_rotate: self.auto_rotate.or(other.auto_rotate),
+            auto_brightness: self.auto_brightness.or(other.auto_brightness),
+            light_bias: self.light_bias.or(other.light_bias),
         }
     }
 }
@@ -3515,6 +3546,19 @@ impl DisplaySettings {
         self.config(key, connector).and_then(|c| c.touch).unwrap_or(true)
     }
 
+    /// Whether the built-in display turns with the computer in tablet
+    /// mode (on unless turned off).
+    pub fn auto_rotate_for(&self, key: &str, connector: &str) -> bool {
+        self.config(key, connector).and_then(|c| c.auto_rotate).unwrap_or(true)
+    }
+
+    /// Whether the built-in display's brightness follows the light (off
+    /// until turned on), and the person's bias from the light's level.
+    pub fn auto_brightness_for(&self, key: &str, connector: &str) -> (bool, f32) {
+        let c = self.config(key, connector);
+        (c.as_ref().and_then(|c| c.auto_brightness).unwrap_or(false), c.and_then(|c| c.light_bias).unwrap_or(0.0))
+    }
+
     pub fn rotation_for(&self, key: &str, connector: &str) -> u16 {
         self.config(key, connector).and_then(|c| c.rotation).filter(|r| ROTATIONS.contains(r)).unwrap_or(0)
     }
@@ -4611,6 +4655,8 @@ mod tests {
             sdr_nits: color::SDR_NITS,
             hdr_needs_boot: false,
             touch: None,
+            auto_rotate: None,
+            auto_brightness: None,
         };
         let one = [out("eDP-1", 0, None), out("HDMI-A-1", 0, Some("eDP-1"))];
         assert_eq!(display_number(&one, "eDP-1"), None);

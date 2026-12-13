@@ -61,6 +61,9 @@ fn outputs() -> Vec<OutputInfo> {
         hdr_needs_boot: false,
         // (The built-in one a touch screen, taking touches.)
         touch: (number == Some(0)).then_some(true),
+        // (And it turns with the computer, its light followed.)
+        auto_rotate: (number == Some(0)).then_some(true),
+        auto_brightness: (number == Some(0)).then_some(true),
     };
     vec![
         display(

@@ -535,6 +535,13 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
         menu(ui, format!("rotation-{}", o.name), rotation_texts, ri, "Rotation:", label_w, Some(field), move |i| {
             to.configure_output(&name, OutputConfig { rotation: Some(olo_protocol::ROTATIONS[i]), ..Default::default() });
         });
+        // A computer that folds into a tablet (an accelerometer and a
+        // tablet switch): its picture turned as it's held, in tablet mode.
+        if let Some(turns) = o.auto_rotate {
+            let (name, to) = (o.name.clone(), server.clone());
+            let check = CheckBox::new("Rotate automatically in tablet mode", turns).wrap().id(format!("auto-rotate-{}", o.name)).on_toggle(move |on, _| to.configure_output(&name, OutputConfig { auto_rotate: Some(*on), ..Default::default() }));
+            ui.add(div().pl(px(label_w)).child(check));
+        }
     }
     // A touch screen on it (Ben, 2026-11-06): its touches taken, or not
     // (on by default; a pen goes on working).
@@ -601,16 +608,23 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
             st.brightness = None;
         }
         let v = st.brightness.as_ref().filter(|(n, ..)| *n == o.name).map_or(level, |(_, l, _)| *l);
-        let (name, server) = (o.name.clone(), server.clone());
+        let (name, slid) = (o.name.clone(), server.clone());
         let on = ui.on_view(move |view, v: &f32, cx| {
             if let Some(st) = state_of(view) {
                 st.brightness = Some((name.clone(), *v, Instant::now()));
             }
-            server.set_output_brightness(&name, *v);
+            slid.set_output_brightness(&name, *v);
             crate::form::again_once_let_go(cx);
             cx.notify();
         });
         ui.add(Slider::new(format!("brightness-{}", o.name), v, 0.0..=1.0).step(1.0 / 64.0).label("Brightness").value_text(format!("{:.0}%", v * 100.0)).on_change(on));
+        // A light sensor: the brightness follows the room's light, and the
+        // slider and keys move it above or below what the light gives.
+        if let Some(follows) = o.auto_brightness {
+            let (name, to) = (o.name.clone(), server.clone());
+            let check = CheckBox::new("Adjust brightness automatically", follows).wrap().id(format!("auto-brightness-{}", o.name)).on_toggle(move |on, _| to.configure_output(&name, OutputConfig { auto_brightness: Some(*on), ..Default::default() }));
+            ui.add(div().pl(px(label_w)).child(check));
+        }
     }
     field
 }

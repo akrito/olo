@@ -677,7 +677,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.set_settings(s);
         }
         let w = cell.window.clone();
-        w.meta().moved_on_purpose.set(true);
+        w.meta().moved_by_hand();
         self.remember_moves(std::slice::from_ref(&w), &format!("Move to Workspace {}", index + 1));
         // (Its own move: the overview stays out.)
         if let Some(o) = self.overview.as_mut() {

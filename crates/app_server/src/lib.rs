@@ -66,6 +66,7 @@ mod screen_fill;
 pub mod screenshot;
 pub mod scroll;
 pub mod security_key;
+pub mod sensors;
 pub mod showing;
 pub mod sockfile;
 pub mod spotlight;

@@ -1028,6 +1028,9 @@ Ajustar tamaño
 Adjust Size…
 Ajustar tamaño…
 
+Adjust brightness automatically
+Ajustar el brillo automáticamente
+
 Admin SSH Key for This Computer
 Clave SSH de administrador para este ordenador
 
@@ -8283,6 +8286,9 @@ Se quitaron los elementos seleccionados de la bóveda.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 Si eliminas esta cuenta, las contraseñas y las claves de la bóveda de este host se borrarán de forma permanente.
+
+Rotate automatically in tablet mode
+Girar automáticamente en modo tableta
 
 Saving which Chrome to start…
 Guardando la elección de Chrome…

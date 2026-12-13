@@ -189,6 +189,10 @@ pub struct WindowMeta {
     /// agent) since it was put back after a restart: not put back again
     /// (`layout::check_restored`).
     pub moved_on_purpose: Cell<bool>,
+    /// How many times it was moved, sized or sent elsewhere on purpose,
+    /// ever: a display's turn back gives it its frame from before the
+    /// turn only if this hasn't changed since (sensors.rs).
+    pub moves_by_hand: Cell<u32>,
     /// The display it was on was unplugged, and it was moved to the main
     /// display (`display_leaving`): that monitor's key and the workspace
     /// it was on there, for when it's plugged in again
@@ -254,6 +258,20 @@ pub fn unread_fade() -> std::time::Duration {
 }
 
 impl WindowMeta {
+    /// Moved, sized or sent elsewhere on purpose (by hand, a shortcut, an
+    /// agent).
+    pub fn moved_by_hand(&self) {
+        self.moved_on_purpose.set(true);
+        self.counted_move();
+    }
+
+    /// A move or resize finished (a drag let go where it was taken,
+    /// not cancelled): counted, so a display's turn back leaves the
+    /// window where it was put (sensors.rs).
+    pub fn counted_move(&self) {
+        self.moves_by_hand.set(self.moves_by_hand.get().wrapping_add(1));
+    }
+
     /// How strong its red dot is now: 1 while unread, easing to 0 over
     /// [`unread_fade`] once read (and let go then; at once where that is
     /// nothing); 0 with none.
@@ -339,6 +357,7 @@ impl WindowElement {
             unread: Cell::new(None),
             glow_pieces: Default::default(),
             moved_on_purpose: Cell::new(false),
+            moves_by_hand: Cell::new(0),
             away: RefCell::new(None),
             close_asked: Cell::new(None),
             pip: Cell::new(false),
@@ -487,7 +506,7 @@ fn write_settings(path: &std::path::Path, settings: &Settings) -> std::io::Resul
 }
 
 /// A display's saved entry with what `config` sets.
-fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
+pub fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
     if let Some(mode) = &config.mode {
         entry.mode = Some(mode.clone());
     }
@@ -517,9 +536,22 @@ fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
     if let Some(on) = config.vrr {
         entry.vrr = on.then_some(true);
     }
-    // (Touch kept only when off: on is the default.)
+    // (Touch kept only when off: on is the default; so is the built-in
+    // display's turning. Following the light is kept only when on: off
+    // is its default.)
     if let Some(on) = config.touch {
         entry.touch = (!on).then_some(false);
+    }
+    if let Some(on) = config.auto_rotate {
+        entry.auto_rotate = (!on).then_some(false);
+    }
+    if let Some(on) = config.auto_brightness {
+        entry.auto_brightness = on.then_some(true);
+    }
+    if let Some(bias) = config.light_bias {
+        // (A client's, within the range Olo keeps its own in: −1 to 1.)
+        let bias = if bias.is_finite() { bias.clamp(-1.0, 1.0) } else { 0.0 };
+        entry.light_bias = (bias.abs() > 0.005).then_some(bias);
     }
     // Its colours: Accurate isn't kept (the default); HDR only while on;
     // SDR's white whatever it's set to (unset, a built-in panel's
@@ -558,6 +590,27 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
 /// payload (e.g. from a preceding Deskbar build) omitted the field, while
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
+/// The built-in display's turning, its following the light and the
+/// person's bias from it, as app_server keeps them, not from a client's
+/// copy of the settings: they're set only by `ConfigureOutput` (Preferences'
+/// check boxes) and by app_server itself (the bias, as the person sets the
+/// brightness), and a client built before them sends none, which would
+/// put a choice back to its default (Ben's review, 2026-12-12: "Always
+/// respect the choices in Preferences, even when an older app saves
+/// settings").
+fn keep_sensor_choices(settings: &mut Settings, current: &Settings) {
+    for config in settings.display.outputs.values_mut() {
+        (config.auto_rotate, config.auto_brightness, config.light_bias) = (None, None, None);
+    }
+    for (key, own) in &current.display.outputs {
+        if (own.auto_rotate, own.auto_brightness, own.light_bias) == (None, None, None) {
+            continue;
+        }
+        let config = settings.display.outputs.entry(key.clone()).or_default();
+        (config.auto_rotate, config.auto_brightness, config.light_bias) = (own.auto_rotate, own.auto_brightness, own.light_bias);
+    }
+}
+
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     settings.terminal.tint_chosen_tab.get_or_insert_with(|| current.terminal.tint_chosen_tab());
     // Mice's natural scrolling, from a client built before it.
@@ -2046,6 +2099,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
             }
         }
+        self.forget_turn(gone);
         let rest: Vec<Output> = self.space.outputs().filter(|o| *o != gone).cloned().collect();
         let display = &self.settings.display;
         let Some(to) = rest.iter().find(|o| display.is_main(&display_key(o), &o.name())).or(rest.first()).cloned() else { return };
@@ -2270,6 +2324,7 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     pub fn output_infos(&self) -> Vec<OutputInfo> {
         let main = self.main_output();
+        let sensors_panel = self.sensor_panel();
         let mut infos: Vec<OutputInfo> = self
             .space
             .outputs()
@@ -2323,6 +2378,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                     sdr_nits: crate::color::applied(o).sdr_nits,
                     hdr_needs_boot: crate::color::of(o).is_some_and(|c| c.hdr_needs_boot),
                     touch: self.touch_screens.drives(o).then(|| self.settings.display.touch_for(&display_key(o), &o.name())),
+                    auto_rotate: (sensors_panel.as_ref() == Some(o) && self.sensors.tilt.is_some()).then(|| self.settings.display.auto_rotate_for(&display_key(o), &o.name())),
+                    auto_brightness: (sensors_panel.as_ref() == Some(o) && self.sensors.light.is_some()).then(|| self.settings.display.auto_brightness_for(&display_key(o), &o.name()).0),
                 }
             })
             .collect();
@@ -2419,7 +2476,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn apply_output_settings(&self, output: &Output) {
         let (key, name) = (display_key(output), output.name());
         let scale = self.settings.display.scale_for(&key, &name);
-        let transform = rotation_transform(self.settings.display.rotation_for(&key, &name));
+        // (The sensors' panel in tablet mode: as the computer is held.)
+        let turned = self.sensors.turned.filter(|_| self.sensor_panel().as_ref() == Some(output));
+        let transform = rotation_transform(turned.unwrap_or_else(|| self.settings.display.rotation_for(&key, &name)));
         output.change_current_state(None, Some(transform), Some(Scale::Fractional(scale)), None);
         self.tell_scale(output);
     }
@@ -2587,9 +2646,17 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    pub fn configure_output(&mut self, name: &str, config: OutputConfig) -> Result<(), String> {
+    pub fn configure_output(&mut self, name: &str, mut config: OutputConfig) -> Result<(), String> {
         let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == name).cloned().ok_or_else(|| format!("no output named {name}"))?;
         let before = self.space.output_geometry(&output);
+        // A rotation chosen while the accelerometer turns this display:
+        // the person's choice takes over, and automatic rotation is off
+        // (Preferences' check box with it), rather than a menu that does
+        // nothing (Ben's review of #52, 2026-12-13).
+        if config.rotation.is_some() && config.auto_rotate.is_none() && self.sensors.turned.is_some() && self.sensor_panel().as_ref() == Some(&output) {
+            config.auto_rotate = Some(false);
+            self.sensors.turned = None;
+        }
         // In Olo Rescue: the person's own settings, saved, applied as it
         // ends (the displays stay on Rescue's).
         if let Some(r) = &mut self.rescue {
@@ -2628,6 +2695,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.apply_color(&output)?;
             if config.sdr_nits.is_some() {
                 self.sdr_white_set(&output);
+                // (Preferences' "Everything else's brightness" in HDR: the
+                // person's own level, kept as their bias from the light's.)
+                if let Some(level) = self.level_of(&output) {
+                    self.brightness_chosen(name, level);
+                }
             }
         }
         self.apply_output_settings(&output);
@@ -2642,16 +2714,23 @@ impl<B: Backend + 'static> AnvilState<B> {
         if let (Some(old), Some(new)) = (before, self.space.output_geometry(&output)) {
             self.keep_neighbours(name, old, new);
         }
+        save_settings(&self.settings);
+        self.refit_turned(&output, before);
+        // (Its turning or its light may be wanted now, or no longer.)
+        self.follow_sensors();
+        Ok(())
+    }
+
+    /// A display's size changed (its mode, scale or rotation): the
+    /// displays placed again, tiled and zoomed windows fitted to its new
+    /// size and the rest kept in reach on it, and everyone told.
+    pub fn outputs_resized(&mut self) {
         let pointer = self.pointer.current_location();
         fixup_positions(&mut self.space, &self.settings.display, pointer);
-        // Tiled and zoomed windows fitted to its new size, the rest kept
-        // in reach on it.
         self.rehome_windows();
-        save_settings(&self.settings);
         self.lock_outputs_changed();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
         self.tell_usable_areas();
-        Ok(())
     }
 
     /// `output`'s colours as its settings have them (Accurate or Vivid,
@@ -2720,6 +2799,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         // chosen, not from a client's copy (which may be older).
         let own = self.rescue.as_ref().map_or(&self.settings, |r| &r.real);
         keep_omitted_rex_settings(&mut settings, own);
+        keep_sensor_choices(&mut settings, own);
         settings.tiling.modes = own.tiling.modes.clone();
         settings.tiling.main_places = own.tiling.main_places.clone();
         settings.tiling.layouts = own.tiling.layouts.clone();

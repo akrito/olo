@@ -1028,6 +1028,9 @@ Größe anpassen
 Adjust Size…
 Größe anpassen …
 
+Adjust brightness automatically
+Helligkeit automatisch anpassen
+
 Admin SSH Key for This Computer
 Admin-SSH-Schlüssel für diesen Computer
 
@@ -8283,6 +8286,9 @@ Die ausgewählten Objekte im Tresor wurden entfernt.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 Wenn Sie dieses Konto entfernen, werden die Passwörter und Schlüssel im Tresor auf diesem Host dauerhaft gelöscht.
+
+Rotate automatically in tablet mode
+Im Tablet-Modus automatisch drehen
 
 Saving which Chrome to start…
 Chrome-Auswahl wird gespeichert…

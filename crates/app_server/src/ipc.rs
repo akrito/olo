@@ -940,7 +940,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
             Request::Place { id, frame } => match self.window_by_id(id) {
                 Some(w) if self.space.element_location(&w).is_some() => {
-                    w.meta().moved_on_purpose.set(true);
+                    w.meta().moved_by_hand();
                     // (No smaller than its app can draw it: its least, with
                     // the tab and border.)
                     let least = crate::shell::groups::least_frame(&w);
@@ -1139,7 +1139,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
             Request::MoveToWorkspace { id, index, output } => match (self.window_by_id(id), output) {
                 (Some(w), None) => {
-                    w.meta().moved_on_purpose.set(true);
+                    w.meta().moved_by_hand();
                     if self.workspace_of(&w) != index {
                         self.remember_moves(std::slice::from_ref(&w), &format!("Move to Workspace {}", index + 1));
                     }
@@ -1150,7 +1150,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     let to = self.space.outputs().find(|o| o.name() == name).cloned();
                     match to {
                         Some(to) => {
-                            w.meta().moved_on_purpose.set(true);
+                            w.meta().moved_by_hand();
                             let other = self.display_of(&w).as_ref() != Some(&to);
                             if other || self.workspace_of(&w) != index {
                                 self.remember_moves(std::slice::from_ref(&w), &if other { "Move to Display".to_owned() } else { format!("Move to Workspace {}", index + 1) });

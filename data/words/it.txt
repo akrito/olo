@@ -1028,6 +1028,9 @@ Regola dimensioni
 Adjust Size…
 Regola dimensioni…
 
+Adjust brightness automatically
+Regola automaticamente la luminosità
+
 Admin SSH Key for This Computer
 Chiave SSH amministrativa per questo computer
 
@@ -8283,6 +8286,9 @@ Gli elementi selezionati sono stati rimossi dalla cassaforte.
 
 Removing this account permanently deletes the Vault’s passwords and keys on this host.
 Se rimuovi questo account, le password e le chiavi della cassaforte su questo host verranno eliminate definitivamente.
+
+Rotate automatically in tablet mode
+Ruota automaticamente in modalità tablet
 
 Saving which Chrome to start…
 Salvataggio della scelta di Chrome…
