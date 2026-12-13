@@ -26298,3 +26298,150 @@ Tooltips show after:
 
 Both are for every program, and for the touchpad too.
 两项设置对所有程序生效，也适用于触控板。
+
+Arch’s news says when an update needs something done by hand. Read what’s new before updating.
+如果更新需要手动操作，Arch 新闻会说明具体步骤。更新前请阅读最新消息。
+
+An update replaced the running kernel. Until the computer restarts, drivers that aren’t loaded yet (a USB device plugged in) can’t load.
+更新替换了正在运行的内核。在重启电脑前，系统无法加载尚未加载的驱动程序，例如新接入的 USB 设备所需的驱动程序。
+
+The computer runs the newest kernel installed.
+电脑正在运行已安装的最新内核。
+
+Installed only because another package needed them, and nothing installed needs them now.
+这些软件包是作为依赖项安装的。现在已安装的软件包都不再需要它们。
+
+After an update, a service that was running still uses the libraries it started with until it restarts. OS Updates finds them as each update ends.
+运行中的服务会继续使用更新前的库，直到服务重启。每次更新结束时，系统更新都会查找这些服务。
+
+Each package’s is checked
+验证每个软件包的签名
+
+Not checked: its packages could be anyone’s
+不验证。任何人都可能是软件包的提供者。
+
+Its signature is checked
+验证签名
+
+Everything waits
+所有操作等待
+
+{} (built {})
+{}（构建于 {}）
+
+When a package brings a new version of a settings file that was changed here, the change is kept and the package’s version is put beside it (.pacnew). Compare the two, merge what’s new, then remove the .pacnew file. A .pacsave file is a changed one kept aside when its package was removed, or when the package’s version took its place.
+如果你修改过配置文件，系统会保留你的版本，将软件包中的新版本以 .pacnew 为后缀放在同一目录。请比较两个文件，合并新内容，然后删除 .pacnew 文件。移除软件包或用包中的版本替换你的文件时，修改过的文件会另存为 .pacsave。
+
+Where From
+来源
+
+Metalink
+Metalink
+
+Mirror list
+镜像列表
+
+Made
+创建时间
+
+Checked every
+检查间隔
+
+Signatures
+签名
+
+Metadata
+元数据
+
+Cost
+开销
+
+If it’s down
+不可用时
+
+Leaves out
+排除
+
+Only
+仅包含
+
+Proxy
+代理
+
+Came with
+来自
+
+Settings file
+配置文件
+
+Disk space
+磁盘空间
+
+Versions
+版本
+
+Installed as
+安装原因
+
+Licence
+许可证
+
+Home page
+主页
+
+Issued
+发布日期
+
+Fixes
+修复
+
+Security Advisory
+安全公告
+
+Advisory
+公告
+
+Replaces
+替换
+
+Conflicts With
+冲突项
+
+Since the Last Update
+自上次更新以来
+
+Earlier
+更早
+
+Can go
+可释放
+
+pacman’s list
+pacman 列表
+
+Said In
+定义位置
+
+Servers, in the order tried
+服务器（按尝试顺序）
+
+Everything is up to date
+所有软件均为最新版本
+
+Checked {}. Check again with {}.
+上次检查时间为{}。选择“{}”可再次检查。
+
+{} more
+增加 {}
+
+{} less
+减少 {}
+
+New Version
+新版本
+
+Other Update
+其他更新
+
+Security Update
+安全更新

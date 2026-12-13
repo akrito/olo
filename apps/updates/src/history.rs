@@ -236,7 +236,7 @@ fn details_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                 if list.is_empty() {
                     continue;
                 }
-                col = col.child(heading(&format!("{title} ({})", list.len())));
+                col = col.child(heading(format!("{title} ({})", list.len())));
                 for c in list {
                     let version = if c.original_evr.is_empty() { c.evr.clone() } else { format!("{} → {}", c.original_evr, c.evr) };
                     col = col.child(

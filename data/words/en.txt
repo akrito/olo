@@ -8765,3 +8765,52 @@ Update Olo to open this vault
 Site
 Tooltips show after:
 Both are for every program, and for the touchpad too.
+Arch’s news says when an update needs something done by hand. Read what’s new before updating.
+An update replaced the running kernel. Until the computer restarts, drivers that aren’t loaded yet (a USB device plugged in) can’t load.
+The computer runs the newest kernel installed.
+Installed only because another package needed them, and nothing installed needs them now.
+After an update, a service that was running still uses the libraries it started with until it restarts. OS Updates finds them as each update ends.
+Each package’s is checked
+Not checked: its packages could be anyone’s
+Its signature is checked
+Everything waits
+{} (built {})
+When a package brings a new version of a settings file that was changed here, the change is kept and the package’s version is put beside it (.pacnew). Compare the two, merge what’s new, then remove the .pacnew file. A .pacsave file is a changed one kept aside when its package was removed, or when the package’s version took its place.
+Where From
+Metalink
+Mirror list
+Made
+Checked every
+Signatures
+Metadata
+Cost
+If it’s down
+Leaves out
+Only
+Proxy
+Came with
+Settings file
+Disk space
+Versions
+Installed as
+Licence
+Home page
+Issued
+Fixes
+Security Advisory
+Advisory
+Replaces
+Conflicts With
+Since the Last Update
+Earlier
+Can go
+pacman’s list
+Said In
+Servers, in the order tried
+Everything is up to date
+Checked {}. Check again with {}.
+{} more
+{} less
+New Version
+Other Update
+Security Update

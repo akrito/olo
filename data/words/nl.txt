@@ -26552,3 +26552,150 @@ Tooltips na:
 
 Both are for every program, and for the touchpad too.
 Beide instellingen gelden in alle programma’s, ook voor het touchpad.
+
+Arch’s news says when an update needs something done by hand. Read what’s new before updating.
+In het nieuws van Arch staat wanneer u bij een update zelf iets moet doen. Lees voor het bijwerken de laatste berichten.
+
+An update replaced the running kernel. Until the computer restarts, drivers that aren’t loaded yet (a USB device plugged in) can’t load.
+Een update heeft de actieve kernel vervangen. Tot de computer opnieuw is opgestart, kan hij geen extra stuurprogramma’s laden, bijvoorbeeld voor een USB-apparaat dat u aansluit.
+
+The computer runs the newest kernel installed.
+De computer gebruikt de nieuwste geïnstalleerde kernel.
+
+Installed only because another package needed them, and nothing installed needs them now.
+Deze pakketten zijn alleen geïnstalleerd omdat een ander pakket ze nodig had. Geen enkel geïnstalleerd pakket heeft ze nog nodig.
+
+After an update, a service that was running still uses the libraries it started with until it restarts. OS Updates finds them as each update ends.
+Actieve diensten blijven de oude bibliotheken gebruiken totdat ze opnieuw starten. Systeemupdates zoekt na elke update naar deze diensten.
+
+Each package’s is checked
+De handtekening van elk pakket wordt gecontroleerd
+
+Not checked: its packages could be anyone’s
+Niet gecontroleerd. De pakketten kunnen van iedereen afkomstig zijn.
+
+Its signature is checked
+De handtekening wordt gecontroleerd
+
+Everything waits
+Alles wacht
+
+{} (built {})
+{} (gebouwd op {})
+
+When a package brings a new version of a settings file that was changed here, the change is kept and the package’s version is put beside it (.pacnew). Compare the two, merge what’s new, then remove the .pacnew file. A .pacsave file is a changed one kept aside when its package was removed, or when the package’s version took its place.
+Als u een instellingenbestand hebt gewijzigd, blijft het bewaard. De nieuwe versie uit het pakket komt ernaast te staan als .pacnew. Vergelijk beide bestanden, neem de wijzigingen over en verwijder het .pacnew-bestand. Een .pacsave-bestand bewaart uw gewijzigde versie als het pakket is verwijderd of als de versie uit het pakket uw bestand heeft vervangen.
+
+Where From
+Bron
+
+Metalink
+Metalink
+
+Mirror list
+Spiegellijst
+
+Made
+Gemaakt
+
+Checked every
+Interval
+
+Signatures
+Handtekeningen
+
+Metadata
+Metagegevens
+
+Cost
+Kosten
+
+If it’s down
+Bij uitval
+
+Leaves out
+Slaat over
+
+Only
+Alleen
+
+Proxy
+Proxy
+
+Came with
+Geleverd met
+
+Settings file
+Instellingenbestand
+
+Disk space
+Schijfruimte
+
+Versions
+Versies
+
+Installed as
+Reden
+
+Licence
+Licentie
+
+Home page
+Startpagina
+
+Issued
+Uitgegeven
+
+Fixes
+Oplossingen
+
+Security Advisory
+Beveiligingsadvies
+
+Advisory
+Advies
+
+Replaces
+Vervangt
+
+Conflicts With
+Conflicten met
+
+Since the Last Update
+Sinds de laatste update
+
+Earlier
+Eerder
+
+Can go
+Vrij te maken
+
+pacman’s list
+Lijst van pacman
+
+Said In
+Ingesteld in
+
+Servers, in the order tried
+Servers in volgorde van proberen
+
+Everything is up to date
+Alles is bijgewerkt
+
+Checked {}. Check again with {}.
+Laatst gecontroleerd {}. Kies {} om opnieuw te controleren.
+
+{} more
+{} meer
+
+{} less
+{} minder
+
+New Version
+Nieuwe versie
+
+Other Update
+andere update
+
+Security Update
+beveiligingsupdate

@@ -12164,7 +12164,7 @@ On: brush starts olo-complete as you next type in it.
 オン：次にbrushで入力するとolo-completeが起動します。
 
 On: packages come from it
-有効：このリポジトリからパッケージを取得します
+このリポジトリからパッケージを取得
 
 Once set up, each of these can stand for your password wherever it’s asked: in Passwords, sudo in Terminal and administrator requests, and with a face or a finger, at the lock and login screens too. Whichever you use first counts.
 設定すると、いずれもパスワードを求められる場所でパスワードの代わりに使えます。Passwords、Terminalのsudo、管理者の承認に使え、顔や指ではロック画面とログイン画面でも使えます。最初に使った方法が有効になります。
@@ -26298,3 +26298,150 @@ Tooltips show after:
 
 Both are for every program, and for the touchpad too.
 どちらの設定もすべてのプログラムに適用され、タッチパッドでも有効です。
+
+Arch’s news says when an update needs something done by hand. Read what’s new before updating.
+手動での作業が必要な場合は Arch のニュースで案内されます。更新前に最新のニュースをお読みください。
+
+An update replaced the running kernel. Until the computer restarts, drivers that aren’t loaded yet (a USB device plugged in) can’t load.
+更新で実行中のカーネルが置き換わりました。再起動するまで、新しく接続した USB 機器用など、まだ読み込まれていないドライバーは読み込めません。
+
+The computer runs the newest kernel installed.
+インストール済みの最新のカーネルで動作しています。
+
+Installed only because another package needed them, and nothing installed needs them now.
+ほかのパッケージに必要なためインストールされましたが、現在これらを必要とするパッケージはありません。
+
+After an update, a service that was running still uses the libraries it started with until it restarts. OS Updates finds them as each update ends.
+実行中のサービスは、再起動するまで更新前のライブラリを使い続けます。OSアップデートは更新が終わるたびに該当するサービスを探します。
+
+Each package’s is checked
+各パッケージの署名を検証します
+
+Not checked: its packages could be anyone’s
+検証しません。パッケージの提供元は確認できません。
+
+Its signature is checked
+署名を検証します
+
+Everything waits
+すべて待機します
+
+{} (built {})
+{} (ビルド日 {})
+
+When a package brings a new version of a settings file that was changed here, the change is kept and the package’s version is put beside it (.pacnew). Compare the two, merge what’s new, then remove the .pacnew file. A .pacsave file is a changed one kept aside when its package was removed, or when the package’s version took its place.
+変更した設定ファイルはそのまま残り、パッケージの新しい設定ファイルは同じ場所に .pacnew として保存されます。両方を比較して新しい設定を取り込み、.pacnew ファイルを削除してください。パッケージを削除したときや、その設定ファイルで上書きされたときは、変更したファイルが .pacsave として残ります。
+
+Where From
+提供元
+
+Metalink
+Metalink
+
+Mirror list
+ミラー一覧
+
+Made
+作成日時
+
+Checked every
+確認間隔
+
+Signatures
+署名
+
+Metadata
+メタデータ
+
+Cost
+コスト
+
+If it’s down
+応答がない場合
+
+Leaves out
+除外
+
+Only
+対象のみ
+
+Proxy
+プロキシ
+
+Came with
+同梱元
+
+Settings file
+設定ファイル
+
+Disk space
+ディスク容量
+
+Versions
+バージョン
+
+Installed as
+インストール理由
+
+Licence
+ライセンス
+
+Home page
+ホームページ
+
+Issued
+公開日
+
+Fixes
+修正内容
+
+Security Advisory
+セキュリティ情報
+
+Advisory
+お知らせ
+
+Replaces
+置き換えるパッケージ
+
+Conflicts With
+競合するパッケージ
+
+Since the Last Update
+前回の更新以降
+
+Earlier
+それ以前
+
+Can go
+解放可能
+
+pacman’s list
+pacman の一覧
+
+Said In
+設定元
+
+Servers, in the order tried
+接続を試す順のサーバー一覧
+
+Everything is up to date
+すべて最新です
+
+Checked {}. Check again with {}.
+最終確認は{}です。もう一度確認するには {} を選択してください。
+
+{} more
+{} 増加
+
+{} less
+{} 減少
+
+New Version
+新バージョン
+
+Other Update
+その他の更新
+
+Security Update
+セキュリティ更新

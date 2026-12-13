@@ -390,7 +390,7 @@ fn details(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                 Row::Orphans => {
                     col = col.child(text("Installed only because another package needed them, and nothing installed needs them now."));
                     if !c.orphans.is_empty() {
-                        col = col.child(heading(&olo_kit::words::count(c.orphans.len() as u64, "1 Package", "{n} Packages")));
+                        col = col.child(heading(olo_kit::words::count(c.orphans.len() as u64, "1 Package", "{n} Packages")));
                         let mut names = div().flex().flex_col();
                         for o in c.orphans.iter().take(40) {
                             names = names.child(
@@ -428,9 +428,9 @@ fn details(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                 }
                 Row::Cachy => {
                     col = col.child(text(if c.cachy_timer {
-                        olo_kit::words::tr("cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks.")
+                        "cachy-update checks daily. If OS Updates also checks automatically, you may get two notices. You can still run cachy-update in Terminal if you turn off its checks."
                     } else {
-                        olo_kit::words::tr("Automatic checks are off for cachy-update. You can still run it in Terminal.")
+                        "Automatic checks are off for cachy-update. You can still run it in Terminal."
                     }));
                     col = col.child(action("Turn Off Its Checks", "cachy-off", c.cachy_timer && !busy, "cachy-off", cx));
                 }

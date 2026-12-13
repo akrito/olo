@@ -26555,3 +26555,150 @@ Tooltips show after:
 
 Both are for every program, and for the touchpad too.
 दोनों सेटिंग सभी प्रोग्राम में लागू होती हैं, टचपैड के लिए भी।
+
+Arch’s news says when an update needs something done by hand. Read what’s new before updating.
+Arch की ख़बरों में बताया जाता है कि अपडेट के लिए आपको कब खुद कुछ करना होगा। अपडेट से पहले नई ख़बरें पढ़ें।
+
+An update replaced the running kernel. Until the computer restarts, drivers that aren’t loaded yet (a USB device plugged in) can’t load.
+अपडेट ने चल रहे कर्नेल को बदल दिया है। कंप्यूटर रीस्टार्ट करने तक नए ड्राइवर लोड नहीं हो सकते, जैसे अभी लगाए गए USB डिवाइस का ड्राइवर।
+
+The computer runs the newest kernel installed.
+कंप्यूटर पर इंस्टॉल किया गया सबसे नया कर्नेल चल रहा है।
+
+Installed only because another package needed them, and nothing installed needs them now.
+ये पैकेज केवल दूसरे पैकेजों की ज़रूरत के लिए इंस्टॉल किए गए थे। अब किसी भी इंस्टॉल किए गए पैकेज को इनकी ज़रूरत नहीं है।
+
+After an update, a service that was running still uses the libraries it started with until it restarts. OS Updates finds them as each update ends.
+अपडेट के बाद भी चल रही सेवाएँ रीस्टार्ट होने तक पुरानी लाइब्रेरी का इस्तेमाल करती हैं। हर अपडेट के बाद सिस्टम अपडेट ऐसी सेवाओं को खोजता है।
+
+Each package’s is checked
+हर पैकेज के हस्ताक्षर की जाँच होती है
+
+Not checked: its packages could be anyone’s
+जाँच नहीं होती। पैकेज किसी ने भी बनाए हो सकते हैं।
+
+Its signature is checked
+हस्ताक्षर की जाँच होती है
+
+Everything waits
+सब कुछ रुक जाता है
+
+{} (built {})
+{} (बिल्ड की तारीख {})
+
+When a package brings a new version of a settings file that was changed here, the change is kept and the package’s version is put beside it (.pacnew). Compare the two, merge what’s new, then remove the .pacnew file. A .pacsave file is a changed one kept aside when its package was removed, or when the package’s version took its place.
+अगर आपने सेटिंग फ़ाइल बदली है, तो वह बनी रहती है। पैकेज का नया संस्करण उसी फ़ोल्डर में .pacnew फ़ाइल के रूप में रखा जाता है। दोनों की तुलना करें, नई बातें शामिल करें और फिर .pacnew फ़ाइल मिटा दें। पैकेज हटाने पर या पैकेज की फ़ाइल से आपकी फ़ाइल बदले जाने पर आपकी बदली हुई फ़ाइल .pacsave में सहेजी जाती है।
+
+Where From
+स्रोत
+
+Metalink
+Metalink
+
+Mirror list
+मिरर सूची
+
+Made
+बनाया गया
+
+Checked every
+जाँच का अंतराल
+
+Signatures
+हस्ताक्षर
+
+Metadata
+मेटाडेटा
+
+Cost
+लागत
+
+If it’s down
+अनुपलब्ध होने पर
+
+Leaves out
+छोड़े गए पैकेज
+
+Only
+केवल
+
+Proxy
+प्रॉक्सी
+
+Came with
+इसके साथ आया
+
+Settings file
+सेटिंग फ़ाइल
+
+Disk space
+डिस्क की जगह
+
+Versions
+संस्करण
+
+Installed as
+इंस्टॉल करने का कारण
+
+Licence
+लाइसेंस
+
+Home page
+मुखपृष्ठ
+
+Issued
+जारी किया गया
+
+Fixes
+सुधार
+
+Security Advisory
+सुरक्षा सूचना
+
+Advisory
+सूचना
+
+Replaces
+इनकी जगह लेता है
+
+Conflicts With
+इनसे टकराव है
+
+Since the Last Update
+पिछले अपडेट के बाद से
+
+Earlier
+पहले
+
+Can go
+खाली कर सकते हैं
+
+pacman’s list
+pacman की सूची
+
+Said In
+यहाँ दर्ज है
+
+Servers, in the order tried
+सर्वर, जिस क्रम में आज़माए जाते हैं
+
+Everything is up to date
+सब कुछ अप टू डेट है
+
+Checked {}. Check again with {}.
+पिछली जाँच {}। दोबारा जाँचने के लिए {} चुनें।
+
+{} more
+{} ज़्यादा
+
+{} less
+{} कम
+
+New Version
+नया संस्करण
+
+Other Update
+अन्य अपडेट
+
+Security Update
+सुरक्षा अपडेट

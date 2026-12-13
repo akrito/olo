@@ -26298,3 +26298,150 @@ Tooltips show after:
 
 Both are for every program, and for the touchpad too.
 這兩項設定會套用到所有程式，也適用於觸控板。
+
+Arch’s news says when an update needs something done by hand. Read what’s new before updating.
+更新需要手動操作時，Arch 新聞會說明做法。更新前請閱讀最新消息。
+
+An update replaced the running kernel. Until the computer restarts, drivers that aren’t loaded yet (a USB device plugged in) can’t load.
+更新已替換執行中的核心。在重新啟動電腦前，系統無法載入其他驅動程式，例如剛接上的 USB 裝置所需的驅動程式。
+
+The computer runs the newest kernel installed.
+電腦正在執行已安裝的最新核心。
+
+Installed only because another package needed them, and nothing installed needs them now.
+這些套件是為了滿足其他套件的相依需求而安裝的。目前已安裝的套件都不再需要它們。
+
+After an update, a service that was running still uses the libraries it started with until it restarts. OS Updates finds them as each update ends.
+執行中的服務會繼續使用更新前的函式庫，直到服務重新啟動。每次更新完成後，系統更新都會找出這些服務。
+
+Each package’s is checked
+驗證每個套件的簽章
+
+Not checked: its packages could be anyone’s
+不驗證。任何人都可能是套件的提供者。
+
+Its signature is checked
+驗證簽章
+
+Everything waits
+所有操作都會等候
+
+{} (built {})
+{}（建置於 {}）
+
+When a package brings a new version of a settings file that was changed here, the change is kept and the package’s version is put beside it (.pacnew). Compare the two, merge what’s new, then remove the .pacnew file. A .pacsave file is a changed one kept aside when its package was removed, or when the package’s version took its place.
+若你修改過設定檔，系統會保留你的版本，並將套件中的新版本以 .pacnew 為副檔名放在同一個資料夾。請比較兩個檔案，合併新內容，再刪除 .pacnew 檔案。移除套件或以套件版本取代你的檔案時，修改過的檔案會另存為 .pacsave。
+
+Where From
+來源
+
+Metalink
+Metalink
+
+Mirror list
+鏡像站清單
+
+Made
+建立時間
+
+Checked every
+檢查間隔
+
+Signatures
+簽章
+
+Metadata
+中繼資料
+
+Cost
+成本
+
+If it’s down
+無法使用時
+
+Leaves out
+排除
+
+Only
+僅包含
+
+Proxy
+代理伺服器
+
+Came with
+隨附於
+
+Settings file
+設定檔
+
+Disk space
+磁碟空間
+
+Versions
+版本
+
+Installed as
+安裝原因
+
+Licence
+授權條款
+
+Home page
+首頁
+
+Issued
+發布日期
+
+Fixes
+修正
+
+Security Advisory
+安全性公告
+
+Advisory
+公告
+
+Replaces
+取代
+
+Conflicts With
+衝突項目
+
+Since the Last Update
+自上次更新以來
+
+Earlier
+較早
+
+Can go
+可釋放
+
+pacman’s list
+pacman 清單
+
+Said In
+設定位置
+
+Servers, in the order tried
+伺服器（依嘗試順序）
+
+Everything is up to date
+所有軟體都是最新版本
+
+Checked {}. Check again with {}.
+上次檢查時間為{}。選擇「{}」即可再次檢查。
+
+{} more
+增加 {}
+
+{} less
+減少 {}
+
+New Version
+新版本
+
+Other Update
+其他更新
+
+Security Update
+安全性更新

@@ -347,8 +347,9 @@ fn details_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
                 col = col.child(field("Fetched", text(words::ago(r.cache_updated))));
             }
             if r.metadata_expire > 0 {
-                let h = r.metadata_expire / 3600;
-                col = col.child(field("Checked every", text(if h >= 48 && h % 24 == 0 { format!("{} days", h / 24) } else { format!("{h} hours") })));
+                let h = r.metadata_expire as u64 / 3600;
+                let interval = if h >= 48 && h % 24 == 0 { olo_kit::words::count(h / 24, "1 day", "{n} days") } else { olo_kit::words::count(h, "1 hour", "{n} hours") };
+                col = col.child(field("Checked every", text(interval)));
             }
             col = col.child(heading("Trust"));
             col = col.child(field("Signatures", text(if r.gpgcheck { "Each package’s is checked" } else { "Not checked: its packages could be anyone’s" })));
@@ -371,7 +372,7 @@ fn details_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
             if !r.proxy.is_empty() {
                 col = col.child(field("Proxy", text(r.proxy.clone())));
             }
-            col = col.child(field("File", text(r.repofile.clone())));
+            col = col.child(field("Settings file", text(r.repofile.clone())));
             if let Some(Some(pkg)) = app.r.owners.get(&r.repofile) {
                 col = col.child(field("Came with", text(olo_kit::tr!("the package {}", pkg))));
             }

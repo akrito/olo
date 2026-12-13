@@ -44,7 +44,7 @@ pub fn date(t: i64) -> String {
     }
     let local = t + offset(t);
     let (y, m, d) = civil(local.div_euclid(86_400));
-    format!("{d} {} {y}", MONTHS[(m - 1) as usize])
+    format!("{d} {} {y}", olo_kit::words::tr(MONTHS[(m - 1) as usize]))
 }
 
 /// "15 Nov 2026, 14:05".
@@ -68,7 +68,7 @@ pub fn ago(t: i64) -> String {
             120..3600 => olo_kit::tr!("{} minutes ago", d / 60),
             3600..7200 => olo_kit::words::tr("an hour ago").into(),
             7200..86_400 => olo_kit::tr!("{} hours ago", d / 3600),
-            _ => format!("on {}", date(t)),
+            _ => olo_kit::tr!("on {}", date(t)),
         }
     })
 }

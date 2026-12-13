@@ -566,7 +566,7 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
             p.document_background,
             olo_kit::widgets::EmptyState::new("Everything is up to date")
                 .icon("software-update")
-                .detail(format!("Checked {}. Check again with File ▸ Check for Updates.", app.fresh_at.or(app.read_at).map(words::ago).unwrap_or_default())),
+                .detail(olo_kit::tr!("Checked {}. Check again with {}.", app.fresh_at.or(app.read_at).map(words::ago).unwrap_or_default(), olo_kit::words::menu_path(&["File", "Check for Updates"]))),
         )
     } else {
         list_view(app, cx)
@@ -617,7 +617,7 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
         Column::new("", 24.0),
         Column::new("Package", 136.0),
         Column::new("Installed", 104.0),
-        Column::new("Update", 104.0),
+        Column::new("New Version", 104.0),
         Column::new("Kind", 136.0),
         Column::new("Repository", 84.0),
         Column::new("Size", 58.0).right(),
@@ -632,7 +632,7 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
     } else if arch::active() {
         columns[1] = Column::new("Package", 144.0);
         columns[2] = Column::new("Installed", 100.0);
-        columns[3] = Column::new("Update", 100.0);
+        columns[3] = Column::new("New Version", 100.0);
         columns[4] = Column::new("Security", 84.0);
         columns[5] = Column::new("Repository", 136.0);
     }
@@ -748,19 +748,19 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
 }
 
 /// One labelled line of the details: the label, then what it says.
-pub fn field(label: &str, value: impl olo_kit::IntoElement) -> Element {
+pub fn field(label: &'static str, value: impl olo_kit::IntoElement) -> Element {
     div()
         .flex()
         .flex_row()
         .gap(px(m::TIGHT))
-        .child(div().w(px(LABELS)).flex_shrink_0().child(StringView::new(label.to_owned()).dim(true).wrap(true)))
+        .child(div().w(px(LABELS)).flex_shrink_0().child(StringView::new(label).dim(true).wrap(true)))
         .child(div().flex_1().min_w_0().child(value))
         .into_element()
 }
 
 /// Text that wraps, as a value.
-pub fn text(s: impl Into<String>) -> Element {
-    StringView::new(s.into()).wrap(true).into_element()
+pub fn text(s: impl Into<olo_kit::SharedString>) -> Element {
+    StringView::new(s).wrap(true).into_element()
 }
 
 /// A link that opens in the browser, cut short to its room (a long news
@@ -778,8 +778,8 @@ pub fn link(label: impl Into<String>, url: String) -> Element {
 }
 
 /// A heading in the details.
-pub fn heading(s: &str) -> Element {
-    div().pt(px(m::SPACING)).child(StringView::new(s.to_owned()).bold(true).wrap(true)).into_element()
+pub fn heading(s: impl Into<olo_kit::SharedString>) -> Element {
+    div().pt(px(m::SPACING)).child(StringView::new(s).bold(true).wrap(true)).into_element()
 }
 
 /// The selected update's details.
@@ -827,7 +827,7 @@ fn details_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
 }
 
 fn signed_size(bytes: i64) -> String {
-    if bytes >= 0 { format!("{} more", dnf::size_words(bytes as u64)) } else { format!("{} less", dnf::size_words((-bytes) as u64)) }
+    if bytes >= 0 { olo_kit::tr!("{} more", dnf::size_words(bytes as u64)) } else { olo_kit::tr!("{} less", dnf::size_words((-bytes) as u64)) }
 }
 
 fn update_details(app: &mut OsUpdates, u: &Update, cx: &mut Cx<OsUpdates>) -> Element {
@@ -848,7 +848,7 @@ fn update_details(app: &mut OsUpdates, u: &Update, cx: &mut Cx<OsUpdates>) -> El
     }
     col = col.child(heading("Versions"));
     col = col.child(field("Installed", text(if u.installed.evr.is_empty() { "—".to_owned() } else { format!("{} ({})", u.installed.evr, words::date(u.installed.install_time)) })));
-    col = col.child(field("Update", text(format!("{} (built {})", u.new.evr, words::date(u.new.buildtime)))));
+    col = col.child(field("New Version", text(olo_kit::tr!("{} (built {})", u.new.evr, words::date(u.new.buildtime)))));
     col = col.child(field("Architecture", text(u.new.arch.clone())));
     col = col.child(field("Repository", text(u.new.repo_id.clone())));
     col = col.child(field("Download", text(dnf::size_words(u.new.download_size))));
@@ -923,7 +923,7 @@ fn update_details(app: &mut OsUpdates, u: &Update, cx: &mut Cx<OsUpdates>) -> El
         }
     }
     if !more.is_empty() {
-        col = col.child(heading(&olo_kit::words::count(more.len() as u64, "1 More Advisory", "{n} More Advisories")));
+        col = col.child(heading(olo_kit::words::count(more.len() as u64, "1 More Advisory", "{n} More Advisories")));
         for adv in more {
             let label = match words::severity(&adv.severity) {
                 "" => adv.id.clone(),

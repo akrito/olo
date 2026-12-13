@@ -26557,3 +26557,150 @@ Mostrar ayudas tras:
 
 Both are for every program, and for the touchpad too.
 Ambos ajustes se aplican en todos los programas, también con el panel táctil.
+
+Arch’s news says when an update needs something done by hand. Read what’s new before updating.
+Las noticias de Arch indican cuándo hay que intervenir a mano. Lee las novedades antes de actualizar.
+
+An update replaced the running kernel. Until the computer restarts, drivers that aren’t loaded yet (a USB device plugged in) can’t load.
+Una actualización sustituyó el núcleo en uso. Hasta que reinicies el equipo no se podrán cargar más controladores, por ejemplo, al conectar un dispositivo USB.
+
+The computer runs the newest kernel installed.
+El equipo usa el núcleo más reciente de los instalados.
+
+Installed only because another package needed them, and nothing installed needs them now.
+Se instalaron porque otro paquete los necesitaba. Ya no los necesita ningún paquete instalado.
+
+After an update, a service that was running still uses the libraries it started with until it restarts. OS Updates finds them as each update ends.
+Los servicios en ejecución siguen usando las bibliotecas anteriores hasta que se reinician. Actualizaciones del sistema los busca tras cada actualización.
+
+Each package’s is checked
+Se comprueba la firma de cada paquete
+
+Not checked: its packages could be anyone’s
+Sin verificar. Cualquiera podría haber creado los paquetes.
+
+Its signature is checked
+Se comprueba la firma
+
+Everything waits
+Todo queda en espera
+
+{} (built {})
+{} (compilado el {})
+
+When a package brings a new version of a settings file that was changed here, the change is kept and the package’s version is put beside it (.pacnew). Compare the two, merge what’s new, then remove the .pacnew file. A .pacsave file is a changed one kept aside when its package was removed, or when the package’s version took its place.
+Si has modificado un archivo de configuración, se conserva y la nueva versión del paquete se guarda a su lado como .pacnew. Compara los archivos, incorpora las novedades y borra el archivo .pacnew. Un archivo .pacsave guarda tu versión modificada cuando se elimina el paquete o su versión sustituye a la tuya.
+
+Where From
+Origen
+
+Metalink
+Metalink
+
+Mirror list
+Lista de réplicas
+
+Made
+Creación
+
+Checked every
+Intervalo
+
+Signatures
+Firmas
+
+Metadata
+Metadatos
+
+Cost
+Coste
+
+If it’s down
+Si falla
+
+Leaves out
+Excluye
+
+Only
+Solo
+
+Proxy
+Proxy
+
+Came with
+Incluido en
+
+Settings file
+Archivo de configuración
+
+Disk space
+Espacio en disco
+
+Versions
+Versiones
+
+Installed as
+Motivo
+
+Licence
+Licencia
+
+Home page
+Página principal
+
+Issued
+Publicación
+
+Fixes
+Corrige
+
+Security Advisory
+Aviso de seguridad
+
+Advisory
+Aviso
+
+Replaces
+Sustituye a
+
+Conflicts With
+En conflicto con
+
+Since the Last Update
+Desde la última actualización
+
+Earlier
+Anteriores
+
+Can go
+Se puede liberar
+
+pacman’s list
+Lista de pacman
+
+Said In
+Definido en
+
+Servers, in the order tried
+Servidores en orden de consulta
+
+Everything is up to date
+Todo está al día
+
+Checked {}. Check again with {}.
+Última comprobación {}. Para volver a comprobar, elige {}.
+
+{} more
+{} más
+
+{} less
+{} menos
+
+New Version
+Nueva versión
+
+Other Update
+actualización de otro tipo
+
+Security Update
+actualización de seguridad
