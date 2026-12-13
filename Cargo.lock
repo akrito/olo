@@ -7676,6 +7676,7 @@ dependencies = [
  "base64 0.22.1",
  "flate2",
  "getrandom 0.3.4",
+ "libc",
  "liblzma",
  "olo-capture",
  "olo-crash",

@@ -19,6 +19,9 @@ mod prefs;
 mod profile;
 mod singleton;
 mod slack;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 
 use std::{
     os::unix::process::CommandExt,

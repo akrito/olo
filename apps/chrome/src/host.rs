@@ -715,9 +715,8 @@ mod tests {
     #[test]
     fn the_other_profiles_trees_are_gathered() {
         use std::io::{BufRead as _, Write as _};
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-chrome-trees-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::with_limit("trees-", 107 - "/700-1.sock".len());
+        let dir = scratch.path();
         let tree = |title: &str| WindowTree { title: title.into(), width: 800, height: 600, ..Default::default() };
         // A host: answers a tree asking with `answer`.
         let host = |name: &str, answer: String| {
@@ -739,11 +738,10 @@ mod tests {
         // A host that ended: its socket left, nobody behind it.
         drop(std::os::unix::net::UnixListener::bind(dir.join("700-5.sock")).unwrap());
         let started = Instant::now();
-        let titles: Vec<String> = others_trees(&dir, 700, 1).into_iter().map(|t| t.title).collect();
+        let titles: Vec<String> = others_trees(dir, 700, 1).into_iter().map(|t| t.title).collect();
         assert_eq!(titles, ["Work - Inbox", "Work - Docs", "Home - News"]);
         assert!(started.elapsed() < Duration::from_secs(1), "nothing waited for: {:?}", started.elapsed());
         // With no others, none.
-        assert!(others_trees(&dir, 900, 1).is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
+        assert!(others_trees(dir, 900, 1).is_empty());
     }
 }

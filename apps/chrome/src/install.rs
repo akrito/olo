@@ -816,9 +816,8 @@ mod tests {
         put(6, b"same");
         put(7, b"no");
         entry(&mut a, "TRAILER!!!", 0, b"");
-        // (On disk: /tmp is memory here.)
-        let dest = PathBuf::from("/var/tmp").join(format!("olo-chrome-stripped-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dest);
+        let scratch = crate::test_dir::new("cpio-");
+        let dest = scratch.path().join("unpacked");
         assert!(unpack_cpio(a.as_slice(), &dest, &AtomicBool::new(false), &files).unwrap());
         assert_eq!(fs::read(dest.join("google-chrome")).unwrap(), b"#!/bin/sh\n");
         assert_eq!(fs::metadata(dest.join("google-chrome")).unwrap().permissions().mode() & 0o7777, 0o755);
@@ -830,7 +829,6 @@ mod tests {
         let mut odd = Vec::new();
         odd.extend_from_slice(b"07070X00000063\0\0");
         assert!(unpack_cpio(odd.as_slice(), &dest, &AtomicBool::new(false), &files).unwrap_err().contains("header doesn't have"));
-        let _ = fs::remove_dir_all(&dest);
     }
 
     /// A package as Google ships it (`OLO_CHROME_RPM`, a file fetched by

@@ -534,9 +534,8 @@ mod tests {
     #[test]
     fn each_profiles_host_is_asked_until_one_opens_it() {
         use std::io::{BufRead as _, Write as _};
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-chrome-hosts-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::with_limit("hosts-", 107 - "/700-1.sock".len());
+        let dir = scratch.path();
         let asked: Arc<Mutex<Vec<String>>> = Arc::default();
         // A host: answers each asking by `opens(focused)`, noting it.
         let host = |name: &str, opens: fn(bool) -> bool| {
@@ -561,17 +560,16 @@ mod tests {
         // A host that ended: its socket left, nobody behind it.
         drop(std::os::unix::net::UnixListener::bind(dir.join("700-3.sock")).unwrap());
         let window = window(1, "google-chrome", "Inbox - Google Chrome", 700, None);
-        assert!(open_in_window_at(&dir, 700, "https://example.org/a", &window, true));
+        assert!(open_in_window_at(dir, 700, "https://example.org/a", &window, true));
         assert_eq!(*asked.lock().unwrap(), ["700-1.sock focused=true", "700-2.sock focused=true", "700-1.sock focused=false", "700-2.sock focused=false"]);
         assert!(!dir.join("700-3.sock").exists());
         // One window in all: asked once each, wherever the focus is.
         asked.lock().unwrap().clear();
-        assert!(open_in_window_at(&dir, 700, "https://example.org/a", &window, false));
+        assert!(open_in_window_at(dir, 700, "https://example.org/a", &window, false));
         assert_eq!(*asked.lock().unwrap(), ["700-1.sock focused=false", "700-2.sock focused=false"]);
         // No host for that Chrome (an older extension): nothing opened, said so.
-        assert!(!open_in_window_at(&dir, 701, "https://example.org/a", &window, false));
+        assert!(!open_in_window_at(dir, 701, "https://example.org/a", &window, false));
         assert!(!open_in_window_at(&dir.join("none"), 700, "https://example.org/a", &window, true));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -602,9 +600,8 @@ mod tests {
     #[test]
     fn window_emails_match_each_profiles_windows() {
         use std::io::{BufRead as _, Write as _};
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-chrome-emails-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::test_dir::with_limit("emails-", 107 - "/700-1.sock".len());
+        let dir = scratch.path();
         let serve = |name: &str, reply: crate::host::ProfileWindows| {
             let listener = std::os::unix::net::UnixListener::bind(dir.join(name)).unwrap();
             let text = serde_json::to_string(&reply).unwrap();
@@ -647,10 +644,9 @@ mod tests {
             window(11, "google-chrome", "Usage - Google Chrome", 700, Some(1)),
             window(12, "google-chrome", "ShiftUp, Inc. - Calendar - Google Chrome", 700, Some(2)),
         ];
-        let emails = window_emails_at(&dir, 700, &wins);
+        let emails = window_emails_at(dir, 700, &wins);
         assert_eq!(emails.get(&10), None, "unsigned profile falls back to window title");
         assert_eq!(emails.get(&11).map(String::as_str), Some("kim.home@example.org"));
         assert_eq!(emails.get(&12).map(String::as_str), Some("kim@example.org"));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

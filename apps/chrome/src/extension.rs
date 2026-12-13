@@ -261,8 +261,6 @@ fn sweep(root: &Path, id: &str) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     #[test]
@@ -300,9 +298,8 @@ mod tests {
 
     #[test]
     fn set_up_writes_everything_once() {
-        // (On disk, not in /tmp, which is memory.)
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-chrome-ext-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("ext-");
+        let dir = scratch.path();
         let (root, data) = (dir.join("root"), dir.join("data"));
         let chrome = root.join("157.0.8103.38");
         std::fs::create_dir_all(&chrome).unwrap();
@@ -317,7 +314,6 @@ mod tests {
         assert_eq!((old["name"].as_str(), &old["path"]), (Some("org.tabula.passwords"), &host["path"]));
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(std::fs::metadata(root.join("extension-key.der")).unwrap().permissions().mode() & 0o777, 0o600);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// One Olo Passwords for every profile of an install: another home's
@@ -326,8 +322,8 @@ mod tests {
     /// takes out other copies' listings, in every version folder.
     #[test]
     fn one_copy_for_every_profile() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-chrome-one-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let scratch = crate::test_dir::new("one-");
+        let dir = scratch.path();
         let (root, old, new) = (dir.join("root"), dir.join("root/156.0.8078.79"), dir.join("root/157.0.8103.38"));
         std::fs::create_dir_all(old.join("extensions")).unwrap();
         std::fs::create_dir_all(&new).unwrap();
@@ -355,6 +351,5 @@ mod tests {
         let bare = dir.join("bare/158.0");
         std::fs::create_dir_all(&bare).unwrap();
         assert!(set_up(&sandbox, &bare, &dir.join("sandbox-data"), Path::new("/usr/bin/olo-chrome")).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
