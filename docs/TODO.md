@@ -13,6 +13,39 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 06:15 UTC, 2026-12-13: port forwarding for a project's members (request 188); Passwords checked through an update on Fedora, Ubuntu and Arch guests; Deskbar shows approval rightly after an update; Account Pool 2b's fifth commit
+
+- Port forwarding: a project's lead or a person forwards a host
+  loopback port (1024 to 65535) to one member of the project, from
+  Status ▸ Ports or `oa port`. The person's app listens on its own
+  127.0.0.1 only, and each connection is checked again on the host.
+  SSH's, Armada's and the Token Pool's ports can't be forwarded. The
+  host tries 127.0.0.1 and then ::1, for servers that listen on IPv6
+  alone. Added By shows a person by mark and name, as Activity does.
+- Security part D: tools/dev/security-reload runs Passwords through
+  in-place updates in a disposable guest (Fedora 44, Ubuntu 26.04,
+  Arch) with a made-up vault, login and sudo: approval, a hidden
+  window, an unsaved edit, the search and selection, File > Lock and a
+  changed login password all hold. main's build fails it as expected.
+  Arch's image needs its hostname read from procfs and keyboard layouts
+  carried for the guest alone.
+- Deskbar subscribes to the window server before it reads the approval
+  deadline, so an update can no longer leave its button offering to
+  start approval while approval is on.
+- Account Pool 2b5: where the pool records who owns a program, the
+  daemon, the pool and Set Up refuse to swap in a build that can't keep
+  that record, and run the very file they checked. A host that never
+  chose Account Pool sees no change.
+- Checked: I read each commit whole and every picture (the Forward
+  Port dialog and Ports list in English and German at three scales and
+  three themes, the guests' pictures on all three systems); catalogs
+  that clashed kept both sides.
+- Next: sudo's first-time lecture (Terminal, with Ubuntu's sudo-rs),
+  then the three final guest reports and Unlock with the Screen as its
+  own commit; the Agent tab's head (198); Account Pool stage three;
+  tsession's private home, the gate's catalog-only test gap and a flaky
+  transport test; issue #57 waits for Ben.
+
 ### 05:12 UTC, 2026-12-13: Passwords keeps approval and an open vault through an update (Security part D, sixth to eighth); pull request #51 (fan curves on ASUS laptops) on main; Account Pool 2b's fourth commit; Activity's footer test
 
 - An update of app_server or Passwords keeps File > Lock, the approval
