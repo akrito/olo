@@ -277,8 +277,11 @@ impl Lock {
     }
 
     /// Every screen is told what it shows now: the first whose window is
-    /// open the panel (with the note, and whether a password can be
-    /// entered), the others none.
+    /// open on a display of the desktop the panel (with the note, and
+    /// whether a password can be entered), the others none. (Not one
+    /// switched off in Preferences ▸ Display, nor a mirror: its window is
+    /// there, but nobody sees it. The first open one if the list can't be
+    /// had.)
     fn tell_screens(&mut self) {
         if self.unlocking {
             return;
@@ -286,9 +289,21 @@ impl Lock {
         self.screens.retain(|(_, screen)| screen.is_open());
         let (note, error) = self.note();
         let checking = self.status == Status::Checking;
+        let seen = desktop_displays();
+        let panel = self.screens.iter().position(|(output, _)| seen.contains(output)).unwrap_or(0);
         for (i, (_, screen)) in self.screens.iter().enumerate() {
-            screen.messenger().send(ScreenMsg::Shown(Shown { panel: i == 0, note: note.clone(), error, checking }));
+            screen.messenger().send(ScreenMsg::Shown(Shown { panel: i == panel, note: note.clone(), error, checking }));
         }
+    }
+}
+
+/// The displays of the desktop, by connector, as app_server says (none
+/// if it can't be asked).
+fn desktop_displays() -> Vec<String> {
+    let Ok(mut client) = olo_protocol::Client::connect() else { return Vec::new() };
+    match client.request(&olo_protocol::Request::Outputs) {
+        Ok(olo_protocol::Reply::Outputs { outputs }) => outputs.into_iter().filter(|o| o.in_desktop()).map(|o| o.name).collect(),
+        _ => Vec::new(),
     }
 }
 
