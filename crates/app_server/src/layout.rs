@@ -181,6 +181,11 @@ pub struct Placement {
     /// on another connector too), if it was known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_key: Option<String>,
+    /// The display it left (switched off, unplugged, under the lid) and
+    /// its workspace there, by `display_key`: it goes back when that
+    /// display does, after a reload too (`windows_back_home`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<(String, u32)>,
     /// Floated over auto-tiled windows (true) or tiled (false) by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floating: Option<bool>,
@@ -386,6 +391,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             client: meta.owner.borrow().as_ref().map(|(_, c)| c.clone()),
             screen,
             screen_key,
+            away: meta.away.borrow().clone(),
             key: restore_key(w),
             bundle: self.bundles.save_tab(w.id()).map(Box::new),
             floating: Self::float_override(w),
@@ -796,6 +802,10 @@ impl<B: Backend + 'static> AnvilState<B> {
         window.meta().on_top.set(p.on_top);
         window.meta().all_workspaces.set(p.all_workspaces);
         window.meta().scratch.set(p.scratch);
+        // (Its home while that display is away, as before the reload.)
+        if p.away.is_some() {
+            window.meta().away.replace(p.away.clone());
+        }
         window.decoration().tab_offset = p.tab_offset;
         // A window of an app started again is another window that only
         // has the same title ("Untitled 2"): its place, not a group it

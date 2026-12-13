@@ -413,3 +413,31 @@ fn a_reload_with_a_display_off_keeps_it_off_and_its_place() {
         assert_eq!(layout(&rig), before);
     });
 }
+
+/// The main display switched off with a window on its second workspace,
+/// and back on: the window returns to it, on that workspace.
+#[test]
+fn the_main_display_off_and_on_takes_back_its_second_workspace() {
+    isolated("input_handler::touch_input_tests::lid_tests::the_main_display_off_and_on_takes_back_its_second_workspace", || {
+        let mut rig = Rig::start();
+        rig.state.settings.display.scale = 1.0;
+        rig.state.displays_changed();
+        let _client = Window::framed(&mut rig, 0);
+        let w = rig.state.space.elements().next().unwrap().clone();
+        w.meta().placed.set(true);
+        rig.state.settings.workspace_count = 2;
+        rig.state.move_to_workspace(&w, 1);
+        rig.state.settings.display.main = Some(display_key(&rig.panels[0]));
+        rig.attach_sized("DP-1", 1024, 768);
+        // Showing that workspace as it goes off.
+        let panel = rig.panels[0].clone();
+        rig.state.switch_workspace_on(&panel, 1);
+        let was = (rig.state.display_of(&w), rig.state.space.element_location(&w), rig.state.workspace_of(&w));
+        // Twice: the second time as the first.
+        for round in 0..2 {
+            set_off(&mut rig, "DSI-1", true).unwrap();
+            set_off(&mut rig, "DSI-1", false).unwrap();
+            assert_eq!((rig.state.display_of(&w), rig.state.space.element_location(&w), rig.state.workspace_of(&w)), was, "round {round}");
+        }
+    });
+}
