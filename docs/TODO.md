@@ -13,6 +13,27 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 13:20 UTC, 2026-12-13: two Armada tests that failed under load
+
+- The Agent tab's card for an unread request keeps its command when the
+  agent's terminal arrives: the window now redraws when a snapshot
+  first gives the agent its terminal. Both tree fixtures open their
+  tree, and a new test fails on the old code with "the card lost the
+  command".
+- A Codex agent's held message yields to a person who types. The daemon
+  reads the person's input under the hand-over lock and times their key
+  on the engine's clock; a key after the paste leaves the message in
+  the field, with no Return and a notice. Only keys that reach the
+  terminal count as typing, so a key sent again or an empty request
+  doesn't start the 2 s pause again.
+- Checked: each commit read whole; each new test red on the old code
+  and green on the new, the Codex cases at the 1999 ms and 2000 ms
+  boundary on the engine's clock; the gate.
+- Next: dates and times stage 2 with the login and lock screens' words
+  (builder-18, back for whole hours in Chinese, Japanese and Korean);
+  Account Pool 3c's fixes (pool-1, one test); the Token Pool P1 below
+  (builder-15).
+
 ### 11:30 UTC, 2026-12-13: pull request #52 on main (a convertible's display turns with it and follows the room's light); quiet session and Mail tests; a Passwords test sees its server's end
 
 - Pull request #52 (contributed in pull request #52): on a convertible
@@ -19105,6 +19126,17 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
+- **Token Pool can lose a rotated credential when it stops
+  (POOL-STOP-FLUSH, P1)**: proved by builder-15 on main 7b825f9c3 with
+  the unmodified hosted binary. If another holder has the store's lock
+  when the host is asked to stop, Stop waits 3 s for the pending write,
+  ignores its result and retires; the saver, which can wait 60 s for the
+  lock, then refuses to write after retirement. The test reopens the
+  vault with the old credential, and a real account would be signed
+  out. Stop must never retire while a write is pending or running; a
+  write that can't finish in its time keeps the host up and says so; a
+  write begun before retirement may finish. builder-15, plan first, in
+  `gateway.rs` and `host.rs`; red with the same contention, then green.
 - **Touchpad swipes for workspaces and the Overview (request 223, from
   issue #60, P2)**: Ben, 2026-12-13 1:08 AM PT (TP1): yes, as proposed.
   Its author builds it and sends a pull request, which we review as an
@@ -19152,9 +19184,11 @@ spaces when another filter changes. Four tests, each failing on main
   forms. Stage one also mends the greeter's notes under the password
   field ("Enter your password", "Checking…", "Connecting to the login
   service…"), which are English in every language. Stage one was read
-  and accepted at 3:59 AM on 2026-12-13 and lands with #52; Calendar,
-  To Do, Mail and the Palette come next. See the entry below on dates
-  and times.
+  and accepted at 3:59 AM on 2026-12-13 and is on main since 5:14 AM.
+  Stage two (Calendar, To Do, Mail and the Palette) came with the login
+  and lock screens' words at 5:08 AM and is back for whole hours in
+  Chinese, Japanese and Korean, the Greeter's original English and a
+  hang guard. See the entry below on dates and times.
 - **The login and lock screens' other messages are English (P2)**:
   found in DATES-ONE-ROAD's stage one. The greeter's incorrect password,
   welcome, missing session and lost login service (with its
@@ -19185,6 +19219,17 @@ spaces when another filter changes. Four tests, each failing on main
   `apps/armada/src/glibc_compat.rs` binds only six f32 functions to their
   old versions, so a build on an Arch host with 2.44 runs only on 2.44.
   Bind those two as well before the release machine moves to 2.44.
+- **The camera bubble's first frame fails 1 time in 20 (P3)**: found by
+  pr-agent-3 while reading pull request #65, on main without it: the
+  bubble's start waits for a first frame that sometimes never comes.
+  Find why before #65's checks depend on it.
+- **Two apps' tests and their programs need a network route (P2)**:
+  found by builder-15's populated-home pass. DiskBackup's tests ask
+  `olo_net::online()`, which looks for a route to 1.1.1.1, and Doctor's
+  test of a release package's sources reaches `olo_net::across_changes`
+  after a deliberate loopback 404 and waits up to 10 minutes for a route,
+  three times. Give tests an online and offline stand-in, one test each
+  way, and look at the 10 minute wait for a machine with no such route.
 - **The gate runs tests with an empty home only (P2, lead tooling)**:
   release v2026.12.13's first run failed three tests the gate passed,
   each depending on what the machine's home holds: Token Pool's crash
