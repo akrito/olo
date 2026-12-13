@@ -59,6 +59,9 @@ enum Msg {
     Activity,
     /// The displays changed: a window covering one may have gone.
     Displays,
+    /// app_server says which displays are in the desktop now (one
+    /// switched off, or on again, keeps its window but not the panel).
+    Desktop(Vec<String>),
 }
 
 /// A look at the camera at most this often (someone being there, again
@@ -93,6 +96,9 @@ struct Lock {
     unlocking: bool,
     /// Every output's window (the first that's open has the panel).
     screens: Vec<(String, WindowHandle<Screen>)>,
+    /// The displays of the desktop, by connector, as app_server last
+    /// said (empty until it has: the first window has the panel then).
+    desktop: Vec<String>,
 }
 
 fn clock_text() -> (String, String) {
@@ -256,6 +262,7 @@ impl Lock {
             }
             Msg::Activity => self.activity(),
             Msg::Displays => {}
+            Msg::Desktop(names) => self.desktop = names,
         }
         self.tell_screens();
     }
@@ -289,21 +296,43 @@ impl Lock {
         self.screens.retain(|(_, screen)| screen.is_open());
         let (note, error) = self.note();
         let checking = self.status == Status::Checking;
-        let seen = desktop_displays();
-        let panel = self.screens.iter().position(|(output, _)| seen.contains(output)).unwrap_or(0);
+        let panel = self.screens.iter().position(|(output, _)| self.desktop.contains(output)).unwrap_or(0);
         for (i, (_, screen)) in self.screens.iter().enumerate() {
             screen.messenger().send(ScreenMsg::Shown(Shown { panel: i == panel, note: note.clone(), error, checking }));
         }
     }
 }
 
-/// The displays of the desktop, by connector, as app_server says (none
-/// if it can't be asked).
-fn desktop_displays() -> Vec<String> {
-    let Ok(mut client) = olo_protocol::Client::connect() else { return Vec::new() };
-    match client.request(&olo_protocol::Request::Outputs) {
-        Ok(olo_protocol::Reply::Outputs { outputs }) => outputs.into_iter().filter(|o| o.in_desktop()).map(|o| o.name).collect(),
-        _ => Vec::new(),
+/// Tells the lock which displays are in the desktop, now and each time
+/// app_server says they changed (a display switched off or on, one
+/// plugged in), on a thread of its own so typing never waits for it.
+/// When app_server goes (a reload), it connects again.
+fn watch_desktop(proxy: olo_kit::Proxy) {
+    use olo_protocol::{Client, Event, EventKind, Reply, Request};
+    let names = |outputs: Vec<olo_protocol::OutputInfo>| outputs.into_iter().filter(|o| o.in_desktop()).map(|o| o.name).collect::<Vec<_>>();
+    let spawned = std::thread::Builder::new().name("displays".into()).spawn(move || {
+        // A reload takes app_server a few seconds; past that, the lock
+        // keeps the list it has.
+        for _ in 0..60 {
+            if let Ok(mut client) = Client::connect() {
+                if let Ok(Reply::Outputs { outputs }) = client.request(&Request::Outputs) {
+                    proxy.send(Msg::Desktop(names(outputs)));
+                }
+                if let Ok(events) = client.into_events_of(&[EventKind::Outputs]) {
+                    for event in events {
+                        match event {
+                            Ok(Event::OutputsChanged { outputs }) => proxy.send(Msg::Desktop(names(outputs))),
+                            Ok(_) => {}
+                            Err(_) => break,
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::warn!("lock: no display watch: {e}");
     }
 }
 
@@ -506,6 +535,7 @@ fn main() {
             face_last: None,
             unlocking: false,
             screens: Vec::new(),
+            desktop: Vec::new(),
         }));
         let l = lock.clone();
         olo_kit::message_handler(app, move |m, _| {
@@ -517,6 +547,7 @@ fn main() {
         // if it had it. The next screen has it then.)
         let proxy = olo_kit::proxy();
         olo_kit::on_displays_changed(move || proxy.send(Msg::Displays));
+        watch_desktop(olo_kit::proxy());
         let events = lock.clone();
         let locked = olo_kit::lock_session(
             app,
