@@ -435,7 +435,11 @@ fn map(ui: &mut Ui, all: &[OutputInfo], server: &Server, st: &State) {
         }
     });
     // (The press on the map; the drag wherever the pointer goes.)
-    ui.add(canvas(paint).w_full().h(px(150.0)).flex_shrink_0().on_mouse_down(MouseButton::Left, down).on_drag_move(moved).on_window_mouse_up(up));
+    // Leave space for the sensor controls on a short screen. Keep the
+    // map still when the user selects a different display.
+    let sensors = all.iter().any(|o| o.auto_rotate.is_some() || o.auto_brightness.is_some());
+    let height = if sensors { 150.0 - m::CONTROL_HEIGHT - m::SPACING } else { 150.0 };
+    ui.add(canvas(paint).w_full().h(px(height)).flex_shrink_0().on_mouse_down(MouseButton::Left, down).on_drag_move(moved).on_window_mouse_up(up));
 }
 
 /// The chosen display's resolution, refresh rate, scale, rotation, use,
@@ -539,7 +543,10 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
         // tablet switch): its picture turned as it's held, in tablet mode.
         if let Some(turns) = o.auto_rotate {
             let (name, to) = (o.name.clone(), server.clone());
-            let check = CheckBox::new("Rotate automatically in tablet mode", turns).wrap().id(format!("auto-rotate-{}", o.name)).on_toggle(move |on, _| to.configure_output(&name, OutputConfig { auto_rotate: Some(*on), ..Default::default() }));
+            let check = CheckBox::new("Rotate automatically in tablet mode", turns)
+                .wrap()
+                .id(format!("auto-rotate-{}", o.name))
+                .on_toggle(move |on, _| to.configure_output(&name, OutputConfig { auto_rotate: Some(*on), ..Default::default() }));
             ui.add(div().pl(px(label_w)).child(check));
         }
     }
@@ -622,7 +629,10 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
         // slider and keys move it above or below what the light gives.
         if let Some(follows) = o.auto_brightness {
             let (name, to) = (o.name.clone(), server.clone());
-            let check = CheckBox::new("Adjust brightness automatically", follows).wrap().id(format!("auto-brightness-{}", o.name)).on_toggle(move |on, _| to.configure_output(&name, OutputConfig { auto_brightness: Some(*on), ..Default::default() }));
+            let check = CheckBox::new("Adjust brightness automatically", follows)
+                .wrap()
+                .id(format!("auto-brightness-{}", o.name))
+                .on_toggle(move |on, _| to.configure_output(&name, OutputConfig { auto_brightness: Some(*on), ..Default::default() }));
             ui.add(div().pl(px(label_w)).child(check));
         }
     }

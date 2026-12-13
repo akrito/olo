@@ -586,18 +586,8 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
     }
 }
 
-/// Preserve `rex.notify_minded_subagents` when an incoming `SetSettings`
-/// payload (e.g. from a preceding Deskbar build) omitted the field, while
-/// honoring an explicit `false` (including Preferences' Defaults) and
-/// defaulting first-load to `false`.
-/// The built-in display's turning, its following the light and the
-/// person's bias from it, as app_server keeps them, not from a client's
-/// copy of the settings: they're set only by `ConfigureOutput` (Preferences'
-/// check boxes) and by app_server itself (the bias, as the person sets the
-/// brightness), and a client built before them sends none, which would
-/// put a choice back to its default (Ben's review, 2026-12-12: "Always
-/// respect the choices in Preferences, even when an older app saves
-/// settings").
+/// Older clients omit the sensor choices in SetSettings. Only
+/// ConfigureOutput and the brightness controls change them.
 fn keep_sensor_choices(settings: &mut Settings, current: &Settings) {
     for config in settings.display.outputs.values_mut() {
         (config.auto_rotate, config.auto_brightness, config.light_bias) = (None, None, None);
@@ -611,6 +601,10 @@ fn keep_sensor_choices(settings: &mut Settings, current: &Settings) {
     }
 }
 
+/// Preserve `rex.notify_minded_subagents` when an incoming `SetSettings`
+/// payload (e.g. from a preceding Deskbar build) omitted the field, while
+/// honoring an explicit `false` (including Preferences' Defaults) and
+/// defaulting first-load to `false`.
 fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     settings.terminal.tint_chosen_tab.get_or_insert_with(|| current.terminal.tint_chosen_tab());
     // Mice's natural scrolling, from a client built before it.
@@ -2649,13 +2643,15 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn configure_output(&mut self, name: &str, mut config: OutputConfig) -> Result<(), String> {
         let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == name).cloned().ok_or_else(|| format!("no output named {name}"))?;
         let before = self.space.output_geometry(&output);
-        // A rotation chosen while the accelerometer turns this display:
-        // the person's choice takes over, and automatic rotation is off
-        // (Preferences' check box with it), rather than a menu that does
-        // nothing (Ben's review of #52, 2026-12-13).
-        if config.rotation.is_some() && config.auto_rotate.is_none() && self.sensors.turned.is_some() && self.sensor_panel().as_ref() == Some(&output) {
+        // A choice in Preferences takes over immediately, including
+        // while the accelerometer is waiting for its first stable reading.
+        if config.rotation.is_some_and(|r| olo_protocol::ROTATIONS.contains(&r))
+            && config.auto_rotate.is_none()
+            && self.sensors.tablet
+            && self.sensors.tilt.is_some()
+            && self.sensor_panel().as_ref() == Some(&output)
+        {
             config.auto_rotate = Some(false);
-            self.sensors.turned = None;
         }
         // In Olo Rescue: the person's own settings, saved, applied as it
         // ends (the displays stay on Rescue's).
@@ -2702,9 +2698,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
             }
         }
+        if config.auto_rotate == Some(false) && self.sensor_panel().as_ref() == Some(&output) {
+            self.sensors.turned = None;
+        }
         self.apply_output_settings(&output);
         if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) {
             self.apply_mirroring();
+            self.follow_sensors();
             save_settings(&self.settings);
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();

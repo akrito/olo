@@ -15586,128 +15586,80 @@ whatever it says (they drive it, not the hardware). Agents set it with
 
 ## The built-in display's sensors (app_server sensors.rs, `olo_system::tilt`, `olo_system::light`)
 
-A computer that folds into a tablet turns its picture as it's held,
-and one with a light sensor follows the room's light (an ASUS ProArt
-PX13, 2026-12-12; its owner asked for both). Preferences ▸ Displays
-has a check box for each on the built-in display, shown only where the
-computer has the sensors: **Rotate automatically in tablet mode**
-(`OutputConfig::auto_rotate`) and **Adjust brightness automatically**
-(`auto_brightness`). `OutputInfo` says whether each can be (None: not
-this display, or no sensor). Ben's review (2026-12-12) set what starts
-on and what doesn't:
+Preferences ▸ Display offers **Rotate automatically in tablet mode**
+and **Adjust brightness automatically** on a single built-in display.
+A second built-in panel makes the choice ambiguous even if it mirrors
+the first. An external monitor can stay connected. Each control appears
+only if the corresponding sensor is available. Clients can check the
+optional fields in `OutputInfo` and send `ConfigureOutput` with
+`auto_rotate` or `auto_brightness`. A whole `SetSettings` save from
+an older client keeps both choices and the light adjustment.
 
-- Turning is on until the person turns it off, and happens only in
-  tablet mode, only where Olo can tell which panel the accelerometer is
-  in: exactly one built-in panel (`sensor_panel`) and one accelerometer
-  that can be the display's (`tilt::sensor`: the one not labelled the
-  base's, or the one labelled the display's, the kernel's `label`
-  "accel-base" and "accel-display" or `location` "base" and "lid"; a
-  PX13's says nothing and is the only one). A laptop with two built-in
-  panels, or two accelerometers that don't say where they are, has
-  neither check box.
-- Following the light is off until the person turns it on, after an
-  upgrade too: an entry without it is off.
-- The light moves the brightness of the sensors' panel and no other
-  display, whichever one the brightness keys move
-  (`set_output_brightness_by`; a backlight rule can make another the
-  default panel).
-- The two settings and the bias from the light (below) are app_server's
-  own: set only by `ConfigureOutput` and by app_server, and kept over a
-  client's copy of the settings in `SetSettings` (`keep_sensor_choices`).
-  Preferences from before them sends none, which would have put the
-  person's choices back to their defaults. A bias a client sends is
-  kept between −1 and 1, the range Olo keeps its own in.
+### Rotation
 
-Both sensors are IIO devices anyone may read (`accel_3d`, `als`), read
-from their `_raw` files on a thread of their own, and only while
-wanted (`follow_sensors`, run at every change of the power state and of
-a display's settings). A read asks the sensor hub: 5 ms, 170 ms where it
-slept. Nothing reads either in laptop mode with the setting off or the
-display dark.
+Olo follows tilt by default only in tablet mode. The computer must
+have a tablet switch (`SW_TABLET_MODE`) and a single matching IIO
+accelerometer (`accel_3d`). The driver can identify the display sensor
+with `label=accel-display` or `location=lid`. Olo excludes base sensors
+and accepts an unlabelled sensor only if it is the sole candidate.
 
-- **Turning** needs the tablet switch on (libinput's `SW_TABLET_MODE`,
-  `tablet_mode`) and the computer to have one at all
-  (`/proc/bus/input/devices`, a device with switch bit 1). The
-  accelerometer is read every 500 ms, turned to the screen's axes by
-  its mounting matrix where the driver gives one
-  (`in_accel_mount_matrix`, as iio-sensor-proxy reads it; the PX13's
-  driver gives none); which edge is up comes from gravity in the
-  screen's plane (`tilt::up`): turned 35° or more toward a way, and 10°
-  more that way than the other, else (flat, between two ways, tipped
-  back on a lap) it keeps the way it was. Two readings agreeing turn
-  it. The PX13's gravity, raw (2026-12-12, its owner holding it): (0,
-  −10, −1) upright, (−9, 0, −1) a quarter clockwise, (0, 10, −1) upside
-  down, (9, −1, −1) a quarter counter-clockwise, (0, 0, −10) flat. The
-  rotation is the accelerometer's (`Sensors::turned`, used by
-  `apply_output_settings` for the sensors' panel), never saved:
-  unfolded, the person's own rotation is back. The display is placed
-  again as a rotation chosen in Preferences is (`refit_turned`, which
-  `configure_output` uses too). While the display is asleep or switched
-  off the accelerometer isn't read, and the rotation it gave is kept
-  until it wakes (`Power::awake`). A rotation chosen in
-  Preferences while the accelerometer turns the display takes over: it
-  turns automatic rotation off for that display, and the check box goes
-  off with it (Ben's review of #52, 2026-12-13: the menu had done
-  nothing).
-- **Windows across a turn.** A turn of any display between landscape
-  and portrait, the accelerometer's or one chosen in Preferences, keeps
-  the frames of that display's windows that the arrangement doesn't fit
-  (`arranged`), each display its own (`Sensors::kept`), and the turn
-  back gives each its frame again, unless it was moved, sized or sent
-  elsewhere on purpose meanwhile: by hand, a shortcut, the Overview or
-  an agent (`WindowMeta::moves_by_hand`). A drag or a resize counts
-  once it ends with the window moved or sized, not when it's cancelled
-  (`counted_move`, in the move grabs' `unset` and in `end_resize`), and
-  a shortcut counts only where it moves or sizes the window (the
-  Palette or a screenshot doesn't). The kept frames go with their
-  display when it leaves (`forget_turn`) and with a window when it
-  closes (`forget_kept_frame`), and a frame is given back only where it
-  still fits the display. Where a window is now is no sign, since
-  Olo moves a window whose app draws at a size other than the one asked
-  (`keep_on_screen`): judged by position, Helium (a Chromium browser)
-  stayed in portrait while Olo's own windows came back (the PX13's
-  owner, 2026-12-12: "when I went into portrait mode and came back to
-  landscape, my windows were all still in portrait mode").
-- **The light** is read every 2 s while the display is lit (not
-  dimmed, asleep or switched off at the bottom of its brightness). The
-  level is a curve of the light, 20% in the dark to full by daylight,
-  a fifth of it for each tenfold of light (`light::base`); a change of
-  light under 60% moves nothing (a hand passing, a lamp's flicker). The
-  level fades there a step of 1% every 30 ms, with its own count of
-  where it is (in HDR the level is SDR's white). The brightness the
-  person sets with the keys or the slider while it follows is kept as
-  their bias from the curve (`OutputConfig::light_bias`,
-  `brightness_chosen`), which the curve then carries to other light;
-  the light never sets the panel lower than 5%, so it never switches it
-  off. In HDR the keys and the slider move SDR's white
-  (`set_sdr_level_chosen`, and Preferences' "Everything else's
-  brightness", a `ConfigureOutput` of `sdr_nits`), and that is kept as
-  the bias too. A brightness set before the light's first reading
-  makes the bias from that reading, so the display stays where the
-  person put it. A fade has one timer, removed when the person sets
-  the brightness, so it can't run beside the next fade.
-- **Lux on AMD's Sensor Fusion Hub** is the raw reading itself, whatever
-  `in_illuminance_scale` says (`light::whole_lux`, keyed by the HID
-  device's bus, 0x20, in the sensor's path). The hub's driver
-  (`amd_sfh`, version 1.1 on a Ryzen AI 300, PCI 1022:164a) sends the
-  firmware's lux, rounded (`amd_sfh_float_to_int(als_data.lux)`), but
-  the HID descriptor it writes gives the illuminance a unit exponent
-  of -1, so hid-sensor-als makes the scale 0.1. Read by that scale,
-  the PX13's sensor said 1.3 lux in a lit room at 3:40 pm (raw 13,
-  colour temperature 4455 K, 2026-12-12), ten times too dim, and the
-  curve set the panel for a dark room.
+The reader checks gravity every 500 ms and applies the driver's
+`in_accel_mount_matrix` or `mount_matrix` when present. Two readings
+must agree on the upper edge. A flat panel or an uncertain angle leaves
+the picture as it was. The reader stops when the display sleeps, the
+lid closes or the slider switches the panel off. Unfolding restores
+the saved rotation even if the reader already stopped. Choosing a
+rotation in tablet mode turns automatic rotation off immediately,
+including before the first reading.
 
-`tests/convertible.rs` runs a headless app_server with two screens:
-each display's turn to portrait and back over IPC, a window moved by
-hand while turned left where it was put; the light from a stand-in
-sensor (`OLO_LIGHT_SENSOR`, a folder the test writes, read in a test
-desktop as the session reads its own) moving the built-in panel's SDR
-white alone once turned on, the bias kept in HDR from the keys and the
-slider, a client's bias kept within −1 to 1, and an older client's
-settings keeping both; a shortcut that doesn't move a window leaving
-its turn back alone; and two built-in panels
-(`OLO_INTERNAL_OUTPUT` takes a comma between two names) offered
-neither check box.
+When a display turns between portrait and landscape, `refit_turned`
+keeps the frames of windows outside the tiling arrangements. Turning
+back restores a frame if it still fits and the user or an agent has
+not moved or resized the window. A client drawing a different size
+does not count as a move. A shortcut needs a destination or a change
+of frame. Closing a window or removing its display drops its saved
+frame.
+
+### Brightness
+
+Following the light starts off, including on upgrade. Once enabled,
+the light reader samples the IIO `als` device every two seconds while
+the panel is lit. Dimming, sleep, closing the lid and turning off the
+panel pause it. A sample queued by a stopped reader cannot steer the
+panel when its replacement starts.
+
+The default level starts at 20% in the dark and increases by 20
+percentage points for each tenfold increase in lux plus one. The reader
+reports the first sample, then changes of at least 0.2 on that log
+scale. The brightness moves by one percentage point every 30 ms until
+it reaches the target, with a floor of 5% so a dark room cannot switch
+the panel off. Only the sensor panel changes, even when the brightness
+keys control a different display.
+
+The slider and brightness keys stop the fade and set an offset from
+the curve (`light_bias`, between -1 and 1). In HDR this adjusts SDR
+white, including the slider for everything else's brightness. If the
+first sample arrives after the slider moved, Olo calculates the offset
+then and saves it on the next power tick. Turning automatic brightness
+off discards a pending choice.
+
+On AMD's Sensor Fusion Hub (HID bus `0020:1022`), `whole_lux` uses
+the raw integer as lux. The PX13's driver reported a scale of 0.1 for
+a value already in whole lux. Other sensors use their reported scale.
+
+### Checking a convertible
+
+`jato test -p app_server --test convertible` starts headless displays
+and real Wayland clients. It checks window restoration, HDR brightness,
+settings from an older client and two built-in panels. The power and
+sensor tests in the library also exercise sleep, unfolding, closing
+the lid and a late light reading on private files.
+
+For headless tests, set `OLO_INTERNAL_OUTPUT` to the panel names
+separated by commas. `OLO_SENSORS=1` shows both controls without
+sampling anything. `OLO_LIGHT_SENSOR` takes the absolute path to a
+test folder with an `in_illuminance_raw` file. Only the headless backend
+reads these settings.
 
 ## The touchpad (app_server udev.rs, momentum.rs, touch_filter.rs)
 

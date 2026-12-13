@@ -1846,7 +1846,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
         let to = outputs[if back { (i + outputs.len() - 1) % outputs.len() } else { (i + 1) % outputs.len() }].clone();
-        window.meta().moved_on_purpose.set(true);
+        window.meta().moved_by_hand();
         self.move_to_output(window, &from, &to, false);
         self.focus_window(window);
     }

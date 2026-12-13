@@ -2031,10 +2031,8 @@ pub struct OutputConfig {
     /// keeps its own over a client's copy in `SetSettings`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_rotate: Option<bool>,
-    /// The built-in display's brightness follows the room's light (one
-    /// with a light sensor). None: off, until the person turns it on
-    /// (Ben's review, 2026-12-12). Set only through
-    /// `Request::ConfigureOutput`, as `auto_rotate`.
+    /// Automatic brightness defaults to off. Use
+    /// `Request::ConfigureOutput` to change it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_brightness: Option<bool>,
     /// How far above or below the light's own level the person keeps the

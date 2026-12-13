@@ -1,23 +1,7 @@
-//! The built-in display turned with the computer in tablet mode, and its
-//! brightness following the room's light (Preferences ▸ Displays,
-//! "Rotate automatically" and "Adjust brightness automatically"; an ASUS
-//! ProArt PX13's accelerometer, light sensor and tablet switch, 2026-12-12).
-//!
-//! Each sensor is read on a thread of its own and only while it's
-//! wanted ([`AnvilState::follow_sensors`], run at every change of the
-//! power state and of the settings): the accelerometer in tablet mode
-//! (the tablet switch on, `SW_TABLET_MODE`) while the display is awake,
-//! the light while the setting
-//! is on and the display is lit, not dimmed, not asleep. At rest in
-//! laptop mode, neither is read.
-//!
-//! The light moves the brightness by [`STEP`] every [`RAMP`], so a change
-//! of light fades in; the person's own brightness, set with the keys or
-//! the slider while it follows, is kept as their bias from the light's
-//! level (`olo_system::light`).
-//!
-//! A test's desktop reads no sensor; `OLO_SENSORS=1` gives it stand-ins,
-//! shown in Preferences and never read.
+//! In tablet mode the accelerometer can turn the built-in display.
+//! Automatic brightness is opt-in. The light sensor sets a target and
+//! the compositor fades towards it, keeping the offset the user chose.
+//! Only the headless backend accepts stand-ins for these devices.
 
 use std::{
     path::PathBuf,
@@ -28,7 +12,10 @@ use std::{
 use smithay::reexports::calloop;
 use tracing::info;
 
-use crate::{power::is_internal, state::{AnvilState, Backend}};
+use crate::{
+    power::is_internal,
+    state::{AnvilState, Backend},
+};
 
 /// The light's fade: a step of brightness at a time.
 const STEP: f32 = 0.01;
@@ -62,16 +49,9 @@ pub struct Sensors {
     /// The rotation the accelerometer set for the built-in display, in
     /// tablet mode (None: the person's own).
     pub turned: Option<u16>,
-    /// For each display that turned from landscape to portrait or back
-    /// (the accelerometer's turn or the person's, in Preferences), its
-    /// windows with their frames from before. Turned back, each goes back
-    /// to its frame, unless it was moved or resized on purpose in between
-    /// (by hand, a shortcut or an agent: `WindowMeta::moves_by_hand`) (the
-    /// PX13's owner, 2026-12-12: "when I went into portrait mode and came
-    /// back to landscape, my windows were all still in portrait mode").
-    /// Where a window is now is no sign: Olo moves a window as its app
-    /// draws at a size other than the one asked (`keep_on_screen`), and
-    /// Helium's stayed in portrait by that.
+    /// Windows and their move counts before each display turned.
+    /// An app drawing a different size can move a window without a
+    /// deliberate move, so comparing positions alone would lose frames.
     kept: Vec<Kept>,
     /// The light, lux, while it's read.
     pub lux: Option<f32>,
@@ -85,11 +65,14 @@ pub struct Sensors {
     /// the first reading makes their bias from it, so the display stays
     /// where they put it.
     chosen_unread: Option<f32>,
+    /// A sensor reading belongs to one panel and one run of its reader.
+    panel: Option<smithay::output::Output>,
     tilt_stop: Option<Arc<AtomicBool>>,
     light_stop: Option<Arc<AtomicBool>>,
-    /// Where the readers tell the loop (the session's).
-    turns: Option<calloop::channel::Sender<olo_system::tilt::Up>>,
-    lights: Option<calloop::channel::Sender<f32>>,
+    /// Carry the stop flag with the sample. A stopped reader may still
+    /// have a message in the queue by the time its replacement starts.
+    turns: Option<calloop::channel::Sender<(Arc<AtomicBool>, olo_system::tilt::Up)>>,
+    lights: Option<calloop::channel::Sender<(Arc<AtomicBool>, f32)>>,
 }
 
 /// Whether a device in `/proc/bus/input/devices` has a tablet switch
@@ -99,20 +82,16 @@ fn tablet_switch(devices: &str) -> bool {
 }
 
 impl Sensors {
-    /// A test's desktop: an accelerometer and a light sensor where
-    /// `OLO_SENSORS` is set, so Preferences shows their check boxes,
-    /// never read; or a light sensor's IIO folder a test writes
-    /// (`OLO_LIGHT_SENSOR`), read as the session reads its own
-    /// ([`Sensors::reads`]).
-    pub fn stand_in() -> Sensors {
+    /// Empty paths advertise controls to headless Preferences without
+    /// starting a reader. Only an explicit test folder supplies samples.
+    pub(crate) fn stand_in() -> Sensors {
         let on = std::env::var_os("OLO_SENSORS").is_some_and(|v| !v.is_empty());
-        let light = std::env::var_os("OLO_LIGHT_SENSOR").filter(|v| !v.is_empty()).map(PathBuf::from);
-        Sensors { tilt: on.then(|| PathBuf::from("stand-in")), light: light.or_else(|| on.then(|| PathBuf::from("stand-in"))), ..Default::default() }
+        let light = std::env::var_os("OLO_LIGHT_SENSOR").map(PathBuf::from).filter(|path| path.is_absolute() && path.is_dir());
+        Sensors { tilt: on.then(PathBuf::new), light: light.or_else(|| on.then(PathBuf::new)), ..Default::default() }
     }
 
-    /// Whether a test's desktop has a sensor to read.
-    pub fn reads(&self) -> bool {
-        self.light.as_ref().is_some_and(|p| p.is_dir())
+    pub(crate) fn reads(&self) -> bool {
+        self.light.as_ref().is_some_and(|path| !path.as_os_str().is_empty())
     }
 
     /// What this computer has.
@@ -129,17 +108,21 @@ impl Sensors {
 impl<B: Backend> AnvilState<B> {
     /// Its readers' channels on the loop (the session's).
     pub fn listen_to_sensors(&mut self) {
-        let (tx, rx) = calloop::channel::channel::<olo_system::tilt::Up>();
+        let (tx, rx) = calloop::channel::channel();
         self.sensors.turns = Some(tx);
         let _ = self.handle.insert_source(rx, |event, _, state| {
-            if let calloop::channel::Event::Msg(up) = event {
+            if let calloop::channel::Event::Msg((stop, up)) = event
+                && !stop.load(std::sync::atomic::Ordering::Relaxed)
+            {
                 state.turned(up);
             }
         });
-        let (tx, rx) = calloop::channel::channel::<f32>();
+        let (tx, rx) = calloop::channel::channel();
         self.sensors.lights = Some(tx);
         let _ = self.handle.insert_source(rx, |event, _, state| {
-            if let calloop::channel::Event::Msg(lux) = event {
+            if let calloop::channel::Event::Msg((stop, lux)) = event
+                && !stop.load(std::sync::atomic::Ordering::Relaxed)
+            {
                 state.lit(lux);
             }
         });
@@ -154,76 +137,94 @@ impl<B: Backend> AnvilState<B> {
         }
     }
 
-    /// The display the sensors are in: the built-in one, where there is
-    /// exactly one. With two built-in panels (a laptop with a second
-    /// screen), which one the sensors turn with and light can't be told,
-    /// so neither follows them (Ben's review, 2026-12-12).
+    /// A second built-in panel makes the match ambiguous even if it
+    /// mirrors the first. Only a mapped desktop can follow sensors.
     pub fn sensor_panel(&self) -> Option<smithay::output::Output> {
         let mut panels = self.space.outputs().filter(|o| is_internal(&o.name()));
         let panel = panels.next()?;
-        panels.next().is_none().then(|| panel.clone())
+        let extra = self.mirrors.iter().chain(&self.lid_hidden).any(|o| is_internal(&o.name()));
+        (panels.next().is_none() && !extra).then(|| panel.clone())
     }
 
     fn internal_key(&self) -> Option<(String, String)> {
         self.sensor_panel().map(|o| (crate::desktop::display_key(&o), o.name()))
     }
 
-    /// Each reader started or stopped as what's wanted of it now.
+    /// Reconsider both readers when a display, setting or power state changes.
     pub fn follow_sensors(&mut self) {
-        use std::sync::atomic::Ordering;
-        let internal = self.internal_key();
-        let d = &self.settings.display;
-        let rotates = internal.as_ref().is_some_and(|(k, n)| d.auto_rotate_for(k, n));
-        let follows = internal.as_ref().is_some_and(|(k, n)| d.auto_brightness_for(k, n).0);
-        let lit = self.power.lit();
-        // (Asleep or switched off, nobody sees which way it's turned: the
-        // accelerometer rests until the display wakes, and the rotation
-        // it gave is kept meanwhile. Ben's review of #52, 2026-12-13.)
+        if self.sensors.turns.is_none() && self.sensors.lights.is_none() {
+            return;
+        }
+        let panel = self.sensor_panel();
+        if panel != self.sensors.panel {
+            self.stop_light();
+            self.sensors.chosen_unread = None;
+            self.stop_tilt();
+            if let Some(old) = self.sensors.panel.take()
+                && self.sensors.turned.take().is_some()
+            {
+                self.turn_panel(&old);
+            }
+            self.sensors.panel = panel.clone();
+        }
+        let display = &self.settings.display;
+        let internal = panel.as_ref().map(|o| (crate::desktop::display_key(o), o.name()));
+        let rotates = internal.as_ref().is_some_and(|(k, n)| display.auto_rotate_for(k, n));
+        let follows = internal.as_ref().is_some_and(|(k, n)| display.auto_brightness_for(k, n).0);
         let awake = self.power.awake();
         let turning = self.sensors.tablet && rotates && self.sensors.turns.is_some();
-
-        let want_tilt = turning && awake;
+        // Sleep pauses the reader. Unfolding also ends its override,
+        // even if the reader stopped before the switch changed.
+        if !turning
+            && self.sensors.turned.take().is_some()
+            && let Some(output) = &panel
+        {
+            self.turn_panel(output);
+        }
+        let want_tilt = turning && awake && self.sensors.tilt.as_ref().is_some_and(|p| !p.as_os_str().is_empty());
         match (&self.sensors.tilt, want_tilt, self.sensors.tilt_stop.is_some()) {
             (Some(sensor), true, false) => {
                 let stop = Arc::new(AtomicBool::new(false));
+                let flag = stop.clone();
                 let tx = self.sensors.turns.clone().expect("listened");
-                if olo_system::tilt::watch(sensor.clone(), stop.clone(), move |up| tx.send(up).is_ok()).is_ok() {
+                if olo_system::tilt::watch(sensor.clone(), stop.clone(), move |up| tx.send((flag.clone(), up)).is_ok()).is_ok() {
                     self.sensors.tilt_stop = Some(stop);
                 }
             }
-            (_, false, true) => {
-                if let Some(stop) = self.sensors.tilt_stop.take() {
-                    stop.store(true, Ordering::Relaxed);
-                }
-                // (Back to the person's own rotation, and the windows'
-                // frames as they were in it; not while it only rests.)
-                if !turning && self.sensors.turned.take().is_some() {
-                    self.turn_panel();
-                }
-            }
+            (_, false, true) => self.stop_tilt(),
             _ => {}
         }
 
-        let want_light = follows && lit && self.sensors.lights.is_some();
+        if !follows {
+            self.sensors.chosen_unread = None;
+        }
+        let want_light = follows && self.power.lit() && self.sensors.lights.is_some();
         match (&self.sensors.light, want_light, self.sensors.light_stop.is_some()) {
             (Some(sensor), true, false) => {
                 let stop = Arc::new(AtomicBool::new(false));
+                let flag = stop.clone();
                 let tx = self.sensors.lights.clone().expect("listened");
-                if olo_system::light::watch(sensor.clone(), stop.clone(), move |lux| tx.send(lux).is_ok()).is_ok() {
+                if olo_system::light::watch(sensor.clone(), stop.clone(), move |lux| tx.send((flag.clone(), lux)).is_ok()).is_ok() {
                     self.sensors.light_stop = Some(stop);
                 }
             }
-            (_, false, true) => {
-                if let Some(stop) = self.sensors.light_stop.take() {
-                    stop.store(true, Ordering::Relaxed);
-                }
-                // (Read afresh when it's followed again: the light may
-                // have changed meanwhile.)
-                self.sensors.lux = None;
-                self.end_fade();
-            }
+            (_, false, true) => self.stop_light(),
             _ => {}
         }
+    }
+
+    fn stop_tilt(&mut self) {
+        if let Some(stop) = self.sensors.tilt_stop.take() {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    fn stop_light(&mut self) {
+        if let Some(stop) = self.sensors.light_stop.take() {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.sensors.lux = None;
+        self.end_fade();
     }
 
     /// The accelerometer says another edge is up.
@@ -233,19 +234,24 @@ impl<B: Backend> AnvilState<B> {
         }
         info!(?up, "the computer turned");
         self.sensors.turned = Some(up.rotation());
-        self.turn_panel();
+        if let Some(output) = self.sensor_panel() {
+            self.turn_panel(&output);
+        }
     }
 
     /// The built-in display given the rotation it's to have now (the
     /// accelerometer's in tablet mode, else the person's), and everything
     /// on it fitted again, as a rotation chosen in Preferences is.
-    fn turn_panel(&mut self) {
-        let Some(output) = self.sensor_panel() else { return };
-        let before = self.space.output_geometry(&output);
-        self.apply_output_settings(&output);
-        self.backend_data.reset_buffers(&output);
-        self.space.map_output(&output, before.map(|g| g.loc).unwrap_or_default());
-        self.refit_turned(&output, before);
+    fn turn_panel(&mut self, output: &smithay::output::Output) {
+        let before = self.space.output_geometry(output);
+        self.apply_output_settings(output);
+        // The lid can hide the panel while it is in portrait. Restore
+        // the saved transform without mapping a hidden panel again.
+        if let Some(frame) = before {
+            self.backend_data.reset_buffers(output);
+            self.space.map_output(output, frame.loc);
+            self.refit_turned(output, before);
+        }
     }
 
     /// `output`, mapped again after a change of its size (`before`, its
@@ -267,12 +273,8 @@ impl<B: Backend> AnvilState<B> {
         if back.is_none() {
             // (Kept as they are before the turn moves them.)
             let on = |r: Frame| before.is_some_and(|g| g.overlaps(r));
-            let frames = self
-                .space
-                .elements()
-                .filter(|w| !self.arranged(w))
-                .filter_map(|w| self.space.element_geometry(w).filter(|r| on(*r)).map(|r| (w.clone(), r, w.meta().moves_by_hand.get())))
-                .collect();
+            let frames =
+                self.space.elements().filter(|w| !self.arranged(w)).filter_map(|w| self.space.element_geometry(w).filter(|r| on(*r)).map(|r| (w.clone(), r, w.meta().moves_by_hand.get()))).collect();
             self.sensors.kept.retain(|k| k.output != name);
             self.sensors.kept.push(Kept { output: name, landscape: was, frames });
         }
@@ -311,6 +313,8 @@ impl<B: Backend> AnvilState<B> {
         let Some((key, name)) = self.internal_key() else { return };
         if let Some(level) = self.sensors.chosen_unread.take() {
             self.keep_bias(&key, &name, level, lux);
+            // The slider may already have been saved on a previous tick.
+            self.power.save_brightness_later();
         }
         let (_, bias) = self.settings.display.auto_brightness_for(&key, &name);
         let to = olo_system::light::level(lux, bias);
@@ -337,8 +341,7 @@ impl<B: Backend> AnvilState<B> {
         };
         let next = if (to - at).abs() <= STEP { to } else { at + STEP * (to - at).signum() };
         self.sensors.fading = (next != to).then_some((next, to));
-        // (The sensors' panel only, whichever display the brightness keys
-        // move: Ben's review, 2026-12-12.)
+        // Brightness keys can target a different display.
         match self.sensor_panel() {
             Some(panel) => {
                 let _ = self.set_output_brightness_by(&panel.name(), next, false);
@@ -377,10 +380,14 @@ impl<B: Backend> AnvilState<B> {
     pub fn brightness_chosen(&mut self, connector: &str, level: f32) {
         let Some((key, name)) = self.internal_key().filter(|(_, n)| n == connector) else { return };
         self.end_fade();
+        self.sensors.chosen_unread = None;
+        if crate::power::off_at(level) || !self.settings.display.auto_brightness_for(&key, &name).0 {
+            return;
+        }
         match self.sensors.lux {
             Some(lux) => self.keep_bias(&key, &name, level, lux),
             // (Before the first reading: that reading makes the bias.)
-            None if self.sensors.light_stop.is_some() => self.sensors.chosen_unread = Some(level),
+            None if self.sensors.lights.is_some() => self.sensors.chosen_unread = Some(level),
             None => {}
         }
     }
@@ -395,5 +402,35 @@ mod tests {
         let px13 = "I: Bus=0019 Vendor=0000 Product=0005 Version=0000\nN: Name=\"Lid Switch\"\nB: EV=21\nB: SW=1\n\nN: Name=\"AMD SFH tablet mode switch\"\nB: EV=21\nB: SW=2\n";
         assert!(super::tablet_switch(px13));
         assert!(!super::tablet_switch("N: Name=\"Lid Switch\"\nB: EV=21\nB: SW=1\n"));
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_dark_desktop_under_the_lid_ignores_both_sensors() {
+        crate::test_panels::isolated("sensors::tests::a_dark_desktop_under_the_lid_ignores_both_sensors", || {
+            let mut rig = crate::test_panels::Rig::start();
+            let state = &mut rig.state;
+            state.plug_display("DSI-2", false).unwrap();
+            state.sensors.light = Some(std::env::temp_dir());
+            state.sensors.tilt = Some(std::env::temp_dir());
+            state.listen_to_sensors();
+            state.tablet_mode(true);
+            state.configure_output("DSI-1", olo_protocol::OutputConfig { auto_brightness: Some(true), ..Default::default() }).unwrap();
+            let level = state.level_of(&rig.panels[0]);
+            let normal = rig.panels[0].current_transform();
+            state.lid_changed(true);
+            // Reports already on their way when the panel went dark.
+            state.turned(olo_system::tilt::Up::Left);
+            state.lit(0.0);
+            assert_eq!(rig.panels[0].current_transform(), normal);
+            assert_eq!(state.level_of(&rig.panels[0]), level);
+            assert!(state.sensors.lux.is_none());
+            state.lid_changed(false);
+            state.turned(olo_system::tilt::Up::Left);
+            state.lit(0.0);
+            assert_ne!(rig.panels[0].current_transform(), normal);
+            assert_eq!(state.sensors.lux, Some(0.0));
+            state.lid_changed(true);
+        });
     }
 }

@@ -412,7 +412,7 @@ fn each_display_gives_its_windows_their_frames_back_unless_moved_by_hand() {
     // A shortcut that doesn't move the window (Caffeinate, as the Palette
     // or a screenshot) isn't a move by hand: the turn back still gives it
     // its frame.
-    let reply = server.request(&Request::RunShortcut { id: "caffeinate".into(), window: Some(server.window(&a.app_id).id) });
+    let reply = server.request(&Request::RunShortcut { id: "caffeinate".into(), window: Some(server.window(&a.app_id).id), output: None });
     assert!(matches!(reply, Reply::Ok), "{reply:?}");
 
     server.turn(&one.name, 0);
@@ -490,7 +490,36 @@ fn the_light_moves_the_built_in_panel_alone_once_turned_on() {
 fn two_built_in_panels_follow_no_sensor() {
     let light = dark_room();
     let server = Server::start("1280x800,1280x800", &[("OLO_INTERNAL_OUTPUT", Path::new("HEADLESS-1,HEADLESS-2")), ("OLO_SENSORS", Path::new("1")), ("OLO_LIGHT_SENSOR", light.path())]);
-    for o in server.outputs() {
-        assert_eq!((o.auto_rotate, o.auto_brightness), (None, None), "{}: which panel the sensors are in can't be told", o.name);
+    for mirror in [false, true] {
+        if mirror {
+            server.configure("HEADLESS-2", OutputConfig { mirror: Some("HEADLESS-1".into()), ..Default::default() });
+            assert!(server.output("HEADLESS-2").mirror_of.is_some());
+        }
+        for o in server.outputs() {
+            assert_eq!((o.auto_rotate, o.auto_brightness), (None, None), "ambiguous sensor on {}", o.name);
+        }
+    }
+}
+
+#[test]
+fn next_display_only_changes_the_return_frame_if_there_is_a_destination() {
+    for screens in ["1280x800", "1280x800,1280x800"] {
+        let server = Server::start(screens, &[]);
+        let one = server.output("HEADLESS-1");
+        let mut window = Window::open(&server, "olo.test.turn-shortcut");
+        let landscape = at_the_right(&server, &mut window, &one);
+        server.turn(&one.name, 90);
+        window.settle(&server);
+        let id = server.window(&window.app_id).id;
+        let reply = server.request(&Request::RunShortcut { id: "next-display".into(), window: Some(id), output: None });
+        assert!(matches!(reply, Reply::Ok), "{reply:?}");
+        window.settle(&server);
+        server.turn(&one.name, 0);
+        let after = window.settle(&server);
+        if screens.contains(',') {
+            assert!(after.x >= server.output("HEADLESS-2").position.0, "the window should stay on the second screen: {after:?}");
+        } else {
+            assert_eq!(after, landscape);
+        }
     }
 }

@@ -1095,6 +1095,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.sight_changed = true;
         self.sync_lid_layout();
         self.sync_lid_panel();
+        self.follow_sensors();
         self.refresh_touch_outputs();
         self.discover_brightness();
         // A display that moved or changed scale still has its panels.

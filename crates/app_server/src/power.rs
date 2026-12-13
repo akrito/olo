@@ -298,13 +298,17 @@ impl Power {
     /// Whether the displays are lit: not asleep, not dimmed, and the
     /// built-in one not switched off at the bottom of its brightness.
     pub fn lit(&self) -> bool {
-        self.brightness.is_some() && !self.display_asleep && !self.dimmed && !self.panel_off
+        self.brightness.is_some() && self.awake() && !self.dimmed
     }
 
     /// Whether the displays are awake: not asleep, and the built-in one
     /// not switched off (dimmed is still awake).
     pub fn awake(&self) -> bool {
-        !self.display_asleep && !self.panel_off
+        !self.display_asleep && !self.panel_off && !self.lid_closed
+    }
+
+    pub(crate) fn save_brightness_later(&mut self) {
+        self.unsaved = true
     }
 
     pub(crate) fn default_panel(&self, connector: &str) -> bool {
@@ -1047,7 +1051,7 @@ impl<B: Backend> AnvilState<B> {
             warn!("SDR's white on {}: {e}", output.name());
         }
         // Saved on the next tick (keys repeat, a slider is dragged).
-        self.power.unsaved = true;
+        self.power.save_brightness_later();
         if self.power.default_panel(&output.name()) {
             self.set_panel_off(off_at(level));
             self.power_changed();
@@ -1157,7 +1161,7 @@ impl<B: Backend> AnvilState<B> {
             // GetSettings reads the person's own settings even while Rescue is open.
             r.real.display.config_mut(&key, &name).brightness = Some(level);
         }
-        self.power.unsaved = true;
+        self.power.save_brightness_later();
     }
 
     /// Start discovery when a display arrives, then retry on the existing
@@ -1673,5 +1677,92 @@ mod tests {
         crate::test_panels::isolated_with_env("power::tests::built_in_panels", &[("OLO_INTERNAL_OUTPUT", "DP-1")], check);
         #[cfg(not(feature = "udev"))]
         check();
+    }
+
+    #[cfg(feature = "udev")]
+    fn convertible() -> crate::test_panels::Rig {
+        let mut rig = crate::test_panels::Rig::start();
+        rig.state.plug_display("DSI-2", false).unwrap();
+        // The child has its own empty TMPDIR. The test supplies each
+        // reading by writing the corresponding IIO file there.
+        rig.state.sensors.tilt = Some(std::env::temp_dir());
+        rig.state.sensors.light = Some(std::env::temp_dir());
+        rig.state.listen_to_sensors();
+        rig
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn unfolding_during_sleep_restores_the_saved_rotation() {
+        crate::test_panels::isolated("power::tests::unfolding_during_sleep_restores_the_saved_rotation", || {
+            let mut rig = convertible();
+            for (axis, value) in [("x", "-9"), ("y", "0"), ("z", "0")] {
+                std::fs::write(std::env::temp_dir().join(format!("in_accel_{axis}_raw")), value).unwrap();
+            }
+            let panel = rig.panels[0].clone();
+            let normal = panel.current_transform();
+            rig.state.tablet_mode(true);
+            while panel.current_transform() == normal {
+                rig.step();
+            }
+            let portrait = crate::desktop::rotation_transform(90);
+            assert_eq!(panel.current_transform(), portrait);
+            rig.state.power.display_asleep = true;
+            rig.state.power_changed();
+            assert_eq!(panel.current_transform(), portrait);
+            rig.state.tablet_mode(false);
+            rig.state.power.display_asleep = false;
+            rig.state.power_changed();
+            assert_eq!(panel.current_transform(), normal);
+        });
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn manual_rotation_wins_before_the_first_tilt() {
+        crate::test_panels::isolated("power::tests::manual_rotation_wins_before_the_first_tilt", || {
+            let mut rig = convertible();
+            rig.state.tablet_mode(true);
+            let config = olo_protocol::OutputConfig { rotation: Some(270), ..Default::default() };
+            rig.state.configure_output("DSI-1", config).unwrap();
+            assert_eq!(rig.panels[0].current_transform(), crate::desktop::rotation_transform(270));
+            assert_eq!(rig.state.output_infos()[0].auto_rotate, Some(false));
+        });
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn the_first_light_reading_saves_only_a_current_choice() {
+        crate::test_panels::isolated("power::tests::the_first_light_reading_saves_only_a_current_choice", || {
+            let mut rig = convertible();
+            let key = crate::desktop::display_key(&rig.panels[0]);
+            let light = |on| olo_protocol::OutputConfig { auto_brightness: Some(on), ..Default::default() };
+            rig.state.configure_output("DSI-1", light(true)).unwrap();
+            rig.state.set_brightness(0.8);
+            rig.state.configure_output("DSI-1", light(false)).unwrap();
+            rig.state.set_brightness(0.5);
+            rig.state.configure_output("DSI-1", light(true)).unwrap();
+            let raw = std::env::temp_dir().join("in_illuminance_raw");
+            std::fs::write(&raw, "0").unwrap();
+            while rig.state.sensors.lux.is_none() {
+                rig.step();
+            }
+            assert_eq!(rig.state.settings.display.auto_brightness_for(&key, "DSI-1"), (true, 0.0));
+
+            rig.state.configure_output("DSI-1", light(false)).unwrap();
+            std::fs::remove_file(&raw).unwrap();
+            rig.state.configure_output("DSI-1", light(true)).unwrap();
+            rig.state.set_brightness(0.6);
+            // The slider's own save has already happened before the sample.
+            rig.state.power_displays_tick();
+            std::fs::write(&raw, "0").unwrap();
+            while rig.state.sensors.lux.is_none() {
+                rig.step();
+            }
+            rig.state.power_displays_tick();
+            let (_, bias) = crate::desktop::load_settings().display.auto_brightness_for(&key, "DSI-1");
+            assert!((bias - 0.4).abs() < 0.01, "saved bias was {bias}");
+            rig.state.configure_output("DSI-1", light(false)).unwrap();
+        });
     }
 }

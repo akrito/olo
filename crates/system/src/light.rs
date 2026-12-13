@@ -28,11 +28,7 @@ pub fn sensor() -> Option<PathBuf> {
 }
 
 fn sensor_under(dir: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .find(|p| std::fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "als") && p.join("in_illuminance_raw").exists())
+    std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| std::fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "als") && p.join("in_illuminance_raw").exists())
 }
 
 /// Whether `sensor` gives whole lux whatever its scale says: one on AMD's

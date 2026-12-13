@@ -2006,7 +2006,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         }
         if BackendData::IS_SESSION {
             state.sensors = crate::sensors::Sensors::find();
-            state.listen_to_sensors();
+            if state.sensors.tilt.is_some() || state.sensors.light.is_some() {
+                state.listen_to_sensors();
+            }
         }
         if let Some(presence) = state.power.presence_rx.take() {
             let _ = state.handle.insert_source(presence, |event, _, state| {

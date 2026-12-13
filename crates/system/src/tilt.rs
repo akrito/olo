@@ -47,14 +47,8 @@ impl Up {
     }
 }
 
-/// The built-in display's accelerometer's IIO folder, where one can be
-/// told: the one accelerometer that isn't said to be in the base, or the
-/// one said to be in the display. A convertible with one in the base and
-/// one in the lid says which is which (the kernel's `label`,
-/// "accel-base" and "accel-display", or `location`, "base" and "lid"); a
-/// PX13's one says nothing. With two that don't say, which one turns
-/// with the screen can't be told, and none is used (Ben's review,
-/// 2026-12-12: "one panel and one matching sensor").
+/// Prefer a sensor labelled for the display. Without a label, accept
+/// only one candidate after excluding sensors in the keyboard base.
 pub fn sensor() -> Option<PathBuf> {
     sensor_under(Path::new("/sys/bus/iio/devices"))
 }
@@ -141,7 +135,7 @@ pub fn watch(sensor: PathBuf, stop: std::sync::Arc<std::sync::atomic::AtomicBool
 mod tests {
     use super::*;
 
-    /// A PX13's readings (2026-12-12, its owner holding it): upright in
+    /// Raw PX13 readings: upright in
     /// laptop mode, each way it was held as a tablet, lying flat, tipped
     /// back on a lap, and halfway through a turn.
     /// The display's accelerometer found where it can be told: a PX13's
