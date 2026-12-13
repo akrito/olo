@@ -14861,16 +14861,11 @@ A reload ends approval because app_server leaves the password and timer
 out of the handover files. Pending unlock requests end when the connection closes.
 `PowerStatus` carries `auto_approve_until`.
 
-Terminal's sudo window, before showing, asks
-`Request::AutoApproveSecret` (answered only to a peer that is Olo's
-olo-terminal, `Conn::peer_is_ours`) and gives sudo that password;
-Passwords asks `PowerStatus` (on a thread) and unlocks, or lets a
-terminal's `op` in, without its window. Each says so in a quiet
-notification ("Approved without asking", "Passwords unlocked without
-asking"). Approved, nothing that looks for the person starts (Ben,
-2026-11-20: "it still starts the ir camera etc. for a few seconds before
-it stops and approves. it should just approve immediately"): Terminal
-says `Reply::Approved` before `Go` (an olo-sudo from before skips the
+Terminal asks for `Request::AutoApproveSecret` before showing the sudo
+window. The server answers only Olo's olo-terminal (`Conn::peer_is_ours`).
+Passwords checks each request over its private connection to the server.
+Terminal and Passwords give a quiet notification for each approval.
+During approval, Terminal skips the camera check. It sends `Reply::Approved` before `Go` (an olo-sudo from before skips the
 line), olo-sudo starts sudo with `OLO_SUDO_APPROVED`, and
 `pam_olo_face` steps aside at once (stepping aside only ever leads to
 the password, so nobody gains by setting it); the fingerprint sensor is
@@ -31429,12 +31424,12 @@ the picture shows the field's name, never the value). It opens locked and locks 
 `lock_minutes` idle, and when the screen locks if `lock_with_screen`
 (`lock.rs`): Touch ID through fprintd, claimed only
 while the locked window has the keyboard, or the account password through
-PAM. Those, and `auto_sync`, are Preferences ▸ Security's
-(`Settings::security.passwords`, followed live through
-`olo_kit::settings::watch`; the screen locking comes from
-`settings::watch_power`, `PowerStatus::locked`; View ▸ Lock After writes
-the same setting with `settings::update`). Its own settings (accounts,
-the generator) are stored in `passwords.json`.
+PAM. Passwords follows changes in Preferences ▸ Security through
+`olo_kit::settings::watch` (`Settings::security.passwords`). The
+supervised copy gets screen locks on its private connection. A
+standalone copy uses `settings::watch_power` to lock. View ▸ Lock After
+writes the same setting with `settings::update`. Passwords keeps account
+and generator settings in `passwords.json`.
 
 It is on olo-kit. Passwords runs with no window (started at login as
 the SSH agent and the keychain, locked) and its window comes and goes,
@@ -31879,13 +31874,33 @@ the windows and keeps the process running. A launch reopens the window.
 The vault keeps its lock state and the usual lock rules still apply.
 Passwords hides any revealed fields and clears unfinished password input.
 
-Turning off the SSH agent with the window closed lets Passwords exit
-after any clipboard delay. With the window open, it waits for Quit or
-Close. A new `--agent` process with the setting off exits with
-`SERVICE_NOT_WANTED`, so olo-session stops restarting it. A process that
-could not bind the socket does not stay open for SSH. The live test in
-`apps/passwords/tests/resident.rs` uses a private desktop and a disposable
-store.
+When SSH is off, closing the window locks Passwords, forgets its keys
+and exits after any clipboard delay. Olo-session starts the next copy
+with its private link. These clean exits do not count against the
+session's crash limit. Passwords waits for a launch on the ordinary
+instance listener. It keeps the same socket when it starts the kit
+(`instance::Listener::wait`, then `listen`). Until then, it opens no
+SSH or keychain socket and starts no kit connection, window or timer.
+It withholds `Ready`, so the server sends it no keys. A launch wakes it and shows the locked window.
+An unsupervised `--agent` with SSH off exits with `SERVICE_NOT_WANTED`.
+The live test in `apps/passwords/tests/resident.rs` uses a private
+desktop and a disposable store.
+
+`apps/passwords/src/receiver.rs` reads the introductions from olo-session
+and the messages from the window server. Each new pair starts with
+`Ready` and a fresh policy. The server can answer one check for each
+`op` request, SSH signature or app reference. The answer expires with
+its interval and never grants a terminal access to later requests.
+The idle lock asks once when due. Ask Again or expiry brings back the
+original deadline. File ▸ Lock ends approval and keeps the vault locked
+until a password entered in Passwords or Deskbar opens it. Losing the
+connection locks the vault and retires outstanding checks.
+
+The receiver accepts at most one screen proof for a matching lock and
+unlock. It checks the manager, preference and manual lock and checks
+the attempt again when the worker replies. A face or finger needs a
+cached key. The release gate in the receiver currently discards every
+screen proof. An agent screen or a standalone copy has no private link.
 
 Passwords handles requests from programs running as the same user
 (`SO_PEERCRED`) as keychain requests

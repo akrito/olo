@@ -20,6 +20,7 @@ pub enum OpenSource {
 pub enum Open {
     Verified(PasswordKey, OpenSource),
     Cached,
+    ScreenCached,
     Previous(Zeroizing<String>),
     Retry,
     Confirm,
@@ -85,10 +86,11 @@ impl Session {
         let mut cached = None;
         let (key, source) = match method {
             Open::Verified(key, source) if source != OpenSource::Biometric => (key, source),
-            Open::Cached => {
-                let Some((id, key)) = &self.cached else { return Err((OpenSource::Biometric, Need::Password)) };
+            how @ (Open::Cached | Open::ScreenCached) => {
+                let source = if matches!(how, Open::ScreenCached) { OpenSource::Screen } else { OpenSource::Biometric };
+                let Some((id, key)) = &self.cached else { return Err((source, Need::Password)) };
                 cached = Some(*id);
-                (key.clone(), OpenSource::Biometric)
+                (key.clone(), source)
             }
             Open::Previous(password) => {
                 let Some(Pending { key, source, question: Question::Previous, .. }) = pending else { return Err((OpenSource::Prompt, Need::Password)) };

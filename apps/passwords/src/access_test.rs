@@ -27,7 +27,7 @@ fn passwords_questions_and_lock() {
     }
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
     let mut failures = Vec::new();
-    for case in ["late", "store", "cancel", "relock", "close", "reference", "cancel-write", "screen", "edit"] {
+    for case in ["late", "store", "cancel", "relock", "close", "reference", "cancel-write", "screen", "edit", "public", "no-ssh", "private", "sleep"] {
         eprintln!("case {case}");
         let dir = test_dir::TestDir::new("pw");
         let address = format!("unix:path={}/bus", dir.display());
@@ -49,7 +49,9 @@ fn passwords_questions_and_lock() {
         let restore = dir.join("restore");
         let saved = serde_json::json!({"window":case == "close","source":"All","selected":null,"search":""});
         std::fs::write(&restore, saved.to_string()).unwrap();
-        child.env("OLO_RESTORE", restore);
+        if case != "sleep" {
+            child.env("OLO_RESTORE", restore);
+        }
         let mut bus = Command::new(target.join("debug/olo-bus"))
             .env_clear()
             .env("HOME", &*dir)
@@ -87,7 +89,9 @@ fn display() {
                 while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
                     let reply = match serde_json::from_str(&line).unwrap() {
                         Request::GetSettings => Reply::Settings { settings: Default::default() },
-                        Request::PowerStatus => Reply::Power { status: PowerStatus::default() },
+                        Request::PowerStatus => {
+                            Reply::Power { status: PowerStatus { auto_approve_until: (std::env::var(CASE).as_deref() == Ok("public")).then_some(i64::MAX as u64), ..Default::default() } }
+                        }
                         _ => Reply::Ok,
                     };
                     if writeln!(reader.get_mut(), "{}", serde_json::to_string(&reply).unwrap()).is_err() {
@@ -118,6 +122,18 @@ fn run_case(case: &str) {
         assert_eq!(std::env::var_os(key).unwrap(), path);
     }
     assert!(!olo_system::env::readers_here());
+    if case == "sleep" {
+        let (listening, ready) = mpsc::channel();
+        let opener = std::thread::spawn(move || {
+            ready.recv().unwrap();
+            assert!(!olo_keychain::socket_path().exists() && !olo_xdg::ssh_agent_socket().exists());
+            assert!(instance::forward(APP_ID, &[]));
+        });
+        let (_listener, agent) = receiver::listen_for_launch(|| listening.send(()).unwrap()).unwrap();
+        assert!(!agent);
+        opener.join().unwrap();
+        return;
+    }
     display();
     std::fs::create_dir_all(olo_kit::config_dir()).unwrap();
     std::fs::write(settings_path(), r#"{"local_only":true}"#).unwrap();
@@ -136,6 +152,9 @@ fn run_case(case: &str) {
             break;
         }
     };
+    if case == "private" {
+        return private(&mut a, rx);
+    }
     if case == "late" {
         let result = a.lock.checked(LockMsg::Face(olo_system::face::Look::Match));
         a.message(Box::new(ScreenLocked(true)));
@@ -172,6 +191,21 @@ fn run_case(case: &str) {
     }
     resume.send(()).unwrap();
     let signin = || request(Request::Cli { query: CliQuery::Signin });
+    if case == "public" {
+        let (ask, _socket) = signin();
+        a.keychain(ask);
+        answer(&mut a);
+        assert!(a.allow_shown.contains_key(&session), "public power status authorised op");
+        assert!(!a.grants.check(session));
+        return;
+    }
+    if case == "no-ssh" {
+        a.security.ssh_agent = false;
+        a.lock.cached = true;
+        assert!(a.close_requested());
+        assert!(a.lock.locked && !a.lock.cached && !a.unlocked, "closing without SSH kept the vault open");
+        return;
+    }
     if matches!(case, "screen" | "edit") {
         let pending = (case == "edit").then(|| {
             let mut editor = Editor::new_item(ItemCategory::Login, 0, None);
@@ -203,7 +237,6 @@ fn run_case(case: &str) {
             assert!(a.main.is_none());
             let (ask, _socket) = signin();
             a.keychain(ask);
-            answer(&mut a);
             assert!(a.main.is_some(), "the next caller got no unlock question");
             let result = a.lock.checked(LockMsg::Face(olo_system::face::Look::Match));
             a.message(Box::new(result));
@@ -269,4 +302,134 @@ fn run_case(case: &str) {
     drop(a);
     next.messenger().send(olo_kit::widgets::alert::AlertMessage::Choose(1));
     assert!(matches!(read_reply(&second), Some(Response::Cli { .. })));
+}
+
+/// The socket pair is the session's. The fake display's public status
+/// cannot provide a decision, even for the same caller.
+fn private(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Send>>) {
+    use olo_protocol::passwords_link::{Link, Message, Method, Policy, Role};
+    use std::os::fd::{AsFd, AsRawFd};
+    let (server, s) = Link::local_pair().unwrap();
+    let (passwords, p) = Link::local_pair().unwrap();
+    Link::introduce(&server, &passwords, 7).unwrap();
+    let peer = s.accept(Role::Server).unwrap();
+    receiver::start(p, a.proxy.clone());
+    let event = || loop {
+        if let Ok(packet) = rx.recv().unwrap().downcast::<receiver::Event>() {
+            return *packet;
+        }
+    };
+    let next = || {
+        let mut input = libc::pollfd { fd: peer.as_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: the peer owns this fd for the whole wait. The child
+        // has its own hang guard.
+        assert_eq!(unsafe { libc::poll(&mut input, 1, -1) }, 1);
+        peer.receive().unwrap()
+    };
+    a.private_event(event());
+    assert!(matches!(next(), Message::Ready));
+    let deliver = |a: &mut Passwords, msg| {
+        peer.send(msg).unwrap();
+        a.private_event(event());
+    };
+    let mut state = Policy { locked: true, olo: true, unlock_with_screen: true, manual: false };
+    let key = olo_login_key::vault_key(b"kim", [7; 16]);
+    let screen = |cycle| Message::Screen(cycle, Method::Password(key.clone()));
+    let (store, replies) = mpsc::channel();
+    a.store = Store::new(Proxy::new(move |msg| {
+        let _ = store.send(msg);
+    }));
+    let open = |a: &mut Passwords| {
+        while a.loading {
+            a.message(replies.recv().unwrap());
+        }
+        assert!(!a.lock.locked && a.conn == Conn::Ready);
+        assert!(a.main.is_none(), "a hidden vault opened a window");
+    };
+
+    deliver(a, Message::State(1, state));
+    state.locked = false;
+    deliver(a, Message::State(1, state));
+    deliver(a, screen(1));
+    assert_eq!(a.loading, receiver::UNLOCK_WITH_SCREEN, "the production gate was bypassed");
+    if a.loading {
+        open(a);
+        a.close_store(false);
+    }
+    peer.send(screen(1)).unwrap();
+    a.test_screen(event(), true);
+    assert!(!a.loading, "the same unlock was spent twice");
+
+    deliver(a, Message::State(2, Policy { locked: true, ..state }));
+    deliver(a, Message::State(2, state));
+    peer.send(screen(2)).unwrap();
+    a.test_screen(event(), false);
+    assert!(!a.loading && a.lock.locked, "a disabled receiver opened the vault");
+
+    // A proof armed before the settings change cannot spend it afterwards.
+    deliver(a, Message::State(3, Policy { locked: true, ..state }));
+    deliver(a, Message::State(3, state));
+    a.security.unlock_with_screen = false;
+    peer.send(screen(3)).unwrap();
+    a.test_screen(event(), true);
+    assert!(!a.loading && a.lock.locked);
+    a.security.unlock_with_screen = true;
+
+    // Exercise the enabled path even before it ships.
+    deliver(a, Message::State(3, Policy { locked: true, ..state }));
+    deliver(a, Message::State(3, state));
+    peer.send(screen(3)).unwrap();
+    a.test_screen(event(), true);
+    assert_eq!(a.opening, Some(OpenSource::Screen));
+    deliver(a, Message::State(4, Policy { locked: true, ..state }));
+    deliver(a, Message::State(4, state));
+    peer.send(screen(4)).unwrap();
+    a.test_screen(event(), true);
+    open(a);
+
+    a.do_lock();
+    assert!(matches!(next(), Message::FileLock));
+    deliver(a, Message::State(5, Policy { manual: true, ..state }));
+    peer.send(screen(5)).unwrap();
+    a.test_screen(event(), true);
+    assert!(a.lock.locked && !a.lock.cached && !a.loading);
+    deliver(a, Message::Approval(1, key));
+    open(a);
+    assert!(matches!(next(), Message::ExplicitUnlock(5)));
+    deliver(a, Message::State(6, state));
+
+    let caller = |a: &mut Passwords| {
+        let (ask, socket) = request(Request::Cli { query: CliQuery::Signin });
+        a.keychain(ask);
+        let Message::Check(id) = next() else { panic!("op got no private check") };
+        (id, socket)
+    };
+    let yes = |request| Message::Decision { request, interval: 1, until: i64::MAX as u64 };
+    a.security.lock_minutes = 1;
+    a.security.auto_sync = false;
+    let due = a.last_use + Duration::from_secs(60);
+    a.tick_at(due);
+    let Message::Check(idle) = next() else { panic!("idle lock got no check") };
+    deliver(a, yes(idle));
+    a.tick_at(due);
+    assert!(a.unlocked, "approval did not defer the idle lock");
+
+    let (first, one) = caller(a);
+    let (second, two) = caller(a);
+    assert_ne!(first, second);
+    deliver(a, yes(first));
+    assert!(matches!(read_reply(&one), Some(Response::Cli { .. })));
+    assert!(!a.grants.check(cli::session_of(std::process::id() as i32).unwrap()), "one use granted the terminal access");
+    deliver(a, yes(first));
+    deliver(a, Message::End(1));
+    deliver(a, yes(second));
+    assert!(!a.asking.is_empty(), "an expired decision authorised the second caller");
+    a.tick_at(a.last_use + Duration::from_secs(60));
+    let Message::Check(idle) = next() else { panic!("expiry did not restore the idle lock") };
+    deliver(a, Message::Decision { request: idle, interval: 1, until: 0 });
+    assert!(a.lock.locked && a.lock.cached, "the original idle deadline was lost");
+    assert!(read_reply(&two).is_none(), "an expired decision reached another caller");
+    drop(peer);
+    a.private_event(event());
+    assert!(a.lock.locked && !a.lock.cached);
 }

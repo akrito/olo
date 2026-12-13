@@ -201,35 +201,71 @@ pub fn close() {
 }
 
 fn listen_at(path: PathBuf, proxy: Proxy) {
-    use std::os::unix::fs::MetadataExt as _;
-    // Another copy takes this display's launches already (this one was
-    // moved here from another display): it keeps them.
-    if UnixStream::connect(&path).is_ok() {
-        return;
+    if let Some(listener) = Listener::bind(path) {
+        listener.listen(proxy);
     }
-    let _ = std::fs::remove_file(&path);
-    let Ok(listener) = UnixListener::bind(&path) else { return };
-    if let Ok(m) = std::fs::metadata(&path) {
-        *LISTENING.lock().unwrap_or_else(|e| e.into_inner()) = Some((path.clone(), m.ino()));
+}
+
+/// A service can wait for a launch before the kit starts. Keep the
+/// same socket when handing subsequent launches to the looper.
+pub struct Listener(UnixListener);
+
+impl Listener {
+    pub fn new(app_id: &str) -> Option<Self> {
+        Self::bind(socket_path(app_id))
     }
-    std::thread::spawn(move || {
-        for mut s in listener.incoming().flatten() {
-            let _ = s.write_all(format!("{HELLO}\n").as_bytes());
-            let mut line = String::new();
-            let Ok(reader) = s.try_clone() else { continue };
-            if BufReader::new(reader).read_line(&mut line).is_ok()
-                && let Ok(mut launch) = serde_json::from_str::<Launch>(&line)
-            {
-                // (Answered once the UI thread has it, or not: the app
-                // quitting drops it, unanswered.)
-                let (tx, rx) = std::sync::mpsc::channel();
-                launch.taken = Some(tx);
-                proxy.send(launch);
-                let answer = if rx.recv_timeout(TAKEN_WITHIN).is_ok() { "ok\n" } else { "no\n" };
-                let _ = s.write_all(answer.as_bytes());
+
+    fn bind(path: PathBuf) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt as _;
+        if UnixStream::connect(&path).is_ok() {
+            return None;
+        }
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).ok()?;
+        if let Ok(m) = std::fs::metadata(&path) {
+            *LISTENING.lock().unwrap_or_else(|e| e.into_inner()) = Some((path, m.ino()));
+        }
+        Some(Self(listener))
+    }
+
+    /// Wait on the calling thread, before the kit sets up the environment.
+    pub fn wait(&self) -> std::io::Result<Launch> {
+        loop {
+            let (socket, _) = self.0.accept()?;
+            let mut taken = None;
+            Self::receive(socket, |launch| {
+                if launch.take() {
+                    taken = Some(launch);
+                }
+            });
+            if let Some(launch) = taken {
+                return Ok(launch);
             }
         }
-    });
+    }
+
+    pub fn listen(self, proxy: Proxy) {
+        std::thread::spawn(move || {
+            for socket in self.0.incoming().flatten() {
+                Self::receive(socket, |launch| proxy.send(launch));
+            }
+        });
+    }
+
+    fn receive(mut s: UnixStream, deliver: impl FnOnce(Launch)) {
+        let _ = s.write_all(format!("{HELLO}\n").as_bytes());
+        let mut line = String::new();
+        let Ok(reader) = s.try_clone() else { return };
+        if BufReader::new(reader).read_line(&mut line).is_ok()
+            && let Ok(mut launch) = serde_json::from_str::<Launch>(&line)
+        {
+            let (tx, rx) = std::sync::mpsc::channel();
+            launch.taken = Some(tx);
+            deliver(launch);
+            let answer = if rx.recv_timeout(TAKEN_WITHIN).is_ok() { "ok\n" } else { "no\n" };
+            let _ = s.write_all(answer.as_bytes());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -351,9 +387,7 @@ mod tests {
         let waiting = wait();
         let target = format!("Pid:\t{pid}");
         let deadline = Instant::now() + HANG_GUARD;
-        while !std::fs::read_dir("/proc/self/fdinfo").unwrap().flatten().any(|fd| {
-            std::fs::read_to_string(fd.path()).is_ok_and(|info| info.lines().any(|line| line == target))
-        }) {
+        while !std::fs::read_dir("/proc/self/fdinfo").unwrap().flatten().any(|fd| std::fs::read_to_string(fd.path()).is_ok_and(|info| info.lines().any(|line| line == target))) {
             assert_eq!(waiting.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty), "wait returned while the copy was running");
             assert!(Instant::now() < deadline, "the waiter never opened the copy's pidfd");
             std::thread::sleep(Duration::from_millis(10));

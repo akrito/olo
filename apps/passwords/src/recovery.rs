@@ -136,6 +136,13 @@ impl Passwords {
         if self.opening != Some(opened.source) {
             return;
         }
+        if self.screen_locked || !self.receiver.permits(opened.source) {
+            self.close_store(true);
+            return;
+        }
+        if matches!(opened.source, OpenSource::Prompt | OpenSource::Deskbar) {
+            self.receiver.explicit();
+        }
         self.lock.cached = true;
         self.cleanup = opened.pending.into();
         self.now_unlocked();

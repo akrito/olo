@@ -107,8 +107,7 @@ const REAL_SHELL: &[&[&str]] = &[
     // mail told of: asleep on its accounts' IDLE until something comes
     // (with no account, until one is added).
     &["olo-mail", "--service"],
-    // The SSH agent (Passwords without a window; it exits, not wanted,
-    // with the agent turned off).
+    // Passwords waits for a launch when the SSH agent is off.
     &["olo-passwords", "--agent"],
     &["olo-secrets"],
     // The coding agents' tab title tool, over loopback HTTP (they
@@ -1560,7 +1559,7 @@ impl Session {
                     continue;
                 } else {
                     log(format!("{} exited ({}); restarting it", c.argv[0], describe(status)));
-                    if note_crash(c) {
+                    if restart_service(c, self.real, clean) {
                         c.pid = spawn_child(&c.argv, &[], false, self.real.then_some(&mut self.links)).unwrap_or(0);
                         c.since = now_secs();
                         c.restarts += 1;
@@ -1639,6 +1638,22 @@ impl Session {
         }
         std::process::exit(code);
     }
+}
+
+fn restart_service(c: &mut Child, real: bool, clean: bool) -> bool {
+    // With SSH off, closing Passwords drops the store and exits. The
+    // next copy waits for a launch on the same display.
+    let closed = real && clean && Path::new(&c.argv[0]).file_name().is_some_and(|n| n == "olo-passwords");
+    closed || note_crash(c)
+}
+
+#[test]
+fn closing_passwords_repeatedly_keeps_the_private_receiver_available() {
+    let mut service = Child::started(vec!["/bin/olo-passwords".into(), "--agent".into()], 0);
+    for _ in 0..=CRASH_LIMIT {
+        assert!(restart_service(&mut service, true, true), "closing Passwords stopped its receiver");
+    }
+    assert!(restart_service(&mut service, true, false), "ordinary closes spent the crash budget");
 }
 
 /// Record a crash; false once it has crashed too often recently.
