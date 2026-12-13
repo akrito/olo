@@ -209,7 +209,7 @@ fn day_of(f: &Forecast, t: i64) -> Option<usize> {
 fn high_low(f: &Forecast, units: &Units, t: i64) -> Option<String> {
     let d = &f.daily[day_of(f, t)?];
     let (hi, lo) = (d.get(Layer::Temperature, Stat::Max)?, d.get(Layer::Temperature, Stat::Min)?);
-    Some(format!("High {}, low {}", units.degrees(hi), units.degrees(lo)))
+    Some(olo_kit::tr!("High {}, low {}", units.degrees(hi), units.degrees(lo)))
 }
 
 /// Now: the sky and temperature, feels like and wind, the next hour.
@@ -348,6 +348,19 @@ mod tests {
     use olo_protocol::deskbar::Size;
 
     use super::*;
+
+    #[test]
+    fn daily_high_and_low_use_the_language_of_the_window() {
+        crate::test_language::in_language("ja", || {
+            let (f, place) = demo();
+            let days = timeline(&ask("days", &[]), &f, &place, &Units::default(), f.fetched);
+            let today = days.at(f.fetched).unwrap();
+            let Some(Body::Spans { spans, .. }) = &today.body else { panic!("missing daily temperatures") };
+            let range = format!("最高{}、最低{}", spans[0].high_text, spans[0].low_text);
+            assert!(today.detail.contains(&range), "{}", today.detail);
+            assert!(today.tip.contains(&range), "{}", today.tip);
+        });
+    }
 
     fn demo() -> (Forecast, Place) {
         let place = Place::demo();
