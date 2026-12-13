@@ -202,15 +202,18 @@ pub fn set_tab_order(windows: &[WindowElement]) {
 }
 
 /// Each tab's offset and width along a top `frame_w` wide, for tabs
-/// wanting `wanted` widths: as wanted if they all fit, else all alike,
-/// the last taking what is left over.
+/// wanting `wanted` widths: each as wide as the widest wants if they all
+/// fit, else the top shared alike, the last taking what is left over.
 pub fn tab_bar(wanted: &[i32], frame_w: i32) -> Vec<(i32, i32)> {
     let n = wanted.len() as i32;
     if n == 0 {
         return Vec::new();
     }
-    let widths: Vec<i32> = if wanted.iter().sum::<i32>() <= frame_w {
-        wanted.to_vec()
+    // Side by side, each as wide as the widest wants, so the tabs are even
+    // and a long title doesn't crowd the others.
+    let widest = wanted.iter().copied().max().unwrap_or(0);
+    let widths: Vec<i32> = if widest * n <= frame_w {
+        vec![widest; n as usize]
     } else {
         let each = (frame_w / n).max(1);
         (0..n).map(|i| if i == n - 1 { (frame_w - each * (n - 1)).max(1) } else { each }).collect()
@@ -1145,7 +1148,8 @@ mod tests {
 
     #[test]
     fn tabs_side_by_side_or_shared_alike() {
-        assert_eq!(tab_bar(&[100, 120, 90], 500), [(0, 100), (100, 120), (220, 90)]);
+        // Room for them all: as wide as the widest, each.
+        assert_eq!(tab_bar(&[100, 120, 90], 500), [(0, 120), (120, 120), (240, 120)]);
         // Too many to fit: the same width each, the last taking the rest.
         assert_eq!(tab_bar(&[300, 300, 300], 500), [(0, 166), (166, 166), (332, 168)]);
         assert!(tab_bar(&[], 500).is_empty());
@@ -1154,11 +1158,12 @@ mod tests {
     #[test]
     fn a_held_tab_goes_where_its_middle_is() {
         let others = [100, 100, 100];
-        // Over the start, the middle, the end of a top with room.
-        assert_eq!(tab_place(&others, 80, 600, 10.0, None), (0, (0, 80)));
+        // Over the start, the middle, the end of a top with room (each
+        // slot as wide as the widest tab).
+        assert_eq!(tab_place(&others, 80, 600, 10.0, None), (0, (0, 100)));
         assert_eq!(tab_place(&others, 80, 600, 150.0, None).0, 1);
-        assert_eq!(tab_place(&others, 80, 600, 239.0, None), (2, (200, 80)));
-        assert_eq!(tab_place(&others, 80, 600, 1000.0, None), (3, (300, 80)));
+        assert_eq!(tab_place(&others, 80, 600, 249.0, None), (2, (200, 100)));
+        assert_eq!(tab_place(&others, 80, 600, 1000.0, None), (3, (300, 100)));
         // Far to the left of everything: first.
         assert_eq!(tab_place(&others, 80, 600, -500.0, None).0, 0);
         // Into a group that has to share its top: slots alike.

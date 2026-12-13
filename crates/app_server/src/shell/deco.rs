@@ -507,9 +507,10 @@ impl Decoration {
         !self.zoomless && !self.fixed
     }
 
-    /// How wide a tab wants to be for `title`, with room for it all.
+    /// How wide a tab wants to be for `title`: room for it all, up to
+    /// `MAX_TAB_WIDTH`.
     pub fn wanted_tab_width(&mut self, title: &str) -> i32 {
-        (beside_title(self.zoomable(), self.dot, self.locked) + self.title_width(title)).max(MIN_TAB_WIDTH)
+        (beside_title(self.zoomable(), self.dot, self.locked) + self.title_width(title)).clamp(MIN_TAB_WIDTH, MAX_TAB_WIDTH)
     }
 
     pub fn tab_layout(&mut self, title: &str, content: Size<i32, Logical>) -> TabLayout {
@@ -1191,6 +1192,18 @@ mod title_tests {
         assert_eq!(set.title_space() - with.title_space(), BOX_SIZE);
         assert_eq!(d.hit("Network", content, at_zoom), Part::Tab, "no zoom box to press");
         assert_eq!(d.hit("Network", content, (f64::from(set.close_rect().loc.x + 2), 4.0).into()), Part::Close);
+    }
+
+    /// A long title (a web page's) doesn't stretch its tab across the
+    /// frame: the tab stops at its cap, the title cut short with a tip.
+    #[test]
+    fn a_long_title_stops_at_the_tabs_cap() {
+        let mut d = Decoration::default();
+        d.enabled = true;
+        let content: Size<i32, Logical> = (1600, 900).into();
+        let title = "Stack every window on a display into one frame by martindanko · Pull Request #55 · benmyles/olo";
+        assert_eq!(d.tab_layout(title, content).width, MAX_TAB_WIDTH);
+        assert!(d.cut_title(title, content).is_some(), "its tip shows the whole title");
     }
 
     /// A window of one size both ways (an alert) has no zoom box on its
