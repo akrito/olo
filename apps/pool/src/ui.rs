@@ -1394,11 +1394,16 @@ impl Hub {
         for (i, c) in carried.into_iter().enumerate() {
             let op = self.ops.lock().unwrap().begin(c.target.as_deref());
             let cancel = Arc::new(signin::Cancel::default());
+            // Keep the change waiting until Watch has ended the program.
+            let work = olo_token_pool::ownership::admit(c.provider);
+            if work.is_err() {
+                cancel.cancel();
+            }
             // (As long as it had left, never longer than a sign-in waits,
             // whatever the clock did meanwhile; Astra's second review, #33.)
             let left = c.until_ms.saturating_sub(at).clamp(0, SIGN_IN_WAIT.as_millis() as i64);
             let until = if c.read { Instant::now() + SIGN_IN_WAIT } else { Instant::now() + Duration::from_millis(left as u64) };
-            if Some(i) == shown && self.waiting.is_none() {
+            if Some(i) == shown && self.waiting.is_none() && !cancel.cancelled() {
                 self.waiting = Some(Waiting { provider: c.provider, target: c.target.clone(), cancel: cancel.clone(), until, browser: false, page: None });
             }
             if !self.open.begin(op, c.clone(), cancel.clone()) {
@@ -1421,6 +1426,11 @@ impl Hub {
                 // another timed wait; where it can't be read now, said, and
                 // its directory left as it is; Astra's second review, #33.)
                 if c.read {
+                    if work.is_err() {
+                        // Keep the only copy of a sign-in already read.
+                        open.forget(op);
+                        return;
+                    }
                     let found = import::read_separate(c.provider, &c.dir).map_err(import::Unread::text);
                     if found.is_ok() {
                         open.read(op);
@@ -1435,6 +1445,7 @@ impl Hub {
                 }
                 let f = Following { p: c.provider, dir: c.dir, target: c.target, op, cancel, until, resumed: true };
                 follow(f, None, &open, &proxy);
+                drop(work);
             });
         }
     }
@@ -1719,6 +1730,36 @@ impl Hub {
         self.handle(message);
     }
 
+    /// The footer shows only one wait. A launcher carried from an
+    /// earlier version can still be running behind that wait.
+    fn cancel_held_sign_ins(&mut self) {
+        let in_play = self.open.in_play.lock().unwrap();
+        if self.waiting.is_none() && in_play.entries.is_empty() && self.importing.shown().is_none() {
+            return;
+        }
+        let Some(status) = olo_token_pool::ownership::status() else { return };
+        let before = self.importing.shown();
+        let mut changed = false;
+        let held = |p: &Provider| status.held.contains_key(p);
+        if let Some(wait) = self.waiting.take_if(|w| held(&w.provider)) {
+            wait.cancel.cancel();
+            changed = true;
+        }
+        for entry in &in_play.entries {
+            if !entry.carried.read && held(&entry.carried.provider) && !entry.cancel.cancelled() {
+                entry.cancel.cancel();
+            }
+        }
+        drop(in_play);
+        if self.importing.running.as_ref().is_some_and(|(p, _, _)| held(p)) {
+            self.importing.wanted = false;
+        }
+        self.importing.queued.retain(|(p, _, _)| !held(p));
+        if changed || before != self.importing.shown() {
+            self.tell();
+        }
+    }
+
     fn handle(&mut self, message: Box<dyn std::any::Any + Send>) {
         if let Some(launch) = message.downcast_ref::<olo_kit::instance::Launch>() {
             if let Some(tab) = requested_tab(&launch.args) {
@@ -1731,6 +1772,7 @@ impl Hub {
         let Ok(msg) = message.downcast::<Msg>() else { return };
         match *msg {
             Msg::Changed => {
+                self.cancel_held_sign_ins();
                 if let Some(w) = &self.win {
                     w.messenger().send(WinMsg::Changed);
                 }
@@ -5257,7 +5299,11 @@ impl View for PoolWindow {
 
     fn message(&mut self, message: WinMsg, cx: &mut Cx<Self>) {
         match message {
-            WinMsg::Changed => {}
+            WinMsg::Changed => {
+                if let Some(sheet) = &self.manual_sheet {
+                    sheet.messenger().send(crate::manual::ManualMsg::CheckOwnership);
+                }
+            }
             WinMsg::Told(told) => {
                 if told == self.told {
                     return;
@@ -5820,6 +5866,116 @@ mod tests {
 
     fn in_play(open: &Open) -> Vec<(u64, std::path::PathBuf, bool)> {
         open.in_play.lock().unwrap().entries.iter().map(|e| (e.op, e.carried.dir.clone(), e.carried.read)).collect()
+    }
+
+    #[test]
+    #[ignore = "live: cancelling browser and carried sign-ins during an ownership change"]
+    fn a_change_ends_only_the_sign_ins_for_its_program() {
+        use olo_token_pool::{
+            ownership::{Change, Mode},
+            store::Store,
+            upstream::Upstreams,
+            websignin::{self, Ended, ManualFlow, Pages, Words},
+        };
+        use std::{
+            os::unix::process::ExitStatusExt,
+            process::{Command, Stdio},
+        };
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        if std::env::var_os("OLO_TEST_SIGN_INS").is_none() {
+            let scratch = Scratch::new("sign-in-change");
+            let root = scratch.0.path();
+            let result = Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--exact", "ui::tests::a_change_ends_only_the_sign_ins_for_its_program"])
+                .env_clear()
+                .current_dir(root)
+                .env("OLO_TEST_SIGN_INS", "1")
+                .env("HOME", root)
+                .env("TMPDIR", root)
+                .env("PATH", root.join("bin"))
+                .env("CODEX_HOME", root.join("codex"))
+                .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+                .env("OLO_POOL_KEYFILE", root.join("key"))
+                .env("OLO_POOL_NO_TUNNEL", "1")
+                .env("OLO_POOL_PORT", "0")
+                .env("OLO_POOL_PROXY_PORT", "0")
+                .env("XDG_CONFIG_HOME", root.join("config"))
+                .env("XDG_STATE_HOME", root.join("state"))
+                .env("XDG_RUNTIME_DIR", root.join("run"))
+                .status()
+                .unwrap();
+            assert!(result.success());
+            return;
+        }
+        let root = std::env::temp_dir();
+        assert_eq!(root, std::env::current_dir().unwrap());
+        assert_eq!(olo_token_pool::store::path(), root.join("config/olo/pool.vault"));
+        let (store, saved) = Store::open().unwrap();
+        store.save(&saved).unwrap();
+        olo_token_pool::ownership::start();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let up = Upstreams::fake(&base);
+        let (proxy, rx) = listening();
+        let tx = proxy.clone();
+        let shared = Shared::new(saved, Some(store), up.clone(), move || tx.send(Msg::Changed));
+        let mut hub = Hub::new(shared.clone(), 0, proxy);
+        let p = Provider::Claude;
+        let other = Provider::Codex;
+        let cancel = Arc::new(signin::Cancel::default());
+        let until = Instant::now() + SIGN_IN_WAIT;
+        hub.waiting = Some(Waiting { provider: p, target: None, cancel: cancel.clone(), until, browser: true, page: None });
+        let abort = cancel.clone();
+        let (opened, page) = std::sync::mpsc::channel();
+        let (done, ended) = std::sync::mpsc::channel();
+        let pages = Pages { claude: base.clone(), claude_manual_redirect: base.clone(), codex: base, codex_port: 0 };
+        let manual = ManualFlow::begin(p, None, &pages).unwrap();
+        let late = up.clone();
+        let browser = std::thread::spawn(move || {
+            let result = websignin::sign_in_at(p, None, &cancel, until, &Words::default(), &pages, &up, |_| {
+                opened.send(()).unwrap();
+                Ok(())
+            });
+            done.send(matches!(result, Err(Ended::Cancelled))).unwrap();
+        });
+        page.recv_timeout(HANG_GUARD).expect("the browser page did not open");
+        let scratch = Scratch::new("carried");
+        let dir = scratch.sign_in("sam");
+        let mut launcher = Command::new("/bin/cat").env("CLAUDE_CONFIG_DIR", &dir).stdin(Stdio::piped()).spawn().unwrap();
+        // Child::wait closes stdin. Keep the pipe open until the watcher ends the stand-in.
+        let _input = launcher.stdin.take().unwrap();
+        let pid = launcher.id();
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+        let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19).unwrap();
+        olo_token_pool::store::write_private(&dir.join(".launched"), format!("{pid} {start}\n").as_bytes()).unwrap();
+        let carried = Carried { until_ms: i64::MAX, ..carried(&dir, "sam", false) };
+        hub.resume_beneath(vec![carried], scratch.0.path().to_owned(), None);
+        hub.importing.ask(p, None, || 5);
+        hub.importing.ask(other, None, || 6);
+        let change = Change { provider: p, generation: 0, target: Mode::AccountPool, id: "first".into() };
+        change.begin(&shared).unwrap();
+        hub.handle(rx.recv_timeout(HANG_GUARD).expect("no ownership notification"));
+        let closed = hub.waiting.is_none() && abort.cancelled();
+        let carried_cancelled = hub.open.in_play.lock().unwrap().entries.iter().all(|entry| entry.cancel.cancelled());
+        // Even the failing run ends both stand-ins and waits for them.
+        abort.cancel();
+        for entry in &hub.open.in_play.lock().unwrap().entries {
+            entry.cancel.cancel();
+        }
+        assert!(ended.recv_timeout(HANG_GUARD).expect("the browser did not stop"));
+        browser.join().unwrap();
+        let (sent, exited) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sent.send(launcher.wait().unwrap().signal()).unwrap());
+        assert_eq!(exited.recv_timeout(HANG_GUARD).expect("the carried sign-in did not stop"), Some(libc::SIGTERM));
+        assert!(closed, "the browser is still waiting");
+        assert!(manual.exchange("fake", &late).is_err_and(|why| why.contains("unfinished")));
+        drop(manual);
+        assert!(carried_cancelled, "the carried launcher was left running");
+        assert_eq!(hub.importing.answered(5), (false, Some((other, None, 6))));
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+            tokio::time::timeout(HANG_GUARD, change.drained()).await.expect("the cancelled waits did not drain");
+        });
+        change.finish(&shared).unwrap();
     }
 
     /// A separate sign-in in play as the pool upgrades goes to the next

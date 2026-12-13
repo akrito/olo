@@ -30,6 +30,7 @@ const WIDTH: f32 = 520.0;
 
 #[derive(Clone)]
 pub enum ManualMsg {
+    CheckOwnership,
     CopyLink,
     CopyReset(u64),
     Submit,
@@ -137,7 +138,11 @@ impl View for ManualSignInSheet {
     type Message = ManualMsg;
 
     fn message(&mut self, message: ManualMsg, cx: &mut Cx<Self>) {
+        if self.pool.as_ref().is_some_and(|pool| pool.check_sign_in(self.flow.provider()).is_err()) {
+            return cx.close_window();
+        }
         match message {
+            ManualMsg::CheckOwnership => return,
             ManualMsg::CopyLink => {
                 clipboard::write(ClipboardItem::new_string(self.flow.url().to_owned()));
                 self.copied = self.copied.wrapping_add(1).max(1);
