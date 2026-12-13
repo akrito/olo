@@ -173,7 +173,7 @@ impl LineWrapper {
     /// white space, as egui wraps and as typesetters do: a curly
     /// apostrophe (computer’s), quotes, brackets, a path's slashes and an
     /// emoji stay with what they're beside. Chinese and Japanese, written
-    /// without spaces, break between any two of their characters. A
+    /// without spaces, can break between ideographs. A
     /// no-break space (and the narrow and figure ones) joins what's either
     /// side of it, as it's meant to: "3.0 MB" stays on one line (counted
     /// as white space, a line broke there and began with it).
@@ -210,6 +210,11 @@ impl LineWrapper {
         // (A letter inside a word, as nearly every character is: decided
         // by the one before it.)
         if !spaced && !joined && Self::is_word_char(c) || Self::joins(c) {
+            return None;
+        }
+        // Skip both sets for Latin text. A forbidden break leaves the
+        // earlier candidate in place, or the width break if none fits.
+        if (word >= '\u{2E80}' || c >= '\u{2E80}') && Self::kinsoku(word, c) {
             return None;
         }
         if (joined || spaced) && !Self::breaks_between(word, c) {
@@ -278,6 +283,35 @@ impl LineWrapper {
     #[inline(always)]
     pub(crate) fn breaks_between(before: char, after: char) -> bool {
         before != '▸' && after != '▸'
+    }
+
+    // UAX #14, LB13, LB14 and LB21, for the CJK ranges where we allow
+    // breaks between characters. Use the strict Japanese rule (CJ as NS).
+    // Check only punctuation and kana blocks, leaving ideographs alone.
+    #[inline(always)]
+    fn kinsoku(before: char, after: char) -> bool {
+        // OP. An opening bracket stays with the text that follows it,
+        // even across spaces. Include ordinary brackets beside CJK text.
+        let opens = match before {
+            '〈'..='〝' => matches!(before, '〈' | '《' | '「' | '『' | '【' | '〔' | '〖' | '〘' | '〚' | '〝'),
+            '（'..='｢' => matches!(before, '（' | '［' | '｛' | '｟' | '｢'),
+            '︗'..='﹝' => matches!(before, '︗' | '︵' | '︷' | '︹' | '︻' | '︽' | '︿' | '﹁' | '﹃' | '﹇' | '﹙' | '﹛' | '﹝'),
+            '(' | '[' | '{' => true,
+            _ => false,
+        };
+        // CL, CP, NS, CJ and the fullwidth forms of ! and ? (EX).
+        opens
+            || match after {
+                '、'..='〼' => matches!(after, '、' | '。' | '々' | '〉' | '》' | '」' | '』' | '】' | '〕' | '〗' | '〙' | '〛' | '〜' | '〞' | '〟' | '〻' | '〼'),
+                'ぁ'..='ゞ' => matches!(after, 'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ' | 'っ' | 'ゃ' | 'ゅ' | 'ょ' | 'ゎ' | 'ゕ' | 'ゖ' | '゛'..='ゞ'),
+                '゠'..='ヾ' => matches!(after, '゠' | 'ァ' | 'ィ' | 'ゥ' | 'ェ' | 'ォ' | 'ッ' | 'ャ' | 'ュ' | 'ョ' | 'ヮ' | 'ヵ' | 'ヶ' | '・'..='ヾ'),
+                'ㇰ'..='ㇿ' | 'ｧ'..='ｰ' | 'ﾞ' | 'ﾟ' => true,
+                '！'..='･' => matches!(after, '！' | '）' | '，' | '．' | '：' | '；' | '？' | '］' | '｝' | '｠' | '｡' | '｣'..='･'),
+                '︐'..='﹞' => matches!(after, '︐'..='︖' | '︘' | '︶' | '︸' | '︺' | '︼' | '︾' | '﹀' | '﹂' | '﹄' | '﹈' | '﹐'..='﹒' | '﹔'..='﹗' | '﹚' | '﹜' | '﹞'),
+                '\u{1B132}' | '\u{1B150}'..='\u{1B152}' | '\u{1B155}' | '\u{1B164}'..='\u{1B168}' => true,
+                ')' | ']' | '}' => true,
+                _ => false,
+            }
     }
 
     #[inline(always)]
@@ -432,7 +466,7 @@ mod tests {
     /// Words joined by no-break spaces (a menu's name in a sentence,
     /// `words::menu_path`) go down to the next line together; where they
     /// are wider than a line, they break at a no-break space, never inside
-    /// a word. In Chinese, which breaks between any two characters, never
+    /// a word. In Chinese, which can break between ideographs, never
     /// beside one.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
@@ -500,6 +534,41 @@ mod tests {
             for pair in starts.windows(2) {
                 assert!(text[pair[0]..pair[1]].trim_end().len() > 1, "at {width}: {:?}", &text[pair[0]..pair[1]]);
             }
+        }
+    }
+
+    /// An alert measures the text one character at a time, then draws a
+    /// shaped line. Both must keep punctuation on the right side of a wrap.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    #[test]
+    fn japanese_and_chinese_wrap_with_their_punctuation() {
+        use super::{FontRun, LineFragment, px};
+        let mut wrapper = noto();
+        for (text, fits, first) in [
+            ("日本。語", "日本", "日"),
+            ("本日、", "本日", "本"),
+            ("中文，中文", "中文", "中"),
+            ("中文！", "中文", "中"),
+            ("中文？", "中文", "中"),
+            ("日「本", "日「", "日"),
+            ("日（本", "日（", "日"),
+            ("日本」", "日本", "日"),
+            ("おちゃ", "おち", "お"),
+            ("ロボット", "ロボ", "ロ"),
+            ("データベース", "データベ", "データ"),
+            ("調べる", "調べ", "調べ"),
+            // A one-character line has no other place to break.
+            ("「本", "「", "「"),
+            ("本。", "本", "本"),
+        ] {
+            let width = fits.chars().fold(px(0.01), |width, c| width + wrapper.width_for_char(c));
+            let at = wrapper.wrap_line(&[LineFragment::text(text)], width).next().unwrap().ix;
+            assert_eq!(&text[..at], first, "measuring {text}");
+
+            let run = FontRun { len: text.len(), font_id: wrapper.font_id, size: None };
+            let line = wrapper.platform_text_system.layout_line(text, wrapper.font_size, &[run]);
+            let drawn = line.compute_wrap_boundaries(text, line.x_for_index(fits.len()) + px(0.01), None);
+            assert_eq!(&text[..line.glyph(drawn[0]).index], first, "drawing {text}");
         }
     }
 

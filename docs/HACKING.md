@@ -5423,6 +5423,16 @@ it.
   spaces is found at the first one the line meets, so text without one
   pays nothing for it (measured: 15,791 instructions a 158-glyph
   paragraph before, 16,773 after; 33,966 with no-break spaces in it).
+- **Japanese and Chinese punctuation stays with its text.** The kit
+  measures an alert and lays out its lines with the same rule in
+  `LineWrapper::opportunity`. Keep opening brackets with what follows
+  them. Keep closing punctuation, small kana and fullwidth ！ and ？
+  with what precedes them. For example, with room for two characters,
+  the first line of `日本。` holds `日` and the second holds `本。`.
+  The sets in `kinsoku` follow Unicode
+  [line breaking](https://www.unicode.org/reports/tr14/) rules LB13,
+  LB14 and LB21, with small kana treated as nonstarters (CJ as NS).
+  If no allowed break fits, both paths still break at the width limit.
 - **A paragraph's last line is never one word alone** where the word
   before can come down to it (`WrappedLine::keep_last_words_together`:
   both fit the last line, and the line they leave stays the longer, so

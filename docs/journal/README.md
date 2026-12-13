@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### A Japanese alert keeps the comma with the preceding kana
+
+*19:42* — At the same width, the kit moves て with the comma to the second line. Japanese and Chinese text also keeps an opening bracket with the text that follows it.
+
+![A Japanese alert keeps the comma with the preceding kana](2026-12-13/194210-a-japanese-alert-keeps-the-comma-with-the-preced.png)
+
+### A Japanese alert before the line break fix
+
+*19:42* — In this sample Tracker alert, the kit left the comma at the start of the second line.
+
+![A Japanese alert before the line break fix](2026-12-13/194210-a-japanese-alert-before-the-line-break-fix.png)
+
 ### Armada names the status settings to restore
 
 *18:14* — In this Account Pool test, a change to each program’s status line blocks its next start. Activity names the file and the settings. Armada leaves the edits in place.
