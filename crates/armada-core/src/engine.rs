@@ -2073,7 +2073,7 @@ impl ArmadaEngine {
                         // prompt on a tall terminal: `a_compaction_gives_the_reminders_again_once`.)
                         let (mut next_state, compacted) = codex_input
                             .and_then(|(cursor, stamp)| eng.watch_codex_model_menu(&mut stored, &sess, &bottom, cursor, stamp))
-                            .map_or_else(|| classify_screen(stored.manifest.cli, &bottom, &stored.state), |state| (state, false));
+                            .map_or_else(|| crate::harness::classify_screen_with_clock(stored.manifest.cli, &bottom, &stored.state, &|| eng.clock_ms()), |state| (state, false));
                         if let Some((_, stamp)) = codex_input
                             && PersonsDialog::in_record(&next_state) == Some(PersonsDialog::CodexUpdateOffer)
                             && !persons_terminal(&stored)
@@ -21946,6 +21946,55 @@ exec cat > "$PWD/keys""#;
         assert_eq!(said[1].summary, "b-1's turn ended on an API error: server_error (529 Overloaded)");
         assert!(tool_end().contains("an agent's, as its turn fails otherwise"));
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+    }
+
+    #[test]
+    fn antigravity_delivers_mail_at_a_live_prompt_under_a_quota_redraw() {
+        const HANG_GUARD_SECS: u64 = 30;
+        let (eng, dir) = test_engine();
+        eng.hold_clock();
+        let script = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > argv\n{SHOWS}");
+        eng.agy_auth.override_cli(CliKind::Antigravity, write_fake_script(&dir, "fake-agy", &script));
+        project(&eng, "site");
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Codex, work.to_string_lossy());
+        lead.role = Some("lead".into());
+        lead.policy.allow_token_pool = false;
+        let op = CallerContext::operator();
+        assert!(ask(&eng, &op, Request::AgentUpsert { manifest: lead, start_now: false }).ok);
+        let mut agent = AgentManifest::minimal("site", "ag", CliKind::Antigravity, work.to_string_lossy());
+        agent.parent_handle = Some("lead".into());
+        agent.policy.allow_token_pool = false;
+        let cid = "00000000-0000-4000-8000-000000000042";
+        agent.conversation_id = Some(cid.into());
+        let log = eng.store_of(&agent).agy_log(cid);
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        std::fs::write(log, "{\"type\":\"USER_INPUT\",\"content\":\"Write a draft\"}\n").unwrap();
+        assert!(ask(&eng, &op, Request::AgentUpsert { manifest: agent, start_now: false }).ok);
+        let rule = "─".repeat(100);
+        let warning = "⚠ Individual quota reached. Resets in 42h32m42s.\nError ID: 00000000-0000-4000-8000-000000000001";
+        let prompt = "> Auto mode: edits and safe commands auto-approved";
+        show(&work, 0, &format!("> Write a draft\n\n{warning}\n\n{rule}\n{prompt}\n{rule}\n? for shortcuts     auto · Gemini 4 Neon · low\n"));
+        let state = || eng.db.get_agent("site", "ag").unwrap().state;
+        let received = || std::fs::read_to_string(work.join("keys")).unwrap_or_default().contains("Check the draft");
+        assert_eq!(send_from_lead(&eng, "ag", "Check the draft").status, DeliveryStatus::StoredInInbox);
+        let start = ask(&eng, &op, Request::AgentStart { tree_id: "site".into(), handle: "ag".into() });
+        assert!(start.ok, "{:?}", start.error);
+        until("read the resumed prompt", HANG_GUARD_SECS, &|| received() || matches!(state(), AgentState::QuotaExhausted { .. }));
+        assert!(std::fs::read_to_string(work.join("argv")).unwrap().contains(&format!("--resume\n{cid}\n")));
+        assert!(received(), "the old warning blocked delivery: {:?}", state());
+        show(&work, 1, &format!("> Check the draft\n⣷  Generating...\n{rule}\n>\n{rule}\nesc to cancel\n"));
+        until("the resumed agent took the message", HANG_GUARD_SECS, &|| kept_ids(&eng, "ag").is_empty());
+
+        // A new warning after the message, this time above Antigravity's survey.
+        eng.turn_clock(3_600_000);
+        let survey = " How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip";
+        show(&work, 2, &format!("> Check the draft\n\n{warning}\n\n{survey}\n? for shortcuts     auto · Gemini 4 Neon · low\n"));
+        until("the new turn ran out of quota", HANG_GUARD_SECS, &|| matches!(state(), AgentState::QuotaExhausted { .. }));
+        let AgentState::QuotaExhausted { reset_at, .. } = state() else { unreachable!() };
+        assert_eq!(reset_at, Some(eng.clock_ms() + ((42 * 60 + 32) * 60 + 42) * 1000));
+        assert!(ask(&eng, &op, Request::AgentStop { tree_id: "site".into(), handle: "ag".into(), tree_subtree: false }).ok);
     }
 
     /// Antigravity out of quota, a stand-in drawing its screen as 1.5.26 drew it at 20:33

@@ -1897,6 +1897,11 @@ fn shows_compaction(lines: &[&str]) -> bool {
 /// Classify live terminal screen text into a rich typed [`AgentState`], plus whether
 /// a harness compaction status line was just observed on screen.
 pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState) -> (AgentState, bool) {
+    classify_screen_with_clock(cli, screen_text, prev_state, &now_ms)
+}
+
+/// Read the clock only when a warning gives a relative reset.
+pub(crate) fn classify_screen_with_clock(cli: CliKind, screen_text: &str, prev_state: &AgentState, reset_clock: &dyn Fn() -> i64) -> (AgentState, bool) {
     if cli == CliKind::Codex && olo_agent_screen::codex_rate_limit_switch(screen_text).is_some() {
         return (AgentState::Working, false);
     }
@@ -1953,21 +1958,14 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
         }
     }
 
-    // 0b. Antigravity's line at its account's limit, the last thing it said over its empty
-    // field (`olo_agent_screen::agy_quota_line`: never the model's words, a tool's output, a
-    // line from history, or its header's plan): out of quota till its reset, counted from
-    // when the line is first read (the same words keep that reset: the engine's look). A
-    // chooser of its under the line, in place of its field, is a person's dialog.
+    // A live mode hint below the warning makes it history, even on the first
+    // screen after a resume. A quota chooser still needs a person's answer.
     if cli == CliKind::Antigravity {
         if let Some(quota) = olo_agent_screen::agy_quota_line(screen_text) {
             let dialog = quota.chooser.then(|| olo_armada_proto::AGY_QUOTA_CHOOSER_DIALOG.to_owned());
-            return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: resets_in(&quota.words, now_ms()), detail: quota.words, dialog }, compacted);
+            return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: resets_in(&quota.words, reset_clock()), detail: quota.words, dialog }, compacted);
         }
-        // (Held, once read, over a frame redrawn in part or reflowed by a resize (a person's
-        // view in the app makes one: a narrower terminal folds its field's rules and footer
-        // onto two rows each), as Claude Code's menu is held: its line still stands with
-        // nothing begun under it (`agy_quota_stands`). A message under it, its work, a
-        // chooser, or its reset passing (the engine's look) moves it on.)
+        // A partial repaint can hide the prompt or split its borders.
         if matches!(prev_state, AgentState::QuotaExhausted { dialog: None, .. }) && olo_agent_screen::agy_quota_stands(screen_text) {
             return (prev_state.clone(), compacted);
         }
@@ -3445,6 +3443,33 @@ mod tests {
         for words in ["… · resets Dec 14, 12am (../../etc/passwd)", "… · resets Dec 14, 12am (/etc/localtime)", "… · resets Dec 14, 12am (Mars/Base)", "… · resets soon", "… · resets 13pm (UTC)"] {
             assert_eq!(claude_resets_at(words, dec8), None, "{words}");
         }
+    }
+
+    #[test]
+    fn a_quota_redraw_counts_only_while_the_warning_is_current() {
+        let rule = "─".repeat(80);
+        let words = "Individual quota reached. Resets in 42h32m42s.";
+        let warning = format!("⚠ {words}\nError ID: 00000000-0000-4000-8000-000000000042\n\n");
+        let survey = " How's the CLI experience so far? Help us improve:\n [1] Good  [2] Fine  [3] Bad  [0] Skip";
+        let footer = "? for shortcuts     auto · Gemini 4 Neon · low";
+        let read = |text: &str, prev: &AgentState| classify_screen(CliKind::Antigravity, &format!("{text}\n{footer}\n"), prev).0;
+        let stopped = read(&format!("{warning}{survey}"), &AgentState::Working);
+        assert!(matches!(&stopped, AgentState::QuotaExhausted { detail, dialog: None, .. } if detail == words), "{stopped:?}");
+
+        // A partial redraw can show the warning before the prompt arrives.
+        for tail in [
+            format!("{rule}\n> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\n{rule}"),
+            format!("{rule}\n> Accept-edits mode: file edits auto-approved (shift+tab to cycle)\n{rule}"),
+            format!("● Done.\n{rule}\n>\n{rule}"),
+            format!("● Done.\n{survey}"),
+            format!("{rule}\n>\n{rule}\n● Done."),
+        ] {
+            for prev in [&AgentState::Starting, &stopped] {
+                assert!(!matches!(read(&format!("{warning}{tail}"), prev), AgentState::QuotaExhausted { .. }), "{tail}");
+            }
+        }
+        let later = format!("⚠ {words}\n● Done.\n{rule}\n>\n{rule}");
+        assert_eq!(read(&later, &stopped), AgentState::Idle);
     }
 
     /// Antigravity out of quota as 1.5.26 drew it at 20:33 (run 1208-203322, the account

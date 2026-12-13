@@ -473,6 +473,38 @@ fn drawn_only(row: &str) -> bool {
     row.chars().all(|c| c.is_whitespace() || ('\u{2500}'..='\u{257F}').contains(&c))
 }
 
+/// A single line in the chat field. A second line can hold a draft.
+fn agy_chat_text<'a>(inside: &[&'a str]) -> Option<&'a str> {
+    let mut rows = inside.iter().map(|l| l.trim()).filter(|l| !l.is_empty());
+    let text = rows.next()?.strip_prefix('>')?.trim();
+    rows.next().is_none().then_some(text)
+}
+
+/// Antigravity 1.5.30 can omit the shortcut. A draft that starts with
+/// “Auto mode:” still belongs to the person typing it.
+fn agy_mode_hint(text: &str) -> bool {
+    const MODES: [&str; 5] = ["accept-edits", "plan", "auto", "manual", "default"];
+    text == "Auto mode: edits and safe commands auto-approved"
+        || text
+            .split_once(" mode")
+            .is_some_and(|(name, after)| MODES.contains(&name.to_ascii_lowercase().as_str()) && (after.is_empty() || (after.starts_with(':') && after.ends_with("(shift+tab to cycle)"))))
+}
+
+fn agy_footer(line: &str) -> bool {
+    if drawn_only(line) {
+        return true;
+    }
+    if agy_chooser_foot(line) {
+        return false;
+    }
+    let t = line.trim();
+    if t.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
+        return false;
+    }
+    let low = t.to_ascii_lowercase();
+    low.starts_with("? for shortcuts") || low.starts_with("esc to ") || (t.contains(" · ") && !t.contains(". "))
+}
+
 /// Antigravity out of quota, as it says it ([`agy_quota_line`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgyQuota {
@@ -485,37 +517,27 @@ pub struct AgyQuota {
     pub chooser: bool,
 }
 
-/// Antigravity out of quota: its line, the last thing it said. As 1.5.26 draws it (run
-/// 1208-203322), at its left edge, "⚠ Individual quota reached. Please upgrade your
-/// subscription to increase your limits. Resets in 148h13m48s.", its "Error ID: …" under
-/// it, then its empty chat field: a line, never a menu, its "upgrade" words alone. Read
-/// where four things hold:
-/// 1. the harness is Antigravity (the caller's to know);
-/// 2. a row at the left edge begins with its `⚠`, and its sentence, its wrapped rows
-///    joined, says "quota reached" (a plan of another kind says another word before it);
-/// 3. it is the last thing above Antigravity's chat field: under it only its own rows,
-///    its "Error ID:" row (not needed: a version without it is read the same) and blank
-///    rows, and nothing under the field says it works;
-/// 4. that field is its chat field (`>`), as its prompt is drawn.
-///
-/// So never the model's words (drawn two columns in), a tool's output (the turn goes on
-/// under it), a later turn's (its "> …" stands under the line), the header's plan name, nor
-/// a line from history. Where a chooser of its stands under the line instead of its field,
-/// with no later message between (keys 1 and 2 hold, its foot among the last rows), that is
-/// said too ([`AgyQuota::chooser`]): its choices are never the field, so nothing is typed
-/// there by the daemon's typed road, and the caller makes it a person's dialog.
+/// Antigravity 1.5.26 shows a bare `>` below a quota stop. In 1.5.30
+/// the feedback survey can take its place. A mode hint in the ruled
+/// field means the prompt is live and the warning is history.
 pub fn agy_quota_line(screen: &str) -> Option<AgyQuota> {
+    agy_quota(screen, false)
+}
+
+/// Keep a known stop across a partial redraw or a resize that splits
+/// the field borders. Those fragments alone cannot establish a new stop.
+pub fn agy_quota_stands(screen: &str) -> bool {
+    agy_quota(screen, true).is_some_and(|q| !q.chooser)
+}
+
+fn agy_quota(screen: &str, holding: bool) -> Option<AgyQuota> {
     let lines = foreground_rows(Agent::Antigravity, screen);
-    // (The screen's width, as its widest rule (its field's) says it: a row as wide was cut
-    // there by the terminal, mid-word maybe, and runs on into the next with no space.)
+    let at = lines.iter().rposition(|l| l.starts_with('⚠'))?;
+    // A row as wide as the field can end mid-word at the terminal edge.
     let width = lines.iter().filter(|l| agy_rule(l)).map(|l| l.trim_end().chars().count()).max();
-    let said = |at: usize| agy_quota_said(&lines, at, width);
-    // (A chooser of its under the line: its foot among the last rows, and no message since
-    // the line, a later turn's "> …" that is no choice of the chooser's.)
-    let non_empty: Vec<usize> = (0..lines.len()).filter(|&i| !lines[i].trim().is_empty()).collect();
-    if let Some(&foot) = non_empty.iter().rev().take(8).find(|&&i| agy_chooser_foot(lines[i])) {
-        let at = lines[..foot].iter().rposition(|l| l.starts_with('⚠'))?;
-        let (words, end) = said(at)?;
+    let (words, end) = agy_quota_said(&lines, at, width)?;
+    // A chooser replaces the field. Its numbered choices can also start with ">".
+    if let Some(foot) = (end..lines.len()).rev().filter(|&i| !lines[i].trim().is_empty()).take(8).find(|&i| agy_chooser_foot(lines[i])) {
         let choice = |rest: &str| {
             let rest = rest.trim_start();
             rest.starts_with('[') || rest.split_once('.').is_some_and(|(n, _)| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
@@ -523,31 +545,31 @@ pub fn agy_quota_line(screen: &str) -> Option<AgyQuota> {
         let later = lines[end..foot].iter().any(|l| agy_status(l).is_some() || l.strip_prefix('>').is_some_and(|rest| !choice(rest)));
         return (!later).then_some(AgyQuota { words, chooser: true });
     }
-    // (Else its chat field, at rest, with nothing but its line's own rows above it.)
-    let (top, bottom, chat) = agy_input_box(&lines)?;
-    let footer_from = agy_footer_start(&lines, bottom);
-    if !chat || lines[footer_from..].iter().any(|l| agy_work_hint(l)) {
+    let top = if let Some((top, bottom, chat)) = agy_input_box(&lines) {
+        // A resize can split the lower rule across several rows.
+        let inside = &lines[top + 1..bottom];
+        let field = inside.split(|l| agy_rule(l)).next().unwrap_or_default();
+        if !chat || agy_chat_text(field).is_some_and(agy_mode_hint) || lines[bottom + 1..].iter().any(|l| agy_work_hint(l) || !agy_footer(l)) {
+            return None;
+        }
+        if inside.iter().filter(|l| l.starts_with('>')).count() > 1 {
+            return None;
+        }
+        top
+    } else if let Some((question, _)) = parse_agy_survey(&lines) {
+        if lines[question..].iter().any(|l| agy_work_hint(l)) {
+            return None;
+        }
+        question
+    } else if holding {
+        // The lower rule may still be missing. Only a bare prompt
+        // can follow the warning in that partial frame.
+        lines.iter().rposition(|l| !l.trim().is_empty()).filter(|&i| lines[i].trim() == ">").unwrap_or(lines.len())
+    } else {
         return None;
-    }
-    let at = lines[..top].iter().rposition(|l| l.starts_with('⚠'))?;
-    let (words, end) = said(at)?;
-    lines[end..top].iter().all(|l| l.trim().is_empty() || agy_error_id(l)).then_some(AgyQuota { words, chooser: false })
-}
-
-/// Whether Antigravity's line at its limit (as [`agy_quota_line`] reads it) still stands on
-/// `screen` with nothing begun under it: its `⚠` row, the last at the left edge, says
-/// "quota reached", and under it is no later message (one row at the left edge begins `>`
-/// at most: its field's, empty or with a draft), no status or hint of work, and no
-/// chooser. Never a reading of its own: a caller holds what [`agy_quota_line`] read before
-/// over a frame redrawn in part, or reflowed by a resize (a narrower terminal folds its
-/// field's rules and its footer onto two rows each, and cuts its line where it ends: what
-/// a person's view in the app does to it), so that nothing is typed into it meanwhile.
-pub fn agy_quota_stands(screen: &str) -> bool {
-    let lines = foreground_rows(Agent::Antigravity, screen);
-    let Some(at) = lines.iter().rposition(|l| l.starts_with('⚠')) else { return false };
-    let Some((_, end)) = agy_quota_said(&lines, at, None) else { return false };
-    let after = &lines[end..];
-    after.iter().filter(|l| l.starts_with('>')).count() <= 1 && !after.iter().any(|l| agy_status(l).is_some() || agy_work_hint(l) || agy_chooser_foot(l))
+    };
+    let between = lines.get(end..top)?;
+    between.iter().all(|l| l.trim().is_empty() || agy_error_id(l) || (holding && agy_rule(l))).then_some(AgyQuota { words, chooser: false })
 }
 
 /// Antigravity's "Error ID: …" row, under its line at its limit.
@@ -563,6 +585,13 @@ fn agy_quota_said(lines: &[&str], at: usize, width: Option<usize>) -> Option<(St
     lines[at].strip_prefix('⚠')?;
     let mut end = at + 1;
     while end < lines.len() && !lines[end].trim().is_empty() && !agy_error_id(lines[end]) && !agy_rule(lines[end]) {
+        // Without an Error ID or a blank line, distinguish a wrap from
+        // new output. A word that would have fitted did not wrap.
+        let next = lines[end].trim_start();
+        let fits = width.is_some_and(|w| lines[end - 1].trim_end().chars().count() + next.split_whitespace().next().unwrap_or_default().chars().count() < w);
+        if fits || next.starts_with(['●', '>', '⚠']) || agy_status(next).is_some() {
+            break;
+        }
         end += 1;
     }
     let mut words = String::new();
@@ -1701,18 +1730,7 @@ pub fn field_empty(agent: Agent, screen: &str) -> bool {
     match agent {
         Agent::Antigravity => {
             let Some((top, bottom, true)) = agy_input_box(&lines) else { return false };
-            let inside: Vec<&str> = lines[top + 1..bottom].iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
-            let [only] = inside.as_slice() else { return false };
-            let typed = only.strip_prefix('>').unwrap_or(only).trim();
-            // (Its mode's own word, of the modes it has, alone or with its
-            // own hint: "Accept-edits mode: file edits auto-approved
-            // (shift+tab to cycle)". A draft that begins with a word and
-            // "mode:" is a draft: round 1.)
-            const MODES: [&str; 5] = ["accept-edits", "plan", "auto", "manual", "default"];
-            let mode = typed.split_once(" mode").is_some_and(|(name, after)| {
-                MODES.contains(&name.to_ascii_lowercase().as_str()) && (after.is_empty() || (after.starts_with(':') && after.trim_end().ends_with("(shift+tab to cycle)")))
-            });
-            typed.is_empty() || mode
+            agy_chat_text(&lines[top + 1..bottom]).is_some_and(|text| text.is_empty() || agy_mode_hint(text))
         }
         Agent::Claude => claude_field_row(&lines).is_some_and(|i| {
             let t = lines[i].trim_start();
@@ -2115,7 +2133,7 @@ pub struct Survey {
 pub fn parse_survey(agent: Agent, screen: &str) -> Option<Survey> {
     let lines: Vec<&str> = screen.lines().collect();
     if agent == Agent::Antigravity {
-        return parse_agy_survey(&lines);
+        return parse_agy_survey(&lines).map(|(_, survey)| survey);
     }
     let (asks, first, last) = match agent {
         Agent::Claude => ("How is Claude doing this session?", "1: Bad", "0: Dismiss"),
@@ -2134,10 +2152,11 @@ pub fn parse_survey(agent: Agent, screen: &str) -> Option<Survey> {
 /// Antigravity's feedback survey at the foot of `lines`, replacing its input box:
 /// `How's the CLI experience so far? Help us improve:` directly above
 /// `[1] Good  [2] Fine  [3] Bad  [0] Skip`, followed by nothing or Antigravity's
-/// own rules/footer chrome. Returns `None` whenever Antigravity's ruled input box
+/// own rules/footer chrome. The index marks the first row of the question.
+/// Returns `None` whenever Antigravity's ruled input box
 /// is on screen (an answer quoting those lines above its prompt, or a draft holding
 /// them, is never a live survey).
-fn parse_agy_survey(lines: &[&str]) -> Option<Survey> {
+fn parse_agy_survey(lines: &[&str]) -> Option<(usize, Survey)> {
     if agy_input_box(lines).is_some() {
         return None;
     }
@@ -2146,32 +2165,18 @@ fn parse_agy_survey(lines: &[&str]) -> Option<Survey> {
         t.strip_prefix('│').and_then(|rest| rest.strip_suffix('│')).map_or(t, str::trim)
     }
     let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let agy_footer = |line: &str| -> bool {
-        if drawn_only(line) || agy_work_hint(line) {
-            return true;
-        }
-        if agy_chooser_foot(line) {
-            return false;
-        }
-        let t = line.trim();
-        if t.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
-            return false;
-        }
-        let low = t.to_ascii_lowercase();
-        low.starts_with("? for shortcuts") || low.starts_with("esc to ") || (t.contains(" · ") && !t.contains(". "))
-    };
     let scan_lines = agy_trailing_task_box(lines).map_or(lines, |(task_top, _)| &lines[..task_top]);
-    let non_empty: Vec<&str> = scan_lines.iter().copied().filter(|l| !l.trim().is_empty()).collect();
+    let non_empty: Vec<_> = scan_lines.iter().copied().enumerate().filter(|(_, l)| !l.trim().is_empty()).collect();
     let end = non_empty.len();
     let (mut footer_rows, mut border_rows) = (0usize, 0usize);
     let mut choices_idx = None;
     for i in (0..end).rev() {
-        let line = non_empty[i];
+        let (_, line) = non_empty[i];
         if norm(strip_box(line)) == "[1] Good [2] Fine [3] Bad [0] Skip" {
             choices_idx = Some(i);
             break;
         }
-        if !agy_footer(line) {
+        if !agy_footer(line) && !agy_work_hint(line) {
             return None;
         }
         if drawn_only(line) {
@@ -2191,20 +2196,20 @@ fn parse_agy_survey(lines: &[&str]) -> Option<Survey> {
         return None;
     }
     let is_question = |q: &str| q == "How's the CLI experience so far? Help us improve:" || q == "How's the CLI experience so far?";
-    let q1 = strip_box(non_empty[idx - 1]);
+    let q1 = strip_box(non_empty[idx - 1].1);
     // Never strip bullet or quote prefixes (`●`, `•`, `*`, `>`, `"`, `'`, `` ` ``): an
     // assistant message quoting the survey's question line must never match.
     let q1_norm = norm(q1);
     if is_question(&q1_norm) {
-        return Some(Survey { question: q1_norm, dismiss: "0" });
+        return Some((non_empty[idx - 1].0, Survey { question: q1_norm, dismiss: "0" }));
     }
     // Narrow-pane wrap of the exact question across two consecutive lines directly above choices.
     if idx >= 2 && !q1.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
-        let q2 = strip_box(non_empty[idx - 2]);
+        let q2 = strip_box(non_empty[idx - 2].1);
         if !q2.starts_with(['●', '•', '*', '>', '"', '\'', '`']) {
             let joined = norm(&format!("{q2} {q1}"));
             if is_question(&joined) {
-                return Some(Survey { question: joined, dismiss: "0" });
+                return Some((non_empty[idx - 2].0, Survey { question: joined, dismiss: "0" }));
             }
         }
     }
@@ -4600,6 +4605,7 @@ mod tests {
         let draft = agy("> Draft for later");
         assert!(at_prompt(Agent::Antigravity, &draft), "(at its prompt all the same)");
         assert!(!field_empty(Agent::Antigravity, &draft), "a draft is no empty field");
+        assert!(!field_empty(Agent::Antigravity, &agy("> Auto mode: edits and safe commands auto-approved tomorrow")));
         let rule = "─".repeat(40);
         let claude = |field: &str| format!("● Done.\n{rule}\n{field}\n{rule}\n  ? for shortcuts\n");
         assert!(field_empty(Agent::Claude, &claude("❯ ")));

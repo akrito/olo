@@ -42886,58 +42886,32 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   until H1; Antigravity has none): their typed road is decided by
   each look's screen. Claude Code's `Notification` hook, whose
   `quota_auto_resume_*` kinds tell a limit's pause, isn't registered.
-- **Antigravity's line at its usage limit is a line, never a menu**
-  (agy-quota; run 1208-203322, both of its cases, 20:33). 1.5.26 at
-  its account's limit says, at its left edge, "⚠ Individual quota
-  reached. Please upgrade your subscription to increase your limits.
-  Resets in 148h13m48s.", an "Error ID: …" row under it, then its
-  empty chat field: no chooser, its "upgrade" words alone. Before, the
-  daemon read nothing of it (no quota phrase it knew, and the record's
-  turn, begun and never answered, made it "working"), so its typed
-  road typed messages, reminders and rules into it and a stop pressed
-  Ctrl-C at it. The reader (`olo_agent_screen::agy_quota_line`) names
-  it where four things hold: the harness is Antigravity; a row at the
-  left edge begins `⚠` and its sentence, its wrapped rows joined (a
-  row as wide as the field's rule runs on with no space: the terminal
-  cut it), says "quota reached"; under it, above the field, only its
-  own rows, its Error ID (not needed) and blank rows, with nothing
-  under the field saying it works; and the field is its chat field. So
-  never the model's words (two columns in), a later turn's, a turn at
-  work, or its header's plan name. `classify_screen` reads it first
-  after Claude Code's menu (step 0b) as `QuotaExhausted`, provider
-  `google`, its words the line's, its reset counted from the look
-  ("Resets in" days, hours, minutes, seconds: `resets_in`; the same
-  words keep it, and started again with the same line drawn its state
-  takes the reset it was told with), never in the agent's zone (that
-  is Codex's hour alone). Whether Antigravity draws its old line again
-  on a resume is not known: owed with its live cases, its quota out
-  since 20:33. Once read it is held over a frame redrawn in part or
-  reflowed by a resize, as Claude Code's menu is: a person's view in
-  the app narrows its terminal, which folds the field's rules and
-  footer onto two rows each and cuts the line where its row ends, and
-  read afresh that is no field at all (seen in the lint's picture, a
-  stand-in that drew once). While its `⚠` row stands with nothing
-  begun under it (`agy_quota_stands`: one row at the left edge
-  beginning `>` at most, its field's; no status, hint of work or
-  chooser) it stays out of quota; a message under it, its work or its
-  reset moves it on. Nothing holds what was never read. `resets_said`
-  is none for a count: said later, it would be wrong, so the row and
-  `oa agent show` say the moment ("Out of quota till Dec 15, 12:50
-  AM", the person's time and clock, `olo_kit::when::ahead`; `oa` in
-  UTC). When the provider gives both an instant and text, Armada shows
-  the instant on the local clock. With text alone it keeps the provider's
-  words. Its reset passed, its line still over its prompt, it is idle
-  as any harness's is, and the record's unanswered turn doesn't make
-  it work. A person's own message is typed at the line, alone (it is
-  the instruction Ben's rule waits for); nothing of an agent's or the
-  daemon's is (`out_of_quota`, the sender told why): it waits till a
-  turn under the line or the reset, as any harness's does. Were a
-  version to draw a chooser under the line in place of its field (none
-  seen), the reader says so (`AgyQuota::chooser`: its foot among the
-  last rows, no message since the line) and it is
-  `PersonsDialog::AgyQuotaChooser`, dialog `agy_quota_chooser`:
-  nothing typed by anyone but the person at its terminal, a person's
-  message included, and never taken for its prompt.
+- **Antigravity can replay a quota warning on resume.** A replayed
+  error above a live prompt is history. Antigravity 1.5.30 can redraw
+  the old "Individual quota reached" line, its unchanged "Resets in
+  42h32m42s" and its Error ID above a ruled field with an Auto mode
+  hint. Starting a run clears the old state. The daemon can deliver
+  mail at that prompt even if it saw the warning first during repaint.
+  It recognizes the short Auto mode hint without the shortcut, but
+  leaves a draft that starts with the same words alone.
+
+  `olo_agent_screen::agy_quota_line` reads a current stop when the
+  last warning starts at the left edge with `⚠`, says "quota reached"
+  and sits directly above the bare `>` field (1.5.26) or the CLI
+  feedback survey (1.5.30). Only blank rows and the optional Error ID
+  may intervene. The reader joins wrapped rows. `agy_quota_stands`
+  can keep an existing stop through a partial redraw or split borders
+  after a resize. Neither reader keeps it after a mode hint, later
+  output or a sign of work.
+
+  The daemon counts "Resets in" from its first reading of the stop
+  (`resets_in`, in days, hours, minutes and seconds). A restart that
+  confirms the same stop keeps the original deadline. `oa agent show`
+  reports that instant in UTC and Armada displays it on the local
+  clock. A reset releases waiting messages even if the transcript
+  ends in an unanswered turn. Until then only a person's message goes
+  through. If Antigravity offers a quota chooser, only a person at
+  the terminal can answer it (`PersonsDialog::AgyQuotaChooser`).
 - **An agent's keys wait for a person at its limit, any harness**
   (agy-quota). While an agent is out of quota and its reset hasn't
   passed, an agent's `oa key`, `oa answer`, `oa verb`, `oa slow-menu`
