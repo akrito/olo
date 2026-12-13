@@ -13,6 +13,22 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 02:02 UTC, 2026-12-13: Mail, OS Updates, Preferences and the Vault's table in every language
+
+- Mail's mailboxes, Go menu, search suggestions and empty-list notes,
+  OS Updates' maintenance notes and repository details, two lines of
+  Touchpad & Mouse and the Vault's Site column now come from the
+  catalogs in all 13 languages. Where one English word means two
+  things (Archive the mailbox and Archive the command, From and To in
+  Mail's search), the kit's `words::tr_keyed` gives each its own key.
+  In German and Japanese a repository's "Came with" no longer repeats
+  its section's heading.
+- Russian still shows the noun on Mail's Archive button; that and the
+  noun uses in Passwords and Phone are the entry under Not started.
+- Checked: I read the four commits and every picture, in German,
+  English, Japanese and Russian, light and dark, at 1x and 2x. Red and
+  green runs of the key test and the words tool's self-test. builder-24.
+
 ### 01:58 UTC, 2026-12-13: A dialog quoted in a Codex turn is no longer read as a live one (CODEX-QUOTED-DIALOG-READ-AS-LIVE)
 
 - A Codex agent whose answer quoted the conversation-lock screen, the
@@ -18810,13 +18826,12 @@ spaces when another filter changes. Four tests, each failing on main
   another account when one runs low. Seven stages, each read before it
   lands; it cannot be chosen in the app until the last. Token Pool stays
   the default. pool-1.
-- **The Vault's narrow table says "For" in every language (P3)**:
-  `apps/armada/src/vault_tab.rs` passes the English heading through
-  because the catalogs use the same key for a duration. Give the site
-  column a key of its own.
-- **Two English strings on Touchpad & Mouse (P3)**: "Tooltips show
-  after:" and "Both are for every program, and for the touchpad too." in
-  `apps/preferences/src/touchpad.rs` are not in the catalogs.
+- **Archive as a noun in Passwords and Phone, and Russian's verb (P3)**:
+  the command Archive is a verb, but Passwords and Phone also use the
+  word for a place. Give those their own key through `words::tr_keyed`,
+  fix the German noun there, then make Russian's command a verb. Also
+  OS Updates' On column, 30 points wide, cuts Japanese "オン" to "…".
+  builder-24, from main after the next push.
 - **Five session upgrade tests allocate under /var/tmp (P3)**:
   `crates/session/src/upgrade.rs` tests near lines 1319, 1387, 1421,
   1480 and 1623 make their folders in the shared temporary folder. Use
@@ -18835,14 +18850,6 @@ spaces when another filter changes. Four tests, each failing on main
   pr-agent-4.
 - **Pull requests #51 and #52**: their authors pushed again on
   2026-12-12; the new commits are being read. pr-agent-2.
-- **OS Updates shows English paragraphs in other languages (P3)**: the
-  kernel, orphans and services notes in `apps/doctor` (care.rs through
-  updates.rs `text()`) and the older Fedora details reach the window as
-  plain strings with no catalog entry. Found by builder-16 in #24.
-- **Mail has untranslated strings from before pull request #41 (P3)**:
-  the sidebar's All Inboxes, Unread, Starred, Snoozed and Drafts, the
-  list's All caught up, the Reply All button and Delete for Good… have
-  no catalog entries.
 - **The standalone Installer carries no word catalogs (P3)**:
   `apps/installer`'s build script bundles none, so it runs in English
   whatever the language. Found by builder-16.
