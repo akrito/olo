@@ -29,6 +29,9 @@ pub const PINS_PUSHED_EVERY: Duration = Duration::from_secs(1);
 /// held for their second's end.
 #[derive(Default)]
 pub(crate) struct PinChanges {
+    // Count requests before the writer combines them into one push.
+    #[cfg(test)]
+    pub(super) push_requests: std::sync::atomic::AtomicUsize,
     pending: Mutex<Waiting>,
     /// Something newly waiting: the writer's next time may be sooner.
     woken: Condvar,
@@ -369,6 +372,8 @@ impl ArmadaEngine {
     /// end. (Held as the daemon is updated, none is: the apps read every pin as they
     /// connect again.)
     pub(crate) fn pins_pushed(&self, tree: &str, pins: &[olo_armada_proto::PinInfo]) {
+        #[cfg(test)]
+        self.pin_changes.push_requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let now = Instant::now();
         let mut pending = self.pin_changes.pending.lock().unwrap_or_else(|e| e.into_inner());
         // (How many want the person changed (one asks or waits, or no longer): the project's

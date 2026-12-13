@@ -1512,23 +1512,41 @@ print(json.dumps({"job": ask(sys.argv[2]), "slot": ask(sys.argv[3]), "hold": ask
         assert!(source(&eng, &b1, "ci", set(2, &["echo", r#"{"same":1}"#])).ok);
         let mut sams = Present::open(&eng, &user("sam"), None, None);
         sams.says(at("site", PlaceTab::Pins, None));
-        until("its first run", || Some(kept(&eng, "ci")).filter(|p| p.data["same"] == 1));
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let key = ("site".to_owned(), "ci".to_owned());
+        let run_ended = |number| {
+            let by = Instant::now() + HANG_GUARD;
+            let mut st = eng.sources_lock();
+            while st.known[&key].ended < number {
+                let left = by.saturating_duration_since(Instant::now());
+                assert!(!left.is_zero(), "ci run {number} never ended");
+                st = eng.sources.woken.wait_timeout(st, left).unwrap().0;
+            }
+            assert_eq!(st.known[&key].state.failed, None, "ci run {number} failed");
+        };
+        let requests = || eng.pin_changes.push_requests.load(std::sync::atomic::Ordering::Relaxed);
+        run_ended(1);
+        // The writer reads the period when it sends the data. Advancing the
+        // clock before Sam gets that push can put the new period on it too.
+        sams.pins_until("Sam received the first data", |pins| pins.iter().any(|p| p.name == "ci" && p.data["same"] == 1));
+        let after_data = requests();
         assert_eq!(listed(&eng, "ci").source_state.and_then(|s| s.every_now_secs), None);
         let every_now = |pins: &[PinInfo]| pins.iter().find(|p| p.name == "ci").and_then(|p| p.source_state.clone()).map(|s| s.every_now_secs);
         eng.turn_clock(600_000);
-        let state = until("its rest said", || listed(&eng, "ci").source_state.filter(|s| s.every_now_secs == Some(60)));
-        assert!(state.why_now.as_deref().is_some_and(|w| w.contains("hasn't changed for 10 minutes")), "{:?}", state.why_now);
+        run_ended(2);
         sams.pins_until("its rest pushed to sam", |pins| every_now(pins) == Some(Some(60)));
+        let state = listed(&eng, "ci").source_state.unwrap();
+        assert_eq!(state.every_now_secs, Some(60));
+        assert!(state.why_now.as_deref().is_some_and(|w| w.contains("hasn't changed for 10 minutes")), "{:?}", state.why_now);
 
-        let ran = listed(&eng, "ci").source_state.and_then(|s| s.last_run_at).unwrap_or_default();
         eng.turn_clock(60_000);
-        until("a run at rest", || listed(&eng, "ci").source_state.and_then(|s| s.last_run_at).filter(|&at| at > ran));
-        assert_eq!(sams.pins_within(Duration::from_millis(1500)).map(|pins| every_now(&pins)), None, "a run at rest that changed nothing was pushed");
+        run_ended(3);
+        assert_eq!(requests(), after_data + 1, "only the change to the resting period should request a push");
 
         let mut jos = Present::open(&eng, &user("jo"), None, None);
         jos.says(at("site", PlaceTab::Pins, None));
-        until("its rest ended by someone come", || listed(&eng, "ci").source_state.filter(|s| s.every_now_secs.is_none()));
         sams.pins_until("its rest's end pushed to sam", |pins| every_now(pins) == Some(None));
+        assert_eq!(listed(&eng, "ci").source_state.unwrap().every_now_secs, None);
         jos.close();
         sams.close();
     }
