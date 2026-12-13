@@ -452,7 +452,6 @@ fn runnable_in(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
 /// The client the person runs (`claude`, `codex` or `agy` on their PATH, its
 /// symlinks followed to the version they lead to).
 pub fn installed(p: Provider) -> Option<Installed> {
-    let _work = crate::ownership::admit(p).ok()?;
     let name = match p {
         Provider::Claude => "claude",
         Provider::Codex => "codex",

@@ -310,3 +310,40 @@ async fn changing(store: Store) {
     assert_eq!(row["parked"], serde_json::json!(["sam"]));
     assert!(!doc.to_string().contains("fake"));
 }
+
+#[test]
+#[ignore = "live: client discovery during an ownership change"]
+fn the_watcher_can_find_a_held_client_without_capturing_it() {
+    use crate::{
+        capture,
+        model::Credential,
+        ownership::{Change, Mode},
+    };
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    if std::env::var_os("POOL_TEST_CASE").is_none() {
+        isolated("the_watcher_can_find_a_held_client_without_capturing_it", "default");
+        return;
+    }
+    let store = fixture("default");
+    crate::ownership::start();
+    let root = std::env::temp_dir();
+    let path = root.join("bin/claude");
+    let version = root.join("versions/1.2.3");
+    std::fs::create_dir(root.join("bin")).unwrap();
+    write_private(&version, b"#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&version, std::fs::Permissions::from_mode(0o700)).unwrap();
+    symlink(&version, &path).unwrap();
+    let p = Provider::Claude;
+    let before = capture::installed(p).unwrap();
+    let pool = Shared::new(Saved::default(), Some(store), Upstreams::fake("http://127.0.0.1:0"), || {});
+    let change = Change { provider: p, generation: 0, id: "first".into(), target: Mode::AccountPool };
+    change.begin(&pool).unwrap();
+    let held = capture::installed(p).expect("the watcher lost the installation during the change");
+    assert_eq!(held.exe, path);
+    assert_eq!(held.stamp, before.stamp);
+    change.finish(&pool).unwrap();
+    assert_eq!(capture::installed(p).unwrap().version, "1.2.3");
+    let credential = Credential { access: "fake".into(), refresh: None, expires_at: None, account_id: None };
+    let account = Account::new("sam".into(), "sam".into(), p);
+    assert!(capture::capture(&account, &credential, &|_| {}).is_err_and(|e| e.contains("Account Pool")));
+}
