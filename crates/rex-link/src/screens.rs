@@ -4511,6 +4511,30 @@ fn option(args: &[String], flag: &str) -> Option<String> {
     args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned()
 }
 
+fn install_olo(
+    prefix: &Path,
+    wanted: Option<&olo_release::Release>,
+    running: impl FnOnce() -> Vec<String>,
+    put: impl FnOnce() -> Result<(Vec<String>, String), String>,
+) -> Result<serde_json::Value, String> {
+    // A handoff can stop the installer after it writes version but before
+    // it writes release.json. Let the next install finish the repair.
+    let here = read_installed_version(prefix);
+    if wanted.is_some_and(|r| here.as_ref() == Some(&r.version) && read_installed_tag(prefix).as_ref() == Some(&r.tag)) {
+        return Ok(json!({ "installed": here, "changed": 0, "was": true }));
+    }
+    if here.is_some() {
+        let running = running();
+        if !running.is_empty() {
+            return Ok(
+                json!({ "installed": here, "changed": 0, "held": running, "how": "screens run on the Olo that is here, and each would reload a moment after it changed: `olo screen install` again once they are stopped, or `olo screen install --under-screens`" }),
+            );
+        }
+    }
+    let (changed, version) = put()?;
+    Ok(json!({ "installed": version, "changed": changed.len() }))
+}
+
 fn install(args: &[String]) -> ! {
     let prefix = prefix();
     if olo_release::arch() != "x86_64" && option(args, "--from").is_none() {
@@ -4521,40 +4545,27 @@ fn install(args: &[String]) -> ! {
     if ask.from.is_none() && args.iter().any(|a| a == "--wait-for-network") {
         olo_release::wait_for_network();
     }
-    // The release asked for is the one here already: nothing is fetched
-    // (600 MB, to find every program the same). `--again` fetches it
-    // all the same; an archive given is always put.
-    let (here, _) = read_installed_meta(&prefix);
+    // Skip the download only for the release already here. --again
+    // and an archive given with --from always request an install.
     let wanted = match (&ask.from, &ask.tag, args.iter().any(|a| a == "--again")) {
-        (None, Some(tag), false) => olo_release::by_tag_or_version(tag).ok().map(|r| r.version),
-        (None, None, false) => olo_release::latest().ok().map(|r| r.version),
+        (None, Some(tag), false) => olo_release::by_tag_or_version(tag).ok(),
+        (None, None, false) => olo_release::latest().ok(),
         _ => None,
     };
-    // Olo isn't changed under screens that run: each follows the Olo it
-    // runs from (its app_server reloads in place a moment after its
-    // programs change, its apps start again), which is nothing to do to
-    // another agent in the middle of a page. Said, with which run;
-    // `--under-screens` goes ahead. (Chrome and the font are put all
-    // the same: a running Chrome keeps the one it was started from.)
-    let running = if here.is_some() && !args.iter().any(|a| a == "--under-screens") { running_screens(&prefix) } else { Vec::new() };
-    let mut held = false;
-    if here.is_some() && here == wanted {
-        say(json!({ "installed": here, "changed": 0, "was": true }));
-    } else if !running.is_empty() {
-        held = true;
-        say(
-            json!({ "installed": here, "changed": 0, "held": running, "how": "screens run on the Olo that is here, and each would reload a moment after it changed: `olo screen install` again once they are stopped, or `olo screen install --under-screens`" }),
-        );
-    } else {
-        let (changed, version) = match olo_release::install(&prefix, &ask, &AtomicBool::new(false), &mut |doing, done, all| told.tell(doing, done, all)) {
-            Ok(done) => done,
-            Err(e) => {
-                say(json!({ "error": e }));
-                std::process::exit(1);
-            }
-        };
-        say(json!({ "installed": version, "changed": changed.len() }));
-    }
+    // Running screens would reload as their programs change. Only
+    // --under-screens permits that. Chrome and the font can go ahead.
+    let result = install_olo(
+        &prefix,
+        wanted.as_ref(),
+        || if args.iter().any(|a| a == "--under-screens") { Vec::new() } else { running_screens(&prefix) },
+        || olo_release::install(&prefix, &ask, &AtomicBool::new(false), &mut |doing, done, all| told.tell(doing, done, all)),
+    );
+    let reply = result.unwrap_or_else(|e| {
+        say(json!({ "error": e }));
+        std::process::exit(1);
+    });
+    let held = reply.get("held").is_some();
+    say(reply);
     // Chrome, by Olo's own launcher: Google's package, unpacked in the
     // home folder. What it says is passed on as it comes.
     if !args.iter().any(|a| a == "--no-chrome") {
@@ -4775,12 +4786,19 @@ fn host_readiness_in(prefix_dir: &Path, installed: Option<&str>, dirs: &[PathBuf
     HostReadiness { programs, missing, older, software_drawing, not_set_up_reason }
 }
 
+fn read_installed_version(prefix_dir: &Path) -> Option<String> {
+    if !prefix_dir.join("bin/olo-screen").is_file() {
+        return None;
+    }
+    let bytes = read_bounded_regular(&prefix_dir.join("share/olo/version"), 1024)?;
+    String::from_utf8(bytes).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+}
+
 /// Non-blocking, FIFO-safe read of installed Olo version (`share/olo/version`)
 /// and commit timestamp (`share/olo/release.json`) under `prefix_dir` (Item 10 / Finding 23).
 pub(crate) fn read_installed_meta(prefix_dir: &Path) -> (Option<String>, Option<u64>) {
     let share = prefix_dir.join("share/olo");
-    let has_tool = prefix_dir.join("bin/olo-screen").is_file();
-    let installed = if has_tool { read_bounded_regular(&share.join("version"), 1024).and_then(|b| String::from_utf8(b).ok()).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()) } else { None };
+    let installed = read_installed_version(prefix_dir);
     let committed = installed.as_ref().and_then(|_| {
         let bytes = read_bounded_regular(&share.join("release.json"), 64 * 1024)?;
         let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
@@ -5094,6 +5112,55 @@ impl Linked {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screen_install_repairs_a_stale_or_missing_tag_once() {
+        use olo_release::{Origin, Release, Source, place_prefix};
+        use std::fs;
+
+        let scratch = tempfile::tempdir().unwrap();
+        let prefix = scratch.path().join("desktop");
+        let payload = scratch.path().join("unpacked");
+        let release = Release {
+            version: "2026.12.10-12345678".into(),
+            tag: "v2026.12.10.2".into(),
+            title: String::new(),
+            summary: None,
+            repo: "sam/desktop".into(),
+            published: 1,
+            committed: None,
+            source: Source { name: String::new(), archive: Origin::File(payload.clone()), sums: Origin::File(payload.join("sums")) },
+            sums: String::new(),
+            sizes: Vec::new(),
+        };
+        fs::create_dir_all(payload.join("bin")).unwrap();
+        fs::write(payload.join("bin/olo-screen"), b"screen").unwrap();
+        fs::write(payload.join("VERSION"), &release.version).unwrap();
+        let put = || place_prefix(&payload, &prefix, &[], Some(&release), &mut |_, _| {}).map(|changed| (changed, release.version.clone()));
+        put().unwrap();
+
+        let share = prefix.join("share/olo");
+        let record = share.join("release.json");
+        // An interrupted install wrote the new version but left the previous tag.
+        fs::write(&record, br#"{"tag":"v2026.12.10"}"#).unwrap();
+        let held = install_olo(&prefix, Some(&release), || vec!["work".into()], put).unwrap();
+        assert_eq!(held["held"], json!(["work"]), "{held}");
+        assert_eq!(read_installed_tag(&prefix).as_deref(), Some("v2026.12.10"));
+
+        let repair = || {
+            let first = install_olo(&prefix, Some(&release), Vec::new, put).unwrap();
+            assert!(first.get("was").is_none(), "{first}");
+            assert_eq!(read_installed_meta(&prefix).0.as_ref(), Some(&release.version));
+            assert_eq!(read_installed_tag(&prefix).as_ref(), Some(&release.tag));
+            let again = install_olo(&prefix, Some(&release), Vec::new, || panic!("installed twice")).unwrap();
+            assert_eq!(again["was"], true);
+        };
+        repair();
+        fs::remove_file(&record).unwrap();
+        repair();
+        fs::write(share.join("version"), "older").unwrap();
+        repair();
+    }
 
     const IN_SANDBOX: &str = "OLO_REX_LINK_TEST_IN_SANDBOX";
 
