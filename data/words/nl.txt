@@ -27570,3 +27570,12 @@ Kies afzonderlijke items buiten de prullenbak. Laat uw persoonlijke map en de ma
 
 Undoing…
 Ongedaan maken…
+
+No items.
+Geen items.
+
+No item selected
+Geen item geselecteerd
+
+Sync with 1Password?
+Synchroniseren met 1Password?

@@ -27309,3 +27309,12 @@ Choose separate items outside the Trash. Leave your home folder and folders that
 
 Undoing…
 取り消し中…
+
+No items.
+項目がありません。
+
+No item selected
+項目が選択されていません
+
+Sync with 1Password?
+1Password と同期しますか？

@@ -9102,3 +9102,6 @@ Tracker didn’t confirm the request. Check the Trash before trying again.
 Tracker needs file names in UTF-8.
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 Undoing…
+No items.
+No item selected
+Sync with 1Password?

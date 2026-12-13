@@ -21187,7 +21187,7 @@ applied
 angewendet
 
 as in 1Password's sidebar, or its UUID
-wie in der Seitenleiste von 1Password, oder seine UUID
+Name aus der 1Password-Seitenleiste oder UUID
 
 as it goes
 so schnell es geht
@@ -27570,3 +27570,12 @@ Wählen Sie einzelne Objekte außerhalb des Papierkorbs. Lassen Sie Ihren persö
 
 Undoing…
 Wird rückgängig gemacht …
+
+No items.
+Keine Objekte.
+
+No item selected
+Kein Objekt ausgewählt
+
+Sync with 1Password?
+Mit 1Password synchronisieren?

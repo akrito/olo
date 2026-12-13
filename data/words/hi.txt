@@ -27573,3 +27573,12 @@ Choose separate items outside the Trash. Leave your home folder and folders that
 
 Undoing…
 बदलाव वापस लिया जा रहा है…
+
+No items.
+कोई आइटम नहीं।
+
+No item selected
+कोई आइटम नहीं चुना गया
+
+Sync with 1Password?
+1Password से सिंक करें?

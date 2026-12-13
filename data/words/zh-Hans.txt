@@ -27309,3 +27309,12 @@ Choose separate items outside the Trash. Leave your home folder and folders that
 
 Undoing…
 正在撤销…
+
+No items.
+没有项目。
+
+No item selected
+未选择项目
+
+Sync with 1Password?
+与 1Password 同步吗？

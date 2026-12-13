@@ -27309,3 +27309,12 @@ Choose separate items outside the Trash. Leave your home folder and folders that
 
 Undoing…
 실행 취소 중…
+
+No items.
+항목이 없습니다.
+
+No item selected
+선택한 항목 없음
+
+Sync with 1Password?
+1Password와 동기화할까요?

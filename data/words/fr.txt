@@ -21187,7 +21187,7 @@ applied
 appliqué
 
 as in 1Password's sidebar, or its UUID
-comme dans la barre latérale de 1Password, ou son UUID
+Nom dans le volet de 1Password ou UUID
 
 as it goes
 aussi vite que possible
@@ -27574,3 +27574,12 @@ Choisissez des éléments distincts hors de la corbeille. Laissez en place votre
 
 Undoing…
 Annulation…
+
+No items.
+Aucun élément.
+
+No item selected
+Aucun élément sélectionné
+
+Sync with 1Password?
+Synchroniser avec 1Password ?

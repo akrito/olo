@@ -21187,7 +21187,7 @@ applied
 applicato
 
 as in 1Password's sidebar, or its UUID
-come nella barra laterale di 1Password, oppure il suo UUID
+Nome nella barra laterale di 1Password o UUID
 
 as it goes
 senza limite
@@ -27575,3 +27575,12 @@ Scegli elementi separati fuori dal cestino. Lascia al loro posto la cartella per
 
 Undoing…
 Annullamento…
+
+No items.
+Nessun elemento.
+
+No item selected
+Nessun elemento selezionato
+
+Sync with 1Password?
+Sincronizzare con 1Password?

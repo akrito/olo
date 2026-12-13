@@ -27575,3 +27575,12 @@ Elija elementos separados fuera de la papelera. No mueva su carpeta personal ni 
 
 Undoing…
 Deshaciendo…
+
+No items.
+No hay elementos.
+
+No item selected
+Ningún elemento seleccionado
+
+Sync with 1Password?
+¿Sincronizar con 1Password?

@@ -584,7 +584,7 @@ impl MainView {
         if !any && cancel_to {
             extra = extra.child(note("With no account chosen, Passwords keeps its items only on this computer."));
         }
-        panel("passwords", "Sync with 1Password?", message.to_owned(), extra, short(cx), &self.panel_scroll)
+        panel("passwords", olo_kit::tr!("Sync with 1Password?"), message.to_owned(), extra, short(cx), &self.panel_scroll)
     }
 
     fn locked(&mut self, a: &mut Passwords, cx: &mut Cx<Self>) -> Element {
@@ -2045,7 +2045,7 @@ impl View for Detail {
             }
         }
         let Some(id) = a.selected.clone() else {
-            let text = if a.loading { "" } else { "No item selected" };
+            let text = if a.loading { "" } else { olo_kit::tr!("No item selected") };
             self.wake.at(None, cx, |_, _| {});
             let empty = canvas(move |g, b| {
                 let p = theme::palette();

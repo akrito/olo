@@ -28095,3 +28095,12 @@ Choose separate items outside the Trash. Leave your home folder and folders that
 
 Undoing…
 Отмена…
+
+No items.
+Нет элементов.
+
+No item selected
+Элемент не выбран
+
+Sync with 1Password?
+Синхронизировать с 1Password?

@@ -21187,7 +21187,7 @@ applied
 aplicado
 
 as in 1Password's sidebar, or its UUID
-como aparece na barra lateral do 1Password, ou o UUID
+Nome na barra lateral do 1Password ou UUID
 
 as it goes
 em andamento
@@ -27575,3 +27575,12 @@ Escolha itens separados fora da lixeira. Deixe no lugar a pasta pessoal e as pas
 
 Undoing…
 Desfazendo…
+
+No items.
+Nenhum item.
+
+No item selected
+Nenhum item selecionado
+
+Sync with 1Password?
+Sincronizar com o 1Password?
