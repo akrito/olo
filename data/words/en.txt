@@ -9243,3 +9243,22 @@ Discharging
 Full
 Not charging
 Hottest: {}
+Hit
+Hit (remote)
+Miss
+Not cacheable
+Miss: {}
+not supported by kache
+not a compile
+kache's own reason
+not recorded
+flags or features
+first build here
+a new compiler
+the environment
+a dependency changed
+its source changed
+build settings
+evicted from the store
+{n} builds
+{}, {}% hits

@@ -597,14 +597,18 @@ impl Kache {
             .iter()
             .map(|t| {
                 let n = t.hits + t.misses + t.incremental + t.others;
-                let rate = if t.hits + t.misses > 0 { format!(", {}% hits", (t.hits as f64 * 100.0 / (t.hits + t.misses) as f64).round()) } else { String::new() };
-                (t.name.clone().into(), format!("{} builds{rate}", style::thousands(n as usize)).into())
+                let mut builds = olo_kit::words::count(n, "1 build", "{n} builds");
+                if n >= 1000 {
+                    builds = builds.replace(&n.to_string(), &style::thousands(n as usize));
+                }
+                let summary = if t.hits + t.misses > 0 { olo_kit::tr!("{}, {}% hits", builds, (t.hits as f64 * 100.0 / (t.hits + t.misses) as f64).round()) } else { builds };
+                (t.name.clone().into(), summary.into())
             })
             .collect();
         let slowest: Vec<(olo_kit::SharedString, olo_kit::SharedString)> = day.slowest.iter().map(|(c, ms)| (c.clone().into(), data::span(*ms).into())).collect();
         // Why the misses missed, most first.
         let causes: Vec<(olo_kit::SharedString, olo_kit::SharedString)> =
-            day.causes.iter().take(data::TOP + 1).map(|(c, n)| (olo_kit::SharedString::from(sentence_case(c)), style::thousands(*n as usize).into())).collect();
+            day.causes.iter().take(data::TOP + 1).map(|(c, n)| (olo_kit::SharedString::from(sentence_case(olo_kit::words::tr(c))), style::thousands(*n as usize).into())).collect();
         // As many across as fit (one in a third of a screen's width); in
         // a window too short for them and the list (a third of its
         // height), they give way to the list.

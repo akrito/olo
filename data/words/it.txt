@@ -28001,3 +28001,61 @@ Non in carica
 
 Hottest: {}
 Temperatura più alta: {}
+
+Hit
+Riscontro
+
+Hit (remote)
+Riscontro (remoto)
+
+Miss
+Mancato riscontro
+
+Not cacheable
+Non memorizzabile in cache
+
+Miss: {}
+Mancato riscontro: {}
+
+not supported by kache
+non supportato da kache
+
+not a compile
+non è una compilazione
+
+kache's own reason
+motivo interno a kache
+
+not recorded
+non registrato
+
+flags or features
+opzioni o funzioni
+
+first build here
+prima build qui
+
+a new compiler
+nuovo compilatore
+
+the environment
+ambiente
+
+a dependency changed
+dipendenza cambiata
+
+its source changed
+sorgente modificato
+
+build settings
+impostazioni di build
+
+evicted from the store
+rimosso dalla cache
+
+{n} builds
+one: {n} build
+other: {n} build
+
+{}, {}% hits
+{}, {}% di riscontri

@@ -28527,3 +28527,63 @@ Not charging
 
 Hottest: {}
 Самый горячий датчик: {}
+
+Hit
+Попадание
+
+Hit (remote)
+Попадание (удалённое)
+
+Miss
+Промах
+
+Not cacheable
+Кеширование невозможно
+
+Miss: {}
+Промах: {}
+
+not supported by kache
+kache не поддерживает
+
+not a compile
+не компиляция
+
+kache's own reason
+внутренняя причина kache
+
+not recorded
+нет записи
+
+flags or features
+флаги или функции
+
+first build here
+первая сборка здесь
+
+a new compiler
+новый компилятор
+
+the environment
+окружение
+
+a dependency changed
+изменилась зависимость
+
+its source changed
+изменился код
+
+build settings
+параметры сборки
+
+evicted from the store
+вытеснено из кеша
+
+{n} builds
+one: {n} сборка
+few: {n} сборки
+many: {n} сборок
+other: {n} сборки
+
+{}, {}% hits
+{}, попаданий {} %

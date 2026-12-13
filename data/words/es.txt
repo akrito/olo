@@ -28001,3 +28001,61 @@ Sin cargar
 
 Hottest: {}
 Mayor temperatura: {}
+
+Hit
+Acierto
+
+Hit (remote)
+Acierto (remoto)
+
+Miss
+Fallo de caché
+
+Not cacheable
+No se puede guardar en caché
+
+Miss: {}
+Fallo de caché: {}
+
+not supported by kache
+incompatible con kache
+
+not a compile
+no es una compilación
+
+kache's own reason
+motivo interno de kache
+
+not recorded
+sin registrar
+
+flags or features
+opciones o funciones
+
+first build here
+primera compilación aquí
+
+a new compiler
+nuevo compilador
+
+the environment
+entorno
+
+a dependency changed
+cambió una dependencia
+
+its source changed
+cambió el código
+
+build settings
+ajustes de compilación
+
+evicted from the store
+expulsado de la caché
+
+{n} builds
+one: {n} compilación
+other: {n} compilaciones
+
+{}, {}% hits
+{}, {} % de aciertos

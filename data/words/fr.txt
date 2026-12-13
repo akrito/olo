@@ -28000,3 +28000,61 @@ Pas en charge
 
 Hottest: {}
 Le plus chaud : {}
+
+Hit
+Succès
+
+Hit (remote)
+Succès (distant)
+
+Miss
+Défaut de cache
+
+Not cacheable
+Mise en cache impossible
+
+Miss: {}
+Défaut de cache : {}
+
+not supported by kache
+non pris en charge par kache
+
+not a compile
+pas une compilation
+
+kache's own reason
+motif interne à kache
+
+not recorded
+non enregistré
+
+flags or features
+options ou fonctions
+
+first build here
+première compilation ici
+
+a new compiler
+nouveau compilateur
+
+the environment
+environnement
+
+a dependency changed
+dépendance modifiée
+
+its source changed
+source modifiée
+
+build settings
+options de compilation
+
+evicted from the store
+retiré du cache
+
+{n} builds
+one: {n} compilation
+other: {n} compilations
+
+{}, {}% hits
+{}, {} % de succès

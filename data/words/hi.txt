@@ -27999,3 +27999,61 @@ Not charging
 
 Hottest: {}
 सबसे गर्म: {}
+
+Hit
+हिट
+
+Hit (remote)
+हिट (रिमोट)
+
+Miss
+मिस
+
+Not cacheable
+कैश नहीं कर सकते
+
+Miss: {}
+मिस: {}
+
+not supported by kache
+kache में समर्थित नहीं
+
+not a compile
+संकलन नहीं
+
+kache's own reason
+kache का अपना कारण
+
+not recorded
+दर्ज नहीं
+
+flags or features
+फ़्लैग या सुविधाएँ
+
+first build here
+यहाँ पहला बिल्ड
+
+a new compiler
+नया कंपाइलर
+
+the environment
+परिवेश
+
+a dependency changed
+निर्भरता बदली
+
+its source changed
+स्रोत बदला
+
+build settings
+बिल्ड सेटिंग
+
+evicted from the store
+कैश से हटाया गया
+
+{n} builds
+one: {n} बिल्ड
+other: {n} बिल्ड
+
+{}, {}% hits
+{}, {}% हिट

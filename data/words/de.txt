@@ -20524,7 +20524,7 @@ Why
 Warum
 
 Why misses missed
-Warum Fehltreffer fehlten
+Gründe für Fehltreffer
 
 Wi-Fi
 WLAN
@@ -27996,3 +27996,61 @@ Wird nicht geladen
 
 Hottest: {}
 Am heißesten: {}
+
+Hit
+Treffer
+
+Hit (remote)
+Treffer (entfernt)
+
+Miss
+Fehltreffer
+
+Not cacheable
+Nicht speicherbar
+
+Miss: {}
+Fehltreffer: {}
+
+not supported by kache
+von kache nicht unterstützt
+
+not a compile
+kein Kompiliervorgang
+
+kache's own reason
+interner Grund von kache
+
+not recorded
+nicht erfasst
+
+flags or features
+Flags oder Funktionen
+
+first build here
+erster Build hier
+
+a new compiler
+neuer Compiler
+
+the environment
+Umgebung
+
+a dependency changed
+Abhängigkeit geändert
+
+its source changed
+Quelltext geändert
+
+build settings
+Build-Einstellungen
+
+evicted from the store
+aus Cache entfernt
+
+{n} builds
+one: {n} Build
+other: {n} Builds
+
+{}, {}% hits
+{}, {} % Treffer

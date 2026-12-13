@@ -27732,3 +27732,60 @@ Not charging
 
 Hottest: {}
 温度最高：{}
+
+Hit
+命中
+
+Hit (remote)
+命中（远程）
+
+Miss
+未命中
+
+Not cacheable
+无法缓存
+
+Miss: {}
+未命中：{}
+
+not supported by kache
+kache 不支持
+
+not a compile
+非编译任务
+
+kache's own reason
+kache 自身原因
+
+not recorded
+未记录
+
+flags or features
+标志或功能
+
+first build here
+首次在此构建
+
+a new compiler
+新编译器
+
+the environment
+环境
+
+a dependency changed
+依赖项已更改
+
+its source changed
+源代码已更改
+
+build settings
+构建设置
+
+evicted from the store
+已从缓存中移除
+
+{n} builds
+other: {n} 次构建
+
+{}, {}% hits
+{}，命中率 {}%

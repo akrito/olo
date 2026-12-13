@@ -27732,3 +27732,60 @@ Not charging
 
 Hottest: {}
 최고 온도: {}
+
+Hit
+적중
+
+Hit (remote)
+적중(원격)
+
+Miss
+미적중
+
+Not cacheable
+캐시 불가
+
+Miss: {}
+미적중: {}
+
+not supported by kache
+kache 미지원
+
+not a compile
+컴파일 대상 아님
+
+kache's own reason
+kache 내부 사유
+
+not recorded
+기록 없음
+
+flags or features
+플래그 또는 기능
+
+first build here
+여기서 첫 빌드
+
+a new compiler
+새 컴파일러
+
+the environment
+환경
+
+a dependency changed
+의존성 변경
+
+its source changed
+소스 변경
+
+build settings
+빌드 설정
+
+evicted from the store
+캐시에서 제거됨
+
+{n} builds
+other: 빌드 {n}회
+
+{}, {}% hits
+{}, 적중률 {}%

@@ -133,22 +133,21 @@ impl Event {
     /// compiler asked a question), else not cacheable.
     pub fn said(&self) -> String {
         let result = match self.result.as_str() {
-            "local_hit" => "Hit",
-            "remote_hit" => "Hit (remote)",
-            "miss" => "Miss",
-            "passthrough" if self.incremental() => "Built incrementally",
-            "passthrough" if self.passthrough.as_deref().is_some_and(|r| r.starts_with("rustdoc")) => "Documentation",
-            "passthrough" if self.passthrough.as_deref().is_some_and(|r| r.starts_with("not-a-compile")) => "Not a compile",
-            "passthrough" => "Not cacheable",
-            "dup" => "Shared",
-            "error" => "Error",
+            "local_hit" => olo_kit::words::tr("Hit"),
+            "remote_hit" => olo_kit::words::tr("Hit (remote)"),
+            "miss" => match self.cause {
+                Some(c) => return olo_kit::tr!("Miss: {}", olo_kit::words::tr(c)),
+                None => olo_kit::words::tr("Miss"),
+            },
+            "passthrough" if self.incremental() => olo_kit::words::tr("Built incrementally"),
+            "passthrough" if self.passthrough.as_deref().is_some_and(|r| r.starts_with("rustdoc")) => olo_kit::words::tr("Documentation"),
+            "passthrough" if self.passthrough.as_deref().is_some_and(|r| r.starts_with("not-a-compile")) => olo_kit::words::tr("Not a compile"),
+            "passthrough" => olo_kit::words::tr("Not cacheable"),
+            "dup" => olo_kit::words::tr("Shared"),
+            "error" => olo_kit::words::tr("Error"),
             other => other,
         };
-        // (A miss says why: "Miss: its source changed".)
-        match self.cause {
-            Some(c) if self.result == "miss" => format!("{result}: {c}"),
-            _ => result.to_owned(),
-        }
+        result.to_owned()
     }
 }
 
@@ -176,14 +175,14 @@ pub fn causes(events: &mut [Event]) {
             let alike = last_alike.get(&(e.ident, flags(e))).copied();
             events[i].cause = Some(match (e.miss_reason.as_deref(), alike, last.get(&e.ident)) {
                 (Some(r), ..) if r != "other" => match r {
-                    "unsupported" => "not supported by kache",
-                    "not-a-compile" => "not a compile",
-                    _ => "kache's own reason",
+                    "unsupported" => olo_kit::en!("not supported by kache"),
+                    "not-a-compile" => olo_kit::en!("not a compile"),
+                    _ => olo_kit::en!("kache's own reason"),
                 },
-                _ if e.keys.is_empty() => "not recorded",
+                _ if e.keys.is_empty() => olo_kit::en!("not recorded"),
                 (_, Some(j), _) => changed(&events[j].keys, &e.keys),
-                (_, None, Some(_)) => "flags or features",
-                (_, None, None) => "first build here",
+                (_, None, Some(_)) => olo_kit::en!("flags or features"),
+                (_, None, None) => olo_kit::en!("first build here"),
             });
         }
         if !events[i].keys.is_empty() {
@@ -198,19 +197,19 @@ fn changed(before: &[(u8, u64)], now: &[(u8, u64)]) -> &'static str {
     let get = |keys: &[(u8, u64)], field: &str| KEY_FIELDS.iter().position(|f| *f == field).and_then(|i| keys.iter().find(|(k, _)| *k as usize == i).map(|(_, v)| *v));
     let differs = |field: &str| get(before, field) != get(now, field);
     if differs("compiler") {
-        "a new compiler"
+        olo_kit::en!("a new compiler")
     } else if differs("args") {
-        "flags or features"
+        olo_kit::en!("flags or features")
     } else if differs("env_deps") {
-        "the environment"
+        olo_kit::en!("the environment")
     } else if differs("externs") {
-        "a dependency changed"
+        olo_kit::en!("a dependency changed")
     } else if differs("sources") {
-        "its source changed"
+        olo_kit::en!("its source changed")
     } else if before != now {
-        "build settings"
+        olo_kit::en!("build settings")
     } else {
-        "evicted from the store"
+        olo_kit::en!("evicted from the store")
     }
 }
 
@@ -1000,6 +999,16 @@ pub fn made_up(now: u64) -> Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn build_results_use_the_language_of_the_window() {
+        crate::test_language::in_language("de", || {
+            let mut events = [Event { result: "miss".into(), keys: vec![(0, 1)], ..Event::default() }, Event { result: "Running".into(), ..Event::default() }];
+            causes(&mut events);
+            assert_eq!(events[0].said(), "Fehltreffer: erster Build hier");
+            assert_eq!(events[1].said(), "Running");
+        });
+    }
 
     /// The Store card shows what kache's budget counts, as its trigger
     /// counts it (the study's numbers: 418 GB of blobs, 118 GB of it held

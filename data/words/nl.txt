@@ -27996,3 +27996,61 @@ Laadt niet op
 
 Hottest: {}
 Warmst: {}
+
+Hit
+Treffer
+
+Hit (remote)
+Treffer (extern)
+
+Miss
+Misser
+
+Not cacheable
+Niet te cachen
+
+Miss: {}
+Misser: {}
+
+not supported by kache
+niet ondersteund door kache
+
+not a compile
+geen compilatie
+
+kache's own reason
+eigen reden van kache
+
+not recorded
+niet vastgelegd
+
+flags or features
+vlaggen of functies
+
+first build here
+eerste build hier
+
+a new compiler
+nieuwe compiler
+
+the environment
+omgeving
+
+a dependency changed
+afhankelijkheid gewijzigd
+
+its source changed
+broncode gewijzigd
+
+build settings
+buildinstellingen
+
+evicted from the store
+uit cache verwijderd
+
+{n} builds
+one: {n} build
+other: {n} builds
+
+{}, {}% hits
+{}, {}% treffers

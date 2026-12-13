@@ -27732,3 +27732,60 @@ Not charging
 
 Hottest: {}
 最高温度：{}
+
+Hit
+ヒット
+
+Hit (remote)
+ヒット（リモート）
+
+Miss
+ミス
+
+Not cacheable
+キャッシュ不可
+
+Miss: {}
+ミス：{}
+
+not supported by kache
+kache 未対応
+
+not a compile
+コンパイル対象外
+
+kache's own reason
+kache 固有の理由
+
+not recorded
+記録なし
+
+flags or features
+フラグまたは機能
+
+first build here
+ここで初のビルド
+
+a new compiler
+新しいコンパイラ
+
+the environment
+環境
+
+a dependency changed
+依存関係の変更
+
+its source changed
+ソースの変更
+
+build settings
+ビルド設定
+
+evicted from the store
+キャッシュから削除
+
+{n} builds
+other: ビルド{n}回
+
+{}, {}% hits
+{}、ヒット率{}%
