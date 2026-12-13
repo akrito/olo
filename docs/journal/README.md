@@ -17,6 +17,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *19:42* — In this sample Tracker alert, the kit left the comma at the start of the second line.
 
 ![A Japanese alert before the line break fix](2026-12-13/194210-a-japanese-alert-before-the-line-break-fix.png)
+### Armada gives the selected screen room in a quarter tile
+
+*19:28* — When the preview would be too short, choose a screen in the list to see its tabs. The back arrow returns to the list with that screen still selected.
+
+![Armada gives the selected screen room in a quarter tile](2026-12-13/192819-armada-gives-the-selected-screen-room-in-a-quart.png)
+
+### Armada’s blank preview before the fix
+
+*19:28* — In a quarter tile, the list and the two rows of header controls left too little room to read History, Stats or Vault Passwords.
+
+![Armada’s blank preview before the fix](2026-12-13/192818-armada-s-blank-preview-before-the-fix.png)
 
 ### Armada names the status settings to restore
 

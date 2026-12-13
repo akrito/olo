@@ -108,6 +108,29 @@ fn plan_pane_chrome(pane_w: f32, pane_h: f32, is_live_running: bool, live_only_w
     PaneChromeLayout { outer_py, outer_gap, hide_subtitle, hide_footer_caption: false, compact_inline_tabs: false, wrap_buttons, live_only: false }
 }
 
+impl PaneChromeLayout {
+    fn tab_content_height(self, height: f32, hide_header_actions: bool) -> f32 {
+        let header = if hide_header_actions {
+            HEADER_H
+        } else if self.wrap_buttons {
+            HEADER_H + HEADER_BTN_GAP + m::CONTROL_HEIGHT
+        } else if self.hide_subtitle {
+            COMPACT_HEADER_H
+        } else {
+            HEADER_H
+        };
+        height - 2.0 * self.outer_py - header - self.outer_gap - olo_kit::widgets::TAB_HEIGHT - 2.0 * m::WINDOW_INSET
+    }
+}
+
+/// Can History, Stats and Passwords show a title and the first line below it?
+/// A narrow pane puts the header buttons on a row of their own.
+pub fn fits_tab_rows(width: f32, height: f32) -> bool {
+    let layout = plan_pane_chrome(width, height, false, false);
+    let rows = (style::PLAIN_SIZE + style::DETAIL_SIZE) * style::LINE_HEIGHT + 3.0 * m::TIGHT;
+    layout.tab_content_height(height, false) >= rows
+}
+
 /// A compact status as room allows (`fits`). For running screens the green dot
 /// can stand for the state, leaving room for the owner. For stopped or
 /// disconnected screens keep the state word first. If no whole part fits, the
@@ -3934,18 +3957,9 @@ fn analytical_live_fit_scale(pane_w: f32, pane_h: f32, hide_header_actions: bool
         let h = (tab_outer_h - tab_h - 2.0 * frame_pts - 2.0 * COMPACT_WELL_PAD).max(1.0);
         (w, h)
     } else {
-        let header_h = if hide_header_actions {
-            HEADER_H
-        } else if layout.wrap_buttons {
-            HEADER_H + HEADER_BTN_GAP + m::CONTROL_HEIGHT
-        } else if layout.hide_subtitle {
-            COMPACT_HEADER_H
-        } else {
-            HEADER_H
-        };
         let live_gap = if layout.outer_gap < m::SPACING { layout.outer_gap } else { m::SPACING };
         let w = (pane_w - 4.0 * m::WINDOW_INSET).max(1.0);
-        let tab_content_h = (pane_h - 2.0 * layout.outer_py - header_h - layout.outer_gap - tab_h - 2.0 * m::WINDOW_INSET).max(1.0);
+        let tab_content_h = layout.tab_content_height(pane_h, hide_header_actions).max(1.0);
         let h = (tab_content_h - live_gap - m::CONTROL_HEIGHT).max(1.0);
         (w, h)
     };

@@ -237,6 +237,8 @@ struct SavedWindowState {
     /// independent of the sidebar's Show Stopped).
     #[serde(default)]
     screens_show_stopped: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    screen: Option<screens_tab::SavedScreen>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1100,11 +1102,7 @@ impl ArmadaApp {
                 }
             }
         }
-        let screens_pane = crate::screens_tab::ScreensPane::new(
-            saved.as_ref().map(|s| s.screens_query.clone()).unwrap_or_default(),
-            saved.as_ref().is_some_and(|s| s.screens_show_stopped),
-            cx,
-        );
+        let screens_pane = crate::screens_tab::ScreensPane::new(saved.as_ref(), cx);
 
         let standalone_csd = needs_standalone_csd(standalone);
         let app_release_display = olo_armada_proto::release::format_release_name(
@@ -4621,6 +4619,7 @@ impl View for ArmadaApp {
                 .collect(),
             screens_query: self.screens_pane.query().to_owned(),
             screens_show_stopped: self.screens_pane.show_stopped(),
+            screen: self.saved_screen(),
         };
         serde_json::to_string(&saved).ok()
     }
