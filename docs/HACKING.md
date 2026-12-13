@@ -11277,9 +11277,14 @@ the hints' badges. They are the windows themselves, scaled
 workspaces are unmapped, and get frame callbacks from
 `overview_frames`. Windows showing glide from where they are (`Cell::from`,
 eased) and back on leaving; the rest, the panes and the letters fade.
-The window chosen (under the pointer, else picked with the arrows, at
-first the focused one) is ringed in the focus colour with its title on a
-tooltip's plate at its foot.
+Click or drag the name below a preview as you would the window. If the
+rows don't fit or no preview has room for an ellipsis, the pane gives
+that space back to the pictures. Only the pictures respond to a drag
+in that pane. The chosen window (under the pointer, picked with the
+arrows or initially focused) gets a focus ring and a plate behind its
+name when shown. Neither moves the pictures. Long names lose text in the
+middle at grapheme boundaries. A bundle panel shows the bundle's name
+and stays open when picked. The window behind it keeps its title private.
 
 A window dragged (the left button held past `DRAG_START`, 4 points:
 less is a click) follows the pointer over everything, the pane under it
@@ -11298,7 +11303,7 @@ step aside (`Overview::moving`). Agents read the pane as
 `OverviewPane::new` and drag with `synthetic` down, moves and up.
 
 A click on a window, its letter or Return makes it the active window on
-its workspace (`close_overview(Some)`, which `restore`s it); Esc, its
+its workspace (`close_overview(Some)` calls `restore_visible_tab`). Esc, its
 shortcut again or a click on nothing leaves everything as it was. Keys go to it before
 the keymap (`overview_key`, swallowing their releases too), except its
 own shortcut and modifiers; clicks on Deskbar and other layers over it
@@ -11306,11 +11311,13 @@ go through, and anything else that chooses a window or a workspace
 meanwhile (Deskbar, an agent) makes it step aside next frame
 (`overview_interrupted`), gliding back to the desktop as it is then.
 While it is out, `render::space_elements` draws its elements in place of
-the windows of the displays it shows, front first: letters, the chosen
-one's ring and title, windows, pane names, edges and fills, then the
+the windows of the displays it shows. It draws the letters and focus
+ring in front of the windows, then names, edges and fills, then the
 dim over the desktop (Deskbar and other top layers stay above).
 `{"type":"overview"}` tells agents what it shows: each pane, and each
-window's frame, workspace, letter and whether it is chosen. The bench
+window's frame, workspace, letter and whether it is chosen. The frame
+still bounds the picture alone. The `title` field gives the full name
+behind the caption. The bench
 (`tools/dev/bench`) times its frames opening, walked and leaving.
 
 ## Key repeat (app_server key_repeat.rs; Olo's smithay; the kit's Wayland client)

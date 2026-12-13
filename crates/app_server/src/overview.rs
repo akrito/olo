@@ -65,9 +65,8 @@ const GAP: f64 = 24.0;
 const LABEL: f64 = 24.0;
 const SPACING: f64 = 16.0;
 const FONT: f32 = 12.0;
-/// How far in from a window's foot its title's plate (`tabtip::plate`)
-/// sits.
-const PLATE_IN: f64 = 8.0;
+/// A gap below the ring and room for the chosen name's plate.
+const CAPTION: f64 = RING_OUT + crate::tabtip::GAP + crate::tabtip::PLATE_H;
 /// How far in from a window's corner its letter sits.
 const LETTER_IN: f64 = 6.0;
 /// The ring round the window chosen: how far out and how thick.
@@ -112,6 +111,9 @@ pub struct Cell {
     /// glides from there; one on another workspace fades in.
     pub from: Option<Rect>,
     pub to: Rect,
+    /// The caption belongs to the hit target, outside the live picture.
+    caption: f64,
+    name: String,
     pub letter: Option<char>,
     /// Its place in the stacking, front highest, while it glides.
     z: usize,
@@ -170,10 +172,54 @@ struct Drawn {
     key: (i64, u64),
     badges: HashMap<char, (MemoryRenderBuffer, (i32, i32))>,
     names: HashMap<(String, bool), (MemoryRenderBuffer, (i32, i32))>,
-    title: Option<((u64, String, i32), (MemoryRenderBuffer, (i32, i32)))>,
+    captions: HashMap<u64, Option<Caption>>,
     /// Single pixels stretched into lines and fills, each used once a
     /// frame (an element's id is its buffer's).
     solids: HashMap<[u8; 4], Vec<MemoryRenderBuffer>>,
+}
+
+type Picture = (MemoryRenderBuffer, (i32, i32));
+
+struct Caption {
+    plain: Picture,
+    plate: Picture,
+}
+
+impl Caption {
+    fn minimum_width(scale: f64) -> f64 {
+        let pad = (crate::tabtip::PAD * scale).round();
+        let ellipsis = text::measure("…", FONT * scale as f32, false).ceil();
+        (2.0 * pad + f64::from(ellipsis)) / scale
+    }
+
+    fn new(p: &olo_theme::Palette, name: &str, width: i32, scale: f64) -> Option<Self> {
+        let pad = (crate::tabtip::PAD * scale).round() as i32;
+        let shown = text::middle(name, FONT * scale as f32, false, width - 2 * pad);
+        if shown.is_empty() {
+            return None;
+        }
+        let plate = crate::tabtip::plate(p, &shown, width, scale)?;
+        Some(Self { plain: picture(&name_pixmap(p, &shown, false, scale), false), plate: picture(&plate, true) })
+    }
+}
+
+impl WindowElement {
+    /// A panel borrows a client's frame. Even while its painter is busy,
+    /// the name belongs to the panel and never to the client behind it.
+    fn overview_name(&self) -> String {
+        let name = match &self.decoration().bundle {
+            Some(slot) if slot.panel || slot.hidden => slot.face.panel_name().unwrap_or_default(),
+            _ => self.title(),
+        };
+        let name = if name.trim().is_empty() { crate::twitcher::app_label(&self.app_id()) } else { name };
+        if name.is_empty() {
+            olo_kit_base::tr!("Unknown app").to_owned()
+        } else if name.contains(char::is_control) {
+            name.replace(char::is_control, " ")
+        } else {
+            name
+        }
+    }
 }
 
 /// Ease out: fast, then settling.
@@ -224,10 +270,22 @@ pub fn panes(area: Rect, n: usize, aspect: f64) -> Vec<Rect> {
 /// Where each window (`frames`, where they are) goes in `pane`: all at
 /// one scale, at most `most`, in rows in the order they stand (top to
 /// bottom, then left to right), each row and the whole centred.
-pub fn spread(pane: Rect, frames: &[Rect], most: f64) -> Vec<Rect> {
+fn spread(pane: Rect, frames: &[Rect], most: f64, min_name: f64) -> (Vec<Rect>, f64) {
     if frames.is_empty() {
-        return Vec::new();
+        return (Vec::new(), 0.0);
     }
+    let pictures = spread_rows(pane, frames, most, CAPTION, SPACING);
+    if pictures.iter().all(|r| r.size.w >= 1.0 && r.size.h >= 1.0) && pictures.iter().any(|r| r.size.w >= min_name) {
+        return (pictures, CAPTION);
+    }
+    // No room for the rows, or even one ellipsis. Give the space back
+    // to the pictures, leaving room for the focus ring between them.
+    let gap = (2.0 * RING_OUT).min(pane.size.w / (frames.len() + 2) as f64).min(pane.size.h / 3.0);
+    (spread_rows(pane, frames, most, 0.0, gap), 0.0)
+}
+
+fn spread_rows(pane: Rect, frames: &[Rect], most: f64, caption: f64, gap: f64) -> Vec<Rect> {
+    let pane: Rect = Rectangle::new((pane.loc.x + gap, pane.loc.y + gap).into(), ((pane.size.w - 2.0 * gap).max(1.0), (pane.size.h - 2.0 * gap).max(1.0)).into());
     let middle = |r: &Rect| (r.loc.y + r.size.h / 2.0, r.loc.x + r.size.w / 2.0);
     let mut order: Vec<usize> = (0..frames.len()).collect();
     // (total_cmp: a sort panics on an order that isn't total, a NaN's.)
@@ -244,9 +302,9 @@ pub fn spread(pane: Rect, frames: &[Rect], most: f64) -> Vec<Rect> {
                 return None;
             }
             match rows.last_mut() {
-                Some(row) if width + SPACING + w <= pane.size.w => {
+                Some(row) if width + gap + w <= pane.size.w => {
                     row.push(i);
-                    width += SPACING + w;
+                    width += gap + w;
                 }
                 _ => {
                     rows.push(vec![i]);
@@ -255,7 +313,7 @@ pub fn spread(pane: Rect, frames: &[Rect], most: f64) -> Vec<Rect> {
             }
         }
         let tallest = |row: &Vec<usize>| row.iter().map(|&i| frames[i].size.h * s).fold(0.0, f64::max);
-        let height = rows.iter().map(tallest).sum::<f64>() + (rows.len() - 1) as f64 * SPACING;
+        let height = rows.iter().map(tallest).sum::<f64>() + rows.len() as f64 * caption + (rows.len() - 1) as f64 * gap;
         (height <= pane.size.h).then_some(rows)
     };
     let (mut lo, mut hi) = (0.0, most);
@@ -274,18 +332,18 @@ pub fn spread(pane: Rect, frames: &[Rect], most: f64) -> Vec<Rect> {
     let s = lo;
     let rows = rows_at(s).unwrap_or_else(|| vec![order.clone()]);
     let heights: Vec<f64> = rows.iter().map(|row| row.iter().map(|&i| frames[i].size.h * s).fold(0.0, f64::max)).collect();
-    let total = heights.iter().sum::<f64>() + (rows.len() - 1) as f64 * SPACING;
+    let total = heights.iter().sum::<f64>() + rows.len() as f64 * caption + (rows.len() - 1) as f64 * gap;
     let mut y = pane.loc.y + (pane.size.h - total) / 2.0;
     let mut out = vec![Rect::default(); frames.len()];
     for (row, h) in rows.iter().zip(heights) {
-        let width = row.iter().map(|&i| frames[i].size.w * s).sum::<f64>() + (row.len() - 1) as f64 * SPACING;
+        let width = row.iter().map(|&i| frames[i].size.w * s).sum::<f64>() + (row.len() - 1) as f64 * gap;
         let mut x = pane.loc.x + (pane.size.w - width) / 2.0;
         for &i in row {
             let (w, wh) = (frames[i].size.w * s, frames[i].size.h * s);
             out[i] = Rectangle::new((x, y + (h - wh) / 2.0).into(), (w, wh).into());
-            x += w + SPACING;
+            x += w + gap;
         }
-        y += h + SPACING;
+        y += h + caption + gap;
     }
     out
 }
@@ -313,9 +371,13 @@ impl Overview {
         self.panes.iter().any(|p| p.output == output)
     }
 
-    /// The window at `pos` (global), at rest.
+    /// The window or caption at `pos` (global), at rest.
     fn cell_at(&self, pos: Point<f64, Logical>) -> Option<&Cell> {
-        self.cells.iter().find(|c| c.to.contains(pos))
+        self.cells.iter().find(|c| {
+            let mut hit = c.to;
+            hit.size.h += c.caption;
+            hit.contains(pos) && c.window.alive()
+        })
     }
 
     /// The pane at `pos` (global).
@@ -346,10 +408,8 @@ impl Overview {
         self.hovered.or(self.selected)
     }
 
-    /// What it shows on `output` (its top left at `origin`, global; at
-    /// `scale`), front first: the letters, the chosen window's title and
-    /// ring, the windows, the panes and their names, then the dim over
-    /// the desktop.
+    /// Draw the letters and focus ring ahead of the windows on `output`.
+    /// Keep captions behind the windows so a dragged window covers them.
     pub fn elements<R>(&self, renderer: &mut R, output: &Output, origin: Point<i32, Logical>, screen: Size<i32, Logical>) -> Vec<OutputRenderElements<R, WindowRenderElement<R>>>
     where
         R: Renderer + ImportAll + ImportMem,
@@ -400,6 +460,7 @@ impl Overview {
         };
         let settled = !self.leaving() && dragged.is_none();
         let chosen = self.chosen();
+        let show_names = t >= 1.0 && self.moved_at.is_none_or(|at| now.saturating_duration_since(at) >= OPEN);
         // The pane a dragged window would go to (not its own).
         let target = self.drag.as_ref().filter(|d| d.moved).and_then(|d| {
             let from = self.cells.iter().find(|c| c.window.id() == d.id)?;
@@ -425,23 +486,19 @@ impl Overview {
                 let at = phys(rect.loc.x + LETTER_IN, rect.loc.y + LETTER_IN);
                 front.extend(crate::render::picture(renderer, at, buffer, (*w, *h), Some(fade), Kind::Unspecified).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
             }
-            // The one chosen: ringed, its title whole on a plate at its
-            // foot: as wide as it needs, past the window's sides and kept
-            // on the display, cut short only past the display's width.
-            if settled && chosen == Some(cell.window.id()) {
-                let max_w = ((screen.w as f64 - 2.0 * crate::tabtip::MARGIN) * scale).floor() as i32;
-                let want = (cell.window.id(), cell.window.title(), max_w);
-                if drawn.title.as_ref().is_none_or(|(k, _)| *k != want) {
-                    let pm = crate::tabtip::plate(&palette, &want.1, max_w, scale);
-                    drawn.title = pm.map(|pm| (want.clone(), picture(&pm, true)));
+            let selected = settled && chosen == Some(cell.window.id());
+            // Keep captions off neighbouring windows during the glide.
+            if show_names && cell.caption > 0.0 && dragged != Some(cell.window.id()) {
+                let caption = drawn.captions.entry(cell.window.id()).or_insert_with(|| Caption::new(&palette, &cell.name, constrain.size.w, scale));
+                if let Some(caption) = caption {
+                    let (buffer, (w, h)) = if selected { &caption.plate } else { &caption.plain };
+                    let x = constrain.loc.x + (constrain.size.w - *w) / 2;
+                    let centre = rect.loc.y + rect.size.h + cell.caption - crate::tabtip::PLATE_H / 2.0;
+                    let y = ((centre - origin.y as f64) * scale - *h as f64 / 2.).round();
+                    back.extend(crate::render::picture(renderer, (x as f64, y).into(), buffer, (*w, *h), Some(fade), Kind::Unspecified).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
                 }
-                if let Some((_, (buffer, (w, h)))) = &drawn.title {
-                    let pw = *w as f64 / scale;
-                    let (left, right) = (origin.x as f64 + crate::tabtip::MARGIN, (origin.x + screen.w) as f64 - crate::tabtip::MARGIN - pw);
-                    let x = (rect.loc.x + rect.size.w / 2.0 - pw / 2.0).clamp(left, right.max(left));
-                    let y = rect.loc.y + rect.size.h - PLATE_IN - *h as f64 / scale;
-                    front.extend(crate::render::picture(renderer, phys(x, y), buffer, (*w, *h), Some(fade), Kind::Unspecified).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
-                }
+            }
+            if selected {
                 let out = Rectangle::new((rect.loc.x - RING_OUT, rect.loc.y - RING_OUT).into(), (rect.size.w + 2.0 * RING_OUT, rect.size.h + 2.0 * RING_OUT).into());
                 let r = device(out);
                 let k = ((RING * scale).round() as i32).max(1);
@@ -538,7 +595,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.hints.close();
         }
         let (panes_out, cells) = self.overview_layout();
-        let focused = self.focused_window().map(|w| w.id());
+        let focused = self.focused_bundle().or_else(|| self.focused_window()).map(|w| w.id());
         self.overview = Some(Overview {
             opened: Instant::now(),
             closing: None,
@@ -598,6 +655,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             let mut workspaces: Vec<u32> = mine.iter().map(|m| m.1).chain([current]).collect();
             workspaces.sort();
             workspaces.dedup();
+            let min_name = Caption::minimum_width(output.current_scale().fractional_scale());
             let aspect = geo.size.w as f64 / geo.size.h.max(1) as f64;
             // New Workspace: a strip at the side, a pane of the display's
             // shape in its middle (the workspaces keep the rest).
@@ -613,15 +671,15 @@ impl<B: Backend + 'static> AnvilState<B> {
                 let in_it: Vec<_> = mine.iter().filter(|m| m.1 == *ws).collect();
                 let frames: Vec<Rect> = in_it.iter().map(|m| m.2).collect();
                 let most = rect.size.w / geo.size.w.max(1) as f64;
-                // Kept off the pane's edge, by as much as from each other.
-                let inside = Rectangle::new((rect.loc.x + SPACING, rect.loc.y + SPACING).into(), ((rect.size.w - 2.0 * SPACING).max(1.0), (rect.size.h - 2.0 * SPACING).max(1.0)).into());
+                let (pictures, caption) = spread(rect, &frames, most, min_name);
                 // In reading order, so the letters run as the eye does (a
                 // row's windows share their middle).
-                let mut placed: Vec<_> = in_it.iter().zip(spread(inside, &frames, most)).collect();
+                let mut placed: Vec<_> = in_it.iter().zip(pictures).collect();
                 placed.sort_by(|a, b| (a.1.loc.y + a.1.size.h / 2.0).total_cmp(&(b.1.loc.y + b.1.size.h / 2.0)).then(a.1.loc.x.total_cmp(&b.1.loc.x)));
                 for (m, to) in placed {
                     let z = stacking.iter().position(|s| s == &m.0).map_or(0, |i| i + 1);
-                    cells.push(Cell { window: m.0.clone(), output: output.name(), workspace: *ws, from: m.3, to, letter: None, z, prev: None });
+                    let caption = if to.size.w >= min_name { caption } else { 0.0 };
+                    cells.push(Cell { window: m.0.clone(), output: output.name(), workspace: *ws, from: m.3, to, caption, name: m.0.overview_name(), letter: None, z, prev: None });
                 }
                 let name = olo_protocol::workspace_name(number, *ws);
                 panes_out.push(Pane { output: output.name(), workspace: *ws, name, rect, current: *ws == current, new: false });
@@ -631,6 +689,12 @@ impl<B: Backend + 'static> AnvilState<B> {
             cell.letter = Some(c);
         }
         (panes_out, cells)
+    }
+
+    pub(crate) fn overview_resized(&mut self) {
+        if self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+            self.overview_relayout(None);
+        }
     }
 
     /// Laid out again where things are now (a window moved to another
@@ -647,9 +711,27 @@ impl<B: Backend + 'static> AnvilState<B> {
                 _ => o.cells.iter().find(|x| x.window == c.window).map(|x| x.to),
             };
         }
+        for display in o.drawn.get_mut().values_mut() {
+            display.captions.clear();
+        }
         (o.panes, o.cells, o.moved_at, o.hovered) = (panes, cells, Some(Instant::now()), None);
         self.sight_changed = true;
         self.backend_data.wake(None);
+    }
+
+    /// Follow the same changes as the window list. A moving picture
+    /// doesn't need its title read or shaped again.
+    pub(crate) fn overview_names_changed(&mut self) {
+        let Some(o) = &mut self.overview else { return };
+        for cell in &mut o.cells {
+            let name = cell.window.overview_name();
+            if name != cell.name {
+                cell.name = name;
+                if let Some(display) = o.drawn.get_mut().get_mut(&cell.output) {
+                    display.captions.remove(&cell.window.id());
+                }
+            }
+        }
     }
 
     /// A press on a window let go: picked, if it didn't move; else put on
@@ -699,7 +781,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         // Leaving first, so what the choice sets off doesn't leave again.
         o.closing = Some((now, o.progress(now)));
         if let Some(w) = chosen.filter(|w| w.alive()) {
-            self.restore(&w);
+            self.restore_visible_tab(&w);
         }
         // The windows showing now glide back to their places.
         let shown: Vec<(u64, Option<Rect>)> =
@@ -884,7 +966,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     fn pick_from_overview(&mut self, w: WindowElement, key: u32) {
         if self.keymap.chord_now(key).ctrl {
             self.keymap.ctrl_used();
-            self.restore(&w);
+            self.restore_visible_tab(&w);
             self.make_main(&w);
         }
         self.close_overview(Some(w));
@@ -918,7 +1000,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 .filter(|c| c.window.alive())
                 .map(|c| olo_protocol::OverviewWindow {
                     id: c.window.id(),
-                    title: c.window.title(),
+                    title: c.name.clone(),
                     app_id: c.window.app_id(),
                     output: c.output.clone(),
                     workspace: c.workspace,
@@ -996,11 +1078,14 @@ mod tests {
         let pane = r(0.0, 0.0, 800.0, 500.0);
         // Three windows on top of each other.
         let frames = [r(100.0, 100.0, 900.0, 600.0), r(150.0, 150.0, 900.0, 600.0), r(200.0, 120.0, 400.0, 300.0)];
-        let out = spread(pane, &frames, 0.5);
-        for (i, a) in out.iter().enumerate() {
-            assert!(pane.contains_rect(*a), "{a:?}");
-            for b in &out[i + 1..] {
-                assert!(!a.overlaps(*b), "{a:?} {b:?}");
+        let (out, caption) = spread(pane, &frames, 0.5, Caption::minimum_width(1.0));
+        assert_eq!(caption, CAPTION);
+        for (i, mut a) in out.iter().copied().enumerate() {
+            a.size.h += CAPTION;
+            assert!(pane.contains_rect(a), "{a:?}");
+            for mut b in out[i + 1..].iter().copied() {
+                b.size.h += CAPTION;
+                assert!(!a.overlaps(b), "{a:?} {b:?}");
             }
         }
         // One scale for all: their sizes keep their proportions.
@@ -1010,11 +1095,30 @@ mod tests {
     }
 
     #[test]
+    fn dense_workspace_keeps_all_nine_windows_pickable() {
+        // Five workspaces at 640 × 400 and eight at 800 × 500, both
+        // below a 26 pt Deskbar. The last pane fits two caption rows
+        // only by shrinking every picture below the width of a caption.
+        let frames = [r(0., 0., 400., 240.); 9];
+        for (w, h) in [(113.28, 58.8), (122.67, 64.67), (140., 84.)] {
+            let pane = r(0., 0., w + 2. * SPACING, h + 2. * SPACING);
+            let (pictures, caption) = spread(pane, &frames, 0.22, Caption::minimum_width(2.));
+            assert_eq!(caption, 0.);
+            assert_eq!(pictures.len(), frames.len());
+            for (i, picture) in pictures.iter().enumerate() {
+                assert!(picture.size.w >= 14. && picture.size.h >= 8., "{pane:?} {picture:?}");
+                assert!(pane.contains_rect(*picture));
+                assert!(pictures[i + 1..].iter().all(|other| !picture.overlaps(*other)));
+            }
+        }
+    }
+
+    #[test]
     fn a_lone_window_keeps_to_the_most() {
         let pane = r(0.0, 0.0, 800.0, 500.0);
-        let out = spread(pane, &[r(0.0, 0.0, 400.0, 300.0)], 0.5);
+        let (out, _) = spread(pane, &[r(0.0, 0.0, 400.0, 300.0)], 0.5, Caption::minimum_width(1.0));
         assert_eq!(out[0].size, (200.0, 150.0).into());
         // Centred.
-        assert_eq!(out[0].loc, (300.0, 175.0).into());
+        assert_eq!(out[0].loc, (300.0, 175.0 - CAPTION / 2.).into());
     }
 }

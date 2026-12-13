@@ -679,6 +679,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let areas = self.usable_areas();
         if areas != self.usable_told {
             self.usable_told = areas.clone();
+            self.overview_resized();
             self.ipc.broadcast(olo_protocol::Event::UsableAreasChanged { areas });
         }
     }

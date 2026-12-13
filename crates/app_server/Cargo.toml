@@ -50,6 +50,7 @@ olo-theme.workspace = true
 olo-xdg.workspace = true
 tiny-skia = "0.12"
 cosmic-text = "0.19"
+unicode-segmentation = "1.13"
 olo-images.workspace = true
 # Smithay's libinput, with the newer options (three-finger drag, plugins).
 input = { version = "0.10", optional = true, features = ["libinput_1_30"] }

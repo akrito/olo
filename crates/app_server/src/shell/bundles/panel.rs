@@ -254,34 +254,6 @@ impl Layout {
     }
 }
 
-/// Keep the end of a path, window number or distinguishing suffix.
-fn middle(value: &str, size: f32, bold: bool, available: i32) -> String {
-    if width(value, size, bold) <= available {
-        return value.to_owned();
-    }
-    if available < width("…", size, bold) {
-        return String::new();
-    }
-    let chars: Vec<_> = value.chars().collect();
-    let both = |n: usize| chars[..n / 2].iter().chain([&'…']).chain(&chars[chars.len() - n.div_ceil(2)..]).collect::<String>();
-    // No need to shape a long title over and over. Grow the part
-    // we keep until it reaches the edge, then narrow the interval.
-    let (mut lo, mut hi) = (0, chars.len().min(8));
-    while hi < chars.len() && width(&both(hi), size, bold) <= available {
-        lo = hi;
-        hi = (hi * 2).min(chars.len());
-    }
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        if width(&both(mid), size, bold) <= available {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    both(lo)
-}
-
 fn label(image: &mut Pixmap, area: Area, value: &str, ink: Rgba, size: f32, bold: bool, centre: bool) -> bool {
     if area.w <= 0 || area.h < size.ceil() as i32 || value.is_empty() {
         return !value.is_empty();
@@ -294,7 +266,7 @@ fn label(image: &mut Pixmap, area: Area, value: &str, ink: Rgba, size: f32, bold
     } else {
         value
     };
-    let said = middle(value, size, bold, area.w);
+    let said = text::middle(value, size, bold, area.w);
     let x = if centre { area.x + (area.w - width(&said, size, bold)) / 2 } else { area.x };
     text::draw(image, &said, x as f32, text::top_for_centre(area.y as f32 + area.h as f32 / 2., size, bold), size, bold, ink);
     said != value
@@ -333,7 +305,7 @@ impl Layout {
                 let hint = mix(p.panel_text, bg, if p.is_dark() { 0.6 } else { 0.5 });
                 label(image, field, &self.placeholder, hint, font, false, false);
             } else {
-                let value = middle(&data.filter, font, false, field.w - line);
+                let value = text::middle(&data.filter, font, false, field.w - line);
                 label(image, field, &value, p.document_text, font, false, false);
                 if focused {
                     fill(image, field.x + width(&value, font, false), field.y + line * 3, line, field.h - line * 6, p.document_text);
@@ -482,7 +454,7 @@ impl Strip<'_> {
             return (full, self.has_icon && needed + (20. * scale).round() as i32 <= room);
         }
         let available = room - width(&count, size, true);
-        let short = if let Some(identity) = self.distinguish { identity.to_owned() } else { middle(self.name, size, true, available) };
+        let short = if let Some(identity) = self.distinguish { identity.to_owned() } else { text::middle(self.name, size, true, available) };
         let brief = format!("{}{count}", self.number);
         let suffix = self.number.to_string();
         if short.chars().count() < 5 || (self.name.contains(&suffix) && !short.contains(&suffix)) || width(&format!("{short}{count}"), size, true) > room {

@@ -163,6 +163,36 @@ pub fn top_for_centre(centre: f32, size: f32, bold: bool) -> f32 {
     })
 }
 
+/// Keep the end of a path, window number or distinguishing suffix.
+pub(crate) fn middle(value: &str, size: f32, bold: bool, available: i32) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    let width = |s: &str| measure(s, size, bold).ceil() as i32;
+    if width(value) <= available {
+        return value.to_owned();
+    }
+    if available < width("…") {
+        return String::new();
+    }
+    let chars: Vec<_> = value.graphemes(true).collect();
+    let both = |n: usize| format!("{}…{}", chars[..n / 2].concat(), chars[chars.len() - n.div_ceil(2)..].concat());
+    // No need to shape a long title over and over. Grow the part
+    // we keep until it reaches the edge, then narrow the interval.
+    let (mut lo, mut hi) = (0, chars.len().min(8));
+    while hi < chars.len() && width(&both(hi)) <= available {
+        lo = hi;
+        hi = (hi * 2).min(chars.len());
+    }
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if width(&both(mid)) <= available {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    both(lo)
+}
+
 /// Truncate with an ellipsis so the text fits in `max_width` pixels.
 pub fn ellipsize(text: &str, size: f32, bold: bool, max_width: f32) -> String {
     if measure(text, size, bold) <= max_width {
@@ -223,6 +253,17 @@ fn draw_with(fonts: &mut Fonts, pixmap: &mut Pixmap, text: &str, x: f32, y: f32,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overview_shortens_titles_without_splitting_accents_or_joined_emoji() {
+        let title = "e\u{301}👩🏽‍💻".repeat(6);
+        for width in (8..140).step_by(4) {
+            let shown = middle(&title, 12., false, width);
+            assert!(measure(&shown, 12., false) <= width as f32);
+            assert!(shown.replace("e\u{301}", "").replace("👩🏽‍💻", "").trim_matches('…').is_empty(), "{shown}");
+        }
+        assert_eq!(middle(&title, 12., false, 70).matches('…').count(), 1);
+    }
 
     /// Tabs' titles at every scale, light and dark, bold and plain,
     /// written out to look at (`cargo test -p app_server --lib

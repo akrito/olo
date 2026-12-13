@@ -1109,6 +1109,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let changed = infos != self.last_window_infos;
         self.sync_bundles(&infos, changed);
         if changed {
+            self.overview_names_changed();
             self.backend_data.wake(None);
             crate::twitcher::prewarm(infos.iter().map(|i| i.app_id.as_str()));
             self.sync_toplevel_handles(&infos);
@@ -1424,6 +1425,12 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.twitch.is_none() {
             self.expose_bundle_window(window);
         }
+        self.restore_visible_tab(window);
+    }
+
+    /// The overview picks the visible frame. If it shows a bundle,
+    /// leave the keyboard on its panel and the client behind it.
+    pub(crate) fn restore_visible_tab(&mut self, window: &WindowElement) {
         self.overview_interrupted();
         // On another of its display's workspaces: the display goes there.
         if !self.shows(window)

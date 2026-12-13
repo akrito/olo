@@ -43,8 +43,8 @@ const DELAY: Duration = Duration::from_millis(500);
 /// The plate, in points: its text's size, its height and side padding,
 /// and how far under the tab it sits.
 const FONT: f32 = 12.0;
-const PLATE_H: f64 = 20.0;
-const PAD: f64 = 6.0;
+pub(crate) const PLATE_H: f64 = 20.0;
+pub(crate) const PAD: f64 = 6.0;
 pub(crate) const GAP: f64 = 4.0;
 /// Kept this far from the display's edges.
 pub(crate) const MARGIN: f64 = 8.0;

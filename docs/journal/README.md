@@ -18,6 +18,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Passwords asked again after an upgrade](2026-12-13/214904-passwords-asked-again-after-an-upgrade.png)
 
+### Window names in the overview
+
+*21:45* — The overview now shows a name under each window. Click a name to switch to that window or drag it to another workspace. If two names match, each picture has its own letter.
+
+![Window names in the overview](2026-12-13/214518-window-names-in-the-overview.png)
+
 ### Typing continues after leaving a tab bundle
 
 *20:31* — After the same switch, the message bar reads “abcjk”. When Super or Alt comes up, app_server tells the window that has the keyboard.

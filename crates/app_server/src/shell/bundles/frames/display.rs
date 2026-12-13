@@ -118,6 +118,10 @@ impl Face {
         }
     }
 
+    pub(crate) fn panel_name(&self) -> Option<String> {
+        self.scene.borrow().as_ref().map(|s| s.panel.name.clone())
+    }
+
     pub fn layout(&self) -> std::cell::Ref<'_, Layout> {
         std::cell::Ref::map(self.scene.borrow(), |s| &s.as_ref().unwrap().layout)
     }

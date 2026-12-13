@@ -946,3 +946,65 @@ fn a_shortened_bundle_name_shows_above_the_open_document() {
         assert!(label < document, "the document covers the bundle tip");
     });
 }
+
+#[test]
+fn overview_names_and_picks_the_panel_instead_of_its_backing_client() {
+    isolated("input_handler::bundle_input_tests::overview_names_and_picks_the_panel_instead_of_its_backing_client", || {
+        let mut rig = Rig::start();
+        let (_clients, _) = bundle(&mut rig);
+        panel_choice(&mut rig, None, olo_protocol::TabChoice::NamesOnly);
+        let state = &mut rig.state;
+        let front = state.focused_bundle().unwrap();
+        let name = state.bundles.of(front.id()).unwrap().automatic_name(crate::twitcher::app_label);
+        state.open_overview();
+        let info = state.overview_info();
+        let [panel] = info.windows.as_slice() else { panic!("expected one bundle panel") };
+        assert_eq!(panel.title, name);
+        assert!(panel.chosen);
+        let f = panel.frame;
+        state.warp_pointer(((f.x + f.width / 2) as f64, (f.y + f.height + 14) as f64).into());
+        for down in [true, false] {
+            assert!(state.overview_button(0x110, down));
+        }
+        assert!(!state.overview_info().shown);
+        assert_eq!(state.focused_bundle(), Some(front));
+    });
+}
+
+#[test]
+fn overview_drag_by_caption_moves_only_the_picked_twin() {
+    isolated("input_handler::bundle_input_tests::overview_drag_by_caption_moves_only_the_picked_twin", || {
+        let mut rig = Rig::start();
+        let mut a = Window::framed(&mut rig, 0);
+        let mut b = Window::framed(&mut rig, 1);
+        let title = "Cafe\u{301} 👩🏽‍💻";
+        a.title(&mut rig, title);
+        b.title(&mut rig, title);
+        let state = &mut rig.state;
+        state.open_overview();
+        let info = state.overview_info();
+        let [first, second] = info.windows.as_slice() else { panic!("expected both windows") };
+        assert_eq!(first.title, title);
+        assert_eq!(second.title, title);
+        assert_ne!(first.letter, second.letter);
+        let f = first.frame;
+        state.warp_pointer(((f.x + f.width / 2) as f64, (f.y + f.height + 14) as f64).into());
+        state.overview_pointer();
+        assert!(state.overview_info().windows[0].chosen);
+        assert!(state.overview_button(0x110, true));
+        let target = info.panes.iter().find(|p| p.new && p.output == second.output).unwrap();
+        let p = target.frame;
+        state.warp_pointer(((p.x + p.width / 2) as f64, (p.y + p.height / 2) as f64).into());
+        state.overview_pointer();
+        assert!(state.overview_button(0x110, false));
+        let after = state.overview_info();
+        let moved = after.windows.iter().find(|w| w.id == first.id).unwrap();
+        assert_eq!((&moved.output, moved.workspace), (&target.output, target.workspace));
+        assert!(after.windows.iter().any(|w| w.id == second.id && w.workspace == second.workspace && w.output == second.output));
+        a.title(&mut rig, "Garden");
+        rig.state.tick();
+        let info = rig.state.overview_info();
+        assert_eq!(info.windows.iter().find(|w| w.id == first.id).unwrap().title, "Garden");
+        assert_eq!(info.windows.iter().find(|w| w.id == second.id).unwrap().title, title);
+    });
+}
