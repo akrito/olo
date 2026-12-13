@@ -130,7 +130,12 @@ impl ArmadaApp {
         if show_program {
             row = row.child(StringView::new(program).small(true).beside(style::PLAIN_SIZE).dim(true).height(HEAD_ROW));
         }
-        row = row.child(div().w(px(state_w.min((left - name_w - m::TIGHT).max(0.0)))).child(word)).children(beside.into_iter().map(caution_state));
+        let available = (left - name_w - m::TIGHT).max(0.0);
+        // Keep the whole deadline when the sidebar gives way to the selected agent.
+        if state_w > available && matches!(agent.state, AgentState::QuotaExhausted { reset_at: Some(_), .. }) {
+            word = word.wrap(true);
+        }
+        row = row.child(div().w(px(state_w.min(available))).child(word)).children(beside.into_iter().map(caution_state));
         let typing = compact.then(|| people::typing_here(self.people.typing(&agent.tree_id, &agent.handle))).flatten();
         let here = self.people.on_agent(&agent.tree_id, &agent.handle);
         let mut spare = left - name_w - state_w - m::TIGHT;

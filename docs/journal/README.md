@@ -28,6 +28,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *19:28* — In a quarter tile, the list and the two rows of header controls left too little room to read History, Stats or Vault Passwords.
 
 ![Armada’s blank preview before the fix](2026-12-13/192818-armada-s-blank-preview-before-the-fix.png)
+### Sharing dates in Armada’s Vault
+
+*19:46* — Change the language or switch between the 12- and 24-hour clocks and the open Vault updates its dates. Sharing deadlines in another year include the year. In narrow windows, Share can move to a second line. The sidebar shows the quota reset time, with the full message in a tip.
+
+![Sharing dates in Armada’s Vault](2026-12-13/194604-sharing-dates-in-armada-s-vault.png)
 
 ### Armada names the status settings to restore
 

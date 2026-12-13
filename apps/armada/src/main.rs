@@ -60,6 +60,9 @@ mod term_sync;
 mod terminal_copies;
 mod terminal_view;
 #[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+#[cfg(test)]
 mod test_dir;
 mod transfers;
 mod transport;
@@ -3634,7 +3637,23 @@ impl ArmadaApp {
                     Some(typing) => (typing.clone(), typing, true),
                     None => {
                         let (line, stands) = agent_line_in(agent, project_root);
-                        (line.clone(), line, stands)
+                        // Keep the deadline whole in a narrow sidebar. A menu that needs
+                        // an answer still comes first. The tip and the tree keep the full line.
+                        let fits = |s: &str| style::text_width(s.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)) <= sub_max;
+                        let drawn = if let AgentState::QuotaExhausted { reset_at: Some(at), .. } = agent.state
+                            && !fits(&line)
+                        {
+                            if agent.state.limit_menu_stands() {
+                                olo_kit::tr!("Its menu needs you: out of quota").to_owned()
+                            } else {
+                                let when = olo_kit::when::ahead(at.div_euclid(1000), olo_kit::when::now(), olo_kit::when::twenty_four_hour());
+                                let until = olo_kit::tr!("Until {}", when);
+                                if fits(&until) { until } else if fits(&when) { when } else { olo_kit::tr!("Out of quota").to_owned() }
+                            }
+                        } else {
+                            line.clone()
+                        };
+                        (drawn, line, stands)
                     }
                 }
             };
@@ -3648,7 +3667,13 @@ impl ArmadaApp {
             } else {
                 style::secondary_text(&p)
             };
-            style::label_fit_words(g, text_x, y2, style::Align::Left, sub_drawn, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_color, sub_max);
+            let font = style::ui_font(FontWeight::NORMAL);
+            let shown = style::fit_words(g, sub_drawn.into(), style::SMALL_SIZE, &font, sub_max);
+            let shortened = shown.as_ref() != sub_said;
+            let bounds = style::label(g, text_x, y2, style::Align::Left, shown, style::SMALL_SIZE, font, sub_color);
+            if shortened {
+                g.note_cut(sub_said.clone().into(), bounds);
+            }
 
             let with = if here.is_empty() { String::new() } else { format!(" {}", olo_kit::tr!("with {}", here.iter().map(|s| s.name.as_ref()).collect::<Vec<&str>>().join(", "))) };
             let state = if stands_in { format!("{} · ", agent_state_word(agent)) } else { String::new() };
@@ -9119,6 +9144,49 @@ mod tree_rows {
     }
 
     #[test]
+    fn unchanged_vault_rows_follow_the_clock() {
+        use crate::projects::test_host::{ask, drawn_at};
+        use chrono::TimeZone as _;
+        crate::test_language::in_language("en", || {
+            let _lint = olo_kit::lint::Lint::new();
+            let window = open_window(WindowOptions::new("Olo Agent Armada", 1180.0, 680.0), |cx| {
+                let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+                ArmadaApp::with_config(None, config, cx)
+            });
+            let added = chrono::Utc.with_ymd_and_hms(2025, 11, 18, 12, 0, 0).unwrap().timestamp_millis();
+            let end = chrono::Utc.with_ymd_and_hms(2099, 9, 18, 15, 21, 0).unwrap().timestamp_millis();
+            let vault: VaultSnapshot = serde_json::from_value(serde_json::json!({
+                "tree_id":"t", "owner_handle":"", "storage":"service", "items":[{
+                    "item_id":"v1", "tree_id":"t", "title":"Amber", "category":"login",
+                    "created_by":"sam", "created_at":added, "updated_at":added, "share":{"until":end}
+                }]
+            })).unwrap();
+            ask(&window, move |app, cx| {
+                olo_kit::clock::set_twenty_four_hour(false);
+                app.connecting = true;
+                app.active_tree = Some("t".into());
+                app.tab = MainTab::Vault;
+                app.vault = vault;
+                app.vault_changed();
+                cx.invalidate();
+            });
+            let row = || {
+                olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "Row").filter_map(|n| n.name).find(|s| s.contains("Amber")).expect("Amber in the Vault table")
+            };
+            drawn_at(&window, 1180.0, |ns| ns.iter().any(|n| n.name.as_deref().is_some_and(|s| s.contains("Amber"))));
+            let first = row();
+            assert!(first.contains("3:21") && !first.contains("15:21"), "{first}");
+            ask(&window, |_, cx| {
+                olo_kit::clock::set_twenty_four_hour(true);
+                cx.invalidate();
+            });
+            let after = row();
+            window.close();
+            assert!(after.contains("15:21") && after.contains("2099"), "after switching to 24 hours: {after}");
+        });
+    }
+
+    #[test]
     fn quota_reset_uses_the_local_clock_when_the_provider_also_gives_an_instant() {
         let state = |reset_at| AgentState::QuotaExhausted {
             provider: "codex".into(),
@@ -9127,10 +9195,27 @@ mod tree_rows {
             detail: "Resets Dec 18, 3:21 PM (UTC)".into(),
             dialog: None,
         };
-        use chrono::TimeZone as _;
-        let at = chrono::Utc.with_ymd_and_hms(2026, 12, 18, 15, 21, 0).unwrap().timestamp();
-        assert_eq!(reset_ahead(&state(Some(at * 1000)), at, true), Some(olo_kit::when::time(at, true)));
-        assert_eq!(reset_ahead(&state(None), at, true).as_deref(), Some("Dec 18, 3:21 PM (UTC)"));
+        crate::test_language::in_language("de", || {
+            use chrono::TimeZone as _;
+            let instant = |y, m, d| chrono::Utc.with_ymd_and_hms(y, m, d, 3, 21, 0).unwrap().timestamp();
+            let now = instant(2026, 12, 13);
+            let at = instant(2026, 12, 18);
+            let next = instant(2027, 1, 1);
+            let reset = |at, h24| reset_ahead(&state(Some(at * 1000)), now, h24).unwrap();
+            assert_eq!(reset(now, true), "03:21");
+            assert_eq!(reset(at, false), "18. Dez., 3:21 AM");
+            assert_eq!(reset(next, true), "1. Jan. 2027, 03:21");
+            olo_kit::words::set("ja");
+            assert_eq!(reset(at, true), "12月18日 03:21");
+            assert_eq!(reset(next, false), "2027年1月1日 午前3:21");
+            assert_eq!(reset_ahead(&state(None), now, true).as_deref(), Some("Dec 18, 3:21 PM (UTC)"));
+            let mut out = agent("sam", state(None));
+            assert_eq!(agent_attention(&out).unwrap(), "Dec 18, 3:21 PM (UTC)まで割り当てを使い切りました");
+            if let AgentState::QuotaExhausted { dialog, .. } = &mut out.state {
+                *dialog = Some(olo_armada_proto::CLAUDE_LIMIT_MENU_DIALOG.into());
+            }
+            assert_eq!(agent_attention(&out).unwrap(), "メニューがあなたを待っています：Dec 18, 3:21 PM (UTC)まで割り当てを使い切りました");
+        });
     }
 
     #[test]

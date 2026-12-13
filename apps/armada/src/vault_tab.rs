@@ -41,9 +41,7 @@ fn share_menu() -> Menu {
         )
 }
 
-/// What the tab keeps between two drawings of it: worked out when the Vault changes
-/// ([`ArmadaApp::vault_changed`]), not at each drawing (a measure of every item, a push from
-/// the host).
+/// Keep the labels and their measured widths between draws.
 pub struct VaultPane {
     items: ListModel,
     /// The item selected is to be brought into view at the next drawing (one just added,
@@ -56,6 +54,9 @@ pub struct VaultPane {
     /// Who added each, in words that tell an agent from a person.
     bys: Vec<String>,
     sharing: Vec<String>,
+    /// The language, clock and local day used for Added and Shared.
+    format: Option<(&'static str, bool, i32)>,
+    next_expiry: Option<i64>,
     /// How wide the short columns ask to be: as wide as the widest of what they hold.
     user_w: f32,
     place_w: f32,
@@ -75,6 +76,7 @@ impl Default for VaultPane {
     fn default() -> Self {
         VaultPane {
             items: ListModel::new(true), reveal: false, places: Vec::new(), added: Vec::new(), bys: Vec::new(), sharing: Vec::new(),
+            format: None, next_expiry: None,
             user_w: 90.0, place_w: 80.0, by_w: 80.0, added_w: 70.0, share_w: 74.0,
         }
     }
@@ -190,6 +192,11 @@ impl VaultReach {
     }
 }
 
+fn column_width<'a>(labels: impl Iterator<Item = &'a str>) -> f32 {
+    let widths = labels.map(|text| f32::from(style::text_width(text.to_owned(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))));
+    (widths.fold(0.0, f32::max) + 14.0).ceil()
+}
+
 /// The least room an item's title is given before a short column goes: an ordinary title's.
 const TITLE_ROOM: f32 = 160.0;
 
@@ -300,28 +307,39 @@ impl ArmadaApp {
             let ids: HashSet<_> = self.vault.items.iter().map(|item| &item.item_id).collect();
             self.selected_vault_items.retain(|id| ids.contains(id));
         }
-        let now = olo_kit::when::now();
-        let h24 = olo_kit::when::twenty_four_hour();
         let pane = &mut self.vault_pane;
         pane.places = self.vault.items.iter().map(|i| i.url.as_deref().map(place_of).unwrap_or_default()).collect();
+        pane.user_w = column_width(self.vault.items.iter().filter_map(|i| i.username.as_deref())).clamp(90.0, 180.0);
+        pane.place_w = column_width(pane.places.iter().map(String::as_str)).clamp(80.0, 180.0);
+        pane.format = None;
+    }
+
+    fn refresh_vault_labels(&mut self, now: i64) {
+        let pane = &mut self.vault_pane;
+        let language = olo_kit::words::current().code;
+        let h24 = olo_kit::when::twenty_four_hour();
+        let format = (language, h24, olo_kit::when::day_number(now));
+        if pane.format == Some(format) && pane.next_expiry.is_none_or(|end| end > now * 1000) {
+            return;
+        }
+        if pane.format.is_none_or(|old| old.0 != language) {
+            pane.bys = self.vault.items.iter().map(|i| if i.added_by_agent { olo_kit::tr!("agent {}", i.created_by) } else { i.created_by.clone() }).collect();
+            pane.by_w = column_width(pane.bys.iter().map(String::as_str)).clamp(80.0, 160.0);
+        }
+        pane.format = Some(format);
+        pane.next_expiry = None;
         pane.added = self.vault.items.iter().map(|i| olo_kit::when::short(i.created_at / 1000, now, h24)).collect();
         pane.sharing = self.vault.items.iter().map(|i| match i.share {
             VaultShare::On => olo_kit::words::tr("Shared").to_owned(),
-            VaultShare::Until(end) if end > now * 1000 => olo_kit::tr!("Until {}", olo_kit::when::date_and_time(end / 1000, now, h24)),
+            VaultShare::Until(end) if end > now * 1000 => {
+                pane.next_expiry = Some(pane.next_expiry.map_or(end, |earlier| earlier.min(end)));
+                olo_kit::tr!("Until {}", olo_kit::when::ahead(end / 1000, now, h24))
+            }
             _ => olo_kit::words::tr("Not Shared").to_owned(),
         }).collect();
-        // (Who added each, an agent told from a person, whom it may be named as: "agent
-        // b-api", the word first, so a name cut short in a narrow column still says it.)
-        pane.bys = self.vault.items.iter().map(|i| if i.added_by_agent { olo_kit::tr!("agent {}", i.created_by) } else { i.created_by.clone() }).collect();
-        let wide = |text: &str| f32::from(style::text_width(SharedString::from(text.to_owned()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)));
-        let widest = |texts: &mut dyn Iterator<Item = &str>| texts.map(wide).fold(0.0_f32, f32::max);
-        let users = widest(&mut self.vault.items.iter().filter_map(|i| i.username.as_deref()));
-        let bys = widest(&mut pane.bys.iter().map(String::as_str));
-        pane.user_w = (users + 14.0).ceil().clamp(90.0, 180.0);
-        pane.place_w = (widest(&mut pane.places.iter().map(String::as_str)) + 14.0).ceil().clamp(80.0, 180.0);
-        pane.by_w = (bys + 14.0).ceil().clamp(80.0, 160.0);
-        pane.added_w = (widest(&mut pane.added.iter().map(String::as_str)) + 14.0).ceil().clamp(70.0, 110.0);
-        pane.share_w = (widest(&mut pane.sharing.iter().map(String::as_str)) + 14.0).ceil().clamp(74.0, 150.0);
+        // The widest dates at 1× are Spanish. With the cell insets, Added needs 118 points and Shared needs 226.
+        pane.added_w = column_width(pane.added.iter().map(String::as_str)).clamp(70.0, 120.0);
+        pane.share_w = column_width(pane.sharing.iter().map(String::as_str)).clamp(74.0, 228.0);
     }
 
     /// The table's selection is made to say what is selected (by id), as the table is
@@ -439,6 +457,7 @@ impl ArmadaApp {
         // they hold asks, each going whole where there isn't room for it (where it signs in
         // first, then when it was added, then who added it, then its username).
         let table_w = avail_w - self.page_insets() - 4.0 - olo_kit::widgets::SCROLL_BAR;
+        self.refresh_vault_labels(olo_kit::when::now());
         let pane = &self.vault_pane;
         // (Kept in the order they are shown; dropped in the order named. Each as wide as its
         // title in the person's language too before the title's room is worked out: German's
@@ -583,6 +602,7 @@ impl ArmadaApp {
         let mut footer = div()
             .flex()
             .flex_row()
+            .flex_wrap()
             .items_center()
             .gap(px(m::TIGHT))
             .w_full()
