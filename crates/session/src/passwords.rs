@@ -424,7 +424,12 @@ mod tests {
             server
         });
         let transfer = links.begin(Role::Server, std::process::id() as i32).unwrap();
-        drop(old.join().unwrap());
+        // Keep the server alive until the session has read Prepared. Another
+        // test may have forked and still hold a copy of the socket until exec.
+        let old = old.join().unwrap();
+        // SAFETY: old owns the socket. End its writes even if a copy is open.
+        assert_eq!(unsafe { libc::shutdown(old.as_fd().as_raw_fd(), libc::SHUT_WR) }, 0);
+        drop(old);
         assert!(links.server_finished());
         let (new, server) = Link::local_pair().unwrap();
         links.server = Some(new);
