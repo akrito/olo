@@ -517,6 +517,75 @@ fn codex_takes_the_effort_saved_while_busy_or_stopped_on_its_next_start() {
     start("default");
 }
 
+const SLOW_MENU: &str = "Taking longer than expected...
+  1. Switch to a faster model
+› 2. Keep waiting";
+
+#[test]
+fn codex_slow_menu_words_in_a_reply_do_not_hold_a_message() {
+    let reply = "• The API rebuild is taking longer than expected.
+
+◦ Working (12s • esc to interrupt) · 1 background terminal running";
+    let rig = CodexWaitPty::new(CliKind::Codex, false, reply, false);
+    rig.draw("quote");
+    until("the reply above the composer", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("background terminal") && s.contains("Ask Codex to do anything")));
+    rig.wait_for_redraw_check();
+    let state = rig.state();
+    let message = "Check the rebuild for Sam.";
+    let receipt = rig.send(message);
+    assert_eq!(state, AgentState::Working, "{receipt:?}");
+    assert_ne!(receipt.status, DeliveryStatus::HeldWaitingApproval);
+    until("the message reached Codex", HANG_GUARD_SECS, &|| String::from_utf8_lossy(&rig.keys()).contains(message));
+}
+
+#[test]
+fn codex_slow_menu_uses_only_the_choices_under_its_heading() {
+    let screen = format!("• Kim asked about the slow menu.\n  1. Keep waiting\n  2. Switch to a faster model\n\n{SLOW_MENU}");
+    let rig = CodexWaitPty::new(CliKind::Codex, false, &screen, false);
+    rig.draw("menu");
+    until("the slow menu", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::SlowResponseMenu { .. }));
+    let action = Request::SlowMenuAction { tree_id: "site".into(), handle: "builder".into(), keep_waiting: true };
+    let reply = ask(&rig.eng, &agent_caller(&rig.eng, "site", "lead"), action);
+    assert!(reply.ok, "{reply:?}");
+    assert_eq!(rig.all_queued_bytes(), b"2\r");
+}
+
+#[test]
+fn codex_slow_menu_action_cannot_type_into_the_returned_composer() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, SLOW_MENU, false);
+    rig.draw("menu");
+    until("the slow menu", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::SlowResponseMenu { .. }));
+    // Hold the watch on the old menu while the PTY redraws.
+    struct Held<'a>(&'a deliver::AgentHold);
+    impl Drop for Held<'_> {
+        fn drop(&mut self) {
+            self.0.let_go();
+        }
+    }
+    rig.eng.look_hold.hold(("site".into(), "builder".into()));
+    let watch = Held(&rig.eng.look_hold);
+    assert!(rig.eng.look_hold.reached(HANG_GUARD_SECS));
+    let switch = || {
+        let action = Request::SlowMenuAction { tree_id: "site".into(), handle: "builder".into(), keep_waiting: false };
+        ask(&rig.eng, &agent_caller(&rig.eng, "site", "lead"), action)
+    };
+    std::fs::write(rig.dir.join("work/menu"), "Taking longer than expected...\n1. Keep waiting\n2. Switch to a faster model").unwrap();
+    rig.draw("menu");
+    until("the choices traded places", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("1. Keep waiting")));
+    assert_eq!(switch().error_code.as_deref(), Some("no_slow_menu"));
+    assert!(rig.all_queued_bytes().is_empty());
+    rig.draw("prompt");
+    until("the composer replaced the menu", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Ask Codex to do anything") && !s.contains("Keep waiting")));
+    let reply = switch();
+    let bytes = rig.all_queued_bytes();
+    assert_eq!(reply.error_code.as_deref(), Some("no_slow_menu"), "typed {bytes:?}");
+    assert!(bytes.is_empty());
+    assert!(matches!(rig.state(), AgentState::SlowResponseMenu { .. }));
+    drop(watch);
+    rig.wait_for_redraw_check();
+    assert!(!matches!(rig.state(), AgentState::SlowResponseMenu { .. }));
+}
+
 #[test]
 fn codex_faster_model_keeps_messages_until_the_picker_closes() {
     for auto_approve in [false, true] {

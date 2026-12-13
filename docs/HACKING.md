@@ -43700,6 +43700,11 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   `kept_because: persons_dialog` ("a dialog that is a person's to
   answer stands on its terminal"), which the app's status line says as
   "waits on you at its terminal", not as an approval to give.
+- **Codex's two-choice slow menu.** Armada holds messages only while
+  "Taking longer than expected..." and both numbered choices replace
+  the composer. The PTY writer checks their order again before sending
+  the digit and Return. If the menu has changed or gone, `oa slow-menu`
+  returns `no_slow_menu` and sends no keys.
 - **Codex's faster-model picker.** When Codex shows "Giving this
   request a little extra thought", Armada checks the complete picker,
   including all three choices and the footer, then presses `2`

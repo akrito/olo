@@ -1831,6 +1831,32 @@ fn extract_percent(s: &str) -> Option<f32> {
     None
 }
 
+// Codex replaces the composer with this menu. A prompt or work line below
+// the choices puts them in the transcript, even if the reply quotes all three rows.
+fn codex_slow_menu<'a>(lines: &[&'a str]) -> Option<[&'a str; 2]> {
+    let mut rows = lines.iter().rev().map(|line| line.trim()).filter(|line| !line.is_empty());
+    let second = rows.next()?;
+    let first = rows.next()?;
+    if !matches!(rows.next()?, "Taking longer than expected..." | "Taking longer than expected…") {
+        return None;
+    }
+    if first.starts_with('›') && second.starts_with('›') {
+        return None;
+    }
+    let first = first.strip_prefix("› ").unwrap_or(first).strip_prefix("1. ")?;
+    let second = second.strip_prefix("› ").unwrap_or(second).strip_prefix("2. ")?;
+    match [first, second] {
+        ["Keep waiting", "Switch to a faster model" | "Switch to faster model"]
+        | ["Switch to a faster model" | "Switch to faster model", "Keep waiting"] => Some([first, second]),
+        _ => None,
+    }
+}
+
+pub(crate) fn slow_menu_wait_first(screen: &str) -> Option<bool> {
+    let lines = olo_agent_screen::foreground_rows(olo_agent_screen::Agent::Codex, screen);
+    codex_slow_menu(&lines).map(|options| options[0] == "Keep waiting")
+}
+
 /// Resolve the 1-based menu option index for a slow-response menu strictly by its on-screen label.
 /// Refuses (`Err`) if the screen labels cannot be matched unambiguously — NEVER guesses a digit!
 pub fn find_slow_menu_choice(options: &[String], keep_waiting: bool) -> Result<usize, String> {
@@ -1998,7 +2024,6 @@ pub(crate) fn classify_screen_with_clock(cli: CliKind, screen_text: &str, prev_s
     // limit", seen, 0.174.)
     let err_lower = error_surface.to_ascii_lowercase().replace(['’', '‘'], "'");
     let says = |phrases: &[&str]| phrases.iter().any(|p| err_lower.contains(p));
-    let lower = screen_text.to_ascii_lowercase();
 
     // 0. Claude Code's menu at its account's usage limit: out of quota, the menu a person's
     // to answer (its 3 spends the account's usage credits), before anything else is read of
@@ -2066,8 +2091,8 @@ pub(crate) fn classify_screen_with_clock(cli: CliKind, screen_text: &str, prev_s
     }
 
     // 5. Codex slow-response model-switch menu (never auto-switch to faster model!).
-    if cli == CliKind::Codex && (lower.contains("taking longer than expected") || lower.contains("switch to a faster model")) {
-        let options = extract_numbered_options(screen_text);
+    if cli == CliKind::Codex && let Some(choices) = codex_slow_menu(&all_lines) {
+        let options = choices.into_iter().map(str::to_owned).collect();
         return (AgentState::SlowResponseMenu { options, raised_at: now_ms() }, compacted);
     }
 
@@ -2199,7 +2224,8 @@ pub(crate) fn classify_screen_with_clock(cli: CliKind, screen_text: &str, prev_s
     }
 
     // 8. Delegate standard Working/Blocked/Idle detection to `olo-agent-screen`.
-    let persons_dialog_stood = warning_stood || matches!(prev_state, AgentState::WaitingApproval(prev) if prev.tool.as_deref() == Some(TRUST_TOOL));
+    // A slow menu holds messages only while both choices are visible.
+    let keep_box = prev_state.on_box() && !matches!(prev_state, AgentState::SlowResponseMenu { .. });
     if let Some(agent_kind) = screen_agent(cli) {
         match olo_agent_screen::classify(agent_kind, screen_text) {
             olo_agent_screen::State::Working => (AgentState::Working, compacted),
@@ -2234,7 +2260,7 @@ pub(crate) fn classify_screen_with_clock(cli: CliKind, screen_text: &str, prev_s
             // lead's review of C, 2026-12-08.)
             // (So is a tool's box or a question, for a moment: the watch lets it go after
             // `BOX_KEPT_BLANK` of such looks, item 41.)
-            olo_agent_screen::State::Idle if (persons_dialog_stood || prev_state.on_box()) && !olo_agent_screen::at_prompt(agent_kind, screen_text) => (prev_state.clone(), compacted),
+            olo_agent_screen::State::Idle if keep_box && !olo_agent_screen::at_prompt(agent_kind, screen_text) => (prev_state.clone(), compacted),
             olo_agent_screen::State::Idle => (AgentState::Idle, compacted),
         }
     } else if cli == CliKind::Pi {
@@ -2863,6 +2889,22 @@ mod tests {
         assert!(too_old_for_auto(CliKind::Claude, claude).is_some_and(|said| said.starts_with("Claude Code on this host is too old for its auto mode") && said.contains("claude update")));
         assert!(too_old_for_auto(CliKind::Codex, codex).is_some_and(|said| said.contains("Full Permissions")));
         assert_eq!(too_old_for_auto(CliKind::Claude, "error: option '--model <model>' argument 'x' is invalid."), None);
+    }
+
+    #[test]
+    fn codex_slow_menu_leaves_on_the_first_read_without_its_choices() {
+        let menu = "Taking longer than expected...\n1. Keep waiting\n2. Switch to a faster model";
+        let (open, _) = classify_screen(CliKind::Codex, menu, &AgentState::Working);
+        assert!(matches!(open, AgentState::SlowResponseMenu { .. }));
+        for screen in [
+            "",
+            "• We can SWITCH TO A FASTER MODEL.",
+            "Taking longer than expected...\n1. Keep waiting",
+            &format!("{menu}\n\n› Ask Codex to do anything\n  GPT-5.5 default · ~/work"),
+        ] {
+            let (state, _) = classify_screen(CliKind::Codex, screen, &open);
+            assert!(!matches!(state, AgentState::SlowResponseMenu { .. }), "{screen:?} kept the menu open");
+        }
     }
 
     #[test]

@@ -4954,13 +4954,23 @@ impl ArmadaEngine {
             Request::SlowMenuAction { tree_id, handle, keep_waiting } => {
                 self.require_lead_or_operator(Some(&tree_id), caller, "slow_menu")?;
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                let no_menu = || ("no_slow_menu".to_owned(), format!("No matching slow-response menu is visible for `{handle}`. No keys were sent."));
                 let AgentState::SlowResponseMenu { ref options, .. } = ag.state else {
-                    return Err(("no_slow_menu".into(), format!("`{handle}` is not on a slow-response menu")));
+                    return Err(no_menu());
                 };
-                // Choose option strictly by its on-screen label — NEVER guess digit 1 vs 2!
-                let choice_idx = find_slow_menu_choice(options, keep_waiting).map_err(|e| ("ambiguous_slow_menu".into(), e))?;
-                if let Some(sess) = self.ptys.get(&tree_id, &handle) {
-                    let _ = sess.write_input(format!("{choice_idx}\r").into_bytes());
+                if ag.manifest.cli != CliKind::Codex || options.len() != 2 {
+                    return Err(no_menu());
+                }
+                let sess = self.ptys.get(&tree_id, &handle).filter(|s| s.is_alive()).ok_or_else(no_menu)?;
+                let choice_idx = find_slow_menu_choice(options, keep_waiting).map_err(|_| no_menu())?;
+                // The watch can be a frame behind. Check the order again in the
+                // PTY writer so neither key can go to a different choice or a prompt.
+                let allows: olo_armada_pty::session::ScreenAllowsInput = match (choice_idx, keep_waiting) {
+                    (1, true) | (2, false) => |screen, _| crate::harness::slow_menu_wait_first(screen) == Some(true),
+                    _ => |screen, _| crate::harness::slow_menu_wait_first(screen) == Some(false),
+                };
+                if !sess.write_checked_input(format!("{choice_idx}\r").into_bytes(), allows, sess.human_input()).map_err(|e| ("pty_write_err".into(), e.to_string()))? {
+                    return Err(no_menu());
                 }
                 ag.state = AgentState::Working;
                 self.db.save_agent(&mut ag).map_err(dbe)?;
