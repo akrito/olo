@@ -55,7 +55,7 @@ fn disc(c: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
             continue;
         }
         match rows.last_mut() {
-            Some(last) if f32::from(last.left()) == left && f32::from(last.right()) == right && f32::from(last.bottom()) == top => last.size.height = last.size.height + px(1.0),
+            Some(last) if f32::from(last.left()) == left && f32::from(last.right()) == right && f32::from(last.bottom()) == top => last.size.height += px(1.0),
             _ => rows.push(Bounds::new(point(px(left), px(top)), size(px(right - left), px(1.0)))),
         }
     }
