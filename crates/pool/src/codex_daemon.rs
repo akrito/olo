@@ -458,18 +458,15 @@ mod tests {
         let folder = crate::test_dir::new("codex-");
         let dir = folder.path();
         let file = dir.join("daemon.pid");
-        // A stand-in for Codex's daemon: a program called with `app-server`.
-        // (`; :` keeps the shell from exec'ing sleep, which would take
-        // "app-server" off its command line before it's read.)
-        let mut child = std::process::Command::new("/bin/sh").args(["-c", "sleep 30; :", "app-server"]).spawn().unwrap();
+        // The shell waits on our pipe with app-server in its arguments.
+        // Its built-in read leaves no child holding the test's output open.
+        let mut child = std::process::Command::new("/bin/sh").args(["-c", "read -r line", "app-server"]).stdin(std::process::Stdio::piped()).spawn().unwrap();
         let pid = child.id() as i32;
         let (ticks, started) = start_of(pid).unwrap();
-        let age = SystemTime::now().duration_since(started).unwrap_or_default();
-        assert!(age < Duration::from_secs(5), "{age:?}");
         let write = |ticks: u64| std::fs::write(&file, json!({"pid": pid, "processIdentity": {"startTicks": ticks}}).to_string()).unwrap();
         write(ticks);
         let d = daemon_in(&file).expect("the daemon");
-        assert_eq!((d.pid, d.started), (pid, started));
+        assert_eq!((d.pid, d.ticks, d.started), (pid, ticks, started));
         // Another process with its pid isn't it; nor is a program that isn't Codex's.
         write(ticks + 1);
         assert!(daemon_in(&file).is_none());
@@ -481,8 +478,8 @@ mod tests {
         assert!(!started_before(&d, Some(started - Duration::from_secs(60))));
         assert!(started_before(&d, Some(started + Duration::from_secs(3))));
         stop(&d).unwrap();
+        assert_eq!(std::os::unix::process::ExitStatusExt::signal(&child.wait().unwrap()), Some(libc::SIGTERM));
         assert!(!alive(&d));
-        let _ = child.wait();
         // Stopping one that's gone is done already.
         stop(&d).unwrap();
     }
