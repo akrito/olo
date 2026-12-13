@@ -27477,3 +27477,51 @@ Olo's boot splash couldn't be drawn
 
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
 無法將 Olo 設為您的工作階段（{}）。請從登入畫面的齒輪選單選擇 Olo。
+
+Read Olo’s licence. To install Olo, you must agree to it.
+請閱讀 Olo 授權條款。您必須同意條款才能安裝 Olo。
+
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+Olo 會安裝在您的個人專屬檔案夾（~/.local）。每次登入時都可以選擇 Olo 或目前的桌面。
+
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+Olo 會安裝在您的個人專屬檔案夾（~/.local）。每次登入時都可以選擇 Olo 或 GNOME。
+
+The new version will replace Olo {}.
+新版本將取代 Olo {}。
+
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+請儲存工作並關閉其他程式，然後按一下「開始」。安裝程式只會要求輸入一次管理者密碼。您可以隨時停止並繼續安裝。
+
+{} The Installer will update the existing copy.
+{}安裝程式會更新現有版本。
+
+Olo needs about 9 GB. Your home folder has {} GB free.
+Olo 需要約 9 GB。您的個人專屬檔案夾有 {} GB 可用空間。
+
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+透過 Olo 登入也會解鎖其鑰匙圈。目前的登入畫面會保留。
+
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+透過 Olo 登入也會解鎖其鑰匙圈。GNOME 登入畫面（GDM）會保留。
+
+Show Olo’s picture instead of the usual one when the computer starts.
+電腦啟動時顯示 Olo 的圖片，取代原有圖片。
+
+These repositories are already available for NVIDIA drivers and more video formats.
+提供 NVIDIA 驅動程式及更多影片格式支援的套件庫已可用。
+
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+加入套件庫以取得 NVIDIA 驅動程式及更多影片格式支援。這部電腦配有 NVIDIA 顯示卡。
+
+Add repositories for NVIDIA drivers and more video formats.
+加入套件庫以取得 NVIDIA 驅動程式及更多影片格式支援。
+
+Version {}
+版本 {}
+
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+Olo 是秉持 BeOS 精神的桌面，快速、輕巧，讓使用者和一起工作的代理程式都容易理解。
+
+About Installer
+關於安裝程式

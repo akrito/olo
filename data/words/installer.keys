@@ -1,4 +1,7 @@
+About Installer
 About…
+Add repositories for NVIDIA drivers and more video formats.
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
 Adding Olo to the login screen
 Adding RPM Fusion
 Agree
@@ -22,6 +25,7 @@ Installer
 Installing Olo's boot splash
 Installing Olo's login screen
 Installing {} first, which Olo installs software through.
+Licence
 Log Out
 Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
 Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
@@ -30,11 +34,15 @@ More Options
 OK
 Olo Installer
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
 Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
 Olo is made for x86_64 and aarch64 computers; this is {}.
 Olo is your session from your next login.
 Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
 Olo needs about 9 GB free in your home folder; there are {} GB.
+Olo needs about 9 GB. Your home folder has {} GB free.
 Olo's boot splash
 Olo's boot splash couldn't be drawn
 Olo's login screen
@@ -44,9 +52,14 @@ Part {} of {}: {}
 Quit
 RPM Fusion
 RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+Read Olo’s licence. To install Olo, you must agree to it.
 Restart
 Restart the computer. Olo starts when you sign in on Olo’s login screen.
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
 Setup kept your login screen because it can only restore GDM or SDDM.
+Show Olo’s picture instead of the usual one when the computer starts.
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
 Starting…
 Stop
 Stopping…
@@ -54,6 +67,8 @@ The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and 
 The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
 The archive is missing a part: try again.
 The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+The new version will replace Olo {}.
+These repositories are already available for NVIDIA drivers and more video formats.
 This computer
 This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
 Try Again
@@ -63,10 +78,12 @@ Try again.
 Try again: if the archive was damaged, it's downloaded again.
 Try again: this computer has no other login screen, so Olo needs its own.
 Unpacking Olo
+Version {}
 Waiting for the administrator’s password…
 the network is unreachable
 {} MB
 {} MB of {} MB
+{} The Installer will update the existing copy.
 {} of {}
 {} of {} files
 {} on this computer, for {}

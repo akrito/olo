@@ -27741,3 +27741,51 @@ Olo की बूट स्क्रीन नहीं बन सकी।
 
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
 Olo को आपका सत्र नहीं बनाया जा सका ({})। लॉगिन स्क्रीन के गियर मेन्यू से Olo चुनें।
+
+Read Olo’s licence. To install Olo, you must agree to it.
+Olo का लाइसेंस पढ़ें। Olo इंस्टॉल करने के लिए आपको इसे स्वीकार करना होगा।
+
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+Olo आपके होम फ़ोल्डर (~/.local) में इंस्टॉल होता है। हर बार लॉगिन करते समय Olo या अपना मौजूदा डेस्कटॉप चुनें।
+
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+Olo आपके होम फ़ोल्डर (~/.local) में इंस्टॉल होता है। हर बार लॉगिन करते समय Olo या GNOME चुनें।
+
+The new version will replace Olo {}.
+नया संस्करण Olo {} की जगह लेगा।
+
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+अपना काम सहेजें और दूसरे प्रोग्राम बंद करें। “शुरू करें” पर क्लिक करें। इंस्टॉलर एक बार एडमिनिस्ट्रेटर का पासवर्ड माँगेगा। आप कभी भी रोककर फिर शुरू कर सकते हैं।
+
+{} The Installer will update the existing copy.
+{} इंस्टॉलर मौजूदा संस्करण अपडेट करेगा।
+
+Olo needs about 9 GB. Your home folder has {} GB free.
+Olo को लगभग 9 GB चाहिए। आपके होम फ़ोल्डर में {} GB खाली है।
+
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+Olo से साइन इन करने पर उसका कीरिंग भी अनलॉक होगा। मौजूदा लॉगिन स्क्रीन इंस्टॉल रहेगी।
+
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+Olo से साइन इन करने पर उसका कीरिंग भी अनलॉक होगा। GNOME की लॉगिन स्क्रीन (GDM) इंस्टॉल रहेगी।
+
+Show Olo’s picture instead of the usual one when the computer starts.
+कंप्यूटर शुरू होते समय सामान्य चित्र की जगह Olo का चित्र दिखाएँ।
+
+These repositories are already available for NVIDIA drivers and more video formats.
+NVIDIA ड्राइवर और अतिरिक्त वीडियो फ़ॉर्मैट के लिए ये रिपॉज़िटरी पहले से उपलब्ध हैं।
+
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+NVIDIA ड्राइवर और अतिरिक्त वीडियो फ़ॉर्मैट के लिए रिपॉज़िटरी जोड़ें। इस कंप्यूटर में NVIDIA कार्ड है।
+
+Add repositories for NVIDIA drivers and more video formats.
+NVIDIA ड्राइवर और अतिरिक्त वीडियो फ़ॉर्मैट के लिए रिपॉज़िटरी जोड़ें।
+
+Version {}
+संस्करण {}
+
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+Olo, BeOS की सोच पर बना डेस्कटॉप है। यह तेज़ और हल्का है। लोग और उनके साथ काम करने वाले एजेंट इसे आसानी से समझ सकते हैं।
+
+About Installer
+इंस्टॉलर के बारे में

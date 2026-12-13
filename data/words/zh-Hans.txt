@@ -27477,3 +27477,51 @@ Olo's boot splash couldn't be drawn
 
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
 无法将 Olo 设为您的会话（{}）。请从登录屏幕的齿轮菜单中选择 Olo。
+
+Read Olo’s licence. To install Olo, you must agree to it.
+请阅读 Olo 许可协议。您必须同意此协议才能安装 Olo。
+
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+Olo 将安装到您的主文件夹 (~/.local) 中。每次登录时都可选择 Olo 或当前桌面。
+
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+Olo 将安装到您的主文件夹 (~/.local) 中。每次登录时都可选择 Olo 或 GNOME。
+
+The new version will replace Olo {}.
+新版本将替换 Olo {}。
+
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+请保存工作并关闭其他程序，然后点击“开始”。安装程序只会要求输入一次管理员密码。您可以随时停止并继续安装。
+
+{} The Installer will update the existing copy.
+{}安装程序将更新现有版本。
+
+Olo needs about 9 GB. Your home folder has {} GB free.
+Olo 需要约 9 GB。您的主文件夹有 {} GB 可用空间。
+
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+通过 Olo 登录时也会解锁其密钥环。当前登录屏幕将保留。
+
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+通过 Olo 登录时也会解锁其密钥环。GNOME 登录屏幕 (GDM) 将保留。
+
+Show Olo’s picture instead of the usual one when the computer starts.
+计算机启动时显示 Olo 的图片，替换原有图片。
+
+These repositories are already available for NVIDIA drivers and more video formats.
+用于获取 NVIDIA 驱动程序和更多视频格式支持的软件源已可用。
+
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+添加软件源以获取 NVIDIA 驱动程序和更多视频格式支持。此计算机配有 NVIDIA 显卡。
+
+Add repositories for NVIDIA drivers and more video formats.
+添加软件源以获取 NVIDIA 驱动程序和更多视频格式支持。
+
+Version {}
+版本 {}
+
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+Olo 是一款秉承 BeOS 精神的桌面，快速、轻量，便于用户和与其协作的智能体理解。
+
+About Installer
+关于安装程序

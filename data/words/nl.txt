@@ -27738,3 +27738,51 @@ Het opstartscherm van Olo kon niet worden getekend.
 
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
 Olo kon niet als sessie worden ingesteld ({}). Kies Olo via het tandwiel op het aanmeldscherm.
+
+Read Olo’s licence. To install Olo, you must agree to it.
+Lees de licentie van Olo. U moet ermee instemmen om Olo te installeren.
+
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+Olo wordt in uw persoonlijke map (~/.local) geïnstalleerd. Kies bij elke aanmelding Olo of uw huidige bureaublad.
+
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+Olo wordt in uw persoonlijke map (~/.local) geïnstalleerd. Kies bij elke aanmelding Olo of GNOME.
+
+The new version will replace Olo {}.
+De nieuwe versie vervangt Olo {}.
+
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+Sla uw werk op en sluit andere programma’s. Klik op ‘Beginnen’. Het installatieprogramma vraagt één keer om het beheerderswachtwoord. U kunt altijd stoppen en verdergaan.
+
+{} The Installer will update the existing copy.
+{} De geïnstalleerde versie wordt bijgewerkt.
+
+Olo needs about 9 GB. Your home folder has {} GB free.
+Olo heeft ongeveer 9 GB nodig. In uw persoonlijke map is {} GB vrij.
+
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+Als u zich via Olo aanmeldt, ontgrendelt u ook de sleutelbos van Olo. Uw huidige aanmeldscherm blijft geïnstalleerd.
+
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+Als u zich via Olo aanmeldt, ontgrendelt u ook de sleutelbos van Olo. Het aanmeldscherm van GNOME (GDM) blijft geïnstalleerd.
+
+Show Olo’s picture instead of the usual one when the computer starts.
+Toon bij het opstarten de afbeelding van Olo in plaats van de gebruikelijke afbeelding.
+
+These repositories are already available for NVIDIA drivers and more video formats.
+Deze pakketbronnen voor NVIDIA-stuurprogramma’s en extra videoformaten zijn al beschikbaar.
+
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+Voeg pakketbronnen toe voor NVIDIA-stuurprogramma’s en extra videoformaten. Deze computer heeft een NVIDIA-kaart.
+
+Add repositories for NVIDIA drivers and more video formats.
+Voeg pakketbronnen toe voor NVIDIA-stuurprogramma’s en extra videoformaten.
+
+Version {}
+Versie {}
+
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+Olo is een desktopomgeving in de geest van BeOS. Ze is snel, licht en begrijpelijk voor mensen en de agents die met hen samenwerken.
+
+About Installer
+Over het installatieprogramma

@@ -202,11 +202,6 @@ impl Setup {
                 if self.auto {
                     eprintln!("olo-installer: failed:   {what}: {why}");
                 }
-                // The package message names the step and says what to do.
-                // Show it once, without the generic network advice.
-                if olo_doctor::fix::package_refusal(&why).is_none() {
-                    self.notes.push(format!("  {what}: {why}"));
-                }
                 self.outcome = Some(Outcome::Failed { what, why, advice });
             }
             Event::Stopped => {
@@ -364,7 +359,7 @@ impl Setup {
             .flex()
             .flex_col()
             .gap(px(m::SPACING))
-            .child(para("Please read Olo's licence. To install Olo you must agree to it."))
+            .child(para(olo_kit::tr!("Read Olo’s licence. To install Olo, you must agree to it.")))
             .child(div().h(px(LICENCE_TALL)).child(ScrollView::new(&self.licence).background(theme::palette().document_background).child(div().p(px(m::TEXT_INSET)).child(words(LICENCE)))))
             .child(
                 div()
@@ -374,7 +369,7 @@ impl Setup {
                     .child(Button::new("Disagree").id("disagree").on_click(cx.msg(Msg::Quit)))
                     .child(Button::new("Agree").id("agree").default(true).on_click(cx.msg(Msg::Agree))),
             );
-        beos_window("Licence", body, WIDE)
+        beos_window(olo_kit::tr!("Licence"), body, WIDE)
     }
 
     /// What the box of words says: what to do, then what is being done.
@@ -415,17 +410,17 @@ impl Setup {
                         c = c.child(words(olo_kit::tr!("Installation stopped. Click “Begin” to continue where you left off.")));
                     } else {
                         c = c.child(words(if self.computer.arch {
-                            "Olo is a desktop in the spirit of BeOS. It is installed onto this computer beside the desktop it has, in your home folder (~/.local), and added to the login screen's session menu: you choose Olo or the other desktop each time you log in."
+                            olo_kit::tr!("Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.")
                         } else {
-                            "Olo is a desktop in the spirit of BeOS. It is installed onto this computer beside Fedora's own desktop, in your home folder (~/.local), and added to the login screen's session menu: you choose Olo or GNOME each time you log in."
+                            olo_kit::tr!("Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.")
                         }));
                         if let Some(v) = &self.computer.installed {
-                            c = c.child(words(format!("Olo {v} is installed already: the newest takes its place.")));
+                            c = c.child(words(olo_kit::tr!("The new version will replace Olo {}.", v)));
                         }
                     }
-                    c = c.child(words(
-                        "The administrator's password is asked for once. Installing can be stopped and begun again at any time: it goes on from where it was. Save your work and close other programs, then click “Begin”.",
-                    ));
+                    c = c.child(words(olo_kit::tr!(
+                        "Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time."
+                    )));
                 }
             },
         }
@@ -440,12 +435,10 @@ impl Setup {
         // Each with its words under it, a little apart from the next.
         let choice =
             |check: CheckBox, t: &str| div().flex().flex_col().gap(px(m::TIGHT)).child(check).child(div().pl(px(m::MARK_SIZE + m::MARK_GAP)).child(StringView::new(t.to_owned()).wrap(true).dim(true)));
-        let nvidia = if self.computer.nvidia { " This computer has an NVIDIA graphics card." } else { "" };
-        // (Installed before: kept chosen, and said so.)
         let had = self.computer.had;
-        let updated = |on: bool, words: &str| if on { format!("{words} Installed already: it's brought up to date.") } else { words.to_owned() };
-        let gb = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
-        let space = StringView::new(format!("Disk space required: about 9 GB. {:.0} GB are free in your home folder.", gb(self.computer.free)));
+        let updated = |on: bool, words: &str| if on { olo_kit::tr!("{} The Installer will update the existing copy.", words) } else { words.to_owned() };
+        let gb = self.computer.free as f64 / (1u64 << 30) as f64;
+        let space = StringView::new(olo_kit::tr!("Olo needs about 9 GB. Your home folder has {} GB free.", format_args!("{gb:.0}"))).wrap(true);
         // (On Arch, the login screen and the boot splash as on Fedora, in
         // place of the system's own; RPM Fusion is Fedora's alone, and
         // Arch's repositories have what it adds.)
@@ -459,23 +452,25 @@ impl Setup {
                 &updated(
                     had.login_screen,
                     if arch {
-                        "Olo's own login screen in place of the one this computer has, which stays installed. Your password there also opens Olo's keyring."
+                        olo_kit::tr!("Sign in with Olo to unlock its keyring too. Your current login screen stays installed.")
                     } else {
-                        "Olo's own login screen in place of GNOME's (GDM, which stays installed). Your password there also opens Olo's keyring."
+                        olo_kit::tr!("Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.")
                     },
                 ),
             ))
             .child(choice(
                 CheckBox::new("Olo's boot splash", ch.boot_splash).id("boot-splash").enabled(can).on_toggle(cx.msg_with(|on: &bool| Msg::BootSplash(*on))),
-                &updated(had.boot_splash, if arch { "Olo's picture while the computer starts, in place of the system's." } else { "Olo's picture while the computer starts, in place of Fedora's." }),
+                &updated(had.boot_splash, olo_kit::tr!("Show Olo’s picture instead of the usual one when the computer starts.")),
             ));
         if !arch {
             pane = pane.child(choice(
                 CheckBox::new("RPM Fusion", ch.rpm_fusion).id("rpm-fusion").enabled(can).on_toggle(cx.msg_with(|on: &bool| Msg::RpmFusion(*on))),
                 &if had.rpm_fusion {
-                    "Fedora's companion repositories: NVIDIA's own driver and more video formats. Added already.".to_owned()
+                    olo_kit::tr!("These repositories are already available for NVIDIA drivers and more video formats.").to_owned()
+                } else if self.computer.nvidia {
+                    olo_kit::tr!("Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.").to_owned()
                 } else {
-                    format!("Fedora's companion repositories: NVIDIA's own driver and more video formats.{nvidia}")
+                    olo_kit::tr!("Add repositories for NVIDIA drivers and more video formats.").to_owned()
                 },
             ));
         }
@@ -526,6 +521,7 @@ impl Setup {
             None => olo_kit::tr!("This computer").into(),
         };
         let can = !self.working() && self.page != Page::Done;
+        let divider = olo_kit::widgets::divider_for(&["Install from:", "Onto:"]).max(DIVIDER);
         let options = if self.more { olo_kit::tr!("Fewer Options") } else { olo_kit::tr!("More Options") };
         let mut column = div()
             .flex_1()
@@ -539,8 +535,8 @@ impl Setup {
                     .flex()
                     .flex_col()
                     .gap(px(m::STACK))
-                    .child(MenuField::new("from", vec![from], 0).label("Install from:").divider(DIVIDER).enabled(can))
-                    .child(MenuField::new("onto", vec![onto], 0).label("Onto:").divider(DIVIDER).enabled(can)),
+                    .child(MenuField::new("from", vec![from], 0).label("Install from:").divider(divider).enabled(can))
+                    .child(MenuField::new("onto", vec![onto], 0).label("Onto:").divider(divider).enabled(can)),
             )
             .child(div().flex().child(PaneSwitch::new(options, self.more).id("more").on_toggle(cx.msg_with(|on: &bool| Msg::More(*on)))));
         if self.more {
@@ -583,11 +579,11 @@ fn about(cx: &mut Cx<Setup>) -> Element {
         .flex_col()
         .gap(px(m::STACK))
         .child(div().flex().gap(px(m::SPACING)).items_center().child(mark("olo")).child(
-            div().flex().flex_col().child(StringView::new("Olo Installer").bold(true).size(15.0).height(22.0)).child(StringView::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).dim(true)),
+            div().flex().flex_col().child(StringView::new("Olo Installer").bold(true).size(15.0).height(22.0)).child(StringView::new(olo_kit::tr!("Version {}", env!("CARGO_PKG_VERSION"))).dim(true)),
         ))
-        .child(para("Olo is a desktop in the spirit of BeOS: fast, light, and made to be understood, for people and for the agents working beside them."))
+        .child(para(olo_kit::tr!("Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.")))
         .child(div().flex().justify_end().child(Button::new("OK").id("about-ok").default(true).on_click(cx.msg(Msg::About(false)))));
-    beos_window("About Installer", body, ABOUT_WIDE)
+    beos_window(olo_kit::tr!("About Installer"), body, ABOUT_WIDE)
 }
 
 const ABOUT_WIDE: f32 = 420.0;

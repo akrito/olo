@@ -27742,3 +27742,51 @@ Impossible de dessiner l’écran de démarrage d’Olo.
 
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
 Impossible de définir Olo comme session ({}). Choisissez Olo via la roue dentée sur l’écran de connexion.
+
+Read Olo’s licence. To install Olo, you must agree to it.
+Lisez la licence d’Olo. Vous devez l’accepter pour installer Olo.
+
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+Olo s’installe dans votre dossier personnel (~/.local). À chaque connexion, choisissez Olo ou votre bureau actuel.
+
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+Olo s’installe dans votre dossier personnel (~/.local). À chaque connexion, choisissez Olo ou GNOME.
+
+The new version will replace Olo {}.
+La nouvelle version remplacera Olo {}.
+
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+Enregistrez votre travail et fermez les autres programmes. Cliquez sur « Commencer ». Le programme d’installation demande une fois le mot de passe administrateur. Vous pouvez arrêter et reprendre l’installation à tout moment.
+
+{} The Installer will update the existing copy.
+{} Le programme d’installation mettra à jour la version installée.
+
+Olo needs about 9 GB. Your home folder has {} GB free.
+Olo nécessite environ 9 Go. Votre dossier personnel dispose de {} Go libres.
+
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+La connexion avec Olo déverrouille aussi son trousseau. Votre écran de connexion actuel reste installé.
+
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+La connexion avec Olo déverrouille aussi son trousseau. L’écran de connexion de GNOME (GDM) reste installé.
+
+Show Olo’s picture instead of the usual one when the computer starts.
+Afficher l’image d’Olo au démarrage de l’ordinateur à la place de l’image habituelle.
+
+These repositories are already available for NVIDIA drivers and more video formats.
+Ces dépôts pour les pilotes NVIDIA et d’autres formats vidéo sont déjà disponibles.
+
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+Ajouter des dépôts pour les pilotes NVIDIA et d’autres formats vidéo. Cet ordinateur possède une carte NVIDIA.
+
+Add repositories for NVIDIA drivers and more video formats.
+Ajouter des dépôts pour les pilotes NVIDIA et d’autres formats vidéo.
+
+Version {}
+Version {}
+
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+Olo est un bureau dans l’esprit de BeOS. Il est rapide, léger et facile à comprendre pour les personnes comme pour les agents qui travaillent à leurs côtés.
+
+About Installer
+À propos du programme d’installation

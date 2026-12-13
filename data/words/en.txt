@@ -9158,3 +9158,19 @@ Try again, or leave it out: Olo is on the login screen's session menu either way
 Try again, or leave it out.
 Olo's boot splash couldn't be drawn
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Read Olo’s licence. To install Olo, you must agree to it.
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+The new version will replace Olo {}.
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+{} The Installer will update the existing copy.
+Olo needs about 9 GB. Your home folder has {} GB free.
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+Show Olo’s picture instead of the usual one when the computer starts.
+These repositories are already available for NVIDIA drivers and more video formats.
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+Add repositories for NVIDIA drivers and more video formats.
+Version {}
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+About Installer

@@ -27743,3 +27743,51 @@ Não foi possível desenhar a tela de inicialização do Olo.
 
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
 Não foi possível definir o Olo como sessão ({}). Escolha o Olo na engrenagem da tela de login.
+
+Read Olo’s licence. To install Olo, you must agree to it.
+Leia a licença do Olo. Para instalar o Olo, você precisa aceitá-la.
+
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+O Olo é instalado na sua pasta pessoal (~/.local). A cada login, escolha o Olo ou seu ambiente atual.
+
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+O Olo é instalado na sua pasta pessoal (~/.local). A cada login, escolha o Olo ou o GNOME.
+
+The new version will replace Olo {}.
+A nova versão substituirá o Olo {}.
+
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+Salve seu trabalho e feche os outros programas. Clique em “Começar”. O instalador pede a senha de administrador uma vez. Você pode parar e continuar a qualquer momento.
+
+{} The Installer will update the existing copy.
+{} O instalador atualizará a versão instalada.
+
+Olo needs about 9 GB. Your home folder has {} GB free.
+O Olo precisa de cerca de 9 GB. Há {} GB livres na sua pasta pessoal.
+
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+Ao entrar pelo Olo, você também desbloqueia o chaveiro dele. A tela de login atual continua instalada.
+
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+Ao entrar pelo Olo, você também desbloqueia o chaveiro dele. A tela de login do GNOME (GDM) continua instalada.
+
+Show Olo’s picture instead of the usual one when the computer starts.
+Mostre a imagem do Olo no lugar da habitual ao iniciar o computador.
+
+These repositories are already available for NVIDIA drivers and more video formats.
+Estes repositórios para drivers NVIDIA e outros formatos de vídeo já estão disponíveis.
+
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+Adicione repositórios para drivers NVIDIA e outros formatos de vídeo. Este computador tem uma placa NVIDIA.
+
+Add repositories for NVIDIA drivers and more video formats.
+Adicione repositórios para drivers NVIDIA e outros formatos de vídeo.
+
+Version {}
+Versão {}
+
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+O Olo é um ambiente de trabalho no espírito do BeOS. É rápido, leve e fácil de entender para as pessoas e os agentes que trabalham com elas.
+
+About Installer
+Sobre o instalador

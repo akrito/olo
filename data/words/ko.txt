@@ -27477,3 +27477,51 @@ Olo 시작 화면을 그릴 수 없습니다.
 
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
 Olo를 세션으로 설정하지 못했습니다({}). 로그인 화면의 톱니바퀴 메뉴에서 Olo를 선택하세요.
+
+Read Olo’s licence. To install Olo, you must agree to it.
+Olo 라이선스를 읽어 보세요. Olo를 설치하려면 라이선스에 동의해야 합니다.
+
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+Olo는 홈 폴더(~/.local)에 설치됩니다. 로그인할 때마다 Olo와 기존 데스크톱 중에서 선택하세요.
+
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+Olo는 홈 폴더(~/.local)에 설치됩니다. 로그인할 때마다 Olo와 GNOME 중에서 선택하세요.
+
+The new version will replace Olo {}.
+새 버전이 Olo {} 버전을 대체합니다.
+
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+작업을 저장하고 다른 프로그램을 닫은 후 “시작”을 클릭하세요. 관리자 암호는 한 번만 입력하면 됩니다. 언제든지 중지하고 다시 시작할 수 있습니다.
+
+{} The Installer will update the existing copy.
+{} 기존 버전을 업데이트합니다.
+
+Olo needs about 9 GB. Your home folder has {} GB free.
+Olo에 약 9GB가 필요합니다. 홈 폴더에 {}GB의 여유 공간이 있습니다.
+
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+Olo로 로그인하면 키 모음도 잠금 해제됩니다. 기존 로그인 화면은 삭제되지 않습니다.
+
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+Olo로 로그인하면 키 모음도 잠금 해제됩니다. GNOME 로그인 화면(GDM)은 삭제되지 않습니다.
+
+Show Olo’s picture instead of the usual one when the computer starts.
+컴퓨터가 시작될 때 기존 그림 대신 Olo 그림을 표시합니다.
+
+These repositories are already available for NVIDIA drivers and more video formats.
+NVIDIA 드라이버와 추가 동영상 형식용 저장소가 이미 설정되어 있습니다.
+
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+NVIDIA 드라이버와 추가 동영상 형식용 저장소를 추가합니다. 이 컴퓨터에는 NVIDIA 카드가 있습니다.
+
+Add repositories for NVIDIA drivers and more video formats.
+NVIDIA 드라이버와 추가 동영상 형식용 저장소를 추가합니다.
+
+Version {}
+버전 {}
+
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+Olo는 BeOS의 정신을 이어받은 빠르고 가벼운 데스크톱입니다. 사람과 함께 일하는 에이전트 모두 쉽게 이해할 수 있도록 만들었습니다.
+
+About Installer
+설치 프로그램 정보

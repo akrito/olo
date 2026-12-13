@@ -217,7 +217,7 @@ def installer_keys():
     """Setup runs before Olo is installed. It carries the words its own code asks for."""
     found, asked = in_code(installer=True)
     known = set(english())
-    return "".join(w + "\n" for w in sorted(found) if w in asked or w in known)
+    return "".join(w + "\n" for w in sorted(found) if w in asked or w in known or a_word(w))
 
 
 def self_test():

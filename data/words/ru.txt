@@ -28263,3 +28263,51 @@ Olo's boot splash couldn't be drawn
 
 Olo couldn't be made your session ({}): choose it from the login screen's gear.
 Не удалось назначить Olo сеансом по умолчанию ({}). Выберите Olo в меню с шестерёнкой на экране входа.
+
+Read Olo’s licence. To install Olo, you must agree to it.
+Прочитайте лицензию Olo. Для установки необходимо принять её условия.
+
+Olo installs in your home folder (~/.local). Choose Olo or your current desktop each time you log in.
+Olo устанавливается в домашнюю папку (~/.local). При каждом входе можно выбрать Olo или текущую рабочую среду.
+
+Olo installs in your home folder (~/.local). Choose Olo or GNOME each time you log in.
+Olo устанавливается в домашнюю папку (~/.local). При каждом входе можно выбрать Olo или GNOME.
+
+The new version will replace Olo {}.
+Новая версия заменит Olo {}.
+
+Save your work and close other programs. Click “Begin”. The Installer asks for the administrator’s password once. You can stop and resume at any time.
+Сохраните работу и закройте другие программы. Нажмите «Начать». Установщик один раз запросит пароль администратора. В любой момент можно остановить и возобновить установку.
+
+{} The Installer will update the existing copy.
+{} Установщик обновит установленную версию.
+
+Olo needs about 9 GB. Your home folder has {} GB free.
+Для Olo нужно около 9 ГБ. В домашней папке свободно {} ГБ.
+
+Sign in with Olo to unlock its keyring too. Your current login screen stays installed.
+При входе через Olo разблокируется и его связка ключей. Текущий экран входа останется установленным.
+
+Sign in with Olo to unlock its keyring too. GNOME’s login screen (GDM) stays installed.
+При входе через Olo разблокируется и его связка ключей. Экран входа GNOME (GDM) останется установленным.
+
+Show Olo’s picture instead of the usual one when the computer starts.
+При запуске компьютера показывать заставку Olo вместо обычной.
+
+These repositories are already available for NVIDIA drivers and more video formats.
+Репозитории с драйверами NVIDIA и поддержкой дополнительных форматов видео уже подключены.
+
+Add repositories for NVIDIA drivers and more video formats. This computer has an NVIDIA card.
+Подключить репозитории с драйверами NVIDIA и поддержкой дополнительных форматов видео. На компьютере установлена видеокарта NVIDIA.
+
+Add repositories for NVIDIA drivers and more video formats.
+Подключить репозитории с драйверами NVIDIA и поддержкой дополнительных форматов видео.
+
+Version {}
+Версия {}
+
+Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
+Olo создана в духе BeOS. Это быстрая и лёгкая рабочая среда, понятная людям и работающим с ними агентам.
+
+About Installer
+Об установщике
