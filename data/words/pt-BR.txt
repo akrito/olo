@@ -27800,3 +27800,15 @@ Corrigido.
 
 Applied.
 Aplicado.
+
+Fix {} {}
+Corrigir {} {}
+
+Fix {}
+Corrigir {}
+
+Apply {} {}
+Aplicar {} {}
+
+Apply {}
+Aplicar {}

@@ -27795,3 +27795,15 @@ Behoben.
 
 Applied.
 Angewendet.
+
+Fix {} {}
+{} {} beheben
+
+Fix {}
+{} beheben
+
+Apply {} {}
+{} {} anwenden
+
+Apply {}
+{} anwenden

@@ -27799,3 +27799,15 @@ Problème corrigé.
 
 Applied.
 Suggestion appliquée.
+
+Fix {} {}
+Corriger {} {}
+
+Fix {}
+Corriger {}
+
+Apply {} {}
+Appliquer {} {}
+
+Apply {}
+Appliquer {}

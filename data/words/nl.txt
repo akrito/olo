@@ -27795,3 +27795,15 @@ Hersteld.
 
 Applied.
 Toegepast.
+
+Fix {} {}
+{} {} verhelpen
+
+Fix {}
+{} verhelpen
+
+Apply {} {}
+{} {} toepassen
+
+Apply {}
+{} toepassen

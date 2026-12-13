@@ -27800,3 +27800,15 @@ Problema risolto.
 
 Applied.
 Suggerimento applicato.
+
+Fix {} {}
+Correggi {} {}
+
+Fix {}
+Correggi {}
+
+Apply {} {}
+Applica {} {}
+
+Apply {}
+Applica {}
