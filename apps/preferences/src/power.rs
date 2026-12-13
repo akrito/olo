@@ -343,7 +343,7 @@ pub fn minutes_menu(ui: &mut Ui, id: &str, label: &str, divider: f32, choices: &
             names.len() - 1
         }
     };
-    let label = SharedString::from(label.to_owned());
+    let label = olo_kit::words::of_text(label);
     ui.menu(
         id,
         names,
