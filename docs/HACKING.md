@@ -32131,6 +32131,32 @@ locked and explains why at the next password prompt. A crash leaves
 the committed vault and any completed sync receipt on disk. An unsaved
 edit held only in memory cannot survive a crash.
 
+Run `tools/dev/security-reload IMAGE BUILD PROGRAMS REPORT` on the Fedora
+build machine to check this handover. Use one disposable `armada-vm`
+guest at a time, first `fedora44`, then `ubuntu2604` and `arch`. Give each
+run a new report directory under `$TMPDIR`. The tool copies the programs,
+Olo data and Mesa software drivers into the guest. It mounts no host
+folder. The guest uses its own login, PAM, sudo and Secret Service.
+On images without polkitd the guest starts the keyring prompter alone
+with `olo-polkit-agent --keyring-test` on the guest login bus.
+
+`PROGRAMS` contains the stripped dev programs named in the script and
+the `olo-passwords` test executable as `olo-guest-fixture`. Build the
+latter with `jato test --locked -p olo-passwords --bin olo-passwords
+--no-run`. Its ignored `guest_fixture` makes a version 1 vault for sam
+only in the new guest. Never run the guest script on the build machine.
+Use a separate Cargo target for each checkout. The driver checks the
+reload markers before boot and compares the files against SHA256SUMS
+in the guest. The report includes that manifest, the log and pictures.
+
+The `main` run reproduces the lost approval on fdc3939ab, which had
+the session side of reload. The `gated` run checks that a screen unlock
+leaves Passwords locked. The `candidate` run expects the screen password
+to open the vault when Unlock with the Screen is on. Both runs check
+that File ▸ Lock keeps it locked, even across an update and a screen
+unlock. The guest drives the private access tests for idle expiry and
+biometric replies. It uses its own desktop for the rest.
+
 Passwords handles requests from programs running as the same user
 (`SO_PEERCRED`) as keychain requests
 (`Request::SshKeys`, `SshSign`, made in process with

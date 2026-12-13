@@ -1492,6 +1492,33 @@ mod tests {
         v.create(&p).unwrap()
     }
 
+    /// Make a version 1 store in the disposable login set up by security-reload-guest.
+    #[test]
+    #[ignore = "only in an armada-vm guest"]
+    fn guest_fixture() {
+        use ssh_key::private::{Ed25519Keypair, KeypairData};
+        use std::fs;
+        let name = std::env::var("OLO_TEST_GUEST").unwrap();
+        assert!(name.starts_with("olo-d-") && name.len() == 18);
+        assert_eq!(fs::read_to_string("/proc/sys/kernel/hostname").unwrap().trim(), name);
+        assert_eq!(fs::read_to_string("/run/olo-security-guest").unwrap(), name);
+        assert_eq!(path(), Path::new("/home/sam/.config/olo/passwords.vault"));
+        assert!(!path().try_exists().unwrap());
+        let mut v = Vault::open_at(path(), None).unwrap();
+        login(&mut v, "ana");
+        let id = &v.data.vaults[0].id;
+        let mut key = ItemCreateParams::new(ItemCategory::SshKey, id.clone(), "sam");
+        let document = ItemCreateParams::new(ItemCategory::Document, id.clone(), "kim");
+        let private = ssh_key::PrivateKey::new(KeypairData::Ed25519(Ed25519Keypair::from_seed(&random())), "").unwrap();
+        key.fields = vec![ItemField::new("private_key", "private key", ItemFieldType::SshKey, private.to_openssh(ssh_key::LineEnding::LF).unwrap().as_str())];
+        v.create(&key).unwrap();
+        fs::write("/home/sam/sam.pub", private.public_key().to_openssh().unwrap()).unwrap();
+        let mut item = v.create(&document).unwrap();
+        item.document = Some(onepassword::FileAttributes { name: "notes.txt".into(), id: "notes".into(), size: 5 });
+        v.keep_file("notes", b"notes").unwrap();
+        v.put(&item).unwrap();
+    }
+
     /// An item as 1Password would send it.
     fn theirs(id: &str, version: u32) -> Item {
         let now = Utc::now();

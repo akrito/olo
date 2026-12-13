@@ -1,0 +1,147 @@
+#!/usr/bin/python3
+"""Run the Passwords checks on one fresh cloud image.
+
+security-reload IMAGE BUILD PROGRAMS REPORT
+
+PROGRAMS holds stripped dev binaries including olo-guest-fixture, the
+olo-passwords test binary. BUILD selects the checks for the original
+main, the gated build or the guest candidate. The caller keeps REPORT.
+The guest gets copies. It has no mount of the tree or the build folder.
+"""
+import argparse
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import secrets
+import re
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+VM = [sys.executable, "-I", str(HERE / "armada-vm")]
+PROGRAMS = ("session app-server wlproxy deskbar passwords secrets lock terminal "
+            "notifications polkit-agent op termd sudo bus guest-fixture").split()
+
+
+def port(kind):
+    with socket.socket(type=kind) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return str(sock.getsockname()[1])
+
+
+def graphics():
+    """The cloud images lack desktop libraries. Use Mesa from the Fedora build machine."""
+    libraries = (
+        "libvulkan.so.1 libvulkan_lvp.so gbm/dri_gbm.so libEGL.so.1 libEGL_mesa.so.0 libGLESv2.so.2 "
+        "libseat.so.1 libpixman-1.so.0 libgbm.so.1 libdisplay-info.so.3 libinput.so.10 libxkbcommon.so.0 "
+        "libwayland-server.so.0 libwayland-client.so.0 dri/kms_swrast_dri.so dri/swrast_dri.so"
+    )
+    # Ask ldd only about system graphics libraries. The guest checks the
+    # programs against its own loader, libc, device manager and login services.
+    files = {name: Path("/lib64") / name for name in libraries.split()}
+    needed = subprocess.check_output(["/usr/bin/ldd", *files.values()], text=True,
+                                     env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+    guest = {"libm.so.6", "libc.so.6", "libudev.so.1", "libsystemd.so.0",
+             "libgcc_s.so.1", "libpthread.so.0", "libdl.so.2", "librt.so.1"}
+    for name, path in re.findall(r"\s+(lib[\w.+-]+) => (/\S+)", needed):
+        if name not in guest:
+            files[name] = Path(path)
+    return files
+
+
+def check_build(args):
+    # The reference already has the session side of the private connection.
+    for program, marker in (("passwords", "private-reload"), ("app-server", "passwords-reload"),
+                            ("session", "passwords-control")):
+        path = args.programs / ("olo-" + program)
+        tag = f"{path.name}/{marker}/1"
+        result = subprocess.run(["grep", "-aFc", tag, path], capture_output=True, env={"LC_ALL": "C"})
+        if result.returncode not in (0, 1):
+            result.check_returncode()
+        count = int(result.stdout)
+        if bool(count) != (program == "session" or args.build != "main"):
+            sys.exit(f"Unexpected {tag} count in {path} for {args.build}")
+        print(tag, count, flush=True)
+
+
+def bundle(args, archive):
+    def read_only(entry):
+        entry.mode &= 0o555
+        return entry
+
+    hashes = []
+    with tarfile.open(archive, "w", dereference=True) as tar:
+        for program in PROGRAMS:
+            source = args.programs / ("olo-" + program)
+            if not source.is_file() or not os.access(source, os.X_OK):
+                sys.exit(f"Missing program {source}")
+            name = "olo/bin/" + source.name
+            tar.add(source, name)
+            with source.open("rb") as stream:
+                hashes.append(hashlib.file_digest(stream, "sha256").hexdigest() + "  " + name)
+        for folder in ("brand", "fonts", "icons", "themes", "words"):
+            tar.add(HERE.parent.parent / "data" / folder, "olo/share/olo/" + folder)
+        for relative, lib in sorted(graphics().items()):
+            name = "olo/lib/" + relative
+            tar.add(lib, name, filter=read_only)
+            with lib.open("rb") as stream:
+                hashes.append(hashlib.file_digest(stream, "sha256").hexdigest() + "  " + name)
+        manifest = args.report / "SHA256SUMS"
+        manifest.write_text("\n".join(hashes) + "\n")
+        tar.add(manifest, "SHA256SUMS")
+        tar.add(HERE / "security-reload-guest", "check")
+
+
+def run(args, archive):
+    name = "olo-d-" + secrets.token_hex(6)
+    up = subprocess.run([*VM, "up", name, "--image", args.image, "--memory", "4096",
+                         "--while-alive", str(os.getpid()), "--ssh-port", port(socket.SOCK_STREAM),
+                         "--quic-port", port(socket.SOCK_DGRAM)])
+    if up.returncode == 3:
+        sys.exit("The guest name is already in use")
+    try:
+        up.check_returncode()
+        subprocess.run([*VM, "copy", name, archive, "/home/sam/check.tar"], check=True)
+        ssh = [*VM, "ssh", name]
+        command = (f"test \"$(hostname)\" = {name} && mkdir work && cd work && "
+                   "tar xf ../check.tar && sha256sum -c SHA256SUMS && "
+                   f"sudo -n /usr/bin/python3 -I -u check {name} {args.build}")
+        with (args.report / "guest.log").open("wb") as log:
+            result = subprocess.run([*ssh, command], stdout=log, stderr=subprocess.STDOUT)
+        # Take only the named pictures. Never unpack an archive from the guest.
+        for shot in ("open", "updated", "manual", "recovered"):
+            source = "work/" + shot + ".png"
+            copied = subprocess.run([*ssh, f"test -f {source} && cat {source}"], capture_output=True)
+            if copied.returncode == 0:
+                (args.report / (shot + ".png")).write_bytes(copied.stdout)
+        if result.returncode or "PASS " + args.build not in (args.report / "guest.log").read_text().splitlines():
+            sys.exit(f"Guest checks failed. See {args.report / 'guest.log'}")
+    finally:
+        subprocess.run([*VM, "down", name], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", choices=("fedora44", "ubuntu2604", "arch"))
+    parser.add_argument("build", choices=("main", "gated", "candidate"))
+    parser.add_argument("programs", type=Path)
+    parser.add_argument("report", type=Path)
+    args = parser.parse_args()
+    check_build(args)
+    os.umask(0o077)
+    scratch = Path(os.environ["TMPDIR"])
+    args.report.mkdir(parents=True)
+    with (scratch / "security-reload.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with tempfile.TemporaryDirectory(dir=scratch) as stage:
+            archive = Path(stage) / "check.tar"
+            bundle(args, archive)
+            run(args, archive)
+
+
+if __name__ == "__main__":
+    main()

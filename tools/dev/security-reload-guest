@@ -1,0 +1,587 @@
+#!/usr/bin/python3
+"""Run by security-reload inside a disposable armada-vm cloud image."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import secrets
+import select
+import shutil
+import signal
+import socket
+import string
+import subprocess
+import sys
+import time
+
+HOME = Path("/home/sam")
+WORK = HOME / "work"
+BIN = WORK / "olo/bin"
+LIB = WORK / "olo/lib"
+CONF = HOME / ".config/olo"
+STORE = CONF / "passwords.vault"
+HANG_GUARD = 75
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def wait(event, read):
+    limit = time.monotonic() + HANG_GUARD
+    while True:
+        try:
+            value = read()
+            if value:
+                return value
+        except (FileNotFoundError, ConnectionRefusedError, ConnectionResetError, json.JSONDecodeError):
+            pass
+        if time.monotonic() >= limit:
+            raise RuntimeError("Hang guard waiting for " + event)
+        time.sleep(.08)
+
+
+def run(*argv, **kw):
+    kw.setdefault("timeout", HANG_GUARD)
+    return subprocess.run(argv, check=True, **kw)
+
+
+def guest(name):
+    check(re.fullmatch("olo-d-[0-9a-f]{12}", name) and socket.gethostname() == name
+          and Path.cwd() == WORK and Path(__file__).resolve() == WORK / "check"
+          and Path("/var/lib/cloud/data/instance-id").read_text().strip().startswith(name + "-")
+          and os.getuid() == os.geteuid() == 0 and os.environ.get("SUDO_USER") == "sam",
+          "This script needs a new security-reload guest")
+    run("systemd-detect-virt", "--vm")
+    run("getconf", "GNU_LIBC_VERSION")
+    with open("/run/olo-security-guest", "x") as mark:
+        mark.write(name)
+    sam = pwd.getpwnam("sam")
+    check(sam.pw_uid > 0 and sam.pw_dir == str(HOME), "Unexpected guest account")
+    return sam
+
+
+def login_password(password):
+    run("chpasswd", input=f"sam:{password}\n".encode())
+
+
+def graphics():
+    vendor = WORK / "mesa.json"
+    vendor.write_text(json.dumps({"file_format_version": "1.0.0", "ICD": {"library_path": "libEGL_mesa.so.0"}}))
+    vulkan = WORK / "vulkan.json"
+    vulkan.write_text(json.dumps({"file_format_version": "1.0.0",
+                                 "ICD": {"library_path": str(LIB / "libvulkan_lvp.so"), "api_version": "1.4.0"}}))
+    return dict(LD_LIBRARY_PATH=str(LIB), GBM_BACKENDS_PATH=str(LIB / "gbm"), LIBGL_DRIVERS_PATH=str(LIB / "dri"),
+                VK_DRIVER_FILES=str(vulkan), LP_NUM_THREADS="2",
+                __EGL_VENDOR_LIBRARY_FILENAMES=str(vendor), LIBGL_ALWAYS_SOFTWARE="1",
+                GALLIUM_DRIVER="llvmpipe", OLO_TEST_SEAT="seat0")
+
+
+def start(index):
+    # A tty login gives libseat its own seat and the guest's PAM opens a session.
+    with open("/dev/tty0", "rb") as tty:
+        fcntl.ioctl(tty, 0x5606, 8)  # VT_ACTIVATE
+        fcntl.ioctl(tty, 0x5607, 8)  # VT_WAITACTIVE
+    unit = f"olo-test-{index}"
+    run("systemd-run", "--unit=" + unit,
+        "--property=StandardInput=tty-force", "--property=TTYPath=/dev/tty8",
+        "--property=StandardOutput=tty", "--property=StandardError=tty",
+        "--property=KeyringMode=private", shutil.which("agetty"), "--autologin", "sam",
+        "--noclear", "-", "linux")
+    return unit
+
+
+def supervise(name, build):
+    sam = guest(name)
+    runtime = Path(f"/run/user/{sam.pw_uid}")
+    env = dict(HOME=str(HOME), USER="sam", LOGNAME="sam", LANG="C.UTF-8", OLO_LANGUAGE="en",
+               XDG_RUNTIME_DIR=str(runtime), DBUS_SESSION_BUS_ADDRESS=f"unix:path={runtime}/bus",
+               PATH=f"{BIN}:/usr/bin:/bin", OLO_DATA=str(WORK / "olo/share/olo"))
+    env.update(graphics())
+    identity = dict(user=sam.pw_uid, group=sam.pw_gid, extra_groups=os.getgrouplist("sam", sam.pw_gid))
+    # Check the guest loader before changing the disposable login.
+    for file in [*BIN.iterdir(), LIB / "libEGL_mesa.so.0", LIB / "libvulkan_lvp.so"]:
+        report = run("/usr/bin/ldd", file, env=env, **identity, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if b"not found" in report.stdout:
+            sys.exit(report.stdout.decode())
+    check(not STORE.exists(), "There is already a vault")
+    run("/usr/bin/python3", "-I", "-c", SETUP, env=env, **identity)
+    # Cloud-init grants sam passwordless sudo. The Terminal check needs a real question.
+    policy = Path("/etc/sudoers.d/zz-olo-guest")
+    with policy.open("x") as out:
+        out.write("sam ALL=(ALL) PASSWD: ALL\n")
+    policy.chmod(0o440)
+    passwords = ["".join(secrets.choice(string.ascii_lowercase) for _ in range(18)) for _ in range(2)]
+    login_password(passwords[0])
+    print("Guest sudo", Path("/usr/bin/sudo").resolve())
+    denied = subprocess.run(["/usr/bin/sudo", "-k", "-n", "/usr/bin/id", "-u"],
+                            **identity, capture_output=True, timeout=HANG_GUARD)
+    check(denied.returncode != 0, "sudo ran id without authentication")
+    # Let sudo give its first-use lecture. Terminal must then authenticate afresh.
+    prompt = "Guest password? "
+    first = run("/usr/bin/sudo", "-S", "-p", prompt, "-v", input=(passwords[0] + "\n").encode(),
+                **identity, stderr=subprocess.PIPE, env={"HOME": str(HOME), "PATH": "/usr/bin:/bin", "USER": "sam"})
+    check(prompt.encode() in first.stderr, "sudo validated without asking")
+    run("/usr/bin/sudo", "-k", **identity)
+    for index in range(3):
+        if index == 1:
+            login_password(passwords[1])
+        unit = start(index)
+        try:
+            def started():
+                if run("systemctl", "show", "-p", "ActiveState", "--value", unit,
+                       capture_output=True).stdout.strip() == b"failed":
+                    raise RuntimeError("Could not start the tty login")
+                return (WORK / "startup").is_file()
+            wait("tty login", started)
+            # Pass the made-up passwords down a pipe. Keep them out of argv and the log.
+            run("/usr/bin/python3", "-I", "-u", WORK / "check", name, build, str(index),
+                env=env, **identity, input=json.dumps(passwords).encode(), timeout=None)
+        except Exception:
+            run("journalctl", "--unit=" + unit, "--no-pager", "-n", "10")
+            if (WORK / "startup").exists():
+                run("tail", "-25", WORK / "startup", **identity)
+            subprocess.run(["systemctl", "stop", unit], timeout=HANG_GUARD, capture_output=True)
+            raise
+        print("Signed out", index + 1)
+    print("PASS", build)
+
+
+SETUP = r"""
+from pathlib import Path
+import json, os, shlex
+folder = Path('/home/sam/.config/olo')
+agent = Path('/home/sam/work/olo/bin/olo-polkit-agent')
+# The cloud image can lack polkitd. The guest needs only the login keyring prompt.
+agent.rename(agent.with_suffix('.guest'))
+agent.write_text('#!/bin/sh\nexec "$0.guest" --keyring-test "$DBUS_SESSION_BUS_ADDRESS"\n')
+agent.chmod(0o700)
+folder.mkdir(parents=True, exist_ok=True)
+(folder / 'passwords.json').write_text(json.dumps({'local_only': True}))
+settings = dict(ssh_agent=True, lock_with_screen=True, auto_sync=False,
+                unlock_with_screen=True, op_cli=True, lock_minutes=0)
+(folder / 'app_server.json').write_text(json.dumps({'security': {'passwords': settings}, 'display': {'scale': 1.0}}))
+env = shlex.join([k + '=' + v for k, v in os.environ.items()])
+with (Path.home() / '.bash_profile').open('a') as profile:
+    profile.write('\nif [ "$(tty)" = /dev/tty8 ]; then\n'
+                  '    exec env ' + env + ' /home/sam/work/olo/bin/olo-session --tty-udev > /home/sam/work/startup 2>&1\nfi\n')
+"""
+
+
+def request(path, query):
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(HANG_GUARD)
+        client.connect(str(path))
+        client.sendall((json.dumps(query) + "\n").encode())
+        answer = json.loads(client.makefile().readline())
+        if isinstance(answer, dict) and answer.get("type") == "error":
+            raise RuntimeError(answer.get("message", "IPC request failed"))
+        return answer
+
+
+def pid(program):
+    exe = BIN / ("olo-" + program)
+    for p in Path("/proc").glob("[0-9]*/exe"):
+        try:
+            if p.samefile(exe):
+                return int(p.parent.name)
+        except (PermissionError, FileNotFoundError):
+            pass
+
+
+def fixture(case, **env):
+    args = ["--exact", case, "--nocapture"]
+    if case.startswith(("vault::", "access_test::")):
+        args.append("--ignored")
+    result = run(BIN / "olo-guest-fixture", *args,
+                 env=dict(os.environ, CARGO_TARGET_DIR=str(WORK), TMPDIR=str(WORK), **env),
+                 timeout=None if case.startswith("access_test::") else HANG_GUARD,
+                 stdout=subprocess.PIPE, text=True)
+    print(result.stdout)
+    check(f"test {case} ... ok" in result.stdout, "Did not run " + case)
+
+
+class Desktop:
+    def __init__(self):
+        self.runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+        server = wait("window server", lambda: pid("app-server"))
+        for pair in Path(f"/proc/{server}/environ").read_bytes().split(b"\0"):
+            key, _, value = pair.partition(b"=")
+            if key in (b"WAYLAND_DISPLAY", b"OLO_SOCKET", b"OLO_SESSION_PID", b"SSH_AUTH_SOCK"):
+                os.environb[key] = value
+        self.path = Path(os.environ["OLO_SOCKET"])
+        self.session = int(os.environ["OLO_SESSION_PID"])
+        check(pid("session") == self.session, "Not the guest session")
+        wait("window server IPC", lambda: self.ipc("outputs")["outputs"])
+
+    def ipc(self, kind, **extra):
+        return request(self.path, dict(type=kind, **extra))
+
+    def power(self):
+        return self.ipc("power_status")["status"]
+
+    def windows(self):
+        return self.ipc("list_windows")["windows"]
+
+    def window(self, title):
+        return next((w for w in self.windows() if w["title"] == title and not w.get("settling")), None)
+
+    def focused(self, title):
+        # A confirmation can have the same title as its parent.
+        return wait(title, lambda: next((w for w in self.windows() if w["title"] == title
+                                         and w.get("focused") and not w.get("settling")), None))
+
+    def menus(self, program, **query):
+        owner = pid(program)
+        if owner:
+            return request(self.runtime / f"olo-menus-{owner}.sock", query)
+
+    def labels(self, program="passwords"):
+        return [node["name"] for tree in self.menus(program, tree=True) or []
+                for node in tree["nodes"] if node.get("name")]
+
+    def click(self, label):
+        def find():
+            for tree in self.menus("passwords", tree=True) or []:
+                if tree.get("active"):
+                    for node in tree["nodes"]:
+                        if node.get("name") == label and node["enabled"]:
+                            return node
+        node = wait(label, find)
+        origin = self.focused("Passwords")["content"]
+        # Deskbar can cover the right end of Search at 2x on the guest display.
+        offset = min(36, node["width"] / 2) if node["role"] == "TextInput" else node["width"] / 2
+        self.ipc("synthetic", events=[
+            dict(type="move", x=origin["x"] + node["x"] + offset,
+                 y=origin["y"] + node["y"] + node["height"] / 2),
+            dict(type="button", button=272, pressed=True),
+            dict(type="button", button=272, pressed=False)])
+        if node["role"] == "TextInput":
+            wait("focus on " + label, lambda: (n := find()) and n.get("focused"))
+
+    def label(self, text, program="passwords"):
+        wait(text, lambda: text in self.labels(program))
+        print("Saw", text)
+
+    def selection(self):
+        for t in self.menus("passwords", tree=True) or []:
+            nodes = t["nodes"]
+            if (any(n.get("name") == "Search" and n.get("value") == "kim" for n in nodes)
+                    and any(n["role"] == "Row" and n.get("name", "").startswith("kim ")
+                            and n.get("selected") for n in nodes)):
+                return True
+
+    def invoke(self, program, command):
+        taken = self.menus(program, invoke=command)
+        check(taken and taken.get("ok"), "No handler for " + command)
+
+    def type_password(self, password, title=None):
+        if title:
+            self.focused(title)
+        else:
+            check(self.power()["locked"], "Expected the guest lock screen")
+        codes = {ch: start + i for start, row in [(16, "qwertyuiop"), (30, "asdfghjkl"),
+                                                (44, "zxcvbnm")] for i, ch in enumerate(row)}
+        self.ipc("synthetic", events=[dict(type="key", key=key, pressed=down)
+                                      for key in [*(codes[ch] for ch in password), 28]
+                                      for down in (True, False)])
+
+    def open_keyring(self, password):
+        status = self.runtime / "olo-secrets.json"
+
+        def serving():
+            return status.is_file() and json.loads(status.read_text())["serving"]
+
+        # Secrets may have asked before the prompter registered on this login bus.
+        def registered():
+            names = run("busctl", "--user", "list", "--acquired", "--no-legend",
+                        capture_output=True, text=True, env={"PATH": "/usr/bin", "XDG_RUNTIME_DIR": str(self.runtime),
+                                                            "DBUS_SESSION_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"]})
+            return {"org.olo.Secrets1", "org.gnome.keyring.SystemPrompter"} <= {
+                line.split()[0] for line in names.stdout.splitlines() if line.strip()}
+
+        wait("guest prompt and keyring", registered)
+        run("busctl", "--user", "--expect-reply=no", "call", "org.olo.Secrets1", "/org/olo/Secrets1",
+            "org.olo.Secrets1", "Unlock", "b", "true", env={"PATH": "/usr/bin", "XDG_RUNTIME_DIR": str(self.runtime),
+                                                         "DBUS_SESSION_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"]})
+        if wait("keyring", lambda: "ready" if serving() else self.window("Programs’ Secrets")) != "ready":
+            self.type_password(password, "Programs’ Secrets")
+            wait("guest keyring serving", serving)
+
+    def launch(self):
+        run(BIN / "olo-passwords")
+        self.focused("Passwords")
+
+    def screen(self, password):
+        self.ipc("lock")
+        wait("lock screen", lambda: self.power()["locked"] and "Password" in self.labels("lock"))
+        self.type_password(password)
+        wait("screen unlock", lambda: not self.power()["locked"])
+
+    def settings(self, on):
+        data = self.ipc("get_settings")["settings"]
+        data["security"]["passwords"]["unlock_with_screen"] = on
+        self.ipc("set_settings", settings=data)
+        wait("screen setting", lambda: self.ipc("get_settings")["settings"]["security"]["passwords"]["unlock_with_screen"] is on)
+        print("Unlock with the Screen", on)
+
+    def shot(self, name):
+        self.ipc("screenshot", path=str(WORK / (name + ".png")))
+
+    def approval_menu(self, item):
+        def key():
+            for bar in self.menus("deskbar", tree=True) or []:
+                for node in bar["nodes"]:
+                    if node.get("name", "").startswith(("Approve requests without", "Approving without")):
+                        return bar, node
+        bar, button = wait("approval key in Deskbar", key)
+        output = self.ipc("outputs")["outputs"][0]
+        right = output["current_mode"]["width"] / output["scale"]
+        self.ipc("synthetic", events=[
+            dict(type="move", x=right - bar["width"] + button["x"] + button["width"] / 2,
+                 y=button["y"] + button["height"] / 2),
+            dict(type="button", button=272, pressed=True),
+            dict(type="button", button=272, pressed=False)])
+
+        def menu():
+            return [n for t in self.menus("deskbar", tree=True) or [] for n in t["nodes"]
+                    if n["role"] == "MenuItem" and n.get("enabled")]
+
+        def press(code):
+            self.ipc("synthetic", events=[dict(type="key", key=code, pressed=p) for p in (True, False)])
+
+        rows = wait("Deskbar menu", lambda: (m := menu()) and any(
+            n.get("name", "").startswith(item) for n in m) and m)
+        target = next(i for i, n in enumerate(rows) if n["name"].startswith(item))
+        selected = next((i for i, n in enumerate(rows) if n.get("selected")), -1)
+        steps = target + 1 if selected == -1 else (target - selected) % len(rows)
+        for _ in range(steps):
+            press(108)
+        wait(item, lambda: any(n.get("selected") and n["name"].startswith(item) for n in menu()))
+        press(28)
+
+    def approve(self, password):
+        self.approval_menu("For 15 Minutes")
+        self.type_password(password, "Approve Without Asking")
+        return wait("approval from Deskbar", lambda: self.power().get("auto_approve_until"))
+
+    def reload(self):
+        old = pid("app-server")
+        previous = pid("passwords")
+        for program in ("session", "app-server", "passwords"):
+            path = BIN / ("olo-" + program)
+            staging = path.with_suffix(".new")
+            shutil.copy(path, staging)
+            staging.replace(path)
+        os.kill(self.session, signal.SIGHUP)
+        wait("new session and server", lambda: pid("session") == self.session
+             and (server := pid("app-server")) and server != old and self.ipc("outputs")["outputs"])
+        replacement = wait("Passwords replacement", lambda: pid("passwords"))
+        check(previous == replacement, "Passwords restarted instead of resuming")
+        print("Replaced session", self.session, "server", old, "to", pid("app-server"), "Passwords", replacement)
+
+
+def exercise(name, build, index):
+    check(os.getuid() == pwd.getpwnam("sam").pw_uid != 0 and socket.gethostname() == name
+          and Path("/run/olo-security-guest").read_text() == name, "Wrong login")
+    old, new = json.load(sys.stdin)
+    desk = Desktop()
+    desk.open_keyring(old)
+    if index == 0:
+        # The cloud guests have no fingerprint reader. Use the same test
+        # children as the access tests for sensor replies and idle expiry.
+        (WORK / "debug").symlink_to(BIN, target_is_directory=True)
+        fixture("lock::tests::a_match_keeps_passwords_locked_until_the_store_opens")
+        fixture("vault::tests::guest_fixture", OLO_TEST_GUEST=name)
+        check(STORE.read_bytes().startswith(b"TABV\x01"), "Missing v1 store")
+        desk.launch()
+        desk.label("Passwords is locked")
+        desk.settings(False)
+        desk.screen(old)
+        desk.label("Passwords is locked")
+        desk.settings(True)
+        desk.screen(old)
+        if build == "candidate":
+            desk.label("New Item")
+        else:
+            desk.label("Passwords is locked")
+            desk.type_password(old, "Passwords")
+            desk.label("New Item")
+        check(STORE.read_bytes().startswith(b"TABV\x02"), "The old vault did not migrate")
+        desk.label("ana")
+        desk.shot("open")
+        first_login(desk, old, build)
+        fixture("access_test::passwords_questions_and_lock")
+    elif index == 1:
+        second_login(desk, old, new)
+    else:
+        desk.launch()
+        desk.label("Passwords is locked")
+        desk.type_password(new, "Passwords")
+        desk.label("New Item")
+        desk.label("ana")
+    os.kill(desk.session, signal.SIGTERM)
+    wait("sign out", lambda: not pid("session") and not pid("passwords") and not pid("app-server"))
+
+
+def notice_count(title):
+    folder = HOME / ".local/state/olo/notifications"
+    entries = {}
+    for file in ("history.json", "archive.json"):
+        path = folder / file
+        for note in json.loads(path.read_text()) if path.is_file() else []:
+            if note["summary"] == title:
+                entries[note.get("uid", note["id"])] = note
+    return len(entries)
+
+
+def noticed(title, action):
+    before = notice_count(title)
+    # History keeps the notification but drops its sound hint. Observe only
+    # the notification interface on this guest's login bus.
+    service = "org.freedesktop.Notifications"
+    bus = ["busctl", "--user"]
+    env = {key: os.environ[key] for key in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")}
+    rule = f"--match=type='method_call',interface='{service}'"
+    with subprocess.Popen([*bus, "--json=short", rule, "monitor"], env=env,
+                          stdout=subprocess.PIPE, bufsize=0) as monitor:
+        def next_call():
+            if not select.select([monitor.stdout], [], [], 0)[0]:
+                return None
+            return json.loads(monitor.stdout.readline())
+
+        def ready():
+            run(*bus, "call", service, "/org/freedesktop/Notifications", service,
+                "GetCapabilities", env=env, capture_output=True)
+            call = next_call()
+            return call and call["member"] == "GetCapabilities"
+
+        def seen():
+            call = next_call()
+            if call and call["member"] == "Notify":
+                data = call["payload"]["data"]
+                if data[3] == title:
+                    check(data[6].get("suppress-sound", {}).get("data") is True, "Missing quiet hint for " + title)
+                    return True
+        try:
+            wait("notification monitor", ready)
+            action()
+            wait(title, seen)
+            wait("history for " + title, lambda: notice_count(title) > before)
+        finally:
+            monitor.terminate()
+            monitor.wait(timeout=HANG_GUARD)
+    check(notice_count(title) == before + 1, "Duplicate notice " + title)
+    print("One silent notice", title)
+
+
+def read_item():
+    data = run(BIN / "olo-op", "item", "get", "ana", "--format=json", capture_output=True)
+    check(json.loads(data.stdout)["title"] == "ana", "Unexpected item")
+
+
+def terminal():
+    result = WORK / "uid"
+    script = f"/usr/bin/sudo -k; {BIN}/olo-sudo /usr/bin/id -u > {result}"
+    subprocess.Popen([BIN / "olo-terminal", "-e", "/bin/sh", "-c", script], stdin=subprocess.DEVNULL)
+    wait("Terminal sudo", lambda: result.read_text().strip() == "0")
+
+
+def first_login(desk, password, build):
+    until = desk.approve(password)
+    print("Approval deadline", until)
+    noticed("op allowed without asking", read_item)
+    document = run(BIN / "olo-op", "document", "get", "kim", capture_output=True)
+    check(document.stdout == b"notes", "Document changed on migration")
+    noticed("SSH keys used without asking", lambda: run("ssh-add", "-T", HOME / "sam.pub"))
+    noticed("Approved without asking", terminal)
+    desk.launch()
+    desk.invoke("passwords", "close")
+    wait("hidden Passwords", lambda: not desk.window("Passwords"))
+    desk.reload()
+    if build == "main":
+        # The reference has no Commit phase. Its first power reply is final.
+        check(desk.power().get("auto_approve_until") == until, "Reload ended approval on main")
+    wait("approval after reload", lambda: any(n.startswith("Approving without") for n in desk.labels("deskbar")))
+    noticed("op allowed without asking", read_item)
+    check(not desk.window("Passwords"), "The update showed a hidden window")
+    check(desk.power().get("auto_approve_until") == until, "Approval changed while hidden")
+    desk.launch()
+    desk.label("New Item")
+    frame = desk.focused("Passwords")["frame"]
+    desk.click("Search")
+    desk.ipc("insert_text", text="kim")
+    desk.click("kim  Document")
+    wait("selected document and search", desk.selection)
+    desk.invoke("passwords", "new:Login")
+    desk.label("Add")
+    desk.ipc("insert_text", text="draft")
+    def draft():
+        return any(n.get("value") == "draft" for t in desk.menus("passwords", tree=True) or [] for n in t["nodes"])
+    wait("unsaved edit", draft)
+    desk.reload()
+    desk.label("Add")
+    wait("restored document and search", desk.selection)
+    check(draft(), "Lost the draft")
+    check(desk.focused("Passwords")["frame"] == frame, "Window moved on reload")
+    check(desk.power().get("auto_approve_until") == until, "Approval deadline changed")
+    print("Restored draft, search, selection, placement and deadline", until)
+    noticed("op allowed without asking", read_item)
+    desk.shot("updated")
+    desk.approval_menu("Ask Again")
+    wait("Ask Again", lambda: not desk.power().get("auto_approve_until"))
+    with subprocess.Popen([BIN / "olo-op", "item", "get", "ana"], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL) as query:
+        try:
+            desk.click("Deny")
+            check(query.wait(timeout=HANG_GUARD) != 0, "op ignored Deny")
+        finally:
+            if query.poll() is None:
+                query.kill()
+    desk.approve(password)
+    desk.invoke("passwords", "lock")
+    desk.label("Passwords is locked")
+    wait("File Lock ended approval", lambda: not desk.power().get("auto_approve_until"))
+    desk.reload()
+    desk.label("Passwords is locked")
+    desk.screen(password)
+    desk.label("Passwords is locked")
+    desk.shot("manual")
+    desk.type_password(password, "Passwords")
+    desk.label("Add")
+    check(draft(), "Lost the draft over File Lock")
+    desk.approve(password)
+
+
+def second_login(desk, old, new):
+    check(not desk.power().get("auto_approve_until"), "Approval crossed sign out")
+    desk.launch()
+    desk.label("Passwords is locked")
+    desk.type_password(new, "Passwords")
+    desk.label("Your login password changed")
+    before = STORE.read_bytes()
+    desk.type_password("incorrect", "Passwords")
+    desk.label("That password isn’t right.")
+    check(before == STORE.read_bytes(), "Wrong password changed the vault")
+    desk.type_password(old, "Passwords")
+    desk.label("New Item")
+    check(before != STORE.read_bytes(), "The new password did not reseal the vault")
+    desk.shot("recovered")
+    desk.invoke("passwords", "lock")
+    desk.label("Passwords is locked")
+    desk.type_password(new, "Passwords")
+    desk.label("New Item")
+    desk.approve(new)
+    read_item()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3:
+        supervise(*sys.argv[1:])
+    elif len(sys.argv) == 4:
+        exercise(sys.argv[1], sys.argv[2], int(sys.argv[3]))
+    else:
+        sys.exit("Use tools/dev/security-reload")

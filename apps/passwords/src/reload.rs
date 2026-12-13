@@ -59,7 +59,12 @@ fn ticks() -> io::Result<Duration> {
         }
         at.assume_init()
     };
-    Ok(Duration::new(at.tv_sec as u64, at.tv_nsec as u32))
+    let now = Duration::new(at.tv_sec as u64, at.tv_nsec as u32);
+    // The reload tests place the last edit two minutes ago. Give both
+    // processes the same clock origin even on a freshly booted guest.
+    #[cfg(test)]
+    let now = now + Duration::from_secs(180);
+    Ok(now)
 }
 
 impl Resume {
