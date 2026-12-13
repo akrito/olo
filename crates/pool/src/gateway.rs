@@ -1431,18 +1431,23 @@ impl Shared {
         self.capture(false);
     }
 
-    pub fn set_enabled(&self, id: &str, on: bool) {
-        if let Some(a) = self.pool.lock().unwrap().account_mut(id) {
-            a.enabled = on;
-        }
-        self.touch();
+    pub fn set_enabled(&self, id: &str, on: bool) -> Result<(), String> {
+        self.edit_account(id, |a| a.enabled = on)
     }
 
-    pub fn rename(&self, id: &str, name: &str) {
-        if let Some(a) = self.pool.lock().unwrap().account_mut(id) {
-            a.name = name.to_owned();
+    pub fn rename(&self, id: &str, name: &str) -> Result<(), String> {
+        self.edit_account(id, |a| a.name = name.to_owned())
+    }
+
+    fn edit_account(&self, id: &str, edit: impl FnOnce(&mut Account)) -> Result<(), String> {
+        let mut pool = self.pool.lock().unwrap();
+        if let Some(a) = pool.account_mut(id) {
+            let _work = crate::ownership::admit(a.provider)?;
+            edit(a);
         }
+        drop(pool);
         self.touch();
+        Ok(())
     }
 
     /// Whether the person said never to use usage credits (`Saved::
@@ -1473,6 +1478,7 @@ impl Shared {
     pub fn remove(&self, id: &str) -> Result<(), String> {
         {
             let mut p = self.pool.lock().unwrap();
+            let _work = p.account(id).map(|a| crate::ownership::admit(a.provider)).transpose()?;
             if p.busy(id) {
                 return Err("It’s answering a request now; pause it and try again when that’s done.".into());
             }

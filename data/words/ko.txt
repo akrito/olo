@@ -26745,3 +26745,33 @@ Software Licenses
 
 Wireless Routers
 무선 라우터
+
+{} cannot start because this daemon cannot launch Account Pool agents. Update Olo Agent Armada on the host.
+이 서비스는 Account Pool 에이전트를 지원하지 않아 {}을(를) 시작할 수 없습니다. 호스트의 Olo Agent Armada를 업데이트하세요.
+
+{} cannot start because the pool host cannot confirm ownership. Restart the pool host.
+풀 서비스에서 할당을 확인할 수 없어 {}을(를) 시작할 수 없습니다. 풀 서비스를 다시 시작하세요.
+
+{} cannot start because the pool host cannot report ownership. Update the pool host.
+풀 서비스에서 할당을 알려 줄 수 없어 {}을(를) 시작할 수 없습니다. 풀 서비스를 업데이트하세요.
+
+Restore pool.accounts
+pool.accounts 복원
+
+Restore the record and key
+기록 및 키 복원
+
+Unknown format. Update Olo.
+알 수 없는 형식. Olo 업데이트
+
+Resume change in Providers
+제공자에서 변경 재개
+
+Update Armada for Account Pool
+Account Pool용 Armada 업데이트
+
+Pool offline. Restart it.
+풀 오프라인. 다시 시작하세요.
+
+Update the pool host
+풀 서비스 업데이트

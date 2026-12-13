@@ -95,9 +95,58 @@ pub struct DirEntryInfo {
     pub is_dir: bool,
 }
 
+/// The pool socket and Armada advertise this capability separately.
+/// A peer that omits it can serve an ordinary Token Pool.
+pub const ACCOUNT_POOL_REVISION: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountReason {
+    Missing,
+    Unreadable,
+    Unfinished,
+    Managed,
+    Unreachable,
+    Incompatible,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountHold {
+    pub programs: Vec<crate::CliKind>,
+    pub reason: AccountReason,
+}
+
+impl AccountHold {
+    pub fn names(&self) -> String {
+        self.programs.iter().map(|cli| cli.display_name()).collect::<Vec<_>>().join(", ")
+    }
+
+    pub fn template(&self) -> &'static str {
+        match self.reason {
+            AccountReason::Missing => "{} cannot start because pool.accounts is missing. Restore the file from backup.",
+            AccountReason::Unreadable => "{} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup.",
+            AccountReason::Unknown => "{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.",
+            AccountReason::Unfinished => "{} cannot start because an account change is unfinished. Resume the change in Providers.",
+            AccountReason::Managed => "{} cannot start because this daemon cannot launch Account Pool agents. Update Olo Agent Armada on the host.",
+            AccountReason::Unreachable => "{} cannot start because the pool host cannot confirm ownership. Restart the pool host.",
+            AccountReason::Incompatible => "{} cannot start because the pool host cannot report ownership. Update the pool host.",
+        }
+    }
+
+    pub fn line(&self) -> String {
+        self.template().replace("{}", &self.names())
+    }
+}
+
 /// Daemon status & hold info.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaemonStatus {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_pool_revision: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub account_holds: Vec<AccountHold>,
     /// The highest wire level this host understands. Older hosts omit it.
     #[serde(default)]
     pub wire: u32,

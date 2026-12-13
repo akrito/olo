@@ -905,6 +905,7 @@ impl ArmadaApp {
             // (What needs the person is said first: its decision for them, then what auto
             // mode refused it this turn, before what it is doing meanwhile.)
             let under = match (&agent.status_note, doing, &decision) {
+                _ if agent.account_hold.is_some() => agent_subline_in(agent, project_root),
                 (_, _, Some(decision)) => decision.clone(),
                 _ if live && agent.refused.is_some() => agent.refused.as_ref().map(crate::refused_line).unwrap_or_default(),
                 (Some(note), _, _) if !note.trim().is_empty() && live => note.trim().to_owned(),

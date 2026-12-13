@@ -33462,6 +33462,24 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     sign-in. An older reader ignores the extra field. Its absence leaves
     the existing routes in place and grants no permission to change them.
     No socket command or window selects Account Pool yet.
+  - `View`, `Watch` and Armada's `DaemonStatus` advertise
+    `account_pool_revision: 1` separately. An older peer omits it.
+    Without either ownership marker Armada needs no answer from a
+    pool to start an agent. Claude Code and Codex keep their Token
+    Pool switches, Antigravity signs in directly and Pi keeps its
+    endpoints. With a marker, only the pool host can confirm ownership.
+    A scratch daemon uses the markers beside its explicitly named
+    `OLO_ARMADA_POOL_SOCK`. A missing or incompatible answer holds
+    Claude Code, Codex and Antigravity. A managed program stays held
+    until Armada supports launching it with its own account.
+  - `DaemonStatus.account_holds`, `AgentView.account_hold` and Activity
+    carry the affected programs and the reason. The agent's note stays
+    intact. Armada follows the pool's watch and reports a change once.
+    A launch or direct sign-in checks again under a shared lock on
+    the configuration folder. The pool needs that lock exclusively
+    to begin a change. A change cancels that program's sign-in waits,
+    including sign-ins carried through an upgrade. The pool refuses
+    edits to the affected accounts, even from an older client.
   - `pool.accounts` beside `pool.vault` uses the same key and sealing
     as the vault, with its own authenticated header (`OAPN`, format 1).
     Each program has a mode, generation, parked Token Pool row IDs and,

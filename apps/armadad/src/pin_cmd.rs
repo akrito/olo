@@ -841,6 +841,8 @@ mod tests {
                     connected_users: 0,
                     monitor_heartbeat_ms: 0,
                     monitor_at_rest: false,
+                    account_pool_revision: None,
+                    account_holds: Vec::new(),
                     ordered_views: true,
                     change_harness: false,
                     files: true,

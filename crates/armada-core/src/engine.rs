@@ -19,6 +19,8 @@ use olo_armada_pty::{ProcTable, PtyEvent, PtyManager, PtySpawnConfig};
 use olo_screen_fill_wire::Refusal as FillRefusal;
 use olo_sync::Mutex;
 
+#[path = "account_holds.rs"]
+mod account_holds;
 #[path = "access.rs"]
 pub(crate) mod access;
 #[path = "auto_answer.rs"]
@@ -306,6 +308,7 @@ pub struct ArmadaEngine {
     /// Where it asks the Token Pool: the account's own daemon the account's pool, any other
     /// none ([`crate::pool::PoolAt`]).
     pub(crate) pool: crate::pool::PoolAt,
+    ownership: account_holds::Ownership,
     /// Keeps host pieces (Agent Screens, Token Pool, Helper, Skills) inspected and in step
     /// with a release daemon ([`crate::host_sync::HostSync`]).
     pub host_sync: Arc<crate::host_sync::HostSync>,
@@ -1168,6 +1171,7 @@ impl ArmadaEngine {
             waits: Arc::new(waits::Waits::new()),
             temp,
             pool,
+            ownership: Default::default(),
             host_sync,
             state_dir,
             socket_path,
@@ -1269,6 +1273,8 @@ impl ArmadaEngine {
             // (A job's terminal's output to the channels attached to it alone.)
             engine.jobs.terminal_events(engine.forwarder("jobs", Arc::downgrade(&engine), true));
         }
+        engine.agy_auth.engine.set(Arc::downgrade(&engine)).unwrap();
+        engine.account_holds();
         engine.vault_became_shared_once();
         engine.settle_old_terminals(true);
         vault_backend::worker(&engine, vault_wake)?;
@@ -3265,6 +3271,7 @@ impl ArmadaEngine {
         let pty_id = live.as_ref().map(|s| s.pty_id.clone());
         let pid = live.as_ref().filter(|s| s.is_alive()).map(|s| s.pid);
         let mut view = self.db.to_agent_view(stored, pty_id, pid);
+        view.account_hold = self.account_hold(view.cli);
         if pid.is_some() && view.cli == CliKind::Codex {
             view.lineage.codex_footer = self.with_run(&(view.tree_id.clone(), view.handle.clone()), |run| run.codex_wait.footer.clone());
             if let Some(saved) = view.effort {
@@ -4503,6 +4510,7 @@ impl ArmadaEngine {
                         views.push(self.view_of(&ag));
                     } else {
                         let held = self.hold_run(&ag.manifest.tree_id, &ag.manifest.handle, RunWork::Restart);
+                        let _admitted = self.admit_program(ag.manifest.cli).map_err(|why| ("account_hold".to_owned(), why))?;
                         if let Some(sess) = self.ptys.remove(&ag.manifest.tree_id, &ag.manifest.handle) {
                             self.end_taken_out(&sess, ag.manifest.cli, &ag.state);
                             self.run_ended(&ag.manifest.tree_id, &ag.manifest.handle);
@@ -5377,7 +5385,7 @@ impl ArmadaEngine {
 
             Request::PoolAccountSetEnabled { account_id, enabled } => {
                 self.require_lead_or_operator(None, caller, "pool_account_set_enabled")?;
-                self.pool.ask(&serde_json::json!({ "do": "enable", "id": account_id, "on": enabled })).map_err(|e| ("pool_error".to_owned(), e))?;
+                self.edit_pool(serde_json::json!({ "do": "enable", "id": account_id, "on": enabled }))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "pool_account_set_enabled", &account_id, serde_json::json!({ "enabled": enabled }));
                 let st = self.pool_status();
                 self.broadcast(ServerPush::PoolUpdated(st.clone()));
@@ -5386,7 +5394,7 @@ impl ArmadaEngine {
 
             Request::PoolAccountRemove { account_id } => {
                 self.require_lead_or_operator(None, caller, "pool_account_remove")?;
-                self.pool.ask(&serde_json::json!({ "do": "remove", "id": account_id })).map_err(|e| ("pool_error".to_owned(), e))?;
+                self.edit_pool(serde_json::json!({ "do": "remove", "id": account_id }))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "pool_account_remove", &account_id, serde_json::Value::Null);
                 let st = self.pool_status();
                 self.broadcast(ServerPush::PoolUpdated(st.clone()));
@@ -5416,7 +5424,8 @@ impl ArmadaEngine {
                 let Some(provider) = crate::pool::provider_of(cli) else {
                     return Err(("unsupported".into(), format!("{} signs in by itself: the Token Pool serves Claude Code and Codex.", crate::agy_auth::cli_display_name(cli))));
                 };
-                self.pool.ask(&serde_json::json!({ "do": "client", "provider": provider, "on": enabled })).map_err(|e| ("pool_error".to_owned(), e))?;
+                let _admitted = self.admit_program(cli).map_err(|why| ("account_hold".to_owned(), why))?;
+                self.edit_pool(serde_json::json!({ "do": "client", "provider": provider, "on": enabled }))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "provider_set_pool", cli.as_str(), serde_json::json!({ "enabled": enabled }));
                 let list = self.provider_configs();
                 self.broadcast(ServerPush::ProvidersUpdated(list.clone()));
@@ -7005,6 +7014,7 @@ impl ArmadaEngine {
             return Err(("already_running".into(), format!("`{handle}` is running (pid {}){just}: stop it first to start it again", sess.pid)));
         }
         let mut stored = self.db.get_agent(tree_id, handle).map_err(dbe)?;
+        let _admitted = self.admit_program(stored.manifest.cli).map_err(|why| ("account_hold".to_owned(), why))?;
         // The last run may have ended without an explicit stop. Retire its
         // request before the new run can ask for messages on its socket.
         self.db.retire_drain_notice(tree_id, handle).map_err(dbe)?;
@@ -8147,6 +8157,8 @@ impl ArmadaEngine {
         let (sockets_in_logins, cut_off) = self.endpoints.standing();
         let rel = self.host_sync.release();
         DaemonStatus {
+            account_pool_revision: Some(olo_armada_proto::ACCOUNT_POOL_REVISION),
+            account_holds: self.account_holds(),
             wire: olo_armada_proto::WIRE_LEVEL,
             version: env!("CARGO_PKG_VERSION").into(),
             protocol_version: PROTOCOL_VERSION,
@@ -8206,13 +8218,13 @@ impl ArmadaEngine {
 
     /// The Token Pool as it says it stands now (`crate::pool`); nothing where none runs.
     fn pool_status(&self) -> PoolStatus {
-        self.pool.status().unwrap_or_default()
+        self.pool_for_requests().status().unwrap_or_default()
     }
 
     /// Whether harness `cli`'s requests go through the Token Pool (never, and nothing asked,
     /// for a daemon with none).
     pub fn provider_pool_enabled(&self, cli: CliKind) -> bool {
-        self.pool.serves(cli)
+        self.account_hold(cli).is_none() && self.pool_for_requests().serves(cli)
     }
 
     pub fn provider_configs(&self) -> Vec<ProviderConfigInfo> {
@@ -8312,6 +8324,9 @@ impl ArmadaEngine {
         }
         drop(seen);
         let cli = sess.cli.unwrap_or(CliKind::Antigravity);
+        if self.admit_program(cli).is_err() {
+            return;
+        }
         self.broadcast(ServerPush::ProvidersUpdated(self.provider_configs()));
         if !self.provider_pool_enabled(cli) {
             self.rolling_restart_for_cli(cli, "direct provider account switched", caller);
@@ -8377,6 +8392,7 @@ impl ArmadaEngine {
                 }
                 let held = eng.hold_run(&tree_id, &handle, RunWork::Restart);
                 let Ok(mut ag) = eng.db.get_agent(&tree_id, &handle) else { continue };
+                let Ok(_admitted) = eng.admit_program(ag.manifest.cli) else { continue };
                 // (Not ended where its start would be refused: its conversation is a person's
                 // to choose first.)
                 if ag.manifest.cli != CliKind::Command
@@ -9548,6 +9564,8 @@ mod scratch;
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[path = "account_holds.rs"]
+    mod account_holds;
     #[path = "codex_wait_tests.rs"]
     mod codex_wait_tests;
     use super::*;
@@ -17804,6 +17822,36 @@ exec cat"#;
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    fn isolated_pool(test: &str, hosts: &[&str]) -> Option<PathBuf> {
+        // Only the child inherits this proxy. Never change another test's environment.
+        let Some(root) = std::env::var_os("OLO_TEST_POOL_ROOT").map(std::path::PathBuf::from) else {
+            for host in hosts {
+                let d = short_test_dir("pool");
+                let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                let status = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--ignored", "--exact", &format!("engine::tests::{test}")])
+                    .env_clear()
+                    .env("PATH", "/usr/bin:/bin")
+                    .env("HOME", d.join("home"))
+                    .env("TMPDIR", &*d)
+                    .env("XDG_RUNTIME_DIR", d.join("run"))
+                    .env("OLO_TEST_POOL_ROOT", &*d)
+                    .env("OLO_TEST_POOL_HOST", host)
+                    .env("HTTPS_PROXY", format!("http://{}", proxy.local_addr().unwrap()))
+                    .env("PI_CODING_AGENT_DIR", d.join("pi"))
+                    .env("CODEX_HOME", d.join("home/.codex"))
+                    .env("CLAUDE_CONFIG_DIR", d.join("home/.claude"))
+                    .status()
+                    .unwrap();
+                assert!(status.success());
+            }
+            return None;
+        };
+        assert_eq!(root, std::env::temp_dir());
+        std::fs::create_dir(root.join("home")).unwrap();
+        Some(root)
+    }
+
     /// The host passes its proxy to Claude and Codex only. Pi keeps its endpoint file.
     #[test]
     #[ignore = "live: four stand-in programs and a private pool socket"]
@@ -17811,44 +17859,27 @@ exec cat"#;
         use std::io::{BufRead, Write};
         use std::os::unix::net::UnixListener;
 
-        // Only the child inherits this proxy. Never change another test's environment.
-        let Some(root) = std::env::var_os("OLO_TEST_POOL_ROOT").map(std::path::PathBuf::from) else {
-            let d = short_test_dir("pool");
-            let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--ignored", "--exact", "engine::tests::default_pool_routes_at_launch"])
-                .env_clear()
-                .env("PATH", "/usr/bin:/bin")
-                .env("HOME", d.join("home"))
-                .env("TMPDIR", &*d)
-                .env("XDG_RUNTIME_DIR", d.join("run"))
-                .env("OLO_TEST_POOL_ROOT", &*d)
-                .env("HTTPS_PROXY", format!("http://{}", proxy.local_addr().unwrap()))
-                .env("PI_CODING_AGENT_DIR", d.join("pi"))
-                .env("CODEX_HOME", d.join("home/.codex"))
-                .env("CLAUDE_CONFIG_DIR", d.join("home/.claude"))
-                .status()
-                .unwrap();
-            assert!(status.success());
-            return;
-        };
-        assert_eq!(root, std::env::temp_dir());
-        std::fs::create_dir(root.join("home")).unwrap();
+        let Some(root) = isolated_pool("default_pool_routes_at_launch", &["offline", "legacy"]) else { return };
         let socket = root.join("pool.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || {
-            let view = r#"{"off":false,"clients":[["claude",true],["codex",true]]}"#;
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                std::io::BufReader::new(&stream).read_line(&mut line).unwrap();
-                writeln!(stream, "{view}").unwrap();
-            }
-        });
+        let online = std::env::var("OLO_TEST_POOL_HOST").unwrap() == "legacy";
+        if online {
+            let listener = UnixListener::bind(&socket).unwrap();
+            std::thread::spawn(move || {
+                let view = r#"{"off":false,"clients":[["claude",true],["codex",true]]}"#;
+                for mut stream in listener.incoming().flatten() {
+                    let mut line = String::new();
+                    std::io::BufReader::new(&stream).read_line(&mut line).unwrap();
+                    writeln!(stream, "{view}").unwrap();
+                }
+            });
+        }
         let (state, home, run) = (root.join("state"), root.join("home"), root.join("run"));
         std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
         let temp = crate::temp::AccountTemp::find(&home, &state, None);
         let eng = ArmadaEngine::open_with(state, root.join("daemon.sock"), home.clone(), "sam".into(), run.clone(), run.join("olo-armada"), temp, crate::pool::PoolAt::Named(socket)).unwrap();
         eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({"tree_id":"t", "name":"Site", "root_cwd":root, "owner_role_handle":"lead"})).unwrap()).unwrap();
+        let status = || serde_json::to_value(eng.daemon_status_for(&CallerContext::operator())).unwrap();
+        assert!(status().get("account_holds").is_none(), "cold start held a host that never chose Account Pool");
         let proxy = std::env::var("HTTPS_PROXY").unwrap();
         let files = [
             (home.join(".claude/settings.json"), format!(r#"{{"env":{{"HTTPS_PROXY":"{proxy}"}}}}"#)),
@@ -17874,8 +17905,17 @@ mv "$OLO_ARMADA_AGENT.part" "$OLO_ARMADA_AGENT.env"
             let out = root.join(format!("{name}.env"));
             const START_GUARD_SECS: u64 = 75;
             until("the stand-in reported its launch environment", START_GUARD_SECS, &|| out.exists());
-            let expected = if pooled { proxy.as_str() } else { "" };
+            let agent = eng.view_of(&eng.db.get_agent("t", name).unwrap());
+            assert!(serde_json::to_value(agent).unwrap().get("account_hold").is_none(), "{name}");
+            let expected = if online && pooled { proxy.as_str() } else { "" };
             assert_eq!(std::fs::read_to_string(out).unwrap(), format!("{}\n{expected}\n{}\n", home.display(), root.join("pi").display()), "{name}");
+        }
+        assert!(status().get("account_holds").is_none());
+        let notices = eng.db.list_events_since("t", 0, &[EventKind::DaemonNotice], 1000).unwrap();
+        assert!(!notices.iter().any(|event| event.payload.get("account_hold").is_some()), "unexpected Activity notice");
+        for folder in [root.clone(), home.join(".config/olo")] {
+            assert!(!folder.join("pool.accounts").exists());
+            assert!(!folder.join("pool-clients.json").exists());
         }
         for (path, text) in files {
             assert_eq!(std::fs::read_to_string(path).unwrap(), text);

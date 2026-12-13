@@ -2727,6 +2727,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
                 _ => String::new(),
             };
             println!("olo-armadad {}{rel_label} (pid {}, user {}, uptime {}s, {monitor})", st.version, st.pid, st.user, st.uptime_secs);
+            for hold in &st.account_holds {
+                println!("  {}", hold.line());
+            }
             println!("  trees: {}, live agents: {}, connected users: {}", st.trees, st.live_agents, st.connected_users);
             if let Some(hp) = &st.host_pieces {
                 let sc = if hp.screens.installed {

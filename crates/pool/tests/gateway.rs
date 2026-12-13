@@ -162,8 +162,8 @@ async fn drains_and_fails_over() {
     assert_eq!(r.status(), 403);
 
     // With every account out, the client is told when to come back.
-    shared.set_enabled("b", false);
-    shared.set_enabled("c", false);
+    shared.set_enabled("b", false).unwrap();
+    shared.set_enabled("c", false).unwrap();
     let r = client.post(format!("http://{addr}/claude/v1/messages")).json(&json!({"model": "claude-opus-5-5"})).send().await.unwrap();
     assert_eq!(r.status(), 429);
     let wait: i64 = r.headers()["retry-after"].to_str().unwrap().parse().unwrap();
@@ -601,7 +601,7 @@ async fn switches_by_the_model_whose_meter_ran_out() {
     assert_eq!(asked.lock().unwrap().iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["b"]);
     // And with "b" off too, Fable waits (until "c"'s Fable resets) while
     // Opus is served.
-    shared.set_enabled("b", false);
+    shared.set_enabled("b", false).unwrap();
     assert_eq!(ask("claude-fable-5-1").await.0, 429);
     assert_eq!(ask("claude-opus-5-5").await, (200, "a".to_owned()));
 }

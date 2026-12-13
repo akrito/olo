@@ -338,6 +338,8 @@ pub enum AgentScreenState {
 /// Full live snapshot of one agent node for `oa list --json` and the desktop UI sidebar.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AgentView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_hold: Option<crate::AccountHold>,
     pub agent_id: String,
     pub handle: String,
     pub tree_id: String,

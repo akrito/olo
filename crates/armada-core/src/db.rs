@@ -918,6 +918,7 @@ impl Db {
             model: a.manifest.model.clone(),
             effort: a.manifest.effort,
             cwd: a.manifest.cwd.clone(),
+            account_hold: None,
             provider_account: a.manifest.provider_account.clone(),
             state: a.state.clone(),
             wait_state: a.wait_state.clone(),

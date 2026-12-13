@@ -3607,12 +3607,14 @@ impl ArmadaApp {
                 agent.state,
                 AgentState::WaitingApproval(_) | AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) | AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. }
             ) || hoisted_sev == AttentionSeverity::Warning;
-            let is_error = failed || hoisted_sev == AttentionSeverity::Error;
+            let is_error = agent.account_hold.is_some() || failed || hoisted_sev == AttentionSeverity::Error;
             let sub_max = (right - text_x).max(px(20.0));
             // (Someone else typing to it, on its second line: what stops it, first. Folded,
             // the row says what its subtree holds, dropping whole trailing segments when tight
             // so attention counts are never cut mid-phrase; agents still get the full summary.)
-            let (sub_drawn, sub_said, stands_in) = if let Some(summary) = &row_meta.fold_summary {
+            let (sub_drawn, sub_said, stands_in) = if let Some(hold) = &agent.account_hold {
+                (account_hold_action(hold).to_owned(), account_hold_line(hold), true)
+            } else if let Some(summary) = &row_meta.fold_summary {
                 (fold_summary_fit(summary, sub_max), fold_summary_line(summary), true)
             } else {
                 let typing = if is_warn || failed { None } else { people::typing_said(this.people.typing(&agent.tree_id, &agent.handle)) };
@@ -9234,6 +9236,23 @@ fn reset_ahead(state: &AgentState, now: i64, h24: bool) -> Option<String> {
     }
 }
 
+fn account_hold_action(hold: &olo_armada_proto::AccountHold) -> &'static str {
+    use olo_armada_proto::AccountReason::*;
+    olo_kit::words::tr(match hold.reason {
+        Missing => "Restore pool.accounts",
+        Unreadable => "Restore the record and key",
+        Unknown => "Unknown format. Update Olo.",
+        Unfinished => "Resume change in Providers",
+        Managed => "Update Armada for Account Pool",
+        Unreachable => "Pool offline. Restart it.",
+        Incompatible => "Update the pool host",
+    })
+}
+
+fn account_hold_line(hold: &olo_armada_proto::AccountHold) -> String {
+    olo_kit::words::tr(hold.template()).replace("{}", &hold.names())
+}
+
 /// What an agent's second line says: what stops it, first; else what it says it is doing
 /// (its own note), else its state. How full its context is only where that is known
 /// (a terminal has none, and "0% ctx" under each said nothing).
@@ -9245,6 +9264,9 @@ fn agent_subline_in(agent: &AgentView, project_root: Option<&str>) -> String {
 /// mode refused it, whom it waits for, its own note or wait): its row's words for an agent,
 /// and for a person who can't see its mark turn, then say the state as well.
 pub(crate) fn agent_line_in(agent: &AgentView, project_root: Option<&str>) -> (String, bool) {
+    if let Some(hold) = &agent.account_hold {
+        return (account_hold_action(hold).to_owned(), true);
+    }
     // (Cut off from the daemon, before anything else it shows: what it does now goes nowhere.)
     if agent.cut_off.is_some() && agent.state.is_live() {
         return (olo_kit::tr!("Cut off from the daemon: start it again").into(), false);

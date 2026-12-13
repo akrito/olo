@@ -94,6 +94,7 @@ pub enum ActivityState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ActivityWording {
+    AccountHold { hold: crate::AccountHold },
     Pressed { action: String, title: String },
     Command { handle: String, text: String },
     Message { handle: String, text: String },
@@ -642,6 +643,7 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         }
         // (Host piece sync: held, failed, or missing helper asks the person; a completed
         // upgrade is one quiet item naming every piece that moved.)
+        K::DaemonNotice if payload.get("account_hold").is_some() => Some((act::AGENT, "account_hold".into())),
         K::DaemonNotice if matches!(text("host_update").as_deref(), Some("held" | "failed" | "needs_helper")) => {
             let kind = text("host_update")?;
             let target = text("target").unwrap_or_default();

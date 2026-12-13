@@ -1486,11 +1486,11 @@ async fn usage_polls_share_the_pools_read_of_the_first_account_back() {
         }
         // A meter read by the pool also answers the next client poll.
         shared.sync(Some("sam")).await;
-        shared.set_enabled("ana", false);
+        shared.set_enabled("ana", false).unwrap();
         seen.lock().unwrap().clear();
         assert_eq!(poll().await.unwrap().status(), 200);
         assert!(seen.lock().unwrap().is_empty());
-        shared.set_enabled("sam", false);
+        shared.set_enabled("sam", false).unwrap();
         assert_eq!(poll().await.unwrap().status(), 503);
         assert!(seen.lock().unwrap().is_empty());
         shared.pool.lock().unwrap().account_mut("offline").unwrap().enabled = true;

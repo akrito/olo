@@ -27006,3 +27006,33 @@ Softwarelizenzen
 
 Wireless Routers
 WLAN-Router
+
+{} cannot start because this daemon cannot launch Account Pool agents. Update Olo Agent Armada on the host.
+{} kann nicht starten, weil dieser Dienst keine Agenten mit Account Pool starten kann. Aktualisieren Sie Olo Agent Armada auf dem Host.
+
+{} cannot start because the pool host cannot confirm ownership. Restart the pool host.
+{} kann nicht starten, weil der Pool-Dienst die Zuordnung nicht bestätigen kann. Starten Sie den Pool-Dienst neu.
+
+{} cannot start because the pool host cannot report ownership. Update the pool host.
+{} kann nicht starten, weil der Pool-Dienst die Zuordnung nicht melden kann. Aktualisieren Sie den Pool-Dienst.
+
+Restore pool.accounts
+pool.accounts wiederherstellen
+
+Restore the record and key
+Datei und Schlüssel wiederherstellen
+
+Unknown format. Update Olo.
+Unbekanntes Format. Olo aktualisieren
+
+Resume change in Providers
+Wechsel unter „Anbieter“ fortsetzen
+
+Update Armada for Account Pool
+Armada für Konten aktualisieren
+
+Pool offline. Restart it.
+Pool offline. Neu starten.
+
+Update the pool host
+Pool-Dienst aktualisieren

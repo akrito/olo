@@ -283,9 +283,27 @@ async fn changing(store: Store) {
     let locked = lock_within(&path().with_extension("lock"), Duration::ZERO).unwrap();
     assert!(change.begin(&pool).is_err());
     drop(locked);
+    let admission = std::fs::File::open(path().parent().unwrap()).unwrap();
+    admission.lock_shared().unwrap();
+    assert!(change.begin(&pool).is_err(), "an agent was still starting");
+    drop(admission);
     assert!(!path().with_file_name("pool.accounts").exists());
     change.begin(&pool).unwrap();
     assert!(crate::clients::accounts_required().unwrap());
+    use crate::host::{Ask, answer};
+    for ask in [
+        Ask::Enable { id: "sam".into(), on: false },
+        Ask::Rename { id: "sam".into(), name: "ana".into() },
+        Ask::Remove { id: "sam".into() },
+        Ask::Client { provider: p, on: true },
+        Ask::SignIn { id: "sam".into() },
+        Ask::Add { provider: p },
+    ] {
+        let refused = answer(&pool, ask);
+        assert!(refused["error"].as_str().is_some_and(|why| why.contains("unfinished")), "an old client changed a held account");
+    }
+    assert!(pool.snapshot().account("sam").is_some_and(|a| a.enabled && a.name == "sam"));
+    assert_eq!(answer(&pool, Ask::View { running: false })["account_pool_revision"], 1);
     assert!(Change { id: "another".into(), ..change }.begin(&pool).is_err());
     assert!(change.drained().now_or_never().is_none());
     assert!(change.finish(&pool).is_err());

@@ -1,0 +1,192 @@
+//! The pool decides which programs it owns. Armada needs only the reasons
+//! it cannot start them, never the sealed record or its key.
+use super::*;
+use crate::pool::PoolAt;
+use olo_armada_proto::{AccountHold, AccountReason};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::sync::OnceLock;
+
+#[derive(Default)]
+pub(super) struct Ownership {
+    current: Mutex<Vec<AccountHold>>,
+    // Projects told of the current holds, under the same lock as refresh.
+    refresh: Mutex<HashSet<String>>,
+    files: OnceLock<Option<olo_watch::Watch>>,
+    stream: Mutex<Option<UnixStream>>,
+}
+
+impl Drop for Ownership {
+    fn drop(&mut self) {
+        if let Some(stream) = self.stream.lock().unwrap().take() {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
+impl ArmadaEngine {
+    pub(super) fn account_hold(&self, cli: CliKind) -> Option<AccountHold> {
+        self.ownership.current.lock().unwrap().iter().find(|h| h.programs.contains(&cli)).cloned()
+    }
+
+    /// Readers use the last complete answer. Launch and sign-in ask again
+    /// under the same lock the pool takes exclusively to begin a change.
+    pub(crate) fn admit_program(&self, cli: CliKind) -> Result<Option<File>, String> {
+        if matches!(cli, CliKind::Command | CliKind::Pi) {
+            return Ok(None);
+        }
+        let Some(folder) = self.pool.folder(&self.home_dir) else { return Ok(None) };
+        let lock = match File::open(folder) {
+            Ok(file) if file.lock_shared().is_ok() => Some(file),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            _ => {
+                let holds = self.account_holds();
+                let fallback = AccountHold { programs: vec![cli], reason: AccountReason::Unreadable };
+                return Err(holds.iter().find(|h| h.programs.contains(&cli)).unwrap_or(&fallback).line());
+            }
+        };
+        let holds = self.account_holds();
+        if let Some(hold) = holds.iter().find(|h| h.programs.contains(&cli)) {
+            return Err(hold.line());
+        }
+        Ok(lock)
+    }
+
+    pub(super) fn account_holds(&self) -> Vec<AccountHold> {
+        let mut told = self.ownership.refresh.lock().unwrap();
+        let now = self.pool.account_holds(&self.home_dir);
+        if !now.is_empty() {
+            self.watch_ownership();
+        }
+        let before = {
+            let mut current = self.ownership.current.lock().unwrap();
+            if *current == now {
+                return now;
+            }
+            std::mem::replace(&mut *current, now.clone())
+        };
+        for hold in &now {
+            if before.contains(hold) {
+                continue;
+            }
+            for &cli in &hold.programs {
+                self.agy_auth.cancel_program(cli);
+            }
+        }
+        if now.is_empty() {
+            told.clear();
+        } else if let Ok(trees) = self.db.list_trees() {
+            for tree in trees {
+                let known = !told.insert(tree.tree_id.clone());
+                for hold in &now {
+                    if !known || !before.contains(hold) {
+                        self.announce_hold(&tree.tree_id, hold);
+                    }
+                }
+            }
+        }
+        for agent in self.db.list_stored_agents(None).unwrap_or_default() {
+            if before.iter().chain(&now).any(|h| h.programs.contains(&agent.manifest.cli)) {
+                self.told(&agent);
+            }
+        }
+        now
+    }
+
+    fn announce_hold(&self, tree: &str, hold: &AccountHold) {
+        let _ = self.emit(tree, None, None, EventKind::DaemonNotice, hold.line(), serde_json::json!({"account_hold":hold}), None);
+    }
+
+    /// A project created after a cold start has no Activity history yet.
+    pub(crate) fn announce_existing_holds(&self, tree: &str) {
+        let mut told = self.ownership.refresh.lock().unwrap();
+        let holds = self.ownership.current.lock().unwrap().clone();
+        if !holds.is_empty() && told.insert(tree.to_owned()) {
+            for hold in holds {
+                self.announce_hold(tree, &hold);
+            }
+        }
+    }
+
+    /// A first change can arrive while a direct sign-in is waiting
+    /// for a code. Watch for it before opening that prompt.
+    pub(crate) fn watch_account_files(&self) {
+        let Some(socket) = self.pool.host() else { return };
+        let Some(folder) = self.pool.folder(&self.home_dir) else { return };
+        let weak = self.self_weak.lock().unwrap().clone();
+        self.ownership.files.get_or_init(|| {
+            let target = weak;
+            olo_watch::watch([socket, folder.join("pool.accounts"), folder.join("pool-clients.json")], move |_| {
+                let engine = target.clone();
+                std::thread::spawn(move || {
+                    if let Some(engine) = engine.upgrade() {
+                        engine.account_holds();
+                    }
+                });
+            })
+        });
+    }
+
+    /// The socket file can outlive the listener. Its watch ends on
+    /// disconnect. The file watch above sees a new listener arrive.
+    fn watch_ownership(&self) {
+        self.watch_account_files();
+        let Some(socket) = self.pool.host() else { return };
+        let weak = self.self_weak.lock().unwrap().clone();
+        let mut watch = self.ownership.stream.lock().unwrap();
+        if watch.is_some() {
+            return;
+        }
+        let Ok(mut stream) = UnixStream::connect(socket) else { return };
+        if stream.write_all(b"{\"do\":\"watch\"}\n").is_err() {
+            return;
+        }
+        let Ok(copy) = stream.try_clone() else { return };
+        *watch = Some(copy);
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stream);
+            let mut last = None;
+            loop {
+                let mut line = String::new();
+                if !matches!(reader.by_ref().take(32 << 20).read_line(&mut line), Ok(n) if n > 0) {
+                    break;
+                }
+                let Ok(view) = serde_json::from_str::<serde_json::Value>(&line) else { break };
+                let status = view["account_pool"].clone();
+                if last.as_ref() != Some(&status) {
+                    let Some(engine) = weak.upgrade() else { return };
+                    engine.account_holds();
+                    last = Some(status);
+                }
+            }
+            if let Some(engine) = weak.upgrade() {
+                engine.account_holds();
+                engine.ownership.stream.lock().unwrap().take();
+            }
+        });
+    }
+
+    pub(super) fn pool_for_requests(&self) -> PoolAt {
+        if self.ownership.current.lock().unwrap().is_empty() {
+            self.pool.clone()
+        } else {
+            self.pool.host().map(PoolAt::Named).unwrap_or(PoolAt::Nowhere)
+        }
+    }
+
+    /// Account IDs only mean something to the host holding the store.
+    /// An older desktop must never receive these edits during a change.
+    pub(super) fn edit_pool(&self, ask: serde_json::Value) -> Result<(), (String, String)> {
+        let failed = |e| ("pool_error".to_string(), e);
+        if self.pool.required(&self.home_dir) == Ok(false) {
+            return self.pool.ask(&ask).map(drop).map_err(failed);
+        }
+        let holds = self.account_holds();
+        if let Some(h) = holds.iter().find(|h| h.programs.len() == crate::pool::PROGRAMS.len()) {
+            return Err(failed(h.line()));
+        }
+        let host = self.pool.host().map(PoolAt::Named).unwrap_or(PoolAt::Nowhere);
+        host.ask(&ask).map(drop).map_err(failed)
+    }
+}

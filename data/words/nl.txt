@@ -27006,3 +27006,33 @@ Softwarelicenties
 
 Wireless Routers
 Wifi-routers
+
+{} cannot start because this daemon cannot launch Account Pool agents. Update Olo Agent Armada on the host.
+{} kan niet starten omdat deze dienst geen Account Pool-agenten kan starten. Werk Olo Agent Armada op de host bij.
+
+{} cannot start because the pool host cannot confirm ownership. Restart the pool host.
+{} kan niet starten omdat de pooldienst de toewijzing niet kan bevestigen. Start de pooldienst opnieuw.
+
+{} cannot start because the pool host cannot report ownership. Update the pool host.
+{} kan niet starten omdat de pooldienst de toewijzing niet kan doorgeven. Werk de pooldienst bij.
+
+Restore pool.accounts
+Herstel pool.accounts
+
+Restore the record and key
+Herstel het bestand en de sleutel
+
+Unknown format. Update Olo.
+Onbekend formaat. Werk Olo bij.
+
+Resume change in Providers
+Hervat in Aanbieders
+
+Update Armada for Account Pool
+Werk Armada bij voor Account Pool
+
+Pool offline. Restart it.
+Pool offline. Herstart de pool.
+
+Update the pool host
+Werk de pooldienst bij

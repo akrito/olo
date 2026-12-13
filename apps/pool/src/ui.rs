@@ -1647,13 +1647,21 @@ impl Hub {
             // (The demo as a host's window: its sheet, of made-up rows.)
             Act::Sync if made_up => return crate::sync::demo(),
             _ if made_up => return,
-            Act::Rename(id, name) => self.shared.rename(&id, &name),
+            Act::Rename(id, name) => {
+                if let Err(why) = self.shared.rename(&id, &name) {
+                    self.set_note(Some((olo_kit::words::of_said(&why), true).into()));
+                }
+            }
             Act::Remove(id) => {
                 let name = self.shared.snapshot().account(&id).map(|a| a.name.clone()).unwrap_or_default();
                 let done = self.shared.remove(&id).map(|()| olo_kit::tr!("{} left the pool.", name).to_string());
                 self.set_note(Some(done.map_or_else(|e| (e, true), |m| (m, false)).into()));
             }
-            Act::Enable(id, on) => self.shared.set_enabled(&id, on),
+            Act::Enable(id, on) => {
+                if let Err(why) = self.shared.set_enabled(&id, on) {
+                    self.set_note(Some((olo_kit::words::of_said(&why), true).into()));
+                }
+            }
             Act::Redeem(id) => {
                 let name = self.shared.snapshot().account(&id).map(|a| a.name.clone()).unwrap_or_default();
                 let (shared, proxy) = (self.shared.clone(), self.proxy.clone());

@@ -1,0 +1,124 @@
+use super::*;
+use serde_json::{Value, json};
+use std::io::{BufRead, Write};
+use std::os::unix::net::UnixListener;
+
+#[test]
+#[ignore = "live: ownership holds through the daemon with a private pool socket"]
+fn ownership_holds_reach_status_activity_and_each_agent() {
+    let Some(root) = isolated_pool("account_holds::ownership_holds_reach_status_activity_and_each_agent", &["holds"]) else { return };
+    let (state, home, run) = (root.join("state"), root.join("home"), root.join("run"));
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
+    let socket = root.join("pool.sock");
+    let temp = crate::temp::AccountTemp::find(&home, &state, None);
+    std::fs::write(root.join("pool-clients.json"), r#"{"accounts_required":true}"#).unwrap();
+    let eng = ArmadaEngine::open_with(state, root.join("daemon.sock"), home.clone(), "sam".into(), run.clone(), run.join("olo-armada"), temp, crate::pool::PoolAt::Named(socket.clone())).unwrap();
+    let ana = person("ana");
+    let made = ask(&eng, &ana, Request::ProjectCreate { name: "Site".into(), root_cwd: home.to_string_lossy().into_owned(), make_folder: false });
+    assert!(made.ok, "{:?}", made.error);
+    let activity = || {
+        let list = Request::ActivityList { tree_id: "site".into(), kinds: vec![], archived: false, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 };
+        let Some(ResponseData::Activity(page)) = ask(&eng, &ana, list).data else { panic!("no Activity") };
+        page.items
+    };
+    let fake = write_fake_script(&root, "stand-in", "#!/bin/sh\nexit 1\n");
+    let programs = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi];
+    for cli in programs {
+        eng.agy_auth.override_cli(cli, fake.clone());
+        let manifest = AgentManifest::minimal("site", cli.as_str(), cli, root.to_string_lossy());
+        assert!(ask(&eng, &ana, Request::AgentUpsert { manifest, start_now: false }).ok);
+    }
+    let status = || match ask(&eng, &ana, Request::DaemonStatus).data {
+        Some(ResponseData::DaemonStatus(status)) => status.account_holds,
+        _ => panic!("no daemon status"),
+    };
+    let offline = status()[0].line();
+    assert!(offline.contains("Restart the pool host"));
+    assert_eq!(activity().iter().filter(|i| i.line == offline).count(), 1, "a new project missed an existing hold");
+    let host = UnixListener::bind(&socket).unwrap();
+    let answer = Arc::new(Mutex::new(json!({})));
+    let shown = answer.clone();
+    std::thread::spawn(move || {
+        let mut watches = Vec::new();
+        for mut stream in host.incoming().flatten() {
+            let mut line = String::new();
+            if std::io::BufReader::new(&stream).read_line(&mut line).is_err() {
+                continue;
+            }
+            let request: Value = serde_json::from_str(&line).unwrap();
+            let _ = writeln!(stream, "{}", shown.lock().unwrap());
+            if request["do"] == "watch" {
+                watches.push(stream);
+            }
+        }
+    });
+    let row = |held: Value| json!({"version":3, "account_pool_revision":1, "account_pool":{"revision":1, "held":held}});
+    let mut unreadable = row(json!({"claude":"unreadable"}));
+    unreadable["error"] = json!("vault unreadable");
+    let view = |cli: CliKind| eng.view_of(&eng.db.get_agent("site", cli.as_str()).unwrap());
+    let notices = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload.get("account_hold").is_some()).count();
+    for (reply, why, repair, all) in [
+        (json!({"version":3}), "cannot report", "Update", true),
+        (json!({"version":3, "account_pool_revision":1, "account_pool":{"revision":2}}), "cannot report", "Update", true),
+        (row(json!({"claude":"missing","codex":"missing","agy":"missing"})), "missing", "Restore", true),
+        (unreadable, "cannot read", "Restore", false),
+        (row(json!({"another":"managed"})), "does not recognize", "Install", true),
+        (row(json!({"claude":"other"})), "does not recognize", "Install", false),
+        (row(json!({"claude":"unfinished"})), "unfinished", "Resume", false),
+        (row(json!({"claude":"managed"})), "cannot launch", "Update", false),
+    ] {
+        *answer.lock().unwrap() = reply;
+        let holds = status();
+        let line = holds[0].line();
+        assert!(line.contains(why) && line.contains(repair) && line.contains("Claude Code"), "{line}");
+        assert_eq!(line.contains("Codex"), all);
+        assert_eq!(line.contains("Antigravity"), all);
+        let count = notices();
+        for cli in programs {
+            let held = cli == CliKind::Claude || (all && cli != CliKind::Pi);
+            assert_eq!(view(cli).account_hold.as_ref(), held.then_some(&holds[0]), "{cli:?} {line}");
+        }
+        for action in [
+            Request::AgentStart { tree_id: "site".into(), handle: "claude".into() },
+            Request::ProviderLoginStart { cli: CliKind::Claude },
+            Request::ProviderSetPoolEnabled { cli: CliKind::Claude, enabled: true },
+        ] {
+            let refusal = ask(&eng, &ana, action);
+            assert_eq!(refusal.error.as_deref(), Some(line.as_str()), "{:?}", refusal.error);
+        }
+        assert!(eng.ptys.get("site", "claude").is_none());
+        assert_eq!(notices(), count, "duplicate holds");
+        assert!(activity().iter().any(|i| i.line == line && i.wording.is_some()), "missing Activity row for {line}");
+    }
+    // An old sign-in can be waiting at its prompt, or its program
+    // can finish by itself while the notification is still on the way.
+    let agy = CliKind::Antigravity;
+    let waiting = write_fake_script(&root, "waiting", "#!/bin/sh\necho https://sam.invalid/sign-in\nexec /bin/cat\n");
+    eng.agy_auth.override_cli(agy, waiting);
+    let original = home.join(".gemini/antigravity-cli/antigravity-oauth-token");
+    std::fs::create_dir_all(original.parent().unwrap()).unwrap();
+    std::fs::write(&original, "sam").unwrap();
+    for submit in [false, true] {
+        *answer.lock().unwrap() = row(json!({"claude":"managed"}));
+        let login = eng.agy_auth.start_login_for(agy).unwrap();
+        let id = &login.login_id;
+        const HANG_GUARD_SECS: u64 = 75;
+        let state = || eng.agy_auth.poll_login(id).unwrap().state;
+        until("the stand-in asked for a code", HANG_GUARD_SECS, &|| state() == AgyLoginState::AwaitingCode);
+        *answer.lock().unwrap() = row(json!({"agy":"unfinished"}));
+        if submit {
+            assert!(eng.agy_auth.submit_code(id, "fake").is_err());
+        } else {
+            let staging = root.join(format!("state/provider-signin-agy-{id}")).join(".gemini/antigravity-cli");
+            std::fs::create_dir_all(&staging).unwrap();
+            std::fs::write(staging.join("antigravity-oauth-token"), r#"{"token":{"access_token":"fake"}}"#).unwrap();
+        }
+        until("the old sign-in ended", HANG_GUARD_SECS, &|| matches!(state(), AgyLoginState::Cancelled | AgyLoginState::Failed | AgyLoginState::Completed));
+        assert!(std::fs::read_to_string(&original).unwrap() == "sam", "a late sign-in replaced the host account");
+        assert_ne!(state(), AgyLoginState::Completed);
+    }
+    *answer.lock().unwrap() = json!({"version":3, "account_pool_revision":1});
+    std::fs::write(root.join("pool-clients.json"), "{}").unwrap();
+    assert!(status().is_empty());
+    assert!(view(CliKind::Claude).account_hold.is_none());
+}

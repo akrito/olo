@@ -14,7 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use olo_armada_proto::{CliKind, PoolAccountInfo, PoolStatus};
+use olo_armada_proto::{ACCOUNT_POOL_REVISION, AccountHold, AccountReason, CliKind, PoolAccountInfo, PoolStatus};
 use serde_json::{Value, json};
 
 /// How long the pool has to answer the daemon.
@@ -39,6 +39,97 @@ pub enum PoolAt {
     Named(PathBuf),
     /// None: nothing is asked of any socket.
     Nowhere,
+}
+
+pub(crate) const PROGRAMS: [CliKind; 3] = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity];
+
+impl PoolAt {
+    /// A named test socket has its own markers beside it. No isolated
+    /// daemon ever looks in the account's configuration folder.
+    pub(crate) fn folder(&self, home: &Path) -> Option<PathBuf> {
+        match self {
+            Self::Nowhere => None,
+            Self::Named(socket) => socket.parent().map(Path::to_owned),
+            Self::Account(_) => {
+                let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".config"));
+                Some(base.join("olo"))
+            }
+        }
+    }
+
+    /// Only the pool reads the sealed record. With neither marker, a
+    /// missing pool host has no bearing on whether the agent can start.
+    pub(crate) fn required(&self, home: &Path) -> Result<bool, AccountReason> {
+        #[derive(serde::Deserialize)]
+        struct Marker {
+            #[serde(default)]
+            accounts_required: bool,
+        }
+        let Some(folder) = self.folder(home) else { return Ok(false) };
+        let exists = |name| match std::fs::symlink_metadata(folder.join(name)) {
+            Ok(m) if m.is_file() => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            _ => Err(AccountReason::Unreadable),
+        };
+        if exists("pool.accounts")? {
+            return Ok(true);
+        }
+        if !exists("pool-clients.json")? {
+            return Ok(false);
+        }
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(folder.join("pool-clients.json"))
+            .map_err(|_| AccountReason::Unreadable)?;
+        serde_json::from_reader::<_, Marker>(BufReader::new(file)).map(|m| m.accounts_required).map_err(|_| AccountReason::Unreadable)
+    }
+
+    pub(crate) fn host(&self) -> Option<PathBuf> {
+        match self {
+            Self::Account(state) => Some(state.join("pool-host.sock")),
+            Self::Named(path) => Some(path.clone()),
+            Self::Nowhere => None,
+        }
+    }
+
+    pub(crate) fn account_holds(&self, home: &Path) -> Vec<AccountHold> {
+        let Some(host) = self.host() else { return vec![] };
+        let all = |reason| vec![AccountHold { programs: PROGRAMS.to_vec(), reason }];
+        match self.required(home) {
+            Ok(false) => return vec![],
+            Err(reason) => return all(reason),
+            Ok(true) => {}
+        }
+        // The vault can fail to open while the host still answers with
+        // the affected programs and the repair for their ownership record.
+        let Ok(view) = Self::Named(host).reply(&json!({"do":"view"})) else { return all(AccountReason::Unreachable) };
+        if view["version"] != 3 || view["account_pool_revision"] != ACCOUNT_POOL_REVISION {
+            return all(AccountReason::Incompatible);
+        }
+        let Some(status) = view.get("account_pool") else {
+            return if view["error"].is_string() { all(AccountReason::Unreadable) } else { vec![] };
+        };
+        if status["revision"] != ACCOUNT_POOL_REVISION {
+            return all(AccountReason::Incompatible);
+        }
+        let Some(held) = status["held"].as_object() else { return all(AccountReason::Unknown) };
+        if held.keys().any(|name| !PROGRAMS.iter().any(|cli| cli.as_str() == name)) {
+            return all(AccountReason::Unknown);
+        }
+        let mut holds: Vec<AccountHold> = Vec::new();
+        for cli in PROGRAMS {
+            let Some(value) = held.get(cli.as_str()) else { continue };
+            let reason = serde_json::from_value(value.clone()).unwrap_or(AccountReason::Unknown);
+            if let Some(h) = holds.iter_mut().find(|h| h.reason == reason) {
+                h.programs.push(cli);
+            } else {
+                holds.push(AccountHold { programs: vec![cli], reason });
+            }
+        }
+        holds
+    }
 }
 
 impl PoolAt {
@@ -68,6 +159,14 @@ impl PoolAt {
     /// One thing asked of the pool, and its answer; or why there is none (no pool for this
     /// daemon, none running, or its own refusal, in its words).
     pub fn ask(&self, asking: &Value) -> Result<Value, String> {
+        let answer = self.reply(asking)?;
+        match answer["error"].as_str() {
+            Some(why) => Err(why.to_owned()),
+            None => Ok(answer),
+        }
+    }
+
+    fn reply(&self, asking: &Value) -> Result<Value, String> {
         let mut stream = match self {
             PoolAt::Nowhere => return Err(NOWHERE.to_owned()),
             PoolAt::Account(olo) => [olo.join("pool-host.sock"), olo.join("pool.sock")]
@@ -81,11 +180,7 @@ impl PoolAt {
         stream.write_all(format!("{asking}\n").as_bytes()).map_err(|e| format!("The Token Pool couldn’t be asked: {e}"))?;
         let mut line = String::new();
         BufReader::new(std::io::Read::take(&stream, MOST)).read_line(&mut line).map_err(|e| format!("The Token Pool didn’t answer: {e}"))?;
-        let answer: Value = serde_json::from_str(line.trim()).map_err(|_| "The Token Pool answered something else than an answer.".to_owned())?;
-        match answer["error"].as_str() {
-            Some(why) => Err(why.to_owned()),
-            None => Ok(answer),
-        }
+        serde_json::from_str(line.trim()).map_err(|_| "The Token Pool answered something else than an answer.".to_owned())
     }
 
     /// How the pool stands: its accounts with what each has left and used, as it says them

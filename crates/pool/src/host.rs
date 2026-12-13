@@ -184,6 +184,8 @@ pub struct SignIn {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct View {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_pool_revision: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_pool: Option<crate::ownership::Status>,
     pub version: u32,
     /// Human-readable Olo release name (`v2026.12.10.3`) when built for a release.
@@ -257,6 +259,7 @@ impl Shared {
             View {
                 version: VERSION,
                 loaded: p.loaded,
+                account_pool_revision: Some(crate::ownership::REVISION),
                 account_pool: crate::ownership::status(),
                 error: p.error.clone(),
                 save_error: p.save_error.clone(),
@@ -376,13 +379,9 @@ pub fn answer(shared: &Arc<Shared>, ask: Ask) -> Value {
             if name.is_empty() {
                 return failed("An account needs a name.".into());
             }
-            shared.rename(&id, name);
-            done()
+            shared.rename(&id, name).map_or_else(failed, |()| done())
         }
-        Ask::Enable { id, on } => {
-            shared.set_enabled(&id, on);
-            done()
-        }
+        Ask::Enable { id, on } => shared.set_enabled(&id, on).map_or_else(failed, |()| done()),
         Ask::Redeem { id, credit } => {
             if !shared.has_runtime() {
                 return failed("The pool’s gateway isn’t running yet.".into());

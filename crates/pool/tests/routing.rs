@@ -261,7 +261,7 @@ async fn check(port: u16, case: Case) {
         let pooled = format!("Bearer {id}");
         assert_eq!(std::mem::take(&mut *seen.lock().unwrap()), [pooled.as_str()]);
         if case == Case::Disable {
-            shared.set_enabled(id, false);
+            shared.set_enabled(id, false).unwrap();
             let r = client.send_request(request(false)).await.unwrap();
             let status = r.status();
             let answer = r.into_body().collect().await.unwrap().to_bytes();
@@ -274,7 +274,7 @@ async fn check(port: u16, case: Case) {
                 assert!(seen.lock().unwrap().is_empty());
                 r.into_body().collect().await.unwrap();
             }
-            shared.set_enabled(id, true);
+            shared.set_enabled(id, true).unwrap();
             let r = client.send_request(request(false)).await.unwrap();
             assert_eq!(r.status(), 200);
             r.into_body().collect().await.unwrap();

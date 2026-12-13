@@ -274,6 +274,10 @@ impl Change {
     /// Record intent first. A restart during the drain must keep this
     /// program held even if there was no ownership file before the change.
     pub fn begin(&self, pool: &crate::gateway::Shared) -> Result<(), String> {
+        // Armada holds this folder shared from admission through spawn or
+        // credential installation. It exists even before the first record.
+        let folder = std::fs::File::open(olo_xdg::config_dir()).map_err(|e| e.to_string())?;
+        folder.try_lock().map_err(|_| "The pool store is busy.")?;
         let result = pool.ownership_step(
             false,
             |store| self.current(store),

@@ -8914,3 +8914,13 @@ Servers
 Social Security Numbers
 Software Licenses
 Wireless Routers
+{} cannot start because this daemon cannot launch Account Pool agents. Update Olo Agent Armada on the host.
+{} cannot start because the pool host cannot confirm ownership. Restart the pool host.
+{} cannot start because the pool host cannot report ownership. Update the pool host.
+Restore pool.accounts
+Restore the record and key
+Unknown format. Update Olo.
+Resume change in Providers
+Update Armada for Account Pool
+Pool offline. Restart it.
+Update the pool host

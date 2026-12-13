@@ -63,6 +63,7 @@ struct ActiveLogin {
 
 /// Manages host direct provider account status and interactive OAuth / device-code flows.
 pub struct AgyAuthManager {
+    pub(crate) engine: std::sync::OnceLock<std::sync::Weak<crate::ArmadaEngine>>,
     state_dir: PathBuf,
     home_dir: PathBuf,
     /// A program to run for a harness in place of the one found (a test's fake: never the
@@ -72,8 +73,20 @@ pub struct AgyAuthManager {
 }
 
 impl AgyAuthManager {
+    fn admit(&self, cli: CliKind) -> Result<Option<std::fs::File>, String> {
+        let Some(engine) = self.engine.get() else { return Ok(None) };
+        engine.upgrade().ok_or("Cancelled")?.admit_program(cli)
+    }
+
+    pub(crate) fn cancel_program(&self, cli: CliKind) {
+        let sessions = self.sessions.lock().unwrap().iter().filter(|(_, s)| s.cli == cli).map(|(id, _)| id.clone()).collect::<Vec<_>>();
+        for id in sessions {
+            let _ = self.cancel_login(&id);
+        }
+    }
+
     pub fn new(state_dir: PathBuf, home_dir: PathBuf) -> Self {
-        Self { state_dir, home_dir, cli_overrides: Mutex::new(HashMap::new()), sessions: Mutex::new(HashMap::new()) }
+        Self { engine: Default::default(), state_dir, home_dir, cli_overrides: Mutex::new(HashMap::new()), sessions: Mutex::new(HashMap::new()) }
     }
 
     /// Runs `program` for harness `cli` from now on (a test's fake).
@@ -86,7 +99,7 @@ impl AgyAuthManager {
     pub fn with_agy_binary(state_dir: PathBuf, home_dir: PathBuf, agy_bin: PathBuf) -> Self {
         let mut cli_overrides = HashMap::new();
         cli_overrides.insert(CliKind::Antigravity, agy_bin);
-        Self { state_dir, home_dir, cli_overrides: Mutex::new(cli_overrides), sessions: Mutex::new(HashMap::new()) }
+        Self { engine: Default::default(), state_dir, home_dir, cli_overrides: Mutex::new(cli_overrides), sessions: Mutex::new(HashMap::new()) }
     }
 
     /// Inspect current host Antigravity (`agy`) sign-in status.
@@ -151,6 +164,10 @@ impl AgyAuthManager {
         if !matches!(cli, CliKind::Antigravity | CliKind::Claude | CliKind::Codex) {
             return Err(format!("{} does not use interactive browser OAuth sign-in.", cli_display_name(cli)));
         }
+        if let Some(engine) = self.engine.get().and_then(|e| e.upgrade()) {
+            engine.watch_account_files();
+        }
+        let admitted = self.admit(cli)?;
         let bin_path = self.find_cli_binary(cli).ok_or_else(|| format!("{} CLI (`{}`) was not found on this host.", cli_display_name(cli), cli.as_str()))?;
 
         // Cancel any lingering in-progress login sessions so only one runs at a time.
@@ -237,9 +254,11 @@ impl AgyAuthManager {
         self.sessions.lock().unwrap().insert(login_id.clone(), active.clone());
 
         let home_dir = self.home_dir.clone();
+        drop(admitted);
+        let manager = self.clone();
         let active_bg = active.clone();
         let _ = std::thread::Builder::new().name(format!("prov-login-{}", &login_id[..8.min(login_id.len())])).spawn(move || {
-            drive_login_session(active_bg, home_dir, url_file);
+            drive_login_session(active_bg, home_dir, url_file, &manager);
         });
 
         // Wait briefly so the initial RPC reply already includes the OAuth URL / device code when CLI responds fast.
@@ -271,6 +290,7 @@ impl AgyAuthManager {
         }
         let active = self.sessions.lock().unwrap().get(login_id).cloned().ok_or_else(|| format!("unknown provider login session {login_id}"))?;
 
+        let admitted = self.admit(active.cli)?;
         let pty = active.pty.lock().unwrap().clone().ok_or_else(|| format!("{} sign-in session is no longer running.", cli_display_name(active.cli)))?;
 
         if !pty.is_alive() {
@@ -281,6 +301,7 @@ impl AgyAuthManager {
         payload.push(b'\r');
         pty.write_input(payload).map_err(|e| format!("send authorization code: {e}"))?;
         active.code_submitted.store(true, Ordering::SeqCst);
+        drop(admitted);
         {
             let mut snap = active.snapshot.lock().unwrap();
             if !matches!(snap.state, AgyLoginState::Completed | AgyLoginState::Failed | AgyLoginState::Cancelled) {
@@ -451,9 +472,16 @@ fn shell_single_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-fn drive_login_session(active: Arc<ActiveLogin>, real_home: PathBuf, url_file: PathBuf) {
+fn drive_login_session(active: Arc<ActiveLogin>, real_home: PathBuf, url_file: PathBuf, manager: &AgyAuthManager) {
     let rel = token_rel_path(active.cli).unwrap_or(AGY_TOKEN_REL);
     let staging_token = active.staging_dir.join(rel);
+    let install = |bytes: &[u8]| {
+        let _admitted = manager.admit(active.cli)?;
+        if active.cancelled.load(Ordering::SeqCst) {
+            return Err("Cancelled".to_owned());
+        }
+        install_token_atomic(&real_home, rel, bytes)
+    };
     let deadline = Instant::now() + Duration::from_secs(600);
     let mut selected_oauth = false;
 
@@ -466,7 +494,7 @@ fn drive_login_session(active: Arc<ActiveLogin>, real_home: PathBuf, url_file: P
         if let Some(bytes) = read_regular_bounded(&staging_token, MAX_TOKEN_FILE)
             && let Ok(meta) = parse_token_metadata(active.cli, &bytes)
         {
-            match install_token_atomic(&real_home, rel, &bytes) {
+            match install(&bytes) {
                 Ok(()) => {
                     let mut snap = active.snapshot.lock().unwrap();
                     snap.state = AgyLoginState::Completed;
@@ -529,7 +557,7 @@ fn drive_login_session(active: Arc<ActiveLogin>, real_home: PathBuf, url_file: P
             if let Some(bytes) = read_regular_bounded(&staging_token, MAX_TOKEN_FILE)
                 && let Ok(meta) = parse_token_metadata(active.cli, &bytes)
             {
-                if let Err(why) = install_token_atomic(&real_home, rel, &bytes) {
+                if let Err(why) = install(&bytes) {
                     let mut snap = active.snapshot.lock().unwrap();
                     snap.state = AgyLoginState::Failed;
                     snap.error = Some(why);

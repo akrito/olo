@@ -26745,3 +26745,33 @@ Software Licenses
 
 Wireless Routers
 無線路由器
+
+{} cannot start because this daemon cannot launch Account Pool agents. Update Olo Agent Armada on the host.
+此服務無法啟動 Account Pool 代理程式，因此無法啟動 {}。請更新主機上的 Olo Agent Armada。
+
+{} cannot start because the pool host cannot confirm ownership. Restart the pool host.
+集區服務無法確認歸屬，因此無法啟動 {}。請重新啟動集區服務。
+
+{} cannot start because the pool host cannot report ownership. Update the pool host.
+集區服務無法回報歸屬，因此無法啟動 {}。請更新集區服務。
+
+Restore pool.accounts
+還原 pool.accounts
+
+Restore the record and key
+還原記錄和金鑰
+
+Unknown format. Update Olo.
+格式不明。請更新 Olo。
+
+Resume change in Providers
+在「供應商」繼續變更
+
+Update Armada for Account Pool
+更新 Armada 以支援 Account Pool
+
+Pool offline. Restart it.
+集區離線。請重新啟動。
+
+Update the pool host
+更新集區服務

@@ -610,7 +610,11 @@ impl ArmadaEngine {
     /// where `by` is a person (the daemon's own settle of the old tree of terminals is no
     /// one's); its item goes to no agent when pressed, there being none it is about.
     pub(crate) fn person_acted_on_project(&self, tree: &str, by: &Actor, line: &str, what: serde_json::Value) {
+        let created = what["did"] == "made";
         self.person_did(tree, None, by, &format!("project:{tree}"), line, what);
+        if created {
+            self.announce_existing_holds(tree);
+        }
     }
 
     fn person_did(&self, tree: &str, handle: Option<&str>, by: &Actor, about: &str, line: &str, what: serde_json::Value) {
@@ -1806,6 +1810,11 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
         }
         EventKind::DaemonNotice if ev.payload.get("vault_share_expired").is_some() || ev.payload.get("vault_share_refused").is_some() => {
             Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Unknown, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
+        }
+        EventKind::DaemonNotice if ev.payload.get("account_hold").is_some() => {
+            let hold = serde_json::from_value(ev.payload["account_hold"].clone()).ok()?;
+            let wording = Some(Box::new(ActivityWording::AccountHold { hold }));
+            Some(ActivityItem { wording, ..base(ev, ActivityKind::Agent) })
         }
         // (Host piece catch-up: held, failed, or missing helper asks the person; a completed
         // upgrade is one quiet item naming every piece that moved.)

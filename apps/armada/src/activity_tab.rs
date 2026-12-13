@@ -318,6 +318,7 @@ fn people_line(who: &str, wording: &olo_armada_proto::activity::ActivityWording)
         W::Command { handle, text } => tr!("{} gave {} its own command: {}", who, handle, text),
         W::Message { handle, text } if text.is_empty() => tr!("{} sent {} a message", who, handle),
         W::Message { handle, text } => tr!("{} told {}: {}", who, handle, text),
+        W::AccountHold { hold } => crate::account_hold_line(hold),
         W::Started { handle } => tr!("{} started {}", who, handle),
         W::Paused { handle } => tr!("{} paused {}", who, handle),
         W::WindDown { handle } => tr!("{} asked {} to wind down and save its work", who, handle),
@@ -413,6 +414,9 @@ fn setting_name(key: &str) -> Option<&'static str> {
 fn translated_activity(item: &ActivityItem) -> Option<String> {
     use olo_kit::tr;
 
+    if let Some(olo_armada_proto::activity::ActivityWording::AccountHold { hold }) = item.wording.as_deref() {
+        return Some(crate::account_hold_line(hold));
+    }
     if item.kind == ActivityKind::People
         && let (Some(who), Some(wording)) = (&item.person, item.wording.as_deref())
         && let Some(line) = people_line(who, wording)
