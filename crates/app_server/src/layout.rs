@@ -186,6 +186,14 @@ pub struct Placement {
     /// display does, after a reload too (`windows_back_home`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away: Option<(String, u32)>,
+    /// While away: the frame it had on that display (connector, the
+    /// display's usable area, the frame), so it goes back at its own size
+    /// rather than the one a smaller screen cut it down to; and whether it
+    /// was moved by hand meanwhile, so it stays where it was put.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<crate::shell::tiling::Left>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moved: bool,
     /// Floated over auto-tiled windows (true) or tiled (false) by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floating: Option<bool>,
@@ -326,7 +334,7 @@ pub const DISPLAY_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
 pub const CHECK_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
 
 impl<B: Backend + 'static> AnvilState<B> {
-    fn placement_of(&self, w: &WindowElement, focused: Option<&WlSurface>) -> Option<Placement> {
+    pub(crate) fn placement_of(&self, w: &WindowElement, focused: Option<&WlSurface>) -> Option<Placement> {
         let meta = w.meta();
         let app_id = w.app_id();
         // (Picture in picture opens in its corner, and its title, its
@@ -392,6 +400,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             screen,
             screen_key,
             away: meta.away.borrow().clone(),
+            left: meta.away.borrow().as_ref().and_then(|_| crate::shell::tiling::trip_left(w)),
+            moved: meta.away.borrow().is_some() && meta.moved_on_purpose.get(),
             key: restore_key(w),
             bundle: self.bundles.save_tab(w.id()).map(Box::new),
             floating: Self::float_override(w),
@@ -805,6 +815,10 @@ impl<B: Backend + 'static> AnvilState<B> {
         // (Its home while that display is away, as before the reload.)
         if p.away.is_some() {
             window.meta().away.replace(p.away.clone());
+            window.meta().moved_on_purpose.set(p.moved);
+            if let Some(left) = &p.left {
+                Self::restore_trip(&window, left);
+            }
         }
         window.decoration().tab_offset = p.tab_offset;
         // A window of an app started again is another window that only

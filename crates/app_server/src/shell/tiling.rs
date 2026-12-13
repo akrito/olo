@@ -277,6 +277,28 @@ pub(crate) fn note_joined(w: &WindowElement, frame: Rectangle<i32, Logical>) {
 #[derive(Default)]
 struct Travelled(RefCell<Option<Trip>>);
 
+/// What a window's last trip to another display left behind, kept over a
+/// reload: the display's connector, its usable area then and the frame
+/// the window had there (x, y, width, height each).
+pub type Left = (String, (i32, i32, i32, i32), (i32, i32, i32, i32));
+
+fn rect(r: Rectangle<i32, Logical>) -> (i32, i32, i32, i32) {
+    (r.loc.x, r.loc.y, r.size.w, r.size.h)
+}
+
+fn unrect((x, y, w, h): (i32, i32, i32, i32)) -> Rectangle<i32, Logical> {
+    Rectangle::new(Point::from((x, y)), Size::from((w, h)))
+}
+
+/// The display `w` last left and the frame it had there, if it had one
+/// of its own (not tiled or zoomed, which follow the display).
+pub(crate) fn trip_left(w: &WindowElement) -> Option<Left> {
+    let t = w.user_data().get::<Travelled>()?;
+    let t = t.0.borrow();
+    let t = t.as_ref()?;
+    Some((t.home.clone(), rect(t.home_area), rect(t.left.frame?)))
+}
+
 /// `frame` zoomed along `axis` of `area`: all of it that way, and as it
 /// is the other (moved in only as far as it must to be on it).
 pub fn zoom_along(frame: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>, axis: Axis) -> Rectangle<i32, Logical> {
@@ -1188,6 +1210,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn set_tile_state(window: &WindowElement, tile: Option<Tile>, part: Option<Part>) {
         Self::set_tiled(window, tile);
         Self::set_part(window, tile.and(part));
+    }
+
+    /// After a reload: the trip `w` was on, so that its display coming back
+    /// gives it back the frame it had there (`trip_left`).
+    pub(crate) fn restore_trip(w: &WindowElement, (home, area, frame): &Left) {
+        let left = Carried { frame: Some(unrect(*frame)), pre: None, along_from: None, zoomed_from: None };
+        let trip = Trip { home: home.clone(), home_area: unrect(*area), left, left_arrangement: Self::arrangement_of(w), arrived: Carried { frame: None, ..left }, joined: None };
+        w.user_data().insert_if_missing(Travelled::default);
+        *w.user_data().get::<Travelled>().unwrap().0.borrow_mut() = Some(trip);
     }
 
     /// `w`'s own arrangement (its tile, the part its edges were dragged

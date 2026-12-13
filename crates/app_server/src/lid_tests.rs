@@ -441,3 +441,91 @@ fn the_main_display_off_and_on_takes_back_its_second_workspace() {
         }
     });
 }
+
+/// Ben's case on #69: two windows on the second workspace of a large
+/// display, which is switched off and on twice, then off again. One is
+/// cut down to fit a smaller screen, the other is moved by hand, and Olo
+/// is reloaded. When the large display returns, the first gets back its
+/// size, place and workspace there; the one moved stays where it was put.
+#[test]
+fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_reload_while_off_gives_back_a_cut_down_window_its_size", || {
+        let mut rig = Rig::start();
+        rig.state.settings.display.scale = 1.0;
+        rig.state.displays_changed();
+        rig.state.settings.workspace_count = 2;
+        let big = rig.attach_sized("DP-1", 1600, 1000);
+        let mut clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1)];
+        for c in &mut clients {
+            c.follow_sizes(&mut rig);
+        }
+        let windows: Vec<_> = ["olo.test.touch-0", "olo.test.touch-1"].map(|id| rig.state.space.elements().find(|w| w.app_id() == id).unwrap().clone()).into();
+        let area = rig.state.space.output_geometry(&big).unwrap();
+        // Every display showing its second workspace, where the windows go.
+        for o in rig.state.space.outputs().cloned().collect::<Vec<_>>() {
+            rig.state.switch_workspace_on(&o, 1);
+        }
+        for (i, w) in windows.iter().enumerate() {
+            w.meta().placed.set(true);
+            rig.request_ok(Request::MoveToWorkspace { id: w.id(), index: 1, output: Some("DP-1".into()) });
+            let frame = olo_protocol::Frame { x: area.loc.x + 100 + 300 * i as i32, y: area.loc.y + 100, width: 1000, height: 700 };
+            rig.request_ok(Request::Place { id: w.id(), frame });
+        }
+        for c in &mut clients {
+            c.follow_sizes(&mut rig);
+        }
+        let place = |rig: &Rig, w: &crate::shell::WindowElement| (rig.state.display_of(w).map(|o| o.name()), rig.state.space.element_geometry(w), rig.state.workspace_of(w));
+        let was: Vec<_> = windows.iter().map(|w| place(&rig, w)).collect();
+        assert!(was.iter().all(|(_, g, _)| g.unwrap().size.w > 640), "bigger than the stand-in panels: {was:?}");
+
+        for round in 0..2 {
+            set_off(&mut rig, "DP-1", true).unwrap();
+            for c in &mut clients {
+                c.follow_sizes(&mut rig);
+            }
+            assert!(windows.iter().all(|w| rig.state.space.element_geometry(w).unwrap().size.w <= 640), "cut down to fit, round {round}");
+            set_off(&mut rig, "DP-1", false).unwrap();
+            for c in &mut clients {
+                c.follow_sizes(&mut rig);
+            }
+            assert_eq!(windows.iter().map(|w| place(&rig, w)).collect::<Vec<_>>(), was, "round {round}");
+        }
+
+        set_off(&mut rig, "DP-1", true).unwrap();
+        let panel = rig.state.display_of(&windows[1]).unwrap();
+        let spot = rig.state.space.output_geometry(&panel).unwrap().loc;
+        rig.request_ok(Request::Place { id: windows[1].id(), frame: olo_protocol::Frame { x: spot.x + 20, y: spot.y + 40, width: 300, height: 200 } });
+        // What a reload keeps of them, as the old app_server wrote it.
+        let saved: Vec<_> = windows.iter().map(|w| rig.state.placement_of(w, None).unwrap()).collect();
+        drop(clients);
+        drop(rig);
+
+        // The new app_server, the same displays (DP-1 still off), and the
+        // two apps back.
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.state.settings.workspace_count = 2;
+        let big = rig.attach_sized("DP-1", 1600, 1000);
+        assert_eq!(lit(&rig), ["DSI-1", "DSI-2"]);
+        rig.state.showing.insert(display_key(&big), 1);
+        // (Showing the workspaces they showed, as a reload puts back.)
+        for o in rig.state.space.outputs().cloned().collect::<Vec<_>>() {
+            rig.state.switch_workspace_on(&o, 1);
+        }
+        rig.state.layout = saved.into_iter().map(|p| crate::layout::Placement { client: None, ..p }).collect();
+        let mut clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1)];
+        for c in &mut clients {
+            c.follow_sizes(&mut rig);
+        }
+        let windows: Vec<_> = ["olo.test.touch-0", "olo.test.touch-1"].map(|id| rig.state.space.elements().find(|w| w.app_id() == id).unwrap().clone()).into();
+        let spot = |rig: &Rig, w: &crate::shell::WindowElement| (rig.state.display_of(w).map(|o| o.name()), rig.state.space.element_location(w), rig.state.workspace_of(w));
+        let moved = spot(&rig, &windows[1]);
+
+        set_off(&mut rig, "DP-1", false).unwrap();
+        for c in &mut clients {
+            c.follow_sizes(&mut rig);
+        }
+        assert_eq!(place(&rig, &windows[0]), was[0], "back at its own size, place and workspace");
+        assert_eq!(spot(&rig, &windows[1]), moved, "moved by hand: left where it was put");
+    });
+}

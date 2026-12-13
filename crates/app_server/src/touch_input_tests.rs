@@ -56,7 +56,8 @@ impl Rig {
         let mut listener = BufReader::new(stream);
         serde_json::to_writer(listener.get_mut(), &request).unwrap();
         listener.get_mut().write_all(b"\n").unwrap();
-        assert!(matches!(self.read_reply(&mut listener), Reply::Ok));
+        let reply = self.read_reply(&mut listener);
+        assert!(matches!(reply, Reply::Ok), "{request:?}: {reply:?}");
         listener
     }
 
@@ -128,6 +129,9 @@ struct Client {
     synced: usize,
     outputs: std::collections::HashMap<u32, SeenOutput>,
     xdg_outputs: Option<ZxdgOutputManagerV1>,
+    /// Draws at the size each configure asks (else always WIDTH x HEIGHT).
+    follows: bool,
+    asked: Option<(i32, i32)>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Client {
@@ -244,11 +248,12 @@ impl Dispatch<xdg_surface::XdgSurface, wl_surface::WlSurface> for Client {
     fn event(c: &mut Self, xdg: &xdg_surface::XdgSurface, event: xdg_surface::Event, surface: &wl_surface::WlSurface, _: &Connection, qh: &QueueHandle<Self>) {
         if let xdg_surface::Event::Configure { serial } = event {
             xdg.ack_configure(serial);
+            let (w, h) = c.asked.filter(|&(w, h)| c.follows && w > 0 && h > 0).unwrap_or((WIDTH, HEIGHT));
             let file = tempfile::tempfile().unwrap();
-            let size = WIDTH * HEIGHT * 4;
+            let size = w * h * 4;
             file.set_len(size as u64).unwrap();
             let pool = c.shm.as_ref().unwrap().create_pool(file.as_fd(), size, qh, ());
-            let buffer = pool.create_buffer(0, WIDTH, HEIGHT, WIDTH * 4, wl_shm::Format::Xrgb8888, qh, ());
+            let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, qh, ());
             surface.attach(Some(&buffer), 0, 0);
             surface.commit();
         }
@@ -270,8 +275,10 @@ delegate_noop!(Client: ignore wl_surface::WlSurface);
 
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Client {
     fn event(c: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let xdg_toplevel::Event::Close = event {
-            c.closes += 1;
+        match event {
+            xdg_toplevel::Event::Close => c.closes += 1,
+            xdg_toplevel::Event::Configure { width, height, .. } => c.asked = Some((width, height)),
+            _ => {}
         }
     }
 }
@@ -363,6 +370,14 @@ impl Window {
     pub(super) fn title(&mut self, rig: &mut Rig, title: &str) {
         self._toplevel.set_title(title.into());
         self._surface.commit();
+        self.sync(rig);
+    }
+
+    /// From now on it draws at the size Olo asks, as a real app does.
+    pub(super) fn follow_sizes(&mut self, rig: &mut Rig) {
+        self.client.follows = true;
+        // (Its configure answered, then the buffer it drew taken in.)
+        self.sync(rig);
         self.sync(rig);
     }
 
