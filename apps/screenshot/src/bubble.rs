@@ -315,68 +315,49 @@ mod tests {
 
     const HANG_GUARD: Duration = Duration::from_secs(75);
 
-    /// The bubble sits over every window, so a click on its square but
-    /// beside its circle (a corner, the shadow) is the window's under it,
-    /// and one on the circle stays the bubble's. The whole square took
-    /// clicks before: a button under a corner couldn't be pressed.
+    /// Click through the transparent corners and check that the circle
+    /// keeps its own clicks, including after changes to the input region.
     #[test]
-    #[ignore = "live: the bubble over a window on a headless display, with app_server built"]
+    #[ignore = "live: the camera bubble over a window on a private desktop"]
     fn a_click_beside_the_circle_reaches_the_window_under_it() {
         use std::{path::PathBuf, process::Command};
 
-        if std::env::var_os("OLO_BUBBLE_CLICK_CHILD").is_some() {
+        if let Some(root) = std::env::var_os("OLO_BUBBLE_CLICK_CHILD") {
+            let root = PathBuf::from(root);
+            let path = |key| PathBuf::from(std::env::var_os(key).unwrap());
+            assert!(root.is_absolute());
+            assert_eq!(path("TMPDIR"), root);
+            assert_eq!(path("HOME"), root.join("home"));
+            assert_eq!(path("XDG_RUNTIME_DIR"), root.join("run"));
+            assert_eq!(path("OLO_SOCKET").parent().unwrap(), root.join("run"));
+            assert_eq!(root.join("run").join(path("WAYLAND_DISPLAY")).parent().unwrap(), root.join("run"));
+            assert_eq!(std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap(), format!("unix:path={}/desks/bubble/bus", root.display()));
             return clicks_in_the_session();
         }
         let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
-        if !target.join("debug/olo-app-server").try_exists().unwrap() {
-            eprintln!("not tried: olo-app-server is missing from the dev build. Run jato build -p app_server");
-            return;
+        for name in ["olo-app-server", "olo-bus"] {
+            assert!(target.join("debug").join(name).is_file(), "missing {name}, run jato build -p app_server -p olo-bus");
         }
         let scratch = crate::test_dir::new("bb");
         let dir = scratch.path();
-        let home = dir.join("home");
-        std::fs::create_dir(&home).unwrap();
-        let session = |action: &str| {
-            let mut cmd = Command::new("/usr/bin/python3");
-            cmd.args(["-I", concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/dev/tsession"), action, "bubble"])
-                .env_clear()
-                .env("PATH", "/usr/bin:/bin")
-                .env("TMPDIR", dir)
-                .env("CARGO_TARGET_DIR", &target)
-                .env("OLO_REALTIME", "0")
-                .env("OLO_POOL_PORT", "0")
-                .env("OLO_POOL_PROXY_PORT", "0")
-                .env("TSESSION_DIR", dir)
-                .env("HOME", &home);
-            cmd
-        };
-        struct Stop(Command);
-        impl Drop for Stop {
-            fn drop(&mut self) {
-                let _ = self.0.status();
-            }
-        }
-        let stop = Stop(session("stop"));
-        assert!(session("start").args(["1280x800", "--scale", "1", "--owner", "none", "--home"]).arg(&home).status().unwrap().success());
-        let env: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("desks/bubble/env.json")).unwrap()).unwrap();
-        let mut child = Command::new(std::env::current_exe().unwrap());
-        child
+        let status = Command::new("/usr/bin/python3")
+            .args(["-I", "tests/bubble.py"])
+            .arg(std::env::current_exe().unwrap())
+            .arg(std::thread::current().name().unwrap())
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.join("home"))
             .env("TMPDIR", dir)
-            .env("OLO_REALTIME", "0")
+            .env("TSESSION_DIR", dir)
+            .env("CARGO_TARGET_DIR", target)
             .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/no-bus", dir.display()))
-            .env("PULSE_SERVER", format!("unix:{}/no-sound", dir.display()));
-        for (key, value) in env.as_object().unwrap() {
-            if let Some(value) = value.as_str() {
-                child.env(key, value);
-            }
-        }
-        child.env("OLO_BUBBLE_CLICK_CHILD", "1").args(["--ignored", "--exact", std::thread::current().name().unwrap()]);
-        let clicked = child.status().unwrap();
-        drop(stop);
-        scratch.close().unwrap();
-        assert!(clicked.success(), "{clicked}");
+            .env("PULSE_SERVER", format!("unix:{}/no-sound", dir.display()))
+            .env("OLO_REALTIME", "0")
+            .env("OLO_POOL_PORT", "0")
+            .env("OLO_POOL_PROXY_PORT", "0")
+            .status()
+            .unwrap();
+        assert!(status.success(), "bubble test on its private desktop exited with {status}");
     }
 
     /// A window that says where each press on it was (points in it).
@@ -395,11 +376,6 @@ mod tests {
         }
     }
 
-    /// In the test's session (1280 × 800 points at 1×): a window under the
-    /// bubble, and four clicks. The first and the last are on the window,
-    /// away from the bubble, so it always hears them; between them, one on
-    /// the circle's middle and one in a corner of the bubble's square.
-    /// The window must hear the corner's alone.
     fn clicks_in_the_session() {
         use olo_protocol::{Client, EventKind, Frame, Reply, Request, SyntheticEvent};
 
@@ -422,7 +398,7 @@ mod tests {
         while !(olo_kit::wait_for_window_picture(under.id(), HANG_GUARD) && olo_kit::wait_for_window_picture(bubble.id(), HANG_GUARD)) {
             painted.next().expect("the screen draws again").expect("the screen draws again");
         }
-        let mut server = Client::connect().expect("app_server answers");
+        let mut server = Client::connect().expect("app_server answers").answers_within(HANG_GUARD);
         let Ok(Reply::Windows { windows }) = server.request(&Request::ListWindows) else { panic!("app_server lists its windows") };
         let shown = windows.iter().find(|w| w.title == "Under the Bubble").expect("the window is listed");
         // In the screen's bottom right corner, under the bubble.
@@ -432,24 +408,46 @@ mod tests {
         let (left, top) = (1280.0 - f64::from(MARGIN) - outer, 800.0 - f64::from(MARGIN) - outer);
         let middle = circle(point(px(left as f32), px(top as f32))).center();
         let (away, corner) = ((left - 100.0, top + 20.0), (left + 3.0, top + 3.0));
-        for (x, y) in [away, (f64::from(f32::from(middle.x)), f64::from(f32::from(middle.y))), corner, away] {
-            let click = vec![SyntheticEvent::Move { x, y }, SyntheticEvent::Button { button: 0x110, pressed: true }, SyntheticEvent::Button { button: 0x110, pressed: false }];
-            server.request(&Request::Synthetic { events: click }).expect("app_server clicks");
-        }
-        // The first press says where the window is; the rest are put on
-        // the screen by it, up to the second click away.
-        let first = presses.recv_timeout(HANG_GUARD).expect("the window hears the click away from the bubble");
-        let (dx, dy) = (away.0 - f64::from(f32::from(first.x)), away.1 - f64::from(f32::from(first.y)));
-        let near = |(x, y): (f64, f64), (ax, ay): (f64, f64)| (x - ax).abs() < 1.0 && (y - ay).abs() < 1.0;
-        let mut between = Vec::new();
-        loop {
-            let p = presses.recv_timeout(HANG_GUARD).expect("the window hears the second click away from the bubble");
-            let on_screen = (f64::from(f32::from(p.x)) + dx, f64::from(f32::from(p.y)) + dy);
-            if near(on_screen, away) {
-                break;
+        let middle = (f64::from(f32::from(middle.x)), f64::from(f32::from(middle.y)));
+        let mut check = |expected: &[(f64, f64)]| {
+            // Two clicks outside the square bracket the ones we want to
+            // check. The first gives the window origin and the last tells
+            // us when to stop, even if the bubble took both clicks.
+            for (x, y) in [away, middle, corner, away] {
+                let click = vec![SyntheticEvent::Move { x, y }, SyntheticEvent::Button { button: 0x110, pressed: true }, SyntheticEvent::Button { button: 0x110, pressed: false }];
+                server.request(&Request::Synthetic { events: click }).expect("app_server clicks");
             }
-            between.push(on_screen);
-        }
-        assert!(between.len() == 1 && near(between[0], corner), "the window heard {between:?} between the clicks away from the bubble, not the corner's {corner:?} alone");
+            let first = presses.recv_timeout(HANG_GUARD).expect("first outside click");
+            let (dx, dy) = (away.0 - f64::from(f32::from(first.x)), away.1 - f64::from(f32::from(first.y)));
+            let near = |(x, y): (f64, f64), (ax, ay): (f64, f64)| (x - ax).abs() < 1.0 && (y - ay).abs() < 1.0;
+            let mut between = Vec::new();
+            loop {
+                let p = presses.recv_timeout(HANG_GUARD).expect("last outside click");
+                let on_screen = (f64::from(f32::from(p.x)) + dx, f64::from(f32::from(p.y)) + dy);
+                if near(on_screen, away) {
+                    break;
+                }
+                between.push(on_screen);
+            }
+            assert!(between.len() == expected.len() && between.iter().zip(expected).all(|(a, b)| near(*a, *b)), "received {between:?}, expected {expected:?}");
+        };
+        let id = bubble.id();
+        let set = |region: Option<Vec<Bounds<Pixels>>>| {
+            let changed = olo_kit::ask_windows(HANG_GUARD, move |cx| (cx.window_id() == id).then(|| cx.set_input_region(region.clone())));
+            assert_eq!(changed.len(), 1);
+            assert!(olo_kit::wait_for_display_input(HANG_GUARD));
+        };
+        check(&[corner]);
+        set(None);
+        check(&[]);
+        set(Some(Vec::new()));
+        check(&[middle, corner]);
+        let rect = |x, y, w, h| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
+        set(Some(vec![rect(3.5, 0.0, 0.0, 10.0), rect(50.0, 50.0, f32::INFINITY, 100.0)]));
+        check(&[middle, corner]);
+        set(Some(vec![rect(-1.0e10, 0.0, 2.0e10, 200.0)]));
+        check(&[]);
+        set(Some(disc(circle(point(px(0.0), px(0.0))))));
+        check(&[corner]);
     }
 }

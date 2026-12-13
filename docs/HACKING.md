@@ -5196,6 +5196,14 @@ it.
   shows),
   `widgets::check_box_look` (a check box's look alone, for one drawn in
   a canvas: a task list's), `TextField::font(font)` and `max_len(n)`.
+- `WindowCx::set_input_region(Some(rectangles))` lets a click outside the
+  rectangles reach the window underneath. The camera bubble sets rows
+  across its circle when it opens. Use surface points from the top left.
+  Wayland rounds each edge out to a whole point and ignores rectangles
+  with nonfinite coordinates or no area. An empty list lets every click
+  through. `None` restores the whole window. The display thread applies
+  the request asynchronously. It survives a scale change on the same
+  surface. Set it again when opening a new surface after a reconnect.
 - `TextRun::size` (a run at a size of its own in one line:
   code in a paragraph); `Painter::paint_image_nearest` (a picture drawn
   with nearest sampling); `WindowCx::set_keep_awake(on)` (idle-inhibit

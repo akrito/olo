@@ -2167,12 +2167,16 @@ impl PlatformWindow for WaylandWindow {
         match region {
             None => state.surface.set_input_region(None),
             Some(rects) => {
-                // (A surface's region is in whole points: each rectangle
-                // grown out to them, so none takes less than it was given.)
                 let made = state.globals.compositor.create_region(&state.globals.qh, ());
                 for r in rects {
-                    let (x0, y0) = (f32::from(r.left()).floor() as i32, f32::from(r.top()).floor() as i32);
-                    let (x1, y1) = (f32::from(r.right()).ceil() as i32, f32::from(r.bottom()).ceil() as i32);
+                    let [left, top, right, bottom] = [r.left(), r.top(), r.right(), r.bottom()].map(f32::from);
+                    if ![left, top, right, bottom].into_iter().all(f32::is_finite) || right <= left || bottom <= top {
+                        continue;
+                    }
+                    // The surface starts at zero. Clip there before subtracting
+                    // so even a rectangle spanning both i32 limits fits.
+                    let (x0, y0) = (left.floor().max(0.0) as i32, top.floor().max(0.0) as i32);
+                    let (x1, y1) = (right.ceil() as i32, bottom.ceil() as i32);
                     if x1 > x0 && y1 > y0 {
                         made.add(x0, y0, x1 - x0, y1 - y0);
                     }

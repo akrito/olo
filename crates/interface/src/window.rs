@@ -2491,14 +2491,11 @@ impl<'a> WindowCx<'a> {
         self.on_display(move |window| window.set_layer_margin(margin));
     }
 
-    /// The part of the window that takes the pointer, in points from its
-    /// top left (None: all of it, as a window starts; an empty list: none
-    /// of it). A click elsewhere goes to what is under the window, so a
-    /// round or shaped overlay leaves its transparent corners and its
-    /// shadow to the windows below (the camera bubble takes clicks on its
-    /// circle alone). Each rectangle is grown out to whole points. Like
-    /// `set_layer_margin`, it applies at once, and holds until it is set
-    /// again.
+    /// Ask the display thread to route pointer events to these rectangles
+    /// in surface points. `None` restores the whole window. An empty list
+    /// lets every click through. Rectangles must be finite with positive
+    /// dimensions. Wayland rounds their edges out to whole points.
+    /// Set the region again when opening a new surface after a reconnect.
     pub fn set_input_region(&self, region: Option<Vec<Bounds<Pixels>>>) {
         self.on_display(move |window| window.set_input_region(region));
     }
