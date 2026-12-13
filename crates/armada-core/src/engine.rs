@@ -321,6 +321,7 @@ pub struct ArmadaEngine {
     /// none ([`crate::pool::PoolAt`]).
     pub(crate) pool: crate::pool::PoolAt,
     ownership: account_holds::Ownership,
+    quota_checks: check::Queues,
     sign_ins: account_login::Sessions,
     /// Keeps host pieces (Agent Screens, Token Pool, Helper, Skills) inspected and in step
     /// with a release daemon ([`crate::host_sync::HostSync`]).
@@ -1216,6 +1217,7 @@ impl ArmadaEngine {
             temp,
             pool,
             ownership: Default::default(),
+            quota_checks: Default::default(),
             sign_ins: Default::default(),
             host_sync,
             state_dir,
@@ -8402,7 +8404,7 @@ impl ArmadaEngine {
     }
 
     pub fn provider_configs(&self) -> Vec<ProviderConfigInfo> {
-        [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi]
+        let rows = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi]
             .into_iter()
             .map(|cli| {
                 let st = self.agy_auth.status_for(cli);
@@ -8416,10 +8418,12 @@ impl ArmadaEngine {
                     direct_signed_in: st.signed_in,
                     direct_email: st.email,
                     direct_detail: st.detail,
+                    quota_issue: None,
                     skills: self.account_skills(cli).map(|(folder, skills)| crate::skills::stand(&folder, &skills)),
                 }
             })
-            .collect()
+            .collect();
+        self.with_quota_issues(rows)
     }
 
     /// A person's Install Skills (`Request::ProviderSkillsInstall`): Olo's skills put where

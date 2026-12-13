@@ -29330,3 +29330,21 @@ Não foi possível iniciar {}. O arquivo {file} da conta {account} mudou durante
 
 Restore sign-in file
 Restaurar arquivo de login
+
+Armada can’t check quota for {} yet.
+O Armada ainda não pode verificar a cota do {}.
+
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+O Armada não identificou a versão do Antigravity. As verificações de cota estão desativadas.
+
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+Para verificar a cota, é preciso ter o Antigravity 1.5.30 ou posterior. Este host tem a versão {}.
+
+Armada can’t read the usage output from Antigravity {} yet.
+O Armada ainda não consegue ler os dados de uso do Antigravity {}.
+
+Antigravity took more than 30 seconds on both quota checks.
+O Antigravity levou mais de 30 segundos nas duas verificações de cota.
+
+Armada couldn’t tell how much quota {} has left.
+O Armada não conseguiu determinar a cota restante do {}.

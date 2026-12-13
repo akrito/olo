@@ -10840,6 +10840,7 @@ mod tree_rows {
                 direct_signed_in: false,
                 direct_email: None,
                 direct_detail: None,
+                quota_issue: None,
                 skills: None,
             }];
             cx.invalidate();
@@ -11275,6 +11276,7 @@ mod tree_rows {
             direct_signed_in: true,
             direct_email: Some(format!("{of}@example.com")),
             direct_detail: None,
+            quota_issue: None,
             skills: Some(olo_armada_proto::SkillsStand::NotInstalled),
         };
         let connect = move |app: &mut ArmadaApp, cx: &mut Cx<ArmadaApp>, id: &str| {

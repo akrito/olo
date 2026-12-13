@@ -29049,3 +29049,21 @@ Press a button to send
 
 Restore sign-in file
 로그인 파일 복원
+
+Armada can’t check quota for {} yet.
+Armada에서 아직 {}의 할당량을 확인할 수 없습니다.
+
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+Armada에서 Antigravity 버전을 확인할 수 없어 할당량 확인을 껐습니다.
+
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+할당량 확인에는 Antigravity 1.5.30 이상이 필요합니다. 이 호스트에는 {} 버전이 설치되어 있습니다.
+
+Armada can’t read the usage output from Antigravity {} yet.
+Armada에서 아직 Antigravity {}의 사용량 출력을 읽을 수 없습니다.
+
+Antigravity took more than 30 seconds on both quota checks.
+Antigravity에서 할당량을 두 번 확인했지만 모두 30초를 넘겼습니다.
+
+Armada couldn’t tell how much quota {} has left.
+Armada에서 {}의 남은 할당량을 확인할 수 없습니다.

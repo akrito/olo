@@ -26,6 +26,7 @@ pub(crate) enum State {
     Conflict,
     Repair(olo_armada_proto::CheckRepair),
     Reconciled,
+    Released,
     SettingsChanged,
     Override,
     Uncertain,
@@ -513,7 +514,7 @@ impl Launch<'_> {
                 pids
             });
             let result = wait_for_writers(&root, cli, &stop, &others, &report).and_then(|()| stop.wait(None)).and_then(|()| send(b'F'));
-            report(result.err().unwrap_or(Saved));
+            report(result.err().unwrap_or(State::Released));
             result
         }).map_err(|_| Uncertain)?;
         Ok(Session { watch, events, worker })

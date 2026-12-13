@@ -29325,3 +29325,21 @@ Klicken Sie zum Senden auf eine Schaltfläche
 
 Restore sign-in file
 Anmeldedatei wiederherstellen
+
+Armada can’t check quota for {} yet.
+Armada kann das Kontingent für {} noch nicht prüfen.
+
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+Armada konnte die Antigravity-Version nicht ermitteln. Die Kontingentprüfung bleibt aus.
+
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+Für die Kontingentprüfung ist Antigravity ab Version 1.5.30 erforderlich. Installiert ist {}.
+
+Armada can’t read the usage output from Antigravity {} yet.
+Armada kann die Verbrauchsdaten von Antigravity {} noch nicht lesen.
+
+Antigravity took more than 30 seconds on both quota checks.
+Antigravity hat die Kontingentprüfung zweimal nicht innerhalb von 30 Sekunden abgeschlossen.
+
+Armada couldn’t tell how much quota {} has left.
+Armada konnte das verbleibende Kontingent für {} nicht ermitteln.

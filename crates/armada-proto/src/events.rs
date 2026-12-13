@@ -1678,6 +1678,19 @@ pub struct AgyLoginSession {
     pub error: Option<String>,
 }
 
+/// Only a reason and numeric version may leave the quota worker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+pub enum QuotaIssue {
+    Off,
+    Version,
+    Older { version: [u32; 3] },
+    Output { version: [u32; 3] },
+    Timeout,
+    #[serde(other)]
+    Unavailable,
+}
+
 /// Per-harness provider configuration on the host (Token Pool toggle + direct host sign-in state).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderConfigInfo {
@@ -1691,6 +1704,8 @@ pub struct ProviderConfigInfo {
     pub direct_email: Option<String>,
     #[serde(default)]
     pub direct_detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quota_issue: Option<QuotaIssue>,
     /// How Olo's skills stand where this program reads skills in the account's home
     /// (ARMADA-HOST-1). None: a daemon older than skills says nothing of them.
     #[serde(default)]

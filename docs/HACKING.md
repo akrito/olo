@@ -34173,7 +34173,9 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     a candidate has unknown quota or a reset has arrived. The worker
     has no timer at rest and agent startup never queues a check. One
     request covers the same generation, sign-in and set of model buckets
-    across projects. A busy writer leaves it queued. A private sign-in
+    across projects. A busy writer leaves it queued. The final save
+    acknowledgement wakes the queue, even if it arrives before the busy
+    reply. A failed save leaves the request pending. A private sign-in
     defers the wake until the sign-in ends. Before recording the result,
     compare the current account, generation, sign-in and model buckets
     again. Only fixtures request a check at this stage.
@@ -34182,8 +34184,17 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     Require exactly one enabled entry per requested `id`, a valid
     `remaining_fraction` and, if given, a future timestamp in
     `reset_time`. The 1.5.28 notes explain why a missing count cannot
-    establish zero. Accept only a verified 1.5.30 consumer sign-in.
-    The live output and model mapping need verification.
+    establish zero. The reader accepts consumer sign-ins on 1.5.30
+    and later. On the worker, scan the installed file (at most 512 MiB)
+    in 64 KiB chunks for a single NUL-delimited `LINUX` marker followed
+    by a three-part version line. Keep the file open through launch.
+    An upgrade while waiting invalidates the old version. Discard a
+    late result if the file changed and reconsider the request once.
+    Providers explains a missing version, an older program or output
+    Armada cannot read. Wire 4 adds optional `quota_issue` to the
+    program row. Older readers ignore it. JSON whitespace is fine.
+    A banner, colour escapes or a different envelope leave quota
+    unknown. The live output and model mapping need verification.
     Codex 0.177.4 names `account/rateLimits/read` but its start command,
     initialization and reply shape remain unconfirmed. Claude Code
     2.1.346 names `/usage` but the editor and panel layout remain

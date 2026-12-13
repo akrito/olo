@@ -29330,3 +29330,21 @@ Premi un pulsante per inviare
 
 Restore sign-in file
 Ripristina il file di accesso
+
+Armada can’t check quota for {} yet.
+Armada non può ancora verificare la quota di {}.
+
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+Armada non ha identificato la versione di Antigravity. I controlli della quota sono disattivati.
+
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+I controlli della quota richiedono Antigravity 1.5.30 o successivo. Su questo host è installata la versione {}.
+
+Armada can’t read the usage output from Antigravity {} yet.
+Armada non sa ancora leggere i dati di utilizzo di Antigravity {}.
+
+Antigravity took more than 30 seconds on both quota checks.
+Antigravity ha impiegato più di 30 secondi per entrambi i controlli della quota.
+
+Armada couldn’t tell how much quota {} has left.
+Armada non ha potuto determinare la quota residua di {}.

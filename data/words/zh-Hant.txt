@@ -29049,3 +29049,21 @@ Press a button to send
 
 Restore sign-in file
 還原登入檔案
+
+Armada can’t check quota for {} yet.
+Armada 目前無法檢查 {} 的配額。
+
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+Armada 無法識別 Antigravity 版本，已停用配額檢查。
+
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+配額檢查需要 Antigravity 1.5.30 或更新版本。此主機上的版本為 {}。
+
+Armada can’t read the usage output from Antigravity {} yet.
+Armada 目前無法讀取 Antigravity {} 的用量資料。
+
+Antigravity took more than 30 seconds on both quota checks.
+Antigravity 的兩次配額檢查都超過了 30 秒。
+
+Armada couldn’t tell how much quota {} has left.
+Armada 無法確定 {} 的剩餘配額。

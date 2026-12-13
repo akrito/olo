@@ -66,6 +66,8 @@ impl Drop for Lease {
         drop(book);
         if let Some(s) = session && let Some(recheck) = s.recheck.lock().unwrap().take() {
             recheck();
+        } else {
+            self.engine.quota_writer_released(self.program);
         }
     }
 }

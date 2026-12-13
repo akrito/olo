@@ -372,16 +372,15 @@ fn a_failed_write_keeps_the_original_until_recovery() {
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&fs::read(file).unwrap()).unwrap(), json!({"other":"sam"}));
 }
 
-use crate::engine::check::{Checks, Failure, Target, Trigger};
+use crate::engine::check::{Checks, Demand, Failure, Target, Trigger};
 
 fn target() -> Target {
     Target {
-        program: CliKind::Antigravity, version: "1.5.30".into(), generation: 3, account: "0000000000000006".into(), sign_in: 1, buckets: vec!["studio".into()],
+        program: CliKind::Antigravity, paused: false, generation: 3, account: "0000000000000006".into(), sign_in: 1, buckets: vec!["studio".into()],
     }
 }
 
 fn check_program(dir: &Path, script: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt as _;
     let bin = dir.join("agy");
     let start = r#"#!/usr/bin/python3 -I
 import os, sys, socket
@@ -392,9 +391,24 @@ assert os.environ["TMPDIR"] == os.getcwd() + "/tmp"
 assert os.environ["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/dev/null"
 assert not {"OLO_ARMADA_SOCK", "OPENAI_API_KEY", "HTTPS_PROXY", "CLAUDE_CONFIG_DIR", "CODEX_HOME"} & os.environ.keys()
 "#;
-    fs::write(&bin, format!("{start}{script}\n")).unwrap();
-    fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(dir.join("worker.py"), format!("{start}{script}\n")).unwrap();
+    install_program(&bin, b"1.5.30\n");
     bin
+}
+
+fn install_program(bin: &Path, version: &[u8]) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let worker = bin.with_file_name("worker.py");
+    let mut bytes = format!("#!/bin/sh\nexec /usr/bin/python3 -I '{}' \"$@\"\nexit 1\n#", worker.display()).into_bytes();
+    // Split the marker across reads. The shell executes the stand-in
+    // above and never reads the suffix as a command.
+    bytes.resize(65533, b' ');
+    bytes.extend_from_slice(b"\0LINUX\0");
+    bytes.extend_from_slice(version);
+    let next = bin.with_extension("new");
+    fs::write(&next, bytes).unwrap();
+    fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(next, bin).unwrap();
 }
 
 fn check_host(dir: &Path, attempts: usize, held: bool) -> thread::JoinHandle<()> {
@@ -460,13 +474,19 @@ print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio",
     for program in [CliKind::Codex, CliKind::Claude, CliKind::Pi] {
         assert!(matches!(run(&Target { program, ..t.clone() }), Err(Failure::Unavailable)));
     }
-    for version in ["", "1.5.21", "1.5.27", "unknown"] {
-        assert!(matches!(run(&Target { version: version.into(), ..t.clone() }), Err(Failure::Unavailable)));
+    for version in ["", "1.5.21\n", "1.5.29\n", "unknown", "1.5.30-rc\n", "1.6.0\n\0LINUX\x001.5.31\n"] {
+        install_program(&bin, version.as_bytes());
+        assert!(matches!(run(&t), Err(Failure::Unavailable | Failure::Older(_))), "an unverified program was allowed to request a lease");
     }
+    install_program(&bin, b"1.5.30\n");
+    let demand = |t: Target| Arc::new(Demand {
+        freshness: Duration::from_secs(60),
+        current: std::sync::Mutex::new(Some(t)), stop: stop.clone(), decisions: mpsc::channel().0,
+    });
     let checks = Checks::default();
-    assert!(checks.request(t.clone(), Trigger::UnknownCandidate));
+    assert!(checks.request(demand(t.clone()), Trigger::UnknownCandidate));
     assert!(checks.take().is_some());
-    assert!(!checks.request(t.clone(), Trigger::Disagreement));
+    assert!(!checks.request(demand(t.clone()), Trigger::Disagreement));
     assert!(checks.take().is_none());
     let old = UnixListener::bind(&socket).unwrap();
     let host = thread::spawn(move || {
@@ -485,21 +505,25 @@ print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio",
         }
     });
     assert!(matches!(run(&t), Err(Failure::Writer(State::Busy))));
-    checks.done(true);
+    assert!(!checks.done(true));
+    assert!(checks.released());
+    assert!(!checks.released(), "a second release scheduled another worker");
+    install_program(&bin, b"1.5.31\n");
     assert!(checks.take().is_some());
+    assert!(checks.take().is_none(), "a repeated release started a second check");
     assert!(matches!(run(&t), Err(Failure::Writer(State::Retry))));
     checks.done(false);
     host.join().unwrap();
     fs::remove_file(socket).unwrap();
     assert!(mock.accept().is_err());
-    let host = check_host(&dir, 4, false);
+    let host = check_host(&dir, 5, false);
     let db = crate::Db::open(dir.join("quota")).unwrap();
     let observe = |t: &Target, reading: crate::engine::check::Reading| {
-        reading.record(t, &db, crate::db::quota::Clock { since: 0, now: i64::MAX }, false).unwrap()
+        reading.record(t, &db, crate::db::quota::Clock { since: 0, now: i64::MAX }).unwrap()
     };
     for trigger in [Trigger::Missing, Trigger::StaleBoundary, Trigger::Reset] {
-        assert!(checks.request(t.clone(), trigger));
-        let reading = run(&checks.take().unwrap()).unwrap();
+        assert!(checks.request(demand(t.clone()), trigger));
+        let reading = run(&checks.take().unwrap().0).unwrap();
         checks.done(false);
         match trigger {
             Trigger::Missing => t.generation += 1,
@@ -509,17 +533,32 @@ print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio",
         assert!(observe(&t, reading).is_none(), "a late reading survived the change");
         t = target();
     }
+    let late = run(&t).unwrap();
+    install_program(&bin, b"1.10.0\n");
+    assert!(observe(&t, late).is_none(), "an upgrade retained a reading from the old program");
     let result = observe(&t, run(&t).unwrap()).unwrap();
     assert_eq!(result.action, crate::db::quota::Action::Pause);
     assert_eq!(result.lowest.unwrap().remaining, 4.);
     host.join().unwrap();
-    for _ in 0..4 {
+    for _ in 0..5 {
         let (mut client, _) = mock.accept().unwrap();
         let mut marker = [0; 3];
         client.read_exact(&mut marker).unwrap();
         assert_eq!(marker, *b"sam");
     }
     assert!(mock.accept().is_err());
+    fs::remove_file(dir.join("pool.sock")).unwrap();
+    let peer = check_host(&dir, 3, false);
+    for prefix in ["A fictional banner", "\x1b[31m", ""] {
+        let program = check_program(&dir, &format!(r#"print('{}{{"groups":[{{"buckets":[{{"id":"studio","remaining_fraction":0.42}}]}}]}}')"#, prefix));
+        let reply = t.run(&pool, &dir, &program, &stop, &|| Ok(Vec::new()), &|_, _| Duration::ZERO);
+        if prefix.is_empty() {
+            assert!(reply.is_ok(), "a PTY line ending lost the reading");
+        } else {
+            assert_eq!(reply.err(), Some(Failure::Output([1,5,30])));
+        }
+    }
+    peer.join().unwrap();
     drop(db);
     for entry in fs::read_dir(&dir).unwrap().flatten() {
         if entry.file_name().as_encoded_bytes().starts_with(b"quota") && entry.path().is_file() {
@@ -554,4 +593,109 @@ sys.stdin.readline()
         assert_eq!(result.err(), Some(reason));
     }
     host.join().unwrap();
+}
+
+#[test]
+#[ignore = "live: one queued check after the ordinary writer releases its folder"]
+fn the_last_writer_wakes_one_check_even_if_busy_arrives_late() {
+    let Some(dir) = private("the_last_writer_wakes_one_check_even_if_busy_arrives_late") else { return };
+    let home = dir.join("home");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(dir.join("run")).unwrap();
+    let state = dir.join("state");
+    let temp = crate::temp::AccountTemp::find(&home, &state, None);
+    let socket = dir.join("pool.sock");
+    let engine = crate::ArmadaEngine::open(state, dir.join("daemon"), home.clone(), "sam".into(), None, temp, PoolAt::Named(socket.clone())).unwrap();
+    let cli = CliKind::Antigravity;
+    let bin = check_program(&dir, r#"
+print('{"groups":[{"buckets":[{"id":"studio","remaining_fraction":0.42}]}]}')
+"#);
+    engine.agy_auth.override_cli(cli, bin.clone());
+    let (send, answers) = mpsc::channel();
+    let demand = Arc::new(Demand {
+        freshness: Duration::from_secs(60),
+        current: std::sync::Mutex::new(Some(target())), stop: Cancel::new().unwrap(), decisions: send,
+    });
+    engine.request_quota(demand.clone(), Trigger::Missing);
+    assert!(!dir.join("managed").exists() && !dir.join("pool.accounts").exists());
+
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (sent, busy) = mpsc::channel();
+    let (release, allow) = mpsc::channel();
+    let stage = dir.join("managed/agy/.check-3-0000000000000006");
+    let peer = thread::spawn(move || {
+        let mut watches = Vec::new();
+        let mut first = true;
+        let mut writer = None;
+        for mut s in listener.incoming().flatten() {
+            s.set_read_timeout(Some(HANG_GUARD)).unwrap();
+            let mut line = String::new();
+            BufReader::new(&s).read_line(&mut line).unwrap();
+            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+            let save = |mut stream: UnixStream| {
+                let ok = |s: &mut UnixStream| writeln!(s, r#"{{"managed":"ok"}}"#).unwrap();
+                ok(&mut stream);
+                for &command in b"SF" {
+                    let mut byte = [0];
+                    stream.read_exact(&mut byte).unwrap();
+                    assert_eq!(byte, [command]);
+                    ok(&mut stream);
+                }
+            };
+            match request["do"].as_str().unwrap() {
+                "watch" | "view" => {
+                    writeln!(s, "{}", json!({"version":3,"account_pool_revision":1,"account_pool":{"revision":1,"held":{"agy":"managed"}}})).unwrap();
+                    if request["do"] == "watch" { watches.push(s) }
+                }
+                "manage" => writer = Some(thread::spawn(move || save(s))),
+                "check" if first => {
+                    first = false;
+                    sent.send(()).unwrap();
+                    allow.recv_timeout(HANG_GUARD).expect("ordinary writer never finished");
+                    writer.take().unwrap().join().unwrap();
+                    writeln!(s, r#"{{"managed":"busy"}}"#).unwrap();
+                }
+                "check" => {
+                    fs::create_dir_all(stage.join("tmp")).unwrap();
+                    save(s);
+                    return;
+                }
+                _ => panic!("unexpected pool request"),
+            }
+        }
+    });
+    fs::write(dir.join("pool.accounts"), "fixture").unwrap();
+    let selection = Selection { cli, generation: 3, id: "0000000000000001", operation: "0000000000000002" };
+    let ordinary = selection.root(&engine.pool, &home).unwrap();
+    fs::create_dir_all(ordinary.join(".gemini/antigravity-cli")).unwrap();
+    let launch = Launch { selection, pool: &engine.pool, home: &home, carried: &[], workspace: None, bucket: Some("studio") };
+    let mut cfg = config(&dir);
+    cfg.init = Some(dir.join("oa"));
+    let mut store = Store::of(&home, "/studio", &cfg.env, &dir);
+    let notify = engine.clone();
+    let report = move |s| notify.writer_outcome(cli, s);
+    let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), report, |_, _| Ok(()), || Ok(vec![])).unwrap();
+    assert!(engine.admit_program(cli).is_err());
+    let pushes = engine.subscribe_push();
+    assert!(engine.provider_configs().iter().any(|p| p.cli == cli && p.quota_issue.is_none()));
+    install_program(&bin, b"1.5.29\n");
+    engine.request_quota(demand.clone(), Trigger::Missing);
+    assert_eq!(answers.recv_timeout(HANG_GUARD).expect("missing version decision").err(), Some(Failure::Older([1,5,29])));
+    let latest = || pushes.try_iter().find_map(|p| match p {
+        olo_armada_proto::ServerPush::ProvidersUpdated(rows) => rows.into_iter().find(|p| p.cli == cli).map(|p| p.quota_issue),
+        _ => None,
+    });
+    assert_eq!(latest(), Some(Some(olo_armada_proto::QuotaIssue::Older { version: [1,5,29] })), "the open Providers tab missed the reason");
+    install_program(&bin, b"1.5.30\n");
+    engine.request_quota(demand.clone(), Trigger::Missing);
+    busy.recv_timeout(HANG_GUARD).expect("the queued check did not reach the writer");
+    engine.request_quota(demand, Trigger::Disagreement);
+    install_program(&bin, b"1.5.31\n");
+    session.finish().unwrap();
+    release.send(()).unwrap();
+    let result = answers.recv_timeout(HANG_GUARD).expect("the queued check lost the release");
+    assert_eq!(result.expect("release did not retry a busy check").lowest.unwrap().remaining, 42.);
+    assert!(answers.recv_timeout(HANG_GUARD).is_err_and(|e| e == mpsc::RecvTimeoutError::Disconnected));
+    assert_eq!(latest(), Some(None), "the old explanation survived a successful check");
+    peer.join().unwrap();
 }

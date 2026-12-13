@@ -22,6 +22,20 @@ use olo_pool_ui::remote::{self, PoolStands};
 
 use super::*;
 
+fn quota_explanation(program: &ProviderConfigInfo) -> Option<String> {
+    use olo_armada_proto::QuotaIssue::*;
+    let name = program.cli.display_name();
+    let number = |[a, b, c]: [u32; 3]| format!("{a}.{b}.{c}");
+    Some(match program.quota_issue? {
+        Off => olo_kit::tr!("Armada can’t check quota for {} yet.", name),
+        Version => olo_kit::tr!("Armada couldn’t identify the Antigravity version, so quota checks are off.").to_owned(),
+        Older { version } => olo_kit::tr!("Quota checks need Antigravity 1.5.30 or later. This host has {}.", number(version)),
+        Output { version } => olo_kit::tr!("Armada can’t read the usage output from Antigravity {} yet.", number(version)),
+        Timeout => olo_kit::tr!("Antigravity took more than 30 seconds on both quota checks.").to_owned(),
+        Unavailable => olo_kit::tr!("Armada couldn’t tell how much quota {} has left.", name),
+    })
+}
+
 /// The four harnesses, in the order the table shows them.
 pub(crate) const PROGRAMS: [CliKind; 4] = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi];
 
@@ -394,6 +408,7 @@ impl ArmadaApp {
         let faults = self.provider_faults();
         let fault_said = |of: crate::badges::FaultOf| faults.iter().find(|f| f.of == of).map(|f| f.said.clone());
         let selected = self.selected_program();
+        let quota = selected.and_then(|cli| self.program(cli)).and_then(quota_explanation);
         let program_fault = selected.and_then(|cli| fault_said(crate::badges::FaultOf::Program(cli)));
         let account = self.pool_account_list.selected_row().and_then(|row| self.pool.accounts.get(row)).map(|a| a.id.clone());
         let account_fault = account.and_then(|id| fault_said(crate::badges::FaultOf::Account(id)));
@@ -429,7 +444,7 @@ impl ArmadaApp {
             Some(hint) if width >= WIDE => (said_height(hint, skills_said_w(width)) - m::TIGHT).max(m::CONTROL_HEIGHT) + m::TIGHT,
             _ => m::CONTROL_HEIGHT + m::TIGHT,
         };
-        let faults_under = |width: f32| fault_room(&program_fault, width) + fault_room(&skills_fault, width);
+        let faults_under = |width: f32| fault_room(&program_fault, width) + fault_room(&skills_fault, width) + fault_room(&quota, width);
         let page_h = avail_h;
         let avail_h = page_h - faults_under(inner_w) - fault_room(&account_fault, inner_w) - line_room - skills_room(inner_w);
         // (A tile too short for both tables keeps the programs': the pool has its own window.)
@@ -670,7 +685,7 @@ impl ArmadaApp {
             programs_box = programs_box.child(div().w_full().flex_shrink_0().child(skills_row));
         }
         let warning_line = |said: String| StringView::new(said).small(true).color(warning_ink_on(p.panel_background, &p)).wrap(true);
-        for said in [program_fault, skills_fault].into_iter().flatten() {
+        for said in [program_fault, skills_fault, quota].into_iter().flatten() {
             programs_box = programs_box.child(div().w_full().flex_shrink_0().child(warning_line(said)));
         }
 
@@ -1045,6 +1060,26 @@ mod tests {
                 }
             }
         }
+        window.close();
+    }
+
+    #[test]
+    fn providers_explains_an_unknown_quota_reply_for_the_selected_program() {
+        use crate::projects::test_host::{ask, drawn_sized};
+        let _lint = olo_kit::lint::Lint::new();
+        let window = crate::tree_rows::with_both_notices();
+        ask(&window, |app, cx| {
+            app.tab = MainTab::TokenPool;
+            app.providers = PROGRAMS.map(|cli| program(cli, true, None, SkillsStand::Current)).to_vec();
+            let mut agy = serde_json::to_value(&app.providers[2]).unwrap();
+            agy["quota_issue"] = serde_json::json!({"reason":"output","version":[1,5,31]});
+            app.providers[2] = serde_json::from_value(agy).unwrap();
+            app.program_list.select_row(2);
+            cx.invalidate();
+        });
+        let (nodes, _) = drawn_sized(&window, 1254.0, 230.0, |nodes| nodes.iter().any(|n| n.role == "Row"));
+        let line = nodes.iter().find(|n| n.role == "Label" && n.name.as_deref().is_some_and(|s| s.contains("Antigravity 1.5.31"))).expect("missing quota explanation");
+        assert!(!line.offscreen && line.y + line.height <= 230.0);
         window.close();
     }
 

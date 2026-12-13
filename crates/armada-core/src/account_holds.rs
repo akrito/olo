@@ -81,8 +81,12 @@ impl ArmadaEngine {
         }
     }
 
-    pub(crate) fn writer_outcome(&self, cli: CliKind, outcome: crate::pool::managed::State) {
+    pub(crate) fn writer_outcome(self: &Arc<Self>, cli: CliKind, outcome: crate::pool::managed::State) {
         use crate::pool::managed::State;
+        if outcome == State::Released {
+            self.quota_writer_released(cli);
+            return;
+        }
         let mut state = self.ownership.refresh.lock().unwrap();
         let changed = match outcome {
             State::Repair(detail) => state.repairs.insert(cli, detail) != Some(detail),

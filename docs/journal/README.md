@@ -30,6 +30,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Window names in the overview](2026-12-13/214518-window-names-in-the-overview.png)
 
+### Armada explains an unreadable quota result
+
+*21:16* — Providers names the Antigravity version whose reply Armada couldn’t read. An unknown quota leaves running agents alone.
+
+![Armada explains an unreadable quota result](2026-12-13/211639-armada-explains-an-unreadable-quota-result.png)
+
 ### Armada sends pin notes with Enter
 
 *20:55* — Pressing Enter in the notes field disables Send Notes and shows “Sending…” until the host replies. When a pin offers several buttons without a default, Armada asks you to choose one.

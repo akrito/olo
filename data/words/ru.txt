@@ -29880,3 +29880,21 @@ Press a button to send
 
 Restore sign-in file
 Восстановить файл входа
+
+Armada can’t check quota for {} yet.
+Armada пока не может проверить квоту {}.
+
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+Armada не удалось определить версию Antigravity. Проверка квоты отключена.
+
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+Для проверки квоты требуется Antigravity 1.5.30 или новее. На этом компьютере установлена версия {}.
+
+Armada can’t read the usage output from Antigravity {} yet.
+Armada пока не может прочитать данные об использовании из Antigravity {}.
+
+Antigravity took more than 30 seconds on both quota checks.
+Обе проверки квоты в Antigravity заняли больше 30 секунд.
+
+Armada couldn’t tell how much quota {} has left.
+Armada не удалось определить остаток квоты {}.

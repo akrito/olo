@@ -29049,3 +29049,21 @@ Press a button to send
 
 Restore sign-in file
 ログインファイルを復元
+
+Armada can’t check quota for {} yet.
+Armada はまだ {} の使用枠を確認できません。
+
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+Antigravity のバージョンを判別できなかったため、Armada は使用枠の確認を無効にしました。
+
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+使用枠の確認には Antigravity 1.5.30 以降が必要です。このホストのバージョンは {} です。
+
+Armada can’t read the usage output from Antigravity {} yet.
+Armada はまだ Antigravity {} の使用状況を読み取れません。
+
+Antigravity took more than 30 seconds on both quota checks.
+Antigravity の使用枠の確認に 2 回とも 30 秒以上かかりました。
+
+Armada couldn’t tell how much quota {} has left.
+Armada は {} の使用枠の残りを確認できませんでした。

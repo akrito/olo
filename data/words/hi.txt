@@ -29328,3 +29328,21 @@ Press a button to send
 
 Restore sign-in file
 साइन-इन फ़ाइल बहाल करें
+
+Armada can’t check quota for {} yet.
+Armada अभी {} का कोटा नहीं जाँच सकता।
+
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+Armada, Antigravity का संस्करण नहीं पहचान पाया। कोटा जाँच बंद है।
+
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+कोटा जाँचने के लिए Antigravity 1.5.30 या नया संस्करण चाहिए। इस होस्ट पर {} है।
+
+Armada can’t read the usage output from Antigravity {} yet.
+Armada अभी Antigravity {} के उपयोग के आँकड़े नहीं पढ़ सकता।
+
+Antigravity took more than 30 seconds on both quota checks.
+Antigravity को दोनों बार कोटा जाँचने में 30 सेकंड से ज़्यादा लगे।
+
+Armada couldn’t tell how much quota {} has left.
+Armada यह पता नहीं लगा पाया कि {} का कितना कोटा बचा है।

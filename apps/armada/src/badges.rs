@@ -243,6 +243,7 @@ mod tests {
             direct_signed_in: signed_in,
             direct_email: None,
             direct_detail: None,
+            quota_issue: None,
             skills: None,
         }
     }

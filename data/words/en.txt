@@ -9682,3 +9682,9 @@ Olo's login screen couldn't show this time
 Press a button to send
 {} cannot start. The file {file} for account {account} changed during a quota check. Restore {file} from {file}.before-check in the same folder and try again.
 Restore sign-in file
+Armada can’t check quota for {} yet.
+Armada couldn’t identify the Antigravity version, so quota checks are off.
+Quota checks need Antigravity 1.5.30 or later. This host has {}.
+Armada can’t read the usage output from Antigravity {} yet.
+Antigravity took more than 30 seconds on both quota checks.
+Armada couldn’t tell how much quota {} has left.
