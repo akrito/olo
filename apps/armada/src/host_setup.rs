@@ -8618,17 +8618,25 @@ PROBE"#);
         assert!(ok, "{out}");
     }
 
-    /// A shell standing in for Codex, whose messages are typed into its field as they are,
-    /// the sender's line and then their words: a shell runs the words. Its field is drawn as
-    /// the screen reader knows Codex's: `›`, and under it the status line that ends it
-    /// ("? for shortcuts"), all below cleared first. A message is kept till that is seen: a
-    /// bare `bash-5.3$` had every message kept, and so did a `›` with nothing under it once
-    /// an empty field was read to its end (ARMADA-HOST-1 D), 2026-12-08. (Not Claude Code:
-    /// since D its messages come by its own hooks, the fixed line typed and the message given
-    /// by its prompt hook, which no shell runs.)
+    /// Bash runs each test message. Draw Codex's prompt with room for
+    /// the wrapped sender and the command above the shortcut hint.
+    /// This stand-in writes no transcript. After Bash runs the command,
+    /// echo its header with an indented continuation and end the turn.
+    /// A bare prompt left the second message in the inbox. Counting
+    /// visible ends alone stops working once the first scrolls away.
     const CODEX_STAND_IN: &str = r#"#!/bin/sh
+export HISTFILE=/dev/null
 export PS1='› '
-export PROMPT_COMMAND='printf "\033[J\n? for shortcuts\033[1A\r"'
+export PROMPT_COMMAND='
+    printf "\033[J"
+    entry=$(fc -ln -1 2>/dev/null)
+    if [[ $entry == *"[Message from "*"; id "*"]"* ]]; then
+        header=${entry#*\[}
+        header=${header%%]*}
+        printf "› [%s;\n  id %s]\n  Worked for <1s\n" "${header%; id *}" "${header##*; id }"
+    fi
+    printf "────────────────────────\n\n\n\n\n────────────────────────\n  ← for agents · ? for shortcuts\033[5A\r"
+'
 exec /bin/bash --noprofile --norc -i
 "#;
 
