@@ -31,7 +31,7 @@ Shared rules that also govern pull requests live in `../external-pr/` rather tha
 
 ## 1. Who does what
 
-- **The lead (`olo-lead`)** owns `docs/TODO.md`, the order of work, and Ben's work pin. Only `olo-lead` adds an accepted issue to the queue and sets its place there (asking Ben on his decisions pin whenever it is Ben's call), approves closing any non-duplicate issue, decides how to handle security reports, and lands and releases fixes.
+- **The lead (`olo-lead`)** owns `docs/TODO.md`, the order of work, and Ben's Work board pin. Only `olo-lead` adds an accepted issue to the queue and sets its place there (asking Ben on his decisions pin whenever it is Ben's call), approves closing any non-duplicate issue, decides how to handle security reports, and lands and releases fixes.
 - **The issue agent** assesses open issues for product fit, checks duplicates and in-flight work, reproduces faults safely where practical, proposes priority and an item outline to `olo-lead`, and keeps issue labels and comments current. It never edits `docs/TODO.md` and never closes a non-duplicate issue without the lead's agreement.
 - **Talking to the lead:** Use `oa tell olo/olo-lead "MESSAGE"` (or `--file "$TMPDIR/file.md"` for proposals and long notes) and wait. Escalate immediately for:
   - any public security report;
@@ -93,7 +93,7 @@ The issue agent proposes a priority and gives the reason; `olo-lead` decides the
 ## 6. Step 3: Into the queue, work, landing, and release
 
 1. **Send the proposal to `olo-lead`:** Write `$TMPDIR/issue-N-proposal.md` (`proposal.md`) containing the issue number, a plain summary in our own words (no reporter name or handle), the product-fit and duplication checks, evidence (reproduction output and code paths found), the proposed priority and reason, and an item outline. Send it with `oa tell olo/olo-lead --file "$TMPDIR/issue-N-proposal.md"`.
-2. **Queued by `olo-lead`:** `olo-lead` decides the priority and queue slot, adds the item to `docs/TODO.md` and Ben's work pin as a request `"from issue #N"`, and tells you the decision. Switch the issue label from `olo: triaging` (or `olo: needs info`) to `olo: accepted`, add the agreed `priority: ...` label, and post the "accepted" comment saying in plain words where it stands in the queue (never internal request numbers).
+2. **Queued by `olo-lead`:** `olo-lead` decides the priority and queue slot, adds the item to `docs/TODO.md` and the Work board pin as a request `"from issue #N"`, and tells you the decision. Switch the issue label from `olo: triaging` (or `olo: needs info`) to `olo: accepted`, add the agreed `priority: ...` label, and post the "accepted" comment saying in plain words where it stands in the queue (never internal request numbers).
 3. **In progress:** When `olo-lead` assigns the item to a builder, switch the status label from `olo: accepted` to `olo: in progress` and post the "being worked on" comment.
 4. **Fixed on `main`:** The commit that resolves the issue includes `Fixes #N` in its commit message (never naming the reporter). Pushing `main` (`tools/dev/push`) automatically closes issue `#N` on GitHub. Switch the status label from `olo: in progress` to `olo: on main` and post the "fixed on main, in the next release" comment.
 5. **Released:** After `tools/publish-release.sh` finishes and prints `published URL`, switch the status label from `olo: on main` to `olo: released` and post the final comment naming the release tag (`vYYYY.MM.DD[.N]`).

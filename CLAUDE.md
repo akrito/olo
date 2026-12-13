@@ -618,11 +618,16 @@ are universal and non-negotiable:
     forget to keep the board up to date", and of decisions: "make it a
     table with code/decision/recommendation/alternatives and buttons i
     can press to respond so i dont have to type". The lead keeps the
-    Status Board and its pins current at every change of state: the
-    work pin (every numbered request, open and done), the decisions
-    pin (each question with its choices as buttons, a recommendation
-    named), and one pin for each thing he must do. Board lines stay
-    short. A press reaches the lead as `choose:ID:N` from the person.
+    Status Board and its pins current at every change of state. Ben,
+    2026-12-13: "i just want three status widgets": Releases (the
+    latest release on the left; the next one on the right, a meter
+    for each item in it, an overall meter and an ETA) and, under it,
+    the Work board (backlog, design and planning, queued, in flight,
+    recently done, a meter on each card; his numbered requests and
+    outside pull requests are cards there). Besides them only the
+    decisions pin (each question with its choices as buttons, a
+    recommendation named) and a design's own pin while it is being
+    decided. Board lines stay short. A press reaches the lead as `choose:ID:N` from the person.
     Every time written on a pin, the board, an item or a message comes
     from the clock or the message's id (the first 12 hex digits of a
     UUIDv7 are milliseconds since 1970), never a guess.
