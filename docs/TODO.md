@@ -13,6 +13,40 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 05:12 UTC, 2026-12-13: Passwords keeps approval and an open vault through an update (Security part D, sixth to eighth); pull request #51 (fan curves on ASUS laptops) on main; Account Pool 2b's fourth commit; Activity's footer test
+
+- An update of app_server or Passwords keeps File > Lock, the approval
+  window's original deadline and an open vault. Only the verified key,
+  store id, generation, sealed edit, lock state and the last-use time
+  cross, on a private reader bound to the exchange. Abort, a failed
+  exec or a failed reopen leaves Passwords locked, and its lock panel
+  says the update couldn't reopen the vault. Unlock with the Screen
+  stays off until the three guest runs are read.
+- Pull request #51: fan curves on ASUS laptops, the contributor's three
+  commits with our six on top (private test roots, restoring only the
+  curves Olo can account for, pending resets in Power and Activity, the
+  older ThinkPad service after an upgrade, every fan checked after the
+  last write). GitHub marked it merged. Not tried on an ASUS laptop
+  here: the curves were tested against simulated fan controls.
+- Account Pool 2b: where the pool can't confirm who owns a program,
+  Claude Code, Codex and Antigravity agents, sign-ins and pool edits are
+  held, and the sidebar, Fleet, Activity and oa status say the repair.
+  A host that never chose Account Pool sees no change.
+- Activity's footer test compares pages by the room they have; the
+  Russian page at 696 pt is narrower than at 692 once the tabs unfold.
+- Checked: I read each commit whole and every picture (Passwords' lock
+  panel in English and German at five scales, Armada's held rows in
+  light, dark and night, the footer in Russian and German); catalogs
+  that clashed kept both sides, line for line; the journal README
+  written again by journal.py redo.
+- Found today: one target shared by two checkouts at different commits
+  can build one checkout with the other's code, without an error (Jato's
+  lead confirmed it). Every builder keeps one target per checkout.
+  Pull request #24's Fedora comparison shared one and is redone before
+  any release. Next: D8's guest runs (Fedora, Ubuntu, Arch), sudo's
+  first-time lecture as a bug, Account Pool 2b5, port forwarding, the
+  Agent tab's head (198), #52.
+
 ### 04:00 UTC, 2026-12-13: the session carries Passwords' private links across its own restart (Security part D, fifth commit); oa wait gives a turn to one wait; Passwords' sidebar in every language
 
 - The session and the kit hand one private reader to their next image
