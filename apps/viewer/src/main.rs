@@ -7,6 +7,10 @@
 //! find; the app's looper (`Hub`) knows which files are open, follows
 //! them on disk and opens the windows.
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 mod crop;
 mod pdfdoc;
 mod pdftext;

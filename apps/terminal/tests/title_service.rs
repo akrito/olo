@@ -2,6 +2,9 @@
 //! becomes each new version without a gap: requests sent while it's
 //! upgraded again and again are all answered, by the same process.
 
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use std::{
     io::{Read, Write},
     net::{TcpListener, TcpStream},
@@ -44,14 +47,14 @@ impl Drop for Service {
 
 #[test]
 fn upgrades_without_refusing_anyone() {
-    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-title-service-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let scratch = test_dir::new("title-service-");
+    let dir = scratch.path();
     let port = free_port();
     let child = Command::new(env!("CARGO_BIN_EXE_olo-terminal"))
         .arg("--mcp-service")
         .env("OLO_TERMINAL_MCP_PORT", port.to_string())
-        .env("HOME", &dir)
-        .env("XDG_RUNTIME_DIR", &dir)
+        .env("HOME", dir)
+        .env("XDG_RUNTIME_DIR", dir)
         // (Every folder of the account's: the program moves an old
         // `tabula` folder in each to `olo` as it starts, `olo_xdg::legacy`.)
         .env("XDG_STATE_HOME", dir.join("state"))
@@ -123,7 +126,6 @@ fn upgrades_without_refusing_anyone() {
     let handed = env.split(|&b| b == 0).any(|v| v.starts_with(b"OLO_TERMINAL_MCP_LISTENER="));
     let alive = service.0.try_wait().unwrap().is_none();
     drop(service);
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(failed.is_empty(), "{} of {} requests failed across the upgrades: {:?}", failed.len(), failed.len() as u64 + answered.load(Ordering::Relaxed), &failed[..failed.len().min(5)]);
     assert!(alive, "the service ended");
     assert!(handed, "it never became the new version");

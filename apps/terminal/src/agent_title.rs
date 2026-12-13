@@ -653,13 +653,13 @@ mod tests {
     /// the line).
     #[test]
     fn the_title_tool_leaves_what_it_cant_read_as_it_is() {
-        let scratch = crate::agent_context::tests::Scratch::new("title-unread");
+        let scratch = crate::test_dir::new("title-unread-");
         let url = "http://127.0.0.1:17893/mcp";
         let secret = "sk-dana-made-up-0000";
-        let (claude, codex) = (scratch.0.join("claude"), scratch.0.join("codex"));
+        let (claude, codex) = (scratch.path().join("claude"), scratch.path().join("codex"));
         std::fs::create_dir_all(&claude).unwrap();
         std::fs::create_dir_all(&codex).unwrap();
-        let (global, settings, config) = (scratch.0.join(".claude.json"), claude.join("settings.json"), codex.join("config.toml"));
+        let (global, settings, config) = (scratch.path().join(".claude.json"), claude.join("settings.json"), codex.join("config.toml"));
 
         // Inline: the server put in beside theirs, and taken out again.
         let inline = format!("model = \"gpt-5\"\nmcp_servers = {{ docs = {{ command = \"docs-mcp\", env = {{ KEY = \"{secret}\" }} }} }}\n");

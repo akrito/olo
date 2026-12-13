@@ -23,4 +23,6 @@ lopdf = { version = "0.46", default-features = false }
 hayro = "0.8"
 
 [dev-dependencies]
+libc = "0.2"
+tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }

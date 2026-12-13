@@ -1047,14 +1047,13 @@ mod tests {
 
     #[test]
     fn names_its_copy_beside_it() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-edit-names-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
+        let scratch = crate::test_dir::new("edit-names-");
+        let dir = scratch.path();
         let src = dir.join("Screen Recording.mp4");
         assert_eq!(edited_name(&src, "mp4"), dir.join("Screen Recording (edited).mp4"));
         std::fs::write(dir.join("Screen Recording (edited).mp4"), b"").unwrap();
         assert_eq!(edited_name(&src, "mp4"), dir.join("Screen Recording (edited 2).mp4"));
         assert_eq!(edited_name(&src, "gif"), dir.join("Screen Recording (edited).gif"));
         assert_eq!(next_mark_title(&[(1.0, "Mark 1".into())]), "Mark 2");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

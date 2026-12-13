@@ -512,7 +512,7 @@ pub fn run() -> std::process::ExitCode {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
 
     fn tab(shell: i32, group: Option<&str>, cwd: &str, agent: Option<&str>) -> TabInfo {
@@ -609,23 +609,6 @@ pub(crate) mod tests {
         assert_eq!(parent(std::process::id() as i32), Some(unsafe { libc::getppid() }));
     }
 
-    /// A folder of its own under /var/tmp (never /tmp, which is memory),
-    /// taken away when the test ends, however it ends.
-    pub(crate) struct Scratch(pub PathBuf);
-    impl Scratch {
-        pub(crate) fn new(name: &str) -> Scratch {
-            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
-            let dir = PathBuf::from(format!("/var/tmp/olo-terminal-{name}-{}-{nanos}", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Scratch(dir)
-        }
-    }
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     /// An agent's settings file that can't be read, or whose `hooks` is of
     /// another kind, is left as it is, on and off, and said by where its
     /// fault is, never by what it holds; the other agent's file is still
@@ -634,7 +617,7 @@ pub(crate) mod tests {
     /// another kind replaced (found-8).
     #[test]
     fn leaves_settings_it_cant_read_as_they_are() {
-        let scratch = Scratch::new("hooks-unread");
+        let scratch = crate::test_dir::new("hooks-unread-");
         let exe = Path::new("/x/olo-terminal");
         let secret = "sk-dana-made-up-0000";
         let cases: [(&str, Vec<u8>, &str); 7] = [
@@ -646,9 +629,9 @@ pub(crate) mod tests {
             ("event", format!("{{\"hooks\": {{\"UserPromptSubmit\": \"{secret}\"}}}}").into_bytes(), "“hooks.UserPromptSubmit” isn’t the kind of value it should be."),
             ("folder", Vec::new(), "is a folder."),
         ];
-        let fine = scratch.0.join("codex-hooks.json");
+        let fine = scratch.path().join("codex-hooks.json");
         for (name, bytes, why) in &cases {
-            let file = scratch.0.join(name).join("settings.json");
+            let file = scratch.path().join(name).join("settings.json");
             if *name == "folder" {
                 std::fs::create_dir_all(&file).unwrap();
             } else {
@@ -675,7 +658,7 @@ pub(crate) mod tests {
         // SAFETY: `geteuid` has no preconditions.
         if unsafe { libc::geteuid() } != 0 {
             use std::os::unix::fs::PermissionsExt;
-            let denied = scratch.0.join("denied.json");
+            let denied = scratch.path().join("denied.json");
             std::fs::write(&denied, b"{\"model\": \"opus\"}").unwrap();
             std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).unwrap();
             let failed = set_hooks_in(std::slice::from_ref(&denied), true, exe).unwrap_err();
@@ -684,7 +667,7 @@ pub(crate) mod tests {
             assert_eq!(std::fs::read(&denied).unwrap(), b"{\"model\": \"opus\"}");
         }
         // None there: given one when putting in, none made when taking out.
-        let none = scratch.0.join("none/settings.json");
+        let none = scratch.path().join("none/settings.json");
         std::fs::create_dir_all(none.parent().unwrap()).unwrap();
         set_hooks_in(std::slice::from_ref(&none), false, exe).unwrap();
         assert!(!none.exists());

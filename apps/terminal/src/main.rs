@@ -10,6 +10,10 @@
 //! quit it, or have it crash or upgrade, and the next Terminal opens a
 //! window on each shell as it was, scrollback and all.
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 mod agent;
 mod agent_context;
 mod agent_title;
