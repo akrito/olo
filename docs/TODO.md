@@ -13,6 +13,58 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 18:55 UTC, 2026-12-13: dates and times stage four, part two (Logs and Rex's panels); tests and downloads that need no network route; Preferences shows a refusal once; Weather asks again when Passwords starts; Account Pool's two findings before a managed status line
+
+- Dates, stage four, part two: Logs' rows show the time alone for
+  today and the date for other days, counted in calendar days so a 23
+  or 25 hour day changes nothing, with milliseconds in the language's
+  own clock; the detail pane and Copy carry the year. The plain and JSON
+  reports keep their bytes. Rex's Started column says Yesterday across
+  a clock change and dates in the person's language, and each day of a
+  server's log is headed in the person's language and marked "(host
+  time)", since the host's records carry no offset. Logs' Time column
+  is 194 points, wide enough for the widest of the 13 languages.
+- Network routes: a request whose server answers (a 404, say) gets that
+  answer at once, a request that starts with no route tries once (a
+  local mirror may answer), and only a route lost during a transfer
+  waits for one, up to ten minutes, which a stop ends. A 429 or 5xx on
+  a resumed download backs off without waiting for a route, and a
+  numeric loopback address never waits. Chrome's daily quiet update,
+  Styled Edit's background pictures and Armada's automatic Agent
+  Screens install give a route ten minutes at login; the install's
+  helper ends with the daemon. Doctor's sources and DiskBackup's Drive
+  tests no longer need a route to 1.1.1.1, and Olo's network library
+  lets a test start online or offline.
+- Preferences retries a change only when the connection to app_server
+  closed, and shows a refusal once, in the person's language, in the
+  pane that asked (or as an alert of its own if the pane closed). A
+  refused display change closes the Keep countdown only when every
+  change under it was refused.
+- Weather's widget, after finding Passwords not running, asks again as
+  soon as Passwords unlocks, not 15 minutes later; a denial still waits.
+- Account Pool: a status report can ask for one recheck but can neither
+  start nor prevent the 5% pause, and a person's edit to a managed
+  program's status keys is left in place and named in Activity, `oa
+  status` and Agent Details with the file and keys to restore. Still
+  only for test fixtures; Ben's checks remain.
+- Checked: each commit read whole against its review diff; every new
+  test failed before its change and passed after (the helper outliving
+  its daemon, a 503 and a 429 on resume, a nudge in backoff, Preferences
+  sending a refusal twice, Weather waiting 15 minutes, a status report
+  holding back a pause, an edit refused as an upgrade); no test judged
+  by the clock; the Logs and Rex widths in all 13 languages; pictures of
+  Logs, Screens and the server log in German and Japanese with both
+  clocks, the refusal warnings in English and German, and Agent Details
+  in English and German, in light, dark and night at 1×, 1.5× and 2×;
+  every catalog has every key; the words self-test; stay-home,
+  test-changed, clippy and the lint; the gate.
+- Next: dates stage five, Armada (builder-18, plan accepted); Doctor's
+  findings, batch two (builder-24); Tracker's move tests under load
+  (builder-15, plan accepted); two tiles cut at 3024 × 1890 (builder-22,
+  plan accepted); Account Pool's private check (pool-1); #73's fix
+  (pr-agent-4); #69's closed lid (LD1), #71 (PG1) and #64's F7 (DK1)
+  wait on Ben; #59, #69, #70 and #72 wait on their authors.
+
 ### 18:16 UTC, 2026-12-13: dates and times stage four, part one (file times in Tracker and the file panels, Terminal's restore line); Doctor's findings in the person's language, batch one (test desktops, key remappers, other desktops' services and DiskBackup); Get Info fits the rows it shows; Terminal's and Viewer's tests keep their files private
 
 - Dates, stage four, part one: file times in Tracker's list and
@@ -19429,7 +19481,8 @@ spaces when another filter changes. Four tests, each failing on main
   (P3, after issue #61)**: the widget's read fails with "Passwords can't
   be reached" and tries again a quarter of an hour later, even when
   Passwords starts and unlocks meanwhile. The unlock counter Passwords
-  writes since #61 could end that wait too.
+  writes since #61 could end that wait too. Accepted; goes to main
+  with the batch of 18:55 UTC (builder-22).
 - **Dates and times in the person's language and clock (DATES-ONE-ROAD,
   P2)**: builder-18, plan accepted, in five stages: the shared clock,
   Deskbar, Preferences, the lock screen and the greeter; Calendar, To
@@ -19448,8 +19501,9 @@ spaces when another filter changes. Four tests, each failing on main
   15:27 UTC; part two was accepted at 8:30 AM and goes to main with the
   batch of 16:36 UTC. Stage four is in two parts: file times and
   Terminal's restore line, then Logs and the Rex panels. Part one
-  was accepted at 9:45 AM and goes to main with the batch of 18:16 UTC;
-  part two's plan is accepted.
+  was accepted at 9:45 AM and is on main since the batch of 18:16 UTC;
+  part two was accepted at 10:43 AM and goes to main with the batch of
+  18:55 UTC. Stage five, Armada, has its plan accepted.
 - **Doctor's findings are English in every language (P2)**: the titles
   and explanations (the NVIDIA driver, keyd, file limits, codecs, the
   start-up screen and chime, and the rest) are `format!` strings in
@@ -19506,6 +19560,14 @@ spaces when another filter changes. Four tests, each failing on main
   P3)**: Backup's import and export notes, the counts in Notifications
   and Screenshot ("2 notifications"), Passwords' Apps Allowed,
   DiskBackup's actions and Touchpad's Train Again.
+- **Japanese and Chinese lines can start with 。 or 、 (KIT-KINSOKU, P2)**:
+  `crates/interface/src/text_system/line_wrapper.rs:287` allows a break
+  before any CJK character, closing punctuation included, so a wrapped
+  line can start with 。 or 、 (Doctor's chime and Kache details in
+  Japanese), and a long unbroken file name can leave a single kana on a
+  line of its own (Tracker's る). Follow the line-breaking rules: no
+  break before closing punctuation or small kana, none after an opening
+  bracket. Every Japanese and Chinese window wraps this way.
 - **Tracker's move tests overrun their 20 s wait under load
   (TRACKER-OPS-WAIT, P2)**: the tests in `apps/tracker/src/ops.rs` wait
   20 s (`WAIT`) for the worker, and on a loaded host a move to another
@@ -19515,14 +19577,15 @@ spaces when another filter changes. Four tests, each failing on main
   `a_read_only_folder_moved_to_another_disk_leaves_nothing_behind` each
   failed once on main on 2026-12-13 and passed when run again. Find why
   a 1 MiB move takes 20 s under load, and raise the guard to the 75 s
-  hang limit at most.
+  hang limit at most. builder-15, plan accepted.
 - **Preferences sends a refused request twice (PREFS-RETRIES-REFUSAL,
   P3)**: `send()` in `apps/preferences/src/server.rs` retries every
   error once as a dropped connection, but the protocol's client returns
   a server's refusal as an error too (`crates/protocol/src/lib.rs`), so
   a refused request is sent again and its reason is never shown or
   logged. Retry only a closed connection and show a refusal once. Pull
-  request #69 needs the same for a refused switch-off.
+  request #69 needs the same for a refused switch-off. Accepted; goes to
+  main with the batch of 18:55 UTC (builder-22).
 - **Deskbar's sharing and DiskBackup's progress lines aren't gathered
   (DESKBAR-PRODUCER-WORDS, P3)**: `SharingState::said`
   (`crates/protocol/src/sharing.rs:88`, shown at
@@ -19544,6 +19607,7 @@ spaces when another filter changes. Four tests, each failing on main
   foot in a quarter tile, and Weather's Next 7 Days with two lines 2
   points apart in a vertical half and third. Confirm with
   `tools/dev/ui-lint --dev --tiles --screen 3024x1890` and fix both.
+  builder-22, plan accepted.
 - **The pre-push checks can't build a release on ARM Linux
   (PREPUSH-AARCH64, P3)**: their own checkout lacks
   `vendor/ghostty-vt/lib/aarch64-linux-gnu/libghostty-vt.a`, which is
@@ -19594,6 +19658,25 @@ spaces when another filter changes. Four tests, each failing on main
   in German marks the same icon in both, 21 points high in a 94 point
   band, with no errors. Find what it marks, and fix the icon or the
   lint.
+- **Logs' own words are English in German (LOGS-WORDS, P3)**: Level,
+  Time, Clear, Warning, "3 lines, 1 warning", Live and the Log Viewer
+  title, and Rex's hints on its Screens page (dates stage four's
+  pictures).
+- **Logs colours only part of a Japanese time (LOGS-DETAIL-DIGITS,
+  P3)**: the detail pane colours a run of digits only where it follows
+  a non-letter, so in "午後3:21:00.007" only "21:00.007" is coloured.
+  Colour the whole time.
+- **Preferences' pane names are English in other languages
+  (PREFS-PANE-NAMES, P3)**: the main window's grid draws `Panel::title()`
+  as given (`apps/preferences/src/main.rs:927`, also the agent button's
+  name at 928), and the titles are English literals (`panel.rs:514`),
+  though the catalogs have them ("Backgrounds" is "Hintergründe"); the
+  window title goes through the catalog.
+- **A Doctor test assumes root owns process 1 (DOCTOR-PID1-TEST, P3)**:
+  `an_accounts_processes_let_lock_memory` in `apps/doctor/src/fix.rs`
+  asserts that process 1 is root's, which fails in a private process
+  namespace where the test account owns it (the populated-home pass).
+  Check process 1's real owner.
 - **Armada builds need glibc 2.44 on a 2.44 host (GLIBC-244, P3)**: glibc
   2.44 gives `cosh` and `sinh` new versions, and
   `apps/armada/src/glibc_compat.rs` binds only six f32 functions to their
@@ -19612,12 +19695,14 @@ spaces when another filter changes. Four tests, each failing on main
   resume tests wait 600 s for a route before their deliberate
   disconnects count. Give tests an online and offline stand-in, one test
   each way, and look at the 10 minute wait for a machine with no such
-  route.
+  route. Accepted; goes to main with the batch of 18:55 UTC (builder-15).
 - **Tests that the populated-home pass found writing where they
   shouldn't (P3)**: To Do's demo and store tests make folders beside
   their test program, which is read-only on the release machine; Styled
   Edit's tests write two pictures to `~/.cache/olo/styled-edit`; the
-  compositor's tests leave a Mesa shader cache in `~/.cache`; Session's
+  compositor's tests and Smithay's library tests leave a Mesa shader
+  cache in `~/.cache` (software rendering could set
+  `MESA_SHADER_CACHE_DISABLE=true`); Session's
   leave `olo-state` and Rex's a bridge socket in the runtime folder.
   Each should use its test folder. Armada core's 42 socket tests build
   paths over 107 bytes under a 64-byte `TMPDIR` and should use shorter
@@ -19638,11 +19723,9 @@ spaces when another filter changes. Four tests, each failing on main
   another account when one runs low. Seven stages, each read before it
   lands; it cannot be chosen in the app until the last. Token Pool stays
   the default. pool-1. Before a real launch selects stage four's status
-  line: a status reading that disagrees with the footer or the native
-  check must not hold back the 5% pause (a tool in the run can pose as
-  the helper), with a red test; a person's edit to the managed status
-  keys must be refused in words naming the file and what to put back;
-  Ben checks Antigravity's status command with its existing type,
+  line: the two findings (a status reading holding back the 5% pause,
+  and a person's edit to the managed status keys refused in words) are
+  fixed and go to main with the batch of 18:55 UTC; Ben checks Antigravity's status command with its existing type,
   creating a missing Codex list, and the real programs' readings.
 - **Doctor's older "Try Again" and the Installer's progress lines are
   English in other languages (P3)**: seen while reading pull request

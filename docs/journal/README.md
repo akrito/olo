@@ -6,26 +6,29 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
-### File dates follow the desktop clock
-
-*17:07* — Tracker shows the date in Japanese and puts 午後 before the time. Changing the clock in Preferences updates the Modified column even when the files have not changed. Terminal uses the same format when it restores scrollback.
-
-![File dates follow the desktop clock](2026-12-13/170702-file-dates-follow-the-desktop-clock.png)
-### Rex marks the host’s time in the server log
-
-*18:01* — Rex groups log lines by the day they occurred on the host. Logs shows local dates and keeps milliseconds when you copy a line.
-
-![Rex marks the host’s time in the server log](2026-12-13/180146-rex-marks-the-host-s-time-in-the-server-log.png)
-### Preferences explains a refused resolution change
-
-*18:06* — Display says in German why the screen cannot switch to 3840×2160. Preferences sends the change once and dismisses the Keep alert.
-
-![Preferences explains a refused resolution change](2026-12-13/180600-preferences-explains-a-refused-resolution-change.png)
 ### Armada names the status settings to restore
 
 *18:14* — In this Account Pool test, a change to each program’s status line blocks its next start. Activity names the file and the settings. Armada leaves the edits in place.
 
 ![Armada names the status settings to restore](2026-12-13/181431-armada-names-the-status-settings-to-restore.png)
+
+### Preferences explains a refused resolution change
+
+*18:06* — Display says in German why the screen cannot switch to 3840×2160. Preferences sends the change once and dismisses the Keep alert.
+
+![Preferences explains a refused resolution change](2026-12-13/180600-preferences-explains-a-refused-resolution-change.png)
+
+### Rex marks the host’s time in the server log
+
+*18:01* — Rex groups log lines by the day they occurred on the host. Logs shows local dates and keeps milliseconds when you copy a line.
+
+![Rex marks the host’s time in the server log](2026-12-13/180146-rex-marks-the-host-s-time-in-the-server-log.png)
+
+### File dates follow the desktop clock
+
+*17:07* — Tracker shows the date in Japanese and puts 午後 before the time. Changing the clock in Preferences updates the Modified column even when the files have not changed. Terminal uses the same format when it restores scrollback.
+
+![File dates follow the desktop clock](2026-12-13/170702-file-dates-follow-the-desktop-clock.png)
 
 ### Tracker leaves a replacement in the Trash
 
