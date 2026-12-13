@@ -227,9 +227,11 @@ struct Pattern {
     between: Vec<&'static str>,
     /// Its one part is a count's `{n}`.
     counted: bool,
-    /// How many letters its own words have: of two that fit, the one
-    /// that says more.
+    /// Which part must be a number for this pattern to match.
+    number: Option<usize>,
+    /// Prefer more letters, then more fixed text, including quotes.
     letters: usize,
+    fixed: usize,
 }
 
 impl Pattern {
@@ -254,8 +256,30 @@ impl Pattern {
             return None;
         }
         let letters = between.iter().map(|b| b.chars().filter(|c| c.is_alphabetic()).count()).sum();
-        // (Too few words of its own to be told from any other: "{}: {}".)
-        (letters >= 3).then_some(Pattern { key, between, counted, letters })
+        if letters < 3 {
+            return None;
+        }
+
+        // A word like “and” or “stopped” can join two halves of an unrelated
+        // sentence. Look for a phrase together or words at both ends.
+        let has_word = |s: &str| s.chars().any(char::is_alphabetic);
+        let phrase = between.iter().any(|s| s.split_whitespace().filter(|word| has_word(word)).nth(1).is_some());
+        let first = has_word(between[0]);
+        let last = has_word(rest);
+        let quoted = between.len() == 2 && first && between[0].ends_with('“') && rest.starts_with('”');
+        let number = if counted {
+            Some(0)
+        } else if phrase || (first && last) || quoted {
+            None
+        } else if first {
+            Some(0) // Deleting 3 of 12
+        } else if last {
+            Some(between.len() - 2) // tree, git, unzip and 2 more
+        } else {
+            return None;
+        };
+        let fixed = between.iter().map(|s| s.chars().count()).sum();
+        Some(Pattern { key, between, counted, number, letters, fixed })
     }
 
     /// `text`'s parts, if it's this sentence said with them: each part
@@ -270,10 +294,13 @@ impl Pattern {
             parts.push(&rest[..at]);
             rest = &rest[at + words.len()..];
         }
-        if rest.is_empty() || (self.counted && !rest.bytes().all(|b| b.is_ascii_digit())) {
+        if rest.is_empty() {
             return None;
         }
         parts.push(rest);
+        if self.number.is_some_and(|i| !parts[i].bytes().all(|b| b.is_ascii_digit())) {
+            return None;
+        }
         Some(parts)
     }
 }
@@ -281,7 +308,7 @@ impl Pattern {
 /// The sentence of `patterns` that `text` is, with its parts: of two
 /// that fit, the one with more words of its own.
 fn best<'p, 't>(patterns: &'p [Pattern], text: &'t str) -> Option<(&'p Pattern, Vec<&'t str>)> {
-    patterns.iter().filter_map(|p| p.parts(text).map(|parts| (p, parts))).max_by_key(|(p, _)| p.letters)
+    patterns.iter().filter_map(|p| p.parts(text).map(|parts| (p, parts))).max_by_key(|(p, _)| (p.letters, p.fixed, std::cmp::Reverse(p.key)))
 }
 
 /// `text` with `\n` made a new line (kept as it is where there's none:
@@ -1007,6 +1034,34 @@ mod tests {
         assert_eq!(tr_keyed("Mail Archive", "Archive"), "Archiv");
         assert_eq!(tr("Archive"), "Archivieren");
         assert_eq!(tr_keyed("Missing mailbox key", "Archive"), "Archive");
+        // Doctor has no translation for these findings and buttons. Keep each one whole.
+        let findings = [
+            "2 test desktops are still running",
+            "Update It",
+            "Stop and Uninstall keyd",
+            "keyd grabs the keyboards and mice",
+            "The backup DiskBackup made at 09:12 on the backup disk “Archive” stopped part way through (the disk was unplugged), and the one before it is from 6 days ago. Back up again now, with the disk plugged in, so what changed since is kept.",
+            "From the moment the computer starts until you log in, it shows the system’s own logos. Olo’s start-up screen (its wordmark and the row of icons lit as it starts) can show instead, at your screen’s scale (200%), and asks a disk’s password in Olo’s field. It’s made into the start-up image, which takes a minute or two; Olo Doctor can go back to the one before.",
+        ];
+        assert_eq!(findings.map(of_said), findings);
+        // Calendar keeps the name of each undo step in English, including the event title.
+        for (verb, german) in [
+            ("Change", "Änderung an"),
+            ("Delete", "Löschen von"),
+            ("Move", "Verschieben von"),
+            ("Resize", "Daueränderung an"),
+            ("New Event", "Neuer Termin"),
+            ("Reply to", "Antwort auf"),
+        ] {
+            assert_eq!(of_said(&format!("{verb} “Lunch”")), format!("{german} „Lunch“"));
+        }
+        assert_eq!(of_said("sam is cut off from the daemon: offline"), "sam hat keine Verbindung zum Dienst (offline)");
+        assert_eq!(of_said("notes couldn’t be written: disk full"), "notes konnte nicht geschrieben werden: disk full");
+        assert_eq!(of_said("tree, git, unzip and 2 more"), "tree, git, unzip und 2 weitere");
+        assert_eq!(of_said("Opening the backup in Archive"), "Die Sicherung in Archive wird geöffnet");
+        assert_eq!(of_said("4 backups"), "4 Sicherungen");
+        assert_eq!(of_said("Cancel"), "Abbrechen");
+
         assert_eq!(tr("A word no catalog has"), "A word no catalog has");
         assert_eq!(crate::tr!("A word no catalog has, {} times", 3), "A word no catalog has, 3 times");
         assert!(set("") && current().code == "en");

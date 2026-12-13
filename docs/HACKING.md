@@ -18735,17 +18735,27 @@ all along, and converting it only gave translators words no one sees.
 Where a window shows a service's words, the service marks them
 `words::en("turned off")` or `olo_kit::en!("the keyring can't be read:
 {}", e)`: English as before, but gathered into the catalogs, and the
-window gives them in the person's language with `words::of_said(text)`,
-which finds the sentence by its words, whole or around the parts put
-in it (a path, a number, the system's own message), and puts the parts
-in the translation's places (of two that fit, the one with more words
-of its own; a count's `{n}` must be a number, and the sentence's first
-part, for one of its forms to be chosen (a count said after the first
-item, "“Reports” and 2 more", keeps its words plain and is worded so no
-language's agreement breaks); too few words of their
-own, "{}: {}", is no sentence). What it finds is kept (a window shows the
-same few at each progress tick). A service whose own words reach the
-person (Calendar's reminders, a notification) chooses the language
+window gives them in the person's language with `words::of_said(text)`.
+An exact match wins. Otherwise the kit looks for two words together
+in the template, words at both ends, or a verb with a quoted value
+like `Move “{}”`. A lone word at one end needs a number next to it,
+as in `3 backups` or `tree, git, unzip and 2 more`. A template with
+`{n}` takes a number as its only value. The kit uses it to choose
+the plural form. A count after a name, as in `“Reports” and 2 more`,
+uses ordinary `{}` slots, so choose wording that fits every number.
+A join like `{} stopped {}` tells too little about the sentence.
+It once translated a single word in Doctor's explanation of an
+interrupted backup.
+
+The template with more letters wins, then the one with more fixed
+text including punctuation, then the first key in lexical order.
+The kit puts the values into the translation and keeps the result
+for the next progress update. The layout audit and English check
+use the same rules. An unrelated sentence can still match a longer
+phrase. Use `tr!` where the window knows the template and its values.
+
+A service that shows a notification, such as Calendar's reminders,
+chooses the language
 before it makes them: `words::choose()` asks the window server for the
 setting (Calendar's service does at each waking; it had taken it only
 as a side effect of its first `palette()` call, and never again).
