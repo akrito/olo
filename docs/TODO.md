@@ -13,6 +13,25 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 02:06 UTC, 2026-12-13: Token Pool keeps out of a program Account Pool owns (Ben's request of 2026-12-12; Account Pool, stage two, first part)
+
+- Token Pool now reads a sealed record beside its vault,
+  `pool.accounts`, saying which pool owns each program's sign-ins. Where
+  Account Pool owns Claude Code, Codex or Antigravity, or the record is
+  missing, damaged or written by a newer Olo, Token Pool opens no tunnel
+  for that program and sends, renews and begins nothing for it. It says
+  why, with the repair, in the window and over the pool socket.
+- A change of owner stops new work for the program, waits for its
+  streams to end and its renewals to be saved, and only then puts back
+  the client's settings. A restart part way keeps the program held
+  until the change is finished.
+- Nothing in the app or on the socket makes that change yet, and a host
+  that never changed has no new file. Token Pool stays the default.
+- Checked: I read all 38 files. Eight cases run in a private home
+  against a mock server on a loopback port, with a fake clock, and a red
+  run for each guard. No real account, sign-in or provider was touched.
+  pool-1.
+
 ### 02:02 UTC, 2026-12-13: Mail, OS Updates, Preferences and the Vault's table in every language
 
 - Mail's mailboxes, Go menu, search suggestions and empty-list notes,
