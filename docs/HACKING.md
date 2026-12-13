@@ -1780,6 +1780,20 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   context menu, with Open and Quick Look). Don't write another; the
   label and the command are the same everywhere, so agents find it by
   either.
+* **Move to Trash and Empty Trash from another program**
+  (`olo_kit::tracker::trash(paths)` and `empty_trash()`, or `olo-tracker
+  --trash PATH…` and `olo-tracker --empty-trash` from a shell, forwarded
+  to the running Tracker or starting one). `--trash` runs Tracker's own
+  Move to Trash on every path of the call as one job. Tracker shows its
+  progress and says what it couldn't move, and Edit ▸ Undo in any
+  Tracker window puts the files back, so a person can take back what an
+  agent or another program trashed the same way as their own. It takes
+  absolute local paths outside the Trash, as the File menu offers Move to
+  Trash, and leaves out the rest. `--empty-trash` opens the Trash's
+  window and asks there, with the alert its File menu shows; nothing goes
+  unless the person chooses Empty Trash, and an empty Trash is only
+  shown. A program that keeps its own Undo for what it trashes (Disk
+  Usage, Screenshot's library) still uses `olo_xdg::trash` itself.
 * **Following a setting** (`olo_kit::settings`): `current()` reads
   app_server's `Settings` once (a quick local round trip; fine at
   startup), `watch(f)` calls `f` on a thread now, after every

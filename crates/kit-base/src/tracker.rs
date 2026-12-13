@@ -322,8 +322,29 @@ pub fn open(path: &Path) -> io::Result<()> {
 
 /// Show a local path or `rex://HOST/PATH` URI in Tracker.
 pub fn open_uri(target: &str) -> io::Result<()> {
-    let args = ["--reveal".to_owned(), target.to_owned()];
-    if crate::instance::forward("olo.tracker", &args) {
+    ask(&["--reveal".to_owned(), target.to_owned()])
+}
+
+/// Move `paths` to the Trash as Tracker's Move to Trash does
+/// (`olo-tracker --trash PATH…`): one job, with Tracker's progress, its
+/// report of what it couldn't move, and a step its Edit ▸ Undo takes back.
+/// Only absolute local paths outside the Trash are moved. Tracker starts
+/// if it isn't running.
+pub fn trash(paths: &[PathBuf]) -> io::Result<()> {
+    let args: Vec<String> = paths.iter().flat_map(|p| ["--trash".to_owned(), p.display().to_string()]).collect();
+    ask(&args)
+}
+
+/// Opens the Trash in Tracker and asks there whether to empty it
+/// (`olo-tracker --empty-trash`), as its File menu asks. Nothing is
+/// removed unless the person chooses Empty Trash.
+pub fn empty_trash() -> io::Result<()> {
+    ask(&["--empty-trash".to_owned()])
+}
+
+/// Tracker given `args`: the one running, else one started with them.
+fn ask(args: &[String]) -> io::Result<()> {
+    if crate::instance::forward("olo.tracker", args) {
         return Ok(());
     }
     let tracker = crate::find_program("olo-tracker").ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Tracker isn’t installed"))?;
