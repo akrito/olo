@@ -749,6 +749,9 @@ pub mod deco {
     pub const BOX_INSET: i32 = 5;
     pub const TITLE_GAP: i32 = 7;
     pub const MIN_TAB_WIDTH: i32 = 90;
+    /// The widest a tab grows for its title; a longer title is cut short,
+    /// its whole text in the tab's tip.
+    pub const MAX_TAB_WIDTH: i32 = 240;
     /// Corner region (along each edge) that resizes diagonally.
     pub const CORNER: i32 = 22;
 }
