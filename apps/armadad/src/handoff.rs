@@ -592,8 +592,13 @@ pub fn remove_old_keys_link(home: &Path) {
     let kept = kept.trim_start_matches('\n');
     // (Written beside it under a name of its own, then put in its place whole.)
     let tmp = config.with_extension(format!("olo-armada-{}.tmp", olo_armada_proto::new_id()));
-    let written =
-        std::fs::OpenOptions::new().write(true).create_new(true).mode(meta.permissions().mode() & 0o777).open(&tmp).and_then(|mut f| f.write_all(kept.as_bytes()).and_then(|()| f.sync_all()));
+    // The daemon's umask can remove bits at creation. Give the finished
+    // file the original permissions through its open descriptor.
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o000).open(&tmp).and_then(|mut f| {
+        f.write_all(kept.as_bytes())?;
+        f.set_permissions(std::fs::Permissions::from_mode(meta.permissions().mode() & 0o777))?;
+        f.sync_all()
+    });
     if written.is_err() || std::fs::rename(&tmp, &config).is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -903,12 +908,39 @@ mod tests {
 
     #[test]
     fn the_old_keys_link_and_its_include_go_and_the_rest_stays() {
+        use std::os::unix::process::CommandExt as _;
+        const TEST: &str = "handoff::tests::the_old_keys_link_and_its_include_go_and_the_rest_stays";
+        const CHILD: &str = "OLO_TEST_KEYS_MIGRATION";
+        if std::env::var(CHILD).as_deref() == Ok(TEST) {
+            for mode in [0o644, 0o600] {
+                migrate_config(mode);
+            }
+            return;
+        }
+        // The mask belongs to the process. Leave parallel tests' files alone.
+        for mask in [0o022, 0o077] {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child.args(["--exact", TEST]).env(CHILD, TEST);
+            // SAFETY: umask is async-signal-safe and runs only in the child.
+            unsafe {
+                child.pre_exec(move || {
+                    libc::umask(mask);
+                    Ok(())
+                });
+            }
+            let out = child.output().unwrap();
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && said.contains("1 passed"), "migration under umask {mask:03o}: {said}");
+        }
+    }
+
+    fn migrate_config(mode: u32) {
         let home = crate::test_dir::TestDir::new("keys");
         std::fs::create_dir_all(home.join(".ssh")).unwrap();
         std::fs::create_dir_all(home.join(".local/state/olo-armada-keys")).unwrap();
         std::fs::write(home.join(".ssh/olo-armada-keys.conf"), "Host *\n  IdentityAgent x\n").unwrap();
         std::fs::write(home.join(".ssh/config"), "Include ~/.ssh/olo-armada-keys.conf\n\nInclude ~/.ssh/olo-rex.conf\n\nHost build\n  User sam\n  include ~/.ssh/work.conf ~/.ssh/olo-armada-keys.conf\n  # not olo-armada-keys.conf\nInclude ~/.ssh/team-olo-armada-keys.conf\n").unwrap();
-        std::fs::set_permissions(home.join(".ssh/config"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::set_permissions(home.join(".ssh/config"), std::fs::Permissions::from_mode(mode)).unwrap();
         remove_old_keys_link(&home);
         assert!(!home.join(".local/state/olo-armada-keys").exists() && !home.join(".ssh/olo-armada-keys.conf").exists());
         // (An Include naming another file as well keeps it; a comment naming it, and a file
@@ -917,6 +949,6 @@ mod tests {
             std::fs::read_to_string(home.join(".ssh/config")).unwrap(),
             "Include ~/.ssh/olo-rex.conf\n\nHost build\n  User sam\n  Include ~/.ssh/work.conf\n  # not olo-armada-keys.conf\nInclude ~/.ssh/team-olo-armada-keys.conf\n"
         );
-        assert_eq!(std::fs::metadata(home.join(".ssh/config")).unwrap().permissions().mode() & 0o777, 0o644);
+        assert_eq!(std::fs::metadata(home.join(".ssh/config")).unwrap().permissions().mode() & 0o777, mode);
     }
 }
