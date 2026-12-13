@@ -18,7 +18,7 @@ use smithay::{
     },
     desktop::{WindowSurfaceType, layer_map_for_output, utils::under_from_surface_tree},
     input::{
-        keyboard::{FilterResult, Keysym, ModifiersState, keysyms as xkb},
+        keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState, keysyms as xkb},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
         pointer::{
             GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent, GestureSwipeUpdateEvent,
@@ -802,12 +802,16 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let mut suppressed_keys = self.suppressed_keys.clone();
         let keyboard = self.seat.get_keyboard().unwrap();
 
-        // A layer or the lock screen can take over between a press and
-        // its release. The release still belongs to the frame.
+        // Twitcher, a layer or the lock screen can move focus while a
+        // panel key is down. The new client saw the modifiers on enter.
+        // Tell it when they change, but keep the release in the frame.
         if self.bundles.keys.contains(&keycode.raw()) {
-            keyboard.input::<(), _>(self, keycode, state, serial, time, |_, _, _| FilterResult::Intercept(()));
+            let result = keyboard.input_intercept(KeyboardSource::MAIN, self, keycode, state, |_, _, _| ());
             if state == KeyState::Released {
                 self.bundles.keys.remove(&keycode.raw());
+                if result.is_some_and(|(_, modifiers_changed)| modifiers_changed) {
+                    keyboard.advertise_modifier_state(self);
+                }
             }
             return KeyAction::None;
         }

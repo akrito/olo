@@ -108,6 +108,7 @@ struct Client {
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     keys: Vec<u32>,
+    modifiers: Vec<u32>,
     received: Vec<Touch>,
     touch_frames: usize,
     buttons: Vec<wl_pointer::ButtonState>,
@@ -158,6 +159,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Client {
         match event {
             wl_keyboard::Event::Enter { keys, .. } => c.keys.extend(keys.as_chunks::<4>().0.iter().copied().map(u32::from_ne_bytes)),
             wl_keyboard::Event::Key { key, .. } => c.keys.push(key),
+            wl_keyboard::Event::Modifiers { mods_depressed, .. } => c.modifiers.push(mods_depressed),
             _ => {}
         }
     }
@@ -343,6 +345,11 @@ impl Window {
         self.sync(rig);
         assert!(self.client.keyboard.is_some());
         std::mem::take(&mut self.client.keys)
+    }
+
+    pub(super) fn take_modifiers(&mut self, rig: &mut Rig) -> Vec<u32> {
+        self.sync(rig);
+        std::mem::take(&mut self.client.modifiers)
     }
 
     pub(super) fn take_buttons(&mut self, rig: &mut Rig) -> Vec<wl_pointer::ButtonState> {

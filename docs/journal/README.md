@@ -6,6 +6,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Sharing dates in Armada’s Vault
+
+*19:46* — Change the language or switch between the 12- and 24-hour clocks and the open Vault updates its dates. Sharing deadlines in another year include the year. In narrow windows, Share can move to a second line. The sidebar shows the quota reset time, with the full message in a tip.
+
+![Sharing dates in Armada’s Vault](2026-12-13/194604-sharing-dates-in-armada-s-vault.png)
+### Typing continues after leaving a tab bundle
+
+*20:31* — The message bar now reads “abcjk”. When you let go of Super or Alt, app_server tells the window that received the keyboard.
+
+![Typing continues after leaving a tab bundle](2026-12-13/203106-typing-continues-after-leaving-a-tab-bundle.png)
+
+### Before the fix, typing stopped after Super+Tab
+
+*20:31* — I switched from a Tracker tab bundle to Armada and typed “jk”. The message bar kept the draft “abc” because Armada still saw Control held down.
+
+![Before the fix, typing stopped after Super+Tab](2026-12-13/203105-before-the-fix-typing-stopped-after-super-tab.png)
+
 ### A Japanese alert keeps the comma with the preceding kana
 
 *19:42* — At the same width, the kit moves て with the comma to the second line. Japanese and Chinese text also keeps an opening bracket with the text that follows it.

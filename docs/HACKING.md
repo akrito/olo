@@ -12784,8 +12784,11 @@ When the panel has focus, the keyboard target is the frame. It
 has no Wayland surface, so the former client loses keyboard and
 clipboard focus. Smithay must intercept a panel key through release.
 Otherwise a window opened by Return can receive Return in its
-keyboard enter event. The server handles a row click after the seat
-releases its grab and checks the group and focus again.
+keyboard enter event. Twitcher can focus another app while Super or
+Alt is down. The app receives the modifiers on entry, so when the
+panel takes the release, app_server sends the updated modifiers to
+the current keyboard target. The server handles a row click after
+the seat releases its grab and checks the group and focus again.
 
 The Close Window shortcut does nothing while the panel has focus.
 Close by window ID still asks that client to close. If it opens a

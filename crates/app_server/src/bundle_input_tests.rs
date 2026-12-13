@@ -87,6 +87,54 @@ fn close_by_id_reaches_only_the_named_tab_and_the_panel_shortcut_closes_nothing(
 }
 
 #[test]
+fn typing_after_switching_from_a_bundle_has_no_stuck_modifier() {
+    isolated("input_handler::bundle_input_tests::typing_after_switching_from_a_bundle_has_no_stuck_modifier", || {
+        use super::InputTime;
+        let mut rig = Rig::start();
+        let (mut clients, _) = bundle(&mut rig);
+        let panel = rig.state.focused_bundle().unwrap();
+        let mut app = Window::framed(&mut rig, 3);
+        let window = rig.state.space.elements().find(|w| w.app_id() == "olo.test.touch-3").unwrap().clone();
+        rig.state.focus_window(&window);
+
+        let mut releases = Vec::new();
+        // Super reaches apps as Ctrl. Alt stays Alt.
+        for (key, mask) in [(125, 4), (56, 8)] {
+            for cancel in [true, false] {
+                rig.state.focus_window(&panel);
+                assert!(rig.state.focused_bundle().is_some());
+                app.take_modifiers(&mut rig);
+                rig.state.physical_key(key, true, InputTime::now());
+                rig.state.press_physical(&[15]); // Tab
+                // The two bundled clients have different app IDs. Twitcher
+                // can offer the hidden one before the other window.
+                if rig.state.focused_bundle().is_some() {
+                    rig.state.press_physical(&[15]);
+                }
+                assert_eq!(rig.state.focused_window().as_ref(), Some(&window));
+                assert_eq!(app.take_modifiers(&mut rig), [mask], "the modifier is down on enter");
+                if cancel {
+                    rig.state.press_physical(&[1]); // Escape returns to the panel while the key is down.
+                    assert!(rig.state.focused_bundle().is_some());
+                }
+                rig.state.physical_key(key, false, InputTime::now());
+                if cancel {
+                    assert!(app.take_modifiers(&mut rig).is_empty(), "the preview lost focus before release");
+                    rig.state.focus_window(&window);
+                }
+                releases.push(app.take_modifiers(&mut rig));
+                rig.state.press_physical(&[36]); // j
+                assert_eq!(app.take_keys(&mut rig), [36, 36], "only j belongs to the app");
+            }
+        }
+        for client in &mut clients {
+            assert!(client.take_keys(&mut rig).is_empty(), "a panel key reached a bundled app");
+        }
+        assert_eq!(releases, [[0]; 4], "Ctrl or Alt was still down when the app received j");
+    });
+}
+
+#[test]
 fn typing_and_return_belong_to_the_panel_until_the_window_has_focus() {
     isolated("input_handler::bundle_input_tests::typing_and_return_belong_to_the_panel_until_the_window_has_focus", || {
         use super::InputTime;
