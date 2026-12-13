@@ -22,6 +22,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:17* — The login and lock screens explain a refused password in the desktop language. They also translate the prompts for the fingerprint reader and the messages about the camera and login service.
 
 ![Signing in and unlocking in Japanese](2026-12-13/121745-signing-in-and-unlocking-in-japanese.png)
+### Armada shows more of Activity in your language
+
+*13:03* — Activity now describes pin changes, requests and job results in the language you chose. In this German view, pin titles and messages still read as their authors wrote them.
+
+![Armada shows more of Activity in your language](2026-12-13/130305-armada-shows-more-of-activity-in-your-language.png)
 
 ### The sign-in prompt follows the desktop language
 

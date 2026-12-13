@@ -892,7 +892,7 @@ impl ArmadaEngine {
             }
             Some(sort) => {
                 events = self.db.events_by_seqs(tree, &seqs_of(here.iter().copied()))?.into_iter().map(visible).collect();
-                let said: HashMap<u64, ActivityItem> = here.iter().filter_map(|r| Some((r.seq, item_of(r, &events, &now)?))).collect();
+                let said: HashMap<u64, ActivityItem> = here.iter().filter_map(|r| Some((r.seq, item_of(r, &events, &now, false)?))).collect();
                 // (One whose event is gone, removed between the reads, after the rest: its row
                 // is left off the page as it would be in any order.)
                 here.sort_by(|a, b| match (said.get(&a.seq), said.get(&b.seq)) {
@@ -998,9 +998,9 @@ impl ArmadaEngine {
             }
         }
         let said = |r: &Row| {
-            let mut item = item_of(r, &events, &now)?;
+            let mut item = item_of(r, &events, &now, marked)?;
             // Only the rows a person will receive, after access checks, sorting and paging.
-            if marked && item.kind == ActivityKind::People {
+            if marked && item.kind == ActivityKind::People && item.wording.is_none() {
                 item.wording = people_words(events.get(&r.seq)?, &item.line).map(Box::new);
             }
             Some(item)
@@ -1397,25 +1397,26 @@ fn is_below(agents: &HashMap<String, AgentNow>, handle: &str, ancestor: &str) ->
 /// Row `r` said, from its events, as what it is about stands now. None only where its event
 /// is gone (removed between the list's two reads): a row the list counts is always said, so
 /// it can always be seen and marked.
-fn item_of(r: &Row, events: &HashMap<u64, ArmadaEvent>, now: &Now) -> Option<ActivityItem> {
+fn item_of(r: &Row, events: &HashMap<u64, ArmadaEvent>, now: &Now, words: bool) -> Option<ActivityItem> {
     let ev = events.get(&r.seq)?;
-    let item = said_now(r, ev, events, now).unwrap_or_else(|| as_it_stood(ev, r, now));
+    let item = said_now(r, ev, events, now, words).unwrap_or_else(|| as_it_stood(ev, r, now, words));
     Some(ActivityItem { seen: r.seen, archived: r.archived, ..item })
 }
 
 /// Row `r`, of event `ev`, said as what it is about stands now; None where `ev`'s payload
 /// can't be read as today's types read it (a waiting agent's reads none).
-fn said_now(r: &Row, ev: &ArmadaEvent, events: &HashMap<u64, ArmadaEvent>, now: &Now) -> Option<ActivityItem> {
+fn said_now(r: &Row, ev: &ArmadaEvent, events: &HashMap<u64, ArmadaEvent>, now: &Now, words: bool) -> Option<ActivityItem> {
     let read = ev.payload.is_object();
     Some(match &r.of {
         Of::Waiting => {
             let handle = ev.handle.clone()?;
             let said = now.agents.get(&handle).and_then(|a| a.last_message.as_deref()).map(|m| crate::engine::hooks::one_line(m, 160)).filter(|m| !m.is_empty());
-            let line = match said {
+            let line = match &said {
                 Some(said) => format!("{handle} is waiting for you: {said}"),
                 None => format!("{handle} is waiting for you"),
             };
-            ActivityItem { line, target: ActivityTarget::Agent { handle: handle.clone() }, by: Some(handle), ..base(ev, ActivityKind::Agent) }
+            let wording = words.then(|| Box::new(ActivityWording::Waiting { excerpt: said }));
+            ActivityItem { line, wording, target: ActivityTarget::Agent { handle: handle.clone() }, by: Some(handle), ..base(ev, ActivityKind::Agent) }
         }
         Of::Run { count, since, pending_ms, alone, last } if read => {
             let (count, since, pending_ms) = (*count, *since, *pending_ms);
@@ -1424,9 +1425,16 @@ fn said_now(r: &Row, ev: &ArmadaEvent, events: &HashMap<u64, ArmadaEvent>, now: 
             let since_ms = pending_ms.or_else(|| events.get(&since).and_then(|s| s.payload.get("first_ms").and_then(|v| v.as_i64()).filter(|f| *f > 0).or(Some(s.ts)))).unwrap_or(ev.ts);
             let count = count.min(u64::from(u32::MAX)) as u32;
             let last = last.clone().unwrap_or_else(|| actor(ev));
-            ActivityItem { line: changed_line(alone.as_deref(), &last, &text(ev, "title"), count), target: ActivityTarget::Pin { name }, state, count, since_ms, ..base(ev, ActivityKind::Pin) }
+            let title = text(ev, "title");
+            let line = changed_line(alone.as_deref(), &last, &title, count);
+            let wording = words.then(|| {
+                let multiple = count > 1 && alone.is_none();
+                let last = if count > 1 { alone.clone().unwrap_or(last) } else { last };
+                Box::new(ActivityWording::PinChanged { title, last, multiple })
+            });
+            ActivityItem { line, wording, target: ActivityTarget::Pin { name }, state, count, since_ms, ..base(ev, ActivityKind::Pin) }
         }
-        Of::Event if read => event_item(ev, now)?,
+        Of::Event if read => event_item(ev, now, words)?,
         Of::Run { .. } | Of::Event => return None,
     })
 }
@@ -1438,7 +1446,7 @@ fn said_now(r: &Row, ev: &ArmadaEvent, events: &HashMap<u64, ArmadaEvent>, now: 
 /// question its agent no longer stands on (its id is one field) is answered, an agent's
 /// stop is "running again" once it runs. The rest, and one its agent still stands on, is
 /// "as it stood".
-fn as_it_stood(ev: &ArmadaEvent, r: &Row, now: &Now) -> ActivityItem {
+fn as_it_stood(ev: &ArmadaEvent, r: &Row, now: &Now, words: bool) -> ActivityItem {
     let item = base(ev, r.kind);
     let target = match item.by.clone() {
         Some(handle) => ActivityTarget::Agent { handle },
@@ -1476,7 +1484,8 @@ fn as_it_stood(ev: &ArmadaEvent, r: &Row, now: &Now) -> ActivityItem {
     } else {
         crate::engine::hooks::one_line(&ev.summary, 200)
     };
-    ActivityItem { line, target, state, count, ..item }
+    let wording = (words && ev.summary.trim().is_empty()).then(|| Box::new(ActivityWording::Generic));
+    ActivityItem { line, wording, target, state, count, ..item }
 }
 
 /// Whether an unknown-screen stall event `ev` for `handle` still stands now: the same agent
@@ -1686,8 +1695,69 @@ fn people_item(ev: &ArmadaEvent, now: &Now) -> ActivityItem {
     ActivityItem { line, target, ..base(ev, ActivityKind::People) }
 }
 
+/// Use the same excerpt and the same omissions when writing the event
+/// and reading it for Activity. A trust prompt never includes the call.
+pub(super) fn approval_line(handle: &str, asked: &olo_armada_proto::ApprovalBox) -> (String, ActivityWording) {
+    use super::hooks::one_line;
+    if asked.unread {
+        let what = match asked.tool.as_deref() {
+            Some("Bash") => "run a command".to_owned(),
+            tool => format!("use {}", tool.unwrap_or("a tool")),
+        };
+        let call = one_line(asked.command.as_deref().unwrap_or_default(), 200);
+        let line = format!("{handle} asks to {what}: {call} (its box is taller than its terminal shows: a person answers it there)");
+        return (line, ActivityWording::UnreadApproval { tool: asked.tool.clone(), call });
+    }
+    let summary = one_line(&asked.summary, 200);
+    let call = asked.command.as_deref().filter(|_| asked.tool.as_deref() != Some(crate::harness::TRUST_TOOL)).map(|c| one_line(c, 200));
+    let silent = asked.words_from == "hook_silent";
+    let mut line = format!("{handle} asks: {summary}");
+    if let Some(call) = &call {
+        line.push_str(": ");
+        line.push_str(call);
+    }
+    if silent {
+        line.push_str(" (its hook said nothing of it: read from the screen)");
+    }
+    (line, ActivityWording::ApprovalNeeded { summary, call, silent })
+}
+
+fn ask_words(asked: &AgentState, handle: &str, line: &str) -> Option<ActivityWording> {
+    let (shown, parts) = match asked {
+        AgentState::WaitingApproval(b) => approval_line(handle, b),
+        AgentState::WaitingQuestion(q) | AgentState::QueuedQuestion(q) => {
+            let prompt = super::hooks::one_line(&q.prompt, 200);
+            (format!("{handle} asks: {prompt}"), ActivityWording::Question { prompt, dialog: q.dialog.clone() })
+        }
+        _ => return None,
+    };
+    // An older host may have shown less of the call.
+    (shown == line).then_some(parts)
+}
+
+fn stall_words(ev: &ArmadaEvent, handle: &str, line: &str) -> Option<ActivityWording> {
+    let kept = ev.payload["messages_kept"].as_u64()?;
+    let tries = ev.payload["tries"].as_u64()?;
+    let sender = serde_json::from_value(ev.payload["oldest_sender"].clone()).ok()?;
+    let first = ev.payload["first_words"].as_str()?;
+    // Take a clipped excerpt from the displayed line. Never put the
+    // hidden end of a message back into the reply.
+    let prefix = super::deliver::held_prefix(handle, kept, tries, &sender);
+    let inspect = format!("oa read {} {handle}", ev.tree_id);
+    let full = format!("{prefix}{first}). Inspect with `{inspect}`");
+    if full != ev.summary {
+        return None;
+    }
+    let rest = line.strip_prefix(&prefix);
+    let sender = rest.is_some().then_some(sender);
+    let excerpt = rest.map(|shown| if shown.starts_with(first) { first } else { shown }.to_owned());
+    let inspect = (line == full).then_some(inspect);
+    Some(ActivityWording::UnknownScreen { kept, tries, sender, excerpt, inspect })
+}
+
 /// The item event `ev` makes, as what it is about stands now.
-fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
+fn event_item(ev: &ArmadaEvent, now: &Now, words: bool) -> Option<ActivityItem> {
+    use ActivityWording as W;
     let who = actor(ev);
     // (A person's doing, of whichever kind of event: see `activity_of`.)
     if matches!(olo_armada_proto::activity::activity_of(ev.kind, ev.handle.as_deref(), &ev.payload), Some((act::PEOPLE, _))) {
@@ -1699,31 +1769,37 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let file = now.files.get(&item_id).cloned();
             let size = ev.payload.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
             // (Its note in a line: an agent's words, made one line and their hidden marks taken out.)
-            let note = file.as_ref().map(|f| crate::engine::hooks::one_line(&f.note, 160)).filter(|n| !n.is_empty()).map(|n| format!(": {n}")).unwrap_or_default();
+            let note = file.as_ref().map(|f| crate::engine::hooks::one_line(&f.note, 160)).filter(|n| !n.is_empty());
             let state = if now.file_ids.contains(&item_id) { ActivityState::Open } else { ActivityState::Removed };
-            let line = format!("{who} sent {} ({}){note}", text(ev, "name"), olo_armada_proto::files::size_said(size));
-            Some(ActivityItem { line, target: ActivityTarget::File { item_id }, state, file, ..base(ev, ActivityKind::File) })
+            let name = text(ev, "name");
+            let mut line = format!("{who} sent {name} ({})", olo_armada_proto::files::size_said(size));
+            if let Some(note) = &note {
+                line.push_str(": ");
+                line.push_str(note);
+            }
+            let wording = words.then(|| Box::new(W::FileSent { name, size, note }));
+            Some(ActivityItem { line, wording, target: ActivityTarget::File { item_id }, state, file, ..base(ev, ActivityKind::File) })
         }
         EventKind::PinAdded | EventKind::PinRemoved | EventKind::PinSourceSet | EventKind::PinSourceOff => {
             let (name, title) = (text(ev, "name"), text(ev, "title"));
             let state = if now.pins.contains(&name) { ActivityState::Open } else { ActivityState::Removed };
-            let line = match ev.kind {
-                EventKind::PinAdded => format!("{who} pinned “{title}”"),
-                EventKind::PinRemoved => format!("{who} removed the pin “{title}”"),
+            let (line, parts) = match ev.kind {
+                EventKind::PinAdded => (format!("{who} pinned “{title}”"), W::PinAdded { title }),
+                EventKind::PinRemoved => (format!("{who} removed the pin “{title}”"), W::PinRemoved { title }),
                 EventKind::PinSourceOff => match (text(ev, "from"), text(ev, "to")) {
-                    (from, to) if !to.is_empty() => format!("{who} gave the pin “{title}” to {to}: its source, {from}'s command, was taken off"),
-                    _ => format!("{who} took off the source of the pin “{title}”"),
+                    (from, to) if !to.is_empty() => (format!("{who} gave the pin “{title}” to {to}: its source, {from}'s command, was taken off"), W::PinTransferred { title, from, to }),
+                    _ => (format!("{who} took off the source of the pin “{title}”"), W::PinSourceOff { title }),
                 },
-                // (The command that runs as the account, read where people look: its words,
-                // made one line, as an agent wrote them.)
                 _ => {
-                    let words: Vec<String> = ev.payload.get("command").and_then(|c| c.as_array()).map(|c| c.iter().filter_map(|w| w.as_str().map(str::to_owned)).collect()).unwrap_or_default();
-                    let every = ev.payload.get("every_secs").and_then(|v| v.as_u64()).unwrap_or(0);
-                    let command = crate::engine::hooks::one_line(&words.join(" "), 160);
-                    format!("{who} set the pin “{title}” to update itself: {command}, every {every} s, in {}", text(ev, "cwd"))
+                    let args: Vec<_> = ev.payload["command"].as_array().into_iter().flatten().filter_map(|w| w.as_str()).collect();
+                    let seconds = ev.payload["every_secs"].as_u64().unwrap_or(0);
+                    let command = crate::engine::hooks::one_line(&args.join(" "), 160);
+                    let cwd = text(ev, "cwd");
+                    (format!("{who} set the pin “{title}” to update itself: {command}, every {seconds} s, in {cwd}"), W::PinSourceSet { title, command, seconds, cwd })
                 }
             };
-            Some(ActivityItem { line, target: ActivityTarget::Pin { name }, state, ..base(ev, ActivityKind::Pin) })
+            let wording = words.then(|| Box::new(parts));
+            Some(ActivityItem { line, wording, target: ActivityTarget::Pin { name }, state, ..base(ev, ActivityKind::Pin) })
         }
         EventKind::ApprovalNeeded | EventKind::QuestionNeeded => {
             let handle = ev.handle.clone()?;
@@ -1742,7 +1818,8 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             };
             let state = if still { ActivityState::Open } else { ActivityState::Answered };
             let answered_by = answered_by(&target, state, ev.seq, now);
-            Some(ActivityItem { target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
+            let wording = if words { ask_words(&asked, &who, &ev.summary).map(Box::new) } else { None };
+            Some(ActivityItem { wording, target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         // (A pin's ask for the person: open while it stands; answered once they pressed the
         // pin or said Got It (who, by its key), or its owner took it back; gone with its pin.)
@@ -1759,29 +1836,34 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             // (Its words as they are while it stands: asked again, they changed, quietly.)
             let why = standing.filter(|w| !w.is_empty()).cloned().unwrap_or_else(|| text(ev, "why"));
             let waits = ev.payload.get("waits").and_then(|w| serde_json::from_value(w.clone()).ok());
-            let line = pin_ask_line(&who, &text(ev, "title"), &why, waits);
-            Some(ActivityItem { line, target: ActivityTarget::Pin { name }, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
+            let title = text(ev, "title");
+            let line = pin_ask_line(&who, &title, &why, waits);
+            let wording = words.then(|| Box::new(W::PinAsked { title, waits, why }));
+            Some(ActivityItem { line, wording, target: ActivityTarget::Pin { name }, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         EventKind::DecisionAsked => {
             let entry_id = text(ev, "entry_id");
             let state = if now.decisions.contains(&entry_id) { ActivityState::Open } else { ActivityState::Answered };
             let target = ActivityTarget::Decision { entry_id };
             let answered_by = answered_by(&target, state, ev.seq, now);
-            Some(ActivityItem { line: format!("{who} asks you to decide: {}", text(ev, "text")), target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
+            let text = text(ev, "text");
+            let line = format!("{who} asks you to decide: {text}");
+            let wording = words.then(|| Box::new(W::DecisionAsked { text }));
+            Some(ActivityItem { line, wording, target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         EventKind::AgentExited | EventKind::StateChanged | EventKind::CutOff => {
             let handle = ev.handle.clone()?;
-            let line = match ev.kind {
+            let (line, parts) = match ev.kind {
                 EventKind::StateChanged => {
                     let AgentState::QuotaExhausted { provider, dialog, .. } = serde_json::from_value(ev.payload.clone()).ok()? else { return None };
                     // (Its harness's menu at the limit, the person's alone to answer, said: what
                     // wants them.)
                     let menu = if dialog.is_some() { ": its menu is yours to answer" } else { "" };
-                    format!("{handle} ran out of quota ({provider}){menu}")
+                    (format!("{handle} ran out of quota ({provider}){menu}"), W::Quota { provider, menu: dialog.is_some() })
                 }
                 EventKind::CutOff => match ev.payload.get("why").and_then(|v| v.as_str()).filter(|why| !why.is_empty()) {
-                    Some(why) => format!("{handle} is cut off from the daemon: {why}"),
-                    None => format!("{handle} is cut off from the daemon"),
+                    Some(why) => (format!("{handle} is cut off from the daemon: {why}"), W::CutOff { why: words.then(|| why.to_owned()) }),
+                    None => (format!("{handle} is cut off from the daemon"), W::CutOff { why: None }),
                 },
                 _ => {
                     // (Ended as it started: its harness's own first line with its code, a
@@ -1789,16 +1871,17 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
                     let at_start = ev.payload.get("at_start").and_then(serde_json::Value::as_bool) == Some(true);
                     let said = ev.last_message.as_deref().filter(|_| at_start).and_then(|m| m.lines().map(str::trim).find(|l| !l.is_empty())).map(|l| crate::engine::hooks::one_line(l, 240));
                     match (ev.payload.get("code").and_then(|v| v.as_i64()), said) {
-                        (Some(code), Some(said)) => format!("{handle} stopped as it started: it exited with code {code}: {said}"),
-                        (Some(code), None) => format!("{handle} stopped: it exited with code {code}"),
-                        (None, _) => format!("{handle} stopped: it was lost as the host’s Olo Agent Armada restarted"),
+                        (Some(code), Some(said)) => (format!("{handle} stopped as it started: it exited with code {code}: {said}"), W::ExitAtStart { code, first: said }),
+                        (Some(code), None) => (format!("{handle} stopped: it exited with code {code}"), W::Exited { code }),
+                        (None, _) => (format!("{handle} stopped: it was lost as the host’s Olo Agent Armada restarted"), W::Lost),
                     }
                 }
             };
             // (Its agent runs again now: said so, as an answered approval is. One cut off runs
             // on: again only once started again, in a run not cut off.)
             let state = if runs_again(now.agents.get(&handle).map(|a| &a.state)) && !now.cut_off.contains(&handle) { ActivityState::RunningAgain } else { ActivityState::Open };
-            Some(ActivityItem { line, target: ActivityTarget::Agent { handle }, state, ..base(ev, ActivityKind::Agent) })
+            let wording = words.then(|| Box::new(parts));
+            Some(ActivityItem { line, wording, target: ActivityTarget::Agent { handle }, state, ..base(ev, ActivityKind::Agent) })
         }
         // (An agent's conversation to choose: open while the marking it was raised by stands,
         // answered once a person chose, or it is marked again.)
@@ -1810,23 +1893,18 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let line = format!("{handle}’s conversation may have changed: choose the one it resumes");
             let target = ActivityTarget::Conversation { handle };
             let answered_by = answered_by(&target, state, ev.seq, now);
-            Some(ActivityItem { line, target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
+            let wording = words.then(|| Box::new(W::ChooseConversation));
+            Some(ActivityItem { line, wording, target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         // (An agent with no lead holding kept messages behind an unknown screen: an item for
         // the person directing it, pointing to its terminal; Open while the stall stands, and
         // AsItStood once the agent moves past it.)
-        EventKind::DaemonNotice
-            if ev.payload.get("unknown_screen_hold").and_then(|v| v.as_bool()) == Some(true)
-                && ev.payload.get("no_lead").and_then(|v| v.as_bool()) == Some(true) =>
-        {
+        EventKind::DaemonNotice if ev.payload.get("unknown_screen_hold").and_then(|v| v.as_bool()) == Some(true) && ev.payload.get("no_lead").and_then(|v| v.as_bool()) == Some(true) => {
             let handle = ev.handle.clone()?;
             let state = if stall_stands(ev, &handle, now) { ActivityState::Open } else { ActivityState::AsItStood };
-            Some(ActivityItem {
-                line: crate::engine::hooks::one_line(&ev.summary, 200),
-                target: ActivityTarget::Agent { handle },
-                state,
-                ..base(ev, ActivityKind::Agent)
-            })
+            let line = crate::engine::hooks::one_line(&ev.summary, 200);
+            let wording = if words { stall_words(ev, &handle, &line).map(Box::new) } else { None };
+            Some(ActivityItem { line, wording, target: ActivityTarget::Agent { handle }, state, ..base(ev, ActivityKind::Agent) })
         }
         EventKind::DaemonNotice if ev.payload.get("port_change").is_some() => {
             let wording = port_words(&ev.payload).map(Box::new);
@@ -1883,12 +1961,20 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
                 olo_armada_proto::JobStatus::Cancelled => format!("job {} was cancelled", job.name),
                 _ => format!("job {} failed ({})", job.name, job.exit_code.map_or_else(|| "no exit code".to_owned(), |c| format!("exit {c}"))),
             };
-            Some(ActivityItem { line, target: ActivityTarget::Job { job_id: job.job_id.clone() }, ..base(ev, ActivityKind::Job) })
+            let wording = words.then(|| {
+                let code = match job.status {
+                    olo_armada_proto::JobStatus::Succeeded | olo_armada_proto::JobStatus::Cancelled => None,
+                    _ => job.exit_code,
+                };
+                Box::new(W::JobResult { name: job.name, status: job.status, code })
+            });
+            Some(ActivityItem { line, wording, target: ActivityTarget::Job { job_id: job.job_id }, ..base(ev, ActivityKind::Job) })
         }
         EventKind::JobAsking => {
             let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok().filter(|j: &olo_armada_proto::JobRecord| j.asking)?;
             let line = format!("job {} may be waiting at its terminal for an answer", job.name);
-            Some(ActivityItem { line, target: ActivityTarget::Job { job_id: job.job_id.clone() }, ..base(ev, ActivityKind::Job) })
+            let wording = words.then(|| Box::new(W::JobAsking { name: job.name }));
+            Some(ActivityItem { line, wording, target: ActivityTarget::Job { job_id: job.job_id }, ..base(ev, ActivityKind::Job) })
         }
         _ => None,
     }
@@ -2143,6 +2229,10 @@ mod tests {
             ],
         );
         assert_eq!(page.items.iter().find(|i| i.kind == ActivityKind::File && i.state == open).and_then(|i| i.file.as_ref()).map(|f| f.item_id.as_str()), Some("kept"));
+        // This old host used a shorter approval line. Its payload cannot
+        // restore a command or other words absent from that line.
+        assert!(page.items[..8].iter().all(|row| row.wording.is_some()));
+        assert!(page.items[8].wording.is_none());
         assert_eq!((page.unseen, page.total), (9, 9));
         // (Answered: the box gone from the agent, the entry moved off Decisions.)
         state(&eng, "b-1", AgentState::Working);
@@ -3065,15 +3155,18 @@ mod tests {
         let ana = person_now("ana");
         let add = Request::ReminderAdd { tree_id: "site".into(), handle: "b-1".into(), text: format!("{}keep private", "a".repeat(120)), give_now: false, place: None };
         let Ok(ResponseData::Reminder { item, .. }) = ask(&eng, &sam, add) else { panic!("no reminder") };
-        ask(&eng, &sam, Request::ReminderEdit { tree_id: "site".into(), handle: "b-1".into(), item_id: item.id, text: "line one\nline two".into() }).unwrap();
+        ask(&eng, &sam, Request::ReminderEdit { tree_id: "site".into(), handle: "b-1".into(), item_id: item.id, text: "kim started\nstudio".into() }).unwrap();
         // A host from before wording stored the two model choices but only
         // a reminder id. It may no longer have the reminder itself.
         let old = |line, payload| event(&eng, "b-1", EventKind::PersonActed, line, payload);
         let reminder = old("sam removed a reminder of b-1’s: Tuesday", serde_json::json!({"by_person":"sam", "did":"reminder_remove", "item_id":"old"}));
-        let changed = old("sam changed b-1 from Claude Code (reported) to Pi (CLI default)", serde_json::json!({
-            "by_person": "sam", "did": "changed_harness_or_model", "from": {"cli":"claude","model":"unused"},
-            "reported_model": "reported", "to":{"cli":"pi","model":null}, "removed":{"env":["private"]}
-        }));
+        let changed = old(
+            "sam changed b-1 from Claude Code (claude-sonnet-5-5) to Pi (CLI default)",
+            serde_json::json!({
+                "by_person": "sam", "did": "changed_harness_or_model", "from": {"cli":"claude","model":"unused"},
+                "reported_model": "claude-sonnet-5-5", "to":{"cli":"pi","model":null}, "removed":{"env":["private"]}
+            }),
+        );
         let page = list(&eng, &ana, &[ActivityKind::People], false);
         let wire = serde_json::to_string(&page).unwrap();
         assert!(!wire.contains("private") && !wire.contains("unused"));
@@ -3081,14 +3174,124 @@ mod tests {
         let find = |seq| page.items.iter().find(|i| i.seq == seq).unwrap();
         assert!(find(reminder).wording.is_none());
         assert_eq!(find(reminder).line, "sam removed a reminder of b-1’s: Tuesday");
-        assert_eq!(find(changed).wording.as_deref(), Some(&W::ChangedHarness {
-            handle: "b-1".into(), from: "Claude Code".into(), from_model: Some("reported".into()), entry: false, to: "Pi".into(), to_model: None,
-        }));
-        let excerpts: Vec<_> = page.items.iter().filter_map(|i| match i.wording.as_deref()? {
-            W::EditedReminder { text, .. } | W::AddedReminder { text, .. } => Some(text.clone()),
-            _ => None,
-        }).collect();
-        assert_eq!(excerpts, ["line one line two".to_owned(), format!("{}…", "a".repeat(119))]);
+        assert_eq!(
+            find(changed).wording.as_deref(),
+            Some(&W::ChangedHarness { handle: "b-1".into(), from: "Claude Code".into(), from_model: Some("claude-sonnet-5-5".into()), entry: false, to: "Pi".into(), to_model: None })
+        );
+        let excerpts: Vec<_> = page
+            .items
+            .iter()
+            .filter_map(|i| match i.wording.as_deref()? {
+                W::EditedReminder { text, .. } | W::AddedReminder { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(excerpts, ["kim started studio".to_owned(), format!("{}…", "a".repeat(119))]);
+    }
+
+    /// The reader in v2026.12.12.3 predates wording altogether. Read a real
+    /// page with its two wire types, then send it back as that daemon would.
+    #[test]
+    fn a_release_without_wording_and_a_current_app_can_read_each_others_pages() {
+        fn one() -> u32 {
+            1
+        }
+        #[derive(serde::Serialize, serde::Deserialize)]
+        struct OldItem {
+            seq: u64,
+            seqs: Vec<u64>,
+            at_ms: i64,
+            since_ms: i64,
+            kind: ActivityKind,
+            #[serde(default)]
+            by: Option<String>,
+            #[serde(default)]
+            person: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            known_by: Option<KnownBy>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            answered_by: Option<PersonNamed>,
+            line: String,
+            target: ActivityTarget,
+            #[serde(default)]
+            state: ActivityState,
+            #[serde(default = "one")]
+            count: u32,
+            #[serde(default)]
+            seen: bool,
+            #[serde(default)]
+            archived: bool,
+            #[serde(default)]
+            file: Option<Delivery>,
+        }
+        #[derive(serde::Serialize, serde::Deserialize)]
+        struct OldPage {
+            items: Vec<OldItem>,
+            unseen: u32,
+            unseen_here: u32,
+            total: u32,
+            more: bool,
+            #[serde(default)]
+            marked: bool,
+            #[serde(default)]
+            news: Vec<OldItem>,
+            #[serde(default)]
+            newest: u64,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            reading: Option<ActivityReading>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            pins_new: Vec<olo_armada_proto::activity::PinNew>,
+        }
+
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        pin(&eng, "draft");
+        let mut lead = eng.db.get_agent("site", "lead").unwrap();
+        (lead.state, lead.wait_state) = (AgentState::Idle, WaitState::WaitingForLead);
+        lead.last_message = Some(format!("{}private tail", "a".repeat(160)));
+        eng.db.save_agent(&mut lead).unwrap();
+        event(&eng, "lead", EventKind::AgentIdle, "idle", serde_json::to_value(AgentState::Idle).unwrap());
+        for writer in ["b-1", "b-2"] {
+            event(&eng, writer, EventKind::PinChanged, "changed", serde_json::json!({"name":"draft", "title":"Draft", "count":1}));
+        }
+        event(
+            &eng,
+            "b-1",
+            EventKind::PinSourceSet,
+            "source",
+            serde_json::json!({
+                "name":"report", "title":"Report", "command":["make", "x".repeat(180), "private tail"], "every_secs":60, "cwd":"/srv/site"
+            }),
+        );
+        let mut page = list(&eng, &person_now("sam"), &[], false);
+        let wire = serde_json::to_string(&page).unwrap();
+        assert!(!wire.contains("private tail"));
+        assert_eq!(page.items.len(), 4, "{page:?}");
+        assert!(matches!(page.items[0].wording.as_deref(), Some(ActivityWording::PinSourceSet { .. })));
+        assert!(matches!(page.items[1].wording.as_deref(), Some(ActivityWording::PinChanged { last, multiple: true, .. }) if last == "b-2"));
+        assert!(matches!(page.items[2].wording.as_deref(), Some(ActivityWording::Waiting { excerpt: Some(_) })));
+        // Readers at 7b825f9c3 know the field and ignore unfamiliar kinds.
+        // All four items on this page have kinds newer than that reader.
+        #[derive(serde::Deserialize)]
+        #[serde(tag = "kind", rename_all = "snake_case")]
+        enum EarlierWording {
+            Started { handle: String },
+            #[serde(other)]
+            Unknown,
+        }
+        for item in &page.items {
+            let words: EarlierWording = serde_json::from_value(serde_json::to_value(&item.wording).unwrap()).unwrap();
+            if let EarlierWording::Started { handle } = words {
+                panic!("older reader mistook the event for a start of {handle}");
+            }
+        }
+        let old: OldPage = serde_json::from_str(&wire).unwrap();
+        assert_eq!(old.items[1].line, "The pin “Draft” was changed 2 times, last by b-2");
+        let read: ActivityPage = serde_json::from_value(serde_json::to_value(old).unwrap()).unwrap();
+        for item in &mut page.items {
+            item.wording = None;
+        }
+        assert_eq!(read, page);
     }
 
     /// What a person does to a project itself is an item of People in it, as what they do to
@@ -3637,6 +3840,8 @@ mod tests {
             "solo: 2 messages kept behind an unknown screen after 100 delivery tries (oldest from kim, a person: Please check the staging rollout log). Inspect with `oa read site solo`",
             serde_json::json!({
                 "unknown_screen_hold": true,
+                "oldest_sender": {"kind":"person","name":"kim"},
+                "tries": 100,
                 "no_lead": true,
                 "messages_kept": 2,
                 "first_words": "Please check the staging rollout log",
@@ -3687,7 +3892,10 @@ mod tests {
         let restricted = events.iter().find(|e| e.seq == s1).unwrap();
         assert!(!serde_json::to_string(restricted).unwrap().contains("kim"));
         assert_eq!(restricted.summary, "solo: 2 messages kept behind an unknown screen");
-        assert!(row(&ana).line.contains("kim, a person: Please check the staging rollout log"));
+        let item = row(&ana);
+        assert!(matches!(item.wording.as_deref(), Some(ActivityWording::UnknownScreen { sender: Some(_), excerpt: Some(_), .. })));
+        assert!(!serde_json::to_string(&item).unwrap().contains("8421"));
+        assert!(item.line.contains("kim, a person: Please check the staging rollout log"));
         assert_eq!(row(&lead).line, row(&ana).line);
         assert!(detail(&solo, s1).unwrap().unknown_screen.unwrap().first_words.is_empty());
         assert_eq!(row(&solo).line, restricted.summary, "Activity revealed the sender and message that Watch and the preview hid");

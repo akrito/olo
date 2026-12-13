@@ -38,6 +38,7 @@ use std::cell::RefCell;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use olo_armada_proto::activity::ActivitySender;
 use olo_armada_proto::{AgentManifest, CliKind, DeliveryRoad, EventKind, InboxItem, InboxKind, MessageEnvelope};
 use serde_json::json;
 
@@ -247,21 +248,34 @@ const CLEAR_LINE: u8 = 0x15;
 /// Who an entry is from, in words: "ben, a person", "the agent site/lead"; each value one
 /// line, with no bracket to end the daemon's line early ([`olo_armada_proto::said_in_line`]).
 pub fn sender_words(envelope: &MessageEnvelope) -> String {
+    sender_description(&sender(envelope))
+}
+
+fn sender(envelope: &MessageEnvelope) -> ActivitySender {
     let said = |value: &str| olo_armada_proto::said_in_line(value, 64);
+    let name = |value: &str| said(value).unwrap_or_else(|| "?".to_owned());
     match envelope {
-        MessageEnvelope::Human { user, .. } => match said(&user.handle) {
-            Some(name) => format!("{name}, a person"),
-            None => "a person".to_owned(),
-        },
-        MessageEnvelope::Peer { sender_agent, sender_tree, .. } => {
-            format!("the agent {}/{}", said(sender_tree).unwrap_or_else(|| "?".to_owned()), said(sender_agent).unwrap_or_else(|| "?".to_owned()))
-        }
-        MessageEnvelope::Relayed { original_person, via_agent, .. } => format!(
-            "{}, relayed by the agent {}: not their approval",
-            said(original_person).unwrap_or_else(|| "?".to_owned()),
-            said(via_agent).unwrap_or_else(|| "?".to_owned())
-        ),
+        MessageEnvelope::Human { user, .. } => ActivitySender::Person { name: said(&user.handle) },
+        MessageEnvelope::Peer { sender_agent, sender_tree, .. } => ActivitySender::Peer { name: format!("{}/{}", name(sender_tree), name(sender_agent)) },
+        MessageEnvelope::Relayed { original_person, via_agent, .. } => ActivitySender::Relayed { name: name(original_person), via: name(via_agent) },
     }
+}
+
+fn sender_description(sender: &ActivitySender) -> String {
+    match sender {
+        ActivitySender::Person { name: Some(name) } => format!("{name}, a person"),
+        ActivitySender::Person { name: None } => "a person".to_owned(),
+        ActivitySender::Peer { name } => format!("the agent {name}"),
+        ActivitySender::Relayed { name, via } => format!("{name}, relayed by the agent {via}: not their approval"),
+        ActivitySender::Unknown => "?".to_owned(),
+    }
+}
+
+/// The prefix also tells Activity where the excerpt starts when it cuts the line short.
+pub(super) fn held_prefix(handle: &str, kept: u64, tries: u64, sender: &ActivitySender) -> String {
+    let messages = if kept == 1 { "message" } else { "messages" };
+    let from = sender_description(sender);
+    format!("{handle}: {kept} {messages} kept behind an unknown screen after {tries} delivery tries (oldest from {from}: ")
 }
 
 /// The line that leads an entry's words, its opening `armada-proto`'s
@@ -1490,9 +1504,9 @@ impl ArmadaEngine {
         let no_lead = lead.is_none();
         let oldest = &kept[0];
         let first_line = first_words(oldest);
-        let from = sender_words(&oldest.envelope);
-        let kept_said = if kept.len() == 1 { "1 message".to_owned() } else { format!("{} messages", kept.len()) };
-        let summary = format!("{handle}: {kept_said} kept behind an unknown screen after {tries} delivery tries (oldest from {from}: {first_line}). Inspect with `oa read {tree} {handle}`");
+        let sender = sender(&oldest.envelope);
+        let prefix = held_prefix(handle, kept.len() as u64, tries as u64, &sender);
+        let summary = format!("{prefix}{first_line}). Inspect with `oa read {tree} {handle}`");
         if let Ok(ev) = self.emit(
             tree,
             Some(&stored.agent_id),
@@ -1507,6 +1521,7 @@ impl ArmadaEngine {
                 "messages_kept": kept.len(),
                 "msg_ids": kept.iter().map(|i| i.id.clone()).collect::<Vec<_>>(),
                 "first_words": first_line,
+                "oldest_sender": no_lead.then_some(sender),
                 "screen_tail": screen_tail,
             }),
             None,

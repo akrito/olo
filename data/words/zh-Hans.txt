@@ -27222,3 +27222,72 @@ Whole hour {} AM
 
 Whole hour {} PM
 下午{}点
+
+The pin “{}” was changed {} times, last by {}
+置顶项“{}”已更改 {} 次，最后由 {} 更改
+
+{} removed the pin “{}”
+{} 移除了置顶项“{}”
+
+{} gave the pin “{}” to {} and removed the command set by {}
+{} 将置顶项“{}”交给了 {}，并移除了 {} 设置的命令
+
+{} removed the source of the pin “{}”
+{} 移除了置顶项“{}”的来源
+
+{} set the pin “{}” to run “{}” every {} s in {}
+{0} 已将置顶项“{1}”设为每 {3} 秒在 {4} 中运行一次“{2}”
+
+{} waits for your answer on the pin “{}”
+{} 正在等待您回复置顶项“{}”
+
+{} waits for your approval of the pin “{}”
+{} 正在等待您批准置顶项“{}”
+
+{} asks you to look at the pin “{}”
+{} 请您查看置顶项“{}”
+
+{} asks to use a tool
+{} 请求使用工具
+
+The hook sent no request. Armada read this from the screen.
+钩子未发送请求。Armada 从屏幕上读取了请求。
+
+{}’s conversation may have changed. Choose which one to resume.
+{} 的对话可能已更改。请选择要继续的对话。
+
+Delivery attempts: {}
+尝试投递次数：{}
+
+Oldest message from {}
+最早的消息来自 {}
+
+{} via agent {} (no approval)
+{} 通过智能体 {} 转达（不代表批准）
+
+Inspect with {}
+使用 {} 查看
+
+{} sent a file
+{} 发送了文件
+
+{} changed a pin
+{} 更改了置顶项
+
+{} asked for your attention
+{} 请求您关注
+
+{} stopped running
+{} 已停止运行
+
+A job ended
+一项作业已结束
+
+{} did something
+{} 执行了操作
+
+Someone
+某人
+
+The prompt is too tall to read here. Answer in the agent’s terminal.
+这里显示不下完整的请求。请在智能体的终端中回答。

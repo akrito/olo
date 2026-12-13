@@ -8822,6 +8822,20 @@ fn account_hold_line(hold: &olo_armada_proto::AccountHold) -> String {
     olo_kit::words::tr(hold.template()).replace("{}", &hold.names())
 }
 
+/// These dialogs have a fixed meaning. Keep an agent's own questions in its words.
+fn question_label(dialog: &str) -> Option<&'static str> {
+    Some(match dialog {
+        olo_armada_proto::FULL_PERMISSIONS_DIALOG => olo_kit::tr!("Asks to accept Full Permissions"),
+        olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG => olo_kit::tr!("Open in another app: press R"),
+        olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG => olo_kit::tr!("Asks to review new hooks"),
+        olo_armada_proto::CODEX_DAEMON_MENU_DIALOG => olo_kit::tr!("Codex daemon menu"),
+        olo_armada_proto::CODEX_UPDATE_OFFER_DIALOG => olo_kit::tr!("Codex update offer"),
+        olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG => olo_kit::tr!("Command Center: unlock terminal"),
+        olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG => olo_kit::tr!("Account’s limit: asks to switch model"),
+        _ => return None,
+    })
+}
+
 /// What an agent's second line says: what stops it, first; else what it says it is doing
 /// (its own note), else its state. How full its context is only where that is known
 /// (a terminal has none, and "0% ctx" under each said nothing).
@@ -8848,20 +8862,8 @@ fn agent_attention(agent: &AgentView) -> Option<String> {
         // (A folder to trust is no tool: said in words, never the daemon's name for it.)
         AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) => olo_kit::words::tr("Asks to trust its folder").into(),
         AgentState::WaitingApproval(b) => olo_kit::tr!("Approval: {}", b.tool.as_deref().unwrap_or(olo_kit::words::tr("command"))),
-        // (Its harness's warning before it runs with no permission checks: the person's to
-        // accept, in the terminal under it.)
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => olo_kit::words::tr("Asks to accept Full Permissions").into(),
-        // (Codex's own two that are a person's: its conversation held by its shared server,
-        // a person's R once that lets go; its hooks to review.)
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG) => olo_kit::words::tr("Open in another app: press R").into(),
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => olo_kit::words::tr("Asks to review new hooks").into(),
-        // (Where a person's no to its folder left it, its list holding the keyboard; and its
-        // offer at the account's limit, a person's, the limit said first.)
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_DAEMON_MENU_DIALOG) => olo_kit::words::tr("Codex daemon menu").into(),
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_UPDATE_OFFER_DIALOG) => olo_kit::words::tr("Codex update offer").into(),
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => olo_kit::words::tr("Command Center: unlock terminal").into(),
-        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => olo_kit::words::tr("Account’s limit: asks to switch model").into(),
-        AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => olo_kit::words::tr("Asks a question").into(),
+        AgentState::QueuedQuestion(_) => olo_kit::tr!("Asks a question").into(),
+        AgentState::WaitingQuestion(q) => q.dialog.as_deref().and_then(question_label).unwrap_or_else(|| olo_kit::words::tr("Asks a question")).into(),
         AgentState::ProviderCapacity { retry_after_secs: Some(seconds), .. } => olo_kit::tr!("Provider busy · retry {}s", seconds),
         AgentState::ProviderCapacity { retry_after_secs: None, .. } => olo_kit::tr!("Provider busy").to_owned(),
         // A narrow sidebar must still show that the menu needs attention.

@@ -88,12 +88,48 @@ pub enum ActivityState {
     Unknown,
 }
 
+/// The sender named in an unknown-screen notice. Only the displayed
+/// names belong here. The envelope can also hold account details.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ActivitySender {
+    Person { name: Option<String> },
+    Peer { name: String },
+    Relayed { name: String, via: String },
+    #[serde(other)]
+    Unknown,
+}
+
 /// Parts of the line for a reader who speaks another language. The actor is
 /// already on the item. Keep the subject here even if its agent is gone and
 /// the row no longer has a target. New kinds fall back to the English line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ActivityWording {
+    Waiting { excerpt: Option<String> },
+    // The latest pending change can have a different writer than the indexed event.
+    PinChanged { title: String, last: String, multiple: bool },
+    FileSent { name: String, size: u64, note: Option<String> },
+    PinAdded { title: String },
+    PinRemoved { title: String },
+    PinTransferred { title: String, from: String, to: String },
+    PinSourceOff { title: String },
+    PinSourceSet { title: String, command: String, seconds: u64, cwd: String },
+    Question { prompt: String, dialog: Option<String> },
+    ApprovalNeeded { summary: String, call: Option<String>, silent: bool },
+    UnreadApproval { tool: Option<String>, call: String },
+    PinAsked { title: String, waits: Option<crate::PinWaitsOn>, why: String },
+    DecisionAsked { text: String },
+    Quota { provider: String, menu: bool },
+    CutOff { why: Option<String> },
+    ExitAtStart { code: i64, first: String },
+    Exited { code: i64 },
+    Lost,
+    ChooseConversation,
+    UnknownScreen { kept: u64, tries: u64, sender: Option<ActivitySender>, excerpt: Option<String>, inspect: Option<String> },
+    JobResult { name: String, status: crate::JobStatus, code: Option<i32> },
+    JobAsking { name: String },
+    Generic,
     AccountHold { hold: crate::AccountHold },
     PortForwarded { port: u16, person: String },
     PortChanged { port: u16, person: String },

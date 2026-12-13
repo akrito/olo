@@ -9073,3 +9073,26 @@ Nothing in the {0} weeks from {1}.
 Snoozed until {}
 Whole hour {} AM
 Whole hour {} PM
+The pin “{}” was changed {} times, last by {}
+{} removed the pin “{}”
+{} gave the pin “{}” to {} and removed the command set by {}
+{} removed the source of the pin “{}”
+{} set the pin “{}” to run “{}” every {} s in {}
+{} waits for your answer on the pin “{}”
+{} waits for your approval of the pin “{}”
+{} asks you to look at the pin “{}”
+{} asks to use a tool
+The hook sent no request. Armada read this from the screen.
+{}’s conversation may have changed. Choose which one to resume.
+Delivery attempts: {}
+Oldest message from {}
+{} via agent {} (no approval)
+Inspect with {}
+{} sent a file
+{} changed a pin
+{} asked for your attention
+{} stopped running
+A job ended
+{} did something
+Someone
+The prompt is too tall to read here. Answer in the agent’s terminal.

@@ -3026,27 +3026,7 @@ impl ArmadaEngine {
                             // (A box is said in its own words: what it asks, and the call. Where the
                             // agent's hooks are alive and said nothing of it, that is said too.)
                             let summary = match &next_state {
-                                AgentState::WaitingApproval(asked) if asked.unread => {
-                                    let what = match asked.tool.as_deref() {
-                                        Some("Bash") => "run a command".to_owned(),
-                                        tool => format!("use {}", tool.unwrap_or("a tool")),
-                                    };
-                                    format!(
-                                        "{} asks to {what}: {} (its box is taller than its terminal shows: a person answers it there)",
-                                        stored.manifest.handle,
-                                        hooks::one_line(asked.command.as_deref().unwrap_or_default(), 200)
-                                    )
-                                }
-                                AgentState::WaitingApproval(asked) => {
-                                    let call = asked
-                                        .command
-                                        .as_deref()
-                                        .filter(|_| asked.tool.as_deref() != Some(crate::harness::TRUST_TOOL))
-                                        .map(|c| format!(": {}", hooks::one_line(c, 200)))
-                                        .unwrap_or_default();
-                                    let silent = if asked.words_from == "hook_silent" { " (its hook said nothing of it: read from the screen)" } else { "" };
-                                    format!("{} asks: {}{call}{silent}", stored.manifest.handle, hooks::one_line(&asked.summary, 200))
-                                }
+                                AgentState::WaitingApproval(asked) => activity::approval_line(&stored.manifest.handle, asked).0,
                                 AgentState::WaitingQuestion(q) | AgentState::QueuedQuestion(q) => {
                                     format!("{} asks: {}", stored.manifest.handle, hooks::one_line(&q.prompt, 200))
                                 }
@@ -21522,6 +21502,14 @@ exec cat > "$PWD/keys""#;
         let now = view();
         assert!(matches!(&now.state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)) && now.auto_answer.is_none(), "{:?} {:?}", now.state, now.auto_answer);
         assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "");
+        // The watcher must give Activity the same question it showed in the terminal.
+        let page = Request::ActivityList { tree_id: "site".into(), kinds: vec![], archived: false, before_seq: None, limit: 0, news_after: None, sort: None, skip: 0 };
+        let Some(ResponseData::Activity(page)) = ask(&eng, &person("sam"), page).data else { panic!("no Activity page") };
+        let AgentState::WaitingQuestion(q) = &now.state else { unreachable!() };
+        let prompt = hooks::one_line(&q.prompt, 200);
+        let row = page.items.iter().find(|item| matches!(&item.target, olo_armada_proto::activity::ActivityTarget::Question { handle, .. } if handle == "cx")).expect("the Command Center question");
+        assert_eq!(row.line, format!("cx asks: {prompt}"), "the watcher lost the question in Activity");
+        assert!(matches!(row.wording.as_deref(), Some(olo_armada_proto::activity::ActivityWording::Question { prompt: text, dialog: Some(id) }) if text == &prompt && id == dialog));
         let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } });
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -300,10 +300,13 @@ impl Saved {
 
 /// Translate only Armada's words. Keep what the person typed, even if it
 /// contains the name of an action or punctuation used in the English line.
-fn people_line(who: &str, wording: &olo_armada_proto::activity::ActivityWording) -> Option<String> {
-    use olo_armada_proto::activity::ActivityWording as W;
+fn activity_line(item: &ActivityItem, wording: &olo_armada_proto::activity::ActivityWording) -> Option<String> {
+    use olo_armada_proto::activity::{ActivitySender, ActivityWording as W};
+    use olo_armada_proto::{JobStatus, PinWaitsOn};
     use olo_kit::{tr, words};
 
+    let who = who_of(item).unwrap_or_else(|| words::tr("Someone"));
+    let with_text = |line: String, text: &str| if text.is_empty() { line } else { tr!("{}: {}", line, text) };
     let folded = |fold: &Option<bool>, what: String| match fold {
         Some(true) => tr!("{} collapsed {}", who, what),
         Some(false) => tr!("{} expanded {}", who, what),
@@ -314,6 +317,94 @@ fn people_line(who: &str, wording: &olo_armada_proto::activity::ActivityWording)
         format!("{:02}:{:02} UTC", m / 60, m % 60)
     };
     Some(match wording {
+        W::Waiting { excerpt } => with_text(tr!("{} is waiting for you", who), excerpt.as_deref().unwrap_or_default()),
+        W::PinChanged { title, last, multiple } => match (item.count, multiple) {
+            (1, _) => tr!("{} changed the pin “{}”", last, title),
+            (n, true) => tr!("The pin “{}” was changed {} times, last by {}", title, n, last),
+            (n, false) => tr!("{} changed the pin “{}” {} times", last, title, n),
+        },
+        W::FileSent { name, size, note } => {
+            let amount = if *size < 1000 { format!("{size} B") } else { size_said(*size) };
+            with_text(tr!("{} sent {} ({})", who, name, amount), note.as_deref().unwrap_or_default())
+        }
+        W::PinAdded { title } => tr!("{} pinned “{}”", who, title),
+        W::PinRemoved { title } => tr!("{} removed the pin “{}”", who, title),
+        W::PinTransferred { title, from, to } => tr!("{} gave the pin “{}” to {} and removed the command set by {}", who, title, to, from),
+        W::PinSourceOff { title } => tr!("{} removed the source of the pin “{}”", who, title),
+        W::PinSourceSet { title, command, seconds, cwd } => tr!("{} set the pin “{}” to run “{}” every {} s in {}", who, title, command, seconds, cwd),
+        W::Question { prompt, dialog } => match dialog.as_deref().and_then(crate::question_label) {
+            Some(label) => tr!("{}: {}", who, label),
+            None => tr!("{} asks: {}", who, prompt),
+        },
+        W::ApprovalNeeded { summary, call, silent } => {
+            let line = with_text(tr!("{} asks: {}", who, summary), call.as_deref().unwrap_or_default());
+            if *silent { tr!("{} · {}", line, tr!("The hook sent no request. Armada read this from the screen.")) } else { line }
+        }
+        W::UnreadApproval { tool, call } => {
+            let what = match tool.as_deref() {
+                Some("Bash") => tr!("{} asks to run a command", who),
+                Some(tool) => tr!("{} asks to use {}", who, tool),
+                None => tr!("{} asks to use a tool", who),
+            };
+            tr!("{} · {}", with_text(what, call), tr!("The prompt is too tall to read here. Answer in the agent’s terminal."))
+        }
+        W::PinAsked { title, waits, why } => {
+            let message = match waits {
+                Some(PinWaitsOn::Answer) => tr!("{} waits for your answer on the pin “{}”", who, title),
+                Some(PinWaitsOn::Approval) => tr!("{} waits for your approval of the pin “{}”", who, title),
+                _ => tr!("{} asks you to look at the pin “{}”", who, title),
+            };
+            with_text(message, why)
+        }
+        W::DecisionAsked { text } => tr!("{} asks you to decide: {}", who, text),
+        W::Quota { provider, menu: true } => tr!("{} ran out of quota ({}). Choose an option in the terminal.", who, provider),
+        W::Quota { provider, menu: false } => tr!("{} ran out of quota ({})", who, provider),
+        W::CutOff { why: Some(why) } => words::of_said(&format!("{who} is cut off from the daemon: {why}")),
+        W::CutOff { why: None } => tr!("{} is cut off from the daemon", who),
+        W::ExitAtStart { code, first } => tr!("{} stopped as it started: it exited with code {}: {}", who, code, first),
+        W::Exited { code } => tr!("{} stopped: it exited with code {}", who, code),
+        W::Lost => tr!("Olo Agent Armada lost contact with {} when it restarted on the host.", who),
+        W::ChooseConversation => tr!("{}’s conversation may have changed. Choose which one to resume.", who),
+        W::UnknownScreen { kept, tries, sender, excerpt, inspect } => {
+            let held = if item.state == ActivityState::Open {
+                words::count(*kept, "1 message is held behind an unknown screen.", "{n} messages are held behind an unknown screen.")
+            } else {
+                words::count(*kept, "1 message was held behind an unknown screen.", "{n} messages were held behind an unknown screen.")
+            };
+            let mut parts = vec![tr!("{}: {}", who, held), tr!("Delivery attempts: {}", tries)];
+            if let Some(sender) = sender {
+                let name = match sender {
+                    ActivitySender::Person { name: Some(name) } => tr!("{} ({})", name, tr!("Person")),
+                    ActivitySender::Person { name: None } => tr!("Person").to_owned(),
+                    ActivitySender::Peer { name } => tr!("Agent: {}", name),
+                    ActivitySender::Relayed { name, via } => tr!("{} via agent {} (no approval)", name, via),
+                    ActivitySender::Unknown => return None,
+                };
+                parts.push(with_text(tr!("Oldest message from {}", name), excerpt.as_deref().unwrap_or_default()));
+            }
+            if let Some(command) = inspect {
+                parts.push(tr!("Inspect with {}", command));
+            }
+            parts.join(" · ")
+        }
+        W::JobResult { name, status, code } => match status {
+            JobStatus::Succeeded => tr!("Job {} passed", name),
+            JobStatus::Cancelled => tr!("Job {} was cancelled", name),
+            _ => match code {
+                Some(code) => tr!("Job {} failed (exit {})", name, code),
+                None => tr!("Job {} failed (no exit code)", name),
+            },
+        },
+        W::JobAsking { name } => tr!("Job {} may be waiting for an answer in its terminal", name),
+        W::Generic => match item.kind {
+            ActivityKind::File => tr!("{} sent a file", who),
+            ActivityKind::Pin => tr!("{} changed a pin", who),
+            ActivityKind::WantsYou => tr!("{} asked for your attention", who),
+            ActivityKind::Agent => tr!("{} stopped running", who),
+            ActivityKind::Job => tr!("A job ended").to_owned(),
+            ActivityKind::People => tr!("{} did something", who),
+            ActivityKind::Unknown => return None,
+        },
         W::PortForwarded { port, person } => tr!("{} forwarded port {} for {}.", who, port, person),
         W::PortChanged { port, person } => tr!("{} changed the forward to port {} for {}.", who, port, person),
         W::PortStopped { port, person } => tr!("{} stopped forwarding port {} for {}.", who, port, person),
@@ -417,11 +508,8 @@ fn setting_name(key: &str) -> Option<&'static str> {
 fn translated_activity(item: &ActivityItem) -> Option<String> {
     use olo_kit::tr;
 
-    if let Some(olo_armada_proto::activity::ActivityWording::AccountHold { hold }) = item.wording.as_deref() {
-        return Some(crate::account_hold_line(hold));
-    }
-    if let (Some(who), Some(wording)) = (who_of(item), item.wording.as_deref())
-        && let Some(line) = people_line(who, wording)
+    if let Some(wording) = item.wording.as_deref()
+        && let Some(line) = activity_line(item, wording)
     {
         return Some(line);
     }
@@ -1765,7 +1853,7 @@ mod tests {
             cases.push((no, W::Switched { handle: agent(), setting: key.into(), on: false }));
         }
         for (line, action) in cases {
-            assert_eq!(people_line("dana", &action).as_deref(), Some(line), "{action:?}");
+            assert_eq!(activity_line(&ActivityItem { by: None, person: Some("dana".into()), ..item(1) }, &action).as_deref(), Some(line), "{action:?}");
         }
     }
 
@@ -1979,14 +2067,17 @@ mod tests {
         let said = [
             (ActivityKind::Agent, "b-api", "b-api is cut off from the daemon", "b-api hat keine Verbindung zum Dienst"),
             (ActivityKind::Agent, "lead", "lead ran out of quota (openai): its menu is yours to answer", "lead hat das Kontingent ausgeschöpft (openai). Wählen Sie im Terminal eine Option."),
-            (
-                ActivityKind::Agent,
-                "api",
-                "api stopped: it was lost as the host’s Olo Agent Armada restarted",
-                "Olo Agent Armada hat beim Neustart auf dem Host die Verbindung zu api verloren.",
-            ),
+            (ActivityKind::Agent, "api", "api stopped: it was lost as the host’s Olo Agent Armada restarted", "Olo Agent Armada hat beim Neustart auf dem Host die Verbindung zu api verloren."),
             (ActivityKind::People, "sam", "sam told b-api: dana started lead", "sam an b-api: dana started lead"),
-            (ActivityKind::People, "dana", "dana changed studio from Claude Code (Sonnet) to Pi (CLI default)", "dana hat studio von Claude Code (Sonnet) auf Pi (Standard der CLI) umgestellt"),
+            (
+                ActivityKind::People,
+                "dana",
+                "dana changed studio from Claude Code (claude-sonnet-5-5) to Pi (CLI default)",
+                "dana hat studio von Claude Code (claude-sonnet-5-5) auf Pi (Standard der CLI) umgestellt",
+            ),
+            (ActivityKind::People, "sam", "sam added a reminder for studio: kim started studio", "sam hat eine Erinnerung für studio hinzugefügt: kim started studio"),
+            (ActivityKind::Agent, "studio", "studio is waiting for you: kim started studio", "studio wartet auf Sie: kim started studio"),
+            (ActivityKind::Pin, "ana", "The pin “Draft” was changed 3 times, last by ana", "Der Pin „Draft“ wurde 3 Mal geändert, zuletzt von ana"),
             (ActivityKind::People, "dana", "dana started lead", "dana hat lead gestartet"),
             (ActivityKind::People, "dana", "dana made the project “Website”, in ~/src", "dana hat das Projekt „Website“ in ~/src erstellt"),
         ];
@@ -2005,9 +2096,16 @@ mod tests {
                     // and an action from a host ahead of this app.
                     if line.contains("Claude Code") {
                         wire["wording"] = serde_json::json!({
-                            "kind":"changed_harness", "handle":"studio", "from":"Claude Code", "from_model":"Sonnet",
+                            "kind":"changed_harness", "handle":"studio", "from":"Claude Code", "from_model":"claude-sonnet-5-5",
                             "entry":false, "to":"Pi", "to_model":null
                         });
+                    } else if line.contains("added a reminder") {
+                        wire["wording"] = serde_json::json!({"kind":"added_reminder", "handle":"studio", "text":"kim started studio"});
+                    } else if kind == ActivityKind::Pin {
+                        wire["count"] = 3.into();
+                        wire["wording"] = serde_json::json!({"kind":"pin_changed", "title":"Draft", "last":"ana", "multiple":true});
+                    } else if who == "studio" {
+                        wire["wording"] = serde_json::json!({"kind":"waiting", "excerpt":"kim started studio"});
                     } else if line == "dana started lead" {
                         wire["wording"] = serde_json::json!({"kind":"later", "handle":"lead"});
                     }

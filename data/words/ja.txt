@@ -27222,3 +27222,72 @@ Whole hour {} AM
 
 Whole hour {} PM
 午後{}時
+
+The pin “{}” was changed {} times, last by {}
+ピン「{}」は{}回変更されました。最後に変更したのは{}です
+
+{} removed the pin “{}”
+{}がピン「{}」を削除しました
+
+{} gave the pin “{}” to {} and removed the command set by {}
+{0}がピン「{1}」を{2}に渡し、{3}が設定したコマンドを削除しました
+
+{} removed the source of the pin “{}”
+{}がピン「{}」のソースを削除しました
+
+{} set the pin “{}” to run “{}” every {} s in {}
+{0}がピン「{1}」の設定を変更し、{4}で「{2}」を{3}秒ごとに実行するようにしました
+
+{} waits for your answer on the pin “{}”
+{}がピン「{}」への回答を待っています
+
+{} waits for your approval of the pin “{}”
+{}がピン「{}」の承認を待っています
+
+{} asks you to look at the pin “{}”
+{}がピン「{}」の確認を求めています
+
+{} asks to use a tool
+{}がツールの使用を求めています
+
+The hook sent no request. Armada read this from the screen.
+フックからの要求がなかったため、Armada が画面から読み取りました。
+
+{}’s conversation may have changed. Choose which one to resume.
+{}の会話が変わった可能性があります。再開する会話を選んでください。
+
+Delivery attempts: {}
+配信の試行回数: {}
+
+Oldest message from {}
+最も古いメッセージの送信者: {}
+
+{} via agent {} (no approval)
+{}からエージェント{}経由（承認ではありません）
+
+Inspect with {}
+{} で確認
+
+{} sent a file
+{}がファイルを送信しました
+
+{} changed a pin
+{}がピンを変更しました
+
+{} asked for your attention
+{}が確認を求めました
+
+{} stopped running
+{}が停止しました
+
+A job ended
+ジョブが終了しました
+
+{} did something
+{}が操作しました
+
+Someone
+誰か
+
+The prompt is too tall to read here. Answer in the agent’s terminal.
+ここには質問の全文が収まりません。エージェントの端末で回答してください。

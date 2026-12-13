@@ -43112,12 +43112,17 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   and how the host knew them (`BoardEntry.updated_by_person`,
   `updated_by_known`: none for an entry not changed since), and its
   card says so: "b-api · Sam · 14:02", with Sam's mark.
-- **People rows in the reader's language.** After checking access and
-  choosing a page, the daemon gives the app `ActivityItem.wording` with
-  the action and the parts of its line. Keep names and quoted words as
-  they were then. A reminder edit saves the short excerpt with its
-  event, so another edit cannot change yesterday's row. The daemon
-  never copies an entire event payload into a row. It keeps the English
+- **Activity in the reader's language.** After checking access and
+  choosing a page, the daemon gives the app `ActivityItem.wording` for
+  people's actions, files, pins, requests, agent states and jobs.
+  The app translates the sentence around the names, model IDs and
+  quoted words. A reminder edit saves the short excerpt with its
+  event, so another edit cannot change yesterday's row. Use only what
+  the English row shows. For example, a pin's source shows the first
+  160 characters of the command at most. A notice about a message
+  held behind an unknown screen records the sender's name and role
+  separately. The same access check hides both the sender and the
+  message excerpt from other agents. The daemon keeps the English
   `line` for sorting, `oa activity` and older apps. An older event can
   supply the parts it recorded, such as both model choices. When a
   part is missing, the host is older or the app doesn't know the action,

@@ -27487,3 +27487,72 @@ Whole hour {} AM
 
 Whole hour {} PM
 {} PM
+
+The pin “{}” was changed {} times, last by {}
+L’épingle « {} » a été modifiée {} fois, en dernier par {}
+
+{} removed the pin “{}”
+{} a retiré l’épingle « {} »
+
+{} gave the pin “{}” to {} and removed the command set by {}
+{} a confié l’épingle « {} » à {} et supprimé la commande de {}
+
+{} removed the source of the pin “{}”
+{} a supprimé la source de l’épingle « {} »
+
+{} set the pin “{}” to run “{}” every {} s in {}
+{} a configuré l’épingle « {} » pour exécuter « {} » toutes les {} s dans {}
+
+{} waits for your answer on the pin “{}”
+{} attend votre réponse sur l’épingle « {} »
+
+{} waits for your approval of the pin “{}”
+{} attend votre approbation sur l’épingle « {} »
+
+{} asks you to look at the pin “{}”
+{} vous demande de regarder l’épingle « {} »
+
+{} asks to use a tool
+{} demande à utiliser un outil
+
+The hook sent no request. Armada read this from the screen.
+Le hook n’a envoyé aucune demande. Armada l’a lue à l’écran.
+
+{}’s conversation may have changed. Choose which one to resume.
+La conversation de {} a peut-être changé. Choisissez celle à reprendre.
+
+Delivery attempts: {}
+Tentatives de remise : {}
+
+Oldest message from {}
+Message le plus ancien de {}
+
+{} via agent {} (no approval)
+{} via l’agent {} (sans approbation)
+
+Inspect with {}
+Vérifier avec {}
+
+{} sent a file
+{} a envoyé un fichier
+
+{} changed a pin
+{} a modifié une épingle
+
+{} asked for your attention
+{} a demandé votre attention
+
+{} stopped running
+{} s’est arrêté
+
+A job ended
+Une tâche s’est terminée
+
+{} did something
+{} a effectué une action
+
+Someone
+Quelqu’un
+
+The prompt is too tall to read here. Answer in the agent’s terminal.
+La demande est trop haute pour cette vue. Répondez dans le terminal de l’agent.

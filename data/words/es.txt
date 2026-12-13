@@ -27488,3 +27488,72 @@ Whole hour {} AM
 
 Whole hour {} PM
 {} p. m.
+
+The pin “{}” was changed {} times, last by {}
+La chincheta «{}» se modificó {} veces. Último cambio de {}
+
+{} removed the pin “{}”
+{} quitó la chincheta «{}»
+
+{} gave the pin “{}” to {} and removed the command set by {}
+{} pasó la chincheta «{}» a {} y quitó el comando de {}
+
+{} removed the source of the pin “{}”
+{} quitó la fuente de la chincheta «{}»
+
+{} set the pin “{}” to run “{}” every {} s in {}
+{} configuró la chincheta «{}» para ejecutar «{}» cada {} s en {}
+
+{} waits for your answer on the pin “{}”
+{} espera su respuesta en la chincheta «{}»
+
+{} waits for your approval of the pin “{}”
+{} espera su aprobación en la chincheta «{}»
+
+{} asks you to look at the pin “{}”
+{} le pide que revise la chincheta «{}»
+
+{} asks to use a tool
+{} pide usar una herramienta
+
+The hook sent no request. Armada read this from the screen.
+El hook no envió ninguna solicitud. Armada la leyó en la pantalla.
+
+{}’s conversation may have changed. Choose which one to resume.
+Puede que la conversación de {} haya cambiado. Elija cuál reanudar.
+
+Delivery attempts: {}
+Intentos de entrega: {}
+
+Oldest message from {}
+Mensaje más antiguo de {}
+
+{} via agent {} (no approval)
+{} a través del agente {} (sin aprobación)
+
+Inspect with {}
+Revisar con {}
+
+{} sent a file
+{} envió un archivo
+
+{} changed a pin
+{} cambió una chincheta
+
+{} asked for your attention
+{} pidió su atención
+
+{} stopped running
+{} se detuvo
+
+A job ended
+Un trabajo terminó
+
+{} did something
+{} realizó una acción
+
+Someone
+Alguien
+
+The prompt is too tall to read here. Answer in the agent’s terminal.
+La solicitud no cabe aquí. Responda en el terminal del agente.

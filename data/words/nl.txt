@@ -27483,3 +27483,72 @@ Whole hour {} AM
 
 Whole hour {} PM
 {} PM
+
+The pin “{}” was changed {} times, last by {}
+De pin ‘{}’ is {} keer gewijzigd, het laatst door {}
+
+{} removed the pin “{}”
+{} heeft de pin ‘{}’ verwijderd
+
+{} gave the pin “{}” to {} and removed the command set by {}
+{} heeft de pin ‘{}’ aan {} gegeven en de opdracht van {} verwijderd
+
+{} removed the source of the pin “{}”
+{} heeft de bron van de pin ‘{}’ verwijderd
+
+{} set the pin “{}” to run “{}” every {} s in {}
+{0} heeft de pin ‘{1}’ ingesteld om elke {3} s ‘{2}’ uit te voeren in {4}
+
+{} waits for your answer on the pin “{}”
+{} wacht op je antwoord op de pin ‘{}’
+
+{} waits for your approval of the pin “{}”
+{} wacht op je goedkeuring van de pin ‘{}’
+
+{} asks you to look at the pin “{}”
+{} vraagt je naar de pin ‘{}’ te kijken
+
+{} asks to use a tool
+{} vraagt om een hulpmiddel te gebruiken
+
+The hook sent no request. Armada read this from the screen.
+De hook stuurde geen verzoek. Armada las het van het scherm.
+
+{}’s conversation may have changed. Choose which one to resume.
+Het gesprek van {} is mogelijk gewijzigd. Kies welk gesprek je wilt hervatten.
+
+Delivery attempts: {}
+Bezorgpogingen: {}
+
+Oldest message from {}
+Oudste bericht van {}
+
+{} via agent {} (no approval)
+{} via agent {} (geen goedkeuring)
+
+Inspect with {}
+Controleer met {}
+
+{} sent a file
+{} heeft een bestand verzonden
+
+{} changed a pin
+{} heeft een pin gewijzigd
+
+{} asked for your attention
+{} vroeg om je aandacht
+
+{} stopped running
+{} is gestopt
+
+A job ended
+Een job is afgelopen
+
+{} did something
+{} heeft iets gedaan
+
+Someone
+Iemand
+
+The prompt is too tall to read here. Answer in the agent’s terminal.
+De vraag past hier niet in beeld. Antwoord in de terminal van de agent.

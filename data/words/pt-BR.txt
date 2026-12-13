@@ -27488,3 +27488,72 @@ Whole hour {} AM
 
 Whole hour {} PM
 {} PM
+
+The pin “{}” was changed {} times, last by {}
+O pin “{}” foi alterado {} vezes, por último por {}
+
+{} removed the pin “{}”
+{} removeu o pin “{}”
+
+{} gave the pin “{}” to {} and removed the command set by {}
+{} passou o pin “{}” para {} e removeu o comando de {}
+
+{} removed the source of the pin “{}”
+{} removeu a origem do pin “{}”
+
+{} set the pin “{}” to run “{}” every {} s in {}
+{} configurou o pin “{}” para executar “{}” a cada {} s em {}
+
+{} waits for your answer on the pin “{}”
+{} aguarda sua resposta no pin “{}”
+
+{} waits for your approval of the pin “{}”
+{} aguarda sua aprovação do pin “{}”
+
+{} asks you to look at the pin “{}”
+{} pede que você veja o pin “{}”
+
+{} asks to use a tool
+{} pede para usar uma ferramenta
+
+The hook sent no request. Armada read this from the screen.
+O hook não enviou uma solicitação. O Armada leu a solicitação na tela.
+
+{}’s conversation may have changed. Choose which one to resume.
+A conversa de {} pode ter mudado. Escolha qual retomar.
+
+Delivery attempts: {}
+Tentativas de entrega: {}
+
+Oldest message from {}
+Mensagem mais antiga de {}
+
+{} via agent {} (no approval)
+{} via agente {} (sem aprovação)
+
+Inspect with {}
+Confira com {}
+
+{} sent a file
+{} enviou um arquivo
+
+{} changed a pin
+{} alterou um pin
+
+{} asked for your attention
+{} pediu sua atenção
+
+{} stopped running
+{} parou
+
+A job ended
+Um job terminou
+
+{} did something
+{} executou uma ação
+
+Someone
+Alguém
+
+The prompt is too tall to read here. Answer in the agent’s terminal.
+A solicitação não cabe nesta tela. Responda no terminal do agente.

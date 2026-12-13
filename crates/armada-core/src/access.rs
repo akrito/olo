@@ -823,6 +823,7 @@ impl ArmadaEngine {
             if let Some(map) = e.payload.as_object_mut() {
                 map.remove("screen_tail");
                 map.remove("first_words");
+                map.remove("oldest_sender");
             }
             if let Some(handle) = e.handle.as_deref() {
                 let kept_said = if count == 1 { "1 message".to_owned() } else { format!("{count} messages") };

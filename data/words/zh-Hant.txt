@@ -27222,3 +27222,72 @@ Whole hour {} AM
 
 Whole hour {} PM
 下午{}點
+
+The pin “{}” was changed {} times, last by {}
+釘選項目「{}」已變更 {} 次，最後由 {} 變更
+
+{} removed the pin “{}”
+{} 移除了釘選項目「{}」
+
+{} gave the pin “{}” to {} and removed the command set by {}
+{} 將釘選項目「{}」交給 {}，並移除了 {} 設定的指令
+
+{} removed the source of the pin “{}”
+{} 移除了釘選項目「{}」的來源
+
+{} set the pin “{}” to run “{}” every {} s in {}
+{0} 將釘選項目「{1}」設為每 {3} 秒在 {4} 中執行一次「{2}」
+
+{} waits for your answer on the pin “{}”
+{} 正在等待您回覆釘選項目「{}」
+
+{} waits for your approval of the pin “{}”
+{} 正在等待您核准釘選項目「{}」
+
+{} asks you to look at the pin “{}”
+{} 請您查看釘選項目「{}」
+
+{} asks to use a tool
+{} 要求使用工具
+
+The hook sent no request. Armada read this from the screen.
+掛鉤未傳送要求。Armada 從畫面讀取了要求。
+
+{}’s conversation may have changed. Choose which one to resume.
+{} 的對話可能已變更。請選擇要繼續的對話。
+
+Delivery attempts: {}
+嘗試傳送次數：{}
+
+Oldest message from {}
+最早的訊息來自 {}
+
+{} via agent {} (no approval)
+{} 透過代理程式 {} 轉達（不代表核准）
+
+Inspect with {}
+使用 {} 查看
+
+{} sent a file
+{} 傳送了檔案
+
+{} changed a pin
+{} 變更了釘選項目
+
+{} asked for your attention
+{} 請您留意
+
+{} stopped running
+{} 已停止執行
+
+A job ended
+一項工作已結束
+
+{} did something
+{} 執行了操作
+
+Someone
+某人
+
+The prompt is too tall to read here. Answer in the agent’s terminal.
+這裡無法顯示完整的請求。請在代理程式的終端機中回答。

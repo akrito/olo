@@ -28008,3 +28008,72 @@ Whole hour {} AM
 
 Whole hour {} PM
 {} PM
+
+The pin “{}” was changed {} times, last by {}
+Изменений закреплённой записи «{}»: {}. Последнее изменение внёс {}
+
+{} removed the pin “{}”
+{} удалил закреплённую запись «{}»
+
+{} gave the pin “{}” to {} and removed the command set by {}
+{} передал закреплённую запись «{}» агенту {} и удалил команду от {}
+
+{} removed the source of the pin “{}”
+{} удалил источник закреплённой записи «{}»
+
+{} set the pin “{}” to run “{}” every {} s in {}
+{0} настроил запуск команды «{2}» для закреплённой записи «{1}» каждые {3} с в {4}
+
+{} waits for your answer on the pin “{}”
+{} ждёт вашего ответа на закреплённую запись «{}»
+
+{} waits for your approval of the pin “{}”
+{} ждёт вашего одобрения закреплённой записи «{}»
+
+{} asks you to look at the pin “{}”
+{} просит посмотреть закреплённую запись «{}»
+
+{} asks to use a tool
+{} просит разрешить использовать инструмент
+
+The hook sent no request. Armada read this from the screen.
+Хук не отправил запрос. Armada прочитала его с экрана.
+
+{}’s conversation may have changed. Choose which one to resume.
+Возможно, диалог агента {} изменился. Выберите диалог для продолжения.
+
+Delivery attempts: {}
+Попыток доставки: {}
+
+Oldest message from {}
+Самое раннее сообщение от {}
+
+{} via agent {} (no approval)
+{} через агента {} (это не одобрение)
+
+Inspect with {}
+Проверить командой {}
+
+{} sent a file
+{} отправил файл
+
+{} changed a pin
+{} изменил закреплённую запись
+
+{} asked for your attention
+{} попросил обратить внимание
+
+{} stopped running
+{} остановился
+
+A job ended
+Задание завершено
+
+{} did something
+{} выполнил действие
+
+Someone
+Кто-то
+
+The prompt is too tall to read here. Answer in the agent’s terminal.
+Запрос не помещается по высоте. Ответьте в терминале агента.
