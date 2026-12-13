@@ -208,8 +208,9 @@ mod tests {
 
     #[test]
     fn a_download_goes_on_where_it_broke_off() {
+        let _shared = crate::tests::network(true);
         let (url, h) = server(data(), 100_000, true);
-        let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
+        let agent: ureq::Agent = ureq::Agent::config_builder().proxy(None).build().into();
         let mut d = Download::start(&agent, &url, None, None).unwrap();
         assert_eq!(d.total(), Some(300_000));
         let mut got = Vec::new();
@@ -220,8 +221,9 @@ mod tests {
 
     #[test]
     fn whole_again_is_passed_over() {
+        let _shared = crate::tests::network(true);
         let (url, h) = server(data(), 123_457, false);
-        let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
+        let agent: ureq::Agent = ureq::Agent::config_builder().proxy(None).build().into();
         let mut d = Download::start(&agent, &url, None, None).unwrap();
         let mut got = Vec::new();
         d.read_to_end(&mut got).unwrap();

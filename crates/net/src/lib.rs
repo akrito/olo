@@ -360,8 +360,11 @@ pub fn wait_online(until: Option<Instant>, stop: &dyn Fn() -> bool) -> bool {
     if NET.online.load(SeqCst) {
         return true;
     }
-    NET.waiting.fetch_add(1, SeqCst);
     let mut w = NET.wake.lock().unwrap();
+    NET.waiting.fetch_add(1, SeqCst);
+    if let Some(waiting) = testing::WAITING.get() {
+        waiting.notify_all();
+    }
     let r = loop {
         if NET.online.load(SeqCst) {
             break true;
@@ -378,8 +381,8 @@ pub fn wait_online(until: Option<Instant>, stop: &dyn Fn() -> bool) -> bool {
         };
         w = NET.cond.wait_timeout(w, left).unwrap().0;
     };
-    drop(w);
     NET.waiting.fetch_sub(1, SeqCst);
+    drop(w);
     r
 }
 
@@ -459,6 +462,46 @@ impl<T: Clone> PerNetwork<T> {
     }
 }
 
+/// For tests only. Seed the process before any client calls [`super::watch`].
+/// After that, only [`super::pretend_change`] changes its route.
+pub mod testing {
+    use super::*;
+
+    /// Start a test with a route, without asking the kernel.
+    pub fn seed_online() {
+        seed(true);
+    }
+
+    /// Start a test without a route, without asking the kernel.
+    pub fn seed_offline() {
+        seed(false);
+    }
+
+    fn seed(online: bool) {
+        let mut seeded = false;
+        START.call_once(|| {
+            NET.online.store(online, SeqCst);
+            seeded = true;
+        });
+        assert!(seeded, "seed the test network before starting the watcher");
+    }
+
+    pub(super) static WAITING: std::sync::OnceLock<Condvar> = std::sync::OnceLock::new();
+
+    /// Wait for a worker to enter [`super::wait_online`] before reconnecting
+    /// or cancelling it. The worker must stay offline until the test acts.
+    pub fn wait_for_waiter() {
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let until = Instant::now() + HANG_GUARD;
+        let mut w = NET.wake.lock().unwrap();
+        let waiting = WAITING.get_or_init(Condvar::new);
+        while super::waiting() == 0 {
+            let left = until.checked_duration_since(Instant::now()).expect("no worker waited for a network");
+            w = waiting.wait_timeout(w, left).unwrap().0;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,9 +512,17 @@ mod tests {
     /// (2026-11-19: `a_nudge_wakes_a_waiter`, now and then).
     static SHARED: Mutex<()> = Mutex::new(());
 
+    pub(super) fn network(online: bool) -> olo_sync::MutexGuard<'static, ()> {
+        let guard = SHARED.lock().unwrap();
+        static SEED: Once = Once::new();
+        SEED.call_once(|| if online { testing::seed_online() } else { testing::seed_offline() });
+        pretend_change(online, None);
+        guard
+    }
+
     #[test]
     fn made_once_a_network() {
-        let _shared = SHARED.lock();
+        let _shared = network(true);
         let n = Arc::new(AtomicUsize::new(0));
         let counted = n.clone();
         let p = PerNetwork::new(move || counted.fetch_add(1, SeqCst));
@@ -485,33 +536,29 @@ mod tests {
 
     #[test]
     fn a_failure_that_isnt_the_networks_is_its_own() {
-        let _shared = SHARED.lock();
+        let _shared = network(true);
         let mut tries = 0;
-        let seen = generation();
-        let r: Result<(), String> = across_changes(Duration::ZERO, || {
+        let r = across_changes(Duration::ZERO, || {
             tries += 1;
-            Err("404".into())
+            Err::<(), _>("404")
         });
-        assert!(r.is_err());
-        // (Online here, and the network unchanged: no second try.)
-        if online() && generation() == seen {
-            assert_eq!(tries, 1);
-        }
+        assert_eq!((r, tries), (Err("404"), 1));
     }
 
     #[test]
-    fn a_nudge_wakes_a_waiter() {
-        let _shared = SHARED.lock();
-        let t = Instant::now();
-        assert!(!rest(Duration::ZERO));
-        assert!(t.elapsed() < Duration::from_millis(50));
-        let h = std::thread::spawn(|| {
-            let t = Instant::now();
-            rest(Duration::from_secs(10));
-            t.elapsed()
+    fn a_nudge_cancels_an_offline_wait() {
+        let _shared = network(false);
+        let (done, result) = std::sync::mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let cancel = stop.clone();
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let waiter = std::thread::spawn(move || {
+            done.send(wait_online(None, &|| cancel.load(SeqCst))).unwrap();
         });
-        std::thread::sleep(Duration::from_millis(100));
+        testing::wait_for_waiter();
+        stop.store(true, SeqCst);
         nudge();
-        assert!(h.join().unwrap() < Duration::from_secs(5));
+        assert!(!result.recv_timeout(HANG_GUARD).expect("Stop did not wake the offline worker"));
+        waiter.join().unwrap();
     }
 }
