@@ -27790,3 +27790,12 @@ Olo est un bureau dans l’esprit de BeOS. Il est rapide, léger et facile à co
 
 About Installer
 À propos du programme d’installation
+
+Fixing…
+Correction en cours…
+
+Fixed.
+Problème corrigé.
+
+Applied.
+Suggestion appliquée.

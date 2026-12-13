@@ -27525,3 +27525,12 @@ Olo 是秉持 BeOS 精神的桌面，快速、輕巧，讓使用者和一起工�
 
 About Installer
 關於安裝程式
+
+Fixing…
+正在修復…
+
+Fixed.
+已修復。
+
+Applied.
+已套用。

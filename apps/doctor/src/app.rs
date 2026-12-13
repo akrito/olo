@@ -1088,7 +1088,7 @@ impl View for Doctor {
                         let mut text = div().flex().flex_col().gap(px(2.0)).child(StringView::new(curled(&f.title)).wrap(true).color(ink.dim));
                         match outcome {
                             Some(Outcome::Fixing) => {
-                                text = text.child(StringView::new(self.progress.get(&f.id).cloned().unwrap_or_else(|| words(Some(f.severity)).0.to_owned())).wrap(true).color(ink.dim))
+                                text = text.child(StringView::new(self.progress.get(&f.id).cloned().unwrap_or_else(|| olo_kit::words::tr(words(Some(f.severity)).0).to_owned())).wrap(true).color(ink.dim))
                             }
                             Some(Outcome::Failed(e)) => text = text.child(StringView::new(failure(e)).wrap(true).color(style::c(p.failure))),
                             _ => {}

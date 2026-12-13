@@ -27791,3 +27791,12 @@ Olo es un escritorio al estilo de BeOS. Es rápido, ligero y fácil de entender 
 
 About Installer
 Acerca del instalador
+
+Fixing…
+Corrigiendo…
+
+Fixed.
+Corregido.
+
+Applied.
+Aplicado.

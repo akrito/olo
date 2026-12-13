@@ -27525,3 +27525,12 @@ Olo は BeOS の精神を受け継いだ高速で軽量なデスクトップで�
 
 About Installer
 インストーラーについて
+
+Fixing…
+修正中…
+
+Fixed.
+修正しました。
+
+Applied.
+適用しました。

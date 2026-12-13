@@ -27786,3 +27786,12 @@ Olo is een desktopomgeving in de geest van BeOS. Ze is snel, licht en begrijpeli
 
 About Installer
 Over het installatieprogramma
+
+Fixing…
+Bezig met herstellen…
+
+Fixed.
+Hersteld.
+
+Applied.
+Toegepast.

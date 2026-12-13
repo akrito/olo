@@ -27791,3 +27791,12 @@ O Olo é um ambiente de trabalho no espírito do BeOS. É rápido, leve e fácil
 
 About Installer
 Sobre o instalador
+
+Fixing…
+Corrigindo…
+
+Fixed.
+Corrigido.
+
+Applied.
+Aplicado.

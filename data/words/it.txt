@@ -27791,3 +27791,12 @@ Olo è un desktop nello spirito di BeOS. È veloce, leggero e facile da capire p
 
 About Installer
 Informazioni sul programma di installazione
+
+Fixing…
+Correzione in corso…
+
+Fixed.
+Problema risolto.
+
+Applied.
+Suggerimento applicato.

@@ -27786,3 +27786,12 @@ Olo ist eine Arbeitsumgebung im Geist von BeOS. Sie ist schnell, schlank und lei
 
 About Installer
 Über das Installationsprogramm
+
+Fixing…
+Wird behoben …
+
+Fixed.
+Behoben.
+
+Applied.
+Angewendet.

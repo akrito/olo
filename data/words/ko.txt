@@ -27525,3 +27525,12 @@ Olo는 BeOS의 정신을 이어받은 빠르고 가벼운 데스크톱입니다.
 
 About Installer
 설치 프로그램 정보
+
+Fixing…
+수정 중…
+
+Fixed.
+수정했습니다.
+
+Applied.
+적용했습니다.

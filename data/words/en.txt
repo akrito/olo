@@ -9174,3 +9174,6 @@ Add repositories for NVIDIA drivers and more video formats.
 Version {}
 Olo is a desktop in the spirit of BeOS. It’s fast, light and easy to understand for people and the agents working alongside them.
 About Installer
+Fixing…
+Fixed.
+Applied.
