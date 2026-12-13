@@ -98,7 +98,7 @@ impl PoolAt {
         }
     }
 
-    pub(crate) fn account_holds(&self, home: &Path) -> Vec<AccountHold> {
+    pub(crate) fn account_holds(&self, home: &Path, changed: &std::collections::HashSet<CliKind>) -> Vec<AccountHold> {
         let Some(host) = self.host() else { return vec![] };
         let all = |reason| vec![AccountHold { programs: PROGRAMS.to_vec(), reason }];
         match self.required(home) {
@@ -125,7 +125,17 @@ impl PoolAt {
         let mut holds: Vec<AccountHold> = Vec::new();
         for cli in PROGRAMS {
             let Some(value) = held.get(cli.as_str()) else { continue };
-            let reason = serde_json::from_value(value.clone()).unwrap_or(AccountReason::Unknown);
+            let mut reason = serde_json::from_value(value.clone()).unwrap_or(AccountReason::Unknown);
+            // Report the local repair only while this program is managed.
+            // A change in progress or a broken record takes precedence.
+            if reason == AccountReason::Managed && changed.contains(&cli) {
+                reason = match cli {
+                    CliKind::Codex => AccountReason::CodexStatus,
+                    CliKind::Claude => AccountReason::ClaudeStatus,
+                    CliKind::Antigravity => AccountReason::AgyStatus,
+                    _ => AccountReason::Unknown,
+                };
+            }
             if let Some(h) = holds.iter_mut().find(|h| h.reason == reason) {
                 h.programs.push(cli);
             } else {

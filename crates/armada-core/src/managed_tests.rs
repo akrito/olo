@@ -179,7 +179,8 @@ fn a_personal_writer_can_finish_before_the_last_save() {
         release.send(vec![]).unwrap();
         (rx, during)
     });
-    let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), move |s| tx.send(s).unwrap(), move || pids.recv_timeout(HANG_GUARD).map_err(|_| Uncertain)).unwrap();
+    let install = |root: &Path, program: &Path| settings::edit(CliKind::Codex, root, Some(program));
+    let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), move |s| tx.send(s).unwrap(), install, move || pids.recv_timeout(HANG_GUARD).map_err(|_| Uncertain)).unwrap();
     let (rx, during) = before.join().unwrap();
     assert!(fs::read_to_string(config_file).unwrap().contains("five-hour-limit"));
     let next = || rx.recv_timeout(HANG_GUARD).expect("no writer event");
@@ -241,7 +242,8 @@ fn disconnect_is_not_a_successful_final_save() {
     cfg.init = Some(dir.join("oa"));
     let mut store = Store::of(&home, "/studio", &cfg.env, &dir);
     let launch = Launch { selection, pool: &pool, home: &home, carried: &[], workspace: None, bucket: None };
-    let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), |_| {}, || Ok(Vec::new())).unwrap();
+    let install = |root: &Path, program: &Path| settings::edit(CliKind::Claude, root, Some(program));
+    let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), |_| {}, install, || Ok(Vec::new())).unwrap();
     drop(session);
     peer.join().unwrap();
 }
@@ -311,7 +313,7 @@ fn status_first_preserves_settings_across_upgrade_and_undo() {
         let mut edited = read();
         edited["statusLine"]["command"] = json!("kim");
         fs::write(&path, edited.to_string()).unwrap();
-        assert_eq!(settings::edit(cli, &root, Some(&daemon)), Err(Conflict));
+        assert_eq!(settings::edit(cli, &root, Some(&daemon)), Err(State::SettingsChanged));
         settings::edit(cli, &root, None).unwrap();
         assert_eq!(read()["statusLine"]["command"], "kim");
     }
@@ -362,7 +364,7 @@ fn a_failed_write_keeps_the_original_until_recovery() {
     assert!(fs::read_to_string(&file).unwrap() == large);
     // A person edited the affected key after the receipt, before a retry.
     fs::write(&file, r#"{"statusLine":{"command":"ana"}}"#).unwrap();
-    assert_eq!(edit(), Err(Conflict));
+    assert_eq!(edit(), Err(State::SettingsChanged));
     fs::write(&file, r#"{"other":"sam"}"#).unwrap();
     edit().unwrap();
     settings::edit(CliKind::Claude, &root, None).unwrap();

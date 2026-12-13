@@ -17907,7 +17907,7 @@ exec cat"#;
             for host in hosts {
                 let d = short_test_dir("pool");
                 let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-                let status = std::process::Command::new(std::env::current_exe().unwrap())
+                let mut child = std::process::Command::new(std::env::current_exe().unwrap())
                     .args(["--ignored", "--exact", &format!("engine::tests::{test}")])
                     .env_clear()
                     .env("PATH", "/usr/bin:/bin")
@@ -17922,9 +17922,21 @@ exec cat"#;
                     .env("PI_CODING_AGENT_DIR", d.join("pi"))
                     .env("CODEX_HOME", d.join("home/.codex"))
                     .env("CLAUDE_CONFIG_DIR", d.join("home/.claude"))
-                    .status()
+                    .stdout(std::process::Stdio::piped())
+                    .spawn()
                     .unwrap();
-                assert!(status.success());
+                let guard = std::time::Instant::now() + Duration::from_secs(75);
+                while child.try_wait().unwrap().is_none() {
+                    if std::time::Instant::now() >= guard {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        panic!("{test} exceeded the 75 s hang guard");
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                let output = child.wait_with_output().unwrap();
+                let log = String::from_utf8_lossy(&output.stdout);
+                assert!(output.status.success() && log.contains("1 passed"), "{test} did not pass in the child: {log}");
                 if host == &"private" {
                     proxy.set_nonblocking(true).unwrap();
                     assert!(matches!(proxy.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));

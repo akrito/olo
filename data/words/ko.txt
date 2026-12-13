@@ -26773,6 +26773,18 @@ Unknown format. Update Olo.
 Resume change in Providers
 제공자에서 변경 재개
 
+{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.
+{}을(를) 시작할 수 없습니다. config.toml 파일의 Armada 설정이 변경되었습니다. five-hour-limit 및 weekly-limit이 맨 앞에 오도록 기존 tui.status_line 목록을 복원하세요.
+
+{} cannot start. Armada’s settings in settings.json changed. Restore statusLine.type and statusLine.command to the values Armada set.
+{}을(를) 시작할 수 없습니다. settings.json 파일의 Armada 설정이 변경되었습니다. statusLine.type 및 statusLine.command 값을 Armada가 지정한 값으로 복원하세요.
+
+{} cannot start. Armada’s settings in .gemini/antigravity-cli/settings.json changed. Restore statusLine.command and usageIndicators to the values Armada set.
+{}을(를) 시작할 수 없습니다. .gemini/antigravity-cli/settings.json 파일의 Armada 설정이 변경되었습니다. statusLine.command 및 usageIndicators 값을 Armada가 지정한 값으로 복원하세요.
+
+Restore status line
+상태 줄 복원
+
 Update Armada for Account Pool
 Account Pool용 Armada 업데이트
 

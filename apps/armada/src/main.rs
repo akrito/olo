@@ -8813,6 +8813,7 @@ fn account_hold_action(hold: &olo_armada_proto::AccountHold) -> &'static str {
         Unknown => "Unknown format. Update Olo.",
         Unfinished => "Resume change in Providers",
         Managed => "Update Armada for Account Pool",
+        CodexStatus | ClaudeStatus | AgyStatus => "Restore status line",
         Unreachable => "Pool offline. Restart it.",
         Incompatible => "Update the pool host",
     })

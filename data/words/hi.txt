@@ -27037,6 +27037,18 @@ Unknown format. Update Olo.
 Resume change in Providers
 प्रदाताओं में बदलाव जारी रखें
 
+{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.
+{} शुरू नहीं हो सका। config.toml में Armada की सेटिंग बदल गई हैं। tui.status_line की पिछली सूची बहाल करें। पहले दो आइटम five-hour-limit और weekly-limit होने चाहिए।
+
+{} cannot start. Armada’s settings in settings.json changed. Restore statusLine.type and statusLine.command to the values Armada set.
+{} शुरू नहीं हो सका। settings.json में Armada की सेटिंग बदल गई हैं। statusLine.type और statusLine.command के लिए Armada के तय किए गए मान बहाल करें।
+
+{} cannot start. Armada’s settings in .gemini/antigravity-cli/settings.json changed. Restore statusLine.command and usageIndicators to the values Armada set.
+{} शुरू नहीं हो सका। .gemini/antigravity-cli/settings.json में Armada की सेटिंग बदल गई हैं। statusLine.command और usageIndicators के लिए Armada के तय किए गए मान बहाल करें।
+
+Restore status line
+स्थिति पंक्ति बहाल करें
+
 Update Armada for Account Pool
 Account Pool के लिए Armada अपडेट करें
 

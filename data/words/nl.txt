@@ -27034,6 +27034,18 @@ Onbekend formaat. Werk Olo bij.
 Resume change in Providers
 Hervat in Aanbieders
 
+{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.
+{} kan niet starten. De instellingen van Armada in config.toml zijn gewijzigd. Herstel de vorige lijst tui.status_line met five-hour-limit en weekly-limit vooraan.
+
+{} cannot start. Armada’s settings in settings.json changed. Restore statusLine.type and statusLine.command to the values Armada set.
+{} kan niet starten. De instellingen van Armada in settings.json zijn gewijzigd. Herstel de waarden die Armada heeft ingesteld voor statusLine.type en statusLine.command.
+
+{} cannot start. Armada’s settings in .gemini/antigravity-cli/settings.json changed. Restore statusLine.command and usageIndicators to the values Armada set.
+{} kan niet starten. De instellingen van Armada in .gemini/antigravity-cli/settings.json zijn gewijzigd. Herstel de waarden die Armada heeft ingesteld voor statusLine.command en usageIndicators.
+
+Restore status line
+Statusregel herstellen
+
 Update Armada for Account Pool
 Werk Armada bij voor Account Pool
 

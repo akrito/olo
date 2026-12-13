@@ -26773,6 +26773,18 @@ Unknown format. Update Olo.
 Resume change in Providers
 「プロバイダ」で変更を再開
 
+{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.
+{} を起動できません。config.toml の Armada の設定が変更されました。tui.status_line を元のリストに戻し、先頭に five-hour-limit と weekly-limit を置いてください。
+
+{} cannot start. Armada’s settings in settings.json changed. Restore statusLine.type and statusLine.command to the values Armada set.
+{} を起動できません。settings.json の Armada の設定が変更されました。statusLine.type と statusLine.command の値を Armada が設定した値に戻してください。
+
+{} cannot start. Armada’s settings in .gemini/antigravity-cli/settings.json changed. Restore statusLine.command and usageIndicators to the values Armada set.
+{} を起動できません。.gemini/antigravity-cli/settings.json の Armada の設定が変更されました。statusLine.command と usageIndicators の値を Armada が設定した値に戻してください。
+
+Restore status line
+ステータス行を元に戻す
+
 Update Armada for Account Pool
 Account Pool 用に Armada を更新
 

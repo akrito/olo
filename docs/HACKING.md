@@ -34029,6 +34029,10 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     original and last applied keys and any pending edit. Sync it before
     replacing the settings. A retry accepts the values before or after
     the write. A different edit or unknown version blocks installation.
+    If a managed key changed, leave the file alone. The daemon names
+    the file and the keys to restore in Activity, `oa status` and the
+    agent's details. A successful retry clears that program's warning.
+    Older readers show an unknown reason for these holds on wire 4.
     Restore only owned keys under the lease before a planned rollback.
     Older daemons ignore the record.
   - In managed Codex `config.toml`, move `five-hour-limit` and
@@ -34077,7 +34081,9 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     transcript or StopFailure must pair a rate-limit error with an
     account-limit message. Antigravity reports the fraction left for
     an enabled model bucket. Its own limit screen can confirm zero.
-    A status command alone cannot trigger a pause or stop.
+    A status report can request a recheck. It cannot trigger or prevent
+    a pause or stop. Use its percentage for display only when the window
+    has no independent reading.
   - For each bucket and window the row retains the last sample per
     source and whether a recheck was requested. A sample records the
     percentage left before display rounding, its source, observation

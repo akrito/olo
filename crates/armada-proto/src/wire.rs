@@ -106,6 +106,9 @@ pub enum AccountReason {
     Unreadable,
     Unfinished,
     Managed,
+    CodexStatus,
+    ClaudeStatus,
+    AgyStatus,
     Unreachable,
     Incompatible,
     #[serde(other)]
@@ -130,6 +133,9 @@ impl AccountHold {
             AccountReason::Unknown => "{} cannot start because this pool does not recognize the ownership record. Install the matching Olo version.",
             AccountReason::Unfinished => "{} cannot start because an account change is unfinished. Resume the change in Providers.",
             AccountReason::Managed => "{} cannot start because this daemon cannot launch Account Pool agents. Update Olo Agent Armada on the host.",
+            AccountReason::CodexStatus => "{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.",
+            AccountReason::ClaudeStatus => "{} cannot start. Armada’s settings in settings.json changed. Restore statusLine.type and statusLine.command to the values Armada set.",
+            AccountReason::AgyStatus => "{} cannot start. Armada’s settings in .gemini/antigravity-cli/settings.json changed. Restore statusLine.command and usageIndicators to the values Armada set.",
             AccountReason::Unreachable => "{} cannot start because the pool host cannot confirm ownership. Restart the pool host.",
             AccountReason::Incompatible => "{} cannot start because the pool host cannot report ownership. Update the pool host.",
         }

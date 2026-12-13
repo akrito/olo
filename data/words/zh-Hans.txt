@@ -26773,6 +26773,18 @@ Unknown format. Update Olo.
 Resume change in Providers
 在“提供商”中继续更改
 
+{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.
+无法启动 {}。config.toml 中的 Armada 设置已更改。请恢复原来的 tui.status_line 列表，将 five-hour-limit 和 weekly-limit 放在最前面。
+
+{} cannot start. Armada’s settings in settings.json changed. Restore statusLine.type and statusLine.command to the values Armada set.
+无法启动 {}。settings.json 中的 Armada 设置已更改。请将 statusLine.type 和 statusLine.command 恢复为 Armada 设置的值。
+
+{} cannot start. Armada’s settings in .gemini/antigravity-cli/settings.json changed. Restore statusLine.command and usageIndicators to the values Armada set.
+无法启动 {}。.gemini/antigravity-cli/settings.json 中的 Armada 设置已更改。请将 statusLine.command 和 usageIndicators 恢复为 Armada 设置的值。
+
+Restore status line
+恢复状态行
+
 Update Armada for Account Pool
 更新 Armada 以支持 Account Pool
 

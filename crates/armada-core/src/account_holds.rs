@@ -9,10 +9,15 @@ use std::os::unix::net::UnixStream;
 use std::sync::OnceLock;
 
 #[derive(Default)]
+struct Refresh {
+    told: HashSet<String>,
+    changed: HashSet<CliKind>,
+}
+
+#[derive(Default)]
 pub(super) struct Ownership {
     current: Mutex<Vec<AccountHold>>,
-    // Projects told of the current holds, under the same lock as refresh.
-    refresh: Mutex<HashSet<String>>,
+    refresh: Mutex<Refresh>,
     files: OnceLock<Option<olo_watch::Watch>>,
     stream: Mutex<Option<UnixStream>>,
 }
@@ -64,8 +69,21 @@ impl ArmadaEngine {
     }
 
     pub(super) fn account_holds(&self) -> Vec<AccountHold> {
-        let mut told = self.ownership.refresh.lock().unwrap();
-        let now = self.pool.account_holds(&self.home_dir);
+        self.refresh_holds(&mut self.ownership.refresh.lock().unwrap())
+    }
+
+    pub(crate) fn status_settings_changed(&self, cli: CliKind, changed: bool) {
+        let mut state = self.ownership.refresh.lock().unwrap();
+        let updated = if changed { state.changed.insert(cli) } else { state.changed.remove(&cli) };
+        if updated {
+            self.refresh_holds(&mut state);
+        }
+    }
+
+    fn refresh_holds(&self, state: &mut Refresh) -> Vec<AccountHold> {
+        let Refresh { told, changed } = state;
+        let now = self.pool.account_holds(&self.home_dir, changed);
+        changed.retain(|cli| now.iter().any(|h| h.programs.contains(cli) && h.reason != AccountReason::Unfinished));
         if !now.is_empty() {
             self.watch_ownership();
         }
@@ -110,9 +128,9 @@ impl ArmadaEngine {
 
     /// A project created after a cold start has no Activity history yet.
     pub(crate) fn announce_existing_holds(&self, tree: &str) {
-        let mut told = self.ownership.refresh.lock().unwrap();
+        let mut state = self.ownership.refresh.lock().unwrap();
         let holds = self.ownership.current.lock().unwrap().clone();
-        if !holds.is_empty() && told.insert(tree.to_owned()) {
+        if !holds.is_empty() && state.told.insert(tree.to_owned()) {
             for hold in holds {
                 self.announce_hold(tree, &hold);
             }

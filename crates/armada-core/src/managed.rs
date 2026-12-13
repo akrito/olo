@@ -24,6 +24,7 @@ pub(crate) enum State {
     Retry,
     Incomplete,
     Conflict,
+    SettingsChanged,
     Override,
     Uncertain,
     Saved,
@@ -331,6 +332,7 @@ impl Launch<'_> {
     #[cfg(not(test))]
     pub fn prepare(
         &self,
+        engine: Arc<crate::ArmadaEngine>,
         mut cfg: PtySpawnConfig,
         mut store: Store,
         roots: Vec<i32>,
@@ -346,7 +348,8 @@ impl Launch<'_> {
             let selection = Selection { cli, generation, id: &id, operation: &operation };
             let launch = Launch { selection, pool: &pool, home: &home, carried: &carried, workspace: workspace.as_deref(), bucket: bucket.as_deref() };
             let socket = pool.host().ok_or(Retry)?;
-            let session = launch.prepare_with(&mut cfg, &mut store, stop.clone(), report, move || {
+            let install = |root: &Path, program: &Path| engine.install_status(cli, root, program);
+            let session = launch.prepare_with(&mut cfg, &mut store, stop.clone(), report, install, move || {
                 let host = UnixStream::connect(&socket).map_err(|_| Retry)?;
                 let (pid, _) = crate::endpoints::peer_cred(&host).ok_or(Uncertain)?;
                 let mut pids = processes(&roots)?;
@@ -364,6 +367,7 @@ impl Launch<'_> {
         store: &mut Store,
         stop: Cancel,
         report: impl Fn(State) + Send + 'static,
+        install: impl FnOnce(&Path, &Path) -> Result<()>,
         candidates: impl Fn() -> Result<Vec<i32>> + Send + 'static,
     ) -> Result<Session> {
         let cli = self.selection.cli;
@@ -376,7 +380,7 @@ impl Launch<'_> {
         let mut stream = self.selection.open(self.pool)?;
         let (host, _) = crate::endpoints::peer_cred(&stream).ok_or(Uncertain)?;
         configure(cli, &root, cfg, store, self.carried, self.bucket)?;
-        settings::edit(cli, &root, Some(cfg.init.as_deref().ok_or(Override)?))?;
+        install(&root, cfg.init.as_deref().ok_or(Override)?)?;
         let dir = if cli == CliKind::Antigravity { root.join(".gemini/antigravity-cli") } else { root.clone() };
         let (tx, rx) = mpsc::sync_channel(1);
         let events = tx.clone();

@@ -27039,6 +27039,18 @@ Formato desconhecido. Atualize o Olo.
 Resume change in Providers
 Retome em Provedores
 
+{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.
+Não foi possível iniciar {}. As configurações do Armada em config.toml mudaram. Restaure a lista tui.status_line anterior com five-hour-limit e weekly-limit no início.
+
+{} cannot start. Armada’s settings in settings.json changed. Restore statusLine.type and statusLine.command to the values Armada set.
+Não foi possível iniciar {}. As configurações do Armada em settings.json mudaram. Restaure os valores que o Armada definiu para statusLine.type e statusLine.command.
+
+{} cannot start. Armada’s settings in .gemini/antigravity-cli/settings.json changed. Restore statusLine.command and usageIndicators to the values Armada set.
+Não foi possível iniciar {}. As configurações do Armada em .gemini/antigravity-cli/settings.json mudaram. Restaure os valores que o Armada definiu para statusLine.command e usageIndicators.
+
+Restore status line
+Restaurar linha de status
+
 Update Armada for Account Pool
 Atualize o Armada para Account Pool
 

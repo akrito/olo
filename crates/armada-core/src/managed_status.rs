@@ -1,6 +1,6 @@
 //! Settings under the managed writer lease. Keep only the affected
 //! fields in the receipt. A completed edit owns what it last wrote.
-use super::{CliKind, Conflict, Override, Result, Retry};
+use super::{CliKind, Conflict, Override, Result, Retry, State::SettingsChanged};
 use crate::engine::runs::HeldDir;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -259,6 +259,18 @@ impl Keys {
     }
 }
 
+impl crate::ArmadaEngine {
+    pub(crate) fn install_status(&self, cli: CliKind, root: &Path, program: &Path) -> Result<()> {
+        let result = edit(cli, root, Some(program));
+        match result {
+            Err(SettingsChanged) => self.status_settings_changed(cli, true),
+            Ok(()) => self.status_settings_changed(cli, false),
+            _ => {}
+        }
+        result
+    }
+}
+
 /// Called after the host grants the exclusive writer. None undoes an
 /// installation while the writer still holds the root.
 pub(super) fn edit(cli: CliKind, root: &Path, install: Option<&Path>) -> Result<()> {
@@ -278,11 +290,11 @@ pub(super) fn edit(cli: CliKind, root: &Path, install: Option<&Path>) -> Result<
                 if target == current {
                     r.applied = target;
                 } else if current != r.applied {
-                    return Err(Conflict);
+                    return Err(SettingsChanged);
                 }
             }
             if install.is_some() && r.applied != current {
-                return Err(Conflict);
+                return Err(SettingsChanged);
             }
             r
         }

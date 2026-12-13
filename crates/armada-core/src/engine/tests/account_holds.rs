@@ -90,6 +90,39 @@ fn ownership_holds_reach_status_activity_and_each_agent() {
         assert_eq!(notices(), count, "duplicate holds");
         assert!(activity().iter().any(|i| i.line == line && i.wording.is_some()), "missing Activity row for {line}");
     }
+    // The pool groups managed programs. Only the one whose keys changed
+    // needs repair, even across repeated reads of the pool's answer.
+    *answer.lock().unwrap() = row(json!({"claude":"managed","codex":"managed","agy":"managed"}));
+    let daemon = root.join("oa");
+    for (cli, file, changed, advice) in [
+        (CliKind::Codex, "config.toml", "[tui]\nstatus_line = ['model']\n", "Restore the previous tui.status_line list with five-hour-limit and weekly-limit first."),
+        (CliKind::Claude, "settings.json", r#"{"statusLine":{"command":"studio"}}"#, "Restore statusLine.type and statusLine.command to the values Armada set."),
+        (CliKind::Antigravity, ".gemini/antigravity-cli/settings.json", r#"{"usageIndicators":["quota"]}"#, "Restore statusLine.command and usageIndicators to the values Armada set."),
+    ] {
+        let dir = root.join("managed").join(cli.as_str());
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, changed).unwrap();
+        let install = || eng.install_status(cli, &dir, &daemon);
+        install().unwrap();
+        let installed = std::fs::read(&path).unwrap();
+        std::fs::write(&path, changed).unwrap();
+        let expected = format!("{} cannot start. Armada’s settings in {file} changed. {advice}", cli.display_name());
+        for _ in 0..2 {
+            assert!(install().is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), changed);
+            let holds = status();
+            let hold = holds.iter().find(|h| h.programs.contains(&cli)).unwrap();
+            assert_eq!(hold.line(), expected);
+            assert_eq!(view(cli).account_hold.as_ref(), Some(hold));
+            assert!(holds.iter().any(|h| h.programs.len() == 2 && h.reason == olo_armada_proto::AccountReason::Managed));
+            assert_eq!(activity().iter().filter(|i| i.line == expected && i.wording.is_some()).count(), 1);
+        }
+        std::fs::write(&path, installed).unwrap();
+        install().unwrap();
+        assert_eq!(status()[0].programs.len(), 3);
+        assert_eq!(view(cli).account_hold.unwrap().reason, olo_armada_proto::AccountReason::Managed);
+    }
     // An old sign-in can be waiting at its prompt, or its program
     // can finish by itself while the notification is still on the way.
     let agy = CliKind::Antigravity;

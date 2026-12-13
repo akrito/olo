@@ -8924,6 +8924,10 @@ Restore pool.accounts
 Restore the record and key
 Unknown format. Update Olo.
 Resume change in Providers
+{} cannot start. Armada’s settings in config.toml changed. Restore the previous tui.status_line list with five-hour-limit and weekly-limit first.
+{} cannot start. Armada’s settings in settings.json changed. Restore statusLine.type and statusLine.command to the values Armada set.
+{} cannot start. Armada’s settings in .gemini/antigravity-cli/settings.json changed. Restore statusLine.command and usageIndicators to the values Armada set.
+Restore status line
 Update Armada for Account Pool
 Pool offline. Restart it.
 Update the pool host
