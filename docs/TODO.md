@@ -13,6 +13,39 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 13:45 UTC, 2026-12-13: pull request #65 on main (click beside the camera bubble); Account Pool stage three, third part; Activity hides a held message from the stalled agent; a gate pass with a populated home
+
+- Pull request #65 (contributed in pull request #65): while recording,
+  a click beside the camera circle reaches the window underneath, on
+  the corners of the bubble's square and under its shadow; the circle
+  keeps its own clicks and drags. On top of it: input rectangles that
+  aren't finite or have no area are skipped and the rest are clipped to
+  the window, and a test on a private desktop clicks the circle, a
+  corner and a place away from the bubble as the input region changes.
+- Account Pool stage three, third part: a sign-in runs in a private
+  terminal that stays with the person who opened it, apart from the
+  running conversation, and writes no debug dump. Save Account is
+  offered once the sign-in program exits. Sign-in folders left without
+  a receipt are removed under the sign-in lock, and a stop wakes a
+  managed start. It still can't be chosen in the app, and Token Pool
+  stays the default. Not tried with a real account.
+- Activity: an agent stalled behind an unknown screen no longer sees,
+  in its own row, the sender and first words of the message held for
+  it. Watch already hid them; the person and the lead still see them.
+- The gate runs the crash reporter's check whenever a program under
+  `apps/` or `crates/` changes, deleted ones too. `tools/dev/test-changed
+  --populated-home` runs the fast tests again in a made-up home with
+  startup files, personal bin folders and long paths, as on the release
+  machine. It stays opt-in: on the whole workspace it found the faults
+  listed under Not started.
+- Checked: each commit read whole; #65's live head against the head we
+  reviewed, and its merge on this main against the reviewed diff; #65's
+  pictures; red runs of the Activity test, of the dump test's
+  zero-test filter and of test-changed's selection; the gate.
+- Next: dates and times stage 2 (builder-18); Armada's Activity in the
+  person's language (builder-22); the Token Pool P1 (builder-15);
+  pull requests #66, #67 and #68.
+
 ### 13:20 UTC, 2026-12-13: two Armada tests that failed under load
 
 - The Agent tab's card for an unread request keeps its command when the
@@ -19211,9 +19244,8 @@ spaces when another filter changes. Four tests, each failing on main
 - **Armada's Activity in the person's language (ACTIVITY-WORDS, P2)**:
   builder-22, plan accepted, in two stages: the agents' and jobs' lines,
   then the Vault's and the host's rows, Codex's rate-limit menu and a
-  folder's changed settings. An agent's own Activity row no longer shows
-  the sender and first words of a message that Watch hides. See the
-  entry below on the daemon's lines.
+  folder's changed settings. See the entry below on the daemon's
+  lines.
 - **Armada builds need glibc 2.44 on a 2.44 host (GLIBC-244, P3)**: glibc
   2.44 gives `cosh` and `sinh` new versions, and
   `apps/armada/src/glibc_compat.rs` binds only six f32 functions to their
@@ -19228,16 +19260,20 @@ spaces when another filter changes. Four tests, each failing on main
   `olo_net::online()`, which looks for a route to 1.1.1.1, and Doctor's
   test of a release package's sources reaches `olo_net::across_changes`
   after a deliberate loopback 404 and waits up to 10 minutes for a route,
-  three times. Give tests an online and offline stand-in, one test each
-  way, and look at the 10 minute wait for a machine with no such route.
-- **The gate runs tests with an empty home only (P2, lead tooling)**:
-  release v2026.12.13's first run failed three tests the gate passed,
-  each depending on what the machine's home holds: Token Pool's crash
-  handler order, Set Up's installer test on a long folder name, and
-  the desktop child's PATH after a login shell read `~/.bashrc`. Add a
-  gate pass whose tests see a populated home (a made-up one with
-  `~/.bashrc`, `~/.local/bin` and a long folder name), still apart from
-  the account's real one.
+  three times. Olo's own network library has two more: its download
+  resume tests wait 600 s for a route before their deliberate
+  disconnects count. Give tests an online and offline stand-in, one test
+  each way, and look at the 10 minute wait for a machine with no such
+  route.
+- **Tests that the populated-home pass found writing where they
+  shouldn't (P3)**: To Do's demo and store tests make folders beside
+  their test program, which is read-only on the release machine; Styled
+  Edit's tests write two pictures to `~/.cache/olo/styled-edit`; the
+  compositor's tests leave a Mesa shader cache in `~/.cache`; Session's
+  leave `olo-state` and Rex's a bridge socket in the runtime folder.
+  Each should use its test folder. Armada core's 42 socket tests build
+  paths over 107 bytes under a 64-byte `TMPDIR` and should use shorter
+  ones.
 - **Worktrees handed out from a small pool (TREE-POOL, P3, lead
   tooling)**: after Ben's choice on 2026-12-12 to keep a worktree for
   each agent and make them cheap. Today the lead makes a worktree by
