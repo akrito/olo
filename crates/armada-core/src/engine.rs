@@ -9046,12 +9046,13 @@ impl ArmadaEngine {
         {
             let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
             let marks = runs.entry(key.clone()).or_insert_with(RunMarks::new);
+            let now = self.clock_at();
             if let Some(TrustKey::Moved { at: sent, .. } | TrustKey::Answering { at: sent } | TrustKey::Returned { at: sent }) = marks.trust
-                && sent.elapsed() < TRUST_KEY_SEEN_WITHIN
+                && now.saturating_duration_since(sent) < TRUST_KEY_SEEN_WITHIN
             {
                 return Err("a key was sent to it a moment ago and its screen hasn't shown what it did yet: nothing was chosen".into());
             }
-            marks.trust = Some(TrustKey::Answering { at: Instant::now() });
+            marks.trust = Some(TrustKey::Answering { at: now });
         }
         let left = |why: String| {
             self.set_trust(&key, TrustKey::Left);
@@ -9061,7 +9062,7 @@ impl ArmadaEngine {
             if let Err(why) = codex_choice::confirm_trust(sess, box_, at) {
                 return left(why.into());
             }
-            self.set_trust(&key, TrustKey::Returned { at: Instant::now() });
+            self.set_trust(&key, TrustKey::Returned { at: self.clock_at() });
             return Ok(());
         }
         // (By its own choices at the foot of the screen, wherever its head is.)
@@ -9089,7 +9090,7 @@ impl ArmadaEngine {
         if let Err(e) = sess.write_input(b"\r".to_vec()) {
             return left(e.to_string());
         }
-        self.set_trust(&key, TrustKey::Returned { at: Instant::now() });
+        self.set_trust(&key, TrustKey::Returned { at: self.clock_at() });
         Ok(())
     }
 
