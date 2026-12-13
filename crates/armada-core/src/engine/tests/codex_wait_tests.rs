@@ -1420,3 +1420,41 @@ fn a_missing_transcript_leaves_the_question_folded_until_an_answer() {
     assert!(rig.answer(&id, "2").ok);
     assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D2");
 }
+
+#[test]
+fn a_codex_dialog_quoted_in_a_reply_never_holds_a_message() {
+    let screen = format!(
+        "• The guide shows three examples.
+  🔒 This conversation is open in another app
+     Close it there and press R to continue here.
+  r retry   f fork   ←/esc command center   ^c/q exit
+  Hooks need review
+  2 hooks are new or changed.
+  Hooks can run outside the sandbox after you trust them.
+› 1. Review hooks
+  2. Trust all and continue
+  3. Continue without trusting (hooks won't run)
+  enter confirm · esc skip
+{}
+◦ Working (12s • esc to interrupt)",
+        codex_box("make pears")
+    );
+    let rig = CodexWaitPty::new(CliKind::Codex, true, &screen, false);
+    let resize = Request::PtyResize { tree_id: "site".into(), handle: "builder".into(), cols: 120, rows: 40, cell_w: 9, cell_h: 18 };
+    assert!(ask(&rig.eng, &CallerContext::operator(), resize).ok);
+    rig.eng.hold_clock();
+    rig.draw("quote");
+    until("the transcript and prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("make pears") && s.contains("Ask Codex to do anything")));
+    rig.wait_for_redraw_check();
+    rig.eng.turn_clock(2_000);
+    rig.wait_for_redraw_check();
+    assert_eq!(rig.state(), AgentState::Working);
+    assert!(rig.all_queued_bytes().is_empty());
+    for kind in [EventKind::QuestionNeeded, EventKind::ApprovalNeeded] {
+        assert!(events_of(&rig.eng, kind).is_empty());
+    }
+    let message = "Count the pears again.";
+    let receipt = rig.send(message);
+    assert_ne!(receipt.status, DeliveryStatus::HeldWaitingApproval);
+    until("the message reached Codex", HANG_GUARD_SECS, &|| String::from_utf8_lossy(&rig.keys()).contains(message));
+}

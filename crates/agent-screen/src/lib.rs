@@ -818,6 +818,7 @@ pub fn has_approval_fragment(agent: Agent, screen: &str) -> bool {
 }
 
 fn approval_fragment_in(agent: Agent, lines: &[&str]) -> bool {
+    let lines = if agent == Agent::Codex { codex_chooser_rows(lines) } else { lines };
     let non_empty: Vec<&str> = lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     let tail_joined = |n: usize| -> String {
         let start = non_empty.len().saturating_sub(n);
@@ -1177,16 +1178,20 @@ pub fn classify(agent: Agent, screen: &str) -> State {
     }
 }
 
-/// Codex draws the composer below the transcript. The choices and footer
-/// of a menu quoted in that transcript can still be near the screen's foot.
+/// Codex replaces the prompt with a dialog. A later prompt or work
+/// line puts the dialog in the transcript, even if its footer is still
+/// visible. A mark beside a numbered answer belongs to the dialog.
 fn codex_chooser_rows<'a, 'screen>(lines: &'a [&'screen str]) -> &'a [&'screen str] {
     let prompt = |line: &str| line.trim_start().strip_prefix(['›', '»']).is_some_and(|rest| !numbered_choice_text(rest.trim_start()));
-    if let Some((top, bottom)) = codex_ruled_field(lines)
-        && (prompt(lines[top + 1]) || codex_ready_under(lines, bottom))
-    {
-        return &lines[bottom + 1..];
-    }
-    lines.iter().rposition(|line| prompt(line)).map_or(lines, |i| &lines[i + 1..])
+    let rows = match codex_ruled_field(lines) {
+        Some((top, bottom)) if prompt(lines[top + 1]) || codex_ready_under(lines, bottom) => &lines[bottom + 1..],
+        _ => lines,
+    };
+    rows.iter().rposition(|line| prompt(line) || codex_status(line)).map_or(rows, |i| &rows[i + 1..])
+}
+
+fn codex_dialog_ended(below: &[&str]) -> bool {
+    codex_chooser_rows(below).len() < below.len()
 }
 
 fn numbered_choice_text(text: &str) -> bool {
@@ -1337,7 +1342,7 @@ pub fn codex_open_elsewhere(screen: &str) -> Option<String> {
     let lines: Vec<&str> = screen.lines().map(str::trim).collect();
     let at = lines.iter().rposition(|l| l.contains("This conversation is open in another app"))?;
     let rest = &lines[at..lines.len().min(at + 6)];
-    if !rest.iter().any(|l| l.contains("press R to continue here")) {
+    if !rest.iter().any(|l| l.contains("press R to continue here")) || codex_dialog_ended(&lines[at + 1..]) {
         return None;
     }
     // (Its words, not its key's hint set apart to the right: "r to retry".)
@@ -1355,9 +1360,12 @@ pub fn codex_hooks_review(screen: &str) -> Option<String> {
     let at = lines.iter().rposition(|l| l.to_ascii_lowercase().contains("hooks need review"))?;
     let rest = &lines[at..lines.len().min(at + 30)];
     if rest.iter().take(12).any(|l| normalize_choice_text(l).contains("trust all and continue")) {
-        return Some(rest.iter().filter(|l| !l.is_empty()).take(3).copied().collect::<Vec<_>>().join(" "));
+        return (!codex_dialog_ended(&lines[at + 1..])).then(|| rest.iter().filter(|l| !l.is_empty()).take(3).copied().collect::<Vec<_>>().join(" "));
     }
-    rest.iter().any(|l| l.contains("t trust all") && l.contains("esc close")).then(|| lines[at].trim_start_matches('⚠').trim().to_owned())
+    // The hooks table puts an unnumbered mark beside the selected
+    // event. Only a prompt below the table's own footer ends the page.
+    let foot = rest.iter().position(|l| l.contains("t trust all") && l.contains("esc close"))?;
+    (!codex_dialog_ended(&lines[at + foot + 1..])).then(|| lines[at].trim_start_matches('⚠').trim().to_owned())
 }
 
 /// Codex's Command Center, its list of tasks beside its conversation, the list holding the
@@ -3352,6 +3360,11 @@ fn parse_tool_approval_rows(agent: Agent, lines: &[&str]) -> Option<ApprovalProm
     // (a code review's 29: "constrain footer candidates to the actual
     // menu").
     let last_answer = answers.last().map_or(0, |a| a.0);
+    // A command can itself print a prompt. Keep all the command text
+    // and the checks for nested choices above the last answer.
+    if agent == Agent::Codex && codex_dialog_ended(&rest[last_answer + 1..]) {
+        return None;
+    }
     // (No further in than the answers' own column: a row of a last answer's
     // label that begins "Ctrl+…" is the label's, further in. Round 1.)
     let foot = rest[last_answer + 1..].iter().position(|l| footer_marker(l) && indent_of(l) <= choice_col).map(|at| last_answer + 1 + at);
@@ -6784,6 +6797,35 @@ esc to cancel              accept-edits · Gemini 4 Neon · xhigh · 1 task(s) �
         assert_eq!(trust.folder.as_deref(), Some("/var/tmp/olo-test/work"));
         assert_eq!((trust.selected_index, trust.trust_index), (0, 0));
         assert!(parse_approval(Agent::Codex, access).is_none(), "a folder's trust is never a tool's approval");
+    }
+
+    #[test]
+    fn codex_dialogs_quoted_above_its_prompt_or_work_are_history() {
+        let lock = include_str!("../tests/fixtures/codex-0.174.0-open-elsewhere.txt");
+        let review = include_str!("../tests/fixtures/codex-0.174.0-hooks-review.txt");
+        let page = include_str!("../tests/fixtures/codex-0.174.0-hooks-review-page.txt");
+        let command = "  Would you like to run the following command?\n\n  $ make pears\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel";
+        let work = "◦ Working (42s • esc to interrupt)";
+        let field = "──────────────────\n› Ask Codex to do anything\n──────────────────\n  GPT-5.5 default · ~/orchard";
+        let mut mistaken = Vec::new();
+        for (name, quote) in [("lock", lock), ("hooks", review), ("page", page), ("command", command)] {
+            for (place, below, state) in [("work", work, State::Working), ("field", field, State::Idle), ("unruled", "› ", State::Idle)] {
+                let screen = format!("• The manual shows this example.\n{quote}\n{below}");
+                if codex_open_elsewhere(&screen).is_some()
+                    || codex_hooks_review(&screen).is_some()
+                    || parse_approval(Agent::Codex, &screen).is_some()
+                    || has_approval_fragment(Agent::Codex, &screen)
+                    || parse_question(Agent::Codex, &screen).is_some()
+                    || classify(Agent::Codex, &screen) != state
+                    || (state == State::Idle && !at_prompt(Agent::Codex, &screen))
+                {
+                    mistaken.push((name, place));
+                }
+            }
+        }
+        assert!(mistaken.is_empty(), "quoted Codex dialogs read as live: {mistaken:?}");
+        let live = format!("{work}\n{command}");
+        assert_eq!(parse_approval(Agent::Codex, &live).unwrap().command.as_deref(), Some("make pears"));
     }
 
     /// Antigravity at its prompt under its notice of auto mode ("esc to dismiss") asks
