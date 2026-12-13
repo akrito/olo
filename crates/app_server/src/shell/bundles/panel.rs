@@ -13,7 +13,7 @@ use std::sync::Arc;
 use olo_kit_base::{metrics, tr};
 use olo_theme::{
     Palette, Rgba,
-    deco::TAB_HEIGHT,
+    deco::{MAX_TAB_WIDTH, TAB_HEIGHT},
     fonts::{PLAIN_SIZE, TAB_SIZE},
     mix, readable,
 };
@@ -463,8 +463,11 @@ impl Strip<'_> {
         let least = pads + points(&compact);
         let wanted = pads + points(&full) + if self.has_icon { 20 } else { 0 };
         let n = exposed.len() as i32;
-        let reserve = (frame - n).min(least.max(frame - exposed.iter().sum::<i32>()));
-        let take = wanted.min(reserve).max(1);
+        // Allow every exposed tab its equal share before growing the
+        // label beyond the bundle's number and count.
+        let outside = exposed.iter().copied().max().unwrap_or(0).saturating_mul(n);
+        let room = (frame - outside).max(least).min(frame - n);
+        let take = wanted.min(MAX_TAB_WIDTH).min(room).max(1);
         let mut slots = vec![(0, take)];
         slots.extend(super::groups::tab_bar(exposed, frame - take).into_iter().map(|(x, w)| (x + take, w)));
         slots
@@ -567,19 +570,25 @@ mod tests {
     fn a_short_strip_keeps_the_identity_and_count_and_leaves_each_exposed_tab_a_slot() {
         let strip = Strip { distinguish: Some("Terminal 23"), name: "Amber notes for the review", number: 23, count: 18, has_icon: true, attention: true };
         for s in SCALES {
+            let room = |points: i32| (s * points as f64).floor() as i32 - (s * 22.).round() as i32 - (s * 6.).round() as i32 - (s * 12.).round() as i32;
+            let wide = strip.slots(&[240, 90], 1070, s);
+            assert_eq!(wide, [(0, 240), (240, 240), (480, 240)]);
+            assert!(strip.cut((240.0 * s) as i32, s));
+            let named = Strip { name: "Amber", distinguish: None, ..strip };
+            let first = named.slots(&[240, 90], 1070, s)[0].1;
+            assert_eq!(named.caption(room(first), s), ("Amber (18)".into(), true));
+            let mixed = strip.slots(&[240, 90], 660, s);
+            assert_eq!(mixed, [(0, 180), (180, 240), (420, 240)]);
             for w in [304, 570, 1070] {
                 let slots = strip.slots(&[142, 142, 142], w, s);
                 assert_eq!(slots.len(), 4);
                 assert!(slots.iter().all(|(x, len)| *len > 0 && x + len <= w));
-                let room = (s * slots[0].1 as f64).floor() as i32 - (s * 22.).round() as i32 - (s * 6.).round() as i32 - (s * 12.).round() as i32;
+                let room = room(slots[0].1);
                 let (title, with_icon) = strip.caption(room, s);
                 assert!(title.contains("23") && title.ends_with("(18)"), "{title}");
                 assert!(width(&title, TAB_SIZE * s as f32, true) <= room);
-                assert_eq!(with_icon, w == 1070);
-                if w == 1070 {
-                    assert_eq!(title, "Amber notes for the review (Terminal 23) (18)");
-                }
-                if w == 570 {
+                assert!(!with_icon);
+                if w >= 570 {
                     assert_eq!(title, "Terminal 23 (18)");
                 }
             }

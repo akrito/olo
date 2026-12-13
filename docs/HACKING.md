@@ -12478,10 +12478,17 @@ Previous Tab again.
 Window groups (shell/groups.rs): an app's top-level, decorated,
 resizable windows on the same workspace of the same display share one
 frame (`current_groups` keys them by app and display), with a tab
-each laid side by side along the top (`tab_bar`: each tab as wide as its
-title wants, or all an equal share if they don't fit, so tabs never
-overlap; `Decoration::tab_width`, `tab_offset`). `sync_groups` runs every
-`tick`: the front-most member leads, newcomers take its frame
+each along the top. `tab_bar` gives each tab the width of the widest
+title and its controls, up to 240 points (`MAX_TAB_WIDTH`). A single
+tab has the same limit. When the tabs need more room than the frame
+has, they share it evenly. Spare points go to the leftmost tabs, one
+each. `Decoration::tab_width` and `tab_offset` place each tab.
+The bundle tab keeps room for its number and count. Its label grows
+to 240 points at most, after the exposed tabs have their equal widths.
+Point at a shortened title or bundle label to read it in full.
+
+`sync_groups` runs on every `tick`. The frontmost window leads.
+New windows take its frame
 (`join_group`), and the group is raised together so clicking a tab
 brings that window to the front of the frame. The leader is the
 front-most window that was already in the group (then one already on
