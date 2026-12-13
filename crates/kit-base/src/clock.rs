@@ -224,6 +224,13 @@ pub fn compact_time(hour: u32, minute: u32, h24: bool) -> String {
     }
 }
 
+/// A local date with year, hour and minutes for a saved file or record.
+pub fn full(unix: i64, h24: bool) -> String {
+    let t = local(unix);
+    let date = written_date(t.year, (t.month + 1) as u8, t.day as u8, true, true);
+    with_time(&date, &time(t.hour as u32, t.minute as u32, None, h24))
+}
+
 /// A tick on an hourly chart. Keep the minutes for a half-hour slot
 /// or a bucket that starts between hours in the viewer's time zone.
 pub fn tick_time(hour: u32, minute: u32, h24: bool) -> String {

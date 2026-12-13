@@ -46,10 +46,10 @@ pub fn store(all: &[Signature]) {
     let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
 }
 
-/// A name for the menu: "Signature from 25 Oct 2026, 14:03".
+/// Number and date in the Sign menu.
 pub fn label(s: &Signature, n: usize) -> String {
     let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(s.created);
-    format!("Signature {} — {}", n + 1, olo_kit::files::format_time(Some(t)))
+    olo_kit::tr!("Signature {} · {}", n + 1, olo_kit::files::format_time(Some(t)))
 }
 
 /// Normalise pad strokes (points, y down) into a signature.

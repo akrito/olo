@@ -28075,3 +28075,9 @@ De host heeft geen verdere informatie gegeven
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 {} jobs zijn nog niet klaar ({}). Annuleer ze een voor een met oa job cancel ID of wacht tot ze klaar zijn
+
+Restored from {}
+Hersteld van {}
+
+Signature {} · {}
+Handtekening {} · {}

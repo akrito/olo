@@ -28079,3 +28079,9 @@ L’hôte n’a pas donné plus de détails
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 {} de ses tâches ne sont pas terminées ({}). Annulez chacune avec oa job cancel ID ou attendez qu’elles se terminent
+
+Restored from {}
+Session du {} restaurée
+
+Signature {} · {}
+Signature {} · {}

@@ -812,7 +812,7 @@ impl FolderWin {
             let entry = e.clone();
             // (Drawn again when the file changes, or a picture's thumbnail
             // is made.)
-            let key = style::key((crate::folder::row_key(&e), crate::thumbs::made()));
+            let key = style::key((crate::folder::dated_row_key(&e), crate::thumbs::made()));
             div()
                 .w(px(PREVIEW_WIDTH))
                 .h_full()
@@ -975,10 +975,13 @@ fn draw_preview(g: &mut Painter, e: &Entry, rect: Bounds<Pixels>) {
     style::label(g, area.center().x, y + px(m::LABEL_ROW / 2.0), Align::Center, e.kind_text(), style::PLAIN_SIZE, plain.clone(), style::disabled_text(&p));
     y += px(m::LABEL_ROW + m::SPACING);
     let created = if fs::is_remote(&e.path) { None } else { std::fs::metadata(&e.path).ok().and_then(|md| md.created().ok()) };
-    for (k, v) in [("Size", e.size_text()), ("Created", fs::format_time(created)), ("Modified", fs::format_time(e.modified))] {
+    let facts = [("Size", e.size_text()), ("Created", fs::format_time(created)), ("Modified", fs::format_time(e.modified))];
+    let widest = facts.iter().map(|(_, v)| style::text_width(v.clone(), style::SMALL_SIZE, plain.clone())).fold(px(0.0), |a, b| a.max(b));
+    let split = area.center().x.min(area.right() - widest - px(m::TIGHT));
+    for (k, v) in facts {
         let cy = y + px(m::LABEL_ROW / 2.0);
-        style::label(g, area.center().x - px(m::TIGHT), cy, Align::Right, k, style::SMALL_SIZE, plain.clone(), style::disabled_text(&p));
-        let at = style::label(g, area.center().x + px(m::TIGHT), cy, Align::Left, v.clone(), style::SMALL_SIZE, plain.clone(), style::c(p.document_text));
+        style::label(g, split - px(m::TIGHT), cy, Align::Right, k, style::SMALL_SIZE, plain.clone(), style::disabled_text(&p));
+        let at = style::label(g, split + px(m::TIGHT), cy, Align::Left, v.clone(), style::SMALL_SIZE, plain.clone(), style::c(p.document_text));
         olo_kit::agent::record(g, olo_kit::agent::Node::label(v, at));
         y += px(m::LABEL_ROW);
     }

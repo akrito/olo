@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### File dates follow the desktop clock
+
+*17:07* — Tracker shows the date in Japanese and puts 午後 before the time. Changing the clock in Preferences updates the Modified column even when the files have not changed. Terminal uses the same format when it restores scrollback.
+
+![File dates follow the desktop clock](2026-12-13/170702-file-dates-follow-the-desktop-clock.png)
+
 ### Tracker leaves a replacement in the Trash
 
 *15:50* — Undo checks the item, its Trash record and the original path. If another file took the same place, Tracker leaves it there and says the original is gone.

@@ -20,4 +20,5 @@ tracing.workspace = true
 unicode-segmentation = "1.12"
 
 [dev-dependencies]
+olo-kit = { workspace = true, features = ["lint"] }
 tempfile = "3"

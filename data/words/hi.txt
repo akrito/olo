@@ -28078,3 +28078,9 @@ the host said no more
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 इसके {} जॉब अभी पूरे नहीं हुए हैं ({})। हर जॉब को oa job cancel ID से रद्द करें या उनके पूरा होने की प्रतीक्षा करें
+
+Restored from {}
+{} से बहाल किया गया
+
+Signature {} · {}
+हस्ताक्षर {} · {}

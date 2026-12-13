@@ -418,7 +418,11 @@ impl View for ArchiveWin {
             .child(div().flex_1().min_w_0().child(StringView::new(place.join(" ▸ ")).cut(true)));
         let rows = self.rows.clone();
         let names = rows.clone();
-        let columns: Rc<[Column]> = Rc::from(vec![Column::new("Name", 300.0), Column::new("Size", 80.0).right(), Column::new("Modified", 150.0)]);
+        // An archive can open in a tab of a narrower folder window.
+        let modified = file_panel::modified_width();
+        let room = f32::from(cx.viewport_size().width) - 2.0 * m::WINDOW_INSET - olo_kit::widgets::SCROLL_BAR - 6.0;
+        let name = (room - 80.0 - modified).clamp(96.0, 300.0);
+        let columns: Rc<[Column]> = Rc::from(vec![Column::new("Name", name), Column::new("Size", 80.0).right(), Column::new("Modified", modified)]);
         let list = ColumnListView::new(cx, "archive-list", &self.list, columns, rows.len(), move |_: &ArchiveWin, cell, g| {
             let Some(n) = rows.get(cell.row) else { return };
             match cell.column {

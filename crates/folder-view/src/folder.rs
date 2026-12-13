@@ -2106,13 +2106,13 @@ impl FolderWin {
             match cell.column {
                 0 => name_cell(cell, g, e, !editing),
                 1 => cell.text(g, e.size_text_within(f32::from(cell.bounds.size.width) - 2.0 * m::CELL_INSET)),
-                2 => cell.text(g, e.shown().modified.clone()),
+                2 => cell.text(g, e.modified_text()),
                 _ => cell.text(g, e.shown().kind.clone()),
             }
         })
         // (A row is drawn again only when what it shows changes: a step
         // of the selection draws two rows, not every one showing.)
-        .row_key(|f: &FolderWin, row| f.entries.get(row).map_or(0, |e| style::key((row_key(e), f.editing.as_ref().is_some_and(|r| r.path == e.path)))))
+        .row_key(|f: &FolderWin, row| f.entries.get(row).map_or(0, |e| style::key((dated_row_key(e), f.editing.as_ref().is_some_and(|r| r.path == e.path)))))
         .type_select(move |_, i| names.get(i).cloned().unwrap_or_default())
         .on_select(cx.listener(|f: &mut FolderWin, _: &(), cx| {
             let s = f.list_model.state().clone();
@@ -3412,6 +3412,11 @@ pub fn row_key(e: &Entry) -> u64 {
     style::key((e.look(), items::icon_of(e), crate::backups::backed_up(&e.path)))
 }
 
+/// For rows and previews with a Modified field.
+pub fn dated_row_key(e: &Entry) -> u64 {
+    style::key((row_key(e), olo_kit_base::files::time_format()))
+}
+
 /// Delete and F2 trash and rename in a view as well as the menus' keys,
 /// unless they are the menus' keys for it already (Windows'), which would
 /// do it twice.
@@ -4065,7 +4070,8 @@ pub fn open_with_kind(entries: &[Entry]) -> Option<String> {
 /// 99%" the widest (at 106, a review found them cut;
 /// `list_columns_fit_a_new_window`).
 pub fn list_columns() -> [Column; 4] {
-    [Column::new("Name", 196.0), Column::new("Size", 74.0).right(), Column::new("Modified", 146.0), Column::new("Kind", 122.0)]
+    let modified = olo_kit::file_panel::modified_width();
+    [Column::new("Name", 342.0 - modified), Column::new("Size", 74.0).right(), Column::new("Modified", modified), Column::new("Kind", 122.0)]
 }
 
 #[cfg(test)]

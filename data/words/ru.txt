@@ -28608,3 +28608,9 @@ the host said no more
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 Количество незавершённых заданий агента: {} ({}). Отмените их по одному командой oa job cancel ID или дождитесь завершения
+
+Restored from {}
+Восстановлено из сеанса от {}
+
+Signature {} · {}
+Подпись {} · {}

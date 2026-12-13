@@ -28075,3 +28075,9 @@ Der Host hat keine weiteren Angaben gemacht
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 {} Jobs sind noch nicht beendet ({}). Brechen Sie sie einzeln mit oa job cancel ID ab oder warten Sie, bis sie beendet sind
+
+Restored from {}
+Wiederhergestellt vom {}
+
+Signature {} · {}
+Unterschrift {} · {}

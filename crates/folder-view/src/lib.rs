@@ -12,6 +12,11 @@
 #[cfg(test)]
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+#[cfg(test)]
+mod date_test;
 
 pub mod columns;
 pub mod folder;

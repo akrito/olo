@@ -198,16 +198,32 @@ fn keep(id: u64, term: &FairMutex<Term<Listener>>, shared: &io::Shared) {
     }
 }
 
-/// What shell `id` of an earlier session showed, if it was kept, and
-/// when (it's forgotten: it belongs to the new shell now).
-fn take_kept(id: u64) -> Option<(Vec<u8>, SystemTime)> {
-    let path = kept_path(id);
-    let when = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
-    let packed = std::fs::read(&path).ok()?;
-    let _ = std::fs::remove_file(&path);
+/// Read only the display preferences from disk. A shell can be restored
+/// while app_server is restarting.
+fn restore_clock(path: &std::path::Path, language: Option<&str>) {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Preferences {
+        language: String,
+        clock: olo_protocol::ClockSettings,
+    }
+    let prefs: Preferences = std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    olo_kit_base::words::set(language.unwrap_or(&prefs.language));
+    olo_kit_base::clock::set_twenty_four_hour(prefs.clock.twenty_four_hour);
+}
+
+/// The previous shell’s lines and a note saying when they were saved.
+/// The new shell takes ownership of the lines.
+fn take_kept(path: &std::path::Path) -> Option<Vec<u8>> {
+    let when = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
+    let packed = std::fs::read(path).ok()?;
+    let _ = std::fs::remove_file(path);
     let mut lines = Vec::new();
     flate2::read::ZlibDecoder::new(&packed[..]).read_to_end(&mut lines).ok()?;
-    Some((lines, when))
+    let when = olo_kit_base::files::format_time(Some(when));
+    let note = olo_kit_base::tr!("Restored from {}", when);
+    lines.extend_from_slice(format!("\x1b[2m{note}\x1b[0m\r\n").as_bytes());
+    Some(lines)
 }
 
 /// Forget kept shells older than `KEPT_FOR`, and any half written.
@@ -563,6 +579,12 @@ fn shells(s: &State) -> Vec<wire::ShellInfo> {
 }
 
 fn handle(st: &St, conn: u64, f: Frame) {
+    let spawn = if f.kind == wire::SPAWN { f.parse::<wire::Spawn>() } else { None };
+    if spawn.as_ref().is_some_and(|s| s.restore.is_some()) {
+        // On the client thread, before taking the lock shared by every shell.
+        let path = std::env::var_os("OLO_APP_SERVER_SETTINGS").map(PathBuf::from).unwrap_or_else(|| olo_xdg::config_dir().join("app_server.json"));
+        restore_clock(&path, std::env::var("OLO_LANGUAGE").ok().as_deref().filter(|s| !s.is_empty()));
+    }
     let mut s = st.lock().unwrap();
     match f.kind {
         wire::HELLO => {
@@ -606,7 +628,7 @@ fn handle(st: &St, conn: u64, f: Frame) {
         wire::SPAWN => {
             // (One that can't be read is answered, ended: unanswered, the
             // tab waited for a shell for ever; Astra's review, 2026-11-28.)
-            let Some(spawn) = f.parse::<wire::Spawn>() else {
+            let Some(spawn) = spawn else {
                 log(format!("shell {}: a spawn that can't be read", f.id));
                 if let Some(c) = s.clients.get(&conn) {
                     c.outbox.send(Frame::json(wire::EXITED, f.id, &None::<i32>));
@@ -626,11 +648,7 @@ fn handle(st: &St, conn: u64, f: Frame) {
             // in `termd`'s working directory (`$HOME`, set at startup).
             let cwd = spawn_cwd_for_child(spawn.cwd, home);
             // The shell it stands in for: its lines, then when they're from.
-            let before = spawn.restore.and_then(take_kept).map(|(mut lines, when)| {
-                let when = olo_kit_base::files::format_time(Some(when));
-                lines.extend_from_slice(format!("\x1b[2mRestored from {when}\x1b[0m\r\n").as_bytes());
-                lines
-            });
+            let before = spawn.restore.and_then(|id| take_kept(&kept_path(id)));
             let env = shell_env(&s.env, f.id, spawn.restore);
             match pty::Pty::spawn(spawn.command.as_deref(), cwd.as_deref(), window_size(spawn.grid), &env) {
                 Ok(p) => {
@@ -1678,12 +1696,45 @@ fn spawn_cwd_for_child(requested: Option<PathBuf>, home: Option<PathBuf>) -> Opt
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[cfg(test)]
 mod tests {
     use alacritty_terminal::{
         event::VoidListener,
         term::{Config, Term},
         vte::ansi::Processor,
     };
+
+    #[test]
+    fn local_files_restore_uses_saved_settings_and_survives_a_broken_file() {
+        super::test_language::in_language("en", || {
+            use std::{fs, time::{Duration, SystemTime}};
+            let dir = super::test_dir::new("replay-");
+            let settings = dir.path().join("app_server.json");
+            let kept = dir.path().join("shell.z");
+            let replay = || {
+                use std::io::Write;
+                let mut pack = flate2::write::ZlibEncoder::new(fs::File::create(&kept).unwrap(), flate2::Compression::fast());
+                pack.write_all(b"Amber\r\n").unwrap();
+                let when = SystemTime::UNIX_EPOCH + Duration::from_secs(1_794_614_400 + 15 * 3600 + 21 * 60);
+                pack.finish().unwrap().set_modified(when).unwrap();
+                super::restore_clock(&settings, None);
+                String::from_utf8(super::take_kept(&kept).unwrap()).unwrap()
+            };
+            let default = replay();
+            assert!(default.contains("Restored from Nov 14, 2026, 3:21 PM"), "{default}");
+            fs::write(&settings, r#"{"language":"ja","clock":{"twenty_four_hour":true}}"#).unwrap();
+            let saved = replay();
+            fs::write(&settings, "{").unwrap();
+            assert_eq!(replay(), default);
+            assert!(saved.starts_with("Amber\r\n") && saved.contains("2026年11月14日 15:21") && !saved.contains("Restored from"), "{saved}");
+        });
+    }
 
     /// A Terminal started from a Terminal shell: its shells have their own
     /// id, once, not that shell's too.

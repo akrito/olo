@@ -28080,3 +28080,9 @@ O host não forneceu mais detalhes
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 {} jobs ainda não terminaram ({}). Cancele cada um com oa job cancel ID ou aguarde o término
+
+Restored from {}
+Restaurado de {}
+
+Signature {} · {}
+Assinatura {} · {}

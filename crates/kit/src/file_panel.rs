@@ -52,6 +52,32 @@ use crate::{
 /// A good window size for a panel.
 pub const PANEL_SIZE: (f32, f32) = (560.0, 420.0);
 
+/// Width in points for a Modified column, including the cell insets.
+/// Measure once per language on this looper. Keep the column still
+/// when the clock switches between 12 and 24 hours.
+pub fn modified_width() -> f32 {
+    thread_local! {
+        static SAVED: std::cell::Cell<Option<(&'static str, f32)>> = const { std::cell::Cell::new(None) };
+    }
+    let language = crate::words::current().code;
+    if let Some((code, width)) = SAVED.get()
+        && code == language
+    {
+        return width;
+    }
+    let mut width = 0.0_f32;
+    for month in 1..=12 {
+        let date = crate::clock::written_date(2026, month, 28, true, true);
+        for hour in [10, 22] {
+            let text = crate::clock::with_time(&date, &crate::clock::time(hour, 58, None, false));
+            width = width.max(f32::from(style::text_width(text, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))));
+        }
+    }
+    let width = width.ceil() + 2.0 * m::CELL_INSET;
+    SAVED.set(Some((language, width)));
+    width
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Open,
@@ -972,7 +998,7 @@ impl View for PanelView {
 
         // The list: Name takes what the others leave (no sideways
         // scrolling).
-        let (kind_w, size_w, modified_w) = (96.0, 72.0, 140.0);
+        let (kind_w, size_w, modified_w) = (96.0, 72.0, modified_width());
         let name_w = (width - kind_w - size_w - modified_w - SCROLL_BAR - 6.0).floor().max(120.0);
         let columns = [Column::new(COLUMNS[0], name_w), Column::new(COLUMNS[1], kind_w), Column::new(COLUMNS[2], size_w).right(), Column::new(COLUMNS[3], modified_w)];
         let message = match (&self.error, self.loading) {
@@ -996,7 +1022,7 @@ impl View for PanelView {
                 _ => cell.text(g, files::format_time(it.modified)),
             }
         })
-        .row_key(|v: &PanelView, row| v.items.get(row).map_or(0, |it| style::key((&it.name, it.is_dir, it.size, it.modified))))
+        .row_key(|v: &PanelView, row| v.items.get(row).map_or(0, |it| style::key((&it.name, it.is_dir, it.size, it.modified, files::time_format()))))
         .type_select(|v: &PanelView, row| v.items.get(row).map(|it| SharedString::from(it.name.clone())).unwrap_or_default())
         .empty_text(message)
         .on_open(cx.msg_with(|row: &usize| PanelMsg::Open(*row)))

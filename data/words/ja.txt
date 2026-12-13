@@ -27810,3 +27810,9 @@ the host said no more
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 ジョブが {} 件終了していません（{}）。oa job cancel ID で 1 件ずつキャンセルするか、終了するまでお待ちください。
+
+Restored from {}
+{} の内容を復元しました
+
+Signature {} · {}
+署名 {} · {}

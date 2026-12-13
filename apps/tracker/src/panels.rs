@@ -507,7 +507,7 @@ impl View for FindWin {
             cols.push(Column::new("Match", 300.0));
         } else {
             cols.push(Column::new("Size", 70.0).right());
-            cols.push(Column::new("Modified", 170.0));
+            cols.push(Column::new("Modified", olo_kit::file_panel::modified_width().max(170.0)));
         }
         let list = ColumnListView::new(cx, "find-results", &self.list, cols, self.results.len(), move |f: &FindWin, cell, g| {
             let Some(h) = f.results.get(cell.row) else { return };
@@ -518,12 +518,12 @@ impl View for FindWin {
                 (2, true) => cell.text(g, h.line.as_ref().map(|(n, _)| n.to_string()).unwrap_or_default()),
                 (_, true) => cell.text(g, h.line.as_ref().map(|(_, t)| t.clone()).unwrap_or_default()),
                 (2, false) => cell.text(g, e.shown().size.clone()),
-                _ => cell.text(g, e.shown().modified.clone()),
+                _ => cell.text(g, e.modified_text()),
             }
         })
         // (Results come in while it's drawn: a row already found isn't
         // drawn again for them.)
-        .row_key(move |f: &FindWin, row| f.results.get(row).map_or(0, |h| style::key((folder::row_key(&h.entry), &h.line, contents))))
+        .row_key(move |f: &FindWin, row| f.results.get(row).map_or(0, |h| style::key((if contents { folder::row_key(&h.entry) } else { folder::dated_row_key(&h.entry) }, &h.line, contents))))
         .type_select(|f: &FindWin, i| f.results.get(i).map(|h| SharedString::from(h.entry.label().to_owned())).unwrap_or_default())
         .on_select(cx.listener(|_: &mut FindWin, _: &(), cx| cx.invalidate()))
         .on_open(cx.listener(|f: &mut FindWin, _: &usize, cx| f.run("open", cx)))

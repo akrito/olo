@@ -27810,3 +27810,9 @@ the host said no more
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 아직 끝나지 않은 작업이 {}개 있습니다({}). oa job cancel ID 명령으로 하나씩 취소하거나 작업이 끝날 때까지 기다리세요.
+
+Restored from {}
+{}의 내용을 복원했습니다
+
+Signature {} · {}
+서명 {} · {}

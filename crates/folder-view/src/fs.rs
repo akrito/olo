@@ -52,17 +52,21 @@ pub struct Entry {
 /// again (a live resize, a theme) doesn't format them again; and what it
 /// is, as a number (`Entry::look`), worked out the first time a view
 /// asks whether it changed. An item changed on disk comes as a new
-/// entry, so they're never stale. (Boxed: a folder's entries mostly
+/// entry, so they're never stale. (Allocated on demand: most entries
 /// never show.)
 #[derive(Clone, Default)]
-pub struct Shown(std::sync::OnceLock<Box<ShownTexts>>, std::sync::OnceLock<u64>);
+pub struct Shown(std::sync::OnceLock<std::sync::Arc<ShownTexts>>, std::sync::OnceLock<u64>);
 
-#[derive(Clone)]
 pub struct ShownTexts {
     pub name: SharedString,
     pub size: SharedString,
-    pub modified: SharedString,
+    modified: olo_sync::Mutex<Option<Modified>>,
     pub kind: SharedString,
+}
+
+struct Modified {
+    format: (&'static str, bool),
+    text: SharedString,
 }
 
 /// (Made of the entry's other fields: two entries alike in those are
@@ -101,8 +105,23 @@ impl Entry {
                 (None, false) if self.launcher.is_none() => SharedString::new_static(self.kind.name()),
                 _ => self.kind_text().into(),
             };
-            Box::new(ShownTexts { name: self.label().to_owned().into(), size: self.size_text().into(), modified: format_time(self.modified).into(), kind })
+            std::sync::Arc::new(ShownTexts { name: self.label().to_owned().into(), size: self.size_text().into(), modified: olo_sync::Mutex::new(None), kind })
         })
+    }
+
+    /// Keep the formatted date across repaints and resizes. Only a row
+    /// that comes into view after a settings change needs new text.
+    pub fn modified_text(&self) -> SharedString {
+        let format = olo_kit_base::files::time_format();
+        let mut saved = self.shown().modified.lock().unwrap();
+        if let Some(date) = saved.as_ref()
+            && date.format == format
+        {
+            return date.text.clone();
+        }
+        let text: SharedString = format_time(self.modified).into();
+        *saved = Some(Modified { format, text: text.clone() });
+        text
     }
 
     /// Downloads show the final name. Launchers keep their file name
@@ -1187,7 +1206,7 @@ pub(crate) mod tests {
         let fresh = e.clone();
         let s = e.shown();
         assert_eq!((s.name.as_str(), s.size.as_str(), s.kind.as_str()), ("notes.txt", "2.0 KB", "Text"));
-        assert_eq!(s.modified.as_str(), format_time(e.modified));
+        assert_eq!(e.modified_text().as_str(), format_time(e.modified));
         // Made once: asked again, the same texts.
         assert!(std::ptr::eq(e.shown(), s));
         // An entry whose texts were made is the entry it was.

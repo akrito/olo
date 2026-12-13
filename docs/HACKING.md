@@ -2556,6 +2556,13 @@ A body must avoid `settings::current()` for the clock because it makes
 a round trip to app_server on every draw.
 Keep the time itself so a change also reaches earlier events.
 
+Use `files::format_time` for file dates. It leaves a missing date blank.
+Include `files::time_format()` in a row key when the row has a file date.
+Only a change of language or clock style requires new text for the same file.
+Terminal reads these two choices from the settings file on its client
+thread before restoring scrollback. It can restore a shell while app_server
+is restarting. A missing or unreadable file gives the default clock and language.
+
 For a calendar date use `Day::written`, or `Day::named` to include
 the weekday. `Day::month_year` makes a calendar heading. The catalogs
 give the order, punctuation and morning and afternoon markers. A month

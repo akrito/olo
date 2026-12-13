@@ -27810,3 +27810,9 @@ the host said no more
 
 {} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
 还有 {} 项作业未结束（{}）。请用 oa job cancel ID 逐一取消，或等待作业结束。
+
+Restored from {}
+已恢复 {} 的内容
+
+Signature {} · {}
+签名 {} · {}
