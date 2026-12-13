@@ -421,6 +421,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         engine.take_up_turns(&taken.terminals, taken.codex_turns, taken.agy_turns);
         // SAFETY: entries came from our previous process right before exec.
         let adopted = unsafe { engine.adopt_handoff(&taken.terminals) };
+        engine.take_up_submissions(taken.codex_submissions);
         tracing::info!(adopted, "adopted inherited PTYs after SIGURG hot-upgrade");
     }
     // (The jobs' terminals, into the job runner's own table, before it takes up its jobs:

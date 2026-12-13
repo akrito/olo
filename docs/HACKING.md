@@ -44111,6 +44111,12 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   replies without a tool call. A job can keep running after that.
   A different file, a shorter transcript, a new terminal or a build
   that handed over no open turn gets the usual first read of history.
+  The optional `codex_submissions` field distinguishes a covered paste,
+  a Return still waiting for Codex and an accepted input that needs
+  only a receipt. The new daemon checks the adopted terminal, run,
+  agent and typed inbox IDs. It compares fingerprints to recognize
+  the original paste without saving any message text in the plan.
+  Other unconfirmed entries return to the inbox.
 - **Codex's hooks, on from its first start** (ARMADA-HOST-21, Ben's H1):
   `-c hooks.<Event>=…` running the daemon's own program by its path,
   `'…/olo-armadad' hook codex <Event>`, as Claude Code's (by name on its

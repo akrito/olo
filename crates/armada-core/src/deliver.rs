@@ -548,20 +548,22 @@ impl AgentHold {
 enum Submit {
     Writing,
     Drafted,
+    Adopted { field: [u8; 32], input: [u8; 32] },
     Submitted,
 }
 
 /// A Return can reach the startup queue even after the clock appears.
 /// Codex drains one entry on startup. A second waits for the turn's end.
-#[derive(Debug, Clone)]
-pub(super) struct FirstReturn {
-    ids: Vec<String>,
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct FirstReturn {
+    pub(super) ids: Vec<String>,
     input: [u8; 32],
     after: i64,
     tail: [u8; 32],
     old_tool: bool,
     completed: usize,
     rate_limit_keeps: u64,
+    #[serde(skip)]
     accepted: bool,
 }
 
@@ -608,6 +610,25 @@ impl FirstReturn {
     }
 }
 
+/// A Return already accepted by Codex needs only its database receipt.
+/// A covered paste still needs Return. Keep fingerprints so an update
+/// never copies private text or submits a field that someone edited.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub enum CodexSubmission {
+    Waiting(FirstReturn),
+    Confirm(Vec<String>),
+    Draft { ids: Vec<String>, field: [u8; 32], input: [u8; 32], supervised: bool, rules: bool },
+}
+
+impl CodexSubmission {
+    pub(super) fn ids(&self) -> &[String] {
+        match self {
+            Self::Waiting(first) => &first.ids,
+            Self::Confirm(ids) | Self::Draft { ids, .. } => ids,
+        }
+    }
+}
+
 // Codex can wrap an ID in the middle, including right after a
 // hyphen. Join the pieces only for the exact IDs in this paste.
 fn draft_words(text: &str, ids: &[String]) -> String {
@@ -625,6 +646,43 @@ fn draft_words(text: &str, ids: &[String]) -> String {
         }
     }
     normalized
+}
+
+impl Typed {
+    pub(super) fn draft(&self, human_input: u64) -> Option<CodexSubmission> {
+        let (field, input) = match self.submit {
+            Submit::Drafted => (crate::harness::TurnRecord::input_id(&draft_words(&self.text, &self.ids)), crate::harness::TurnRecord::input_id(&self.text)),
+            Submit::Adopted { field, input } => (field, input),
+            _ => return None,
+        };
+        if human_input != self.human_input {
+            return Some(CodexSubmission::Confirm(self.ids.clone()));
+        }
+        Some(CodexSubmission::Draft { ids: self.ids.clone(), field, input, supervised: self.supervised, rules: self.rules })
+    }
+
+    pub(super) fn adopted(&self) -> bool {
+        matches!(self.submit, Submit::Adopted { .. })
+    }
+
+    pub(super) fn adopt(draft: CodexSubmission, human_input: u64, by_clock: Instant) -> Self {
+        let CodexSubmission::Draft { ids, field, input, supervised, rules } = draft else { unreachable!() };
+        Self {
+            submit: Submit::Adopted { field, input },
+            supervised,
+            human_input,
+            at: Instant::now(),
+            by_clock,
+            ids,
+            text: String::new(),
+            fixed: false,
+            taken: false,
+            pressed_again: None,
+            seen_holding: true,
+            rules,
+            only: None,
+        }
+    }
 }
 
 /// What the typed road typed and waits to see taken.
@@ -1955,7 +2013,7 @@ impl ArmadaEngine {
         }
         let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
         let key = (tree.to_owned(), handle.to_owned());
-        let Some(typed) = self.with_run(&key, |m| m.typed.clone()) else { return };
+        let Some(mut typed) = self.with_run(&key, |m| m.typed.clone()) else { return };
         if typed.submit == Submit::Writing {
             return;
         }
@@ -1973,7 +2031,7 @@ impl ArmadaEngine {
         let agent = crate::harness::screen_agent(stored.manifest.cli);
         let late = self.clock_at().saturating_duration_since(typed.pressed_again.unwrap_or(typed.by_clock)) >= TAKEN_WITHIN;
         let clear = typed.supervised && typed.fixed && late && typed.submit == Submit::Submitted;
-        if !typed.taken && (typed.submit == Submit::Drafted || clear) {
+        if !typed.taken && (typed.submit == Submit::Drafted || typed.adopted() || clear) {
             let Some(agent) = agent else { return };
             let allowed = |s: &str, u: &str| {
                 if typed.supervised { quota_prompt(stored.manifest.cli, s, u, false) } else { super::codex_wait::may_submit(s, u) }
@@ -1999,6 +2057,13 @@ impl ArmadaEngine {
                     }
                 }
                 return;
+            }
+            if let Submit::Adopted { field, .. } = typed.submit {
+                let Some(text) = olo_agent_screen::field_text(agent, screen) else { return };
+                if field != crate::harness::TurnRecord::input_id(&draft_words(&text, &typed.ids)) {
+                    return;
+                }
+                typed.text = text;
             }
             let ours = |s: &str| {
                 let Some(field) = olo_agent_screen::field_text(agent, s) else { return false };
@@ -2036,7 +2101,10 @@ impl ArmadaEngine {
             press.ctrl = clear;
             // Only an explicit refusal proves that retrying cannot send a second key.
             if turn.is_some() && !olo_armada_proto::is_own_command(&typed.text) {
-                let first = FirstReturn::at_return(&live.text, &typed, stored);
+                let mut first = FirstReturn::at_return(&live.text, &typed, stored);
+                if let Submit::Adopted { input, .. } = typed.submit {
+                    first.input = input;
+                }
                 self.with_run(&key, |m| m.codex_return = Some(first));
             }
             let refused = matches!(sess.write_seen_key(&press, live.stamp), Ok(false));
@@ -2051,6 +2119,7 @@ impl ArmadaEngine {
                     m.hook_silent |= !t.taken;
                     m.typed = None;
                 } else {
+                    t.text.clone_from(&typed.text);
                     t.submit = Submit::Submitted;
                     t.pressed_again = Some(self.clock_at());
                     t.seen_holding = true;

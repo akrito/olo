@@ -283,6 +283,9 @@ impl AgentViewers {
 /// Open turns by terminal ID. A restart gives the agent a new terminal.
 pub type OpenTurns = HashMap<String, crate::harness::OpenTurn>;
 
+/// Terminal id to agent id, run and the pending Return on that terminal.
+pub type CodexSubmissions = HashMap<String, (String, u64, deliver::CodexSubmission)>;
+
 /// Live runtime engine behind `olo-armadad`.
 pub struct ArmadaEngine {
     pub db: Arc<Db>,
@@ -1333,7 +1336,9 @@ impl ArmadaEngine {
         // (What the daemon before had handed over and never knew given, its end between the
         // two: in its queue again, to come by the next road. A hook's answer written in the
         // moment it ended, or a line taken as it did, comes a second time, its id the same.)
-        if let Ok(agents) = self.db.put_back_unconfirmed() {
+        let drafts: Vec<_> =
+            self.runs.lock().unwrap_or_else(|e| e.into_inner()).values().filter_map(|m| m.typed.as_ref()).filter(|typed| typed.adopted()).flat_map(|typed| typed.ids.iter().cloned()).collect();
+        if let Ok(agents) = self.db.put_back_unconfirmed_except(&drafts) {
             for (tree, handle) in agents {
                 tracing::info!(agent = %handle, "what the daemon before had handed over and never knew given is kept for it again");
                 self.mark_kept(&tree, &handle);
@@ -1653,6 +1658,73 @@ impl ArmadaEngine {
             CliKind::Codex => agent.lineage.transcript_path.as_deref().map(PathBuf::from),
             CliKind::Antigravity => Some(self.store_of(&agent.manifest).agy_log(id)),
             _ => None,
+        }
+    }
+
+    /// Return may have cleared the composer while Codex is still starting.
+    /// Preserve the reservation even if there is no transcript to hand over.
+    pub fn codex_submissions(&self) -> CodexSubmissions {
+        let mut pending = CodexSubmissions::new();
+        for session in self.ptys.all() {
+            let key = (session.tree_id.clone(), session.handle.clone());
+            let send = self.runs.lock().unwrap_or_else(|e| e.into_inner()).get(&key).map(|m| m.codex_send.clone());
+            let Some(send) = send else { continue };
+            let _writer = send.lock().unwrap_or_else(|e| e.into_inner());
+            let (first, typed) = self.with_run(&key, |m| (m.codex_return.clone(), m.typed.clone()));
+            let draft = typed.and_then(|t| t.draft(session.human_input()));
+            if first.is_none() && draft.is_none() {
+                continue;
+            }
+            let Ok(agent) = self.db.get_agent(&key.0, &key.1) else { continue };
+            if agent.manifest.cli != CliKind::Codex {
+                continue;
+            }
+            let submission = if let Some(draft) = draft {
+                draft
+            } else if let Some(first) = first {
+                if first.ready(&session.active_bottom_text(u16::MAX), &agent) {
+                    if !self.db.adopted_return(&key.0, &key.1, &first.ids).is_ok_and(|items| items.is_some_and(|items| !items.is_empty())) {
+                        continue;
+                    }
+                    deliver::CodexSubmission::Confirm(first.ids)
+                } else {
+                    deliver::CodexSubmission::Waiting(first)
+                }
+            } else {
+                continue;
+            };
+            pending.insert(session.pty_id.clone(), (agent.agent_id, session.run, submission));
+        }
+        pending
+    }
+
+    /// Only a live adopted terminal can vouch for a Return. Confirm its
+    /// previously unconfirmed entries before reconcile_after_adopt puts
+    /// everything else back. Never report an already given entry twice.
+    pub fn take_up_submissions(&self, mut pending: CodexSubmissions) {
+        for session in self.ptys.all() {
+            let Some((agent_id, run, submission)) = pending.remove(&session.pty_id) else { continue };
+            let key = (session.tree_id.clone(), session.handle.clone());
+            if session.run == run
+                && session.is_alive()
+                && let Ok(agent) = self.db.get_agent(&key.0, &key.1)
+                && agent.agent_id == agent_id
+                && agent.manifest.cli == CliKind::Codex
+                && let Ok(Some(items)) = self.db.adopted_return(&key.0, &key.1, submission.ids())
+            {
+                match submission {
+                    deliver::CodexSubmission::Waiting(first) => self.with_run(&key, |m| m.codex_return = Some(first)),
+                    deliver::CodexSubmission::Confirm(_) => (),
+                    draft @ deliver::CodexSubmission::Draft { .. } => {
+                        if items.len() == draft.ids().len() {
+                            let typed = deliver::Typed::adopt(draft, session.human_input(), self.clock_at());
+                            self.with_run(&key, |m| m.typed = Some(typed));
+                        }
+                        continue;
+                    }
+                }
+                self.given(&key.0, &key.1, olo_armada_proto::DeliveryRoad::Typed, &items);
+            }
         }
     }
 

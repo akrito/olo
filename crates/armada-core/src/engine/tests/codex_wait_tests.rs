@@ -1492,6 +1492,18 @@ fn codex_keeps_the_next_message_until_the_first_turn_starts() {
     writeln!(file, "{}\n{}", input(now, "current", &text), input(now, "current", "Another basket")).unwrap();
     rig.wait_for_redraw_check();
 
+    // Recreate the database boundary between Return and its receipt.
+    // The adopted transcript will start beyond both inputs.
+    let key = ("site".to_string(), "builder".to_string());
+    rig.eng.db.put_back(std::slice::from_ref(&first.msg_id)).unwrap();
+    let taken = rig.eng.db.take_kept_of("site", "builder", olo_armada_proto::DeliveryRoad::Typed, |m| m.id == first.msg_id, |_| true).unwrap();
+    assert_eq!(taken.len(), 1);
+    let plan = rig.eng.codex_submissions();
+    assert!(matches!(plan.values().next(), Some((_, _, deliver::CodexSubmission::Confirm(_)))), "{plan:?}");
+    rig.eng.with_run(&key, |m| m.codex_return = None);
+    rig.eng.take_up_submissions(plan);
+    rig.eng.reconcile_after_adopt();
+    assert_eq!(kept_ids(&rig.eng, "builder"), std::slice::from_ref(&next.msg_id));
     rig.draw("active");
     until("the follow-up steered", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&next.msg_id)));
     let keys = rig.all_queued_bytes();
@@ -1565,7 +1577,7 @@ fn a_codex_picker_between_paste_and_return_keeps_the_brief_or_message_first() {
         if brief {
             rig.draw("brief-cover");
             until("the empty prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("  Ready")));
-            rig.eng.pending_briefs.lock().unwrap().insert(key, words.to_string());
+            rig.eng.pending_briefs.lock().unwrap().insert(key.clone(), words.to_string());
         } else {
             rig.draw("cover");
             until("the active turn", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("• Working")));
@@ -1575,6 +1587,15 @@ fn a_codex_picker_between_paste_and_return_keeps_the_brief_or_message_first() {
         let next = rig.send("Keep the seeds");
         assert_eq!(next.status, DeliveryStatus::StoredInInbox);
         assert!(!rig.all_queued_bytes().contains(&b'\r'));
+        // Update with the paste hidden. The new daemon may only
+        // finish that paste when it sees those same words again.
+        let plan = rig.eng.codex_submissions();
+        assert!(matches!(plan.values().next(), Some((_, _, deliver::CodexSubmission::Draft { .. }))), "{plan:?}");
+        assert!(!serde_json::to_string(&plan).unwrap().contains(words));
+        rig.eng.with_run(&key, |m| m.typed = None);
+        rig.eng.take_up_submissions(plan);
+        rig.eng.reconcile_after_adopt();
+        assert_eq!(kept_ids(&rig.eng, "builder"), std::slice::from_ref(&next.msg_id));
         rig.draw("restore");
         until("the paste reappeared", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(words) || s.contains("  Ready")));
         until("Return for the restored paste", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\r") && rig.visible(|s| s.contains("  Ready")));
@@ -1592,6 +1613,49 @@ fn a_codex_picker_between_paste_and_return_keeps_the_brief_or_message_first() {
         rig.draw("done");
         until("the next message after the first turn", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&next.msg_id)));
     }
+}
+
+#[test]
+fn only_returns_on_the_adopted_codex_terminal_survive_an_update() {
+    use olo_armada_proto::{DeliveryRoad, InboxKind};
+    let rig = CodexWaitPty::new(CliKind::Codex, false, "", false);
+    rig.draw("startup");
+    until("the startup prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Setting up")));
+    let _watch = rig.hold_watcher();
+    let sent = rig.send("Sort the pears");
+    until("the first entry", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&sent.msg_id)));
+    let plan = rig.eng.codex_submissions();
+    assert_eq!(plan.len(), 1);
+    assert!(!serde_json::to_string(&plan).unwrap().contains("pears"));
+    let given = || events_of(&rig.eng, EventKind::MessageGiven).len();
+    let count = given();
+    rig.eng.take_up_submissions(plan.clone());
+    assert_eq!(given(), count);
+    let add = |text| rig.eng.db.add_inbox_entry("site", "builder", text, &from_lead(), false, InboxKind::Message, None).unwrap().id;
+    let in_flight = add("Keep the seeds");
+    let other = add("Wait your turn");
+    rig.eng.db.take_kept("site", "builder", DeliveryRoad::Typed, |_| true).unwrap();
+    let untouched = add("Still waiting");
+    let mut update = plan;
+    let deliver::CodexSubmission::Waiting(first) = &mut update.values_mut().next().unwrap().2 else { panic!("missing reservation") };
+    first.ids = vec![in_flight.clone()];
+    for bad in ["agent", "run", "terminal", "unknown", "untouched"] {
+        let mut stale = update.clone();
+        let (agent, run, deliver::CodexSubmission::Waiting(first)) = stale.values_mut().next().unwrap() else { unreachable!() };
+        match bad {
+            "agent" => agent.push('x'),
+            "run" => *run += 1,
+            "terminal" => stale = stale.into_values().map(|item| ("other".into(), item)).collect(),
+            "unknown" => first.ids.push("no such entry".into()),
+            _ => first.ids.push(untouched.clone()),
+        }
+        rig.eng.take_up_submissions(stale);
+        assert_eq!(given(), count, "{bad}");
+    }
+    rig.eng.take_up_submissions(update);
+    assert_eq!(given(), count + 1);
+    rig.eng.db.put_back_unconfirmed().unwrap();
+    assert_eq!(kept_ids(&rig.eng, "builder"), [other, untouched]);
 }
 
 #[test]

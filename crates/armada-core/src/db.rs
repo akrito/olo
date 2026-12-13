@@ -1769,13 +1769,36 @@ impl Db {
     /// hook's answer not yet written, a line typed and not yet seen taken), put back in the
     /// queue where it was: the agents it was for, each once.
     pub fn put_back_unconfirmed(&self) -> Result<Vec<(String, String)>, DbError> {
+        self.put_back_unconfirmed_except(&[])
+    }
+
+    /// A paste still in an adopted composer keeps its place until Return.
+    pub(crate) fn put_back_unconfirmed_except(&self, drafts: &[String]) -> Result<Vec<(String, String)>, DbError> {
+        let drafts = serde_json::to_string(drafts)?;
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let agents = {
-            let mut stmt = c.prepare("SELECT DISTINCT tree_id, agent_handle FROM inbox WHERE handing = 1")?;
-            stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?
+            let mut stmt = c.prepare("SELECT DISTINCT tree_id, agent_handle FROM inbox WHERE handing = 1 AND id NOT IN (SELECT value FROM json_each(?1))")?;
+            stmt.query_map([&drafts], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?
         };
-        c.execute("UPDATE inbox SET delivered_at = NULL, via = NULL, handing = 0 WHERE handing = 1", [])?;
+        c.execute("UPDATE inbox SET delivered_at = NULL, via = NULL, handing = 0 WHERE handing = 1 AND id NOT IN (SELECT value FROM json_each(?1))", [&drafts])?;
         Ok(agents)
+    }
+
+    /// Check every id in an adopted Return before confirming any of
+    /// them. An entry still waiting for its first paste cannot belong.
+    pub(crate) fn adopted_return(&self, tree: &str, handle: &str, ids: &[String]) -> Result<Option<Vec<InboxItem>>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare(&format!("SELECT {INBOX_COLUMNS}, handing FROM inbox WHERE id = ?1 AND tree_id = ?2 AND agent_handle = ?3 AND delivered_at IS NOT NULL AND via = 'typed'"))?;
+        let mut pending = Vec::new();
+        for id in ids {
+            let Some((item, handing)) = stmt.query_row(params![id, tree, handle], |r| Ok((inbox_row(r, unknown_sender)?, r.get::<_, bool>("handing")?))).optional()? else {
+                return Ok(None);
+            };
+            if handing {
+                pending.push(item);
+            }
+        }
+        Ok(Some(pending))
     }
 
     /// The entries of these ids, as they are now, in the queue's order.

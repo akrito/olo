@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use olo_armada_core::ArmadaEngine;
 use olo_armada_core::endpoints::EndpointHandoff;
-use olo_armada_core::engine::OpenTurns;
+use olo_armada_core::engine::{CodexSubmissions, OpenTurns};
 use olo_armada_core::jobs::AgentChildren;
 use olo_armada_pty::{HandoffEntry, JobHandoff};
 use serde::{Deserialize, Serialize};
@@ -74,6 +74,8 @@ struct Plan {
     codex_turns: OpenTurns,
     #[serde(default, skip_serializing_if = "OpenTurns::is_empty")]
     agy_turns: OpenTurns,
+    #[serde(default, skip_serializing_if = "CodexSubmissions::is_empty")]
+    codex_submissions: CodexSubmissions,
 }
 
 /// Which file it is: its device, inode and change time (a file put in its place by rename,
@@ -149,6 +151,7 @@ pub fn write(state_dir: &Path, engine: &ArmadaEngine, terminals: &Path, people: 
         agent_children: engine.jobs.agent_children(),
         codex_turns,
         agy_turns,
+        codex_submissions: engine.codex_submissions(),
     };
     let path = state_dir.join(PLAN_FILE);
     let tmp = path.with_extension("tmp");
@@ -190,6 +193,7 @@ pub struct TakenUp {
     pub agent_children: AgentChildren,
     pub codex_turns: OpenTurns,
     pub agy_turns: OpenTurns,
+    pub codex_submissions: CodexSubmissions,
     pub endpoints: Vec<EndpointHandoff>,
     pub ours: bool,
 }
@@ -387,6 +391,7 @@ pub fn take(state_dir: &Path, terminals: Vec<HandoffEntry>, terminals_file: Opti
                 agent_children: plan.agent_children,
                 codex_turns: plan.codex_turns,
                 agy_turns: plan.agy_turns,
+                codex_submissions: plan.codex_submissions,
                 endpoints: plan.endpoints,
                 ours: true,
             }
@@ -403,6 +408,7 @@ pub fn take(state_dir: &Path, terminals: Vec<HandoffEntry>, terminals_file: Opti
             agent_children: AgentChildren::new(),
             codex_turns: OpenTurns::new(),
             agy_turns: OpenTurns::new(),
+            codex_submissions: CodexSubmissions::new(),
             endpoints: Vec::new(),
             ours: false,
         },
@@ -629,7 +635,19 @@ mod tests {
         // the file its path was then.)
         let handed = |fd: RawFd, file: Option<FileId>| {
             olo_armada_pty::set_cloexec(fd, false);
-            let plan = Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: None, people_fd: Some(fd), people_file: file, jobs_file: None, agent_children: AgentChildren::new(), codex_turns: OpenTurns::new(), agy_turns: OpenTurns::new() };
+            let plan = Plan {
+                version: 2,
+                token: "t0k".into(),
+                endpoints: Vec::new(),
+                terminals_file: None,
+                people_fd: Some(fd),
+                people_file: file,
+                jobs_file: None,
+                agent_children: AgentChildren::new(),
+                codex_turns: OpenTurns::new(),
+                agy_turns: OpenTurns::new(),
+                codex_submissions: CodexSubmissions::new(),
+            };
             std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&plan).unwrap()).unwrap();
             fd
         };
@@ -694,7 +712,19 @@ mod tests {
         assert_eq!(unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
         refused(handed(pipe[0], file_id(&sock)), "it isn't a Unix stream socket");
         // (Standard output is never taken, nor closed.)
-        let plan = Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: None, people_fd: Some(1), people_file: file_id(&sock), jobs_file: None, agent_children: AgentChildren::new(), codex_turns: OpenTurns::new(), agy_turns: OpenTurns::new() };
+        let plan = Plan {
+            version: 2,
+            token: "t0k".into(),
+            endpoints: Vec::new(),
+            terminals_file: None,
+            people_fd: Some(1),
+            people_file: file_id(&sock),
+            jobs_file: None,
+            agent_children: AgentChildren::new(),
+            codex_turns: OpenTurns::new(),
+            agy_turns: OpenTurns::new(),
+            codex_submissions: CodexSubmissions::new(),
+        };
         std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&plan).unwrap()).unwrap();
         refused(1, "isn't one handed over");
         // SAFETY: a look at standard output.
@@ -768,6 +798,7 @@ mod tests {
         let plan = Plan {
             version: 2, token: "once".into(), endpoints: Vec::new(), terminals_file: file, people_fd: Some(7), people_file: file,
             jobs_file: None, agent_children: AgentChildren::new(), codex_turns: serde_json::from_value(turns.clone()).unwrap(),
+            codex_submissions: CodexSubmissions::new(),
             agy_turns: serde_json::from_value(serde_json::json!({"agy": {"path": "transcript.jsonl", "turn": "1", "read_to": 72, "passing": false}})).unwrap(),
         };
         let wire = serde_json::to_vec(&plan).unwrap();
@@ -786,7 +817,7 @@ mod tests {
         assert_eq!((older.version, older.token.as_str(), older.people_fd, older.terminals_file), (2, "once", Some(7), file));
         std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&older).unwrap()).unwrap();
         let back = take(&dir, Vec::new(), file, Some("once".into()));
-        assert!(back.ours && back.codex_turns.is_empty());
+        assert!(back.ours && back.codex_turns.is_empty() && back.codex_submissions.is_empty());
     }
 
     /// A plan is taken up only with the terminals file written with it and the token it
@@ -802,8 +833,26 @@ mod tests {
             std::fs::write(dir.join("handoff.tmp"), "[]").unwrap();
             std::fs::rename(dir.join("handoff.tmp"), &terminals).unwrap();
         };
-        let plan =
-            |file: Option<FileId>| std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&Plan { version: 2, token: "t0k".into(), endpoints: Vec::new(), terminals_file: file, people_fd: None, people_file: None, jobs_file: None, agent_children: AgentChildren::new(), codex_turns: OpenTurns::new(), agy_turns: OpenTurns::new() }).unwrap()).unwrap();
+        let plan = |file: Option<FileId>| {
+            std::fs::write(
+                dir.join(PLAN_FILE),
+                serde_json::to_vec(&Plan {
+                    version: 2,
+                    token: "t0k".into(),
+                    endpoints: Vec::new(),
+                    terminals_file: file,
+                    people_fd: None,
+                    people_file: None,
+                    jobs_file: None,
+                    agent_children: AgentChildren::new(),
+                    codex_turns: OpenTurns::new(),
+                    agy_turns: OpenTurns::new(),
+                    codex_submissions: CodexSubmissions::new(),
+                })
+                .unwrap(),
+            )
+            .unwrap()
+        };
         write_terminals();
         let mine = file_id(&terminals);
         // (Held open, its inode isn't the next file's: the second case is a file of its own.)
