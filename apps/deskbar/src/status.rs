@@ -1370,6 +1370,10 @@ pub fn draw_phone(g: &mut Painter, r: Bounds<Pixels>, p: &Palette, phone: &olo_p
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use olo_protocol::ClockSettings;
@@ -1494,62 +1498,39 @@ mod tests {
 
     #[test]
     fn dates_one_road_deskbar_uses_the_desktop_language() {
-        const CASE: &str = "OLO_TEST_DESKBAR_DATE";
-        if std::env::var_os(CASE).is_none() {
-            let result = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "status::tests::dates_one_road_deskbar_uses_the_desktop_language", "--nocapture"])
-                .env(CASE, "de")
-                .env("TZ", "UTC")
-                .output()
-                .unwrap();
-            assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"), "{result:?}");
-            return;
-        }
-        olo_kit::words::set("de");
-        // Sunday, December 13, 2026 at 15:21:09 UTC.
-        let at = 1_797_175_269;
-        // SAFETY: all fields of tm accept zero.
-        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-        (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (15, 21, 9, 0, 11, 13);
-        tm.tm_year = 126;
-        let clock = ClockSettings { twenty_four_hour: true, show_day: true, show_seconds: true };
-        assert_eq!(day(&tm).named(true, false), "So. 13. Dez.");
-        assert_eq!(format_clock(&tm, &clock), "So. 15:21:09");
-        assert_eq!(long_date(at, true), "Sonntag, 13. Dezember 2026");
-        assert_eq!(time_of_day(at as u64, &clock), "15:21");
+        test_language::in_language("de", || {
+            // Sunday, December 13, 2026 at 15:21:09 UTC.
+            let at = 1_797_175_269;
+            // SAFETY: all fields of tm accept zero.
+            let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+            (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (15, 21, 9, 0, 11, 13);
+            tm.tm_year = 126;
+            let clock = ClockSettings { twenty_four_hour: true, show_day: true, show_seconds: true };
+            assert_eq!(day(&tm).named(true, false), "So. 13. Dez.");
+            assert_eq!(format_clock(&tm, &clock), "So. 15:21:09");
+            assert_eq!(long_date(at, true), "Sonntag, 13. Dezember 2026");
+            assert_eq!(time_of_day(at as u64, &clock), "15:21");
+        });
     }
 
     #[test]
     fn formats() {
-        // (The date's order follows the region of LC_ALL, LC_TIME or LANG,
-        // which `olo_kit::clock` reads once a process. The dates below are
-        // a US region's, so the test runs again in a process of its own
-        // with one: under LC_TIME=nl_NL.UTF-8 it read "Mon 26 Oct".)
-        const CASE: &str = "OLO_TEST_DESKBAR_FORMATS";
-        if std::env::var_os(CASE).is_none() {
-            let result = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "status::tests::formats", "--nocapture"])
-                .env(CASE, "en_US")
-                .env("LC_ALL", "en_US.UTF-8")
-                .output()
-                .unwrap();
-            assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"), "{result:?}");
-            return;
-        }
-        // SAFETY: an all-zero tm is a valid value.
-        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-        (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (13, 5, 9, 1, 9, 26);
-        tm.tm_year = 126;
-        let mut c = ClockSettings::default();
-        assert_eq!(format_clock(&tm, &c), "1:05 PM");
-        assert_eq!(day(&tm).named(true, false), "Mon Oct 26");
-        c.twenty_four_hour = true;
-        c.show_seconds = true;
-        assert_eq!(format_clock(&tm, &c), "13:05:09");
-        c.show_day = true;
-        tm.tm_hour = 0;
-        assert_eq!(format_clock(&tm, &c), "Mon 00:05:09");
-        c.twenty_four_hour = false;
-        assert_eq!(format_clock(&tm, &c), "Mon 12:05:09 AM");
+        test_language::in_language("en", || {
+            // SAFETY: an all-zero tm is a valid value.
+            let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+            (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (13, 5, 9, 1, 9, 26);
+            tm.tm_year = 126;
+            let mut c = ClockSettings::default();
+            assert_eq!(format_clock(&tm, &c), "1:05 PM");
+            assert_eq!(day(&tm).named(true, false), "Mon Oct 26");
+            c.twenty_four_hour = true;
+            c.show_seconds = true;
+            assert_eq!(format_clock(&tm, &c), "13:05:09");
+            c.show_day = true;
+            tm.tm_hour = 0;
+            assert_eq!(format_clock(&tm, &c), "Mon 00:05:09");
+            c.twenty_four_hour = false;
+            assert_eq!(format_clock(&tm, &c), "Mon 12:05:09 AM");
+        });
     }
 }
