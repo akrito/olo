@@ -7704,6 +7704,31 @@ Something that writes a file of the person's when it runs is kept off
 in a test the way Rex keeps its panes' file (`kept_panes::on`:
 `!cfg!(test)` and not the demo), or is given its folder.
 
+For a second pass with a populated home, set `TMPDIR` to an absolute
+path on disk. Run `tools/dev/test-changed --populated-home BASE` for the
+same fast packages, `tools/dev/stay-home --populated PKG…` for a list,
+or `tools/dev/stay-home --populated --workspace` for the root workspace.
+This pass runs the test executables built by Jato. It skips ignored
+tests, doctests and the journal check.
+
+Each executable runs in its own Bubblewrap namespaces with loopback,
+a read-only checkout and a fresh copy of sam's home. The startup files
+print a greeting and change PATH. The desktop child test once ran
+Bash over SSH and saw two personal bin directories ahead of its own
+PATH. Add other examples to `SEED` in `tools/dev/stay-home` with the
+reason for each. Use made-up data only.
+
+The private `/var/tmp` has that exact name because Set Up once rewrote
+the path to its own installer there. The home, runtime folder and
+temporary folders all live under the caller's `TMPDIR`. This pass also
+counts edits to seeded files, missing files and failing tests as
+failures. If Bubblewrap can't start, the pass fails.
+
+Tests see only processes in their own PID namespace. This keeps the
+account's processes private and lets the kernel reap children that
+start a separate session. PID 1 belongs to sam there. System's
+`io_read_where_it_can_be` assumes root owns PID 1 and can fail here.
+
 Never open windows on the user's screen. `tools/dev/tsession` runs a
 headless app_server (offscreen, 2560×1600 device pixels at 2× by
 default, i.e. 1280×800 logical; drawn in software, below) and drives

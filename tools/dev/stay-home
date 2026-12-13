@@ -2,7 +2,14 @@
 """Whether a package's tests leave the account's folders alone.
 
   tools/dev/stay-home PKG…       each test program of these packages, each alone
+  tools/dev/stay-home --populated [--manifest-path PATH] PKG…
+  tools/dev/stay-home --populated --workspace
   tools/dev/stay-home self-test  the runner on made-up programs of its own: PASS or FAIL
+
+With --populated, each program gets a private home like the one on the
+release machine. This mode needs bwrap and TMPDIR. It checks for changed
+and missing files too. A failing test alone makes this mode exit 1.
+The default mode works as follows.
 
 Each test must make and remove its own folder. Anything it writes to
 the account's home, its XDG folders (config, cache, data, state) or its
@@ -36,11 +43,13 @@ the build failed, or a program couldn't run or didn't end within its
 30 minutes. The runner prints a failing program's log before removing
 its folder.
 """
+import argparse
 import json
 import os
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -64,9 +73,13 @@ WITHIN = 30 * 60
 MAX_TMPDIR_BYTES = 107 - 15 - 36
 
 
-def programs(packages, repo):
+def programs(packages, repo, manifest=None, workspace=False):
     """(label, package folder, executable) of each test program of `packages`."""
     args = ["jato", "test", "--no-run", "--message-format=json"]
+    if manifest:
+        args.extend(["--manifest-path", manifest])
+    if workspace:
+        args.append("--workspace")
     for p in packages:
         args += ["-p", p]
     built = subprocess.run(args, cwd=repo, stdout=subprocess.PIPE, text=True)
@@ -87,23 +100,111 @@ def programs(packages, repo):
     return found
 
 
-def run(folder, exe, root, log):
+# Fedora runs the suite as sam over SSH. Keep the long home separate from
+# the short runtime path that Unix sockets need. Only the tests see these.
+HOME = "/home/example.org/people/engineering/desktop/checkout-and-release-testing/sam"
+# Armada's socket budget forces Set Up to use /var/tmp at this length.
+TEMP = "/scratch/example.org/people/engineering/desktop/checkout/sam/tmp"
+START = 'export PATH="$HOME/.local/bin:$HOME/bin:$PATH"\nprintf "%s\\n" "Hello sam"\n'
+DECOY = '#!/bin/sh\necho "unexpected program from sam: $0" >&2\nexit 97\n'
+# Relative path, contents (None for a directory), permissions.
+SEED = [
+    (".bashrc", START, 0o600),                  # SSH started Bash in the desktop child PATH test.
+    (".profile", START, 0o600),                 # Login shells can also print a greeting.
+    (".local/bin/olo", DECOY, 0o700),           # An installed copy can hide the program under test.
+    (".local/bin/olo-pool-host", DECOY, 0o700),  # Providers can probe an installed helper.
+    ("bin/oa", DECOY, 0o700),                   # A second personal bin directory can win on PATH.
+    ("src/olo", None, 0o700),                  # The suite runs from a checkout under sam's home.
+    ("olo-release/bin", None, 0o700),           # The release keeps its tools beside that checkout.
+]
+
+
+def inventory(root):
+    """Check files and links without following a link out of scratch."""
+    result = {}
+    for path in root.rglob("*"):
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            # Check the directory itself, not the times its children changed.
+            result[path.relative_to(root)] = (info.st_mode, info.st_ino)
+            continue
+        # A test can replace a seeded file with a link or a pipe.
+        data = path.read_bytes() if stat.S_ISREG(info.st_mode) and info.st_size <= 4096 else None
+        result[path.relative_to(root)] = (info.st_mode, info.st_ino, info.st_size, info.st_ctime_ns, data)
+    return result
+
+
+def populated(repo, folder, exe, root):
+    home = root / "home"
+    for name, contents, mode in SEED:
+        path = home / name
+        if contents is None:
+            path.mkdir(parents=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(contents)
+        path.chmod(mode)
+    # getpwuid and getgrgid should find the same sam that HOME names.
+    uid, gid = os.getuid(), os.getgid()
+    (root / "passwd").write_text(f"sam:x:{uid}:{gid}:Sam:{HOME}:/bin/bash\n")
+    (root / "group").write_text(f"sam:x:{gid}:sam\n")
+    target = (repo / os.environ.get("CARGO_TARGET_DIR", "target")).resolve()
+    for name in ("run", "tmp", "var", "cargo", "long"):
+        (root / name).mkdir(mode=0o700)
+    env = dict(HOME=HOME, USER="sam", LOGNAME="sam", SHELL="/bin/bash", LANG="C.UTF-8",
+               PATH="/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin", SSH_CLIENT="192.0.2.1 44000 22",
+               XDG_RUNTIME_DIR="/run/sam", TMPDIR=TEMP, CARGO_MANIFEST_DIR=str(folder), **PORTS)
+    # The installer used to rewrite every occurrence of /var/tmp/ in
+    # its script. Give that literal path its own disk directory here.
+    command = ["/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session",
+               "--proc", "/proc", "--dev", "/dev", "--ro-bind", "/usr", "/usr",
+               "--bind", root / "long", TEMP, "--bind", home, HOME, "--bind", root / "run", "/run/sam",
+               "--bind", root / "tmp", "/tmp", "--bind", root / "var", "/var/tmp",
+               "--ro-bind", root / "passwd", "/etc/passwd", "--ro-bind", root / "group", "/etc/group",
+               "--ro-bind", repo, repo, "--chdir", folder]
+    # Cargo puts this path in integration tests at compile time. The
+    # bus tests bind sockets there and wired.rs builds a network fixture.
+    if (target / "tmp").is_dir():
+        command.extend(["--bind", root / "cargo", target / "tmp"])
+        env["CARGO_TARGET_TMPDIR"] = str(target / "tmp")
+    for name in ("bin", "sbin", "lib", "lib64"):
+        command.extend(["--ro-bind-try", "/" + name, "/" + name])
+    for name in ("fonts", "ld.so.cache", "localtime", "os-release", "hosts", "nsswitch.conf", "ssl"):
+        command.extend(["--ro-bind-try", "/etc/" + name, "/etc/" + name])
+    if not Path(exe).is_relative_to(repo):
+        command.extend(["--ro-bind", exe, exe])
+    command.extend(["--remount-ro", "/", "--", exe])
+    return command, env
+
+
+def run(folder, exe, root, log, repo=None):
     """`exe` run alone with the folders under `root`: what it left there
     (the folders' names as people have them), its status, its seconds."""
-    env = {k: v for k, v in os.environ.items() if k not in UNSET}
-    for var, name in FOLDERS:
-        (root / name).mkdir(parents=True)
-        env[var] = str(root / name)
-    (root / "run").chmod(0o700)
-    env.update(PORTS)
-    env["CARGO_MANIFEST_DIR"] = str(folder)
+    if repo is not None:
+        command, env = populated(repo, folder, exe, root)
+        before = inventory(root / "home")
+    else:
+        command = [exe]
+        env = {k: v for k, v in os.environ.items() if k not in UNSET}
+        for var, name in FOLDERS:
+            (root / name).mkdir(parents=True)
+            env[var] = str(root / name)
+        (root / "run").chmod(0o700)
+        env.update(PORTS)
+        env["CARGO_MANIFEST_DIR"] = str(folder)
     began = time.monotonic()
     with open(log, "wb") as out:
         try:
-            status = subprocess.run([exe], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=WITHIN).returncode
+            status = subprocess.run(command, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=WITHIN).returncode
         except subprocess.TimeoutExpired:
             status = None
-    return left(root), status, time.monotonic() - began
+    if repo is None:
+        written = left(root)
+    else:
+        after = inventory(root / "home")
+        written = sorted(f"HOME/{p}" for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+        written.extend(f"XDG_RUNTIME_DIR/{p}" for p in inventory(root / "run"))
+    return written, status, time.monotonic() - began
 
 
 def left(root):
@@ -141,14 +242,14 @@ def scratch(fallback):
         signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
-def check(found, fallback="/var/tmp"):
+def check(found, fallback="/var/tmp", repo=None):
     """Run each test program in its own folder and report what it wrote."""
     wrote, failed, stuck = {}, [], []
     for label, folder, exe in found:
         with scratch(fallback) as root:
             log = root / "log"
             try:
-                written, status, took = run(folder, exe, root, log)
+                written, status, took = run(folder, exe, root, log, repo)
             except OSError as e:
                 print(f"  could not run  {label}: {e}")
                 stuck.append(label)
@@ -170,17 +271,24 @@ def check(found, fallback="/var/tmp"):
     return wrote, failed, stuck
 
 
-def main(packages):
+def main(packages, populated=False, manifest=None, workspace=False):
     repo = Path(__file__).resolve().parents[2]
     began = time.monotonic()
-    found = programs(packages, repo)
-    print(f"stay-home: {len(found)} test programs of {', '.join(packages)}")
-    wrote, failed, stuck = check(found)
+    found = programs(packages, repo, manifest, workspace)
+    if not found and populated:
+        print("stay-home: the build returned no test programs", file=sys.stderr)
+        sys.exit(2)
+    built = time.monotonic()
+    label = "the workspace" if workspace else ", ".join(packages)
+    print(f"stay-home: {len(found)} test programs of {label}", flush=True)
+    wrote, failed, stuck = check(found, repo=repo if populated else None)
+    if populated:
+        print(f"stay-home: build {built - began:.1f} s, populated homes and tests {time.monotonic() - built:.1f} s")
     print(
         f"stay-home: {len(found)} programs in {time.monotonic() - began:.0f} s: {len(wrote)} wrote outside their own folders,"
         f" {len(failed)} had failing tests, {len(stuck)} couldn't run or end"
     )
-    sys.exit(2 if stuck else 1 if wrote else 0)
+    sys.exit(2 if stuck else 1 if wrote or (populated and failed) else 0)
 
 
 # Made-up test programs: what each does, and what stay-home must make of it.
@@ -219,6 +327,46 @@ def self_test():
         refused = subprocess.run([sys.executable, __file__, "olo-kit-base"], env=long_path, capture_output=True, text=True)
         if refused.returncode != 2 or "57 bytes" not in refused.stderr:
             wrong.append("expected a 57-byte TMPDIR to be refused before the build")
+        if os.environ.get("TMPDIR"):
+            (t / "target/tmp").mkdir(parents=True)
+            os.environ["CARGO_TARGET_DIR"] = str(t / "target")
+            # Run the same stand-ins under bwrap. Network tests need
+            # loopback, even though no host socket should be reachable.
+            cases = {
+                "loopback": """import grp, os, pwd, socket
+from pathlib import Path
+sam = pwd.getpwuid(os.getuid())
+assert sam.pw_name == "sam" and sam.pw_dir == os.environ["HOME"]
+assert grp.getgrgid(os.getgid()).gr_name == "sam"
+(Path(os.environ["CARGO_TARGET_TMPDIR"]) / "private").touch()
+assert "OLO_ARMADA_SOCK" not in os.environ
+assert "WAYLAND_DISPLAY" not in os.environ
+with socket.socket() as s:
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    socket.create_connection(s.getsockname()).close()
+""",
+                "changed": """from pathlib import Path
+home = Path.home()
+(home / ".bashrc").write_text("changed")
+(home / ".profile").unlink()
+(home / "src/olo").rmdir()
+(home / ".empty").mkdir()
+(home / ".new").symlink_to("/nowhere")
+""",
+                "failed": "raise SystemExit(1)",
+            }
+            programs = []
+            for name, script in cases.items():
+                exe = t / name
+                exe.write_text("#!/usr/bin/python3 -I\n" + script + "\n")
+                exe.chmod(0o700)
+                programs.append((name, t / "pkg", str(exe)))
+            result = check(programs, repo=t)
+            if any((t / "target/tmp").iterdir()):
+                wrong.append("a test wrote through to the build folder")
+            if result != ({"changed": ["HOME/.bashrc", "HOME/.empty", "HOME/.new", "HOME/.profile", "HOME/src/olo"]}, ["failed"], []):
+                wrong.append(f"populated homes gave {result}")
         fallback = t / "fallback"
         private = t / "private"
         fallback.mkdir()
@@ -249,6 +397,18 @@ if __name__ == "__main__":
     for sig in STOP:
         signal.signal(sig, stop)
     parent = os.environ.get("TMPDIR")
+    args = sys.argv[1:]
+    if args[:1] == ["--populated"]:
+        parser = argparse.ArgumentParser(description="Run fast tests with a populated home.")
+        parser.add_argument("--manifest-path")
+        parser.add_argument("--workspace", action="store_true")
+        parser.add_argument("packages", nargs="*")
+        opts = parser.parse_args(args[1:])
+        if opts.workspace == bool(opts.packages):
+            parser.error("give package names or --workspace")
+        if not parent or not Path(parent).is_absolute():
+            parser.error("set TMPDIR to an absolute path on disk")
+        main(opts.packages, True, opts.manifest_path, opts.workspace)
     if parent:
         size = len(os.fsencode(os.path.join(os.getcwd(), parent)))
         if size > MAX_TMPDIR_BYTES:
@@ -258,7 +418,6 @@ if __name__ == "__main__":
                 file=sys.stderr,
             )
             sys.exit(2)
-    args = sys.argv[1:]
     if args == ["self-test"]:
         self_test()
     elif args and not any(a.startswith("-") for a in args):

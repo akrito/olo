@@ -3,6 +3,7 @@
 changed modules' live ones.
 
   tools/dev/test-changed [BASE]        (default: HEAD)
+  tools/dev/test-changed --populated-home [BASE]  (extra fast pass under stay-home)
   tools/dev/test-changed --self-test   (print commands for a fixture without building)
 
 Group the files in `git diff --name-only BASE` by Cargo workspace.
@@ -54,7 +55,9 @@ from functools import cache
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent.parent
-base = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
+populated = sys.argv[1:2] == ["--populated-home"]
+args = sys.argv[2:] if populated else sys.argv[1:]
+base = args[0] if args else "HEAD"
 
 # Each changed module runs all its marked live tests together. List the
 # programs they need from other packages as (package, binary) pairs.
@@ -98,10 +101,13 @@ if [ "$1" = build ] && [ "$FAIL" = yes ]; then exit 1; fi"""
             stub.write_text("#!/bin/sh\n" + command + "\n")
             stub.chmod(0o700)
 
-        def check(expected, fail=False):
+        tool.with_name("stay-home").write_text('import sys\nprint("stay-home", *sys.argv[1:])\n')
+
+        def check(expected, fail=False, extra=False):
             env = {"PATH": folder, "CHANGED": "\n".join(changed), "FAIL": "yes" if fail else "no", "CARGO_TARGET_DIR": "dev"}
-            run = subprocess.run([sys.executable, tool], cwd=root, env=env, capture_output=True, text=True)
-            commands = [line for line in run.stdout.splitlines() if line.startswith("jato ")]
+            args = ["--populated-home"] if extra else []
+            run = subprocess.run([sys.executable, tool, *args], cwd=root, env=env, capture_output=True, text=True)
+            commands = [line for line in run.stdout.splitlines() if line.startswith(("jato ", "stay-home "))]
             print(*commands, sep="\n")
             if run.returncode != int(fail) or commands != expected or ("apps/alone/lib.rs" in changed and "apps/alone/lib.rs" not in run.stdout):
                 sys.exit(f"test-changed self-test: wrong workspace, build or test\n{run.stdout}{run.stderr}")
@@ -111,6 +117,8 @@ if [ "$1" = build ] && [ "$FAIL" = yes ]; then exit 1; fi"""
         live = " -- --ignored --show-output "
         other = [helper, helper + live + "check_helper check_plugin"]
         check([main, main + live + "check_one", *other])
+        check(["stay-home --populated olo-crash one",
+               "stay-home --populated --manifest-path tools/helper/Cargo.toml helper plugin"], extra=True)
         (root / "apps/one/lib.rs").write_text("#[test]\nfn fast() {}\n")
         for name, path in [("deskbar", "src/return_test.rs"), ("phone", "tests/service.rs"), ("armada", "src/host_setup.rs")]:
             module = root / "apps" / name / path
@@ -164,7 +172,7 @@ if not changed:
 # (The journal, where an entry was added or two items' entries were joined: what git's
 # union join of its files can leave, and every picture there. Its files are in no package.)
 journal_off = False
-if any(p.startswith("docs/journal/") or p == "tools/journal.py" for p in changed):
+if not populated and any(p.startswith("docs/journal/") or p == "tools/journal.py" for p in changed):
     print("== journal: tools/journal.py check", flush=True)
     journal_off = subprocess.run([sys.executable, str(repo / "tools" / "journal.py"), "check"], cwd=repo).returncode != 0
 
@@ -299,7 +307,7 @@ if target := os.environ.get("CARGO_TARGET_DIR"):
 for root, packages in sorted(workspaces.items()):
     relative = (root / "Cargo.toml").relative_to(repo)
     print(f"\n== workspace: {relative}")
-    live = live_tests.get(root, [])
+    live = [] if populated else live_tests.get(root, [])
     selected.update((relative, name) for _, name, _, _ in live)
     for package, files in sorted(packages.items()):
         print(f"  {package}: {', '.join(files)}")
@@ -308,6 +316,12 @@ for root, packages in sorted(workspaces.items()):
         print(f"    {package} {name}  ({why}; {rel})")
 
     workspace = [] if root == repo else ["--manifest-path", str(relative)]
+    if populated:
+        command = [sys.executable, repo / "tools/dev/stay-home", "--populated", *workspace, *sorted(packages)]
+        print("== fast tests with a populated home", flush=True)
+        if subprocess.run(command, cwd=repo).returncode:
+            failed.append(f"{relative} populated home")
+        continue
     command = ["jato", "test", "--no-fail-fast", *workspace]
     for package in sorted(packages):
         command.extend(["-p", package])
