@@ -55,7 +55,7 @@ impl ArmadaApp {
     /// the window asks whether to start fresh (one default to a window, the question's
     /// Cancel: Return goes to the first one made, and a page's was made before it).
     pub(crate) fn page_default(&self) -> bool {
-        self.settings_notice != crate::settings_notice::SettingsNotice::Asking
+        self.settings_notice != crate::settings_notice::SettingsNotice::Asking && self.fork_question().is_none()
     }
 
     /// After each message: one that put a sheet or a confirmation away (by any of the

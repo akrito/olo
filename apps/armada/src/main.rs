@@ -393,7 +393,7 @@ enum Msg {
     TerminalOpened(std::sync::Weak<ArmadaConn>, Result<Box<AgentView>, String>),
     ToggleAgentAutoApprove(bool),
     ToggleAgentKeepGoing(bool),
-    ToggleAgentFullPermissions(bool),
+    ChangeAnswered(Arc<agent_head::Question>, bool),
     /// What the terminal shown told the window (typing it refused, locked, unlocked).
     Terminal(TerminalEvent),
     /// Unlock the terminal shown (asking first), or lock it again.
@@ -719,6 +719,7 @@ struct ArmadaApp {
     /// A second's tick, only while one of them counts.
     countdown_timer: Option<olo_kit::TimerId>,
     elevation_timer: Option<(i64, olo_kit::TimerId)>,
+    elevation_clock: fn() -> i64,
     /// What the last call to the host met where it failed ("QUIC read: connection lost"):
     /// state, said while it is true, gone as soon as a call to the host succeeds again, it
     /// pushes news, or the app has connected again. (Said as a toast, it stayed after the
@@ -931,6 +932,7 @@ struct ArmadaApp {
     unlocked_terminals: HashSet<String>,
     /// Each agent's Advanced… window while it is open, by the same key.
     advanced_windows: HashMap<String, olo_kit::WindowHandle<advanced::AdvancedWindow>>,
+    asking: Option<agent_head::Asking>,
     startup_shown: Option<String>,
     details_window: Option<(olo_kit::WindowHandle<agent_head::Details>, agent_head::Details)>,
 
@@ -1134,6 +1136,7 @@ impl ArmadaApp {
             counted: HashMap::new(),
             countdown_timer: None,
             elevation_timer: None,
+            elevation_clock: olo_armada_proto::now_ms,
             call_trouble: None,
             term_sync: term_sync::TermSync::default(),
             attached_agent: None,
@@ -1251,6 +1254,7 @@ impl ArmadaApp {
             // login's too, start with none.)
             unlocked_terminals: saved.as_ref().filter(|_| olo_kit::moving::menus_offer()).map(|s| s.unlocked_terminals.iter().cloned().collect()).unwrap_or_default(),
             advanced_windows: HashMap::new(),
+            asking: None,
             startup_shown: None,
             details_window: None,
             status_message,
@@ -2752,7 +2756,7 @@ impl ArmadaApp {
     /// where it is open. (None for a shell, nor a fork's pane: neither has its settings.)
     fn open_advanced(&mut self, _cx: &mut Cx<Self>) {
         let (Some(agent), Some(conn)) = (self.current_agent(), self.conn.clone()) else { return };
-        if agent.cli == CliKind::Command || agent.lineage.read_only_fork {
+        if !agent_head::settings(&agent) {
             return;
         }
         let key = self.agent_key(&agent.tree_id, &agent.handle);
@@ -2843,7 +2847,7 @@ impl ArmadaApp {
                 .enabled(false)
                 .note(olo_kit::tr!("End elevation for {} before elevating another run.", format!("{}/{}", other.tree_id, other.handle)));
         }
-        elevation::menu(menu, reason, agent.is_some_and(|agent| agent.elevation.is_some()))
+        elevation::menu(menu, reason, agent.is_some_and(|agent| elevation::active(agent, (self.elevation_clock)()).is_some()))
     }
 
     fn open_elevation_admin(&self, target: elevation::Target, cx: &mut Cx<Self>) {
@@ -2878,9 +2882,6 @@ impl ArmadaApp {
         let has_agent = cur.is_some();
         let is_ro_fork = cur.as_ref().is_some_and(|a| a.lineage.read_only_fork);
         let is_shell = cur.as_ref().is_some_and(|a| a.cli == CliKind::Command);
-        // (Auto Approve answers nothing of a shell's, nor of a harness whose own hook reports
-        // no box (Pi): the daemon refuses it, `CliKind::auto_approve_answers`.)
-        let approves = cur.as_ref().is_some_and(|a| a.cli.auto_approve_answers());
         let live = cur.as_ref().is_some_and(|a| a.has_pty && a.state.is_live());
         let mut effort_sub = Menu::new("Effort");
         let cli = cur.as_ref().map_or(CliKind::Claude, |a| a.cli);
@@ -2906,9 +2907,6 @@ impl ArmadaApp {
             function_keys = function_keys.submenu(modified);
         }
         send_key = send_key.separator().submenu(function_keys);
-        let is_auto_approve = cur.as_ref().is_some_and(|a| a.auto_approve);
-        let is_keep_going = cur.as_ref().is_some_and(|a| a.keep_going);
-        let is_full_perms = cur.as_ref().is_some_and(|a| a.full_permissions);
         let menu = Menu::new("Agent")
             .item("Interrupt", "agent.interrupt")
             .key(".")
@@ -2919,16 +2917,8 @@ impl ArmadaApp {
             .enabled(has_agent)
             .item("Fork into New Pane", "agent.fork")
             .enabled(has_agent)
-            .separator()
-            .item("Keep It Going", "agent.keep_going")
-            .checked(is_keep_going)
-            .enabled(has_agent && !is_ro_fork)
-            .item("Auto Approve", "agent.auto_approve")
-            .checked(is_auto_approve)
-            .enabled(has_agent && !is_ro_fork && approves)
-            .item("Full Permissions (Skip Prompts)", "agent.full_permissions")
-            .checked(is_full_perms)
-            .enabled(has_agent && !is_ro_fork)
+            .separator();
+        let menu = agent_head::settings_menu(menu, cur.as_ref())
             .separator()
             .item("Compact Context", "agent.compact")
             .enabled(has_agent)
@@ -2939,15 +2929,7 @@ impl ArmadaApp {
             .item("Remove Pasted Files…", "agent.remove_pasted")
             .enabled(has_agent && !is_ro_fork && self.upload.is_none() && self.status.as_ref().is_some_and(|s| s.files))
             .separator();
-        // (The terminal's lock: the item of the one shown, or a dimmed Unlock where it has
-        // none, a shell's or a fork's. By what it shares, never by reading the terminal: its
-        // menus were said from inside it as a chord was pressed there, and reading it ended
-        // the window's thread, v2026.12.10.2.)
-        let menu = match &*self.term_lock.borrow() {
-            lock @ (Lock::Locked(_) | Lock::Unlocked(_)) => lock.menu_item(menu, "agent.toggle_lock"),
-            Lock::Open | Lock::Fork | Lock::Ended { .. } => menu.item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
-        };
-        let menu = self.elevation_menu(menu, cur.as_ref()).separator().item("Stop", "agent.stop").enabled(live);
+        let menu = self.actions_menu(menu, cur.as_ref(), false);
         // (Apart, at the foot: what can't be taken back. Off while it runs, as the host
         // refuses it then; asked about each time, Cancel the default.)
         let supported = self.status.as_ref().is_some_and(|status| status.change_harness);
@@ -2959,8 +2941,6 @@ impl ArmadaApp {
         };
         menu.item("Agent Details…", "agent.details")
             .enabled(has_agent)
-            .item("Advanced…", "agent.advanced")
-            .enabled(has_agent && !is_shell && !is_ro_fork)
             .separator()
             .item("Remove Agent…", "agent.remove")
             .enabled(has_agent && self.conn.is_some() && !cur.as_ref().is_some_and(|a| a.state.is_live()))
@@ -3600,7 +3580,8 @@ impl ArmadaApp {
             // room the name leaves, giving way before the name does.)
             let here = this.people.on_agent(&agent.tree_id, &agent.handle);
             let mut end = badge_bounds.left() - px(6.0);
-            if agent.elevation.is_some() && end - text_x > px(54.0) {
+            let has_grant = agent.elevation.is_some() && elevation::active(agent, (this.elevation_clock)()).is_some();
+            if has_grant && end - text_x > px(54.0) {
                 let at = Bounds::centered_at(point(end - px(7.0), y1), size(px(14.0), px(14.0)));
                 icons::paint(g, at, "key");
                 end -= px(18.0);
@@ -3657,7 +3638,7 @@ impl ArmadaApp {
             let with = if here.is_empty() { String::new() } else { format!(" {}", olo_kit::tr!("with {}", here.iter().map(|s| s.name.as_ref()).collect::<Vec<&str>>().join(", "))) };
             let state = if stands_in { format!("{} · ", agent_state_word(agent)) } else { String::new() };
             let fold_tag = if row_meta.folded { " (folded)" } else { "" };
-            let elevated = if agent.elevation.is_some() { olo_kit::words::tr("Elevated") } else { "" };
+            let elevated = if has_grant { olo_kit::words::tr("Elevated") } else { "" };
             cell.say(format!("{} {} {elevated} {state}{}{with}{fold_tag}", agent.handle, badge_text, sub_said));
         })
         .no_header()
@@ -3930,7 +3911,7 @@ impl ArmadaApp {
     /// where it is answered: in its terminal, under the card, which its one button gives
     /// the keyboard. Nothing in it answers the box: nothing is typed into a box the daemon
     /// can't read, by anyone. `compact`: the tab is short (a tiled third), the card one row.
-    fn unread_box_card(&mut self, agent: &AgentView, box_info: &olo_armada_proto::ApprovalBox, avail_w: f32, compact: bool, cx: &mut Cx<Self>) -> Element {
+    fn unread_box_card(&mut self, agent: &AgentView, box_info: &olo_armada_proto::ApprovalBox, avail_w: f32, compact: bool, single: bool, cx: &mut Cx<Self>) -> Element {
         use olo_kit::widgets::TextView;
         let p = theme::palette();
         let shell = matches!(box_info.tool.as_deref(), Some("Bash" | "bash"));
@@ -3984,7 +3965,7 @@ impl ArmadaApp {
             let well_w = (avail_w - 2.0 * m::CARD_INSET - 2.0 - 8.0 - title_w - button_w - 3.0 * m::TIGHT - 2.0 * TextView::MARGINS.0 - frame - 16.0).max(1.0);
             let advance = f32::from(style::text_width("0", style::MONO_SIZE, style::mono_font(FontWeight::NORMAL))).max(1.0);
             let one_row = rows.len() <= 1 && rows.first().is_none_or(|r| r.chars().count() as f32 * advance <= well_w);
-            let shown = if one_row { 1.0 } else { 2.0 };
+            let shown = if single || one_row { 1.0 } else { 2.0 };
             let row = div()
                 .flex()
                 .flex_row()
@@ -3995,6 +3976,9 @@ impl ArmadaApp {
                 .child(div().flex_shrink_0().w(px(title_w)).child(StringView::new(title).bold(true).cut(true).height(m::LABEL_ROW)))
                 .child(div().flex_1().min_w_0().h(px(shown * line + 2.0 * TextView::MARGINS.1 + frame)).child(view))
                 .child(div().flex_shrink_0().child(button));
+            if single {
+                return olo_card_compact("approval-box-card", Some(WARNING_AMBER), None, row);
+            }
             return olo_card_alert_compact("approval-box-card", None, Some(WARNING_AMBER), row);
         }
         // (As many lines tall as its rows wrap to in the well's width, four at most: what is
@@ -4073,7 +4057,11 @@ impl ArmadaApp {
         // others are, its room counted with theirs. Uncounted, a short tab with it and a
         // refusal ran Send past the page's foot, the lead's look at B4.)
         let busy = matches!(agent.state, AgentState::ProviderCapacity { .. });
-        let alerts = usize::from(agent.lineage.read_only_fork) + usize::from(matches!(agent.state, AgentState::WaitingApproval(_))) + usize::from(agent.refused.is_some()) + usize::from(busy);
+        let now = (self.elevation_clock)();
+        let countdown = elevation::active(&agent, now).map(|active| active.until_epoch_secs);
+        self.elevation_timer(countdown.map(|until| (until, now)), cx);
+        let access = agent.lineage.read_only_fork || countdown.is_some();
+        let alerts = usize::from(access) + usize::from(matches!(agent.state, AgentState::WaitingApproval(_))) + usize::from(agent.refused.is_some()) + usize::from(busy);
         let has_alert = alerts > 0;
         // Leave room for the heading above a full request and a refusal.
         // The sweep of every height checks the message bar at both folds.
@@ -4087,49 +4075,16 @@ impl ArmadaApp {
         // always keep ample readable terminal rows (even when an approval or fork alert is open).
         let compact_h = cards_compact || (has_alert && avail_h < 350.0);
 
-        let header_inner = div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(self.agent_head(&agent, avail_w - self.page_insets(), compact_h, cx));
-        let countdown = agent.elevation.as_ref().map(|active| (active.until_epoch_secs, olo_armada_proto::now_ms()));
-        self.elevation_timer(countdown, cx);
-        let header_inner = header_inner.children(countdown.map(|(until, now_ms)| {
-            let words = elevation::banner(until, now_ms);
-            let ink = warning_ink_on(p.panel_background, &p);
-            let icon = canvas(move |g, b| {
-                icons::paint_tinted(g, b, "key", ink);
-            })
-            .paint_key(style::key("agent-elevation-key"))
-            .w(px(16.0))
-            .h(px(16.0))
-            .flex_shrink_0();
-            let end = Button::new("End Now").id("end-elevation-now").small().on_click(cx.msg(Msg::ElevationEnd));
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(m::TIGHT))
-                .w_full()
-                .child(icon)
-                .child(StringView::new("Elevated").small(true).bold(true).height(m::LABEL_ROW).color(ink))
-                .child(div().flex_1().min_w_0().child(StringView::new(words).small(true).wrap(true).color(ink)))
-                .child(div().flex_shrink_0().child(end))
-        }));
-        let header_card = if compact_h { olo_card_compact("agent-head-card", None, None, header_inner) } else { olo_card("agent-head-card", None, None, header_inner) };
+        let page = avail_w - self.page_insets();
+        let header_card = self.agent_head(&agent, page, compact_h, cx);
 
         // (Tight in a short tab, the kit's own gap: 3 pt under 180 pt with an alert set the
         // alert's edges almost on the header's and the terminal's, crowded in a horizontal
         // third, and fits as well at 6.)
         let stack_gap = if compact_h { m::TIGHT } else { m::STACK };
-        // (A short tab's room, in points of its page, each part with its gap, as
-        // `the_agent_tab_fits_every_height_from_the_windows_least_with_a_box_standing` finds
-        // it at every height from the window's least, at 1×, 1.5× and 2×: the terminal's
-        // least and the message bar 66 (`FOOT_ROOM` keeps 2 more for other scales' rounding);
-        // a box's line with two rows of its words 68; the head, folded to its row, 26; what
-        // auto mode refused 38; a read-only fork's line 42; its provider busy 28. Short of
-        // room, its provider busy gives way first: it asks nothing of the person, and the
-        // head's mark and the agent's row say it waits. Then the head: an alert's line names
-        // the agent, and what the head holds is in the Agent menu (Stop, Unlock Terminal…; a
-        // key in a locked terminal offers Unlock too). Then what holds the agent stays, a
-        // box standing or else what auto mode refused, and the rest gives way to it, the
-        // fork's line before the refusal's; each is said again once the box is answered.)
+        // Each row includes the gap below it. Keep a grant or the
+        // destination of a fork even when the head has to give way.
+        // The height sweep checks Send and the terminal through each fold.
         const FOOT_ROOM: f32 = 68.0;
         const BOX_ROOM: f32 = 68.0;
         const HEAD_ROOM: f32 = 26.0;
@@ -4139,60 +4094,16 @@ impl ArmadaApp {
         let box_standing = matches!(agent.state, AgentState::WaitingApproval(_));
         let box_room = if box_standing { BOX_ROOM } else { 0.0 };
         let refusal_room = if agent.refused.is_some() { REFUSAL_ROOM } else { 0.0 };
-        let fork_room = if agent.lineage.read_only_fork { FORK_ROOM } else { 0.0 };
+        let fork_room = if access { FORK_ROOM } else { 0.0 };
         let busy_gives_way = busy && avail_h < FOOT_ROOM + HEAD_ROOM + BUSY_ROOM + box_room + refusal_room + fork_room;
         let head_gives_way = alerts > usize::from(busy) && avail_h < FOOT_ROOM + HEAD_ROOM + box_room + refusal_room + fork_room;
-        let fork_gives_way = (box_standing || agent.refused.is_some()) && avail_h < FOOT_ROOM + box_room + refusal_room + fork_room;
-        let refusal_gives_way = box_standing && avail_h < FOOT_ROOM + box_room + refusal_room;
+        let refusal_gives_way = box_standing && avail_h < FOOT_ROOM + box_room + refusal_room + fork_room;
         let mut col = div().flex().flex_col().gap(px(stack_gap)).size_full().children((!head_gives_way).then_some(header_card));
-
-        // Read-only fork stated ONCE as a calm BeOS caution alert (compact 1-row banner on short height!).
-        if agent.lineage.read_only_fork && !fork_gives_way {
-            let parent_id = agent.lineage.fork_of_session_id.as_deref().unwrap_or("original");
-            let parent_owner = agent.parent_handle.as_deref().unwrap_or("lead");
-            let fork_alert = if cards_compact {
-                // 8pt outer vertical padding = 1pt border + 4pt clearance + 3pt default button ring.
-                olo_card_alert_compact(
-                    "fork-alert-card",
-                    None,
-                    Some(WARNING_AMBER),
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(m::SPACING))
-                        .w_full()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(m::TIGHT))
-                                .flex_1()
-                                .min_w_0()
-                                .child(status_mark_el(StatusMark::Warning, p.panel_background))
-                                .child(StringView::new(olo_kit::tr!("Read-only fork of {} · writes stay routed to {}", parent_id, parent_owner)).small(true).cut_words(true).height(m::LABEL_ROW)),
-                        )
-                        .child(Button::new("Make It the Lead").small().default(self.page_default()).on_click(cx.msg(Msg::AdoptFork))),
-                )
-            } else {
-                beos_alert_card(
-                    "fork-alert-card",
-                    "warning",
-                    WARNING_AMBER,
-                    olo_kit::tr!("Read-Only Fork of Session {}", parent_id),
-                    vec![
-                        StringView::new(olo_kit::tr!("What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.", parent_owner, parent_owner))
-                            .small(true)
-                            .dim(true)
-                            .wrap(true)
-                            .into_element(),
-                    ],
-                    button_row().child(Button::new("Make It the Lead").default(self.page_default()).on_click(cx.msg(Msg::AdoptFork))),
-                )
-            };
-            col = col.child(fork_alert);
+        if let Some(until) = countdown {
+            col = col.child(self.access_banner(until, now, page, cx));
+        }
+        if agent.lineage.read_only_fork {
+            col = col.child(self.fork_banner(&agent, page, cx));
         }
 
         // Standing approval box as a clean BeOS alert: full 32pt BeOS card at normal height,
@@ -4203,7 +4114,10 @@ impl ArmadaApp {
         if let AgentState::WaitingApproval(ref box_info) = agent.state
             && box_info.unread
         {
-            let card = self.unread_box_card(&agent, box_info, avail_w, cards_compact, cx);
+            // With a grant or fork in the shortest tile, keep the whole
+            // call selectable in a one-line well above the terminal.
+            let single = access && avail_h < FOOT_ROOM + BOX_ROOM + FORK_ROOM;
+            let card = self.unread_box_card(&agent, box_info, page, cards_compact, single, cx);
             col = col.child(card);
         } else if let AgentState::WaitingApproval(ref box_info) = agent.state {
             // (What the box asks, in its own words: its question as the title, anything it
@@ -5023,10 +4937,7 @@ impl View for ArmadaApp {
                 let next = !self.current_agent().is_some_and(|a| a.auto_approve);
                 self.message(Msg::ToggleAgentAutoApprove(next), cx);
             }
-            "agent.full_permissions" => {
-                let next = !self.current_agent().is_some_and(|a| a.full_permissions);
-                self.message(Msg::ToggleAgentFullPermissions(next), cx);
-            }
+            "agent.full_permissions" => self.ask_change(false, cx),
             "effort.low" => self.message(Msg::SetEffort(Effort::Low), cx),
             "effort.medium" => self.message(Msg::SetEffort(Effort::Medium), cx),
             "effort.high" => self.message(Msg::SetEffort(Effort::High), cx),
@@ -5245,6 +5156,7 @@ impl View for ArmadaApp {
     fn message(&mut self, msg: Msg, cx: &mut Cx<Self>) {
         let asked = self.asking_in_page();
         self.handle(msg, cx);
+        self.check_question(cx);
         self.keyboard_after(asked, cx);
         self.tell_hosts_dialog();
         self.say_where(cx);
@@ -5909,7 +5821,7 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             Msg::ToggleAgentAutoApprove(val) => {
-                let Some(agent) = self.current_agent() else { return };
+                let Some(agent) = self.current_agent().filter(|a| agent_head::settings(a) && a.cli.auto_approve_answers()) else { return };
                 {
                     self.run_daemon_action(
                         Request::AgentSetAssist {
@@ -5927,7 +5839,7 @@ impl ArmadaApp {
                 }
             }
             Msg::ToggleAgentKeepGoing(val) => {
-                let Some(agent) = self.current_agent() else { return };
+                let Some(agent) = self.current_agent().filter(agent_head::settings) else { return };
                 {
                     self.run_daemon_action(
                         Request::AgentSetAssist {
@@ -5944,24 +5856,7 @@ impl ArmadaApp {
                     );
                 }
             }
-            Msg::ToggleAgentFullPermissions(val) => {
-                let Some(agent) = self.current_agent() else { return };
-                {
-                    self.run_daemon_action(
-                        Request::AgentSetAssist {
-                            tree_id: agent.tree_id,
-                            handle: agent.handle,
-                            auto_approve: None,
-                            keep_going: None,
-                            full_permissions: Some(val),
-                            keep_going_message: None,
-                            account_mcp: None,
-                        },
-                        olo_kit::words::tr("Full permissions updated; restarting agent seamlessly with verified resume."),
-                        cx,
-                    );
-                }
-            }
+            Msg::ChangeAnswered(question, yes) => self.answer_change(question, yes, cx),
             which @ (Msg::OpenVaultImportDialog | Msg::OpenVaultAddDialog) => {
                 let Some(conn) = self.conn.clone() else {
                     self.say(olo_kit::words::tr("Connect to a host before adding to its Vault.").into(), true, cx);
@@ -6858,7 +6753,7 @@ impl ArmadaApp {
             Msg::ElevationPick(target) => self.open_elevation_admin(target, cx),
             Msg::ElevationEnd => {
                 if let (Some(agent), Some(conn)) = (self.current_agent(), self.conn.clone())
-                    && let Some(active) = agent.elevation
+                    && let Some(active) = elevation::active(&agent, (self.elevation_clock)()).cloned()
                 {
                     let host = self.host_key();
                     cx.work(
@@ -6948,13 +6843,7 @@ impl ArmadaApp {
                     self.run_daemon_action(Request::VerbCompact { tree_id: a.tree_id, handle: a.handle }, olo_kit::words::tr("Compact sent."), cx);
                 }
             }
-            Msg::AdoptFork => {
-                if let Some(a) = self.current_agent() {
-                    {
-                        self.run_daemon_action(Request::TreeAdopt { tree_id: a.tree_id, new_owner_handle: a.handle, from_fork: true }, olo_kit::words::tr("This fork is the project’s lead now."), cx);
-                    }
-                }
-            }
+            Msg::AdoptFork => self.ask_change(true, cx),
             Msg::SetEffort(effort) => {
                 if let Some(a) = self.current_agent() {
                     let said = if a.cli == CliKind::Codex { ActionSaid::CodexEffort } else { ActionSaid::Daemons { otherwise: olo_kit::words::tr("Effort updated.").into() } };
@@ -10841,15 +10730,14 @@ mod tree_rows {
         assert_eq!(picker(&window), "This Computer", "a far host's own name is shown as written");
         let lines = drawn(&window);
         assert!(lines.iter().any(|line| line == "Warten auf This Computer …"), "{lines:?}");
-        // (The agent's head at every width: its row of boxes and Erweitert … gives way where
-        // it doesn't fit in German. Under a fixed 540 alone it ran 17 pt past the card's inset,
-        // 11 pt from the window's edge, in a vertical half.)
+        // Both menus stay inside the window when the sidebar or the tabs fold.
         ask(&window, |app, cx| {
             app.waiting_said = false;
             app.tab = MainTab::Agent;
             cx.invalidate();
         });
-        let advanced = olo_kit::words::tr("Advanced…");
+        let settings = olo_kit::words::tr("Settings");
+        let actions = olo_kit::words::tr("Actions");
         let mut shown = 0;
         for width in (560..=1060u32).step_by(2) {
             let width = width as f32;
@@ -10860,12 +10748,16 @@ mod tree_rows {
                 std::thread::sleep(Duration::from_millis(2));
             }
             ask(&window, |_, _| ());
-            if let Some(button) = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(advanced)) {
+            let nodes = olo_kit::lint::nodes(&window);
+            let button = |word: &str| nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(word));
+            let last = button(actions).expect("the Actions menu");
+            assert!(last.x + last.width <= width - m::WINDOW_INSET, "{width}: {actions} reaches into the window inset");
+            if let Some(first) = button(settings) {
                 shown += 1;
-                assert!(button.x + button.width <= width - m::WINDOW_INSET, "{width}: {advanced} ends at {}, in the window's inset", button.x + button.width);
+                assert!(first.x + first.width <= last.x - m::TIGHT, "{width}: the two menus crowd each other");
             }
         }
-        assert!(shown > 0, "{advanced} never shown: the agent's head isn't drawn, or its row gave way at every width");
+        assert!(shown > 0, "{settings} never shown");
         window.close();
 
         // Manage Hosts: the name shown, in German for this computer and as written for the
@@ -12206,6 +12098,140 @@ mod tree_rows {
         assert!(wrong.is_empty(), "{} of {looked} heights:\n{}", wrong.len(), wrong.join("\n"));
     }
 
+    fn open_settings(window: &WindowHandle<ArmadaApp>) -> Menu {
+        let node = olo_kit::lint::nodes(window).into_iter().find(|n| n.name.as_deref() == Some("Settings") && n.role == "Button").expect("Settings over the terminal");
+        let at = olo_kit::point(px(node.x + node.width / 2.0), px(node.y + node.height / 2.0));
+        ask(window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display took the move");
+        for down in [true, false] {
+            ask(window, move |_, cx| cx.headless_button(at, olo_kit::MouseButton::Left, down)).recv_timeout(WAIT).expect("the display took the click");
+        }
+        ask(window, |_, cx| olo_kit::menu::shown(cx)).expect("Settings opened its menu")
+    }
+
+    #[test]
+    fn changing_permissions_waits_for_confirmation() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, asked, _dir) = app_on_a_host(1060.0, 680.0);
+        ask(&window, |app, cx| {
+            app.agents = vec![agent("sam", AgentState::Working)];
+            app.choose_agent("sam".into());
+            assert!(app.command("agent.full_permissions", cx));
+            assert_eq!(app.actions_out, 0, "the setting changed before the person confirmed it");
+        });
+        assert!(!asked.try_iter().any(|r| matches!(r, Request::AgentSetAssist { .. })));
+        use olo_kit::widgets::alert::AlertMessage;
+        let press = |button| ask(&window, move |app, cx| {
+            let alert = app.asking.as_ref().expect("a question").alert.expect("a confirmation over the app");
+            alert.update(cx, |alert, cx| alert.message(AlertMessage::Choose(button), cx)).expect("an open confirmation");
+        });
+        press(1);
+        ask(&window, |app, _| assert!(app.asking.is_none() && app.actions_out == 0));
+        let settings = open_settings(&window);
+        assert!(settings.find_action("agent.full_permissions").unwrap().enabled);
+        assert!(ask(&window, |_, cx| olo_kit::menu::choose_shown(cx, "agent.full_permissions")));
+        ask(&window, |app, cx| {
+            let first = app.asking.as_ref().unwrap().question.clone();
+            app.command("agent.full_permissions", cx);
+            app.message(Msg::ChangeAnswered(first, true), cx);
+            assert_eq!(app.actions_out, 0, "a superseded answer was accepted");
+            let replaced = app.asking.as_ref().unwrap().question.clone();
+            app.agents[0].pty_id = Some("another".into());
+            app.message(Msg::ChangeAnswered(replaced, true), cx);
+            assert_eq!(app.actions_out, 0, "a new run took an old answer");
+            app.command("agent.full_permissions", cx);
+        });
+        assert!(!asked.try_iter().any(|r| matches!(r, Request::AgentSetAssist { .. })));
+        press(0);
+        let set = loop {
+            let request = asked.recv_timeout(WAIT).expect("a confirmed change reaches the host");
+            if matches!(request, Request::AgentSetAssist { .. }) {
+                break request;
+            }
+        };
+        assert!(matches!(set, Request::AgentSetAssist { tree_id, handle, auto_approve: None, keep_going: None, full_permissions: Some(true), .. } if tree_id == "t" && handle == "sam"));
+        window.close();
+    }
+
+    #[test]
+    fn adopting_the_fork_names_both_agents_before_the_lead_changes() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, asked, _dir) = app_on_a_host(1060.0, 680.0);
+        ask(&window, |app, cx| {
+            let mut fork = agent("sam", AgentState::Idle);
+            fork.lineage.read_only_fork = true;
+            fork.lineage.fork_of_session_id = Some("amber-project".into());
+            fork.parent_handle = Some("ana".into());
+            let mut tree = crate::projects::test_host::project("t", "Amber", 2);
+            tree.owner_role_handle = Some("ana".into());
+            app.trees = vec![tree];
+            app.agents = vec![agent("ana", AgentState::Idle), fork];
+            app.choose_agent("sam".into());
+            assert!(app.command("tree.adopt", cx));
+        });
+        let nodes = olo_kit::lint::nodes(&window);
+        assert!(nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Cancel")));
+        assert!(nodes.iter().any(|n| n.name.as_deref().is_some_and(|s| s.contains("sam") && s.contains("ana"))));
+        assert!(!asked.try_iter().any(|r| matches!(r, Request::TreeAdopt { .. })));
+        ask(&window, |app, cx| {
+            let old = app.fork_question().unwrap().clone();
+            app.choose_agent("ana".into());
+            app.message(Msg::ChangeAnswered(old, true), cx);
+            assert_eq!(app.actions_out, 0, "the old confirmation followed the selection");
+            app.choose_agent("sam".into());
+            app.command("tree.adopt", cx);
+            let yes = app.fork_question().unwrap().clone();
+            app.message(Msg::ChangeAnswered(yes, true), cx);
+        });
+        let request = loop {
+            let request = asked.recv_timeout(WAIT).expect("a confirmed adoption reaches the host");
+            if matches!(request, Request::TreeAdopt { .. }) {
+                break request;
+            }
+        };
+        assert!(matches!(request, Request::TreeAdopt { tree_id, new_owner_handle, from_fork: true } if tree_id == "t" && new_owner_handle == "sam"));
+        window.close();
+    }
+
+    #[test]
+    fn a_short_agent_tab_keeps_the_grant_and_its_stop_with_a_request() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, asked, _dir) = app_on_a_host(1060.0, MIN_HEIGHT);
+        ask(&window, |app, cx| {
+            let mut sam = b3_agent("sam");
+            sam.state = AgentState::WaitingApproval(serde_json::from_value(serde_json::json!({
+                "approval_id":"ask", "tool":"Bash", "command":"make test", "summary":"Run the tests?",
+                "raw_box":"", "raised_at":0, "choices":[], "unread":true
+            })).unwrap());
+            app.elevation_clock = || 0;
+            sam.elevation = Some(olo_armada_proto::ElevationView { until_epoch_secs: 900, generation: 7 });
+            app.agents = vec![sam];
+            app.choose_agent("sam".into());
+            cx.invalidate();
+        });
+        let nodes = olo_kit::lint::nodes(&window);
+        let shows = |word: &str| nodes.iter().any(|n| n.name.as_deref().is_some_and(|s| s.contains(word)));
+        assert!(shows("Answer in Terminal"));
+        assert!(shows("min left"), "the request hid the remaining time");
+        assert!(shows("End Elevation"));
+        ask(&window, |app, cx| {
+            let mut next = app.current_agent().unwrap();
+            let grant = next.elevation.as_mut().unwrap();
+            grant.until_epoch_secs += 300;
+            grant.generation = 8;
+            next.updated_at += 1;
+            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(next))), cx);
+            assert!(app.command("agent.elevation_end", cx));
+        });
+        loop {
+            let request = asked.recv_timeout(WAIT).expect("End Elevation should reach the host");
+            if let Request::ElevationEnd { handle, generation, .. } = request {
+                assert_eq!((handle.as_str(), generation), ("sam", 8));
+                break;
+            }
+        }
+        window.close();
+    }
+
     #[test]
     fn the_agent_head_follows_activity_and_keeps_details_when_narrow() {
         let _lint = olo_kit::lint::Lint::new();
@@ -12414,6 +12440,9 @@ mod tree_rows {
             let (window, advanced, _dir, _) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
             let item = ask(&window, |app, _| app.agent_menu().find_action("agent.auto_approve").map(|a| a.enabled));
             assert_eq!(item, Some(answers), "{cli:?}: the Agent menu's Auto Approve");
+            let settings = open_settings(&window);
+            assert_eq!(settings.find_action("agent.auto_approve").unwrap().enabled, answers);
+            assert_eq!(settings.items.iter().any(|i| matches!(i, olo_kit::menu::MenuItem::Action(note) if note.informational && note.english.as_ref() == why)), !answers);
             // (Told as the host tells it, after the stand-in host's own answer of a Claude Code
             // agent to the window's probe.)
             let told = AgentView { updated_at: shown.updated_at + 1_000_000, ..shown };
@@ -12553,19 +12582,13 @@ mod tree_rows {
         }
     }
 
-    /// Keep It Going is one setting, turned on and off in its pane of the Advanced window,
-    /// by the box above the terminal (and Agent ▸ Keep It Going, the same message): each
-    /// sends the daemon the same request, the one that sets it alone (no words riding
-    /// along to wipe the agent's own, no other box's setting), and each follows what the
-    /// daemon then says of the agent.
+    /// A change from Advanced reaches the Agent menu, and a change there reaches Advanced.
     #[test]
-    fn keep_it_going_is_one_setting_in_its_pane_and_above_the_terminal() {
+    fn keep_it_going_is_one_setting_in_its_pane_and_menu() {
         let _lint = olo_kit::lint::Lint::new();
         let dir = crate::test_dir::TestDir::new("keep-going-test");
         let sock = dir.join("d.sock");
-        // (A host that lists agent a, as the app reads it again after the head's box: one
-        // that listed none had the app close a's Advanced window, now and then before the
-        // test's last look at it.)
+        // The host lists the agent on refresh so its Advanced window stays open.
         let asked = agent_host(&sock, Arc::new(std::sync::Mutex::new(Some(vec![agent("a", AgentState::Idle)]))));
         let user = UserIdentity { handle: "zoe".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default(), wait: crate::transport::ANSWER_WAIT });
@@ -12588,29 +12611,26 @@ mod tree_rows {
             }
         };
         let pane = "Keep a going when it stops with work left";
-        let head = "Keep It Going";
-
         assert_eq!(press_box(&advanced, pane), Some(false), "the pane's box read the agent's setting");
-        assert_eq!(next_set(), set(true), "the pane's box sent another request than the head's");
-        assert!(box_reads(&advanced, pane, true), "the pane's box didn't follow the daemon's answer");
-        // (What the daemon says to every app once it is set.)
+        assert_eq!(next_set(), set(true));
+        assert!(box_reads(&advanced, pane, true));
         let mut on = agent("a", AgentState::Idle);
         (on.keep_going, on.updated_at) = (true, 1);
-        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(on))), cx));
-        assert!(box_reads(&window, head, true), "the head's box didn't follow the pane's");
-
-        assert_eq!(press_box(&window, head), Some(true));
-        assert_eq!(next_set(), set(false), "the head's box sent another request");
+        ask(&window, move |app, cx| {
+            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(on))), cx);
+            assert!(app.agent_menu().find_action("agent.keep_going").unwrap().checked);
+            assert!(app.command("agent.keep_going", cx));
+        });
+        assert_eq!(next_set(), set(false));
         let mut off = agent("a", AgentState::Idle);
         (off.keep_going, off.updated_at) = (false, 2);
         ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(off))), cx));
-        // (The head's box is an action, after which the app reads the host again: that read
-        // applied first, before the pane's box is read, every time.)
+        // Wait for the refresh after the command before reading the pane.
         let until = std::time::Instant::now() + WAIT;
         while ask(&window, |app, _| app.actions_out) > 0 && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(box_reads(&advanced, pane, false), "the pane's box didn't follow the head's");
+        assert!(box_reads(&advanced, pane, false), "the pane didn't follow the menu");
         advanced.close();
         window.close();
     }

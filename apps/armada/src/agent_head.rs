@@ -32,6 +32,8 @@ fn warnings(agent: &AgentView, unlocked: bool) -> Vec<&'static str> {
     if agent.cli != CliKind::Command {
         if agent.full_permissions && !agent.lineage.read_only_fork {
             words.push(olo_kit::words::tr("Full Permissions"));
+        } else if agent.restart_pending {
+            words.push(olo_kit::words::tr("Changes at next start"));
         }
         if agent.lineage.started_with.as_ref().is_some_and(|with| with.codex_unhooked.is_some()) {
             words.push(olo_kit::words::tr("Without Hooks"));
@@ -111,6 +113,11 @@ impl ArmadaApp {
             }
         }
         let name_w = label_width(&agent.handle, style::PLAIN_SIZE, FontWeight::BOLD);
+        let settings_width = button_width("Settings", true) + MENU_MARK_ROOM + m::TIGHT;
+        let show_settings = settings(agent) && left >= settings_width + name_w.min(100.0) + state_w + m::TIGHT;
+        if show_settings {
+            left -= settings_width;
+        }
         let prog_w = label_width(program, style::SMALL_SIZE, FontWeight::NORMAL) + m::TIGHT;
         let show_program = name_w + prog_w + state_w + m::TIGHT <= left;
         if show_program {
@@ -137,24 +144,18 @@ impl ArmadaApp {
         let head = olo_kit::person::MARK_HEAD;
         if !here.is_empty() && spare >= head + m::TIGHT {
             row = row.child(people_marks(here.to_vec(), head, style::Align::Right, None));
+            spare -= head + m::TIGHT;
         }
-        // (A start waiting for Codex is under way: its Stop withdraws it.)
-        let is_running = (agent.has_pty || agent.start_waits.is_some()) && !matches!(agent.state, AgentState::Stopped | AgentState::Done | AgentState::Exited { .. });
-        let actions = match &*self.term_lock.borrow() {
-            lock @ (Lock::Locked(_) | Lock::Unlocked(_)) => lock.menu_item(Menu::new("Actions"), "agent.toggle_lock"),
-            _ => Menu::new("Actions").item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
-        };
-        let mut actions = self.elevation_menu(actions, Some(agent)).separator();
-        if !is_running {
-            actions = actions.item("Start", "agent.start");
+        let mut menus = div().flex().flex_row().items_center().gap(px(m::TIGHT)).flex_shrink_0();
+        if show_settings {
+            let summary = settings_summary(agent);
+            if !summary.is_empty() && label_width(&summary, style::SMALL_SIZE, FontWeight::NORMAL) + m::TIGHT <= spare {
+                menus = menus.child(StringView::new(summary).small(true).dim(true).beside(style::PLAIN_SIZE).height(HEAD_ROW));
+            }
+            menus = menus.child(menu_button("Settings", "agent-settings", settings_menu(Menu::new("Settings"), Some(agent)), cx));
         }
-        let actions = actions.item("Stop", "agent.stop").enabled(is_running);
-        let view = cx.view_ref();
-        let actions = Button::new("Actions").id("agent-actions").menu().small().beside(style::PLAIN_SIZE).on_click(move |_: &olo_kit::ClickEvent, wcx| {
-            let bounds = wcx.listener_bounds();
-            olo_kit::menu::popup(wcx, actions.clone(), bounds, olo_kit::Corner::BottomLeft, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
-        });
-        let title = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().h(px(HEAD_ROW)).child(row).child(div().flex_shrink_0().child(actions));
+        menus = menus.child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
+        let title = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().h(px(HEAD_ROW)).child(row).child(menus);
         div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(title).children(below.into_iter().map(caution_state)).into_element()
     }
 
@@ -193,49 +194,9 @@ impl ArmadaApp {
         if let Some(said) = agent.keep_going_rested.filter(|_| agent.keep_going && agent.cli != CliKind::Command) {
             under = under.child(StringView::new(advanced::rested_said(&agent.handle, said)).small(true).cut_words(true).height(m::LABEL_ROW));
         }
-        let boxes_w =
-            ["Auto Approve", "Keep It Going", "Full Permissions"].map(olo_kit::widgets::check_box_width).iter().sum::<f32>() + olo_kit::widgets::button_width("Advanced…", true) + 4.0 * m::SPACING;
-        let line3: Option<Element> = if agent.cli == CliKind::Command || agent.lineage.read_only_fork || room < boxes_w {
-            None
-        } else {
-            Some(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(m::SPACING))
-                    .w_full()
-                    .h(px(m::CONTROL_HEIGHT))
-                    .child(
-                        CheckBox::new("Auto Approve", agent.auto_approve)
-                            .height(m::CONTROL_HEIGHT)
-                            .enabled(agent.cli.auto_approve_answers())
-                            .tip(launch_lead_dialog::auto_approve_tip(agent.cli, agent.full_permissions))
-                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentAutoApprove(*v))),
-                    )
-                    .child(
-                        CheckBox::new("Keep It Going", agent.keep_going)
-                            .height(m::CONTROL_HEIGHT)
-                            .tip("Nudge the agent to continue working whenever its turn ends while unfinished.")
-                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentKeepGoing(*v))),
-                    )
-                    .child(
-                        CheckBox::new("Full Permissions", agent.full_permissions)
-                            .height(m::CONTROL_HEIGHT)
-                            .tip("Skip all harness approval prompts. Restarts gracefully when idle and resumes.")
-                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentFullPermissions(*v))),
-                    )
-                    // (Its own settings, in a window of their own: Agent ▸ Advanced… too.)
-                    .child(div().flex_1())
-                    .child(Button::new("Advanced…").small().beside(style::PLAIN_SIZE).on_click(cx.msg(Msg::OpenAdvanced)))
-                    .into_element(),
-            )
-        };
-
-        if facts.is_empty() && sources.is_empty() && line3.is_none() && agent.keep_going_rested.is_none() {
+        if facts.is_empty() && sources.is_empty() && agent.keep_going_rested.is_none() {
             return head.into_element();
         }
-        under = under.children(line3);
         head.child(under).into_element()
     }
 }
@@ -359,5 +320,268 @@ impl View for Details {
             body = body.child(StringView::new("Startup settings").bold(true).height(m::LABEL_ROW)).children(self.startup.iter().map(|s| StringView::new(s.clone()).wrap(true).into_element()));
         }
         body.child(button_row().child(Button::new("Close").default(true).on_click(cx.msg(None)))).into_element()
+    }
+}
+
+/// A question belongs to one agent in one run on one connection.
+/// A host may reconnect or reuse a handle while the question is open.
+#[derive(Clone)]
+pub(super) struct Run {
+    conn: std::sync::Weak<ArmadaConn>,
+    tree: String,
+    id: String,
+    handle: String,
+    pty: Option<String>,
+}
+
+impl Run {
+    pub(super) fn new(app: &ArmadaApp, a: &AgentView) -> Option<Self> {
+        Some(Self {
+            conn: Arc::downgrade(app.conn.as_ref()?),
+            tree: a.tree_id.clone(),
+            id: a.agent_id.clone(),
+            handle: a.handle.clone(),
+            pty: a.pty_id.clone(),
+        })
+    }
+
+    pub(super) fn matches(&self, app: &ArmadaApp, a: &AgentView) -> bool {
+        app.conn.as_ref().is_some_and(|conn| self.conn.ptr_eq(&Arc::downgrade(conn)))
+            && app.active_tree.as_ref() == Some(&self.tree)
+            && a.agent_id == self.id
+            && a.tree_id == self.tree
+            && a.handle == self.handle
+            && a.pty_id == self.pty
+    }
+}
+
+#[derive(PartialEq)]
+pub(super) enum Change {
+    Permissions(bool),
+    Lead(Option<String>),
+}
+
+pub(super) struct Question {
+    run: Run,
+    change: Change,
+}
+
+pub(super) struct Asking {
+    pub(super) question: Arc<Question>,
+    pub(super) alert: Option<olo_kit::LocalWindow<olo_kit::widgets::Alert>>,
+}
+
+impl ArmadaApp {
+    fn proposed(&self, a: &AgentView) -> Option<Change> {
+        if a.cli == CliKind::Command {
+            None
+        } else if a.lineage.read_only_fork {
+            Some(Change::Lead(self.project_lead().map(|lead| lead.handle.clone())))
+        } else {
+            Some(Change::Permissions(!a.full_permissions))
+        }
+    }
+
+    fn drop_question(&mut self, cx: &mut Cx<Self>) {
+        if let Some(alert) = self.asking.take().and_then(|asking| asking.alert)
+            && alert.is_open(cx)
+        {
+            alert.close(cx);
+        }
+    }
+
+    pub(super) fn check_question(&mut self, cx: &mut Cx<Self>) {
+        if let Some(open) = &self.asking
+            && ((matches!(open.question.change, Change::Lead(_)) && self.tab != MainTab::Agent)
+                || !self.current_agent().is_some_and(|a| open.question.run.matches(self, &a) && self.proposed(&a).as_ref() == Some(&open.question.change)))
+        {
+            self.drop_question(cx);
+        }
+    }
+
+    pub(super) fn ask_change(&mut self, fork: bool, cx: &mut Cx<Self>) {
+        let Some(a) = self.current_agent() else { return };
+        let (Some(run), Some(change)) = (Run::new(self, &a), self.proposed(&a)) else { return };
+        if fork != matches!(change, Change::Lead(_)) {
+            return;
+        }
+        // The Project and Agent menus work from every tab. The fork
+        // question needs the Agent tab because it appears in the page.
+        if fork && self.tab != MainTab::Agent {
+            self.message(Msg::SelectTab(0), cx);
+        }
+        self.drop_question(cx);
+        let question = Arc::new(Question { run, change });
+        let alert = if let Change::Permissions(enable) = question.change {
+            let (ask, yes) = if enable {
+                (olo_kit::tr!("Turn on Full Permissions for {}?", a.handle), "Turn On")
+            } else {
+                (olo_kit::tr!("Turn off Full Permissions for {}?", a.handle), "Turn Off")
+            };
+            let effect = olo_kit::words::tr("Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.");
+            let when = if a.has_pty && a.state.is_live() {
+                olo_kit::words::tr("The agent restarts when idle to apply this change.")
+            } else {
+                olo_kit::words::tr("This change applies the next time the agent starts.")
+            };
+            let to = cx.messenger();
+            let which = question.clone();
+            olo_kit::widgets::open_alert(cx, "Full Permissions", "warning", &format!("{ask}\n\n{effect}\n\n{when}"), &[yes, "Cancel"], move |choice, _| {
+                to.send(Msg::ChangeAnswered(which.clone(), *choice == Some(0)));
+            })
+        } else {
+            None
+        };
+        if fork || alert.is_some() {
+            self.asking = Some(Asking { question, alert });
+        }
+        cx.invalidate();
+    }
+
+    pub(super) fn answer_change(&mut self, which: Arc<Question>, yes: bool, cx: &mut Cx<Self>) {
+        if !self.asking.as_ref().is_some_and(|q| Arc::ptr_eq(&q.question, &which)) {
+            return;
+        }
+        self.drop_question(cx);
+        cx.invalidate();
+        let Some(a) = self.current_agent().filter(|a| yes && which.run.matches(self, a) && self.proposed(a).as_ref() == Some(&which.change)) else { return };
+        match which.change {
+            Change::Lead(_) => self.run_daemon_action(Request::TreeAdopt { tree_id: a.tree_id, new_owner_handle: a.handle, from_fork: true }, olo_kit::words::tr("This fork is the project’s lead now."), cx),
+            Change::Permissions(enable) => self.run_daemon_action(Request::AgentSetAssist {
+                tree_id: a.tree_id,
+                handle: a.handle,
+                auto_approve: None,
+                keep_going: None,
+                full_permissions: Some(enable),
+                keep_going_message: None,
+                account_mcp: None,
+            }, olo_kit::words::tr("Full Permissions updated."), cx),
+        }
+    }
+
+    pub(super) fn fork_question(&self) -> Option<&Arc<Question>> {
+        self.asking.as_ref().map(|a| &a.question).filter(|q| matches!(q.change, Change::Lead(_)))
+    }
+}
+
+pub(super) fn settings(a: &AgentView) -> bool {
+    a.cli != CliKind::Command && !a.lineage.read_only_fork
+}
+
+fn settings_summary(a: &AgentView) -> String {
+    let mut on = Vec::new();
+    if a.auto_approve && a.cli.auto_approve_answers() {
+        on.push(olo_kit::words::tr("Auto Approve"));
+    }
+    if a.keep_going {
+        on.push(if a.keep_going_rested.is_some() { olo_kit::words::tr("Keep It Going paused") } else { olo_kit::words::tr("Keep It Going") });
+    }
+    on.join(" · ")
+}
+
+pub(super) fn settings_menu(mut menu: Menu, agent: Option<&AgentView>) -> Menu {
+    let available = agent.is_some_and(settings);
+    let supported = agent.is_some_and(|a| a.cli.auto_approve_answers());
+    menu = menu.item("Auto Approve", "agent.auto_approve").checked(agent.is_some_and(|a| a.auto_approve)).enabled(available && supported);
+    if available && !supported {
+        menu = menu.note(olo_kit::words::tr("Auto Approve answers only a box its harness’s own hook reports, and Pi has no such hook."));
+    }
+    menu.item("Keep It Going", "agent.keep_going")
+        .checked(agent.is_some_and(|a| a.keep_going))
+        .enabled(available)
+        .separator()
+        .item("Full Permissions…", "agent.full_permissions")
+        .checked(agent.is_some_and(|a| a.full_permissions))
+        .enabled(available)
+        .separator()
+        .item("Advanced…", "agent.advanced")
+        .enabled(available)
+}
+
+impl ArmadaApp {
+    pub(super) fn actions_menu(&self, menu: Menu, agent: Option<&AgentView>, compact: bool) -> Menu {
+        // Menus can open from inside the terminal, while the terminal is borrowed.
+        let menu = match &*self.term_lock.borrow() {
+            lock @ (Lock::Locked(_) | Lock::Unlocked(_)) => lock.menu_item(menu, "agent.toggle_lock"),
+            _ => menu.item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
+        };
+        let mut menu = self.elevation_menu(menu, agent).separator();
+        // Stop can also withdraw a start that is waiting for Codex.
+        let running = agent.is_some_and(|a| (a.has_pty || a.start_waits.is_some()) && a.state.is_live());
+        if compact && !running {
+            menu = menu.item("Start", "agent.start");
+        }
+        menu.item("Stop", "agent.stop").enabled(running)
+    }
+}
+
+fn menu_button(label: &'static str, id: &'static str, menu: Menu, cx: &mut Cx<ArmadaApp>) -> Element {
+    let view = cx.view_ref();
+    Button::new(label).id(id).menu().small().beside(style::PLAIN_SIZE).on_click(move |_: &olo_kit::ClickEvent, wcx| {
+        let bounds = wcx.listener_bounds();
+        olo_kit::menu::popup(wcx, menu.clone(), bounds, olo_kit::Corner::BottomLeft, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
+    }).into_element()
+}
+
+impl ArmadaApp {
+    pub(super) fn fork_banner(&self, a: &AgentView, room: f32, cx: &mut Cx<Self>) -> Element {
+        let room = room - 2.0 * m::CARD_INSET - 2.0;
+        let lead = self.project_lead().map(|owner| owner.handle.as_str());
+        let mark = olo_kit::words::tr("Read only fork");
+        let mut text = div().flex().flex_col().gap(px(m::TIGHT)).flex_1().min_w_0();
+        let mut line = div().flex().flex_row().items_center().gap(px(m::TIGHT));
+        let mut required = button_width("Make It the Lead", true) + m::SPACING;
+        let action = if let Some(q) = self.fork_question() {
+            let prompt = match lead {
+                Some(was) => olo_kit::tr!("Make {} the lead instead of {}?", a.handle, was),
+                None => olo_kit::tr!("Make {} the lead?", a.handle),
+            };
+            text = text.child(StringView::new(prompt).wrap(true));
+            required += button_width("Cancel", true) + m::SPACING + 2.0 * olo_kit::widgets::DEFAULT_RING;
+            let yes = Button::new("Make It the Lead").small().on_click(cx.msg(Msg::ChangeAnswered(q.clone(), true)));
+            keep_or_go_sized(cx, yes, "Cancel", Msg::ChangeAnswered(q.clone(), false), true)
+        } else {
+            let mut left = room - required - 2.0 * m::SPACING - caution_width(mark);
+            line = line.child(caution_state(mark));
+            if let Some(to) = lead {
+                let sentence = olo_kit::tr!("Changes and replies go to {}", to);
+                let w = label_width(&sentence, style::SMALL_SIZE, FontWeight::NORMAL) + m::TIGHT;
+                let destination = if w <= left {
+                    left -= w;
+                    sentence
+                } else {
+                    left = 0.0;
+                    format!("→ {to}")
+                };
+                line = line.child(StringView::new(destination).dim(true).small(true).beside(style::PLAIN_SIZE).height(HEAD_ROW));
+            }
+            if let Some(id) = a.lineage.fork_of_session_id.as_deref() {
+                let session = olo_kit::tr!("session {}", id);
+                if label_width(&session, style::SMALL_SIZE, FontWeight::NORMAL) + m::TIGHT <= left {
+                    line = line.child(StringView::new(session).dim(true).small(true).beside(style::PLAIN_SIZE).height(HEAD_ROW));
+                }
+            }
+            text = text.child(line);
+            Button::new("Make It the Lead").small().beside(style::PLAIN_SIZE).on_click(cx.msg(Msg::AdoptFork)).into_element()
+        };
+        let mut banner = div().flex().gap(px(m::SPACING)).w_full().flex_shrink_0().pl(px(m::SPACING));
+        let narrow = room < required + caution_width(mark) + m::SPACING + 64.0;
+        banner = if narrow { banner.flex_col() } else { banner.flex_row().items_center() };
+        olo_card_compact("fork-alert-card", Some(WARNING_AMBER), None, banner.child(text).child(action))
+    }
+
+    pub(super) fn access_banner(&self, until: i64, now: i64, room: f32, cx: &mut Cx<Self>) -> Element {
+        let room = room - 2.0 * m::CARD_INSET - 2.0;
+        let mark = olo_kit::words::tr("Passwordless sudo");
+        let mut line = div().flex().flex_row().items_center().gap(px(m::TIGHT)).child(caution_state(mark));
+        let left = elevation::banner(until, now);
+        let time = olo_kit::tr!("ends {}", olo_kit::when::time(until, olo_kit::when::twenty_four_hour()));
+        let required = caution_width(mark) + label_width(&left, style::SMALL_SIZE, FontWeight::NORMAL) + 2.0 * m::TIGHT + button_width("End Elevation", true);
+        let said = if required + label_width(&time, style::SMALL_SIZE, FontWeight::NORMAL) + m::SPACING * 2.0 <= room { format!("{left} · {time}") } else { left };
+        line = line.child(StringView::new(said).small(true).dim(true).beside(style::PLAIN_SIZE).height(HEAD_ROW));
+        let end = Button::new("End Elevation").id("end-elevation-now").small().beside(style::PLAIN_SIZE).on_click(cx.msg(Msg::ElevationEnd));
+        let banner = div().flex().gap(px(m::TIGHT)).w_full().flex_shrink_0();
+        let banner = if required <= room { banner.flex_row().items_center() } else { banner.flex_col() };
+        olo_card_compact("agent-elevation", Some(WARNING_AMBER), None, banner.child(line).child(end))
     }
 }

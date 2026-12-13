@@ -6725,7 +6725,6 @@ What Each Mode Sets
 What You Did
 What agents and others on the host know you by
 What belongs to another user can’t be removed.
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
 What does my week look like?
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 What is in use can’t be removed yet.
@@ -8952,3 +8951,19 @@ Session
 Slow response
 Startup settings
 Viewing
+Changes and replies go to {}
+Changes at next start
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+Full Permissions updated.
+Full Permissions…
+Keep It Going paused
+Make {} the lead instead of {}?
+Make {} the lead?
+Passwordless sudo
+Read only fork
+The agent restarts when idle to apply this change.
+This change applies the next time the agent starts.
+Turn off Full Permissions for {}?
+Turn on Full Permissions for {}?
+ends {}
+{} min left

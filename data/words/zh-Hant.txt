@@ -20179,9 +20179,6 @@ What agents and others on the host know you by
 What belongs to another user can’t be removed.
 屬於其他使用者的內容無法移除。
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-變更專案的操作及其代理的回覆仍會傳給 {}。將此分叉設為主導代理會把專案交給它，並使 {} 變為唯讀。
-
 What does my week look like?
 這週有什麼安排？
 
@@ -26859,3 +26856,51 @@ Startup settings
 
 Viewing
 檢視者
+
+Changes and replies go to {}
+變更和回覆會傳給 {}
+
+Changes at next start
+下次啟動時套用變更
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+開啟完整權限後，程式可以略過本身的核准提示。這項設定不會授予 sudo 權限，也不會變更「自動核准」。
+
+Full Permissions updated.
+已更新完整權限。
+
+Full Permissions…
+完整權限…
+
+Keep It Going paused
+已暫停繼續工作
+
+Make {} the lead instead of {}?
+要將 {} 設為主導代理，取代 {} 嗎？
+
+Make {} the lead?
+要將 {} 設為主導代理嗎？
+
+Passwordless sudo
+免密碼 sudo
+
+Read only fork
+唯讀分支
+
+The agent restarts when idle to apply this change.
+代理程式閒置時會重新啟動以套用這項變更。
+
+This change applies the next time the agent starts.
+這項變更會在下次啟動代理程式時生效。
+
+Turn off Full Permissions for {}?
+要為 {} 關閉完整權限嗎？
+
+Turn on Full Permissions for {}?
+要為 {} 開啟完整權限嗎？
+
+ends {}
+{} 結束
+
+{} min left
+還剩 {} 分鐘

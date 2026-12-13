@@ -20256,9 +20256,6 @@ Cómo te conocen los agentes y los demás en el host
 What belongs to another user can’t be removed.
 Lo que pertenece a otro usuario no se puede eliminar.
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-Lo que cambia el proyecto y las respuestas de sus agentes siguen yendo a {}. Convertir esta bifurcación en líder le da el proyecto y deja {} en solo lectura.
-
 What does my week look like?
 ¿Cómo es mi semana?
 
@@ -27125,3 +27122,51 @@ Ajustes de inicio
 
 Viewing
 Espectadores
+
+Changes and replies go to {}
+Los cambios y las respuestas van a {}
+
+Changes at next start
+Cambios en el próximo inicio
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+Con permisos completos, el programa puede omitir sus propias solicitudes de aprobación. Esto no concede acceso a sudo ni cambia «Aprobar solo».
+
+Full Permissions updated.
+Se actualizaron los permisos completos.
+
+Full Permissions…
+Permisos completos…
+
+Keep It Going paused
+Que siga en pausa
+
+Make {} the lead instead of {}?
+¿Hacer que {} sustituya a {} como líder?
+
+Make {} the lead?
+¿Convertir a {} en líder?
+
+Passwordless sudo
+sudo sin contraseña
+
+Read only fork
+Bifurcación de solo lectura
+
+The agent restarts when idle to apply this change.
+El agente se reiniciará cuando quede inactivo para aplicar el cambio.
+
+This change applies the next time the agent starts.
+El cambio se aplicará la próxima vez que se inicie el agente.
+
+Turn off Full Permissions for {}?
+¿Desactivar los permisos completos para {}?
+
+Turn on Full Permissions for {}?
+¿Activar los permisos completos para {}?
+
+ends {}
+hasta las {}
+
+{} min left
+Quedan {} min

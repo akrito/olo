@@ -20256,9 +20256,6 @@ Hoe agents en anderen op de host u kennen
 What belongs to another user can’t be removed.
 Wat van een andere gebruiker is, kan niet worden verwijderd.
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-Wat het project wijzigt, en antwoorden van zijn agents, gaan nog steeds naar {}. Als u deze fork tot hoofdagent maakt, krijgt die het project en wordt {} alleen-lezen.
-
 What does my week look like?
 Hoe ziet mijn week eruit?
 
@@ -27120,3 +27117,51 @@ Opstartinstellingen
 
 Viewing
 Kijkers
+
+Changes and replies go to {}
+Wijzigingen en antwoorden gaan naar {}
+
+Changes at next start
+Wijzigingen bij de volgende start
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+Met volledige rechten kan het programma zijn eigen goedkeuringsvragen overslaan. Dit geeft geen toegang tot sudo en verandert ‘Automatisch goedkeuren’ niet.
+
+Full Permissions updated.
+Volledige rechten bijgewerkt.
+
+Full Permissions…
+Volledige rechten…
+
+Keep It Going paused
+Door laten gaan gepauzeerd
+
+Make {} the lead instead of {}?
+{} in plaats van {} als hoofdagent instellen?
+
+Make {} the lead?
+{} als hoofdagent instellen?
+
+Passwordless sudo
+sudo zonder wachtwoord
+
+Read only fork
+Alleen-lezenkopie
+
+The agent restarts when idle to apply this change.
+De agent start opnieuw zodra hij niets meer doet om de wijziging toe te passen.
+
+This change applies the next time the agent starts.
+De wijziging geldt de volgende keer dat de agent start.
+
+Turn off Full Permissions for {}?
+Volledige rechten voor {} uitschakelen?
+
+Turn on Full Permissions for {}?
+Volledige rechten voor {} inschakelen?
+
+ends {}
+tot {}
+
+{} min left
+Nog {} min

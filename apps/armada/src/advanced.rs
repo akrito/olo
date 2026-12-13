@@ -1,15 +1,14 @@
-//! An agent's Advanced… window (Agent ▸ Advanced…, the head's Advanced… button, an agent
-//! row's context menu): what is the agent's own beyond the head's three boxes, in sections
-//! down the window's left as Preferences' panes have theirs (folded into a menu over the
-//! pane where the window is narrow), the chosen one's pane beside them:
+//! Agent ▸ Advanced…, Settings ▸ Advanced… and the agent row’s menu open the
+//! same window. Choose a section on the left, or from a menu over the pane
+//! when the window is narrow.
 //!
 //! - **Reminders**: words the daemon gives the agent again each time it compacts its
 //!   context (`oa reminder`), each saying who set it and when it was last given.
-//! - **Keep It Going**: whether it is nudged when it stops with work left (the head's box
-//!   and the Agent menu's item, by the same request), with what words, after how long and
+//! - **Keep It Going**: whether it is nudged when it stops with work left (the same
+//!   setting as in Settings and Agent), with what words, after how long and
 //!   at most how many times in a row while it does nothing for them (then it rests, said
 //!   here and in its head).
-//! - **Auto Approve**: whether its boxes are answered (the head's box), after how long a
+//! - **Auto Approve**: whether its boxes are answered (also in Settings), after how long a
 //!   countdown, and, for Claude Code, what is answered to a command Claude Code keeps for a
 //!   person after Auto Approve allowed it.
 //! - **At Next Start**: its model and the Token Pool, which take effect when it starts
@@ -436,7 +435,7 @@ impl AdvancedWindow {
         self.ask(asked, request, cx);
     }
 
-    /// Auto Approve or Keep It Going turned on or off, as the head's boxes do.
+    /// Auto Approve or Keep It Going turned on or off, as in Settings.
     fn assist(&mut self, asked: Asked, auto_approve: Option<bool>, keep_going: Option<bool>, cx: &mut Cx<Self>) {
         let request = Request::AgentSetAssist {
             tree_id: self.agent.tree_id.clone(),

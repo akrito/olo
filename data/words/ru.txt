@@ -20410,9 +20410,6 @@ What agents and others on the host know you by
 What belongs to another user can’t be removed.
 То, что принадлежит другому пользователю, удалить нельзя.
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-То, что меняет проект, и ответы его агентов по-прежнему идут к {}. Если сделать этот форк ведущим, проект перейдёт к нему, а {} станет доступен только для чтения.
-
 What does my week look like?
 Что у меня на этой неделе?
 
@@ -27645,3 +27642,51 @@ Startup settings
 
 Viewing
 Зрители
+
+Changes and replies go to {}
+Изменения и ответы получает {}
+
+Changes at next start
+Изменения при следующем запуске
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+С полными правами программа может пропускать собственные запросы на одобрение. Это не даёт доступа к sudo и не меняет настройку «Автоодобрение».
+
+Full Permissions updated.
+Настройка полных прав изменена.
+
+Full Permissions…
+Полные права…
+
+Keep It Going paused
+Продолжение работы приостановлено
+
+Make {} the lead instead of {}?
+Назначить {} ведущим вместо {}?
+
+Make {} the lead?
+Назначить {} ведущим?
+
+Passwordless sudo
+sudo без пароля
+
+Read only fork
+Копия только для чтения
+
+The agent restarts when idle to apply this change.
+Когда агент освободится, он перезапустится, чтобы применить изменение.
+
+This change applies the next time the agent starts.
+Изменение вступит в силу при следующем запуске агента.
+
+Turn off Full Permissions for {}?
+Отключить полные права для {}?
+
+Turn on Full Permissions for {}?
+Включить полные права для {}?
+
+ends {}
+до {}
+
+{} min left
+Осталось {} мин

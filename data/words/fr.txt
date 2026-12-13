@@ -20256,9 +20256,6 @@ Le nom sous lequel les agents et les autres vous connaissent sur l’hôte
 What belongs to another user can’t be removed.
 Ce qui appartient à un autre utilisateur ne peut pas être supprimé.
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-Ce qui modifie le projet, et les réponses de ses agents, vont toujours à {}. Faire de ce fork l’agent principal lui donne le projet et met {} en lecture seule.
-
 What does my week look like?
 À quoi ressemble ma semaine ?
 
@@ -27124,3 +27121,51 @@ Réglages de démarrage
 
 Viewing
 Spectateurs
+
+Changes and replies go to {}
+{} reçoit les modifications et les réponses
+
+Changes at next start
+Changements au prochain démarrage
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+Avec les autorisations complètes, le programme peut se passer de ses propres demandes d’approbation. Cela ne donne pas accès à sudo et ne modifie pas « Approuver d’office ».
+
+Full Permissions updated.
+Autorisations complètes mises à jour.
+
+Full Permissions…
+Autorisations complètes…
+
+Keep It Going paused
+Continuer en pause
+
+Make {} the lead instead of {}?
+Désigner {} comme agent principal à la place de {} ?
+
+Make {} the lead?
+Désigner {} comme agent principal ?
+
+Passwordless sudo
+sudo sans mot de passe
+
+Read only fork
+Copie en lecture seule
+
+The agent restarts when idle to apply this change.
+L’agent redémarrera dès qu’il sera inactif pour appliquer ce changement.
+
+This change applies the next time the agent starts.
+Le changement s’appliquera au prochain démarrage de l’agent.
+
+Turn off Full Permissions for {}?
+Désactiver les autorisations complètes pour {} ?
+
+Turn on Full Permissions for {}?
+Activer les autorisations complètes pour {} ?
+
+ends {}
+jusqu’à {}
+
+{} min left
+Il reste {} min

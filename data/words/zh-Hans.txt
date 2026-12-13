@@ -20179,9 +20179,6 @@ What agents and others on the host know you by
 What belongs to another user can’t be removed.
 属于其他用户的内容无法移除。
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-更改项目的操作及其代理的回复仍会发给 {}。将此分叉设为主导代理会把项目交给它，并使 {} 变为只读。
-
 What does my week look like?
 这周有什么安排？
 
@@ -26859,3 +26856,51 @@ Startup settings
 
 Viewing
 查看者
+
+Changes and replies go to {}
+更改和回复发给 {}
+
+Changes at next start
+下次启动时应用更改
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+开启完全权限后，程序可以跳过自身的批准提示。此设置不会授予 sudo 权限，也不会更改“自动批准”。
+
+Full Permissions updated.
+已更新完全权限。
+
+Full Permissions…
+完全权限…
+
+Keep It Going paused
+已暂停继续工作
+
+Make {} the lead instead of {}?
+要将 {} 设为主导代理，取代 {} 吗？
+
+Make {} the lead?
+要将 {} 设为主导代理吗？
+
+Passwordless sudo
+免密码 sudo
+
+Read only fork
+只读分支
+
+The agent restarts when idle to apply this change.
+代理空闲时会重新启动以应用此更改。
+
+This change applies the next time the agent starts.
+此更改将在代理下次启动时生效。
+
+Turn off Full Permissions for {}?
+要为 {} 关闭完全权限吗？
+
+Turn on Full Permissions for {}?
+要为 {} 开启完全权限吗？
+
+ends {}
+{} 结束
+
+{} min left
+还剩 {} 分钟

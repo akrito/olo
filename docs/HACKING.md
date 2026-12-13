@@ -41775,14 +41775,11 @@ first, and from its screen where it says nothing:
   read, select and copy (scrolled, never cut), Auto Approve's
   countdown where it holds it, and one button, Answer in Terminal,
   which gives the terminal under it the keyboard. In a short tab the
-  card is a strip, its words one row or two. The Agent tab's alerts
-  are strips below 280 points of page, or, where two or more stand at
-  once, below what they need full (460; 550 with a read-only fork's
-  line too). Short of room, the agent's head gives way first (Stop and
-  Unlock Terminal… stay in the Agent menu); then what holds the agent
-  stays, a box standing or else what auto mode refused, and the rest
-  gives way to it, the fork's line before the refusal's. Each part's
-  room is counted in `build_agent_tab`, and
+  card is a strip, its words one row or two. The countdown and
+  End Elevation stay visible through a resize. A read-only fork
+  keeps its destination in view. In the shortest tile with either
+  banner, an unreadable request gets a single scrollable line.
+  `build_agent_tab` reserves room for each of these rows.
   `the_agent_tab_fits_every_height_from_the_windows_least_with_a_box_standing`
   lays the tab out at every height from the window's least, 230
   points, at 1×, 1.5× and 2×. An agent whose hooks never reported
@@ -41982,7 +41979,7 @@ first, and from its screen where it says nothing:
   has none"), by `oa assist`, a manifest and a project's file alike;
   one kept on from before is kept and does nothing, its view reading
   it off and saying why (`kept_off`); the app greys it (the Agent
-  menu, the head's box, Launch Lead and Advanced, with the reason).
+  menu, Settings, Launch Lead and Advanced, with the reason).
   **Antigravity is the one exception** (`CliKind::boxes_answered_from_screen`):
   its hooks aren't given it yet (ARMADA-HOST-21), so its box is read
   from its screen and answered there as before (Ben, 2026-11-23),
@@ -42966,6 +42963,15 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   shows the full session ID, the people watching, the warnings and
   all the startup settings, even in the shortest tile. The window
   follows the selection and the host's updates.
+  Settings and Agent share the Auto Approve, Keep It Going, Full
+  Permissions and Advanced commands. The check marks show the
+  configured settings. Keep It Going stays checked while nudges pause.
+  When someone changes Full Permissions, the host restarts a running
+  agent once it is idle. The host reports only the configured value.
+  The app asks for confirmation in a window for Full Permissions and
+  on the tab for Make It the Lead. Cancel is the default in both.
+  A change of run, selection or host cancels the question. The previous lead keeps
+  running after the fork takes over.
 - **The message bar's Attach…** (`attachments.rs`) chooses files
   (shown as Mail's composer shows them, each with its ✕); sent, they
   are put in the agent's folder first by a paste's road
@@ -44775,7 +44781,7 @@ It checks the owner and permissions of the file and each directory up to `/`.
 A daemon stop ends the grant. When the daemon starts again, the banner
 clears as it reads the root service and Activity records the end.
 Choosing a length again sets a new deadline from now.
-End Now, root timer expiry and reboot remove the grant. Commands already
+End Elevation, root timer expiry and reboot remove the grant. Commands already
 running as root can finish. Each agent still shares the host account and can
 affect its other processes.
 
@@ -47604,7 +47610,7 @@ in it is a fixture, a demo or a painted stand-in):
   a person reads back through a harness's own view; never as arrows on
   an alternate screen that asked for no reports (arrows are keys: they
   recalled history into a prompt), and a press, a drag or motion never
-  (a press selects, as with Shift). Unlock Terminal… (the head's button, the
+  (a press selects, as with Shift). Unlock Terminal… (Actions, the
   Agent menu, the row's context menu) asks first, Cancel the default and
   Unlock not dressed as the safe choice; unlocked, "Terminal Unlocked"
   says so on the head's line, a state that asks for care (the warning's
@@ -47817,8 +47823,8 @@ in it is a fixture, a demo or a painted stand-in):
     editor's.
   - **Keep It Going**: whether the agent is nudged when it stops with
     work left, and with what words. Its box heads the pane ("Keep b-copy
-    going when it stops with work left"): the one setting the head's
-    box and Agent ▸ Keep It Going turn on and off too, by the same
+    going when it stops with work left"): the same setting as Keep It Going
+    in Settings and Agent. All three use the same
     request (`AgentSetAssist { keep_going }`, nothing else in it), so
     who may turn it on is the same, and each follows the others from
     the agent the daemon then sends every app. The daemon gives the
@@ -47867,7 +47873,7 @@ in it is a fixture, a demo or a painted stand-in):
     to choose these." *Release notes*: an agent kept from before is
     nudged after 2 minutes, at most 3 in a row, where the daemon before
     nudged after 20 seconds without end.
-  - **Auto Approve**: its box (the head's too), "Answer after:" (the
+  - **Auto Approve**: its box (also in Settings and Agent), "Answer after:" (the
     countdown above: "At once", 5 to 120 seconds) and, for Claude Code,
     what is answered to a command it keeps for a person (No, Yes or
     Leave, above; Yes refused to an agent's request).

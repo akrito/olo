@@ -20179,9 +20179,6 @@ What agents and others on the host know you by
 What belongs to another user can’t be removed.
 ほかのユーザーのものは削除できません。
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-プロジェクトへの変更とそのエージェントからの返信は、引き続き {} に届きます。このフォークをリードにすると、プロジェクトはこのフォークのものになり、{} は読み取り専用になります。
-
 What does my week look like?
 今週の予定は？
 
@@ -26859,3 +26856,51 @@ Startup settings
 
 Viewing
 閲覧者
+
+Changes and replies go to {}
+変更と返信の送信先は {} です
+
+Changes at next start
+次回起動時に変更を適用
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+フル権限を有効にすると、プログラムは自身の承認確認を省略できます。sudo 権限は付与されず、自動承認の設定も変わりません。
+
+Full Permissions updated.
+フル権限の設定を変更しました。
+
+Full Permissions…
+フル権限…
+
+Keep It Going paused
+作業の続行を一時停止中
+
+Make {} the lead instead of {}?
+{} を新しいリードにしますか？現在のリードは {} です。
+
+Make {} the lead?
+{} をリードにしますか？
+
+Passwordless sudo
+パスワードなしの sudo
+
+Read only fork
+読み取り専用の分岐
+
+The agent restarts when idle to apply this change.
+エージェントが待機状態になると、再起動して変更を適用します。
+
+This change applies the next time the agent starts.
+次回エージェントを起動するときに変更が適用されます。
+
+Turn off Full Permissions for {}?
+{} のフル権限をオフにしますか？
+
+Turn on Full Permissions for {}?
+{} のフル権限をオンにしますか？
+
+ends {}
+{} まで
+
+{} min left
+残り {} 分

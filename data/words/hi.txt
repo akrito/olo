@@ -20256,9 +20256,6 @@ What agents and others on the host know you by
 What belongs to another user can’t be removed.
 जो किसी दूसरे उपयोगकर्ता का है उसे हटाया नहीं जा सकता।
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-प्रोजेक्ट को बदलने वाली चीज़ें और उसके एजेंटों के जवाब अब भी {} को जाते हैं। इस फ़ोर्क को लीड बनाने पर प्रोजेक्ट इसे मिल जाएगा और {} केवल-पढ़ने योग्य हो जाएगा।
-
 What does my week look like?
 इस हफ़्ते मेरा क्या कार्यक्रम है?
 
@@ -27123,3 +27120,51 @@ Startup settings
 
 Viewing
 देख रहे हैं
+
+Changes and replies go to {}
+बदलाव और जवाब {} को जाते हैं
+
+Changes at next start
+अगली बार शुरू होने पर बदलाव लागू होंगे
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+पूर्ण अनुमतियों के साथ प्रोग्राम अपनी मंज़ूरी नहीं भी माँग सकता। इससे sudo का अधिकार नहीं मिलता और “अपने आप मंज़ूर करें” नहीं बदलता।
+
+Full Permissions updated.
+पूर्ण अनुमतियाँ बदल दी गईं।
+
+Full Permissions…
+पूर्ण अनुमतियाँ…
+
+Keep It Going paused
+काम जारी रखें रुका है
+
+Make {} the lead instead of {}?
+क्या {} को लीड बनाएँ? अभी {} लीड हैं।
+
+Make {} the lead?
+क्या {} को लीड बनाएँ?
+
+Passwordless sudo
+बिना पासवर्ड के sudo
+
+Read only fork
+केवल पढ़ने योग्य फ़ोर्क
+
+The agent restarts when idle to apply this change.
+बदलाव लागू करने के लिए एजेंट काम पूरा होने पर फिर शुरू होगा।
+
+This change applies the next time the agent starts.
+यह बदलाव एजेंट के अगली बार शुरू होने पर लागू होगा।
+
+Turn off Full Permissions for {}?
+क्या {} के लिए पूर्ण अनुमतियाँ बंद करें?
+
+Turn on Full Permissions for {}?
+क्या {} के लिए पूर्ण अनुमतियाँ चालू करें?
+
+ends {}
+{} तक
+
+{} min left
+{} मिनट बाकी

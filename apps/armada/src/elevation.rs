@@ -90,10 +90,12 @@ pub(crate) fn next_redraw(until: i64, now_ms: i64) -> Option<Duration> {
     Some(Duration::from_millis(left % MINUTE_MS + 1))
 }
 
+pub(crate) fn active(a: &AgentView, now_ms: i64) -> Option<&olo_armada_proto::ElevationView> {
+    a.elevation.as_ref().filter(|e| !a.lineage.read_only_fork && remaining_ms(e.until_epoch_secs, now_ms) > 0)
+}
+
 pub(crate) fn banner(until: i64, now_ms: i64) -> String {
-    let minutes = remaining_ms(until, now_ms).div_ceil(MINUTE_MS);
-    let time = olo_kit::when::time(until, olo_kit::when::twenty_four_hour());
-    olo_kit::tr!("sudo without a password · {} min left · ends {}", minutes, time).to_string()
+    olo_kit::tr!("{} min left", remaining_ms(until, now_ms).div_ceil(MINUTE_MS))
 }
 
 pub(crate) fn select_admin(host: HostEntry, chosen: impl Fn(Credentials) + Send + Sync + 'static) {
@@ -214,7 +216,13 @@ mod tests {
     fn banner_rounds_the_remaining_time_up_at_a_fake_deadline() {
         assert!(banner(900, 839_999).contains("2 min left"));
         assert!(banner(900, 840_000).contains("1 min left"));
-        assert!(banner(900, 900_000).contains("0 min left"));
+        let a: super::AgentView = serde_json::from_value(serde_json::json!({
+            "agent_id": "sam", "handle": "sam", "tree_id": "amber", "cli": "claude",
+            "cwd": "Amber", "state": { "kind": "idle" }, "updated_at": 0,
+            "elevation": { "generation": 4, "until_epoch_secs": 900 }
+        })).unwrap();
+        assert!(super::active(&a, 899_999).is_some());
+        assert!(super::active(&a, 900_000).is_none());
     }
 
     #[test]

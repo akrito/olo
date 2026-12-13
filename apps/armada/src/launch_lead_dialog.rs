@@ -402,7 +402,7 @@ impl View for LaunchLeadDialog {
     }
 }
 
-/// Auto Approve's tip, as its boxes (the head's, Launch Lead's) give it: what `cli` asks,
+/// The Auto Approve tip in Launch Lead explains what `cli` asks,
 /// with Full Permissions and without. (Both are kept as set: with Full Permissions too a
 /// harness may ask, Claude Code of the commands it keeps for a person. Whether Claude Code
 /// asks its hook of those with Full Permissions is unseen until decision F1's live run:

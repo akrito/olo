@@ -20256,9 +20256,6 @@ Come ti conoscono gli agenti e gli altri sull’host
 What belongs to another user can’t be removed.
 Ciò che appartiene a un altro utente non può essere rimosso.
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-Ciò che modifica il progetto e le risposte dei suoi agenti vanno ancora a {}. Rendere questo fork l’agente principale gli dà il progetto e rende {} di sola lettura.
-
 What does my week look like?
 Quali impegni ho questa settimana?
 
@@ -27125,3 +27122,51 @@ Impostazioni di avvio
 
 Viewing
 Spettatori
+
+Changes and replies go to {}
+Modifiche e risposte vanno a {}
+
+Changes at next start
+Modifiche al prossimo avvio
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+Con i permessi completi il programma può saltare le proprie richieste di approvazione. Non ottiene l’accesso a sudo e “Approvazione automatica” resta invariata.
+
+Full Permissions updated.
+Permessi completi aggiornati.
+
+Full Permissions…
+Permessi completi…
+
+Keep It Going paused
+Continua il lavoro in pausa
+
+Make {} the lead instead of {}?
+Rendere {} l’agente principale al posto di {}?
+
+Make {} the lead?
+Rendere {} l’agente principale?
+
+Passwordless sudo
+sudo senza password
+
+Read only fork
+Copia in sola lettura
+
+The agent restarts when idle to apply this change.
+L’agente si riavvierà quando sarà inattivo per applicare la modifica.
+
+This change applies the next time the agent starts.
+La modifica sarà applicata al prossimo avvio dell’agente.
+
+Turn off Full Permissions for {}?
+Disattivare i permessi completi per {}?
+
+Turn on Full Permissions for {}?
+Attivare i permessi completi per {}?
+
+ends {}
+fino alle {}
+
+{} min left
+Ancora {} min

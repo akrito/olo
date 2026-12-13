@@ -20256,9 +20256,6 @@ Woran Agenten und andere auf dem Host Sie erkennen
 What belongs to another user can’t be removed.
 Was einem anderen Benutzer gehört, kann nicht entfernt werden.
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-Was das Projekt ändert und die Antworten seiner Agenten gehen weiterhin an {}. Wird dieser Fork zum Leitagenten, erhält er das Projekt und {} wird schreibgeschützt.
-
 What does my week look like?
 Wie sieht meine Woche aus?
 
@@ -27120,3 +27117,51 @@ Starteinstellungen
 
 Viewing
 Zuschauer
+
+Changes and replies go to {}
+Änderungen und Antworten gehen an {}
+
+Changes at next start
+Änderungen beim nächsten Start
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+Mit vollen Rechten kann das Programm seine eigenen Rückfragen überspringen. Die Einstellung erteilt keine sudo-Rechte und ändert „Automatisch genehmigen“ nicht.
+
+Full Permissions updated.
+Volle Rechte wurden geändert.
+
+Full Permissions…
+Volle Rechte…
+
+Keep It Going paused
+Weitermachen lassen pausiert
+
+Make {} the lead instead of {}?
+Soll {} anstelle von {} die Leitung übernehmen?
+
+Make {} the lead?
+Soll {} die Leitung übernehmen?
+
+Passwordless sudo
+sudo ohne Passwort
+
+Read only fork
+Schreibgeschützte Kopie
+
+The agent restarts when idle to apply this change.
+Der Agent startet im Leerlauf neu, damit die Änderung wirksam wird.
+
+This change applies the next time the agent starts.
+Die Änderung gilt ab dem nächsten Start des Agenten.
+
+Turn off Full Permissions for {}?
+Volle Rechte für {} ausschalten?
+
+Turn on Full Permissions for {}?
+Volle Rechte für {} einschalten?
+
+ends {}
+bis {}
+
+{} min left
+Noch {} Min.

@@ -20179,9 +20179,6 @@ What agents and others on the host know you by
 What belongs to another user can’t be removed.
 다른 사용자의 항목은 제거할 수 없습니다.
 
-What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
-프로젝트를 바꾸는 요청과 그 에이전트의 답장은 여전히 {}(으)로 갑니다. 이 포크를 리드로 지정하면 프로젝트가 이 포크로 넘어오고 {}은(는) 읽기 전용이 됩니다.
-
 What does my week look like?
 이번 주 일정은 어떻게 되나요?
 
@@ -26859,3 +26856,51 @@ Startup settings
 
 Viewing
 보는 사람
+
+Changes and replies go to {}
+변경 사항과 답변은 {}에게 전달됩니다
+
+Changes at next start
+다음 시작 시 변경 사항 적용
+
+Full Permissions lets the program skip its own approval prompts. It does not grant sudo or change Auto Approve.
+전체 권한을 켜면 프로그램이 자체 승인 요청을 생략할 수 있습니다. sudo 권한을 부여하거나 자동 승인 설정을 바꾸지는 않습니다.
+
+Full Permissions updated.
+전체 권한을 변경했습니다.
+
+Full Permissions…
+전체 권한…
+
+Keep It Going paused
+계속 진행 일시 중지됨
+
+Make {} the lead instead of {}?
+{} 님을 리드로 지정할까요? 현재 리드는 {} 님입니다.
+
+Make {} the lead?
+{}을 리드로 지정할까요?
+
+Passwordless sudo
+비밀번호 없는 sudo
+
+Read only fork
+읽기 전용 포크
+
+The agent restarts when idle to apply this change.
+에이전트가 대기 상태가 되면 다시 시작하여 변경 사항을 적용합니다.
+
+This change applies the next time the agent starts.
+다음에 에이전트를 시작할 때 변경 사항이 적용됩니다.
+
+Turn off Full Permissions for {}?
+{}의 전체 권한을 끌까요?
+
+Turn on Full Permissions for {}?
+{}의 전체 권한을 켤까요?
+
+ends {}
+{}까지
+
+{} min left
+{}분 남음
