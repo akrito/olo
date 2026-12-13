@@ -33951,6 +33951,19 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     write behind, the operation ID and the complete set must match.
     A missing file, link, wrong owner or unsafe mode blocks the swap.
     A downgrade holds this program because it carries `native`.
+  - A private quota check sends `check` with the same `run` fields
+    and peer checks as `manage`. Only `check` can borrow a standby.
+    It takes the same program lock, excludes sign-in and leaves the
+    active account alone. Its `.writer` names `.check-<generation>-<id>`.
+    The host stages only the sign-in there. Before releasing the lock,
+    it saves any renewal and updates the ordinary folder's sign-in
+    and revision, in that order. The `.before` receipt in the check
+    folder holds the previous revision and file hashes. Recovery accepts
+    either the original bytes or the completed write for each file.
+    An independent edit leaves both copies in place and blocks release.
+    After a disconnect, `recover` means finish the old check with `F`
+    and request a clean folder before starting a program. An older host
+    refuses `check` and cannot take over its marker with `manage`.
   - The daemon watches the parent directory, including close-write
     and rename. It asks for a full reread after lost events and on
     exit. A personal terminal using that root gets to close on its

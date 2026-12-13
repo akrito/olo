@@ -12,10 +12,27 @@ mod native_tests;
 
 const HANG_GUARD: Duration = Duration::from_secs(75);
 
+fn run_child(command: &mut std::process::Command, name: &str) {
+    let mut child = command.stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let guard = std::time::Instant::now() + HANG_GUARD;
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() >= guard {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{name} exceeded the 75 s hang guard");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let output = child.wait_with_output().unwrap();
+    let log = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success() && log.contains("1 passed"), "{name} failed in the child: {log}");
+}
+
 fn isolated(name: &str, case: &str) {
     let home = crate::test_dir::new("ownership-");
     let root = home.path();
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
         .args(["--ignored", "--exact", &format!("store::ownership_tests::{name}")])
         .env_clear()
         .current_dir(root)
@@ -33,10 +50,8 @@ fn isolated(name: &str, case: &str) {
         .env("OLO_POOL_KEYFILE", root.join("key"))
         .env("OLO_POOL_PORT", "0")
         .env("OLO_POOL_PROXY_PORT", "0")
-        .env("OLO_POOL_NO_TUNNEL", "1")
-        .status()
-        .unwrap();
-    assert!(status.success(), "{case}");
+        .env("OLO_POOL_NO_TUNNEL", "1");
+    run_child(&mut command, name);
 }
 
 #[test]

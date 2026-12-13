@@ -139,10 +139,15 @@ fn a_forwarded_request_cannot_install_a_sign_in() {
         writeln!(socket, "{request}").unwrap();
         let line = crate::host::read_said(&socket, HANG_GUARD).unwrap();
         assert!(!line.contains("fictional") && !line.contains("example.invalid"));
-        (serde_json::from_str::<Value>(&line).unwrap()["managed"] == "ok", socket)
+        let state = &serde_json::from_str::<Value>(&line).unwrap()["managed"];
+        if case == "forward" {
+            assert!(state == "incomplete", "the pool did not check the local peer");
+        }
+        (state == "ok", socket)
     };
     if case == "forward" {
         assert!(!send(&request).0, "a forwarding client acquired a writer");
+        assert!(!send(&json!({"do":"check","run":run(SAM)})).0, "a forwarding client acquired a check");
         return;
     }
     let pool = pool();
@@ -155,10 +160,9 @@ fn a_forwarded_request_cannot_install_a_sign_in() {
     fs::create_dir_all(daemon.parent().unwrap()).unwrap();
     let _listener = UnixListener::bind(&daemon).unwrap();
     crate::host::serve_at(pool, addr.clone()).unwrap();
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--ignored", "--exact", &format!("store::ownership_tests::{name}")])
-        .env("POOL_TEST_CASE", "forward").status().unwrap();
-    assert!(status.success());
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    child.args(["--ignored", "--exact", &format!("store::ownership_tests::{name}")]).env("POOL_TEST_CASE", "forward");
+    run_child(&mut child, name);
     let mut extra = request.clone();
     extra["run"]["path"] = "personal".into();
     assert!(!send(&extra).0);
@@ -170,6 +174,149 @@ fn a_forwarded_request_cannot_install_a_sign_in() {
     assert!(ok);
     socket.write_all(b"F").unwrap();
     assert_eq!(crate::host::read_said(&socket, HANG_GUARD).unwrap(), r#"{"managed":"ok"}"#);
+}
+
+#[test]
+#[ignore = "live: an ordinary launch after a quota check"]
+fn a_run_after_a_check_starts_with_the_renewed_sign_in() {
+    if std::env::var_os("POOL_TEST_CASE").is_none() {
+        return isolated("native_tests::writer_tests::a_run_after_a_check_starts_with_the_renewed_sign_in", "socket");
+    }
+    let pool = pool();
+    SAM.save(&pool, "sam", None, codex(), None).unwrap();
+    let run_before = Writer::open(&pool, run(SAM)).unwrap();
+    let root = run_before.path();
+    run_before.finish(&pool).unwrap();
+    drop(run_before);
+    let _daemon = UnixListener::bind(std::env::var_os("OLO_ARMADA_SOCK").unwrap()).unwrap();
+    let addr = std::env::temp_dir().join("pool.sock");
+    crate::host::serve_at(pool.clone(), addr.clone()).unwrap();
+    let mut check = UnixStream::connect(&addr).unwrap();
+    writeln!(check, "{}", json!({"do":"check","run":run(SAM)})).unwrap();
+    assert_eq!(crate::host::read_said(&check, HANG_GUARD).unwrap(), r#"{"managed":"ok"}"#);
+    let mut renewal = codex();
+    renewal["tokens"]["refresh_token"] = "fictional renewed codex".into();
+    let stage = root.parent().unwrap().join(format!(".check-3-{}", SAM.id));
+    replace(&stage.join("auth.json"), &renewal);
+    check.write_all(b"F").unwrap();
+    assert_eq!(crate::host::read_said(&check, HANG_GUARD).unwrap(), r#"{"managed":"ok"}"#);
+    let run_after = Writer::open(&pool, run(SAM)).unwrap();
+    assert!(fs::read(root.join("auth.json")).unwrap() == serde_json::to_vec(&renewal).unwrap());
+    run_after.finish(&pool).unwrap();
+    assert_eq!(SAM.active(&pool).unwrap().revision, 2);
+}
+
+#[test]
+#[ignore = "live: isolated quota writer, crash recovery and next launch"]
+fn a_private_check_leaves_the_next_writer_the_last_complete_save() {
+    use std::io::Read;
+    if std::env::var_os("POOL_TEST_CASE").is_none() {
+        return isolated("native_tests::writer_tests::a_private_check_leaves_the_next_writer_the_last_complete_save", "socket");
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let pool = pool_with_listener(&listener);
+    let addr = std::env::temp_dir().join("pool.sock");
+    let _daemon = UnixListener::bind(std::env::var_os("OLO_ARMADA_SOCK").unwrap()).unwrap();
+    crate::host::serve_at(pool.clone(), addr.clone()).unwrap();
+    let send = |request: Value| {
+        let mut s = UnixStream::connect(&addr).unwrap();
+        s.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        writeln!(s, "{request}").unwrap();
+        s
+    };
+    let reply = |s: &UnixStream, state: &str| {
+        let line = crate::host::read_said(s, HANG_GUARD).unwrap();
+        let response: Value = serde_json::from_str(&line).unwrap();
+        assert!(response == json!({"managed":state}), "expected {state}");
+    };
+    let check = |account, state| {
+        let s = send(json!({"do":"check","run":run(account)}));
+        reply(&s, state);
+        s
+    };
+    let end = |mut s: UnixStream| {
+        s.shutdown(std::net::Shutdown::Write).unwrap();
+        assert_eq!(s.read(&mut [0]).unwrap(), 0);
+    };
+    let standby = Target { id: "0000000000000006", ..KIM };
+    KIM.save(&pool, "kim", None, agy(), None).unwrap();
+    let mut ana = agy();
+    ana["id_token_email"] = "ana@example.invalid".into();
+    ana["token"]["refresh_token"] = "fictional spare".into();
+    standby.save(&pool, "ana", None, ana.clone(), None).unwrap();
+    assert!(matches!(Writer::open(&pool, run(standby)), Err(Failure::Stale)));
+    let active = Writer::open(&pool, run(KIM)).unwrap();
+    let file = ".gemini/antigravity-cli/antigravity-oauth-token";
+    let root = active.path();
+    let folder = root.parent().unwrap();
+    let stage = |account: Target<'_>| folder.join(format!(".check-3-{}", account.id));
+    fs::write(root.join("conversation"), "fictional transcript").unwrap();
+    end(check(standby, "busy"));
+    active.finish(&pool).unwrap();
+    drop(active);
+    let login = || send(json!({"do":"login","provider":"agy","operation":"0000000000000007"}));
+    let mut signing = login();
+    signing.read_exact(&mut [0]).unwrap();
+    end(check(KIM, "busy"));
+    end(signing);
+    let mut s = check(standby, "ok");
+    assert!(matches!(Writer::open(&pool, run(KIM)), Err(Failure::Busy)));
+    let mut blocked = login();
+    let mut code = [0];
+    blocked.read_exact(&mut code).unwrap();
+    assert_eq!(code, [b'N']);
+    end(blocked);
+    ana["token"]["refresh_token"] = "fictional renewed spare".into();
+    replace(&stage(standby).join(file), &ana);
+    let busy = lock_at(&path().with_extension("lock")).unwrap();
+    s.write_all(b"S").unwrap();
+    reply(&s, "busy");
+    drop(busy);
+    s.write_all(b"S").unwrap();
+    reply(&s, "ok");
+    assert!(standby.read(&pool).unwrap().auth == ana);
+    end(s);
+    assert!(matches!(Writer::open(&pool, run(KIM)), Err(Failure::Stale)));
+    let mut retry = check(standby, "recover");
+    retry.write_all(b"F").unwrap();
+    reply(&retry, "ok");
+    end(retry);
+    assert!(!stage(standby).exists());
+    assert_eq!(standby.read(&pool).unwrap().revision, 2);
+    assert!(standby.active(&pool).is_err());
+    assert!(KIM.active(&pool).unwrap().auth == agy());
+    let mut s = check(KIM, "ok");
+    assert!(!stage(KIM).join("conversation").exists());
+    let mut renewed = agy();
+    renewed["token"]["refresh_token"] = "fictional renewed active".into();
+    replace(&stage(KIM).join(file), &renewed);
+    s.write_all(b"S").unwrap();
+    reply(&s, "ok");
+    assert!(KIM.active(&pool).unwrap().auth == renewed);
+    end(s);
+    // An unrelated edit must survive an interrupted reconciliation.
+    let mut edited = agy();
+    edited["token"]["refresh_token"] = "fictional independent edit".into();
+    replace(&root.join(file), &edited);
+    let mut retry = check(KIM, "recover");
+    retry.write_all(b"F").unwrap();
+    reply(&retry, "conflict");
+    end(retry);
+    assert!(fs::read(root.join(file)).unwrap() == serde_json::to_vec(&edited).unwrap());
+    // Simulate a crash after the restored file but before its revision.
+    replace(&root.join(file), &renewed);
+    let mut retry = check(KIM, "recover");
+    retry.write_all(b"F").unwrap();
+    reply(&retry, "ok");
+    end(retry);
+    assert!(!stage(KIM).exists());
+    let next = Writer::open(&pool, run(KIM)).unwrap();
+    assert_eq!(KIM.active(&pool).unwrap().revision, 2);
+    assert!(KIM.active(&pool).unwrap().auth == renewed);
+    assert_eq!(fs::read_to_string(next.path().join("conversation")).unwrap(), "fictional transcript");
+    next.finish(&pool).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    assert!(matches!(listener.accept(), Err(e) if e.kind() == ErrorKind::WouldBlock));
 }
 
 #[test]

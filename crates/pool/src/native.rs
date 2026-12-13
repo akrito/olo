@@ -237,8 +237,7 @@ impl Account<'_> {
         self.load(pool, true)
     }
 
-    #[cfg(test)]
-    pub fn read(&self, pool: &Shared) -> Result<Record> {
+    pub(crate) fn read(&self, pool: &Shared) -> Result<Record> {
         self.load(pool, false)
     }
 

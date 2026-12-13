@@ -3,6 +3,7 @@
 use super::native::{Account, Failure, Record, valid_id};
 use crate::{gateway::Shared, model::Provider, store::write_private};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
@@ -31,6 +32,14 @@ pub(crate) struct Run {
 impl Run {
     fn account(&self) -> Account<'_> {
         Account { provider: self.provider, id: &self.id, generation: self.generation }
+    }
+
+    fn saved(&self, pool: &Shared, check: bool) -> Result<Record> {
+        if check { self.account().read(pool) } else { self.account().active(pool) }
+    }
+
+    fn folder(&self, check: bool) -> String {
+        if check { format!(".check-{}", self.name()) } else { self.name() }
     }
 
     fn name(&self) -> String {
@@ -152,6 +161,94 @@ pub(crate) struct Writer {
     run: Run,
     program: File,
     root: File,
+    check: bool,
+    recovering: bool,
+}
+
+// A check borrows a sealed record, never the run's settings or history.
+// Remember only fingerprints of the files it might need to bring up to
+// date. An interruption may leave either file at its final value.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Before {
+    revision: u64,
+    receipt: [u8; 32],
+    auth: [u8; 32],
+    profile: Option<[u8; 32]>,
+}
+
+fn fingerprint(dir: &File, name: &str) -> Result<[u8; 32]> {
+    Ok(Sha256::digest(&*read(dir, name)?).into())
+}
+
+impl Before {
+    fn capture(program: &File, run: &Run, saved: &Record) -> Result<Option<Self>> {
+        let path = at(program).join(run.name());
+        if !present(&path)? {
+            return Ok(None);
+        }
+        let root = directory(&path, false)?;
+        let dir = files(&root, run.provider, false)?;
+        let (auth, profile) = names(run.provider);
+        let before = Self {
+            revision: saved.revision,
+            receipt: fingerprint(&root, ".revision")?,
+            auth: fingerprint(&dir, auth)?,
+            profile: profile.map(|key| fingerprint(&dir, key)).transpose()?,
+        };
+        let receipt: Receipt = serde_json::from_slice(&read(&root, ".revision")?).map_err(|_| Invalid)?;
+        let current = snapshot(&root, run.provider)?;
+        if receipt.revision != saved.revision || current.auth != saved.auth || current.metadata != saved.metadata {
+            return Err(Stale);
+        }
+        Ok(Some(before))
+    }
+}
+
+impl Writer {
+    fn reconcile(&self, pool: &Shared) -> Result<()> {
+        let before: Option<Before> = serde_json::from_slice(&read(&self.root, ".before")?).map_err(|_| Invalid)?;
+        let path = at(&self.program).join(self.run.name());
+        let Some(before) = before else {
+            return if present(&path)? { Err(Stale) } else { Ok(()) };
+        };
+        let saved = self.run.account().read(pool)?;
+        let root = directory(&path, false)?;
+        let dir = files(&root, self.run.provider, false)?;
+        let (auth, profile) = names(self.run.provider);
+        let receipt = read(&root, ".revision")?;
+        let next = read(&self.root, ".revision")?;
+        let current = read(&dir, auth)?;
+        let renewed = Zeroizing::new(serde_json::to_vec(&saved.auth).map_err(|_| Invalid)?);
+        if profile.map(|name| fingerprint(&dir, name)).transpose()? != before.profile
+            || (receipt != next && <[u8; 32]>::from(Sha256::digest(&*receipt)) != before.receipt)
+            || (current != renewed && <[u8; 32]>::from(Sha256::digest(&*current)) != before.auth)
+        {
+            return Err(Stale);
+        }
+        // Never replace a run's Claude profile with the reduced profile
+        // in the vault. If the account itself changed, keep both copies.
+        if profile.is_some() && snapshot(&root, self.run.provider)?.metadata != saved.metadata {
+            return Err(Stale);
+        }
+        if before.revision != saved.revision {
+            let updated: Receipt = serde_json::from_slice(&next).map_err(|_| Invalid)?;
+            if updated.revision != saved.revision || !valid_id(&updated.operation) {
+                return Err(Stale);
+            }
+            if current != renewed {
+                write(&dir, auth, &saved.auth)?;
+            } else {
+                dir.sync_all().map_err(|_| Store)?;
+            }
+            if receipt != next {
+                write(&root, ".revision", &updated)?;
+            } else {
+                root.sync_all().map_err(|_| Store)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 fn program(provider: Provider) -> Result<File> {
@@ -168,25 +265,47 @@ fn program(provider: Provider) -> Result<File> {
 
 impl Writer {
     pub fn open(pool: &Shared, run: Run) -> Result<Self> {
+        Self::start(pool, run, false)
+    }
+
+    fn start(pool: &Shared, run: Run, check: bool) -> Result<Self> {
         if !valid_id(&run.id) || !valid_id(&run.operation) {
             return Err(Invalid);
         }
         let program = program(run.provider)?;
         program.try_lock().map_err(|_| Busy)?;
-        let saved = run.account().active(pool)?;
-        let path = at(&program).join(run.name());
+        if check && present(&at(&program).join(login::PENDING))? {
+            return Err(Busy);
+        }
+        let saved = run.saved(pool, check)?;
+        let name = run.folder(check);
+        let path = at(&program).join(&name);
         let pending = at(&program).join(".writer");
         let resume = present(&pending)?;
-        if resume && serde_json::from_slice::<String>(&read(&program, ".writer")?).map_err(|_| Invalid)? != run.name() {
+        if resume && serde_json::from_slice::<String>(&read(&program, ".writer")?).map_err(|_| Invalid)? != name {
             return Err(Stale);
+        }
+        if check && !resume {
+            // A crash before the lease or after its release can leave
+            // a scratch home. No process may use it without the marker.
+            for scratch in [&path, &at(&program).join(".check-new")] {
+                if present(scratch)? {
+                    directory(scratch, false)?;
+                    fs::remove_dir_all(scratch).map_err(|_| Store)?;
+                }
+            }
         }
         if !present(&path)? {
             if resume {
                 return Err(Invalid);
             }
-            let stage = at(&program).join(format!(".new-{}", run.operation));
+            let stage = at(&program).join(if check { ".check-new".into() } else { format!(".new-{}", run.operation) });
             fs::DirBuilder::new().mode(0o700).create(&stage).map_err(|_| Store)?;
             let root = directory(&stage, false)?;
+            if check {
+                write(&root, ".before", &Before::capture(&program, &run, &saved)?)?;
+                directory(&at(&root).join("tmp"), true)?;
+            }
             let dir = files(&root, run.provider, true)?;
             let (auth, metadata) = names(run.provider);
             write(&dir, auth, &saved.auth)?;
@@ -199,25 +318,32 @@ impl Writer {
         drop(saved);
         let root = directory(&path, false)?;
         if !resume {
-            write(&program, ".writer", &run.name())?;
+            write(&program, ".writer", &name)?;
         }
-        let writer = Self { run, program, root };
+        let writer = Self { run, program, root, check, recovering: check && resume };
         writer.sync(pool)?;
         Ok(writer)
     }
 
     pub fn finish(&self, pool: &Shared) -> Result<()> {
         finish(|| self.sync(pool))?;
-        fs::remove_file(at(&self.program).join(".writer")).and_then(|()| self.program.sync_all()).map_err(|_| Store)
+        if self.check {
+            self.reconcile(pool)?;
+        }
+        fs::remove_file(at(&self.program).join(".writer")).and_then(|()| self.program.sync_all()).map_err(|_| Store)?;
+        if self.check {
+            fs::remove_dir_all(at(&self.program).join(self.run.folder(true))).and_then(|()| self.program.sync_all()).map_err(|_| Store)?;
+        }
+        Ok(())
     }
 
     pub fn path(&self) -> PathBuf {
-        olo_xdg::config_dir().join("managed").join(self.run.provider.key()).join(self.run.name())
+        olo_xdg::config_dir().join("managed").join(self.run.provider.key()).join(self.run.folder(self.check))
     }
 
     pub fn sync(&self, pool: &Shared) -> Result<()> {
         let run = &self.run;
-        let root = directory(&at(&self.program).join(run.name()), false)?;
+        let root = directory(&at(&self.program).join(run.folder(self.check)), false)?;
         let same = |file: &File| file.metadata().map(|m| (m.dev(), m.ino())).map_err(|_| Store);
         if same(&root)? != same(&self.root)? || same(&directory(&self.path(), false)?)? != same(&root)? {
             return Err(Stale);
@@ -228,7 +354,7 @@ impl Writer {
         }
         let operation = format!("{}-{}-{}", run.id, receipt.operation, receipt.revision);
         let account = run.account();
-        let saved = account.active(pool)?;
+        let saved = run.saved(pool, self.check)?;
         let next = snapshot(&root, run.provider)?;
         let unchanged = saved.auth == next.auth && saved.metadata == next.metadata;
         let revision = if saved.revision == receipt.revision {
@@ -265,6 +391,7 @@ pub(super) fn finish(mut sync: impl FnMut() -> Result<()>) -> Result<()> {
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Request {
     Manage { run: Run },
+    Check { run: Run },
     Login { provider: Provider, operation: String },
 }
 
@@ -301,21 +428,30 @@ fn reply(socket: &mut UnixStream, result: Result<()>) -> io::Result<()> {
 
 pub(crate) fn serve(pool: &Shared, mut stream: UnixStream, request: Request) -> io::Result<()> {
     let provider = match &request {
-        Request::Manage { run } => run.provider,
+        Request::Manage { run } | Request::Check { run } => run.provider,
         Request::Login { provider, .. } => *provider,
     };
     if !super::holds().contains(&(provider, super::Hold::Managed)) || !verified(&stream) {
         return reply(&mut stream, Err(Invalid));
     }
-    let run = match request {
-        Request::Manage { run } => run,
+    let writer = match request {
+        Request::Manage { run } => Writer::open(pool, run),
+        Request::Check { run } => Writer::start(pool, run, true),
         Request::Login { provider, operation } => return login::serve(pool, stream, provider, operation),
     };
-    let writer = match Writer::open(pool, run) {
+    let writer = match writer {
+        Ok(writer) if writer.check => {
+            // Sign-in may share an ordinary run, never a private check.
+            std::sync::Arc::new(std::sync::Mutex::new(writer))
+        }
         Ok(writer) => pool.writers.register(writer),
         Err(e) => return reply(&mut stream, Err(e)),
     };
-    reply(&mut stream, Ok(()))?;
+    if writer.lock().unwrap().recovering {
+        writeln!(stream, r#"{{"managed":"recover"}}"#)?;
+    } else {
+        reply(&mut stream, Ok(()))?;
+    }
     // The connection owns one run. No idle deadline or polling.
     stream.set_read_timeout(None)?;
     let mut command = [0];
