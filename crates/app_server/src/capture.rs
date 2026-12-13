@@ -13,7 +13,10 @@
 //! protocol, `protocol`) one of a screen's workspaces, live though the
 //! screen shows another.
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use smithay::{
     backend::{
@@ -586,14 +589,18 @@ impl Captures {
     }
 
     /// What the sessions open show that `output`'s frames must keep
-    /// live: its workspaces shown (as asked), and the windows shown (by
-    /// id; any display's).
-    pub fn followed(&self, output: &Output) -> (Vec<u32>, Vec<u64>) {
-        let (mut workspaces, mut windows) = (Vec::new(), Vec::new());
+    /// live: its shared workspaces and the IDs of windows shared directly
+    /// on any display.
+    pub fn followed(&self, output: &Output, last: u32) -> (HashSet<u32>, HashSet<u64>) {
+        let (mut workspaces, mut windows) = (HashSet::new(), HashSet::new());
         for c in &self.casts {
             match target(&c.session.as_ref()) {
-                Some((Target::Workspace(i), Some(o))) if o == *output => workspaces.push(i),
-                Some((Target::Window(id), _)) => windows.push(id),
+                Some((Target::Workspace(i), Some(o))) if o == *output => {
+                    workspaces.insert(i.min(last));
+                }
+                Some((Target::Window(id), _)) => {
+                    windows.insert(id);
+                }
                 _ => {}
             }
         }

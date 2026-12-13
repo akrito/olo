@@ -1,24 +1,18 @@
-//! A window out of sight is told so with xdg_toplevel's `suspended`
-//! state (xdg_wm_base version 6), and told again when it is back, on a
-//! headless app_server with real Wayland clients:
-//!
-//! - minimized, then brought back as Deskbar brings it back;
-//! - moved to a workspace its display doesn't show, then shown when the
-//!   display switches to that workspace;
-//! - a window left on a workspace the display stops showing, then back
-//!   when the display shows it again;
-//! - a window on a workspace not shown, while the overview (⌃Space) shows
-//!   it, drawing.
-//!
-//! A program uses it to stop what only shows while nobody can see it: a
-//! camera's preview (its light on), an animation.
+//! A real Wayland client can pause work while its window is out of sight.
+//! The server keeps it drawing for the overview and for live shares.
+
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 
 use std::{
     fs::File,
     io::{BufRead, BufReader, Write},
     os::{
-        fd::AsRawFd,
-        unix::{fs::DirBuilderExt, net::UnixStream},
+        fd::{AsFd, AsRawFd},
+        unix::{
+            fs::{DirBuilderExt, FileExt},
+            net::UnixStream,
+        },
     },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -27,16 +21,38 @@ use std::{
     time::{Duration, Instant},
 };
 
-use olo_protocol::{Reply, Request, WindowId};
+use olo_protocol::{Event, EventKind, Reply, Request, WindowId};
 use tempfile::TempDir;
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
-    protocol::{wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
+    protocol::{wl_buffer, wl_callback, wl_compositor, wl_output, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
-const SERVER_HANG_GUARD: Duration = Duration::from_secs(75);
-const CONFIGURE_HANG_GUARD: Duration = Duration::from_secs(75);
+use wayland_protocols::ext::{
+    foreign_toplevel_list::v1::client::{ext_foreign_toplevel_handle_v1 as handle, ext_foreign_toplevel_list_v1 as list},
+    image_capture_source::v1::client::{
+        ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1 as WindowSources, ext_image_capture_source_v1::ExtImageCaptureSourceV1 as Source,
+    },
+    image_copy_capture::v1::client::{ext_image_copy_capture_frame_v1 as frame, ext_image_copy_capture_manager_v1 as copy, ext_image_copy_capture_session_v1 as session},
+};
+
+#[allow(non_upper_case_globals, non_camel_case_types, unused_imports, dead_code, missing_docs, clippy::all)]
+mod protocol {
+    use wayland_client::{self, protocol::*};
+    use wayland_protocols::ext::image_capture_source::v1::client::*;
+    pub mod __interfaces {
+        use wayland_client::{backend as wayland_backend, protocol::__interfaces::*};
+        use wayland_protocols::ext::image_capture_source::v1::client::__interfaces::*;
+        wayland_scanner::generate_interfaces!("../capture/protocols/olo-image-capture-source-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("../capture/protocols/olo-image-capture-source-v1.xml");
+}
+
+use protocol::olo_image_capture_source_manager_v1::OloImageCaptureSourceManagerV1 as WorkspaceSources;
+
+const HANG_GUARD: Duration = Duration::from_secs(75);
 
 struct Server {
     child: Child,
@@ -58,7 +74,7 @@ impl Drop for Server {
 
 impl Server {
     fn start() -> Self {
-        let dir = tempfile::Builder::new().prefix("oos.").tempdir().expect("a private directory for the server");
+        let dir = test_dir::new("oos.");
         let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
@@ -102,7 +118,7 @@ impl Server {
         // The runtime directory starts empty, so the server takes its
         // first display name. Wait for its listener before connecting.
         let server = Server { child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
-        listening.recv_timeout(SERVER_HANG_GUARD).unwrap_or_else(|error| {
+        listening.recv_timeout(HANG_GUARD).unwrap_or_else(|error| {
             let reason = match error {
                 mpsc::RecvTimeoutError::Timeout => "hit the server hang guard waiting for the app_server IPC listener",
                 mpsc::RecvTimeoutError::Disconnected => "app_server closed its log before its IPC listener was ready",
@@ -113,17 +129,22 @@ impl Server {
         server
     }
 
-    fn request(&self, req: &Request) -> Reply {
-        let mut stream = UnixStream::connect(&self.ipc).expect("connect to IPC");
-        stream.set_read_timeout(Some(CONFIGURE_HANG_GUARD)).unwrap();
-        stream.set_write_timeout(Some(CONFIGURE_HANG_GUARD)).unwrap();
-        writeln!(stream, "{}", serde_json::to_string(req).unwrap()).map_err(|error| ipc_error("sending an IPC request", error)).unwrap();
-        let mut line = String::new();
-        BufReader::new(stream).read_line(&mut line).map_err(|error| ipc_error("waiting for an IPC reply", error)).unwrap();
-        serde_json::from_str(line.trim()).unwrap_or_else(|e| panic!("bad reply {line:?}: {e}"))
+    fn ipc(&self) -> olo_protocol::Client {
+        olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(HANG_GUARD)
     }
 
-    /// Asks for `req`, which is to be done.
+    fn request(&self, req: &Request) -> Reply {
+        self.ipc().request(req).unwrap()
+    }
+
+    // The tick that publishes the move has already sent any sight
+    // changes. A Wayland round trip can now check even a missing event.
+    fn move_to(&self, id: WindowId, index: u32) {
+        let mut events = self.ipc().into_events_of(&[EventKind::Windows]).unwrap();
+        self.ask(Request::MoveToWorkspace { id, index, output: None });
+        assert!(events.any(|event| matches!(event.unwrap(), Event::WindowsChanged { windows } if windows.iter().any(|w| w.id == id && w.workspace == index))));
+    }
+
     fn ask(&self, req: Request) {
         let reply = self.request(&req);
         assert!(matches!(reply, Reply::Ok), "{req:?} answered {reply:?}");
@@ -142,15 +163,17 @@ impl Server {
     }
 }
 
-fn ipc_error(what: &str, error: std::io::Error) -> String {
-    use std::io::ErrorKind::{TimedOut, WouldBlock};
-    if matches!(error.kind(), TimedOut | WouldBlock) { format!("hit the IPC hang guard while {what}: {error}") } else { format!("failed while {what}: {error}") }
-}
-
-/// One Wayland connection of xdg_wm_base version 6: an app with windows,
-/// each numbered by when it opened.
+/// A Wayland connection with one or more toplevels.
 #[derive(Default)]
 struct Client {
+    version: u32,
+    output: Option<wl_output::WlOutput>,
+    workspaces: Option<WorkspaceSources>,
+    windows: Option<WindowSources>,
+    handles: std::collections::HashMap<String, handle::ExtForeignToplevelHandleV1>,
+    copier: Option<copy::ExtImageCopyCaptureManagerV1>,
+    size: Option<(i32, i32)>,
+    ready: bool,
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     wm: Option<xdg_wm_base::XdgWmBase>,
@@ -160,6 +183,7 @@ struct Client {
     /// The windows that have had a configure.
     configured: Vec<usize>,
     synced: usize,
+    drew: bool,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Client {
@@ -167,13 +191,62 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
         if let wl_registry::Event::Global { name, interface, version } = event {
             match interface.as_str() {
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
+                "wl_output" => c.output = Some(registry.bind(name, 1, qh, ())),
+                "olo_image_capture_source_manager_v1" => c.workspaces = Some(registry.bind(name, 1, qh, ())),
+                "ext_foreign_toplevel_image_capture_source_manager_v1" => c.windows = Some(registry.bind(name, 1, qh, ())),
+                "ext_foreign_toplevel_list_v1" => {
+                    let _: list::ExtForeignToplevelListV1 = registry.bind(name, 1, qh, ());
+                }
+                "ext_image_copy_capture_manager_v1" => c.copier = Some(registry.bind(name, 1, qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => {
                     assert!(version >= 6, "app_server offers xdg_wm_base version {version}, without `suspended`");
-                    c.wm = Some(registry.bind(name, 6, qh, ()));
+                    c.wm = Some(registry.bind(name, c.version, qh, ()));
                 }
                 _ => {}
             }
+        }
+    }
+}
+
+delegate_noop!(Client: ignore wl_output::WlOutput);
+delegate_noop!(Client: ignore WorkspaceSources);
+delegate_noop!(Client: ignore WindowSources);
+delegate_noop!(Client: ignore Source);
+delegate_noop!(Client: ignore copy::ExtImageCopyCaptureManagerV1);
+
+impl Dispatch<list::ExtForeignToplevelListV1, ()> for Client {
+    fn event(_: &mut Self, _: &list::ExtForeignToplevelListV1, _: list::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+
+    wayland_client::event_created_child!(Client, list::ExtForeignToplevelListV1, [
+        list::EVT_TOPLEVEL_OPCODE => (handle::ExtForeignToplevelHandleV1, ()),
+    ]);
+}
+
+impl Dispatch<handle::ExtForeignToplevelHandleV1, ()> for Client {
+    fn event(c: &mut Self, h: &handle::ExtForeignToplevelHandleV1, event: handle::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let handle::Event::Identifier { identifier } = event {
+            c.handles.insert(identifier, h.clone());
+        }
+    }
+}
+
+impl Dispatch<session::ExtImageCopyCaptureSessionV1, ()> for Client {
+    fn event(c: &mut Self, _: &session::ExtImageCopyCaptureSessionV1, event: session::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            session::Event::BufferSize { width, height } => c.size = Some((width as i32, height as i32)),
+            session::Event::Stopped => panic!("the share stopped"),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<frame::ExtImageCopyCaptureFrameV1, ()> for Client {
+    fn event(c: &mut Self, _: &frame::ExtImageCopyCaptureFrameV1, event: frame::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            frame::Event::Ready => c.ready = true,
+            frame::Event::Failed { reason } => panic!("capture failed with {reason:?}"),
+            _ => {}
         }
     }
 }
@@ -190,6 +263,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, usize> for Client {
     fn event(c: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, n: &usize, _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_toplevel::Event::Configure { states, .. } = event {
             let suspended = states.as_chunks::<4>().0.iter().map(|b| u32::from_ne_bytes(*b)).any(|s| s == xdg_toplevel::State::Suspended as u32);
+            assert!(c.version >= 6 || !suspended, "a version 5 window received suspended");
             if c.suspended.len() <= *n {
                 c.suspended.resize(*n + 1, false);
             }
@@ -209,6 +283,13 @@ impl Dispatch<xdg_surface::XdgSurface, usize> for Client {
     }
 }
 
+struct NextFrame;
+impl Dispatch<wl_callback::WlCallback, NextFrame> for Client {
+    fn event(c: &mut Self, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &NextFrame, _: &Connection, _: &QueueHandle<Self>) {
+        c.drew = true;
+    }
+}
+
 impl Dispatch<wl_callback::WlCallback, ()> for Client {
     fn event(c: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wl_callback::Event::Done { .. } = event {
@@ -224,7 +305,7 @@ delegate_noop!(Client: ignore wl_buffer::WlBuffer);
 delegate_noop!(Client: ignore wl_surface::WlSurface);
 
 struct Window {
-    _surface: wl_surface::WlSurface,
+    surface: wl_surface::WlSurface,
     _xdg: xdg_surface::XdgSurface,
     _toplevel: xdg_toplevel::XdgToplevel,
 }
@@ -244,24 +325,22 @@ const SIZE: (i32, i32) = (320, 240);
 const POOL: usize = (SIZE.0 * SIZE.1 * 4 * 4) as usize;
 
 impl App {
-    fn connect(server: &Server) -> Self {
+    fn connect(server: &Server, version: u32) -> Self {
         let conn = Connection::from_socket(UnixStream::connect(&server.wayland).expect("connect")).expect("wayland connection");
         let mut queue = conn.new_event_queue::<Client>();
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
-        let mut client = Client::default();
+        let mut client = Client { version, ..Client::default() };
         let _registered = conn.display().sync(&qh, ());
         pump_until(&mut queue, &mut client, "the Wayland registry round trip", |c| c.synced == 1);
         assert!(client.compositor.is_some() && client.shm.is_some() && client.wm.is_some(), "the server's required Wayland globals");
         let file = tempfile::tempfile_in(server.dir.path()).expect("a file for the windows' buffers");
-        file.set_len(POOL as u64).unwrap();
-        let pool = client.shm.as_ref().unwrap().create_pool(std::os::fd::AsFd::as_fd(&file), POOL as i32, &qh, ());
+        file.write_all_at(&vec![255; POOL], POOL as u64).unwrap();
+        let pool = client.shm.as_ref().unwrap().create_pool(file.as_fd(), (POOL * 2) as i32, &qh, ());
         App { conn, queue, client, pool, _file: file, scale: server.scale(), windows: Vec::new() }
     }
 
-    /// A window `app_id` opened as apps open them: committed bare, its
-    /// first configure answered, then its first content.
-    fn open(&mut self, app_id: &str) -> usize {
+    fn toplevel(&mut self, app_id: &str) -> Window {
         let qh = self.queue.handle();
         let n = self.windows.len();
         let surface = self.client.compositor.as_ref().unwrap().create_surface(&qh, ());
@@ -269,16 +348,52 @@ impl App {
         let toplevel = xdg.get_toplevel(&qh, n);
         toplevel.set_app_id(app_id.into());
         surface.set_buffer_scale(self.scale);
+        Window { surface, _xdg: xdg, _toplevel: toplevel }
+    }
+
+    fn open(&mut self, app_id: &str) -> usize {
+        let n = self.windows.len();
+        let window = self.toplevel(app_id);
+        let qh = self.queue.handle();
+        let surface = &window.surface;
         surface.commit();
         self.pump_until("the first configure", |c| c.configured.contains(&n));
         let (w, h) = (SIZE.0 * self.scale, SIZE.1 * self.scale);
-        let buffer = self.pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &qh, ());
+        let buffer = self.pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, &qh, ());
         surface.attach(Some(&buffer), 0, 0);
         surface.commit();
         buffer.destroy();
-        self.windows.push(Window { _surface: surface, _xdg: xdg, _toplevel: toplevel });
+        self.windows.push(window);
         self.sync();
         n
+    }
+
+    fn share(&mut self, source: Source) -> session::ExtImageCopyCaptureSessionV1 {
+        let session = self.client.copier.as_ref().unwrap().create_session(&source, copy::Options::empty(), &self.queue.handle(), ());
+        source.destroy();
+        self.pump_until("the share's buffer size", |c| c.size.is_some());
+        session
+    }
+
+    fn centre_pixel(&mut self, server: &Server, share: &session::ExtImageCopyCaptureSessionV1) -> [u8; 3] {
+        let (w, h) = self.client.size.unwrap();
+        let qh = self.queue.handle();
+        let file = tempfile::tempfile_in(server.dir.path()).unwrap();
+        file.set_len((w * h * 4) as u64).unwrap();
+        let pool = self.client.shm.as_ref().unwrap().create_pool(file.as_fd(), w * h * 4, &qh, ());
+        let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, &qh, ());
+        let frame = share.create_frame(&qh, ());
+        frame.attach_buffer(&buffer);
+        frame.damage_buffer(0, 0, w, h);
+        self.client.ready = false;
+        frame.capture();
+        self.pump_until("the shared frame", |c| c.ready);
+        frame.destroy();
+        buffer.destroy();
+        pool.destroy();
+        let mut pixel = [0; 3];
+        file.read_exact_at(&mut pixel, ((h / 2 * w + w / 2) * 4) as u64).unwrap();
+        pixel
     }
 
     fn pump_until(&mut self, what: &str, done: impl Fn(&Client) -> bool) {
@@ -306,7 +421,7 @@ impl App {
 
 /// Wait for a protocol event with a hang guard.
 fn pump_until(queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
-    let deadline = Instant::now() + CONFIGURE_HANG_GUARD;
+    let deadline = Instant::now() + HANG_GUARD;
     loop {
         queue.flush().expect("flush Wayland requests");
         queue.dispatch_pending(client).expect("dispatch Wayland events");
@@ -332,7 +447,7 @@ fn pump_until(queue: &mut EventQueue<Client>, client: &mut Client, what: &str, d
 #[test]
 fn a_window_out_of_sight_is_told_so_and_told_again_when_it_is_back() {
     let server = Server::start();
-    let mut app = App::connect(&server);
+    let mut app = App::connect(&server, 6);
     let a = app.open("olo.test.out-of-sight.a");
     let b = app.open("olo.test.out-of-sight.b");
     let id_a = server.id("olo.test.out-of-sight.a");
@@ -367,4 +482,86 @@ fn a_window_out_of_sight_is_told_so_and_told_again_when_it_is_back() {
     app.told(a, true, "A to be told it is out of sight once the overview has gone");
     app.sync();
     assert!(!app.away(b), "B, in sight throughout, was told it is away");
+}
+
+#[test]
+fn a_running_share_follows_moves_between_hidden_workspaces() {
+    let server = Server::start();
+    let mut app = App::connect(&server, 6);
+    let mut old = App::connect(&server, 5);
+    let a = app.open("olo.test.amber");
+    let id = server.id("olo.test.amber");
+    let b = app.open("olo.test.blue");
+    let other = server.id("olo.test.blue");
+    old.open("olo.test.old");
+    server.move_to(server.id("olo.test.old"), 1);
+    server.move_to(other, 1);
+    server.move_to(id, 2);
+    app.sync();
+    old.sync();
+    assert!(app.away(a) && app.away(b));
+    let before = old.client.configured.len();
+
+    // Neither move parks or brings back a window. Keep workspace 1 on
+    // screen and workspace 2 in the same share throughout.
+    let source = app.client.workspaces.as_ref().unwrap().create_workspace_source(app.client.output.as_ref().unwrap(), 1, &app.queue.handle(), ());
+    let share = app.share(source);
+    app.told(b, false, "the workspace share to start");
+    assert!(app.away(a));
+    server.move_to(id, 1);
+    app.sync();
+    let entered = !app.away(a);
+    server.move_to(other, 2);
+    app.sync();
+    assert_eq!((entered, app.away(b)), (true, true), "Amber should start drawing and Blue should stop");
+    share.destroy();
+    app.told(a, true, "the share to end");
+    old.sync();
+    assert_eq!(old.client.configured.len(), before, "a share sent a version 5 window an extra configure");
+}
+
+#[test]
+fn sharing_a_minimized_window_keeps_its_picture_live() {
+    let server = Server::start();
+    let mut app = App::connect(&server, 6);
+    let a = app.open("olo.test.amber");
+    let id = server.id("olo.test.amber");
+    server.ask(Request::Minimize { id });
+    app.told(a, true, "the window to minimize");
+    let name = format!("olo-{id}");
+    app.pump_until("the window's share handle", |c| c.handles.contains_key(&name));
+    let qh = app.queue.handle();
+    let source = app.client.windows.as_ref().unwrap().create_source(&app.client.handles[&name], &qh, ());
+    let share = app.share(source);
+    app.told(a, false, "the window share to start");
+    assert_eq!(app.centre_pixel(&server, &share), [0; 3]);
+
+    // The second half of the pool holds a white frame.
+    let (w, h) = (SIZE.0 * app.scale, SIZE.1 * app.scale);
+    let buffer = app.pool.create_buffer(POOL as i32, w, h, w * 4, wl_shm::Format::Xrgb8888, &qh, ());
+    let surface = &app.windows[a].surface;
+    let _frame = surface.frame(&qh, NextFrame);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.damage_buffer(0, 0, w, h);
+    surface.commit();
+    buffer.destroy();
+    app.sync();
+    assert_eq!(app.centre_pixel(&server, &share), [255; 3]);
+    app.pump_until("a frame callback for the shared window", |c| c.drew);
+    share.destroy();
+    app.told(a, true, "the direct share to end");
+}
+
+#[test]
+fn parked_before_its_first_commit_gets_suspended_in_its_first_configure() {
+    let server = Server::start();
+    let mut app = App::connect(&server, 6);
+    let window = app.toplevel("olo.test.amber");
+    app.sync();
+    server.move_to(server.id("olo.test.amber"), 1);
+    app.sync();
+    assert!(app.client.configured.is_empty());
+    window.surface.commit();
+    app.pump_until("the first configure", |c| !c.configured.is_empty());
+    assert!(app.away(0));
 }

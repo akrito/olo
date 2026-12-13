@@ -3,7 +3,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -781,12 +781,11 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// The windows parked on `output` that a share open shows live: on a
     /// workspace of its shown while it shows another, or shown alone.
     pub(crate) fn followed_parked(&self, output: &Output) -> Vec<WindowElement> {
-        let (workspaces, windows) = self.captures.followed(output);
+        let last = self.settings.workspace_count.max(1) - 1;
+        let (workspaces, windows) = self.captures.followed(output, last);
         if workspaces.is_empty() && windows.is_empty() {
             return Vec::new();
         }
-        let last = self.settings.workspace_count.max(1) - 1;
-        let workspaces: Vec<u32> = workspaces.into_iter().map(|i| i.min(last)).collect();
         self.parked
             .0
             .borrow()
@@ -797,34 +796,39 @@ impl<B: Backend + 'static> AnvilState<B> {
             .collect()
     }
 
-    /// Tells each window whether it is out of sight, with xdg_toplevel's
-    /// `suspended` state (xdg_wm_base version 6). A parked window is out
-    /// of sight: minimized, on a workspace its display doesn't show, or a
-    /// scratchpad window put away. Two kinds of parked window are not,
-    /// since they go on drawing: one a share follows
-    /// (`followed_parked`), and one the overview shows
-    /// (`overview_frames`). A program can then stop what only shows,
-    /// such as a camera's preview, until the window is back. `tick` runs
-    /// this after a window was parked or brought back, a share began or
-    /// ended, or the overview opened, changed or closed
-    /// (`sight_changed`). A window is sent a configure only when its own
-    /// state changes, and a client of an older version is sent none.
-    fn tell_sight(&mut self) {
-        const SUSPENDED_SINCE: u32 = 6;
-        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
-        let mut followed: Vec<WindowElement> = outputs.iter().flat_map(|o| self.followed_parked(o)).collect();
-        if let Some(o) = &self.overview {
-            followed.extend(o.cells.iter().map(|c| c.window.clone()));
-        }
-        let parked = self.parked.0.borrow().clone();
-        for w in self.space.elements().chain(parked.iter()) {
-            let Some(t) = w.0.toplevel() else { continue };
-            if !w.alive() || !t.is_initial_configure_sent() || t.xdg_toplevel().version() < SUSPENDED_SINCE {
-                continue;
+    /// Shares and the overview keep these parked windows drawing.
+    pub(crate) fn followed_ids(&self) -> HashSet<u64> {
+        let mut ids = HashSet::new();
+        if self.captures.live() {
+            for output in self.space.outputs() {
+                ids.extend(self.followed_parked(output).iter().map(WindowElement::id));
             }
-            let away = parked.contains(w) && !followed.contains(w);
-            let changed = t.with_pending_state(|s| if away { s.states.set(xdg_toplevel::State::Suspended) } else { s.states.unset(xdg_toplevel::State::Suspended) });
-            if changed {
+        }
+        if let Some(overview) = &self.overview {
+            ids.extend(overview.cells.iter().map(|cell| cell.window.id()));
+        }
+        ids
+    }
+
+    /// Update the pending configure. The first configure waits for the
+    /// client's first commit, even if the window is already parked.
+    pub(crate) fn set_suspended(toplevel: &smithay::wayland::shell::xdg::ToplevelSurface, away: bool) -> bool {
+        const SUSPENDED_SINCE: u32 = 6;
+        if toplevel.xdg_toplevel().version() < SUSPENDED_SINCE {
+            return false;
+        }
+        toplevel.with_pending_state(|s| if away { s.states.set(xdg_toplevel::State::Suspended) } else { s.states.unset(xdg_toplevel::State::Suspended) })
+    }
+
+    /// Tell clients when they can pause work such as a video preview.
+    /// Covered windows stay mapped and the server still sends them frames.
+    fn tell_sight(&self) {
+        let followed = self.followed_ids();
+        let parked = self.parked.0.borrow();
+        let showing = self.space.elements().map(|w| (w, false));
+        for (w, away) in showing.chain(parked.iter().map(|w| (w, !followed.contains(&w.id())))) {
+            let Some(t) = w.0.toplevel() else { continue };
+            if w.alive() && t.is_initial_configure_sent() && Self::set_suspended(t, away) {
                 t.send_pending_configure();
             }
         }
@@ -1985,7 +1989,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.focus_topmost_on(o);
             }
         }
-        window.meta().workspace.set(Some(index));
+        // A window can enter or leave a live share while it stays parked.
+        self.sight_changed |= window.meta().workspace.replace(Some(index)) != Some(index);
     }
 
     /// Move every window on `from`'s workspace `index` to `to`'s workspace
@@ -2234,7 +2239,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.move_to_output(w, from, to, home);
             }
             let mapped = self.space.element_location(w).is_some();
-            w.meta().workspace.set(Some(to_index));
+            self.sight_changed |= w.meta().workspace.replace(Some(to_index)) != Some(to_index);
             if shown_there && !minimized {
                 if !mapped {
                     self.unpark(w);
@@ -2797,6 +2802,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.bundle_language(&settings.language);
         }
         let before = self.passwords_policy();
+        // A share of a workspace past the end follows the last one.
+        self.sight_changed |= settings.workspace_count != self.settings.workspace_count;
         self.settings = settings;
         let after = self.passwords_policy();
         if before != after {

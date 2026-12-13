@@ -1091,6 +1091,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// ended: windows waiting for theirs that are here now (or all, once
     /// the wait is over) are put back.
     pub fn displays_changed(&mut self) {
+        // The last display can leave while a share is still open.
+        self.sight_changed = true;
         self.sync_lid_layout();
         self.sync_lid_panel();
         self.refresh_touch_outputs();

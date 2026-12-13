@@ -418,7 +418,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         }
 
         let rounds = self.drag_in_rounds();
-        ensure_initial_configure(surface, &self.space, &self.parked, &mut self.popups, rounds);
+        ensure_initial_configure(surface, self, rounds);
         self.deskbar_drew(surface);
         self.focus_shown_layer(surface);
     }
@@ -769,7 +769,8 @@ fn shown_transition(surface: &WlSurface) -> (bool, bool) {
     })
 }
 
-fn ensure_initial_configure(surface: &WlSurface, space: &Space<WindowElement>, parked: &crate::desktop::Parked, popups: &mut PopupManager, rounds: bool) {
+fn ensure_initial_configure<B: Backend + 'static>(surface: &WlSurface, state: &mut AnvilState<B>, rounds: bool) {
+    let space = &state.space;
     with_surface_tree_upward(
         surface,
         (),
@@ -806,22 +807,21 @@ fn ensure_initial_configure(surface: &WlSurface, space: &Space<WindowElement>, p
         return;
     }
 
-    // A parked toplevel that unmapped via a null buffer and sent an empty
-    // remap commit while on another workspace needs its initial configure
-    // sent so it does not deadlock waiting before attaching a new buffer.
+    // A window can be parked before its first commit or remap. A tick
+    // before this commit could not send it a configure yet.
     if smithay::wayland::compositor::get_role(surface) == Some(smithay::wayland::shell::xdg::XDG_TOPLEVEL_ROLE)
-        && let Some(window) = parked.0.borrow().iter().find(|window| window.wl_surface().as_deref() == Some(surface)).cloned()
+        && let Some(window) = state.parked.0.borrow().iter().find(|window| window.wl_surface().as_deref() == Some(surface))
     {
-        if let Some(toplevel) = window.0.toplevel() {
-            let initial_configure_sent = with_states(surface, |states| states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent);
-            if !initial_configure_sent {
-                toplevel.send_configure();
-            }
+        if let Some(toplevel) = window.0.toplevel()
+            && !toplevel.is_initial_configure_sent()
+        {
+            AnvilState::<B>::set_suspended(toplevel, !state.followed_ids().contains(&window.id()));
+            toplevel.send_configure();
         }
         return;
     }
 
-    if let Some(popup) = popups.find_popup(surface) {
+    if let Some(popup) = state.popups.find_popup(surface) {
         let popup = match popup {
             PopupKind::Xdg(ref popup) => popup,
             // Doesn't require configure
