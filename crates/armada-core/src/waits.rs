@@ -108,6 +108,8 @@ thread_local! {
     /// The happenings an answer of this thread gives, by asker, wait, tree and agent (to the
     /// last event given): taken once its connection says whether it was written.
     static ANSWERING: RefCell<Vec<Answering>> = const { RefCell::new(Vec::new()) };
+    #[cfg(test)]
+    static AFTER_MEMBERS: std::cell::Cell<Option<fn(&ArmadaEngine)>> = const { std::cell::Cell::new(None) };
 }
 
 struct Answering {
@@ -430,12 +432,9 @@ impl ArmadaEngine {
         }
     }
 
-    /// Where a first wait of `kinds` on `agent` begins: before what stands now (its last
-    /// turn's end where it is at rest after it, its box, its end, or an unknown-screen
-    /// stall currently holding its messages), else at the tree's last event.
-    fn first_cursor(&self, agent: &StoredAgent, kinds: &[WaitFor]) -> u64 {
-        let latest = self.db.latest_seq(&agent.manifest.tree_id).unwrap_or(0);
-        let mut start = latest;
+    /// A first wait starts at the sequence it saw before registering. Back up if the
+    /// agent is still at rest after a turn, asking, stopped or stuck on an unknown screen.
+    fn first_cursor(&self, agent: &StoredAgent, kinds: &[WaitFor], mut start: u64) -> u64 {
         if let Some(standing) = WaitFor::standing(&agent.state).filter(|w| kinds.contains(w)) {
             let of: Vec<EventKind> = WAITED_KINDS.iter().filter(|(_, w)| *w == standing).map(|(k, _)| *k).collect();
             let recent = self.db.agent_events_latest(&agent.agent_id, &of, 8).unwrap_or_default();
@@ -530,6 +529,9 @@ impl ArmadaEngine {
             Whom::Named(ids) => Some(ids.iter().cloned().collect()),
             Whom::Below(_) | Whom::All => None,
         };
+        // An end can wake this wait while it reads the agents. Reading the sequence
+        // afterwards would put the first cursor past the very event that woke it.
+        let before_hold = self.db.latest_seq(&tree_id).map_err(dbe)?;
         // (A peek looks and never sleeps: it isn't held, so it takes no held wait's place and
         // isn't refused for the waits held. Its id is no wait's.)
         let holding = match peek {
@@ -549,12 +551,16 @@ impl ArmadaEngine {
         let mut read_on: HashSet<String> = HashSet::new();
         loop {
             let members = self.wait_members(&tree_id, &whom);
+            #[cfg(test)]
+            if let Some(after) = AFTER_MEMBERS.take() {
+                after(self);
+            }
             let mut news: Vec<(StoredAgent, Vec<ArmadaEvent>)> = Vec::new();
             for agent in members.iter().filter(|a| dirty.as_ref().is_none_or(|d| d.contains(&a.agent_id))) {
                 let cursor = match self.db.wait_cursor(&key, &agent.agent_id).map_err(dbe)? {
                     Some(cursor) => cursor,
                     None => {
-                        let first = self.first_cursor(agent, &kinds);
+                        let first = self.first_cursor(agent, &kinds, before_hold);
                         if peek {
                             first
                         } else {
@@ -867,6 +873,23 @@ mod tests {
         ended(&eng, "b-2", "Woken.");
         assert_eq!(said(&held.join().unwrap()), [by("b-2", "Woken.")]);
         assert!(row().is_empty(), "its row still says it waits");
+    }
+
+    #[test]
+    fn a_first_wait_gets_a_turn_that_ends_as_it_reads_its_agents() {
+        let (eng, dir) = test_engine();
+        fleet(&eng, &dir);
+        let lead = agent_caller(&eng, "site", "lead");
+        ended(&eng, "b-1", "Earlier turn.");
+        eng.db.update_agent("site", "b-1", |a| a.state = AgentState::Working).unwrap();
+        // The standing end lets the wait answer even if it misses the new one.
+        ended(&eng, "b-2", "Already idle.");
+        AFTER_MEMBERS.set(Some(|eng| ended(eng, "b-1", "Just finished.")));
+        let first = waited(&eng, &lead, &[], 60);
+        assert_eq!(said(&first), [by("b-2", "Already idle."), by("b-1", "Just finished.")]);
+        let peek = ask(&eng, &lead, wait_for(&[], 0, true));
+        let Some(ResponseData::Waited(next)) = peek.data else { panic!("{:?}", peek.error) };
+        assert!(next.happenings.is_empty(), "given again after the answer was written: {next:?}");
     }
 
     /// One end goes to one of a caller's waits, never two: while the answer that gave it is
