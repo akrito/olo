@@ -27318,3 +27318,162 @@ No item selected
 
 Sync with 1Password?
 与 1Password 同步吗？
+
+Checking this computer
+正在检查此计算机
+
+Getting what Olo needs
+正在获取所需的软件包
+
+Downloading Olo
+正在下载 Olo
+
+Unpacking Olo
+正在解压 Olo
+
+Copying files
+正在复制文件
+
+Adding Olo to the login screen
+正在将 Olo 添加到登录屏幕
+
+Adding RPM Fusion
+正在添加 RPM Fusion
+
+Installing Olo's login screen
+正在安装 Olo 登录屏幕
+
+Installing Olo's boot splash
+正在安装 Olo 启动画面
+
+{}, {}; {} GB free.
+{}，{}。可用空间为 {} GB。
+
+Installing {} first, which Olo installs software through.
+正在安装 Olo 安装软件所需的 {}。
+
+{} MB of {} MB
+已下载 {} MB，共 {} MB
+
+Part {} of {}: {}
+第 {} 部分，共 {} 部分：{}
+
+{}% unpacked
+已解压 {}%
+
+Olo is your session from your next login.
+下次登录时将启动 Olo。
+
+{}…
+{}…
+
+{}: done.
+{}：已完成。
+
+the network is unreachable
+无法访问网络。
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+请检查网络连接后重试。安装程序会保留已下载的文件。
+
+“{}” failed. {}
+“{}”失败。{}
+
+Installation completed. Olo {} is on this computer.
+安装完成。此计算机已安装 Olo {}。
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+请重启计算机。在 Olo 登录屏幕上登录后，Olo 将启动。
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+请注销。再次登录前，在会话菜单中选择“Olo Desktop”。原来的桌面仍可在此选择。
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+请注销。再次登录前，点击“登录”旁的齿轮，选择“Olo Desktop”。您仍可选择 GNOME。
+
+Installation stopped. Click “Begin” to continue where you left off.
+安装已停止。点击“开始”可继续安装。
+
+Installation completed
+安装完成
+
+Olo’s newest release
+Olo 最新版本
+
+{} on this computer, for {}
+本机上的 {}，用户 {}
+
+Fewer Options
+收起选项
+
+More Options
+更多选项
+
+Installer
+安装程序
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+请使用普通用户账号运行安装程序。需要时，它会要求输入管理员密码。
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+不支持此系统。Olo 需要 Fedora 44 或更高版本、Arch Linux 或其衍生系统（如 CachyOS、EndeavourOS）。
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo 需要 Fedora 44 或更高版本。请先升级 Fedora {}。
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+当前系统是 Fedora Atomic（Silverblue、Kinoite）。安装程序适用于 Fedora Workstation。在 Fedora Atomic 上请使用 Olo 仓库中的 tools/setup.sh。
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo 支持 x86_64 和 aarch64。此计算机使用 {}。
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+Olo 需要主文件夹中有约 9 GB 可用空间，目前有 {} GB。
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+安装程序支持 Fedora Workstation 44 或更高版本、Arch Linux 和 CachyOS。
+
+Check the network connection, then try again.
+请检查网络连接后重试。
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+请检查网络连接。如果系统正在更新，请在完成后重试。
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+RPM Fusion 服务器可能正忙。请稍后重试，或跳过 RPM Fusion 继续安装。Olo 仍可正常运行。
+
+Finding Olo
+正在查找 Olo
+
+Check the network connection, then try again: what has come so far is kept.
+请检查网络连接后重试。已下载的数据将保留。
+
+Try again: if the archive was damaged, it's downloaded again.
+请重试。如果压缩包损坏，将重新下载。
+
+Make some room in your home folder, then try again.
+请释放主文件夹中的空间后重试。
+
+The archive is missing a part: try again.
+压缩包缺少一部分。请重试。
+
+Try again.
+请重试。
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+无法提高打开文件数上限（{}）。您可以使用 Olo Doctor 提高此上限。
+
+Try again: this computer has no other login screen, so Olo needs its own.
+请重试。此计算机没有其他登录屏幕，必须安装 Olo 登录屏幕。
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+请重试或跳过此步骤。无论如何，Olo 都会显示在登录屏幕的会话菜单中。
+
+Try again, or leave it out.
+请重试或跳过此步骤。
+
+Olo's boot splash couldn't be drawn
+无法绘制 Olo 启动画面。
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+无法将 Olo 设为您的会话（{}）。请从登录屏幕的齿轮菜单中选择 Olo。

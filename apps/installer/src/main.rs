@@ -73,7 +73,7 @@ fn main() {
     if args.iter().any(|a| a == "--console") {
         std::process::exit(if console::run(choices, given, auto) == std::process::ExitCode::SUCCESS { 0 } else { 1 });
     }
-    // The kit's fonts and Setup's icons, from what it carries.
+    // Setup brings its own fonts, icons and translations.
     if let Some(dir) = assets::unpack() {
         // SAFETY: single-threaded, before anything else starts.
         unsafe { std::env::set_var("OLO_DATA", dir) };

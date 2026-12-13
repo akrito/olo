@@ -27579,3 +27579,162 @@ Kein Objekt ausgewählt
 
 Sync with 1Password?
 Mit 1Password synchronisieren?
+
+Checking this computer
+Computer wird geprüft
+
+Getting what Olo needs
+Benötigte Pakete werden geladen
+
+Downloading Olo
+Olo wird heruntergeladen
+
+Unpacking Olo
+Olo wird entpackt
+
+Copying files
+Dateien werden kopiert
+
+Adding Olo to the login screen
+Olo wird zur Anmeldeauswahl hinzugefügt
+
+Adding RPM Fusion
+RPM Fusion wird hinzugefügt
+
+Installing Olo's login screen
+Olos Anmeldebildschirm wird installiert
+
+Installing Olo's boot splash
+Olos Startbild wird installiert
+
+{}, {}; {} GB free.
+{}, {}. {} GB frei.
+
+Installing {} first, which Olo installs software through.
+Zuerst wird {} für die Softwareinstallation eingerichtet.
+
+{} MB of {} MB
+{} MB von {} MB
+
+Part {} of {}: {}
+Teil {} von {}: {}
+
+{}% unpacked
+{} % entpackt
+
+Olo is your session from your next login.
+Bei der nächsten Anmeldung startet Olo.
+
+{}…
+{} …
+
+{}: done.
+{}: fertig.
+
+the network is unreachable
+Das Netzwerk ist nicht erreichbar.
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut. Bereits geladene Dateien bleiben erhalten.
+
+“{}” failed. {}
+„{}“ ist fehlgeschlagen. {}
+
+Installation completed. Olo {} is on this computer.
+Die Installation ist abgeschlossen. Olo {} ist auf diesem Computer installiert.
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+Starten Sie den Computer neu. Olo startet, sobald Sie sich auf Olos Anmeldebildschirm anmelden.
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+Melden Sie sich ab. Wählen Sie vor der nächsten Anmeldung im Sitzungsmenü „Olo Desktop“. Ihre bisherige Arbeitsumgebung bleibt dort verfügbar.
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+Melden Sie sich ab. Klicken Sie vor der nächsten Anmeldung auf das Zahnrad neben „Anmelden“ und wählen Sie „Olo Desktop“. GNOME bleibt verfügbar.
+
+Installation stopped. Click “Begin” to continue where you left off.
+Installation angehalten. Klicken Sie auf „Beginnen“, um fortzufahren.
+
+Installation completed
+Installation abgeschlossen
+
+Olo’s newest release
+Neueste Version von Olo
+
+{} on this computer, for {}
+{} auf diesem Computer für {}
+
+Fewer Options
+Weniger Optionen
+
+More Options
+Weitere Optionen
+
+Installer
+Installationsprogramm
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+Starten Sie das Installationsprogramm mit Ihrem Benutzerkonto. Es fragt bei Bedarf nach dem Administratorpasswort.
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+Dieses System wird nicht unterstützt. Olo benötigt Fedora ab Version 44, Arch Linux oder ein darauf aufbauendes System wie CachyOS oder EndeavourOS.
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo benötigt Fedora 44 oder neuer. Aktualisieren Sie zuerst Fedora {}.
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+Sie verwenden Fedora Atomic (Silverblue, Kinoite). Das Installationsprogramm unterstützt Fedora Workstation. Verwenden Sie für Fedora Atomic tools/setup.sh aus dem Olo-Repository.
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo unterstützt x86_64 und aarch64. Dieser Computer verwendet {}.
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+Olo benötigt etwa 9 GB im persönlichen Ordner. Nur {} GB sind frei.
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+Das Installationsprogramm unterstützt Fedora Workstation ab Version 44, Arch Linux und CachyOS.
+
+Check the network connection, then try again.
+Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+Prüfen Sie die Netzwerkverbindung. Warten Sie gegebenenfalls, bis die Systemaktualisierung abgeschlossen ist, und versuchen Sie es erneut.
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+Die Server von RPM Fusion sind möglicherweise ausgelastet. Versuchen Sie es später erneut oder fahren Sie ohne RPM Fusion fort. Olo funktioniert auch ohne.
+
+Finding Olo
+Olo wird gesucht
+
+Check the network connection, then try again: what has come so far is kept.
+Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut. Bereits geladene Daten bleiben erhalten.
+
+Try again: if the archive was damaged, it's downloaded again.
+Versuchen Sie es erneut. Ein beschädigtes Archiv wird erneut heruntergeladen.
+
+Make some room in your home folder, then try again.
+Geben Sie Speicherplatz in Ihrem persönlichen Ordner frei und versuchen Sie es erneut.
+
+The archive is missing a part: try again.
+Ein Teil des Archivs fehlt. Versuchen Sie es erneut.
+
+Try again.
+Versuchen Sie es erneut.
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+Das Limit für offene Dateien konnte nicht erhöht werden ({}). Sie können es mit Olo Doctor erhöhen.
+
+Try again: this computer has no other login screen, so Olo needs its own.
+Versuchen Sie es erneut. Dieser Computer hat keinen anderen Anmeldebildschirm. Olo benötigt deshalb seinen eigenen.
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+Versuchen Sie es erneut oder überspringen Sie diesen Schritt. Olo steht in jedem Fall im Sitzungsmenü des Anmeldebildschirms.
+
+Try again, or leave it out.
+Versuchen Sie es erneut oder überspringen Sie diesen Schritt.
+
+Olo's boot splash couldn't be drawn
+Olos Startbild konnte nicht gezeichnet werden.
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Olo konnte nicht als Sitzung festgelegt werden ({}). Wählen Sie Olo über das Zahnrad auf dem Anmeldebildschirm.

@@ -27318,3 +27318,162 @@ No item selected
 
 Sync with 1Password?
 1Password と同期しますか？
+
+Checking this computer
+コンピューターを確認中
+
+Getting what Olo needs
+必要なパッケージを取得中
+
+Downloading Olo
+Olo をダウンロード中
+
+Unpacking Olo
+Olo を展開中
+
+Copying files
+ファイルをコピー中
+
+Adding Olo to the login screen
+ログイン画面に Olo を追加中
+
+Adding RPM Fusion
+RPM Fusion を追加中
+
+Installing Olo's login screen
+Olo のログイン画面をインストール中
+
+Installing Olo's boot splash
+Olo の起動画面をインストール中
+
+{}, {}; {} GB free.
+{}、{}。空き容量 {} GB。
+
+Installing {} first, which Olo installs software through.
+ソフトウェアのインストールに必要な {} をインストール中。
+
+{} MB of {} MB
+{} MB ダウンロード済み（合計 {} MB）
+
+Part {} of {}: {}
+パート {}（全 {}）：{}
+
+{}% unpacked
+{}% 展開済み
+
+Olo is your session from your next login.
+次回のログイン時に Olo が起動します。
+
+{}…
+{}…
+
+{}: done.
+{}：完了。
+
+the network is unreachable
+ネットワークが使えません。
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+ネットワーク接続を確認して、もう一度お試しください。ダウンロード済みのファイルは保持されます。
+
+“{}” failed. {}
+「{}」に失敗しました。{}
+
+Installation completed. Olo {} is on this computer.
+インストールが完了しました。このコンピューターに Olo {} がインストールされました。
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+コンピューターを再起動してください。Olo のログイン画面からログインすると、Olo が起動します。
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+ログアウトしてください。次のログイン前にセッションメニューから「Olo Desktop」を選んでください。これまでのデスクトップも引き続き選べます。
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+ログアウトしてください。次のログイン前に「サインイン」の横の歯車から「Olo Desktop」を選んでください。GNOME も引き続き選べます。
+
+Installation stopped. Click “Begin” to continue where you left off.
+インストールを停止しました。「開始」をクリックすると続きから再開します。
+
+Installation completed
+インストール完了
+
+Olo’s newest release
+Olo の最新リリース
+
+{} on this computer, for {}
+このコンピューターの {}（{} 用）
+
+Fewer Options
+オプションを閉じる
+
+More Options
+その他のオプション
+
+Installer
+インストーラー
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+通常のユーザーでインストーラーを起動してください。必要なときに管理者パスワードを求めます。
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+このシステムには対応していません。Olo には Fedora 44 以降、Arch Linux、または CachyOS、EndeavourOS などの Arch Linux 派生版が必要です。
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo には Fedora 44 以降が必要です。まず Fedora {} をアップグレードしてください。
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+これは Fedora Atomic（Silverblue、Kinoite）です。インストーラーは Fedora Workstation 用です。Fedora Atomic では Olo リポジトリーの tools/setup.sh を使ってください。
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo は x86_64 と aarch64 に対応しています。このコンピューターは {} です。
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+ホームフォルダーに約 9 GB の空き容量が必要です。現在は {} GB です。
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+インストーラーは Fedora Workstation 44 以降、Arch Linux、CachyOS に対応しています。
+
+Check the network connection, then try again.
+ネットワーク接続を確認して、もう一度お試しください。
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+ネットワーク接続を確認してください。システムの更新中なら、完了してからもう一度お試しください。
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+RPM Fusion のサーバーが混み合っている可能性があります。しばらくしてから再試行するか、RPM Fusion なしで続けてください。Olo はそのままでも動作します。
+
+Finding Olo
+Olo を検索中
+
+Check the network connection, then try again: what has come so far is kept.
+ネットワーク接続を確認して、もう一度お試しください。ダウンロード済みのデータは保持されます。
+
+Try again: if the archive was damaged, it's downloaded again.
+もう一度お試しください。アーカイブが破損している場合は再ダウンロードします。
+
+Make some room in your home folder, then try again.
+ホームフォルダーの空き容量を増やして、もう一度お試しください。
+
+The archive is missing a part: try again.
+アーカイブの一部がありません。もう一度お試しください。
+
+Try again.
+もう一度お試しください。
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+開けるファイル数の上限を引き上げられませんでした（{}）。Olo Doctor で引き上げられます。
+
+Try again: this computer has no other login screen, so Olo needs its own.
+もう一度お試しください。このコンピューターにはほかのログイン画面がないため、Olo のログイン画面が必要です。
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+再試行するか、この手順をスキップしてください。どちらの場合もログイン画面のセッションメニューに Olo が表示されます。
+
+Try again, or leave it out.
+再試行するか、この手順をスキップしてください。
+
+Olo's boot splash couldn't be drawn
+Olo の起動画面を描画できませんでした。
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Olo をセッションに設定できませんでした（{}）。ログイン画面の歯車から Olo を選んでください。

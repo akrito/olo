@@ -1,0 +1,78 @@
+About…
+Adding Olo to the login screen
+Adding RPM Fusion
+Agree
+Begin
+Check the network connection, then try again.
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+Check the network connection, then try again: what has come so far is kept.
+Check your network connection and try again. The Installer keeps what it downloaded.
+Checking this computer
+Copying files
+Disagree
+Downloading Olo
+Fewer Options
+Finding Olo
+Getting what Olo needs
+Install from:
+Installation completed
+Installation completed. Olo {} is on this computer.
+Installation stopped. Click “Begin” to continue where you left off.
+Installer
+Installing Olo's boot splash
+Installing Olo's login screen
+Installing {} first, which Olo installs software through.
+Log Out
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+Make some room in your home folder, then try again.
+More Options
+OK
+Olo Installer
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo is your session from your next login.
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo needs about 9 GB free in your home folder; there are {} GB.
+Olo's boot splash
+Olo's boot splash couldn't be drawn
+Olo's login screen
+Olo’s newest release
+Onto:
+Part {} of {}: {}
+Quit
+RPM Fusion
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+Restart
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+Setup kept your login screen because it can only restore GDM or SDDM.
+Starting…
+Stop
+Stopping…
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+The archive is missing a part: try again.
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+This computer
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+Try Again
+Try again, or leave it out.
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+Try again.
+Try again: if the archive was damaged, it's downloaded again.
+Try again: this computer has no other login screen, so Olo needs its own.
+Unpacking Olo
+Waiting for the administrator’s password…
+the network is unreachable
+{} MB
+{} MB of {} MB
+{} of {}
+{} of {} files
+{} on this computer, for {}
+{}% unpacked
+{}, {}; {} GB free.
+{}: done.
+{}: {}
+{}…
+“{}” failed. {}

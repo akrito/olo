@@ -175,13 +175,14 @@ def helpers(src):
     return names
 
 
-def in_code():
+def in_code(installer=False):
     """The words in the code, and of them those asked for by name."""
     found, asked = set(), set()
     # (The kit's, and a folder's view: Tracker's windows and the Armada
     # app's file manager say its words, from `crates/folder-view`.)
-    shown = ("crates/kit/src/**/*.rs", "crates/folder-view/src/**/*.rs")
-    for path in sorted(glob.glob(os.path.join(ROOT, "apps/*/src/**/*.rs"), recursive=True) + [p for g in shown for p in glob.glob(os.path.join(ROOT, g), recursive=True)]):
+    apps = "apps/installer/src/**/*.rs" if installer else "apps/*/src/**/*.rs"
+    shown = () if installer else ("crates/kit/src/**/*.rs", "crates/folder-view/src/**/*.rs")
+    for path in sorted(glob.glob(os.path.join(ROOT, apps), recursive=True) + [p for g in shown for p in glob.glob(os.path.join(ROOT, g), recursive=True)]):
         rel = os.path.relpath(path, ROOT)
         if rel.startswith(SERVICES) or rel.endswith("lint.rs"):
             continue
@@ -201,12 +202,22 @@ def in_code():
             # (Asked for by name, a unit alone is a word, "{} h", and so is
             # punctuation that languages set apart: "{}: {}", French's
             # "{} : {}".)
-            if "\\" in s or not re.search(r"[A-Za-z]{2}" if m.re is not ASKED else r"[A-Za-z:;?!]", s):
+            if "\\" in s or not re.search(r"[A-Za-z]{2}" if m.re is not ASKED else r"[A-Za-z:;?!…]", s):
                 continue
             found.add(s)
             if m.re is ASKED:
                 asked.add(s)
     return found, asked
+
+
+SETUP_KEYS = os.path.join(WORDS, "installer.keys")
+
+
+def installer_keys():
+    """Setup runs before Olo is installed. It carries the words its own code asks for."""
+    found, asked = in_code(installer=True)
+    known = set(english())
+    return "".join(w + "\n" for w in sorted(found) if w in asked or w in known)
 
 
 def self_test():
@@ -247,6 +258,9 @@ def self_test():
         if lang != "en":
             merge(lang, [], None, check_only=True)
     print("words self-test: PASS (every translation catalog merges cleanly)")
+    if not os.path.isfile(SETUP_KEYS) or open(SETUP_KEYS).read() != installer_keys():
+        sys.exit("words self-test: Installer words changed. Run tools/dev/words gather --write.")
+    print("words self-test: PASS (Setup carries the words its code asks for)")
 
 
 def without_test_blocks(src):
@@ -387,6 +401,8 @@ def gather(write, lints):
         words = sorted(known | set(new), key=lambda w: w.encode())
         open(os.path.join(WORDS, "en.txt"), "w").write("\n".join(words) + "\n")
         print(f"words: en.txt has {len(words)}", file=sys.stderr)
+    if write:
+        open(SETUP_KEYS, "w").write(installer_keys())
 
 
 def unasked(lint):

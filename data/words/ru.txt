@@ -28104,3 +28104,162 @@ No item selected
 
 Sync with 1Password?
 Синхронизировать с 1Password?
+
+Checking this computer
+Проверка компьютера
+
+Getting what Olo needs
+Получение необходимых пакетов
+
+Downloading Olo
+Загрузка Olo
+
+Unpacking Olo
+Распаковка Olo
+
+Copying files
+Копирование файлов
+
+Adding Olo to the login screen
+Добавление Olo на экран входа
+
+Adding RPM Fusion
+Добавление RPM Fusion
+
+Installing Olo's login screen
+Установка экрана входа Olo
+
+Installing Olo's boot splash
+Установка заставки Olo
+
+{}, {}; {} GB free.
+{}, {}. Свободно {} ГБ.
+
+Installing {} first, which Olo installs software through.
+Сначала устанавливается {} для установки программ.
+
+{} MB of {} MB
+{} МБ из {} МБ
+
+Part {} of {}: {}
+Часть {} из {}: {}
+
+{}% unpacked
+Распаковано {} %
+
+Olo is your session from your next login.
+При следующем входе запустится Olo.
+
+{}…
+{}…
+
+{}: done.
+{}: готово.
+
+the network is unreachable
+Сеть недоступна.
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+Проверьте подключение к сети и повторите попытку. Установщик сохранит загруженные файлы.
+
+“{}” failed. {}
+Сбой на этапе «{}». {}
+
+Installation completed. Olo {} is on this computer.
+Установка завершена. На компьютере установлен Olo {}.
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+Перезагрузите компьютер. Olo запустится после входа на экране входа Olo.
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+Выйдите из системы. Перед следующим входом выберите «Olo Desktop» в меню сеансов. Прежняя рабочая среда останется в этом меню.
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+Выйдите из системы. Перед следующим входом нажмите на шестерёнку рядом с кнопкой «Войти» и выберите «Olo Desktop». GNOME по-прежнему доступен.
+
+Installation stopped. Click “Begin” to continue where you left off.
+Установка остановлена. Нажмите «Начать», чтобы продолжить.
+
+Installation completed
+Установка завершена
+
+Olo’s newest release
+Последняя версия Olo
+
+{} on this computer, for {}
+{} на этом компьютере для {}
+
+Fewer Options
+Меньше параметров
+
+More Options
+Больше параметров
+
+Installer
+Установщик
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+Запустите установщик от своего имени. При необходимости он запросит пароль администратора.
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+Эта система не поддерживается. Для Olo нужна Fedora 44 или новее, Arch Linux или система на её основе, например CachyOS или EndeavourOS.
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Для Olo нужна Fedora 44 или новее. Сначала обновите Fedora {}.
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+У вас Fedora Atomic (Silverblue, Kinoite). Установщик рассчитан на Fedora Workstation. Для Fedora Atomic используйте tools/setup.sh из репозитория Olo.
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo поддерживает x86_64 и aarch64. На этом компьютере используется {}.
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+Для Olo нужно около 9 ГБ в домашней папке. Свободно {} ГБ.
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+Установщик поддерживает Fedora Workstation 44 и новее, Arch Linux и CachyOS.
+
+Check the network connection, then try again.
+Проверьте подключение к сети и повторите попытку.
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+Проверьте подключение к сети. Если система обновляется, дождитесь завершения и повторите попытку.
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+Возможно, серверы RPM Fusion заняты. Повторите попытку позже или продолжите без RPM Fusion. Olo работает и без него.
+
+Finding Olo
+Поиск Olo
+
+Check the network connection, then try again: what has come so far is kept.
+Проверьте подключение к сети и повторите попытку. Загруженные данные сохранятся.
+
+Try again: if the archive was damaged, it's downloaded again.
+Повторите попытку. Если архив повреждён, он загрузится заново.
+
+Make some room in your home folder, then try again.
+Освободите место в домашней папке и повторите попытку.
+
+The archive is missing a part: try again.
+В архиве не хватает части. Повторите попытку.
+
+Try again.
+Повторите попытку.
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+Не удалось увеличить лимит открытых файлов ({}). Его можно увеличить в Olo Doctor.
+
+Try again: this computer has no other login screen, so Olo needs its own.
+Повторите попытку. На компьютере нет другого экрана входа, поэтому Olo нужен собственный.
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+Повторите попытку или пропустите этот шаг. Olo в любом случае появится в меню сеансов на экране входа.
+
+Try again, or leave it out.
+Повторите попытку или пропустите этот шаг.
+
+Olo's boot splash couldn't be drawn
+Не удалось создать заставку Olo.
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Не удалось назначить Olo сеансом по умолчанию ({}). Выберите Olo в меню с шестерёнкой на экране входа.

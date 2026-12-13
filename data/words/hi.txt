@@ -27582,3 +27582,162 @@ No item selected
 
 Sync with 1Password?
 1Password से सिंक करें?
+
+Checking this computer
+इस कंप्यूटर की जाँच हो रही है
+
+Getting what Olo needs
+ज़रूरी पैकेज डाउनलोड हो रहे हैं
+
+Downloading Olo
+Olo डाउनलोड हो रहा है
+
+Unpacking Olo
+Olo की फ़ाइलें निकाली जा रही हैं
+
+Copying files
+फ़ाइलें कॉपी हो रही हैं
+
+Adding Olo to the login screen
+लॉगिन स्क्रीन पर Olo जोड़ा जा रहा है
+
+Adding RPM Fusion
+RPM Fusion जोड़ा जा रहा है
+
+Installing Olo's login screen
+Olo की लॉगिन स्क्रीन इंस्टॉल हो रही है
+
+Installing Olo's boot splash
+Olo की बूट स्क्रीन इंस्टॉल हो रही है
+
+{}, {}; {} GB free.
+{}, {}। {} GB खाली है।
+
+Installing {} first, which Olo installs software through.
+सॉफ़्टवेयर इंस्टॉल करने के लिए पहले {} इंस्टॉल हो रहा है।
+
+{} MB of {} MB
+{} MB डाउनलोड हुए, कुल {} MB
+
+Part {} of {}: {}
+भाग {} (कुल {}): {}
+
+{}% unpacked
+{}% फ़ाइलें निकाली गईं
+
+Olo is your session from your next login.
+अगली बार लॉगिन करने पर Olo खुलेगा।
+
+{}…
+{}…
+
+{}: done.
+{}: पूरा हुआ।
+
+the network is unreachable
+नेटवर्क उपलब्ध नहीं है।
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+नेटवर्क कनेक्शन जाँचें और फिर कोशिश करें। डाउनलोड की गई फ़ाइलें बनी रहेंगी।
+
+“{}” failed. {}
+“{}” विफल हुआ। {}
+
+Installation completed. Olo {} is on this computer.
+इंस्टॉलेशन पूरा हुआ। इस कंप्यूटर पर Olo {} इंस्टॉल हो गया है।
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+कंप्यूटर रीस्टार्ट करें। Olo की लॉगिन स्क्रीन पर साइन इन करते ही Olo खुलेगा।
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+लॉग आउट करें। दोबारा लॉगिन करने से पहले सत्र मेन्यू में “Olo Desktop” चुनें। आपका दूसरा डेस्कटॉप भी वहीं है।
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+लॉग आउट करें। दोबारा लॉगिन करने से पहले “साइन इन” के पास गियर मेन्यू में “Olo Desktop” चुनें। आप अब भी GNOME चुन सकते हैं।
+
+Installation stopped. Click “Begin” to continue where you left off.
+इंस्टॉलेशन रुक गया है। आगे बढ़ने के लिए “शुरू करें” पर क्लिक करें।
+
+Installation completed
+इंस्टॉलेशन पूरा हुआ
+
+Olo’s newest release
+Olo का नवीनतम संस्करण
+
+{} on this computer, for {}
+इस कंप्यूटर पर {}, {} के लिए
+
+Fewer Options
+कम विकल्प
+
+More Options
+ज़्यादा विकल्प
+
+Installer
+इंस्टॉलर
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+इंस्टॉलर अपने खाते से चलाएँ। ज़रूरत पड़ने पर यह एडमिनिस्ट्रेटर का पासवर्ड माँगेगा।
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+यह सिस्टम समर्थित नहीं है। Olo के लिए Fedora 44 या नया संस्करण, Arch Linux या उस पर आधारित CachyOS या EndeavourOS चाहिए।
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo के लिए Fedora 44 या नया संस्करण चाहिए। पहले Fedora {} को अपग्रेड करें।
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+यह Fedora Atomic (Silverblue, Kinoite) है। इंस्टॉलर Fedora Workstation के लिए है। Fedora Atomic पर Olo की रिपॉज़िटरी से tools/setup.sh चलाएँ।
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo x86_64 और aarch64 पर चलता है। इस कंप्यूटर की आर्किटेक्चर {} है।
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+Olo के लिए होम फ़ोल्डर में लगभग 9 GB खाली जगह चाहिए। अभी {} GB खाली है।
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+इंस्टॉलर Fedora Workstation 44 या नए संस्करण, Arch Linux और CachyOS पर चलता है।
+
+Check the network connection, then try again.
+नेटवर्क कनेक्शन जाँचें और फिर कोशिश करें।
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+नेटवर्क कनेक्शन जाँचें। अगर सिस्टम अपडेट हो रहा है, तो उसके पूरा होने पर फिर कोशिश करें।
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+RPM Fusion के सर्वर व्यस्त हो सकते हैं। बाद में फिर कोशिश करें या इसके बिना आगे बढ़ें। Olo इसके बिना भी चलता है।
+
+Finding Olo
+Olo खोजा जा रहा है
+
+Check the network connection, then try again: what has come so far is kept.
+नेटवर्क कनेक्शन जाँचें और फिर कोशिश करें। डाउनलोड किया गया डेटा बना रहेगा।
+
+Try again: if the archive was damaged, it's downloaded again.
+फिर कोशिश करें। दूषित आर्काइव दोबारा डाउनलोड होगा।
+
+Make some room in your home folder, then try again.
+होम फ़ोल्डर में जगह खाली करके फिर कोशिश करें।
+
+The archive is missing a part: try again.
+आर्काइव का एक हिस्सा नहीं मिला। फिर कोशिश करें।
+
+Try again.
+फिर कोशिश करें।
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+खुली फ़ाइलों की सीमा नहीं बढ़ सकी ({})। Olo Doctor में इसे बढ़ा सकते हैं।
+
+Try again: this computer has no other login screen, so Olo needs its own.
+फिर कोशिश करें। इस कंप्यूटर पर कोई दूसरी लॉगिन स्क्रीन नहीं है, इसलिए Olo को अपनी स्क्रीन चाहिए।
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+फिर कोशिश करें या यह चरण छोड़ दें। दोनों ही स्थितियों में लॉगिन स्क्रीन के सत्र मेन्यू में Olo मिलेगा।
+
+Try again, or leave it out.
+फिर कोशिश करें या यह चरण छोड़ दें।
+
+Olo's boot splash couldn't be drawn
+Olo की बूट स्क्रीन नहीं बन सकी।
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Olo को आपका सत्र नहीं बनाया जा सका ({})। लॉगिन स्क्रीन के गियर मेन्यू से Olo चुनें।

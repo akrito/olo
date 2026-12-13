@@ -9105,3 +9105,56 @@ Undoing…
 No items.
 No item selected
 Sync with 1Password?
+Checking this computer
+Getting what Olo needs
+Downloading Olo
+Unpacking Olo
+Copying files
+Adding Olo to the login screen
+Adding RPM Fusion
+Installing Olo's login screen
+Installing Olo's boot splash
+{}, {}; {} GB free.
+Installing {} first, which Olo installs software through.
+{} MB of {} MB
+Part {} of {}: {}
+{}% unpacked
+Olo is your session from your next login.
+{}…
+{}: done.
+the network is unreachable
+Check your network connection and try again. The Installer keeps what it downloaded.
+“{}” failed. {}
+Installation completed. Olo {} is on this computer.
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+Installation stopped. Click “Begin” to continue where you left off.
+Installation completed
+Olo’s newest release
+{} on this computer, for {}
+Fewer Options
+More Options
+Installer
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo needs about 9 GB free in your home folder; there are {} GB.
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+Check the network connection, then try again.
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+Finding Olo
+Check the network connection, then try again: what has come so far is kept.
+Try again: if the archive was damaged, it's downloaded again.
+Make some room in your home folder, then try again.
+The archive is missing a part: try again.
+Try again.
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+Try again: this computer has no other login screen, so Olo needs its own.
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+Try again, or leave it out.
+Olo's boot splash couldn't be drawn
+Olo couldn't be made your session ({}): choose it from the login screen's gear.

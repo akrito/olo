@@ -27318,3 +27318,162 @@ No item selected
 
 Sync with 1Password?
 要與 1Password 同步嗎？
+
+Checking this computer
+正在檢查這部電腦
+
+Getting what Olo needs
+正在取得必要的套件
+
+Downloading Olo
+正在下載 Olo
+
+Unpacking Olo
+正在解壓縮 Olo
+
+Copying files
+正在拷貝檔案
+
+Adding Olo to the login screen
+正在將 Olo 加入登入畫面
+
+Adding RPM Fusion
+正在加入 RPM Fusion
+
+Installing Olo's login screen
+正在安裝 Olo 登入畫面
+
+Installing Olo's boot splash
+正在安裝 Olo 開機畫面
+
+{}, {}; {} GB free.
+{}，{}。可用空間為 {} GB。
+
+Installing {} first, which Olo installs software through.
+正在安裝 Olo 安裝軟體所需的 {}。
+
+{} MB of {} MB
+已下載 {} MB，共 {} MB
+
+Part {} of {}: {}
+第 {} 部分，共 {} 部分：{}
+
+{}% unpacked
+已解壓縮 {}%
+
+Olo is your session from your next login.
+下次登入時會啟動 Olo。
+
+{}…
+{}…
+
+{}: done.
+{}：已完成。
+
+the network is unreachable
+無法連上網路。
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+請檢查網路連線後再試一次。安裝程式會保留已下載的檔案。
+
+“{}” failed. {}
+「{}」失敗。{}
+
+Installation completed. Olo {} is on this computer.
+安裝完成。這部電腦已安裝 Olo {}。
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+請重新啟動電腦。在 Olo 登入畫面登入後，Olo 就會啟動。
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+請登出。再次登入前，從工作階段選單選擇「Olo Desktop」。原來的桌面仍可在此選取。
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+請登出。再次登入前，按一下「登入」旁的齒輪，選擇「Olo Desktop」。您仍可選用 GNOME。
+
+Installation stopped. Click “Begin” to continue where you left off.
+安裝已停止。按一下「開始」即可繼續安裝。
+
+Installation completed
+安裝完成
+
+Olo’s newest release
+Olo 最新版本
+
+{} on this computer, for {}
+這部電腦上的 {}，使用者 {}
+
+Fewer Options
+收合選項
+
+More Options
+更多選項
+
+Installer
+安裝程式
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+請使用一般使用者帳號執行安裝程式。需要時，它會要求輸入管理者密碼。
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+不支援這個系統。Olo 需要 Fedora 44 或更新版本、Arch Linux 或其衍生系統（如 CachyOS、EndeavourOS）。
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo 需要 Fedora 44 或更新版本。請先升級 Fedora {}。
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+目前系統是 Fedora Atomic（Silverblue、Kinoite）。安裝程式適用於 Fedora Workstation。在 Fedora Atomic 上請使用 Olo 儲存庫中的 tools/setup.sh。
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo 支援 x86_64 和 aarch64。這部電腦使用 {}。
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+Olo 需要個人專屬檔案夾有約 9 GB 可用空間，目前有 {} GB。
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+安裝程式支援 Fedora Workstation 44 或更新版本、Arch Linux 和 CachyOS。
+
+Check the network connection, then try again.
+請檢查網路連線後再試一次。
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+請檢查網路連線。如果系統正在更新，請等完成後再試一次。
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+RPM Fusion 伺服器可能忙碌中。請稍後再試，或略過 RPM Fusion 繼續安裝。Olo 仍可正常運作。
+
+Finding Olo
+正在尋找 Olo
+
+Check the network connection, then try again: what has come so far is kept.
+請檢查網路連線後再試一次。已下載的資料會保留。
+
+Try again: if the archive was damaged, it's downloaded again.
+請再試一次。如果壓縮檔損毀，會重新下載。
+
+Make some room in your home folder, then try again.
+請釋出個人專屬檔案夾的空間後再試一次。
+
+The archive is missing a part: try again.
+壓縮檔缺少一部分。請再試一次。
+
+Try again.
+請再試一次。
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+無法提高開啟檔案數量上限（{}）。您可以使用 Olo Doctor 提高上限。
+
+Try again: this computer has no other login screen, so Olo needs its own.
+請再試一次。這部電腦沒有其他登入畫面，必須安裝 Olo 登入畫面。
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+請再試一次或略過這個步驟。無論如何，Olo 都會出現在登入畫面的工作階段選單中。
+
+Try again, or leave it out.
+請再試一次或略過這個步驟。
+
+Olo's boot splash couldn't be drawn
+無法繪製 Olo 開機畫面。
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+無法將 Olo 設為您的工作階段（{}）。請從登入畫面的齒輪選單選擇 Olo。

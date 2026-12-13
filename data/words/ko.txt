@@ -27318,3 +27318,162 @@ No item selected
 
 Sync with 1Password?
 1Password와 동기화할까요?
+
+Checking this computer
+컴퓨터 확인 중
+
+Getting what Olo needs
+필요한 패키지 가져오는 중
+
+Downloading Olo
+Olo 다운로드 중
+
+Unpacking Olo
+Olo 압축 푸는 중
+
+Copying files
+파일 복사 중
+
+Adding Olo to the login screen
+로그인 화면에 Olo 추가 중
+
+Adding RPM Fusion
+RPM Fusion 추가 중
+
+Installing Olo's login screen
+Olo 로그인 화면 설치 중
+
+Installing Olo's boot splash
+Olo 시작 화면 설치 중
+
+{}, {}; {} GB free.
+{}, {}. 사용 가능한 공간 {}GB.
+
+Installing {} first, which Olo installs software through.
+소프트웨어 설치에 필요한 {} 설치 중.
+
+{} MB of {} MB
+{}MB 다운로드됨(전체 {}MB)
+
+Part {} of {}: {}
+파트 {}(전체 {}): {}
+
+{}% unpacked
+{}% 압축 해제됨
+
+Olo is your session from your next login.
+다음 로그인 시 Olo가 시작됩니다.
+
+{}…
+{}…
+
+{}: done.
+{}: 완료.
+
+the network is unreachable
+네트워크에 연결할 수 없습니다.
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+네트워크 연결을 확인하고 다시 시도하세요. 다운로드한 파일은 유지됩니다.
+
+“{}” failed. {}
+“{}” 실패. {}
+
+Installation completed. Olo {} is on this computer.
+설치가 완료되었습니다. 이 컴퓨터에 Olo {} 버전이 설치되었습니다.
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+컴퓨터를 다시 시작하세요. Olo 로그인 화면에서 로그인하면 Olo가 시작됩니다.
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+로그아웃하세요. 다시 로그인하기 전에 세션 메뉴에서 “Olo Desktop”을 선택하세요. 기존 데스크톱도 계속 선택할 수 있습니다.
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+로그아웃하세요. 다시 로그인하기 전에 로그인 버튼 옆의 톱니바퀴 메뉴에서 “Olo Desktop”을 선택하세요. GNOME도 계속 선택할 수 있습니다.
+
+Installation stopped. Click “Begin” to continue where you left off.
+설치가 중지되었습니다. “시작”을 클릭하면 이어서 진행합니다.
+
+Installation completed
+설치 완료
+
+Olo’s newest release
+Olo 최신 버전
+
+{} on this computer, for {}
+이 컴퓨터의 {}, 사용자 {}
+
+Fewer Options
+옵션 접기
+
+More Options
+옵션 더 보기
+
+Installer
+설치 프로그램
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+일반 사용자 계정으로 설치 프로그램을 실행하세요. 필요할 때 관리자 암호를 요청합니다.
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+지원하지 않는 시스템입니다. Olo에는 Fedora 44 이상, Arch Linux 또는 CachyOS나 EndeavourOS 같은 파생 배포판이 필요합니다.
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo에는 Fedora 44 이상이 필요합니다. 먼저 Fedora {} 버전을 업그레이드하세요.
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+이 시스템은 Fedora Atomic(Silverblue, Kinoite)입니다. 설치 프로그램은 Fedora Workstation용입니다. Fedora Atomic에서는 Olo 저장소의 tools/setup.sh를 사용하세요.
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo는 x86_64와 aarch64를 지원합니다. 이 컴퓨터는 {} 아키텍처를 사용합니다.
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+홈 폴더에 약 9GB의 여유 공간이 필요합니다. 현재 {}GB가 남아 있습니다.
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+설치 프로그램은 Fedora Workstation 44 이상, Arch Linux, CachyOS를 지원합니다.
+
+Check the network connection, then try again.
+네트워크 연결을 확인하고 다시 시도하세요.
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+네트워크 연결을 확인하세요. 시스템을 업데이트하는 중이면 완료 후 다시 시도하세요.
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+RPM Fusion 서버가 사용 중일 수 있습니다. 잠시 후 다시 시도하거나 RPM Fusion 없이 계속하세요. Olo는 그대로 작동합니다.
+
+Finding Olo
+Olo 찾는 중
+
+Check the network connection, then try again: what has come so far is kept.
+네트워크 연결을 확인하고 다시 시도하세요. 다운로드한 데이터는 유지됩니다.
+
+Try again: if the archive was damaged, it's downloaded again.
+다시 시도하세요. 압축 파일이 손상된 경우 다시 다운로드합니다.
+
+Make some room in your home folder, then try again.
+홈 폴더에 여유 공간을 확보하고 다시 시도하세요.
+
+The archive is missing a part: try again.
+압축 파일의 일부가 누락되었습니다. 다시 시도하세요.
+
+Try again.
+다시 시도하세요.
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+열린 파일 수 한도를 높이지 못했습니다({}). Olo Doctor에서 높일 수 있습니다.
+
+Try again: this computer has no other login screen, so Olo needs its own.
+다시 시도하세요. 이 컴퓨터에 다른 로그인 화면이 없어 Olo 로그인 화면이 필요합니다.
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+다시 시도하거나 이 단계를 건너뛰세요. 어느 쪽이든 로그인 화면의 세션 메뉴에 Olo가 표시됩니다.
+
+Try again, or leave it out.
+다시 시도하거나 이 단계를 건너뛰세요.
+
+Olo's boot splash couldn't be drawn
+Olo 시작 화면을 그릴 수 없습니다.
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Olo를 세션으로 설정하지 못했습니다({}). 로그인 화면의 톱니바퀴 메뉴에서 Olo를 선택하세요.

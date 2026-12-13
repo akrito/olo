@@ -27584,3 +27584,162 @@ Nessun elemento selezionato
 
 Sync with 1Password?
 Sincronizzare con 1Password?
+
+Checking this computer
+Verifica del computer
+
+Getting what Olo needs
+Recupero dei pacchetti necessari
+
+Downloading Olo
+Download di Olo
+
+Unpacking Olo
+Estrazione di Olo
+
+Copying files
+Copia dei file
+
+Adding Olo to the login screen
+Aggiunta di Olo alla schermata di accesso
+
+Adding RPM Fusion
+Aggiunta di RPM Fusion
+
+Installing Olo's login screen
+Installazione della schermata di accesso di Olo
+
+Installing Olo's boot splash
+Installazione della schermata di avvio di Olo
+
+{}, {}; {} GB free.
+{}, {}. {} GB liberi.
+
+Installing {} first, which Olo installs software through.
+Installazione di {} per consentire a Olo di installare software.
+
+{} MB of {} MB
+{} MB di {} MB
+
+Part {} of {}: {}
+Parte {} di {}: {}
+
+{}% unpacked
+{}% estratto
+
+Olo is your session from your next login.
+Olo si avvierà al prossimo accesso.
+
+{}…
+{}…
+
+{}: done.
+{}: completato.
+
+the network is unreachable
+La rete non è raggiungibile.
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+Controlla la connessione di rete e riprova. Il programma di installazione conserva i file scaricati.
+
+“{}” failed. {}
+Operazione «{}» non riuscita. {}
+
+Installation completed. Olo {} is on this computer.
+Installazione completata. Olo {} è installato su questo computer.
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+Riavvia il computer. Olo si avvierà quando accedi dalla sua schermata di accesso.
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+Termina la sessione. Prima di accedere di nuovo, scegli «Olo Desktop» dal menu delle sessioni. L’altro desktop resta disponibile.
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+Termina la sessione. Prima di accedere di nuovo, scegli «Olo Desktop» dall’ingranaggio accanto ad «Accedi». Puoi ancora scegliere GNOME.
+
+Installation stopped. Click “Begin” to continue where you left off.
+Installazione interrotta. Fai clic su «Inizia» per riprendere.
+
+Installation completed
+Installazione completata
+
+Olo’s newest release
+Ultima versione di Olo
+
+{} on this computer, for {}
+{} su questo computer per {}
+
+Fewer Options
+Meno opzioni
+
+More Options
+Altre opzioni
+
+Installer
+Programma di installazione
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+Avvia il programma di installazione con il tuo account. Se necessario, chiederà la password di amministratore.
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+Sistema non supportato. Olo richiede Fedora 44 o successiva, Arch Linux o un sistema derivato come CachyOS o EndeavourOS.
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo richiede Fedora 44 o successiva. Aggiorna prima Fedora {}.
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+Usi Fedora Atomic (Silverblue, Kinoite). Il programma di installazione supporta Fedora Workstation. Per Fedora Atomic usa tools/setup.sh dal repository di Olo.
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo supporta x86_64 e aarch64. Questo computer usa {}.
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+Olo richiede circa 9 GB liberi nella cartella personale. Sono disponibili {} GB.
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+Il programma di installazione supporta Fedora Workstation 44 o successiva, Arch Linux e CachyOS.
+
+Check the network connection, then try again.
+Controlla la connessione di rete e riprova.
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+Controlla la connessione di rete. Se il sistema si sta aggiornando, attendi che finisca prima di riprovare.
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+I server di RPM Fusion potrebbero essere occupati. Riprova più tardi o continua senza RPM Fusion. Olo funziona anche senza.
+
+Finding Olo
+Ricerca di Olo
+
+Check the network connection, then try again: what has come so far is kept.
+Controlla la connessione di rete e riprova. I dati scaricati vengono conservati.
+
+Try again: if the archive was damaged, it's downloaded again.
+Riprova. Se l’archivio è danneggiato, verrà scaricato di nuovo.
+
+Make some room in your home folder, then try again.
+Libera spazio nella cartella personale e riprova.
+
+The archive is missing a part: try again.
+Manca una parte dell’archivio. Riprova.
+
+Try again.
+Riprova.
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+Impossibile aumentare il limite dei file aperti ({}). Puoi aumentarlo con Olo Doctor.
+
+Try again: this computer has no other login screen, so Olo needs its own.
+Riprova. Questo computer non ha altre schermate di accesso, quindi a Olo serve la propria.
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+Riprova o salta questo passaggio. Olo sarà comunque nel menu delle sessioni della schermata di accesso.
+
+Try again, or leave it out.
+Riprova o salta questo passaggio.
+
+Olo's boot splash couldn't be drawn
+Impossibile disegnare la schermata di avvio di Olo.
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Impossibile impostare Olo come sessione ({}). Sceglilo dall’ingranaggio nella schermata di accesso.

@@ -27579,3 +27579,162 @@ Geen item geselecteerd
 
 Sync with 1Password?
 Synchroniseren met 1Password?
+
+Checking this computer
+Computer controleren
+
+Getting what Olo needs
+Benodigde pakketten ophalen
+
+Downloading Olo
+Olo downloaden
+
+Unpacking Olo
+Olo uitpakken
+
+Copying files
+Bestanden kopiëren
+
+Adding Olo to the login screen
+Olo toevoegen aan het aanmeldscherm
+
+Adding RPM Fusion
+RPM Fusion toevoegen
+
+Installing Olo's login screen
+Aanmeldscherm van Olo installeren
+
+Installing Olo's boot splash
+Opstartscherm van Olo installeren
+
+{}, {}; {} GB free.
+{}, {}. {} GB vrij.
+
+Installing {} first, which Olo installs software through.
+Eerst wordt {} geïnstalleerd om software te installeren.
+
+{} MB of {} MB
+{} MB van {} MB
+
+Part {} of {}: {}
+Deel {} van {}: {}
+
+{}% unpacked
+{}% uitgepakt
+
+Olo is your session from your next login.
+Olo start de volgende keer dat u zich aanmeldt.
+
+{}…
+{}…
+
+{}: done.
+{}: klaar.
+
+the network is unreachable
+Het netwerk is niet bereikbaar.
+
+Check your network connection and try again. The Installer keeps what it downloaded.
+Controleer de netwerkverbinding en probeer het opnieuw. De gedownloade bestanden blijven bewaard.
+
+“{}” failed. {}
+‘{}’ is mislukt. {}
+
+Installation completed. Olo {} is on this computer.
+Installatie voltooid. Olo {} staat op deze computer.
+
+Restart the computer. Olo starts when you sign in on Olo’s login screen.
+Start de computer opnieuw op. Olo start zodra u zich aanmeldt via het aanmeldscherm van Olo.
+
+Log out. Before you log in again, choose “Olo Desktop” from the session menu. Your other desktop is still there.
+Meld u af. Kies vóór de volgende aanmelding ‘Olo Desktop’ in het sessiemenu. Uw andere bureaublad blijft daar beschikbaar.
+
+Log out. Before you log in again, choose “Olo Desktop” from the gear menu beside Sign In. You can still choose GNOME.
+Meld u af. Kies vóór de volgende aanmelding ‘Olo Desktop’ via het tandwiel naast ‘Aanmelden’. GNOME blijft beschikbaar.
+
+Installation stopped. Click “Begin” to continue where you left off.
+Installatie gestopt. Klik op ‘Beginnen’ om verder te gaan.
+
+Installation completed
+Installatie voltooid
+
+Olo’s newest release
+Nieuwste versie van Olo
+
+{} on this computer, for {}
+{} op deze computer voor {}
+
+Fewer Options
+Minder opties
+
+More Options
+Meer opties
+
+Installer
+Installatieprogramma
+
+The Installer runs as you, not as root: it asks for the administrator's password when it needs it.
+Start het installatieprogramma met uw eigen account. Het vraagt zo nodig om het beheerderswachtwoord.
+
+Olo installs on Fedora (44 or newer) and on Arch Linux and the systems made from it (CachyOS, EndeavourOS); this is neither.
+Dit systeem wordt niet ondersteund. Olo vereist Fedora 44 of nieuwer, Arch Linux of een afgeleide zoals CachyOS of EndeavourOS.
+
+Olo needs Fedora 44 or newer; this is Fedora {}. Upgrade Fedora first.
+Olo vereist Fedora 44 of nieuwer. Werk eerst Fedora {} bij.
+
+This is an atomic Fedora (Silverblue, Kinoite): the Installer installs on Fedora Workstation. tools/setup.sh in Olo's repository sets up an atomic one.
+U gebruikt Fedora Atomic (Silverblue, Kinoite). Het installatieprogramma ondersteunt Fedora Workstation. Gebruik voor Fedora Atomic tools/setup.sh uit de Olo-repository.
+
+Olo is made for x86_64 and aarch64 computers; this is {}.
+Olo ondersteunt x86_64 en aarch64. Deze computer gebruikt {}.
+
+Olo needs about 9 GB free in your home folder; there are {} GB.
+Olo heeft ongeveer 9 GB vrije ruimte nodig in uw persoonlijke map. Er is {} GB vrij.
+
+The Installer installs on Fedora Workstation 44 or newer, and on Arch Linux and CachyOS.
+Het installatieprogramma ondersteunt Fedora Workstation 44 of nieuwer, Arch Linux en CachyOS.
+
+Check the network connection, then try again.
+Controleer de netwerkverbinding en probeer het opnieuw.
+
+Check the network connection, then try again. If the system's software was updating, let it finish first.
+Controleer de netwerkverbinding. Wacht tot de eventuele systeemupdate klaar is en probeer het opnieuw.
+
+RPM Fusion's servers may be busy: try again in a while, or go on without it (Olo works without).
+De servers van RPM Fusion zijn mogelijk bezet. Probeer het later opnieuw of ga verder zonder RPM Fusion. Olo werkt ook zonder.
+
+Finding Olo
+Olo zoeken
+
+Check the network connection, then try again: what has come so far is kept.
+Controleer de netwerkverbinding en probeer het opnieuw. Gedownloade gegevens blijven bewaard.
+
+Try again: if the archive was damaged, it's downloaded again.
+Probeer het opnieuw. Een beschadigd archief wordt opnieuw gedownload.
+
+Make some room in your home folder, then try again.
+Maak ruimte vrij in uw persoonlijke map en probeer het opnieuw.
+
+The archive is missing a part: try again.
+Er ontbreekt een deel van het archief. Probeer het opnieuw.
+
+Try again.
+Probeer het opnieuw.
+
+The limits on open files couldn't be raised ({}): Olo Doctor offers to raise them.
+De limiet voor open bestanden kon niet worden verhoogd ({}). Olo Doctor kan dit doen.
+
+Try again: this computer has no other login screen, so Olo needs its own.
+Probeer het opnieuw. Deze computer heeft geen ander aanmeldscherm, dus Olo heeft een eigen scherm nodig.
+
+Try again, or leave it out: Olo is on the login screen's session menu either way.
+Probeer het opnieuw of sla deze stap over. Olo staat in beide gevallen in het sessiemenu van het aanmeldscherm.
+
+Try again, or leave it out.
+Probeer het opnieuw of sla deze stap over.
+
+Olo's boot splash couldn't be drawn
+Het opstartscherm van Olo kon niet worden getekend.
+
+Olo couldn't be made your session ({}): choose it from the login screen's gear.
+Olo kon niet als sessie worden ingesteld ({}). Kies Olo via het tandwiel op het aanmeldscherm.

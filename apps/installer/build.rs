@@ -1,10 +1,10 @@
-//! Olo Setup carries what Olo's kit draws with (its fonts, the icons its
-//! pages show, the wordmark): none of Olo is installed when it starts.
+//! Olo Setup carries what Olo's kit draws with (fonts, icons,
+//! the wordmark and the words its pages show): none of Olo is installed when it starts.
 //! Listed here as `ASSETS` (a path under Olo's data folder, and the
 //! bytes), unpacked at start into a folder the kit is pointed at
 //! (`OLO_DATA`).
 
-use std::{fmt::Write as _, path::Path};
+use std::{collections::HashMap, fmt::Write as _, fs, path::Path};
 
 /// The icons the pages show: their drawings, rendered for whatever size
 /// and scale Setup runs at.
@@ -20,6 +20,37 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) {
         } else {
             out.push(p.strip_prefix(base).unwrap().to_string_lossy().into_owned());
         }
+    }
+}
+
+// tools/dev/words gather writes the keys. Keep a whole entry for each
+// one, including all the forms of a count.
+fn catalogs(words: &Path, out: &Path, code: &mut String) {
+    println!("cargo:rerun-if-changed={}", words.display());
+    let keys = fs::read_to_string(words.join("installer.keys")).unwrap();
+    let mut names = Vec::new();
+    walk(words, words, &mut names);
+    for name in names.into_iter().filter(|n| n.ends_with(".txt")) {
+        let text = fs::read_to_string(words.join(&name)).unwrap();
+        let english = name == "en.txt";
+        let mut entries = HashMap::new();
+        for block in text.split(if english { "\n" } else { "\n\n" }) {
+            let mut lines = block.lines().filter(|l| !l.is_empty() && !l.starts_with('#'));
+            if let Some(key) = lines.next()
+                && (english || lines.next().is_some())
+            {
+                entries.insert(key, block.trim_end_matches('\n'));
+            }
+        }
+        let mut selected = String::new();
+        for key in keys.lines() {
+            let entry = entries.get(key).unwrap_or_else(|| panic!("Installer: {name} has no entry for {key}"));
+            selected.push_str(entry);
+            selected.push_str(if english { "\n" } else { "\n\n" });
+        }
+        let path = out.join(&name);
+        fs::write(&path, selected).unwrap();
+        writeln!(code, "    (\"words/{name}\", include_bytes!({:?})),", path).unwrap();
     }
 }
 
@@ -42,6 +73,8 @@ fn main() {
         let _ = writeln!(code, "    ({f:?}, include_bytes!({:?})),", data.join(f).display().to_string());
         println!("cargo:rerun-if-changed={}", data.join(f).display());
     }
+    let out = std::env::var_os("OUT_DIR").unwrap();
+    catalogs(&data.join("words"), Path::new(&out), &mut code);
     code.push_str("];\n");
-    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("assets.rs"), code).unwrap();
+    std::fs::write(Path::new(&out).join("assets.rs"), code).unwrap();
 }

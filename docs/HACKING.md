@@ -20722,10 +20722,16 @@ click of its own. The whole of it, More Options open and at work, fits
 1280 × 800. About comes in front, alone on the desktop until OK (one
 surface has no windows to stack: a window drawn over another reads, to
 the layout review and to an agent, as its parts among the other's),
-with what Olo is. None of Olo is installed when it
-starts, so it carries what the kit draws with (build.rs: Olo's fonts,
-its icons at every size, the wordmark), unpacks it into the runtime
-folder and points the kit there (`OLO_DATA`).
+with what Olo is.
+
+The Installer runs before Olo is installed. It unpacks its fonts, icons,
+wordmark and translations into the runtime folder and points the kit
+there (`OLO_DATA`). After changing the Installer's words, run
+`tools/dev/words gather --write`. It updates `data/words/installer.keys`
+from the same calls it reads for `en.txt`. The Installer's `build.rs`
+embeds those entries from each catalog. A missing entry stops the build
+and names the catalog and key. `tools/dev/words self-test` checks that
+the list matches the code.
 
 `OLO_SETUP_DEMO=done|restart|fail` is for looking at it on a computer
 that mustn't be changed (a test session, the layout review): Begin
