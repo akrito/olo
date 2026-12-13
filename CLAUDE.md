@@ -541,6 +541,65 @@ are universal and non-negotiable:
     its harness won't, never another account's files, the shared
     screens folder, or a branch holding commits `main` lacks, and tells
     Ben what went and its size.
+  - *Worktrees stay, and stay cheap.* Ben, 2026-12-12, asked whether
+    one folder for all the agents (GitButler's branches) would be
+    quicker than "so many worktrees and independent instances of the
+    app", and chose Keep Worktrees, Make Them Cheap: building and
+    running Olo needs a folder for each agent. Each building agent has
+    one build folder, its worktree's `target`, filled from the
+    account's shared Jato cache; it keeps no private cache of its own
+    (a test, a measurement or a release that needs an isolated cache
+    says so and removes it after). An agent that only reads has no
+    build folder. The folder goes when the agent's item is accepted or
+    the agent is idle; an agent that goes straight on in the same
+    worktree keeps it. Every READY says what the agent holds on disk.
+    GitButler is not installed here.
+  - *How to build on the shared host.* Ben, 2026-12-12, of a clippy
+    run that took ten minutes: "doesn't that seem absolutely nuts?",
+    then "please make sure this doesn't regress put a reminder and
+    rule in AGENTS.md or something", and to work out with Jato's and
+    ShiftUp's leads how both projects build without wasting time.
+    That run was a cold folder (its private cache had just been
+    removed) with 30 of the slot's 32 places held; warm, the same
+    command took 12 seconds. The page the three leads agreed that day
+    holds for every agent of the project:
+    - *The first command* is the check needed next. For types in a
+      cold folder, `jato check -p PKG`. For behaviour, the focused
+      test itself (`jato test -p PKG --test TARGET FILTER`, or `--lib
+      FILTER`). No warm-up build and no workspace check before it,
+      and no separate `test --no-run` before a single focused test (a
+      harness that pins the exact binaries and environment may build
+      once for several shards).
+    - *Between edits*, one `jato diag --no-fallback --errors-only
+      FILE…` (for a lint edit `jato diag --clippy --no-deps FILE…`),
+      or the language's own quick check. Exit 2 means the check is
+      incomplete: follow it with one normal `jato diag FILE…` or the
+      narrow check the change needs.
+    - *Before READY*, the required checks for what changed, once for
+      each revision, one after another, each scope with the same
+      command every time; after a fix, the affected ones again. The
+      full `jato clippy -p PKG --all-targets` runs here, once, never
+      after each edit, and never at the same time as a full test
+      build in the same folder. A required check is never narrowed to
+      save time.
+    - *One folder, one command.* The same working directory,
+      toolchain, profile, features and flags on every repeat, and one
+      build command at a time in a folder.
+    - *The build slot.* One place for each heavy job (a Cargo build,
+      heavy tests, a guest build, a diagnostic that can start a
+      build), no request nested in another and no hidden parallel
+      builds inside one place. A long wait on grading or the network
+      is a job of its own and holds no build place. The host's slot
+      has 16 places since 2026-12-12 (Ben: "your recommendation
+      sounds good so please do it for me and notify the other
+      leads"); it is shared with the other projects, so its size
+      changes only with their leads told.
+    - *Jato's switches* (`JATO_RECORD_EDITS`, `JATO_ACCELERATE`,
+      `JATO_LOAD_AWARE`) stay at their defaults.
+    - *A slow command is measured, not guessed at.* Right after it,
+      save `jato why --target-dir DIR`, and report the wait for a
+      place apart from the time inside the job (target lock, restore,
+      Cargo, after Cargo), with the reason for any second Cargo pass.
   - *Use the whole machine.* Ben, 2026-12-09: "the whole machine is
     just for you right now so make use of it". Independent checks run
     in parallel lanes, each with its own machine folder, home, state

@@ -13,6 +13,143 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 00:20 UTC, 2026-12-13: Armada skips Codex's update offer at start and quiets Claude Code (Ben's request of 2026-12-12; Account Pool, stage one)
+
+- When a Codex agent starts and its screen shows the update picker (the
+  heading, the Skip row and the footer all as expected), Armada presses
+  Escape once, before the first prompt and only where nobody has typed.
+  A screen that differs in any part stays a person's, and mail waits for
+  the prompt.
+- Claude Code under Armada no longer updates itself or shows feedback
+  surveys and its built-in spinner tips, so a person updates it on the
+  host, as for Codex. The skill and HACKING say so.
+- Checked: I read the change twice (before and after its three
+  corrections). A stand-in for each program; no real account, sign-in or
+  provider was touched. A switch for Pi was left out because it could
+  not be confirmed here.
+
+### 00:20 UTC, 2026-12-13: The Command Palette finds the system updates switch
+
+- The switch for the automatic check for system updates (from pull
+  request #24) was missing from the Palette's generated index of
+  settings. One row added.
+
+### 00:20 UTC, 2026-12-13: The window server installs its crash hook first again
+
+- A change pushed on 2026-12-12 (a stop request kept during startup) set
+  the window server's stop handlers ahead of its crash hook, so the
+  check that every Olo program installs the hook first failed for it;
+  the changed-packages run did not select that check. The hook is first
+  again, and the stop handlers still come before the priority lookup and
+  the first worker.
+- Checked: I read the commit; the check failed on the stack before it
+  and passes after.
+
+### 00:06 UTC, 2026-12-13: Pull request #24: OS Updates and the Installer on Arch use libalpm (contributed in pull request #24)
+
+- On Arch, OS Updates shows the packages libalpm plans to change and
+  asks about replacements before it installs; no pacman command is run.
+  The change also covers Arch set-up, kernel modules and choosing a
+  login screen.
+- Ben's answers: libalpm before it lands (PM1) and the background check
+  for system updates on for both systems with a switch (UP1). An older
+  client that omits the switch keeps the current choice.
+- Checked: I read the merge and its 48 follow-ups against the version I
+  accepted before the last push; the three that differ do so only in
+  context. On the build host only building, unit tests and the static
+  words checks ran; pacman, libalpm against a real database, the root
+  helper and the login set-up ran in an Arch guest.
+
+### 00:06 UTC, 2026-12-13: Pull request #49: windows and desktop icons stay clear of any panel (contributed in pull request #49)
+
+- A panel that reserves an edge of a display now moves floating windows
+  out of its strip, and Tracker's desktop icons keep to the free part of
+  each display and go back when the panel leaves. Only the pull
+  request's first commit is taken, as agreed with its author.
+- Our additions: a panel that appears later clears the windows under it
+  too; displaced icons stay apart until the panel leaves; a display that
+  moves or leaves keeps or forgets its panels correctly; the free area
+  is never negative when panels on opposite edges leave no room.
+- Checked: I read the merge, the seven follow-ups and 28 pictures
+  (light, dark and night at five scales, a right and a bottom panel,
+  saved places moved and restored). Private sessions only.
+
+### 00:06 UTC, 2026-12-13: Passwords ends questions nobody is waiting for (Security, part A, first step)
+
+- Each answer goes only to the caller that asked. A password check is
+  dropped if the lock panel loses the keyboard. Locking, resetting,
+  closing the windows and quitting end pending questions, also when the
+  SSH agent stays running. While the screen is locked, Passwords refuses
+  requests at once if it is locked or set to lock with the screen.
+- Checked: I read the commit. Its tests run both kinds of screen lock on
+  a private display and bus with stores they make.
+
+### 00:06 UTC, 2026-12-13: Password manager and screen unlock choices are kept across client updates (Security, part C, settings)
+
+- Preferences and agents share two settings: which password manager is
+  used and whether it unlocks with the screen. Older settings files
+  start with Olo Passwords and screen unlock on. A client that omits
+  either one, or sends no Security settings at all, changes nothing.
+- Checked: I read the commit, and again after it was moved past the
+  system updates switch (only the join changed). The pane itself is
+  still in work (builder-18).
+
+### 00:06 UTC, 2026-12-13: A Secrets item stays if its deletion cannot be saved
+
+- Olo Secrets holds the store lock through the save and syncs the
+  folder. If the save fails, the item and the records used when handing
+  back to GNOME are restored and the caller gets the error.
+- Checked: I read the commit and its failing-save test.
+
+### 00:06 UTC, 2026-12-13: One agent run can sign a named release through the Vault (request 168, second part)
+
+- A person grants one named run the project's release keys for one
+  repository and tag. The Vault service signs the package digest or the
+  exact bytes of a checked manifest, checks the grant again before each
+  signature and records who asked, the role and the digest. A later
+  share or a new run gets nothing from the grant. A person can export
+  the public keys to pin them.
+- Ben's answer on 2026-12-12 (SO1): Check From the First Signed Release.
+  The next release goes out unsigned with these commands inside; after
+  he updates this computer and confirms the three fingerprints, the
+  release after that is signed and is the first that checks.
+- Checked: I read the commit. Keys the tests make themselves; nothing
+  touched this computer's Vault.
+- Left: signing during a release and the check on the installed side
+  (planned, builder-22), both inert until the fingerprints are
+  confirmed.
+
+### 00:06 UTC, 2026-12-13: Brightness survives a reload or exit, and Rescue shows it at once (BRIGHTNESS-READ-BACK-FULL)
+
+- The window server saves a pending brightness change on a clean exit
+  even if the next power tick has not run, and Rescue updates the
+  settings clients read as soon as a panel's brightness changes. A crash
+  can still lose up to one five-second tick.
+- Checked: I read the commit. Made-up backlight trees and simulated
+  panels only.
+
+### 00:06 UTC, 2026-12-13: Three test fixes: Armada's turn ends, the Secrets keyring and Chrome's folders
+
+- Armada's test of two turns waits for each turn's end to be reported
+  and checks the event log holds exactly two, in place of a five-second
+  wait (TEST-TURN-END-WAITS-ON-THE-CLOCK).
+- The Secrets kernel keyring test runs in a child that joins a new
+  anonymous session keyring before any lookup, so it can never read or
+  write the account's own; where the kernel refuses, it says so and
+  skips.
+- Six Chrome tests use their own temporary folders in place of fixed
+  paths under `/var/tmp`.
+- Checked: I read all three. Test only.
+
+### 00:06 UTC, 2026-12-13: Rules: cheap worktrees and how to build on the shared host (requests 212 to 216)
+
+- `CLAUDE.md` now holds Ben's choice to keep one worktree for each agent
+  and make them cheap, and the build practice agreed with Jato's and
+  ShiftUp's leads after a ten-minute clippy run: the first command is
+  the check needed next, a direct diagnostic between edits, the full
+  checks once before READY, one command at a time in a folder, one build
+  place for each heavy job. The host's build slot has 16 places.
+
 ### 23:12 UTC, 2026-12-12: Pull request #32: the wheel's direction set apart from the touchpad's (contributed in pull request #32)
 
 - Preferences ▸ Touchpad & Mouse has its own choice for the wheel, so a
@@ -18464,34 +18601,44 @@ spaces when another filter changes. Four tests, each failing on main
   becomes 0600 under umask 077. Set the mode on the new file itself and
   leave a narrower file as it was. Tests under 077 and 022. builder-19,
   after its Activity item.
-- **A test of a turn's end waits five seconds on the clock
-  (TEST-TURN-END-WAITS-ON-THE-CLOCK, P2)**:
-  `a_turns_end_is_told_once_with_its_last_words_from_its_transcript` in
-  armada-core sleeps and then counts events, and failed under load on
-  2026-12-12. Wait on the event with a hang guard. Test only.
-  builder-20.
-- **A fast test of Olo Secrets uses the caller's kernel keyring
-  (SECRETS-TEST-USES-THE-SESSION-KEYRING, P2)**:
-  `kernel::tests::kept_and_forgotten` calls keyctl on the session
-  keyring of whoever runs the tests. Give it a keyring of its own in a
-  child. Test only. builder-20.
-- **Olo Secrets answers a delete as done when its save failed
-  (SECRETS-DELETE-KEEPS-FAILED-SAVE, P2)**: the item is gone from memory
-  and the caller is told so, but the file still has it, so it can come
-  back after a restart. Put the item back and answer the failure; sync
-  the folder on success. builder-15, in work.
+- **A working Codex agent is shown as asking a question
+  (CODEX-WORKING-READ-AS-ASKING, P2)**: Ben, 2026-12-13. The sidebar
+  said "Asks a question" for a Codex agent that was in the middle of a
+  long turn with nothing on screen to answer, a message sent to it was
+  held for an approval that did not exist, and the daemon also reported
+  it idle during a long tool call. Find which reader decides it, show it
+  with a made-up screen of the same shape, and fix it without loosening
+  the real questions and the person's dialogs. builder-20, cause first.
+- **The typed road's test can lose a race under load (P3)**:
+  `the_typed_road_types_only_into_an_empty_field_and_never_a_second_line_unanswered`
+  in armada-core failed once in a full run on a busy host on 2026-12-12
+  and passed alone and in the changed-packages run. Find what it races
+  and make it wait for the event. Test only.
+- **More tests that pass or fail by the clock (CLOCK10, P3)**:
+  `codex_flag::tests::only_an_exact_yes_passes_the_flag` (armada-core,
+  `codex_flag.rs`); eleven fixed pauses in armada-core's engine tests
+  (at `62f2ffd51`: `engine.rs` lines 16726, 16743, 16776, 16855, 16868,
+  16879, 16917, 17115, 17269, 17443 and 17525); and Chrome's
+  `the_other_profiles_trees_are_gathered`, which asserts an elapsed time
+  under one second. Each waits for its event with a hang guard or counts
+  work. Test only, no product change.
+- **The crash package's tests make folders under `/var/tmp` (P3)**: so
+  the package cannot join a builder's gate (`tools/dev/stay-home`
+  refuses it). Move them to `test_dir`. Test only. Part of the survey
+  below.
+- **Worktrees handed out from a small pool (TREE-POOL, P3, lead
+  tooling)**: after Ben's choice on 2026-12-12 to keep a worktree for
+  each agent and make them cheap. Today the lead makes a worktree by
+  hand for each new agent and removes build folders from lists. A small
+  tool that hands an agent a clean worktree at a named commit, records
+  who holds it and what it holds on disk, and takes it back when its
+  item is accepted. Plan first; nothing removes a worktree whose HEAD no
+  branch holds.
 - **A paused Token Pool client is turned on again when the pool's port
   or certificate changes (POOL-OFF-LOST-ON-NEW-CERT, P3)**: a start that
   must rewrite client settings rewrites every client and clears the
   person's Off. Rewrite only clients that are on. pool-1, after its
   first stage.
-- **Armada skips update offers and other noise on the harnesses' screens
-  (Ben's request of 2026-12-12)**: Codex's update picker, what's-new and
-  tips screens and surveys can sit over a prompt and hold a delivery.
-  Suppress them at launch where the harness allows, and dismiss only
-  what is proven to be one, with fixtures for the four harnesses. Never
-  a consent, trust, billing or model choice. pool-1, in work, as the
-  first stage of Account Pool.
 - **Account Pool for Armada (Ben's request of 2026-12-12, design
   approved the same day)**: a third mode for a host and harness beside
   Token Pool and direct, in which each account's own sign-in lives in a
@@ -18517,13 +18664,6 @@ spaces when another filter changes. Four tests, each failing on main
 - **Doctor's older "Try Again" and the Installer's progress lines are
   English in other languages (P3)**: seen while reading pull request
   #24.
-- **A display's brightness set and read back at once returns as full
-  (BRIGHTNESS-READ-BACK-FULL, P2)**: reproduced on main. A changed level
-  is written to the settings file only on the next power tick, so a
-  reload or handover before it reads the old level back, and in Rescue
-  the settings a client reads are a second copy the change never
-  reached. Save the pending level with the handover and update both
-  copies. builder-23, in work.
 - **Pull request #31 (screen locking settings)**: read, and held until
   Ben approves the new Security design, which decides where its settings
   live. pr-agent-2.
@@ -18546,26 +18686,20 @@ spaces when another filter changes. Four tests, each failing on main
 - **Preferences' backup tests name a real first name in a home path
   (P3)**: `apps/preferences/src/backup.rs` fixtures should use a made-up
   person, as every other test does. Test only.
-- **Pull request #49 (an optional Shelf along a screen edge)**: Ben
-  chose First Commit Only at 1:25 PM Dec 12, and its author agreed to
-  bring in the first commit (room kept for a panel along a screen edge)
-  and close the rest with a note. pr-agent-4 is integrating that commit
-  with our additions.
 - **`tools/dev/chord-check` looks for Kache and Weather at a fixed
   `target/PROFILE`** and is selected by nothing when the Palette's
   `chord.rs` files change. Make it honour `CARGO_TARGET_DIR` and decide
   whether test-changed should run it. After TEST-CHANGED-LIVE-HELPERS.
-- **Security and Passwords (requests 192, 200 and 208).** Ben set the
-  first plan aside at 1:35 PM Dec 12 as too complicated and asked for a
-  simpler one. That design, drawn by design-1, is with him for approval.
-  Nothing of it is built until he approves it; builder-24's fixes on the
-  Passwords side wait for his answer.
-- **Pull request #45 (Passwords stays running when its window closes)**:
-  Ben ruled on 2026-12-12. The window fix is taken, with three additions
-  of ours (the agent turned off while the window is closed, Quit from a
-  dialog, a test). Its author is asked to reduce the pull request to
-  that. Its author pushed the reduced change on 2026-12-12; read, and
-  window only. pr-agent-3 integrates it.
+- **Security and Passwords (requests 192, 200 and 208).** Ben approved
+  the simpler design on 2026-12-12: Passwords unlocks with the screen
+  from a key derived from the login password, approve without asking
+  works as a person expects, and there is no separate protected service.
+  It is built in parts, each read before it lands, and the unlock with
+  the screen stays off until every part and every check is in. Stacked
+  or on main: the key derivation (B, first step), ended questions (A,
+  first step) and the two settings (C). In work: the rest of A
+  (builder-24), the store's move to the new format with its crash-point
+  proof (B, builder-15) and the Preferences pane (C, builder-18).
 - **Pull request #42's author is asked for the Camera app's design draft
   as a pull request of its own** (Ben, 12:54 PM Dec 12: see the design
   first). A draft commits neither side.
