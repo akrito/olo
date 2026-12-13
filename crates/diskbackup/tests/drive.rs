@@ -45,6 +45,7 @@ fn noise(n: usize, seed: u64) -> Vec<u8> {
 
 #[test]
 fn sign_in_then_back_up_restore_and_tidy() {
+    olo_net::testing::seed_online();
     let google = Arc::new(Mutex::new(Google { slow_down: 1, expire: 1, cut: 1, ..Google::default() }));
     let api = serve(google.clone());
     let endpoints = Endpoints { auth: format!("{api}/auth"), token: format!("{api}/token"), api: api.clone() };
@@ -57,7 +58,6 @@ fn sign_in_then_back_up_restore_and_tidy() {
     let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap().to_owned();
     let redirect = unescape(url.split("redirect_uri=").nth(1).unwrap().split('&').next().unwrap());
     let browser = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(200));
         let mut s = TcpStream::connect(redirect.trim_start_matches("http://")).unwrap();
         s.write_all(format!("GET /?state={state}&code=the-code&scope=x HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes()).unwrap();
         let mut page = String::new();

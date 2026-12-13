@@ -56,6 +56,7 @@ pub struct Drive {
     /// What ends a wait for the network; None: it waits [`PATIENCE`].
     stop: Option<Arc<AtomicBool>>,
     endpoints: Endpoints,
+    local: bool,
     client: Client,
     refresh: String,
     account: String,
@@ -165,7 +166,8 @@ impl Drive {
 
     /// The store in folder `folder` (its id) of `account`'s Drive.
     pub fn new(client: Client, refresh: String, account: String, folder: String, up: Arc<Limit>, down: Arc<Limit>, endpoints: Endpoints) -> Drive {
-        Drive { http: olo_net::PerNetwork::new(oauth::agent), stop: None, endpoints, client, refresh, account, folder, token: Mutex::new(None), ids: Mutex::new(HashMap::new()), up, down }
+        let local = oauth::local_google_api().is_some_and(|api| api == endpoints.api && endpoints.token == format!("{api}/token"));
+        Drive { http: olo_net::PerNetwork::new(oauth::agent), stop: None, endpoints, local, client, refresh, account, folder, token: Mutex::new(None), ids: Mutex::new(HashMap::new()), up, down }
     }
 
     /// It waits for the network for as long as it takes, until `stop` (and
@@ -182,7 +184,7 @@ impl Drive {
     /// There's a network, or one came (after waiting: as long as it takes
     /// if it can be stopped, else [`PATIENCE`]).
     fn network(&self) -> io::Result<()> {
-        if olo_net::online() {
+        if self.local || olo_net::online() {
             return Ok(());
         }
         tracing::info!("diskbackup: no network: waiting for one");
@@ -199,8 +201,8 @@ impl Drive {
 
     /// Whether a failure since `seen` was the network's: it changed, or
     /// there's none.
-    fn network_failed(seen: u64) -> bool {
-        olo_net::generation() != seen || !olo_net::online()
+    fn network_failed(&self, seen: u64) -> bool {
+        !self.local && (olo_net::generation() != seen || !olo_net::online())
     }
 
     /// The backups' folder in `account`'s Drive, if it's there: its id.
@@ -256,7 +258,7 @@ impl Drive {
             match oauth::access_token(&self.http.get(), &self.endpoints, &self.client, &self.refresh) {
                 Ok(t) => break t,
                 // (The network, not the sign-in: again, once there's one.)
-                Err(e) if Drive::network_failed(seen) && tries < 100 => {
+                Err(e) if self.network_failed(seen) && tries < 100 => {
                     tries += 1;
                     tracing::info!("diskbackup: the network changed fetching a token ({e}): again");
                     self.network()?;
@@ -310,7 +312,7 @@ impl Drive {
                 Ok(r) => return Ok(r),
                 // The network changed under it, or went: not a try of its
                 // own (again at once on the new one, or once there's one).
-                Err(e) if Drive::network_failed(seen) && changes < 100 => {
+                Err(e) if self.network_failed(seen) && changes < 100 => {
                     tracing::info!("diskbackup: the network changed under a request ({e}): again");
                     (tries, changes, pause, wait) = (tries - 1, changes + 1, false, Duration::from_secs(1));
                 }
@@ -401,7 +403,7 @@ impl Drive {
             };
             match read {
                 Ok(()) => return Ok(out),
-                Err(e) if Drive::network_failed(seen) && changes < 100 => {
+                Err(e) if self.network_failed(seen) && changes < 100 => {
                     changes += 1;
                     tracing::info!("diskbackup: the network changed fetching {name} ({e}): the rest, from {}", out.len());
                     self.network()?;
@@ -457,7 +459,7 @@ impl Drive {
                         Ok(r) => format!("{}", r.status()),
                         Err(e) => e.to_string(),
                     };
-                    if Drive::network_failed(seen) && changes < 100 {
+                    if self.network_failed(seen) && changes < 100 {
                         changes += 1;
                         tracing::info!("diskbackup: the network changed sending a piece ({why}): on from where it got to");
                         self.network()?;

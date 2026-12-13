@@ -12,6 +12,18 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Does this HTTP URL name a loopback address? Never resolve a name
+/// here. A remote hostname can contain the text of a local address.
+pub fn is_loopback(url: &str) -> bool {
+    let Ok(uri) = url.parse::<ureq::http::Uri>() else { return false };
+    if !matches!(uri.scheme_str(), Some("http" | "https")) {
+        return false;
+    }
+    let Some(host) = uri.host() else { return false };
+    let ip = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(host);
+    ip.parse::<std::net::IpAddr>().is_ok_and(|addr| addr.is_loopback())
+}
+
 /// Times a download goes on after breaking off.
 pub const TRIES: u32 = 8;
 /// How long it waits for a network to come back.

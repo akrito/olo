@@ -563,7 +563,7 @@ pub fn run() -> ExitCode {
             // backups should just make sure no active transfers happen").
             let reachable = match &settings.target {
                 Target::None => false,
-                Target::GoogleDrive { .. } => olo_net::online(),
+                Target::GoogleDrive { .. } => olo_diskbackup::oauth::local_google_api().is_some() || olo_net::online(),
                 Target::Folder { .. } => true,
             };
             if open.is_none() && reachable {
@@ -687,7 +687,7 @@ fn ready(s: &Settings) -> Result<(), String> {
     if s.wired_only && !olo_net::wired() {
         return Err(olo_kit::words::en("no wired network: it waits for one").into());
     }
-    if matches!(s.target, Target::GoogleDrive { .. }) && !olo_net::online() {
+    if matches!(s.target, Target::GoogleDrive { .. }) && olo_diskbackup::oauth::local_google_api().is_none() && !olo_net::online() {
         return Err(olo_kit::words::en("no network: it goes on once there’s one").into());
     }
     Ok(())
@@ -1407,6 +1407,7 @@ mod tests {
 
     #[test]
     fn only_on_ethernet_waits_for_a_wire() {
+        olo_net::testing::seed_offline();
         // (On battery or not: not what's tried here.)
         let s = Settings { enabled: true, target: Target::Folder { path: "/nowhere".into() }, on_battery: true, wired_only: true, ..Settings::default() };
         olo_net::pretend_wired(false);

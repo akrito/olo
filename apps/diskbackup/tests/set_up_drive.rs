@@ -45,6 +45,25 @@ impl Drop for Running {
     }
 }
 
+fn wait_for_state(base: &Path, ready: impl Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+    const HANG_GUARD: Duration = Duration::from_secs(75);
+    let path = base.join("run/olo-diskbackup.json");
+    let (changed, events) = std::sync::mpsc::channel();
+    let _watch = olo_kit_base::watch::watch([path.clone()], move |_| {
+        let _ = changed.send(());
+    })
+    .unwrap();
+    let until = Instant::now() + HANG_GUARD;
+    loop {
+        let state = serde_json::from_slice(&std::fs::read(&path).unwrap_or_default()).unwrap_or_default();
+        if ready(&state) {
+            return state;
+        }
+        let left = until.checked_duration_since(Instant::now()).expect("service did not publish its state");
+        events.recv_timeout(left).unwrap_or_else(|e| panic!("service state {state}: {e}"));
+    }
+}
+
 #[test]
 fn set_up_then_back_up() {
     let scratch = test_dir::with_limit("db-", 107 - "/run/olo-diskbackup.sock".len());
@@ -92,14 +111,7 @@ fn set_up_then_back_up() {
     cmd.arg("--service").stdout(Stdio::null()).stderr(Stdio::null());
     sandboxed(&mut cmd, base, &api);
     let service = Running(cmd.spawn().unwrap());
-    let until = Instant::now() + Duration::from_secs(60);
-    let state = loop {
-        let st: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(base.join("run/olo-diskbackup.json")).unwrap_or_default()).unwrap_or_default();
-        if st["last_ok"].is_number() || Instant::now() > until {
-            break st;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    };
+    let state = wait_for_state(base, |st| st["last_ok"].is_number());
     drop(service);
     assert!(state["last_ok"].is_number(), "{state}");
     assert!(state["target"].as_str().unwrap_or("").contains("Google Drive"), "{state}");
@@ -118,14 +130,7 @@ fn set_up_then_back_up() {
     cmd.arg("--service").stdout(Stdio::null()).stderr(Stdio::null());
     sandboxed(&mut cmd, base, &api);
     let service = Running(cmd.spawn().unwrap());
-    let until = Instant::now() + Duration::from_secs(30);
-    let state = loop {
-        let st: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(base.join("run/olo-diskbackup.json")).unwrap_or_default()).unwrap_or_default();
-        if (st["why"] == "turned off" && st["read"].is_number() && st["pid"] == service.0.id()) || Instant::now() > until {
-            break st;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    };
+    let state = wait_for_state(base, |st| st["why"] == "turned off" && st["read"].is_number() && st["pid"] == service.0.id());
     assert!(state["read"].is_number(), "read while paused: {state}");
     let mut sock = std::os::unix::net::UnixStream::connect(base.join("run/olo-diskbackup.sock")).unwrap();
     sock.write_all(b"{\"type\":\"snapshots\"}\n").unwrap();

@@ -14,3 +14,10 @@ pub const APP: &str = "DiskBackup";
 pub fn agent() -> ureq::Agent {
     olo_google::agent("Olo DiskBackup")
 }
+
+/// The local Google used by DiskBackup's command and service tests.
+/// Only an HTTP(S) URL with a loopback address works without a route.
+pub fn local_google_api() -> Option<String> {
+    let api = std::env::var("OLO_DISKBACKUP_GOOGLE_API").ok()?;
+    olo_net::http::is_loopback(&api).then_some(api)
+}

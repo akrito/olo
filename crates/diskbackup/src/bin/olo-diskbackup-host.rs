@@ -725,7 +725,7 @@ fn serve() -> ExitCode {
             st.next = None;
             let reachable = match &settings.target {
                 Target::None => false,
-                Target::GoogleDrive { .. } => olo_net::online(),
+                Target::GoogleDrive { .. } => olo_diskbackup::oauth::local_google_api().is_some() || olo_net::online(),
                 Target::Folder { .. } => true,
             };
             if open.is_none() && reachable {
@@ -841,7 +841,7 @@ fn ready(s: &Settings) -> Result<(), String> {
     if !s.enabled {
         return Err("turned off".into());
     }
-    if matches!(s.target, Target::GoogleDrive { .. }) && !olo_net::online() {
+    if matches!(s.target, Target::GoogleDrive { .. }) && olo_diskbackup::oauth::local_google_api().is_none() && !olo_net::online() {
         return Err("no network: it goes on once there’s one".into());
     }
     Ok(())

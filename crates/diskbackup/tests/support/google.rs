@@ -30,6 +30,9 @@ pub struct Google {
     pub slow_down: usize,
     pub expire: usize,
     pub cut: usize,
+    /// Cut this many requests for the second piece. Go offline on the last.
+    pub changes: usize,
+    pub cuts: usize,
     pub tokens: usize,
     pub chunked: usize,
     pub misplaced: usize,
@@ -80,6 +83,15 @@ fn read_request(conn: &TcpStream, google: &Mutex<Google>) -> Option<Request> {
         }
         if let Some((k, v)) = h.split_once(':') {
             headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_owned());
+        }
+    }
+    if headers.get("content-range").is_some_and(|r| r.starts_with("bytes 8388608-")) {
+        let mut g = google.lock().unwrap();
+        if g.changes > 0 {
+            g.changes -= 1;
+            let online = g.changes > 0;
+            g.cuts += olo_net::pretend_change(online, Some(conn.local_addr().unwrap().port()));
+            return None;
         }
     }
     let mut body = Vec::new();
@@ -168,7 +180,9 @@ pub fn serve(google: Arc<Mutex<Google>>) -> String {
             let (google, at) = (google.clone(), at.clone());
             std::thread::spawn(move || {
                 let latency = google.lock().unwrap().latency;
-                std::thread::sleep(latency);
+                if !latency.is_zero() {
+                    std::thread::sleep(latency);
+                }
                 let Some(req) = read_request(&conn, &google) else { return };
                 let mut g = google.lock().unwrap();
                 g.requests += 1;
