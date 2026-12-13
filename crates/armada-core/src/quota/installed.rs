@@ -28,7 +28,7 @@ impl Installed {
             let meta = file.metadata().ok()?;
             (path.is_absolute() && meta.is_file() && meta.len() <= 512 << 20).then_some((file, meta))
         };
-        let (file, meta) = open().ok_or(Failure::Unavailable)?;
+        let (file, meta) = open().ok_or(Failure::Version)?;
         let version = version(&file, meta.len(), stop)?;
         let program = Self { path: path.to_owned(), stamp: stamp(meta), file, version };
         if !program.current() { return Err(Failure::Changed) }
@@ -61,7 +61,7 @@ fn version(file: &File, length: u64, stop: &Cancel) -> Result<Option<[u32; 3]>> 
         // match only in the chunk containing its first byte.
         let n = bytes.len().min((length - offset) as usize);
         let part = &mut bytes[..n];
-        file.read_exact_at(part, offset).map_err(|_| Failure::Unavailable)?;
+        file.read_exact_at(part, offset).map_err(|_| Failure::Version)?;
         let mut from = 0;
         while from < n.min(CHUNK) {
             let data = &part[from..];

@@ -9,7 +9,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::OnceLock;
 
 #[derive(Default)]
-struct Refresh {
+pub(super) struct Refresh {
     told: HashSet<String>,
     changed: HashSet<CliKind>,
     repairs: HashMap<CliKind, olo_armada_proto::CheckRepair>,
@@ -87,7 +87,19 @@ impl ArmadaEngine {
             self.quota_writer_released(cli);
             return;
         }
+        self.writer_repair(cli, outcome, || true);
+    }
+
+    // A quota reply must belong to the same owner from the identity
+    // check through the database write and send. The selection comes first.
+    pub(super) fn stable_ownership(&self) -> olo_sync::MutexGuard<'_, Refresh> {
+        self.ownership.refresh.lock().unwrap()
+    }
+
+    pub(super) fn writer_repair(&self, cli: CliKind, outcome: crate::pool::managed::State, current: impl FnOnce() -> bool) {
+        use crate::pool::managed::State;
         let mut state = self.ownership.refresh.lock().unwrap();
+        if !current() { return }
         let changed = match outcome {
             State::Repair(detail) => state.repairs.insert(cli, detail) != Some(detail),
             State::Reconciled => state.repairs.remove(&cli).is_some(),
@@ -122,6 +134,13 @@ impl ArmadaEngine {
             }
             std::mem::replace(&mut *current, now.clone())
         };
+        for hold in before.iter().filter(|h| h.reason == AccountReason::Managed) {
+            for &cli in &hold.programs {
+                if !now.iter().any(|h| h.reason == AccountReason::Managed && h.programs.contains(&cli)) {
+                    self.quota_ownership_lost(cli);
+                }
+            }
+        }
         for hold in &now {
             if before.contains(hold) {
                 continue;

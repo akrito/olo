@@ -476,7 +476,7 @@ print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio",
     }
     for version in ["", "1.5.21\n", "1.5.29\n", "unknown", "1.5.30-rc\n", "1.6.0\n\0LINUX\x001.5.31\n"] {
         install_program(&bin, version.as_bytes());
-        assert!(matches!(run(&t), Err(Failure::Unavailable | Failure::Older(_))), "an unverified program was allowed to request a lease");
+        assert!(matches!(run(&t), Err(Failure::Version | Failure::Older(_))), "an unverified program was allowed to request a lease");
     }
     install_program(&bin, b"1.5.30\n");
     let demand = |t: Target| Arc::new(Demand {
@@ -484,9 +484,9 @@ print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio",
         current: std::sync::Mutex::new(Some(t)), stop: stop.clone(), decisions: mpsc::channel().0,
     });
     let checks = Checks::default();
-    assert!(checks.request(demand(t.clone()), Trigger::UnknownCandidate));
+    assert!(checks.request(t.clone(), demand(t.clone()), Trigger::UnknownCandidate));
     assert!(checks.take().is_some());
-    assert!(!checks.request(demand(t.clone()), Trigger::Disagreement));
+    assert!(!checks.request(t.clone(), demand(t.clone()), Trigger::Disagreement));
     assert!(checks.take().is_none());
     let old = UnixListener::bind(&socket).unwrap();
     let host = thread::spawn(move || {
@@ -505,14 +505,14 @@ print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio",
         }
     });
     assert!(matches!(run(&t), Err(Failure::Writer(State::Busy))));
-    assert!(!checks.done(true));
+    assert!(!checks.done(Some(Failure::Writer(State::Busy)), |_| {}));
     assert!(checks.released());
     assert!(!checks.released(), "a second release scheduled another worker");
     install_program(&bin, b"1.5.31\n");
     assert!(checks.take().is_some());
     assert!(checks.take().is_none(), "a repeated release started a second check");
     assert!(matches!(run(&t), Err(Failure::Writer(State::Retry))));
-    checks.done(false);
+    checks.done(None, |_| {});
     host.join().unwrap();
     fs::remove_file(socket).unwrap();
     assert!(mock.accept().is_err());
@@ -522,9 +522,9 @@ print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio",
         reading.record(t, &db, crate::db::quota::Clock { since: 0, now: i64::MAX }).unwrap()
     };
     for trigger in [Trigger::Missing, Trigger::StaleBoundary, Trigger::Reset] {
-        assert!(checks.request(demand(t.clone()), trigger));
+        assert!(checks.request(t.clone(), demand(t.clone()), trigger));
         let reading = run(&checks.take().unwrap().0).unwrap();
-        checks.done(false);
+        checks.done(None, |_| {});
         match trigger {
             Trigger::Missing => t.generation += 1,
             Trigger::StaleBoundary => t.sign_in += 1,
@@ -595,10 +595,7 @@ sys.stdin.readline()
     host.join().unwrap();
 }
 
-#[test]
-#[ignore = "live: one queued check after the ordinary writer releases its folder"]
-fn the_last_writer_wakes_one_check_even_if_busy_arrives_late() {
-    let Some(dir) = private("the_last_writer_wakes_one_check_even_if_busy_arrives_late") else { return };
+fn check_fixture(dir: &Path) -> (Arc<crate::ArmadaEngine>, PathBuf, PathBuf) {
     let home = dir.join("home");
     fs::create_dir_all(&home).unwrap();
     fs::create_dir_all(dir.join("run")).unwrap();
@@ -607,63 +604,33 @@ fn the_last_writer_wakes_one_check_even_if_busy_arrives_late() {
     let socket = dir.join("pool.sock");
     let engine = crate::ArmadaEngine::open(state, dir.join("daemon"), home.clone(), "sam".into(), None, temp, PoolAt::Named(socket.clone())).unwrap();
     let cli = CliKind::Antigravity;
-    let bin = check_program(&dir, r#"
+    let bin = check_program(dir, r#"
 print('{"groups":[{"buckets":[{"id":"studio","remaining_fraction":0.42}]}]}')
 "#);
     engine.agy_auth.override_cli(cli, bin.clone());
+    (engine, bin, socket)
+}
+
+fn caller(freshness: Duration) -> (Arc<Demand>, mpsc::Receiver<std::result::Result<crate::db::quota::Decision, Failure>>) {
     let (send, answers) = mpsc::channel();
     let demand = Arc::new(Demand {
-        freshness: Duration::from_secs(60),
-        current: std::sync::Mutex::new(Some(target())), stop: Cancel::new().unwrap(), decisions: send,
+        freshness, current: std::sync::Mutex::new(Some(target())), stop: Cancel::new().unwrap(), decisions: send,
     });
+    (demand, answers)
+}
+
+#[test]
+#[ignore = "live: one queued check after the ordinary writer releases its folder"]
+fn the_last_writer_wakes_one_check_even_if_busy_arrives_late() {
+    let Some(dir) = private("the_last_writer_wakes_one_check_even_if_busy_arrives_late") else { return };
+    let (engine, bin, socket) = check_fixture(&dir);
+    let home = dir.join("home");
+    let cli = CliKind::Antigravity;
+    let (demand, answers) = caller(Duration::from_secs(60));
     engine.request_quota(demand.clone(), Trigger::Missing);
     assert!(!dir.join("managed").exists() && !dir.join("pool.accounts").exists());
 
-    let listener = UnixListener::bind(&socket).unwrap();
-    let (sent, busy) = mpsc::channel();
-    let (release, allow) = mpsc::channel();
-    let stage = dir.join("managed/agy/.check-3-0000000000000006");
-    let peer = thread::spawn(move || {
-        let mut watches = Vec::new();
-        let mut first = true;
-        let mut writer = None;
-        for mut s in listener.incoming().flatten() {
-            s.set_read_timeout(Some(HANG_GUARD)).unwrap();
-            let mut line = String::new();
-            BufReader::new(&s).read_line(&mut line).unwrap();
-            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
-            let save = |mut stream: UnixStream| {
-                let ok = |s: &mut UnixStream| writeln!(s, r#"{{"managed":"ok"}}"#).unwrap();
-                ok(&mut stream);
-                for &command in b"SF" {
-                    let mut byte = [0];
-                    stream.read_exact(&mut byte).unwrap();
-                    assert_eq!(byte, [command]);
-                    ok(&mut stream);
-                }
-            };
-            match request["do"].as_str().unwrap() {
-                "watch" | "view" => {
-                    writeln!(s, "{}", json!({"version":3,"account_pool_revision":1,"account_pool":{"revision":1,"held":{"agy":"managed"}}})).unwrap();
-                    if request["do"] == "watch" { watches.push(s) }
-                }
-                "manage" => writer = Some(thread::spawn(move || save(s))),
-                "check" if first => {
-                    first = false;
-                    sent.send(()).unwrap();
-                    allow.recv_timeout(HANG_GUARD).expect("ordinary writer never finished");
-                    writer.take().unwrap().join().unwrap();
-                    writeln!(s, r#"{{"managed":"busy"}}"#).unwrap();
-                }
-                "check" => {
-                    fs::create_dir_all(stage.join("tmp")).unwrap();
-                    save(s);
-                    return;
-                }
-                _ => panic!("unexpected pool request"),
-            }
-        }
-    });
+    let (checks, peer) = quota_peer(&socket, Arc::new(std::sync::atomic::AtomicBool::new(true)));
     fs::write(dir.join("pool.accounts"), "fixture").unwrap();
     let selection = Selection { cli, generation: 3, id: "0000000000000001", operation: "0000000000000002" };
     let ordinary = selection.root(&engine.pool, &home).unwrap();
@@ -688,14 +655,212 @@ print('{"groups":[{"buckets":[{"id":"studio","remaining_fraction":0.42}]}]}')
     assert_eq!(latest(), Some(Some(olo_armada_proto::QuotaIssue::Older { version: [1,5,29] })), "the open Providers tab missed the reason");
     install_program(&bin, b"1.5.30\n");
     engine.request_quota(demand.clone(), Trigger::Missing);
-    busy.recv_timeout(HANG_GUARD).expect("the queued check did not reach the writer");
-    engine.request_quota(demand, Trigger::Disagreement);
+    let mut busy = checks.recv_timeout(HANG_GUARD).expect("the queued check did not reach the writer");
+    let (next, result) = caller(Duration::from_secs(60));
+    engine.request_quota(next, Trigger::Disagreement);
+    *demand.current.lock().unwrap() = None;
+    drop(demand);
     install_program(&bin, b"1.5.31\n");
     session.finish().unwrap();
-    release.send(()).unwrap();
-    let result = answers.recv_timeout(HANG_GUARD).expect("the queued check lost the release");
+    writeln!(busy, r#"{{"managed":"busy"}}"#).unwrap();
+    let check = checks.recv_timeout(HANG_GUARD).expect("no check after release");
+    finish_check(check, &dir, &target().account, || {});
+    assert_eq!(answers.recv_timeout(HANG_GUARD).unwrap().err(), Some(Failure::Writer(State::Cancelled)));
+    let result = result.recv_timeout(HANG_GUARD).expect("the second caller lost the release");
     assert_eq!(result.expect("release did not retry a busy check").lowest.unwrap().remaining, 42.);
     assert!(answers.recv_timeout(HANG_GUARD).is_err_and(|e| e == mpsc::RecvTimeoutError::Disconnected));
     assert_eq!(latest(), Some(None), "the old explanation survived a successful check");
+    writeln!(UnixStream::connect(socket).unwrap(), r#"{{"do":"end"}}"#).unwrap();
     peer.join().unwrap();
+}
+
+fn quota_peer(socket: &Path, managed: Arc<std::sync::atomic::AtomicBool>) -> (mpsc::Receiver<UnixStream>, thread::JoinHandle<()>) {
+    let listener = UnixListener::bind(socket).unwrap();
+    let (send, checks) = mpsc::channel();
+    let peer = thread::spawn(move || {
+        let mut watches = Vec::new();
+        let mut writer = None;
+        for mut s in listener.incoming().flatten() {
+            s.set_read_timeout(Some(HANG_GUARD)).unwrap();
+            let mut line = String::new();
+            BufReader::new(&s).read_line(&mut line).unwrap();
+            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+            match request["do"].as_str().unwrap() {
+                "watch" => watches.push(s),
+                "view" => {
+                    let held = if managed.load(std::sync::atomic::Ordering::Acquire) { json!({"agy":"managed"}) } else { json!({}) };
+                    writeln!(s, "{}", json!({"version":3,"account_pool_revision":1,"account_pool":{"revision":1,"held":held}})).unwrap();
+                }
+                "manage" => writer = Some(thread::spawn(move || save_and_finish(s, || {}))),
+                "check" => send.send(s).unwrap(),
+                "end" => break,
+                _ => panic!("unexpected pool request"),
+            }
+        }
+        if let Some(handle) = writer { handle.join().unwrap() }
+    });
+    (checks, peer)
+}
+
+fn finish_check(check: UnixStream, dir: &Path, id: &str, before_ack: impl Fn()) {
+    fs::create_dir_all(dir.join(format!("managed/agy/.check-3-{id}/tmp"))).unwrap();
+    save_and_finish(check, before_ack);
+}
+
+fn save_and_finish(mut check: UnixStream, before_ack: impl Fn()) {
+    check.set_read_timeout(Some(HANG_GUARD)).unwrap();
+    writeln!(check, r#"{{"managed":"ok"}}"#).unwrap();
+    for &command in b"SF" {
+        let mut byte = [0];
+        check.read_exact(&mut byte).unwrap();
+        assert_eq!(byte, [command]);
+        if command == b'F' { before_ack() }
+        writeln!(check, r#"{{"managed":"ok"}}"#).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "live: private writer, independent quota callers and a changing program"]
+fn waiting_for_the_writer_keeps_each_callers_selection_and_freshness() {
+    let Some(dir) = private("waiting_for_the_writer_keeps_each_callers_selection_and_freshness") else { return };
+    let (engine, bin, socket) = check_fixture(&dir);
+    let cli = CliKind::Antigravity;
+    let held = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (checks, peer) = quota_peer(&socket, held.clone());
+    fs::write(dir.join("pool.accounts"), "fixture").unwrap();
+    assert!(engine.admit_program(cli).is_err());
+    let issue = || engine.provider_configs().into_iter().find(|p| p.cli == cli).unwrap().quota_issue;
+    let release = || engine.writer_outcome(cli, State::Released);
+    let wait = || {
+        let (demand, answers) = caller(Duration::MAX);
+        engine.request_quota(demand.clone(), Trigger::Missing);
+        let mut request = checks.recv_timeout(HANG_GUARD).expect("missing check request");
+        writeln!(request, r#"{{"managed":"busy"}}"#).unwrap();
+        assert_eq!(answers.recv_timeout(HANG_GUARD).unwrap().err(), Some(Failure::Writer(State::Busy)));
+        (demand, answers)
+    };
+    let (first, answers) = wait();
+    let (short, stale) = caller(Duration::ZERO);
+    let (changed, old) = caller(Duration::MAX);
+    let (cancel, stopped) = caller(Duration::MAX);
+    let (other, fresh) = caller(Duration::MAX);
+    for work in [&first, &short, &changed, &cancel, &other] {
+        engine.request_quota(work.clone(), Trigger::Reset);
+    }
+    changed.current.lock().unwrap().as_mut().unwrap().sign_in += 1;
+    cancel.stop.cancel();
+    release();
+    let check = checks.recv_timeout(HANG_GUARD).expect("writer release did not start the check");
+    finish_check(check, &dir, &target().account, || engine.turn_clock(5000));
+    drop((first, short, changed, cancel, other));
+    for reply in [answers, fresh] {
+        assert_eq!(reply.recv_timeout(HANG_GUARD).unwrap().unwrap().lowest.unwrap().remaining, 42.);
+        assert!(matches!(reply.recv_timeout(HANG_GUARD), Err(mpsc::RecvTimeoutError::Disconnected)));
+    }
+    assert!(stale.recv_timeout(HANG_GUARD).unwrap().unwrap().lowest.is_none());
+    for reply in [old, stopped] {
+        assert_eq!(reply.recv_timeout(HANG_GUARD).unwrap().err(), Some(Failure::Writer(State::Cancelled)));
+    }
+    assert!(checks.try_recv().is_err());
+
+    use olo_armada_proto::QuotaIssue;
+    let (missing, answer) = caller(Duration::MAX);
+    missing.current.lock().unwrap().as_mut().unwrap().buckets.clear();
+    engine.request_quota(missing, Trigger::Missing);
+    assert_eq!(answer.recv_timeout(HANG_GUARD).unwrap().err(), Some(Failure::Unavailable));
+    assert_eq!(issue(), Some(QuotaIssue::Unavailable));
+
+    let (_, answer) = wait();
+    install_program(&bin, b"unknown\n");
+    release();
+    assert!(answer.recv_timeout(HANG_GUARD).unwrap().is_err());
+    assert_eq!(issue(), Some(QuotaIssue::Version));
+
+    install_program(&bin, b"1.5.31\n");
+    let (_, answer) = wait();
+    held.store(false, std::sync::atomic::Ordering::Release);
+    release();
+    assert_eq!(answer.recv_timeout(HANG_GUARD).unwrap().err(), Some(Failure::Writer(State::Cancelled)));
+    assert_eq!(issue(), None);
+    held.store(true, std::sync::atomic::Ordering::Release);
+    assert!(engine.admit_program(cli).is_err());
+    assert_eq!(issue(), None, "a version warning survived loss of ownership");
+    writeln!(UnixStream::connect(socket).unwrap(), r#"{{"do":"end"}}"#).unwrap();
+    peer.join().unwrap();
+}
+
+#[test]
+#[ignore = "live: replace ownership between two replies to one private check"]
+fn returning_to_account_pool_retires_a_reading_already_out_of_the_queue() {
+    let Some(dir) = private("returning_to_account_pool_retires_a_reading_already_out_of_the_queue") else { return };
+    let (engine, _, socket) = check_fixture(&dir);
+    let cli = CliKind::Antigravity;
+    let held = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (checks, peer) = quota_peer(&socket, held.clone());
+    fs::write(dir.join("pool.accounts"), "fixture").unwrap();
+    assert!(engine.admit_program(cli).is_err());
+    let (first, a) = caller(Duration::MAX);
+    let (second, b) = caller(Duration::MAX);
+    engine.request_quota(first.clone(), Trigger::Missing);
+    let check = checks.recv_timeout(HANG_GUARD).expect("missing check request");
+    engine.request_quota(second.clone(), Trigger::Disagreement);
+    // The first reply proves the worker took both callers out of the
+    // queue. Hold the second selection until the program comes back.
+    let selection = second.current.lock().unwrap();
+    let t = target();
+    finish_check(check, &dir, &t.account, || *first.current.lock().unwrap() = None);
+    assert_eq!(a.recv_timeout(HANG_GUARD).unwrap().err(), Some(Failure::Writer(State::Cancelled)));
+    held.store(false, std::sync::atomic::Ordering::Release);
+    assert!(engine.admit_program(cli).is_ok());
+    held.store(true, std::sync::atomic::Ordering::Release);
+    assert!(engine.admit_program(cli).is_err());
+    drop(selection);
+    let reply = b.recv_timeout(HANG_GUARD).unwrap();
+    use crate::db::quota::{Account, Clock};
+    let account = Account { program: cli, id: &t.account, generation: t.generation, sign_in: t.sign_in };
+    let saved = account.observe(&engine.db, Clock { now: i64::MAX, since: 0 }, &["studio"], vec![], false).unwrap();
+    writeln!(UnixStream::connect(socket).unwrap(), r#"{{"do":"end"}}"#).unwrap();
+    peer.join().unwrap();
+    assert_eq!((reply.err(), saved.lowest), (Some(Failure::Writer(State::Cancelled)), None));
+}
+
+#[test]
+#[ignore = "live: an upgrade during a private check whose queue has been retired"]
+fn a_retired_check_cannot_retry_with_the_replacement_program() {
+    let Some(dir) = private("a_retired_check_cannot_retry_with_the_replacement_program") else { return };
+    let (engine, bin, socket) = check_fixture(&dir);
+    let cli = CliKind::Antigravity;
+    let held = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (checks, peer) = quota_peer(&socket, held.clone());
+    fs::write(dir.join("pool.accounts"), "fixture").unwrap();
+    assert!(engine.admit_program(cli).is_err());
+    let (work, answers) = caller(Duration::MAX);
+    engine.request_quota(work, Trigger::Missing);
+    let check = checks.recv_timeout(HANG_GUARD).expect("missing first attempt");
+    let t = target();
+    finish_check(check, &dir, &t.account, || {
+        held.store(false, std::sync::atomic::Ordering::Release);
+        assert!(engine.admit_program(cli).is_ok());
+        held.store(true, std::sync::atomic::Ordering::Release);
+        assert!(engine.admit_program(cli).is_err());
+        install_program(&bin, b"1.5.31\n");
+    });
+    // Answer any unexpected retry so that the last sender can drop.
+    let retries = thread::spawn(move || {
+        let mut count = 0;
+        for mut s in checks {
+            writeln!(s, r#"{{"managed":"unsupported"}}"#).unwrap();
+            count += 1;
+        }
+        count
+    });
+    assert_eq!(answers.recv_timeout(HANG_GUARD).unwrap().err(), Some(Failure::Writer(State::Cancelled)));
+    assert!(matches!(answers.recv_timeout(HANG_GUARD), Err(mpsc::RecvTimeoutError::Disconnected)));
+    assert!(engine.provider_configs().iter().any(|row| row.cli == cli && row.quota_issue.is_none()));
+    use crate::db::quota::{Account, Clock};
+    let account = Account { program: cli, id: &t.account, generation: t.generation, sign_in: t.sign_in };
+    assert!(account.observe(&engine.db, Clock { now: i64::MAX, since: 0 }, &["studio"], vec![], false).unwrap().lowest.is_none());
+    writeln!(UnixStream::connect(socket).unwrap(), r#"{{"do":"end"}}"#).unwrap();
+    peer.join().unwrap();
+    assert_eq!(retries.join().unwrap(), 0, "a retired worker requested another lease");
 }

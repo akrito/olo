@@ -239,7 +239,7 @@ impl ArmadaEngine {
 
     /// The engine's clock turned on by `ms`.
     #[cfg(test)]
-    pub(super) fn turn_clock(&self, ms: i64) {
+    pub(crate) fn turn_clock(&self, ms: i64) {
         self.clock_ahead_ms.fetch_add(ms, Ordering::Relaxed);
         // (A hook held for Auto Approve's countdown looks at the clock again, and a look at
         // a pin waiting for its app.)
