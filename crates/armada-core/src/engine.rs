@@ -4224,6 +4224,243 @@ impl ArmadaEngine {
         Ok(ResponseData::TreeManifest(self.db.get_tree(&tree_id).map_err(dbe)?))
     }
 
+    // Each of these requests builds agent views. Keep their records and results off the stack of every other request.
+    #[inline(never)]
+    fn tree_up(&self, caller: &CallerContext, tree_id: String, tag: Option<String>, stagger_ms: Option<u64>) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| e.refusal();
+        let tree = self.db.get_tree(&tree_id).map_err(dbe)?;
+        let agents = self.db.list_stored_agents(Some(&tree_id)).map_err(dbe)?;
+        let mut views = Vec::new();
+        for stored in agents {
+            if let Some(ref t) = tag
+                && !stored.manifest.tags.iter().any(|x| x == t)
+            {
+                continue;
+            }
+            // (A person's terminal is theirs to open: the whole tree's start is its
+            // agents'.)
+            if self.is_persons_terminal(&stored.manifest.tree_id, &stored.manifest.handle) {
+                continue;
+            }
+            // Conservative liveness: leave healthy running OR Unknown agents untouched!
+            if stored.state.is_live() {
+                views.push(self.view_of(&stored));
+                continue;
+            }
+            // Apply per-provider start stagger cleanly.
+            let provider = stored.manifest.cli.provider_name().to_owned();
+            let stagger = stagger_ms.or_else(|| tree.provider_stagger_ms.get(&provider).copied()).unwrap_or(tree.default_stagger_ms);
+            if stagger > 0 {
+                let wait_for = {
+                    let last = self.last_provider_start.lock().unwrap();
+                    last.get(&provider).and_then(|t| Duration::from_millis(stagger).checked_sub(t.elapsed()))
+                };
+                if let Some(d) = wait_for {
+                    std::thread::sleep(d);
+                }
+            }
+            let view = match self.start_agent_internal(&tree_id, &stored.manifest.handle, caller) {
+                // (Started meanwhile, by a person or a restart: passed over as a live one is.)
+                Err((code, _)) if code == "already_running" => {
+                    views.push(self.view_of(&self.db.get_agent(&tree_id, &stored.manifest.handle).unwrap_or(stored)));
+                    continue;
+                }
+                // (Its conversation is a person's to choose: passed over, said once.)
+                Err((code, why)) if code == "conversation_to_choose" => {
+                    let now = self.db.get_agent(&tree_id, &stored.manifest.handle).unwrap_or(stored);
+                    self.passed_over(&now, &why, "started with its tree");
+                    views.push(self.view_of(&now));
+                    continue;
+                }
+                started => started?,
+            };
+            self.last_provider_start.lock().unwrap().insert(provider, Instant::now());
+            views.push(view);
+        }
+        Ok(ResponseData::Agents(views))
+    }
+
+    #[inline(never)]
+    fn tree_drain(&self, caller: &CallerContext, selector: TargetSelector, pause_only: bool, timeout_secs: u64, message: Option<String>) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| e.refusal();
+        self.require_lead_or_operator(Some(&selector.tree_id), caller, "tree_drain")?;
+        let targets = self.select_agents(&selector)?;
+        let by = self.acting(caller)?;
+        let now = now_ms();
+        let mut views = Vec::new();
+        let default_msg = if pause_only {
+            "[Olo Agent Armada] Project pause requested. Reach a safe point and run `oa ack-drain`."
+        } else {
+            "[Olo Agent Armada] Project drain requested. Reach a safe point, commit/save state, and run `oa ack-drain`."
+        };
+        let given = message.as_deref().filter(|s| !s.trim().is_empty());
+        let body = given.unwrap_or(default_msg);
+        let env = self.verified_envelope(
+            caller,
+            &MessageEnvelope::Human {
+                user: caller.user.clone().unwrap_or_else(|| olo_armada_proto::UserIdentity {
+                    handle: "operator".into(),
+                    email: String::new(),
+                    display_name: "Operator".into(),
+                    auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
+                }),
+                place: None,
+            },
+            None,
+        )?;
+        for selected in targets {
+            let (tree, handle) = (&selected.manifest.tree_id, &selected.manifest.handle);
+            // A stop or start must not split the hold from its notice.
+            // If a restart got here first, leave the new run alone.
+            let run = self.ptys.get(tree, handle);
+            let held = self.hold_run_queued(tree, handle, RunWork::Drain);
+            let ag = self.db.get_agent(tree, handle).map_err(dbe)?;
+            // (A person's terminal is no agent: its notice was typed into the shell, and
+            // run there. Its shell's word, not only its record's: see `is_persons_terminal`.)
+            if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
+                continue;
+            }
+            if !selected.state.is_live() || !ag.state.is_live() || !run.is_some_and(|r| r.is_alive() && self.ptys.get(tree, handle).is_some_and(|s| s.pty_id == r.pty_id)) {
+                views.push(self.view_of(&ag));
+                continue;
+            }
+            // (A command is told nothing of the daemon's own (a shell ran the notice,
+            // `oa ack-drain` in its backquotes too), and has no safe point the watch
+            // can see, never read idle: put in a drain, it read "draining" for good.
+            // It runs on, shown as it is; words its asker gave are theirs, typed.)
+            if ag.manifest.cli == CliKind::Command {
+                if given.is_some() {
+                    let _ = self.deliver_message(&ag, body, &env, false);
+                }
+                views.push(self.view_of(&ag));
+                continue;
+            }
+            // An agent can answer from its hook before delivery returns.
+            // Keep the screen state for the check that guards typing.
+            self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
+            let (paused, changed) = self.db.update_agent_if(tree, handle, |current| {
+                if !current.state.is_live() {
+                    return false;
+                }
+                current.state = if pause_only { AgentState::Paused { acked: false } } else { AgentState::Draining { requested_at: now, acked: false } };
+                true
+            }).map_err(dbe)?;
+            if !changed {
+                views.push(self.view_of(&paused));
+                continue;
+            }
+            let _ = self.emit(
+                &ag.manifest.tree_id,
+                Some(&ag.agent_id),
+                Some(&ag.manifest.handle),
+                EventKind::DrainRequested,
+                format!("{} requested to reach safe point", ag.manifest.handle),
+                by.said_in(serde_json::json!({ "pause_only": pause_only, "timeout_secs": timeout_secs })),
+                None,
+            );
+            views.push(self.told(&paused));
+            let of = crate::db::EntryOf { drain_notice: given.is_none(), ..Default::default() };
+            let begun = self.deliver_begin(&ag, body, &env, false, &of);
+            drop(held);
+            if let Ok(begun) = begun {
+                self.deliver_finish(vec![begun]);
+            }
+        }
+        Ok(ResponseData::Agents(views))
+    }
+
+    #[inline(never)]
+    fn tree_restore(
+        &self,
+        caller: &CallerContext,
+        selector: TargetSelector,
+        swap_account: BTreeMap<String, String>,
+        stagger_ms: Option<u64>,
+        message: Option<String>,
+    ) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| e.refusal();
+        self.require_lead_or_operator(Some(&selector.tree_id), caller, "tree_restore")?;
+        let targets = self.select_agents(&selector)?;
+        let by = self.acting(caller)?;
+        let mut views = Vec::new();
+        let given = message.as_deref().filter(|s| !s.trim().is_empty());
+        let resume_body = given.unwrap_or("Resume work.");
+        let env = self.verified_envelope(
+            caller,
+            &MessageEnvelope::Human {
+                user: caller.user.clone().unwrap_or_else(|| olo_armada_proto::UserIdentity {
+                    handle: "operator".into(),
+                    email: String::new(),
+                    display_name: "Operator".into(),
+                    auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
+                }),
+                place: None,
+            },
+            None,
+        )?;
+        for mut ag in targets {
+            // (Nor is it resumed, or started again: see the drain's.)
+            if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
+                continue;
+            }
+            let mut swapped = false;
+            if let Some(ref acct) = ag.manifest.provider_account
+                && let Some(new_acct) = swap_account.get(acct)
+            {
+                ag.manifest.provider_account = Some(new_acct.clone());
+                swapped = true;
+                self.db.save_agent(&mut ag).map_err(dbe)?;
+            }
+            if let Some(ms) = stagger_ms
+                && ms > 0
+            {
+                std::thread::sleep(Duration::from_millis(ms.min(5000)));
+            }
+            // A screen may have replaced the hold with a question.
+            // Withdraw its request either way. Only a held run needs a resume.
+            if !swapped && ag.state.is_live() {
+                let (tree, handle) = (&ag.manifest.tree_id, &ag.manifest.handle);
+                let _held = self.hold_run_queued(tree, handle, RunWork::Drain);
+                self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
+                if !self.ptys.get(tree, handle).is_some_and(|s| s.is_alive()) {
+                    views.push(self.view_of(&self.db.get_agent(tree, handle).map_err(dbe)?));
+                    continue;
+                }
+                let (ag, resumed) = self.db.update_agent_if(tree, handle, |current| {
+                    if !matches!(current.state, AgentState::Paused { .. } | AgentState::Draining { .. }) {
+                        return false;
+                    }
+                    current.state = AgentState::Working;
+                    true
+                }).map_err(dbe)?;
+                if !resumed {
+                    views.push(self.view_of(&ag));
+                    continue;
+                }
+                // (As the drain's: its own words typed into no command.)
+                if given.is_some() || self.takes_own_words(&ag) {
+                    let _ = self.deliver_message(&ag, resume_body, &env, false);
+                }
+                self.person_acted(&ag.manifest.tree_id, &ag.manifest.handle, &by, None, &format!("resumed {}", ag.manifest.handle), serde_json::json!({ "did": "resumed" }));
+                views.push(self.told(&ag));
+            } else if let Some((_, why)) = self.start_asks(&mut ag) {
+                // (Not ended where its start would be refused: its conversation is a
+                // person's to choose first.)
+                self.passed_over(&ag, &why, "restarted");
+                views.push(self.view_of(&ag));
+            } else {
+                let held = self.hold_run(&ag.manifest.tree_id, &ag.manifest.handle, RunWork::Restart);
+                let _admitted = self.admit_program(ag.manifest.cli).map_err(|why| ("account_hold".to_owned(), why))?;
+                if let Some(sess) = self.ptys.remove(&ag.manifest.tree_id, &ag.manifest.handle) {
+                    self.end_taken_out(&sess, ag.manifest.cli, &ag.state);
+                    self.run_ended(&ag.manifest.tree_id, &ag.manifest.handle);
+                }
+                views.push(self.start_held(&ag.manifest.tree_id, &ag.manifest.handle, caller, &held, &by)?);
+            }
+        }
+        Ok(ResponseData::Agents(views))
+    }
+
     fn dispatch(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
         self.refuse_agent_road(caller, &req)?;
@@ -4300,230 +4537,13 @@ impl ArmadaEngine {
 
             Request::TreeGet { tree_id } | Request::TreeExport { tree_id } => Ok(ResponseData::TreeManifest(self.db.get_tree(&tree_id).map_err(dbe)?)),
 
-            Request::TreeUp { tree_id, tag, stagger_ms } => {
-                let tree = self.db.get_tree(&tree_id).map_err(dbe)?;
-                let agents = self.db.list_stored_agents(Some(&tree_id)).map_err(dbe)?;
-                let mut views = Vec::new();
-                for stored in agents {
-                    if let Some(ref t) = tag
-                        && !stored.manifest.tags.iter().any(|x| x == t)
-                    {
-                        continue;
-                    }
-                    // (A person's terminal is theirs to open: the whole tree's start is its
-                    // agents'.)
-                    if self.is_persons_terminal(&stored.manifest.tree_id, &stored.manifest.handle) {
-                        continue;
-                    }
-                    // Conservative liveness: leave healthy running OR Unknown agents untouched!
-                    if stored.state.is_live() {
-                        views.push(self.view_of(&stored));
-                        continue;
-                    }
-                    // Apply per-provider start stagger cleanly.
-                    let provider = stored.manifest.cli.provider_name().to_owned();
-                    let stagger = stagger_ms.or_else(|| tree.provider_stagger_ms.get(&provider).copied()).unwrap_or(tree.default_stagger_ms);
-                    if stagger > 0 {
-                        let wait_for = {
-                            let last = self.last_provider_start.lock().unwrap();
-                            last.get(&provider).and_then(|t| Duration::from_millis(stagger).checked_sub(t.elapsed()))
-                        };
-                        if let Some(d) = wait_for {
-                            std::thread::sleep(d);
-                        }
-                    }
-                    let view = match self.start_agent_internal(&tree_id, &stored.manifest.handle, caller) {
-                        // (Started meanwhile, by a person or a restart: passed over as a live one is.)
-                        Err((code, _)) if code == "already_running" => {
-                            views.push(self.view_of(&self.db.get_agent(&tree_id, &stored.manifest.handle).unwrap_or(stored)));
-                            continue;
-                        }
-                        // (Its conversation is a person's to choose: passed over, said once.)
-                        Err((code, why)) if code == "conversation_to_choose" => {
-                            let now = self.db.get_agent(&tree_id, &stored.manifest.handle).unwrap_or(stored);
-                            self.passed_over(&now, &why, "started with its tree");
-                            views.push(self.view_of(&now));
-                            continue;
-                        }
-                        started => started?,
-                    };
-                    self.last_provider_start.lock().unwrap().insert(provider, Instant::now());
-                    views.push(view);
-                }
-                Ok(ResponseData::Agents(views))
-            }
+            Request::TreeUp { tree_id, tag, stagger_ms } => self.tree_up(caller, tree_id, tag, stagger_ms),
 
             Request::TreeAdopt { tree_id, new_owner_handle, from_fork } => self.tree_adopt(caller, tree_id, new_owner_handle, from_fork),
 
-            Request::TreeDrain { selector, pause_only, timeout_secs, message } => {
-                self.require_lead_or_operator(Some(&selector.tree_id), caller, "tree_drain")?;
-                let targets = self.select_agents(&selector)?;
-                let by = self.acting(caller)?;
-                let now = now_ms();
-                let mut views = Vec::new();
-                let default_msg = if pause_only {
-                    "[Olo Agent Armada] Project pause requested. Reach a safe point and run `oa ack-drain`."
-                } else {
-                    "[Olo Agent Armada] Project drain requested. Reach a safe point, commit/save state, and run `oa ack-drain`."
-                };
-                let given = message.as_deref().filter(|s| !s.trim().is_empty());
-                let body = given.unwrap_or(default_msg);
-                let env = self.verified_envelope(
-                    caller,
-                    &MessageEnvelope::Human {
-                        user: caller.user.clone().unwrap_or_else(|| olo_armada_proto::UserIdentity {
-                            handle: "operator".into(),
-                            email: String::new(),
-                            display_name: "Operator".into(),
-                            auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
-                        }),
-                        place: None,
-                    },
-                    None,
-                )?;
-                for selected in targets {
-                    let (tree, handle) = (&selected.manifest.tree_id, &selected.manifest.handle);
-                    // A stop or start must not split the hold from its notice.
-                    // If a restart got here first, leave the new run alone.
-                    let run = self.ptys.get(tree, handle);
-                    let held = self.hold_run_queued(tree, handle, RunWork::Drain);
-                    let ag = self.db.get_agent(tree, handle).map_err(dbe)?;
-                    // (A person's terminal is no agent: its notice was typed into the shell, and
-                    // run there. Its shell's word, not only its record's: see `is_persons_terminal`.)
-                    if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
-                        continue;
-                    }
-                    if !selected.state.is_live() || !ag.state.is_live() || !run.is_some_and(|r| r.is_alive() && self.ptys.get(tree, handle).is_some_and(|s| s.pty_id == r.pty_id)) {
-                        views.push(self.view_of(&ag));
-                        continue;
-                    }
-                    // (A command is told nothing of the daemon's own (a shell ran the notice,
-                    // `oa ack-drain` in its backquotes too), and has no safe point the watch
-                    // can see, never read idle: put in a drain, it read "draining" for good.
-                    // It runs on, shown as it is; words its asker gave are theirs, typed.)
-                    if ag.manifest.cli == CliKind::Command {
-                        if given.is_some() {
-                            let _ = self.deliver_message(&ag, body, &env, false);
-                        }
-                        views.push(self.view_of(&ag));
-                        continue;
-                    }
-                    // An agent can answer from its hook before delivery returns.
-                    // Keep the screen state for the check that guards typing.
-                    self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
-                    let (paused, changed) = self.db.update_agent_if(tree, handle, |current| {
-                        if !current.state.is_live() {
-                            return false;
-                        }
-                        current.state = if pause_only { AgentState::Paused { acked: false } } else { AgentState::Draining { requested_at: now, acked: false } };
-                        true
-                    }).map_err(dbe)?;
-                    if !changed {
-                        views.push(self.view_of(&paused));
-                        continue;
-                    }
-                    let _ = self.emit(
-                        &ag.manifest.tree_id,
-                        Some(&ag.agent_id),
-                        Some(&ag.manifest.handle),
-                        EventKind::DrainRequested,
-                        format!("{} requested to reach safe point", ag.manifest.handle),
-                        by.said_in(serde_json::json!({ "pause_only": pause_only, "timeout_secs": timeout_secs })),
-                        None,
-                    );
-                    views.push(self.told(&paused));
-                    let of = crate::db::EntryOf { drain_notice: given.is_none(), ..Default::default() };
-                    let begun = self.deliver_begin(&ag, body, &env, false, &of);
-                    drop(held);
-                    if let Ok(begun) = begun {
-                        self.deliver_finish(vec![begun]);
-                    }
-                }
-                Ok(ResponseData::Agents(views))
-            }
+            Request::TreeDrain { selector, pause_only, timeout_secs, message } => self.tree_drain(caller, selector, pause_only, timeout_secs, message),
 
-            Request::TreeRestore { selector, swap_account, stagger_ms, message } => {
-                self.require_lead_or_operator(Some(&selector.tree_id), caller, "tree_restore")?;
-                let targets = self.select_agents(&selector)?;
-                let by = self.acting(caller)?;
-                let mut views = Vec::new();
-                let given = message.as_deref().filter(|s| !s.trim().is_empty());
-                let resume_body = given.unwrap_or("Resume work.");
-                let env = self.verified_envelope(
-                    caller,
-                    &MessageEnvelope::Human {
-                        user: caller.user.clone().unwrap_or_else(|| olo_armada_proto::UserIdentity {
-                            handle: "operator".into(),
-                            email: String::new(),
-                            display_name: "Operator".into(),
-                            auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
-                        }),
-                        place: None,
-                    },
-                    None,
-                )?;
-                for mut ag in targets {
-                    // (Nor is it resumed, or started again: see the drain's.)
-                    if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
-                        continue;
-                    }
-                    let mut swapped = false;
-                    if let Some(ref acct) = ag.manifest.provider_account
-                        && let Some(new_acct) = swap_account.get(acct)
-                    {
-                        ag.manifest.provider_account = Some(new_acct.clone());
-                        swapped = true;
-                        self.db.save_agent(&mut ag).map_err(dbe)?;
-                    }
-                    if let Some(ms) = stagger_ms
-                        && ms > 0
-                    {
-                        std::thread::sleep(Duration::from_millis(ms.min(5000)));
-                    }
-                    // A screen may have replaced the hold with a question.
-                    // Withdraw its request either way. Only a held run needs a resume.
-                    if !swapped && ag.state.is_live() {
-                        let (tree, handle) = (&ag.manifest.tree_id, &ag.manifest.handle);
-                        let _held = self.hold_run_queued(tree, handle, RunWork::Drain);
-                        self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
-                        if !self.ptys.get(tree, handle).is_some_and(|s| s.is_alive()) {
-                            views.push(self.view_of(&self.db.get_agent(tree, handle).map_err(dbe)?));
-                            continue;
-                        }
-                        let (ag, resumed) = self.db.update_agent_if(tree, handle, |current| {
-                            if !matches!(current.state, AgentState::Paused { .. } | AgentState::Draining { .. }) {
-                                return false;
-                            }
-                            current.state = AgentState::Working;
-                            true
-                        }).map_err(dbe)?;
-                        if !resumed {
-                            views.push(self.view_of(&ag));
-                            continue;
-                        }
-                        // (As the drain's: its own words typed into no command.)
-                        if given.is_some() || self.takes_own_words(&ag) {
-                            let _ = self.deliver_message(&ag, resume_body, &env, false);
-                        }
-                        self.person_acted(&ag.manifest.tree_id, &ag.manifest.handle, &by, None, &format!("resumed {}", ag.manifest.handle), serde_json::json!({ "did": "resumed" }));
-                        views.push(self.told(&ag));
-                    } else if let Some((_, why)) = self.start_asks(&mut ag) {
-                        // (Not ended where its start would be refused: its conversation is a
-                        // person's to choose first.)
-                        self.passed_over(&ag, &why, "restarted");
-                        views.push(self.view_of(&ag));
-                    } else {
-                        let held = self.hold_run(&ag.manifest.tree_id, &ag.manifest.handle, RunWork::Restart);
-                        let _admitted = self.admit_program(ag.manifest.cli).map_err(|why| ("account_hold".to_owned(), why))?;
-                        if let Some(sess) = self.ptys.remove(&ag.manifest.tree_id, &ag.manifest.handle) {
-                            self.end_taken_out(&sess, ag.manifest.cli, &ag.state);
-                            self.run_ended(&ag.manifest.tree_id, &ag.manifest.handle);
-                        }
-                        views.push(self.start_held(&ag.manifest.tree_id, &ag.manifest.handle, caller, &held, &by)?);
-                    }
-                }
-                Ok(ResponseData::Agents(views))
-            }
+            Request::TreeRestore { selector, swap_account, stagger_ms, message } => self.tree_restore(caller, selector, swap_account, stagger_ms, message),
 
             // --- Agents ---
             Request::AgentList { tree_id, tag, include_screens } => {
