@@ -936,7 +936,7 @@ impl View for PanelView {
         let width = f32::from(cx.viewport_size().width) - 2.0 * m::WINDOW_INSET;
 
         // Top: where we are (a pop-up of the enclosing folders) and Home.
-        let home_w = 64.0;
+        let home_w = crate::widgets::button_width("Home", false).max(64.0);
         let path_w = width - home_w - m::SPACING;
         let dir = self.panel.dir.clone();
         let title: SharedString = dir.file_name().map_or_else(|| "/".to_string(), |n| n.to_string_lossy().into_owned()).into();

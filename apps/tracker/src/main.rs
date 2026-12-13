@@ -452,10 +452,9 @@ impl Hub {
     }
 
     fn open_info(&mut self, e: Entry) {
-        let h = panels::info_height(panels::info_rows(&e)).ceil();
         let title = format!("{} info", e.name);
         let id = self.take_id();
-        let window = olo_kit::open_window(WindowOptions::new(title, 360.0, h).min_size(300.0, h).floating(), move |cx| InfoWin::new(id, e, cx));
+        let window = olo_kit::open_window(WindowOptions::new(title, 360.0, 80.0).min_size(300.0, 80.0).fits_content().floating(), move |cx| InfoWin::new(id, e, cx));
         self.windows.push(Shown { id, win: Win::Info(window), path: None });
     }
 

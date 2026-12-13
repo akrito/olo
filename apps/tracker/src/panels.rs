@@ -37,13 +37,8 @@ const INFO_ICON: f32 = 64.0;
 /// Width of the right-aligned key column.
 const INFO_KEY_WIDTH: f32 = 84.0;
 
-/// Rows in a Get Info window, for sizing it to fit.
-pub fn info_rows(e: &Entry) -> usize {
-    5 + usize::from(e.is_link && !fs::is_remote(&e.path))
-}
-
 /// Height of a Get Info window's content for `rows` rows.
-pub fn info_height(rows: usize) -> f32 {
+fn info_height(rows: usize) -> f32 {
     2.0 * m::WINDOW_INSET + INFO_ICON + 2.0 * m::SPACING + 2.0 + rows as f32 * (m::LABEL_ROW + m::TIGHT) - m::TIGHT
 }
 
@@ -183,6 +178,8 @@ impl View for InfoWin {
             );
         }
         let (e, rows) = (self.entry.clone(), self.rows());
+        // The original folder and deletion date arrive after the window opens.
+        let height = info_height(rows.len()).ceil();
         let content = canvas(move |g, b| {
             let p = theme::palette();
             let area = Bounds::from_corners(point(b.left() + px(m::WINDOW_INSET), b.top() + px(m::WINDOW_INSET)), point(b.right() - px(m::WINDOW_INSET), b.bottom() - px(m::WINDOW_INSET)));
@@ -236,7 +233,7 @@ impl View for InfoWin {
                 let d = items::Drag { paths: vec![e.path.clone()], icon: items::icon_of(&e).to_owned(), size: INFO_ICON, hotspot, ask: false, name: e.label().to_owned() };
                 items::start(cx, i.id, d, || InfoMsg::DragOver);
             }));
-        div().size_full().relative().child(content).child(grab).into_any_element()
+        div().w_full().h(px(height)).relative().child(content).child(grab).into_any_element()
     }
 }
 
