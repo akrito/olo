@@ -10,7 +10,9 @@ Run the changed packages together in each workspace. For a separate
 workspace such as tools/armada-elevation, pass its root Cargo.toml to
 Jato with `--manifest-path`. A vendored change still runs the tests of
 the packages that use it. A change under data/words runs the fast tests
-of packages whose tests use the catalogs.
+of packages whose tests use the catalogs. Any change under apps/ or
+crates/ selects olo-crash. Its every_program test reads both trees to
+check that programs install the crash reporter first.
 
 Run the fast tests first with `jato test --no-fail-fast -p A -p B …`.
 If the selected live tests need programs from other packages, build
@@ -104,7 +106,7 @@ if [ "$1" = build ] && [ "$FAIL" = yes ]; then exit 1; fi"""
             if run.returncode != int(fail) or commands != expected or ("apps/alone/lib.rs" in changed and "apps/alone/lib.rs" not in run.stdout):
                 sys.exit(f"test-changed self-test: wrong workspace, build or test\n{run.stdout}{run.stderr}")
 
-        main = "jato test --no-fail-fast -p one"
+        main = "jato test --no-fail-fast -p olo-crash -p one"
         helper = "jato test --no-fail-fast --manifest-path tools/helper/Cargo.toml -p helper -p plugin"
         live = " -- --ignored --show-output "
         other = [helper, helper + live + "check_helper check_plugin"]
@@ -117,14 +119,17 @@ if [ "$1" = build ] && [ "$FAIL" = yes ]; then exit 1; fi"""
             changed.append(str(module.relative_to(root)))
             if name == "deskbar":
                 module.write_text("#[test]\nfn fast() {}\n")
-                check(["jato test --no-fail-fast -p deskbar -p one", *other])
+                check(["jato test --no-fail-fast -p deskbar -p olo-crash -p one", *other])
             module.write_text(f'#[ignore = "live: fixture"]\nfn check_{name}() {{}}\n')
         with (root / "apps/armada/src/host_setup.rs").open("a") as f:
             f.write('#[ignore = "live: another host"]\nfn another() {}\n')
-        tests = "jato test --no-fail-fast -p armada -p deskbar -p one -p phone"
+        tests = "jato test --no-fail-fast -p armada -p deskbar -p olo-crash -p one -p phone"
         build = "jato build -p app_server -p olo-armadad -p olo-bus -p olo-system --bin olo-app-server --bin olo-armadad --bin olo-bus --bin phone-standin"
         check([tests, build, tests + live + "another check_armada check_deskbar check_phone", *other])
         check([tests, build, *other], fail=True)
+        # A removed program has no package to select by its file.
+        changed[:] = ["crates/gone/src/main.rs"]
+        check(["jato test --no-fail-fast -p olo-crash"])
         # A translation alone can push a button past the edge of a window.
         # Select readers in both kinds of tests, without the live host cases.
         changed[:] = ["data/words/ru.txt"]
@@ -268,6 +273,9 @@ for rel in changed:
     if path.suffix == ".rs":
         for why, name in live_marker.findall(path.read_text(errors="replace")):
             live_tests.setdefault(root, []).append((package, name, why, rel))
+
+if any(p.startswith(("apps/", "crates/")) for p in changed):
+    workspaces.setdefault(repo, {}).setdefault("olo-crash", ["every_program scans apps/ and crates/"])
 
 if not workspaces:
     print(f"test-changed: {len(changed)} changed, none in a package: {', '.join(skipped[:6])}{'…' if len(skipped) > 6 else ''}")
