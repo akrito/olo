@@ -27615,3 +27615,33 @@ No such forward in this project.
 
 Connect to the host first.
 Сначала подключитесь к хосту.
+
+Agent Details
+Сведения об агенте
+
+Agent Details…
+Сведения об агенте…
+
+Content filtered
+Содержимое отфильтровано
+
+Context
+Контекст
+
+Entry model
+Начальная модель
+
+Needs approval
+Требуется одобрение
+
+Session
+Сеанс
+
+Slow response
+Медленный ответ
+
+Startup settings
+Настройки запуска
+
+Viewing
+Зрители

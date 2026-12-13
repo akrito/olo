@@ -27094,3 +27094,33 @@ Cette redirection n’existe pas dans ce projet.
 
 Connect to the host first.
 Connectez-vous d’abord à l’hôte.
+
+Agent Details
+Détails de l’agent
+
+Agent Details…
+Détails de l’agent…
+
+Content filtered
+Contenu filtré
+
+Context
+Contexte
+
+Entry model
+Modèle initial
+
+Needs approval
+Approbation requise
+
+Session
+Session
+
+Slow response
+Réponse lente
+
+Startup settings
+Réglages de démarrage
+
+Viewing
+Spectateurs

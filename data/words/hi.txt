@@ -27093,3 +27093,33 @@ No such forward in this project.
 
 Connect to the host first.
 पहले होस्ट से कनेक्ट करें।
+
+Agent Details
+एजेंट का विवरण
+
+Agent Details…
+एजेंट का विवरण…
+
+Content filtered
+सामग्री फ़िल्टर हुई
+
+Context
+संदर्भ
+
+Entry model
+शुरुआती मॉडल
+
+Needs approval
+अनुमोदन चाहिए
+
+Session
+सत्र
+
+Slow response
+धीमा जवाब
+
+Startup settings
+आरंभ की सेटिंग
+
+Viewing
+देख रहे हैं

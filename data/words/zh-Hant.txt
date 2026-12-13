@@ -26829,3 +26829,33 @@ No such forward in this project.
 
 Connect to the host first.
 請先連線到主機。
+
+Agent Details
+代理程式詳細資訊
+
+Agent Details…
+代理程式詳細資訊…
+
+Content filtered
+內容已篩選
+
+Context
+上下文
+
+Entry model
+啟動模型
+
+Needs approval
+需要核准
+
+Session
+工作階段
+
+Slow response
+回應緩慢
+
+Startup settings
+啟動設定
+
+Viewing
+檢視者

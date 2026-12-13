@@ -10,6 +10,7 @@
 mod activity_preview;
 mod activity_tab;
 mod advanced;
+mod agent_head;
 mod arrivals;
 mod assets;
 mod attachments;
@@ -408,6 +409,7 @@ enum Msg {
     SendKey(String, String),
     /// The agent shown's own window of settings.
     OpenAdvanced,
+    StartupShown(Option<String>),
     /// An agent's row's own menu asked for, where.
     AgentRowContext(usize, olo_kit::Point<olo_kit::Pixels>),
     /// The side list's own menu asked for past its rows, where: what its New ▾ makes.
@@ -929,6 +931,8 @@ struct ArmadaApp {
     unlocked_terminals: HashSet<String>,
     /// Each agent's Advanced… window while it is open, by the same key.
     advanced_windows: HashMap<String, olo_kit::WindowHandle<advanced::AdvancedWindow>>,
+    startup_shown: Option<String>,
+    details_window: Option<(olo_kit::WindowHandle<agent_head::Details>, agent_head::Details)>,
 
     /// Status's message bar, to the selected item's owner or the project's lead; and whether
     /// it was drawn when the tab last was (it gives way to Fleet and Jobs in a short tab).
@@ -1247,6 +1251,8 @@ impl ArmadaApp {
             // login's too, start with none.)
             unlocked_terminals: saved.as_ref().filter(|_| olo_kit::moving::menus_offer()).map(|s| s.unlocked_terminals.iter().cloned().collect()).unwrap_or_default(),
             advanced_windows: HashMap::new(),
+            startup_shown: None,
+            details_window: None,
             status_message,
             status_bar_drawn: true,
             pins_message,
@@ -2951,7 +2957,9 @@ impl ArmadaApp {
         } else {
             menu
         };
-        menu.item("Advanced…", "agent.advanced")
+        menu.item("Agent Details…", "agent.details")
+            .enabled(has_agent)
+            .item("Advanced…", "agent.advanced")
             .enabled(has_agent && !is_shell && !is_ro_fork)
             .separator()
             .item("Remove Agent…", "agent.remove")
@@ -4060,210 +4068,26 @@ impl ArmadaApp {
             return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
         };
 
-        let session_short = agent.lineage.conversation_id.as_deref().map(|s| if s.len() > 8 { &s[..8] } else { s }).unwrap_or("new");
-        // (A shell, not an agent: it has a folder, and none of an agent's model, effort,
-        // context, permissions or messages.)
         let is_shell = agent.cli == CliKind::Command;
-        // (A start waiting for Codex is under way: its Stop withdraws it.)
-        let is_running = (agent.has_pty || agent.start_waits.is_some()) && !matches!(agent.state, AgentState::Stopped | AgentState::Done | AgentState::Exited { .. });
-        // (Its CPU while it runs: "0% CPU" beside Start read as a program idling. None while
-        // its start waits: nothing of it runs yet, and "0% CPU" stood beside "starts at", the
-        // lead's review of C2.)
-        let cpu = if is_running && agent.start_waits.is_none() { format!(" · {}", olo_kit::tr!("{}% CPU", format!("{:.0}", agent.resources.cpu_pct))) } else { String::new() };
-        let meta = if is_shell {
-            format!("{}{cpu}{}", projects::shown_path(&agent.cwd, self.host_home_ref()), agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default())
-        } else {
-            // (Each part in the person's language; the model's and the effort's own names are
-            // the harness's.)
-            let effort = match agent.shown_effort() {
-                Some(e) => olo_kit::tr!("{} effort", e.as_str()),
-                None => olo_kit::words::tr("default effort").to_owned(),
-            };
-            let session = match agent.lineage.conversation_id.as_deref() {
-                Some(_) => olo_kit::tr!("session {}", session_short),
-                None => olo_kit::words::tr("new session").to_owned(),
-            };
-            let reported = agent.live_codex_footer().map(|(m, _)| m.as_str()).or_else(|| agent.lineage.started_with.as_ref().and_then(|start| start.reported_model.as_deref()).filter(|_| is_running));
-            let model = reported.map(str::to_owned).unwrap_or_else(|| olo_kit::tr!("entry model {}", agent.model.as_deref().unwrap_or(olo_kit::words::tr("default"))));
-            format!(
-                "{} · {} · {} · {}{cpu}{}{}",
-                model,
-                effort,
-                session,
-                olo_kit::tr!("{}% ctx", format!("{:.0}", agent.usage.context_pct)),
-                agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default(),
-                agent.start_waits.as_ref().map(|wait| format!(" · {}", olo_kit::tr!("starts at {}", start_wait_time(wait)))).unwrap_or_default(),
-            )
-        };
-
         // (Its provider busy, said on a strip of its own while it retries: an alert as the
         // others are, its room counted with theirs. Uncounted, a short tab with it and a
         // refusal ran Send past the page's foot, the lead's look at B4.)
         let busy = matches!(agent.state, AgentState::ProviderCapacity { .. });
         let alerts = usize::from(agent.lineage.read_only_fork) + usize::from(matches!(agent.state, AgentState::WaitingApproval(_))) + usize::from(agent.refused.is_some()) + usize::from(busy);
         let has_alert = alerts > 0;
-        // (Its alerts as strips below 280 points, or, where two or more stand at once, below
-        // what they need full with the head full: 463 points of page for a box taller than
-        // its terminal and what auto mode refused, 554 with a read-only fork's line too, B4's
-        // sweep of every height; under that Send ran up to 84 past the page's foot. Each
-        // card with a default is 5 points taller since found-3, its ring kept as far from
-        // the card's foot as from its side: 458 and 544 before.)
-        let cards_compact = avail_h < match alerts { 0 | 1 => 280.0, 2 => 465.0, _ => 556.0 };
+        // Leave room for the heading above a full request and a refusal.
+        // The sweep of every height checks the message bar at both folds.
+        let cards_compact = avail_h
+            < match alerts {
+                0 | 1 => 280.0,
+                2 => 465.0 + m::TIGHT,
+                _ => 556.0,
+            };
         // Fold header by HEIGHT as well as WIDTH so horizontal-third and short horizontal-half tiles
         // always keep ample readable terminal rows (even when an approval or fork alert is open).
         let compact_h = cards_compact || (has_alert && avail_h < 350.0);
 
-        // Line 1: status mark, handle, unified harness pill, and single Start/Stop toggle aligned top-right.
-        let mut title_left = div().flex().flex_row().items_center().gap(px(m::TIGHT)).flex_1().min_w_0();
-        if self.back_in_page() {
-            title_left = title_left.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
-        }
-        title_left = title_left.child(status_mark_el(agent_state_mark(&agent), p.panel_background)).child(StringView::new(agent.handle.clone()).bold(true).height(HEAD_ROW)).child(armada_pill(
-            program_badge(&agent),
-            true,
-            false,
-        ));
-        // (Under the name, not under the mark before it or the way back before that.)
-        let under_name = 8.0 + m::TIGHT + if self.back_in_page() { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
-        // (The head's row of boxes and Advanced… gives way under 540, and wherever it doesn't
-        // fit in the person's language: German's, at 540, ran Advanced… 17 pt past the card's
-        // inset in a vertical half. Given way, Full Permissions is a pill by the name, and the
-        // boxes are in the Agent menu.)
-        let boxes_w = ["Auto Approve", "Keep It Going", "Full Permissions"].map(olo_kit::widgets::check_box_width).iter().sum::<f32>()
-            + olo_kit::widgets::button_width("Advanced…", true)
-            + 4.0 * m::SPACING;
-        let boxes_fold = avail_w < 540.0 || avail_w - (2.0 * m::CARD_INSET + 2.0) - under_name < boxes_w;
-        if (boxes_fold || compact_h) && agent.full_permissions && !agent.lineage.read_only_fork {
-            title_left = title_left.child(armada_pill("Full Permissions", false, false));
-        }
-        // (A Codex run without Olo Agent Armada's hooks, in a word where the head is folded to
-        // its one line and its paragraph, which says why, gives way.)
-        if compact_h && agent.lineage.started_with.as_ref().is_some_and(|with| with.codex_unhooked.is_some()) && !is_shell {
-            title_left = title_left.child(armada_pill(olo_kit::tr!("Without Hooks"), false, false));
-        }
-        // (Said plainly while it lasts, a state that asks for care: what the person types
-        // there goes to the program. In the pills' grey it read as one more fact.)
-        if matches!(self.terminal.read(cx).lock(), Lock::Unlocked(_)) {
-            title_left = title_left.child(caution_state(olo_kit::tr!("Terminal Unlocked")));
-        }
-        // (Who else has its terminal in front of them, at the line's end before its buttons:
-        // in the room the name and its pills leave, giving way before them; beside the
-        // agent's facts, where those share the line, as wide as it is.)
-        let here = self.people.on_agent(&agent.tree_id, &agent.handle).to_vec();
-        let head = olo_kit::person::MARK_HEAD;
-        // (Someone else typing to it, in a tile too short for a line of its own under the
-        // terminal: said on this line, in the facts' place while it lasts, their mark at its
-        // end. The person's own message bar keeps its room.)
-        let typing_said = if compact_h { people::typing_here(self.people.typing(&agent.tree_id, &agent.handle)) } else { None };
-        let on_line = if avail_w >= 540.0 { typing_said.or_else(|| Some(meta.clone())) } else { typing_said };
-        if let Some(said) = on_line.filter(|_| compact_h) {
-            title_left = title_left.child(div().flex_1().min_w_0().pl(px(4.0)).child(StringView::new(said).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(HEAD_ROW)));
-            if !here.is_empty() {
-                let w = olo_kit::person::stack_width(olo_kit::person::stack_fit(here.len(), head, f32::MAX), head);
-                title_left = title_left.child(people_marks(here, head, style::Align::Right, Some(w)));
-            }
-        } else if !here.is_empty() {
-            title_left = title_left.child(people_marks(here, head, style::Align::Right, None));
-        }
-
-        let actions = match &*self.term_lock.borrow() {
-            lock @ (Lock::Locked(_) | Lock::Unlocked(_)) => lock.menu_item(Menu::new("Actions"), "agent.toggle_lock"),
-            _ => Menu::new("Actions").item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
-        };
-        let mut actions = self.elevation_menu(actions, Some(&agent)).separator();
-        if !is_running {
-            actions = actions.item("Start", "agent.start");
-        }
-        let actions = actions.item("Stop", "agent.stop").enabled(is_running);
-        let view = cx.view_ref();
-        let actions = Button::new("Actions").id("agent-actions").menu().small().beside(style::PLAIN_SIZE).on_click(move |_: &olo_kit::ClickEvent, wcx| {
-            let bounds = wcx.listener_bounds();
-            olo_kit::menu::popup(wcx, actions.clone(), bounds, olo_kit::Corner::BottomLeft, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
-        });
-
-        let line1 = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap(px(m::SPACING))
-            .w_full()
-            .h(px(if compact_h { 20.0 } else { 22.0 }))
-            .child(title_left)
-            .child(div().flex_shrink_0().flex().flex_row().items_center().gap(px(m::TIGHT)).child(actions));
-
-        // Fold permission checkboxes away when narrow OR height-constrained; checkboxes stay reachable
-        // in the Agent menu (no redundant "Use Agent menu…" hint row taking vertical space).
-        let line3: Option<Element> = if is_shell || agent.lineage.read_only_fork || compact_h || boxes_fold {
-            None
-        } else {
-            Some(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(m::SPACING))
-                    .w_full()
-                    .h(px(m::CONTROL_HEIGHT))
-                    .child(
-                        CheckBox::new("Auto Approve", agent.auto_approve)
-                            .height(m::CONTROL_HEIGHT)
-                            .enabled(agent.cli.auto_approve_answers())
-                            .tip(launch_lead_dialog::auto_approve_tip(agent.cli, agent.full_permissions))
-                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentAutoApprove(*v))),
-                    )
-                    .child(
-                        CheckBox::new("Keep It Going", agent.keep_going)
-                            .height(m::CONTROL_HEIGHT)
-                            .tip("Nudge the agent to continue working whenever its turn ends while unfinished.")
-                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentKeepGoing(*v))),
-                    )
-                    .child(
-                        CheckBox::new("Full Permissions", agent.full_permissions)
-                            .height(m::CONTROL_HEIGHT)
-                            .tip("Skip all harness approval prompts. Restarts gracefully when idle and resumes.")
-                            .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentFullPermissions(*v))),
-                    )
-                    // (Its own settings, in a window of their own: Agent ▸ Advanced… too.)
-                    .child(div().flex_1())
-                    .child(Button::new("Advanced…").small().on_click(cx.msg(Msg::OpenAdvanced)))
-                    .into_element(),
-            )
-        };
-
-        let header_inner =
-            if compact_h {
-                div().flex().flex_col().w_full().child(line1)
-            } else {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.0))
-                    .w_full()
-                    .child(line1)
-                    .child(div().w_full().pl(px(under_name)).child(StringView::new(meta).small(true).dim(true).cut_words(true).height(m::LABEL_ROW)))
-                    // (Its start's line (ARMADA-HOST-21): a Codex run without Olo Agent
-                    // Armada's hooks, and what its folder's settings (and Codex's, the
-                    // account's) brought it that runs as the account. Three lines at most
-                    // where the tile has the room, else one, whole in its tip.)
-                    .children(agent.lineage.started_with.as_ref().map(brings_said::head).filter(|said| !said.is_empty() && !is_shell).map(|said| {
-                        let mut said = said.join(". ");
-                        if !said.ends_with(['.', '…']) {
-                            said.push('.');
-                        }
-                        let line = StringView::new(said).small(true).dim(true);
-                        let line = if avail_h >= 420.0 { line.lines(3) } else { line.cut_words(true).height(m::LABEL_ROW) };
-                        div().w_full().pl(px(under_name)).child(line).into_element()
-                    }))
-                    // (Keep It Going resting, a line of its own while it rests: told once, it
-                    // waits for the agent to work or be told something new.)
-                    .children(agent.keep_going_rested.filter(|_| agent.keep_going && !is_shell).map(|said| {
-                        div().w_full().pl(px(under_name)).child(StringView::new(advanced::rested_said(&agent.handle, said)).small(true).cut_words(true).height(m::LABEL_ROW)).into_element()
-                    }))
-                    // (Its boxes under the name too: their words four points from it read as a
-                    // slip.)
-                    .children(line3.map(|row| div().w_full().pl(px(under_name)).child(row).into_element()))
-            };
+        let header_inner = div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(self.agent_head(&agent, avail_w - self.page_insets(), compact_h, cx));
         let countdown = agent.elevation.as_ref().map(|active| (active.until_epoch_secs, olo_armada_proto::now_ms()));
         self.elevation_timer(countdown, cx);
         let header_inner = header_inner.children(countdown.map(|(until, now_ms)| {
@@ -5180,6 +5004,7 @@ impl View for ArmadaApp {
                     self.message(Msg::ElevationChoose(minutes), cx);
                 }
             }
+            "agent.details" => self.open_details(),
             "agent.advanced" => self.message(Msg::OpenAdvanced, cx),
             "agent.harness" => {
                 if let (Some(agent), Some(conn)) = (self.current_agent(), self.conn.clone())
@@ -5215,6 +5040,7 @@ impl View for ArmadaApp {
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        self.refresh_details();
         let win_w = f32::from(cx.viewport_size().width).max(MIN_WIDTH);
         let win_h = f32::from(cx.viewport_size().height).max(MIN_HEIGHT);
         // (Its keys as a terminal's window gets them: Olo Agent Armada is one of Olo's
@@ -7056,6 +6882,10 @@ impl ArmadaApp {
                 }
             }
             Msg::OpenAdvanced => self.open_advanced(cx),
+            Msg::StartupShown(key) => {
+                self.startup_shown = key;
+                cx.invalidate();
+            }
             Msg::TableSorted(id, sort) => {
                 match sort {
                     Some(sort) => self.table_sorts.insert(id.to_owned(), sort),
@@ -8543,53 +8373,27 @@ enum TabsForm {
     Folded,
 }
 
-/// How tall each part of the agent heading's first line is: a small button's. The name,
-/// its pills and the words beside them are centred in the same box as its buttons, whose
-/// words `Button::beside` sets on the baseline of plain text centred in that box, so all
-/// stand on one baseline. (In boxes of another height, each put on the device pixels apart,
-/// a box's middle fell on a pixel and a button's on a half one at 1.75×, where its words
-/// stood a pixel off the name's.)
+/// Centre the name, activity and small buttons in the same box. Different
+/// heights can put their baselines a pixel apart at 1.75×.
 const HEAD_ROW: f32 = olo_kit::widgets::SMALL_BUTTON_HEIGHT;
 
-/// The agent heading's pill: a quiet word beside its name ("Full Permissions"), in regular
-/// weight and the secondary ink, or the selection's own; [`HEAD_ROW`] tall, so it shares the
-/// line's middle. (It was a grey lozenge, a web chip: nothing else in Olo's lists has one.)
-fn armada_pill(text: impl Into<SharedString>, _mono: bool, selected: bool) -> Element {
-    let text: SharedString = text.into();
-    let font = style::ui_font(FontWeight::NORMAL);
-    let w = f32::from(style::text_width(text.clone(), style::SMALL_SIZE, font)).ceil() + 1.0;
-    let painted = text.clone();
-    canvas(move |g, b| {
-        let p = theme::palette();
-        let ink = if selected { style::c(p.list_selected_item_text) } else { style::secondary_text(&p) };
-        // (On the line of the name it follows: centred itself, it stood a pixel above it.)
-        style::label_on_baseline(g, b.left(), style::baseline_at(g, b.center().y, style::PLAIN_SIZE), style::Align::Left, painted.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), ink);
-        g.agent(olo_kit::agent::Node { role: "Label", name: Some(painted.clone()), bounds: b, enabled: true, ..Default::default() });
-    })
-    .paint_key(style::key(("armada-kind", &text, selected)))
-    .w(px(w))
-    .h(px(HEAD_ROW))
-    .flex_shrink_0()
-    .into_element()
+// The kit's warning triangle and the gap before its label.
+const WARNING_INSET: f32 = 12.0 + 4.0;
+
+fn caution_width(text: &str) -> f32 {
+    WARNING_INSET + f32::from(style::text_width(text.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0
 }
 
-/// A state that asks for care, on the line of a name ([`armada_pill`]'s place): the kit's
-/// amber warning triangle and the words in the warning's ink, on the name's baseline. Read
-/// at a glance by the mark and the words both, never by a colour alone; agents read the
-/// words (Terminal Unlocked).
 fn caution_state(text: impl Into<SharedString>) -> Element {
-    // (`warning_mark`'s width, and the gap the kit's inline marks leave before words.)
-    const MARK: f32 = 12.0;
-    const GAP: f32 = 4.0;
     let text: SharedString = text.into();
-    let w = MARK + GAP + f32::from(style::text_width(text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0;
+    let w = caution_width(&text);
     let painted = text.clone();
     canvas(move |g, b| {
         let p = theme::palette();
         let base = style::baseline_at(g, b.center().y, style::PLAIN_SIZE);
         olo_kit::widgets::warning_mark(g, b.left(), base);
         let ink = style::c(olo_theme::readable(p.warning, p.panel_background, 4.5));
-        style::label_on_baseline(g, b.left() + px(MARK + GAP), base, style::Align::Left, painted.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), ink);
+        style::label_on_baseline(g, b.left() + px(WARNING_INSET), base, style::Align::Left, painted.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), ink);
         g.agent(olo_kit::agent::Node { role: "Label", name: Some(painted.clone()), bounds: b, enabled: true, ..Default::default() });
     })
     .paint_key(style::key(("armada-caution-state", &text)))
@@ -9283,9 +9087,13 @@ pub(crate) fn agent_line_in(agent: &AgentView, project_root: Option<&str>) -> (S
     if let Some(hold) = &agent.account_hold {
         return (account_hold_action(hold).to_owned(), true);
     }
+    agent_attention(agent).map_or_else(|| own_line_in(agent, project_root), |said| (said, false))
+}
+
+fn agent_attention(agent: &AgentView) -> Option<String> {
     // (Cut off from the daemon, before anything else it shows: what it does now goes nowhere.)
     if agent.cut_off.is_some() && agent.state.is_live() {
-        return (olo_kit::tr!("Cut off from the daemon: start it again").into(), false);
+        return Some(olo_kit::tr!("Cut off from the daemon: start it again").into());
     }
     let said: String = match &agent.state {
         // (A folder to trust is no tool: said in words, never the daemon's name for it.)
@@ -9325,9 +9133,9 @@ pub(crate) fn agent_line_in(agent: &AgentView, project_root: Option<&str>) -> (S
         // (A terminal kept after it failed as it started: kept for that alone.)
         AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => olo_kit::tr!("Failed as it started (exit {})", code),
         AgentState::Exited { code } if *code != 0 => olo_kit::tr!("Exited ({})", code),
-        _ => return own_line_in(agent, project_root),
+        _ => return None,
     };
-    (said, false)
+    Some(said)
 }
 
 /// Last path segment of a terminal's working folder when it differs from `project_root`.
@@ -12396,6 +12204,67 @@ mod tree_rows {
             }
         }
         assert!(wrong.is_empty(), "{} of {looked} heights:\n{}", wrong.len(), wrong.join("\n"));
+    }
+
+    #[test]
+    fn the_agent_head_follows_activity_and_keeps_details_when_narrow() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("agent-head");
+        let sock = dir.join("d.sock");
+        let mut sam = agent("sam", AgentState::Working);
+        sam.cli = CliKind::Codex;
+        sam.lineage.started_with = Some(olo_armada_proto::StartedWith { codex_unhooked: Some(olo_armada_proto::CodexUnhooked::Refused), ..Default::default() });
+        sam.lineage.conversation_id = Some("abcd1234-studio".into());
+        sam.owner_label = Some("ana".into());
+        sam.has_pty = true;
+        sam.resources.cpu_pct = 17.0;
+        let listed = Arc::new(std::sync::Mutex::new(Some(vec![sam.clone()])));
+        let _asked = agent_host(&sock, listed.clone());
+        let window = files_window();
+        connect_files(&window, "studio", sock, false);
+        let mut waiting = sam.clone();
+        ask(&window, move |app, cx| {
+            app.active_tree = Some("t".into());
+            app.agents = vec![sam];
+            app.choose_agent("sam".into());
+            app.sync_terminal_for_selected(cx);
+            cx.invalidate();
+        });
+        ask(&window, |app, cx| app.agent_message.field.focus(cx));
+        let names = || olo_kit::lint::nodes(&window).into_iter().filter_map(|n| n.name).collect::<Vec<_>>();
+        let working = names();
+        assert!(working.iter().any(|s| s == "Working"), "the head should say Working: {working:?}");
+        assert!(working.iter().any(|s| s.contains("17% CPU")));
+        assert!(working.iter().any(|s| s == "Without Hooks"));
+        assert!(working.iter().any(|s| s == "Startup settings"));
+        waiting.has_pty = false;
+        waiting.lineage.started_with = None;
+        waiting.state = AgentState::Starting;
+        waiting.start_waits = Some(olo_armada_proto::StartWait { at_ms: 1_800_000_000_000, why: "Conversation open elsewhere".into() });
+        waiting.updated_at += 1;
+        *listed.lock().unwrap() = Some(vec![waiting.clone()]);
+        ask(&window, move |app, cx| {
+            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(waiting))), cx);
+            cx.resize_window(olo_kit::size(px(417.0), px(680.0)));
+        });
+        assert!(ask(&window, |app, cx| app.agent_message.field.is_focused(cx)), "the host update took the keyboard");
+        let starting = names();
+        assert!(starting.iter().any(|s| s.starts_with("Waits for Codex until")), "{starting:?}");
+        assert!(!starting.iter().any(|s| s.contains("% CPU") || s == "Without Hooks"));
+        let details = ask(&window, |app, cx| {
+            assert!(app.command("agent.details", cx));
+            app.details_window.as_ref().unwrap().0.clone()
+        });
+        ask(&details, |_, _| ());
+        let fields = olo_kit::lint::nodes(&details);
+        let field = |name: &str| fields.iter().find(|n| n.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("missing {name} in Agent Details"));
+        for (key, value) in [("Owner", "ana"), ("Session", "abcd1234-studio")] {
+            let (label, data) = (field(key), field(value));
+            let middle = label.y + label.height / 2.0;
+            assert!(label.x + label.width < data.x && (data.y..data.y + data.height).contains(&middle), "{key} and {value} should share a row: {label:?}, {data:?}");
+        }
+        details.close();
+        window.close();
     }
 
     fn agent_host(sock: &std::path::Path, listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>>) -> mpsc::Receiver<Request> {

@@ -26829,3 +26829,33 @@ No such forward in this project.
 
 Connect to the host first.
 请先连接到主机。
+
+Agent Details
+智能体详情
+
+Agent Details…
+智能体详情…
+
+Content filtered
+内容已过滤
+
+Context
+上下文
+
+Entry model
+启动模型
+
+Needs approval
+需要批准
+
+Session
+会话
+
+Slow response
+响应缓慢
+
+Startup settings
+启动设置
+
+Viewing
+查看者

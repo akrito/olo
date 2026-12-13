@@ -8942,3 +8942,13 @@ This project already forwards that port to that person.
 The app has disconnected.
 No such forward in this project.
 Connect to the host first.
+Agent Details
+Agent Details…
+Content filtered
+Context
+Entry model
+Needs approval
+Session
+Slow response
+Startup settings
+Viewing

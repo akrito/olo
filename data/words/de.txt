@@ -27090,3 +27090,33 @@ Diese Weiterleitung gibt es in diesem Projekt nicht.
 
 Connect to the host first.
 Verbinden Sie sich zuerst mit dem Host.
+
+Agent Details
+Agentendetails
+
+Agent Details…
+Agentendetails…
+
+Content filtered
+Inhalt gefiltert
+
+Context
+Kontext
+
+Entry model
+Startmodell
+
+Needs approval
+Braucht Freigabe
+
+Session
+Sitzung
+
+Slow response
+Langsame Antwort
+
+Startup settings
+Starteinstellungen
+
+Viewing
+Zuschauer

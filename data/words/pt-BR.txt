@@ -27095,3 +27095,33 @@ Esse encaminhamento não existe neste projeto.
 
 Connect to the host first.
 Conecte-se primeiro ao host.
+
+Agent Details
+Detalhes do agente
+
+Agent Details…
+Detalhes do agente…
+
+Content filtered
+Conteúdo filtrado
+
+Context
+Contexto
+
+Entry model
+Modelo inicial
+
+Needs approval
+Precisa de aprovação
+
+Session
+Sessão
+
+Slow response
+Resposta lenta
+
+Startup settings
+Configurações de inicialização
+
+Viewing
+Espectadores

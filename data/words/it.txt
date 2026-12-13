@@ -27095,3 +27095,33 @@ Questo inoltro non esiste nel progetto.
 
 Connect to the host first.
 Connettiti prima all’host.
+
+Agent Details
+Dettagli agente
+
+Agent Details…
+Dettagli agente…
+
+Content filtered
+Contenuto filtrato
+
+Context
+Contesto
+
+Entry model
+Modello iniziale
+
+Needs approval
+Richiede approvazione
+
+Session
+Sessione
+
+Slow response
+Risposta lenta
+
+Startup settings
+Impostazioni di avvio
+
+Viewing
+Spettatori

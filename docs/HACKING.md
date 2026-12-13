@@ -42927,6 +42927,16 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   tab, a pin with Agent Pins in front, a decision with the Board). An
   older daemon's files are listed alone (`DeliveryList`), with a line
   saying so.
+- **The Agent tab** (`apps/armada/src/agent_head.rs`). The heading
+  gives the selected agent's name, program and activity. The tree can
+  show a note or an earlier refusal in place of the activity. The
+  heading keeps the activity visible. Under the name, the tab fits
+  whole facts across the line. A start waiting for Codex shows the
+  start time and leaves out CPU use. Startup settings shows what
+  the folder and account brought to this run. Agent ▸ Agent Details…
+  shows the full session ID, the people watching, the warnings and
+  all the startup settings, even in the shortest tile. The window
+  follows the selection and the host's updates.
 - **The message bar's Attach…** (`attachments.rs`) chooses files
   (shown as Mail's composer shows them, each with its ✕); sent, they
   are put in the agent's folder first by a paste's road
@@ -43657,10 +43667,9 @@ carries them (`crates/armada-core/src/skills.rs`):
   said so ("Codex here couldn’t be run to ask whether it takes …
   (what runs it isn’t on its PATH)"), and asked again at its next start.
   Why is kept in the run's `StartedWith::codex_unhooked` (`not_said`,
-  `refused`, `unrun`): the agent tab's head says it, first under its
-  name, as the start's line does (folded to its one line in a short
-  tile, "Without Hooks" beside the name), and `oa agent show`
-  (`hooks:`). A kept
+  `refused`, `unrun`). The Agent tab says "Without Hooks". Startup
+  settings, Agent Details and `oa agent show` (`hooks:`) explain why.
+  A kept
   yes that is stale (the program replaced in place): a run that ends
   within 10 s, not 0, on clap's "unexpected argument
   '--dangerously-bypass-hook-trust'" makes that program's yes (the one
@@ -43710,9 +43719,9 @@ carries them (`crates/armada-core/src/skills.rs`):
   Said in the start's notice (`agent_started`'s summary, its items in
   `brings`); on the row while live, folded to its count ("3 folder programs",
   "2 programs brought" where both bring: after its state in a narrow
-  row, the count must show), only where the folder or account brings a program; whole
-  under the agent tab's head; and in `oa agent show` (`its start:`)
-  always. The line says what the folder brought at the start: it is no
+  row, the count must show), only where the folder or account brings a program.
+  Startup settings shows a summary. Agent Details and `oa agent show`
+  (`its start:`) give the full list. The line says what the folder brought at the start: it is no
   boundary, and a change after the start isn't seen until the next.
 - **Told once, and again on a change** (`engine::tell_brings`): a change
   is a change of anything read, each entry hashed whole and only the

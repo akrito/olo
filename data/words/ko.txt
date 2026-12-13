@@ -26829,3 +26829,33 @@ No such forward in this project.
 
 Connect to the host first.
 먼저 호스트에 연결하세요.
+
+Agent Details
+에이전트 세부 정보
+
+Agent Details…
+에이전트 세부 정보…
+
+Content filtered
+콘텐츠 필터링됨
+
+Context
+컨텍스트
+
+Entry model
+시작 모델
+
+Needs approval
+승인 필요
+
+Session
+세션
+
+Slow response
+응답 지연
+
+Startup settings
+시작 설정
+
+Viewing
+보는 사람

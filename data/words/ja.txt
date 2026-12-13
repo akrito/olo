@@ -26829,3 +26829,33 @@ No such forward in this project.
 
 Connect to the host first.
 先にホストに接続してください。
+
+Agent Details
+エージェントの詳細
+
+Agent Details…
+エージェントの詳細…
+
+Content filtered
+コンテンツをフィルタしました
+
+Context
+コンテキスト
+
+Entry model
+起動時のモデル
+
+Needs approval
+承認が必要
+
+Session
+セッション
+
+Slow response
+応答が遅れています
+
+Startup settings
+起動時の設定
+
+Viewing
+閲覧者

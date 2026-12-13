@@ -27090,3 +27090,33 @@ Deze doorsturing bestaat niet in dit project.
 
 Connect to the host first.
 Maak eerst verbinding met de host.
+
+Agent Details
+Agentdetails
+
+Agent Details…
+Agentdetails…
+
+Content filtered
+Inhoud gefilterd
+
+Context
+Context
+
+Entry model
+Startmodel
+
+Needs approval
+Goedkeuring nodig
+
+Session
+Sessie
+
+Slow response
+Trage reactie
+
+Startup settings
+Opstartinstellingen
+
+Viewing
+Kijkers
