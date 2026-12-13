@@ -1521,6 +1521,21 @@ mod tests {
 
     #[test]
     fn formats() {
+        // (The date's order follows the region of LC_ALL, LC_TIME or LANG,
+        // which `olo_kit::clock` reads once a process. The dates below are
+        // a US region's, so the test runs again in a process of its own
+        // with one: under LC_TIME=nl_NL.UTF-8 it read "Mon 26 Oct".)
+        const CASE: &str = "OLO_TEST_DESKBAR_FORMATS";
+        if std::env::var_os(CASE).is_none() {
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "status::tests::formats", "--nocapture"])
+                .env(CASE, "en_US")
+                .env("LC_ALL", "en_US.UTF-8")
+                .output()
+                .unwrap();
+            assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"), "{result:?}");
+            return;
+        }
         // SAFETY: an all-zero tm is a valid value.
         let mut tm: libc::tm = unsafe { std::mem::zeroed() };
         (tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_mon, tm.tm_mday) = (13, 5, 9, 1, 9, 26);
