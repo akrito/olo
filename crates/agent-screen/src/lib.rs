@@ -3778,6 +3778,9 @@ pub struct CodexQuestions {
     /// How many wait, as the screen says: the folded row's count, an
     /// open one's "1 of 2", else the one.
     pub waiting: usize,
+    /// The countdown beside the folded count, only while visible.
+    /// Codex leaves the question in place when these seconds run out.
+    pub seconds: Option<u32>,
     /// The one open in Codex's editor, in its own words; None while they
     /// are folded under its queue.
     pub open: Option<String>,
@@ -3786,6 +3789,10 @@ pub struct CodexQuestions {
 }
 
 impl CodexQuestions {
+    /// Codex replaces the editor's key hints with this line when a
+    /// shortcut would submit a choice that was only partly visible.
+    pub const CLIPPED: &str = "Scroll to read the entire option";
+
     /// In a line, for whoever is told. Never with the seconds Codex
     /// counts down beside the folded count: whoever is told of each
     /// question once would be told of a new one each second.
@@ -3893,10 +3900,13 @@ pub fn codex_questions(screen: &str) -> Option<CodexQuestions> {
             return None;
         }
         let (n, noun) = count.strip_prefix("  ? ")?.split_once(' ')?;
-        let noun = noun.split(" · ").next()?;
+        let (noun, seconds) = match noun.split_once(" · ") {
+            Some((noun, duration)) => (noun, Some(duration.strip_suffix('s')?.parse().ok()?)),
+            None => (noun, None),
+        };
         let waiting = n.parse::<usize>().ok().filter(|n| *n > 0 && ((*n == 1) == (noun == "question")) && matches!(noun, "question" | "questions"))?;
         let key = hint.strip_prefix("    ")?.strip_suffix(" to answer")?.trim();
-        return (!key.is_empty() && !key.contains("  ")).then(|| CodexQuestions { waiting, open: None, key: Some(key.to_owned()) });
+        return (!key.is_empty() && !key.contains("  ")).then(|| CodexQuestions { waiting, seconds, open: None, key: Some(key.to_owned()) });
     }
     // Open: the editor's foot ends the screen, its hints three spaces
     // apart (two lines of them where the screen is narrow): how to send
@@ -3904,7 +3914,9 @@ pub fn codex_questions(screen: &str) -> Option<CodexQuestions> {
     let rows: Vec<(usize, &str)> = under.iter().copied().enumerate().filter(|(_, l)| !l.is_empty()).collect();
     let foot: Vec<&str> = rows.iter().rev().take(2).flat_map(|(_, l)| l.split("   ")).map(str::trim).collect();
     let hint = |labels: &[&str]| foot.iter().any(|tip| labels.iter().any(|label| tip.strip_suffix(label).is_some_and(|key| key.ends_with(' ') && !key.trim().is_empty() && !key.trim().contains(' '))));
-    if !hint(&["submit", "skip"]) || !hint(&["main prompt", "prev question", "next question", "queued messages"]) {
+    let clipped = rows.last().is_some_and(|(_, l)| l.trim() == CodexQuestions::CLIPPED)
+        && under.iter().any(|l| l.strip_prefix("  › ").is_some_and(numbered_choice_text));
+    if !clipped && (!hint(&["submit", "skip"]) || !hint(&["main prompt", "prev question", "next question", "queued messages"])) {
         return None;
     }
     // Its words: the first lines set in by two under what is queued and
@@ -3916,7 +3928,7 @@ pub fn codex_questions(screen: &str) -> Option<CodexQuestions> {
         at = (at + 1..under.len()).find(|i| !under[*i].is_empty())?;
     }
     let asked: Vec<&str> = under[at..].iter().take_while(|l| set_in_two(l) && !l.starts_with("  › ")).map(|l| l.trim()).collect();
-    (!asked.is_empty()).then(|| CodexQuestions { waiting, open: Some(asked.join(" ")), key: None })
+    (!asked.is_empty()).then(|| CodexQuestions { waiting, seconds: None, open: Some(asked.join(" ")), key: None })
 }
 
 /// Detects whether a genuine interactive question / non-approval chooser is active on screen
@@ -4333,7 +4345,7 @@ mod tests {
 
         // Open: the second of two, with its choices, messages queued over it.
         let open = "• Working (0s • esc to interrupt)\n\n• Queued follow-up inputs\n  ↳ older\n  ↳ newer\n\n  2 of 2\n  Second?\n\n  › 1. Next\n    2. Other\n\n  enter submit   ⌃] skip   ⇧→ prev question   ⇧← queued messages\n";
-        assert_eq!(codex_questions(open), Some(CodexQuestions { waiting: 2, open: Some("Second?".into()), key: None }));
+        assert_eq!(codex_questions(open), Some(CodexQuestions { waiting: 2, seconds: None, open: Some("Second?".into()), key: None }));
         assert_eq!(classify(Agent::Codex, open), State::Blocked);
         assert_eq!(parse_question(Agent::Codex, open).as_deref(), Some("Second? [one of 2 questions Codex asks while it works]"));
         // (One to be typed, under an answer already queued and what it goes on with.)

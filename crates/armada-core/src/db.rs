@@ -2975,6 +2975,7 @@ fn inbox_kind_str(kind: InboxKind) -> &'static str {
         InboxKind::JobAsking => "job_asking",
         InboxKind::PressUnanswered => "press_unanswered",
         InboxKind::AgentScreenStalled => "agent_screen_stalled",
+        InboxKind::AgentQuestion => "agent_question",
         InboxKind::Elevation => "elevation",
     }
 }

@@ -714,7 +714,12 @@ impl ArmadaEngine {
                 }
                 Ok(AgentState::WaitingQuestion(asked) | AgentState::QueuedQuestion(asked)) => {
                     h.still_standing = Some(matches!(&agent.state, AgentState::WaitingQuestion(now) | AgentState::QueuedQuestion(now) if now.question_id == asked.question_id));
-                    h.question = Some(asked);
+                    // A folded question can acquire its words or a countdown
+                    // without a second event. Show the live question by ID.
+                    h.question = Some(match &agent.state {
+                        AgentState::QueuedQuestion(now) if now.question_id == asked.question_id => now.clone(),
+                        _ => asked,
+                    });
                 }
                 _ => {}
             },

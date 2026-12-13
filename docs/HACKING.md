@@ -43645,13 +43645,34 @@ the words in `armada-proto`'s `wait.rs`):
   the last prompt, or an open editor with its own footer. A tip above
   the composer's top rule can push the working line past the last
   six rows. The screen reader checks above the tip for the clock
-  and interrupt hint. Armada uses Shift+Left only for a folded question
-  and reads the open editor before choosing. The answer and cursor
-  must fit between Codex's two-column margins on one row. Armada
-  checks that before pasting into an empty field with the cursor
-  there. It submits only after the same editor shows the answer.
-  If that check fails, look in the agent's terminal for an unsent
-  draft before trying again.
+  and interrupt hint.
+- **Codex questions during work.** The queue on screen tells Armada
+  when a question is pending. Codex records the title and suggestions
+  in an async `agent_message` or a completed `AgentMessage` item.
+  A folded queue shows only the count and a shortcut, sometimes a
+  countdown too. Armada checks the count against the latest batch
+  in this turn's transcript. Ordinary text can quote a question.
+  If the details are unavailable, the notice says so. The watcher
+  never opens the editor. A later `oa wait TREE HANDLE --for asking`
+  can show the words once they arrive.
+  The daemon raises `question_needed` and sends one inbox entry to
+  the parent, or to the project lead for a parentless agent. A direct
+  parent can answer this child's queued Codex question even if it
+  doesn't lead the project. Other menus and approvals keep their
+  existing checks. Auto Approve never answers a queued question.
+  Redrawing the countdown or opening the same question keeps its ID.
+  Codex hides the timer at zero and keeps the question. Opening the
+  editor clears the timers for all pending questions.
+  `oa answer` sends Shift+Left only for a folded question above an
+  empty prompt. Armada checks the editor before choosing. A different
+  question stays open and the lead gets its new ID and choices.
+  A digit submits a suggestion on its own. A paste selects Other
+  where offered. Without an empty Other field, Armada refuses a
+  written answer to a list. The answer and cursor must fit on one
+  row. Armada verifies the draft before pressing Return. A person's
+  draft stops the answer. Success requires one fewer question or
+  the main prompt back. A clipped choice, an unconfirmed answer or a question that
+  has gone gets no further keys. Check the terminal before retrying.
 - **The shared Codex daemon.** The menu and both confirmations for
   updating or restarting it need a person in the agent's terminal.
   The row says "Codex daemon menu" and `oa wait` names the dialog

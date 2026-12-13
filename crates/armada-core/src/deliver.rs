@@ -314,6 +314,7 @@ pub fn sender_line(item: &InboxItem) -> String {
         InboxKind::JobAsking => format!("{}: a job you asked for may be waiting for an answer; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::PressUnanswered => format!("{}: a person's press on your pin waits for your answer; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::AgentScreenStalled => format!("{}: an agent of yours holds messages on a screen it can't read; id {id}]", olo_armada_proto::OPENS_ARMADA),
+        InboxKind::AgentQuestion => format!("{}: an agent has a question for you; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::Elevation => format!("{}: your sudo elevation changed; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::HarnessHandover => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada: harness handover; id {id}]"),
         InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
@@ -743,6 +744,21 @@ impl ArmadaEngine {
         job.rerun_by.is_none().then(|| self.keep_own_words(&job.tree_id, handle, &crate::jobs::asking_words(job, last), InboxKind::JobAsking)).flatten()
     }
 
+    pub(super) fn tell_codex_question(&self, agent: &StoredAgent, q: &olo_armada_proto::QuestionBox) {
+        use std::fmt::Write as _;
+        let (tree, handle) = (&agent.manifest.tree_id, &agent.manifest.handle);
+        let parent = agent.manifest.parent_handle.clone().filter(|p| !p.is_empty());
+        let Some(lead) = parent.or_else(|| self.tree_owner(tree)).filter(|l| l != handle) else { return };
+        let mut words = format!("{tree}/{handle} asks\n{}", q.prompt);
+        for (i, option) in q.options.iter().enumerate() {
+            let _ = write!(words, "\n{}. {option}", i + 1);
+        }
+        let _ = write!(words, "\nAnswer with oa answer {tree} {handle} {} TEXT or a choice number.", q.question_id);
+        if self.keep_own_words(tree, &lead, &words, InboxKind::AgentQuestion).is_some() && self.with_run(&(tree.clone(), lead.clone()), |run| run.hooked) {
+            let _ = self.offer_waiter_then(tree, &lead, false);
+        }
+    }
+
     /// Agent `handle` of `tree` told `words`, the daemon's own, of what ran for it: an entry
     /// of `kind` in its queue (a job's end, [`InboxKind::JobEnded`]; a pin's source failing,
     /// [`InboxKind::PinSourceFailed`]), given at its next road as any message, or now by
@@ -1062,9 +1078,14 @@ impl ArmadaEngine {
         let agent_id = stored.map(|a| a.agent_id);
         let from = match first.kind {
             InboxKind::KeepGoing => "Keep It Going".to_owned(),
-            InboxKind::JobEnded | InboxKind::PinSourceFailed | InboxKind::BoardDismissed | InboxKind::JobAsking | InboxKind::PressUnanswered | InboxKind::AgentScreenStalled | InboxKind::Elevation => {
-                "Olo Agent Armada".to_owned()
-            }
+            InboxKind::JobEnded
+            | InboxKind::PinSourceFailed
+            | InboxKind::BoardDismissed
+            | InboxKind::JobAsking
+            | InboxKind::PressUnanswered
+            | InboxKind::AgentScreenStalled
+            | InboxKind::AgentQuestion
+            | InboxKind::Elevation => "Olo Agent Armada".to_owned(),
             _ => sender_words(&first.envelope),
         };
         let what = match first.kind {
@@ -1078,6 +1099,7 @@ impl ArmadaEngine {
             InboxKind::JobAsking => "a job asking",
             InboxKind::PressUnanswered => "a reminder of presses unanswered",
             InboxKind::AgentScreenStalled => "word of an agent holding messages on an unknown screen",
+            InboxKind::AgentQuestion => "a question from an agent",
             InboxKind::Elevation => "word of your sudo elevation",
             InboxKind::HarnessHandover => "a harness handover",
             InboxKind::Message | InboxKind::Unknown => "a message",

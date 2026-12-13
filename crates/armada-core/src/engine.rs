@@ -3010,6 +3010,9 @@ impl ArmadaEngine {
                             if quiet.is_some() {
                                 eng.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
                             } else if let Ok(ev) = eng.emit(&stored.manifest.tree_id, Some(&stored.agent_id), Some(&stored.manifest.handle), kind, summary.clone(), payload, stored.last_message.clone()) {
+                                if let AgentState::QueuedQuestion(q) = &next_state && stored.manifest.cli == CliKind::Codex {
+                                    eng.tell_codex_question(&stored, q);
+                                }
                                 if next_state.on_box() || matches!(next_state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. }) {
                                     eng.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), ev.seq);
                                 } else {
@@ -4833,8 +4836,18 @@ impl ArmadaEngine {
             Request::Approve { tree_id, handle, approval_id, choice_index, allow_mode_change, reason } => self.approve(caller, tree_id, handle, approval_id, choice_index, allow_mode_change, reason),
 
             Request::AnswerQuestion { tree_id, handle, question_id, answer } => {
-                self.require_lead_or_operator(Some(&tree_id), caller, "answer_question")?;
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                // The direct parent receives this question even when another
+                // agent leads the project. Ordinary pickers still need the lead.
+                let parent = ag.manifest.cli == CliKind::Codex
+                    && matches!(&ag.state, AgentState::QueuedQuestion(q) if q.queued && q.dialog.is_none())
+                    && self.resolve_caller_agent(caller)?.is_some_and(|p| {
+                        p.manifest.tree_id == tree_id && !p.lineage.read_only_fork && self.takes_own_words(&p)
+                            && ag.manifest.parent_handle.as_ref() == Some(&p.manifest.handle)
+                    });
+                if !parent {
+                    self.require_lead_or_operator(Some(&tree_id), caller, "answer_question")?;
+                }
                 // A person can send Escape, but a pasted answer followed
                 // by Return would accept the highlighted choice.
                 if ag.manifest.cli == CliKind::Codex && let Some(dialog) = self.persons_dialog(&ag) {

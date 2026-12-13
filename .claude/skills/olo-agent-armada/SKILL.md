@@ -376,14 +376,34 @@ oa approve <TREE_ID> <HANDLE> <APPROVAL_ID> 2 --allow-mode-change
 oa answer <TREE_ID> <HANDLE> <QUESTION_ID> "Answer text"
 oa slow-menu <TREE_ID> <HANDLE> --keep-waiting
 ```
-For a Codex list, give `oa answer` the printed number or a unique
-label. Armada checks the question again, sends the shortcut alone
-or moves the mark and checks it before Return. It opens a folded
-question once. A queued message can contain numbered lines without
-asking anything. For a text question, give an answer that fits on
-one row. Armada presses Return only when the field shows your answer.
-If Armada warns about a draft, check the agent's terminal before
-trying again.
+When a Codex agent asks a question while it works, Armada sends its
+direct parent one message. If it has no parent, the project lead
+gets it. You can also use `oa wait TREE HANDLE --for asking`.
+Auto Approve leaves the question alone. Codex hides its countdown
+at zero and keeps the question. Opening the editor clears all its
+question timers.
+
+The parent can answer this child's queued question even if someone
+else leads the project. This gives it no say over other menus or
+approvals. Use `oa answer TREE HANDLE ID TEXT` with the printed
+number, a unique choice label or a short written answer. Give the
+words themselves for Other. If a list has no empty Other field,
+Armada refuses a written answer. If the details are unavailable,
+verify the question before choosing. The watcher leaves the keyboard
+alone.
+
+On your answer Armada opens a folded question with Shift+Left,
+checks the editor and sends the choice or pastes the text. It
+presses Return only when the field shows your answer on one line.
+It checks that the count fell by one or the main prompt came back.
+If a person answered first, leave it alone. A different question
+stays open with a new ID. If Codex needs you to scroll or Armada
+can't confirm the answer, check the terminal for a draft or a
+changed question before trying again.
+
+For an ordinary Codex list, give the printed number or a unique
+label. Armada sends the shortcut alone or moves the mark and checks
+it before Return.
 
 If Armada can't verify the keys, mark or choices, ask a person to
 answer in the terminal. Auto Approve and allow rules leave that box

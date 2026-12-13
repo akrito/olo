@@ -60,7 +60,7 @@ while True:
             Path("barrier").touch()
             continue
         mode = command
-        if mode in ("text", "replaced", "folded", "gone", "opened"):
+        if mode in ("text", "replaced", "folded", "gone", "opened", "other", "unanswered"):
             os.write(1, b"\x1b[?2004h")
         if mode == "quit":
             sys.exit(0)
@@ -114,6 +114,19 @@ while True:
             draw(Path("menu").read_text().replace("Type your answer", "src"), "\x1b[6;6H")
         else:
             prompt()
+        continue
+    if mode == "clipped" and key == b"2":
+        draw(Path("menu").read_text().rsplit("  enter submit", 1)[0] + "  Scroll to read the entire option")
+        continue
+    if mode == "pair" and key == b"2":
+        draw(Path("second").read_text())
+        continue
+    if mode == "other" and key == b"\x1b[200~Purple\x1b[201~":
+        draw(Path("menu").read_text().replace("› 1.", "  1.").replace("  3. Other", "› 3. Purple"), "\x1b[7;14H")
+        continue
+    if (mode in ("opened", "folded") and key == b"2") or (mode in ("text", "other") and key == b"\r"):
+        mode = "prompt"
+        prompt()
         continue
     if mode == "approval":
         mode = "prompt"
@@ -1026,6 +1039,9 @@ fn a_codex_queue_opens_only_once_and_takes_the_digit_in_the_open_question() {
         }
         let result = rig.answer(&id, "2");
         assert_eq!(result.ok, mode != "gone", "{result:?}");
+        if mode == "gone" {
+            assert!(result.error.unwrap().contains("no longer"));
+        }
         assert_eq!(rig.all_queued_bytes(), keys);
     }
 }
@@ -1149,4 +1165,258 @@ fn a_codex_turn_with_a_tip_and_goal_takes_messages_while_it_works() {
     assert_ne!(receipt.status, DeliveryStatus::HeldWaitingApproval);
     assert!(events_of(&rig.eng, EventKind::QuestionNeeded).is_empty());
     until("the message reached Codex", HANG_GUARD_SECS, &|| String::from_utf8_lossy(&rig.keys()).contains(message));
+}
+
+const FOLDED_FRUIT: &str = "◦ Working (5s • esc to interrupt)
+• Queued follow-up inputs
+  ? 1 question · 17s
+    shift+← to answer
+────────────────────
+› Ask Codex to do anything
+────────────────────
+  GPT-6.3-Astra high · ~/orchard
+  ← for agents · ? for shortcuts";
+const OPEN_FRUIT: &str = "• Queued follow-up inputs
+
+  Which crates?
+
+  › 1. Blue
+    2. Green
+    3. Other
+
+  enter submit   ⌃] skip   ⇧→ main prompt";
+
+impl CodexWaitPty {
+    fn ask_about_crates(&self, parent: Option<&str>) {
+        let record = self.dir.join("codex/orchard.jsonl");
+        let title = "Which crates?";
+        let mut item = serde_json::json!({
+            "type":"agent_message", "delivery":"async", "message":"Which crates?\n- Blue\n- Green",
+            "questions":[{"title":title, "options":["Blue","Green"]}]
+        });
+        if parent.is_none() {
+            item["type"] = "AgentMessage".into();
+            item = serde_json::json!({"type":"item_completed","turn_id":"picking","item":item});
+        }
+        let start = r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"picking"}}"#;
+        let event = serde_json::json!({"type":"event_msg","payload":item});
+        std::fs::write(&record, format!("{start}\n{event}\n")).unwrap();
+        // Install the transcript between looks. A look already under way
+        // can save the old conversation over the one we installed.
+        self.eng.look_hold.hold(("site".into(), "builder".into()));
+        let reached = self.eng.look_hold.reached(HANG_GUARD_SECS);
+        let saved = self.eng.db.update_agent("site", "builder", |a| {
+            a.lineage.conversation_id = Some("orchard".into());
+            a.lineage.transcript_path = Some(record.to_string_lossy().into());
+            a.manifest.parent_handle = parent.map(str::to_owned);
+        });
+        self.eng.look_hold.let_go();
+        assert!(reached, "the watcher did not reach the builder");
+        saved.unwrap();
+        std::fs::write(self.dir.join("work/open"), OPEN_FRUIT).unwrap();
+    }
+}
+
+#[test]
+fn a_lead_can_read_the_folded_question_in_a_wait() {
+    let rig = CodexWaitPty::new(CliKind::Codex, true, FOLDED_FRUIT, false);
+    rig.ask_about_crates(Some("lead"));
+    let id = rig.question("folded");
+    rig.wait_for_redraw_check();
+    let reply = ask(
+        &rig.eng,
+        &agent_caller(&rig.eng, "site", "lead"),
+        Request::Wait { tree_id: "site".into(), handles: vec!["builder".into()], waits_for: vec![olo_armada_proto::WaitFor::Asking], timeout_secs: 0, peek: true },
+    );
+    let Some(ResponseData::Waited(waited)) = reply.data else { panic!("{reply:?}") };
+    let q = waited.happenings[0].question.as_ref().unwrap();
+    assert_eq!(q.question_id, id);
+    let event = &events_of(&rig.eng, EventKind::QuestionNeeded)[0];
+    let AgentState::QueuedQuestion(first) = serde_json::from_value(event.payload.clone()).unwrap() else { panic!("no queued question") };
+    assert_eq!(&first, q);
+    assert!(q.prompt.contains("Which crates?") && q.prompt.contains("17s"), "{q:?}");
+    assert!(q.options.starts_with(&["Blue".to_owned(), "Green".to_owned()]));
+    assert!(rig.all_queued_bytes().is_empty());
+}
+
+#[test]
+fn a_lead_gets_one_question_even_when_not_waiting() {
+    for parent in [None, Some("lead")] {
+        let rig = CodexWaitPty::new(CliKind::Codex, true, FOLDED_FRUIT, false);
+        rig.ask_about_crates(parent);
+        let id = rig.question("folded");
+        rig.wait_for_redraw_check();
+        let inbox = || rig.eng.db.list_inbox("site", "lead", false).unwrap();
+        assert_eq!(inbox().len(), 1);
+        let first = &inbox()[0];
+        assert_eq!(first.kind, olo_armada_proto::InboxKind::AgentQuestion);
+        let note = &first.body;
+        for part in ["Which crates?", "Blue", "Green", "17s", &id] {
+            assert!(note.contains(part), "{note}");
+        }
+        // The stand-in's clock drives redraws. Codex hides the timer
+        // at zero and keeps the entry until someone deals with it.
+        for (elapsed, next) in [(16_000, FOLDED_FRUIT.replace("17s", "1s")), (1_000, FOLDED_FRUIT.replace(" · 17s", "")), (0, OPEN_FRUIT.into())] {
+            rig.eng.turn_clock(elapsed);
+            std::fs::write(rig.dir.join("work/menu"), &next).unwrap();
+            rig.draw("opened");
+            until("the question changed on screen", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&next)));
+            rig.wait_for_redraw_check();
+            let AgentState::QueuedQuestion(q) = rig.state() else { panic!("the question disappeared") };
+            assert_eq!(q.question_id, id);
+            assert_eq!(q.prompt.contains("1s"), elapsed == 16_000);
+            assert!(!q.prompt.contains("17s"));
+        }
+        assert_eq!(inbox().len(), 1);
+        assert_eq!(events_of(&rig.eng, EventKind::QuestionNeeded).len(), 1);
+        // A person answered at the terminal before the lead replied.
+        rig.draw("prompt");
+        until("a person settled the question", HANG_GUARD_SECS, &|| !rig.state().on_box());
+        let late = rig.answer(&id, "2");
+        assert_eq!(late.error_code.as_deref(), Some("stale_question_id"));
+        assert!(rig.all_queued_bytes().is_empty());
+    }
+}
+
+#[test]
+fn a_written_digit_does_not_mean_codex_took_the_answer() {
+    for mode in ["unanswered", "clipped"] {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, OPEN_FRUIT, false);
+        let id = rig.question(mode);
+        let response = rig.answer(&id, "2");
+        assert_eq!(rig.all_queued_bytes(), b"2");
+        assert!(!response.ok, "the chosen row is still waiting");
+        if mode == "clipped" {
+            rig.wait_for_redraw_check();
+            assert!(matches!(rig.state(), AgentState::QueuedQuestion(q) if q.question_id == id));
+            assert!(response.error.unwrap().contains("scroll"));
+        }
+    }
+}
+
+#[test]
+fn a_lead_can_type_another_answer_among_suggestions() {
+    let rig = CodexWaitPty::new(CliKind::Codex, true, OPEN_FRUIT, false);
+    let id = rig.question("other");
+    let result = rig.answer(&id, "Purple");
+    assert!(result.ok, "{result:?}");
+    assert_eq!(rig.all_queued_bytes(), b"\x1b[200~Purple\x1b[201~\r");
+}
+
+#[test]
+fn a_folded_answer_is_not_for_a_replacement_with_the_same_count() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, FOLDED_FRUIT, false);
+    rig.ask_about_crates(Some("lead"));
+    std::fs::write(rig.dir.join("work/open"), OPEN_FRUIT.replace("Which crates?", "Which labels?")).unwrap();
+    let id = rig.question("folded");
+    until("the lead got the first question", HANG_GUARD_SECS, &|| !rig.eng.db.list_inbox("site", "lead", false).unwrap().is_empty());
+    let first = &rig.eng.db.list_inbox("site", "lead", false).unwrap()[0];
+    assert!(first.body.contains("Which crates?") && first.body.contains(&id), "{}", first.body);
+    let reply = rig.answer(&id, "2");
+    assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D");
+    assert!(!reply.ok);
+    assert!(rig.visible(|s| s.contains("Which labels?")));
+    until("the lead got the replacement", HANG_GUARD_SECS, &|| rig.eng.db.list_inbox("site", "lead", false).unwrap().iter().any(|i| i.body.contains("Which labels?") && i.body.contains("Green")));
+}
+
+#[test]
+fn an_answer_never_takes_or_replaces_a_persons_draft() {
+    for (mode, screen) in [("folded", FOLDED_FRUIT.replace("Ask Codex to do anything", "My unfinished note")), ("opened", OPEN_FRUIT.replace("Other", "My unfinished note"))] {
+        let rig = CodexWaitPty::new(CliKind::Codex, true, &screen, false);
+        std::fs::write(rig.dir.join("work/open"), OPEN_FRUIT).unwrap();
+        let id = rig.question(mode);
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("expected a queued question") };
+        assert!(!q.options.iter().any(|o| o.contains("unfinished")));
+        assert!(!rig.answer(&id, "2").ok);
+        assert!(rig.all_queued_bytes().is_empty());
+    }
+}
+
+#[test]
+fn answering_one_question_leaves_the_next_for_the_lead() {
+    let pair = OPEN_FRUIT.replace("  Which crates?", "  1 of 2\n  Which crates?").replace("main prompt", "main prompt   ⇧← next question");
+    let rig = CodexWaitPty::new(CliKind::Codex, true, &pair, false);
+    std::fs::write(rig.dir.join("work/second"), OPEN_FRUIT.replace("Which crates?", "Which labels?")).unwrap();
+    let id = rig.question("pair");
+    let result = rig.answer(&id, "2");
+    assert!(result.ok, "{result:?}");
+    until("the lead got the second question", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::QueuedQuestion(q) if q.prompt.contains("Which labels?") && q.question_id != id));
+    rig.wait_for_redraw_check();
+    assert_eq!(events_of(&rig.eng, EventKind::QuestionNeeded).len(), 2);
+    let notices = rig.eng.db.list_inbox("site", "lead", false).unwrap();
+    assert_eq!(notices.len(), 2);
+    assert!(notices.iter().any(|note| note.body.contains("Which labels?")));
+    assert!(!rig.answer(&id, "1").ok);
+    assert_eq!(rig.all_queued_bytes(), b"2");
+}
+
+#[test]
+fn a_lead_gets_all_the_words_above_an_open_answer() {
+    let screen = "• Queued follow-up inputs
+
+  First pick a colour.
+
+  Which crates should go out
+  to the orchard?
+
+  › 1. Blue crates with
+       white handles
+    2. Green
+    3. Other
+
+  enter submit   ⌃] skip
+  ⇧→ main prompt";
+    let rig = CodexWaitPty::new(CliKind::Codex, true, screen, false);
+    let id = rig.question("opened");
+    let AgentState::QueuedQuestion(q) = rig.state() else { panic!("expected Codex's editor") };
+    assert!(q.prompt.contains("First pick a colour. Which crates should go out to the orchard?"), "{q:?}");
+    assert_eq!(q.options, ["Blue crates with white handles", "Green", "Other"]);
+    assert!(rig.answer(&id, "2").ok);
+    assert_eq!(rig.all_queued_bytes(), b"2");
+}
+
+#[test]
+fn a_parent_below_the_lead_can_answer_only_its_childs_queued_question() {
+    let rig = CodexWaitPty::new(CliKind::Codex, true, FOLDED_FRUIT, false);
+    for (name, parent) in [("senior", "lead"), ("foreman", "senior"), ("peer", "senior")] {
+        let mut agent = AgentManifest::minimal("site", name, CliKind::Codex, rig.dir.join("work").to_string_lossy());
+        agent.parent_handle = Some(parent.into());
+        rig.eng.db.upsert_agent(&agent).unwrap();
+    }
+    rig.ask_about_crates(Some("foreman"));
+    let reply =
+        |who, id: &str| ask(&rig.eng, &agent_caller(&rig.eng, "site", who), Request::AnswerQuestion { tree_id: "site".into(), handle: "builder".into(), question_id: id.into(), answer: "2".into() });
+    let id = rig.question("folded");
+    rig.wait_for_redraw_check();
+    let notes = rig.eng.db.list_inbox("site", "foreman", false).unwrap();
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].body.contains(&id));
+    assert!(rig.eng.db.list_inbox("site", "lead", false).unwrap().is_empty());
+    for other in ["senior", "peer"] {
+        assert!(!reply(other, &id).ok);
+    }
+    assert!(rig.all_queued_bytes().is_empty());
+    let result = reply("foreman", &id);
+    assert!(result.ok, "{result:?}");
+    assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D2");
+    until("the watcher saw the answer", HANG_GUARD_SECS, &|| !rig.state().on_box());
+    std::fs::write(rig.dir.join("work/menu"), SKILLS).unwrap();
+    let ordinary = rig.question("menu");
+    assert!(!reply("foreman", &ordinary).ok);
+    assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D2");
+}
+
+#[test]
+fn a_missing_transcript_leaves_the_question_folded_until_an_answer() {
+    let rig = CodexWaitPty::new(CliKind::Codex, true, FOLDED_FRUIT, false);
+    std::fs::write(rig.dir.join("work/open"), OPEN_FRUIT).unwrap();
+    let id = rig.question("folded");
+    rig.wait_for_redraw_check();
+    let events = events_of(&rig.eng, EventKind::QuestionNeeded);
+    let AgentState::QueuedQuestion(q) = serde_json::from_value(events[0].payload.clone()).unwrap() else { panic!("missing question") };
+    assert!(q.prompt.contains("unavailable") && q.prompt.contains("17s"), "{q:?}");
+    assert!(rig.eng.db.list_inbox("site", "lead", false).unwrap()[0].body.contains("unavailable"));
+    assert!(rig.all_queued_bytes().is_empty());
+    assert!(rig.answer(&id, "2").ok);
+    assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D2");
 }

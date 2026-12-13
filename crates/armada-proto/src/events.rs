@@ -389,6 +389,9 @@ pub enum InboxKind {
     /// is kept, the redacted last lines of its screen, and how to inspect or dismiss it.
     /// (A build before it keeps one as a kind it doesn't know, as above.)
     AgentScreenStalled,
+    /// A Codex agent asked a question while working. Its lead gets
+    /// the question and the ID to use with oa answer.
+    AgentQuestion,
     /// The daemon reports a grant, a change of its deadline or its end.
     Elevation,
     /// A kind this build doesn't know, from a newer daemon.

@@ -263,6 +263,53 @@ pub struct TurnRecord {
     /// before any turn's end of the run was told (its first turn may have begun and ended
     /// before it was found: Antigravity's first answer, within one look, 2026-12-08).
     pub first_is_news: bool,
+    /// Read with the turn, outside the engine lock. The screen alone
+    /// decides whether a question is still pending.
+    pub(crate) questions: Vec<CodexQuestion>,
+}
+
+/// Only Codex's structured async items describe questions. A tool call
+/// can be rejected, and a transcript can quote a complete question.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+pub(crate) struct CodexQuestion {
+    pub title: String,
+    #[serde(default, deserialize_with = "optional_labels")]
+    pub options: Vec<String>,
+}
+
+fn optional_labels<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    use serde::Deserialize;
+    Ok(Option::<Vec<_>>::deserialize(d)?.unwrap_or_default())
+}
+
+impl CodexQuestion {
+    fn from_event(payload: &serde_json::Value) -> Option<Vec<Self>> {
+        // Legacy rollouts save an agent_message. Paginated rollouts
+        // save the completed AgentMessage item itself.
+        let message = match payload["type"].as_str()? {
+            "agent_message" => payload,
+            "item_completed" if payload["item"]["type"] == "AgentMessage" => &payload["item"],
+            _ => return None,
+        };
+        if message["delivery"] != "async" {
+            return None;
+        }
+        let mut questions: Vec<Self> = serde_json::from_value(message.get("questions")?.clone()).ok()?;
+        for q in &mut questions {
+            // The same limits as Codex's question editor.
+            q.options.truncate(32);
+            q.options.retain(|label| label.len() <= 512);
+            // The wait command prints these in a terminal. Never
+            // copy control sequences or a forged sender line into it.
+            for text in std::iter::once(&mut q.title).chain(&mut q.options) {
+                *text = text.replace(char::is_control, " ").split_whitespace().collect::<Vec<_>>().join(" ");
+                if text.is_empty() {
+                    return None;
+                }
+            }
+        }
+        Some(questions)
+    }
 }
 
 /// What one look reads of a harness's record at most, its first look too: a resumed
@@ -383,7 +430,7 @@ impl TurnRecord {
 
     /// The words a line of this record must hold to be one of its events read here.
     fn events(&self) -> &'static [&'static [u8]] {
-        if self.agy { &[b"USER_INPUT", b"PLANNER_RESPONSE"] } else { &[b"task_started", b"task_complete", b"turn_aborted"] }
+        if self.agy { &[b"USER_INPUT", b"PLANNER_RESPONSE"] } else { &[b"task_started", b"task_complete", b"turn_aborted", b"\"questions\""] }
     }
 
     fn line(&mut self, line: &[u8], first: bool) {
@@ -402,15 +449,25 @@ impl TurnRecord {
         let turn = payload.get("turn_id").and_then(|t| t.as_str()).unwrap_or_default().to_owned();
         match payload.get("type").and_then(|t| t.as_str()) {
             Some("task_started") => {
+                self.questions.clear();
                 self.under_way = Some(turn);
                 self.begun_seen = !first;
             }
             Some("task_complete") => {
+                self.questions.clear();
                 self.under_way = None;
                 let said = payload.get("last_agent_message").and_then(|m| m.as_str()).map(str::trim).filter(|m| !m.is_empty()).map(|m| truncate_chars(m, olo_armada_proto::WORDS_MAX));
                 self.ended = Some((turn, said));
             }
-            Some("turn_aborted") => self.under_way = None,
+            Some("turn_aborted") => {
+                self.questions.clear();
+                self.under_way = None;
+            }
+            _ if self.under_way.as_ref().is_some_and(|current| turn.is_empty() || current == &turn) => {
+                if let Some(batch) = CodexQuestion::from_event(payload) {
+                    self.questions = batch;
+                }
+            }
             _ => {}
         }
     }
@@ -435,10 +492,12 @@ impl TurnRecord {
             return;
         }
         if holds(head, b"\"task_complete\"") {
+            self.questions.clear();
             if let Some(turn) = self.under_way.take() {
                 self.ended = Some((turn, None));
             }
         } else if holds(head, b"\"turn_aborted\"") {
+            self.questions.clear();
             self.under_way = None;
         }
     }

@@ -2,6 +2,7 @@
 //! shortcut would accept whatever Codex draws next.
 
 use super::{ArmadaEngine, PersonsDialog, StoredAgent, codex_wait::key};
+use crate::harness::CodexQuestion;
 use olo_armada_proto::{AgentState, CliKind, new_id};
 use olo_armada_pty::{InputScreen, PtySession};
 use std::time::{Duration, Instant};
@@ -11,16 +12,20 @@ use unicode_width::UnicodeWidthStr;
 /// One budget for all the moves of an answer. A lost redraw leaves the
 /// dialog open for the person at the terminal.
 const CODEX_CHOICE_REDRAW: Duration = Duration::from_secs(2);
+const CLIPPED: &str = "Codex needs you to scroll through the choice in the terminal before answering.";
+const GONE: &str = "This question is no longer on screen. Someone may have answered it or the turn may have ended.";
 const CHANGED: &str = "The Codex screen or its input changed. Check the choices in the agent's terminal.";
 const UNCLEAR: &str = "Armada can't read a complete Codex list with one marked choice. Answer in the agent's terminal.";
 
-/// The printed numbers matter. Disabled entries can have no shortcut,
-/// and a scrolled list can start at a number other than one.
+/// Keep one ID while a queued question counts down, opens or folds.
+/// The answer still has to match the editor on the current terminal.
 #[derive(Clone, Debug)]
 pub(super) struct Standing {
     terminal: String,
     id: String,
     contents: String,
+    waiting: Option<usize>,
+    detail: Option<CodexQuestion>,
     taken: bool,
 }
 
@@ -83,27 +88,66 @@ impl ArmadaEngine {
         if q.dialog.is_some() {
             return;
         }
-        let body = if q.queued {
-            if let Some(open) = editor(screen).filter(|s| !s.trim_start().starts_with("? ")) {
-                q.options = crate::harness::extract_numbered_options(open);
-            }
+        let run_key = (sess.tree_id.clone(), sess.handle.clone());
+        let queue = q.queued.then(|| olo_agent_screen::codex_questions(screen)).flatten();
+        let mut detail = None;
+        let waiting = queue.as_ref().map(|asked| asked.waiting);
+        let body = if let Some(asked) = &queue {
+            // Codex can print its question far above the active screen.
+            // The rollout has the whole text. Never guess from a quote.
+            detail = question_words(asked, screen).or_else(|| {
+                let record = self.with_run(&run_key, |run| run.turn_record.as_ref().map(|(_, r)| r.clone()))?;
+                let record = record.lock().unwrap_or_else(|e| e.into_inner());
+                if record.questions.len() != asked.waiting {
+                    return None;
+                }
+                record.questions.first().cloned()
+            });
             queued_contents(screen).unwrap_or_default()
         } else {
             let list = block(screen);
             q.options = list.map(crate::harness::extract_numbered_options).unwrap_or_default();
             list.map(contents).unwrap_or_default()
         };
-        self.with_run(&(sess.tree_id.clone(), sess.handle.clone()), |run| {
-            if let Some(old) = &run.codex_question
-                && matches!(previous, AgentState::WaitingQuestion(prev) | AgentState::QueuedQuestion(prev) if prev.question_id == old.id)
-                && old.terminal == sess.pty_id && old.contents == body
+        self.with_run(&run_key, |run| {
+            if let Some(old) = &mut run.codex_question
+                && let AgentState::WaitingQuestion(prev) | AgentState::QueuedQuestion(prev) = previous
+                && prev.question_id == old.id
+                && old.terminal == sess.pty_id
+                && old.waiting == waiting
+                && match waiting {
+                    Some(_) => old.detail.is_none() || detail.is_none() || old.detail == detail,
+                    None => old.contents == body,
+                }
             {
                 q.question_id.clone_from(&old.id);
+                q.raised_at = prev.raised_at;
+                old.contents = body;
+                if detail.is_some() {
+                    old.detail.clone_from(&detail);
+                } else {
+                    detail.clone_from(&old.detail);
+                }
                 return;
             }
             q.question_id = new_id();
-            run.codex_question = Some(Standing { terminal: sess.pty_id.clone(), id: q.question_id.clone(), contents: body, taken: false });
+            run.codex_question = Some(Standing { terminal: sess.pty_id.clone(), id: q.question_id.clone(), contents: body, waiting, detail: detail.clone(), taken: false });
         });
+        if let Some(asked) = queue {
+            if let Some(words) = detail {
+                q.prompt = words.title;
+                q.options = words.options;
+                if !q.options.is_empty() {
+                    let named = q.options.iter().any(|s| s.eq_ignore_ascii_case("Other"));
+                    q.options.push(if named { "Other (write an answer)" } else { "Other" }.into());
+                }
+            } else {
+                q.prompt.push_str(" Question details are unavailable. Verify them in the agent's terminal.");
+            }
+            if let Some(seconds) = asked.seconds {
+                q.prompt.push_str(&format!(" [Codex shows {seconds}s]"));
+            }
+        }
     }
 
     fn check_codex_keys(&self, ag: &StoredAgent) -> Result<(), &'static str> {
@@ -133,13 +177,9 @@ impl ArmadaEngine {
             return Err("Codex needs a person at the terminal. Answer there.");
         }
         let queued = matches!(ag.state, AgentState::QueuedQuestion(_));
-        let body = if queued {
-            queued_contents(&input.text).ok_or(CHANGED)?
-        } else {
-            contents(block(&input.text).ok_or(UNCLEAR)?)
-        };
+        let body = if queued { queued_contents(&input.text).ok_or(GONE)? } else { contents(block(&input.text).ok_or(UNCLEAR)?) };
         let run_key = (m.tree_id.clone(), m.handle.clone());
-        self.with_run(&run_key, |run| {
+        let detail = self.with_run(&run_key, |run| {
             let Some(q) = &mut run.codex_question else {
                 return Err("This run has no recorded question. Check the agent's terminal.");
             };
@@ -157,12 +197,15 @@ impl ArmadaEngine {
             }
             q.taken = true;
             run.codex_answering = true;
-            Ok(())
+            Ok(q.detail.clone())
         })?;
-        let result = if queued { answer_queue(&sess, input, answer.trim()) } else { choose(&sess, input, answer.trim()) };
+        let result = if queued { answer_queue(&sess, input, answer.trim(), detail.as_ref()) } else { choose(&sess, input, answer.trim()) };
         self.with_run(&run_key, |run| {
             run.codex_answering = false;
-            if result.is_err() && let Some(q) = &mut run.codex_question && q.id == id {
+            if result.is_err()
+                && let Some(q) = &mut run.codex_question
+                && q.id == id
+            {
                 q.taken = false;
             }
         });
@@ -196,7 +239,41 @@ fn queued_contents(screen: &str) -> Option<String> {
     }
 }
 
-fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str) -> Result<(), &'static str> {
+/// Codex wraps a suggestion under its first letter, seven columns
+/// in for a single digit. Read the continuation as part of that
+/// suggestion. Keep the editor itself intact for the redraw check.
+fn choices(body: &str) -> String {
+    body.replace("\n       ", " ")
+}
+
+/// The last numbered row is editable. Never report a person's draft
+/// there as a suggestion. Only extend a title past its first paragraph
+/// when a known first choice or an empty field marks the end.
+fn question_words(asked: &olo_agent_screen::CodexQuestions, screen: &str) -> Option<CodexQuestion> {
+    let mut title = asked.open.clone()?;
+    let body = editor(screen)?;
+    let mut options = Vec::new();
+    let above = if body.lines().any(|l| l.starts_with("  › ")) {
+        let rows = choices(body);
+        let list = List::rows(&rows, true).ok()?;
+        let (_, suggestions) = list.labels.split_last()?;
+        options.extend(suggestions.iter().map(|s| (*s).to_owned()));
+        body.split_once("\n\n  › 1. ").or_else(|| body.split_once("\n\n    1. "))
+    } else {
+        body.split_once("\n\n  Type your answer\n\n  enter submit")
+    };
+    if let Some((text, _)) = above {
+        // A count such as "1 of 2" can precede the first paragraph.
+        let mut lines = text.trim().lines();
+        let first = lines.next()?;
+        let counted = first.split_once(" of ").is_some_and(|(n, count)| n.parse::<usize>().is_ok() && count.parse() == Ok(asked.waiting));
+        let words = if counted { text.trim().strip_prefix(first)? } else { text };
+        title = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+    Some(CodexQuestion { title, options })
+}
+
+fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expected: Option<&CodexQuestion>) -> Result<(), &'static str> {
     let asked = olo_agent_screen::codex_questions(&input.text).ok_or(CHANGED)?;
     let deadline = Instant::now() + CODEX_CHOICE_REDRAW;
     let (tx, events) = std::sync::mpsc::channel();
@@ -210,7 +287,35 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str) -> Resu
         }
         Ok(now)
     };
+    // The key can reach Codex without answering anything. For example,
+    // Codex keeps a clipped choice open until someone has read it all.
+    let submitted = |before: &InputScreen| {
+        loop {
+            let now = redraw(before).map_err(|_| "Armada couldn't confirm that Codex took the answer. Check the agent's terminal before trying again.")?;
+            if let Some(next) = olo_agent_screen::codex_questions(&now.text) {
+                if next.waiting == asked.waiting - 1 {
+                    return Ok(());
+                }
+                if next.waiting != asked.waiting {
+                    return Err(CHANGED);
+                }
+                if now.text.trim_end().ends_with(olo_agent_screen::CodexQuestions::CLIPPED) {
+                    return Err(CLIPPED);
+                }
+            } else {
+                // The PTY can split a redraw between the count and
+                // its hint. A prompt from the transcript proves nothing.
+                let tail = now.text.rsplit_once("• Queued follow-up inputs\n").map_or(now.text.as_str(), |(_, tail)| tail);
+                if !tail.lines().any(|l| l.starts_with("  ? ")) && olo_agent_screen::at_prompt(olo_agent_screen::Agent::Codex, tail) {
+                    return Ok(());
+                }
+            }
+        }
+    };
     if asked.open.is_none() {
+        if !olo_agent_screen::field_empty(olo_agent_screen::Agent::Codex, &input.text) {
+            return Err("Codex doesn't show an empty prompt. Leave the draft for the person at the terminal.");
+        }
         if !matches!(asked.key.as_deref(), Some("shift+←" | "⇧←")) {
             return Err("Codex shows another key for its queue. Answer in the agent's terminal.");
         }
@@ -221,7 +326,7 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str) -> Resu
         }
         loop {
             let now = redraw(&input)?;
-            let next = olo_agent_screen::codex_questions(&now.text).ok_or(CHANGED)?;
+            let next = olo_agent_screen::codex_questions(&now.text).ok_or(GONE)?;
             if next.waiting != asked.waiting {
                 return Err(CHANGED);
             }
@@ -232,43 +337,68 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str) -> Resu
         }
     }
     let open = olo_agent_screen::codex_questions(&input.text).ok_or(CHANGED)?;
+    if expected.is_some() && question_words(&open, &input.text).as_ref() != expected {
+        return Err("Codex now shows a different question or different choices. The editor is still open. Read the new question before answering.");
+    }
     let body = editor(&input.text).ok_or(CHANGED)?;
+    if body.ends_with(olo_agent_screen::CodexQuestions::CLIPPED) {
+        return Err(CLIPPED);
+    }
     if !body.lines().rev().take(2).any(|line| line.trim_start().starts_with("enter submit")) {
         return Err(UNCLEAR);
     }
-    if body.lines().any(|line| line.starts_with("  › ")) {
-        let list = List::rows(body, true)?;
-        let target = list.row(answer)?;
-        // The last shortcut opens Other. While editing it, a digit
-        // goes into that field instead of choosing a numbered answer.
+    let (row, start, expected) = if body.lines().any(|line| line.starts_with("  › ")) {
+        let rows = choices(body);
+        let list = List::rows(&rows, true)?;
+        // Codex replaces Other with any draft when the cursor moves
+        // away. Never paste or submit while a draft may be there.
         let other = list.labels.len() - 1;
-        if !matches!(list.labels[other], "Other" | "Other (write an answer)") || target == other || list.marked == other || target >= 9 {
-            return Err("Codex needs a written answer or shows only part of the choices. Answer in the agent's terminal.");
+        if !matches!(list.labels[other], "Other" | "Other (write an answer)") || list.marked == other {
+            return Err("Codex doesn't show an empty Other field below the choices. Leave any draft for the person at the terminal.");
         }
-        let digit = (target + 1).to_string();
-        return press(sess, &input, &digit, &digit);
-    }
-
-    // The composer must own the keyboard both before the paste and
-    // after it. Never submit a replaced question or a person's draft.
-    const FIELD: &str = "  Type your answer";
-    let Some((2, row)) = input.cursor else { return Err(UNCLEAR) };
-    if input.text.lines().nth(usize::from(row)) != Some(FIELD)
-        || !body.contains("\n\n  Type your answer\n\n  enter submit")
-        || !sess.input_modes().2 || answer.is_empty() || answer.chars().any(char::is_control)
-    {
-        return Err("Codex doesn't show an empty text field for this answer. Answer in the agent's terminal.");
+        if let Ok(target) = list.row(answer) {
+            if target == other || target >= 9 {
+                return Err("Choose a numbered answer or give the text you want to send.");
+            }
+            let digit = (target + 1).to_string();
+            press(sess, &input, &digit, &digit)?;
+            return submitted(&input);
+        }
+        if answer.bytes().all(|b| b.is_ascii_digit()) || list.labels.contains(&answer) {
+            return Err(UNCLEAR);
+        }
+        // A bracketed paste selects Other and moves the mark there.
+        // Check both rows on the redraw before sending Return.
+        let prefix = format!("  › {}. ", other + 1);
+        let placeholder = format!("    {}. {}", other + 1, list.labels[other]);
+        let marked = format!("  › {}. ", list.marked + 1);
+        // Use the row in this editor even when the transcript quotes it.
+        let above = input.text.trim_end().strip_suffix(body).ok_or(UNCLEAR)?;
+        let row = above.lines().count() + body.lines().position(|l| l == placeholder).ok_or(UNCLEAR)?;
+        if !body.lines().any(|l| l.starts_with(&marked)) {
+            return Err(UNCLEAR);
+        }
+        let expected = body.replace(&marked, &marked.replacen('›', " ", 1)).replace(&placeholder, &format!("{prefix}{answer}"));
+        (row, prefix.chars().count(), expected)
+    } else {
+        const FIELD: &str = "  Type your answer";
+        let Some((2, row)) = input.cursor else { return Err(UNCLEAR) };
+        if input.text.lines().nth(usize::from(row)) != Some(FIELD) || !body.contains("\n\n  Type your answer\n\n  enter submit") {
+            return Err("Codex doesn't show an empty text field for this answer. Answer in the agent's terminal.");
+        }
+        (usize::from(row), 2, body.replace(FIELD, &format!("  {answer}")))
+    };
+    if !sess.input_modes().2 || answer.is_empty() || answer.chars().any(char::is_control) {
+        return Err("Armada needs a single line of text and bracketed paste to answer Codex.");
     }
     // Codex 0.177.1 leaves two cells on each side. A full line puts
     // the cursor on another row. Its editor measures each grapheme
     // and counts the two halfwidth kana marks as a cell each.
-    let cells = answer.graphemes(true).map(UnicodeWidthStr::width).sum::<usize>()
-        + answer.matches(['\u{ff9e}', '\u{ff9f}']).count();
-    if cells >= usize::from(input.cols.saturating_sub(4)) || answer.contains(['\u{2028}', '\u{2029}']) {
+    let cells = answer.graphemes(true).map(UnicodeWidthStr::width).sum::<usize>() + answer.matches(['\u{ff9e}', '\u{ff9f}']).count();
+    if start + cells >= usize::from(input.cols.saturating_sub(2)) || answer.contains(['\u{2028}', '\u{2029}']) {
         return Err("This answer won't fit on one line in Codex. Ask a person to answer in the agent's terminal.");
     }
     const DRAFT: &str = "Armada couldn't verify the answer. Check the agent's terminal for an unsent draft before trying again.";
-    let expected = body.replace(FIELD, &format!("  {answer}"));
     if !sess.paste_seen(answer, input.stamp).map_err(|_| DRAFT)? {
         return Err(CHANGED);
     }
@@ -278,12 +408,14 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str) -> Resu
         if current == body {
             continue;
         }
-        if current != expected || !matches!(now.cursor, Some((x, y)) if y == row && x > 2)
+        if current != expected
+            || !matches!(now.cursor, Some((x, y)) if usize::from(y) == row && usize::from(x) == start + cells)
             || olo_agent_screen::codex_questions(&now.text).as_ref() != Some(&open)
         {
             return Err(DRAFT);
         }
-        return press(sess, &now, "enter", "").map_err(|_| DRAFT);
+        press(sess, &now, "enter", "").map_err(|_| DRAFT)?;
+        return submitted(&now);
     }
 }
 
