@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use chrono::{DateTime, Datelike, Local, Utc};
+use chrono::{DateTime, Utc};
 use olo_kit::{
     Bounds, Child, ClickEvent, Corner, Cx, Element, FocusHandle, Font, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Menu, MenuBar, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, OutgoingDrag, ParentElement as _, Pixels, Point, ScrollHandle, SharedString, Styled as _, TextRun, View, WindowCx, agent, canvas, div,
@@ -287,7 +287,7 @@ fn sync_ago(at: chrono::DateTime<chrono::Utc>) -> String {
         0..60 => olo_kit::words::tr("just now").into(),
         60..120 => olo_kit::words::tr("a minute ago").into(),
         120..3600 => olo_kit::words::count((secs / 60) as u64, "1 minute ago", "{n} minutes ago"),
-        _ => olo_kit::tr!("at {}", at.with_timezone(&chrono::Local).format("%H:%M")),
+        _ => olo_kit::tr!("at {}", when::time(at.timestamp(), when::twenty_four_hour())),
     }
 }
 
@@ -1283,9 +1283,7 @@ impl<'a> Asked<'a> {
 }
 
 fn date(t: DateTime<Utc>) -> String {
-    let t = t.with_timezone(&Local);
-    let day = olo_kit::widgets::month::Day::new(t.year(), t.month() as u8, t.day() as u8);
-    olo_kit::tr!("{}, {}", day.date(true, true), when::clock_time(t.time(), when::twenty_four_hour(), false))
+    when::full(t.timestamp(), when::twenty_four_hour())
 }
 
 /// A line of dim italics across the item pane, under its header.
@@ -1477,7 +1475,7 @@ fn shown(f: &ItemField, revealed: bool) -> (String, bool) {
         // Passwords as 202908).
         ItemFieldType::MonthYear => (onepassword::fields::month_year(&f.value).unwrap_or_else(|| f.value.clone()), false),
         ItemFieldType::Date => match chrono::NaiveDate::parse_from_str(&f.value, "%Y-%m-%d") {
-            Ok(d) => (d.format("%-d %B %Y").to_string(), false),
+            Ok(d) => (when::calendar(d).written(false, true), false),
             Err(_) => (f.value.clone(), false),
         },
         ItemFieldType::Address => (onepassword::fields::address_text(&onepassword::fields::address(f)), false),
@@ -2550,6 +2548,17 @@ mod cost {
 #[cfg(test)]
 mod tests {
     use super::wrapped;
+
+    #[test]
+    fn local_dates_item_dates_keep_their_calendar_day() {
+        crate::test_language::in_language("ja", || {
+            let field = super::ItemField::new("date", "Amber", super::ItemFieldType::Date, "2026-11-14");
+            assert_eq!(super::shown(&field, false).0, "2026年11月14日");
+            let at = "2026-11-14T15:21:00Z".parse().unwrap();
+            olo_kit::clock::set_twenty_four_hour(false);
+            assert_eq!(super::date(at), "2026年11月14日 午後3:21");
+        });
+    }
 
     /// A value wraps at the characters a line holds, two lines at most: a
     /// longer one keeps its start and, after "…", its end.

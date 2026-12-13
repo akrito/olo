@@ -102,12 +102,8 @@ fn bytes(n: u64) -> String {
 
 /// When, as the person reads it ("6 Nov 2026, 14:23").
 fn when(t: SystemTime) -> String {
-    let secs = t.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as libc::time_t;
-    // SAFETY: localtime_r fills `tm` from `secs`.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&secs, &mut tm) };
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    format!("{} {} {}, {:02}:{:02}", tm.tm_mday, MONTHS[tm.tm_mon.clamp(0, 11) as usize], tm.tm_year + 1900, tm.tm_hour, tm.tm_min)
+    let secs = t.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    olo_kit::when::full(secs, olo_kit::when::twenty_four_hour())
 }
 
 /// What a recording is, and its picture `PICTURE` big at `scale` (exact
@@ -545,6 +541,15 @@ pub fn run(args: &[String]) -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_dates_recordings_include_the_year_and_minutes() {
+        crate::test_language::in_language("ja", || {
+            let at = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_794_614_400 + 15 * 3600 + 21 * 60);
+            olo_kit::clock::set_twenty_four_hour(false);
+            assert_eq!(when(at), "2026年11月14日 午後3:21");
+        });
+    }
 
     #[test]
     fn lists_screen_recordings_newest_first() {

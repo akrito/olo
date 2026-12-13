@@ -2534,7 +2534,11 @@ from the calendar, as do `when::day` for conversation headings and
 for an English copy of a conversation or for an agent.
 `when::date_and_time` shows the time today and adds a localized month
 and day for other dates. For a reset use `when::ahead`, which also
-gives the year when it differs from today's.
+gives the year when it differs from today's. For records such as
+backups, `when::full` always includes the year and time. Use
+`when::local_day` for the local date of a Unix timestamp. For a date
+without a time zone, such as a birthday, `when::calendar` takes the
+`NaiveDate` as it stands.
 
 `when::time` takes a Unix timestamp. Use `when::clock_time` for a
 `NaiveTime` and `when::civil_time` for an hour, minute and optional

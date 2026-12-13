@@ -7,7 +7,7 @@
 //! choice"). Kept in the vault (`vault::Allowed`), so across restarts and
 //! upgrades; taken back, the program is asked again the next time.
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 use olo_kit::{
     ClickEvent, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, KeyDownEvent, ParentElement as _, ScrollHandle, SharedString, Styled as _, View, agent, canvas, div, metrics as m, px,
     style, theme,
@@ -34,7 +34,7 @@ impl AllowedView {
 
 /// When it was allowed, as the person reads dates.
 fn since(at: &DateTime<Utc>) -> String {
-    at.with_timezone(&Local).format("since %-d %b %Y").to_string()
+    olo_kit::tr!("since {}", olo_kit::when::local_day(at.timestamp()).written(true, true))
 }
 
 impl View for AllowedView {

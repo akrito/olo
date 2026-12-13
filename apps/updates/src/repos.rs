@@ -246,9 +246,9 @@ fn list_view(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
     let columns: Rc<[Column]> = Rc::from(vec![
         Column::new("On", 30.0).fits_title(),
         Column::new("Name", 230.0),
-        Column::new("Id", 170.0),
+        Column::new("Id", 140.0),
         Column::new("Packages", 72.0).right(),
-        Column::new("Updated", 96.0),
+        Column::new("Updated", 126.0),
         Column::new("File", 200.0),
     ]);
     let rows = app.r.rows.clone();

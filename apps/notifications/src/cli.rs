@@ -197,6 +197,18 @@ fn clear_many_outcome(requested: &[u32], cleared: &[u32]) -> (bool, String) {
     }
 }
 
+/// Keep the English dates and 24-hour time in plain text reports.
+fn when(secs: u64) -> String {
+    let t = olo_kit::clock::local(secs as i64);
+    let today = olo_kit::clock::now();
+    let time = format!("{:02}:{:02}", t.hour, t.minute);
+    if (t.year, t.month, t.day) == (today.year, today.month, today.day) {
+        return time;
+    }
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    format!("{} {}, {time}", MONTHS[t.month as usize], t.day)
+}
+
 /// What has left the list, newest first: when it came, who from, what
 /// it said, and why and when it went.
 fn archived_with<'a>(call: &mut impl FnMut(Call<'a>) -> zbus::Result<zbus::Message>, json: bool) -> zbus::Result<()> {
@@ -211,7 +223,7 @@ fn archived_with<'a>(call: &mut impl FnMut(Call<'a>) -> zbus::Result<zbus::Messa
     println!("{} cleared", entries.len());
     for e in entries.iter().rev() {
         let why = e.why.map_or_else(|| "Cleared".to_owned(), |w| w.said(&e.app));
-        println!("{:>5}  {}  {}: {}  [{why} {}]", e.id, crate::when(e.time), e.app, e.summary, crate::when(e.archived));
+        println!("{:>5}  {}  {}: {}  [{why} {}]", e.id, when(e.time), e.app, e.summary, when(e.archived));
         if !e.text.is_empty() {
             println!("       {}", e.text.replace('\n', "\n       "));
         }
@@ -237,7 +249,7 @@ fn list_with<'a>(call: &mut impl FnMut(Call<'a>) -> zbus::Result<zbus::Message>,
     for e in entries.iter().rev() {
         let strength = v["notifications"].as_array().and_then(|a| a.iter().find(|n| n["id"] == e.id)).and_then(|n| n["strength"].as_f64()).unwrap_or(1.0);
         let faded = format!("{}% faded", ((1.0 - strength) * 100.0).round());
-        let snoozed = e.snoozed_until.map(|t| format!("snoozed until {}", crate::when(t))).unwrap_or_default();
+        let snoozed = e.snoozed_until.map(|t| format!("snoozed until {}", when(t))).unwrap_or_default();
         let state = [(e.shown, "shown"), (e.live, "open"), (e.unread, "unread"), (e.pinned, "pinned"), (e.snoozed(), snoozed.as_str()), (strength < 0.995, faded.as_str())]
             .iter()
             .filter(|(on, _)| *on)
@@ -245,7 +257,7 @@ fn list_with<'a>(call: &mut impl FnMut(Call<'a>) -> zbus::Result<zbus::Message>,
             .collect::<Vec<_>>()
             .join(", ");
         let actions: Vec<String> = e.actions.iter().map(|(k, l)| if l.is_empty() || l == k { k.clone() } else { format!("{k} ({l})") }).collect();
-        println!("{:>5}  {}  {}: {}{}", e.id, crate::when(e.time), e.app, e.summary, if state.is_empty() { String::new() } else { format!("  [{state}]") });
+        println!("{:>5}  {}  {}: {}{}", e.id, when(e.time), e.app, e.summary, if state.is_empty() { String::new() } else { format!("  [{state}]") });
         if !e.text.is_empty() {
             println!("       {}", e.text.replace('\n', "\n       "));
         }

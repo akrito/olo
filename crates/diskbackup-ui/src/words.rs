@@ -2,6 +2,7 @@
 //! DiskBackup (used by both the desktop app and Rex host backups).
 
 use chrono::{Local, TimeZone};
+use olo_kit::when::{calendar, clock_time, twenty_four_hour, with_time};
 use olo_protocol::diskbackup::{Check, Doing, Keep, Progress, Settings, Stage, State, Target, Unfinished};
 
 pub use olo_protocol::diskbackup::words::{count, size};
@@ -68,11 +69,13 @@ pub fn ago_at(t: i64, now: i64) -> String {
             let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
             let Some(then) = Local.timestamp_opt(now, 0).single() else { return String::new() };
             let days = (then.date_naive() - at.date_naive()).num_days();
+            let time = || clock_time(at.time(), twenty_four_hour(), false);
+            let day = calendar(at.date_naive());
             match days {
-                0 => olo_kit::tr!("today at {}", at.format("%H:%M")),
-                1 => olo_kit::tr!("yesterday at {}", at.format("%H:%M")),
-                2..7 => olo_kit::tr!("on {} at {}", at.format("%a"), at.format("%H:%M")),
-                _ => olo_kit::tr!("on {}", at.format("%-d %b %Y")),
+                0 => olo_kit::tr!("today at {}", time()),
+                1 => olo_kit::tr!("yesterday at {}", time()),
+                2..7 => olo_kit::tr!("on {} at {}", day.weekday_name(true), time()),
+                _ => olo_kit::tr!("on {}", day.written(true, true)),
             }
         }
     }
@@ -86,7 +89,8 @@ pub fn until(t: i64) -> String {
         61..3600 => olo_kit::words::count(((d + 59) / 60) as u64, "in a minute", "in {n} minutes"),
         _ => {
             let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
-            if at.date_naive() == Local::now().date_naive() { olo_kit::tr!("at {}", at.format("%H:%M")) } else { olo_kit::tr!("tomorrow at {}", at.format("%H:%M")) }
+            let time = clock_time(at.time(), twenty_four_hour(), false);
+            if at.date_naive() == Local::now().date_naive() { olo_kit::tr!("at {}", time) } else { olo_kit::tr!("tomorrow at {}", time) }
         }
     }
 }
@@ -94,38 +98,43 @@ pub fn until(t: i64) -> String {
 /// "14:05", "Tue 14:05", or "7 Nov 14:05".
 pub fn clock(t: i64) -> String {
     let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
+    let time = clock_time(at.time(), twenty_four_hour(), false);
+    let day = calendar(at.date_naive());
     let today = Local::now().date_naive();
     if at.date_naive() == today {
-        at.format("%H:%M").to_string()
+        time
     } else if (today - at.date_naive()).num_days().abs() < 7 {
-        at.format("%a %H:%M").to_string()
+        format!("{} {time}", day.weekday_name(true))
     } else {
-        at.format("%-d %b %H:%M").to_string()
+        with_time(&day.written(true, false), &time)
     }
 }
 
 /// "Today 14:05", "Yesterday 14:05", "Tue 14:05", "7 Nov 2026 14:05".
 pub fn when(t: i64) -> String {
     let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
+    let time = clock_time(at.time(), twenty_four_hour(), false);
+    let day = calendar(at.date_naive());
     let today = Local::now().date_naive();
     let days = (today - at.date_naive()).num_days();
     match days {
-        0 => olo_kit::tr!("Today {}", at.format("%H:%M")),
-        1 => olo_kit::tr!("Yesterday {}", at.format("%H:%M")),
-        2..=6 => at.format("%a %H:%M").to_string(),
-        _ => at.format("%-d %b %Y %H:%M").to_string(),
+        0 => olo_kit::tr!("Today {}", time),
+        1 => olo_kit::tr!("Yesterday {}", time),
+        2..=6 => format!("{} {time}", day.weekday_name(true)),
+        _ => with_time(&day.written(true, true), &time),
     }
 }
 
 /// "today at 14:05", "yesterday at 14:05", "on Tue at 14:05", "on 7 Nov 2026 at 14:05".
 pub fn when_said(t: i64) -> String {
     let Some(at) = Local.timestamp_opt(t, 0).single() else { return String::new() };
-    let time = at.format("%H:%M");
+    let day = calendar(at.date_naive());
+    let time = clock_time(at.time(), twenty_four_hour(), false);
     match (Local::now().date_naive() - at.date_naive()).num_days() {
         0 => olo_kit::tr!("today at {}", time),
         1 => olo_kit::tr!("yesterday at {}", time),
-        2..=6 => olo_kit::tr!("on {} at {}", at.format("%a"), time),
-        _ => olo_kit::tr!("on {} at {}", at.format("%-d %b %Y"), time),
+        2..=6 => olo_kit::tr!("on {} at {}", day.weekday_name(true), time),
+        _ => olo_kit::tr!("on {} at {}", day.written(true, true), time),
     }
 }
 
@@ -424,4 +433,15 @@ pub fn disconnect_confirm_message(account: &str, host: Option<&str>) -> String {
             name
         ),
     }
+}
+
+#[test]
+fn local_dates_snapshot_age_changes_at_twelve_hours() {
+    crate::test_language::in_language("ja", || {
+        let at = 1_794_614_400 + 15 * 3600 + 21 * 60;
+        olo_kit::clock::set_twenty_four_hour(false);
+        assert_eq!(ago_at(at, at + 43_200), "昨日の午後3:21");
+        olo_kit::clock::set_twenty_four_hour(true);
+        assert_eq!(ago_at(at, at + 43_200), "昨日の15:21");
+    });
 }

@@ -25,6 +25,11 @@ mod capture;
 mod controls;
 mod inset;
 mod library;
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
 mod recording;
 mod region;
 mod saved;

@@ -40,6 +40,10 @@ mod vault;
 mod vaults;
 mod view;
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
 use std::{
     collections::{HashMap, HashSet},
     os::unix::{fs::MetadataExt as _, net::UnixStream},

@@ -21,8 +21,20 @@ pub fn time(unix: i64, h24: bool) -> String {
     clock_time(local(unix).time(), h24, false)
 }
 
-fn calendar(date: NaiveDate) -> Day {
+/// A calendar date such as a birthday has no time zone.
+pub fn calendar(date: NaiveDate) -> Day {
     Day::new(date.year(), date.month() as u8, date.day() as u8)
+}
+
+/// The local day of a timestamp.
+pub fn local_day(unix: i64) -> Day {
+    calendar(local(unix).date_naive())
+}
+
+/// The date, including the year, and the time. For records that may be years apart.
+pub fn full(unix: i64, h24: bool) -> String {
+    let t = local(unix);
+    with_time(&calendar(t.date_naive()).written(true, true), &clock_time(t.time(), h24, false))
 }
 
 /// Today's clock time, with the month and day for other dates.

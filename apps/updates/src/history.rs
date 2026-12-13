@@ -157,8 +157,8 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
     let on_arch = arch::active();
     let mut columns = vec![
         Column::new("Id", 44.0).right(),
-        Column::new("When", 150.0),
-        Column::new("What", 190.0),
+        Column::new("When", 206.0),
+        Column::new("What", 154.0),
         Column::new("By", 70.0),
         Column::new(if on_arch { "Command" } else { "Command or Comment" }, 220.0),
         Column::new("Result", 60.0),

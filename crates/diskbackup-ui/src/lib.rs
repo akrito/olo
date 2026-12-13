@@ -9,4 +9,8 @@ pub mod restore;
 pub mod ui;
 pub mod words;
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
 pub use model::{BackupAct, BackupMode, DriveChoices, RestoreEntry, RestoreProgress, Where, apply_settings_act};

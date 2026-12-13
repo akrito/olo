@@ -2112,24 +2112,8 @@ fn look_up_app_icons(desktop_entry: Option<&str>, app: &str) -> Vec<String> {
     names
 }
 
-/// A time in the history: "14:05" today, else "Oct 26, 14:05".
 pub fn when(secs: u64) -> String {
-    let local = |t: i64| {
-        // SAFETY: localtime_r writes into the zeroed struct we own.
-        unsafe {
-            let mut tm: libc::tm = std::mem::zeroed();
-            libc::localtime_r(&(t as libc::time_t), &mut tm);
-            tm
-        }
-    };
-    let tm = local(secs as i64);
-    let today = local(now_secs() as i64);
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    if (tm.tm_year, tm.tm_yday) == (today.tm_year, today.tm_yday) {
-        format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
-    } else {
-        format!("{} {}, {:02}:{:02}", MONTHS[tm.tm_mon.clamp(0, 11) as usize], tm.tm_mday, tm.tm_hour, tm.tm_min)
-    }
+    olo_kit::when::date_and_time(secs as i64, now_secs() as i64, olo_kit::when::twenty_four_hour())
 }
 
 /// Snoozing for so many minutes (None: until nine tomorrow morning,

@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Tracker leaves a replacement in the Trash](2026-12-13/155032-tracker-leaves-a-replacement-in-the-trash.png)
 
+### Notification history follows Deskbar’s clock
+
+*15:43* — The list groups notices under local dates and shows the time in the clock style you chose. On January 1, December 31 is Yesterday.
+
+![Notification history follows Deskbar’s clock](2026-12-13/154315-notification-history-follows-deskbar-s-clock.png)
+
 ### Armada explains host updates in your language
 
 *15:22* — Activity shows why an Agent Screens update failed and how to retry it. Vault notices, Codex menu choices and the settings an agent uses at startup follow your language choice too.

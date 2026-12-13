@@ -27,8 +27,8 @@ use olo_kit::{
     Bounds, Child, ClickEvent, Corners, Cx, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, Menu, MenuBar, MouseButton, MouseDownEvent, MouseMoveEvent,
     Painter, ParentElement as _, Pixels, Point, ScrollHandle, Styled as _, View, WindowCx, agent, canvas, div, fill, menu, point, px, size,
     style::{self, Align},
-    theme,
-    widgets::{Button, CheckBox, LinkButton, SCROLL_BAR, ScrollView, StringView, TextControl, TextField, TextFieldEvent, text_field},
+    theme, when,
+    widgets::{month::Day, Button, CheckBox, LinkButton, SCROLL_BAR, ScrollView, StringView, TextControl, TextField, TextFieldEvent, text_field},
 };
 use olo_kit_base::{masonry, metrics as m};
 use olo_protocol::NotificationSettings;
@@ -147,41 +147,16 @@ fn entry_menu(e: &store::Entry, archived: bool) -> Menu {
     menu.item("Clear", "forget")
 }
 
-/// The local date of `secs`: (a key that differs from day to day, its
-/// heading).
-fn day(secs: u64, today: u64) -> (i32, String) {
-    let local = |t: u64| {
-        // SAFETY: localtime_r writes into the zeroed struct we own.
-        unsafe {
-            let mut tm: libc::tm = std::mem::zeroed();
-            libc::localtime_r(&(t as libc::time_t), &mut tm);
-            tm
-        }
-    };
-    let (tm, now) = (local(secs), local(today));
-    let key = olo_kit::when::day_number(secs as i64);
-    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    let label = match olo_kit::when::day_number(today as i64) - key {
-        0 => "Today".to_owned(),
-        1 => "Yesterday".to_owned(),
-        _ => {
-            let d = format!("{}, {} {}", DAYS[tm.tm_wday.clamp(0, 6) as usize], MONTHS[tm.tm_mon.clamp(0, 11) as usize], tm.tm_mday);
-            if tm.tm_year == now.tm_year { d } else { format!("{d}, {}", tm.tm_year + 1900) }
-        }
-    };
-    (key, label)
+fn day(date: Day, today: Day) -> String {
+    match today.number() - date.number() {
+        0 => olo_kit::words::tr("Today").to_owned(),
+        1 => olo_kit::words::tr("Yesterday").to_owned(),
+        _ => date.named(false, today.year != date.year),
+    }
 }
 
-/// "14:05".
 fn clock(secs: u64) -> String {
-    // SAFETY: localtime_r writes into the zeroed struct we own.
-    let tm = unsafe {
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&(secs as libc::time_t), &mut tm);
-        tm
-    };
-    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+    when::time(secs as i64, when::twenty_four_hour())
 }
 
 /// Whether `e` has `words` in its app, title or body.
@@ -202,11 +177,12 @@ fn items(entries: &[store::Entry], shown: &[usize], unread: usize, view: History
                 out.extend(shown[..unread].iter().map(|&i| Item::Note { i, older: Vec::new(), grouped: false }));
             }
             let mut last = None;
+            let today = when::local_day(now_secs() as i64);
             for &i in &shown[unread..] {
-                let (key, label) = day(entries[i].time, now_secs());
-                if last != Some(key) {
-                    out.push(Item::Day(label));
-                    last = Some(key);
+                let date = when::local_day(entries[i].time as i64);
+                if last != Some(date) {
+                    out.push(Item::Day(day(date, today)));
+                    last = Some(date);
                 }
                 out.push(Item::Note { i, older: Vec::new(), grouped: false });
             }
@@ -571,6 +547,9 @@ struct ListLaid {
 /// What the list was laid out for, besides the notes.
 #[derive(PartialEq)]
 struct LaidKey {
+    language: &'static str,
+    h24: bool,
+    today: i32,
     width: u32,
     scale: u32,
     palette: std::sync::Arc<olo_theme::Palette>,
@@ -1696,7 +1675,7 @@ fn paint_card(g: &mut Painter, r: Bounds<Pixels>, e: &store::Entry, laid: &CardL
         g.note_pointer_edge(picture);
     }
     let title = if e.summary.is_empty() { app_name(e) } else { &e.summary };
-    agent::record(g, agent::Node { role: "ListItem", name: Some(title.to_owned().into()), bounds: r, enabled: true, clickable: true, selected: Some(is_sel), ..Default::default() });
+    agent::record(g, agent::Node { role: "ListItem", name: Some(title.to_owned().into()), value: Some(time.into()), bounds: r, enabled: true, clickable: true, selected: Some(is_sel), ..Default::default() });
 }
 
 /// A heading or a group's line, in `r`.
@@ -1777,6 +1756,7 @@ fn paint_row(g: &mut Painter, r: Bounds<Pixels>, e: &store::Entry, laid: &RowLai
     let x0 = if grouped { 8.0 } else { 0.0 };
     let x = r.left() + px(x0 + TEXT_X);
     let title_text = if e.summary.is_empty() { app_name(e) } else { &e.summary };
+    let meta: olo_kit::SharedString = meta_of(e, view).into();
     // Older, fainter; full again while selected or under the pointer.
     g.with_element_opacity(Some(f32::from_bits(shown.opacity)), |g| {
         // The title's first line, the app and time, the dot and the icon
@@ -1793,7 +1773,7 @@ fn paint_row(g: &mut Painter, r: Bounds<Pixels>, e: &store::Entry, laid: &RowLai
         if failed(e) {
             look::paint_stop(g, &laid.title, point(x, title_top), style::PLAIN_SIZE);
         }
-        style::label_on_baseline(g, r.right() - px(CLOSE_W), baseline, Align::Right, meta_of(e, view), style::DETAIL_SIZE, style::ui_font(FontWeight::NORMAL), dim);
+        style::label_on_baseline(g, r.right() - px(CLOSE_W), baseline, Align::Right, meta.clone(), style::DETAIL_SIZE, style::ui_font(FontWeight::NORMAL), dim);
         if older > 0 && !is_sel {
             // How many in the conversation.
             let n = (older + 1).to_string();
@@ -1829,7 +1809,7 @@ fn paint_row(g: &mut Painter, r: Bounds<Pixels>, e: &store::Entry, laid: &RowLai
     if !is_sel && rule {
         style::hline_above(g, r.left() + px(x0 + TEXT_X), r.right(), r.bottom(), style::tint(p.document_background, 1.07));
     }
-    agent::record(g, agent::Node { role: "ListItem", name: Some(title_text.to_owned().into()), bounds: r, enabled: true, clickable: true, selected: Some(is_sel), ..Default::default() });
+    agent::record(g, agent::Node { role: "ListItem", name: Some(title_text.to_owned().into()), value: Some(meta), bounds: r, enabled: true, clickable: true, selected: Some(is_sel), ..Default::default() });
 }
 
 impl View for HistoryWindow {
@@ -1873,7 +1853,14 @@ impl View for HistoryWindow {
         // The list, laid out for its width (or as it was).
         let w = (f32::from(cx.viewport_size().width) - SCROLL_BAR - 2.0).max(100.0);
         self.width = w;
-        let key = LaidKey { width: w.to_bits(), scale: cx.scale_factor().to_bits(), palette: p.clone() };
+        let key = LaidKey {
+            language: olo_kit::words::current().code,
+            h24: when::twenty_four_hour(),
+            today: when::day_number(now as i64),
+            width: w.to_bits(),
+            scale: cx.scale_factor().to_bits(),
+            palette: p.clone(),
+        };
         let list = match &self.laid {
             Some((k, l)) if !self.stale && *k == key => l.clone(),
             _ => {
@@ -2557,9 +2544,21 @@ mod tests {
     #[test]
     fn local_dates_new_years_day_follows_december_31() {
         crate::test_language::in_language("en", || {
-            let january = 1_798_761_600;
-            assert_eq!(day(january - 1, january).1, "Yesterday");
-            assert_eq!(day(january, january).1, "Today");
+            let january = Day::new(2027, 1, 1);
+            assert_eq!(day(Day::new(2026, 12, 31), january), "Yesterday");
+            assert_eq!(day(january, january), "Today");
+        });
+    }
+
+    #[test]
+    fn local_dates_history_and_cards_follow_the_clock() {
+        crate::test_language::in_language("ja", || {
+            let at = 1_794_614_400 + 15 * 3600 + 21 * 60;
+            olo_kit::clock::set_twenty_four_hour(false);
+            let entry = store::Entry { app: "Mail".into(), time: at, ..Default::default() };
+            assert_eq!(meta_of(&entry, HistoryView::List), "Mail · 午後3:21");
+            assert!(meta_of(&entry, HistoryView::Cards).ends_with("午後3:21"));
+            assert_eq!(day(when::local_day(at as i64), Day::new(2026, 11, 16)), "11月14日 土曜日");
         });
     }
 

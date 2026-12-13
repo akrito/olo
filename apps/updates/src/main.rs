@@ -49,6 +49,10 @@ mod review;
 mod updates;
 mod words;
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use olo_kit::{
