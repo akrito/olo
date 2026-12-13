@@ -469,8 +469,8 @@ use olo_token_pool::replacement::{Program, ACCOUNT_DESKTOP};
 static ACCOUNTS: [u8; ACCOUNT_DESKTOP.len()] = *ACCOUNT_DESKTOP;
 
 fn main() -> std::process::ExitCode {
-    std::hint::black_box(&ACCOUNTS);
     olo_crash::install();
+    std::hint::black_box(&ACCOUNTS);
     // Started as a separate Antigravity sign-in's `xdg-open`: that alone,
     // before anything of the pool's or a window's.
     if std::env::args_os().next().is_some_and(|a| std::path::Path::new(&a).file_name().is_some_and(|n| n == "xdg-open")) {
