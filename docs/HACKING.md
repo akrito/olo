@@ -33609,6 +33609,40 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     including a parked row, cannot enter a native record. The first
     sign-in becomes active. Further sign-ins go on standby. No
     command or window can add one yet.
+  - The host socket’s private `manage` request belongs to
+    `account_pool` revision 1. A line of JSON with `do` set to `manage`
+    carries a `run` object with `provider`, `generation`, `id` and
+    `operation`. Both IDs are 16 hex digits. The host checks the
+    caller’s PID and UID against the listener on the account’s
+    `armadad.sock`. Forwarded asks and the desktop socket cannot
+    acquire a writer. There is no path or credential in the request.
+    The daemon waits for a one-line JSON reply with `managed` set to
+    `ok`, `busy`, `retry`, `incomplete` or `conflict`. After `ok` it
+    sends a single byte on the same connection for each save (`S`)
+    or the final save and release (`F`), with one such reply each.
+    An older host cannot give the required answer. Only fixtures
+    select a managed run until the app offers Account Pool.
+  - The host pins and locks the program folder under
+    `$XDG_CONFIG_HOME/olo/managed`. It stages each generation in
+    `<program>/<generation>-<id>` with 0700 folders and 0600
+    sign-in files. The host writes `.writer` before acknowledging
+    the run. A dropped connection leaves the generation held.
+    On return, the host checks the files against the sealed revision
+    and the generation’s `.revision` receipt. If the receipt is one
+    write behind, the operation ID and the complete set must match.
+    A missing file, link, wrong owner or unsafe mode blocks the swap.
+    A downgrade holds this program because it carries `native`.
+  - The daemon watches the parent directory, including close-write
+    and rename. It asks for a full reread after lost events and on
+    exit. A personal terminal using that root gets to close on its
+    own. The worker waits on its process descriptor, checks for other
+    writers again and requests the final save. A conflict gets one
+    recheck and a transient final write error gets one retry. A busy
+    lock keeps the files for Retry without spending that retry.
+    The host clears the read buffers, parsed record strings and
+    ownership document strings on drop. JSON parsing can make
+    temporary copies. Neither worker retains a parsed sign-in while
+    waiting for an event.
   - The pool checks ownership before opening a tunnel, on each request
     over an existing connection and before a provider call, including a
     retry. A raw tunnel carries the client's own sign-in. The pool checks

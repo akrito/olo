@@ -1,6 +1,8 @@
 //! Each case runs against an empty pool in its own process. Compare
 //! sign-ins without putting the records in the test's failure output.
 use super::*;
+#[path = "writer_tests.rs"]
+mod writer_tests;
 use crate::{
     host::{Ask, answer},
     model::Credential,

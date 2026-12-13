@@ -6,7 +6,7 @@ use crate::{gateway::Shared, model::Provider, store::Store, upstream::jwt_claims
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Failure {
@@ -14,6 +14,8 @@ pub(crate) enum Failure {
     Stale,
     Duplicate,
     SharedRefresh,
+    Busy,
+    Temporary,
     Store,
 }
 
@@ -36,6 +38,26 @@ pub(crate) struct Record {
     pub auth: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<Value>,
+}
+
+// A watcher waits with only an operation ID and a revision. Clear the
+// sign-in strings as soon as each read or save finishes.
+pub(super) fn wipe(v: &mut Value) {
+    match v {
+        Value::String(s) => s.zeroize(),
+        Value::Object(fields) => fields.values_mut().for_each(wipe),
+        Value::Array(items) => items.iter_mut().for_each(wipe),
+        _ => {}
+    }
+}
+
+impl Drop for Record {
+    fn drop(&mut self) {
+        wipe(&mut self.auth);
+        if let Some(profile) = &mut self.metadata {
+            wipe(profile);
+        }
+    }
 }
 
 // Derive identity from the saved files so a second copy cannot disagree.
@@ -77,6 +99,25 @@ fn claude_profile(oauth: &Value, profile: &Value) -> Result<Value> {
 }
 
 impl Record {
+    pub(super) fn files(p: Provider, auth: Value, metadata: Option<Value>) -> Result<Self> {
+        let mut record = Record { revision: 0, operation: String::new(), auth, metadata };
+        if p == Provider::Claude {
+            let profile = record.metadata.as_mut().ok_or(Invalid)?;
+            let filtered = claude_profile(&record.auth["claudeAiOauth"], profile)?;
+            wipe(profile);
+            *profile = filtered;
+            let fields = record.auth.as_object_mut().ok_or(Invalid)?;
+            let oauth = fields.remove("claudeAiOauth").ok_or(Invalid)?;
+            wipe(&mut record.auth);
+            record.auth = Value::Object(serde_json::Map::from_iter([("claudeAiOauth".into(), oauth)]));
+        }
+        Ok(record)
+    }
+
+    pub(super) fn saved_by(&self, operation: &str) -> bool {
+        self.operation == operation
+    }
+
     fn identity(&self, p: Provider) -> Result<Identity<'_>> {
         let a = &self.auth;
         match p {
@@ -144,7 +185,7 @@ impl Record {
     }
 }
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -163,15 +204,20 @@ impl Accounts {
 
 /// Only pool code working on an owned folder gets the previous record.
 /// The daemon names an account by ID and generation.
+#[derive(Clone, Copy)]
 pub(crate) struct Account<'a> {
     pub provider: Provider,
     pub generation: u64,
     pub id: &'a str,
 }
 
+fn store_error(message: String) -> Failure {
+    if message == super::BUSY { Failure::Busy } else { Failure::Store }
+}
+
 impl Account<'_> {
     fn with_store<T>(&self, pool: &Shared, f: impl FnOnce(&Store, Document) -> Result<T>) -> Result<T> {
-        pool.ownership_step(false, |_| Ok(()), |store, ()| Ok(self.open(store).and_then(|doc| f(store, doc)))).map_err(|_| Failure::Store)?
+        pool.ownership_step(false, |_| Ok(()), |store, ()| Ok(self.open(store).and_then(|doc| f(store, doc)))).map_err(store_error)?
     }
 
     fn open(&self, store: &Store) -> Result<Document> {
@@ -187,23 +233,37 @@ impl Account<'_> {
         Ok(doc)
     }
 
+    pub fn active(&self, pool: &Shared) -> Result<Record> {
+        self.load(pool, true)
+    }
+
+    #[cfg(test)]
     pub fn read(&self, pool: &Shared) -> Result<Record> {
+        self.load(pool, false)
+    }
+
+    fn load(&self, pool: &Shared, active_only: bool) -> Result<Record> {
         self.with_store(pool, |_, doc| {
-            let value = &doc.programs[&self.provider]["native"]["records"][self.id];
+            let native = &doc.programs[&self.provider]["native"];
+            if active_only && native["active"] != self.id {
+                return Err(Stale);
+            }
+            let value = &native["records"][self.id];
             serde_json::from_value(value.clone()).map_err(|_| Stale)
         })
     }
 
-    pub fn save(&self, pool: &Shared, operation: &str, previous: Option<&Record>, mut auth: Value, mut metadata: Option<Value>) -> Result<u64> {
+    #[cfg(test)]
+    pub fn save(&self, pool: &Shared, operation: &str, previous: Option<&Record>, auth: Value, metadata: Option<Value>) -> Result<u64> {
+        self.commit(pool, operation, previous, Record::files(self.provider, auth, metadata)?)
+    }
+
+    pub(super) fn commit(&self, pool: &Shared, operation: &str, previous: Option<&Record>, mut new: Record) -> Result<u64> {
         require(valid_id(self.id) && !operation.is_empty())?;
-        if self.provider == Provider::Claude {
-            let oauth = &auth["claudeAiOauth"];
-            metadata = Some(claude_profile(oauth, metadata.as_ref().ok_or(Invalid)?)?);
-            auth = json!({"claudeAiOauth": oauth});
-        }
         let revision = previous.map_or(0, |r| r.revision).checked_add(1).ok_or(Stale)?;
-        let new = Record { revision, operation: operation.into(), auth, metadata };
-        let _folder = super::Change::lock_change().map_err(|_| Failure::Store)?;
+        new.revision = revision;
+        new.operation = operation.into();
+        let _folder = super::Change::lock_change().map_err(store_error)?;
         self.with_store(pool, |store, mut doc| {
             let identity = new.identity(self.provider)?;
             let refresh = new.refresh(self.provider)?;
@@ -244,9 +304,14 @@ impl Account<'_> {
                 return Err(SharedRefresh);
             }
             accounts.records.insert(self.id.to_owned(), new);
-            doc.programs.get_mut(&self.provider).ok_or(Stale)?["native"] = serde_json::to_value(accounts).map_err(|_| Invalid)?;
+            let native = &mut doc.programs.get_mut(&self.provider).ok_or(Stale)?["native"];
+            wipe(native);
+            *native = serde_json::to_value(accounts).map_err(|_| Invalid)?;
             let bytes = Zeroizing::new(serde_json::to_vec(&doc).map_err(|_| Invalid)?);
-            store.write_ownership(&bytes).map_err(|_| Failure::Store)?;
+            store.write_ownership_io(&bytes).map_err(|e| match e.kind() {
+                std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => Failure::Temporary,
+                _ => Failure::Store,
+            })?;
             Ok(revision)
         })
     }

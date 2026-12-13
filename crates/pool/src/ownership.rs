@@ -9,8 +9,9 @@ use std::{
 };
 
 #[path = "native.rs"]
-#[cfg_attr(not(test), expect(dead_code, reason = "Only fixtures save native sign-ins until managed folders use the store."))]
 pub(crate) mod native;
+#[path = "managed.rs"]
+pub(crate) mod managed;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -102,6 +103,14 @@ fn load() -> Result<Document, Hold> {
         return Err(Hold::Missing);
     }
     Ok(document)
+}
+
+impl Drop for Document {
+    fn drop(&mut self) {
+        for value in self.programs.values_mut() {
+            native::wipe(value);
+        }
+    }
 }
 
 impl Document {
@@ -247,13 +256,15 @@ pub struct Change {
     pub target: Mode,
 }
 
+pub(super) const BUSY: &str = "The pool store is busy.";
+
 impl Change {
     // Armada and the pool hold this folder shared while starting an
     // agent, installing credentials or handing over to another build.
     // The folder exists even before the first ownership record.
     fn lock_change() -> Result<std::fs::File, String> {
         let folder = std::fs::File::open(olo_xdg::config_dir()).map_err(|e| e.to_string())?;
-        folder.try_lock().map_err(|_| "The pool store is busy.")?;
+        folder.try_lock().map_err(|_| BUSY)?;
         Ok(folder)
     }
 
@@ -298,6 +309,7 @@ impl Change {
     /// program held even if there was no ownership file before the change.
     pub fn begin(&self, pool: &crate::gateway::Shared) -> Result<(), String> {
         let _folder = Self::lock_change()?;
+        let _idle = managed::idle(self.provider).map_err(|_| BUSY)?;
         let result = pool.ownership_step(
             false,
             |store| self.current(store),
@@ -331,6 +343,7 @@ impl Change {
     /// A return to Token Pool needs independent sign-ins.
     pub fn finish(&self, pool: &crate::gateway::Shared) -> Result<(), String> {
         let _folder = Self::lock_change()?;
+        let _idle = managed::idle(self.provider).map_err(|_| BUSY)?;
         let p = self.provider;
         let local = LOCAL.get().ok_or("The pool’s accounts aren’t open.")?;
         {

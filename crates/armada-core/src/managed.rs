@@ -1,0 +1,333 @@
+//! One private run. The daemon names a generation and waits for writers.
+//! Only the pool reads or writes the sign-in files.
+use super::{CliKind, PoolAt, WITHIN};
+use crate::{conversations::Store, skills};
+use olo_armada_pty::{Inherit, PtySpawnConfig, pty::{PROVIDER_KEYS, TOKEN_POOL_ENV_VARS}};
+use serde_json::json;
+use std::{
+    fs,
+    io::{self, BufRead, BufReader, Read, Write},
+    os::{fd::{AsRawFd, FromRawFd, OwnedFd}, unix::{ffi::OsStrExt, fs::MetadataExt, net::UnixStream}},
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+};
+use zeroize::Zeroizing;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum State {
+    Waiting,
+    Busy,
+    Retry,
+    Incomplete,
+    Conflict,
+    Override,
+    Uncertain,
+    Saved,
+}
+
+use State::{Busy, Conflict, Incomplete, Override, Retry, Saved, Uncertain, Waiting};
+type Result<T> = std::result::Result<T, State>;
+
+/// The only inputs to the host request. Neither side accepts a path.
+pub(crate) struct Selection<'a> {
+    pub cli: CliKind,
+    pub generation: u64,
+    pub id: &'a str,
+    pub operation: &'a str,
+}
+
+impl Selection<'_> {
+    fn root(&self, pool: &PoolAt, home: &Path) -> Result<PathBuf> {
+        let valid = |id: &str| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit());
+        if !super::PROGRAMS.contains(&self.cli) || self.generation == 0 || !valid(self.id) || !valid(self.operation) {
+            return Err(Conflict);
+        }
+        Ok(pool.folder(home).ok_or(Retry)?.join("managed").join(self.cli.as_str()).join(format!("{}-{}", self.generation, self.id)))
+    }
+
+    fn open(&self, pool: &PoolAt) -> Result<UnixStream> {
+        let request = json!({"do":"manage","run":{
+            "provider":self.cli.as_str(), "generation":self.generation, "id":self.id, "operation":self.operation
+        }});
+        let mut socket = UnixStream::connect(pool.host().ok_or(Retry)?).map_err(|_| Retry)?;
+        socket.set_read_timeout(Some(WITHIN)).map_err(|_| Retry)?;
+        socket.set_write_timeout(Some(WITHIN)).map_err(|_| Retry)?;
+        writeln!(socket, "{request}").map_err(|_| Retry)?;
+        response(&socket)?;
+        Ok(socket)
+    }
+}
+
+fn response(socket: &UnixStream) -> Result<()> {
+    let mut bytes = Vec::new();
+    BufReader::new(socket.take(128)).read_until(b'\n', &mut bytes).map_err(|_| Retry)?;
+    if bytes.last() != Some(&b'\n') {
+        return Err(Retry);
+    }
+    match serde_json::from_slice::<serde_json::Value>(&bytes).ok().as_ref().and_then(|v| v["managed"].as_str()) {
+        Some("ok") => Ok(()),
+        Some("incomplete") => Err(Incomplete),
+        Some("conflict") => Err(Conflict),
+        Some("busy") => Err(Busy),
+        _ => Err(Retry),
+    }
+}
+
+// A personal terminal can use the managed root without holding a file
+// open between rotations. Pin the process before checking its environment.
+// Never signal it. The worker wakes on exit and checks the whole set again.
+fn process(pid: i32) -> io::Result<OwnedFd> {
+    // SAFETY: pidfd_open takes a process number and flags, returning a new descriptor.
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the successful syscall returned a descriptor owned by us.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
+}
+
+fn using(pid: i32, root: &Path, key: &str) -> io::Result<Option<OwnedFd>> {
+    let dir = PathBuf::from(format!("/proc/{pid}"));
+    // SAFETY: geteuid has no preconditions.
+    if fs::metadata(&dir)?.uid() != unsafe { libc::geteuid() } {
+        return Ok(None);
+    }
+    let fd = process(pid)?;
+    let mut bytes = Zeroizing::new(Vec::new());
+    fs::File::open(dir.join("environ"))?.take(2_097_153).read_to_end(&mut bytes)?;
+    if bytes.len() > 2_097_152 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let prefix = format!("{key}=");
+    for field in bytes.split(|&b| b == 0) {
+        if let Some(value) = field.strip_prefix(prefix.as_bytes()) {
+            let path = Path::new(std::ffi::OsStr::from_bytes(value));
+            if !path.as_os_str().is_empty() && crate::same_place(&dir.join("cwd").join(path), root) {
+                return Ok(Some(fd));
+            }
+        }
+    }
+    for entry in fs::read_dir(dir.join("fd"))? {
+        match fs::read_link(entry?.path()) {
+            // A pool worker pins the directory itself. Only a file
+            // below it can be a pending credential write.
+            Ok(target) if target.starts_with(root) && target != root && !target.is_dir() => return Ok(Some(fd)),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(None)
+}
+
+fn variable(cli: CliKind) -> &'static str {
+    match cli {
+        CliKind::Codex => "CODEX_HOME",
+        CliKind::Claude => "CLAUDE_CONFIG_DIR",
+        _ => "HOME",
+    }
+}
+
+fn wait_for_writers(root: &Path, cli: CliKind, candidates: &impl Fn() -> Result<Vec<i32>>, report: &impl Fn(State)) -> Result<()> {
+    'scan: loop {
+        for pid in candidates()? {
+            if pid == std::process::id() as i32 {
+                continue;
+            }
+            let fd = match using(pid, root, variable(cli)) {
+                Ok(None) => continue,
+                Ok(Some(fd)) => fd,
+                Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) => continue,
+                Err(_) => return Err(Uncertain),
+            };
+            report(Waiting);
+            let mut event = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            loop {
+                // SAFETY: one writable pollfd, its descriptor held until poll returns.
+                if unsafe { libc::poll(&mut event, 1, -1) } > 0 && event.revents & (libc::POLLIN | libc::POLLHUP) != 0 {
+                    continue 'scan;
+                }
+                if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                    return Err(Uncertain);
+                }
+            }
+        }
+        return Ok(());
+    }
+}
+
+fn override_key(key: &str) -> bool {
+    let key = key.to_ascii_uppercase();
+    TOKEN_POOL_ENV_VARS.contains(&key.as_str()) || PROVIDER_KEYS.contains(&key.as_str())
+        || matches!(key.as_str(), "CODEX_HOME" | "CLAUDE_CONFIG_DIR" | "ANTHROPIC_AUTH_TOKEN" | "CLAUDE_CODE_OAUTH_TOKEN"
+            | "SSL_CERT_FILE" | "SSL_CERT_DIR" | "REQUESTS_CA_BUNDLE" | "CURL_CA_BUNDLE" | "GOOGLE_APPLICATION_CREDENTIALS"
+            | "CODEX_ACCESS_TOKEN" | "CODEX_API_KEY" | "OPENAI_ORG_ID" | "OPENAI_PROJECT_ID" | "DBUS_SESSION_BUS_ADDRESS")
+        || key.starts_with("CLAUDE_CODE_USE_") || key.starts_with("OLO_POOL_")
+}
+
+fn check_flags(cli: CliKind, args: &[String]) -> Result<()> {
+    let mut args = args.iter().skip(1);
+    while let Some(arg) = args.next() {
+        let flag = arg.split('=').next().unwrap();
+        if (cli != CliKind::Codex && flag == "-c") || (flag.starts_with("-p") && !flag.starts_with("--"))
+            || matches!(flag, "resume" | "fork" | "-r" | "--fork-session" | "--resume" | "--continue" | "--remote" | "--remote-auth-token-env" | "--cloud" | "--oss"
+            | "--local-provider" | "--profile" | "-p" | "--api-key" | "--auth" | "--config-dir") {
+            return Err(Override);
+        }
+        let config = if arg == "-c" || arg == "--config" {
+            Some(args.next().ok_or(Override)?.as_str())
+        } else {
+            arg.strip_prefix("--config=").or_else(|| arg.strip_prefix("-c").map(|s| s.trim_start_matches('=')))
+        };
+        if let Some(pair) = config {
+            let key = pair.split('=').next().unwrap().trim().trim_matches(['"', '\'']);
+            if matches!(key.split('.').next().unwrap(), "cli_auth_credentials_store" | "model_provider" | "model_providers"
+                | "forced_chatgpt_workspace_id" | "forced_login_method" | "chatgpt_base_url" | "openai_base_url" | "profile") {
+                return Err(Override);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn configure(cli: CliKind, root: &Path, cfg: &mut PtySpawnConfig, store: &mut Store, carried: &[skills::Skill]) -> Result<()> {
+    if cfg.env.keys().any(|k| override_key(k)) || cfg.personal || cfg.inherit == Inherit::Whole
+        || cfg.env.get("HOME").is_none_or(|home| Path::new(home) != store.home)
+    {
+        return Err(Override);
+    }
+    check_flags(cli, &cfg.argv)?;
+    if cli == CliKind::Codex {
+        let at = cfg.argv.iter().position(|arg| arg == "--").unwrap_or(cfg.argv.len());
+        if !cfg.argv[..at].iter().any(|arg| arg == "--no-daemon") {
+            return Err(Override);
+        }
+        cfg.argv.splice(at..at, ["-c".into(), r#"cli_auth_credentials_store="file""#.into()]);
+    }
+    cfg.allow_token_pool = false;
+    let mut env = cfg.environment();
+    env.retain(|k, _| !override_key(k));
+    env.insert(variable(cli).into(), root.to_str().ok_or(Override)?.to_owned());
+    if cli == CliKind::Antigravity {
+        for key in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"] {
+            env.remove(key);
+        }
+        // An empty address lets the client look for a real keyring.
+        env.insert("DBUS_SESSION_BUS_ADDRESS".into(), "unix:path=/dev/null".into());
+    }
+    let folder = match cli {
+        CliKind::Claude | CliKind::Codex => root.join("skills"),
+        CliKind::Antigravity => root.join(".agents/skills"),
+        _ => return Err(Override),
+    };
+    let parents = [folder.parent().ok_or(Override)?.to_owned(), folder.clone()];
+    for path in parents.into_iter().chain(carried.iter().map(|skill| folder.join(skill.name))) {
+        match fs::symlink_metadata(path) {
+            Ok(m) if m.is_dir() => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            _ => return Err(Override),
+        }
+    }
+    skills::install(&folder, carried).map_err(|_| Retry)?;
+    store.managed(cli, root);
+    cfg.inherit = Inherit::Nothing;
+    cfg.env = env;
+    Ok(())
+}
+
+enum Event {
+    Files,
+    Finish,
+}
+
+#[must_use]
+pub(crate) struct Session {
+    watch: olo_watch::Watch,
+    events: mpsc::SyncSender<Event>,
+    worker: thread::JoinHandle<Result<()>>,
+}
+
+impl Session {
+    // Called on a worker after the supervised program and its children
+    // have exited. Only an explicit finish may release this generation.
+    // A lost session closes the socket, leaving the pool's marker intact.
+    pub fn finish(self) -> Result<()> {
+        drop(self.watch);
+        self.events.send(Event::Finish).map_err(|_| Retry)?;
+        self.worker.join().unwrap_or(Err(Uncertain))
+    }
+}
+
+#[cfg(not(test))]
+fn processes() -> Result<Vec<i32>> {
+    let mut pids = Vec::new();
+    for entry in fs::read_dir("/proc").map_err(|_| Uncertain)? {
+        if let Ok(pid) = entry.map_err(|_| Uncertain)?.file_name().to_string_lossy().parse() {
+            pids.push(pid);
+        }
+    }
+    Ok(pids)
+}
+
+pub(crate) struct Launch<'a> {
+    pub selection: Selection<'a>,
+    pub pool: &'a PoolAt,
+    pub home: &'a Path,
+    pub carried: &'a [skills::Skill],
+}
+
+impl Launch<'_> {
+    #[cfg(not(test))]
+    pub fn prepare(&self, cfg: &mut PtySpawnConfig, store: &mut Store, report: impl Fn(State) + Send + 'static) -> Result<Session> {
+        self.prepare_with(cfg, store, report, processes)
+    }
+
+    fn prepare_with(
+        &self,
+        cfg: &mut PtySpawnConfig,
+        store: &mut Store,
+        report: impl Fn(State) + Send + 'static,
+        candidates: impl Fn() -> Result<Vec<i32>> + Send + 'static,
+    ) -> Result<Session> {
+        let cli = self.selection.cli;
+        let root = self.selection.root(self.pool, self.home)?;
+        if root.try_exists().map_err(|_| Uncertain)? {
+            wait_for_writers(&root, cli, &candidates, &report)?;
+        }
+        let mut stream = self.selection.open(self.pool)?;
+        let (host, _) = crate::endpoints::peer_cred(&stream).ok_or(Uncertain)?;
+        configure(cli, &root, cfg, store, self.carried)?;
+        let dir = if cli == CliKind::Antigravity { root.join(".gemini/antigravity-cli") } else { root.clone() };
+        let (tx, rx) = mpsc::sync_channel(1);
+        let events = tx.clone();
+        // Catch writes between the pool's initial read and registration.
+        let _ = events.try_send(Event::Files);
+        let watch = olo_watch::watch_dir_entries([dir], &["auth.json", ".credentials.json", ".claude.json", "antigravity-oauth-token"], move |_| {
+            let _ = tx.try_send(Event::Files);
+        }).ok_or(Uncertain)?;
+
+        let worker = thread::Builder::new().name("managed-writer".into()).spawn(move || {
+            let mut send = |command| {
+                stream.write_all(&[command]).map_err(|_| Retry)?;
+                response(&stream)
+            };
+            while let Event::Files = rx.recv().map_err(|_| Uncertain)? {
+                report(send(b'S').err().unwrap_or(Saved));
+            }
+            // The pool pins this directory until F. Its descriptor does
+            // not belong to a personal terminal.
+            let others = || candidates().map(|mut pids| {
+                pids.retain(|&pid| pid != host as i32);
+                pids
+            });
+            let result = wait_for_writers(&root, cli, &others, &report).and_then(|()| send(b'F'));
+            report(result.err().unwrap_or(Saved));
+            result
+        }).map_err(|_| Uncertain)?;
+        Ok(Session { watch, events, worker })
+    }
+}
+
+#[cfg(test)]
+#[path = "managed_tests.rs"]
+mod tests;

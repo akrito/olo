@@ -8753,8 +8753,10 @@ above is of the days before). What met:
   `codex features list` shows what a start's `-c` makes of them
   (give it a `CODEX_HOME` of your own: it writes there).
 - **Codex 0.174 on the mock: what the C2 proofs found (2026-12-08).**
-  Any `-c`, or the hidden `--no-daemon`, runs it without the account's
-  shared background server; a plain start leaves that server running
+  Any `-c`, or `--no-daemon`, runs it without the account's shared
+  background server. Codex CLI 0.177.4 lists `--no-daemon` in both
+  `codex --help` and `codex resume --help` (checked on 2026-12-13).
+  On 0.174 a plain start leaves that server running
   (two processes under `CODEX_HOME/packages/app-server-daemon`), and it
   holds a conversation 30 to 60 s after its screen ends, so a resume
   then meets "🔒 This conversation is open in another app". A folder is

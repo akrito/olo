@@ -1238,7 +1238,6 @@ pub fn claude_project_key(cwd: &str) -> String {
 /// 485 MB was read whole two or three times at each start and turn's end to count its
 /// lines, 2026-12-08).
 pub fn probe_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_id: &str) -> ConversationProbe {
-    let home = store.home.as_path();
     let mut probe = ConversationProbe { conversation_id: conversation_id.to_owned(), ..Default::default() };
     let take = |probe: &mut ConversationProbe, p: PathBuf| {
         probe.found = true;
@@ -1248,7 +1247,7 @@ pub fn probe_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_i
     };
     match cli {
         CliKind::Claude => {
-            let p = claude_transcript(home, cwd, conversation_id);
+            let p = store.claude_transcript(cwd, conversation_id);
             if p.is_file() {
                 take(&mut probe, p);
             }
@@ -1423,7 +1422,7 @@ pub fn import_session(cli: CliKind, source_home: &Path, target: &Store, conversa
             if !src_file.is_file() {
                 return Err(format!("source Claude transcript not found: {}", src_file.display()));
             }
-            let dst_file = claude_transcript(&target.home, target_cwd, conversation_id);
+            let dst_file = target.claude_transcript(target_cwd, conversation_id);
             if same_file(&src_file, &dst_file) {
                 return if moved { Err(same_file_moved(&src_file)) } else { Ok(imported(dst_file, true)) };
             }

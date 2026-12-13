@@ -17,6 +17,10 @@ use std::time::Duration;
 use olo_armada_proto::{ACCOUNT_POOL_REVISION, AccountHold, AccountReason, CliKind, PoolAccountInfo, PoolStatus};
 use serde_json::{Value, json};
 
+#[path = "managed.rs"]
+#[cfg_attr(not(test), expect(dead_code, reason = "The managed launch path has no selector yet."))]
+pub(crate) mod managed;
+
 /// How long the pool has to answer the daemon.
 const WITHIN: Duration = Duration::from_secs(20);
 /// The most of an answer that is read (a status carries each account's recent requests).

@@ -642,6 +642,13 @@ fn listen(shared: Arc<Shared>, path: PathBuf, take_over: bool) -> std::io::Resul
             let ask = match serde_json::from_str::<Ask>(line.trim()) {
                 Ok(ask) => ask,
                 Err(e) => {
+                    if !take_over && let Ok(request) = serde_json::from_str::<crate::ownership::managed::Request>(&line) {
+                        let pool = shared.clone();
+                        let _ = std::thread::Builder::new().name("pool-writer".into()).spawn(move || {
+                            let _ = crate::ownership::managed::serve(&pool, stream, request);
+                        });
+                        continue;
+                    }
                     reply(&mut stream, json!({"error": format!("not understood: {e}"), "version": VERSION}));
                     continue;
                 }

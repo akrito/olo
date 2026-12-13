@@ -59,7 +59,7 @@ use serde_json::{Value, json};
 use super::{ArmadaEngine, RunWork, process_below};
 use crate::conversations::{Owner, Store, claude_derived_from, claude_forked_from, head_objects};
 use crate::db::StoredAgent;
-use crate::harness::{claude_project_key, claude_transcript};
+use crate::harness::claude_project_key;
 
 /// The programs a hook may be run by between it and its harness, by their names.
 const SHELLS: &[&str] = &["sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "busybox", "brush", "fish"];
@@ -855,7 +855,7 @@ impl ArmadaEngine {
         let cwd = &stored.manifest.cwd;
         match stored.manifest.cli {
             CliKind::Claude => {
-                let record = claude_transcript(&store.home, cwd, id);
+                let record = store.claude_transcript(cwd, id);
                 if !record.is_file() {
                     return refused(format!("Claude Code has no conversation {id} of {cwd}: its record would be {}", record.display()));
                 }

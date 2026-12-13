@@ -281,23 +281,20 @@ fn env_key_allowed(k: &str) -> bool {
     k.starts_with("LC_") || BASE_ENV_ALLOWLIST.contains(&k)
 }
 
-impl SpawnedPty {
-    /// Spawn a process inside a new Linux PTY, under its init.
-    pub fn spawn(cfg: &PtySpawnConfig) -> Result<Self, PtyError> {
-        if cfg.argv.is_empty() {
-            return Err(PtyError::EmptyArgv);
-        }
-
+impl PtySpawnConfig {
+    /// Including the manifest's final overrides. A private run can check
+    /// this map and use it with Inherit::Nothing to freeze its decision.
+    pub fn environment(&self) -> BTreeMap<String, String> {
         // Construct clean child environment from an explicit allowlist before fork (no heap allocs after fork).
-        let mut merged_env: BTreeMap<String, String> = match cfg.inherit {
+        let mut merged_env: BTreeMap<String, String> = match self.inherit {
             Inherit::Allowlisted => std::env::vars().filter(|(k, _)| env_key_allowed(k)).collect(),
             Inherit::Whole => std::env::vars().collect(),
             Inherit::Nothing => BTreeMap::new(),
         };
-        for k in &cfg.env_strip {
+        for k in &self.env_strip {
             merged_env.remove(k);
         }
-        if !cfg.allow_token_pool {
+        if !self.allow_token_pool {
             for &k in TOKEN_POOL_ENV_VARS {
                 merged_env.remove(k);
             }
@@ -305,9 +302,21 @@ impl SpawnedPty {
         // Standard terminal identity for rich TUIs (Claude Code, Codex, Antigravity, Pi).
         merged_env.entry("TERM".into()).or_insert_with(|| "xterm-256color".into());
         merged_env.entry("COLORTERM".into()).or_insert_with(|| "truecolor".into());
-        for (k, v) in &cfg.env {
+        for (k, v) in &self.env {
             merged_env.insert(k.clone(), v.clone());
         }
+        merged_env
+    }
+}
+
+impl SpawnedPty {
+    /// Spawn a process inside a new Linux PTY, under its init.
+    pub fn spawn(cfg: &PtySpawnConfig) -> Result<Self, PtyError> {
+        if cfg.argv.is_empty() {
+            return Err(PtyError::EmptyArgv);
+        }
+
+        let merged_env = cfg.environment();
 
         // (Under its init, which runs the workload with the environment it is given.)
         let (program, argv) = match &cfg.init {

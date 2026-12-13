@@ -753,13 +753,21 @@ impl Store {
     }
 
     pub(crate) fn write_ownership(&self, doc: &[u8]) -> Result<(), String> {
+        self.write_ownership_io(doc).map_err(|e| e.to_string())
+    }
+
+    pub(crate) fn write_ownership_io(&self, doc: &[u8]) -> std::io::Result<()> {
         let file = self.path.with_file_name(OWNERS);
+        #[cfg(test)]
+        if let Some(kind) = tests::WRITE_ERRORS.with(|errors| errors.borrow_mut().pop()) {
+            return Err(kind.into());
+        }
         let bytes = seal_as(OWNER_MAGIC, &self.key, doc);
         if bytes.len() as u64 > MOST {
-            return Err("The pool ownership record is too large.".into());
+            return Err(std::io::Error::other("The pool ownership record is too large."));
         }
-        write_private(&file, &bytes).map_err(|e| e.to_string())?;
-        std::fs::File::open(file.parent().unwrap()).and_then(|d| d.sync_all()).map_err(|e| e.to_string())
+        write_private(&file, &bytes)?;
+        std::fs::File::open(file.parent().unwrap())?.sync_all()
     }
 }
 
@@ -773,6 +781,7 @@ mod tests {
     // Only the thread testing contention holds a file here. Release
     // it after the first failed flock, before the waiter retries.
     thread_local! {
+        pub(super) static WRITE_ERRORS: std::cell::RefCell<Vec<std::io::ErrorKind>> = const { std::cell::RefCell::new(Vec::new()) };
         pub(super) static RELEASE_ON_RETRY: std::cell::Cell<Option<std::fs::File>> = const { std::cell::Cell::new(None) };
     }
 

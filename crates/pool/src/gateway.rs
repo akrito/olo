@@ -1668,7 +1668,6 @@ impl Shared {
     }
 
     // Include renewals still waiting for the next save.
-    #[cfg_attr(not(test), expect(dead_code, reason = "Only fixtures save native sign-ins until managed folders use the store."))]
     pub(crate) fn uses_refresh(&self, refresh: &str) -> bool {
         self.pool.lock().unwrap().saved.credentials.values().any(|c| c.refresh.as_deref() == Some(refresh))
     }
@@ -1678,7 +1677,7 @@ impl Shared {
     pub(crate) fn ownership_step<T, R>(&self, flush: bool, validate: impl FnOnce(&Store) -> Result<T, String>, apply: impl FnOnce(&Store, T) -> Result<R, String>) -> Result<R, String> {
         let path = crate::store::path().with_extension("lock");
         let lock = if flush { crate::store::lock_at(&path) } else { crate::store::lock_within(&path, Duration::ZERO) };
-        let _held = lock.ok_or("The pool store is busy.")?;
+        let _held = lock.ok_or(crate::ownership::BUSY)?;
         if self.drain.draining() || self.drain.overlapping() {
             return Err("Wait for the pool upgrade to finish.".into());
         }
