@@ -4,8 +4,9 @@
 //! is one, the shutter with Photo and Video beside it, the timer, and the
 //! camera when there are several. Photos are JPEGs in the Pictures folder and videos
 //! MP4s (H.264, the microphone in AAC) in the Videos folder, saved as the
-//! camera sees, while the preview is mirrored. The camera streams only
-//! while the window is shown, or while a video records.
+//! preview shows them: mirrored, unless Camera ▸ Mirror Preview is off for
+//! that camera. The camera streams only while the window is shown, or
+//! while a video records.
 //!
 //! For agents and scripts:
 //!
@@ -14,8 +15,8 @@
 //!   photo and `olo-camera --video --seconds N [--camera ID] [--to PATH]`
 //!   records a video, `ID` a camera's key, node or name. Each opens the
 //!   window and counts down from at least 3 first, so the person sees the
-//!   camera on, then prints the file's path as JSON, or why it couldn't
-//!   (a camera that isn't connected among them).
+//!   camera on, then prints the file's path and whether it is mirrored as
+//!   JSON, or why it couldn't (a camera that isn't connected among them).
 //!
 //! `OLO_CAMERA_FAKE` gives Camera stand-ins instead (`olo_camera::Source`).
 

@@ -16973,16 +16973,17 @@ recording's bubble does.
   Photo and Video beside it, and the timer (Off, 3 Seconds, 10 Seconds)
   is on the right. The picture keeps its shape, centred on a grey that
   stays the same in every theme, so its colours look the same in each.
-  The preview is mirrored; Camera ▸ Mirror Preview turns that off for
-  the camera shown. Photos and videos are always saved as the camera
-  sees. Space or Return is the shutter. The window opens at 720 × 480
+  The preview is mirrored, and photos and videos are saved as the
+  preview shows them, as Photo Booth saves them. Camera ▸ Mirror Preview
+  turns the mirroring off for the camera shown, in the preview and in
+  what it saves. Space or Return is the shutter. The window opens at 720 × 480
   points and keeps its size; under 660 points wide the camera field
   leaves the bar for the Camera menu, and under 480 the timer does too.
 - **Keys** (`olo_protocol::app_keys`): ⌘T takes a photo, as in Photo
   Booth; ⇧⌘R starts and stops a recording; ⇧⌘] moves to the next
-  camera. While a video records, the camera and the mode stay as they
-  are: their menu items and fields are disabled, and the view refuses a
-  command that would change them.
+  camera. While a video records, the camera, the mode and the mirroring
+  stay as they are: their menu items and fields are disabled, and the
+  view refuses a command that would change them.
 - **A countdown and a flash.** With a timer, the count is drawn over the
   preview on a dark disc, a number a second. A photo flashes the preview
   white for 120 ms. A recording shows its time at the top of the
@@ -16992,7 +16993,13 @@ recording's bubble does.
   14.03.22.jpg`, `Video 2026-12-12 at 14.03.22.mp4`, with " (2)" after a
   name already taken). A video is H.264 from OpenH264 at 30 frames a
   second, each frame lasting until the next comes, with the microphone in
-  AAC through `olo_video::sound`. With no sound server it is recorded
+  AAC through `olo_video::sound`. The encoder runs in OpenH264's camera
+  mode, held to the bitrate `olo_video::bitrate` gives (6.2 Mbit/s at
+  1920 × 1080: `H264::for_camera`). The screen mode Screenshot uses keeps
+  each frame's quality whatever it costs, and a camera's noise changes
+  every pixel of every frame, so it came to 25 Mbit/s. A mirrored video
+  is flipped in the copy the encoder makes of each frame
+  (`H264::mirror`). With no sound server it is recorded
   without sound, and the log says so. Edit ▸ Copy copies the last photo.
 - **When the camera is on.** Only while the window is shown. Closing the
   window, minimizing it or leaving its workspace ends the stream
@@ -17009,8 +17016,9 @@ recording's bubble does.
   back. A camera removed while it records ends the recording, the video
   saved up to then, and the window says so. The camera, the mode, the
   timer and the cameras not mirrored are kept in its store
-  (`camera.json` in the state folder); a capture asked for on the
-  command line keeps nothing.
+  (`camera.json` in the state folder). A capture asked for on the
+  command line keeps nothing, and reads only which cameras aren't
+  mirrored.
 - **Problems.** Each `olo_camera::Error` has its own words in the
   window's middle (the kit's `EmptyState`): no camera, a camera that
   isn't connected, another program using it, not allowed to open it, a
@@ -17033,8 +17041,9 @@ recording's bubble does.
   PATH]` records a video, where `ID` is a key, a node or a name. Each
   opens the window and counts down from at least 3, so the person sees
   the camera on and what it sees first, then prints one line of JSON:
-  the file's `path`, its `bytes`, a video's `seconds` and the `camera`'s
-  key and name, or an `error`, with exit status 1. A camera asked for
+  the file's `path`, its `bytes`, a video's `seconds`, whether it is
+  `mirrored` and the `camera`'s key and name, or an `error`, with exit
+  status 1. A camera asked for
   that isn't connected is an error, never a capture with another.
 - **Stand-ins.** `OLO_CAMERA_FAKE=1` gives Camera one stand-in, "Test
   Camera"; `tools/dev/ui-lint` runs Camera with it. Set to a folder,

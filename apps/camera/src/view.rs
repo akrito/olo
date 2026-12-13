@@ -146,7 +146,12 @@ pub struct Camera {
 
 impl Camera {
     pub fn new(source: Source, store: Option<PathBuf>, asked: Option<Asked>, cx: &mut Cx<Self>) -> Camera {
-        let saved: Saved = olo_kit::restored_state().and_then(|s| serde_json::from_str(&s).ok()).or_else(|| store.as_deref().and_then(olo_kit::store::load)).unwrap_or_default();
+        let mut saved: Saved = olo_kit::restored_state().and_then(|s| serde_json::from_str(&s).ok()).or_else(|| store.as_deref().and_then(olo_kit::store::load)).unwrap_or_default();
+        // (A capture of the command line's keeps nothing, but is mirrored
+        // or not as the person set that camera.)
+        if asked.is_some() {
+            saved.unmirrored = olo_kit::store::load::<Saved>(&crate::store_path()).map(|s| s.unmirrored).unwrap_or_default();
+        }
         let to = cx.messenger();
         if let Err(e) = source.watch(move || to.send(Msg::Changed)) {
             eprintln!("olo-camera: cameras connected later won't be seen: {e}");
@@ -371,8 +376,9 @@ impl Camera {
     fn photo(&mut self, frame: Frame, cx: &mut Cx<Self>) {
         match self.photo_for {
             PhotoFor::Thumb => {
+                let mirrored = self.mirrored();
                 if let Some(last) = &mut self.last {
-                    last.square = middle_square(&frame);
+                    last.square = middle_square(&frame, mirrored);
                     last.thumb = None;
                 }
             }
@@ -380,10 +386,11 @@ impl Camera {
                 self.flash = true;
                 cx.after(Duration::from_millis(120), Msg::FlashOff);
                 let to = self.asked.as_ref().and_then(|a| a.to.clone());
+                let mirrored = self.mirrored();
                 cx.work(
                     move || {
-                        let path = save_photo(&frame, to)?;
-                        Ok((path, middle_square(&frame)))
+                        let path = save_photo(&frame, mirrored, to)?;
+                        Ok((path, middle_square(&frame, mirrored)))
                     },
                     Msg::PhotoSaved,
                 );
@@ -394,7 +401,8 @@ impl Camera {
     fn start_recording(&mut self, cx: &mut Cx<Self>) {
         let Some((info, size)) = self.opened().cloned() else { return };
         let to = self.asked.as_ref().and_then(|a| a.to.clone());
-        let started = new_file(to, "VIDEOS", "Videos", "Video", "mp4").and_then(|(path, file)| Recording::start(path, file, size, true));
+        let mirrored = self.mirrored();
+        let started = new_file(to, "VIDEOS", "Videos", "Video", "mp4").and_then(|(path, file)| Recording::start(path, file, size, true, mirrored));
         let (recording, feed) = match started {
             Ok(r) => r,
             Err(e) => {
@@ -494,7 +502,7 @@ impl Camera {
             .separator()
             .item("Mirror Preview", "mirror")
             .checked(self.mirrored())
-            .enabled(self.current().is_some());
+            .enabled(self.current().is_some() && !recording);
         vec![
             Menu::new("File")
                 .app_items(None)
@@ -714,7 +722,7 @@ impl View for Camera {
             Msg::FlashOff => self.flash = false,
             Msg::PhotoSaved(saved) => {
                 if self.asked.is_some() {
-                    return answer(saved.map(|(p, _)| (p, self.opened().map(|(i, _)| i.clone()), None)));
+                    return answer(saved.map(|(p, _)| (p, self.opened().map(|(i, _)| i.clone()), None, self.mirrored())));
                 }
                 match saved {
                     Ok((path, square)) => self.last = Some(Last { path, square, thumb: None }),
@@ -724,7 +732,7 @@ impl View for Camera {
             }
             Msg::VideoSaved(saved) => {
                 if self.asked.is_some() {
-                    return answer(saved.map(|s| (s.path, self.opened().map(|(i, _)| i.clone()), Some(s.seconds))));
+                    return answer(saved.map(|s| (s.path, self.opened().map(|(i, _)| i.clone()), Some(s.seconds), self.mirrored())));
                 }
                 if let Err(e) = saved {
                     self.note = Some(tr!("The video couldn’t be saved: {}", e).to_string());
@@ -785,7 +793,10 @@ impl View for Camera {
             "timer-3" => self.message(Msg::Timer(3), cx),
             "timer-10" => self.message(Msg::Timer(10), cx),
             "mirror" => {
-                if let Some(key) = self.current().map(str::to_owned) {
+                // (A video is mirrored or not from its start to its end.)
+                if self.recording.is_none()
+                    && let Some(key) = self.current().map(str::to_owned)
+                {
                     if !self.unmirrored.remove(&key) {
                         self.unmirrored.insert(key);
                     }
@@ -876,13 +887,13 @@ impl Drop for Camera {
 
 /// `frame`'s middle square, as saved (not mirrored), at most 256 pixels
 /// a side: enough for the bar's thumbnail at any scale.
-fn middle_square(frame: &Frame) -> Option<Frame> {
+fn middle_square(frame: &Frame, mirrored: bool) -> Option<Frame> {
     let s = frame.width.min(frame.height) as usize;
     let (x0, y0) = ((frame.width as usize - s) / 2, (frame.height as usize - s) / 2);
     let row = frame.width as usize * 4;
     let bgra = (y0..y0 + s).flat_map(|y| frame.bgra.get(y * row + x0 * 4..y * row + (x0 + s) * 4).unwrap_or(&[]).iter().copied()).collect();
     let side = (s as u32).min(256);
-    let small = stream::fit(&Frame { width: s as u32, height: s as u32, bgra }, (side, side), false)?;
+    let small = stream::fit(&Frame { width: s as u32, height: s as u32, bgra }, (side, side), mirrored)?;
     Some(Frame { width: small.width(), height: small.height(), bgra: small.into_raw() })
 }
 
@@ -974,11 +985,20 @@ pub fn new_file(to: Option<PathBuf>, folder: &str, fallback: &str, what: &str, e
     Err(format!("{}: no free name for {stem}", dir.display()))
 }
 
-/// `frame` as a JPEG, as the camera sees it (not mirrored), in a new file.
-fn save_photo(frame: &Frame, to: Option<PathBuf>) -> Result<PathBuf, String> {
+/// `frame` as a JPEG in a new file, flipped left to right when
+/// `mirrored`, as the preview shows it.
+fn save_photo(frame: &Frame, mirrored: bool, to: Option<PathBuf>) -> Result<PathBuf, String> {
     use std::io::Write as _;
     let (path, file) = new_file(to, "PICTURES", "Pictures", "Photo", "jpg")?;
-    let rgb: Vec<u8> = frame.bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
+    let mut rgb = Vec::with_capacity(frame.width as usize * frame.height as usize * 3);
+    for row in frame.bgra.chunks_exact(frame.width as usize * 4) {
+        let pixels = row.as_chunks::<4>().0;
+        if mirrored {
+            rgb.extend(pixels.iter().rev().flat_map(|p| [p[2], p[1], p[0]]));
+        } else {
+            rgb.extend(pixels.iter().flat_map(|p| [p[2], p[1], p[0]]));
+        }
+    }
     let written = (|| -> Result<(), String> {
         let mut w = std::io::BufWriter::new(&file);
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut w, 92).encode(&rgb, frame.width, frame.height, image::ExtendedColorType::Rgb8).map_err(|e| e.to_string())?;
@@ -995,12 +1015,13 @@ fn save_photo(frame: &Frame, to: Option<PathBuf>) -> Result<PathBuf, String> {
 
 /// A command-line capture's answer, printed as JSON, and the program ends
 /// (with 1 when it failed).
-fn answer(result: Result<(PathBuf, Option<Info>, Option<f64>), String>) {
+fn answer(result: Result<(PathBuf, Option<Info>, Option<f64>, bool), String>) {
     let line = match &result {
-        Ok((path, info, seconds)) => serde_json::json!({
+        Ok((path, info, seconds, mirrored)) => serde_json::json!({
             "path": path,
             "seconds": seconds,
             "bytes": std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
+            "mirrored": mirrored,
             "camera": info.as_ref().map(|i| serde_json::json!({ "key": i.key, "name": i.name })),
         }),
         Err(e) => serde_json::json!({ "error": e }),

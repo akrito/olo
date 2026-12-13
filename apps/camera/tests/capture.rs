@@ -101,22 +101,56 @@ fn wait_for(what: &str, ready: impl Fn() -> bool) {
     }
 }
 
-/// The shutter saves the picture as the camera sees it, not as the
-/// mirrored preview shows it, at the size the camera streams. The
-/// stand-in's red rises from left to right, so the left edge must be the
-/// darker. A mirrored save would swap them.
+/// Photos and videos are saved as the preview shows them, at the size the
+/// camera streams: mirrored, as Photo Booth saves them, unless Camera ▸
+/// Mirror Preview is off for that camera. The stand-in's red rises from
+/// left to right, so a mirrored capture has the brighter red at its left
+/// edge.
 #[test]
-fn a_photo_is_saved_as_the_camera_sees_it() {
-    let rig = Rig::new();
-    let to = rig.path("photo.jpg");
-    let said = answer(rig.camera(&["--photo", "--to", to.to_str().unwrap()]));
-    assert_eq!(said["path"].as_str().map(Path::new), Some(to.as_path()), "{said}");
-    assert_eq!(said["camera"]["name"], "Test Camera");
-    let photo = image::open(&to).unwrap().to_rgb8();
-    assert_eq!(photo.dimensions(), (1920, 1080), "the size the stand-in streams");
-    let y = photo.height() / 2;
-    let (left, right) = (photo.get_pixel(2, y)[0], photo.get_pixel(photo.width() - 3, y)[0]);
-    assert!(left + 60 < right, "the left edge's red ({left}) is darker than the right's ({right})");
+fn a_capture_is_saved_as_its_preview_shows_it() {
+    // (A rig for each, so the three captures run at once.)
+    let (photo, video, unmirrored) = (Rig::new(), Rig::new(), Rig::new());
+    std::fs::create_dir_all(unmirrored.path("home/state/olo")).unwrap();
+    std::fs::write(unmirrored.path("home/state/olo/camera.json"), r#"{"camera":null,"mode":"Photo","timer":0,"unmirrored":["a"]}"#).unwrap();
+    let runs: [(&Rig, &str, &[&str]); 3] = [(&photo, "photo.jpg", &["--photo"]), (&video, "video.mp4", &["--video", "--seconds", "1"]), (&unmirrored, "photo.jpg", &["--photo"])];
+    let children: Vec<Child> = runs
+        .iter()
+        .map(|(rig, name, args)| {
+            let to = rig.path(name);
+            rig.camera(&[args, &["--to", to.to_str().unwrap()][..]].concat())
+        })
+        .collect();
+    let said: Vec<serde_json::Value> = children.into_iter().map(answer).collect();
+    // The red at the left and right edges of the middle row.
+    let edges = |rgb: &[u8], w: usize, h: usize| {
+        let row = &rgb[h / 2 * w * 3..][..w * 3];
+        (row[2 * 3], row[(w - 3) * 3])
+    };
+    let read_photo = |rig: &Rig| {
+        let p = image::open(rig.path("photo.jpg")).unwrap().to_rgb8();
+        assert_eq!(p.dimensions(), (1920, 1080), "the size the stand-in streams");
+        edges(p.as_raw(), 1920, 1080)
+    };
+
+    assert_eq!(said[0]["mirrored"], true, "{}", said[0]);
+    let (left, right) = read_photo(&photo);
+    assert!(left > right + 60, "a photo mirrored: its left edge's red ({left}) is brighter than the right's ({right})");
+
+    assert_eq!(said[1]["mirrored"], true, "{}", said[1]);
+    let clip = olo_video::read::Video::open(&video.path("video.mp4")).unwrap();
+    assert_eq!((clip.width, clip.height), (1920, 1080));
+    let mut first = None;
+    clip.each_picture(&AtomicBool::new(false), &mut |_, _, rgb| {
+        first.get_or_insert_with(|| edges(rgb, 1920, 1080));
+        Ok(())
+    })
+    .unwrap();
+    let (left, right) = first.expect("a picture in the video");
+    assert!(left > right + 60, "a video mirrored: its left edge's red ({left}) is brighter than the right's ({right})");
+
+    assert_eq!(said[2]["mirrored"], false, "{}", said[2]);
+    let (left, right) = read_photo(&unmirrored);
+    assert!(left + 60 < right, "Mirror Preview off: the left edge's red ({left}) is darker than the right's ({right})");
 }
 
 /// A camera unplugged while it records ends the recording, and what was
@@ -145,10 +179,11 @@ fn a_video_cut_short_by_its_camera_is_finished() {
     assert!(pictures > 0, "the frames decode");
 }
 
-/// A video is of the camera it started with: while it records, an
-/// agent's command to choose another camera (the menu item is disabled,
-/// but a command still reaches the window) leaves it on the first, and
-/// isn't kept to take effect later either.
+/// A video is of the camera it started with, mirrored or not from start
+/// to end: while it records, an agent's commands to choose another camera
+/// and to turn Mirror Preview off (the menu items are disabled, but a
+/// command still reaches the window) leave it as it was, and aren't kept
+/// to take effect later either.
 #[test]
 fn a_recording_keeps_its_camera() {
     let rig = Rig::new();
@@ -171,6 +206,7 @@ fn a_recording_keeps_its_camera() {
     let video = || std::fs::read_dir(&videos).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()).map(|e| e.path());
     wait_for("frames in the video", || video().and_then(|v| std::fs::metadata(v).ok()).is_some_and(|m| m.len() > 20_000));
     ask(&run, pid, serde_json::json!({ "invoke": "camera:b" }));
+    ask(&run, pid, serde_json::json!({ "invoke": "mirror" }));
     assert_eq!(checked(), ["Test Camera"], "the camera recording is still the one shown");
     // (Quit finishes the video first.)
     ask(&run, pid, serde_json::json!({ "invoke": "quit" }));
@@ -185,6 +221,7 @@ fn a_recording_keeps_its_camera() {
     // (No store at all: nothing chosen to keep.)
     let kept: serde_json::Value = std::fs::read_to_string(rig.path("home/state/olo/camera.json")).map_or(serde_json::Value::Null, |s| serde_json::from_str(&s).unwrap());
     assert_ne!(kept["camera"], "b", "the camera Camera opens next time");
+    assert!(kept["unmirrored"].as_array().is_none_or(Vec::is_empty), "Mirror Preview still on: {kept}");
 }
 
 /// `--camera` takes a camera's key, node or name, as `olo-camera` does:

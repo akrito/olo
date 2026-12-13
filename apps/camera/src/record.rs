@@ -58,11 +58,13 @@ pub struct Saved {
 
 impl Recording {
     /// Starts a recording into `file` (made new at `path`), `size` as the
-    /// camera streams, with the microphone when `sound`. The feed goes to
+    /// camera streams, with the microphone when `sound`, flipped left to
+    /// right when `mirrored`, as the preview shows it. The feed goes to
     /// the camera's thread; dropping it ends the recording.
-    pub fn start(path: PathBuf, file: File, size: (u32, u32), sound: bool) -> Result<(Recording, Feed), String> {
+    pub fn start(path: PathBuf, file: File, size: (u32, u32), sound: bool, mirrored: bool) -> Result<(Recording, Feed), String> {
         let (w, h) = size;
-        let encoder = olo_video::H264::new(w, h, 30)?;
+        let mut encoder = olo_video::H264::for_camera(w, h, 30)?;
+        encoder.mirror(mirrored);
         let mut mp4 = olo_video::Mp4::create_in(file, w, h, TIMESCALE, olo_video::Codec::H264).map_err(|e| e.to_string())?;
         mp4.mark_olo();
         let started = Instant::now();
