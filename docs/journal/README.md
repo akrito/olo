@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Click beside the camera bubble
+
+*13:05* — While recording, you can click a button beside the camera circle, even under its shadow. Here, clicking the 8 key reaches DeskCalc. Drag the circle to move the camera.
+
+![Click beside the camera bubble](2026-12-13/130557-click-beside-the-camera-bubble.png)
+
 ### The sign-in prompt follows the desktop language
 
 *11:55* — On the left, the password field is in Japanese but the prompt is in English. On the right, both use Japanese. The Greeter also translates the messages it shows while connecting and checking the password.
