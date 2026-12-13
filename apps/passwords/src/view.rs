@@ -89,7 +89,8 @@ pub fn icon(c: ItemCategory) -> &'static str {
     }
 }
 
-const SOURCES_WIDTH: f32 = 184.0;
+// Room for “Social Security Numbers” and a three-digit count inside the well.
+const SOURCES_WIDTH: f32 = 232.0;
 const LIST_WIDTH: f32 = 290.0;
 /// The item keeps this beside the items; with less, the sources give way
 /// to a menu over the items, and with less still the items and the item
@@ -296,14 +297,33 @@ enum More {
     Problems(Vec<crate::sync::Problem>),
 }
 
-fn plural(c: ItemCategory) -> String {
-    match c {
-        ItemCategory::Identity => "Identities".into(),
-        ItemCategory::Email => olo_kit::words::tr("Email Accounts").into(),
-        ItemCategory::Person => "People".into(),
-        ItemCategory::Unsupported => "Other".into(),
-        c => format!("{}s", c.label()),
-    }
+fn plural(c: ItemCategory) -> SharedString {
+    SharedString::new(match c {
+        ItemCategory::Login => words::tr("Logins"),
+        ItemCategory::SecureNote => words::tr("Secure Notes"),
+        ItemCategory::CreditCard => words::tr("Credit Cards"),
+        ItemCategory::CryptoWallet => words::tr("Crypto Wallets"),
+        ItemCategory::Identity => words::tr("Identities"),
+        ItemCategory::Password => words::tr_keyed("Password Items", "Passwords"),
+        ItemCategory::Document => words::tr("Documents"),
+        ItemCategory::ApiCredentials => words::tr("API Credentials"),
+        ItemCategory::BankAccount => words::tr("Bank Accounts"),
+        ItemCategory::Database => words::tr("Databases"),
+        ItemCategory::DriverLicense => words::tr("Driver Licenses"),
+        ItemCategory::Email => words::tr("Email Accounts"),
+        ItemCategory::MedicalRecord => words::tr("Medical Records"),
+        ItemCategory::Membership => words::tr("Memberships"),
+        ItemCategory::OutdoorLicense => words::tr("Outdoor Licenses"),
+        ItemCategory::Passport => words::tr("Passports"),
+        ItemCategory::Rewards => words::tr("Reward Programs"),
+        ItemCategory::Router => words::tr("Wireless Routers"),
+        ItemCategory::Server => words::tr("Servers"),
+        ItemCategory::SshKey => words::tr("SSH Keys"),
+        ItemCategory::SocialSecurityNumber => words::tr("Social Security Numbers"),
+        ItemCategory::SoftwareLicense => words::tr("Software Licenses"),
+        ItemCategory::Person => words::tr("People"),
+        ItemCategory::Unsupported => words::tr("Other"),
+    })
 }
 
 /// What the main window is told by the app.
@@ -807,7 +827,7 @@ impl MainView {
                 let source: SharedString = match &a.source {
                     Source::All => "All Items".into(),
                     Source::Vault(id) => a.vaults.iter().find(|v| &v.id == id).map(|v| v.title.clone()).unwrap_or_default().into(),
-                    Source::Category(cat) => plural(*cat).into(),
+                    Source::Category(cat) => plural(*cat),
                     Source::Archive => SharedString::new(crate::item_archive()),
                 };
                 let back =
@@ -870,7 +890,7 @@ impl MainView {
         categories.sort_by_key(|c| c.label());
         categories.dedup();
         for cat in categories {
-            names.push(plural(cat).into());
+            names.push(plural(cat));
             of.push(Source::Category(cat));
         }
         if a.items.iter().any(|i| i.state == ItemState::Archived) {

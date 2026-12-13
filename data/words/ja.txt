@@ -1,4 +1,4 @@
-# Olo 日本語版. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
+# Olo 日本語版. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command. “Password Items” names the category. “Passwords” names the app.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26628,3 +26628,66 @@ Preview
 
 “{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
 「{}」には書類「{}」が添付されています。このファイルがまだ必要な場合は、他の項目をアーカイブに残してください。
+
+API Credentials
+API認証情報
+
+Bank Accounts
+銀行口座
+
+Categories
+カテゴリ
+
+Credit Cards
+クレジットカード
+
+Crypto Wallets
+暗号資産ウォレット
+
+Databases
+データベース
+
+Driver Licenses
+運転免許証
+
+Identities
+ID
+
+Logins
+ログイン
+
+Medical Records
+医療記録
+
+Memberships
+会員情報
+
+Outdoor Licenses
+アウトドア許可証
+
+Passports
+パスポート
+
+Password Items
+パスワード
+
+Reward Programs
+ポイントプログラム
+
+SSH Keys
+SSH 鍵
+
+Secure Notes
+セキュアノート
+
+Servers
+サーバー
+
+Social Security Numbers
+社会保障番号
+
+Software Licenses
+ソフトウェアライセンス
+
+Wireless Routers
+無線ルーター

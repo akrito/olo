@@ -1,4 +1,4 @@
-# Olo in het Nederlands. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
+# Olo in het Nederlands. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command. “Password Items” names the category. “Passwords” names the app.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26889,3 +26889,66 @@ Voorbeeld
 
 “{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
 ‘{}’ heeft een document als bijlage (‘{}’). Bewaar de andere onderdelen in het archief als je dit bestand nog nodig hebt.
+
+API Credentials
+API-inloggegevens
+
+Bank Accounts
+Bankrekeningen
+
+Categories
+Categorieën
+
+Credit Cards
+Creditcards
+
+Crypto Wallets
+Cryptowallets
+
+Databases
+Databases
+
+Driver Licenses
+Rijbewijzen
+
+Identities
+Identiteiten
+
+Logins
+Logins
+
+Medical Records
+Medische dossiers
+
+Memberships
+Lidmaatschappen
+
+Outdoor Licenses
+Jacht en visserij
+
+Passports
+Paspoorten
+
+Password Items
+Wachtwoorden
+
+Reward Programs
+Spaarprogramma’s
+
+SSH Keys
+SSH-sleutels
+
+Secure Notes
+Beveiligde notities
+
+Servers
+Servers
+
+Social Security Numbers
+Socialezekerheidsnr.
+
+Software Licenses
+Softwarelicenties
+
+Wireless Routers
+Wifi-routers

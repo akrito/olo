@@ -8875,3 +8875,24 @@ Merge {n} Items
 Preview
 “{}” is a {} (merged into {}).
 “{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
+API Credentials
+Bank Accounts
+Categories
+Credit Cards
+Crypto Wallets
+Databases
+Driver Licenses
+Identities
+Logins
+Medical Records
+Memberships
+Outdoor Licenses
+Passports
+Password Items
+Reward Programs
+SSH Keys
+Secure Notes
+Servers
+Social Security Numbers
+Software Licenses
+Wireless Routers

@@ -1,4 +1,4 @@
-# Olo in italiano. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
+# Olo in italiano. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command. “Password Items” names the category. “Passwords” names the app.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26894,3 +26894,66 @@ Anteprima
 
 “{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
 “{}” ha un documento allegato (“{}”). Se ti serve ancora il file, tieni gli altri elementi nell’archivio.
+
+API Credentials
+Credenziali API
+
+Bank Accounts
+Conti bancari
+
+Categories
+Categorie
+
+Credit Cards
+Carte di credito
+
+Crypto Wallets
+Portafogli crypto
+
+Databases
+Database
+
+Driver Licenses
+Patenti di guida
+
+Identities
+Identità
+
+Logins
+Login
+
+Medical Records
+Cartelle cliniche
+
+Memberships
+Iscrizioni
+
+Outdoor Licenses
+Caccia e pesca
+
+Passports
+Passaporti
+
+Password Items
+Password
+
+Reward Programs
+Programmi fedeltà
+
+SSH Keys
+Chiavi SSH
+
+Secure Notes
+Note protette
+
+Servers
+Server
+
+Social Security Numbers
+Numeri previdenziali
+
+Software Licenses
+Licenze software
+
+Wireless Routers
+Router Wi-Fi

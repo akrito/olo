@@ -1,4 +1,4 @@
-# Olo हिन्दी में. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
+# Olo हिन्दी में. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command. “Password Items” names the category. “Passwords” names the app.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26892,3 +26892,66 @@ Preview
 
 “{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
 “{}” के साथ “{}” दस्तावेज़ जुड़ा है। अगर आपको अभी भी यह फ़ाइल चाहिए, तो बाकी आइटम संग्रह में रखें।
+
+API Credentials
+API क्रेडेंशियल
+
+Bank Accounts
+बैंक खाते
+
+Categories
+श्रेणियाँ
+
+Credit Cards
+क्रेडिट कार्ड
+
+Crypto Wallets
+क्रिप्टो वॉलेट
+
+Databases
+डेटाबेस
+
+Driver Licenses
+ड्राइविंग लाइसेंस
+
+Identities
+पहचान
+
+Logins
+लॉगिन
+
+Medical Records
+मेडिकल रिकॉर्ड
+
+Memberships
+सदस्यताएँ
+
+Outdoor Licenses
+आउटडोर लाइसेंस
+
+Passports
+पासपोर्ट
+
+Password Items
+पासवर्ड
+
+Reward Programs
+रिवॉर्ड प्रोग्राम
+
+SSH Keys
+SSH कुंजियाँ
+
+Secure Notes
+सुरक्षित नोट
+
+Servers
+सर्वर
+
+Social Security Numbers
+सामाजिक सुरक्षा नंबर
+
+Software Licenses
+सॉफ़्टवेयर लाइसेंस
+
+Wireless Routers
+वाई-फ़ाई राउटर

@@ -1,4 +1,4 @@
-# Olo em português do Brasil. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
+# Olo em português do Brasil. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command. “Password Items” names the category. “Passwords” names the app.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26894,3 +26894,66 @@ Prévia
 
 “{}” has an attached document (“{}”). Keep the other items in the Archive if you still need that file.
 “{}” tem um documento anexo (“{}”). Se ainda precisar desse documento, mantenha os outros itens no arquivo.
+
+API Credentials
+Credenciais de API
+
+Bank Accounts
+Contas bancárias
+
+Categories
+Categorias
+
+Credit Cards
+Cartões de crédito
+
+Crypto Wallets
+Carteiras cripto
+
+Databases
+Bancos de dados
+
+Driver Licenses
+Habilitações
+
+Identities
+Identidades
+
+Logins
+Logins
+
+Medical Records
+Prontuários médicos
+
+Memberships
+Associações
+
+Outdoor Licenses
+Caça e pesca
+
+Passports
+Passaportes
+
+Password Items
+Senhas
+
+Reward Programs
+Fidelidade
+
+SSH Keys
+Chaves SSH
+
+Secure Notes
+Notas seguras
+
+Servers
+Servidores
+
+Social Security Numbers
+Nº da Previdência
+
+Software Licenses
+Licenças de software
+
+Wireless Routers
+Roteadores Wi-Fi
