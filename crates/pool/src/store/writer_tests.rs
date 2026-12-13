@@ -222,13 +222,30 @@ fn adding_or_replacing_does_not_move_a_running_conversation() {
     step(&mut blocked, b"", b'N');
     end(blocked);
     drop(changing);
+    // A directory where the receipt belongs makes the rename fail.
+    // Disconnect before Retry and inspect the home before the next open.
+    let failed = "0000000000000010";
+    let mut saving = login(failed, &agy());
+    let receipt = folder.join(".pending-login");
+    fs::create_dir(&receipt).unwrap();
+    step(&mut saving, b"C", b'R');
+    end(saving);
+    let after_failure = stage(failed).exists();
+    fs::remove_dir(&receipt).unwrap();
     let mut first = login(KIM.id, &agy());
     assert!(KIM.active(&pool).is_err());
     step(&mut first, b"C", b'A');
     // Drop the connection without acknowledging the save.
     end(first);
+    // A crash can leave a second home with no receipt. Clean up only
+    // that home, even when the next open needs a pending sign-in.
+    let orphan = stage("0000000000000011");
+    fs::create_dir_all(orphan.join(token).parent().unwrap()).unwrap();
+    replace(&orphan.join(token), &agy());
     let mut lost = start("000000000000000e");
     step(&mut lost, b"", b'R');
+    assert_eq!((after_failure, orphan.exists(), stage(KIM.id).join(token).exists()), (false, false, true),
+        "folders after a failed receipt write, a crash and a pending save");
     step(&mut lost, b"R", b'A');
     lost.write_all(b"D").unwrap();
     end(lost);

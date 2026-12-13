@@ -76,6 +76,17 @@ impl Login {
             None
         };
         let path = at(&program).join(format!(".login-{operation}"));
+        // A pool crash can leave homes behind. Under the sign-in lock
+        // only the home named by the receipt can still be needed.
+        for entry in fs::read_dir(at(&program)).map_err(|_| Store)? {
+            let entry = entry.map_err(|_| Store)?;
+            if entry.file_name().as_encoded_bytes().starts_with(b".login-")
+                && (pending.is_none() || entry.path() != path)
+                && entry.file_type().map_err(|_| Store)?.is_dir()
+            {
+                fs::remove_dir_all(entry.path()).map_err(|_| Store)?;
+            }
+        }
         if pending.is_none() {
             fs::DirBuilder::new().mode(0o700).create(&path).map_err(|_| Store)?;
         }
@@ -141,11 +152,20 @@ impl Login {
 
 impl Drop for Login {
     fn drop(&mut self) {
-        if self.pending.is_none() {
-            let path = at(&self.program).join(format!(".login-{}", self.operation));
-            let _ = fs::remove_dir_all(path);
-            let _ = self.program.sync_all();
+        // The write can fail before the rename or during the directory
+        // sync after it. Only the on-disk receipt distinguishes the two.
+        if self.pending.is_some() {
+            // The sign-in lock excludes any other receipt writer. If
+            // metadata is unavailable, leave the decision to the next open.
+            match fs::symlink_metadata(at(&self.program).join(PENDING)) {
+                Ok(m) if m.is_file() => return,
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return,
+                _ => {}
+            }
         }
+        let path = at(&self.program).join(format!(".login-{}", self.operation));
+        let _ = fs::remove_dir_all(path);
+        let _ = self.program.sync_all();
     }
 }
 

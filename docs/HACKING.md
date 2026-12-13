@@ -33878,7 +33878,9 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     offered. Neither path changes a running program’s files.
   - Before saving, the host writes a 0600 `.pending-login` receipt
     with the operation, generation and SHA-256 digest of the validated
-    set. It keeps the folder on a save failure or a lost reply.
+    set. The host keeps the folder for a retry only if the receipt
+    reached disk. Under the sign-in lock, the next open removes any
+    staging folders left after a crash that the receipt does not name.
     After `A` the daemon acknowledges with `D`. A retry verifies
     the saved operation and syncs the directory without writing a
     second revision. A pending receipt blocks an ownership change.
