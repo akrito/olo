@@ -390,15 +390,14 @@ pub trait View: Sized + 'static {
 - **`close_requested`** is `QuitRequested`: return false to keep the
   window (unsaved changes: ask, then `cx.close_window()` from the
   answer).
-- **`window_shown`** is BeOS's `Minimize` and `WorkspaceActivated` in
-  one, for the window's own view: false when the window goes out of
-  sight (minimized, on a workspace its display doesn't show, a
-  scratchpad window put away), true when it is back. Stop what only
-  shows there, such as a camera's preview, and start it again when it is
-  back; `cx.is_window_shown()` says which it is now, for a view that
-  starts such work later. A window a share or the overview is showing
-  counts as shown. The kit draws nothing in a window out of sight
-  anyway, so a view that only draws needs nothing here.
+- **`window_shown`** tells the window's own view when the compositor
+  suspends it (`false`) or asks it to draw again (`true`). A view can
+  pause a video preview while its window is minimized, on another
+  workspace or put away in the scratchpad. A share or the overview can
+  keep a window on another workspace drawing. A direct share can do
+  this even for a minimized window. Check `cx.is_window_shown()` when
+  starting work later. It stays true for covered windows and on older
+  servers that never send the suspended state.
 
 `Cx<V>` is what a view is handed with everything it's told. It derefs
 to `WindowCx` (the window: its size, scale, title, the pointer,

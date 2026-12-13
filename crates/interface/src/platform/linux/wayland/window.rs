@@ -1303,9 +1303,10 @@ impl WaylandWindowStatePtr {
                             state = self.state.borrow_mut();
                         }
                     }
-                    // Limit interactive resizes to once per vblank
-                    // (Olo: the one that came meanwhile done then).
-                    let throttled = configure.resizing && state.resize_throttle;
+                    // A parked window may never get the next frame. Apply a
+                    // change of visibility now, along with the latest size.
+                    let sight = configure.suspended != state.suspended;
+                    let throttled = configure.resizing && state.resize_throttle && !sight;
                     let (held_now, tell_held) = held_after(held_before, held_said, throttled);
                     if throttled {
                         state.throttled_configure = Some((serial, configure));
@@ -1314,8 +1315,9 @@ impl WaylandWindowStatePtr {
                         state.resize_throttle = true;
                     }
                     (state.fullscreen, state.maximized, state.tiling) = held_now;
-                    let sight = std::mem::replace(&mut state.suspended, configure.suspended) != configure.suspended;
-                    let size_before = state.window_bounds.size;
+                    state.suspended = configure.suspended;
+                    // window_bounds keeps the size to restore after zoom or fullscreen.
+                    let size_before = state.bounds.size;
                     if !configure.fullscreen && !configure.maximized {
                         // (Olo: the size it was before being maximized
                         // only if the compositor leaves it to the window:
@@ -1342,9 +1344,7 @@ impl WaylandWindowStatePtr {
                     // window fitting what it shows went on asking for its
                     // own size from its tile, and said it was resizing for
                     // good (QA's tile check, 2026-11-28).
-                    // Olo: out of sight, or back in it: the looper is told
-                    // the same way (`is_suspended`), and its view stops
-                    // what only shows (a camera's preview).
+                    // The same notification tells the view when to pause its preview.
                     if tell_held || sight {
                         self.tell_appearance();
                     }

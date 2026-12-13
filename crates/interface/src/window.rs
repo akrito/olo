@@ -3071,12 +3071,10 @@ impl<'a> WindowCx<'a> {
         self.core.active || self.has_menu_open()
     }
 
-    /// Whether the window can be seen, as app_server last said: not
-    /// minimized, not on a workspace its display doesn't show, not a
-    /// scratchpad window put away. A window that a share follows or the
-    /// overview shows counts as shown, since it goes on drawing there.
-    /// The window's own view is told when this changes
-    /// ([`crate::View::window_shown`]).
+    /// Whether the compositor still needs this window to draw. A share,
+    /// the overview or another window covering this one can leave this
+    /// true. It also defaults to true on servers that never send the
+    /// suspended state. See [`crate::View::window_shown`].
     pub fn is_window_shown(&self) -> bool {
         !self.core.state.hidden
     }

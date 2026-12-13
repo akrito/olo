@@ -65,14 +65,10 @@ pub trait View: Sized + 'static {
     /// The window got the keyboard, or lost it.
     fn window_activated(&mut self, _active: bool, _cx: &mut Cx<Self>) {}
 
-    /// The window came into sight, or went out of it (for the window's
-    /// own view): minimized and back, on a workspace its display stopped
-    /// or started showing, or a scratchpad window put away and shown
-    /// (xdg_toplevel's `suspended`). BeOS told a window `Minimize` and
-    /// `WorkspaceActivated`; this is both. A view stops what only shows
-    /// while it is out of sight, such as a camera's preview, and starts
-    /// it again when it is back. [`WindowCx::is_window_shown`] says which
-    /// it is now.
+    /// The compositor suspended or resumed this window. Its own view can
+    /// pause work such as a video preview while hidden. A direct share
+    /// keeps even a minimized window drawing.
+    /// See [`WindowCx::is_window_shown`].
     fn window_shown(&mut self, _shown: bool, _cx: &mut Cx<Self>) {}
 
     /// The window is closing (for the window's own view): the last

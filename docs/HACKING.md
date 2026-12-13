@@ -1914,11 +1914,9 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   a tab page not chosen, `invisible`) is set aside, not drawn, and
   drawn in the flush it comes back into sight in (`check_visible`,
   run at each scroll and flush); one that is gone is forgotten. A
-  window not shown at all (minimized, on another workspace) gets no
-  frames, so no clock, and its own view is told it is out of sight
-  (`View::window_shown`), to stop work done only for what it shows,
-  such as a camera's preview; a covered one gets app_server's frames a
-  second.
+  parked window gets no regular frames unless a share or the overview
+  needs it. Its view can pause work such as a video preview when
+  `View::window_shown` reports that the window is hidden.
   What moves with time is drawn at the moment the clock last ticked
   (`Painter::moment`; the kit's `style::turned(g, period)`), never at
   the time it's drawn: everything one tick draws is at one place in its
@@ -11088,24 +11086,25 @@ out: the active display); a window's `WindowInfo::workspace` is its
 display's. Fewer workspaces asked for: the windows on those gone join
 the last, and a display showing one goes to it.
 
-app_server tells a window that is out of sight with xdg_toplevel's
-`suspended` state (`tell_sight`), if the window's client bound
-xdg_wm_base version 6 or later. The kit binds version 6. A parked window
-is out of sight: minimized, on a
-workspace its display doesn't show, or a scratchpad window put away.
-Two kinds of parked window count as in sight, since app_server goes on
-sending them frames: one a share follows (`followed_parked`), and one
-the overview shows (`overview_frames`). `tick` works this out only
-after something changed it (`sight_changed`: a window parked or brought
-back, a share begun or ended, the overview opened, laid out again or
-gone), and sends a window a configure only when its own state changes.
-A tab behind another of its group isn't counted: which tab is in front
-is worked out at each frame (`groups::mark_behind`), and a tab behind
-is treated as a covered window, sent a frame a second. The kit tells
-the window's own view (`View::window_shown`, `WindowCx::is_window_shown`).
-`tests/out_of_sight.rs` drives it
-with real Wayland clients: minimized and back, moved to another
-workspace and shown there, and shown in the overview.
+app_server sends xdg_toplevel's `suspended` state to clients that bind
+xdg_wm_base version 6 or later. The kit binds up to version 6. A parked
+window is normally suspended. The overview and live workspace shares
+keep the windows they show drawing. A direct window share also keeps a
+minimized window drawing. A window behind another tab in its group
+stays mapped like a covered window (`groups::mark_behind`).
+
+When a window moves, a share starts or ends, the overview changes or
+displays or workspaces change, `sight_changed` tells the next `tick` to
+check again. `tell_sight` sends a configure only when the bit changes.
+A window parked before its first commit gets the bit in its first
+configure. The kit tells the window's own view right away, even during
+a resize. A hide alone needs no new drawing. Work already queued can
+still finish. `WindowCx::is_window_shown` and `View::window_shown`
+report the compositor's state. A covered window still counts as shown.
+
+`tests/out_of_sight.rs` checks the protocol with real clients, including
+one on version 5, and compares consecutive frames of a minimized window
+shared directly.
 
 ## The overview (app_server overview.rs)
 
