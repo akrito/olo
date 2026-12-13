@@ -5704,9 +5704,11 @@ their host's"):
   mark on "Yes, I trust this folder"; Codex 0.172 asked nothing in a
   folder that is no repository. Killed with `tmux -L NAME kill-server`,
   nothing answered, so no agent's settings are touched.
-- **A test session's app runs in the person's own home** (`tsession`
-  without `--home`: only what apps keep between runs is the session's).
-  Rex, started there for a picture, repointed `~/.local/bin/olo` at the
+- **A test desktop now has a private home by default.** Before this,
+  Armada's local Providers probe could run the login account's
+  `olo-pool-host`. Even with `--home`, an inherited `XDG_STATE_HOME`
+  could point at its control socket. Rex, started for a picture in
+  the login home, once repointed `~/.local/bin/olo` at the
   session's own folder under `/var/tmp/olo-dev` (`bridge::
   ensure_local_bin_dir` took any Olo link for its own to replace), on a
   host where thirty agents were using `olo`; stopping the session would

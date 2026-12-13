@@ -180,6 +180,9 @@ if sys.stdin.readline():
         record = Path(folder) / "desks" / "test" / "env.json"
         record.parent.mkdir(parents=True)
         env = {"WAYLAND_DISPLAY": "wayland-1", "XDG_CONFIG_HOME": folder, DESKTOP_ID: "Sam's test = 1"}
+        env.update(HOME=folder, XDG_STATE_HOME=folder, XDG_DATA_HOME=folder, XDG_CACHE_HOME=folder,
+                   OLO_ARMADA_STATE_DIR=folder, OLO_ARMADA_SOCK=folder + "/d.sock", OLO_ARMADA_POOL_SOCK="",
+                   OLO_POOL_PORT="0", OLO_POOL_PROXY_PORT="0")
         record.write_text(json.dumps(env))
         clients = []
         for identity in (env[DESKTOP_ID], "other"):

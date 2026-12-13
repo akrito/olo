@@ -5,10 +5,8 @@
                                                start a headless app_server (--session:
                                                under olo-session, so `reload` works;
                                                --shell also starts Deskbar and the desktop;
-                                               --home: HOME for the session and its apps,
-                                               so tests that save files stay out of yours
-                                               (without it, what apps keep between runs
-                                               and their caches are in the session's dir);
+                                               --home: use this scratch HOME instead of
+                                               the private home in the desktop's folder
                                                --scale: the screens' scale, 2 by default;
                                                --owner: the session ends with process PID,
                                                its folder removed, however PID ends: a
@@ -19,7 +17,7 @@
                                                for one a tool means to leave up)
   tsession reload NAME                         restart app_server in place (session only)
   tsession run NAME [VAR=VAL...] CMD [ARGS...] start a client in it (log: DIR/<cmd>.log);
-                                               VAR=VAL set after sudo (e.g. HOME=/tmp/fixture)
+                                               VAR=VAL set after sudo (e.g. HOME=/path/to/fixture)
   tsession shot NAME OUT.png [X Y W H] [--output HEADLESS-2] [--pointer]
                                                screenshot (optional crop, logical px)
   tsession zoom NAME OUT.png X Y W H [N]       crop (logical px) and magnify N× (default 4)
@@ -99,7 +97,7 @@ BUSD = os.environ.get("TSESSION_BUSD") or next(
                  os.path.join(OWNER.pw_dir, ".cargo/bin/busd")] if os.path.exists(b)),
     None)
 
-def private_bus(d, desktop_id):
+def private_bus(d, env):
     """Start the session's own session bus; its address."""
     global BUSD
     # Olo's own (crates/bus: busd's broker on async-io, which answers a
@@ -121,14 +119,14 @@ def private_bus(d, desktop_id):
         os.remove(path)
     log = open(os.path.join(d, "busd.log"), "w")
     cmd = [olo_bus] if use_olo else [BUSD, "--address"]
-    p = subprocess.Popen(as_owner([*cmd, f"unix:path={path}"]), env={**os.environ, DESKTOP_ID: desktop_id}, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    p = subprocess.Popen(as_owner([*cmd, f"unix:path={path}"], child_env=env), env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     open(os.path.join(d, f"busd.{p.pid}.pid"), "w").write(str(p.pid))
     guard = time.monotonic() + START_HANG_GUARD
     while p.poll() is None:
         if os.path.exists(path):
             return f"unix:path={path}"
         if time.monotonic() >= guard:
-            end({p.pid: log.name}, desktop_id)
+            end({p.pid: log.name}, env[DESKTOP_ID])
             break
         time.sleep(0.1)
     sys.exit(f"tsession: {os.path.basename(cmd[0])} didn't start; see {d}/busd.log")
@@ -140,7 +138,7 @@ GRAPHICS_ENV = ("OLO_HEADLESS_RENDERER", "LIBGL_ALWAYS_SOFTWARE", "GALLIUM_DRIVE
 def as_owner(cmd, *, child_env=None):
     if os.getuid() == 0 and OWNER.pw_uid != 0:
         if child_env is not None:
-            cmd = ["/usr/bin/env", *(f"{k}={child_env[k]}" for k in GRAPHICS_ENV if k in child_env), *cmd]
+            cmd = ["/usr/bin/env", *(f"{k}={child_env[k]}" for k in GRAPHICS_ENV + HOME_ENV if k in child_env), *cmd]
         cmd = ["sudo", "-u", OWNER.pw_name, "--preserve-env=OLO_TEST_DESKTOP,OLO_TEST_DESKTOP_ID,WAYLAND_DISPLAY,OLO_SOCKET,XDG_RUNTIME_DIR,XDG_CONFIG_HOME,XDG_STATE_HOME,XDG_CACHE_HOME,RUST_LOG,OLO_THEME,OLO_DATA,OLO_SESSION,OLO_SESSION_PID,HOME,PATH,PULSE_SERVER,OLO_PAM_CONFDIR,OLO_PAM_SERVICE,OLO_PASSWORDS_KEYFILE,OLO_WLPROXY_DEBUG,OLO_UDISKS_BUS,DBUS_SESSION_BUS_ADDRESS,OLO_REX_MANAGE_SOCK"] + cmd
     return cmd
 
@@ -271,6 +269,18 @@ def refuse_anothers(name, done="started"):
                  f"the account's number in it ({name}-{mine}). Nothing was {done}, and that folder is left as it is.")
 
 
+HOME_ENV = ("HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "OLO_ARMADA_STATE_DIR",
+            "OLO_ARMADA_SOCK", "OLO_ARMADA_POOL_SOCK", "OLO_POOL_PORT", "OLO_POOL_PROXY_PORT")
+
+
+def scratch_home(path):
+    # Check before chown too. An alias for the login home is still that home.
+    account = OWNER if os.getuid() == 0 else pwd.getpwuid(os.getuid())
+    if not path or os.path.realpath(path) == os.path.realpath(account.pw_dir):
+        sys.exit("tsession: give the desktop a scratch home of its own")
+    return os.path.abspath(path)
+
+
 def start(name, args):
     refuse_anothers(name)
     # What it and everything started for it is known by, its bus too (Olo
@@ -302,6 +312,24 @@ def start(name, args):
     json.dump(cfg, open(os.path.join(d, "config", "olo", "app_server.json"), "w"))
     subprocess.run(["chown", "-R", f"{OWNER.pw_uid}:{OWNER.pw_gid}", d]) if os.getuid() == 0 else None
     env = dict(os.environ, XDG_RUNTIME_DIR=RUNTIME, XDG_CONFIG_HOME=os.path.join(d, "config"), RUST_LOG=os.environ.get("RUST_LOG", "info"))
+    # Armada's local shell looks up olo-pool-host under HOME. Its ctl
+    # command finds the pool socket under XDG_STATE_HOME. Keep both private
+    # for the compositor, its children, run and shells using tsession env.
+    given = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--home"), None)
+    home = scratch_home(given if given is not None else os.path.join(d, "home"))
+    state = os.path.join(d, "armada")
+    own = {"HOME": home,
+           "XDG_STATE_HOME": os.path.join(home, ".local/state") if given else os.path.join(d, "state"),
+           "XDG_CACHE_HOME": os.path.join(home, ".cache") if given else os.path.join(d, "cache"),
+           "XDG_DATA_HOME": os.path.join(home, ".local/share"),
+           "OLO_ARMADA_STATE_DIR": state, "OLO_ARMADA_SOCK": os.path.join(state, "armadad.sock"),
+           "OLO_ARMADA_POOL_SOCK": "", "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0"}
+    folders = [home] if given else [home, own["XDG_STATE_HOME"], own["XDG_CACHE_HOME"]]
+    for folder in folders:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        if os.getuid() == 0:
+            os.chown(folder, OWNER.pw_uid, OWNER.pw_gid)
+    env.update(own)
     # A test session and what runs in it draw in software, on the
     # processors (Mesa's llvmpipe for app_server and GL programs,
     # lavapipe for the kit's Vulkan, two of its threads each): nothing a
@@ -351,7 +379,7 @@ def start(name, args):
     env["OLO_REX_MANAGE_SOCK"] = os.path.join(d, "rex-manage.sock")
     # A desktop started inside another one must replace the inherited ID.
     env[DESKTOP_ID] = os.urandom(16).hex()
-    env["DBUS_SESSION_BUS_ADDRESS"] = private_bus(d, env[DESKTOP_ID])
+    env["DBUS_SESSION_BUS_ADDRESS"] = private_bus(d, env)
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("OLO_SOCKET", None)
     # (Nor an agent's own screens' folder, which an agent's runs are given:
@@ -364,20 +392,6 @@ def start(name, args):
     tidy(quiet=True)
     log = open(os.path.join(d, "app_server.log"), "w")
     session = "--session" in args
-    # sudo resets HOME, so a sandbox home goes in through env(1).
-    home = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--home"), None)
-    # What the session's apps keep between runs (Terminal's windows and
-    # shells, app_server's layouts, histories) and their caches, in the
-    # session's own directory unless it has a home of its own: never the
-    # person's (a test Terminal wrote over their windows.json, so their
-    # next login would have brought back the test's windows).
-    own = {} if home else {"XDG_STATE_HOME": os.path.join(d, "state"), "XDG_CACHE_HOME": os.path.join(d, "cache")}
-    for v in own.values():
-        os.makedirs(v, exist_ok=True)
-    env.update(own)
-    if home:
-        os.makedirs(home, exist_ok=True)
-        subprocess.run(["chown", f"{OWNER.pw_uid}:{OWNER.pw_gid}", home]) if os.getuid() == 0 else None
     if session:
         # TSESSION_SESSION_EXE: an installed olo-session instead (upgrade tests).
         exe = [os.environ.get("TSESSION_SESSION_EXE", os.path.join(TARGET, PROFILE, "olo-session")), "--headless", size] + ([] if "--shell" in args else ["--no-shell"])
@@ -387,8 +401,6 @@ def start(name, args):
     # that never came.)
     if not os.path.isfile(exe[0]):
         sys.exit(f"tsession: no {os.path.basename(exe[0])} in {os.path.dirname(exe[0])} (built? jato build -p {'olo-session' if session else 'app_server'}{' --release' if PROFILE == 'release' else ''})")
-    if home:
-        exe = ["env", f"HOME={os.path.abspath(home)}"] + exe
     if os.environ.get("OLO_UPGRADE_FROM"):
         exe = ["env", "OLO_UPGRADE_FROM=" + os.environ["OLO_UPGRADE_FROM"]] + exe
     p = subprocess.Popen(as_owner(exe, child_env=env), env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -423,19 +435,7 @@ def start(name, args):
                  "REX_SERVER_SOCKET": "unix://" + os.path.join(d, "no-rex-server.sock"),
                  "OLO_REX_AGENTS_DIR": os.path.join(d, "rex-agents"),
                  "OLO_REX_MANAGE_SOCK": env["OLO_REX_MANAGE_SOCK"],
-                 # Nor Token Pool's gateway and proxy, the computer's one
-                 # pool (127.0.0.1:17891 and 17892; on a Rex host, its
-                 # agents' requests go through them): port 0 is no port
-                 # to whoever asks the pool (the palette's /ask, Weather's
-                 # and Calendar's assistants, Rex), and any free port to
-                 # an olo-pool started here, so neither a test's question
-                 # is answered from the person's accounts nor a test's
-                 # pool taken for the computer's. (`run NAME
-                 # OLO_POOL_PORT=N …` for a pool of the test's own.)
-                 "OLO_POOL_PORT": "0", "OLO_POOL_PROXY_PORT": "0"}
-            if home:
-                e["HOME"] = os.path.abspath(home)
-            e.update(own)
+                 **own}
             # (What the session's programs are started with, `run`.)
             e.update(graphics)
             if session:
@@ -800,13 +800,21 @@ def watch(name, owner):
     stop(name)
     shutil.rmtree(sdir(name), ignore_errors=True)
 
-def run(name, cmd):
+def client_env(name):
     e = load_env(name)
+    if not all(key in e for key in HOME_ENV):
+        sys.exit(f"{name}: restart this older desktop before using it so its apps have a private home")
+    return e
+
+
+def run(name, cmd):
+    e = client_env(name)
     assigns = []
     while cmd and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", cmd[0]):
         assigns.append(cmd.pop(0))
-    if "HOME" in e and not any(a.startswith("HOME=") for a in assigns):
-        assigns.append(f"HOME={e['HOME']}")
+    for assignment in assigns:
+        if assignment.startswith("HOME="):
+            scratch_home(assignment[5:])
     if not any(a.startswith("OLO_PASSWORDS_KEYFILE=") for a in assigns):
         assigns.append(f"OLO_PASSWORDS_KEYFILE={os.path.join(sdir(name), 'passwords.key')}")
     # (The session's own phone folder: see `start`.)
@@ -984,7 +992,7 @@ def main():
     elif cmd == "stop":
         stop(name)
     elif cmd == "reload":
-        e = load_env(name)
+        e = client_env(name)
         if not e.get(DESKTOP_ID):
             sys.exit(f"{name}: an older tsession started this desktop without an ID. Stop it and start it again before reloading.")
         pid = int(e["OLO_SESSION_PID"])
@@ -995,7 +1003,7 @@ def main():
     elif cmd == "run":
         run(name, a)
     elif cmd == "env":
-        for k, v in load_env(name).items():
+        for k, v in client_env(name).items():
             if isinstance(v, str):
                 print(f"export {k}={shlex.quote(v)}")
     elif cmd == "shot":

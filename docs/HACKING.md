@@ -7856,14 +7856,17 @@ nothing behind it. `olo-pool`'s demo (`OLO_POOL_DEMO`) sets the same
 for itself, whatever it is told (2026-11-26; `run NAME OLO_POOL_PORT=N
 …` for a pool of a test's own, as the Rex rig does).
 
-sudo resets HOME, so without `--home` a session and its apps use the real
-home folder: pass `--home` whenever a test saves files (Screenshot,
-Tracker, StyledEdit…). What apps keep between runs and their caches are
-the session's own even so (`XDG_STATE_HOME`, `XDG_CACHE_HOME` in
-`/var/tmp/olo-dev/NAME`, in its env.json for `run`): a test Terminal (the
-fuzzers open them) once restored the person's windows and wrote its own
-over their `windows.json`, which their next login would have brought
-back. Sessions are always silent (`PULSE_SERVER` points at
+Each desktop gets a private home under its own folder. Use `--home DIR`
+to give it a scratch home you prepared. Both keep the desktop's own
+config folder. The bus, compositor, apps and `tsession env` use the same
+home, data, state and cache paths. This keeps Armada's local Providers
+probe away from the login account's pool helper and its control socket.
+Pass the scratch daemon's `OLO_ARMADA_SOCK` and `OLO_ARMADA_STATE_DIR`
+to `tsession run` if you started one separately. Restart older desktops
+before starting more apps in them. Run `tools/dev/test-tsession-home`
+with dev builds of app_server and olo-bus to check both home choices.
+
+Sessions are always silent (`PULSE_SERVER` points at
 a dead socket), so tests never reach the real speakers or volume. To
 test sound, run `olo-fakesound SOCKET` (`crates/fakesound`): it speaks the
 PulseAudio protocol, plays nothing, and logs each stream once a second

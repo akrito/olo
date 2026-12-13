@@ -238,7 +238,7 @@ def main():
         f.write("#!/bin/sh\nexit 0\n")
     os.chmod(os.path.join(bin_dir, "codex"), 0o755)
     env = {**os.environ, "HOME": HOME, **ENV}
-    for k in ("OLO_ARMADA_AGENT", "OLO_ARMADA_TREE", "OLO_ARMADA_SESSION", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
+    for k in ("OLO_ARMADA_AGENT", "OLO_ARMADA_TREE", "OLO_ARMADA_SESSION", "OLO_ARMADA_POOL_SOCK", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
         env.pop(k, None)
     oa = lambda *a: subprocess.run([os.path.join(BUILD, "oa"), *a], env=env, capture_output=True, text=True)
     failures = []

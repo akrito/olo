@@ -1,0 +1,79 @@
+#!/usr/bin/python3
+"""Run Armada's local pool probe against a stand-in account. Needs app_server and olo-bus."""
+import os
+from pathlib import Path
+import re
+import select
+import shlex
+import socket
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
+HANG_GUARD = 75
+
+
+def check(root, explicit):
+    account = root / "account"
+    helper = account / ".local/share/olo/pool/olo-pool-host"
+    helper.parent.mkdir(parents=True)
+    helper.write_text('#!/bin/sh\necho "$1" >> "$HOME/called"\necho fake\n')
+    helper.chmod(0o700)
+    state = account / "state"
+    env = dict(PATH="/usr/bin:/bin", HOME=str(account), TMPDIR=str(root), TSESSION_DIR=str(root),
+               CARGO_TARGET_DIR=str(TARGET), XDG_STATE_HOME=str(state), XDG_DATA_HOME=str(account / "data"),
+               XDG_CACHE_HOME=str(account / "cache"), OLO_ARMADA_POOL_SOCK=str(state / "olo/pool-host.sock"),
+               OLO_ARMADA_STATE_DIR=str(account / "armada"), OLO_ARMADA_SOCK=str(account / "daemon.sock"))
+
+    def ts(action, *args):
+        return subprocess.check_output(["/usr/bin/python3", ROOT / "tools/dev/tsession", action, "sam", *args],
+                                       text=True, env=env, timeout=HANG_GUARD)
+
+    # Like HostShell::Local, run the probe in a child shell. Even if HOME is
+    # wrong, only a home inside this test can get as far as the probe.
+    source = (ROOT / "apps/pool/src/remote.rs").read_text()
+    probe = re.search(r'const PROBE: &str = r#"(.*?)"#;', source, re.S).group(1)
+    home = root / "sam home"
+    args = ["--home", home] if explicit else []
+    (state / "olo").mkdir(parents=True)
+    with socket.socket(socket.AF_UNIX) as standin:
+        standin.bind(env["OLO_ARMADA_POOL_SOCK"])
+        # A socket file suffices. No service listens on it.
+    script = f"""
+case "$HOME" in {shlex.quote(str(root))}/*) ;; *) exit 1;; esac
+if [ -S "$XDG_STATE_HOME/olo/pool-host.sock" ] || [ -S "$OLO_ARMADA_POOL_SOCK" ]; then
+    echo "account socket visible"
+fi
+{probe}
+"""
+    ts("start", "1280x800", "--owner", "none", *args)
+    try:
+        said = ts("run", "/bin/sh", "-c", script)
+        try:
+            fd = os.pidfd_open(int(said.split()[-1]))
+        except ProcessLookupError:
+            pass
+        else:
+            try:
+                assert select.select([fd], [], [], HANG_GUARD)[0], "pool probe hung"
+            finally:
+                os.close(fd)
+        log = (root / "desks/sam/sh.log").read_text()
+        assert log.strip() == "none", f"unexpected pool probe result: {log}"
+        assert not (account / "called").exists()
+        exported = dict(word.split("=", 1) for word in shlex.split(ts("env")) if word != "export")
+        actual = Path(exported["HOME"])
+        assert actual.is_dir() and actual.is_relative_to(root) and actual != account
+        if explicit:
+            assert actual == home
+        for key in ("XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "OLO_ARMADA_SOCK", "OLO_ARMADA_STATE_DIR", "OLO_ARMADA_POOL_SOCK"):
+            assert exported[key] != env[key], f"desktop inherited the account's {key}"
+    finally:
+        ts("stop")
+
+
+for explicit in (False, True):
+    with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
+        check(Path(tmp), explicit)
+print("The default desktop and --home kept the local probe away from the account.")

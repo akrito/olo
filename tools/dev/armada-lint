@@ -148,6 +148,12 @@ carried="$bin/../armadad/$(uname -m)-unknown-linux-musl/$(uname -m)-unknown-linu
 [ -x "$carried/olo-armadad" ] && [ -x "$carried/oa" ] && host="$carried"
 state="$HOME/.armada-lint"
 export OLO_ARMADA_STATE_DIR="$state"
+unset OLO_ARMADA_POOL_SOCK
+# When we launch the app ourselves, keep its local pool probe in the
+# scratch home too. A seed alone keeps the crash folder ui-lint watches.
+if [ "${1:-}" != seed ]; then
+  export XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+fi
 # (`end`: the socket its seed chose; where none was said, as it would choose.)
 if [ "${1:-}" = end ] && [ -s "$state/sock" ]; then
   OLO_ARMADA_SOCK=$(cat "$state/sock")
