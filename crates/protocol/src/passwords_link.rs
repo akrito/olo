@@ -19,6 +19,8 @@ use rustix::{
 };
 use zeroize::Zeroizing;
 
+pub mod reload;
+
 const INHERITED: &str = "OLO_PASSWORDS_FD";
 const VERSION: &[u8; 5] = b"OLPW\x01";
 const HEADER: usize = 32;
@@ -163,7 +165,11 @@ impl Link {
 
     pub fn accept(&self, role: Role) -> io::Result<Self> {
         let mut buf = Zeroizing::new([0; HEADER + MAX_BODY]);
-        let (kind, id, bytes, passed) = self.read(&mut buf)?;
+        let (kind, id, bytes, passed) = self.read(&mut *buf)?;
+        Self::introduction(role, kind, id, bytes, passed)
+    }
+
+    fn introduction(role: Role, kind: u8, id: u64, bytes: &[u8], passed: Option<OwnedFd>) -> io::Result<Self> {
         let expected = match role {
             Role::Server => 1,
             Role::Passwords => 2,
@@ -216,7 +222,7 @@ impl Link {
     fn decode(&self) -> io::Result<Message> {
         use Message::*;
         let mut buf = Zeroizing::new([0; HEADER + MAX_BODY]);
-        let (kind, id, bytes, passed) = self.read(&mut buf)?;
+        let (kind, id, bytes, passed) = self.read(&mut *buf)?;
         if passed.is_some() {
             return Err(invalid());
         }
@@ -269,7 +275,7 @@ impl Link {
         Ok(())
     }
 
-    fn read<'a>(&self, buf: &'a mut [u8; HEADER + MAX_BODY]) -> io::Result<(u8, u64, &'a [u8], Option<OwnedFd>)> {
+    fn read<'a>(&self, buf: &'a mut [u8]) -> io::Result<(u8, u64, &'a [u8], Option<OwnedFd>)> {
         let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmCredentials(1), ScmRights(1))];
         let mut ancillary = RecvAncillaryBuffer::new(&mut space);
         let msg = net::recvmsg(self, &mut [IoSliceMut::new(buf)], &mut ancillary, RecvFlags::CMSG_CLOEXEC | RecvFlags::DONTWAIT)?;

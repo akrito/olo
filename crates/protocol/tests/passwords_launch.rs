@@ -3,11 +3,15 @@
 use std::{
     env,
     os::fd::{AsFd, AsRawFd},
+    os::unix::process::CommandExt,
     process::Command,
 };
 
-use olo_protocol::passwords_link::{Link, Message, Role};
-use rustix::io::{FdFlags, fcntl_getfd};
+use olo_protocol::passwords_link::{
+    Link, Message, Role,
+    reload::{Control, Exchange, Phase},
+};
+use rustix::io::{FdFlags, fcntl_getfd, fcntl_setfd};
 
 const NAME: &str = "OLO_PASSWORDS_FD";
 
@@ -16,6 +20,10 @@ fn wait(link: &Link) {
     let mut fd = libc::pollfd { fd: link.as_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
     // SAFETY: the pollfd names the live socket.
     assert_eq!(unsafe { libc::poll(&mut fd, 1, HANG_GUARD_MS) }, 1, "hang guard waiting for a private packet");
+}
+
+fn replacement_server(server: u32) -> Exchange {
+    Exchange { login: [7; 16], serial: 1, old: 2, new: 3, server: server as i32, replacing: Role::Server }
 }
 
 fn main() {
@@ -39,10 +47,38 @@ fn main() {
             assert!(private && status.success(), "{child} passed its connection on");
             if role == Role::Passwords {
                 direct.send(Message::Ready).unwrap();
+                let mut next = Command::new(env::current_exe().unwrap());
+                next.arg("resume");
+                let (save, reader) = Link::local_pair().unwrap();
+                save.save_control(role, &link).unwrap();
+                drop(save);
+                next.arg(reader.as_fd().as_raw_fd().to_string());
+                fcntl_setfd(&reader, FdFlags::empty()).unwrap();
+                panic!("exec failed: {}", next.exec());
             } else {
                 wait(&direct);
                 assert!(matches!(direct.receive(), Ok(Message::Ready)));
+                wait(&link);
+                let replacement = link.accept(role).unwrap();
+                wait(&replacement);
+                assert!(matches!(replacement.receive(), Ok(Message::Ready)));
+                let change = replacement_server(std::process::id());
+                let fd = change.record(role, b"sample", None).unwrap();
+                link.change(role, change, Phase::Prepared, Some(fd.as_fd())).unwrap();
             }
+        }
+        Some("resume") => {
+            let number = env::args_os().nth(2).unwrap();
+            // SAFETY: the previous image left its one-use reader open.
+            let reader = unsafe { Link::resume(number) }.unwrap();
+            assert!(fcntl_getfd(&reader).unwrap().contains(FdFlags::CLOEXEC));
+            let parent = rustix::process::getppid().unwrap().as_raw_nonzero().get();
+            let link = reader.take_control(Role::Passwords, parent).unwrap();
+            assert!(fcntl_getfd(&link).unwrap().contains(FdFlags::CLOEXEC));
+            wait(&link);
+            let replacement = link.accept(Role::Passwords).expect("lost the control sequence across exec");
+            assert_eq!(replacement.connection(), 2);
+            replacement.send(Message::Ready).unwrap();
         }
         Some("helper") => {
             let sockets: Vec<_> = env::args_os().skip(2).map(std::path::PathBuf::from).collect();
@@ -67,8 +103,14 @@ fn main() {
             let (mut server, a) = launch("server");
             let (mut passwords, b) = launch("passwords");
             Link::introduce(&a, &b, 1).unwrap();
+            Link::introduce(&a, &b, 2).unwrap();
             let results = [server.wait().unwrap(), passwords.wait().unwrap()];
             assert!(results.iter().all(|s| s.success()));
+            // The server has exited by the time its successor reads the packet.
+            let Control::Change(change, Phase::Prepared, Some(fd)) = a.control(Role::Server).unwrap() else { panic!("missing server record") };
+            assert!(change == replacement_server(server.id()));
+            let (bytes, draft) = change.open(Role::Server, fd).unwrap();
+            assert!(draft.is_none() && *bytes == b"sample");
         }
     }
 }
