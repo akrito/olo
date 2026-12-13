@@ -97,47 +97,16 @@ fn reports(state: &Path) -> Vec<String> {
     names.iter().map(|p| std::fs::read_to_string(p).unwrap()).collect()
 }
 
-/// A test's folder in /var/tmp, removed when dropped, passed or not.
-struct Scratch(PathBuf);
-
-impl std::ops::Deref for Scratch {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl AsRef<Path> for Scratch {
-    fn as_ref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl AsRef<std::ffi::OsStr> for Scratch {
-    fn as_ref(&self) -> &std::ffi::OsStr {
-        self.0.as_os_str()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn scratch(name: &str) -> Scratch {
-    let d = PathBuf::from(format!("/var/tmp/olo-crash-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    Scratch(d)
-}
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
 
 #[test]
 fn a_panic_is_reported_with_its_backtrace() {
-    let state = scratch("panic");
-    let status = run("panic", &state, Stdio::null(), None);
+    let dir = test_dir::new("olo-crash-panic-");
+    let state = dir.path();
+    let status = run("panic", state, Stdio::null(), None);
     assert_eq!(status.code(), Some(101));
-    let r = reports(&state);
+    let r = reports(state);
     assert_eq!(r.len(), 1, "{r:?}");
     for want in ["\"kind\":\"panic\"", "\"thread\":\"child\"", "the child's \\\"panic\\\"", "\"place\":\"crates/crash/tests/crashes.rs:", "\"backtrace\":\"", "\"started_ms\":", "\"build\":"] {
         assert!(r[0].contains(want), "{want} in {}", r[0]);
@@ -151,18 +120,19 @@ fn a_panic_is_reported_with_its_backtrace() {
 /// handler is installed, and its report names the function that panicked.
 #[test]
 fn olo_crash_check_makes_a_panic_whose_report_names_its_function() {
-    let state = scratch("check");
+    let dir = test_dir::new("olo-crash-check-");
+    let state = dir.path();
     let status = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child", "--nocapture", "--test-threads", "1"])
         .env("OLO_CRASH_CHILD", "check")
         .env("OLO_CRASH_CHECK", "panic")
-        .env("XDG_STATE_HOME", &state)
+        .env("XDG_STATE_HOME", state)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(101), "OLO_CRASH_CHECK=panic didn't end the program in a panic");
-    let r = reports(&state);
+    let r = reports(state);
     assert_eq!(r.len(), 1, "{r:?}");
     assert!(r[0].contains("OLO_CRASH_CHECK=panic: a panic asked for"), "{}", r[0]);
     assert!(r[0].contains("olo_crash::panic_asked_for"), "the report doesn't name the function: {}", r[0]);
@@ -173,11 +143,12 @@ fn olo_crash_check_makes_a_panic_whose_report_names_its_function() {
 #[test]
 fn output_cut_off_ends_quietly_without_a_report() {
     use std::io::BufRead as _;
-    let state = scratch("pipe");
+    let dir = test_dir::new("olo-crash-pipe-");
+    let state = dir.path();
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child", "--nocapture", "--test-threads", "1"])
         .env("OLO_CRASH_CHILD", "pipe")
-        .env("XDG_STATE_HOME", &state)
+        .env("XDG_STATE_HOME", state)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -193,15 +164,16 @@ fn output_cut_off_ends_quietly_without_a_report() {
     drop(reader);
     let status = child.wait().unwrap();
     assert_eq!(status.code(), Some(141), "{status:?}");
-    assert!(reports(&state).is_empty(), "{:?}", reports(&state));
+    assert!(reports(state).is_empty(), "{:?}", reports(state));
 }
 
 #[test]
 fn a_worker_panic_is_reported_and_the_program_goes_on() {
-    let state = scratch("thread");
-    let status = run("thread", &state, Stdio::null(), None);
+    let dir = test_dir::new("olo-crash-thread-");
+    let state = dir.path();
+    let status = run("thread", state, Stdio::null(), None);
     assert!(status.success());
-    let r = reports(&state);
+    let r = reports(state);
     assert_eq!(r.len(), 1, "{r:?}");
     assert!(r[0].contains("\"thread\":\"worker\"") && r[0].contains("in the worker"), "{}", r[0]);
 }
@@ -212,10 +184,11 @@ fn a_worker_panic_is_reported_and_the_program_goes_on() {
 /// SIGSEGV, 2026-12-09, and its report said no more than the thread).
 #[test]
 fn a_segfault_is_reported_with_where_and_still_ends_the_program_as_one() {
-    let state = scratch("segv");
+    let dir = test_dir::new("olo-crash-segv-");
+    let state = dir.path();
     let out = {
         let mut c = Command::new(std::env::current_exe().unwrap());
-        c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "segv").env("XDG_STATE_HOME", &state).stderr(Stdio::null());
+        c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "segv").env("XDG_STATE_HOME", state).stderr(Stdio::null());
         // SAFETY: setrlimit is async-signal-safe.
         unsafe {
             c.pre_exec(|| {
@@ -226,7 +199,7 @@ fn a_segfault_is_reported_with_where_and_still_ends_the_program_as_one() {
         c.output().unwrap()
     };
     assert_eq!(out.status.signal(), Some(libc::SIGSEGV), "{:?}", out.status);
-    let r = reports(&state);
+    let r = reports(state);
     assert_eq!(r.len(), 1, "{r:?}");
     for want in ["\"kind\":\"signal\"", "\"signal\":\"SIGSEGV\"", "\"address\":\"0x10\"", "\"code\":1", "\"core\":\"coredumpctl info "] {
         assert!(r[0].contains(want), "{want} in {}", r[0]);
@@ -254,17 +227,19 @@ fn a_segfault_is_reported_with_where_and_still_ends_the_program_as_one() {
 
 #[test]
 fn an_abort_is_reported_once() {
-    let state = scratch("abort");
-    let status = run("abort", &state, Stdio::null(), None);
+    let dir = test_dir::new("olo-crash-abort-");
+    let state = dir.path();
+    let status = run("abort", state, Stdio::null(), None);
     assert_eq!(status.signal(), Some(libc::SIGABRT), "{status:?}");
-    let r = reports(&state);
+    let r = reports(state);
     assert_eq!(r.len(), 1, "{r:?}");
     assert!(r[0].contains("\"signal\":\"SIGABRT\""), "{}", r[0]);
 }
 
 #[test]
 fn stderr_that_went_nowhere_goes_to_the_journal() {
-    let state = scratch("journal");
+    let dir = test_dir::with_limit("olo-crash-journal-", 107 - "/journal.sock".len());
+    let state = dir.path();
     let socket = state.join("journal.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     let reader = std::thread::spawn(move || {
@@ -273,7 +248,7 @@ fn stderr_that_went_nowhere_goes_to_the_journal() {
         let _ = s.read_to_string(&mut got);
         got
     });
-    let status = run("panic", &state, Stdio::null(), Some(&socket));
+    let status = run("panic", state, Stdio::null(), Some(&socket));
     assert_eq!(status.code(), Some(101));
     let got = reader.join().unwrap();
     // The stream's header (named for the program: this test's binary),
@@ -289,12 +264,13 @@ fn stderr_that_went_nowhere_goes_to_the_journal() {
 
 #[test]
 fn stderr_that_goes_somewhere_is_left_alone() {
-    let state = scratch("piped");
+    let dir = test_dir::with_limit("olo-crash-piped-", 107 - "/journal.sock".len());
+    let state = dir.path();
     let socket = state.join("journal.sock");
     let _listener = UnixListener::bind(&socket).unwrap();
     let out = {
         let mut c = Command::new(std::env::current_exe().unwrap());
-        c.args(["--exact", "child", "--nocapture"]).env("OLO_CRASH_CHILD", "thread").env("XDG_STATE_HOME", &state).env("OLO_CRASH_JOURNAL", &socket);
+        c.args(["--exact", "child", "--nocapture"]).env("OLO_CRASH_CHILD", "thread").env("XDG_STATE_HOME", state).env("OLO_CRASH_JOURNAL", &socket);
         c.output().unwrap()
     };
     assert!(String::from_utf8_lossy(&out.stderr).contains("still here"));
@@ -302,10 +278,11 @@ fn stderr_that_goes_somewhere_is_left_alone() {
 
 #[test]
 fn a_stack_overflow_is_reported_once_and_std_still_says_so() {
-    let state = scratch("overflow");
+    let dir = test_dir::new("olo-crash-overflow-");
+    let state = dir.path();
     let out = {
         let mut c = Command::new(std::env::current_exe().unwrap());
-        c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "overflow").env("XDG_STATE_HOME", &state);
+        c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "overflow").env("XDG_STATE_HOME", state);
         // SAFETY: setrlimit is async-signal-safe.
         unsafe {
             c.pre_exec(|| {
@@ -317,7 +294,7 @@ fn a_stack_overflow_is_reported_once_and_std_still_says_so() {
     };
     assert_eq!(out.status.signal(), Some(libc::SIGABRT), "{:?}", out.status);
     assert!(String::from_utf8_lossy(&out.stderr).contains("has overflowed its stack"), "{}", String::from_utf8_lossy(&out.stderr));
-    let r = reports(&state);
+    let r = reports(state);
     assert_eq!(r.len(), 1, "{r:?}");
     assert!(r[0].contains("\"signal\":\"SIGSEGV\""), "{}", r[0]);
 }
@@ -328,7 +305,8 @@ fn a_stack_overflow_is_reported_once_and_std_still_says_so() {
 #[test]
 #[ignore]
 fn install_cost() {
-    let state = scratch("time");
+    let dir = test_dir::with_limit("olo-crash-time-", 107 - "/journal.sock".len());
+    let state = dir.path();
     let socket = state.join("journal.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     std::thread::spawn(move || {
@@ -343,7 +321,7 @@ fn install_cost() {
         let mut ns: Vec<u64> = (0..30)
             .map(|_| {
                 let mut c = Command::new(std::env::current_exe().unwrap());
-                c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "time").env("XDG_STATE_HOME", &state).env("OLO_CRASH_JOURNAL", &socket);
+                c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "time").env("XDG_STATE_HOME", state).env("OLO_CRASH_JOURNAL", &socket);
                 c.stderr(if null { Stdio::null() } else { Stdio::piped() });
                 let out = c.output().unwrap();
                 let text = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -357,9 +335,10 @@ fn install_cost() {
 
 #[test]
 fn a_sent_segv_ends_the_program_and_names_its_sender() {
-    let state = scratch("sent");
+    let dir = test_dir::new("olo-crash-sent-");
+    let state = dir.path();
     let mut c = Command::new(std::env::current_exe().unwrap());
-    c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "wait").env("XDG_STATE_HOME", &state).stdout(Stdio::piped()).stderr(Stdio::null());
+    c.args(["--exact", "child", "--nocapture", "--test-threads", "1"]).env("OLO_CRASH_CHILD", "wait").env("XDG_STATE_HOME", state).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = c.spawn().unwrap();
     // Up and waiting (it says so), then sent SIGSEGV as `kill -SEGV` does.
     let mut out = child.stdout.take().unwrap();
@@ -374,7 +353,7 @@ fn a_sent_segv_ends_the_program_and_names_its_sender() {
     unsafe { libc::kill(child.id() as i32, libc::SIGSEGV) };
     let status = child.wait().unwrap();
     assert_eq!(status.signal(), Some(libc::SIGSEGV), "{status:?}");
-    let r = reports(&state);
+    let r = reports(state);
     assert_eq!(r.len(), 1, "{r:?}");
     assert!(r[0].contains(&format!("\"sent_by\":{}", std::process::id())) && !r[0].contains("address"), "{}", r[0]);
 }

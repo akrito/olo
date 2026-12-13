@@ -705,6 +705,10 @@ unsafe fn signal_report(setup: &Setup, sig: libc::c_int, info: &libc::siginfo_t,
 }
 
 #[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -731,19 +735,17 @@ mod tests {
 
     #[test]
     fn only_the_newest_reports_are_kept() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-crash-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = test_dir::new("olo-crash-test-");
+        let dir = scratch.path();
         for at in 0..(KEPT as u64 + 3) {
             std::fs::write(dir.join(format!("olo-viewer-77-{}.json", 1000 + at)), "{}").unwrap();
         }
         std::fs::write(dir.join("olo-tracker-5-1.json"), "{}").unwrap();
-        prune(&dir, "olo-viewer");
-        let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        prune(dir, "olo-viewer");
+        let mut left: Vec<String> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         left.sort();
         assert_eq!(left.len(), KEPT + 1, "{left:?}");
         assert!(left.contains(&"olo-tracker-5-1.json".to_owned()));
         assert!(!left.contains(&"olo-viewer-77-1000.json".to_owned()), "the oldest went");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

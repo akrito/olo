@@ -9,4 +9,4 @@ license.workspace = true
 libc = "0.2"
 
 [dev-dependencies]
-libc = "0.2"
+tempfile = "3"
