@@ -13,6 +13,35 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 2026-12-13, Codex messages during a turn (ARMADA-CODEX-STEER, P0)
+
+A lead can run tools for hours. A message sent just after its first
+instruction can sit in Codex until that whole turn ends, even while a
+later message reaches the next step. This also happens after an idle
+prompt and after a harness change. Keep later messages in Armada until
+Codex accepts the first. Identify each message under its own heading
+when telling a person which queue it reached. Preserve deliberate Tab
+queues, a person's draft and an open menu. Check one delivery per
+message in the right order, including an Armada update during a paste.
+
+The related early Idle report (ARMADA-CODEX-EARLY-IDLE, P2) came from
+a missed turn start. Read a fresh Codex record from its beginning in
+bounded pieces. A late record can start with more than 4 MiB of tool
+output. Carry the point already reported over an update. Recognize a
+working clock above several pending messages and a warning beside the
+interrupt hint. Wait for the final answer through progress updates.
+
+### 2026-12-13, Passwords after an in-place update (PASSWORDS-AUTO-APPROVE, P2)
+
+A person who stayed signed in with Olo Passwords selected saw an
+approval window and “Allowed with a look” during Approve Without
+Asking. A retained child can lack its private connection after the
+upgrade. In a disposable session the same request through a fresh
+connection approved silently. Check both upgrade orders and preserve
+locked state, pending decisions and the separate grants for each
+action. A missing connection must still require ordinary approval.
+Check the silent notice in every language. No extra restart.
+
 ### 20:44 UTC, 2026-12-13: Armada's message bar takes typing again after a bundle panel (ARMADA-BAR-TYPING, P1); Armada's Screens tabs in a quarter tile (P3); dates and times stage five, Armada; Account Pool's private quota check (stage three, part c); pull request #73, a window icon that loses its buffer early
 
 - Typing after a Tab Bundle: while a bundle's panel had the keyboard,
@@ -66,14 +95,10 @@ something nobody here has is in "Blocked", with what it waits for.
   reported it at once after; #73's four tests failed on main in a Fedora
   guest and passed with the fix; every catalog has every key;
   stay-home, test-changed and clippy; the gate.
-- Next: Enter in a pin's text box (PIN-FIELD-ENTER, P2, builder-22);
-  Doctor batch three's second part with the Scheduler pane's two lines
-  (builder-24); Account Pool's wiring (pool-1); Board and Activity at
-  1.5× (builder-18), then its plan for Tab Bundles Previews, which Ben
-  approved; Codex turns reported ended early (ARMADA-CODEX-EARLY-IDLE,
-  P2); names for window tabs (a look to choose) and widgets in a row
-  Deskbar wait on Ben's approval on their pins; #69's closed lid (LD1) and #71
-  (PG1) wait on Ben; #59, #64, #70 and #72 wait on their authors.
+- On main at 21:49 UTC in `fdc58ac24`. All 34 Fedora tests passed.
+  Layout checks passed on that commit after two repeats. The first
+  run had a fixture setup failure, the second an overlapping Host
+  Wizard window in German. Neither check was disabled.
 
 ### 19:54 UTC, 2026-12-13: Tracker's move tests no longer wait on the build disk (TRACKER-OPS-WAIT, P2); Agent Screens repairs an old release tag (AGENT-SCREENS-STALE-TAG, P3); Doctor's findings in the person's language, batch two (the start-up screen and chime, packages, rtkit, Kache, Tracker, temporary files, USB, displays, Bluetooth and Wi-Fi) and batch three's first part (language settings, open files and file watches); Japanese and Chinese lines keep their punctuation (KIT-KINSOKU, P2)
 
@@ -19569,6 +19594,26 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
+- **Login items can miss a stop request (from issue #76, P1, high).**
+  The session blocks seven signals before starting worker threads.
+  A detached program inherits them even after starting a new process
+  session. Clear the signal mask in the new child before launching the
+  program. Keep the parent and a session replacing itself unchanged.
+  Check direct and shell launches, launch failure and self-replacement.
+- **A still overview keeps drawing (P2).** The headless probe counted
+  60 frames in a second after motion ended. Check the actual wakeups,
+  including damage from a shown window on another workspace. Keep
+  callbacks working through dragging, display changes and closing.
+- **Armada test fixtures (P2).** The second watch folder can take a
+  socket name to 108 bytes under a 53-byte temporary root. Cover both
+  names. The pin source deadline test leaves its second child asleep.
+  End and reap it. Reproduce the inconsistent counts of policy and
+  automatic answers in the Antigravity test. Track the socket setup and
+  German Host Wizard coverage failures in the live layout checks.
+- **Armada spacing (P3).** A picture and its caption have a four-point
+  gap that the kit reports as crowded. In a German quarter tile at
+  1.5×, the project name and Providers heading differ by four points.
+  Check all themes and sizes with the existing kit lint.
 - **Touchpad swipes for workspaces and the Overview (request 223, from
   issue #60, P2)**: Ben, 2026-12-13 1:08 AM PT (TP1): yes, as proposed.
   Its author builds it and sends a pull request, which we review as an
@@ -19624,8 +19669,7 @@ spaces when another filter changes. Four tests, each failing on main
   was accepted at 9:45 AM and is on main since the batch of 18:16 UTC;
   part two was accepted at 10:43 AM and is on main since the batch of
   18:55 UTC. Stage five, Armada (the Vault's dates and a quota deadline
-  in a narrow sidebar), was accepted at 12:36 PM and goes to main with
-  the batch of 20:44 UTC.
+  in a narrow sidebar), went to main in `fdc58ac24`.
 - **Doctor's findings are English in every language (P2)**: the titles
   and explanations (the NVIDIA driver, keyd, file limits, codecs, the
   start-up screen and chime, and the rest) are `format!` strings in
@@ -19747,8 +19791,7 @@ spaces when another filter changes. Four tests, each failing on main
   leaves its History, Stats and Vault Passwords tabs 12 points tall and
   blank; in German in a vertical third at 1.5×, its footer's last button
   ends 2.7 points past the list. Weather's half wasn't reproduced (its
-  demo has no fixed clock). Both fixed; go to main with the batch of
-  20:44 UTC (builder-22).
+  demo has no fixed clock). Both fixes went to main in `fdc58ac24`.
 - **The pre-push checks can't build a release on ARM Linux
   (PREPUSH-AARCH64, P3)**: their own checkout lacks
   `vendor/ghostty-vt/lib/aarch64-linux-gnu/libghostty-vt.a`, which is
@@ -19778,20 +19821,15 @@ spaces when another filter changes. Four tests, each failing on main
   emptying the bar lets typing work again. The cause: leaving a Tab
   Bundle's panel with Super+Tab or Alt+Tab, app_server kept the
   modifier's release in the panel, so the window that took the keyboard
-  thought Ctrl or Alt was still down. Fixed; goes to main with the batch
-  of 20:44 UTC (builder-15).
-- **Names for window tabs** (Ben, 2026-12-13): give a window's yellow
-  tab a name of one's own (one Terminal window per project, say), in
-  place of the program's title, perhaps with a small mark before it.
-  Bundles and Terminal's inner tabs can be renamed today; a window's
-  tab can't. Ben chose names for this login only (restored where Olo can
-  match the window, as bundles are). After his note, design-1's second
-  round makes the mark one of six variations of the program's own icon
-  (a diamond, triangle, square, heart, moon or plus over its corner,
-  drawn once for every icon set and outside app), shown wherever the
-  window is named; the program's own buttons keep the plain icon. Ben's
-  choice of how a variation looks, and his approval, are on its pin.
-  About 6 to 10 days.
+  thought Ctrl or Alt was still down. Fixed in `75e9127e2` on main.
+- **Names for window tabs** (Ben, 2026-12-13). Rename Window… gives
+  the window a name, an optional emoji from Olo's existing picker, or
+  both. No Emoji is the default. Keep app icons unchanged. Show the
+  emoji before the name in the tab, lists, Deskbar, Twitcher, Move
+  and overview. Keep a name for this login and restore it only if a
+  unique window matches. The latest design tries a light or dark
+  outline for low contrast and includes it in the size of the emoji.
+  Compare the sizes on the pin before building.
 - **Armada's Board and Activity previews sit 4.5 points from their
   splitter at 1.5× (P3)**: in German and Japanese, the selected count in
   Board's list and the selected row's date in Activity's preview are
@@ -19823,13 +19861,6 @@ spaces when another filter changes. Four tests, each failing on main
   default the view names where there are several), with the same
   disabled button and "Sending…"; where none can be found the person is
   told, and `oa pin look` warns the agent. builder-22.
-- **Codex turns reported ended at their first sentence
-  (ARMADA-CODEX-EARLY-IDLE, P2)**: seen by ShiftUp's lead from about
-  20:15 UTC on 2026-12-13: a Codex agent (GPT 6.3 Astra) raises
-  `agent_idle` with its first progress sentence as the turn's last
-  words, sometimes twice in seconds, while it goes on working, so
-  `oa wait` wakes on a turn end that is none. Find what in Codex's
-  record the daemon now reads as a turn's end.
 - **Widgets in a row Deskbar** (Ben, 2026-12-13, from #71's review: "we
   should probably allow widgets in row deskbar too ... a column
   design/view/layout and a row one"): design-2's design is on its own
@@ -19841,8 +19872,9 @@ spaces when another filter changes. Four tests, each failing on main
   their own so an older build keeps reading its own. About 18 days.
   Ben chose that an upgrade doesn't show saved column widgets in an
   existing row at once: Preferences offers Show widgets in rows with a
-  preview, and a new list starts with it on. His approval waits on the
-  pin; #71's column pager would be the map's column form.
+  preview, and a new list starts with it on. Ben approved the row
+  design. The author of #71 has the pictures and review. The pull
+  request is a draft.
 - **Deskbar samples widgets no display shows (DESKBAR-HIDDEN-SAMPLES,
   P3)**: `Live::tell` in `apps/deskbar/src/widgets.rs` asks for readings
   by kind and pause state, not by placement, so a column widget hidden
@@ -19952,11 +19984,11 @@ spaces when another filter changes. Four tests, each failing on main
   and a person's edit to the managed status keys refused in words) are
   fixed and go to main with the batch of 18:55 UTC; Ben checks Antigravity's status command with its existing type,
   creating a missing Codex list, and the real programs' readings.
-  Stage three's private quota check (part c) goes to main with the batch
-  of 20:44 UTC; its wiring (part d: a blocked launch named with its
-  repair, one queued check woken when the run lets go, the installed
-  program's version) is being built, and then Ben compares one real
-  Antigravity reading with the program's own.
+  The private quota check is on main in `fdc58ac24`. Stage four,
+  part d connects it to the queue and is in review. Only fixtures
+  request checks at this stage. Once a person can run one, compare
+  Antigravity's reading and reset time on the same computer.
+
 - **Doctor's older "Try Again" and the Installer's progress lines are
   English in other languages (P3)**: seen while reading pull request
   #24.
@@ -20160,7 +20192,36 @@ spaces when another filter changes. Four tests, each failing on main
   about 144 × 82 points, at most 26 a page so each keeps a letter).
   ⌃↑ shows names under its windows too. Reuses the overview's spread,
   letters and ring; the live pictures inside a bundle's frame are new.
-  11 to 16 days; builder-18 plans it.
+  The first stage, names under windows in the overview, is in review.
+  The live pictures and controls come next.
+- **Quick answers with the terminal locked (Ben, 2026-12-13, D).**
+  For a short single question with verified choices, a click sends
+  that choice. Nothing starts selected. Other, long replies and
+  multiple questions get a review step. Preserve the message draft,
+  focus, terminal lock and existing authority. Recheck identity and
+  choices at submission and reject stale answers. Start with Codex.
+  Prove both detection and delivery separately for Claude Code and
+  Antigravity before enabling their controls. Leave approvals and
+  surveys alone.
+- **Agent terminal lock, together with requests 123 to 125.** Ben
+  wants a padlock button as well as Actions. Show the current state
+  and name the action in the tip. Use the same command as the menu
+  and the proposed shortcut. Keep the unlock warning until the
+  person chooses otherwise. The request for mouse use while locked
+  remains separate. Compare the header options on the design pin.
+- **Same name in two launchers (from issue #74, normal).** In Deskbar
+  and the Command Palette qualify the other app only where its name
+  matches an installed Olo app. Keep both launchable. Check translated
+  matches and two external apps with the same name. The reporter has
+  been invited to send the change.
+- **Progress in dialogs (Ben, 2026-12-13, A, lower priority).**
+  Build the shared kit pattern first. When switching an agent's
+  harness, replace the question and buttons in place with the action
+  and an indeterminate bar. Keep the source and destination visible.
+  Show elapsed time after ten seconds. Preserve the host's error when
+  it cannot distinguish failure from a lost reply. Use real progress
+  and cancellation only when the operation supports them. Follow the
+  six-app review for other uses.
 - **Port forwarding: a host's app in your own browser** (Ben,
   2026-12-12, request 188: "i want to make it so lead agents have the
   ability to setup a port forward to a user/client desktop e.g. if i
