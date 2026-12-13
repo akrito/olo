@@ -216,24 +216,53 @@ enum Event {
     Exit(usize, bool),
 }
 
-/// What sudo wrote to its error output, so far: whole lines are messages;
-/// what's left once it stops writing is a prompt (it waits for the
-/// answer).
-fn split(run: usize, pending: &mut Vec<u8>) -> Vec<Event> {
-    let mut out = Vec::new();
-    while let Some(i) = pending.iter().position(|&b| b == b'\n') {
-        let line: Vec<u8> = pending.drain(..=i).collect();
-        let s = String::from_utf8_lossy(&line).trim().to_owned();
-        if !s.is_empty() {
-            out.push(Event::Error(s));
+/// sudo writes its first-use lecture and its password prompt to the
+/// same pipe. A read can stop in the middle of either one.
+#[derive(Default)]
+struct Messages {
+    pending: Vec<u8>,
+    asked: bool,
+    approved: bool,
+}
+
+impl Messages {
+    fn read(&mut self, run: usize, bytes: &[u8]) -> Vec<Event> {
+        let pending = &mut self.pending;
+        pending.extend_from_slice(bytes);
+        let mut out = Vec::new();
+        // A refusal with no prompt must reach Terminal too. At EOF
+        // report whatever remains, even without a final newline.
+        if bytes.is_empty() && !pending.is_empty() {
+            pending.push(b'\n');
         }
+        let start = pending.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+        let tail = &pending[start..];
+        let password = tail.ends_with(PROMPT.as_bytes());
+        // Only sudo's complete -p marker can request the automatic answer.
+        // A person can also answer a separate PAM question.
+        let question = password || ((!self.approved || self.asked) && (tail.ends_with(b": ") || tail.ends_with(b"? ")));
+        if !self.asked && question {
+            // Keep the lecture visible in the shell. Its words depend
+            // on the locale and the administrator's choice of text.
+            let intro = if password { pending.len() - PROMPT.len() } else { start };
+            let _ = std::io::stderr().write_all(&pending[..intro]);
+        } else if self.asked || bytes.is_empty() {
+            for line in String::from_utf8_lossy(&pending[..start]).lines().map(str::trim).filter(|s| !s.is_empty()) {
+                out.push(Event::Error(line.to_owned()));
+            }
+        } else {
+            return out;
+        }
+        if question {
+            let label = if password { "Password:".to_owned() } else { String::from_utf8_lossy(tail).trim().to_owned() };
+            out.push(Event::Prompt(run, label));
+            self.asked = true;
+            pending.clear();
+        } else {
+            pending.drain(..start);
+        }
+        out
     }
-    if !pending.is_empty() {
-        let s = String::from_utf8_lossy(pending).trim().to_owned();
-        pending.clear();
-        out.push(Event::Prompt(run, if s == PROMPT.trim() { "Password:".to_owned() } else { s }));
-    }
-    out
 }
 
 fn read_reply(r: &mut impl BufRead) -> Option<Reply> {
@@ -279,11 +308,14 @@ fn check(sudo: &Path, run: usize, tx: &mpsc::Sender<Event>, approved: bool) -> O
         child.stderr.take().map(|mut e| {
             let tx = tx.clone();
             std::thread::spawn(move || {
-                let (mut pending, mut buf) = (Vec::new(), [0u8; 4096]);
-                while let Ok(n @ 1..) = e.read(&mut buf) {
-                    pending.extend_from_slice(&buf[..n]);
-                    for ev in split(run, &mut pending) {
+                let mut messages = Messages { approved, ..Default::default() };
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = e.read(&mut buf) {
+                    for ev in messages.read(run, &buf[..n]) {
                         let _ = tx.send(ev);
+                    }
+                    if n == 0 {
+                        break;
                     }
                 }
             })
@@ -495,6 +527,9 @@ if [ -z "$OLO_TEST_NO_FINGER" ] && mkfifo "$D/sensor" 2>/dev/null; then
   exec 3>&-
   [ "$result" = match ] && exit 0
 fi
+if [ -n "$OLO_TEST_LECTURE" ]; then
+  printf '%s\n' '' 'Bitte beachten Sie:' '  1. Überlegen Sie, bevor Sie tippen.' '' >&2
+fi
 for try in 1 2 3; do
   printf '%s' "$4" >&2
   read -r pw || exit 1
@@ -530,7 +565,7 @@ exit 1
             // Each window clears the flags other windows may have set.
             // SAFETY: the tests that set them run one at a time (TESTS).
             unsafe {
-                for knob in ["OLO_TEST_FACE", "OLO_TEST_NO_FINGER", "OLO_SUDO_APPROVED"] {
+                for knob in ["OLO_TEST_LECTURE", "OLO_TEST_FACE", "OLO_TEST_NO_FINGER", "OLO_SUDO_APPROVED"] {
                     std::env::remove_var(knob);
                 }
                 std::env::set_var("OLO_TEST_DIR", &dir);
@@ -670,14 +705,32 @@ exit 1
     }
 
     #[test]
+    fn first_lecture_leaves_the_password_prompt_and_rejection_intact() {
+        let _one = TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        for approved in [true, false] {
+            let mut w = Window::opened("lecture", &[("OLO_TEST_LECTURE", "1"), ("OLO_TEST_NO_FINGER", "1")], approved);
+            assert_eq!(w.next(), Ask::Prompt("Password:".into()), "sudo treated its lecture as a rejection");
+            w.reply(Reply::Answer("wrong".into()));
+            assert_eq!(w.next(), Ask::Error("Sorry, try again.".into()));
+            assert_eq!(w.next(), Ask::Prompt("Password:".into()));
+            w.reply(Reply::Answer("right".into()));
+            assert_eq!(w.next(), Ask::Done(true));
+            assert!(w.finish());
+        }
+    }
+
+    #[test]
     fn prompts_and_messages() {
-        let mut p = b"Place your finger\nSorry, try again.\n[olo-sudo] Password: ".to_vec();
-        let ev = split(0, &mut p);
-        assert!(matches!(&ev[..], [Event::Error(a), Event::Error(b), Event::Prompt(0, c)] if a == "Place your finger" && b == "Sorry, try again." && c == "Password:"));
-        assert!(p.is_empty());
-        let mut p = b"Verification code: ".to_vec();
-        assert!(matches!(&split(1, &mut p)[..], [Event::Prompt(1, c)] if c == "Verification code:"));
-        let mut p = b"\n".to_vec();
-        assert!(split(0, &mut p).is_empty());
+        let mut pipe = Messages { approved: true, ..Default::default() };
+        for chunk in ["Please read: ", "this first.\n[olo-", "sudo] Pass"] {
+            assert!(pipe.read(0, chunk.as_bytes()).is_empty());
+        }
+        assert!(matches!(&pipe.read(0, b"word: ")[..], [Event::Prompt(0, p)] if p == "Password:"));
+        let ev = pipe.read(0, b"Sorry, try again.\n[olo-sudo] Password: ");
+        assert!(matches!(&ev[..], [Event::Error(e), Event::Prompt(0, p)] if e == "Sorry, try again." && p == "Password:"));
+        assert!(matches!(&pipe.read(1, b"Verification code: ")[..], [Event::Prompt(1, p)] if p == "Verification code:"));
+        let mut denied = Messages::default();
+        denied.read(0, b"Permission denied");
+        assert!(matches!(&denied.read(0, b"")[..], [Event::Error(e)] if e == "Permission denied"));
     }
 }

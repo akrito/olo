@@ -24300,7 +24300,11 @@ tab it came from (found by walking up from the pid to a shell it
 owns) naming who asks (a coding agent by name, `agent.rs`) and the
 command, and relays sudo's own PAM conversation from `sudo -S -v`:
 the face and fingerprint where sudo's PAM has them, and the password,
-at once, its errors ("Sorry, try again.") in the alert. sudo's PAM goes
+at once, its errors ("Sorry, try again.") in the alert. The first time
+sudo asks, it may print a lecture before the prompt. olo-sudo leaves
+that text in the shell. During approval it waits for the whole password
+prompt it supplied with `-p`, even if the pipe splits it across reads.
+sudo's PAM goes
 one way at a time, so after Touch ID was set up a security key's
 password waited until pam_fprintd gave up (Ben, 2026-11-08: "after
 setting up the touch id fingerprint now my yubikey isn't working. ALL

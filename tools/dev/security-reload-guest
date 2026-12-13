@@ -121,12 +121,7 @@ def supervise(name, build):
     denied = subprocess.run(["/usr/bin/sudo", "-k", "-n", "/usr/bin/id", "-u"],
                             **identity, capture_output=True, timeout=HANG_GUARD)
     check(denied.returncode != 0, "sudo ran id without authentication")
-    # Let sudo give its first-use lecture. Terminal must then authenticate afresh.
-    prompt = "Guest password? "
-    first = run("/usr/bin/sudo", "-S", "-p", prompt, "-v", input=(passwords[0] + "\n").encode(),
-                **identity, stderr=subprocess.PIPE, env={"HOME": str(HOME), "PATH": "/usr/bin:/bin", "USER": "sam"})
-    check(prompt.encode() in first.stderr, "sudo validated without asking")
-    run("/usr/bin/sudo", "-k", **identity)
+    # Leave the first interactive validation, including any lecture, to Terminal.
     for index in range(3):
         if index == 1:
             login_password(passwords[1])
@@ -267,6 +262,13 @@ class Desktop:
         wait(text, lambda: text in self.labels(program))
         print("Saw", text)
 
+    def opened(self):
+        def rows():
+            return [node["name"] for tree in self.menus("passwords", tree=True) or []
+                    for node in tree["nodes"] if node["role"] == "Row"
+                    and node.get("name", "").split()[:1] == ["ana"]]
+        print("Open vault row", wait("ana in the item list", rows))
+
     def selection(self):
         for t in self.menus("passwords", tree=True) or []:
             nodes = t["nodes"]
@@ -330,6 +332,32 @@ class Desktop:
         print("Unlock with the Screen", on)
 
     def shot(self, name):
+        # The kit can report the new tree before the compositor has
+        # presented it. Look for ink inside the button, off its bevel.
+        label = "Unlock" if name == "manual" else "New Item"
+        raw = WORK / "frame.rgba"
+
+        def painted():
+            button = next((n for t in self.menus("passwords", tree=True) or [] for n in t["nodes"]
+                           if n["role"] == "Button" and n.get("name") == label), None)
+            if not button:
+                return False
+            origin = self.focused("Passwords")["content"]
+            self.ipc("screenshot", path=str(raw), format="rgba")
+            pixels = raw.read_bytes()
+            width = int.from_bytes(pixels[:4], "little")
+            x = round(origin["x"] + button["x"])
+            y = round(origin["y"] + button["y"])
+            span = round(button["width"]) - 8
+            for row in range(y + 4, y + round(button["height"]) - 4):
+                start = 8 + 4 * (width * row + x + 4)
+                red = pixels[start:start + 4 * span:4]
+                if red and max(red) - min(red) > 60:
+                    return True
+            return False
+
+        wait("painted " + label, painted)
+        print("Painted", label, "for", name)
         self.ipc("screenshot", path=str(WORK / (name + ".png")))
 
     def approval_menu(self, item):
@@ -405,14 +433,11 @@ def exercise(name, build, index):
         desk.label("Passwords is locked")
         desk.settings(True)
         desk.screen(old)
-        if build == "candidate":
-            desk.label("New Item")
-        else:
+        if build != "candidate":
             desk.label("Passwords is locked")
             desk.type_password(old, "Passwords")
-            desk.label("New Item")
+        desk.opened()
         check(STORE.read_bytes().startswith(b"TABV\x02"), "The old vault did not migrate")
-        desk.label("ana")
         desk.shot("open")
         first_login(desk, old, build)
         fixture("access_test::passwords_questions_and_lock")
@@ -422,8 +447,7 @@ def exercise(name, build, index):
         desk.launch()
         desk.label("Passwords is locked")
         desk.type_password(new, "Passwords")
-        desk.label("New Item")
-        desk.label("ana")
+        desk.opened()
     os.kill(desk.session, signal.SIGTERM)
     wait("sign out", lambda: not pid("session") and not pid("passwords") and not pid("app-server"))
 
@@ -486,9 +510,14 @@ def read_item():
 
 def terminal():
     result = WORK / "uid"
-    script = f"/usr/bin/sudo -k; {BIN}/olo-sudo /usr/bin/id -u > {result}"
+    message = WORK / "sudo-message"
+    script = f"/usr/bin/sudo -k && {BIN}/olo-sudo /usr/bin/id -u > {result} 2> {message}"
     subprocess.Popen([BIN / "olo-terminal", "-e", "/bin/sh", "-c", script], stdin=subprocess.DEVNULL)
     wait("Terminal sudo", lambda: result.read_text().strip() == "0")
+    lines = message.read_bytes().splitlines()
+    print("Terminal sudo ran id as root. Lines on stderr:", len(lines))
+    if any(b"usual lecture" in line for line in lines):
+        print("Saw sudo's first-use lecture")
 
 
 def first_login(desk, password, build):
@@ -511,7 +540,7 @@ def first_login(desk, password, build):
     check(not desk.window("Passwords"), "The update showed a hidden window")
     check(desk.power().get("auto_approve_until") == until, "Approval changed while hidden")
     desk.launch()
-    desk.label("New Item")
+    desk.opened()
     frame = desk.focused("Passwords")["frame"]
     desk.click("Search")
     desk.ipc("insert_text", text="kim")
@@ -568,13 +597,13 @@ def second_login(desk, old, new):
     desk.label("That password isn’t right.")
     check(before == STORE.read_bytes(), "Wrong password changed the vault")
     desk.type_password(old, "Passwords")
-    desk.label("New Item")
+    desk.opened()
     check(before != STORE.read_bytes(), "The new password did not reseal the vault")
     desk.shot("recovered")
     desk.invoke("passwords", "lock")
     desk.label("Passwords is locked")
     desk.type_password(new, "Passwords")
-    desk.label("New Item")
+    desk.opened()
     desk.approve(new)
     read_item()
 
