@@ -27084,3 +27084,33 @@ Connecting to the login service…
 
 Enter your password
 パスワードを入力してください
+
+Signing in
+サインイン中
+
+No account added
+アカウントは追加されませんでした
+
+Account added
+アカウントを追加しました
+
+This account is already active.
+このアカウントはすでに有効です。
+
+A running program is using this account.
+実行中のプログラムがこのアカウントを使用しています。
+
+Replace the sign-in for this standby account?
+この待機中のアカウントのサインイン情報を置き換えますか？
+
+The pool could not save this sign-in.
+プールにサインイン情報を保存できませんでした。
+
+Retry
+再試行
+
+The sign-in terminal disconnected.
+サインイン端末の接続が切れました。
+
+The program has exited. Close the terminal to save the sign-in.
+プログラムが終了しました。端末を閉じてサインイン情報を保存してください。

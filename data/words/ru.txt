@@ -27870,3 +27870,33 @@ Connecting to the login service…
 
 Enter your password
 Введите пароль
+
+Signing in
+Вход в систему
+
+No account added
+Аккаунт не добавлен
+
+Account added
+Аккаунт добавлен
+
+This account is already active.
+Этот аккаунт уже активен.
+
+A running program is using this account.
+Запущенная программа использует этот аккаунт.
+
+Replace the sign-in for this standby account?
+Заменить данные входа для этого резервного аккаунта?
+
+The pool could not save this sign-in.
+Пулу не удалось сохранить данные входа.
+
+Retry
+Повторить
+
+The sign-in terminal disconnected.
+Связь с терминалом входа прервана.
+
+The program has exited. Close the terminal to save the sign-in.
+Программа завершилась. Закройте терминал, чтобы сохранить данные входа.

@@ -5,6 +5,7 @@
 //! cross-platform `olo-armada` desktop client share exact types.
 
 pub mod about;
+pub mod account_login;
 pub mod activity;
 pub mod bridge;
 pub mod brings;

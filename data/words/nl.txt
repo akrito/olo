@@ -27345,3 +27345,33 @@ Verbinding maken met de aanmeldservice…
 
 Enter your password
 Typ uw wachtwoord
+
+Signing in
+Aanmelden
+
+No account added
+Geen account toegevoegd
+
+Account added
+Account toegevoegd
+
+This account is already active.
+Dit account is al actief.
+
+A running program is using this account.
+Een actief programma gebruikt dit account.
+
+Replace the sign-in for this standby account?
+De aanmelding voor dit reserveaccount vervangen?
+
+The pool could not save this sign-in.
+De pool kon deze aanmelding niet opslaan.
+
+Retry
+Opnieuw proberen
+
+The sign-in terminal disconnected.
+De verbinding met de aanmeldterminal is verbroken.
+
+The program has exited. Close the terminal to save the sign-in.
+Het programma is afgesloten. Sluit de terminal om de aanmelding op te slaan.

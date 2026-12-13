@@ -554,7 +554,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
 
     loop {
         engine.ptys.serve_spawns();
-        if RELOAD_REQUESTED.swap(false, Ordering::SeqCst) {
+        if let Some(_permit) = engine.replace_after_login(RELOAD_REQUESTED.swap(false, Ordering::SeqCst)) {
             let status = engine.handle(RpcEnvelope { id: 0, caller: CallerContext::operator(), request: olo_armada_proto::Request::DaemonStatus });
             let held = match status.data {
                 Some(olo_armada_proto::ResponseData::DaemonStatus(st)) => st.upgrade_hold_until.is_some_and(|until| until > olo_armada_proto::now_ms()),

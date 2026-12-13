@@ -21,6 +21,8 @@ use olo_sync::Mutex;
 
 #[path = "account_holds.rs"]
 mod account_holds;
+#[path = "account_login.rs"]
+mod account_login;
 #[path = "access.rs"]
 pub(crate) mod access;
 #[path = "auto_answer.rs"]
@@ -311,6 +313,7 @@ pub struct ArmadaEngine {
     /// none ([`crate::pool::PoolAt`]).
     pub(crate) pool: crate::pool::PoolAt,
     ownership: account_holds::Ownership,
+    sign_ins: account_login::Sessions,
     /// Keeps host pieces (Agent Screens, Token Pool, Helper, Skills) inspected and in step
     /// with a release daemon ([`crate::host_sync::HostSync`]).
     pub host_sync: Arc<crate::host_sync::HostSync>,
@@ -1197,6 +1200,7 @@ impl ArmadaEngine {
             temp,
             pool,
             ownership: Default::default(),
+            sign_ins: Default::default(),
             host_sync,
             state_dir,
             socket_path,
@@ -9626,6 +9630,8 @@ mod scratch;
 pub(crate) mod tests {
     #[path = "account_holds.rs"]
     mod account_holds;
+    #[path = "login_tests.rs"]
+    mod login_tests;
     #[path = "codex_wait_tests.rs"]
     mod codex_wait_tests;
     use super::*;
@@ -17914,6 +17920,8 @@ exec cat"#;
                     .env("XDG_RUNTIME_DIR", d.join("run"))
                     .env("OLO_TEST_POOL_ROOT", &*d)
                     .env("OLO_TEST_POOL_HOST", host)
+                    .env("OLO_ARMADA_STATE_DIR", d.join("state"))
+                    .env("OLO_ARMADA_SOCK", d.join("daemon.sock"))
                     .env("HTTPS_PROXY", format!("http://{}", proxy.local_addr().unwrap()))
                     .env("PI_CODING_AGENT_DIR", d.join("pi"))
                     .env("CODEX_HOME", d.join("home/.codex"))
@@ -17921,6 +17929,10 @@ exec cat"#;
                     .status()
                     .unwrap();
                 assert!(status.success());
+                if host == &"private" {
+                    proxy.set_nonblocking(true).unwrap();
+                    assert!(matches!(proxy.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
+                }
             }
             return None;
         };

@@ -27350,3 +27350,33 @@ Conectando al servicio de inicio de sesión…
 
 Enter your password
 Escribe tu contraseña
+
+Signing in
+Iniciando sesión
+
+No account added
+No se añadió ninguna cuenta
+
+Account added
+Cuenta añadida
+
+This account is already active.
+Esta cuenta ya está activa.
+
+A running program is using this account.
+Un programa en ejecución usa esta cuenta.
+
+Replace the sign-in for this standby account?
+¿Reemplazar el inicio de sesión de esta cuenta de reserva?
+
+The pool could not save this sign-in.
+El grupo no pudo guardar este inicio de sesión.
+
+Retry
+Reintentar
+
+The sign-in terminal disconnected.
+Se perdió la conexión con el terminal de inicio de sesión.
+
+The program has exited. Close the terminal to save the sign-in.
+El programa ha terminado. Cierra el terminal para guardar el inicio de sesión.

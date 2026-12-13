@@ -875,6 +875,17 @@ impl ArmadaConn {
         }
     }
 
+    pub fn open_login(&self, ticket: String, program: olo_armada_proto::CliKind) -> Result<std::os::unix::net::UnixStream, String> {
+        use olo_armada_proto::account_login::{HEADER, Open, VERSION};
+        let open = Open { version: VERSION, ticket, program, user: self.user().clone() };
+        let header = serde_json::to_string(&open).map_err(|e| e.to_string())?;
+        match self {
+            Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{HEADER} {header}\n")),
+            Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {HEADER}\n{header}\n")),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => bridge_stream(rt, ssh, "login", user, key_fp.as_deref(), older, format!("{header}\n").as_bytes()),
+        }
+    }
+
     /// A file manager's stream over the host's home (`olo_armada_proto::folders`): this
     /// app's end of it, where its asks go and the daemon's lines are read. Let go, it ends
     /// on the host too, and what it followed there with it.

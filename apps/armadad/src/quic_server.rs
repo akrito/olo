@@ -161,9 +161,9 @@ async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity,
                     // (A file's bytes, or a person's file manager over the host's home: its
                     // header on the next line, the person in it this bridge's, whatever the
                     // app said; then the bytes both ways.)
-                    use olo_armada_proto::{files, folders, ports};
-                    if mode == files::FILES_HEADER || mode == folders::FOLDERS_HEADER || mode == ports::HEADER {
-                        let most = if mode == files::FILES_HEADER { files::MAX_FILES_HEADER } else { folders::MAX_ASK };
+                    use olo_armada_proto::{account_login, files, folders, ports};
+                    if mode == files::FILES_HEADER || mode == folders::FOLDERS_HEADER || mode == ports::HEADER || mode == account_login::HEADER {
+                        let most = if mode == account_login::HEADER { account_login::MAX_HEADER } else if mode == files::FILES_HEADER { files::MAX_FILES_HEADER } else { folders::MAX_ASK };
                         let mut said = String::new();
                         if !matches!(tokio::time::timeout(AUTH_WAIT, bounded_line(&mut reader, most as u64, &mut said)).await, Ok(Some(()))) {
                             let _ = send.finish();
@@ -174,6 +174,8 @@ async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity,
                                 h.user = Some(ident.clone());
                                 serde_json::to_string(&h).ok()
                             })
+                        } else if mode == account_login::HEADER {
+                            account_login::Open::forwarded(said.as_bytes(), &ident).and_then(|h| serde_json::to_string(&h).ok())
                         } else if mode == ports::HEADER {
                             serde_json::from_str::<ports::Open>(said.trim()).ok().and_then(|mut h| {
                                 h.user = ident.clone();

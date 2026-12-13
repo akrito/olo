@@ -27350,3 +27350,33 @@ Connessione al servizio di accesso…
 
 Enter your password
 Inserisci la password
+
+Signing in
+Accesso in corso
+
+No account added
+Nessun account aggiunto
+
+Account added
+Account aggiunto
+
+This account is already active.
+Questo account è già attivo.
+
+A running program is using this account.
+Un programma in esecuzione usa questo account.
+
+Replace the sign-in for this standby account?
+Sostituire l’accesso per questo account di riserva?
+
+The pool could not save this sign-in.
+Il gruppo non ha potuto salvare questo accesso.
+
+Retry
+Riprova
+
+The sign-in terminal disconnected.
+Il terminale di accesso si è disconnesso.
+
+The program has exited. Close the terminal to save the sign-in.
+Il programma è terminato. Chiudi il terminale per salvare l’accesso.

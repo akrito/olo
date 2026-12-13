@@ -1732,6 +1732,12 @@ fn serve_counted(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
             }
             return;
         }
+        if let Some(line) = trimmed.strip_prefix(olo_armada_proto::account_login::HEADER).and_then(|s| s.strip_prefix(' ')) {
+            if people && matches!(principal, Principal::Operator) && peer_of_mine(&out).is_some() {
+                engine.private_login(line, reader, out);
+            }
+            return;
+        }
         if let Some(header) = trimmed.strip_prefix("PORT ") {
             if people && matches!(principal, Principal::Operator) {
                 engine.serve_port(header, reader, out);

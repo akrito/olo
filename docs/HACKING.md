@@ -33838,6 +33838,29 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     and `fork` and any argument starting with `-p`, even in prompt
     text. Codex CLI 0.177.4 lists both subcommands, the `-p` profile
     option and `--no-daemon` in its help.
+  - Private sign-in uses `ACCOUNT_LOGIN` version 1 on the people’s
+    socket, the SSH bridge’s `login` mode or an authenticated QUIC
+    stream. The opening line names the program, version, user and
+    connected app’s presence ticket. The bridges supply the identity
+    they verified. A shared key with a self-declared name cannot open
+    this terminal. Older peers close the stream. The app never falls
+    back to a direct sign-in.
+  - A byte names the message and two big-endian bytes give its
+    length. Input and output carry at most 8192 bytes each. The
+    initiating app receives a random 32-byte key. After a disconnect,
+    the same person can reattach with that key. The daemon keeps the
+    last 64 KiB of output in memory for this purpose. The app clears
+    the terminal on disconnect. No saved window, activity record,
+    agent terminal, history or handover carries its contents or key.
+    A move or reload loses the key. These checks govern Armada’s
+    interfaces. Processes sharing the same Unix account still share
+    that account’s file permissions.
+  - The ten minutes for sign-in run from the first connection. A
+    reconnect cannot extend them. Daemon replacement waits until
+    sign-in ends. A hard stop cancels it. Both process exit and
+    an explicit Close are needed to save. Adding or replacing an
+    account never moves a running conversation to another account
+    or resumes one. Only fixtures open the dialog at this stage.
   - The pool checks ownership before opening a tunnel, on each request
     over an existing connection and before a provider call, including a
     retry. A raw tunnel carries the client's own sign-in. The pool checks

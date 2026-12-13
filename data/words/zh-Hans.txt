@@ -27084,3 +27084,33 @@ Connecting to the login service…
 
 Enter your password
 请输入密码
+
+Signing in
+正在登录
+
+No account added
+未添加账号
+
+Account added
+已添加账号
+
+This account is already active.
+此账号已启用。
+
+A running program is using this account.
+正在运行的程序正在使用此账号。
+
+Replace the sign-in for this standby account?
+要替换此备用账号的登录信息吗？
+
+The pool could not save this sign-in.
+账号池无法保存此次登录信息。
+
+Retry
+重试
+
+The sign-in terminal disconnected.
+登录终端已断开连接。
+
+The program has exited. Close the terminal to save the sign-in.
+程序已退出。请关闭终端以保存登录信息。

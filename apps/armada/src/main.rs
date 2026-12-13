@@ -41,6 +41,8 @@ mod pins;
 mod ports;
 mod ports_view;
 mod provider_login_dialog;
+#[expect(dead_code, reason = "Providers has no selector yet.")]
+mod private_login;
 mod providers;
 mod project_dialog;
 mod projects;

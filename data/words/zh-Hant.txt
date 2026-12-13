@@ -27084,3 +27084,33 @@ Connecting to the login service…
 
 Enter your password
 請輸入密碼
+
+Signing in
+正在登入
+
+No account added
+未加入帳號
+
+Account added
+已加入帳號
+
+This account is already active.
+此帳號已啟用。
+
+A running program is using this account.
+執行中的程式正在使用此帳號。
+
+Replace the sign-in for this standby account?
+要取代這個備用帳號的登入資訊嗎？
+
+The pool could not save this sign-in.
+帳號池無法儲存這次登入資訊。
+
+Retry
+重試
+
+The sign-in terminal disconnected.
+登入終端機已中斷連線。
+
+The program has exited. Close the terminal to save the sign-in.
+程式已結束。請關閉終端機以儲存登入資訊。

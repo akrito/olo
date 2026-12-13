@@ -27350,3 +27350,33 @@ Conectando ao serviço de login…
 
 Enter your password
 Digite sua senha
+
+Signing in
+Entrando
+
+No account added
+Nenhuma conta adicionada
+
+Account added
+Conta adicionada
+
+This account is already active.
+Esta conta já está ativa.
+
+A running program is using this account.
+Um programa em execução usa esta conta.
+
+Replace the sign-in for this standby account?
+Substituir o login desta conta reserva?
+
+The pool could not save this sign-in.
+O grupo não conseguiu salvar este login.
+
+Retry
+Tentar novamente
+
+The sign-in terminal disconnected.
+O terminal de login foi desconectado.
+
+The program has exited. Close the terminal to save the sign-in.
+O programa foi encerrado. Feche o terminal para salvar o login.

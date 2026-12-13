@@ -9027,3 +9027,14 @@ December in a date
 May as a month
 Connecting to the login service…
 Enter your password
+
+Signing in
+No account added
+Account added
+This account is already active.
+A running program is using this account.
+Replace the sign-in for this standby account?
+The pool could not save this sign-in.
+Retry
+The sign-in terminal disconnected.
+The program has exited. Close the terminal to save the sign-in.

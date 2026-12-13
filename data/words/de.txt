@@ -27345,3 +27345,33 @@ Verbindung zum Anmeldedienst wird hergestellt …
 
 Enter your password
 Geben Sie Ihr Passwort ein
+
+Signing in
+Anmeldung läuft
+
+No account added
+Kein Konto hinzugefügt
+
+Account added
+Konto hinzugefügt
+
+This account is already active.
+Dieses Konto ist bereits aktiv.
+
+A running program is using this account.
+Ein laufendes Programm verwendet dieses Konto.
+
+Replace the sign-in for this standby account?
+Die Anmeldung für dieses Reservekonto ersetzen?
+
+The pool could not save this sign-in.
+Der Pool konnte diese Anmeldung nicht speichern.
+
+Retry
+Erneut speichern
+
+The sign-in terminal disconnected.
+Die Verbindung zum Anmeldeterminal wurde getrennt.
+
+The program has exited. Close the terminal to save the sign-in.
+Das Programm ist beendet. Schließen Sie das Terminal, um die Anmeldung zu speichern.

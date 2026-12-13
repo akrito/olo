@@ -27348,3 +27348,33 @@ Connecting to the login service…
 
 Enter your password
 अपना पासवर्ड लिखें
+
+Signing in
+साइन इन हो रहा है
+
+No account added
+कोई खाता नहीं जोड़ा गया
+
+Account added
+खाता जोड़ा गया
+
+This account is already active.
+यह खाता पहले से सक्रिय है।
+
+A running program is using this account.
+एक चल रहा प्रोग्राम इस खाते का उपयोग कर रहा है।
+
+Replace the sign-in for this standby account?
+इस आरक्षित खाते का साइन इन बदलें?
+
+The pool could not save this sign-in.
+पूल इस साइन इन को सहेज नहीं सका।
+
+Retry
+फिर से कोशिश करें
+
+The sign-in terminal disconnected.
+साइन इन टर्मिनल का कनेक्शन टूट गया।
+
+The program has exited. Close the terminal to save the sign-in.
+प्रोग्राम बंद हो गया है। साइन इन सहेजने के लिए टर्मिनल बंद करें।

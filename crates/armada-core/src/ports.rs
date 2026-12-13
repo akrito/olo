@@ -76,6 +76,21 @@ impl ArmadaEngine {
         apps.insert(conn, app);
     }
 
+    // The ticket belongs to a connected app. It expires with presence.
+    pub(super) fn login_person(&self, open: &olo_armada_proto::account_login::Open) -> bool {
+        use olo_armada_proto::AuthLevel;
+        self.ports.0.lock().unwrap().iter().any(|(&conn, app)| {
+            app.ticket == open.ticket && app.person == open.user.handle
+                && self.people.user_of(conn).as_ref() == Some(&app.person)
+                && match &open.user.auth_level {
+                    // SAFETY: getuid has no preconditions.
+                    AuthLevel::LocalPeer { uid } => app.local && *uid == unsafe { libc::getuid() },
+                    AuthLevel::VerifiedKey { fingerprint } => !app.local && !fingerprint.is_empty(),
+                    AuthLevel::ClaimedHandle { .. } => false,
+                }
+        })
+    }
+
     pub(super) fn ports_left(&self, conn: u64) {
         self.ports.0.lock().unwrap().remove(&conn);
     }

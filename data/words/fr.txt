@@ -27349,3 +27349,33 @@ Connexion au service d’ouverture de session…
 
 Enter your password
 Saisissez votre mot de passe
+
+Signing in
+Connexion en cours
+
+No account added
+Aucun compte ajouté
+
+Account added
+Compte ajouté
+
+This account is already active.
+Ce compte est déjà actif.
+
+A running program is using this account.
+Un programme en cours utilise ce compte.
+
+Replace the sign-in for this standby account?
+Remplacer la connexion de ce compte de réserve ?
+
+The pool could not save this sign-in.
+Le groupe n’a pas pu enregistrer cette connexion.
+
+Retry
+Réessayer
+
+The sign-in terminal disconnected.
+Le terminal de connexion a été déconnecté.
+
+The program has exited. Close the terminal to save the sign-in.
+Le programme est terminé. Fermez le terminal pour enregistrer la connexion.

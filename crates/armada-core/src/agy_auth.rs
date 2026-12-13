@@ -198,38 +198,7 @@ impl AgyAuthManager {
         let local_bin = self.home_dir.join(".local/bin");
         env.insert("PATH".into(), format!("{}:{}:{base_path}", bin_dir.display(), local_bin.display()));
 
-        let bin_s = bin_path.to_string_lossy().to_string();
-        let argv = match cli {
-            CliKind::Antigravity => vec![bin_s],
-            CliKind::Claude => {
-                env.insert("CLAUDE_CONFIG_DIR".into(), staging_dir.join(".claude").to_string_lossy().to_string());
-                vec![bin_s, "auth".into(), "login".into()]
-            }
-            CliKind::Codex => {
-                env.insert("CODEX_HOME".into(), staging_dir.join(".codex").to_string_lossy().to_string());
-                vec![bin_s, "-c".into(), "cli_auth_credentials_store=\"file\"".into(), "login".into(), "--device-auth".into()]
-            }
-            _ => unreachable!(),
-        };
-
-        let cfg = PtySpawnConfig {
-            argv,
-            cwd: staging_dir.clone(),
-            cols: 160,
-            rows: 48,
-            env,
-            env_strip: STRIP_ENV.iter().map(|s| (*s).to_owned()).collect(),
-            allow_token_pool: false,
-            // (Started on the thread of the person who asked, which ends long before the
-            // sign-in does: never bound to it by an init's parent-death signal.)
-            init: None,
-            supervise: None,
-            run: 0,
-            personal: false,
-            inherit: Default::default(),
-            job: None,
-            gate: None,
-        };
+        let cfg = login_config(cli, bin_path, staging_dir.clone(), env, Default::default());
 
         let pty = PtySession::spawn("provider-auth".into(), login_id.clone(), &cfg, None).map_err(|e| format!("spawn {} sign-in: {e}", cli_display_name(cli)))?;
 
@@ -377,6 +346,58 @@ pub fn cli_display_name(cli: CliKind) -> &'static str {
         CliKind::Antigravity => "Antigravity",
         CliKind::Pi => "Pi",
         CliKind::Command => "Command",
+    }
+}
+
+pub(crate) fn private_config(cli: CliKind, bin: PathBuf, root: PathBuf) -> PtySpawnConfig {
+    let mut env = BTreeMap::from([
+        ("HOME".into(), root.to_string_lossy().into_owned()),
+        ("DBUS_SESSION_BUS_ADDRESS".into(), "unix:path=/dev/null".into()),
+        ("TERM".into(), "xterm-256color".into()),
+        ("PATH".into(), "/usr/local/bin:/usr/bin:/bin".into()),
+        ("BROWSER".into(), "/bin/false".into()),
+        ("DISABLE_AUTOUPDATER".into(), "1".into()),
+        ("CLAUDE_CODE_DISABLE_AUTO_MEMORY".into(), "1".into()),
+    ]);
+    for (name, path) in [("XDG_CONFIG_HOME", ".config"), ("XDG_CACHE_HOME", ".cache"),
+        ("XDG_DATA_HOME", ".local/share"), ("XDG_STATE_HOME", ".local/state"), ("TMPDIR", "tmp")] {
+        env.insert(name.into(), root.join(path).to_string_lossy().into_owned());
+    }
+    login_config(cli, bin, root, env, olo_armada_pty::Inherit::Nothing)
+}
+
+fn login_config(cli: CliKind, bin_path: PathBuf, staging_dir: PathBuf, mut env: BTreeMap<String, String>, inherit: olo_armada_pty::Inherit) -> PtySpawnConfig {
+    let bin_s = bin_path.to_string_lossy().to_string();
+    let argv = match cli {
+        CliKind::Antigravity => vec![bin_s],
+        CliKind::Claude => {
+            env.insert("CLAUDE_CONFIG_DIR".into(), staging_dir.join(".claude").to_string_lossy().to_string());
+            vec![bin_s, "auth".into(), "login".into()]
+        }
+        CliKind::Codex => {
+            env.insert("CODEX_HOME".into(), staging_dir.join(".codex").to_string_lossy().to_string());
+            vec![bin_s, "-c".into(), "cli_auth_credentials_store=\"file\"".into(), "login".into(), "--device-auth".into()]
+        }
+        _ => unreachable!(),
+    };
+
+    PtySpawnConfig {
+        argv,
+        cwd: staging_dir.clone(),
+        cols: 160,
+        rows: 48,
+        env,
+        env_strip: STRIP_ENV.iter().map(|s| (*s).to_owned()).collect(),
+        allow_token_pool: false,
+        // (Started on the thread of the person who asked, which ends long before the
+        // sign-in does: never bound to it by an init's parent-death signal.)
+        init: None,
+        supervise: None,
+        run: 0,
+        personal: false,
+        inherit,
+        job: None,
+        gate: None,
     }
 }
 
