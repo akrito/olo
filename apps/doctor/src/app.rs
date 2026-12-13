@@ -773,7 +773,7 @@ impl Doctor {
         }
         if let Some(fix) = &f.fix {
             let id = f.id.clone();
-            let label = if matches!(outcome, Some(Outcome::Failed(_))) { "Try Again".to_owned() } else { curled(&fix.label) };
+            let label = if matches!(outcome, Some(Outcome::Failed(_))) { olo_kit::words::tr("Try Again").to_owned() } else { curled(&fix.label) };
             buttons = buttons.child(
                 Button::new(label)
                     .id(format!("fix-{}", f.id))
@@ -1009,8 +1009,8 @@ impl View for Doctor {
                         let outcome = self.outcomes.get(&u.id);
                         let id = u.id.clone();
                         let label = match outcome {
-                            Some(Outcome::Fixing) => "Undoing…".to_owned(),
-                            Some(Outcome::Failed(_)) => "Try Again".to_owned(),
+                            Some(Outcome::Fixing) => olo_kit::words::tr("Undoing…").to_owned(),
+                            Some(Outcome::Failed(_)) => olo_kit::words::tr("Try Again").to_owned(),
                             _ => curled(&u.fix.label),
                         };
                         let mut text = div().flex().flex_col().gap(px(2.0)).child(StringView::new(curled(&u.title)).wrap(true).color(ink.text));
@@ -1052,8 +1052,8 @@ impl View for Doctor {
                             let outcome = self.outcomes.get(&u.id);
                             let id = u.id.clone();
                             let label = match outcome {
-                                Some(Outcome::Fixing) => "Undoing…".to_owned(),
-                                Some(Outcome::Failed(_)) => "Try Again".to_owned(),
+                                Some(Outcome::Fixing) => olo_kit::words::tr("Undoing…").to_owned(),
+                                Some(Outcome::Failed(_)) => olo_kit::words::tr("Try Again").to_owned(),
                                 _ => curled(&u.fix.label),
                             };
                             let mut side = div().flex().flex_col().items_end().gap(px(m::TIGHT)).child(
@@ -1106,7 +1106,7 @@ impl View for Doctor {
                         );
                         let side = f.fix.as_ref().map(|fix| {
                             let id = f.id.clone();
-                            let label = if matches!(outcome, Some(Outcome::Failed(_))) { "Try Again".to_owned() } else { curled(&fix.label) };
+                            let label = if matches!(outcome, Some(Outcome::Failed(_))) { olo_kit::words::tr("Try Again").to_owned() } else { curled(&fix.label) };
                             Button::new(label)
                                 .id(format!("fix-{}", f.id))
                                 .enabled(outcome != Some(&Outcome::Fixing))

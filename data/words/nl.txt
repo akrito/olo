@@ -27567,3 +27567,6 @@ Tracker heeft bestandsnamen in UTF-8 nodig.
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 Kies afzonderlijke items buiten de prullenbak. Laat uw persoonlijke map en de mappen die de prullenbak bevatten staan.
+
+Undoing…
+Ongedaan maken…

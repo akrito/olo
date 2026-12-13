@@ -28092,3 +28092,6 @@ Tracker нужны имена файлов в кодировке UTF-8.
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 Выберите отдельные объекты вне корзины. Оставьте на месте домашнюю папку и папки, содержащие корзину.
+
+Undoing…
+Отмена…

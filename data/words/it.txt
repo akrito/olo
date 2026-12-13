@@ -27572,3 +27572,6 @@ Tracker richiede nomi di file in UTF-8.
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 Scegli elementi separati fuori dal cestino. Lascia al loro posto la cartella personale e le cartelle che contengono il cestino.
+
+Undoing…
+Annullamento…

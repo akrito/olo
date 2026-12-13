@@ -27306,3 +27306,6 @@ Tracker ではファイル名に UTF-8 を使ってください。
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 ゴミ箱の外にある項目を重複しないように選んでください。ホームフォルダーやゴミ箱を含むフォルダーは移動できません。
+
+Undoing…
+取り消し中…

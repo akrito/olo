@@ -27306,3 +27306,6 @@ Tracker 需要使用 UTF-8 编码的文件名。
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 请选择废纸篓外互不包含的项目。请勿移动个人文件夹和包含废纸篓的文件夹。
+
+Undoing…
+正在撤销…

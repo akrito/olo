@@ -27572,3 +27572,6 @@ Tracker necesita nombres de archivo en UTF-8.
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 Elija elementos separados fuera de la papelera. No mueva su carpeta personal ni las carpetas que contienen la papelera.
+
+Undoing…
+Deshaciendo…

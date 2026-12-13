@@ -27567,3 +27567,6 @@ Tracker benötigt Dateinamen in UTF-8.
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 Wählen Sie einzelne Objekte außerhalb des Papierkorbs. Lassen Sie Ihren persönlichen Ordner und Ordner, die den Papierkorb enthalten, an ihrem Platz.
+
+Undoing…
+Wird rückgängig gemacht …

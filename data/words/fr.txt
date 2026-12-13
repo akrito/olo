@@ -27571,3 +27571,6 @@ Tracker exige des noms de fichiers en UTF-8.
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 Choisissez des éléments distincts hors de la corbeille. Laissez en place votre dossier personnel et les dossiers qui contiennent la corbeille.
+
+Undoing…
+Annulation…

@@ -27570,3 +27570,6 @@ Tracker को UTF-8 में फ़ाइल नाम चाहिए।
 
 Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place.
 रद्दी के बाहर अलग-अलग आइटम चुनें। अपना होम फ़ोल्डर और रद्दी वाले फ़ोल्डर उनकी जगह पर रहने दें।
+
+Undoing…
+बदलाव वापस लिया जा रहा है…
