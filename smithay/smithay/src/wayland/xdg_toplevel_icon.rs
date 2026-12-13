@@ -385,14 +385,18 @@ impl<D: XdgToplevelIconHandler> Dispatch2<XdgToplevelIconV1, D> for XdgToplevelI
                     return;
                 };
 
-                // Let's listen for buffer destruction event to catch no_buffer protocol error
+                // Olo: the protocol makes a buffer destroyed before its icon a
+                // no_buffer error, and an error ends the whole client. gamescope
+                // does exactly that for every X11 window with an icon (Steam's
+                // main window, for one), and nothing here reads the pixels after
+                // the commit, so the destruction is only logged.
                 // This hook has to be unregistered once the icon is destroyed
                 self.register_buffer_destruction_hook(buffer.clone(), shm, {
                     let icon = icon.clone();
                     move || {
-                        icon.post_error(
-                            xdg_toplevel_icon_v1::Error::NoBuffer,
-                            "The provided buffer has been destroyed before the toplevel icon",
+                        tracing::warn!(
+                            icon = ?icon.id(),
+                            "xdg-toplevel-icon: a buffer was destroyed before its icon; ignored"
                         )
                     }
                 });

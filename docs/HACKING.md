@@ -11,6 +11,12 @@ else: there is no Xwayland, no X11 window manager and no `DISPLAY`, and
 X11-only programs aren't supported. Don't add X11 code, features or
 dependencies; programs that can do either (Chrome, GTK, Qt) are started
 as Wayland clients (e.g. Chrome's `--ozone-platform=wayland`).
+An X11-only program can still run inside gamescope, which is one Wayland
+window to Olo and an X server to the program (`gamescope -- steam`).
+gamescope destroys each window icon's buffer before the icon, which
+xdg-toplevel-icon calls a `no_buffer` error; Olo's Smithay logs that and
+carries on rather than ending the client
+(`smithay/smithay/src/wayland/xdg_toplevel_icon.rs`).
 
 ## Writing in Olo
 
