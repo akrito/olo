@@ -48,8 +48,8 @@ def wait(what, read):
 
 
 def run(*args, refused=False):
-    result = subprocess.run([tracker, *args], env=env, timeout=HANG_GUARD, capture_output=True)
-    assert (result.returncode > 0 if refused else result.returncode == 0), (args, result.stderr)
+    result = subprocess.run([tracker, *args], env=env, timeout=HANG_GUARD, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    assert (result.returncode in (1, 2) if refused else result.returncode == 0), (args, result.returncode)
 
 
 def request(path, **msg):
@@ -75,30 +75,35 @@ def menu(w, **msg):
 
 
 def answer(title, choice):
-    w = wait(title, lambda: window(title))
+    def ready():
+        w = window(title)
+        if not w or not w["focused"]:
+            return None
+        # The alert can resize to its text after its first frame.
+        return next(((w, t) for t in menu(w, tree=True) if t["active"] and t["title"] == title
+                     and all(t[k] == w["content"][k] for k in ("width", "height"))), None)
+
+    w, tree = wait(title, ready)
     if choice == "close":
         server(type="close", id=w["id"])
     elif choice == "Escape":
         session("key", 1)
     else:
-        def button():
-            return next((n for t in menu(w, tree=True) if t["active"] for n in t["nodes"]
-                         if n["role"] == "Button" and n.get("name") == choice), None)
-        b = wait(choice, button)
+        b = next(n for n in tree["nodes"] if n["role"] == "Button" and n.get("name") == choice)
         session("click", *(w["content"][k] + b[k] + b[size] / 2 for k, size in (("x", "width"), ("y", "height"))))
-    wait(f"{title} to close", lambda: not window(title))
+    wait(f"{title} to close", lambda: all(other["id"] != w["id"] for other in server(type="list_windows")["windows"]))
 
 
-def undo(w):
+def undo(w, which):
     surface = w["surface"]
-    wait("Undo Move to Trash", lambda: any(e["command"] == "undo" and e["enabled"] and e["label"].startswith("Undo Move to Trash")
+    wait("Undo Move to Trash", lambda: any(e["command"] == "undo" and e["enabled"] and e["label"].startswith("Undo Move to Trash") and which in e["label"]
                                           for e in menu(w, menus_in=surface)["entries"]))
     assert menu(w, invoke_in={"surface": surface, "command": "undo"})["ok"]
 
 
 def moves():
     folder = home / "Pictures"
-    folder.mkdir()
+    folder.mkdir(exist_ok=True)
     first, second, link = home / "notes", folder / "notes", home / "link"
     first.write_bytes(b"one\x00")
     second.write_bytes(b"two\xff")
@@ -112,14 +117,24 @@ def moves():
 
     run(folder)
     w = wait("folder window", lambda: window("Pictures"))
+    # A forwarded launch must pass the same checks, even without the CLI.
+    address = runtime / f"olo.tracker-trash-v1-{env['WAYLAND_DISPLAY']}.sock"
+    with socket.socket(socket.AF_UNIX) as stream:
+        stream.settimeout(HANG_GUARD)
+        stream.connect(str(address))
+        stream.sendall(json.dumps({"args": ["--trash", str(files / "notes"), "--empty-trash"]}).encode() + b"\n")
+        replies = stream.makefile()
+        assert replies.readline().strip() == "olo-instance 2"
+        assert replies.readline().strip() == "no"
+
     item = folder / "sam"
     item.write_bytes(b"three")
     run("--trash", item)
     wait("fourth file", lambda: (files / "sam").exists())
-    undo(w)
+    undo(w, "sam")
     wait("second call undone", item.exists)
     assert item.read_bytes() == b"three" and len(list(files.iterdir())) == 3
-    undo(w)
+    undo(w, "3 items")
     wait("first call undone", lambda: first.exists() and second.exists() and link.is_symlink())
     assert first.read_bytes() == b"one\x00" and second.read_bytes() == b"two\xff"
     assert link.lstat().st_ino == inode and link.readlink() == Path("Pictures/notes")
@@ -135,7 +150,7 @@ def moves():
     kept.write_bytes(b"kept")
     for paths in [(trash,), (home,), (trash.parent,), (kept,), (alias / "kept",), (folder, second), (first,)]:
         run("--trash", first, *paths)
-        answer("Tracker", "OK")
+        answer("Tracker", "close")
         assert first.read_bytes() == b"one\x00" and second.read_bytes() == b"two\xff"
         assert kept.read_bytes() == b"kept"
 

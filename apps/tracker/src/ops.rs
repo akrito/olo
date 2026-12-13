@@ -38,6 +38,7 @@ pub enum Kind {
     Move,
     Duplicate,
     Trash,
+    RequestedTrash,
     /// Put items in the Trash back where they came from.
     Restore,
     EmptyTrash,
@@ -123,7 +124,7 @@ fn title(kind: Kind, sources: &[PathBuf], dest: Option<&Path>) -> String {
         Kind::Copy => format!("Copying {what}{to}"),
         Kind::Move => format!("Moving {what}{to}"),
         Kind::Duplicate => format!("Duplicating {what}"),
-        Kind::Trash => olo_kit::tr!("Moving {} to the Trash", what),
+        Kind::Trash | Kind::RequestedTrash => olo_kit::tr!("Moving {} to the Trash", what),
         Kind::Restore => format!("Restoring {what}"),
         Kind::EmptyTrash => olo_kit::words::tr("Emptying the Trash").into(),
         Kind::Delete => olo_kit::tr!("Deleting {}", what),
@@ -181,6 +182,59 @@ pub fn start_with(id: u64, kind: Kind, sources: Vec<PathBuf>, dest: Option<PathB
         })
         .expect("thread");
     job
+}
+
+/// Keep the checked directory open until the last move finishes. The
+/// Trash record needs the actual file name, never a temporary fd path.
+struct CheckedSource {
+    _parent: File,
+    at: PathBuf,
+    origin: PathBuf,
+}
+
+fn trash_sources(sources: &[PathBuf], trash: &Path, home: &Path) -> io::Result<Vec<CheckedSource>> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, olo_kit::words::tr("Choose separate items outside the Trash. Leave your home folder and folders that contain the Trash in place."));
+    let disjoint = |a: &Path, b: &Path| !a.starts_with(b) && !b.starts_with(a);
+    let check = |p: &Path, trash: &Path, home: &Path| {
+        if p.to_str().is_none() || !p.is_absolute() || p.components().any(|c| c == std::path::Component::ParentDir) || !disjoint(p, trash) || home.starts_with(p) {
+            return Err(invalid());
+        }
+        Ok(())
+    };
+    for p in sources {
+        check(p, trash, home)?;
+    }
+    // Check both spellings. A parent can be an alias for the Trash.
+    sfs::create_dir_all(trash)?;
+    real_folders(&trash.join("files"), &trash.join("info")).map_err(|_| invalid())?;
+    let real_trash = trash.canonicalize()?;
+    let real_home = home.canonicalize()?;
+    let mut checked = Vec::with_capacity(sources.len());
+    for p in sources {
+        let leaf = p.file_name().ok_or_else(invalid)?;
+        let parent = sfs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY).open(p.parent().ok_or_else(invalid)?)?;
+        let handle = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd()));
+        let resolved = sfs::read_link(&handle)?;
+        let actual = parent.metadata()?;
+        let named = sfs::metadata(&resolved)?;
+        if (actual.dev(), actual.ino()) != (named.dev(), named.ino()) {
+            return Err(invalid());
+        }
+        let origin = resolved.join(leaf);
+        check(&origin, &real_trash, &real_home)?;
+        let at = handle.join(leaf);
+        sfs::symlink_metadata(&at)?;
+        checked.push(CheckedSource { _parent: parent, at, origin });
+    }
+    for mut names in [sources.iter().collect::<Vec<_>>(), checked.iter().map(|item| &item.origin).collect()] {
+        names.sort_unstable();
+        if names.windows(2).any(|pair| !disjoint(pair[0], pair[1])) {
+            return Err(invalid());
+        }
+    }
+    Ok(checked)
 }
 
 struct Worker<'a> {
@@ -319,22 +373,24 @@ impl Worker<'_> {
                     self.p.done_items.fetch_add(1, Ordering::Relaxed);
                 }
             }
-            Kind::Trash => {
-                let into = standing(&fs::trash_dir());
-                self.measure_moves(sources.iter().map(|s| (s.as_path(), into.clone())))?;
-                for s in sources {
+            Kind::Trash | Kind::RequestedTrash => {
+                let trash = fs::trash_dir();
+                let checked = (kind == Kind::RequestedTrash).then(|| trash_sources(sources, &trash, &fs::home())).transpose()?;
+                let items = sources.iter().enumerate().map(|(i, p)| checked.as_ref().map_or((p, p), |items| (&items[i].at, &items[i].origin)));
+                let into = standing(&trash);
+                self.measure_moves(items.clone().map(|(s, _)| (s.as_path(), into.clone())))?;
+                for (s, origin) in items {
                     self.check()?;
-                    self.p.set_current(fs::leaf_name(s));
-                    let name = s.file_name().unwrap_or_default();
+                    self.p.set_current(fs::leaf_name(origin));
+                    let name = origin.file_name().unwrap_or_default();
                     // (A copy across volumes is staged in the Trash's own folder,
                     // out of `files` and `info`, so an Empty Trash can't retire
                     // the copy; its record is in `info`, which one running
                     // alongside can still retire — BUG-22.)
-                    let trash = fs::trash_dir();
                     let mut mover = Moving::new(self, s, &trash);
-                    let went = fs::move_to_trash_in(&trash, s, name, s, || self.check(), |_, to| mover.to(to)).map_err(|e| context(e, s));
-                    let target = moved_or(went, &mut mover, s, &mut out.stayed)?;
-                    moved.push((s.clone(), target));
+                    let went = fs::move_to_trash_in(&trash, s, name, origin, || self.check(), |_, to| mover.to(to)).map_err(|e| context(e, origin));
+                    let target = moved_or(went, &mut mover, origin, &mut out.stayed)?;
+                    moved.push((origin.clone(), target));
                     self.p.done_items.fetch_add(1, Ordering::Relaxed);
                 }
             }
@@ -1889,6 +1945,35 @@ mod tests {
     }
 
     #[test]
+    fn a_parent_alias_cannot_redirect_a_checked_move() {
+        use std::os::unix::fs::symlink;
+
+        let scratch = crate::test_dir::new("alias");
+        let home = scratch.path();
+        let (folder, other, alias) = (home.join("first"), home.join("second"), home.join("current"));
+        for dir in [&folder, &other] {
+            sfs::create_dir(dir).unwrap();
+            sfs::write(dir.join("notes"), dir.file_name().unwrap().as_encoded_bytes()).unwrap();
+        }
+        symlink(&folder, &alias).unwrap();
+        let trash = home.join("Trash");
+        let requested = alias.join("notes");
+        sfs::create_dir(&trash).unwrap();
+        symlink(&other, trash.join("files")).unwrap();
+        assert!(trash_sources(std::slice::from_ref(&requested), &trash, home).is_err());
+        sfs::remove_file(trash.join("files")).unwrap();
+        assert!(trash_sources(&[folder.clone(), requested.clone()], &trash, home).is_err());
+        let sources = trash_sources(&[requested], &trash, home).unwrap();
+        sfs::remove_file(&alias).unwrap();
+        symlink(&other, &alias).unwrap();
+        let item = &sources[0];
+        let moved = fs::move_to_trash_in(&trash, &item.at, "notes", &item.origin, || Ok(()), |from, to| fs::rename_new(from, to).map_err(fs::Moved::Nowhere)).unwrap();
+        assert_eq!(sfs::read(moved).unwrap(), b"first");
+        assert!(!folder.join("notes").exists());
+        assert_eq!(sfs::read(other.join("notes")).unwrap(), b"second");
+    }
+
+    #[test]
     fn an_emptying_swaps_and_puts_back_what_is_left() {
         let scratch = crate::test_dir::new("empty-");
         let dir = scratch.path();
@@ -2959,6 +3044,5 @@ mod tests {
         std::os::unix::fs::symlink(dir.join("nowhere"), &d1).unwrap();
         assert_eq!(fs::rename_new(&s1, &d1).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
         assert!(s1.exists());
-
     }
 }

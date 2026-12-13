@@ -322,29 +322,8 @@ pub fn open(path: &Path) -> io::Result<()> {
 
 /// Show a local path or `rex://HOST/PATH` URI in Tracker.
 pub fn open_uri(target: &str) -> io::Result<()> {
-    ask(&["--reveal".to_owned(), target.to_owned()])
-}
-
-/// Move `paths` to the Trash as Tracker's Move to Trash does
-/// (`olo-tracker --trash PATH…`): one job, with Tracker's progress, its
-/// report of what it couldn't move, and a step its Edit ▸ Undo takes back.
-/// Only absolute local paths outside the Trash are moved. Tracker starts
-/// if it isn't running.
-pub fn trash(paths: &[PathBuf]) -> io::Result<()> {
-    let args: Vec<String> = paths.iter().flat_map(|p| ["--trash".to_owned(), p.display().to_string()]).collect();
-    ask(&args)
-}
-
-/// Opens the Trash in Tracker and asks there whether to empty it
-/// (`olo-tracker --empty-trash`), as its File menu asks. Nothing is
-/// removed unless the person chooses Empty Trash.
-pub fn empty_trash() -> io::Result<()> {
-    ask(&["--empty-trash".to_owned()])
-}
-
-/// Tracker given `args`: the one running, else one started with them.
-fn ask(args: &[String]) -> io::Result<()> {
-    if crate::instance::forward("olo.tracker", args) {
+    let args = ["--reveal".to_owned(), target.to_owned()];
+    if crate::instance::forward("olo.tracker", &args) {
         return Ok(());
     }
     let tracker = crate::find_program("olo-tracker").ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Tracker isn’t installed"))?;
@@ -353,9 +332,182 @@ fn ask(args: &[String]) -> io::Result<()> {
     crate::open::spawn(&argv)
 }
 
+/// Where Tracker took a request. The job can still fail or be cancelled.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Running,
+    Started,
+}
+
+/// Move a group of local files to the Trash in one Undo step. Call this
+/// from a worker. It waits for Tracker to take the request.
+pub fn trash(paths: &[PathBuf]) -> io::Result<Delivery> {
+    let mut args = vec!["--trash".to_owned()];
+    for p in paths {
+        args.push(p.to_str().ok_or_else(invalid_request)?.to_owned());
+    }
+    send_trash(&args)
+}
+
+/// Ask before emptying the Trash, even if Tracker has to start first.
+/// Like [`trash`], this belongs on a worker.
+pub fn empty_trash() -> io::Result<Delivery> {
+    send_trash(&["--empty-trash".into()])
+}
+
+const TRASH_SOCKET: &str = "olo.tracker-trash-v1";
+
+fn invalid_request() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, crate::words::tr("Use --trash with absolute local paths or --empty-trash alone."))
+}
+
+pub enum TrashRequest {
+    Move(Vec<PathBuf>),
+    Empty,
+}
+
+fn parse_trash(args: &[String]) -> io::Result<TrashRequest> {
+    match args {
+        [only] if only == "--empty-trash" => Ok(TrashRequest::Empty),
+        [first, rest @ ..] if first == "--trash" && !rest.is_empty() => {
+            let mut paths = Vec::with_capacity(rest.len());
+            for arg in rest {
+                let p = Path::new(arg);
+                if !p.is_absolute() || p.file_name().is_none() || arg.contains('\0') || p.components().any(|c| c == std::path::Component::ParentDir) {
+                    return Err(invalid_request());
+                }
+                paths.push(p.to_owned());
+            }
+            Ok(TrashRequest::Move(paths))
+        }
+        _ => Err(invalid_request()),
+    }
+}
+
+/// Only Tracker handles these. Keep Trash operands off the ordinary
+/// launch socket. An older Tracker would open each one as a file.
+pub struct TrashLaunch(crate::instance::Launch, TrashRequest);
+
+impl TrashLaunch {
+    pub fn take(self) -> Option<TrashRequest> {
+        self.0.take().then_some(self.1)
+    }
+}
+
+pub fn listen_trash(proxy: crate::Proxy) {
+    if let Some(listener) = crate::instance::Listener::new(TRASH_SOCKET) {
+        listener.listen_with(move |launch| {
+            if let Ok(request) = parse_trash(&launch.args) {
+                proxy.send(TrashLaunch(launch, request));
+            }
+        });
+    }
+}
+
+/// Tracker also calls this for command line requests, before opening
+/// any windows. Never resend after a connection, even on a lost reply.
+pub fn send_trash(args: &[String]) -> io::Result<Delivery> {
+    parse_trash(args)?;
+    let tracker = crate::instance::socket_path("olo.tracker");
+    let trash = crate::instance::socket_path(TRASH_SOCKET);
+    deliver(&tracker, &trash, args, || {
+        let program = crate::find_program("olo-tracker").ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Tracker isn’t installed"))?;
+        crate::open::spawn(&[program.into_os_string(), "--file-manager".into()])
+    })
+}
+
+fn deliver(tracker: &Path, trash: &Path, args: &[String], start: impl FnOnce() -> io::Result<()>) -> io::Result<Delivery> {
+    use std::{
+        os::unix::net::UnixStream,
+        time::{Duration, Instant},
+    };
+
+    fn connect(path: &Path) -> io::Result<Option<UnixStream>> {
+        match UnixStream::connect(path) {
+            Ok(socket) => Ok(Some(socket)),
+            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+    let (socket, delivery) = if let Some(socket) = connect(trash)? {
+        (socket, Delivery::Running)
+    } else if connect(tracker)?.is_some() {
+        return Err(io::Error::other(crate::words::tr("Tracker is running from before this update. Quit it and try again.")));
+    } else {
+        start()?;
+        const START_GUARD: Duration = Duration::from_secs(30);
+        let deadline = Instant::now() + START_GUARD;
+        loop {
+            if let Some(socket) = connect(trash)? {
+                break (socket, Delivery::Started);
+            }
+            if Instant::now() >= deadline {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    socket.set_write_timeout(Some(crate::instance::TAKEN_WITHIN))?;
+    if !crate::instance::send_on(socket, args) {
+        return Err(io::Error::other(crate::words::tr("Tracker didn’t confirm the request. Check the Trash before trying again.")));
+    }
+    Ok(delivery)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_tracker_never_receives_paths_and_a_lost_answer_never_repeats_a_move() {
+        use std::{
+            io::{BufRead, BufReader, Read, Write},
+            os::unix::net::UnixListener,
+            time::Duration,
+        };
+
+        const HANG_GUARD: Duration = Duration::from_secs(75);
+        let scratch = crate::test_dir::new("tr");
+        let old = scratch.path().join("old");
+        let new = scratch.path().join("new");
+        let ready = UnixListener::bind(&old).unwrap();
+        let args = ["--trash".into(), "/notes and photos".into()];
+        let no_launch = || panic!("a running Tracker must never start another copy");
+        assert!(deliver(&old, &new, &args, no_launch).is_err());
+        ready.set_nonblocking(true).unwrap();
+        let (mut old_client, _) = ready.accept().unwrap();
+        old_client.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        let mut sent = Vec::new();
+        old_client.read_to_end(&mut sent).unwrap();
+        assert!(sent.is_empty());
+
+        let listen = UnixListener::bind(&new).unwrap();
+        listen.set_nonblocking(true).unwrap();
+        let server = std::thread::spawn(move || {
+            for acknowledge in [false, true] {
+                let deadline = std::time::Instant::now() + HANG_GUARD;
+                let mut s = loop {
+                    match listen.accept() {
+                        Ok((s, _)) => break s,
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock && std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+                        Err(e) => panic!("waiting for a Trash request: {e}"),
+                    }
+                };
+                s.set_read_timeout(Some(HANG_GUARD)).unwrap();
+                writeln!(s, "olo-instance 2").unwrap();
+                let mut line = String::new();
+                BufReader::new(&s).read_line(&mut line).unwrap();
+                let launch: crate::instance::Launch = serde_json::from_str(&line).unwrap();
+                assert_eq!(launch.args, ["--trash", "/notes and photos"]);
+                if acknowledge {
+                    writeln!(s, "ok").unwrap();
+                }
+            }
+        });
+        assert!(deliver(&old, &new, &args, no_launch).is_err());
+        assert_eq!(deliver(&old, &new, &args, no_launch).unwrap(), Delivery::Running);
+        server.join().unwrap();
+    }
 
     #[test]
     fn rex_path_roundtrip_parent_and_join() {

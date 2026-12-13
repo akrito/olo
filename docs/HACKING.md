@@ -1780,20 +1780,26 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   context menu, with Open and Quick Look). Don't write another; the
   label and the command are the same everywhere, so agents find it by
   either.
-* **Move to Trash and Empty Trash from another program**
-  (`olo_kit::tracker::trash(paths)` and `empty_trash()`, or `olo-tracker
-  --trash PATH…` and `olo-tracker --empty-trash` from a shell, forwarded
-  to the running Tracker or starting one). `--trash` runs Tracker's own
-  Move to Trash on every path of the call as one job. Tracker shows its
-  progress and says what it couldn't move, and Edit ▸ Undo in any
-  Tracker window puts the files back, so a person can take back what an
-  agent or another program trashed the same way as their own. It takes
-  absolute local paths outside the Trash, as the File menu offers Move to
-  Trash, and leaves out the rest. `--empty-trash` opens the Trash's
-  window and asks there, with the alert its File menu shows; nothing goes
-  unless the person chooses Empty Trash, and an empty Trash is only
-  shown. A program that keeps its own Undo for what it trashes (Disk
-  Usage, Screenshot's library) still uses `olo_xdg::trash` itself.
+* **Move to Trash and Empty Trash from another program.** Call
+  `olo_kit::tracker::trash(paths)` or `empty_trash()` on a worker. They
+  return `Delivery::Running` or `Delivery::Started` when Tracker takes
+  the request. Only the new Trash socket takes these requests. Quit an
+  older Tracker first. If the reply is lost, check the Trash before
+  trying again.
+  - `olo-tracker --trash PATH [PATH ...]` takes one list of absolute
+    local UTF-8 paths. Use no other options and no `..` components.
+    Tracker refuses the whole list if any item is missing, repeated,
+    inside another item, in the Trash, the home folder, the Trash itself
+    or a folder containing either. It resolves parent folders and moves
+    a final symbolic link as a link.
+  - Tracker runs one Move to Trash job. If a move fails partway through,
+    Tracker reports the error and stops. Edit ▸ Undo restores the items
+    that moved in one step. A copy left on another volume follows the
+    same rules as a move from the File menu.
+  - `olo-tracker --empty-trash` takes no arguments. Tracker opens the
+    Trash and asks before removing anything. Cancel, Escape and closing
+    the alert leave everything in place. An empty Trash opens without
+    an alert.
 * **Following a setting** (`olo_kit::settings`): `current()` reads
   app_server's `Settings` once (a quick local round trip; fine at
   startup), `watch(f)` calls `f` on a thread now, after every

@@ -130,6 +130,7 @@ pub enum ToHub {
     },
     /// A window to another display has its copy there: it goes here.
     Gone(u64),
+    ShowTrash(PathBuf, bool),
     /// What a folder window (or what it shares with the app) asks.
     Asked(FolderAsk),
 }
@@ -331,6 +332,10 @@ impl Hub {
             std::thread::spawn(move || places::visited(&visited));
             p
         };
+        self.open_resolved_folder(path)
+    }
+
+    fn open_resolved_folder(&mut self, path: PathBuf) -> u64 {
         if let Some(id) = self.folder_window(&path) {
             if let Some(s) = self.shown(id) {
                 s.raise();
@@ -529,37 +534,16 @@ impl Hub {
     }
 
     fn handle_args(&mut self, args: &[String]) {
+        // Never open operands from a Trash request on the ordinary launch socket.
+        if requests_trash(args) {
+            return;
+        }
         let mut opened = false;
-        let mut trash = Vec::new();
         let mut left = args.iter();
         while let Some(a) = left.next() {
             match a.as_str() {
                 "--find" => {
                     self.open_find();
-                    opened = true;
-                }
-                // Another program's or an agent's Move to Trash
-                // (`olo_kit_base::tracker::trash`): Tracker's own job, with
-                // its progress, its report of what it couldn't move and
-                // its Undo. Only a local path from the root, and nothing
-                // in the Trash already, as the File menu offers it.
-                "--trash" => {
-                    if let Some(p) = left.next().map(PathBuf::from).filter(|p| p.is_absolute() && !p.starts_with(fs::trash_dir())) {
-                        trash.push(p);
-                    }
-                    opened = true;
-                }
-                // Another program's or an agent's Empty Trash
-                // (`olo_kit_base::tracker::empty_trash`): the Trash's
-                // window, and the question its File menu asks, there. The
-                // person answers it. An empty Trash is only shown.
-                "--empty-trash" => {
-                    let id = self.open_folder(&fs::trash_files());
-                    if !fs::trash_is_empty()
-                        && let Some(f) = self.folder(id)
-                    {
-                        f.messenger().send(FolderMsg::AskEmptyTrash);
-                    }
                     opened = true;
                 }
                 // Any app's Open in Tracker (`olo_kit_base::tracker`).
@@ -590,10 +574,6 @@ impl Hub {
                     opened = true;
                 }
             }
-        }
-        // (Every `--trash` of one call, one job: one Undo puts them back.)
-        if !trash.is_empty() {
-            self.start_job(ops::Kind::Trash, trash, None, None);
         }
         if !opened && !args.iter().any(|a| a == "--desktop" || a == FILE_MANAGER_ARG) {
             self.open_folder(&fs::home());
@@ -984,6 +964,24 @@ impl Hub {
     // ---- messages ---------------------------------------------------------
 
     fn message(&mut self, message: Box<dyn std::any::Any + Send>) {
+        use olo_kit::tracker::{TrashLaunch, TrashRequest};
+
+        let message = match message.downcast::<TrashLaunch>() {
+            Ok(launch) => {
+                match launch.take() {
+                    Some(TrashRequest::Move(paths)) => self.start_job(ops::Kind::RequestedTrash, paths, None, None),
+                    Some(TrashRequest::Empty) => {
+                        std::thread::spawn(|| {
+                            let path = fs::trash_files();
+                            to_hub(ToHub::ShowTrash(path.canonicalize().unwrap_or(path), !fs::trash_is_empty()));
+                        });
+                    }
+                    None => {}
+                }
+                return;
+            }
+            Err(m) => m,
+        };
         let message = match message.downcast::<Launch>() {
             Ok(launch) => return self.handle_args(&launch.args),
             Err(m) => m,
@@ -1181,6 +1179,12 @@ impl Hub {
                     _ => false,
                 };
             }
+            ToHub::ShowTrash(path, ask) => {
+                let id = self.open_resolved_folder(path);
+                if ask && let Some(f) = self.folder(id) {
+                    f.messenger().send(FolderMsg::AskEmptyTrash);
+                }
+            }
             ToHub::Asked(FolderAsk::Quit) => olo_kit::quit(),
         }
     }
@@ -1236,11 +1240,33 @@ fn move_window(surface: u32) -> Result<olo_kit::WindowMove, String> {
 /// Passed to a Tracker running already, it changes nothing.
 pub const FILE_MANAGER_ARG: &str = "--file-manager";
 
+// These invocations can finish before the kit starts the window loop.
+fn command_language() {
+    let settings = olo_kit_base::settings::current();
+    olo_kit::words::start(settings.as_ref().map_or("en", |s| s.language.as_str()));
+}
+
+fn requests_trash(args: &[String]) -> bool {
+    args.iter().any(|a| matches!(a.split_once('=').map_or(a.as_str(), |(name, _)| name), "--trash" | "--empty-trash"))
+}
+
 fn main() {
     olo_crash::install();
     // A session or install from before the rename (Tabula) carries on.
     olo_xdg::legacy::adopt();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Ok(args) = std::env::args_os().skip(1).map(|arg| arg.into_string()).collect::<Result<Vec<_>, _>>() else {
+        command_language();
+        eprintln!("{}", olo_kit::words::tr("Tracker needs file names in UTF-8."));
+        std::process::exit(2);
+    };
+    if requests_trash(&args) {
+        command_language();
+        if let Err(e) = olo_kit::tracker::send_trash(&args) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if instance::forward(APP_ID, &args) {
         // The session's desktop, handed to a Tracker D-Bus started first
         // (as the file manager, `FILE_MANAGER_ARG`), which shows it now.
@@ -1263,6 +1289,7 @@ fn main() {
     olo_folder_view::set_holder(holder::Tracker);
     olo_folder_view::remote::set(olo_kit_base::tracker::RemoteScheme::Rex, holder::Rex);
     olo_kit::run(APP_ID, move |app| {
+        olo_kit::tracker::listen_trash(olo_kit::proxy());
         instance::listen(APP_ID, olo_kit::proxy());
         // (What an emptying that never finished left hidden in the Trash —
         // Tracker killed, the power gone — is put back as this one starts:

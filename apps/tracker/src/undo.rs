@@ -118,7 +118,7 @@ impl Change {
     pub fn of(kind: Kind, outcome: &Outcome) -> Option<Change> {
         let c = match kind {
             Kind::Move | Kind::PutBack => Change::Moved(outcome.moved.clone()),
-            Kind::Trash => Change::Trashed(outcome.moved.clone()),
+            Kind::Trash | Kind::RequestedTrash => Change::Trashed(outcome.moved.clone()),
             Kind::Restore => Change::Restored(outcome.moved.clone()),
             Kind::Copy | Kind::Duplicate | Kind::Compress(_) | Kind::Extract => Change::Made(outcome.created.clone()),
             Kind::EmptyTrash | Kind::Delete => return None,
@@ -135,7 +135,7 @@ pub fn name_of(kind: Kind) -> &'static str {
         Kind::Copy => "Copy",
         Kind::Move => "Move",
         Kind::Duplicate => "Duplicate",
-        Kind::Trash => "Move to Trash",
+        Kind::Trash | Kind::RequestedTrash => "Move to Trash",
         Kind::Restore => "Restore",
         Kind::EmptyTrash => "Empty Trash",
         Kind::Delete => "Delete",
