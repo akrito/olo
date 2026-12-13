@@ -27815,3 +27815,30 @@ Aplicar {}
 
 At {}
 A las {}
+
+Sharing expired for Vault item {}.
+Ha caducado el acceso compartido al elemento {} de la Bóveda.
+
+Vault item {} is no longer shared. The service refused a request from {}.
+El elemento {} de la Bóveda ya no se comparte. El servicio ha rechazado una solicitud de {}.
+
+{} signed {} {} with the {} key ({}).
+{0} ha firmado {1} {2} con la clave de {3} ({4}).
+
+Host updated to {} · {}
+Host actualizado a {} · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+Conéctese al host una vez con Olo Agent Armada para actualizar las Pantallas de agentes a {}.
+
+Agent Screens will update to {} when the running screens stop.
+Las Pantallas de agentes se actualizarán a {} cuando se detengan las pantallas en ejecución.
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+No se han podido actualizar las Pantallas de agentes a {} ({}). Pulse «Actualizar» en Olo Agent Armada para volver a intentarlo.
+
+this release
+esta versión
+
+{} started · {}
+Inicio de {} · {}

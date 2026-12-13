@@ -27815,3 +27815,30 @@ Applica {}
 
 At {}
 Alle {}
+
+Sharing expired for Vault item {}.
+La condivisione dell’elemento {} della Cassaforte è scaduta.
+
+Vault item {} is no longer shared. The service refused a request from {}.
+L’elemento {} della Cassaforte non è più condiviso. Il servizio ha rifiutato una richiesta di {}.
+
+{} signed {} {} with the {} key ({}).
+{0} ha firmato {1} {2} con la chiave per {3} ({4}).
+
+Host updated to {} · {}
+Host aggiornato a {} · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+Collegati una volta all’host con Olo Agent Armada per aggiornare gli Schermi agente a {}.
+
+Agent Screens will update to {} when the running screens stop.
+Gli Schermi agente si aggiorneranno a {} quando gli schermi in esecuzione si fermeranno.
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+Impossibile aggiornare gli Schermi agente a {} ({}). Premi “Aggiorna” in Olo Agent Armada per riprovare.
+
+this release
+questa versione
+
+{} started · {}
+Avvio di {} · {}

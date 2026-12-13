@@ -171,7 +171,65 @@ pub fn names_said(names: &[String]) -> String {
     }
 }
 
+/// One clause of a start notice. Only the names printed in that clause
+/// travel with Activity. A count can include more than those names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BringsClause {
+    pub kind: BroughtKind,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held_off: bool,
+    pub count: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
+}
+
 impl FolderBrings {
+    /// In the order shown, with helpers counted alongside hooks. A held
+    /// .mcp.json contributes one notice without any server names.
+    pub fn clauses(&self, whose: Whose) -> Vec<BringsClause> {
+        use BroughtKind as K;
+        let mut clauses = Vec::new();
+        let mut list = |kinds: &[K], held: Option<bool>| {
+            let mut names = Vec::new();
+            let mut count = 0;
+            for item in self.of(whose, kinds).filter(|i| held.is_none_or(|h| h == i.held_off)) {
+                if names.len() < BRINGS_NAMED {
+                    names.push(self.name_of(item));
+                }
+                count += 1;
+            }
+            if count != 0 {
+                clauses.push(BringsClause { kind: kinds[0], held_off: held == Some(true), count, names });
+            }
+        };
+        list(&[K::Hook, K::Helper], None);
+        list(&[K::HookUrl], None);
+        if whose == Whose::Folder {
+            list(&[K::McpServer], None);
+            list(&[K::McpNamed], Some(false));
+        }
+        list(&[K::Plugin], Some(true));
+        list(&[K::Plugin], Some(false));
+        if whose == Whose::Folder {
+            for kind in [K::Marketplace, K::ProviderEnv, K::Env, K::InstructionsFile] {
+                list(&[kind], None);
+            }
+            if self.of(whose, &[K::McpNamed]).any(|i| i.held_off) {
+                clauses.push(BringsClause { kind: K::McpNamed, held_off: true, count: 1, names: Vec::new() });
+            }
+            for kind in [K::Allow, K::Directories, K::Rules, K::Bypass, K::HooksOff, K::Instructions] {
+                let count = match kind {
+                    K::Allow | K::Directories | K::Rules => u64::from(self.counted(whose, kind)),
+                    _ => u64::from(self.of(whose, &[kind]).next().is_some()),
+                };
+                if count != 0 {
+                    clauses.push(BringsClause { kind, held_off: false, count, names: Vec::new() });
+                }
+            }
+        }
+        clauses
+    }
+
     pub fn is_empty(&self) -> bool {
         self.items.is_empty() && self.unread.is_empty()
     }

@@ -298,6 +298,28 @@ impl Saved {
     }
 }
 
+/// The event stores a menu outcome. An older daemon sent the app
+/// only the English line. Keep the two inputs distinct.
+fn codex_menu(outcome: Option<&str>, line: &str) -> Option<&'static str> {
+    Some(match (outcome, line) {
+        (Some("kept_model"), _) | (None, "Armada kept the model at Codex’s rate-limit menu.") => olo_kit::tr!("Armada kept the model at Codex’s rate-limit menu."),
+        (Some("changed"), _) | (None, "Codex’s rate-limit menu has changed. Choose an option in the terminal.") => {
+            olo_kit::tr!("Codex’s rate-limit menu has changed. Choose an option in the terminal.")
+        }
+        (Some("still_open"), _) | (None, "Codex’s rate-limit menu stayed open. Choose an option in the terminal.") => {
+            olo_kit::tr!("Codex’s rate-limit menu stayed open. Choose an option in the terminal.")
+        }
+        (Some("unverified_keys"), _) | (None, "Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.") => {
+            olo_kit::tr!("Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.")
+        }
+        _ => return None,
+    })
+}
+
+fn release_name(target: &str) -> &str {
+    if target == "this release" { olo_kit::tr!("this release") } else { target }
+}
+
 /// Translate only Armada's words. Keep what the person typed, even if it
 /// contains the name of an action or punctuation used in the English line.
 fn activity_line(item: &ActivityItem, wording: &olo_armada_proto::activity::ActivityWording) -> Option<String> {
@@ -317,6 +339,34 @@ fn activity_line(item: &ActivityItem, wording: &olo_armada_proto::activity::Acti
         format!("{:02}:{:02} UTC", m / 60, m % 60)
     };
     Some(match wording {
+        W::ShareExpired { item } => tr!("Sharing expired for Vault item {}.", item),
+        W::ShareRefused { item, caller } => tr!("Vault item {} is no longer shared. The service refused a request from {}.", item, caller),
+        W::Signed { repo, tag, role, item } => tr!("{} signed {} {} with the {} key ({}).", who, repo, tag, role, item),
+        W::HostUpdated { target, skills, screens, from } => {
+            let mut pieces = Vec::new();
+            if *screens {
+                let versions = from.as_ref().map_or_else(|| target.clone(), |old| format!("{old} → {target}"));
+                pieces.push(format!("{} {versions}", tr!("Agent Screens")));
+            }
+            if *skills {
+                pieces.push(tr!("Skills").to_owned());
+            }
+            tr!("Host updated to {} · {}", release_name(target), pieces.join(", "))
+        }
+        W::HostNeedsHelper { target } => tr!("Connect to the host once with Olo Agent Armada to update Agent Screens to {}.", release_name(target)),
+        W::HostHeld { target, screens } => {
+            let line = tr!("Agent Screens will update to {} when the running screens stop.", release_name(target));
+            if screens.is_empty() { line } else { tr!("{} · {}", line, screens.join(", ")) }
+        }
+        W::HostFailed { target, reason } => tr!("Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.", release_name(target), words::of_said(reason)),
+        W::CodexMenu { outcome } => codex_menu(Some(outcome), &item.line)?.to_owned(),
+        W::Settings { whose, clauses, unread } => {
+            let parts = crate::brings_said::clauses(*whose, clauses, unread);
+            if parts.len() != clauses.len() + unread.len() || parts.is_empty() {
+                return None;
+            }
+            tr!("{} started · {}", who, parts.join(" · "))
+        }
         W::Waiting { excerpt } => with_text(tr!("{} is waiting for you", who), excerpt.as_deref().unwrap_or_default()),
         W::PinChanged { title, last, multiple } => match (item.count, multiple) {
             (1, _) => tr!("{} changed the pin “{}”", last, title),
@@ -830,16 +880,12 @@ impl ArmadaApp {
                 item.line = line;
                 continue;
             }
-            let translated = match item.line.as_str() {
-                "Armada kept the model at Codex’s rate-limit menu." => olo_kit::tr!("Armada kept the model at Codex’s rate-limit menu."),
-                "Codex’s rate-limit menu has changed. Choose an option in the terminal." => olo_kit::tr!("Codex’s rate-limit menu has changed. Choose an option in the terminal."),
-                "Codex’s rate-limit menu stayed open. Choose an option in the terminal." => olo_kit::tr!("Codex’s rate-limit menu stayed open. Choose an option in the terminal."),
-                "Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal." => {
-                    olo_kit::tr!("Armada couldn’t verify the shortcut for Codex’s rate-limit menu. Choose an option in the terminal.")
-                }
-                _ => continue,
-            };
-            item.line = translated.to_owned();
+            if translate
+                && item.kind == ActivityKind::Agent
+                && let Some(line) = codex_menu(None, &item.line)
+            {
+                item.line = line.to_owned();
+            }
         }
         pane.older = !self.status.as_ref().is_some_and(|s| s.activity);
         pane.total = page.total;
@@ -2078,6 +2124,10 @@ mod tests {
             (ActivityKind::People, "sam", "sam added a reminder for studio: kim started studio", "sam hat eine Erinnerung für studio hinzugefügt: kim started studio"),
             (ActivityKind::Agent, "studio", "studio is waiting for you: kim started studio", "studio wartet auf Sie: kim started studio"),
             (ActivityKind::Pin, "ana", "The pin “Draft” was changed 3 times, last by ana", "Der Pin „Draft“ wurde 3 Mal geändert, zuletzt von ana"),
+            (ActivityKind::Agent, "ana", "Sharing expired for Vault item v1.", "Die Freigabe für den Tresoreintrag v1 ist abgelaufen."),
+            (ActivityKind::Agent, "ana", "Updated host to v2: Skills", "Host auf v2 aktualisiert · Skills"),
+            (ActivityKind::Agent, "ana", "older Codex menu text", "Armada hat das Modell im Codex-Menü zum Nutzungslimit beibehalten."),
+            (ActivityKind::Agent, "ana", "ana started: folder hooks", "Start von ana · Die Einstellungen dieses Ordners führen 1 Programm aus: check"),
             (ActivityKind::People, "dana", "dana started lead", "dana hat lead gestartet"),
             (ActivityKind::People, "dana", "dana made the project “Website”, in ~/src", "dana hat das Projekt „Website“ in ~/src erstellt"),
         ];
@@ -2106,6 +2156,13 @@ mod tests {
                         wire["wording"] = serde_json::json!({"kind":"pin_changed", "title":"Draft", "last":"ana", "multiple":true});
                     } else if who == "studio" {
                         wire["wording"] = serde_json::json!({"kind":"waiting", "excerpt":"kim started studio"});
+                    } else if who == "ana" {
+                        wire["wording"] = match line {
+                            "Sharing expired for Vault item v1." => serde_json::json!({"kind":"share_expired", "item":"v1"}),
+                            "Updated host to v2: Skills" => serde_json::json!({"kind":"host_updated", "target":"v2", "skills":true, "screens":false}),
+                            "older Codex menu text" => serde_json::json!({"kind":"codex_menu", "outcome":"kept_model"}),
+                            _ => serde_json::json!({"kind":"settings", "whose":"folder", "clauses":[{"kind":"hook","count":1,"names":["check"]}]}),
+                        };
                     } else if line == "dana started lead" {
                         wire["wording"] = serde_json::json!({"kind":"later", "handle":"lead"});
                     }

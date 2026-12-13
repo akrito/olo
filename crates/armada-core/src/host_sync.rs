@@ -345,7 +345,7 @@ impl HostSync {
                     self.publish_status(&engine, final_status);
                     let line = format!("Updated host to {target_display}: {}", moved.join(", "));
                     let dedup_key = if is_retry { format!("updated-retry:{target_display}:{}", self.retry_seq()) } else { format!("updated:{target_display}") };
-                    self.emit_activity_once(&engine, &dedup_key, "updated", &target_display, &line, serde_json::json!({ "pieces": moved }));
+                    self.emit_activity_once(&engine, &dedup_key, "updated", &target_display, &line, serde_json::json!({ "pieces": moved, "screens_updated": true, "screens_from": screens_from }));
                     engine.broadcast(ServerPush::ScreensUpdated(engine.all_screens()));
                     engine.broadcast(ServerPush::ProvidersUpdated(engine.provider_configs()));
                     if self.take_queued_retry() {

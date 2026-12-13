@@ -27810,3 +27810,30 @@ Apply {}
 
 At {}
 Um {}
+
+Sharing expired for Vault item {}.
+Die Freigabe für den Tresoreintrag {} ist abgelaufen.
+
+Vault item {} is no longer shared. The service refused a request from {}.
+Der Tresoreintrag {} ist nicht mehr freigegeben. Der Dienst hat eine Anfrage von {} abgelehnt.
+
+{} signed {} {} with the {} key ({}).
+{0} hat {1} {2} mit dem Schlüssel für {3} ({4}) signiert.
+
+Host updated to {} · {}
+Host auf {} aktualisiert · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+Verbinden Sie sich einmal über Olo Agent Armada mit dem Host, um die Agenten-Bildschirme auf {} zu aktualisieren.
+
+Agent Screens will update to {} when the running screens stop.
+Die Agenten-Bildschirme werden auf {} aktualisiert, sobald die laufenden Bildschirme beendet sind.
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+Die Agenten-Bildschirme konnten nicht auf {} aktualisiert werden ({}). Klicken Sie in Olo Agent Armada auf „Aktualisieren“, um es erneut zu versuchen.
+
+this release
+diese Version
+
+{} started · {}
+Start von {} · {}

@@ -27814,3 +27814,30 @@ Appliquer {}
 
 At {}
 À {}
+
+Sharing expired for Vault item {}.
+Le partage de l’élément {} du Coffre a expiré.
+
+Vault item {} is no longer shared. The service refused a request from {}.
+L’élément {} du Coffre n’est plus partagé. Le service a refusé une demande de {}.
+
+{} signed {} {} with the {} key ({}).
+{0} a signé {1} {2} avec la clé de {3} ({4}).
+
+Host updated to {} · {}
+Hôte mis à jour vers {} · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+Connectez-vous une fois à l’hôte avec Olo Agent Armada pour mettre à jour les Écrans d’agents vers {}.
+
+Agent Screens will update to {} when the running screens stop.
+Les Écrans d’agents passeront à {} dès que les écrans en cours d’utilisation seront arrêtés.
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+Impossible de mettre à jour les Écrans d’agents vers {} ({}). Cliquez sur « Mettre à jour » dans Olo Agent Armada pour réessayer.
+
+this release
+cette version
+
+{} started · {}
+Démarrage de {} · {}

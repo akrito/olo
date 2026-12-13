@@ -43211,7 +43211,14 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   card says so: "b-api · Sam · 14:02", with Sam's mark.
 - **Activity in the reader's language.** After checking access and
   choosing a page, the daemon gives the app `ActivityItem.wording` for
-  people's actions, files, pins, requests, agent states and jobs.
+  people's actions, files, pins, requests, agent states, jobs, Vault
+  notices and host updates. For Codex's rate limit menu the app uses
+  the recorded outcome. For startup settings it uses the same sentences
+  as the Agent tab. Each row covers either the folder or the account.
+  It names at most five entries per group and counts the rest. The
+  page carries no file hashes, hidden server names or signing audit
+  details. A refusal records who asked. A successful Agent Screens
+  update records the previous version when known.
   The app translates the sentence around the names, model IDs and
   quoted words. A reminder edit saves the short excerpt with its
   event, so another edit cannot change yesterday's row. Use only what

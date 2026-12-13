@@ -27815,3 +27815,30 @@ Aplicar {}
 
 At {}
 Às {}
+
+Sharing expired for Vault item {}.
+O compartilhamento do item {} do Cofre expirou.
+
+Vault item {} is no longer shared. The service refused a request from {}.
+O item {} do Cofre não está mais compartilhado. O serviço recusou uma solicitação de {}.
+
+{} signed {} {} with the {} key ({}).
+{0} assinou {1} {2} com a chave de {3} ({4}).
+
+Host updated to {} · {}
+Host atualizado para {} · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+Conecte-se ao host uma vez pelo Olo Agent Armada para atualizar as Telas de agente para {}.
+
+Agent Screens will update to {} when the running screens stop.
+As Telas de agente serão atualizadas para {} quando as telas em execução pararem.
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+Não foi possível atualizar as Telas de agente para {} ({}). Pressione “Atualizar” no Olo Agent Armada para tentar de novo.
+
+this release
+esta versão
+
+{} started · {}
+{} iniciou · {}

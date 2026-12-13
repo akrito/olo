@@ -1484,7 +1484,21 @@ fn as_it_stood(ev: &ArmadaEvent, r: &Row, now: &Now, words: bool) -> ActivityIte
     } else {
         crate::engine::hooks::one_line(&ev.summary, 200)
     };
-    let wording = (words && ev.summary.trim().is_empty()).then(|| Box::new(ActivityWording::Generic));
+    let wording = if words && ev.summary.trim().is_empty() {
+        Some(Box::new(ActivityWording::Generic))
+    } else if words && ev.kind == EventKind::DaemonNotice && ev.payload["vault_signature"].is_string() {
+        // Keep the old target, state and 200-character limit. Do not
+        // send a grant, digest or any part of a clipped signature line.
+        let p = &ev.payload;
+        let signed = || {
+            let (actor, repo, tag, role, id) = (item.by.as_ref()?, p["repo"].as_str()?, p["tag"].as_str()?, p["role"].as_str()?, p["item_id"].as_str()?);
+            (line == format!("{actor} signed {repo} {tag} with the {role} key ({id})."))
+                .then(|| Box::new(ActivityWording::Signed { repo: repo.into(), tag: tag.into(), role: role.into(), item: id.into() }))
+        };
+        signed()
+    } else {
+        None
+    };
     ActivityItem { line, wording, target, state, count, ..item }
 }
 
@@ -1755,6 +1769,45 @@ fn stall_words(ev: &ArmadaEvent, handle: &str, line: &str) -> Option<ActivityWor
     Some(ActivityWording::UnknownScreen { kept, tries, sender, excerpt, inspect })
 }
 
+fn host_words(p: &serde_json::Value, kind: &str, target: &str) -> Option<ActivityWording> {
+    use ActivityWording as W;
+    if target.is_empty() {
+        return None;
+    }
+    let target = target.to_owned();
+    Some(match kind {
+        "updated" => {
+            let pieces = p["pieces"].as_array()?;
+            let skills = pieces.iter().any(|piece| piece == "Skills");
+            let screens = p["screens_updated"].as_bool().unwrap_or(false);
+            // Older daemons named the previous release only in English.
+            if pieces.len() != usize::from(skills) + usize::from(screens) || pieces.is_empty() {
+                return None;
+            }
+            let from = p["screens_from"].as_str().filter(|s| screens && *s != target).map(str::to_owned);
+            W::HostUpdated { target, skills, screens, from }
+        }
+        "needs_helper" => W::HostNeedsHelper { target },
+        "held" => W::HostHeld { target, screens: serde_json::from_value(p["screens"].clone()).ok()? },
+        "failed" => W::HostFailed { target, reason: p["reason"].as_str()?.into() },
+        _ => return None,
+    })
+}
+
+fn settings_words(ev: &ArmadaEvent, handle: &str) -> Option<ActivityWording> {
+    use olo_armada_proto::{FolderBrings, Whose};
+    let whose: Whose = serde_json::from_value(ev.payload["whose"].clone()).ok()?;
+    let brings: FolderBrings = serde_json::from_value(ev.payload["brings"].clone()).ok()?;
+    let line = brings.sentences(whose).join(". ");
+    let start = if whose == Whose::Account { "as " } else { "" };
+    if line.is_empty() || ev.summary != format!("{start}{handle} started: {}", super::lower_first(&line)) {
+        return None;
+    }
+    let clauses = brings.clauses(whose);
+    let unread = if whose == Whose::Folder { brings.unread } else { Vec::new() };
+    Some(ActivityWording::Settings { whose, clauses, unread })
+}
+
 /// The item event `ev` makes, as what it is about stands now.
 fn event_item(ev: &ArmadaEvent, now: &Now, words: bool) -> Option<ActivityItem> {
     use ActivityWording as W;
@@ -1911,7 +1964,18 @@ fn event_item(ev: &ArmadaEvent, now: &Now, words: bool) -> Option<ActivityItem> 
             Some(ActivityItem { wording, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
         }
         EventKind::DaemonNotice if ev.payload.get("vault_share_expired").is_some() || ev.payload.get("vault_share_refused").is_some() => {
-            Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Unknown, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
+            let wording = words
+                .then(|| {
+                    let p = &ev.payload;
+                    if let Some(id) = p["vault_share_expired"].as_str() {
+                        Some(W::ShareExpired { item: id.into() })
+                    } else {
+                        Some(W::ShareRefused { item: p["vault_share_refused"].as_str()?.into(), caller: p["refused_caller"].as_str()?.into() })
+                    }
+                })
+                .flatten()
+                .map(Box::new);
+            Some(ActivityItem { wording, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
         }
         EventKind::DaemonNotice if ev.payload.get("account_hold").is_some() => {
             let hold = serde_json::from_value(ev.payload["account_hold"].clone()).ok()?;
@@ -1923,9 +1987,9 @@ fn event_item(ev: &ArmadaEvent, now: &Now, words: bool) -> Option<ActivityItem> 
         EventKind::DaemonNotice if ev.payload.get("host_update").and_then(|v| v.as_str()).is_some() => {
             let kind = ev.payload.get("host_update").and_then(|v| v.as_str())?;
             let target_rel = ev.payload.get("target").and_then(|v| v.as_str()).unwrap_or_default();
-            let line = ev.summary.clone();
+            let wording = if words { host_words(&ev.payload, kind, target_rel).map(Box::new) } else { None };
             match kind {
-                "updated" => Some(ActivityItem { line, target: ActivityTarget::HostUpdate, state: ActivityState::Answered, ..base(ev, ActivityKind::Agent) }),
+                "updated" => Some(ActivityItem { wording, target: ActivityTarget::HostUpdate, state: ActivityState::Answered, ..base(ev, ActivityKind::Agent) }),
                 "held" | "failed" | "needs_helper" => {
                     let still_open = now.host_pieces.as_ref().is_some_and(|hp| {
                         let same_target = target_rel.is_empty() || hp.daemon_release.as_deref() == Some(target_rel);
@@ -1938,7 +2002,7 @@ fn event_item(ev: &ArmadaEvent, now: &Now, words: bool) -> Option<ActivityItem> 
                             }
                     });
                     let state = if still_open { ActivityState::Open } else { ActivityState::Answered };
-                    Some(ActivityItem { line, target: ActivityTarget::HostUpdate, state, ..base(ev, ActivityKind::WantsYou) })
+                    Some(ActivityItem { wording, target: ActivityTarget::HostUpdate, state, ..base(ev, ActivityKind::WantsYou) })
                 }
                 _ => None,
             }
@@ -1948,11 +2012,13 @@ fn event_item(ev: &ArmadaEvent, now: &Now, words: bool) -> Option<ActivityItem> 
         // said it.)
         EventKind::FolderBringsChanged => {
             let handle = ev.handle.clone()?;
-            Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Agent { handle }, state: ActivityState::Open, ..base(ev, ActivityKind::Agent) })
+            let wording = if words { settings_words(ev, &handle).map(Box::new) } else { None };
+            Some(ActivityItem { wording, target: ActivityTarget::Agent { handle }, state: ActivityState::Open, ..base(ev, ActivityKind::Agent) })
         }
         EventKind::DaemonNotice if ev.payload.get("codex_rate_limit_menu").is_some() => {
             let handle = ev.handle.clone()?;
-            Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Agent { handle }, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
+            let wording = ev.payload["codex_rate_limit_menu"].as_str().filter(|_| words).map(|outcome| Box::new(W::CodexMenu { outcome: outcome.into() }));
+            Some(ActivityItem { wording, target: ActivityTarget::Agent { handle }, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
         }
         EventKind::JobFinished => {
             let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok()?;
@@ -3263,15 +3329,51 @@ mod tests {
                 "name":"report", "title":"Report", "command":["make", "x".repeat(180), "private tail"], "every_secs":60, "cwd":"/srv/site"
             }),
         );
+        // Read real start and refusal notices, and the public part of a
+        // made-up signature. No key or service is involved.
+        let items = ["check", "test", "report", "format", "review", "private tail"].map(|name| serde_json::json!({"kind":"hook","name":name,"file":"private tail","detail":"private tail"}));
+        let mut brings: olo_armada_proto::FolderBrings = serde_json::from_value(serde_json::json!({"hash":"private tail","items":items})).unwrap();
+        brings.items.push(serde_json::from_value(serde_json::json!({"kind":"mcp_named","held_off":true,"file":"x","name":"private tail"})).unwrap());
+        brings.items.push(serde_json::from_value(serde_json::json!({"kind":"plugin","whose":"account","file":"x","name":"private tail"})).unwrap());
+        eng.tell_brings(&lead, &brings, "", &eng.home_dir);
+        eng.vault_share_refused("site", "b-2", "v1");
+        event(
+            &eng,
+            "b-1",
+            EventKind::DaemonNotice,
+            "b-1 signed sam/site v2 with the crx key (v2).",
+            serde_json::json!({
+                "vault_signature":"sig","actor":"b-1","item_id":"v2","role":"crx","repo":"sam/site","tag":"v2","grant":"private tail","sha256":"private tail"
+            }),
+        );
+        event(&eng, "b-2", EventKind::DaemonNotice, "Armada kept the model at Codex’s rate-limit menu.", serde_json::json!({"codex_rate_limit_menu":"kept_model"}));
+        eng.emit(
+            "site",
+            None,
+            None,
+            EventKind::DaemonNotice,
+            "Updated host to v2: Agent Screens v1 → v2, Skills".into(),
+            serde_json::json!({
+                "host_update":"updated","target":"v2","pieces":["Agent Screens v1 → v2","Skills"],"screens_updated":true,"screens_from":"v1"
+            }),
+            None,
+        )
+        .unwrap();
         let mut page = list(&eng, &person_now("sam"), &[], false);
         let wire = serde_json::to_string(&page).unwrap();
         assert!(!wire.contains("private tail"));
-        assert_eq!(page.items.len(), 4, "{page:?}");
-        assert!(matches!(page.items[0].wording.as_deref(), Some(ActivityWording::PinSourceSet { .. })));
-        assert!(matches!(page.items[1].wording.as_deref(), Some(ActivityWording::PinChanged { last, multiple: true, .. }) if last == "b-2"));
-        assert!(matches!(page.items[2].wording.as_deref(), Some(ActivityWording::Waiting { excerpt: Some(_) })));
+        use ActivityWording as W;
+        let words: Vec<_> = page.items.iter().filter_map(|item| item.wording.as_deref()).collect();
+        assert!(words.iter().any(|w| matches!(w, W::PinSourceSet { .. })));
+        assert!(words.iter().any(|w| matches!(w, W::PinChanged { last, multiple: true, .. } if last == "b-2")));
+        assert!(words.iter().any(|w| matches!(w, W::Waiting { excerpt: Some(_) })));
+        assert!(words.iter().any(|w| matches!(w, W::ShareRefused { item, caller } if item == "v1" && caller == "b-2")));
+        assert!(words.iter().any(|w| matches!(w, W::Signed { repo, .. } if repo == "sam/site")));
+        assert!(words.iter().any(|w| matches!(w, W::CodexMenu { outcome } if outcome == "kept_model")));
+        assert!(words.iter().any(|w| matches!(w, W::HostUpdated { from: Some(v), screens: true, skills: true, .. } if v == "v1")));
+        assert!(words.iter().any(|w| matches!(w, W::Settings { clauses, .. } if clauses.len() == 2 && clauses[0].count == 6 && clauses[0].names.len() == 5)));
         // Readers at 7b825f9c3 know the field and ignore unfamiliar kinds.
-        // All four items on this page have kinds newer than that reader.
+        assert_eq!(words.len(), page.items.len());
         #[derive(serde::Deserialize)]
         #[serde(tag = "kind", rename_all = "snake_case")]
         enum EarlierWording {
@@ -3286,7 +3388,7 @@ mod tests {
             }
         }
         let old: OldPage = serde_json::from_str(&wire).unwrap();
-        assert_eq!(old.items[1].line, "The pin “Draft” was changed 2 times, last by b-2");
+        assert!(old.items.iter().any(|i| i.line == "The pin “Draft” was changed 2 times, last by b-2"));
         let read: ActivityPage = serde_json::from_value(serde_json::to_value(old).unwrap()).unwrap();
         for item in &mut page.items {
             item.wording = None;

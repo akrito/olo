@@ -27549,3 +27549,30 @@ Apply {}
 
 At {}
 {} 時的記錄
+
+Sharing expired for Vault item {}.
+保險庫項目 {} 的分享期限已過。
+
+Vault item {} is no longer shared. The service refused a request from {}.
+保險庫項目 {} 已停止分享。服務拒絕了來自 {} 的要求。
+
+{} signed {} {} with the {} key ({}).
+{0} 已使用 {3} 金鑰（{4}）為 {1} {2} 簽章。
+
+Host updated to {} · {}
+主機已更新至 {} · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+請用 Olo Agent Armada 連線至主機一次，以便將代理螢幕更新至 {}。
+
+Agent Screens will update to {} when the running screens stop.
+執行中的螢幕停止後，代理螢幕將更新至 {}。
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+無法將代理螢幕更新至 {}（{}）。請在 Olo Agent Armada 中按「更新」重試。
+
+this release
+此版本
+
+{} started · {}
+{} 啟動時 · {}

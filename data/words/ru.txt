@@ -28335,3 +28335,30 @@ Apply {}
 
 At {}
 В {}
+
+Sharing expired for Vault item {}.
+Срок общего доступа к записи {} в Сейфе истёк.
+
+Vault item {} is no longer shared. The service refused a request from {}.
+Общий доступ к записи {} в Сейфе закрыт. Служба отклонила запрос от {}.
+
+{} signed {} {} with the {} key ({}).
+{0} подписал {1} {2} ключом {3} ({4}).
+
+Host updated to {} · {}
+Узел обновлён до {} · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+Подключитесь к узлу один раз через Olo Agent Armada, чтобы обновить Экраны агентов до {}.
+
+Agent Screens will update to {} when the running screens stop.
+Экраны агентов обновятся до {}, когда остановятся работающие экраны.
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+Не удалось обновить Экраны агентов до {} ({}). Нажмите «Обновить» в Olo Agent Armada, чтобы повторить попытку.
+
+this release
+этой версии
+
+{} started · {}
+Запуск {} · {}

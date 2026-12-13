@@ -240,7 +240,15 @@ impl ArmadaEngine {
     }
 
     pub(super) fn vault_share_refused(&self, tree: &str, actor: &str, item: &str) {
-        let _ = self.emit(tree, None, None, EventKind::DaemonNotice, format!("Vault item {item} is unshared. The service refused a request from {actor}."), serde_json::json!({ "vault_share_refused": item }), None);
+        let _ = self.emit(
+            tree,
+            None,
+            None,
+            EventKind::DaemonNotice,
+            format!("Vault item {item} is unshared. The service refused a request from {actor}."),
+            serde_json::json!({ "vault_share_refused": item, "refused_caller": actor }),
+            None,
+        );
     }
 
     pub(crate) fn build_vault_snapshot(&self, tree: &str, agent: bool) -> Result<VaultSnapshot, Refusal> {

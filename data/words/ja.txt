@@ -27549,3 +27549,30 @@ Apply {}
 
 At {}
 {}時点
+
+Sharing expired for Vault item {}.
+保管庫の項目 {} の共有期限が切れました。
+
+Vault item {} is no longer shared. The service refused a request from {}.
+保管庫の項目 {} は共有されていません。サービスは {} からの要求を拒否しました。
+
+{} signed {} {} with the {} key ({}).
+{0} が {3} 鍵（{4}）で {1} {2} に署名しました。
+
+Host updated to {} · {}
+ホストを {} にアップデートしました · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+エージェント画面を {} にアップデートするには、Olo Agent Armada で一度ホストに接続してください。
+
+Agent Screens will update to {} when the running screens stop.
+実行中の画面が停止すると、エージェント画面が {} にアップデートされます。
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+エージェント画面を {} にアップデートできませんでした（{}）。Olo Agent Armada で「アップデート」を押して再試行してください。
+
+this release
+このバージョン
+
+{} started · {}
+{} の起動時 · {}

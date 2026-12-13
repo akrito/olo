@@ -27549,3 +27549,30 @@ Apply {}
 
 At {}
 {} 时的记录
+
+Sharing expired for Vault item {}.
+保险库项目 {} 的共享已过期。
+
+Vault item {} is no longer shared. The service refused a request from {}.
+保险库项目 {} 已停止共享。服务拒绝了来自 {} 的请求。
+
+{} signed {} {} with the {} key ({}).
+{0} 已使用 {3} 密钥（{4}）为 {1} {2} 签名。
+
+Host updated to {} · {}
+主机已更新到 {} · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+请用 Olo Agent Armada 连接一次主机，以便将智能体屏幕更新到 {}。
+
+Agent Screens will update to {} when the running screens stop.
+正在运行的屏幕停止后，智能体屏幕将更新到 {}。
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+无法将智能体屏幕更新到 {}（{}）。请在 Olo Agent Armada 中按“更新”重试。
+
+this release
+此版本
+
+{} started · {}
+{} 启动时 · {}

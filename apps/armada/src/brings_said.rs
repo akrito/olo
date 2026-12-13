@@ -3,22 +3,8 @@
 //! (ARMADA-HOST-21). The same sentences as the daemon's (`FolderBrings::sentences`), each
 //! here a literal of its own so every catalog has it.
 
-use olo_armada_proto::{BRINGS_NAMED, BroughtKind as K, FolderBrings, UnreadWhy, Whose};
+use olo_armada_proto::{BringsClause, BroughtKind as K, FolderBrings, Unread, UnreadWhy, Whose};
 use olo_kit::words::{count, fill};
-
-/// Names as a list says them: the first few, then "and N more".
-fn names(all: Vec<String>) -> String {
-    let shown = all.iter().take(BRINGS_NAMED).cloned().collect::<Vec<_>>().join(", ");
-    match all.len().saturating_sub(BRINGS_NAMED) {
-        0 => shown,
-        more => olo_kit::tr!("{} and {} more", shown, more).to_owned(),
-    }
-}
-
-/// Of `b`, `whose`'s of `kinds` (held off or not, where `held` says), by name.
-fn listed(b: &FolderBrings, whose: Whose, kinds: &[olo_armada_proto::BroughtKind], held: Option<bool>) -> Vec<String> {
-    b.of(whose, kinds).filter(|i| held.is_none_or(|h| i.held_off == h)).map(|i| b.name_of(i)).collect()
-}
 
 /// The row's word for it, folded: where a hook is brought and programs run, how many, and
 /// whose settings run them. None where no hook is brought.
@@ -40,46 +26,55 @@ pub fn row_part(b: &FolderBrings) -> Option<String> {
 
 /// Its sentences, the folder's then the account's.
 pub fn sentences(b: &FolderBrings) -> Vec<String> {
+    let mut said = clauses(Whose::Folder, &b.clauses(Whose::Folder), &b.unread);
+    said.extend(clauses(Whose::Account, &b.clauses(Whose::Account), &[]));
+    said
+}
+
+/// The Agent tab and Activity use the same sentences. Activity gets
+/// only the names shown at startup, with a count for the rest.
+pub fn clauses(whose: Whose, clauses: &[BringsClause], unread: &[Unread]) -> Vec<String> {
     let mut said = Vec::new();
-    let mut put = |list: Vec<String>, sentence: fn(u64) -> String| {
-        if !list.is_empty() {
-            let n = list.len() as u64;
-            said.push(fill(&sentence(n), &[&names(list)]));
+    for clause in clauses {
+        let n = clause.count;
+        let sentence = match (whose, clause.kind, clause.held_off) {
+            (Whose::Folder, K::Hook, _) => count(n, "This folder’s settings run 1 program: {}", "This folder’s settings run {n} programs: {}"),
+            (Whose::Folder, K::HookUrl, _) => count(n, "This folder’s settings send hooks to 1 host: {}", "This folder’s settings send hooks to {n} hosts: {}"),
+            (Whose::Folder, K::McpServer, _) => count(n, "This folder’s settings start 1 MCP server: {}", "This folder’s settings start {n} MCP servers: {}"),
+            (Whose::Folder, K::McpNamed, false) => count(n, "This folder’s .mcp.json names 1 MCP server: {}", "This folder’s .mcp.json names {n} MCP servers: {}"),
+            (Whose::Folder, K::Plugin, true) => count(n, "This folder’s settings turn on 1 plugin, held off at its start: {}", "This folder’s settings turn on {n} plugins, held off at its start: {}"),
+            (Whose::Folder, K::Plugin, false) => count(n, "This folder’s settings turn on 1 plugin: {}", "This folder’s settings turn on {n} plugins: {}"),
+            (Whose::Folder, K::Marketplace, _) => count(n, "This folder’s settings add 1 plugin marketplace: {}", "This folder’s settings add {n} plugin marketplaces: {}"),
+            (Whose::Folder, K::ProviderEnv, _) => olo_kit::tr!("This folder’s settings change where it signs in or sends its requests: {}").to_owned(),
+            (Whose::Folder, K::Env, _) => count(n, "This folder’s settings set 1 environment variable: {}", "This folder’s settings set {n} environment variables: {}"),
+            (Whose::Folder, K::InstructionsFile, _) => olo_kit::tr!("This folder’s settings replace Codex’s instructions with a file: {}").to_owned(),
+            (Whose::Account, K::Hook, _) => count(n, "The account’s own Codex settings run 1 program: {}", "The account’s own Codex settings run {n} programs: {}"),
+            (Whose::Account, K::HookUrl, _) => count(n, "The account’s own Codex settings send hooks to 1 host: {}", "The account’s own Codex settings send hooks to {n} hosts: {}"),
+            (Whose::Account, K::Plugin, true) => {
+                count(n, "The account’s own Codex settings turn on 1 plugin, held off at its start: {}", "The account’s own Codex settings turn on {n} plugins, held off at its start: {}")
+            }
+            (Whose::Account, K::Plugin, false) => count(n, "The account’s own Codex settings turn on 1 plugin: {}", "The account’s own Codex settings turn on {n} plugins: {}"),
+            (Whose::Folder, K::McpNamed, true) => olo_kit::tr!("Its folder’s MCP servers (.mcp.json): held off, with the account’s").to_owned(),
+            (Whose::Folder, K::Allow, _) => count(n, "This folder’s settings allow 1 kind of command unasked", "This folder’s settings allow {n} kinds of command unasked"),
+            (Whose::Folder, K::Directories, _) => count(n, "This folder’s settings give it 1 more folder", "This folder’s settings give it {n} more folders"),
+            (Whose::Folder, K::Rules, _) => count(n, "This folder has 1 Codex rules file", "This folder has {n} Codex rules files"),
+            (Whose::Folder, K::Bypass, _) => olo_kit::tr!("This folder’s settings start it with no permission checks").to_owned(),
+            (Whose::Folder, K::HooksOff, _) => olo_kit::tr!("This folder’s settings turn every hook off, Olo Agent Armada’s too").to_owned(),
+            (Whose::Folder, K::Instructions, _) => olo_kit::tr!("Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message").to_owned(),
+            _ => continue,
+        };
+        if clause.names.is_empty() {
+            said.push(sentence);
+        } else {
+            let shown = clause.names.join(", ");
+            let names = match n.saturating_sub(clause.names.len() as u64) {
+                0 => shown,
+                more => olo_kit::tr!("{} and {} more", shown, more).to_owned(),
+            };
+            said.push(fill(&sentence, &[&names]));
         }
-    };
-    put(listed(b, Whose::Folder, &[K::Hook, K::Helper], None), |n| count(n, "This folder’s settings run 1 program: {}", "This folder’s settings run {n} programs: {}"));
-    put(listed(b, Whose::Folder, &[K::HookUrl], None), |n| count(n, "This folder’s settings send hooks to 1 host: {}", "This folder’s settings send hooks to {n} hosts: {}"));
-    put(listed(b, Whose::Folder, &[K::McpServer], None), |n| count(n, "This folder’s settings start 1 MCP server: {}", "This folder’s settings start {n} MCP servers: {}"));
-    put(listed(b, Whose::Folder, &[K::McpNamed], Some(false)), |n| count(n, "This folder’s .mcp.json names 1 MCP server: {}", "This folder’s .mcp.json names {n} MCP servers: {}"));
-    put(listed(b, Whose::Folder, &[K::Plugin], Some(true)), |n| count(n, "This folder’s settings turn on 1 plugin, held off at its start: {}", "This folder’s settings turn on {n} plugins, held off at its start: {}"));
-    put(listed(b, Whose::Folder, &[K::Plugin], Some(false)), |n| count(n, "This folder’s settings turn on 1 plugin: {}", "This folder’s settings turn on {n} plugins: {}"));
-    put(listed(b, Whose::Folder, &[K::Marketplace], None), |n| count(n, "This folder’s settings add 1 plugin marketplace: {}", "This folder’s settings add {n} plugin marketplaces: {}"));
-    put(listed(b, Whose::Folder, &[K::ProviderEnv], None), |_| olo_kit::tr!("This folder’s settings change where it signs in or sends its requests: {}").to_owned());
-    put(listed(b, Whose::Folder, &[K::Env], None), |n| count(n, "This folder’s settings set 1 environment variable: {}", "This folder’s settings set {n} environment variables: {}"));
-    put(listed(b, Whose::Folder, &[K::InstructionsFile], None), |_| olo_kit::tr!("This folder’s settings replace Codex’s instructions with a file: {}").to_owned());
-    if b.of(Whose::Folder, &[K::McpNamed]).any(|i| i.held_off) {
-        said.push(olo_kit::tr!("Its folder’s MCP servers (.mcp.json): held off, with the account’s").to_owned());
     }
-    let counted = |kind| u64::from(b.counted(Whose::Folder, kind));
-    if counted(K::Allow) > 0 {
-        said.push(count(counted(K::Allow), "This folder’s settings allow 1 kind of command unasked", "This folder’s settings allow {n} kinds of command unasked"));
-    }
-    if counted(K::Directories) > 0 {
-        said.push(count(counted(K::Directories), "This folder’s settings give it 1 more folder", "This folder’s settings give it {n} more folders"));
-    }
-    if counted(K::Rules) > 0 {
-        said.push(count(counted(K::Rules), "This folder has 1 Codex rules file", "This folder has {n} Codex rules files"));
-    }
-    if b.of(Whose::Folder, &[K::Bypass]).next().is_some() {
-        said.push(olo_kit::tr!("This folder’s settings start it with no permission checks").to_owned());
-    }
-    if b.of(Whose::Folder, &[K::HooksOff]).next().is_some() {
-        said.push(olo_kit::tr!("This folder’s settings turn every hook off, Olo Agent Armada’s too").to_owned());
-    }
-    if b.of(Whose::Folder, &[K::Instructions]).next().is_some() {
-        said.push(olo_kit::tr!("Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message").to_owned());
-    }
-    for u in &b.unread {
+    for u in unread {
         let why = match (u.why, u.line) {
             (UnreadWhy::TooLarge, _) => olo_kit::tr!("too large; not read").to_owned(),
             (UnreadWhy::NotJson, Some(line)) => olo_kit::tr!("not JSON (line {})", line).to_owned(),
@@ -91,16 +86,6 @@ pub fn sentences(b: &FolderBrings) -> Vec<String> {
         };
         said.push(olo_kit::tr!("{} couldn’t be read: {}", u.file, why).to_owned());
     }
-    let mut put = |list: Vec<String>, sentence: fn(u64) -> String| {
-        if !list.is_empty() {
-            let n = list.len() as u64;
-            said.push(fill(&sentence(n), &[&names(list)]));
-        }
-    };
-    put(listed(b, Whose::Account, &[K::Hook, K::Helper], None), |n| count(n, "The account’s own Codex settings run 1 program: {}", "The account’s own Codex settings run {n} programs: {}"));
-    put(listed(b, Whose::Account, &[K::HookUrl], None), |n| count(n, "The account’s own Codex settings send hooks to 1 host: {}", "The account’s own Codex settings send hooks to {n} hosts: {}"));
-    put(listed(b, Whose::Account, &[K::Plugin], Some(true)), |n| count(n, "The account’s own Codex settings turn on 1 plugin, held off at its start: {}", "The account’s own Codex settings turn on {n} plugins, held off at its start: {}"));
-    put(listed(b, Whose::Account, &[K::Plugin], Some(false)), |n| count(n, "The account’s own Codex settings turn on 1 plugin: {}", "The account’s own Codex settings turn on {n} plugins: {}"));
     said
 }
 

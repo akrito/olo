@@ -27813,3 +27813,30 @@ Apply {}
 
 At {}
 {} पर
+
+Sharing expired for Vault item {}.
+तिजोरी के आइटम {} को साझा करने की अवधि खत्म हो गई।
+
+Vault item {} is no longer shared. The service refused a request from {}.
+तिजोरी का आइटम {} अब साझा नहीं है। सेवा ने {} का अनुरोध अस्वीकार कर दिया।
+
+{} signed {} {} with the {} key ({}).
+{0} ने {3} कुंजी ({4}) से {1} {2} पर हस्ताक्षर किए।
+
+Host updated to {} · {}
+होस्ट को {} पर अपडेट किया गया · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+एजेंट स्क्रीन को {} पर अपडेट करने के लिए Olo Agent Armada से एक बार होस्ट से जुड़ें।
+
+Agent Screens will update to {} when the running screens stop.
+चल रही स्क्रीन बंद होते ही एजेंट स्क्रीन को {} पर अपडेट किया जाएगा।
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+एजेंट स्क्रीन को {} पर अपडेट नहीं किया जा सका ({})। फिर से कोशिश करने के लिए Olo Agent Armada में “अपडेट” दबाएँ।
+
+this release
+इस संस्करण
+
+{} started · {}
+{} शुरू हुआ · {}

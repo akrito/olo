@@ -27549,3 +27549,30 @@ Apply {}
 
 At {}
 {} 기준
+
+Sharing expired for Vault item {}.
+금고 항목 {}의 공유 기간이 만료되었습니다.
+
+Vault item {} is no longer shared. The service refused a request from {}.
+금고 항목 {}은 더 이상 공유되지 않습니다. 서비스가 {}의 요청을 거부했습니다.
+
+{} signed {} {} with the {} key ({}).
+{0} 님이 {3} 키({4})로 {1} {2}에 서명했습니다.
+
+Host updated to {} · {}
+호스트를 {} 버전으로 업데이트했습니다 · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+에이전트 화면을 {} 버전으로 업데이트하려면 Olo Agent Armada로 호스트에 한 번 연결하세요.
+
+Agent Screens will update to {} when the running screens stop.
+실행 중인 화면이 멈추면 에이전트 화면이 {} 버전으로 업데이트됩니다.
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+에이전트 화면을 {} 버전으로 업데이트하지 못했습니다 ({}). Olo Agent Armada에서 “업데이트”를 눌러 다시 시도하세요.
+
+this release
+이번
+
+{} started · {}
+{} 시작 · {}

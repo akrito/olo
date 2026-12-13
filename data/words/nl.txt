@@ -27810,3 +27810,30 @@ Apply {}
 
 At {}
 Om {}
+
+Sharing expired for Vault item {}.
+Het delen van kluisitem {} is verlopen.
+
+Vault item {} is no longer shared. The service refused a request from {}.
+Kluisitem {} wordt niet meer gedeeld. De dienst heeft een verzoek van {} geweigerd.
+
+{} signed {} {} with the {} key ({}).
+{0} heeft {1} {2} ondertekend met de sleutel voor {3} ({4}).
+
+Host updated to {} · {}
+Host bijgewerkt naar {} · {}
+
+Connect to the host once with Olo Agent Armada to update Agent Screens to {}.
+Maak één keer verbinding met de host via Olo Agent Armada om Agentschermen bij te werken naar {}.
+
+Agent Screens will update to {} when the running screens stop.
+Agentschermen wordt bijgewerkt naar {} zodra de actieve schermen zijn gestopt.
+
+Agent Screens could not update to {} ({}). Press Update in Olo Agent Armada to try again.
+Agentschermen kon niet worden bijgewerkt naar {} ({}). Druk in Olo Agent Armada op ‘Bijwerken’ om het opnieuw te proberen.
+
+this release
+deze versie
+
+{} started · {}
+{} is gestart · {}

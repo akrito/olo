@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Armada explains host updates in your language
+
+*15:22* — Activity shows why an Agent Screens update failed and how to retry it. Vault notices, Codex menu choices and the settings an agent uses at startup follow your language choice too.
+
+![Armada explains host updates in your language](2026-12-13/152206-armada-explains-host-updates-in-your-language.png)
+
 ### Kache follows Deskbar’s clock
 
 *14:47* — Kache shows build times down to the second. When you change clocks, Kache updates the list and its chart even if no new build has started. Activity Monitor uses the same clock for process starts and graph readings.

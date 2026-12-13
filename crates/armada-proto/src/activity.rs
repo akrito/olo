@@ -106,6 +106,20 @@ pub enum ActivitySender {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ActivityWording {
+    ShareExpired { item: String },
+    ShareRefused { item: String, caller: String },
+    Signed { repo: String, tag: String, role: String, item: String },
+    HostUpdated { target: String, skills: bool, screens: bool, from: Option<String> },
+    HostNeedsHelper { target: String },
+    HostHeld { target: String, screens: Vec<String> },
+    HostFailed { target: String, reason: String },
+    CodexMenu { outcome: String },
+    Settings {
+        whose: crate::Whose,
+        clauses: Vec<crate::BringsClause>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unread: Vec<crate::Unread>,
+    },
     Waiting { excerpt: Option<String> },
     // The latest pending change can have a different writer than the indexed event.
     PinChanged { title: String, last: String, multiple: bool },
