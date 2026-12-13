@@ -13,6 +13,30 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 15:59 UTC, 2026-12-13: Activity in the person's language, stage B; Tracker's Undo leaves a replacement in the Trash (TRASH-UNDO, P2); Armada reads Codex's slow-response menu only at the screen's foot (ARMADA-SLOW-MENU-PROSE, P2)
+
+- Activity, stage B: the Vault's rows, the host's updates of Agent
+  Screens, startup notices, Codex's rate-limit menu and what a folder's
+  settings bring are said in the person's language in all 13 catalogs.
+  The daemon sends the parts; older apps keep the English line.
+- Tracker: Undo of a move to the Trash keeps the original path and the
+  identities of the item and its `.trashinfo` record. Before restoring,
+  the worker claims the record and checks both again. If another file
+  took the same place, Undo leaves it there and says the original is
+  gone, and makes no folder. A busy record can be tried again.
+- Armada: a Codex agent's own words "taking longer than expected" no
+  longer raise the slow-response menu, so messages to it are no longer
+  held. The menu is read only at the screen's foot, with its heading and
+  exactly two numbered choices, and the label is checked before a press.
+- Checked: each commit read whole against the review diff; red runs for
+  each new test; German and Japanese pictures of Activity and of
+  Tracker's refusal in light, dark and night at 1×, 1.5× and 2×; the
+  gate.
+- Next: dates stage three, part two (builder-18); Activity Monitor,
+  Kache and Weather words (builder-24); the pin source test that waits
+  on events (builder-15); Account Pool stage four, part two (pool-1);
+  pull requests #59, #69 and #70 wait on their authors.
+
 ### 15:27 UTC, 2026-12-13: dates and times stage three, part one (Weather, the timeline, Activity Monitor and Kache); a sentence with no entry stays whole in English (WORDS-PATTERN, P2); Account Pool reads managed quota (stage four, part one)
 
 - Weather shows the forecast place's hours and days in the desktop's
@@ -19335,17 +19359,6 @@ spaces when another filter changes. Four tests, each failing on main
   entries. Make them templates whose values are parts, numbers in the
   kit's own forms, in the 13 catalogs, with German and Japanese
   pictures. builder-24, after Kache's; a plan first.
-- **Armada holds a Codex agent's messages for a menu that isn't there
-  (ARMADA-SLOW-MENU-PROSE, P2)**: reported by another project's lead on
-  2026-12-13 at 14:52 UTC. `classify_screen` in
-  `crates/armada-core/src/harness.rs` takes "taking longer than
-  expected" or "switch to a faster model" anywhere on a Codex screen as
-  the slow-response menu, so an agent's own words raise it, and
-  messages to it wait behind it. Read the menu only at the screen's
-  foot, with its heading and its numbered Keep waiting and Switch
-  choices; check the label before pressing; a stale press does nothing.
-  A test where the words stay on screen and a message is still given.
-  builder-15.
 - **A pin source's test can see a push after the source rests
   (PIN-SOURCE-REST-PUSH, P2)**:
   `a_source_unchanged_and_unwatched_for_ten_minutes_rests_and_its_period_is_pushed`
@@ -19354,23 +19367,6 @@ spaces when another filter changes. Four tests, each failing on main
   at rest pushes (work and wakeups at rest) or the rest's own push was
   queued twice. Find which, and make the test wait on the run's end,
   with no clock. builder-15, after the entry above.
-- **Tracker's Undo can take another item out of the Trash (TRASH-UNDO,
-  P2)**: found reading pull request #66; the File menu's Move to Trash
-  has it today. Undo of a move to the Trash keeps only where the file
-  went in the Trash (`apps/tracker/src/undo.rs`) and reads the Trash's
-  record as it stands when Undo runs (`ops.rs`). If another program put
-  the file back and a different file of the same name was trashed into
-  the free place, Undo restores that one. Keep the moved file's and its
-  record's identity and the original path in the Undo step, check them
-  on the worker before restoring, refuse a mismatch and say the original
-  is no longer there. A test with two same-named files of different
-  bytes, and one where only the record is replaced.
-- **Armada's Activity in the person's language (ACTIVITY-WORDS, P2)**:
-  builder-22, plan accepted, in two stages: the agents' and jobs' lines,
-  then the Vault's and the host's rows, Codex's rate-limit menu and a
-  folder's changed settings. Stage A was accepted at 5:57 AM and goes to
-  main with the batch of 14:22 UTC; stage B is being built. See the
-  entry below on the daemon's lines.
 - **Activity Monitor's empty Tuning table runs past its header (P3)**:
   with no readable tunables the table is 6 points wider than its header,
   and in a vertical third its horizontal scroll bar covers the headings
@@ -19383,7 +19379,19 @@ spaces when another filter changes. Four tests, each failing on main
   `tsession review` reports a 4.5-point gap at 1.5× between a time and
   Activity's preview splitter, which draws nothing
   (`crates/kit/src/widgets/split.rs:156`). The review should measure
-  only what is drawn.
+  only what is drawn. The same review flags the folder's Undo and Redo
+  items in German and Japanese ("Widerrufen"): `crates/kit/src/app_menu.rs:428`
+  checks the translated label (`crates/kit/src/undo.rs:198`) against an
+  English prefix. The labels are right; the check should look at the
+  key.
+- **Digit groups use commas in every language (KIT-THOUSANDS-LOCALE,
+  P3)**: the kit's `style::thousands` shows "1,206" in German in
+  Activity Monitor's Displays and Inputs and in Kache's counters. Group
+  by the person's language in the kit, with a test in German and
+  Japanese. builder-24, after its words bundle.
+- **Activity Monitor's process inspector is English in German
+  (ACTIVITY-INSPECTOR-WORDS, P3)**: its tabs other than the process
+  list. builder-24, after its words bundle.
 - **The words tool skips four crates whose messages people read (P3)**:
   `tools/dev/words` gathers apps, the kit and the folder view, but not
   `protocol`, `armada-core`, `armada-proto` or `pool`, whose messages
