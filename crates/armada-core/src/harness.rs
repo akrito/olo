@@ -559,7 +559,7 @@ pub fn agy_run_settings(flags: &[String], cwd: &str) -> Option<String> {
 /// Codex's last message where it is an error ("■ …", its rows wrapped under it joined),
 /// while nothing newer stands under it above its field: a prompt (`›`), an answer or a
 /// tool's call (`•`, `└`), a turn's line (`─`). One a later turn left above is history.
-fn codex_last_error(lines: &[&str]) -> Option<String> {
+pub(crate) fn codex_last_error(lines: &[&str]) -> Option<String> {
     let rule = |l: &&str| l.trim_start().starts_with("────");
     let bottom = lines.iter().rposition(&rule)?;
     let top = lines[..bottom].iter().rposition(rule)?;
@@ -576,7 +576,7 @@ fn codex_last_error(lines: &[&str]) -> Option<String> {
 /// `now_ms` in this host's zone, the one its harness reads its clock in; none where it
 /// names none. (Codex says the hour alone. Where an agent's own environment names another
 /// zone, its daemon gives none: see the engine's look.)
-fn try_again_at(words: &str, now_ms: i64) -> Option<i64> {
+pub(crate) fn try_again_at(words: &str, now_ms: i64) -> Option<i64> {
     let rest = &words[words.find("try again at ")? + "try again at ".len()..];
     let (clock, after) = rest.split_once(' ')?;
     let (h, m) = clock.split_once(':')?;
@@ -605,7 +605,7 @@ fn try_again_at(words: &str, now_ms: i64) -> Option<i64> {
 /// The moment Antigravity's "Resets in 148h13m48s." names (`words`), counted from
 /// `now_ms`: its days, hours, minutes and seconds. None where it names none. (Counted from
 /// when its line was drawn, which is the first look's moment within a look's time.)
-fn resets_in(words: &str, now_ms: i64) -> Option<i64> {
+pub(crate) fn resets_in(words: &str, now_ms: i64) -> Option<i64> {
     let lower = words.to_ascii_lowercase();
     let rest = &lower[lower.find("resets in ")? + "resets in ".len()..];
     let (mut secs, mut n, mut any) = (0i64, None::<i64>, false);

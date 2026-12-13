@@ -1700,6 +1700,32 @@ fn codex_ruled_field(lines: &[&str]) -> Option<(usize, usize)> {
     (bottom > top + 1 && lines[top + 1].trim_start().starts_with(['›', '»'])).then_some((top, bottom))
 }
 
+/// The two quota items at the start of Codex's own status row. A clipped
+/// pair, a warning above the editor or a draft quoting the row gives none.
+pub fn codex_quota_footer(screen: &str) -> Option<(u8, u8)> {
+    let rows = foreground_rows(Agent::Codex, screen);
+    let (_, bottom) = codex_ruled_field(&rows)?;
+    let (line, tail) = rows[bottom + 1..].split_first()?;
+    if tail.iter().any(|s| !matches!(s.trim(), "" | "← for agents · ? for shortcuts" | "? for shortcuts")) {
+        return None;
+    }
+    let mut parts = line.trim().split(" · ");
+    let first = parts.clone().next()?;
+    let mut item = |label: &str| {
+        let number = parts.next()?.strip_prefix(label)?.strip_suffix('%')?;
+        if !number.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        number.parse::<u8>().ok().filter(|&n| n <= 100)
+    };
+    if first.starts_with("Weekly ") {
+        let week = item("Weekly ")?;
+        Some((item("5h ")?, week))
+    } else {
+        Some((item("5h ")?, item("Weekly ")?))
+    }
+}
+
 /// Whether Codex 0.174 shows, under its field's lower rule (`bottom`), a sign it draws only
 /// once its session is ready to take a Return: its status line's folder ("GPT-5.5 default ·
 /// ~/work", "/srv/work · GPT-5.5": a part of it that is a path, wherever it stands), or its

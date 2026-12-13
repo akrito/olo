@@ -33955,6 +33955,41 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     the saved operation and syncs the directory without writing a
     second revision. A pending receipt blocks an ownership change.
     The daemon never receives a credential through this socket.
+  - Account Pool reserves version 1 for the local quota report and the
+    managed status settings record. The quota readers in
+    `armada-core/src/quota.rs` currently run only in fixtures. They
+    decide whether to pause, stop or check a reading. They start no
+    program and send no messages. No personal settings change.
+  - The first managed observation creates SQLite table
+    `account_quota_v1`. Ordinary startup never creates it. Each program
+    and opaque account ID has one row. The generation and sign-in number
+    identify its current use. Replacing a sign-in advances that number.
+    Renewing a credential leaves it alone. Older daemons ignore the
+    table. A reader returning after rollback must verify those numbers
+    and the freshness of the readings before using them.
+  - The worker supplies the actual model's bucket, the verified session
+    and record, the observation time and a freshness cutoff in Unix
+    milliseconds. Codex's rollout gives the limit ID and two windows.
+    Only complete new lines count. Its footer is a fallback with rounded
+    values. Claude Code reports five-hour and seven-day limits. Its
+    transcript or StopFailure must pair a rate-limit error with an
+    account-limit message. Antigravity reports the fraction left for
+    an enabled model bucket. Its own limit screen can confirm zero.
+    A status command alone cannot trigger a pause or stop.
+  - For each bucket and window the row retains the last sample per
+    source and whether a recheck was requested. A sample records the
+    percentage left before display rounding, its source, observation
+    and reset if known. Never store the original input. Expired samples
+    can describe a previous session but cannot establish current quota.
+    A reset clears the reading without assuming the account is usable.
+    Missing percentages mean quota is unavailable.
+  - Take the lowest remaining percentage across the buckets in use.
+    At 5% or below request a pause. At 1% or below or a confirmed limit
+    request a stop immediately. Where fresh sources disagree, keep
+    any pause and ask for one native check. A confirmed stop still
+    takes priority. A rounded 5% or 1% alone cannot settle that boundary.
+    The footer fixtures describe the layouts under test. No installed
+    program's quota display or subscription coverage has been verified.
   - The pool checks ownership before opening a tunnel, on each request
     over an existing connection and before a provider call, including a
     retry. A raw tunnel carries the client's own sign-in. The pool checks

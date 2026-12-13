@@ -18,6 +18,10 @@ use olo_sync::Mutex;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use zeroize::Zeroizing;
 
+#[path = "quota.rs"]
+#[cfg_attr(not(test), expect(dead_code, reason = "Only fixtures select a managed run until Account Pool is available."))]
+pub(crate) mod quota;
+
 use crate::vault::{KEY_FILE, VaultCrypto};
 use crate::vault_store::{MoveReceipt, VaultError, snapshot_of};
 
