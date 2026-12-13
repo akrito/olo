@@ -13,34 +13,28 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
-- **Agent terminal lock (ARMADA-LOCK-BUTTON, A approved Dec 13).**
-  Builder 22 reproduced a late unlock after selecting another agent
-  and returning. Put a lock immediately left of Actions in both
-  Agent headers. It stays put when Settings folds.
-  Keep the menu entry and its confirmation. A closed padlock
-  opens that warning. An open one locks immediately. Keep the draft
-  and reject late answers after a run or selection change. Show the
-  action in the tip and keep keyboard focus visible. Use the same
-  command for the proposed shortcut in 124. Mouse input (123),
-  skipping the warning (125) and the Jobs button stay separate.
+- **Quick answers with the terminal locked (Ben, 2026-12-13, D).**
+  For a short single question with verified choices, a click sends
+  that choice. Nothing starts selected. Other, long replies and
+  multiple questions get a review step. Preserve the message draft,
+  focus, terminal lock and existing authority. Recheck identity and
+  choices at submission and reject stale answers. Start with Codex.
+  Prove both detection and delivery separately for Claude Code and
+  Antigravity before enabling their controls. Leave approvals and
+  surveys alone.
+  A private Codex 0.177.4 run showed that two identical questions
+  have separate indexes. The editor can close before the answer
+  reaches the next request. Keep a pending reply distinct from a
+  confirmed one. Match the current run, turn, question and answer.
+  A delayed reply to the first page reached a second page with the
+  same wording and count (P2). A replacement in the folded list took
+  a stale reply too. Give each occurrence its own identity.
 
-- **Login items can miss a stop request (from issue #76, P1, high).**
-  The session blocks seven signals before starting worker threads.
-  A detached program inherits them even after starting a new process
-  session. Clear the signal mask in the new child before launching the
-  program. Keep the parent and a session replacing itself unchanged.
-  Check direct and shell launches, launch failure and self-replacement.
-
-### 2026-12-13, Passwords after an in-place update (PASSWORDS-AUTO-APPROVE, P2)
-
-A person who stayed signed in with Olo Passwords selected saw an
-approval window and “Allowed with a look” during Approve Without
-Asking. A retained child can lack its private connection after the
-upgrade. In a disposable session the same request through a fresh
-connection approved silently. Check both upgrade orders and preserve
-locked state, pending decisions and the separate grants for each
-action. A missing connection must still require ordinary approval.
-Check the silent notice in every language. No extra restart.
+- **Account Pool handoff requests (5a).** Record the affected runs
+  across projects, each reason a run must wait and one notice per run.
+  Require a new readable handoff, its acknowledgement and a finished
+  turn. The two-minute reminder cannot stop work. Review stopping
+  jobs separately. Test with stand-ins. Keep the selector off.
 
 ### 20:44 UTC, 2026-12-13: Armada's message bar takes typing again after a bundle panel (ARMADA-BAR-TYPING, P1); Armada's Screens tabs in a quarter tile (P3); dates and times stage five, Armada; Account Pool's private quota check (stage three, part c); pull request #73, a window icon that loses its buffer early
 
@@ -19600,14 +19594,18 @@ spaces when another filter changes. Four tests, each failing on main
   callbacks working through dragging, display changes and closing.
 - **Armada test fixtures (P2).** The second watch folder can take a
   socket name to 108 bytes under a 53-byte temporary root. Cover both
-  names. The pin source deadline test leaves its second child asleep.
+  names, including the extra byte in `/run2`. The pin source deadline
+  test leaves its second child asleep.
   End and reap it. Reproduce the inconsistent counts of policy and
   automatic answers in the Antigravity test. Track the socket setup and
   German Host Wizard coverage failures in the live layout checks.
 - **Armada spacing (P3).** A picture and its caption have a four-point
   gap that the kit reports as crowded. In a German quarter tile at
   1.5×, the project name and Providers heading differ by four points.
-  Check all themes and sizes with the existing kit lint.
+  In the Agent tab's quarter tile at 3024 × 1890 and 2×, the sidebar's
+  Show button is three pixels off the typing notice in the other column
+  in English, French and German. Check whether they should align and
+  review all themes and sizes with the existing kit lint.
 - **Touchpad swipes for workspaces and the Overview (request 223, from
   issue #60, P2)**: Ben, 2026-12-13 1:08 AM PT (TP1): yes, as proposed.
   Its author builds it and sends a pull request, which we review as an
@@ -19621,7 +19619,7 @@ spaces when another filter changes. Four tests, each failing on main
   but many window and tab changes are in flight, so it stays open and we
   come back to it once they settle. There are many edge cases to think
   through, above all how it works with the other window and tab changes.
-  Nothing is built meanwhile.
+  Read the revised proposal from the start then. Nothing is built meanwhile.
 - **A browser of Olo's own on Ladybird: a design spike (request 221,
   from issue #56)**: Ben, 2026-12-13 5:45 PM PT, on IS56: "can you
   actually put an astra design agent on a design spike for building an
@@ -19685,11 +19683,21 @@ spaces when another filter changes. Four tests, each failing on main
   word and blank lines and accepted at 11:51 AM; both are on main since
   the batch of 19:54 UTC. Batch three's second part (memory, voice, phone,
   scheduling and desktop priority, and the Scheduler pane's two English
-  lines beside its buttons) is being built.
+  lines beside its buttons) landed in `648bd1468`. Graphics, login and
+  power findings followed in `83c781f46`. Preferences now explains all
+  five scheduler states in the person's language. Its two Watchdog rates
+  share Activity Monitor's decimal formatter (`3b30d4b27`). Next come the
+  remaining graphics and sound findings, including an unknown maker.
+- **Doctor can say a driver is both missing and installed (P2).**
+  Check the no-driver case when nouveau is absent and the NVIDIA
+  package is installed. Distinguish a driver currently in use from
+  a package on disk. Reproduce in a fixture before changing advice.
 - **Activity Monitor's empty Tuning table runs past its header (P3)**:
-  with no readable tunables the table is 6 points wider than its header,
-  and in a vertical third its horizontal scroll bar covers the headings
-  (`apps/activity/src/sections.rs:1760`; builder-18, 2026-12-13).
+  with no readable settings the table is 6 points taller than its
+  18-point header. In a vertical third a 14-point horizontal scrollbar
+  covers the headings. Reproduced on the base and with the new decimal
+  formatter. With three rows the headings fit. See
+  `apps/activity/src/sections.rs` in the System tab.
 - **The picture review measures a splitter that draws nothing (P3)**:
   `tsession review` reports a 4.5-point gap at 1.5× between a time and
   Activity's preview splitter, which draws nothing
@@ -19705,12 +19713,14 @@ spaces when another filter changes. Four tests, each failing on main
   Monitor's figures keep English decimals: the German sidebar shows
   "7%" for CPU beside "23,7 %" for the AI page, whose own helpers group
   and space numbers by language. `format_size` says "0 bytes" in
-  German. Move those helpers into the kit and use them for every figure
+  German. Use the kit's helpers for every figure
   (Activity Monitor's units and sidebar, Kache's "67%"), with tests in
   German and Japanese and a picture of the whole sidebar. Doctor's own
   `thousands()` (`apps/doctor/src/checks.rs`) too: its window shows
   "524,288" in German, while its English report keeps its digits.
-  builder-24, after Kache's settings.
+  Check Watchdog's minutes, switches per second, MB, R² and percentage
+  spacing, and units on Activity's graphs. Builder 24, after Kache's
+  settings.
 - **Activity Monitor's tabs and inspector are English in German
   (ACTIVITY-MONITOR-TABS-WORDS, P2)**: German `--check-words` lists 41
   English labels on the Supervisor, CPU, Memory, Disks, Network, GPU,
@@ -19828,12 +19838,6 @@ spaces when another filter changes. Four tests, each failing on main
   their shapes and the other 3,960 match the original. The earlier
   icon pack artwork remains on the pin for comparison. No automatic
   outline. The choice is under review.
-- **Armada's Board and Activity previews sit 4.5 points from their
-  splitter at 1.5× (P3)**: in German and Japanese, the selected count in
-  Board's list and the selected row's date in Activity's preview are
-  4.5 points from the splitter, which the kit's check flags. Both use
-  `split_under` in `apps/armada/src/board.rs` (builder-18, 2026-12-13).
-  builder-18, fixing.
 - **A held manual Agent Screens retry asks twice (HOST-SYNC-RETRY-TWICE,
   P3)**: a retry that starts an idle host sync worker sets
   `retry_requested` first; if a running screen holds that attempt, the
@@ -19851,14 +19855,6 @@ spaces when another filter changes. Four tests, each failing on main
 - **Rex's Started column has 2 points to spare in Hindi (P3, a note)**:
   "12:00 अपराह्न" takes 78 of its 80 points. Widen the column if Started
   ever gains words.
-- **Enter in a pin's text box sends nothing (PIN-FIELD-ENTER, P2)**:
-  Ben, 2026-12-13: "when responding in a text box in an agent pin if i
-  hit enter nothing happens ... it should work the same as clicking the
-  button". Only the button sends (`apps/armada/src/pins.rs`). Enter
-  presses the field's own button (the one after it in its group, or a
-  default the view names where there are several), with the same
-  disabled button and "Sending…"; where none can be found the person is
-  told, and `oa pin look` warns the agent. builder-22.
 - **Widgets in a row Deskbar** (Ben, 2026-12-13, from #71's review: "we
   should probably allow widgets in row deskbar too ... a column
   design/view/layout and a row one"): design-2's design is on its own
@@ -19983,19 +19979,18 @@ spaces when another filter changes. Four tests, each failing on main
   fixed and go to main with the batch of 18:55 UTC; Ben checks Antigravity's status command with its existing type,
   creating a missing Codex list, and the real programs' readings.
   The private quota check is on main in `fdc58ac24`. Stage four,
-  part d connects it to the queue and is in review. Only fixtures
-  request checks at this stage. Once a person can run one, compare
-  Antigravity's reading and reset time on the same computer.
+  part d (`ea10ede82`, `cfe123e69`, `72af0b3fb`) lets two projects share
+  one check. Only fixtures ask for a reading. Once a person can run
+  one, compare Antigravity's reading and reset time on the same
+  computer. Stage five starts with the handoff request and the record
+  of affected runs. Review stopping them separately.
 
 - **Doctor's older "Try Again" and the Installer's progress lines are
   English in other languages (P3)**: seen while reading pull request
   #24.
 - **Pull request #31 (screen locking settings)**: read, and held until
-  Ben approves the new Security design, which decides where its settings
-  live. pr-agent-2.
-- **Pull request #55 (one frame per display for every app's windows)**:
-  read whole with nothing built. Whether it belongs in Olo is with Ben.
-  pr-agent-4.
+  the new Security pane is ready. Check how its settings fit there.
+  pr-agent-2.
 - **The standalone Installer carries no word catalogs (P3)**:
   `apps/installer`'s build script bundles none, so it runs in English
   whatever the language. Found by builder-16.
@@ -20190,18 +20185,9 @@ spaces when another filter changes. Four tests, each failing on main
   about 144 × 82 points, at most 26 a page so each keeps a letter).
   ⌃↑ shows names under its windows too. Reuses the overview's spread,
   letters and ring; the live pictures inside a bundle's frame are new.
-  The first stage, names under windows in the overview, passed
-  review. If the names would crowd out the pictures, give that
-  space back to the pictures. Live pictures and controls follow.
-- **Quick answers with the terminal locked (Ben, 2026-12-13, D).**
-  For a short single question with verified choices, a click sends
-  that choice. Nothing starts selected. Other, long replies and
-  multiple questions get a review step. Preserve the message draft,
-  focus, terminal lock and existing authority. Recheck identity and
-  choices at submission and reject stale answers. Start with Codex.
-  Prove both detection and delivery separately for Claude Code and
-  Antigravity before enabling their controls. Leave approvals and
-  surveys alone.
+  The first stage landed in `fe3d581fc`. Where names would crowd out
+  the pictures the pictures keep that space. Live pictures and
+  controls in the bundle follow.
 - **Same name in two launchers (from issue #74, normal).** In Deskbar
   and the Command Palette qualify the other app only where its name
   matches an installed Olo app. Keep both launchable. Check translated
@@ -36350,6 +36336,46 @@ people.
   meeting), which needs Slack's client to build against.
 
 ## Done (most recently finished first)
+
+- ~~**Scheduler and Watchdog in Preferences (4b)**~~ (2026-12-13,
+  `3b30d4b27`). All five states and both rates follow the language.
+  Tests check a German comma and a Japanese decimal point.
+- ~~**Account Pool, stage four, part d**~~ (2026-12-13, `ea10ede82`,
+  `cfe123e69`, `72af0b3fb`). Wait for the writer, then ask once for
+  both projects. Keep each answer with its caller. A change in
+  ownership cancels the old request, including a pending retry.
+  Tests use stand-ins for the programs.
+- ~~**Terminal lock beside Actions (ARMADA-LOCK-BUTTON)**~~ (2026-12-13,
+  `a5c370348`). The padlock keeps its place in both headers and the
+  menu stays available. Unlock keeps the warning. A late answer no
+  longer applies after changing agents or tabs and returning.
+- ~~**Enter sends pin notes (PIN-FIELD-ENTER, P2)**~~ (2026-12-13,
+  `239551ac2`). Enter uses the associated button. An ambiguous form
+  asks for a click and warns the author. Approving a built-in plan
+  still takes a click.
+- ~~**Space below Board and Activity dividers (P3)**~~ (2026-12-13,
+  `ef13e859a`). The grip ends two points higher. The count and time
+  keep their positions at 1.5×.
+- ~~**Window names under overview pictures**~~ (2026-12-13,
+  `fe3d581fc`). Select or drag by name. At the smallest tested size
+  all nine pictures stay visible and clickable.
+- ~~**Passwords after an upgrade (PASSWORDS-AUTO-APPROVE, P2)**~~
+  (2026-12-13, `6094159c3`). Reconnect the retained child during a
+  full update. If the old lock state is missing, unlock once by hand.
+  An upgrade that leaves the server unchanged can still require a
+  fresh login. Keep existing questions open. Each new automatic
+  approval has one quiet notice with the app and action.
+- ~~**Doctor's finding text, 3b and 4a**~~ (2026-12-13, `648bd1468`,
+  `83c781f46`). Translate memory, sound, phone, scheduling, graphics,
+  login and power notices in the window. Keep the report in English.
+- ~~**Login items receive stop requests (#76, P1)**~~ (2026-12-13,
+  `a76d7846b`). The new child clears its signal mask on both launch
+  paths. The launcher and a session replacing itself keep theirs.
+- ~~**Deskbar and kit date tests on day-first computers (#75)**~~
+  (2026-12-13, `263bfaec2`, `2c6f20fa7`, `1af993469`). Test the US
+  examples in their own processes. The contributed commit is in the
+  merge. The kit test was a separate finding. Clock behavior stays
+  the same.
 
 - ~~**Keep a message in the current Codex turn (ARMADA-CODEX-STEER,
   P0)**~~ (2026-12-13, `44e315c30` and `588f62273`). A second Return at
