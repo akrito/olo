@@ -13,6 +13,19 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 01:58 UTC, 2026-12-13: A dialog quoted in a Codex turn is no longer read as a live one (CODEX-QUOTED-DIALOG-READ-AS-LIVE)
+
+- A Codex agent whose answer quoted the conversation-lock screen, the
+  hooks review or a command's chooser could be shown as asking, and a
+  message to it was held. Codex puts a dialog where its prompt was, so
+  a prompt or a work line below a dialog now means the dialog is in the
+  transcript. The hooks table's own mark and a command that prints a
+  prompt are read below their footer and last answer.
+- Checked: I read the commit whole and its red and green runs, and the
+  live lock and hooks screens it was built on still read as live. Both
+  programs' tests passed, with no writes outside their folders. Made-up
+  screens and a stand-in through a terminal only. builder-20.
+
 ### 01:50 UTC, 2026-12-13: The project lead can send a message to an agent stopped at its quota (another project's report, part two)
 
 - At a quota stop only a person's message went through, so a lead could
@@ -18765,10 +18778,6 @@ spaces when another filter changes. Four tests, each failing on main
   `wait_members` takes a snapshot; a turn that ends before `first_cursor`
   reads `latest_seq` can be passed over. Show it with a forced order,
   then fix it.
-- **A dialog quoted in a Codex turn is read as a live one
-  (CODEX-QUOTED-DIALOG-READ-AS-LIVE, P2)**: a turn's output that quotes
-  a lock or hooks prompt, or a shell chooser, can be taken for the real
-  dialog. builder-20, after its P1, plan first.
 - **A browser of Olo's own on Ladybird: a design spike (request 221,
   from issue #56)**: Ben, 2026-12-13 5:45 PM PT, on IS56: "can you
   actually put an astra design agent on a design spike for building an
