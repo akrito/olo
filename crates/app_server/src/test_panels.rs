@@ -94,10 +94,15 @@ impl Rig {
     }
 
     pub(crate) fn attach(&mut self, name: &str) -> Output {
+        self.attach_sized(name, WIDTH, HEIGHT)
+    }
+
+    /// A stand-in monitor of its own size, plugged in.
+    pub(crate) fn attach_sized(&mut self, name: &str, width: i32, height: i32) -> Output {
         let output = Output::new(name.into(), PhysicalProperties {
             size: (300, 200).into(), subpixel: Subpixel::Unknown, make: "Test".into(), model: "Monitor".into(), serial_number: name.into(),
         });
-        let mode = Mode { size: (WIDTH, HEIGHT).into(), refresh: 60_000 };
+        let mode = Mode { size: (width, height).into(), refresh: 60_000 };
         output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), None);
         output.set_preferred(mode);
         output.user_data().insert_if_missing(|| OutputGlobal(None.into()));

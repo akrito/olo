@@ -339,3 +339,77 @@ fn switching_back_on_restores_the_arrangement_and_windows() {
         assert_eq!(rig.state.display_of(&moved), moved_to);
     });
 }
+
+/// Three screens of unequal sizes with no position saved for any: each
+/// switched off alone (left, middle, right), then two at once returned in
+/// both orders, gives back the layout, the main display and every
+/// window's display, place and workspace.
+#[test]
+fn unequal_screens_switched_off_and_back_in_any_order() {
+    isolated("input_handler::touch_input_tests::lid_tests::unequal_screens_switched_off_and_back_in_any_order", || {
+        let mut rig = Rig::start();
+        rig.state.settings.display.scale = 1.0;
+        rig.state.displays_changed();
+        rig.attach_sized("DP-1", 1024, 768);
+        let _clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1), Window::framed(&mut rig, 1)];
+        let windows: Vec<_> = rig.state.space.elements().cloned().collect();
+        for w in &windows {
+            w.meta().placed.set(true);
+        }
+        // One window to the monitor, one to a second workspace.
+        rig.state.settings.workspace_count = 2;
+        rig.state.run_shortcut(olo_protocol::Shortcut::NextDisplay, Some(windows[2].clone()));
+        rig.state.move_to_workspace(&windows[1], 1);
+        assert!(rig.state.display_of(&windows[2]).is_some_and(|o| o.name() == "DP-1"));
+        assert!(rig.state.settings.display.outputs.values().all(|c| c.position.is_none()), "no place saved yet");
+
+        let layout = |rig: &Rig| rig.state.space.outputs().map(|o| (o.name(), rig.state.space.output_geometry(o).unwrap())).collect::<std::collections::BTreeMap<_, _>>();
+        let places = |rig: &Rig| windows.iter().map(|w| (rig.state.display_of(w).map(|o| o.name()), rig.state.space.element_location(w), rig.state.workspace_of(w))).collect::<Vec<_>>();
+        let main = |rig: &Rig| rig.state.main_output().map(|o| o.name());
+        let (layout0, places0, main0) = (layout(&rig), places(&rig), main(&rig));
+        let cases: [(&[&str], &[&str]); 5] = [
+            (&["DSI-1"], &["DSI-1"]),
+            (&["DSI-2"], &["DSI-2"]),
+            (&["DP-1"], &["DP-1"]),
+            (&["DSI-1", "DP-1"], &["DSI-1", "DP-1"]),
+            (&["DSI-1", "DP-1"], &["DP-1", "DSI-1"]),
+        ];
+        for (off, back) in cases {
+            for name in off {
+                set_off(&mut rig, name, true).unwrap();
+            }
+            for name in back {
+                set_off(&mut rig, name, false).unwrap();
+            }
+            assert_eq!(layout(&rig), layout0, "layout after {off:?} back as {back:?}");
+            assert_eq!(main(&rig), main0, "main after {off:?} back as {back:?}");
+            assert_eq!(places(&rig), places0, "windows after {off:?} back as {back:?}");
+        }
+    });
+}
+
+/// app_server started again (a reload) with a display set to Off: it
+/// stays off, the others keep their places, and switched back on it
+/// returns to where it was.
+#[test]
+fn a_reload_with_a_display_off_keeps_it_off_and_its_place() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_reload_with_a_display_off_keeps_it_off_and_its_place", || {
+        let layout = |rig: &Rig| rig.state.space.outputs().map(|o| (o.name(), rig.state.space.output_geometry(o).unwrap())).collect::<std::collections::BTreeMap<_, _>>();
+        let before = {
+            let mut rig = Rig::start();
+            rig.state.settings.display.scale = 1.0;
+            rig.state.displays_changed();
+            rig.attach_sized("DP-1", 1024, 768);
+            let before = layout(&rig);
+            set_off(&mut rig, "DSI-2", true).unwrap();
+            before
+        };
+        // The same displays, read from what the first saved.
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.attach_sized("DP-1", 1024, 768);
+        assert_eq!(lit(&rig), ["DP-1", "DSI-1"], "still off after the reload");
+        set_off(&mut rig, "DSI-2", false).unwrap();
+        assert_eq!(layout(&rig), before);
+    });
+}

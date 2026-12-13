@@ -2744,14 +2744,19 @@ impl<B: Backend + 'static> AnvilState<B> {
         // Switched off, it keeps its place and whether it's the main
         // display, for when it's on again (with nothing saved, it would come
         // back after the others, and the main display would have moved).
+        // Switched off, the whole arrangement is kept as it is: each
+        // display's place (where none is saved) for when it's on again,
+        // and which one is main. (Its neighbours' too: with nothing saved
+        // for them, a reload laid them out afresh, and it came back on
+        // the other side.)
         if config.enabled == Some(false) && !self.displays_off.contains(&output) {
-            let main = self.main_output().as_ref() == Some(&output);
-            let entry = self.settings.display.config_mut(&display_key(&output), name);
-            if let Some(at) = before {
-                entry.position.get_or_insert((at.loc.x, at.loc.y));
+            let main = self.main_output();
+            let shown: Vec<(Output, Point<i32, Logical>)> = self.space.outputs().filter_map(|o| Some((o.clone(), self.space.output_geometry(o)?.loc))).collect();
+            for (o, at) in shown {
+                self.settings.display.config_mut(&display_key(&o), &o.name()).position.get_or_insert((at.x, at.y));
             }
-            if main && self.settings.display.main.is_none() {
-                self.settings.display.main = Some(display_key(&output));
+            if let Some(main) = main.filter(|_| self.settings.display.main.is_none()) {
+                self.settings.display.main = Some(display_key(&main));
             }
         }
         // In Olo Rescue: the person's own settings, saved, applied as it
