@@ -21651,8 +21651,10 @@ exec cat > "$PWD/keys""#;
         assert!(hooked(serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "make deploy-three" } })).ok);
         show(&work, 2, &codex_box("make deploy-three"));
         until("its rule's Yes typed", 30, &|| keys() == "1");
-        let pressed = events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["by"] == "policy_rule").count();
-        assert_eq!((pressed, left().len()), (1, 2));
+        // The terminal can receive the key before the watch records the approval.
+        let pressed = || events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["by"] == "policy_rule").count();
+        until("the rule's approval recorded", 30, &|| pressed() > 0);
+        assert_eq!((pressed(), left().len()), (1, 2));
         let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } });
         ended(eng);
     }
