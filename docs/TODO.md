@@ -13,6 +13,34 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 11:30 UTC, 2026-12-13: pull request #52 on main (a convertible's display turns with it and follows the room's light); quiet session and Mail tests; a Passwords test sees its server's end
+
+- Pull request #52 (contributed in pull request #52): on a convertible
+  with a tablet switch and an accelerometer, the built-in display turns
+  with the computer in tablet mode, and Preferences ▸ Display can turn
+  that off. Adjust brightness automatically, off until turned on,
+  follows the room's light; the slider and the brightness keys keep how
+  far above or below the light's level the person likes it. Turning back
+  gives windows their frames from before, unless someone moved them. A
+  settings save from an older client keeps both choices.
+- Tests: the session upgrade tests make their folders in a private test
+  folder, and Mail's quiet-service test waits for the store's events
+  instead of 400 ms. The Passwords test that replaces a server while
+  Passwords is dormant ends the old server's writes before it checks
+  for their end.
+- Armada's daemon serves starting, draining and restoring a project
+  from their own stack frames, so every other request needs less stack.
+  Clippy's estimate for the dispatcher fell from 575,526 bytes to
+  457,090, under its 512,000 limit; the connection threads have 2 MiB.
+- Checked: each commit read whole; #52's live head against the head we
+  reviewed, and its merge on this main against the reviewed diff; its
+  red tests on the old code and its pictures in English and German,
+  light, dark and night, 1x to 2x; each push's gate. Not tried on a real
+  convertible: no sensor, tablet switch or backlight here.
+- Next: dates and times in the person's language (builder-18); Armada's
+  Activity in the person's language (builder-22); Passwords' and the
+  Installer's words (builder-24); Account Pool part 3c (pool-1).
+
 ### 10:20 UTC, 2026-12-13: release v2026.12.13 stopped in its suite and runs again; pull request #62 on main; issue #61's fix; the Agent tab's request strip (198); Codex with animations off
 
 - Release v2026.12.13 stopped at 10:01 UTC in its suite, before
@@ -19106,11 +19134,6 @@ spaces when another filter changes. Four tests, each failing on main
   against Chrome, what NetPositive's removal teaches, the app in Olo's
   style, a staged plan and a recommendation; mocks drawn with the kit.
   The lead reads it all before it goes on its own pin. design-1.
-- **Armada's request dispatcher may need half a megabyte of stack
-  (DISPATCH-STACK-FRAME, P3)**: Clippy warns that
-  `ArmadaEngine::dispatch` in `crates/armada-core/src/engine.rs` may put
-  564,667 bytes on the stack. Find which arms' locals make it, move them
-  out, and check the threads that call it have room.
 - **Passwords' empty-store labels are English in German (P3)**: "No
   items.", "No item selected" and the first-use heading "Sync with
   1Password?" (builder-24's pictures on 53d9ee95c). The "0 items" count
@@ -19122,16 +19145,46 @@ spaces when another filter changes. Four tests, each failing on main
   Passwords starts and unlocks meanwhile. The unlock counter Passwords
   writes since #61 could end that wait too.
 - **Dates and times in the person's language and clock (DATES-ONE-ROAD,
-  P2)**: builder-18, plan first. See the entry below on dates and times.
+  P2)**: builder-18, plan accepted, in five stages: the shared clock,
+  Deskbar, Preferences, the lock screen and the greeter; Calendar, To
+  Do, Mail and the Palette; Weather and the other apps; file times, Logs
+  and Rex; Armada. The command line, machine data and records keep their
+  forms. Stage one also mends the greeter's notes under the password
+  field ("Enter your password", "Checking…", "Connecting to the login
+  service…"), which are English in every language. Stage one was read
+  and accepted at 3:59 AM on 2026-12-13 and lands with #52; Calendar,
+  To Do, Mail and the Palette come next. See the entry below on dates
+  and times.
+- **The login and lock screens' other messages are English (P2)**:
+  found in DATES-ONE-ROAD's stage one. The greeter's incorrect password,
+  welcome, missing session and lost login service (with its
+  connection-ended detail), and the lock screen's checking, enter
+  password, wrong password, check unavailable, swipe or touch prompt,
+  fingerprint and face failures and computer-locked notice reach no
+  catalog. Translate them all in the 13 catalogs, with pictures of each
+  in German and Japanese.
+- **Tracker's Undo can take another item out of the Trash (TRASH-UNDO,
+  P2)**: found reading pull request #66; the File menu's Move to Trash
+  has it today. Undo of a move to the Trash keeps only where the file
+  went in the Trash (`apps/tracker/src/undo.rs`) and reads the Trash's
+  record as it stands when Undo runs (`ops.rs`). If another program put
+  the file back and a different file of the same name was trashed into
+  the free place, Undo restores that one. Keep the moved file's and its
+  record's identity and the original path in the Undo step, check them
+  on the worker before restoring, refuse a mismatch and say the original
+  is no longer there. A test with two same-named files of different
+  bytes, and one where only the record is replaced.
 - **Armada's Activity in the person's language (ACTIVITY-WORDS, P2)**:
-  builder-22, plan first. See the entry below on the daemon's lines.
-- **A Passwords test can see its server's end late
-  (DORMANT-SERVER-EOF, P2)**: `passwords::tests::a_server_can_be_replaced_while_passwords_is_dormant`
-  failed once in builder-15's stay-home run: it drops the test server
-  and expects the end at once on a nonblocking socket, while a child
-  forked by another test may hold the descriptor until it execs. A
-  flaky test can stop the release suite. builder-15 next, proven with a
-  forced order first.
+  builder-22, plan accepted, in two stages: the agents' and jobs' lines,
+  then the Vault's and the host's rows, Codex's rate-limit menu and a
+  folder's changed settings. An agent's own Activity row no longer shows
+  the sender and first words of a message that Watch hides. See the
+  entry below on the daemon's lines.
+- **Armada builds need glibc 2.44 on a 2.44 host (GLIBC-244, P3)**: glibc
+  2.44 gives `cosh` and `sinh` new versions, and
+  `apps/armada/src/glibc_compat.rs` binds only six f32 functions to their
+  old versions, so a build on an Arch host with 2.44 runs only on 2.44.
+  Bind those two as well before the release machine moves to 2.44.
 - **The gate runs tests with an empty home only (P2, lead tooling)**:
   release v2026.12.13's first run failed three tests the gate passed,
   each depending on what the machine's home holds: Token Pool's crash
@@ -19156,13 +19209,6 @@ spaces when another filter changes. Four tests, each failing on main
   another account when one runs low. Seven stages, each read before it
   lands; it cannot be chosen in the app until the last. Token Pool stays
   the default. pool-1.
-- **Five session upgrade tests allocate under /var/tmp (P3)**:
-  `crates/session/src/upgrade.rs` tests near lines 1319, 1387, 1421,
-  1480 and 1623 make their folders in the shared temporary folder. Use
-  the private test directory. Test only.
-- **Mail's quiet-service test sleeps 400 ms (P3)**:
-  `asking_whether_a_service_runs_is_quiet` waits on the clock. Wait on
-  the event. Test only.
 - **Doctor's older "Try Again" and the Installer's progress lines are
   English in other languages (P3)**: seen while reading pull request
   #24.
@@ -19172,8 +19218,6 @@ spaces when another filter changes. Four tests, each failing on main
 - **Pull request #55 (one frame per display for every app's windows)**:
   read whole with nothing built. Whether it belongs in Olo is with Ben.
   pr-agent-4.
-- **Pull requests #51 and #52**: their authors pushed again on
-  2026-12-12; the new commits are being read. pr-agent-2.
 - **The standalone Installer carries no word catalogs (P3)**:
   `apps/installer`'s build script bundles none, so it runs in English
   whatever the language. Found by builder-16.
@@ -19217,20 +19261,6 @@ spaces when another filter changes. Four tests, each failing on main
   refusal should say when Agent Screens still runs an older version than
   the daemon; and a Vault item should be able to hold a one-time code's
   secret, typed with `oa screen fill ITEM code`.
-- **Pull request #51 was pushed again on 2026-12-12** (one more commit
-  and a comment). Read with nothing built; the lead reads the verdict
-  before anything is posted. pr-agent-2.
-- **Pull requests #51 and #52 (ASUS fan curves; a convertible's display
-  follows its light and tilt sensors)**: both split out of #34 by its
-  author on 2026-12-12, and #34 has a new head. Both are read and
-  changes are asked of their author. #51: when a fan cannot be given
-  back to the firmware as the service ends, remember the curve is Olo's
-  and say so; stop retrying without end; one overflow in the curve
-  points; a test across an end and a restart. #52: a window moved by
-  hand after a turn is not put back; the tilt sensor rests while the
-  display sleeps; the HDR slider's choice and a choice made before the
-  first light reading are kept; one timer a fade; the client's bias is
-  held to its range. Nothing built or run. pr-agent-2.
 - **After an OpenSSH upgrade, a file Doctor fitted earlier reads as a
   local edit (DOCTOR-SSH-REFIT, P3, after pull request #48)**: Doctor
   owns only its two old templates and the exact file it would write now,
