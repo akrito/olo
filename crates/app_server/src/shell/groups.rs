@@ -201,32 +201,17 @@ pub fn set_tab_order(windows: &[WindowElement]) {
     }
 }
 
-/// Each tab's offset and width along a top `frame_w` wide, for tabs
-/// wanting `wanted` widths: each as wide as the widest wants if they all
-/// fit, else the top shared alike, the last taking what is left over.
+/// Each tab gets the widest requested width if it fits. Otherwise
+/// share the frame evenly, giving spare points to the leftmost tabs.
 pub fn tab_bar(wanted: &[i32], frame_w: i32) -> Vec<(i32, i32)> {
-    let n = wanted.len() as i32;
-    if n == 0 {
+    let Some(&widest) = wanted.iter().max() else {
         return Vec::new();
-    }
-    // Side by side, each as wide as the widest wants, so the tabs are even
-    // and a long title doesn't crowd the others.
-    let widest = wanted.iter().copied().max().unwrap_or(0);
-    let widths: Vec<i32> = if widest * n <= frame_w {
-        vec![widest; n as usize]
-    } else {
-        let each = (frame_w / n).max(1);
-        (0..n).map(|i| if i == n - 1 { (frame_w - each * (n - 1)).max(1) } else { each }).collect()
     };
-    let mut x = 0;
-    widths
-        .into_iter()
-        .map(|w| {
-            let at = x;
-            x += w;
-            (at, w)
-        })
-        .collect()
+    let n = wanted.len() as i32;
+    let room = frame_w.max(n);
+    let each = widest.min(room / n);
+    let extra = if each < widest { room % n } else { 0 };
+    (0..n).map(|i| (i * each + i.min(extra), each + i32::from(i < extra))).collect()
 }
 
 /// Where a tab `width` wide (its own wanted width: `wanted[index]` once
@@ -1150,8 +1135,9 @@ mod tests {
     fn tabs_side_by_side_or_shared_alike() {
         // Room for them all: as wide as the widest, each.
         assert_eq!(tab_bar(&[100, 120, 90], 500), [(0, 120), (120, 120), (240, 120)]);
-        // Too many to fit: the same width each, the last taking the rest.
-        assert_eq!(tab_bar(&[300, 300, 300], 500), [(0, 166), (166, 166), (332, 168)]);
+        // One point short of three full tabs, none exceeds the cap.
+        assert_eq!(tab_bar(&[240, 90, 120], 719), [(0, 240), (240, 240), (480, 239)]);
+        assert_eq!(tab_bar(&[240, 90, 120], 500), [(0, 167), (167, 167), (334, 166)]);
         assert!(tab_bar(&[], 500).is_empty());
     }
 
