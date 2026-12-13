@@ -47,7 +47,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     Ok(()) => (),
                     Err(_) => {
                         state.passwords.parent = None;
-                        state.passwords.pending = None;
+                        state.discard_passwords_reload("lost the session during reload");
                         state.disconnect_passwords();
                         return Ok(PostAction::Remove);
                     }
@@ -142,7 +142,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     pub(crate) fn passwords_changed(&mut self) {
-        self.cancel_passwords_reload();
+        self.cancel_passwords_reload("password settings changed during reload");
         self.cancel_proof();
         self.passwords.cycle += 1;
         self.tell_passwords(Message::State(self.passwords.cycle, self.passwords_policy()));

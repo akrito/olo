@@ -25,7 +25,10 @@ pub(super) struct Pending {
     pair: Option<Link>,
     // Stop reading before Prepared. Keep the socket alive until both
     // children have suspended their direct readers.
-    _old: Option<Link>,
+    old: Option<Link>,
+    // The outgoing server hands the secret to Session but remains
+    // responsible for ending the interval if the transfer fails.
+    interval: Option<u64>,
 }
 
 fn invalid() -> io::Error {
@@ -80,11 +83,25 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.passwords.pending.is_some()
     }
 
-    pub(crate) fn cancel_passwords_reload(&mut self) {
-        if let Some(pending) = self.passwords.pending.take()
+    pub(crate) fn cancel_passwords_reload(&mut self, why: &str) {
+        if let Some(pending) = &self.passwords.pending
             && let Ok(parent) = self.parent()
         {
             let _ = parent.change(Role::Server, pending.exchange, Phase::Abort, None);
+        }
+        self.discard_passwords_reload(why);
+    }
+
+    pub(super) fn discard_passwords_reload(&mut self, why: &str) {
+        let Some(pending) = self.passwords.pending.take() else { return };
+        if let Some(interval) = pending.interval {
+            if let Some(old) = pending.old {
+                let _ = old.send(Message::End(interval));
+            } else {
+                self.tell_passwords(Message::End(interval));
+            }
+            tracing::info!(why, "approving without asking: ended");
+            self.power_changed();
         }
     }
 
@@ -93,34 +110,47 @@ impl<B: Backend + 'static> AnvilState<B> {
             return Err(invalid());
         }
         self.cancel_check();
-        let old = self.retire_direct();
         let policy = self.passwords_policy();
-        let approval = self.auto_approve.take().filter(|a| !policy.manual && !policy.locked && SystemTime::now() < a.until).map(|a| (self.passwords.interval, a.until, a.suspend()));
+        if policy.manual || policy.locked {
+            self.end_auto_approve("locked before reload");
+        }
+        self.auto_approve_tick();
+        let ready = self.passwords.ready;
+        let old = self.retire_direct().filter(|_| ready);
+        let approval = self.auto_approve.take().map(|a| (self.passwords.interval, a.until, a.suspend()));
         let saved = Saved { manual: policy.manual, olo: policy.olo, approval };
-        let record = (x.replacing == Role::Server).then(|| saved.record(x)).transpose()?;
-        self.passwords.pending = Some(Pending { exchange: x, phase: Phase::Prepared, saved: record.is_none().then_some(saved), pair: None, _old: old });
+        let interval = saved.approval.as_ref().map(|a| a.0);
+        self.passwords.pending = Some(Pending { exchange: x, phase: Phase::Prepared, saved: None, pair: None, old, interval });
+        let record = if x.replacing == Role::Server {
+            Some(saved.record(x)?)
+        } else {
+            self.passwords.pending.as_mut().unwrap().saved = Some(saved);
+            None
+        };
         self.parent()?.change(Role::Server, x, Phase::Prepared, record.as_ref().map(AsFd::as_fd))
     }
 
     fn replace_passwords(&mut self, x: Exchange, record: Option<OwnedFd>) -> io::Result<()> {
-        let saved = if let Some(fd) = record {
+        if let Some(fd) = record {
             if self.passwords.pending.is_some() || self.passwords.direct.is_some() {
                 return Err(invalid());
             }
-            Saved::read(x, fd)?
+            let saved = Saved::read(x, fd)?;
+            self.passwords.manual = saved.manual;
+            let interval = saved.approval.as_ref().map(|a| a.0);
+            self.passwords.pending = Some(Pending { exchange: x, phase: Phase::Replace, saved: Some(saved), pair: None, old: None, interval });
         } else {
-            let pending = self.passwords.pending.take().filter(|p| p.exchange == x && p.phase == Phase::Prepared).ok_or_else(invalid)?;
-            pending.saved.ok_or_else(invalid)?
-        };
-        self.passwords.manual = saved.manual;
-        self.passwords.pending = Some(Pending { exchange: x, phase: Phase::Replace, saved: Some(saved), pair: None, _old: None });
+            let pending = self.passwords.pending.as_mut().filter(|p| p.exchange == x && p.phase == Phase::Prepared && p.saved.is_some()).ok_or_else(invalid)?;
+            pending.phase = Phase::Replace;
+            pending.old = None;
+        }
         Ok(())
     }
 
     fn commit_passwords(&mut self, x: Exchange) -> io::Result<()> {
-        let pending = self.passwords.pending.take().filter(|p| p.exchange == x && p.phase == Phase::Joined).ok_or_else(invalid)?;
-        let saved = pending.saved.ok_or_else(invalid)?;
-        let pair = pending.pair.ok_or_else(invalid)?;
+        let pending = self.passwords.pending.as_mut().filter(|p| p.exchange == x && p.phase == Phase::Joined).ok_or_else(invalid)?;
+        let pair = pending.pair.take().ok_or_else(invalid)?;
+        let saved = pending.saved.take().ok_or_else(invalid)?;
         self.attach_passwords(pair);
         if self.passwords.direct.is_none() {
             return Err(invalid());
@@ -132,9 +162,12 @@ impl<B: Backend + 'static> AnvilState<B> {
             && saved.olo == policy.olo
             && SystemTime::now() < until
         {
+            self.passwords.pending = None;
             self.passwords.interval = interval;
             self.auto_approve = Some(AutoApprove::resume(until, secret));
             self.power_changed();
+        } else {
+            self.discard_passwords_reload("approval expired or policy changed during reload");
         }
         Ok(())
     }
@@ -168,8 +201,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Control::Change(x, Phase::Commit, None) => self.commit_passwords(x),
             Control::Change(x, Phase::Abort, None) => {
                 if self.passwords.pending.as_ref().is_some_and(|p| p.exchange == x) {
-                    self.passwords.pending = None;
-                    self.disconnect_passwords();
+                    self.discard_passwords_reload("session cancelled reload");
                 }
                 Ok(())
             }

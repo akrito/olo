@@ -246,7 +246,7 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// Drop the password and stop any helpers still waiting.
     pub fn end_auto_approve(&mut self, why: &str) {
-        self.cancel_passwords_reload();
+        self.cancel_passwords_reload(why);
         if let Some(status) = self.stop_approval(why) {
             self.send_power_change(status);
         }
@@ -683,35 +683,64 @@ mod tests {
     }
 
     #[test]
-    fn ask_again_during_a_passwords_upgrade_cancels_the_transfer() {
+    fn a_cancelled_passwords_upgrade_ends_the_visible_approval() {
         use crate::passwords::{from_session, next};
         use olo_protocol::passwords_link::{
             Link, Role,
             reload::{Control, Exchange, Phase},
         };
-        isolated("approve::tests::ask_again_during_a_passwords_upgrade_cancels_the_transfer", || {
-            let (parent, server) = Link::local_pair().unwrap();
-            let (other, passwords) = Link::local_pair().unwrap();
-            from_session(server);
-            let mut rig = approving();
-            rig.state.passwords.interval = 9;
-            Link::introduce(&parent, &other, 1).unwrap();
-            let direct = passwords.accept(Role::Passwords).unwrap();
-            direct.send(Message::Ready).unwrap();
-            assert!(matches!(next(&mut rig, &direct), Message::State(..)));
-            assert!(matches!(control(&mut rig, &parent), Control::Online(1)));
-            let x = Exchange { login: [4; 16], serial: 2, old: 1, new: 2, server: std::process::id() as i32, replacing: Role::Passwords };
-            parent.change(Role::Server, x, Phase::Begin, None).unwrap();
-            assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Prepared, None) if y == x));
-            parent.change(Role::Server, x, Phase::Replace, None).unwrap();
-            Link::introduce(&parent, &other, 2).unwrap();
-            let fresh = passwords.accept(Role::Passwords).unwrap();
-            assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Joined, None) if y == x));
-            let (caller, _peer) = Conn::test_pair();
-            assert!(matches!(rig.state.set_auto_approve(None, None, caller), Some(Reply::Ok)));
-            assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Abort, None) if y == x));
-            assert!(fresh.send(Message::Ready).is_err());
-            assert!(rig.state.auto_approve_until().is_none());
+        isolated("approve::tests::a_cancelled_passwords_upgrade_ends_the_visible_approval", || {
+            use olo_protocol::{Event, EventKind};
+            use std::io::{BufRead, BufReader};
+            for stop in ["abort", "error", "ask"] {
+                let (parent, server) = Link::local_pair().unwrap();
+                let (other, passwords) = Link::local_pair().unwrap();
+                from_session(server);
+                let mut rig = approving();
+                rig.state.passwords.interval = 9;
+                Link::introduce(&parent, &other, 1).unwrap();
+                let direct = passwords.accept(Role::Passwords).unwrap();
+                direct.send(Message::Ready).unwrap();
+                assert!(matches!(next(&mut rig, &direct), Message::State(..)));
+                assert!(matches!(control(&mut rig, &parent), Control::Online(1)));
+                let x = Exchange { login: [4; 16], serial: 2, old: 1, new: 2, server: std::process::id() as i32, replacing: Role::Passwords };
+                let (watcher, watch) = Conn::test_pair();
+                watch.set_nonblocking(true).unwrap();
+                rig.state.ipc.subscribe(&watcher, Some(vec![EventKind::Power]));
+                assert!(rig.state.power_status().auto_approve_until.is_some());
+                parent.change(Role::Server, x, Phase::Begin, None).unwrap();
+                assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Prepared, None) if y == x));
+                let mut watch = BufReader::new(watch);
+                let mut line = String::new();
+                assert_eq!(watch.read_line(&mut line).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+                let ended = if stop == "ask" {
+                    parent.change(Role::Server, x, Phase::Replace, None).unwrap();
+                    Link::introduce(&parent, &other, 2).unwrap();
+                    let fresh = passwords.accept(Role::Passwords).unwrap();
+                    assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Joined, None) if y == x));
+                    let (caller, _peer) = Conn::test_pair();
+                    assert!(matches!(rig.state.set_auto_approve(None, None, caller), Some(Reply::Ok)));
+                    assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Abort, None) if y == x));
+                    assert!(fresh.send(Message::Ready).is_err());
+                    true
+                } else {
+                    if stop == "abort" {
+                        parent.change(Role::Server, x, Phase::Abort, None).unwrap();
+                    } else {
+                        drop(parent);
+                    }
+                    loop {
+                        match direct.receive() {
+                            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => rig.step(),
+                            packet => break matches!(packet, Ok(Message::End(9))),
+                        }
+                    }
+                };
+                watch.read_line(&mut line).expect("Deskbar still shows approval after cancellation");
+                let Reply::Event { event: Event::PowerChanged { status } } = serde_json::from_str(&line).unwrap() else { panic!("missing power status") };
+                assert!(status.auto_approve_until.is_none());
+                assert!(ended, "Passwords missed End on its live connection");
+            }
         });
     }
 }
