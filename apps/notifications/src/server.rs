@@ -1121,10 +1121,8 @@ mod tests {
     /// (`x-olo-file`): kept with it, through the history's file too; a click's said as what shows it.
     #[test]
     fn what_actions_run_and_the_file_its_about() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-notes-runs-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let shot = dir.join("screenshot 4.png");
+        let dir = crate::test_dir::new("notes-runs-test-");
+        let shot = dir.path().join("screenshot 4.png");
         image::RgbaImage::from_pixel(8, 5, image::Rgba([1, 2, 3, 255])).save(&shot).unwrap();
         let p = shot.to_string_lossy().into_owned();
         let id = FileId::of(&shot).unwrap();
@@ -1179,7 +1177,7 @@ mod tests {
         assert_eq!((n.look.file_id, n.runs.len(), n.show.len()), (None, 0, 0));
         hints.remove(hint::FILE_ID);
         // A link is shown, never known as the file it names (nothing's dragged out through it); shown only, too.
-        let link = dir.join("latest.png");
+        let link = dir.path().join("latest.png");
         std::os::unix::fs::symlink(&shot, &link).unwrap();
         hints.insert(hint::IMAGE.into(), s(&link.to_string_lossy()));
         hints.insert(hint::FILE.into(), s(&link.to_string_lossy()));
@@ -1192,11 +1190,11 @@ mod tests {
         hints.insert(hint::FILE.into(), s("Videos/a.mp4"));
         assert_eq!(note(9, false, "".into(), "".into(), "".into(), "".into(), vec![], &hints, -1).look.file, None);
         // A pipe given as its picture (or a picture that isn't there) isn't waited on, and isn't shown.
-        let fifo = dir.join("pipe.png");
+        let fifo = dir.path().join("pipe.png");
         let c = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
         // SAFETY: a NUL-terminated path.
         assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-        for picture in [fifo.to_string_lossy().into_owned(), dir.join("gone.png").to_string_lossy().into_owned()] {
+        for picture in [fifo.to_string_lossy().into_owned(), dir.path().join("gone.png").to_string_lossy().into_owned()] {
             hints.insert(hint::IMAGE.into(), s(&picture));
             let started = std::time::Instant::now();
             let n = note(9, false, "".into(), "".into(), "".into(), "".into(), vec![], &hints, -1);
@@ -1207,9 +1205,9 @@ mod tests {
         // The standard picture (`image-path`) the same: a pipe, a file that isn't there, one that isn't a
         // picture, none of them waited on or shown, and none of them the icon (the theme's loader would read
         // it whole, however large, and wait on a pipe); a theme icon's name given there is the icon.
-        let text = dir.join("notes.png");
+        let text = dir.path().join("notes.png");
         std::fs::write(&text, "not a picture").unwrap();
-        for picture in [fifo.to_string_lossy().into_owned(), dir.join("gone.png").to_string_lossy().into_owned(), format!("file://{}", text.display())] {
+        for picture in [fifo.to_string_lossy().into_owned(), dir.path().join("gone.png").to_string_lossy().into_owned(), format!("file://{}", text.display())] {
             hints.insert("image-path".into(), s(&picture));
             let started = std::time::Instant::now();
             let n = note(9, false, "".into(), "".into(), "".into(), "".into(), vec![], &hints, -1);
@@ -1220,7 +1218,6 @@ mod tests {
         assert!(note(9, false, "".into(), "".into(), "".into(), "".into(), vec![], &hints, -1).picture.is_some());
         hints.insert("image-path".into(), s("dialog-information"));
         assert_eq!(note(9, false, "".into(), "".into(), "".into(), "".into(), vec![], &hints, -1).icon.as_deref(), Some("dialog-information"));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A note is its sender's: another connection naming its number gets a note of its own, closes nothing

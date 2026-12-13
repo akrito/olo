@@ -630,27 +630,22 @@ mod tests {
     /// no SVG, and the next mark was drawn instead), read as a picture is: a file of its own, a little of it.
     #[test]
     fn an_svg_icon_file_is_drawn() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-notes-svg-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let svg = dir.join("app.svg");
+        let dir = crate::test_dir::new("notes-svg-test-");
+        let svg = dir.path().join("app.svg");
         std::fs::write(&svg, r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#e5534b"/></svg>"##).unwrap();
         let (place, _) = make(&Source::File(svg.clone()), (32, 32), Shape::Fit, None).unwrap();
         let img = place.unwrap();
         assert_eq!(img.size(0), olo_kit::size(olo_kit::DevicePixels(32), olo_kit::DevicePixels(32)));
         // Too much to be an icon: not read.
-        let big = dir.join("big.svg");
+        let big = dir.path().join("big.svg");
         std::fs::write(&big, vec![b' '; (SVG_MOST + 10) as usize]).unwrap();
         assert!(make(&Source::File(big), (32, 32), Shape::Fit, None).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_drag_finds_its_file_known() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-notes-checked-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("shot.png");
+        let dir = crate::test_dir::new("notes-checked-test-");
+        let path = dir.path().join("shot.png");
         image::RgbaImage::from_pixel(4, 3, image::Rgba([1, 2, 3, 255])).save(&path).unwrap();
         let id = FileId::of(&path).unwrap();
         let p = path.to_string_lossy().into_owned();
@@ -674,7 +669,6 @@ mod tests {
         }
         assert_eq!(c.found.len(), CHECKS_KEPT);
         assert!(!c.found.contains_key(&old) && c.found.contains_key(&(String::from("/n0"), id)));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -696,9 +690,8 @@ mod tests {
     /// isn't dragged out), and a picture is made with what a drag of it carries.
     #[test]
     fn a_large_picture_is_the_file_it_came_with() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-notes-large-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("screenshot1.png");
+        let dir = crate::test_dir::new("notes-large-test-");
+        let path = dir.path().join("screenshot1.png");
         image::RgbaImage::from_pixel(64, 40, image::Rgba([9, 8, 7, 255])).save(&path).unwrap();
         let id = FileId::of(&path);
         let source = Source::Large(path.clone(), id);
@@ -708,12 +701,11 @@ mod tests {
         let carried = carried.unwrap();
         assert!(carried.scale == 2 && carried.width % 2 == 0 && carried.height % 2 == 0);
         // Deleted, and taken again under its name: not the note's file.
-        std::fs::rename(&path, dir.join("trashed.png")).unwrap();
+        std::fs::rename(&path, dir.path().join("trashed.png")).unwrap();
         image::RgbaImage::from_pixel(64, 40, image::Rgba([200, 0, 0, 255])).save(&path).unwrap();
         assert!(make(&source, how.pixels, Shape::Shown(how), Some((2, [1, 2, 3, 255]))).is_none());
         assert!(make(&Source::Large(path.clone(), FileId::of(&path)), how.pixels, Shape::Shown(how), None).is_some());
         // (Different keys: what was made for the one is never the other's.)
         assert_ne!(source.key(), Source::Large(path.clone(), FileId::of(&path)).key());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

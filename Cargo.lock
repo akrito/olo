@@ -8539,6 +8539,7 @@ dependencies = [
  "olo-xdg",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "zbus",
 ]

@@ -1075,38 +1075,6 @@ mod tests {
         Box::leak(Box::new(Persist::new()))
     }
 
-    /// A test's own folder in `/var/tmp` (`olo-KIND-` and 12 random hex
-    /// digits), made new, and removed as it is dropped, a failed test's too.
-    struct TestDir(PathBuf);
-
-    impl TestDir {
-        fn new(kind: &str) -> TestDir {
-            use std::hash::BuildHasher as _;
-            loop {
-                let id = std::collections::hash_map::RandomState::new().hash_one(Instant::now()) & 0xffff_ffff_ffff;
-                let dir = Path::new("/var/tmp").join(format!("olo-{kind}-{id:012x}"));
-                match std::fs::create_dir(&dir) {
-                    Ok(()) => return TestDir(dir),
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                    Err(e) => panic!("a test folder: {e}"),
-                }
-            }
-        }
-    }
-
-    impl std::ops::Deref for TestDir {
-        type Target = Path;
-        fn deref(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     /// [`flush_writes`] writes what is queued though the writer's thread
     /// has had no turn (a busy computer, quitting or upgrading), in order:
     /// a history, then a pair (the archive first, then the history). It
@@ -1114,8 +1082,8 @@ mod tests {
     /// written.
     #[test]
     fn flush_writes_what_is_queued_though_the_writers_thread_has_had_no_turn() {
-        let dir = TestDir::new("notif-held");
-        let (history, archive) = (dir.join("history.json"), dir.join("archive.json"));
+        let dir = crate::test_dir::new("notif-held-");
+        let (history, archive) = (dir.path().join("history.json"), dir.path().join("archive.json"));
         let writer = a_writer();
         writer.hold.set(true, None);
         writer.queue(PersistJob::Write(history.clone(), b"[1]".to_vec()));
@@ -1134,8 +1102,8 @@ mod tests {
     /// a flush waits for it, and then writes the newer.
     #[test]
     fn a_newer_history_is_never_written_over_by_an_older_one() {
-        let dir = TestDir::new("notif-order");
-        let history = dir.join("history.json");
+        let dir = crate::test_dir::new("notif-order-");
+        let history = dir.path().join("history.json");
         let writer = a_writer();
         writer.hold.set(false, Some(history.clone()));
         writer.queue(PersistJob::Write(history.clone(), b"older".to_vec()));
@@ -1206,7 +1174,8 @@ mod tests {
         // After a restart, what's on screen again: a pinned one, and one
         // that was there to stay and is still unread; not one that had
         // its time, nor one read since.
-        let path = PathBuf::from(format!("/var/tmp/olo-notif-shown-{}.json", std::process::id()));
+        let dir = crate::test_dir::new("notif-");
+        let path = dir.path().join("shown.json");
         let on = |id: u32, e: Entry| Entry { shown: true, ..Entry { id, ..e } };
         let was = vec![
             on(1, Entry { pinned: true, ..entry(1, "pinned") }),
@@ -1218,9 +1187,8 @@ mod tests {
         let back = History::load(Some(path.clone()));
         assert_eq!(back.entries.iter().filter(|e| e.shown).map(|e| e.id).collect::<Vec<_>>(), [1, 2]);
         assert!(back.entries.iter().all(|e| !e.live));
-        let _ = std::fs::remove_file(path);
         // An old list's waiting item: dropped as it's read; the rest kept.
-        let path = PathBuf::from(format!("/var/tmp/olo-notif-old-{}.json", std::process::id()));
+        let path = dir.path().join("old.json");
         std::fs::write(
             &path,
             r#"[{"id":7,"app":"Slack","summary":"3 waiting","unread":true,"attention":{"app":"olo-slack","count":3,"urgent":false},"seen":1},{"id":8,"app":"Slack","summary":"Dana","unread":true}]"#,
@@ -1229,7 +1197,6 @@ mod tests {
         let old = History::load(Some(path.clone()));
         assert_eq!(old.entries.iter().map(|e| (e.id, e.summary.as_str())).collect::<Vec<_>>(), [(8, "Dana")]);
         assert!(!serde_json::to_string(&*old.entries).unwrap().contains("attention"));
-        let _ = std::fs::remove_file(path);
     }
 
     /// A notification is read by going to what it is about, however one
@@ -1386,8 +1353,8 @@ mod tests {
 
     #[test]
     fn keeps_replaces_and_persists() {
-        let dir = std::env::temp_dir().join(format!("olo-history-{}", std::process::id()));
-        let path = dir.join("history.json");
+        let dir = crate::test_dir::new("history-");
+        let path = dir.path().join("history.json");
         let mut h = History::load(Some(path.clone()));
         h.put(entry(1, "one"));
         h.put(entry(2, "two"));
@@ -1416,7 +1383,6 @@ mod tests {
         let mut back = back.expect("saved");
         assert!(back.entries.iter().all(|e| !e.live), "nothing is open after a restart");
         assert!(back.get_mut(100).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

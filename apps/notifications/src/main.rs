@@ -40,6 +40,10 @@ mod store;
 mod waiting;
 mod web;
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use olo_sync::Mutex;
 use std::{
     collections::{HashMap, VecDeque},
@@ -2576,9 +2580,7 @@ mod tests {
     /// Screenshot Delete, whatever asks (a waiting thing, an old entry), only its Open.
     #[test]
     fn an_old_entry_never_deletes_by_a_click() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-notes-load-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::new("notes-load-test-");
         let file = "/home/a/Pictures/screenshot1.png";
         let receipt = olo_protocol::notifications::FileId::parse("1-2-3").unwrap();
         let saved = |verb: &str| vec!["--saved".to_owned(), verb.to_owned(), file.to_owned(), "1-2-3".to_owned()];
@@ -2591,7 +2593,7 @@ mod tests {
         other.uid = 0;
         other.id = 5;
         other.runs = vec![("copy".into(), vec!["--saved".into(), "copy".into(), "/elsewhere.png".into(), "1-2-3".into()])];
-        let path = dir.join("history.json");
+        let path = dir.path().join("history.json");
         std::fs::write(&path, serde_json::to_string(&vec![e, other]).unwrap()).unwrap();
         let h = History::load(Some(path));
         let (a, b) = (&h.entries[0], &h.entries[1]);
@@ -2601,7 +2603,6 @@ mod tests {
         // A click is an Open, whatever asks it.
         assert!(!show_what(Some("olo-screenshot"), &saved("delete")));
         assert!(!act_what(Some("olo-screenshot"), "default", &saved("delete")));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// After a put-away an app's new banners wait out its hold, then come up (another app's don't wait); a
@@ -2708,11 +2709,9 @@ mod tests {
     /// an interrupted pair so neither crash window loses or duplicates entries.
     #[test]
     fn crash_safe_save_order_and_recovery_never_loses_or_duplicates() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-notif-crash-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let h_path = dir.join("history.json");
-        let a_path = dir.join("archive.json");
+        let dir = crate::test_dir::new("notif-crash-");
+        let h_path = dir.path().join("history.json");
+        let a_path = dir.path().join("archive.json");
 
         let (mut history, mut archive) = History::load_pair(Some(h_path.clone()), Some(a_path.clone()));
         let mut steps = olo_kit::undo::History::default();
@@ -2749,7 +2748,6 @@ mod tests {
         assert_eq!(rec_h.entries.iter().map(|e| e.id).collect::<Vec<_>>(), vec![10, 11]);
         assert!(rec_a.entries.is_empty(), "interrupted undo duplicate must be swept from archive on load");
 
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Astra 6: Put Back on A in History followed by receipt Undo puts back

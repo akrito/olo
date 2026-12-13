@@ -336,8 +336,8 @@ mod tests {
     /// waits, and that's remembered across a restart.
     #[test]
     fn what_waits_in_apps_is_the_apps_own() {
-        let path = PathBuf::from(format!("/var/tmp/olo-waiting-test-{}/waiting.json", std::process::id()));
-        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        let dir = crate::test_dir::new("waiting-");
+        let path = dir.path().join("waiting.json");
         let name = |app: &str| if app == "olo-slack" { "Slack".to_owned() } else { "Terminal".to_owned() };
         let mut next = 100;
         let mut id = || {
@@ -385,7 +385,6 @@ mod tests {
         assert!(again.apps[0].put_off() && again.apps[0].id == 103);
         assert!(again.update(&[badge("olo-slack", 4, true)], 2100, name, &mut id));
         assert!(!again.apps[0].put_off());
-        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 }
 
