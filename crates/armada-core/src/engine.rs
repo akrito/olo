@@ -5310,7 +5310,6 @@ impl ArmadaEngine {
                 if pty_id.as_deref().is_some_and(|id| id != sess.pty_id) {
                     return Err(("pty_gone".into(), format!("the terminal typed at has ended; `{handle}` has another now")));
                 }
-                let any = !bytes.is_empty();
                 let (n_bytes, n_keys) = (bytes.len(), keys.len());
                 let enter = bytes.iter().any(|b| matches!(b, b'\r' | b'\n')) || keys.iter().any(|k| k.key == "enter");
                 // (A job's spell before its answer is written: the one answered.)
@@ -5320,11 +5319,12 @@ impl ArmadaEngine {
                 };
                 // (Its keys put as the program asked to be told them, by its terminal here,
                 // which knows that as it stands: `PtySession::keyed`.)
-                let flags = match writer.filter(|w| olo_armada_proto::keys::writer_ok(w)) {
+                let (flags, wrote) = match writer.filter(|w| olo_armada_proto::keys::writer_ok(w)) {
                     Some(writer) => sess.write_input_once(&writer, seq, bytes, typed, &keys),
                     None => {
                         let (bytes, flags) = sess.keyed(bytes, &keys);
-                        if typed { sess.write_human_input(bytes) } else { sess.write_input(bytes) }.map(|()| flags)
+                        let wrote = !bytes.is_empty();
+                        if typed { sess.write_human_input(bytes) } else { sess.write_input(bytes) }.map(|()| (flags, wrote))
                     }
                 }
                 // (`handing_over`: not written, and to be asked again in a moment.)
@@ -5332,7 +5332,7 @@ impl ArmadaEngine {
                 // (At a job's: who typed and how much, never what. No agent's typist, keys or
                 // Auto Approve: those are an agent's terminal's.)
                 if let PtyTarget::Job(_, job) = &target {
-                    if any && typed {
+                    if wrote && typed {
                         if enter {
                             self.jobs.answered(&job.job_id, spell);
                         }
@@ -5343,7 +5343,7 @@ impl ArmadaEngine {
                 // (Its typist, as this connection was verified to be: told to its agent at its
                 // next prompt. Only what was typed: a terminal's own answers (a focus report, a
                 // reply to a query) are nobody's. A person's terminal has no agent to tell.)
-                if any && typed && !sess.personal {
+                if wrote && typed && !sess.personal {
                     self.typed(&tree_id, &handle, hooks::Typist::of(caller, None));
                     self.persons_key(sess);
                     // (A person typing in its terminal stops Auto Approve's countdowns, as in

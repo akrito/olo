@@ -313,8 +313,10 @@ impl CodexWaitPty {
         }
     }
 
-    fn type_choice(&self) -> RpcReply {
-        ask(&self.eng, &person("dana"), Request::PtyInput { tree_id: "site".into(), handle: "builder".into(), bytes: b"2".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() })
+    fn type_choice(&self, writer: Option<&str>, seq: u64, bytes: &[u8]) -> RpcReply {
+        let keys = vec![super::super::codex_wait::key("2", "2")];
+        let request = Request::PtyInput { tree_id: "site".into(), handle: "builder".into(), bytes: bytes.to_vec(), writer: writer.map(str::to_owned), seq, typed: true, pty_id: None, keys };
+        ask(&self.eng, &person("dana"), request)
     }
 
     fn send(&self, text: &str) -> SendReceipt {
@@ -770,7 +772,8 @@ fn codex_rate_limit_changed_choice_waits_for_terminal_input() {
     rig.check_persons_rate_limit_question("changed", b"");
     assert_eq!(rig.send("Continue when ready.").kept_because, Some(KeptBecause::CodexWaitMenu));
     assert_eq!(rig.all_queued_bytes(), b"");
-    let person_key = rig.type_choice();
+    let writer = Some("test-writer");
+    let person_key = rig.type_choice(writer, 1, b"2");
     assert!(person_key.ok, "{:?}", person_key.error);
     assert_eq!(rig.all_queued_bytes(), b"2");
     rig.draw("working");
@@ -779,12 +782,19 @@ fn codex_rate_limit_changed_choice_waits_for_terminal_input() {
 
     // Let the watcher see the empty field before the pause ends.
     rig.eng.turn_clock(1_999);
+    // A retry and keys without their bytes queue nothing. Neither
+    // starts another pause, with or without a numbered writer.
+    assert!(rig.type_choice(writer, 1, b"2").ok);
+    assert!(rig.type_choice(writer, 2, b"").ok);
+    assert!(rig.type_choice(None, 0, b"").ok);
     rig.wait_for_redraw_check();
     assert_eq!(rig.all_queued_bytes(), b"2");
     rig.eng.turn_clock(1);
-    until("the held message reached Codex", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"Continue when ready.\r"));
-    let bytes = rig.all_queued_bytes();
-    assert!(bytes.starts_with(b"2[Message from dana, a person,"), "{bytes:?}");
+    rig.wait_for_redraw_check();
+    let sent = String::from_utf8(rig.all_queued_bytes()).unwrap();
+    assert!(sent.starts_with("2[Message from dana, a person,"), "delivery after the original pause: {sent:?}");
+    assert!(sent.ends_with("Continue when ready.\r"));
+    assert_eq!(sent.matches("Continue when ready.").count(), 1);
 }
 
 /// The menu can disappear before the person's choice reaches the writer.
@@ -803,7 +813,7 @@ fn codex_delivery_yields_to_a_key_before_the_paste_or_before_return() {
         hold.hold(("site".into(), "builder".into()));
         rig.draw("working");
         let reached = hold.reached(HANG_GUARD_SECS);
-        let key = rig.type_choice();
+        let key = rig.type_choice(None, 0, b"2");
         hold.let_go();
         assert!(reached, "the watcher never tried to deliver the held message");
         assert!(key.ok, "{:?}", key.error);

@@ -769,14 +769,16 @@ impl PtySession {
     /// now on; false for what the client's terminal answers of itself, which changes
     /// nothing. A write sent again changes nothing either. `keys`: the keys pressed among
     /// them, put as the program asked to be told them ([`PtySession::keyed`]). The kitty
-    /// keyboard flags they were put by (0: as they came).
-    pub fn write_input_once(&self, writer: &str, seq: u64, bytes: Vec<u8>, typed: bool, keys: &[PtyKey]) -> io::Result<u8> {
+    /// keyboard flags they were put by (0: as they came) and whether this
+    /// call queued any bytes.
+    pub fn write_input_once(&self, writer: &str, seq: u64, bytes: Vec<u8>, typed: bool, keys: &[PtyKey]) -> io::Result<(u8, bool)> {
         let (bytes, flags) = self.keyed(bytes, keys);
         let mut seen = self.input_seen.lock().unwrap_or_else(|e| e.into_inner());
         let at = seen.iter().position(|(who, _)| who == writer);
         if at.is_some_and(|at| seq <= seen[at].1) {
-            return Ok(flags);
+            return Ok((flags, false));
         }
+        let wrote = !bytes.is_empty();
         self.enqueue(bytes, typed.then_some(Some(writer)), typed)?;
         if let Some(at) = at {
             seen.remove(at);
@@ -786,7 +788,7 @@ impl PtySession {
         if seen.len() > 64 {
             seen.remove(0);
         }
-        Ok(flags)
+        Ok((flags, wrote))
     }
 
     /// `bytes` with the keys among them (`keys`) put as the program asked to be told them,
