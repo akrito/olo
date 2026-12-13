@@ -13,6 +13,46 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 17:50 UTC, 2026-12-13: Account Pool shows quota in a managed run's status line (stage four, part two); an allow rule's test waits for the approval it counts (ALLOW-RULE-PRESS-RACE, P2); the words tool gathers Armada's, the pool's and Phone's messages (ARMADA-WORDS-GATHER, P3)
+
+- Account Pool, stage four's second part, for a managed account only
+  (only test fixtures select one so far): once other writers have left
+  and the host grants the writer lease, the launch puts the five hour
+  and weekly limits first in Codex's existing status line and installs
+  `olo-armadad hook quota-v1` as Claude Code's and Antigravity's status
+  command, recording in a private receipt what it changed so a person's
+  later edits survive an undo. The helper shows the lowest remaining
+  quota (or "Quota unavailable") within 50 ms, sends one typed reading
+  on the run's own socket, and never tries the operator socket or a
+  provider. The daemon takes a reading only from the helper that is a
+  direct child of this run's own program, and a reading alone never
+  pauses or stops a run. Settings keys come from the installed
+  programs' own files. A host that doesn't use Account Pool sees no
+  change.
+- Armada: `an_allow_rule_presses_only_a_codex_box_its_hook_reported`
+  waits for the engine to record the approval before counting
+  `ApprovalResolved`, which it recorded only after the press returned.
+- Translation: `tools/dev/words` gathers templates marked `/* words */`
+  in `protocol`, `armada-core`, `armada-proto` and `pool`, whose
+  messages the apps translate as other programs say them. Six missing
+  sentences are in all 13 catalogs: the four refusals of `oa prune`,
+  "Its provider refused the sign-in." and "the host said no more". In
+  German, a pool refusal relayed by Armada is translated whole, its
+  agent and stop command kept.
+- Checked: each commit read whole against its review diff; Account
+  Pool's red runs (settings, interruption, binding, consent, the helper,
+  a late reply and the lease) and its window pictures in English and
+  German at 1×, 1.5× and 2×; the allow rule test failed before the
+  change and passed 20 runs in a row; the old gatherer missed the
+  producers and German showed the pool's refusal in English before the
+  change; every catalog has every key; the words self-test; stay-home,
+  test-changed and clippy; the gate.
+- Next: dates stage four (file times and Terminal first; builder-18);
+  Doctor's findings in five batches (builder-24); tests that need no
+  network route (builder-15, plan first); Account Pool's next part
+  (pool-1); pull request #69's closed lid (LD1) and #71 (PG1) wait on
+  Ben; #59, #69 and #70 wait on their authors.
+
 ### 16:36 UTC, 2026-12-13: dates and times stage three, part two (Notifications, Passwords, OS Updates, Screenshot, DiskBackup and Preferences); Activity Monitor, Kache and Weather's widget in the person's language; a pin source's test waits for the run's end (PIN-SOURCE-REST-PUSH, P2)
 
 - Dates, stage three, part two: Notifications' list and cards,
@@ -19417,13 +19457,6 @@ spaces when another filter changes. Four tests, each failing on main
   P3)**: Backup's import and export notes, the counts in Notifications
   and Screenshot ("2 notifications"), Passwords' Apps Allowed,
   DiskBackup's actions and Touchpad's Train Again.
-- **An allow rule's test counts its press too soon
-  (ALLOW-RULE-PRESS-RACE, P2)**:
-  `an_allow_rule_presses_only_a_codex_box_its_hook_reported` in
-  `crates/armada-core/src/engine.rs` waits for the key, then counts
-  `ApprovalResolved` at once, but the engine records the approval only
-  after the press returns, so now and then it counts none. Wait for the
-  event. builder-15, being built.
 - **Preferences sends a refused request twice (PREFS-RETRIES-REFUSAL,
   P3)**: `send()` in `apps/preferences/src/server.rs` retries every
   error once as a dropped connection, but the protocol's client returns
@@ -19431,11 +19464,37 @@ spaces when another filter changes. Four tests, each failing on main
   a refused request is sent again and its reason is never shown or
   logged. Retry only a closed connection and show a refusal once. Pull
   request #69 needs the same for a refused switch-off.
-- **The words tool skips four crates whose messages people read (P3)**:
-  `tools/dev/words` gathers apps, the kit and the folder view, but not
-  `protocol`, `armada-core`, `armada-proto` or `pool`, whose messages
-  reach the apps' translation of what other programs say. Gather them
-  too, or mark their templates where they are made.
+- **Deskbar's sharing and DiskBackup's progress lines aren't gathered
+  (DESKBAR-PRODUCER-WORDS, P3)**: `SharingState::said`
+  (`crates/protocol/src/sharing.rs:88`, shown at
+  `apps/deskbar/src/main.rs:2463` and `:3942`) and DiskBackup's
+  `Progress::lines` and `stage_lines`
+  (`crates/protocol/src/diskbackup.rs:663` and `:671`, shown at
+  `apps/deskbar/src/main.rs:2342`) reach Deskbar without `of_said`.
+  Mark them with `/* words */` as Armada's are and translate them where
+  Deskbar shows them.
+- **The words tool accepts a count key with no forms (WORDS-FORMS-CHECK,
+  P3)**: `tools/dev/words missing LANG` (`tools/dev/words:707`) reports
+  an absent key, but takes a plain line for a key such as "for {n}
+  days" in every target language, where Russian needs one, few, many
+  and other. Check each counted key's forms against the language's
+  plural rules, with a self-test case.
+- **Two tiles cut at 3024 × 1890 (UI-LINT-3024, P3)**: an outside
+  contributor's pre-push lint found, in apps their change didn't touch,
+  Armada's Screens window with its scroll bar 4 points past the window's
+  foot in a quarter tile, and Weather's Next 7 Days with two lines 2
+  points apart in a vertical half and third. Confirm with
+  `tools/dev/ui-lint --dev --tiles --screen 3024x1890` and fix both.
+- **The pre-push checks can't build a release on ARM Linux
+  (PREPUSH-AARCH64, P3)**: their own checkout lacks
+  `vendor/ghostty-vt/lib/aarch64-linux-gnu/libghostty-vt.a`, which is
+  built locally and ignored by git, so the release build fails there
+  until it is copied in. Carry the built library into the checkout, or
+  build it there.
+- **Five rustfmt differences on main (FMT-BASELINE, P3)**: `rustfmt`
+  wants four folded lines in `prune.rs` and a module order swapped in
+  `ownership.rs`. Builders leave them out of their commits; fix them in
+  one commit of their own.
 - **Armada builds need glibc 2.44 on a 2.44 host (GLIBC-244, P3)**: glibc
   2.44 gives `cosh` and `sinh` new versions, and
   `apps/armada/src/glibc_compat.rs` binds only six f32 functions to their
@@ -19479,7 +19538,13 @@ spaces when another filter changes. Four tests, each failing on main
   from the harness itself, and agents hand off to fresh sessions on
   another account when one runs low. Seven stages, each read before it
   lands; it cannot be chosen in the app until the last. Token Pool stays
-  the default. pool-1.
+  the default. pool-1. Before a real launch selects stage four's status
+  line: a status reading that disagrees with the footer or the native
+  check must not hold back the 5% pause (a tool in the run can pose as
+  the helper), with a red test; a person's edit to the managed status
+  keys must be refused in words naming the file and what to put back;
+  Ben checks Antigravity's status command with its existing type,
+  creating a missing Codex list, and the real programs' readings.
 - **Doctor's older "Try Again" and the Installer's progress lines are
   English in other languages (P3)**: seen while reading pull request
   #24.
