@@ -27,6 +27,11 @@ What Olo changed, so far (see "Every frame on time" in
   behind features nothing turns on: not built, kept so the tree stays
   upstream's to merge with (their optional `x11rb` is why that name is
   still in Cargo.lock, in no build).
+- When a client destroys a window icon's buffer before the icon,
+  upstream sends the fatal `no_buffer` error. Olo drops that buffer,
+  keeps the icon's name and other sizes, and warns once per icon.
+  This keeps gamescope connected. The Wayland client in app_server's
+  `out_of_sight` test changes its window title after dropping the buffer.
 - Where a frame's time goes is told to `backend::renderer::PHASE_HOOK`:
   the DRM compositor's "planes", "atomic test" and "render_output", the
   damage tracker's "draws" and "finish" (the flush to the GPU and its

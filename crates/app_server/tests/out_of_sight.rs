@@ -28,6 +28,7 @@ use wayland_client::{
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_output, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::toplevel_icon::v1::client::{xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1, xdg_toplevel_icon_v1::XdgToplevelIconV1};
 
 use wayland_protocols::ext::{
     foreign_toplevel_list::v1::client::{ext_foreign_toplevel_handle_v1 as handle, ext_foreign_toplevel_list_v1 as list},
@@ -55,6 +56,7 @@ use protocol::olo_image_capture_source_manager_v1::OloImageCaptureSourceManagerV
 const HANG_GUARD: Duration = Duration::from_secs(75);
 
 struct Server {
+    deadline: Instant,
     child: Child,
     log_writer: Option<JoinHandle<()>>,
     dir: TempDir,
@@ -74,6 +76,7 @@ impl Drop for Server {
 
 impl Server {
     fn start() -> Self {
+        let deadline = Instant::now() + HANG_GUARD;
         let dir = test_dir::new("oos.");
         let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
@@ -117,8 +120,8 @@ impl Server {
         });
         // The runtime directory starts empty, so the server takes its
         // first display name. Wait for its listener before connecting.
-        let server = Server { child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
-        listening.recv_timeout(HANG_GUARD).unwrap_or_else(|error| {
+        let server = Server { deadline, child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
+        listening.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap_or_else(|error| {
             let reason = match error {
                 mpsc::RecvTimeoutError::Timeout => "hit the server hang guard waiting for the app_server IPC listener",
                 mpsc::RecvTimeoutError::Disconnected => "app_server closed its log before its IPC listener was ready",
@@ -130,7 +133,7 @@ impl Server {
     }
 
     fn ipc(&self) -> olo_protocol::Client {
-        olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(HANG_GUARD)
+        olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(self.deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)))
     }
 
     fn request(&self, req: &Request) -> Reply {
@@ -176,6 +179,7 @@ struct Client {
     ready: bool,
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
+    icons: Option<XdgToplevelIconManagerV1>,
     wm: Option<xdg_wm_base::XdgWmBase>,
     /// Each window's states as its last configure said them: whether it
     /// is out of sight.
@@ -198,6 +202,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                     let _: list::ExtForeignToplevelListV1 = registry.bind(name, 1, qh, ());
                 }
                 "ext_image_copy_capture_manager_v1" => c.copier = Some(registry.bind(name, 1, qh, ())),
+                "xdg_toplevel_icon_manager_v1" => c.icons = Some(registry.bind(name, 1, qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => {
                     assert!(version >= 6, "app_server offers xdg_wm_base version {version}, without `suspended`");
@@ -300,6 +305,8 @@ impl Dispatch<wl_callback::WlCallback, ()> for Client {
 
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
 delegate_noop!(Client: ignore wl_shm::WlShm);
+delegate_noop!(Client: ignore XdgToplevelIconManagerV1);
+delegate_noop!(Client: ignore XdgToplevelIconV1);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Client: ignore wl_buffer::WlBuffer);
 delegate_noop!(Client: ignore wl_surface::WlSurface);
@@ -307,10 +314,11 @@ delegate_noop!(Client: ignore wl_surface::WlSurface);
 struct Window {
     surface: wl_surface::WlSurface,
     _xdg: xdg_surface::XdgSurface,
-    _toplevel: xdg_toplevel::XdgToplevel,
+    toplevel: xdg_toplevel::XdgToplevel,
 }
 
 struct App {
+    deadline: Instant,
     conn: Connection,
     queue: EventQueue<Client>,
     client: Client,
@@ -332,12 +340,12 @@ impl App {
         let _registry = conn.display().get_registry(&qh, ());
         let mut client = Client { version, ..Client::default() };
         let _registered = conn.display().sync(&qh, ());
-        pump_until(&mut queue, &mut client, "the Wayland registry round trip", |c| c.synced == 1);
+        pump_until(server.deadline, &mut queue, &mut client, "the Wayland registry round trip", |c| c.synced == 1);
         assert!(client.compositor.is_some() && client.shm.is_some() && client.wm.is_some(), "the server's required Wayland globals");
         let file = tempfile::tempfile_in(server.dir.path()).expect("a file for the windows' buffers");
         file.write_all_at(&vec![255; POOL], POOL as u64).unwrap();
         let pool = client.shm.as_ref().unwrap().create_pool(file.as_fd(), (POOL * 2) as i32, &qh, ());
-        App { conn, queue, client, pool, _file: file, scale: server.scale(), windows: Vec::new() }
+        App { deadline: server.deadline, conn, queue, client, pool, _file: file, scale: server.scale(), windows: Vec::new() }
     }
 
     fn toplevel(&mut self, app_id: &str) -> Window {
@@ -348,7 +356,7 @@ impl App {
         let toplevel = xdg.get_toplevel(&qh, n);
         toplevel.set_app_id(app_id.into());
         surface.set_buffer_scale(self.scale);
-        Window { surface, _xdg: xdg, _toplevel: toplevel }
+        Window { surface, _xdg: xdg, toplevel }
     }
 
     fn open(&mut self, app_id: &str) -> usize {
@@ -397,7 +405,7 @@ impl App {
     }
 
     fn pump_until(&mut self, what: &str, done: impl Fn(&Client) -> bool) {
-        pump_until(&mut self.queue, &mut self.client, what, done);
+        pump_until(self.deadline, &mut self.queue, &mut self.client, what, done);
     }
 
     /// A round trip: every event app_server has sent is in.
@@ -420,8 +428,7 @@ impl App {
 }
 
 /// Wait for a protocol event with a hang guard.
-fn pump_until(queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
-    let deadline = Instant::now() + HANG_GUARD;
+fn pump_until(deadline: Instant, queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
     loop {
         queue.flush().expect("flush Wayland requests");
         queue.dispatch_pending(client).expect("dispatch Wayland events");
@@ -564,4 +571,33 @@ fn parked_before_its_first_commit_gets_suspended_in_its_first_configure() {
     window.surface.commit();
     app.pump_until("the first configure", |c| !c.configured.is_empty());
     assert!(app.away(0));
+}
+
+/// A window icon may lose its buffer before the client destroys the icon.
+/// The same connection must still be able to change the window title.
+#[test]
+fn losing_an_icon_buffer_keeps_the_window_connected() {
+    let server = Server::start();
+    let mut app = App::connect(&server, 6);
+    let n = app.open("olo.test.amber");
+    let qh = app.queue.handle();
+    let icon = app.client.icons.as_ref().unwrap().create_icon(&qh, ());
+    let file = tempfile::tempfile_in(server.dir.path()).unwrap();
+    file.set_len(32 * 32 * 4).unwrap();
+    let pool = app.client.shm.as_ref().unwrap().create_pool(file.as_fd(), 32 * 32 * 4, &qh, ());
+    let buffer = pool.create_buffer(0, 32, 32, 32 * 4, wl_shm::Format::Argb8888, &qh, ());
+    icon.add_buffer(&buffer, 1);
+    app.client.icons.as_ref().unwrap().set_icon(&app.windows[n].toplevel, Some(&icon));
+    app.windows[n].surface.commit();
+    app.sync();
+
+    pool.destroy();
+    buffer.destroy();
+    app.sync();
+    app.windows[n].toplevel.set_title("Amber".into());
+    app.windows[n].surface.commit();
+    icon.destroy();
+    app.sync();
+    let Reply::Windows { windows } = server.request(&Request::ListWindows) else { panic!("no windows") };
+    assert!(windows.iter().any(|w| w.app_id == "olo.test.amber" && w.title == "Amber"));
 }

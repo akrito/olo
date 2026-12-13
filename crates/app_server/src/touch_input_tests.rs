@@ -15,6 +15,7 @@ use wayland_client::{
 };
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::toplevel_icon::v1::client::{xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1, xdg_toplevel_icon_v1::XdgToplevelIconV1};
 
 use super::*;
 use crate::{input_thread::{Abs, Dev, Ev, Threaded, TouchAt, TouchOf, test_touch_device}, state::ClientState};
@@ -96,6 +97,7 @@ enum Touch {
 struct Client {
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
+    icons: Option<XdgToplevelIconManagerV1>,
     shell: Option<xdg_wm_base::XdgWmBase>,
     seat: Option<wl_seat::WlSeat>,
     wants_touch: bool,
@@ -124,6 +126,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                     c.outputs.insert(name);
                 }
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
+                "xdg_toplevel_icon_manager_v1" => c.icons = Some(registry.bind(name, 1, qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => c.shell = Some(registry.bind(name, 1, qh, ())),
                 "zxdg_decoration_manager_v1" if c.frame => c.manager = Some(registry.bind(name, 1, qh, ())),
@@ -212,6 +215,8 @@ impl Dispatch<xdg_surface::XdgSurface, wl_surface::WlSurface> for Client {
 
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
 delegate_noop!(Client: ignore wl_shm::WlShm);
+delegate_noop!(Client: ignore XdgToplevelIconManagerV1);
+delegate_noop!(Client: ignore XdgToplevelIconV1);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Client: ignore ZxdgDecorationManagerV1);
 delegate_noop!(Client: ignore ZxdgToplevelDecorationV1);
@@ -472,3 +477,6 @@ fn native_contacts_on_two_panels_get_distinct_ids_even_without_slots() {
 
 #[path = "lid_tests.rs"]
 mod lid_tests;
+
+#[path = "icon_tests.rs"]
+mod icon_tests;

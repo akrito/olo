@@ -85,28 +85,27 @@ pub struct ToplevelIconCachedState {
 }
 
 impl ToplevelIconCachedState {
-    fn data(&self) -> Option<&IconData> {
-        let icon = self.icon.as_ref()?;
-        let data = icon
-            .data::<XdgToplevelIconUserData>()
-            .unwrap()
-            .constructed
-            .get()
-            .unwrap();
-        Some(data)
+    fn data(&self) -> Option<&XdgToplevelIconUserData> {
+        self.icon.as_ref()?.data()
     }
 
     /// Icon name getter
     pub fn icon_name(&self) -> Option<&str> {
-        self.data()?.icon_name.as_deref()
+        self.data()?.frozen_name.get()?.as_deref()
     }
 
-    /// List of icon buffers and buffer scale
-    pub fn buffers(&self) -> &[(WlBuffer, i32)] {
+    /// A snapshot of the remaining icon buffers and their scales.
+    pub fn buffers(&self) -> Vec<(WlBuffer, i32)> {
         let Some(data) = self.data() else {
-            return &[];
+            return Vec::new();
         };
-        &data.buffers
+        data.inner
+            .lock()
+            .unwrap()
+            .buffers
+            .iter()
+            .map(|b| (b.buffer.clone(), b.scale))
+            .collect()
     }
 }
 
@@ -120,99 +119,94 @@ impl Cacheable for ToplevelIconCachedState {
     }
 }
 
+#[derive(Debug)]
+struct IconBuffer {
+    buffer: WlBuffer,
+    size: i32,
+    scale: i32,
+    hook: HookId,
+}
+
+impl IconBuffer {
+    fn unregister(&self) {
+        if let Some(shm) = self.buffer.data::<ShmBufferUserData>() {
+            shm.remove_destruction_hook(&self.hook);
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct IconData {
     icon_name: Option<String>,
-    buffers: Vec<(WlBuffer, i32)>,
+    buffers: Vec<IconBuffer>,
+    quiet: bool,
+}
+
+impl Drop for IconData {
+    fn drop(&mut self) {
+        for entry in &self.buffers {
+            entry.unregister();
+        }
+    }
 }
 
 /// User data of [XdgToplevelIconV1]
 #[derive(Debug, Default)]
 pub struct XdgToplevelIconUserData {
-    builder: Mutex<IconData>,
-    constructed: OnceLock<IconData>,
-    buffer_destruction_hooks: Mutex<Vec<(WlBuffer, HookId)>>,
+    inner: Arc<Mutex<IconData>>,
+    frozen_name: OnceLock<Option<String>>,
 }
 
 impl XdgToplevelIconUserData {
     fn freeze(&self) {
-        if self.constructed.get().is_none() {
-            let data = std::mem::take(&mut *self.builder.lock().unwrap());
-            self.constructed.set(data).unwrap();
-        }
+        self.frozen_name
+            .get_or_init(|| self.inner.lock().unwrap().icon_name.take());
     }
 
     fn is_immutable(&self) -> bool {
-        self.constructed.get().is_some()
+        self.frozen_name.get().is_some()
     }
 
     fn set_icon_name(&self, icon_name: String) {
         debug_assert!(!self.is_immutable());
-        self.builder.lock().unwrap().icon_name = Some(icon_name)
-    }
-
-    fn register_buffer_destruction_hook(
-        &self,
-        buffer: WlBuffer,
-        shm: &ShmBufferUserData,
-        hook: impl Fn() + Send + Sync + 'static,
-    ) {
-        let buffer_destruction_hook = shm.add_destruction_hook(move |_, _| hook());
-        self.buffer_destruction_hooks
-            .lock()
-            .unwrap()
-            .push((buffer, buffer_destruction_hook));
-    }
-
-    fn unregister_buffer_destruction_hook(&self, buffer: &WlBuffer) {
-        let mut guard = self.buffer_destruction_hooks.lock().unwrap();
-
-        if let Some((buffer, hook)) = guard
-            .iter()
-            .position(|(b, _)| b == buffer)
-            .map(|id| guard.remove(id))
-        {
-            if let Some(shm) = buffer.data::<ShmBufferUserData>() {
-                shm.remove_destruction_hook(&hook);
-            }
-        }
-    }
-
-    fn unregister_all_hooks(&self) {
-        let mut guard = self.buffer_destruction_hooks.lock().unwrap();
-
-        for (buffer, hook) in guard.drain(..) {
-            if let Some(shm) = buffer.data::<ShmBufferUserData>() {
-                shm.remove_destruction_hook(&hook);
-            }
-        }
+        self.inner.lock().unwrap().icon_name = Some(icon_name);
     }
 
     fn add_buffer(&self, buffer: WlBuffer, scale: i32, shm: &ShmBufferUserData) {
         debug_assert!(!self.is_immutable());
 
-        let mut guard = self.builder.lock().unwrap();
-        let list = &mut guard.buffers;
-
-        for (existing_buffer, existing_scale) in list.iter_mut() {
-            let existing_data = &existing_buffer.data::<ShmBufferUserData>().unwrap().data;
-
-            let same_width = existing_data.width == shm.data.width;
-            let same_height = existing_data.height == shm.data.height;
-            let same_scale = *existing_scale == scale;
-
-            // If this icon instance already has a buffer of the same size and scale from a previous 'add_buffer' request,
-            // data from the last request overrides the preexisting pixel data.
-            if same_width && same_height && same_scale {
-                // The existing buffer will not be used, so let's assume we don't care about it's
-                // destruction
-                self.unregister_buffer_destruction_hook(existing_buffer);
-                *existing_buffer = buffer;
-                return;
+        // Olo: gamescope releases buffers before the icon. Drop that buffer
+        // from the shared list even after set_icon, and keep the client connected.
+        let data = Arc::downgrade(&self.inner);
+        let hook = shm.add_destruction_hook(move |_, buffer| {
+            let Some(data) = data.upgrade() else { return };
+            let mut inner = data.lock().unwrap();
+            inner.buffers.retain(|b| b.buffer != *buffer);
+            let quiet = std::mem::replace(&mut inner.quiet, true);
+            drop(inner);
+            if !quiet {
+                tracing::warn!("xdg-toplevel-icon: dropped a buffer destroyed before its icon");
             }
+        });
+        let size = shm.data.width;
+        let entry = IconBuffer {
+            buffer,
+            size,
+            scale,
+            hook,
+        };
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(old) = inner
+            .buffers
+            .iter_mut()
+            .find(|b| b.size == size && b.scale == scale)
+        {
+            let old = std::mem::replace(old, entry);
+            drop(inner);
+            old.unregister();
+        } else {
+            inner.buffers.push(entry);
         }
-
-        list.push((buffer, scale));
     }
 }
 
@@ -385,21 +379,6 @@ impl<D: XdgToplevelIconHandler> Dispatch2<XdgToplevelIconV1, D> for XdgToplevelI
                     return;
                 };
 
-                // Olo: the protocol makes a buffer destroyed before its icon a
-                // no_buffer error, and an error ends the whole client. gamescope
-                // does exactly that for every X11 window with an icon (Steam's
-                // main window, for one), and nothing here reads the pixels after
-                // the commit, so the destruction is only logged.
-                // This hook has to be unregistered once the icon is destroyed
-                self.register_buffer_destruction_hook(buffer.clone(), shm, {
-                    let icon = icon.clone();
-                    move || {
-                        tracing::warn!(
-                            icon = ?icon.id(),
-                            "xdg-toplevel-icon: a buffer was destroyed before its icon; ignored"
-                        )
-                    }
-                });
                 self.add_buffer(buffer.clone(), scale, shm);
             }
             Request::Destroy => {}
@@ -408,6 +387,8 @@ impl<D: XdgToplevelIconHandler> Dispatch2<XdgToplevelIconV1, D> for XdgToplevelI
     }
 
     fn destroyed(&self, _state: &mut D, _client: ClientId, _resource: &XdgToplevelIconV1) {
-        self.unregister_all_hooks();
+        // Releasing buffers is legal now. A surface can still hold this icon,
+        // so keep removing buffers until the last reference goes away.
+        self.inner.lock().unwrap().quiet = true;
     }
 }
