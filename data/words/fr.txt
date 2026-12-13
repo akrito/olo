@@ -26784,3 +26784,9 @@ Impossible de démarrer {} car un changement de compte reste en suspens. Reprene
 
 Account Pool manages {}. Use Providers to manage sign-ins.
 Account Pool gère {}. Gérez les connexions dans Fournisseurs.
+
+Item Archive
+Archives
+
+Conversation Archive
+Archives

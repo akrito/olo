@@ -26526,3 +26526,9 @@ pool.accounts がないため、{} を起動できません。バックアップ
 
 Account Pool manages {}. Use Providers to manage sign-ins.
 Account Pool が {} を管理しています。サインインは「プロバイダー」で管理してください。
+
+Item Archive
+アーカイブ
+
+Conversation Archive
+アーカイブ

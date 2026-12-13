@@ -131,6 +131,10 @@ struct Saved {
     in_archive: bool,
 }
 
+fn archive_menu() -> Menu {
+    Menu::new(SharedString::new(olo_kit::words::tr_keyed("Conversation Archive", "Archive")))
+}
+
 /// Where the conversations archived here are kept: each by its key, with
 /// when it was archived (seconds since the epoch). Here, not on the
 /// phone: what Olo has of a phone's messages (MAP) reads and sends, and
@@ -1287,7 +1291,7 @@ impl Phone {
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(|v: &mut Phone, e: &MouseDownEvent, cx| {
-                        let menu = Menu::new("Archive").item("Back to Conversations", "archive:hide").item("Unarchive All", "archive:unarchive-all");
+                        let menu = archive_menu().item("Back to Conversations", "archive:hide").item("Unarchive All", "archive:unarchive-all");
                         v.popup(menu, e.position, cx);
                     }),
                 )
@@ -1405,7 +1409,7 @@ impl Phone {
                     }
                 }
                 Some(ListRow::Archive) => {
-                    let menu = Menu::new("Archive").item("Show Archived Conversations", "archive:show").item("Unarchive All", "archive:unarchive-all");
+                    let menu = archive_menu().item("Show Archived Conversations", "archive:show").item("Unarchive All", "archive:unarchive-all");
                     v.popup(menu, at, cx);
                 }
                 None => {}

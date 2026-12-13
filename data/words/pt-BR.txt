@@ -26785,3 +26785,9 @@ Não foi possível iniciar {} porque uma troca de conta ficou pendente. Retome a
 
 Account Pool manages {}. Use Providers to manage sign-ins.
 O Account Pool gerencia {}. Gerencie os logins em Provedores.
+
+Item Archive
+Arquivo
+
+Conversation Archive
+Arquivo

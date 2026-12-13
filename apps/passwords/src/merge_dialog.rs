@@ -118,11 +118,10 @@ impl View for MergeDialog {
                 if let Some(o) = a.overview(id) {
                     let v_idx = a.vaults.iter().position(|v| v.id == o.vault_id).unwrap_or(0);
                     let dup = title_counts.get(&o.title.to_lowercase()).copied().unwrap_or(0) > 1;
-                    let label = if dup {
-                        let where_ = if o.state == ItemState::Archived { "Archive".to_owned() } else { a.vault_title(&o.vault_id) };
-                        format!("{} ({})", o.title, where_)
-                    } else if o.state == ItemState::Archived {
-                        format!("{} (Archive)", o.title)
+                    let label = if o.state == ItemState::Archived {
+                        olo_kit::tr!("{} ({})", o.title, crate::item_archive())
+                    } else if dup {
+                        olo_kit::tr!("{} ({})", o.title, a.vault_title(&o.vault_id))
                     } else {
                         o.title.clone()
                     };

@@ -26526,3 +26526,9 @@ pool.accounts 파일이 없어 {}을(를) 시작할 수 없습니다. 백업에�
 
 Account Pool manages {}. Use Providers to manage sign-ins.
 Account Pool에서 {}을(를) 관리합니다. 제공자에서 로그인을 관리하세요.
+
+Item Archive
+보관함
+
+Conversation Archive
+보관함

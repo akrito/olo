@@ -1865,7 +1865,7 @@ Apr
 апр.
 
 Archive
-Архив
+Архивировать
 
 Archive All
 Архивировать всё
@@ -27291,3 +27291,9 @@ Only each mailbox's newest mail is kept here: search on the server for the rest,
 
 Account Pool manages {}. Use Providers to manage sign-ins.
 За {} отвечает Account Pool. Управляйте входом в разделе «Провайдеры».
+
+Item Archive
+Архив
+
+Conversation Archive
+Архив

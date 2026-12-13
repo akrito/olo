@@ -26785,3 +26785,9 @@ Aquí solo se guardan los mensajes más recientes de cada buzón. Busca los dem�
 
 Account Pool manages {}. Use Providers to manage sign-ins.
 Account Pool gestiona {}. Gestiona los inicios de sesión en Proveedores.
+
+Item Archive
+Archivo
+
+Conversation Archive
+Archivo

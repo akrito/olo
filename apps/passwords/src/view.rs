@@ -808,7 +808,7 @@ impl MainView {
                     Source::All => "All Items".into(),
                     Source::Vault(id) => a.vaults.iter().find(|v| &v.id == id).map(|v| v.title.clone()).unwrap_or_default().into(),
                     Source::Category(cat) => plural(*cat).into(),
-                    Source::Archive => "Archive".into(),
+                    Source::Archive => SharedString::new(crate::item_archive()),
                 };
                 let back =
                     div().flex().flex_row().items_center().gap(px(m::TIGHT)).h(px(m::CONTROL_HEIGHT)).child(back).child(div().flex_1().min_w_0().child(StringView::new(source).bold(true).cut(true)));
@@ -874,7 +874,7 @@ impl MainView {
             of.push(Source::Category(cat));
         }
         if a.items.iter().any(|i| i.state == ItemState::Archived) {
-            names.push(SharedString::from("Archive"));
+            names.push(SharedString::new(crate::item_archive()));
             of.push(Source::Archive);
         }
         let at = of.iter().position(|s| *s == a.source).unwrap_or(0);
@@ -935,7 +935,7 @@ impl MainView {
         let archived = a.items.iter().filter(|i| i.state == ItemState::Archived).count();
         if archived > 0 {
             push(Row::heading(""), None);
-            push(Row::new("archive", "Archive").value(archived.to_string()), Some(Source::Archive));
+            push(Row::new("archive", SharedString::new(crate::item_archive())).value(archived.to_string()), Some(Source::Archive));
         }
         let chosen = of.iter().position(|s| s.as_ref() == Some(&a.source)).unwrap_or(0);
         let menu_of = of.clone();
@@ -1885,7 +1885,7 @@ impl View for Detail {
                 let mut vaults_seen: Vec<String> = Vec::new();
                 for t in &targets {
                     *cats.entry(t.category.label()).or_default() += 1;
-                    let place = if t.state == ItemState::Archived { "Archive".to_owned() } else { a.vault_title(&t.vault_id) };
+                    let place = if t.state == ItemState::Archived { crate::item_archive().to_owned() } else { a.vault_title(&t.vault_id) };
                     if !place.is_empty() && !vaults_seen.contains(&place) {
                         vaults_seen.push(place);
                     }
@@ -1893,7 +1893,7 @@ impl View for Detail {
                 let cat_summary = cats.into_iter().map(|(label, count)| if count == 1 { format!("1 {label}") } else { format!("{count} {label}s") }).collect::<Vec<_>>().join(", ");
                 let where_summary = match vaults_seen.as_slice() {
                     [] => String::new(),
-                    [one] => format!("in {one}"),
+                    [one] => olo_kit::tr!("in {}", one),
                     [a, b] => format!("in {a} and {b}"),
                     many => format!("across {} locations", many.len()),
                 };

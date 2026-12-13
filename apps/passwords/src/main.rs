@@ -159,6 +159,10 @@ pub enum Source {
     Archive,
 }
 
+fn item_archive() -> &'static str {
+    olo_kit::words::tr_keyed("Item Archive", "Archive")
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Conn {
     /// Asking which account.
@@ -3557,7 +3561,7 @@ impl Passwords {
             // (By place, as app_keys has them: ⌘1 the first vault.)
             view = view.item(v.title.clone(), format!("vault:{i}")).key(&(i + 1).to_string()).checked(self.source == Source::Vault(v.id.clone()));
         }
-        view = view.separator().item("Archive", "source:archive").checked(self.source == Source::Archive);
+        view = view.separator().item(SharedString::new(item_archive()), "source:archive").english("Archive").checked(self.source == Source::Archive);
         let mut lock_after = Menu::new("Lock After");
         for (minutes, label) in [(1, "1 Minute"), (5, "5 Minutes"), (10, "10 Minutes"), (30, "30 Minutes"), (60, "1 Hour"), (0, "Never")] {
             lock_after = lock_after.item(label, format!("lockafter:{minutes}")).checked(self.security.lock_minutes == minutes);

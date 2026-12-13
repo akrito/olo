@@ -26526,3 +26526,9 @@ Only each mailbox's newest mail is kept here: search on the server for the rest,
 
 Account Pool manages {}. Use Providers to manage sign-ins.
 Account Pool 管理 {}。请在“提供商”中管理登录。
+
+Item Archive
+归档项目
+
+Conversation Archive
+已归档的对话

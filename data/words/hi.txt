@@ -26783,3 +26783,9 @@ pool.accounts फ़ाइल नहीं मिलने के कारण {
 
 Account Pool manages {}. Use Providers to manage sign-ins.
 Account Pool, {} को प्रबंधित करता है। साइन-इन प्रबंधित करने के लिए प्रदाता खोलें।
+
+Item Archive
+संग्रह
+
+Conversation Archive
+संग्रह
