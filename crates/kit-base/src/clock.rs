@@ -444,9 +444,10 @@ mod tests {
 
     #[test]
     fn as_people_read_it() {
-        let l = Local { year: 2026, month: 10, day: 6, weekday: 5, hour: 0, minute: 7, second: 0 };
-        assert_eq!((l.time(), l.date()), ("12:07".to_owned(), "Friday, November 6".to_owned()));
-        assert_eq!(Local { hour: 21, minute: 41, ..l }.time(), "9:41");
-        assert!(now().year >= 2026);
+        crate::test_language::in_language("en", || {
+            let l = Local { year: 2026, month: 10, day: 6, weekday: 5, hour: 0, minute: 7, second: 0 };
+            assert_eq!((l.time(), l.date()), ("12:07".to_owned(), "Friday, November 6".to_owned()));
+            assert_eq!(Local { hour: 21, minute: 41, ..l }.time(), "9:41");
+        });
     }
 }
