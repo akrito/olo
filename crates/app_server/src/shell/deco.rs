@@ -1201,7 +1201,7 @@ mod title_tests {
         let mut d = Decoration::default();
         d.enabled = true;
         let content: Size<i32, Logical> = (1600, 900).into();
-        let title = "Stack every window on a display into one frame by martindanko · Pull Request #55 · benmyles/olo";
+        let title = "Amber and Blue, a guide to the walking paths along the river at example.org";
         assert_eq!(d.tab_layout(title, content).width, MAX_TAB_WIDTH);
         assert!(d.cut_title(title, content).is_some(), "its tip shows the whole title");
     }
