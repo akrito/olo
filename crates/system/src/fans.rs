@@ -167,9 +167,8 @@ impl Places {
         self.at("/etc/modprobe.d/olo-fans.conf")
     }
 
-    /// The service's own folder (the unit's `RuntimeDirectory`), kept
-    /// when it stops (`RuntimeDirectoryPreserve=yes`): no sign that it
-    /// runs, which [`Places::pid`] is.
+    /// The old ThinkPad unit removed this folder on stop. The current
+    /// unit keeps it to recover outstanding curves after a restart.
     pub fn running(&self) -> PathBuf {
         self.at("/run/olo-fans")
     }
@@ -232,10 +231,7 @@ pub struct State {
     pub control: bool,
     /// It is told to at its next loading ([`CONF`] is in its place).
     pub control_kept: bool,
-    /// The service is running: its pid ([`Places::pid`]) names a live
-    /// `olo-fans`. Not the same as its saying something: one from before
-    /// 2026-11-12 says nothing until it first changes the level, and was
-    /// read as not running through a cool morning.
+    /// The service can be running before it has a level to report.
     pub running: bool,
     /// The level the service holds ("auto", "3" to "7", "full-speed")
     /// and what asked for it; None: it has said nothing.
@@ -250,14 +246,31 @@ pub fn instance(dir: &Path, pid: u32) -> Option<String> {
     Some(format!("{pid} {ticks}"))
 }
 
-fn live(places: &Places) -> Option<String> {
-    let id = std::fs::read_to_string(places.pid()).ok()?;
+fn live(places: &Places, id: &str) -> Option<String> {
     let pid = id.split_once(' ')?.0.parse::<u32>().ok()?;
     let dir = places.proc().join(pid.to_string());
     if std::fs::read_to_string(dir.join("comm")).ok()?.trim() != "olo-fans" {
         return None;
     }
     instance(&dir, pid).filter(|actual| actual == id.trim())
+}
+
+// An Olo upgrade leaves the installed service in place. The old
+// ThinkPad unit created its runtime directory only while it ran.
+fn old_service_running(places: &Places) -> bool {
+    if !places.running().is_dir() {
+        return false;
+    }
+    let Ok(unit) = std::fs::read_to_string(places.unit()) else { return false };
+    let mut runtime = false;
+    for (key, value) in unit.lines().filter_map(|line| line.split_once('=')) {
+        match key.trim() {
+            "RuntimeDirectory" => runtime = value.trim() == "olo-fans",
+            "RuntimeDirectoryPreserve" => return false,
+            _ => {}
+        }
+    }
+    runtime
 }
 
 /// A disappearing controller can still have fans awaiting recovery.
@@ -273,19 +286,26 @@ pub fn look(places: &Places) -> Option<State> {
     let chosen = std::fs::read_to_string(places.profile()).ok().and_then(|w| Profile::parse(&w));
     let control = curves || std::fs::read_to_string(places.fan_control()).is_ok_and(|v| matches!(v.trim(), "Y" | "1"));
     let control_kept = std::fs::read_to_string(places.modprobe()).ok().as_deref() == Some(CONF);
-    let id = live(places);
-    let current = id.as_ref().and_then(|id| {
-        let line = std::fs::read_to_string(places.status()).ok()?;
-        let (record, owner) = line.split_once('\n')?;
-        (owner.trim() == id).then(|| status(record))?
-    });
+    let pid = std::fs::read_to_string(places.pid());
+    let legacy = thinkpad && installed && pid.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) && old_service_running(places);
+    let id = pid.ok().and_then(|id| live(places, &id));
+    let running = legacy || id.is_some();
+    let current = if running {
+        std::fs::read_to_string(places.status()).ok().and_then(|text| {
+            let mut lines = text.lines();
+            let record = lines.next()?;
+            if lines.next().map(str::trim) == id.as_deref() && lines.next().is_none() { status(record) } else { None }
+        })
+    } else {
+        None
+    };
     let warning = |fault: CurveFault| Some((STUCK.to_owned(), fault.word()));
     let held = match pending {
         Err(fault) => warning(fault),
         Ok(fans) if !fans.is_empty() && (!curves || !matches!(current.as_ref().map(|s| s.0.as_str()), Some("curve" | STUCK))) => warning(CurveFault::NotBack(fans.into_keys().collect())),
         _ => current,
     };
-    Some(State { profile: if installed { chosen.unwrap_or(Profile::Auto) } else { Profile::Auto }, installed, control, control_kept, running: id.is_some(), held })
+    Some(State { profile: if installed { chosen.unwrap_or(Profile::Auto) } else { Profile::Auto }, installed, control, control_kept, running, held })
 }
 
 /// `olo-fans`' status line ("level=6 why=coretemp Package id 0 74°"):

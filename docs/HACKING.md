@@ -18839,7 +18839,10 @@ wakes. A known foreign curve or an unsupported kernel needs no retries.
 
 The service writes its PID and kernel start time to `/run/olo-fans/pid`
 and tags each status line with that pair on the next line. Readers
-check the process name and start time in `/proc`. A stale status, a
+check the process name and start time in `/proc`. An Olo update leaves
+older ThinkPad services installed. Their unit removes the runtime
+folder on stop, so when the PID file is absent Olo still uses that
+folder and the single status line for the old unit. A stale status, a
 missing controller or a stopped service cannot hide a pending reset.
 Preferences ▸ Power and Activity Monitor show the fan numbers and
 say when a reset waits to protect another curve. A record error leaves

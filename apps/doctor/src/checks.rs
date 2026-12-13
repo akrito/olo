@@ -8102,6 +8102,45 @@ mod tests {
         let r = scan(&roots);
         assert_eq!(ids(&r), ["fans:stopped"]);
         assert!(matches!(r.find("fans:stopped").unwrap().fix.as_ref().unwrap().steps.as_slice(), [Step::Unit { action: UnitAction::Restart, .. }]));
+        // An Olo upgrade leaves the installed ThinkPad service in place.
+        // This unit removes the runtime folder on stop and predates the PID file.
+        const OLD_UNIT: &str = "[Unit]
+Description=Olo's fan profile (the fans run ahead of the heat)
+ConditionPathExists=/proc/acpi/ibm/fan
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/olo/olo-fans
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=olo-fans
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+";
+        w(places.unit(), OLD_UNIT);
+        w(places.status(), "level=4 why=19 W\n");
+        let state = olo_system::fans::look(&places).unwrap();
+        assert!(state.running);
+        assert_eq!(state.level(), Some(("4", "19 W")));
+        let r = scan(&roots);
+        assert_eq!(ids(&r), ["fans:older"]);
+        let f = r.find("fans:older").unwrap();
+        assert_eq!((f.severity, f.fix.as_ref().unwrap().label.as_str()), (Severity::Advice, "Update the Fan Service"));
+
+        // The new unit preserves the same folder after a stop.
+        w(places.unit(), crate::fans::UNIT);
+        let state = olo_system::fans::look(&places).unwrap();
+        assert!(!state.running);
+        assert_eq!(state.level(), None);
+        assert_eq!(ids(&scan(&roots)), ["fans:stopped"]);
+
         // Running, and older than the installed Olo.
         w(places.pid(), "77 32\n");
         w(roots.fs.join("proc/77/stat"), &format!("77 (olo-fans) S {}32 0\n", "0 ".repeat(18)));
