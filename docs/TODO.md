@@ -13,6 +13,36 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 07:05 UTC, 2026-12-13: Account Pool stage three, first part; the gate runs translation readers' tests when only words change; the Agent tab's head (198, second part)
+
+- Account Pool keeps each program's own sign-in whole in its sealed
+  ownership file: Codex's file with its provenance, Claude Code's
+  account and its organization, Antigravity's file. The pool works out
+  who signed in from those fields and refuses a mixed pair, the same
+  account twice, or a renewal token another record or the proxy vault
+  already holds. A late save can't replace a newer sign-in. No status
+  reply carries any of it. Nothing can add a sign-in yet: only tests
+  with made-up sign-ins save one.
+- A change under data/words now runs the fast tests of every package
+  whose tests read the catalogs, kit words or OLO_LANGUAGE (13 today,
+  Activity's footer among them), where before it ran olo-kit-base's
+  alone and missed a Russian label running past a window's edge.
+- The Agent tab's head: Auto Approve, Keep It Going, Full
+  Permissions… and Advanced… are one Settings menu, shared with the
+  Agent menu; Actions holds Unlock Terminal…, Elevate and Stop. Full
+  Permissions asks first in a window, and Make It the Lead asks on the
+  tab, naming both agents; Cancel is the default and a changed run,
+  selection or host drops the question. The passwordless sudo grant
+  and a read-only fork each keep a one-line banner even in the
+  shortest tile.
+- Checked: each commit read whole; Account Pool's red runs and gate
+  log; the words gate's red on the old selection and the footer tests
+  in the green; the head's pictures in light, dark and night, English
+  and German, at 1x to 2x and every tile.
+- Next: the head's third part; Security part C; three flaky tests
+  (builder-15) and the transport test; #58 integrating; #24's Fedora
+  comparison again before a release, which waits for Ben's word.
+
 ### 06:35 UTC, 2026-12-13: Unlock with the Screen on, the last of Security part D; Terminal's sudo through the first-time notice and sudo-rs; test desktops in a private home; the Agent tab's head (198, first part)
 
 - Security part D is complete. With Unlock with the Screen on, the
