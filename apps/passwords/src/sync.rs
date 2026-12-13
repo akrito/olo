@@ -189,7 +189,31 @@ struct Part {
     titles: HashMap<String, String>,
 }
 
+pub struct Prepared {
+    plan: Plan,
+    receipt: Option<crate::vault::receipt::Receipt>,
+}
+
+impl Prepared {
+    pub fn send(self, socket: &str) -> Result<Report, String> {
+        let report = apply(self.plan, socket)?;
+        if let Some(receipt) = self.receipt
+            && let Err(e) = receipt.write(&report.changes)
+        {
+            // The open worker can still record the report directly.
+            // If it closed, the pending key signals a missing receipt.
+            tracing::warn!(kind = ?e.kind(), "could not save the sync receipt");
+        }
+        Ok(report)
+    }
+}
+
 impl Plan {
+    pub fn prepare(self, vault: &mut Vault) -> onepassword::Result<Prepared> {
+        let receipt = if self.parts.iter().any(|p| !p.up.is_empty()) { vault.prepare_send()? } else { None };
+        Ok(Prepared { plan: self, receipt })
+    }
+
     /// Whether it needs a review: anything an item or the person would
     /// notice (else it only records what was looked at).
     pub fn visible(&self) -> bool {
@@ -365,6 +389,26 @@ pub fn plan(snaps: &[Snapshot], socket: &str) -> Result<Plan, String> {
     }
 }
 
+// Close may have cleared the store after the peer accepted an edit.
+// Compare everything except the revision and times the peer assigns.
+fn received(e: &Entry, item: &Item, state: ItemState) -> bool {
+    let local = &e.item;
+    e.dirty
+        && e.remote.is_some()
+        && e.state == state
+        && local.id == item.id
+        && local.vault_id == item.vault_id
+        && local.title == item.title
+        && local.category == item.category
+        && local.fields == item.fields
+        && local.sections == item.sections
+        && local.notes == item.notes
+        && local.tags == item.tags
+        && local.websites == item.websites
+        && local.files == item.files
+        && local.document == item.document
+}
+
 /// [`plan`] for one account.
 fn plan_account(snap: &Snapshot, socket: &str) -> Result<Part, String> {
     let c = client(&snap.account, socket)?;
@@ -519,6 +563,10 @@ fn plan_account(snap: &Snapshot, socket: &str) -> Result<Part, String> {
                 let state = states.get(id.as_str()).copied().unwrap_or(ItemState::Active);
                 match local.get(id.as_str()) {
                     None => p.rows.push(row(true, What::Add, &item, String::new())),
+                    Some(e) if received(e, &item, state) => {
+                        p.down.push(Change::Pushed { local_id: id.clone(), rev: e.rev, item: Box::new(item), state });
+                        continue;
+                    }
                     Some(e) if e.dirty && e.remote.as_ref().is_some_and(|r| r.version != item.version) => {
                         let detail = olo_kit::tr!("Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”", e.item.title);
                         p.rows.push(row(true, What::Conflict, &item, detail));
@@ -612,6 +660,10 @@ fn plan_account(snap: &Snapshot, socket: &str) -> Result<Part, String> {
                         }
                     },
                 };
+                if received(e, &there, seen.state) {
+                    p.down.push(Change::Pushed { local_id: e.item.id.clone(), rev: e.rev, item: Box::new(there), state: seen.state });
+                    continue;
+                }
                 if there.version != seen.version {
                     // Changed there after all: as for a conflict found above.
                     let detail = olo_kit::tr!("Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”", e.item.title);
@@ -1311,5 +1363,102 @@ mod tests {
         let plan = super::plan(&snaps(&w, &[(ACCOUNT, "Home"), ("Nobody", "Club")]), &w.socket).unwrap();
         assert_eq!(plan.problems.len(), 1);
         assert_eq!(plan.problems[0].vault, "Club (account)");
+    }
+
+    #[test]
+    fn closing_after_a_send_does_not_duplicate_the_edit() {
+        let mut w = world("closing");
+        w.sync();
+        let mut item = w.local("GitHub").unwrap();
+        item.title = "sam".into();
+        w.vault.put(&item).unwrap();
+        w.vault.save().unwrap();
+        let plan = w.plan();
+        // Close after approval, before the reply reaches the store.
+        drop(w.vault);
+        let sent = super::apply(plan, &w.socket).unwrap();
+        assert_eq!(sent.sent, 1);
+        drop(sent);
+        w.vault = Vault::open_at(w._dir.join("passwords.vault"), Some(&w._dir.join("key"))).unwrap();
+        assert!(w.plan().rows.is_empty(), "an edit already sent was offered for review again");
+        assert_eq!(w.sync().1, 0);
+        assert_eq!(w.vault.pending(), 0);
+        assert_eq!(w.sync(), (0, 0));
+        assert_eq!(w.local_titles(), w.remote());
+    }
+
+    #[test]
+    fn locking_after_creates_keeps_the_remote_ids() {
+        let mut w = world("close-creates");
+        let file = w._dir.join("sam.vault");
+        let key = olo_login_key::vault_key(b"sam", [2; 16]);
+        w.vault = Vault::verified(file.clone(), &key, None).unwrap();
+        w.sync();
+        let made = w.vault.create_vault("Work", "").unwrap();
+        for name in ["ana", "kim"] {
+            let item = w.vault.create(&onepassword::ItemCreateParams::new(ItemCategory::Login, made.id.clone(), name)).unwrap();
+            if name == "kim" {
+                w.vault.archive(&made.id, &item.id).unwrap();
+            }
+        }
+        let old = w.local("GitHub").unwrap();
+        w.vault.delete(&old.vault_id, &old.id).unwrap();
+        w.vault.save().unwrap();
+        let plan = w.plan();
+        let send = plan.prepare(&mut w.vault).unwrap();
+        let sent = send.send(&w.socket).unwrap();
+        assert_eq!(sent.sent, 4);
+        // Lock after 1Password has assigned ids but before the store
+        // records the reply. The next open has only the files on disk.
+        drop(w.vault);
+        drop(sent);
+        use std::os::unix::fs::PermissionsExt;
+        let receipt = file.with_extension("sync");
+        let bytes = std::fs::read(&receipt).unwrap();
+        assert_eq!(std::fs::metadata(&receipt).unwrap().permissions().mode() & 0o777, 0o600);
+        w.vault = Vault::verified(file.clone(), &key, None).unwrap();
+        assert!(!w.vault.sync_lost);
+        assert!(!receipt.exists());
+        // A crash can leave the receipt in place after the vault save.
+        drop(w.vault);
+        std::fs::write(&receipt, &bytes).unwrap();
+        w.vault = Vault::verified(file.clone(), &key, None).unwrap();
+        assert!(!w.vault.sync_lost);
+        let review = w.plan().rows.len();
+        let count = w.sync();
+        let mine = w.vault.data.vaults.iter().filter(|v| v.title == "Work").count();
+        let theirs = w.client.vaults().list(None).unwrap().iter().filter(|v| v.title == "Work").count();
+        assert_eq!((mine, theirs, review, count), (1, 1, 0, (0, 0)), "lock repeated the sync");
+        assert_eq!(w.local_titles(), w.remote());
+        for (name, state) in [("ana", ItemState::Active), ("kim", ItemState::Archived)] {
+            assert_eq!(w.remote().iter().filter(|(t, _)| t == name).cloned().collect::<Vec<_>>(), [(name.to_owned(), state)]);
+        }
+        assert!(w.local("GitHub").is_none());
+        assert_eq!(w.vault.pending(), 0);
+        assert_eq!(w.sync(), (0, 0));
+    }
+
+    #[test]
+    fn a_lost_receipt_leaves_the_vault_open_for_review() {
+        let mut w = world("lost-receipt");
+        let file = w._dir.join("sam.vault");
+        let key = olo_login_key::vault_key(b"sam", [3; 16]);
+        w.vault = Vault::verified(file.clone(), &key, None).unwrap();
+        w.sync();
+        let made = w.vault.create_vault("Work", "").unwrap();
+        let send = w.plan().prepare(&mut w.vault).unwrap();
+        drop(w.vault);
+        // The store is closed before the first request goes out.
+        assert!(matches!(Vault::verified(file.clone(), &key, None), Err(crate::vault::migrate::Problem::AlreadyOpen)));
+        assert_eq!(send.send(&w.socket).unwrap().sent, 1);
+        let receipt = file.with_extension("sync");
+        let mut bytes = std::fs::read(&receipt).unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        std::fs::write(&receipt, bytes).unwrap();
+        w.vault = Vault::verified(file, &key, None).unwrap();
+        assert!(w.vault.sync_lost, "the missing sync result needs a notice");
+        assert!(w.vault.data.vaults.iter().any(|v| v.id == made.id));
+        assert!(w.local("GitHub").is_some());
+        assert!(w.plan().visible());
     }
 }

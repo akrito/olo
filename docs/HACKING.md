@@ -31481,23 +31481,28 @@ second start is a locked one; remove `config/olo/passwords.*` and
 `passwords.key` for the setup again. Return on the item list opens the
 item's website in a browser: tests press it only with an alert up.
 
-**Its own store** (`vault.rs`). Every vault and item lives on this
-computer, so the app, Chrome's extension and the palette never wait on
-1Password: `passwords.vault` in the config directory, "TABV", a format
-byte, a 24-byte nonce and the JSON sealed with XChaCha20-Poly1305 (header
-as associated data), written whole and atomically (0600) after each
-change. The key is 32 random bytes in the login keyring
-(`olo_system::secrets`, a Secret Service client that first checks a
-keyring owns, or can start, `org.freedesktop.secrets`, so with none it
-answers "nothing" at once; the session bus's calls time out after 10 s;
-PAM unlocks the
-keyring at login, so Touch ID still opens Passwords). A store whose key is
-missing is never overwritten with a new one. `OLO_PASSWORDS_KEYFILE`
-keeps the key in a file instead; tsession sets it for every session, so
-test apps never touch the real keyring. The worker (`store.rs`) owns the
-store: it opens it at the unlock, lets it go at the lock (after a running
-sync), and answers the UI, Chrome's extension and op from it. Items keep 1Password's
-types; each entry also records what 1Password last had (version, update
+**Its own store** (`vault.rs`). Passwords keeps the vaults and their
+items in `passwords.vault` in the config directory. The store worker
+writes the file atomically (0600) after each change. Agent Screens
+read only their own copies. Test desktops set `OLO_PASSWORDS_KEYFILE`
+to give their disposable stores a key file of their own.
+
+On a regular desktop, Passwords starts locked, including after an
+upgrade. The lock panel checks the login password on a worker. A
+password from a security key goes through the same check. Only a
+successful open lets the app load items and answer waiting requests.
+The worker keeps the password key in memory for a face or fingerprint
+match after an idle lock. File ▸ Lock forgets that key too. Close drops
+the open vault and working key even during a sync. The worker tags each
+open and reply with its generation and the source of the check. An
+answer to a previous question cannot finish a new open.
+
+If the login password changed outside Olo, enter the current password
+first. Passwords asks for the previous one to open the vault. It then
+seals the working key with the new password key and verifies the file
+before replacing it. A wrong previous password leaves the file intact.
+
+Items keep 1Password's types. Each entry also records what 1Password last had (version, update
 time, archive state), whether it changed here, and a revision; deletions
 of synced items leave tombstones. Without an account (Keep Only on This
 Computer) items are stored in a local "Personal" vault.
@@ -31532,8 +31537,26 @@ path, Passwords waits for confirmation before atomically exchanging it
 with the directory and recovering any complete save whose revision is
 at least as recent as the committed one.
 
-When migrating, Passwords decrypts
-the old data and each local attachment, writes them under a fresh key,
+If an unfinished save needs a decision, Passwords keeps it as
+`passwords.uncommitted.tmp` until the person chooses. Keep Saved Vault
+checks that both files still match the offer. It keeps the original
+bytes as `passwords-YYYYMMDD-HHMMSS-<suffix>.original` in the same
+folder. For a readable save, it first seals and verifies a second
+vault with the same dated name ending in `.vault`. That copy has its
+own working key, id and attachment folder. To open it, quit Passwords,
+move `passwords.vault` aside and copy the dated vault to
+`passwords.vault` in that folder. Leave the attachment folders in
+place. If the first save was interrupted and there is no readable vault,
+Start New Vault keeps the original bytes. Cancel leaves them in place
+so you can restore a backup.
+
+The password prompt reads the public header before it derives a key.
+Both the prompt and the store recognise a newer TABV version and direct
+the person to update Olo. If the file is unreadable, Passwords shows
+its path. Quit Passwords and restore `passwords.vault` from a backup,
+or move the file aside and reopen Passwords to start a new vault.
+
+When migrating, Passwords decrypts the old data and each local attachment, writes them under a fresh key,
 syncs and reads them back. It compares the plaintext before replacing
 passwords.vault. That single rename switches both the vault and its
 attachment directory. A restart before the rename uses v1 and an
@@ -31542,7 +31565,8 @@ Passwords syncs the parent, reopens v2 and verifies remaining old files
 against their replacements before removing them. It retires the one
 matching keyring item, confirms it has gone, then rewrites the header
 with a zero digest. If cleanup fails, the vault opens with the digest
-still in place. Passwords retries cleanup at the next open.
+still in place. Try Again in the main window retries cleanup immediately.
+Passwords also retries at the next open.
 
 **Syncing with 1Password** (`sync.rs`, optional: the setup panel or File ▸
 1Password Accounts…) never changes anything, on either side, without the
@@ -31590,7 +31614,28 @@ at once). Automatic plans wait while Review Sync is open. Cancel leaves
 stays as the item and ours is kept beside it as "… (conflict)", to be
 reviewed next time. A push that lands after another edit here keeps the
 edit pending (revisions). The first sync with an account brings in
-everything; local-only items move to its Personal (or first) vault.
+everything. Local-only items move to its Personal (or first) vault.
+
+**Lock during sync** (`vault/receipt.rs`). Before sending changes,
+Passwords saves a fresh 32-byte receipt key in TABV 2's `sync_key`,
+sealed under the working key. The sync thread holds a copy of the file
+lock and the receipt key. Close drops the vault and its working key at
+once. An open that arrives during the send waits for the receipt.
+
+After the send, the thread records successful item and vault changes
+in `passwords.sync` beside the vault (atomic replacement, 0600). The
+receipt preserves the ids that 1Password assigned, including those of
+items archived as soon as they were created. Deletions go in it too.
+Both the sealed key and the receipt use XChaCha20-Poly1305 with a
+24-byte nonce, a distinct purpose and the vault id as authenticated
+data. The thread wipes its key when it finishes.
+
+The worker records the changes and retires the key in one vault save.
+If Close came first, the next verified open does that work. Without
+the matching key a leftover receipt has no effect. If the receipt is
+missing or unreadable while a key is pending, the vault still opens
+and shows a line asking for review at the next sync. A matching edit
+and archive state on both sides count as sent.
 
 **Several accounts.** The setup ticks any of the 1Password app's accounts
 (`Settings::accounts`, `Linked { id, label }`; the first takes items made
@@ -31644,7 +31689,7 @@ behaves as 1Password does: archived items can't be read, and a vault with
 `"no_access": true` can't be listed.
 
 **Reset** (File ▸ Reset Passwords…, after an alert) erases the store here
-(`Vault::reset`, or the file if it can't be opened) and the account
+(`Vault::reset` on the open store) and the account
 choice, back to the setup panel. It never touches 1Password: pending
 deletions go with the rest.
 

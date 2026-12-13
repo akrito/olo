@@ -26205,3 +26205,87 @@ other: {n} 個のセクション
 
 {} turned {} on for {}
 {0} が {2} の「{1}」を有効にしました
+
+Can’t open your passwords
+パスワードを開けません
+
+Close all other copies of Passwords, then try again.
+ほかのPasswordsをすべて終了して再試行してください。
+
+Enter your password.
+パスワードを入力してください。
+
+Enter your previous login password to open the vault and use your current password from now on.
+以前のログインパスワードを入力して保管庫を開いてください。次回からは現在のパスワードを使えます。
+
+Files Kept
+保持したファイル
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+ほかのPasswordsをすべて終了しましたか？保存が中断されたファイルを復元できます。
+
+Keep Saved Vault
+保存済みの保管庫を使う
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+最後に保存した保管庫を開きますか？もう一方のデータは別のファイルに残します。
+
+Opening your passwords…
+パスワードを開いています…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+最初のファイルを読み取れません。ファイルを残して新しい保管庫を作成するか、キャンセルしてバックアップから復元してください。
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwordsは未完了のファイルを移動できませんでした。どちらのファイルも変更されていません。
+
+Passwords is already open
+Passwordsはすでに開いています
+
+Passwords kept the original file at “{}”.
+Passwordsは元のファイルを「{}」に残しました。
+
+Start New Vault
+保管庫を新規作成
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+以前の鍵がログインキーリングに残っています。次回、保管庫を開くときに再度削除を試みます。
+
+The vault changed. Enter your password again.
+保管庫が変更されました。もう一度パスワードを入力してください。
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+「{}」を開くには、Passwordsを終了し、「passwords.vault」の名前を変更してから、このファイルを同じフォルダーに「passwords.vault」という名前でコピーしてください。
+
+Two saves found
+2つの保存データがあります
+
+Unfinished first save
+初回の保存が中断されました
+
+Unfinished save
+保存が中断されました
+
+Unlock
+ロック解除
+
+Unlock your login keyring and try again.
+ログインキーリングのロックを解除して再試行してください。
+
+Yes, Continue
+はい、続けます
+
+Your login password changed
+ログインパスワードが変わりました
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+「{}」は新しいバージョンの Olo で保存されました。Passwords を終了し、Olo を更新してから Passwords を開き直してください。
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords で「{}」を読み取れません。Passwords を終了し、バックアップから「passwords.vault」を復元してください。新しい保管庫を作るには、ファイルを別のフォルダーに移動してから Passwords を開き直してください。
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords で前回の同期結果を保存できませんでした。次の同期時に変更内容を確認してください。
+
+Update Olo to open this vault
+保管庫を開くには Olo の更新が必要です

@@ -26459,3 +26459,87 @@ other: {n} Abschnitte
 
 {} turned {} on for {}
 {} hat „{}“ für {} aktiviert
+
+Can’t open your passwords
+Passwörter lassen sich nicht öffnen
+
+Close all other copies of Passwords, then try again.
+Schließen Sie alle anderen Instanzen von Passwords und versuchen Sie es erneut.
+
+Enter your password.
+Geben Sie Ihr Passwort ein.
+
+Enter your previous login password to open the vault and use your current password from now on.
+Geben Sie Ihr bisheriges Anmeldepasswort ein, um den Tresor zu öffnen. Danach gilt Ihr aktuelles Passwort.
+
+Files Kept
+Gesicherte Dateien
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+Haben Sie alle anderen Instanzen von Passwords geschlossen? Passwords kann die Datei jetzt wiederherstellen.
+
+Keep Saved Vault
+Gespeicherten Tresor behalten
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+Den zuletzt gespeicherten Tresor öffnen? Passwords behält die andere Version in einer eigenen Datei.
+
+Opening your passwords…
+Passwörter werden geöffnet…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords kann die erste Datei nicht lesen. Legen Sie einen neuen Tresor an und behalten Sie die Datei oder brechen Sie ab, um eine Sicherung wiederherzustellen.
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords konnte die unvollständige Datei nicht verschieben. Beide Dateien sind unverändert.
+
+Passwords is already open
+Passwords ist bereits geöffnet
+
+Passwords kept the original file at “{}”.
+Passwords hat das Original unter „{}“ gesichert.
+
+Start New Vault
+Neuer Tresor
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+Der alte Schlüssel ist noch im Anmelde-Schlüsselbund. Passwords versucht beim nächsten Öffnen erneut, ihn zu entfernen.
+
+The vault changed. Enter your password again.
+Der Tresor hat sich geändert. Geben Sie Ihr Passwort erneut ein.
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+Um „{}“ zu öffnen, beenden Sie Passwords, benennen Sie „passwords.vault“ um und kopieren Sie diese Datei als „passwords.vault“ in denselben Ordner.
+
+Two saves found
+Zwei Versionen gefunden
+
+Unfinished first save
+Erstes Speichern unterbrochen
+
+Unfinished save
+Speichern unterbrochen
+
+Unlock
+Entsperren
+
+Unlock your login keyring and try again.
+Entsperren Sie Ihren Anmelde-Schlüsselbund und versuchen Sie es erneut.
+
+Yes, Continue
+Ja, fortfahren
+
+Your login password changed
+Ihr Anmeldepasswort hat sich geändert
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+Eine neuere Version von Olo hat „{}“ gespeichert. Beenden Sie Passwords, aktualisieren Sie Olo und öffnen Sie Passwords erneut.
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords kann „{}“ nicht lesen. Beenden Sie Passwords und stellen Sie „passwords.vault“ aus einer Sicherung wieder her. Für einen neuen Tresor verschieben Sie die Datei in einen anderen Ordner und öffnen Sie Passwords erneut.
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords konnte die letzte Synchronisierung nicht speichern. Prüfen Sie die Änderungen bei der nächsten Synchronisierung.
+
+Update Olo to open this vault
+Olo zum Öffnen des Tresors aktualisieren

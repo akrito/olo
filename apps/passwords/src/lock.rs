@@ -8,6 +8,7 @@
 //! and only in front of the computer (`olo_system::env::readers_here`:
 //! not in a test session or on an agent's screen).
 
+use crate::store::PasswordKey;
 use olo_kit::Proxy;
 use olo_system::{auth, fingerprint};
 use zeroize::{Zeroize, Zeroizing};
@@ -32,7 +33,8 @@ pub enum LockMsg {
     Finger(fingerprint::Event),
     /// No sensor, no enrolled finger, or it failed.
     NoFinger,
-    Password(Result<(), auth::AuthError>),
+    Password(Result<PasswordKey, auth::AuthError>),
+    Unreadable(std::io::ErrorKind),
     /// A security key set up is plugged in and waits for a touch.
     KeyWaiting,
     /// The key's password, or why not.
@@ -51,9 +53,17 @@ pub enum Finger {
     Off,
 }
 
+pub enum Proof {
+    Password(PasswordKey),
+    Unreadable(std::io::ErrorKind),
+    Biometric,
+}
+
 pub struct Lock {
     pub locked: bool,
-    pub password: String,
+    pub password: Zeroizing<String>,
+    pub cached: bool,
+    pub opening: bool,
     pub checking: bool,
     pub error: Option<String>,
     pub finger: Finger,
@@ -72,7 +82,9 @@ impl Lock {
         let finger = if olo_system::env::finger_here() { Finger::Idle } else { Finger::Off };
         Lock {
             locked,
-            password: String::new(),
+            password: Zeroizing::default(),
+            cached: false,
+            opening: false,
             checking: false,
             error: None,
             finger,
@@ -109,7 +121,8 @@ impl Lock {
             self.checking = false;
             self.key_note = None;
         }
-        match (focused && self.locked, &self.stop) {
+        let focused = focused && !self.opening;
+        match (focused && self.locked && self.cached, &self.stop) {
             (true, None) if self.finger != Finger::Off => self.start_fingerprint(),
             (false, Some(_)) => self.stop_fingerprint(),
             _ => {}
@@ -124,7 +137,7 @@ impl Lock {
         }
         // A look, once each time it takes the keyboard (the camera's
         // light isn't on and off as the window is).
-        if focused && self.locked && !self.looked && olo_system::env::face_here() {
+        if focused && self.locked && self.cached && !self.looked && olo_system::env::face_here() {
             self.looked = true;
             let proxy = self.attempt.clone();
             std::thread::Builder::new().name("face".into()).spawn(move || proxy.send(LockMsg::Face(olo_system::face::verify(3000)))).expect("thread");
@@ -169,29 +182,33 @@ impl Lock {
     }
 
     pub fn submit(&mut self) {
-        if !self.locked || self.checking || self.password.is_empty() {
+        if !self.locked || self.checking || self.opening || self.password.is_empty() {
             return;
         }
         self.checking = true;
         self.error = None;
-        let (user, mut password, proxy) = (self.user.clone(), std::mem::take(&mut self.password), self.attempt.clone());
+        let (user, password, proxy) = (self.user.clone(), std::mem::take(&mut self.password), self.attempt.clone());
         std::thread::Builder::new()
             .name("pam".into())
             .spawn(move || {
-                let result = auth::check_password(&user, &password);
-                password.zeroize();
-                proxy.send(LockMsg::Password(result));
+                proxy.send(match auth::check_password(&user, &password) {
+                    Err(e) => LockMsg::Password(Err(e)),
+                    Ok(()) => match olo_login_key::vault_salt(&crate::vault::path()) {
+                        Ok(salt) => LockMsg::Password(Ok(olo_login_key::vault_key(password.as_bytes(), salt))),
+                        Err(e) => LockMsg::Unreadable(e.kind()),
+                    },
+                });
             })
             .expect("thread");
     }
 
-    /// Returns true when this unlocked it.
-    pub fn message(&mut self, Checked(attempt, msg): Checked) -> bool {
-        if !self.locked || self.attempt.id != attempt {
-            return false;
+    /// A match starts an open. Only the store can finish it.
+    pub fn message(&mut self, Checked(attempt, msg): Checked) -> Option<Proof> {
+        if !self.locked || self.opening || self.attempt.id != attempt {
+            return None;
         }
         match msg {
-            LockMsg::Finger(fingerprint::Event::Match) => return self.unlock(),
+            LockMsg::Finger(fingerprint::Event::Match) => return Some(Proof::Biometric),
             LockMsg::Finger(fingerprint::Event::Ready { swipe }) => self.finger = Finger::Listening(if swipe { "Swipe your finger" } else { "Touch ID or enter your password" }.into()),
             LockMsg::Finger(fingerprint::Event::Retry(s)) => self.finger = Finger::Listening(s),
             LockMsg::Finger(fingerprint::Event::NoMatch) => self.finger = Finger::Listening(olo_kit::words::tr("Not recognised. Try again").into()),
@@ -199,9 +216,13 @@ impl Lock {
                 self.stop = None;
                 self.finger = Finger::Off;
             }
-            LockMsg::Password(Ok(())) => {
+            LockMsg::Unreadable(kind) => {
                 self.checking = false;
-                return self.unlock();
+                return Some(Proof::Unreadable(kind));
+            }
+            LockMsg::Password(Ok(key)) => {
+                self.checking = false;
+                return Some(Proof::Password(key));
             }
             LockMsg::Password(Err(e)) => {
                 self.checking = false;
@@ -216,32 +237,28 @@ impl Lock {
                 // was set up doesn't do).
                 self.key_note = None;
                 self.password.zeroize();
-                self.password = password.to_string();
+                self.password = password;
                 self.submit();
             }
             LockMsg::Key(Err(why)) => {
                 self.key = None;
                 self.key_note = Some(olo_kit::tr!("{} Type your password.", why));
             }
-            LockMsg::Face(olo_system::face::Look::Match) => return self.unlock(),
+            LockMsg::Face(olo_system::face::Look::Match) => return Some(Proof::Biometric),
             LockMsg::Face(olo_system::face::Look::NotYou) => self.key_note = Some(olo_kit::words::tr("Your face wasn’t recognised. Type your password.").into()),
             LockMsg::Face(_) => {}
         }
-        false
+        None
     }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    /// Unlocked while app_server approves without asking; true if it was
-    /// locked.
-    pub fn approved(&mut self) -> bool {
-        self.unlock()
-    }
-
-    fn unlock(&mut self) -> bool {
-        if !self.locked {
-            return false;
-        }
-        self.locked = false;
-        self.cancel();
-        true
+    #[test]
+    fn a_match_keeps_passwords_locked_until_the_store_opens() {
+        let mut lock = Lock::new(Proxy::new(|_| {}), true);
+        let _ = lock.message(lock.checked(LockMsg::Finger(fingerprint::Event::Match)));
+        assert!(lock.locked, "a fingerprint alone let requests through before the vault opened");
     }
 }

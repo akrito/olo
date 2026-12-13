@@ -475,3 +475,203 @@ fn a_save_waiting_for_rename_needs_confirmation() {
         }
     });
 }
+
+use crate::store::{FromStore, Job, Need, Open, OpenSource, Reply, Store};
+
+fn worker() -> (Store, impl Fn(&Store) -> Reply) {
+    let (tx, rx) = mpsc::channel();
+    let store = Store::new(olo_kit::Proxy::new(move |message| {
+        if let Ok(answer) = message.downcast::<FromStore>() {
+            let _ = tx.send(*answer);
+        }
+    }));
+    let next = move |store: &Store| loop {
+        let response = rx.recv_timeout(HANG_GUARD).expect("waiting for the store worker");
+        if response.generation == store.generation {
+            break response.reply;
+        }
+    };
+    (store, next)
+}
+
+#[test]
+fn a_locked_store_waits_for_a_verified_password() {
+    with_service("vault::migration_tests::a_locked_store_waits_for_a_verified_password", |_, state, _| {
+        let file = super::path();
+        assert!(file.starts_with(std::env::var_os("MIGRATION_CHILD").unwrap()));
+        let blob = olo_login_key::vault_key(b"kim", [8; 16]);
+        let mut v = Vault::verified(file.clone(), &blob, None).unwrap();
+        super::tests::login(&mut v, "ana");
+        v.save().unwrap();
+        drop(v);
+        let before = fs::read(&file).unwrap();
+        let (mut store, next) = worker();
+        store.connect();
+        assert!(matches!(next(&store), Reply::Locked(_, Need::Password)));
+        store.open(Open::Cached);
+        assert!(matches!(next(&store), Reply::Locked(OpenSource::Biometric, Need::Password)));
+        assert_eq!(state.lock().unwrap().searches, 0, "opening a sealed store without a password used the keyring");
+        assert_eq!(fs::read(&file).unwrap(), before);
+
+        let opened = |store: &Store, source| {
+            assert!(matches!(next(store), Reply::Opened(reply) if reply.source == source));
+            while !matches!(next(store), Reply::Loaded) {}
+        };
+        store.open(Open::Verified(blob, OpenSource::Prompt));
+        opened(&store, OpenSource::Prompt);
+        store.close(false);
+        store.open(Open::Cached);
+        opened(&store, OpenSource::Biometric);
+        store.close(true);
+        store.open(Open::Cached);
+        assert!(matches!(next(&store), Reply::Locked(_, Need::Password)));
+
+        let changed = olo_login_key::vault_key(b"ana", [8; 16]);
+        store.open(Open::Verified(changed.clone(), OpenSource::Screen));
+        assert!(matches!(next(&store), Reply::Locked(OpenSource::Screen, Need::Previous)));
+        store.close(true);
+        store.open(Open::Previous(Zeroizing::new("kim".into())));
+        assert!(matches!(next(&store), Reply::Locked(_, Need::Password)));
+        store.open(Open::Verified(changed.clone(), OpenSource::Deskbar));
+        assert!(matches!(next(&store), Reply::Locked(_, Need::Previous)));
+        store.open(Open::Previous(Zeroizing::new("sam".into())));
+        assert!(matches!(next(&store), Reply::Locked(_, Need::Previous)));
+        assert_eq!(fs::read(&file).unwrap(), before);
+        store.open(Open::Previous(Zeroizing::new("kim".into())));
+        opened(&store, OpenSource::Deskbar);
+        store.close(true);
+        store.open(Open::Verified(changed, OpenSource::Screen));
+        opened(&store, OpenSource::Screen);
+    });
+}
+
+#[test]
+fn keeping_the_committed_vault_preserves_the_other_save() {
+    with_service("vault::migration_tests::keeping_the_committed_vault_preserves_the_other_save", |dir, state, _| {
+        let file = old_store(dir, state);
+        let blob = olo_login_key::vault_key(b"kim", [6; 16]);
+        let mut older = Vault::open_at(file.clone(), None).unwrap();
+        older.data.next_rev = 12;
+        let bytes = seal(&older.key, &Zeroizing::new(serde_json::to_vec(&older.data).unwrap()));
+        fs::write(file.with_extension("tmp"), &bytes).unwrap();
+        assert!(matches!(Vault::confirmed_alone(file.clone(), &blob), Err(migrate::Problem::Changed)));
+        let save = migrate::Kept::inspect(&file).expect("cannot choose the committed vault");
+        assert!(!save.first());
+        state.lock().unwrap().replaced = true;
+        assert!(matches!(Vault::keep_committed(file.clone(), &blob, &save), Err(migrate::Problem::Changed)));
+        assert!(!save.original.exists());
+        assert_eq!(state.lock().unwrap().deletes, 0);
+        state.lock().unwrap().replaced = false;
+        let opened = Vault::keep_committed(file.clone(), &blob, &save).unwrap();
+        assert_eq!(fs::read(save.original).unwrap(), bytes);
+        assert_eq!(state.lock().unwrap().deletes, 1);
+        let other = Vault::verified(save.copy.unwrap(), &blob, None).unwrap();
+        assert_ne!(other.id(), opened.id());
+        assert_eq!(other.data.next_rev, 12);
+        assert_eq!(other.file("ana").unwrap().as_slice(), b"notes");
+        assert_eq!(opened.data.next_rev, 13);
+        assert_eq!(opened.file("ana").unwrap().as_slice(), b"notes");
+    });
+}
+
+#[test]
+fn an_interrupted_first_save_allows_a_fresh_start() {
+    with_service("vault::migration_tests::an_interrupted_first_save_allows_a_fresh_start", |dir, state, _| {
+        let file = dir.join("passwords.vault");
+        state.lock().unwrap().present = true;
+        let blob = olo_login_key::vault_key(b"kim", [6; 16]);
+        fs::write(file.with_extension("tmp"), b"incomplete").unwrap();
+        assert!(matches!(Vault::confirmed_alone(file.clone(), &blob), Err(migrate::Problem::Damaged)));
+        let save = migrate::Kept::inspect(&file).expect("cannot start after an interrupted first save");
+        assert!(save.first() && save.copy.is_none());
+        fs::write(file.with_extension("uncommitted.tmp"), b"changed").unwrap();
+        assert!(matches!(Vault::keep_committed(file.clone(), &blob, &save), Err(migrate::Problem::Changed)));
+        assert!(!file.exists());
+        let save = migrate::Kept::inspect(&file).unwrap();
+        let opened = Vault::keep_committed(file.clone(), &blob, &save).unwrap();
+        assert_eq!(fs::read(save.original).unwrap(), b"changed");
+        assert_eq!(state.lock().unwrap().deletes, 1, "the interrupted first save left its old key behind");
+        assert!(file.is_file());
+        assert!(opened.data.entries.is_empty());
+        assert!(!file.with_extension("uncommitted.tmp").exists());
+
+        let first = dir.join("empty.vault");
+        fs::write(first.with_extension("tmp"), b"cut").unwrap();
+        assert!(matches!(Vault::confirmed_alone(first.clone(), &blob), Err(migrate::Problem::Missing)));
+        let interrupted = migrate::Kept::inspect(&first).unwrap();
+        assert!(interrupted.first());
+        let new = Vault::keep_committed(first.clone(), &blob, &interrupted).unwrap();
+        assert!(new.data.entries.is_empty());
+        assert_eq!(fs::read(interrupted.original).unwrap(), b"cut");
+        assert!(!first.with_extension("uncommitted.tmp").exists());
+        assert_eq!(state.lock().unwrap().deletes, 1);
+    });
+}
+
+#[test]
+fn a_save_in_progress_needs_a_second_answer_before_it_can_move() {
+    with_service("vault::migration_tests::a_save_in_progress_needs_a_second_answer_before_it_can_move", |_, state, _| {
+        let file = super::path();
+        assert!(file.starts_with(std::env::var_os("MIGRATION_CHILD").unwrap()));
+        assert_eq!(old_store(file.parent().unwrap(), state), file);
+        let committed = fs::read(&file).unwrap();
+        let tmp = file.with_extension("tmp");
+        let kept = file.with_extension("uncommitted.tmp");
+        fs::write(&tmp, &committed).unwrap();
+        fs::write(&kept, b"other save").unwrap();
+        let key = olo_login_key::vault_key(b"kim", [7; 16]);
+        let (mut store, next) = worker();
+        for proceed in [false, true] {
+            store.open(Open::Verified(key.clone(), OpenSource::Prompt));
+            assert!(matches!(next(&store), Reply::Locked(_, Need::AlreadyOpen)));
+            store.open(Open::Retry);
+            assert!(matches!(next(&store), Reply::Locked(_, Need::Confirm)));
+            assert_eq!(fs::read(&tmp).unwrap(), committed);
+            assert_eq!(fs::read(&file).unwrap(), committed);
+            assert_eq!(state.lock().unwrap().deletes, 0);
+            store.open(Open::Confirm);
+            if !proceed {
+                assert!(matches!(next(&store), Reply::Locked(_, Need::Exchange)));
+                assert_eq!(fs::read(&tmp).unwrap(), committed);
+                assert_eq!(fs::read(&kept).unwrap(), b"other save");
+                assert_eq!(fs::read(&file).unwrap(), committed);
+                fs::remove_file(&kept).unwrap();
+                state.lock().unwrap().fail_delete = true;
+            }
+        }
+        assert!(matches!(next(&store), Reply::Opened(reply) if reply.pending));
+        while !matches!(next(&store), Reply::Loaded) {}
+        assert!(tmp.is_dir());
+        assert!(file.is_file());
+        state.lock().unwrap().fail_delete = false;
+        store.send(Job::Cleanup);
+        assert!(matches!(next(&store), Reply::Cleanup(false)));
+        assert_eq!(state.lock().unwrap().deletes, 1);
+        store.close(true);
+        store.open(Open::Verified(key, OpenSource::Prompt));
+        assert!(matches!(next(&store), Reply::Opened(reply) if !reply.pending));
+        while !matches!(next(&store), Reply::Loaded) {}
+    });
+}
+
+#[test]
+fn a_newer_vault_is_not_reported_as_damaged() {
+    with_service("vault::migration_tests::a_newer_vault_is_not_reported_as_damaged", |_, _, _| {
+        let file = super::path();
+        assert!(file.starts_with(std::env::var_os("MIGRATION_CHILD").unwrap()));
+        let (mut store, next) = worker();
+        let key = olo_login_key::vault_key(b"sam", [7; 16]);
+        for bytes in [b"TABV\x03".as_slice(), b"cut"] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, bytes).unwrap();
+            store.open(Open::Verified(key.clone(), OpenSource::Prompt));
+            let reply = next(&store);
+            if bytes == b"cut" {
+                assert!(matches!(reply, Reply::Locked(_, Need::Damaged)));
+            } else {
+                assert!(matches!(reply, Reply::Locked(_, Need::Newer)), "a newer vault was called damaged");
+            }
+            assert_eq!(fs::read(&file).unwrap(), bytes);
+        }
+    });
+}

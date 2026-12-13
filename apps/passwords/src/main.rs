@@ -27,6 +27,7 @@ mod merge_dialog;
 mod passkey;
 mod qr;
 mod questions;
+mod recovery;
 mod sshkey;
 mod store;
 mod sync;
@@ -69,7 +70,7 @@ use crate::{
     generator::{Generator, GeneratorMsg, GeneratorView},
     lock::{Checked, Lock},
     questions::{Deferred, Question, Questions},
-    store::{FieldText, FromStore, Job, Reply, Searchable, Store, SyncState},
+    store::{FieldText, FromStore, Job, Open, OpenSource, Reply, Searchable, Store, SyncState},
     view::{MainMsg, MainView, ProblemsView, ReviewView},
 };
 
@@ -184,14 +185,6 @@ struct Saved {
     source: Source,
     selected: Option<String>,
     search: String,
-    /// Unlocked when the old version handed over, and how long since it
-    /// was last used: the new version starts unlocked too, unless the
-    /// lock-after time has passed meanwhile (Ben, 2026-11-01: an upgrade
-    /// shouldn't lock the keychain).
-    #[serde(default)]
-    unlocked: bool,
-    #[serde(default)]
-    idle_secs: u64,
     /// Its window was open (not running for the SSH agent alone).
     #[serde(default = "yes")]
     window: bool,
@@ -620,6 +613,10 @@ pub struct Passwords {
     /// Preferences ▸ Security's choices for Passwords (followed live).
     security: PasswordsSecurity,
     store: Store,
+    opening: Option<OpenSource>,
+    recovery: recovery::Panel,
+    cleanup: recovery::Cleanup,
+    sync_lost: bool,
     pub conn: Conn,
     /// The setup's choices: listed accounts ticked, and one named by hand.
     pub chosen: Vec<String>,
@@ -1221,8 +1218,14 @@ impl Passwords {
             return;
         }
         self.conn = Conn::Connecting;
-        self.loading = true;
-        self.store.connect();
+        if on_screen() || std::env::var_os("OLO_PASSWORDS_KEYFILE").is_some() && !self.lock.locked {
+            self.loading = true;
+            self.store.connect();
+        } else {
+            // Coming back from account setup may still leave a store
+            // open, even if the last account had no vaults.
+            return self.close_store(false);
+        }
         self.changed();
     }
 
@@ -1336,6 +1339,9 @@ impl Passwords {
         self.chosen.clear();
         self.accounts = Accounts::Unknown;
         self.conn = Conn::Setup;
+        self.lock.cached = false;
+        self.cleanup = recovery::Cleanup::Done;
+        self.sync_lost = false;
         self.invalidate();
         self.flash("Passwords was reset");
     }
@@ -1498,16 +1504,6 @@ impl Passwords {
         if !self.set_up() {
             return incoming.reply(Response::NotSetUp);
         }
-        // Locked, a page's passkeys are none if the index (kept while
-        // locked) has none it may use: Chrome uses its own without asking
-        // for an unlock. Else locked (it asks to unlock for one).
-        if self.lock.locked
-            && let Request::Passkeys { url, rp_id, allow } = &incoming.request
-            && !self.index.is_empty()
-            && (!olo_keychain::rp_id_fits(rp_id, url) || self.passkeys_for(rp_id, allow).is_empty())
-        {
-            return incoming.reply(Response::Passkeys { passkeys: Vec::new() });
-        }
         let waits = !matches!(
             incoming.request,
             Request::OtpScan { .. } | Request::Logins { .. } | Request::Code { .. } | Request::Cards { .. } | Request::Check { .. } | Request::Search { .. } | Request::Passkeys { .. }
@@ -1516,8 +1512,7 @@ impl Passwords {
             if !waits {
                 return incoming.reply(Response::Locked);
             }
-            // Unlocked for it while approving without asking (Deskbar's
-            // key); else come forward to be unlocked. The answer follows.
+            // The caller waits until the worker has opened the vault.
             self.waiting.push(incoming);
             self.ask_approval(None);
             self.changed();
@@ -2134,16 +2129,6 @@ impl Passwords {
         match about {
             None if !self.lock.locked => self.serve_waiting(),
             None if self.waiting.is_empty() => {}
-            None if on => {
-                let mut from: Vec<&str> = self.waiting.iter().map(|i| i.from.as_str()).collect();
-                from.dedup();
-                let from = from.join(", ");
-                tracing::info!(%from, "unlocked without asking");
-                quietly(&self.notifier, olo_kit::words::tr("Passwords unlocked without asking"), olo_kit::tr!("For {}.", from));
-                if self.lock.approved() {
-                    self.now_unlocked();
-                }
-            }
             None => self.open_main(),
             Some(session) => {
                 let Some(pid) = self.cli_waiting.iter().find(|(s, _)| *s == session).map(|(_, i)| i.pid) else { return };
@@ -2180,21 +2165,21 @@ impl Passwords {
         }
     }
 
-    /// Just unlocked (Touch ID, the password, or approved): the store
-    /// opens and what waited is answered.
+    /// The worker has opened the store. The item list follows in the
+    /// same generation. Only Loaded can release the waiting callers.
     fn now_unlocked(&mut self) {
+        self.opening = None;
+        self.recovery = recovery::Panel::Login;
+        self.lock.opening = false;
+        self.lock.locked = false;
+        self.lock.cancel();
         self.last_use = Instant::now();
         self.unlocked = true;
         self.ui.clear_lock = true;
-        // The store opens (again) now its secrets are wanted.
-        self.connect();
-        if self.selected.is_none() {
-            let first = self.visible().first().map(|i| i.id.clone());
-            self.selected = first.clone();
-            self.selected_ids = first.into_iter().collect();
+        self.conn = Conn::Ready;
+        if self.security.auto_sync && self.sync_asked.is_none_or(|t| t.elapsed() > SYNC_EVERY) {
+            self.sync_due = Some(Instant::now());
         }
-        self.fetch_selected();
-        self.serve_waiting();
     }
 
     /// Answer what waited for an unlock or for the items.
@@ -2206,7 +2191,14 @@ impl Passwords {
 
     /// The password typed in the lock panel, checked.
     pub fn submit_password(&mut self) {
-        self.lock.submit();
+        if self.recovery == recovery::Panel::Previous {
+            if !self.lock.password.is_empty() && !self.loading {
+                let password = std::mem::take(&mut self.lock.password);
+                self.resume_open(Open::Previous(password));
+            }
+        } else if self.recovery == recovery::Panel::Login {
+            self.lock.submit();
+        }
         // (The lock took the password; the field lets go of it too.)
         self.ui.clear_lock = true;
         self.changed();
@@ -2246,10 +2238,10 @@ impl Passwords {
             self.ask_discard(Then::Lock);
             return;
         }
-        self.close_store();
+        self.close_store(true);
     }
 
-    fn close_store(&mut self) {
+    fn close_store(&mut self, forget: bool) {
         self.retire_questions();
         self.close_editor();
         if let Some(w) = self.problems.take().and_then(|p| p.window) {
@@ -2261,7 +2253,17 @@ impl Passwords {
         if let Some(w) = self.allowed_window.take() {
             w.close();
         }
-        // Secrets go; overviews stay (hidden) so unlocking is instant.
+        self.clear_open();
+        if forget {
+            self.lock.cached = false;
+        }
+        self.items.clear();
+        self.index.clear();
+        self.allowed.clear();
+        self.vaults.clear();
+        self.vault_accounts.clear();
+        self.missing.clear();
+        *self.listed.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.details.clear();
         self.revealed.clear();
         self.invalidate();
@@ -2273,15 +2275,15 @@ impl Passwords {
         }
         // A waiting plan holds secrets too; it is worked out again later.
         self.end_review();
-        // The store lets go of its secrets (after a running sync), and
-        // `op` must be allowed again; Undo's steps hold them too.
-        self.store.close();
+        // Undo and the worker's copy both hold secrets.
+        self.store.close(forget);
         self.history.clear();
         self.sync = None;
         self.show_review = false;
         self.loading = false;
         self.unlocked = false;
         self.lock.locked = self.set_up() && !on_screen();
+        self.conn = if self.lock.locked { Conn::Connecting } else { Conn::Setup };
         self.changed();
     }
 
@@ -3013,6 +3015,9 @@ impl Passwords {
         // Closing the windows retires their questions. The SSH
         // agent keeps its open store, connections and existing grants.
         self.close_questions();
+        if self.lock.locked {
+            self.cancel_open();
+        }
         self.revealed.clear();
         self.close_editor();
         // Keep the sync plan. Only closing Review Sync itself declines it.
@@ -3040,7 +3045,7 @@ impl Passwords {
     /// this had gone: Chrome's passkeys and logins answered "Passwords
     /// isn't running", 2026-11-18.)
     fn end(&mut self) {
-        self.close_store();
+        self.close_store(true);
         for s in self.served.drain(..) {
             s.release();
         }
@@ -3105,12 +3110,10 @@ impl Passwords {
                     self.notifier.show(None, note);
                 }
             }
-            Reply::Connected => {
-                self.conn = Conn::Ready;
-                if self.security.auto_sync && self.sync_asked.is_none_or(|t| t.elapsed() > SYNC_EVERY) {
-                    self.sync_due = Some(Instant::now());
-                }
-            }
+            Reply::Connected => self.now_unlocked(),
+            Reply::Opened(opened) => self.opened(opened),
+            Reply::Locked(source, need) => self.needs(source, need),
+            Reply::Cleanup(pending) => self.cleanup = recovery::Cleanup::from(pending),
             Reply::Renamed { old, new } => {
                 if self.selected.as_deref() == Some(old.as_str()) {
                     self.selected = Some(new.clone());
@@ -3133,6 +3136,7 @@ impl Passwords {
             }
             Reply::Sync(state) => {
                 if let SyncState::Done { problems, .. } = &state {
+                    self.sync_lost = false;
                     for e in problems.iter().filter(|e| !e.note) {
                         tracing::warn!("sync: {}: {}: {}", e.vault, e.item.as_deref().unwrap_or("(vault)"), e.reason);
                     }
@@ -3195,8 +3199,8 @@ impl Passwords {
                     self.selected = first.clone();
                     self.selected_ids = first.into_iter().collect();
                     self.reveal_selection = true;
-                    self.fetch_selected();
                 }
+                self.fetch_selected();
                 self.serve_waiting();
             }
             Reply::Item(item) => {
@@ -3395,7 +3399,7 @@ impl Passwords {
             due.extend(self.sync_due);
             due.extend(self.sync_asked.map(|t| t + SYNC_EVERY));
         }
-        if !self.lock.locked && self.security.lock_minutes > 0 && !on_screen() && self.editor.as_ref().is_none_or(|e| !e.changed()) {
+        if self.set_up() && !self.lock.locked && self.security.lock_minutes > 0 && !on_screen() && self.editor.as_ref().is_none_or(|e| !e.changed()) {
             due.push(self.last_use + Duration::from_secs(self.security.lock_minutes as u64 * 60));
         }
         due.extend(self.status.until());
@@ -3419,8 +3423,14 @@ impl Passwords {
             self.sync_now();
         }
         let idle = now.saturating_duration_since(self.last_use);
-        if !self.lock.locked && self.security.lock_minutes > 0 && idle >= Duration::from_secs(self.security.lock_minutes as u64 * 60) && self.editor.as_ref().is_none_or(|e| !e.changed()) {
-            self.do_lock();
+        if self.set_up()
+            && !on_screen()
+            && !self.lock.locked
+            && self.security.lock_minutes > 0
+            && idle >= Duration::from_secs(self.security.lock_minutes as u64 * 60)
+            && self.editor.as_ref().is_none_or(|e| !e.changed())
+        {
+            self.close_store(false);
         }
         self.changed();
     }
@@ -3631,6 +3641,7 @@ impl Passwords {
                     self.quit();
                 }
             }
+            _ if self.lock.locked => {}
             "sync" | "account" | "reset" | "lock" if on_screen() => {}
             "lock" => self.do_lock(),
             "account" => self.change_account(),
@@ -3706,8 +3717,20 @@ impl Passwords {
         };
         let msg = match msg.downcast::<Checked>() {
             Ok(m) => {
-                if !self.screen_locked && self.lock.message(*m) {
-                    self.now_unlocked();
+                if !self.screen_locked
+                    && let Some(proof) = self.lock.message(*m)
+                {
+                    if std::env::var_os("OLO_PASSWORDS_KEYFILE").is_some() {
+                        self.begin_open(Open::Copy, OpenSource::Prompt);
+                    } else {
+                        match proof {
+                            lock::Proof::Unreadable(kind) => self.unreadable(kind == std::io::ErrorKind::Unsupported),
+                            lock::Proof::Password(key) => self.open_verified(key, OpenSource::Prompt),
+                            lock::Proof::Biometric => {
+                                self.open_cached();
+                            }
+                        }
+                    }
                 }
                 self.changed();
                 return;
@@ -3768,7 +3791,7 @@ impl Passwords {
         let msg = match msg.downcast::<SharedChanged>() {
             Ok(_) => {
                 self.retire_questions();
-                self.store.close();
+                self.store.close(true);
                 self.history.clear();
                 self.connect();
                 return;
@@ -3778,12 +3801,16 @@ impl Passwords {
         let msg = match msg.downcast::<ScreenLocked>() {
             Ok(status) => {
                 self.screen_locked = status.0;
+                if !self.screen_locked && self.lock.locked {
+                    self.ui.clear_lock = true;
+                    self.changed();
+                }
                 if self.screen_locked && (self.lock.locked || self.security.lock_with_screen) && !on_screen() {
-                    if self.lock.locked || self.editor.as_ref().is_some_and(|e| e.changed()) {
+                    if self.editor.as_ref().is_some_and(|e| e.changed()) {
                         self.retire_questions();
                         self.changed();
                     } else {
-                        self.do_lock();
+                        self.close_store(false);
                     }
                 }
                 return;
@@ -4171,6 +4198,10 @@ fn main() {
             accounts: Accounts::Unknown,
             other_account: false,
             store: Store::new(proxy.clone()),
+            opening: None,
+            recovery: recovery::Panel::Login,
+            cleanup: recovery::Cleanup::Done,
+            sync_lost: false,
             lock: Lock::new(proxy.clone(), locked),
             conn: if locked { Conn::Connecting } else { Conn::Setup },
             settings,
@@ -4235,7 +4266,6 @@ fn main() {
                 olo_kit::watch::watch(copies, move |_| proxy.send(SharedChanged))
             }),
         };
-        let mut unlocked_before = false;
         // Started for the SSH agent, no window: unless it's coming back
         // from an upgrade with its window open.
         let show = saved.as_ref().map_or(!agent_only, |s| s.window);
@@ -4244,13 +4274,6 @@ fn main() {
             app.selected = saved.selected.clone();
             app.selected_ids = saved.selected.into_iter().collect();
             app.search = saved.search;
-            // Still within its lock-after time: as unlocked as it was.
-            let within = app.security.lock_minutes == 0 || saved.idle_secs < app.security.lock_minutes as u64 * 60;
-            if saved.unlocked && within && app.lock.approved() {
-                app.last_use = Instant::now() - Duration::from_secs(saved.idle_secs);
-                unlocked_before = true;
-                tracing::info!("unlocked as before the upgrade");
-            }
         }
         if APP.set(Mutex::new(app)).is_err() {
             return;
@@ -4259,9 +4282,6 @@ fn main() {
             let mut app = crate::app();
             if show {
                 app.open_main();
-            }
-            if unlocked_before {
-                app.now_unlocked();
             }
             // Locked, the store opens at the unlock.
             if !locked {
@@ -4317,16 +4337,8 @@ fn main() {
             let mut a = crate::app();
             a.save_settings();
             let window = a.main.as_ref().is_some_and(|w| w.is_open());
-            let saved = serde_json::to_string(&Saved {
-                source: a.source.clone(),
-                selected: a.selected.clone(),
-                search: a.search.clone(),
-                unlocked: !a.lock.locked,
-                idle_secs: a.last_use.elapsed().as_secs(),
-                window,
-            })
-            .ok();
-            a.close_store();
+            let saved = serde_json::to_string(&Saved { source: a.source.clone(), selected: a.selected.clone(), search: a.search.clone(), window }).ok();
+            a.close_store(true);
             saved
         });
     });

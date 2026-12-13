@@ -26205,3 +26205,87 @@ other: {n} 個區段
 
 {} turned {} on for {}
 {0} 為 {2} 啟用了「{1}」
+
+Can’t open your passwords
+無法開啟密碼
+
+Close all other copies of Passwords, then try again.
+請關閉其他所有執行中的 Passwords，然後再試一次。
+
+Enter your password.
+請輸入密碼。
+
+Enter your previous login password to open the vault and use your current password from now on.
+請輸入之前的登入密碼來開啟保險庫。往後請使用目前的密碼。
+
+Files Kept
+保留的檔案
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+你已關閉其他所有執行中的 Passwords 嗎？現在可以復原尚未儲存完畢的檔案。
+
+Keep Saved Vault
+保留已儲存的保險庫
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+要開啟上次儲存的保險庫嗎？Passwords 會將另一個版本保留在獨立的檔案中。
+
+Opening your passwords…
+正在開啟密碼…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords 無法讀取首次儲存的檔案。你可以建立保險庫並保留檔案，或取消並從備份回復。
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords 無法移動尚未儲存完畢的檔案。兩個檔案都沒有變更。
+
+Passwords is already open
+Passwords 已開啟
+
+Passwords kept the original file at “{}”.
+Passwords 已將原始檔案保留在「{}」。
+
+Start New Vault
+建立保險庫
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+舊密鑰仍在登入鑰匙圈中。下次開啟保險庫時，Passwords 會再次嘗試將它移除。
+
+The vault changed. Enter your password again.
+保險庫已變更。請重新輸入密碼。
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+若要開啟「{}」，請結束 Passwords，將「passwords.vault」重新命名，然後將此檔案複製到同一個檔案夾並命名為「passwords.vault」。
+
+Two saves found
+找到兩個版本
+
+Unfinished first save
+首次儲存中斷
+
+Unfinished save
+儲存中斷
+
+Unlock
+解鎖
+
+Unlock your login keyring and try again.
+請解鎖登入鑰匙圈後再試一次。
+
+Yes, Continue
+是，繼續
+
+Your login password changed
+登入密碼已變更
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+「{}」由較新版本的 Olo 儲存。請結束 Passwords，更新 Olo，然後重新開啟 Passwords。
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords 無法讀取「{}」。請結束 Passwords，從備份回復「passwords.vault」。若要建立保險庫，請將檔案移到其他檔案夾，然後重新開啟 Passwords。
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords 無法儲存上次同步的結果。請在下次同步時檢查變更。
+
+Update Olo to open this vault
+更新 Olo 以開啟此保險庫

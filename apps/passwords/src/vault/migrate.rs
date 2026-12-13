@@ -44,7 +44,7 @@ macro_rules! checkpoint {
     };
 }
 
-fn read(path: &Path) -> io::Result<Vec<u8>> {
+pub(super) fn read(path: &Path) -> io::Result<Vec<u8>> {
     let mut file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path)?;
     if !file.metadata()?.is_file() {
         return Err(io::ErrorKind::InvalidData.into());
@@ -337,7 +337,7 @@ fn legacy_key() -> Checked<Key> {
 
 type Contents = (Zeroizing<Vec<u8>>, Zeroizing<Data>);
 
-fn legacy_data(file: &Path, bytes: Option<&[u8]>, old: &Key) -> Checked<Contents> {
+fn legacy_data(file: &Path, bytes: Option<&[u8]>, old: &Key, use_save: bool) -> Checked<Contents> {
     let committed = if let Some(bytes) = bytes {
         let plain = open(old, bytes).map_err(|_| Problem::Damaged)?;
         let data = parse(&plain)?;
@@ -347,7 +347,8 @@ fn legacy_data(file: &Path, bytes: Option<&[u8]>, old: &Key) -> Checked<Contents
     };
     // A successful old save would have renamed this file. Use a
     // complete save even if only fields outside next_rev changed.
-    if let Some(save) = existing(&kept_save(file))?
+    if use_save
+        && let Some(save) = existing(&kept_save(file))?
         && let Ok(plain) = open(old, &save)
     {
         let data = parse(&plain)?;
@@ -363,7 +364,116 @@ fn parse(plain: &[u8]) -> Checked<Zeroizing<Data>> {
     serde_json::from_slice(plain).map(Zeroizing::new).map_err(|_| Problem::Damaged)
 }
 
+// The offer describes the two files the person saw. If either has
+// changed by the time they answer, ask again before moving anything.
+pub struct Kept {
+    committed: Option<[u8; 32]>,
+    saved: [u8; 32],
+    retire: Option<[u8; 32]>,
+    pub original: PathBuf,
+    pub copy: Option<PathBuf>,
+}
+
+impl Kept {
+    pub fn first(&self) -> bool {
+        self.committed.is_none()
+    }
+
+    pub fn inspect(file: &Path) -> Option<Self> {
+        let _lock = acquire(file, false).ok()?;
+        let saved = read(&kept_save(file)).ok()?;
+        let committed = existing(file).ok()?;
+        if committed.as_deref().is_some_and(|b| !b.starts_with(b"TABV\x01")) {
+            return None;
+        }
+        let name = format!("passwords-{}-{:08x}", chrono::Utc::now().format("%Y%m%d-%H%M%S"), u32::from_be_bytes(random()));
+        let original = file.with_file_name(format!("{name}.original"));
+        // Never set a readable save aside without also sealing a copy.
+        let (readable, retire) = match legacy_key() {
+            Ok(old) => {
+                if let Some(bytes) = &committed {
+                    parse(&open(&old, bytes).ok()?).ok()?;
+                }
+                (open(&old, &saved).ok().and_then(|plain| parse(&plain).ok()).is_some(), Some(Sha256::digest(&old[..]).into()))
+            }
+            Err(Problem::Missing) if committed.is_none() => (false, None),
+            _ => return None,
+        };
+        let copy = readable.then(|| file.with_file_name(format!("{name}.vault")));
+        Some(Self { committed: committed.map(|b| Sha256::digest(b).into()), saved: Sha256::digest(saved).into(), retire, original, copy })
+    }
+
+    fn preserve(&self, file: &Path, before: Option<&[u8]>, blob: &Blob) -> Checked<()> {
+        let kept = kept_save(file);
+        let bytes = read(&kept)?;
+        if before.map(|b| <[u8; 32]>::from(Sha256::digest(b))) != self.committed || Sha256::digest(&bytes).as_slice() != self.saved {
+            return Err(Problem::Changed);
+        }
+        let old = match legacy_key() {
+            Ok(old) if Some(Sha256::digest(&old[..]).into()) == self.retire => Some(old),
+            Err(Problem::Missing) if self.retire.is_none() => None,
+            Err(Problem::Keyring) => return Err(Problem::Keyring),
+            _ => return Err(Problem::Changed),
+        };
+        if let Some(path) = &self.copy {
+            let old = old.ok_or(Problem::Missing)?;
+            let plain = open(&old, &bytes).map_err(|_| Problem::Damaged)?;
+            parse(&plain)?;
+            let key = working_key()?;
+            let header = Header::wrap(blob, &random(), &[0; 32], &key);
+            copy_files(path, &header, &old, &key)?;
+            install(path, None, &header, &key, blob, &plain)?;
+            let marker = path.with_extension("migration.tmp");
+            if marker.try_exists()? {
+                fs::remove_file(marker)?;
+            }
+        }
+        // Keep both names until the new vault is durable. A restart
+        // before the switch must still offer the same choice.
+        fs::hard_link(&kept, &self.original)?;
+        sync_parent(file)?;
+        Ok(())
+    }
+}
+
+enum Mode<'a> {
+    Normal,
+    Confirm,
+    Keep(&'a Kept),
+    Cached([u8; 16]),
+}
+
 impl Vault {
+    pub fn id(&self) -> [u8; 16] {
+        *self.protected.as_ref().expect("sealed vault").header.id()
+    }
+
+    pub fn keep_committed(file: PathBuf, blob: &Blob, save: &Kept) -> Checked<Self> {
+        Self::open_sealed(file, blob, None, Mode::Keep(save))
+    }
+
+    pub fn cached(file: PathBuf, blob: &Blob, id: [u8; 16]) -> Checked<Self> {
+        Self::open_sealed(file, blob, None, Mode::Cached(id))
+    }
+
+    /// Try Again runs on the store worker with the open vault's lock.
+    pub fn retry_cleanup(&mut self, blob: &Blob) {
+        let Some(store) = self.protected.as_mut() else { return };
+        let header = &store.header;
+        if *header.retire() == [0; 32] || header.unwrap(blob).as_ref() != Some(&self.key) {
+            return;
+        }
+        let Ok(committed) = read(&self.file) else { return };
+        let Ok(plain) = header.decode(&self.key, &committed) else { return };
+        if retire(&self.file, header, &self.key).is_err() {
+            return;
+        }
+        let cleared = Header::wrap(blob, header.id(), &[0; 32], &self.key);
+        if install(&self.file, Some(&committed), &cleared, &self.key, blob, &plain).is_ok() {
+            store.header = cleared;
+        }
+    }
+
     /// The store is open. A later open will retry the remaining cleanup.
     pub fn cleanup_pending(&self) -> bool {
         self.protected.as_ref().is_some_and(|store| *store.header.retire() != [0; 32])
@@ -372,21 +482,35 @@ impl Vault {
     /// A password verified by the caller, plus the old password key if
     /// the person is recovering a vault after a password change.
     pub fn verified(file: PathBuf, blob: &Blob, previous: Option<&Blob>) -> Checked<Self> {
-        Self::open_sealed(file, blob, previous, false)
+        Self::open_sealed(file, blob, previous, Mode::Normal)
     }
 
     /// Only after the person has closed other copies and confirmed that
     /// Passwords may recover the save left in passwords.tmp.
     pub fn confirmed_alone(file: PathBuf, blob: &Blob) -> Checked<Self> {
-        Self::open_sealed(file, blob, None, true)
+        Self::open_sealed(file, blob, None, Mode::Confirm)
     }
 
-    fn open_sealed(file: PathBuf, blob: &Blob, previous: Option<&Blob>, confirmed: bool) -> Checked<Self> {
+    fn open_sealed(file: PathBuf, blob: &Blob, previous: Option<&Blob>, mode: Mode<'_>) -> Checked<Self> {
         if blob[0] != 1 {
             return Err(Problem::Newer);
         }
-        let lock = acquire(&file, confirmed)?;
+        let lock = acquire(&file, matches!(mode, Mode::Confirm))?;
         let before = existing(&file)?;
+        let mut keeping = None;
+        match mode {
+            Mode::Keep(save) => {
+                save.preserve(&file, before.as_deref(), blob)?;
+                keeping = Some(save);
+            }
+            Mode::Cached(id) => {
+                let header = Header::read(before.as_deref().ok_or(Problem::Changed)?)?;
+                if header.id() != &id {
+                    return Err(Problem::Changed);
+                }
+            }
+            _ => {}
+        }
         let (mut header, key, plain, mut data) = match before.as_deref() {
             Some(bytes) if bytes.starts_with(sealed::PREFIX) => {
                 let header = Header::read(bytes)?;
@@ -399,9 +523,14 @@ impl Vault {
                 (header, key, plain, data)
             }
             _ if previous.is_some() => return Err(Problem::Changed),
-            bytes if bytes.is_some_and(|b| b.starts_with(b"TABV\x01")) || (bytes.is_none() && kept_save(&file).is_file()) => {
+            bytes if bytes.is_some_and(|b| b.starts_with(b"TABV\x01")) || (bytes.is_none() && keeping.is_none() && kept_save(&file).is_file()) => {
                 let old = legacy_key()?;
-                let (plain, data) = legacy_data(&file, bytes, &old)?;
+                if let Some(save) = keeping
+                    && Some(Sha256::digest(&old[..]).into()) != save.retire
+                {
+                    return Err(Problem::Changed);
+                }
+                let (plain, data) = legacy_data(&file, bytes, &old, keeping.is_none())?;
                 checkpoint!(Decoded, &file);
                 discard_staging(&file, &old)?;
                 let key = working_key()?;
@@ -410,14 +539,19 @@ impl Vault {
                 install(&file, bytes, &header, &key, blob, &plain)?;
                 (header, key, plain, data)
             }
-            Some(bytes) if bytes.starts_with(MAGIC) => return Err(Problem::Newer),
+            Some(bytes) if bytes.starts_with(MAGIC) && bytes.get(4).is_some_and(|v| *v > 2) => return Err(Problem::Newer),
             Some(_) => return Err(Problem::Damaged),
             None => {
                 let data = Zeroizing::new(Data { vaults: vec![local_vault()], ..Default::default() });
                 let plain = Zeroizing::new(serde_json::to_vec(&*data).map_err(|_| Problem::Damaged)?);
                 let key = working_key()?;
-                let header = Header::wrap(blob, &random(), &[0; 32], &key);
+                let retire = keeping.and_then(|save| save.retire);
+                let header = Header::wrap(blob, &random(), &retire.unwrap_or_default(), &key);
                 install(&file, None, &header, &key, blob, &plain)?;
+                if keeping.is_some() && retire.is_none() {
+                    fs::remove_file(kept_save(&file))?;
+                    sync_parent(&file)?;
+                }
                 (header, key, plain, data)
             }
         };
@@ -438,7 +572,9 @@ impl Vault {
             }
         }
         data.attribute_vaults();
-        Ok(Self { key, file, data: std::mem::take(&mut *data), protected: Some(Store { header, _lock: lock }) })
+        let mut vault = Self { key, file, data: std::mem::take(&mut *data), protected: Some(Store { header, _lock: lock }), sync_lost: false };
+        vault.record_send();
+        Ok(vault)
     }
 }
 

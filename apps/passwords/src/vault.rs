@@ -46,11 +46,13 @@ use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) mod migrate;
+pub(crate) mod receipt;
 mod sealed;
 
 const MAGIC: &[u8; 4] = b"TABV";
 const FORMAT: u8 = 1;
 // TABV 1 only. A migrated vault no longer uses this item.
+#[cfg(test)]
 const KEY_ATTRS: &[(&str, &str)] = olo_system::secrets::PASSWORDS_KEY.attributes;
 /// Vaults that live only here (before any account syncs) have ids
 /// starting with this.
@@ -172,6 +174,9 @@ pub struct Data {
     /// into `vault_account`).
     account: Option<String>,
     next_rev: u64,
+    /// One approved sync's receipt key, sealed with the working key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sync_key: Option<Vec<u8>>,
     /// What's shared with agent screens.
     pub shares: Shares,
     /// Vaults made, changed and deleted here, not yet in 1Password.
@@ -233,22 +238,28 @@ impl std::fmt::Debug for Kept {
 }
 
 /// What a sync learned, applied with [`Vault::apply`].
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub enum Change {
     /// All of an account's vaults in 1Password. `home`: the first
     /// account, where items made here go.
+    #[serde(skip)]
     Vaults { account: String, vaults: Vec<VaultOverview>, home: bool },
     /// A vault was listed at this content version.
+    #[serde(skip)]
     Listed { vault: String, content_version: u32 },
     /// An item new or changed in 1Password.
+    #[serde(skip)]
     Fetched { item: Box<Item>, state: ItemState },
     /// An item archived in 1Password (which won't let it be read): ours,
     /// unchanged here, is archived too.
+    #[serde(skip)]
     Archived { id: String, updated_at: DateTime<Utc> },
     /// An item gone from 1Password.
+    #[serde(skip)]
     Gone { id: String },
     /// A file attached to an item (or a Document item's file), fetched
     /// from 1Password: kept here, sealed, by 1Password's id for it.
+    #[serde(skip)]
     FileKept { id: String, content: Kept },
     /// Ours reached 1Password: `item` is 1Password's copy (its id may be
     /// new), sent at local revision `rev`.
@@ -287,6 +298,7 @@ pub struct Snapshot {
 
 pub struct Vault {
     protected: Option<sealed::Store>,
+    pub sync_lost: bool,
     key: Zeroizing<[u8; 32]>,
     file: PathBuf,
     pub data: Data,
@@ -308,12 +320,12 @@ pub fn new_id() -> String {
     random::<26>().iter().map(|b| ALPHABET[(*b & 31) as usize] as char).collect()
 }
 
-/// What Passwords says when the keyring its key is in stays locked.
-pub const LOCKED: &str = "Your keyring is locked, and the key to your passwords is kept in it. Unlock it with your login password.";
+// The migration tests run the old open and save paths against their
+// own Secret Service. Only the tests can make a v1 keyring item.
+#[cfg(test)]
+const LOCKED: &str = "Your keyring is locked, and the key to your passwords is kept in it. Unlock it with your login password.";
 
-/// The vault's key looked up in the keyring; if Olo's keyring is locked,
-/// it's asked to open first (the person opened Passwords: their login
-/// password asked for), then looked up again.
+#[cfg(test)]
 fn looked_up() -> Result<Option<Vec<u8>>> {
     match olo_system::secrets::lookup(KEY_ATTRS) {
         Err(_) if olo_system::secrets::locked() => match olo_system::secrets::unlock() {
@@ -325,8 +337,7 @@ fn looked_up() -> Result<Option<Vec<u8>>> {
     }
 }
 
-/// The vault key: from the key file or the login keyring, made (and
-/// kept) if there is none and no store yet.
+/// Shared copies and fixtures have a separate v1 key file.
 fn key(store_exists: bool, keyfile: Option<&Path>) -> Result<Zeroizing<[u8; 32]>> {
     let missing = || fail("The key to your passwords is missing from the login keyring, so they can’t be opened.");
     let mut bytes = match keyfile {
@@ -342,6 +353,9 @@ fn key(store_exists: bool, keyfile: Option<&Path>) -> Result<Zeroizing<[u8; 32]>
             }
             Err(e) => return Err(fail(olo_kit::tr!("Couldn’t read the key: {}", e))),
         },
+        #[cfg(not(test))]
+        None => return Err(missing()),
+        #[cfg(test)]
         None => match looked_up() {
             Ok(Some(b)) => Zeroizing::new(b),
             Ok(None) if store_exists => return Err(missing()),
@@ -431,8 +445,7 @@ impl Data {
 }
 
 impl Vault {
-    /// Open the store (making it the first time). Blocks on the keyring.
-    /// On an agent screen, what's shared with it instead.
+    /// Only an agent screen or a test uses a copy without a password.
     pub fn open() -> Result<Vault> {
         if let Some(screen) = shared::this_screen() {
             return Self::open_shared(&screen);
@@ -452,7 +465,7 @@ impl Vault {
         let own = shared::copy_path_in(dir, Some(screen));
         let file = if own.exists() { own } else { shared::copy_path_in(dir, None) };
         if !file.exists() {
-            return Ok(Vault { protected: None, key: Zeroizing::new(random::<32>()), file: PathBuf::new(), data: Data::default() });
+            return Ok(Vault { sync_lost: false, protected: None, key: Zeroizing::new(random::<32>()), file: PathBuf::new(), data: Data::default() });
         }
         let keyfile = shared::key_path(&file);
         Self::open_at(file, Some(&keyfile))
@@ -524,7 +537,7 @@ impl Vault {
         Ok(())
     }
 
-    /// The store in `file`, its key in `keyfile` or else the keyring.
+    /// Open a version 1 copy. Only the legacy tests omit the key file.
     pub fn open_at(file: PathBuf, keyfile: Option<&Path>) -> Result<Vault> {
         let existing = match std::fs::read(&file) {
             Ok(bytes) => Some(bytes),
@@ -541,7 +554,7 @@ impl Vault {
         };
         let mut data = data;
         data.attribute_vaults();
-        let v = Vault { protected: None, key, file, data };
+        let v = Vault { sync_lost: false, protected: None, key, file, data };
         if !v.file.exists() {
             v.save()?;
         }
@@ -1283,7 +1296,7 @@ impl Vault {
             }
         }
         self.data.last_sync = Some(Utc::now());
-        self.save()?;
+        self.save_sync()?;
         // (Files no item has any more go: an item gone, or its file taken off.)
         self.prune_files();
         Ok(renamed)

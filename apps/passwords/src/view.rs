@@ -40,7 +40,8 @@ use crate::{
     Accounts, Conn, Passwords, Source, app,
     edit::{self, EditForm, Slot},
     lock::Finger,
-    store::SyncState,
+    recovery::{Cleanup, Panel},
+    store::{Open, SyncState},
 };
 
 /// What File ▸ New Item offers, most used first.
@@ -360,7 +361,7 @@ impl MainView {
         cx.subscribe(&lock, |v: &mut MainView, e: &TextFieldEvent, cx| match e {
             TextFieldEvent::Changed => {
                 let text = v.lock.read(cx).text().to_owned();
-                app().lock.password = text;
+                app().lock.password = zeroize::Zeroizing::new(text);
                 cx.invalidate();
             }
             TextFieldEvent::Entered => app().submit_password(),
@@ -386,7 +387,11 @@ impl MainView {
         }
         let detail = cx.new_view(Detail::new);
         let active = cx.is_window_active();
-        app().lock.focus(active);
+        {
+            let mut a = app();
+            let focused = active && !a.screen_locked;
+            a.lock.focus(focused);
+        }
         MainView {
             account,
             lock,
@@ -411,6 +416,14 @@ impl MainView {
     fn take_asks(&mut self, a: &mut Passwords, cx: &mut Cx<Self>) {
         if std::mem::take(&mut a.ui.clear_lock) {
             self.lock.update(cx, |f, cx| f.clear_secret(cx));
+            if a.lock.locked {
+                self.rows = Arc::default();
+                self.subtitles = Rc::default();
+                self.listed_for = None;
+                if !a.screen_locked && cx.is_window_active() && !a.lock.checking {
+                    a.lock.focus(true);
+                }
+            }
         }
         if std::mem::take(&mut a.ui.clear_account) {
             self.account.update(cx, |f, cx| f.set_text("", cx));
@@ -531,6 +544,57 @@ impl MainView {
 
     fn locked(&mut self, a: &mut Passwords, cx: &mut Cx<Self>) -> Element {
         let p = theme::palette();
+        if a.loading {
+            return panel(
+                "passwords",
+                olo_kit::words::tr("Opening your passwords…"),
+                String::new(),
+                button_row().child(Button::new("Cancel").on_click(|_: &ClickEvent, _| app().cancel_open())),
+                short(cx),
+                &self.panel_scroll,
+            );
+        }
+        if matches!(a.recovery, Panel::Damaged | Panel::Newer) {
+            let file = crate::vault::path();
+            let (heading, message) = if a.recovery == Panel::Newer {
+                ("Update Olo to open this vault", olo_kit::tr!("A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.", file.display()))
+            } else {
+                (
+                    "Can’t open your passwords",
+                    olo_kit::tr!(
+                        "Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.",
+                        file.display()
+                    ),
+                )
+            };
+            let quit = Button::new("Quit").on_click(|_: &ClickEvent, _| {
+                app().close_requested();
+            });
+            return panel("warning", olo_kit::words::tr(heading), message, button_row().child(quit), short(cx), &self.panel_scroll);
+        }
+        if !matches!(a.recovery, Panel::Login | Panel::Previous) {
+            let offered = a.recovery;
+            let generation = a.store.generation;
+            let (title, message, action) = match offered {
+                Panel::Busy => ("Passwords is already open", "Close all other copies of Passwords, then try again.", "Try Again"),
+                Panel::Confirm => ("Unfinished save", "Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.", "Yes, Continue"),
+                Panel::Keep => ("Two saves found", "Open the last saved vault? Passwords will keep the other save in a separate file.", "Keep Saved Vault"),
+                Panel::First => ("Unfinished first save", "Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.", "Start New Vault"),
+                _ => unreachable!(),
+            };
+            let buttons = button_row().child(Button::new("Cancel").on_click(|_: &ClickEvent, _| app().cancel_open())).child(Button::new(action).on_click(move |_: &ClickEvent, _| {
+                let mut a = app();
+                if a.store.generation == generation && a.recovery == offered {
+                    a.resume_open(match offered {
+                        Panel::Busy => Open::Retry,
+                        Panel::Confirm => Open::Confirm,
+                        _ => Open::Keep,
+                    });
+                }
+            }));
+            return panel("warning", olo_kit::words::tr(title), olo_kit::words::tr(message).into(), buttons, short(cx), &self.panel_scroll);
+        }
+        let previous = a.recovery == Panel::Previous;
         let mut message = match (&a.lock.finger, &a.lock.key_note) {
             (Finger::Listening(s), Some(_)) if s == "Touch ID or enter your password" => olo_kit::words::tr("Touch ID, touch your security key, or enter your password").into(),
             (Finger::Listening(s), _) => s.clone(),
@@ -548,6 +612,9 @@ impl MainView {
             };
             message = format!("{who} {message}");
         }
+        if previous {
+            message = olo_kit::words::tr("Enter your previous login password to open the vault and use your current password from now on.").into();
+        }
         let icon_name = if matches!(a.lock.finger, Finger::Listening(_)) { "fingerprint" } else { "passwords" };
         if !self.lock.is_focused(cx) && cx.is_window_active() {
             self.lock.focus(cx);
@@ -558,8 +625,13 @@ impl MainView {
         }
         let label = if a.lock.checking { "Checking…" } else { "Unlock" };
         let ready = !a.lock.checking && !a.lock.password.is_empty();
-        extra = extra.child(button_row().child(Button::new(label).default(true).enabled(ready).on_click(|_: &ClickEvent, _| app().submit_password())));
-        panel(icon_name, "Passwords is locked", message, extra, short(cx), &self.panel_scroll)
+        let mut buttons = button_row();
+        if previous {
+            buttons = buttons.child(Button::new("Cancel").on_click(|_: &ClickEvent, _| app().cancel_open()));
+        }
+        extra = extra.child(buttons.child(Button::new(label).default(true).enabled(ready).on_click(|_: &ClickEvent, _| app().submit_password())));
+        let title = if previous { "Your login password changed" } else { "Passwords is locked" };
+        panel(icon_name, olo_kit::words::tr(title), message, extra, short(cx), &self.panel_scroll)
     }
 
     /// The toolbar, the three panes and the status line.
@@ -574,7 +646,7 @@ impl MainView {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(m::SPACING))
+            .gap(px(m::TIGHT))
             .h(px(m::TOOLBAR_HEIGHT))
             .px(px(m::SPACING))
             .flex_shrink_0()
@@ -707,6 +779,7 @@ impl MainView {
         let lead = (shape != Panes::All).then(|| self.source_menu(a));
         let items = self.items(a, column, shape == Panes::All, lead, cx);
         let row = div().flex_1().min_h_0().flex().flex_row().gap(px(m::SPACING)).p(px(m::SPACING));
+        let mut notices = Self::notices(a);
         let panes = match shape {
             Panes::All => {
                 let sources = self.sources(a, cx);
@@ -714,7 +787,15 @@ impl MainView {
                     .child(div().w(px(LIST_WIDTH)).h_full().flex_shrink_0().child(items))
                     .child(div().flex_1().min_w_0().h_full().child(&self.detail))
             }
-            Panes::ListAndItem => row.child(div().w(px(LIST_WIDTH)).h_full().flex_shrink_0().child(items)).child(div().flex_1().min_w_0().h_full().child(&self.detail)),
+            Panes::ListAndItem => {
+                // In a horizontal third the source menu and filters need
+                // two rows. Leave the list the full height of its pane.
+                let mut detail = div().flex_1().min_w_0().h_full().flex().flex_col().gap(px(m::SPACING)).child(div().flex_1().min_h_0().child(&self.detail));
+                if a.sync_lost && f32::from(cx.viewport_size().height) < 300.0 {
+                    detail = detail.children(notices.take());
+                }
+                row.child(div().w(px(LIST_WIDTH)).h_full().flex_shrink_0().child(items)).child(detail)
+            }
             Panes::One if self.item_alone => {
                 let back = ArrowButton::back("Back to the Items").on_click(cx.listener(|v: &mut MainView, _: &ClickEvent, cx| {
                     v.item_alone = false;
@@ -745,7 +826,33 @@ impl MainView {
             }
             Panes::One => row.child(div().flex_1().min_w_0().h_full().child(items)),
         };
-        div().size_full().flex().flex_col().child(toolbar).child(rule(cx)).child(panes).child(rule(cx)).child(status).into_any_element()
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(toolbar)
+            .child(rule(cx))
+            .child(panes)
+            .children(notices.map(|lines| div().w_full().px(px(m::SPACING)).pb(px(m::SPACING)).child(lines)))
+            .child(rule(cx))
+            .child(status)
+            .into_any_element()
+    }
+
+    fn notices(a: &Passwords) -> Option<Element> {
+        if !a.sync_lost && a.cleanup == Cleanup::Done {
+            return None;
+        }
+        let mut lines = div().w_full().flex().flex_col().gap(px(m::SPACING));
+        if a.sync_lost {
+            lines = lines.child(StringView::new("Passwords couldn’t record the last sync. Review the changes at the next sync.").wrap(true));
+        }
+        if a.cleanup != Cleanup::Done {
+            let retry = Button::new("Try Again").enabled(a.cleanup == Cleanup::Pending).on_click(|_: &ClickEvent, _| app().retry_cleanup());
+            let line = StringView::new("The old key is still in your login keyring. Passwords will try to remove it next time.").wrap(true);
+            lines = lines.child(div().w_full().flex().flex_row().items_center().gap(px(m::SPACING)).child(div().flex_1().min_w_0().child(line)).child(retry));
+        }
+        Some(lines.into_any_element())
     }
 
     /// The sources as a menu over the items, where they've given way:
@@ -1016,7 +1123,11 @@ impl View for MainView {
 
     fn window_activated(&mut self, active: bool, cx: &mut Cx<Self>) {
         // (Touch ID is listened for only while the window is in front.)
-        app().lock.focus(active);
+        {
+            let mut a = app();
+            let focused = active && !a.screen_locked;
+            a.lock.focus(focused);
+        }
         cx.invalidate();
     }
 
@@ -1032,21 +1143,15 @@ impl View for MainView {
             self.locked(&mut a, cx)
         } else {
             match a.conn.clone() {
-                Conn::Connecting if a.items.is_empty() => {
-                    panel("passwords", "Opening your passwords…", olo_kit::words::tr("The key is in your login keyring.").into(), div(), short(cx), &self.panel_scroll)
-                }
-                Conn::Failed(message) if a.items.is_empty() => {
-                    // (Locked: Unlock asks for the login password again.)
-                    let label = if message == crate::vault::LOCKED { "Unlock…" } else { "Try Again" };
-                    panel(
-                        "warning",
-                        "Can’t open your passwords",
-                        message,
-                        button_row().child(Button::new(label).default(true).on_click(|_: &ClickEvent, _| app().connect())),
-                        short(cx),
-                        &self.panel_scroll,
-                    )
-                }
+                Conn::Connecting if a.items.is_empty() => panel("passwords", "Opening your passwords…", String::new(), div(), short(cx), &self.panel_scroll),
+                Conn::Failed(message) if a.items.is_empty() => panel(
+                    "warning",
+                    "Can’t open your passwords",
+                    message,
+                    button_row().child(Button::new("Try Again").default(true).on_click(|_: &ClickEvent, _| app().connect())),
+                    short(cx),
+                    &self.panel_scroll,
+                ),
                 Conn::Ready if a.items.is_empty() && a.sync == Some(SyncState::Running) => {
                     let account = a.account_label();
                     let message = olo_kit::tr!("Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).", account);

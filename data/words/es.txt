@@ -26464,3 +26464,87 @@ other: {n} secciones
 
 {} turned {} on for {}
 {} activó «{}» para {}
+
+Can’t open your passwords
+No se pueden abrir tus contraseñas
+
+Close all other copies of Passwords, then try again.
+Cierra las demás instancias de Passwords e inténtalo de nuevo.
+
+Enter your password.
+Escribe tu contraseña.
+
+Enter your previous login password to open the vault and use your current password from now on.
+Escribe tu contraseña de inicio de sesión anterior para abrir la bóveda y usar la actual en adelante.
+
+Files Kept
+Archivos conservados
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+¿Has cerrado las demás instancias de Passwords? Ya se puede recuperar el archivo.
+
+Keep Saved Vault
+Conservar la bóveda guardada
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+¿Abrir la última bóveda guardada? Passwords conservará la otra versión en un archivo aparte.
+
+Opening your passwords…
+Abriendo tus contraseñas…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords no puede leer el primer archivo. Crea una bóveda y conserva el archivo o cancela para restaurar una copia de seguridad.
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords no pudo mover el archivo sin terminar. Ambos archivos siguen intactos.
+
+Passwords is already open
+Passwords ya está abierto
+
+Passwords kept the original file at “{}”.
+Passwords conservó el original en «{}».
+
+Start New Vault
+Crear bóveda
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+La clave anterior sigue en el llavero de inicio de sesión. Passwords intentará eliminarla la próxima vez que abras la bóveda.
+
+The vault changed. Enter your password again.
+La bóveda ha cambiado. Vuelve a escribir tu contraseña.
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+Para abrir «{}», sal de Passwords, cambia el nombre de «passwords.vault» y copia este archivo como «passwords.vault» en la misma carpeta.
+
+Two saves found
+Se encontraron dos versiones
+
+Unfinished first save
+Primer guardado interrumpido
+
+Unfinished save
+Guardado interrumpido
+
+Unlock
+Desbloquear
+
+Unlock your login keyring and try again.
+Desbloquea el llavero de inicio de sesión e inténtalo de nuevo.
+
+Yes, Continue
+Sí, continuar
+
+Your login password changed
+Cambió tu contraseña de acceso
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+Una versión más reciente de Olo guardó «{}». Cierra Passwords, actualiza Olo y vuelve a abrir Passwords.
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords no puede leer «{}». Cierra Passwords y restaura «passwords.vault» desde una copia de seguridad. Para crear otra bóveda, mueve el archivo a otra carpeta y vuelve a abrir Passwords.
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords no pudo guardar el resultado de la última sincronización. Revisa los cambios en la próxima sincronización.
+
+Update Olo to open this vault
+Actualiza Olo para abrir esta bóveda

@@ -26970,3 +26970,87 @@ other: {n} раздела
 
 {} turned {} on for {}
 {} включил «{}» для агента {}
+
+Can’t open your passwords
+Не удалось открыть пароли
+
+Close all other copies of Passwords, then try again.
+Закройте все остальные экземпляры Passwords и повторите попытку.
+
+Enter your password.
+Введите пароль.
+
+Enter your previous login password to open the vault and use your current password from now on.
+Введите прежний пароль для входа, чтобы открыть сейф. В следующий раз используйте текущий пароль.
+
+Files Kept
+Сохранённые файлы
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+Вы закрыли все остальные экземпляры Passwords? Теперь можно восстановить файл.
+
+Keep Saved Vault
+Оставить сохранённый сейф
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+Открыть последний сохранённый сейф? Passwords оставит другую версию в отдельном файле.
+
+Opening your passwords…
+Открываем пароли…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords не может прочитать первый файл. Создайте новый сейф и оставьте файл или нажмите «Отмена», чтобы восстановить резервную копию.
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords не удалось переместить недописанный файл. Оба файла остались без изменений.
+
+Passwords is already open
+Passwords уже открыт
+
+Passwords kept the original file at “{}”.
+Passwords сохранил исходный файл в «{}».
+
+Start New Vault
+Создать сейф
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+Старый ключ ещё в связке ключей для входа. Passwords попробует удалить его при следующем открытии сейфа.
+
+The vault changed. Enter your password again.
+Сейф изменился. Введите пароль ещё раз.
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+Чтобы открыть «{}», закройте Passwords, переименуйте «passwords.vault» и скопируйте этот файл под именем «passwords.vault» в ту же папку.
+
+Two saves found
+Найдены две версии
+
+Unfinished first save
+Первое сохранение прервано
+
+Unfinished save
+Сохранение прервано
+
+Unlock
+Разблокировать
+
+Unlock your login keyring and try again.
+Разблокируйте связку ключей для входа и повторите попытку.
+
+Yes, Continue
+Да, продолжить
+
+Your login password changed
+Пароль для входа изменился
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+Файл «{}» сохранён в более новой версии Olo. Закройте Passwords, обновите Olo и снова откройте Passwords.
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords не может прочитать «{}». Закройте Passwords и восстановите «passwords.vault» из резервной копии. Чтобы создать новый сейф, переместите файл в другую папку и снова откройте Passwords.
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords не удалось сохранить результат последней синхронизации. Проверьте изменения при следующей синхронизации.
+
+Update Olo to open this vault
+Обновите Olo, чтобы открыть сейф

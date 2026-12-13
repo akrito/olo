@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-13
+
+### Open a vault after changing your login password
+
+*00:57* — Enter your previous login password once. Passwords opens the vault and uses your current password the next time.
+
+![Open a vault after changing your login password](2026-12-13/005713-open-a-vault-after-changing-your-login-password.png)
+
 ## 2026-12-12
 
 ### Screen Lock in Security

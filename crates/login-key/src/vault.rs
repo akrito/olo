@@ -28,6 +28,7 @@ pub fn vault_salt(path: &Path) -> io::Result<[u8; 16]> {
                     return Ok(salt);
                 }
                 b"TABV\x01" if file.metadata()?.len() >= 5 + 24 + 16 => {}
+                _ if header.starts_with(b"TABV") && header[4] > 2 => return Err(io::ErrorKind::Unsupported.into()),
                 _ => return Err(io::ErrorKind::InvalidData.into()),
             }
         }
@@ -86,7 +87,8 @@ mod tests {
         assert_eq!(vault_salt(&path).unwrap(), first);
         for bad in [b"TABV\x01".as_slice(), b"TABV\x02".as_slice(), b"TABV\x03", b"oops"] {
             fs::write(&path, bad).unwrap();
-            assert!(vault_salt(&path).is_err());
+            let kind = vault_salt(&path).unwrap_err().kind();
+            assert_eq!(kind == io::ErrorKind::Unsupported, bad == b"TABV\x03", "the login prompt must distinguish a newer vault");
             assert_eq!(fs::read(&path).unwrap(), bad);
         }
         let link = dir.path().join("link");

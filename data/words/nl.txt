@@ -26459,3 +26459,87 @@ other: {n} secties
 
 {} turned {} on for {}
 {} heeft ‘{}’ voor {} ingeschakeld
+
+Can’t open your passwords
+Kan uw wachtwoorden niet openen
+
+Close all other copies of Passwords, then try again.
+Sluit alle andere exemplaren van Passwords en probeer het opnieuw.
+
+Enter your password.
+Typ uw wachtwoord.
+
+Enter your previous login password to open the vault and use your current password from now on.
+Typ uw vorige aanmeldwachtwoord om de kluis te openen. Daarna gebruikt u uw huidige wachtwoord.
+
+Files Kept
+Bewaarde bestanden
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+Hebt u alle andere exemplaren van Passwords gesloten? U kunt het bestand nu herstellen.
+
+Keep Saved Vault
+Opgeslagen kluis houden
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+De laatst opgeslagen kluis openen? Passwords bewaart de andere versie in een apart bestand.
+
+Opening your passwords…
+Wachtwoorden openen…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords kan het eerste bestand niet lezen. Maak een nieuwe kluis en bewaar het bestand of annuleer om een reservekopie terug te zetten.
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords kon het onvoltooide bestand niet verplaatsen. Beide bestanden zijn ongewijzigd.
+
+Passwords is already open
+Passwords is al geopend
+
+Passwords kept the original file at “{}”.
+Passwords heeft het origineel bewaard in ‘{}’.
+
+Start New Vault
+Nieuwe kluis maken
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+De oude sleutel staat nog in uw aanmeldsleutelbos. De volgende keer dat u de kluis opent, probeert Passwords hem opnieuw te verwijderen.
+
+The vault changed. Enter your password again.
+De kluis is gewijzigd. Typ uw wachtwoord opnieuw.
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+Om ‘{}’ te openen, sluit u Passwords, geeft u ‘passwords.vault’ een andere naam en kopieert u dit bestand als ‘passwords.vault’ naar dezelfde map.
+
+Two saves found
+Twee versies gevonden
+
+Unfinished first save
+Eerste keer opslaan onderbroken
+
+Unfinished save
+Opslaan onderbroken
+
+Unlock
+Ontgrendelen
+
+Unlock your login keyring and try again.
+Ontgrendel uw aanmeldsleutelbos en probeer het opnieuw.
+
+Yes, Continue
+Ja, doorgaan
+
+Your login password changed
+Uw aanmeldwachtwoord is gewijzigd
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+Een nieuwere versie van Olo heeft ‘{}’ opgeslagen. Sluit Passwords, werk Olo bij en open Passwords opnieuw.
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords kan ‘{}’ niet lezen. Sluit Passwords en zet ‘passwords.vault’ terug uit een reservekopie. Voor een nieuwe kluis verplaatst u het bestand naar een andere map en opent u Passwords opnieuw.
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords kon het resultaat van de laatste synchronisatie niet opslaan. Controleer de wijzigingen bij de volgende synchronisatie.
+
+Update Olo to open this vault
+Werk Olo bij om deze kluis te openen

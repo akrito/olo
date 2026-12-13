@@ -26463,3 +26463,87 @@ other: {n} sections
 
 {} turned {} on for {}
 {} a activé « {} » pour {}
+
+Can’t open your passwords
+Impossible d’ouvrir vos mots de passe
+
+Close all other copies of Passwords, then try again.
+Fermez les autres instances de Passwords et réessayez.
+
+Enter your password.
+Saisissez votre mot de passe.
+
+Enter your previous login password to open the vault and use your current password from now on.
+Saisissez votre ancien mot de passe de connexion pour ouvrir le coffre. Vous utiliserez ensuite le mot de passe actuel.
+
+Files Kept
+Fichiers conservés
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+Avez-vous fermé les autres instances de Passwords ? Vous pouvez maintenant récupérer le fichier.
+
+Keep Saved Vault
+Garder le coffre enregistré
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+Ouvrir le dernier coffre enregistré ? Passwords conservera l’autre version dans un fichier distinct.
+
+Opening your passwords…
+Ouverture de vos mots de passe…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords ne peut pas lire le premier fichier. Créez un coffre en gardant le fichier ou annulez pour restaurer une sauvegarde.
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords n’a pas pu déplacer le fichier incomplet. Les deux fichiers sont inchangés.
+
+Passwords is already open
+Passwords est déjà ouvert
+
+Passwords kept the original file at “{}”.
+Passwords a conservé l’original dans « {} ».
+
+Start New Vault
+Créer un coffre
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+L’ancienne clé est encore dans votre trousseau de session. Passwords réessaiera de la supprimer à la prochaine ouverture.
+
+The vault changed. Enter your password again.
+Le coffre a changé. Saisissez à nouveau votre mot de passe.
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+Pour ouvrir « {} », quittez Passwords, renommez « passwords.vault » et copiez ce fichier sous le nom « passwords.vault » dans le même dossier.
+
+Two saves found
+Deux versions trouvées
+
+Unfinished first save
+Premier enregistrement interrompu
+
+Unfinished save
+Enregistrement interrompu
+
+Unlock
+Déverrouiller
+
+Unlock your login keyring and try again.
+Déverrouillez votre trousseau de session et réessayez.
+
+Yes, Continue
+Oui, continuer
+
+Your login password changed
+Votre mot de passe a changé
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+Une version plus récente d’Olo a enregistré « {} ». Quittez Passwords, mettez Olo à jour, puis rouvrez Passwords.
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords ne peut pas lire « {} ». Quittez Passwords et restaurez « passwords.vault » depuis une sauvegarde. Pour créer un coffre, déplacez le fichier dans un autre dossier et rouvrez Passwords.
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords n’a pas pu enregistrer le résultat de la dernière synchronisation. Vérifiez les changements à la prochaine synchronisation.
+
+Update Olo to open this vault
+Mettez Olo à jour pour ouvrir ce coffre

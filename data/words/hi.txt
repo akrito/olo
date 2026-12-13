@@ -26462,3 +26462,87 @@ other: {n} अनुभाग
 
 {} turned {} on for {}
 {0} ने {2} के लिए “{1}” चालू किया
+
+Can’t open your passwords
+आपके पासवर्ड नहीं खुल सके
+
+Close all other copies of Passwords, then try again.
+Passwords की बाकी सभी प्रतियाँ बंद करके फिर कोशिश करें।
+
+Enter your password.
+अपना पासवर्ड लिखें।
+
+Enter your previous login password to open the vault and use your current password from now on.
+तिजोरी खोलने के लिए पिछला लॉगिन पासवर्ड लिखें। आगे से आपका मौजूदा पासवर्ड काम करेगा।
+
+Files Kept
+रखी गई फ़ाइलें
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+क्या आपने Passwords की बाकी सभी प्रतियाँ बंद कर दी हैं? अब आप अधूरी फ़ाइल वापस पा सकते हैं।
+
+Keep Saved Vault
+सहेजी तिजोरी रखें
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+पिछली बार सहेजी गई तिजोरी खोलें? Passwords दूसरी प्रति अलग फ़ाइल में रखेगा।
+
+Opening your passwords…
+पासवर्ड खुल रहे हैं…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords पहली फ़ाइल नहीं पढ़ सका। फ़ाइल रखकर नई तिजोरी बनाएँ या बैकअप से वापस लाने के लिए रद्द करें।
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords अधूरी फ़ाइल को दूसरी जगह नहीं रख सका। दोनों फ़ाइलें जस की तस हैं।
+
+Passwords is already open
+Passwords पहले से खुला है
+
+Passwords kept the original file at “{}”.
+Passwords ने मूल फ़ाइल “{}” पर रखी है।
+
+Start New Vault
+नई तिजोरी बनाएँ
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+पुरानी कुंजी अब भी लॉगिन कीरिंग में है। अगली बार तिजोरी खुलने पर Passwords उसे हटाने की फिर कोशिश करेगा।
+
+The vault changed. Enter your password again.
+तिजोरी बदल गई है। पासवर्ड फिर से लिखें।
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+“{}” खोलने के लिए Passwords बंद करें, “passwords.vault” का नाम बदलें और इसी फ़ोल्डर में इस फ़ाइल की कॉपी “passwords.vault” नाम से रखें।
+
+Two saves found
+दो प्रतियाँ मिलीं
+
+Unfinished first save
+पहली बार सहेजना अधूरा रहा
+
+Unfinished save
+सहेजना अधूरा रहा
+
+Unlock
+लॉक खोलें
+
+Unlock your login keyring and try again.
+लॉगिन कीरिंग खोलकर फिर कोशिश करें।
+
+Yes, Continue
+हाँ, आगे बढ़ें
+
+Your login password changed
+लॉगिन पासवर्ड बदल गया है
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+“{}” को Olo के नए संस्करण में सहेजा गया था। Passwords बंद करके Olo अपडेट करें और फिर Passwords खोलें।
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords “{}” नहीं पढ़ सका। Passwords बंद करें और बैकअप से “passwords.vault” वापस लाएँ। नई तिजोरी बनाने के लिए फ़ाइल किसी दूसरे फ़ोल्डर में ले जाएँ और Passwords फिर खोलें।
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords पिछले सिंक का नतीजा नहीं सहेज सका। अगले सिंक में बदलावों की जाँच करें।
+
+Update Olo to open this vault
+यह तिजोरी खोलने के लिए Olo अपडेट करें

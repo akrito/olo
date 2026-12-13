@@ -8734,3 +8734,31 @@ use of the Token Pool
 {} took “{}” off the Status Board, from {}
 {} turned {} off for {}
 {} turned {} on for {}
+Can’t open your passwords
+Close all other copies of Passwords, then try again.
+Enter your password.
+Enter your previous login password to open the vault and use your current password from now on.
+Files Kept
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+Keep Saved Vault
+Open the last saved vault? Passwords will keep the other save in a separate file.
+Opening your passwords…
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords is already open
+Passwords kept the original file at “{}”.
+Start New Vault
+The old key is still in your login keyring. Passwords will try to remove it next time.
+The vault changed. Enter your password again.
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+Two saves found
+Unfinished first save
+Unfinished save
+Unlock
+Unlock your login keyring and try again.
+Yes, Continue
+Your login password changed
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Update Olo to open this vault

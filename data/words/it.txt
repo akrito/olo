@@ -26464,3 +26464,87 @@ other: {n} sezioni
 
 {} turned {} on for {}
 {} ha attivato “{}” per {}
+
+Can’t open your passwords
+Impossibile aprire le password
+
+Close all other copies of Passwords, then try again.
+Chiudi le altre istanze di Passwords e riprova.
+
+Enter your password.
+Inserisci la password.
+
+Enter your previous login password to open the vault and use your current password from now on.
+Inserisci la vecchia password di accesso per aprire la cassaforte e usare d’ora in poi quella attuale.
+
+Files Kept
+File conservati
+
+Have you closed all other copies of Passwords? Passwords can now recover the unfinished save.
+Hai chiuso le altre istanze di Passwords? Ora puoi recuperare il file.
+
+Keep Saved Vault
+Tieni la cassaforte salvata
+
+Open the last saved vault? Passwords will keep the other save in a separate file.
+Aprire l’ultima cassaforte salvata? Passwords conserverà l’altra versione in un file separato.
+
+Opening your passwords…
+Apertura delle password…
+
+Passwords can’t read the first save. Start a new vault and keep the file, or cancel to restore a backup.
+Passwords non può leggere il primo file. Crea una cassaforte e conserva il file o annulla per ripristinare una copia di sicurezza.
+
+Passwords couldn’t move the unfinished save. Both files are unchanged.
+Passwords non ha potuto spostare il file incompleto. Entrambi i file sono invariati.
+
+Passwords is already open
+Passwords è già aperto
+
+Passwords kept the original file at “{}”.
+Passwords ha conservato l’originale in “{}”.
+
+Start New Vault
+Crea cassaforte
+
+The old key is still in your login keyring. Passwords will try to remove it next time.
+La vecchia chiave è ancora nel portachiavi di accesso. Passwords riproverà a rimuoverla alla prossima apertura.
+
+The vault changed. Enter your password again.
+La cassaforte è cambiata. Inserisci di nuovo la password.
+
+To open “{}”, quit Passwords, move “passwords.vault” aside and copy this file to “passwords.vault” in the same folder.
+Per aprire “{}”, esci da Passwords, rinomina “passwords.vault” e copia questo file come “passwords.vault” nella stessa cartella.
+
+Two saves found
+Trovate due versioni
+
+Unfinished first save
+Primo salvataggio interrotto
+
+Unfinished save
+Salvataggio interrotto
+
+Unlock
+Sblocca
+
+Unlock your login keyring and try again.
+Sblocca il portachiavi di accesso e riprova.
+
+Yes, Continue
+Sì, continua
+
+Your login password changed
+La password di accesso è cambiata
+
+A newer version of Olo saved “{}”. Quit Passwords and update Olo, then open Passwords again.
+Una versione più recente di Olo ha salvato “{}”. Chiudi Passwords, aggiorna Olo e riapri Passwords.
+
+Passwords can’t read “{}”. Quit Passwords and restore “passwords.vault” from a backup. To start a new vault, move the file aside and open Passwords again.
+Passwords non può leggere “{}”. Chiudi Passwords e ripristina “passwords.vault” da una copia di sicurezza. Per creare una cassaforte, sposta il file in un’altra cartella e riapri Passwords.
+
+Passwords couldn’t record the last sync. Review the changes at the next sync.
+Passwords non ha potuto salvare il risultato dell’ultima sincronizzazione. Controlla le modifiche alla prossima sincronizzazione.
+
+Update Olo to open this vault
+Aggiorna Olo per aprire la cassaforte
