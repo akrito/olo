@@ -369,7 +369,7 @@ impl crate::Passwords {
     pub(crate) fn capture(&mut self) -> Capture {
         let manual = self.receiver.manual();
         let forget = manual || !self.lock.cached || self.opening.is_some();
-        let open = self.unlocked && !self.lock.locked && !forget;
+        let open = self.conn == crate::Conn::Ready && !self.lock.locked && !forget;
         self.close_store(forget);
         Capture { worker: self.store.carry(), generation: self.store.generation, open, manual, last_use: self.last_use }
     }

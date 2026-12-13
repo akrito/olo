@@ -516,7 +516,8 @@ fn reload_open(a: &mut Passwords, rx: mpsc::Receiver<Box<dyn std::any::Any + Sen
     while a.loading {
         event(a, false);
     }
-    assert!(a.unlocked);
+    // The first browser paint has moved focus from the password field to the list.
+    assert!(std::mem::take(&mut a.unlocked));
     let x = Exchange { login: [9; 16], serial: 1, old: 7, new: 8, server: std::process::id() as i32, replacing: Role::Server };
     passwords.change(Role::Passwords, x, Phase::Begin, None).unwrap();
     next(&passwords);
