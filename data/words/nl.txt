@@ -1,4 +1,4 @@
-# Olo in het Nederlands. The format: crates/kit-base/src/words.rs.
+# Olo in het Nederlands. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26699,3 +26699,69 @@ andere update
 
 Security Update
 beveiligingsupdate
+
+All Inboxes
+Alle postvakken IN
+
+Unread
+Ongelezen
+
+Starred
+Met ster
+
+Snoozed
+Uitgesteld
+
+Drafts
+Concepten
+
+All caught up
+Helemaal bij
+
+Nothing's in any inbox. New mail shows here as it comes.
+Alle postvakken IN zijn leeg. Nieuwe berichten verschijnen hier.
+
+Reply All
+Allen beantwoorden
+
+Delete for Good…
+Definitief verwijderen…
+
+Nothing to read
+Niets te lezen
+
+No message selected
+Geen bericht geselecteerd
+
+Mailboxes
+Postvakken
+
+Mail Archive
+Archief
+
+Anywhere
+Overal
+
+In
+In
+
+Subject
+Onderwerp
+
+Mail From
+Van
+
+Mail To
+Aan
+
+nothing found
+niets gevonden
+
+Found on this computer
+Op deze computer gevonden
+
+Search on Server
+Op server zoeken
+
+Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
+Hier staan alleen de nieuwste berichten van elk postvak. Zoek oudere berichten op de server of zoek met ‘in:anywhere’ in alle hier bewaarde berichten.

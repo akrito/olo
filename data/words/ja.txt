@@ -1,4 +1,4 @@
-# Olo 日本語版. The format: crates/kit-base/src/words.rs.
+# Olo 日本語版. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26445,3 +26445,69 @@ Other Update
 
 Security Update
 セキュリティ更新
+
+All Inboxes
+すべての受信箱
+
+Unread
+未読
+
+Starred
+スター付き
+
+Snoozed
+スヌーズ中
+
+Drafts
+下書き
+
+All caught up
+新着メールはありません
+
+Nothing's in any inbox. New mail shows here as it comes.
+すべての受信箱が空です。新しいメールが届くとここに表示されます。
+
+Reply All
+全員に返信
+
+Delete for Good…
+完全に削除…
+
+Nothing to read
+読むメールはありません
+
+No message selected
+メールが選択されていません
+
+Mailboxes
+メールボックス
+
+Mail Archive
+アーカイブ
+
+Anywhere
+すべての場所
+
+In
+検索場所
+
+Subject
+件名
+
+Mail From
+差出人
+
+Mail To
+宛先
+
+nothing found
+見つかりません
+
+Found on this computer
+このコンピュータ上の結果
+
+Search on Server
+サーバで検索
+
+Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
+ここには各メールボックスの最新のメールだけが保存されます。古いメールはサーバで検索してください。「in:anywhere」で、ここに保存されたすべてのメールを検索できます。

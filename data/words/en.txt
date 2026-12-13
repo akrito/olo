@@ -8814,3 +8814,25 @@ Checked {}. Check again with {}.
 New Version
 Other Update
 Security Update
+All Inboxes
+Unread
+Starred
+Snoozed
+Drafts
+All caught up
+Nothing's in any inbox. New mail shows here as it comes.
+Reply All
+Delete for Good…
+Nothing to read
+No message selected
+Mailboxes
+Mail Archive
+Anywhere
+In
+Subject
+Mail From
+Mail To
+nothing found
+Found on this computer
+Search on Server
+Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.

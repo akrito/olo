@@ -1,4 +1,4 @@
-# Olo 한국어판. The format: crates/kit-base/src/words.rs.
+# Olo 한국어판. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26445,3 +26445,69 @@ Other Update
 
 Security Update
 보안 업데이트
+
+All Inboxes
+모든 받은편지함
+
+Unread
+읽지 않음
+
+Starred
+별표편지함
+
+Snoozed
+다시 알림
+
+Drafts
+임시보관함
+
+All caught up
+새 메일이 없습니다
+
+Nothing's in any inbox. New mail shows here as it comes.
+모든 받은편지함이 비어 있습니다. 새 메일이 오면 여기에 표시됩니다.
+
+Reply All
+전체 답장
+
+Delete for Good…
+영구 삭제…
+
+Nothing to read
+읽을 메일 없음
+
+No message selected
+선택한 메일 없음
+
+Mailboxes
+편지함
+
+Mail Archive
+보관함
+
+Anywhere
+모든 위치
+
+In
+위치
+
+Subject
+제목
+
+Mail From
+보낸 사람
+
+Mail To
+받는 사람
+
+nothing found
+검색 결과 없음
+
+Found on this computer
+이 컴퓨터에서 찾은 결과
+
+Search on Server
+서버에서 검색
+
+Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
+여기에는 각 편지함의 최신 메일만 저장됩니다. 이전 메일은 서버에서 검색하세요. 여기에 저장된 모든 메일을 검색하려면 “in:anywhere”를 입력하세요.

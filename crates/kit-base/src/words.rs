@@ -560,21 +560,27 @@ pub fn menu_path(path: &[&'static str]) -> String {
 /// `text` (as the code writes it, in English) in the language chosen:
 /// itself in English, and where the language has no word for it.
 pub fn tr(text: &'static str) -> &'static str {
+    tr_keyed(text, text)
+}
+
+/// Look up `key` when the same English word needs two translations.
+/// Show `english` in English or if the catalog lacks this key.
+pub fn tr_keyed(key: &'static str, english: &'static str) -> &'static str {
     let translated = if TRANSLATING.load(Ordering::Acquire) {
         let now = NOW.read().unwrap_or_else(|e| e.into_inner());
-        now.as_ref().and_then(|c| c.words.get(text)).map(|e| e.text).filter(|t| !t.is_empty())
+        now.as_ref().and_then(|c| c.words.get(key)).map(|e| e.text).filter(|t| !t.is_empty())
     } else {
         None
     };
-    let out = translated.unwrap_or(text);
+    let out = translated.unwrap_or(english);
     // (One load when nothing watches, as before it was `seen`'s.)
     if watched() {
-        seen(text);
+        seen(key);
         said(out);
         if translated.is_some() {
             remember_resolved(out);
         } else if auditing() && TRANSLATING.load(Ordering::Acquire) {
-            remember(&MISSING, text);
+            remember(&MISSING, out);
         }
     }
     out
@@ -993,10 +999,14 @@ mod tests {
     /// sets the language: it's the program's.)
     #[test]
     fn words_in_a_language_and_back() {
+        assert_eq!(tr_keyed("Mail Archive", "Archive"), "Archive");
         assert_eq!((tr("Cancel"), count(1, "{n} item", "{n} items"), count(3, "{n} item", "{n} items")), ("Cancel", "1 item".to_owned(), "3 items".to_owned()));
         assert!(set("de") && !set("de_DE"));
         assert_eq!(current().code, "de");
         assert_eq!(tr("Cancel"), "Abbrechen");
+        assert_eq!(tr_keyed("Mail Archive", "Archive"), "Archiv");
+        assert_eq!(tr("Archive"), "Archivieren");
+        assert_eq!(tr_keyed("Missing mailbox key", "Archive"), "Archive");
         assert_eq!(tr("A word no catalog has"), "A word no catalog has");
         assert_eq!(crate::tr!("A word no catalog has, {} times", 3), "A word no catalog has, 3 times");
         assert!(set("") && current().code == "en");

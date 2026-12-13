@@ -2442,9 +2442,8 @@ impl Mail {
             }
         }
         let mut go = olo_kit::history::go_items(Menu::new("Go"), self.places.can_back(), self.places.can_forward()).separator();
-        for (i, g) in Gathered::ALL.into_iter().enumerate() {
-            let _ = i;
-            go = go.item(g.name(), format!("place:{}", g.id())).checked(self.settings.place == Place::All { of: g });
+        for g in Gathered::ALL {
+            go = go.item(olo_kit::SharedString::new(mailboxes::label(g)), format!("place:{}", g.id())).english(g.name()).checked(self.settings.place == Place::All { of: g });
         }
         go = go.separator().item("Next Conversation", "next").keys("J").item("Previous Conversation", "previous").keys("K");
         vec![
@@ -2572,20 +2571,21 @@ fn apply(book: &mut Book, ops: &[Op]) {
 /// The search field's filters, as Mail reads them (`book::Query`).
 fn facets() -> Vec<olo_kit::search::Facet> {
     use olo_kit::search::Facet;
+    use olo_kit::words::{tr, tr_keyed};
     vec![
-        Facet::new("is", "Status").value("unread", "Unread", None).value("read", "Read", None).value("starred", "Starred", None).typed_only(),
-        Facet::new("has", "Has").value("attachment", "Attachments", None).typed_only(),
-        Facet::new("in", "In")
-            .value("inbox", "Inbox", None)
-            .value("sent", "Sent", None)
-            .value("drafts", "Drafts", None)
-            .value("archive", "Archive", None)
-            .value("trash", "Trash", None)
-            .value("anywhere", "Anywhere", None)
+        Facet::new("is", tr("Status")).value("unread", tr("Unread"), None).value("read", tr("Read"), None).value("starred", tr("Starred"), None).typed_only(),
+        Facet::new("has", tr("Has")).value("attachment", tr("Attachments"), None).typed_only(),
+        Facet::new("in", tr("In"))
+            .value("inbox", tr("Inbox"), None)
+            .value("sent", tr("Sent"), None)
+            .value("drafts", tr("Drafts"), None)
+            .value("archive", mailboxes::label(Gathered::Archive), None)
+            .value("trash", tr("Trash"), None)
+            .value("anywhere", tr("Anywhere"), None)
             .typed_only(),
-        Facet::new("from", "From").typed_only(),
-        Facet::new("to", "To").typed_only(),
-        Facet::new("subject", "Subject").typed_only(),
+        Facet::new("from", tr_keyed("Mail From", "From")).typed_only(),
+        Facet::new("to", tr_keyed("Mail To", "To")).typed_only(),
+        Facet::new("subject", tr("Subject")).typed_only(),
     ]
 }
 

@@ -289,7 +289,7 @@ pub fn body(v: &mut Mail, cx: &mut Cx<Mail>) -> Element {
 /// several accounts: its address).
 pub fn place_name(v: &Mail, place: &Place) -> String {
     match place {
-        Place::All { of } => olo_kit::words::tr(of.name()).to_owned(),
+        Place::All { of } => crate::mailboxes::label(*of).to_owned(),
         Place::Folder { account, folder } => {
             let a = v.book.account(account);
             let name = a.and_then(|a| v.book.accounts[a].folders.iter().find(|f| f.name == *folder)).map(|f| f.shown()).unwrap_or_else(|| folder.clone());

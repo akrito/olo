@@ -48,6 +48,14 @@ impl Mail {
     }
 }
 
+/// The archive is a mailbox here. The reader's Archive button is a command.
+pub fn label(mailbox: Gathered) -> &'static str {
+    match mailbox {
+        Gathered::Archive => olo_kit::words::tr_keyed("Mail Archive", "Archive"),
+        other => olo_kit::words::tr(other.name()),
+    }
+}
+
 fn lines(v: &Mail) -> Vec<Line> {
     let mut out = Vec::new();
     for g in Gathered::ALL {
@@ -56,7 +64,7 @@ fn lines(v: &Mail) -> Vec<Line> {
             Gathered::Snoozed | Gathered::Drafts => v.book.list(&place).len(),
             _ => v.book.unread(&place),
         };
-        out.push(Line::Place { label: olo_kit::words::tr(g.name()).to_owned(), place, count });
+        out.push(Line::Place { label: label(g).to_owned(), place, count });
     }
     for (ai, a) in v.book.accounts.iter().enumerate() {
         let id = a.account.id();

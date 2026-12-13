@@ -18397,6 +18397,11 @@ is a new line, `#` a comment.
 - **Words given as plain text but always the app's own** (an alert's
   title, message and buttons; a Preferences box's title) are found by
   what they say (`of_text`).
+- **Two meanings of one English word.** Use
+  `words::tr_keyed("Mail Archive", "Archive")` for the mailbox and
+  `words::tr("Archive")` for the command. The first argument is the
+  catalog key that `tools/dev/words gather` collects. The second is
+  what Olo shows in English or when the translation is missing.
 - **A sentence with parts**: `tr!("Updated {} ago", when)` (the
   catalog's translation may order them, `{1}` before `{0}`);
   **one that counts**: `words::count(n, "{n} window", "{n} windows")`.

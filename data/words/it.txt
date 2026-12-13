@@ -1,4 +1,4 @@
-# Olo in italiano. The format: crates/kit-base/src/words.rs.
+# Olo in italiano. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26704,3 +26704,69 @@ altro aggiornamento
 
 Security Update
 aggiornamento di sicurezza
+
+All Inboxes
+Tutte le caselle in arrivo
+
+Unread
+Non letti
+
+Starred
+Speciali
+
+Snoozed
+Posticipati
+
+Drafts
+Bozze
+
+All caught up
+Tutto in ordine
+
+Nothing's in any inbox. New mail shows here as it comes.
+Tutte le caselle in arrivo sono vuote. I nuovi messaggi appariranno qui.
+
+Reply All
+Rispondi a tutti
+
+Delete for Good…
+Elimina definitivamente…
+
+Nothing to read
+Niente da leggere
+
+No message selected
+Nessun messaggio selezionato
+
+Mailboxes
+Caselle
+
+Mail Archive
+Archivio
+
+Anywhere
+Ovunque
+
+In
+In
+
+Subject
+Oggetto
+
+Mail From
+Da
+
+Mail To
+A
+
+nothing found
+nessun risultato
+
+Found on this computer
+Su questo computer
+
+Search on Server
+Cerca sul server
+
+Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
+Qui sono conservati solo i messaggi più recenti di ogni casella. Cerca gli altri sul server o usa “in:anywhere” per cercare in tutti i messaggi salvati qui.

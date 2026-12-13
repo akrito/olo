@@ -1,4 +1,4 @@
-# Olo हिन्दी में. The format: crates/kit-base/src/words.rs.
+# Olo हिन्दी में. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26702,3 +26702,69 @@ Other Update
 
 Security Update
 सुरक्षा अपडेट
+
+All Inboxes
+सभी इनबॉक्स
+
+Unread
+बिना पढ़े
+
+Starred
+तारे वाले
+
+Snoozed
+बाद के लिए
+
+Drafts
+ड्राफ़्ट
+
+All caught up
+कोई नया मेल नहीं
+
+Nothing's in any inbox. New mail shows here as it comes.
+सभी इनबॉक्स खाली हैं। नया मेल आते ही यहाँ दिखेगा।
+
+Reply All
+सभी को जवाब दें
+
+Delete for Good…
+हमेशा के लिए मिटाएँ…
+
+Nothing to read
+पढ़ने के लिए कुछ नहीं
+
+No message selected
+कोई संदेश नहीं चुना
+
+Mailboxes
+मेलबॉक्स
+
+Mail Archive
+संग्रह
+
+Anywhere
+कहीं भी
+
+In
+इनमें
+
+Subject
+विषय
+
+Mail From
+प्रेषक
+
+Mail To
+प्राप्तकर्ता
+
+nothing found
+कुछ नहीं मिला
+
+Found on this computer
+इस कंप्यूटर पर मिला
+
+Search on Server
+सर्वर पर खोजें
+
+Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
+यहाँ हर मेलबॉक्स के केवल सबसे नए संदेश रखे जाते हैं। पुराने संदेशों के लिए सर्वर पर खोजें या यहाँ रखे सभी संदेशों में खोजने के लिए “in:anywhere” लिखें।

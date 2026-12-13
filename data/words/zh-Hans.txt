@@ -1,4 +1,4 @@
-# Olo 简体中文. The format: crates/kit-base/src/words.rs.
+# Olo 简体中文. The format: crates/kit-base/src/words.rs. “Mail Archive” names the mailbox. “Archive” is the command.
 # Every word of en.txt; those the same as in English (names, paths) as themselves.
 
 ! needs a whole number
@@ -26445,3 +26445,69 @@ Other Update
 
 Security Update
 安全更新
+
+All Inboxes
+所有收件箱
+
+Unread
+未读
+
+Starred
+已加星标
+
+Snoozed
+已延后
+
+Drafts
+草稿
+
+All caught up
+没有新邮件
+
+Nothing's in any inbox. New mail shows here as it comes.
+所有收件箱均为空。新邮件到达后会显示在这里。
+
+Reply All
+全部回复
+
+Delete for Good…
+永久删除…
+
+Nothing to read
+没有可读邮件
+
+No message selected
+未选择邮件
+
+Mailboxes
+邮箱
+
+Mail Archive
+归档邮件
+
+Anywhere
+所有位置
+
+In
+位置
+
+Subject
+主题
+
+Mail From
+发件人
+
+Mail To
+收件人
+
+nothing found
+未找到结果
+
+Found on this computer
+本机搜索结果
+
+Search on Server
+在服务器上搜索
+
+Only each mailbox's newest mail is kept here: search on the server for the rest, or everywhere kept with “in:anywhere”.
+本机只保存每个邮箱中最新的邮件。要查找更早的邮件，请在服务器上搜索。输入“in:anywhere”可搜索本机保存的所有邮件。

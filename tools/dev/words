@@ -112,7 +112,7 @@ LITERAL = re.compile(CALLS + r'\(\s*(?:[a-z_&.]+,\s*)?"((?:[^"\\]|\\.)+)"')
 DASHBOARD = re.compile(r'Card::new\(\s*[^,()]+,\s*"((?:[^"\\]|\\.)+)"|(?<![\w!])\(\s*"((?:[^"\\]|\\.)+)"\.into\(\),')
 # Words asked for by name (`tr!`, `words::tr`, `en!`…): words, however
 # they look ("tidying" alone too, which a widget's literal wouldn't be).
-ASKED = re.compile(r'(?:\b(?:tr!|words::tr|words::of_text|en!|words::en)|(?<![\w:])tr)\(\s*"((?:[^"\\]|\\.)+)"')
+ASKED = re.compile(r'(?:\b(?:tr!|words::tr(?:_keyed)?|words::of_text|en!|words::en)|(?<![\w:])tr(?:_keyed)?)\(\s*"((?:[^"\\]|\\.)+)"')
 # A sentence that counts is known by its other form, the last of a
 # call's two words with `{n}` in it (`words::count(n, "1 window", "{n}
 # windows")`, `count(` brought in by a `use`, an app's own `counted(`).
@@ -219,6 +219,7 @@ def self_test():
         os.makedirs(os.path.join(d, "apps/x/src"))
         open(os.path.join(d, "apps/x/src/main.rs"), "w").write(
             "fn panel() {\n"
+            '    words::tr_keyed("Mail Archive", "Archive");\n'
             "    let button = |label: &'static str, what: Do| {\n"
             "        let on = on.clone();\n"
             "        Button::new(label).on_click(move |_, cx| on(&what, cx))\n"
@@ -236,11 +237,11 @@ def self_test():
             found, _ = in_code()
         finally:
             ROOT = kept
-    want, never = {"Undo Move", "Try Again", "Disk space"}, {"not shown"}
+    want, never = {"Undo Move", "Try Again", "Disk space", "Mail Archive"}, {"not shown", "Archive"}
     missed, wrong = want - found, never & found
     if missed or wrong:
         sys.exit(f"words self-test: FAIL: missed {sorted(missed)}, gathered {sorted(wrong)}")
-    print("words self-test: PASS (a closure's and a function's words gathered; an id's not)")
+    print("words self-test: PASS (gathered widget labels and the mailbox key, skipped the id and fallback)")
     for path in sorted(glob.glob(os.path.join(WORDS, "*.txt"))):
         lang = os.path.basename(path)[:-4]
         if lang != "en":
