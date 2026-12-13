@@ -532,8 +532,8 @@ A look at the infrared camera can stand for your password: sudo in Terminal, adm
 A lot of room
 較多留白
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-傳訊息不能讓它繼續：請在下方它的終端機裡輸入你的許可。
+A message won’t let it go on. Type the go-ahead in its terminal.
+傳訊息不能讓它繼續：請在它的終端機裡輸入你的許可。
 
 A mirror failed ({}): {}
 鏡像站出錯（{}）：{}
@@ -26884,7 +26884,7 @@ Make {} the lead?
 Passwordless sudo
 免密碼 sudo
 
-Read only fork
+Read-only fork
 唯讀分支
 
 The agent restarts when idle to apply this change.
@@ -26973,3 +26973,18 @@ SSH uses Olo Passwords in this session.
 
 SSH uses 1Password in this session.
 本次工作階段中 SSH 使用 1Password。
+
+Focus Request
+將焦點移至要求
+
+Provider busy
+供應商忙碌中
+
+Refusals ({})…
+拒絕（{}）…
+
+Review Request
+檢視要求
+
+Review Request…
+檢視要求…

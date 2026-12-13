@@ -538,8 +538,8 @@ A look at the infrared camera can stand for your password: sudo in Terminal, adm
 A lot of room
 Большой отступ
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-Сообщение не позволит ему продолжить: введите своё разрешение в его терминале ниже.
+A message won’t let it go on. Type the go-ahead in its terminal.
+Сообщение не позволит ему продолжить: введите своё разрешение в его терминале.
 
 A mirror failed ({}): {}
 Ошибка зеркала ({}): {}
@@ -27670,7 +27670,7 @@ Make {} the lead?
 Passwordless sudo
 sudo без пароля
 
-Read only fork
+Read-only fork
 Копия только для чтения
 
 The agent restarts when idle to apply this change.
@@ -27759,3 +27759,18 @@ SSH uses Olo Passwords in this session.
 
 SSH uses 1Password in this session.
 В этом сеансе SSH использует 1Password.
+
+Focus Request
+Перейти к запросу
+
+Provider busy
+Провайдер занят
+
+Refusals ({})…
+Отказы ({})…
+
+Review Request
+Проверить запрос
+
+Review Request…
+Проверить запрос…

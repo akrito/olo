@@ -534,8 +534,8 @@ Un regard vers la caméra infrarouge peut remplacer votre mot de passe : sudo 
 A lot of room
 Beaucoup d’espace
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-Un message ne lui permettra pas de continuer : tapez votre feu vert dans son terminal, ci-dessous.
+A message won’t let it go on. Type the go-ahead in its terminal.
+Un message ne lui permettra pas de continuer : tapez votre feu vert dans son terminal.
 
 A mirror failed ({}): {}
 Un miroir a échoué ({}) : {}
@@ -27149,7 +27149,7 @@ Désigner {} comme agent principal ?
 Passwordless sudo
 sudo sans mot de passe
 
-Read only fork
+Read-only fork
 Copie en lecture seule
 
 The agent restarts when idle to apply this change.
@@ -27238,3 +27238,18 @@ SSH utilise Olo Passwords dans cette session.
 
 SSH uses 1Password in this session.
 SSH utilise 1Password dans cette session.
+
+Focus Request
+Placer le focus sur la demande
+
+Provider busy
+Fournisseur occupé
+
+Refusals ({})…
+Refus ({})…
+
+Review Request
+Examiner la demande
+
+Review Request…
+Examiner la demande…

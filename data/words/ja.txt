@@ -532,8 +532,8 @@ A look at the infrared camera can stand for your password: sudo in Terminal, adm
 A lot of room
 広め
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-メッセージでは先に進めません。下のターミナルで許可を入力してください。
+A message won’t let it go on. Type the go-ahead in its terminal.
+メッセージでは先に進めません。ターミナルで許可を入力してください。
 
 A mirror failed ({}): {}
 ミラーでエラー（{}）：{}
@@ -26884,7 +26884,7 @@ Make {} the lead?
 Passwordless sudo
 パスワードなしの sudo
 
-Read only fork
+Read-only fork
 読み取り専用の分岐
 
 The agent restarts when idle to apply this change.
@@ -26973,3 +26973,18 @@ SSH uses Olo Passwords in this session.
 
 SSH uses 1Password in this session.
 このセッションでは SSH は 1Password を使います。
+
+Focus Request
+リクエストにフォーカス
+
+Provider busy
+プロバイダーがビジーです
+
+Refusals ({})…
+拒否（{}）…
+
+Review Request
+リクエストを確認
+
+Review Request…
+リクエストを確認…

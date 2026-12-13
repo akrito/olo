@@ -43049,6 +43049,14 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   on the tab for Make It the Lead. Cancel is the default in both.
   A change of run, selection or host cancels the question. The previous lead keeps
   running after the fork takes over.
+  The tab shows answer buttons beside a complete request when the
+  command and question fit. Review Request… shows longer commands
+  and extra conditions in a window. If the host could only read part
+  of the request, answer it in Terminal. Agent ▸ Focus Request gives
+  Return to the request. It opens the review or chooses the one-time
+  answer when the whole request is visible and the program offers it.
+  Changing the selection, run or request retires that focus and any
+  pending answer. Stop belongs to the countdown that showed it.
 - **The message bar's Attach…** (`attachments.rs`) chooses files
   (shown as Mail's composer shows them, each with its ✕); sent, they
   are put in the agent's folder first by a paste's road

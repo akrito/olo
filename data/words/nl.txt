@@ -534,8 +534,8 @@ U kunt met de infraroodcamera in plaats van uw wachtwoord sudo in Terminal, behe
 A lot of room
 Veel ruimte
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-Een bericht laat het niet verdergaan: typ je akkoord in zijn terminal, hieronder.
+A message won’t let it go on. Type the go-ahead in its terminal.
+Een bericht laat het niet verdergaan: typ je akkoord in zijn terminal.
 
 A mirror failed ({}): {}
 Een spiegelserver gaf een fout ({}): {}
@@ -27145,7 +27145,7 @@ Make {} the lead?
 Passwordless sudo
 sudo zonder wachtwoord
 
-Read only fork
+Read-only fork
 Alleen-lezenkopie
 
 The agent restarts when idle to apply this change.
@@ -27234,3 +27234,18 @@ SSH gebruikt Olo Passwords in deze sessie.
 
 SSH uses 1Password in this session.
 SSH gebruikt 1Password in deze sessie.
+
+Focus Request
+Focus op verzoek zetten
+
+Provider busy
+Aanbieder bezet
+
+Refusals ({})…
+Weigeringen ({})…
+
+Review Request
+Verzoek beoordelen
+
+Review Request…
+Verzoek beoordelen…

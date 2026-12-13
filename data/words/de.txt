@@ -534,8 +534,8 @@ Ein Blick in die Infrarotkamera kann Ihr Passwort ersetzen: sudo im Terminal, Ad
 A lot of room
 Viel Platz
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-Eine Nachricht lässt es nicht weitermachen: Geben Sie Ihre Zustimmung unten in seinem Terminal ein.
+A message won’t let it go on. Type the go-ahead in its terminal.
+Eine Nachricht lässt es nicht weitermachen: Geben Sie Ihre Zustimmung in seinem Terminal ein.
 
 A mirror failed ({}): {}
 Ein Spiegelserver ist fehlgeschlagen ({}): {}
@@ -27131,7 +27131,7 @@ Full Permissions updated.
 Volle Rechte wurden geändert.
 
 Full Permissions…
-Volle Rechte…
+Volle Rechte …
 
 Keep It Going paused
 Weitermachen lassen pausiert
@@ -27145,7 +27145,7 @@ Soll {} die Leitung übernehmen?
 Passwordless sudo
 sudo ohne Passwort
 
-Read only fork
+Read-only fork
 Schreibgeschützte Kopie
 
 The agent restarts when idle to apply this change.
@@ -27234,3 +27234,18 @@ In dieser Sitzung verwendet SSH Olo Passwords.
 
 SSH uses 1Password in this session.
 In dieser Sitzung verwendet SSH 1Password.
+
+Focus Request
+Fokus auf die Anfrage setzen
+
+Provider busy
+Anbieter ausgelastet
+
+Refusals ({})…
+Ablehnungen ({}) …
+
+Review Request
+Anfrage prüfen
+
+Review Request…
+Anfrage prüfen …

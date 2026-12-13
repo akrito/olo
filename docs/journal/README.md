@@ -24,6 +24,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Changing the SSH agent in Security](2026-12-13/074141-changing-the-ssh-agent-in-security.png)
 
+### Requests in Olo Agent Armada’s Agent tab
+
+*07:38* — The heading shows what sam is doing. Settings and Actions sit beside it. The current request sits above the terminal, with the earlier refusal and the remaining sudo time on separate lines. Longer commands open in Review Request.
+
+![Requests in Olo Agent Armada’s Agent tab](2026-12-13/073823-requests-in-olo-agent-armada-s-agent-tab.png)
+
 ### Unlock Passwords with the screen
 
 *06:20* — With Unlock with the Screen on, your login password opens the vault when you unlock the screen. If you chose File ▸ Lock in Passwords, the vault stays locked.

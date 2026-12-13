@@ -11,6 +11,7 @@ mod activity_preview;
 mod activity_tab;
 mod advanced;
 mod agent_head;
+mod agent_request;
 mod arrivals;
 mod assets;
 mod attachments;
@@ -496,13 +497,15 @@ enum Msg {
     PtyCopied { tree_id: String, handle: String, pty_id: String, text: String },
     PtyResized(u16, u16),
     Message(message_row::MessageMsg),
-    ApproveChoice(String, usize, bool),
+    ApproveChoice(Arc<agent_request::Standing>, usize),
+    ReviewRequest(Arc<agent_request::Standing>),
+    ShowRefusal,
     /// Stop in Auto Approve's countdown of the agent shown: over its box (its approval id),
     /// or over its hook's request (its number) where no box is tied to it.
-    StopAutoAnswer(String, Option<u64>),
+    StopAutoAnswer(agent_head::Run, String, Option<u64>),
     /// The keyboard to the agent's terminal: its box is answered there (an unread box's
     /// card, `ApprovalBox::unread`).
-    AnswerInTerminal,
+    AnswerInTerminal(Arc<agent_request::Standing>),
     /// A second of a countdown gone.
     CountdownTick,
     StartAgent,
@@ -932,6 +935,9 @@ struct ArmadaApp {
     unlocked_terminals: HashSet<String>,
     /// Each agent's Advanced… window while it is open, by the same key.
     advanced_windows: HashMap<String, olo_kit::WindowHandle<advanced::AdvancedWindow>>,
+    request_focus: bool,
+    standing: Option<Arc<agent_request::Standing>>,
+    review: Option<olo_kit::WindowHandle<agent_request::Review>>,
     asking: Option<agent_head::Asking>,
     startup_shown: Option<String>,
     details_window: Option<(olo_kit::WindowHandle<agent_head::Details>, agent_head::Details)>,
@@ -1254,6 +1260,9 @@ impl ArmadaApp {
             // login's too, start with none.)
             unlocked_terminals: saved.as_ref().filter(|_| olo_kit::moving::menus_offer()).map(|s| s.unlocked_terminals.iter().cloned().collect()).unwrap_or_default(),
             advanced_windows: HashMap::new(),
+            request_focus: false,
+            standing: None,
+            review: None,
             asking: None,
             startup_shown: None,
             details_window: None,
@@ -2558,12 +2567,16 @@ impl ArmadaApp {
     }
 
     fn current_agent(&self) -> Option<AgentView> {
+        self.current_agent_ref().cloned()
+    }
+
+    fn current_agent_ref(&self) -> Option<&AgentView> {
         // (A file manager shown is in the agent's place: no agent's menu acts unseen.)
         if self.selected_files.is_some() {
             return None;
         }
         let sel = self.selected_agent.as_deref()?;
-        self.agents.iter().find(|a| a.handle == sel).cloned()
+        self.agents.iter().find(|a| a.handle == sel)
     }
 
     fn focused_reference_agent(&self, cx: &Cx<Self>) -> Option<&AgentView> {
@@ -2908,6 +2921,8 @@ impl ArmadaApp {
         }
         send_key = send_key.separator().submenu(function_keys);
         let menu = Menu::new("Agent")
+            .item("Focus Request", "agent.focus_request")
+            .enabled(self.tab == MainTab::Agent && cur.as_ref().is_some_and(|a| matches!(a.state, AgentState::WaitingApproval(_))))
             .item("Interrupt", "agent.interrupt")
             .key(".")
             .enabled(live && !is_ro_fork)
@@ -3911,8 +3926,9 @@ impl ArmadaApp {
     /// where it is answered: in its terminal, under the card, which its one button gives
     /// the keyboard. Nothing in it answers the box: nothing is typed into a box the daemon
     /// can't read, by anyone. `compact`: the tab is short (a tiled third), the card one row.
-    fn unread_box_card(&mut self, agent: &AgentView, box_info: &olo_armada_proto::ApprovalBox, avail_w: f32, compact: bool, single: bool, cx: &mut Cx<Self>) -> Element {
+    fn unread_box_card(&mut self, agent: &AgentView, which: Arc<agent_request::Standing>, avail_w: f32, compact: bool, single: bool, cx: &mut Cx<Self>) -> Element {
         use olo_kit::widgets::TextView;
+        let box_info = &which.request;
         let p = theme::palette();
         let shell = matches!(box_info.tool.as_deref(), Some("Bash" | "bash"));
         // (Every line of its words, blank ones too, as a copy of them should be: tabs as four
@@ -3950,7 +3966,7 @@ impl ArmadaApp {
             Some(tool) => olo_kit::tr!("{} asks to use {}", agent.handle, tool),
             None => olo_kit::tr!("{} asks for an approval", agent.handle),
         };
-        let mut button = Button::new(olo_kit::tr!("Answer in Terminal")).id("answer-in-terminal").default(self.page_default()).on_click(cx.msg(Msg::AnswerInTerminal));
+        let mut button = Button::new(olo_kit::tr!("Answer in Terminal")).id("answer-in-terminal").on_click(cx.msg(Msg::AnswerInTerminal(which.clone())));
         if compact {
             button = button.small();
             // (The title as wide as it is, to two fifths of the row, cut past that, never less
@@ -3987,7 +4003,10 @@ impl ArmadaApp {
         let advance = f32::from(style::text_width("0", style::MONO_SIZE, style::mono_font(FontWeight::NORMAL))).max(1.0);
         let cols = ((well_w / advance).floor() as usize).max(16);
         let wrapped = rows.iter().map(|r| r.chars().count().max(1).div_ceil(cols)).sum::<usize>().clamp(1, 4);
-        let mut body = vec![StringView::new(olo_kit::tr!("Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.")).small(true).wrap(true).into_element()];
+        let mut body = Vec::new();
+        if box_info.unread {
+            body.push(StringView::new(olo_kit::tr!("Its box is taller than its terminal, so it can’t be answered here: answer it in the terminal below.")).small(true).wrap(true).into_element());
+        }
         if let Some((left, told)) = self.counting(agent).filter(|(_, told)| told.approval_id == box_info.approval_id) {
             body.push(StringView::new(olo_kit::widgets::agent_marks::auto_answer_said(left, told.yes, false)).small(true).height(m::LABEL_ROW).into_element());
         }
@@ -4076,153 +4095,43 @@ impl ArmadaApp {
         let compact_h = cards_compact || (has_alert && avail_h < 350.0);
 
         let page = avail_w - self.page_insets();
-        let header_card = self.agent_head(&agent, page, compact_h, cx);
-
-        // (Tight in a short tab, the kit's own gap: 3 pt under 180 pt with an alert set the
-        // alert's edges almost on the header's and the terminal's, crowded in a horizontal
-        // third, and fits as well at 6.)
-        let stack_gap = if compact_h { m::TIGHT } else { m::STACK };
-        // Each row includes the gap below it. Keep a grant or the
-        // destination of a fork even when the head has to give way.
-        // The height sweep checks Send and the terminal through each fold.
-        const FOOT_ROOM: f32 = 68.0;
-        const BOX_ROOM: f32 = 68.0;
-        const HEAD_ROOM: f32 = 26.0;
-        const REFUSAL_ROOM: f32 = 38.0;
-        const FORK_ROOM: f32 = 42.0;
-        const BUSY_ROOM: f32 = 28.0;
         let box_standing = matches!(agent.state, AgentState::WaitingApproval(_));
-        let box_room = if box_standing { BOX_ROOM } else { 0.0 };
-        let refusal_room = if agent.refused.is_some() { REFUSAL_ROOM } else { 0.0 };
-        let fork_room = if access { FORK_ROOM } else { 0.0 };
-        let busy_gives_way = busy && avail_h < FOOT_ROOM + HEAD_ROOM + BUSY_ROOM + box_room + refusal_room + fork_room;
-        let head_gives_way = alerts > usize::from(busy) && avail_h < FOOT_ROOM + HEAD_ROOM + box_room + refusal_room + fork_room;
-        let refusal_gives_way = box_standing && avail_h < FOOT_ROOM + box_room + refusal_room + fork_room;
-        let mut col = div().flex().flex_col().gap(px(stack_gap)).size_full().children((!head_gives_way).then_some(header_card));
-        if let Some(until) = countdown {
-            col = col.child(self.access_banner(until, now, page, cx));
+        let stack_gap = if compact_h { m::TIGHT } else { m::STACK };
+        // Each row includes the gap to the next. Allow for the terminal
+        // and message bar, two lines of a scrollable request, and either
+        // banner. The height sweep checks the rounding at each fold.
+        const FOOT: f32 = 68.0;
+        const CALL: f32 = 68.0;
+        const NAME: f32 = HEAD_ROW + m::TIGHT;
+        const BANNER: f32 = NAME + 6.0;
+        let single = avail_h < FOOT + CALL + BANNER;
+        let inline = alerts > 1 && avail_h < FOOT + CALL + BANNER + 2.0 * NAME;
+        let mut col = div().flex().flex_col().gap(px(stack_gap)).size_full();
+        if inline {
+            col = col.child(self.short_head(&agent, page, now, cx));
+        } else {
+            col = col.child(self.agent_head(&agent, page, compact_h, cx));
+            if let Some(until) = countdown {
+                col = col.child(self.access_banner(until, now, page, cx));
+            }
+            if agent.lineage.read_only_fork {
+                col = col.child(self.fork_banner(&agent, page, cx));
+            }
+            if let Some(refused) = &agent.refused {
+                if box_standing || busy || cards_compact {
+                    let button = agent_head::refusals(refused, cx);
+                    let call = refused.last().map(olo_armada_proto::RefusedCall::first_line).unwrap_or_default();
+                    col = col.child(div().flex().flex_row().gap(px(m::SPACING)).items_center().w_full().child(button)
+                        .child(div().flex_1().min_w_0().child(StringView::new(call).mono(true).small(true).dim(true).cut(true).beside(style::PLAIN_SIZE).height(HEAD_ROW))));
+                } else if let Some(refusal) = self.refusal(&agent) {
+                    col = col.child(refusal.card());
+                }
+            }
         }
-        if agent.lineage.read_only_fork {
-            col = col.child(self.fork_banner(&agent, page, cx));
-        }
 
-        // Standing approval box as a clean BeOS alert: full 32pt BeOS card at normal height,
-        // compact 2-line BeOS alert strip on horizontal-third height so the terminal keeps readable rows!
-        if !matches!(agent.state, AgentState::WaitingApproval(ref b) if b.unread) {
-            self.unread_call = None;
-        }
-        if let AgentState::WaitingApproval(ref box_info) = agent.state
-            && box_info.unread
-        {
-            // With a grant or fork in the shortest tile, keep the whole
-            // call selectable in a one-line well above the terminal.
-            let single = access && avail_h < FOOT_ROOM + BOX_ROOM + FORK_ROOM;
-            let card = self.unread_box_card(&agent, box_info, page, cards_compact, single, cx);
-            col = col.child(card);
-        } else if let AgentState::WaitingApproval(ref box_info) = agent.state {
-            // (What the box asks, in its own words: its question as the title, anything it
-            // says besides (a repository its yes trusts too) under it, and the call itself in
-            // the well, whole where its hook gave it. A shell's command after "$ ", a file or
-            // an address as it is. Not "wants to run edit": 2026-12-07.)
-            let (question, besides) = approval_words(&box_info.summary);
-            // (A folder to trust is named once, in the well, where a long path wraps: the
-            // title asks of "this folder".)
-            let question = match box_info.command.as_deref() {
-                Some(folder) if box_info.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) && !folder.is_empty() => question.replace(folder, "this folder"),
-                _ => question,
-            };
-            let title = olo_kit::tr!("{} asks: {}", agent.handle, question);
-            // (Codex's box names no tool: its command is a shell's, after "$ " as it shows it.)
-            let shell = matches!(box_info.tool.as_deref(), Some("Bash" | "bash")) || (box_info.tool.is_none() && agent.cli == CliKind::Codex);
-            // (Each line of the call its own row: a heredoc, or Claude Code's description
-            // under a command. Four at most in the well, the rest counted; the compact strip
-            // shows the first.)
-            let cmd_rows = call_rows(box_info.command.as_deref().unwrap_or_default(), shell);
-            let cmd_first = cmd_rows.first().map(|first| if cmd_rows.len() > 1 { format!("{first} …") } else { first.clone() });
-
-            // Order buttons BeOS-style (reject left, persistent middle, safe Allow Once default right).
-            let mut ordered_choices: Vec<&olo_armada_proto::ApprovalChoice> = Vec::with_capacity(box_info.choices.len());
-            for ch in box_info.choices.iter().filter(|c| c.is_reject) {
-                ordered_choices.push(ch);
-            }
-            for ch in box_info.choices.iter().filter(|c| !c.is_reject && !c.safe_once) {
-                ordered_choices.push(ch);
-            }
-            for ch in box_info.choices.iter().filter(|c| c.safe_once) {
-                ordered_choices.push(ch);
-            }
-            if ordered_choices.is_empty() {
-                ordered_choices.extend(box_info.choices.iter());
-            }
-
-            let compact_approval = cards_compact;
-            let mut actions = button_row();
-            for ch in ordered_choices {
-                let clean_lbl = if box_info.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) { trust_button_label(ch) } else { clean_approval_button_label(ch, avail_w) };
-                let aid = box_info.approval_id.clone();
-                let idx = ch.index;
-                let changes = ch.changes_mode;
-                let mut btn = Button::new(clean_lbl).id(format!("approve-{idx}")).tip(olo_kit::tr!("Shortcut: choice {} ({})", ch.index, ch.label)).on_click(cx.msg(Msg::ApproveChoice(aid, idx, changes)));
-                if compact_approval {
-                    btn = btn.small();
-                }
-                if ch.safe_once {
-                    btn = btn.default(self.page_default());
-                }
-                actions = actions.child(btn);
-            }
-
-            let approval_card = if compact_approval {
-                let top_line = div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(m::TIGHT))
-                    .flex_1()
-                    .min_w_0()
-                    .child(status_mark_el(StatusMark::Warning, p.panel_background))
-                    // (The title takes the room it needs and no more, giving way (cut) where
-                    // the row is short down to what leaves the command its share: the command
-                    // was cut to "…" alone beside a long title, B4.)
-                    .child(div().flex_shrink().min_w(px(80.0)).child(StringView::new(title).bold(true).cut(true).height(m::LABEL_ROW)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex_shrink_0()
-                            .min_w(px(COMPACT_CALL_SHARE.min((avail_w * 0.3).max(80.0))))
-                            .child(StringView::new(cmd_first.unwrap_or_default()).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)),
-                    );
-                if avail_w >= 760.0 {
-                    // 8pt outer vertical padding = 1pt border + 4pt clearance + 3pt default button ring.
-                    olo_card_alert_compact(
-                        "approval-box-card",
-                        None,
-                        Some(WARNING_AMBER),
-                        div().flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).w_full().child(top_line).child(div().flex_shrink_0().child(actions)),
-                    )
-                } else {
-                    olo_card_alert_compact("approval-box-card", None, Some(WARNING_AMBER), div().flex().flex_col().gap(px(4.0)).w_full().child(top_line).child(actions))
-                }
-            } else {
-                let cmd_well = (!cmd_rows.is_empty()).then(|| call_rows_well("cmd-well", &cmd_rows));
-
-                let mut alert_body: Vec<Element> = Vec::new();
-                if !besides.is_empty() {
-                    alert_body.push(StringView::new(besides).small(true).dim(true).wrap(true).into_element());
-                }
-                // (Auto Approve's countdown over it, in the words over its terminal: one over
-                // this box, never a request no box is tied to.)
-                if let Some((left, told)) = self.counting(&agent).filter(|(_, told)| told.approval_id == box_info.approval_id) {
-                    alert_body.push(StringView::new(olo_kit::widgets::agent_marks::auto_answer_said(left, told.yes, false)).small(true).height(m::LABEL_ROW).into_element());
-                }
-                if let Some(cmd_well) = cmd_well {
-                    alert_body.push(cmd_well);
-                }
-                beos_alert_card("approval-box-card", "warning", WARNING_AMBER, title, alert_body, actions)
-            };
-            col = col.child(approval_card);
+        if let AgentState::WaitingApproval(ref b) = agent.state {
+            col = col.child(self.show_request(&agent, b, page, cards_compact, single, cx));
         } else if let AgentState::ProviderCapacity { ref provider, retry_after_secs, ref detail } = agent.state
-            && !busy_gives_way
         {
             let accent = warning_ink_on(p.panel_background, &p);
             let msg = match retry_after_secs {
@@ -4233,15 +4142,6 @@ impl ArmadaApp {
             // (A line as the other strips fold to, in a short tab.)
             col = col.child(if cards_compact { olo_card_compact("cap-notice-card", Some(WARNING_AMBER), None, words) } else { olo_card("cap-notice-card", Some(WARNING_AMBER), None, words) });
         }
-        if let Some(refused) = agent.refused.as_ref().filter(|_| !refusal_gives_way) {
-            // (Its lead: the agent above it in its tree, running, whose watch reads the
-            // refusal. One stopped, exited or never started is told nothing: a refusal
-            // reaches a lead by its watch alone, and its first wait begins at what stands
-            // then; said so, the person might wait on it.)
-            let has_lead = agent.parent_handle.as_deref().is_some_and(|lead| self.agents.iter().any(|a| a.tree_id == agent.tree_id && a.handle == lead && a.role.as_deref() != Some(TERMINAL_ROLE) && a.state.is_live()));
-            col = col.child(refused_card(&agent, refused, has_lead, cards_compact, avail_w, &p));
-        }
-
         let term_min_h = if has_alert && compact_h { 36.0 } else { 44.0 };
         // (Auto Approve counting down over its box, at the screen's top right with Stop, as
         // Rex Terminal has it: its own view.)
@@ -4253,7 +4153,8 @@ impl ArmadaApp {
         // measures in its own body, after this one, and says its rows moved
         // (`RowsChanged`) once this frame is drawn, so its rows as last measured cut the
         // band's first frame and the one after the text's size or the scale changes.)
-        let countdown = self.counting(&agent).map(|(left, told)| {
+        let countdown = self.counting(&agent).and_then(|(left, told)| {
+            let run = agent_head::Run::new(self, &agent)?;
             let scale = cx.scale_factor();
             let (top, row) = self.terminal.read(cx).row_grid(scale);
             let about = (told.approval_id.is_empty() && !told.words.is_empty()).then(|| (SharedString::from(told.words.clone()), (avail_w - 2.0 * m::SPACING - COUNTDOWN_BESIDES).clamp(120.0, 320.0)));
@@ -4261,15 +4162,15 @@ impl ArmadaApp {
                 Some(request) => format!("auto-answer-stop-request-{request}"),
                 None => format!("auto-answer-stop-{}", told.approval_id),
             };
-            div().absolute().right(px(m::SPACING)).top(px(top)).child(olo_kit::widgets::agent_marks::auto_answer_countdown(
+            Some(div().absolute().right(px(m::SPACING)).top(px(top)).child(olo_kit::widgets::agent_marks::auto_answer_countdown(
                 left,
                 told.yes,
                 avail_w < COUNTDOWN_SHORT,
                 about,
                 Some(row),
                 id,
-                cx.msg(Msg::StopAutoAnswer(told.approval_id, told.request)),
-            ))
+                cx.msg(Msg::StopAutoAnswer(run, told.approval_id, told.request)),
+            )))
         });
         col = col.child(div().relative().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()).children(countdown));
         if let Some(strip) = self.upload_strip(compact_h, cx) {
@@ -4918,6 +4819,7 @@ impl View for ArmadaApp {
                     self.message(Msg::ElevationChoose(minutes), cx);
                 }
             }
+            "agent.focus_request" => self.focus_request(cx),
             "agent.details" => self.open_details(),
             "agent.advanced" => self.message(Msg::OpenAdvanced, cx),
             "agent.harness" => {
@@ -5157,6 +5059,7 @@ impl View for ArmadaApp {
         let asked = self.asking_in_page();
         self.handle(msg, cx);
         self.check_question(cx);
+        self.retire_request(cx);
         self.keyboard_after(asked, cx);
         self.tell_hosts_dialog();
         self.say_where(cx);
@@ -6615,20 +6518,19 @@ impl ArmadaApp {
                 }
             }
             Msg::Message(msg) => self.message_msg(msg, cx),
-            Msg::ApproveChoice(approval_id, choice_index, allow_mode_change) => {
-                let Some(agent) = self.current_agent() else { return };
-                // (Its toast says the answer chosen, in the box's own words: "Approval sent."
-                // after "No, exit" to a folder's trust said the opposite of what was done.)
-                let chosen = match &agent.state {
-                    AgentState::WaitingApproval(b) if b.approval_id == approval_id => b.choices.iter().find(|c| c.index == choice_index).map(|c| c.label.clone()),
-                    _ => None,
-                };
-                let said = chosen.map_or_else(|| olo_kit::words::tr("Answer sent.").to_owned(), |label| olo_kit::tr!("Answered “{}”.", label));
-                self.run_daemon_action(Request::Approve { tree_id: agent.tree_id, handle: agent.handle, approval_id, choice_index, allow_mode_change, reason: None }, said, cx);
+            Msg::ApproveChoice(question, index) => self.answer(question, index, cx),
+            Msg::ShowRefusal => self.open_details(),
+            Msg::ReviewRequest(question) => self.open_review(question, cx),
+            Msg::AnswerInTerminal(question) => {
+                if self.request_here(&question) {
+                    self.terminal.update(cx, |t, cx| t.take_keyboard(cx));
+                }
             }
-            Msg::AnswerInTerminal => self.terminal.update(cx, |t, cx| t.take_keyboard(cx)),
-            Msg::StopAutoAnswer(approval_id, request) => {
-                if let Some(a) = self.current_agent() {
+            Msg::StopAutoAnswer(run, approval_id, request) => {
+                if let Some(a) = self.current_agent()
+                    && run.matches(self, &a)
+                    && a.auto_answer.as_ref().is_some_and(|t| t.approval_id == approval_id && t.request == request)
+                {
                     self.run_daemon_action(Request::AgentAutoAnswerHold { tree_id: a.tree_id, handle: a.handle, approval_id, request }, "", cx);
                 }
             }
@@ -6638,8 +6540,9 @@ impl ArmadaApp {
             Msg::Terminal(TerminalEvent::Refused) => {
                 if let Some(agent) = self.current_agent()
                     && let Some((_, told)) = self.counting(&agent)
+                    && let Some(run) = agent_head::Run::new(self, &agent)
                 {
-                    self.message(Msg::StopAutoAnswer(told.approval_id, told.request), cx);
+                    self.message(Msg::StopAutoAnswer(run, told.approval_id, told.request), cx);
                 }
             }
             Msg::CountdownTick => {
@@ -8292,100 +8195,66 @@ fn caution_state(text: impl Into<SharedString>) -> Element {
     .into_element()
 }
 
-/// What auto mode refused `agent` this turn, over its terminal till its next turn begins or
-/// its run ends (its view carries it so long): the latest call in a well, the check's reason
-/// under the title, and how many there were where there were more, the rest in `oa agent
-/// show`; under the well, how it goes on: a message won't let it, the go-ahead typed in its
-/// terminal does (Ben, 2026-12-08, "Type in Its Terminal"), and where it `has_lead`, what
-/// its lead was told it may do, never that it can approve it ("Show It, Lead Acts").
-/// Nothing in it to answer, so no buttons. `compact`: one line, in a short tile `width`
-/// wide, the way it goes on after its title where that fits whole.
-fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, has_lead: bool, compact: bool, width: f32, p: &olo_theme::Palette) -> Element {
-    let n = u64::from(refused.count);
-    let title = match (refused.count <= 1, refused.of_shell()) {
-        (true, true) => olo_kit::tr!("Auto mode refused {} a command", agent.handle),
-        (true, false) => olo_kit::tr!("Auto mode refused {} an action", agent.handle),
-        (false, true) => olo_kit::words::fill(&olo_kit::words::count(n, "Auto mode refused {} 1 command", "Auto mode refused {} {n} commands"), &[&agent.handle]),
-        (false, false) => olo_kit::words::fill(&olo_kit::words::count(n, "Auto mode refused {} 1 action", "Auto mode refused {} {n} actions"), &[&agent.handle]),
-    };
-    // (The latest call's rows as an approval's well has a command's: a shell's after "$ ",
-    // another tool's after its name.)
-    let (rows, reason) = match refused.last() {
-        Some(last) if last.tool == "Bash" => (call_rows(&last.call, true), last.reason.as_str()),
-        Some(last) => (call_rows(&format!("{}: {}", last.tool, last.call), false), last.reason.as_str()),
-        None => (Vec::new(), ""),
-    };
-    let reason = reason.trim().trim_start_matches('[').trim_end_matches(']').trim().to_owned();
-    if compact {
-        // (How it goes on, whole, at the line's right end where the line has room for it,
-        // the title and some of the call; else nothing, never cut: its full card shows in a
-        // taller tile. After the call, never between it and the title: there it read as the
-        // command to type.)
-        // (Laid out by measure, not left to the row to shrink: left so, the title gave way to
-        // the call's box, cut to its "…" alone on the call's first letters; kept whole,
-        // German's ran past the card's edge, cut inside a word, in a quarter. So the title is
-        // whole where the line has room for it, else cut where a word ends to the room there
-        // is, the call then left out; the call shown only with room for some of it.)
-        const CALL_LEAST: f32 = 96.0;
-        // (Its "$" and a letter or two before its "…".)
-        const CALL_SOME: f32 = 24.0;
-        const MARK: f32 = 8.0;
-        let measure = |text: &str, size: f32, weight: FontWeight| f32::from(style::text_width(SharedString::from(text.to_owned()), size, style::ui_font(weight))).ceil();
-        // (The line's room for the title: the card's insets ([`olo_card_inner`]), its mark and
-        // the gap after it taken off.)
-        let for_title = (width - (m::CARD_INSET + 2.0) - m::CARD_INSET - MARK - m::TIGHT).max(0.0);
-        let title_w = measure(&title, style::PLAIN_SIZE, FontWeight::BOLD);
-        let whole = title_w <= for_title;
-        let after = for_title - title_w - m::TIGHT;
-        let go_on = olo_kit::tr!("Type the go-ahead in its terminal").to_owned();
-        // (Small beside the bold title: on its baseline, as the review holds them. Centred,
-        // the call sat a pixel off the title's line at 2×, once a provider's capacity notice
-        // made this card compact in a half, ARMADA-HOST-4 C.)
-        let go_on = (whole && measure(&go_on, style::SMALL_SIZE, FontWeight::NORMAL) <= after - m::TIGHT - CALL_LEAST).then(|| div().flex_shrink_0().child(StringView::new(go_on).small(true).beside(style::PLAIN_SIZE).height(m::LABEL_ROW)));
-        let first = rows.first().map(|first| if rows.len() > 1 { format!("{first} …") } else { first.clone() }).unwrap_or_default();
-        let call = (whole && after >= CALL_SOME).then(|| div().flex_1().min_w_0().child(StringView::new(first).mono(true).small(true).dim(true).cut(true).beside(style::PLAIN_SIZE).height(m::LABEL_ROW)));
-        let title = if whole {
-            div().flex_shrink_0().child(StringView::new(title).bold(true).height(m::LABEL_ROW))
-        } else {
-            div().flex_shrink_0().w(px(for_title)).child(StringView::new(title).bold(true).cut_words(true).height(m::LABEL_ROW))
+#[derive(Clone, PartialEq)]
+struct Refusal {
+    title: String,
+    said: String,
+    rows: Vec<String>,
+    advice: String,
+}
+
+impl ArmadaApp {
+    fn refusal(&self, agent: &AgentView) -> Option<Refusal> {
+        let refused = agent.refused.as_ref()?;
+        // A stopped lead cannot have seen this refusal in its watch.
+        let has_lead = agent.parent_handle.as_deref().is_some_and(|lead| self.agents.iter().any(|a| a.tree_id == agent.tree_id && a.handle == lead && a.role.as_deref() != Some(TERMINAL_ROLE) && a.state.is_live()));
+        let n = u64::from(refused.count);
+        let title = match (refused.count <= 1, refused.of_shell()) {
+            (true, true) => olo_kit::tr!("Auto mode refused {} a command", agent.handle),
+            (true, false) => olo_kit::tr!("Auto mode refused {} an action", agent.handle),
+            (false, true) => olo_kit::words::fill(&olo_kit::words::count(n, "Auto mode refused {} 1 command", "Auto mode refused {} {n} commands"), &[&agent.handle]),
+            (false, false) => olo_kit::words::fill(&olo_kit::words::count(n, "Auto mode refused {} 1 action", "Auto mode refused {} {n} actions"), &[&agent.handle]),
         };
-        let line = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(m::TIGHT))
-            .w_full()
-            .child(status_mark_el(StatusMark::Warning, p.panel_background))
-            .child(title)
-            .children(call)
-            .children(go_on);
-        return olo_card_alert_compact("refused-card", None, Some(WARNING_AMBER), line);
-    }
-    let show = format!("oa agent show {} {}", agent.tree_id, agent.handle);
-    let said = match (reason.is_empty(), refused.count > 1) {
-        (false, false) => olo_kit::tr!("Its check’s reason: {}.", reason),
-        (false, true) => olo_kit::tr!("Its check’s reason for the latest, below: {}. {} lists the rest.", reason, show),
-        (true, true) => olo_kit::tr!("The latest is below; {} lists the rest.", show),
-        (true, false) => String::new(),
-    };
-    let mut body: Vec<Element> = Vec::new();
-    if !said.is_empty() {
-        body.push(StringView::new(said).small(true).dim(true).wrap(true).into_element());
-    }
-    if !rows.is_empty() {
-        body.push(call_rows_well("refused-well", &rows));
-    }
-    let mut go_on = olo_kit::tr!("A message won’t let it go on: type the go-ahead in its terminal, below.").to_owned();
-    if has_lead {
-        // (One paragraph of two sentences: no space after the full stop of a script that
-        // sets none.)
-        if !go_on.ends_with(['。', '．']) {
-            go_on.push(' ');
+        // (The latest call's rows as an approval's well has a command's: a shell's after "$ ",
+        // another tool's after its name.)
+        let (rows, reason) = match refused.last() {
+            Some(last) if last.tool == "Bash" => (call_rows(&last.call, true), last.reason.as_str()),
+            Some(last) => (call_rows(&format!("{}: {}", last.tool, last.call), false), last.reason.as_str()),
+            None => (Vec::new(), ""),
+        };
+        let reason = reason.trim().trim_start_matches('[').trim_end_matches(']').trim().to_owned();
+        let show = format!("oa agent show {} {}", agent.tree_id, agent.handle);
+        let said = match (reason.is_empty(), refused.count > 1) {
+            (false, false) => olo_kit::tr!("Its check’s reason: {}.", reason),
+            (false, true) => olo_kit::tr!("Its check’s reason for the latest, below: {}. {} lists the rest.", reason, show),
+            (true, true) => olo_kit::tr!("The latest is below; {} lists the rest.", show),
+            (true, false) => String::new(),
+        };
+        let mut go_on = olo_kit::tr!("A message won’t let it go on. Type the go-ahead in its terminal.").to_owned();
+        if has_lead {
+            // (One paragraph of two sentences: no space after the full stop of a script that
+            // sets none.)
+            if !go_on.ends_with(['。', '．']) {
+                go_on.push(' ');
+            }
+            go_on.push_str(olo_kit::tr!("Its lead was told too: it may do this itself where it judges that right, or ask you."));
         }
-        go_on.push_str(olo_kit::tr!("Its lead was told too: it may do this itself where it judges that right, or ask you."));
+        Some(Refusal { title, said, rows, advice: go_on })
     }
-    body.push(StringView::new(go_on).small(true).dim(true).wrap(true).into_element());
-    beos_alert_card_opt("refused-card", "warning", WARNING_AMBER, title, body, None)
+}
+
+impl Refusal {
+    fn card(self) -> Element {
+        let mut body = Vec::new();
+        if !self.said.is_empty() {
+            body.push(StringView::new(self.said).small(true).dim(true).wrap(true).into_element());
+        }
+        if !self.rows.is_empty() {
+            body.push(call_rows_well("refused-well", &self.rows));
+        }
+        body.push(StringView::new(self.advice).small(true).dim(true).wrap(true).into_element());
+        beos_alert_card_opt("refused-card", "warning", WARNING_AMBER, self.title, body, None)
+    }
 }
 
 /// What auto mode refused an agent this turn, on one line in the person's language: its
@@ -8401,10 +8270,6 @@ pub(crate) fn refused_line(refused: &olo_armada_proto::AutoModeRefused) -> Strin
     };
     olo_kit::words::fill(&said, &[&last])
 }
-
-/// The least width of the compact approval strip's command, beside its title (a short
-/// row's third, where that is less): the title gives way to it.
-const COMPACT_CALL_SHARE: f32 = 160.0;
 
 /// A call's rows, as a card's well shows them (an approval's, a refusal's): each line of
 /// `call` its own (a heredoc, a command of several, Claude Code's description under a
@@ -8561,6 +8426,14 @@ pub(crate) fn keep_or_go_sized<V: View>(cx: &Cx<V>, go: Button, keep: &'static s
 where
     V::Message: Clone,
 {
+    let keep = Button::new(keep);
+    confirmation(cx, go, if small { keep.small() } else { keep }, keep_msg)
+}
+
+fn confirmation<V: View>(cx: &Cx<V>, go: Button, keep: Button, keep_msg: V::Message) -> Element
+where
+    V::Message: Clone,
+{
     let escape = cx.msg::<olo_kit::KeyDownEvent>(keep_msg.clone());
     button_row()
         .on_window_key_down(move |e: &olo_kit::KeyDownEvent, wcx: &mut olo_kit::WindowCx| {
@@ -8570,10 +8443,7 @@ where
             }
         })
         .child(go)
-        .child({
-            let keep = Button::new(keep).default(true).on_click(cx.msg(keep_msg));
-            if small { keep.small() } else { keep }
-        })
+        .child(keep.default(true).on_click(cx.msg(keep_msg)))
 }
 
 /// Native Olo lifted card surface with uniform left inset (so text NEVER shifts horizontally
@@ -8660,7 +8530,7 @@ fn trust_button_label(ch: &olo_armada_proto::ApprovalChoice) -> String {
     }
 }
 
-fn clean_approval_button_label(ch: &olo_armada_proto::ApprovalChoice, avail_w: f32) -> String {
+fn clean_approval_button_label(ch: &olo_armada_proto::ApprovalChoice) -> String {
     if ch.is_reject {
         return olo_kit::words::tr("Deny").into();
     }
@@ -8668,27 +8538,10 @@ fn clean_approval_button_label(ch: &olo_armada_proto::ApprovalChoice, avail_w: f
         return olo_kit::words::tr("Allow Once").into();
     }
     let raw = ch.label.trim();
-    let cleaned = raw
-        .strip_prefix("Yes, and don't ask again for ")
+    raw.strip_prefix("Yes, and don't ask again for ")
         .map(|rest| olo_kit::tr!("Always Allow {}", rest))
-        .or_else(|| raw.strip_prefix("Yes, and don't ask again").map(|_| olo_kit::words::tr("Always Allow").to_owned()))
-        .unwrap_or_else(|| raw.to_owned());
-    let max_chars = if avail_w >= 560.0 { 32 } else { 26 };
-    if cleaned.chars().count() <= max_chars {
-        cleaned
-    } else {
-        let mut out = String::new();
-        for w in cleaned.split_whitespace() {
-            if out.chars().count() + w.chars().count() + 1 >= max_chars {
-                break;
-            }
-            if !out.is_empty() {
-                out.push(' ');
-            }
-            out.push_str(w);
-        }
-        if out.is_empty() { olo_kit::words::tr("Always Allow").into() } else { format!("{out}…") }
-    }
+        .or_else(|| (raw == "Yes, and don't ask again").then(|| olo_kit::words::tr("Always Allow").to_owned()))
+        .unwrap_or_else(|| raw.to_owned())
 }
 
 fn format_elapsed_ms(started_at: Option<i64>, finished_at: Option<i64>, now_ms: i64) -> String {
@@ -9002,7 +8855,8 @@ fn agent_attention(agent: &AgentView) -> Option<String> {
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => olo_kit::words::tr("Command Center: unlock terminal").into(),
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => olo_kit::words::tr("Account’s limit: asks to switch model").into(),
         AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => olo_kit::words::tr("Asks a question").into(),
-        AgentState::ProviderCapacity { retry_after_secs, .. } => olo_kit::tr!("Provider busy · retry {}s", retry_after_secs.unwrap_or(15)),
+        AgentState::ProviderCapacity { retry_after_secs: Some(seconds), .. } => olo_kit::tr!("Provider busy · retry {}s", seconds),
+        AgentState::ProviderCapacity { retry_after_secs: None, .. } => olo_kit::tr!("Provider busy").to_owned(),
         // A narrow sidebar must still show that the menu needs attention.
         AgentState::QuotaExhausted { provider, .. } => {
             let reset = reset_ahead(&agent.state, olo_kit::when::now(), olo_kit::when::twenty_four_hour());
@@ -11133,7 +10987,7 @@ mod tree_rows {
             app.selected_agent = Some("a".into());
             app
         });
-        let card = "A message won’t let it go on: type the go-ahead in its terminal, below.";
+        let card = "A message won’t let it go on. Type the go-ahead in its terminal.";
         let lead = "Its lead was told too: it may do this itself where it judges that right, or ask you.";
         let bar = "a is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.";
         let said = || {
@@ -12010,7 +11864,7 @@ mod tree_rows {
         let long = (1..=12).map(|n| format!("echo line {n}")).collect::<Vec<_>>().join("\n");
         let unread = serde_json::json!({ "approval_id": "ap1", "tool": "Bash", "command": long, "summary": "Its box is taller than its terminal shows: a person answers it there", "raw_box": "", "raised_at": 0, "choices": [], "words_from": "hook", "unread": true });
         let choice = |index: usize, label: &str, safe_once: bool, is_reject: bool| serde_json::json!({ "index": index, "label": label, "changes_mode": false, "safe_once": safe_once, "is_reject": is_reject });
-        let answerable = serde_json::json!({ "approval_id": "ap2", "tool": "Bash", "command": "make deploy-everything-at-once REGION=eu-west-1 STAGE=production", "summary": "Bash command", "raw_box": "", "raised_at": 0, "choices": [choice(1, "Yes", true, false), choice(2, "No", false, true)] });
+        let answerable = serde_json::json!({ "approval_id": "ap2", "shown_whole":true, "tool": "Bash", "command": "make deploy-everything-at-once REGION=eu-west-1 STAGE=production", "summary": "Bash command", "raw_box": "", "raised_at": 0, "choices": [choice(1, "Yes", true, false), choice(2, "No", false, true)] });
         let (mut wrong, mut looked) = (Vec::new(), 0);
         for scale in [1.0f32, 1.5, 2.0] {
             // (Its provider busy is its state, as a box is: never both at once.)
@@ -12062,7 +11916,7 @@ mod tree_rows {
                     app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(asking))), cx);
                 });
                 let until = std::time::Instant::now() + WAIT;
-                while !olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Button" && matches!(n.name.as_deref(), Some("Answer in Terminal" | "Allow Once" | "Make It the Lead"))) {
+                while !olo_kit::lint::nodes(&window).iter().any(|n| n.role == "Button" && matches!(n.name.as_deref(), Some("Answer in Terminal" | "Allow Once" | "Review Request…" | "Make It the Lead"))) {
                     assert!(std::time::Instant::now() < until, "{scale}×, {what}: no card");
                     ask(&window, |_, _| ());
                     std::thread::sleep(Duration::from_millis(20));
@@ -12085,10 +11939,10 @@ mod tree_rows {
                     let tight = height < TIGHT_WINDOW_H;
                     let foot = height - if tight { 0.0 } else { 22.0 } - if tight { 4.0 } else { m::SPACING } - m::WINDOW_INSET;
                     looked += 1;
-                    if (send.y + send.height - foot).abs() > 0.75 {
+                    if (send.y + send.height - foot).abs() > 0.75 || named("Actions").is_none() || (fork && named("Make It the Lead").is_none()) {
                         let terminal = nodes.iter().find(|n| n.role == "Terminal").map_or(0.0, |n| n.height);
-                        let refusal = nodes.iter().any(|n| n.name.as_deref().is_some_and(|t| t.contains("refused")));
-                        let head = named("Start").or(named("Stop")).is_some();
+                        let refusal = nodes.iter().any(|n| n.name.as_deref().is_some_and(|t| t.contains("refused") || t.starts_with("Refusals (")));
+                        let head = named("Actions").is_some();
                         wrong.push(format!("{scale}× {height} tall, {what}: Send's foot {:+.1} from the page's; head {head}, fork {}, refusal {refusal}, terminal {terminal:.1}", send.y + send.height - foot, named("Make It the Lead").is_some()));
                     }
                 }
@@ -12106,6 +11960,90 @@ mod tree_rows {
             ask(window, move |_, cx| cx.headless_button(at, olo_kit::MouseButton::Left, down)).recv_timeout(WAIT).expect("the display took the click");
         }
         ask(window, |_, cx| olo_kit::menu::shown(cx)).expect("Settings opened its menu")
+    }
+
+    #[test]
+    fn a_command_with_a_second_line_goes_to_review_whole_before_it_can_be_allowed() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (window, asked, _dir) = app_on_a_host(618.0, 357.0);
+        let call = "make check\nmake install";
+        let request = serde_json::from_value(serde_json::json!({
+            "approval_id": "sam-1", "tool": "Bash", "command": call,
+            "summary": "Run the checks? This also installs Amber.", "raw_box": "", "raised_at": 0,
+            "words_from": "hook", "screen_key": "checks",
+            "choices": [
+                { "index": 1, "label": "Yes", "changes_mode": false, "safe_once": true, "is_reject": false },
+                { "index": 2, "label": "No", "changes_mode": false, "safe_once": false, "is_reject": true }
+            ]
+        })).unwrap();
+        ask(&window, move |app, cx| {
+            app.agents = vec![agent("sam", AgentState::WaitingApproval(request)), agent("ana", AgentState::Idle)];
+            app.choose_agent("sam".to_owned());
+            app.sync_terminal_for_selected(cx);
+            cx.invalidate();
+        });
+        ask(&window, |_, _| ());
+        let buttons: Vec<_> = olo_kit::lint::nodes(&window).into_iter().filter(|n| n.role == "Button").filter_map(|n| n.name).collect();
+        assert!(!buttons.iter().any(|b| b == "Allow Once"), "an answer beside only the first line: {buttons:?}");
+        assert!(buttons.iter().any(|b| b == "Review Request…"), "the rest of the command should be readable");
+        assert!(!asked.try_iter().any(|r| matches!(r, Request::Approve { .. })));
+        let key = |key: &'static str| {
+            ask(&window, move |_, cx| cx.headless_key(key)).recv_timeout(WAIT).expect("the window took the key");
+            ask(&window, |_, _| ());
+        };
+        let focus = || ask(&window, |app, cx| assert!(app.command("agent.focus_request", cx)));
+        focus();
+        key("enter");
+        let review = ask(&window, |app, _| app.review.clone().expect("Return opens the complete request"));
+        // The fitted window opens one point tall and gets its size from
+        // the display. Wait for the document to appear at that size.
+        let until = std::time::Instant::now() + WAIT;
+        let document = loop {
+            let nodes = olo_kit::lint::nodes(&review);
+            if let Some(doc) = nodes.into_iter().find(|n| n.role == "Document") {
+                break doc;
+            }
+            assert!(std::time::Instant::now() < until, "the review never drew the command");
+            ask(&review, |_, _| ());
+        };
+        assert_eq!(document.value.as_deref(), Some(call));
+        ask(&window, |app, cx| {
+            let old = app.standing.clone().unwrap();
+            let mut next = app.current_agent().unwrap();
+            let AgentState::WaitingApproval(b) = &mut next.state else { unreachable!() };
+            b.command = Some("make test".into());
+            b.screen_key = "tests".into();
+            b.summary = "Run the checks?".into();
+            next.updated_at += 1;
+            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(next))), cx);
+            app.message(Msg::ApproveChoice(old, 1), cx);
+            assert_eq!(app.actions_out, 0, "a replaced box took the old answer");
+            assert!(app.review.is_none());
+        });
+        assert!(olo_kit::lint::nodes(&window).iter().any(|n| n.name.as_deref() == Some("Allow Once")));
+        key("enter");
+        ask(&window, |app, _| assert_eq!(app.actions_out, 0, "Return allowed a new request without focus"));
+        focus();
+        key("escape");
+        ask(&window, |app, cx| {
+            let old = app.standing.clone().unwrap();
+            app.choose_agent("ana".into());
+            app.message(Msg::ApproveChoice(old, 1), cx);
+            assert_eq!(app.actions_out, 0, "an answer followed the selection");
+            app.choose_agent("sam".into());
+            cx.invalidate();
+        });
+        ask(&window, |_, _| ());
+        focus();
+        key("enter");
+        loop {
+            let request = asked.recv_timeout(WAIT).expect("the focused answer reaches the host");
+            if let Request::Approve { tree_id, handle, approval_id, choice_index, allow_mode_change, .. } = request {
+                assert_eq!((tree_id.as_str(), handle.as_str(), approval_id.as_str(), choice_index, allow_mode_change), ("t", "sam", "sam-1", 1, false));
+                break;
+            }
+        }
+        window.close();
     }
 
     #[test]
@@ -12763,7 +12701,7 @@ mod tree_rows {
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
         let boxed: olo_armada_proto::ApprovalBox = serde_json::from_value(serde_json::json!({
-            "approval_id": "ap1", "tool": "Bash", "command": "cargo test", "summary": "Do you want to proceed?", "raw_box": "",
+            "approval_id": "ap1", "shown_whole": true, "tool": "Bash", "command": "cargo test", "summary": "Do you want to proceed?", "raw_box": "",
             "raised_at": 0, "choices": [
                 { "index": 1, "label": "Yes", "changes_mode": false, "safe_once": true, "is_reject": false },
                 { "index": 3, "label": "No", "changes_mode": false, "safe_once": false, "is_reject": true }
@@ -12821,6 +12759,7 @@ mod tree_rows {
         // Its first frame, the terminal never shown before.
         let first = on_rows(
             laid(Box::new(move |app, cx| {
+                app.active_tree = Some("t".into());
                 app.conn = Some(conn);
                 app.status = Some(ordered_status());
                 app.agents = vec![agent("a", AgentState::Idle)];
@@ -12901,6 +12840,13 @@ mod tree_rows {
         let status = (*status).clone();
         let status = &status;
         assert!(status.role == "Status" && status.name.as_deref().is_some_and(|n| n.ends_with(": Bash: make deploy-everything")), "{status:?}");
+        // The click on the previous countdown arrived after its replacement.
+        ask(&window, |app, cx| {
+            let sent = app.actions_out;
+            let run = agent_head::Run::new(app, &app.current_agent().unwrap()).unwrap();
+            app.message(Msg::StopAutoAnswer(run, "ap1".to_owned(), Some(5)), cx);
+            assert_eq!(app.actions_out, sent, "a stale Stop went to the host");
+        });
         press_stop(status);
         assert_eq!(hold_asked(), (("t".to_owned(), "a".to_owned(), String::new(), Some(7)), false));
 

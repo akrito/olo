@@ -534,8 +534,8 @@ Guardando la fotocamera a infrarossi puoi autorizzare sudo in Terminal, le richi
 A lot of room
 Molto spazio
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-Un messaggio non lo farà andare avanti: scrivi il tuo via libera nel suo terminale, qui sotto.
+A message won’t let it go on. Type the go-ahead in its terminal.
+Un messaggio non lo farà andare avanti: scrivi il tuo via libera nel suo terminale.
 
 A mirror failed ({}): {}
 Un mirror non ha risposto ({}): {}
@@ -27150,7 +27150,7 @@ Rendere {} l’agente principale?
 Passwordless sudo
 sudo senza password
 
-Read only fork
+Read-only fork
 Copia in sola lettura
 
 The agent restarts when idle to apply this change.
@@ -27239,3 +27239,18 @@ SSH usa Olo Passwords in questa sessione.
 
 SSH uses 1Password in this session.
 SSH usa 1Password in questa sessione.
+
+Focus Request
+Sposta il focus sulla richiesta
+
+Provider busy
+Fornitore occupato
+
+Refusals ({})…
+Rifiuti ({})…
+
+Review Request
+Esamina richiesta
+
+Review Request…
+Esamina richiesta…

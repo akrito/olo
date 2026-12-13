@@ -534,8 +534,8 @@ Terminal में sudo, प्रशासकीय अनुरोधों, P
 A lot of room
 ज़्यादा जगह
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-संदेश से यह आगे नहीं बढ़ेगा: नीचे इसके टर्मिनल में अपनी अनुमति लिखें।
+A message won’t let it go on. Type the go-ahead in its terminal.
+संदेश से यह आगे नहीं बढ़ेगा: इसके टर्मिनल में अपनी अनुमति लिखें।
 
 A mirror failed ({}): {}
 मिरर विफल ({}): {}
@@ -27148,7 +27148,7 @@ Make {} the lead?
 Passwordless sudo
 बिना पासवर्ड के sudo
 
-Read only fork
+Read-only fork
 केवल पढ़ने योग्य फ़ोर्क
 
 The agent restarts when idle to apply this change.
@@ -27237,3 +27237,18 @@ SSH uses Olo Passwords in this session.
 
 SSH uses 1Password in this session.
 इस सत्र में SSH, 1Password का इस्तेमाल करता है।
+
+Focus Request
+अनुरोध पर फ़ोकस करें
+
+Provider busy
+प्रदाता व्यस्त है
+
+Refusals ({})…
+अस्वीकृतियाँ ({})…
+
+Review Request
+अनुरोध की समीक्षा करें
+
+Review Request…
+अनुरोध की समीक्षा करें…

@@ -534,8 +534,8 @@ Olhar para a câmera infravermelha pode substituir a senha no sudo do Terminal, 
 A lot of room
 Muito espaço
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-Uma mensagem não o deixa seguir: digite sua autorização no terminal dele, abaixo.
+A message won’t let it go on. Type the go-ahead in its terminal.
+Uma mensagem não o deixa seguir: digite sua autorização no terminal dele.
 
 A mirror failed ({}): {}
 Falha em um espelho ({}): {}
@@ -27150,7 +27150,7 @@ Tornar {} o líder?
 Passwordless sudo
 sudo sem senha
 
-Read only fork
+Read-only fork
 Ramificação somente leitura
 
 The agent restarts when idle to apply this change.
@@ -27239,3 +27239,18 @@ O SSH usa o Olo Passwords nesta sessão.
 
 SSH uses 1Password in this session.
 O SSH usa o 1Password nesta sessão.
+
+Focus Request
+Focar na solicitação
+
+Provider busy
+Provedor ocupado
+
+Refusals ({})…
+Recusas ({})…
+
+Review Request
+Revisar solicitação
+
+Review Request…
+Revisar solicitação…

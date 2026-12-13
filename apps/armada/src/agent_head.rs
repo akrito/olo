@@ -204,6 +204,7 @@ impl ArmadaApp {
 #[derive(Clone, PartialEq)]
 pub(super) struct Details {
     name: String,
+    refusal: Option<Refusal>,
     facts: Vec<(&'static str, String)>,
     warnings: Vec<&'static str>,
     startup: Vec<String>,
@@ -242,6 +243,7 @@ impl ArmadaApp {
         }
         Details {
             name: format!("{} · {} · {}", agent.handle, program_badge(agent), activity(agent)),
+            refusal: self.refusal(agent),
             facts,
             warnings: warnings(agent, matches!(*self.term_lock.borrow(), Lock::Unlocked(_))),
             startup: startup(agent),
@@ -316,6 +318,9 @@ impl View for Details {
             .child(StringView::new(self.name.clone()).bold(true).wrap(true))
             .children(self.warnings.iter().copied().map(caution_state))
             .child(div().flex().flex_col().gap(px(m::TIGHT)).w_full().children(rows));
+        if let Some(refusal) = &self.refusal {
+            body = body.child(refusal.clone().card());
+        }
         if !self.startup.is_empty() {
             body = body.child(StringView::new("Startup settings").bold(true).height(m::LABEL_ROW)).children(self.startup.iter().map(|s| StringView::new(s.clone()).wrap(true).into_element()));
         }
@@ -328,9 +333,9 @@ impl View for Details {
 #[derive(Clone)]
 pub(super) struct Run {
     conn: std::sync::Weak<ArmadaConn>,
-    tree: String,
+    pub(super) tree: String,
     id: String,
-    handle: String,
+    pub(super) handle: String,
     pty: Option<String>,
 }
 
@@ -527,7 +532,7 @@ impl ArmadaApp {
     pub(super) fn fork_banner(&self, a: &AgentView, room: f32, cx: &mut Cx<Self>) -> Element {
         let room = room - 2.0 * m::CARD_INSET - 2.0;
         let lead = self.project_lead().map(|owner| owner.handle.as_str());
-        let mark = olo_kit::words::tr("Read only fork");
+        let mark = olo_kit::words::tr("Read-only fork");
         let mut text = div().flex().flex_col().gap(px(m::TIGHT)).flex_1().min_w_0();
         let mut line = div().flex().flex_row().items_center().gap(px(m::TIGHT));
         let mut required = button_width("Make It the Lead", true) + m::SPACING;
@@ -539,7 +544,9 @@ impl ArmadaApp {
             text = text.child(StringView::new(prompt).wrap(true));
             required += button_width("Cancel", true) + m::SPACING + 2.0 * olo_kit::widgets::DEFAULT_RING;
             let yes = Button::new("Make It the Lead").small().on_click(cx.msg(Msg::ChangeAnswered(q.clone(), true)));
-            keep_or_go_sized(cx, yes, "Cancel", Msg::ChangeAnswered(q.clone(), false), true)
+            let cancel = Button::new("Cancel").small().beside(style::PLAIN_SIZE);
+            confirmation(cx, yes.beside(style::PLAIN_SIZE), cancel, Msg::ChangeAnswered(q.clone(), false))
+                .gap(px(m::SPACING))
         } else {
             let mut left = room - required - 2.0 * m::SPACING - caution_width(mark);
             line = line.child(caution_state(mark));
@@ -564,9 +571,15 @@ impl ArmadaApp {
             text = text.child(line);
             Button::new("Make It the Lead").small().beside(style::PLAIN_SIZE).on_click(cx.msg(Msg::AdoptFork)).into_element()
         };
-        let mut banner = div().flex().gap(px(m::SPACING)).w_full().flex_shrink_0().pl(px(m::SPACING));
+        let mut banner = div().flex().gap(px(m::SPACING)).w_full().flex_shrink_0();
         let narrow = room < required + caution_width(mark) + m::SPACING + 64.0;
-        banner = if narrow { banner.flex_col() } else { banner.flex_row().items_center() };
+        let action = if narrow {
+            banner = banner.flex_col();
+            div().flex().flex_row().w_full().justify_end().child(action).into_element()
+        } else {
+            banner = banner.flex_row().items_center().justify_between();
+            action
+        };
         olo_card_compact("fork-alert-card", Some(WARNING_AMBER), None, banner.child(text).child(action))
     }
 
@@ -581,7 +594,48 @@ impl ArmadaApp {
         line = line.child(StringView::new(said).small(true).dim(true).beside(style::PLAIN_SIZE).height(HEAD_ROW));
         let end = Button::new("End Elevation").id("end-elevation-now").small().beside(style::PLAIN_SIZE).on_click(cx.msg(Msg::ElevationEnd));
         let banner = div().flex().gap(px(m::TIGHT)).w_full().flex_shrink_0();
-        let banner = if required <= room { banner.flex_row().items_center() } else { banner.flex_col() };
-        olo_card_compact("agent-elevation", Some(WARNING_AMBER), None, banner.child(line).child(end))
+        let banner = if required <= room {
+            banner.flex_row().items_center().justify_between().child(line).child(end)
+        } else {
+            banner.flex_col().child(line).child(div().flex().flex_row().w_full().justify_end().child(end))
+        };
+        olo_card_compact("agent-elevation", Some(WARNING_AMBER), None, banner)
+    }
+}
+
+fn refusal_label(refused: &olo_armada_proto::AutoModeRefused) -> String {
+    olo_kit::tr!("Refusals ({})…", refused.count)
+}
+
+pub(super) fn refusals(refused: &olo_armada_proto::AutoModeRefused, cx: &Cx<ArmadaApp>) -> Element {
+    Button::new(refusal_label(refused)).id("agent-refusals").small().beside(style::PLAIN_SIZE).on_click(cx.msg(Msg::ShowRefusal)).into_element()
+}
+
+impl ArmadaApp {
+    pub(super) fn short_head(&self, agent: &AgentView, page: f32, now: i64, cx: &mut Cx<Self>) -> Element {
+        let mut row = div().flex().flex_row().w_full().items_center().gap(px(m::TIGHT));
+        let mut room = page - button_width("Actions", true) - MENU_MARK_ROOM - m::SPACING;
+        if self.back_in_page() {
+            row = row.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
+            room -= m::CONTROL_HEIGHT + m::TIGHT;
+        }
+        let name = label_width(&agent.handle, style::PLAIN_SIZE, FontWeight::BOLD).min((room * 0.15).max(48.0));
+        room -= name + m::TIGHT;
+        row = row.child(div().w(px(name)).flex_shrink_0().child(StringView::new(agent.handle.clone()).bold(true).cut(true).height(HEAD_ROW)));
+        if let Some(history) = &agent.refused {
+            room -= olo_kit::widgets::button_width_of(refusal_label(history), true) + m::TIGHT;
+            row = row.child(refusals(history, cx));
+        }
+        for label in warnings(agent, matches!(*self.term_lock.borrow(), Lock::Unlocked(_))) {
+            room -= caution_width(label) + m::TIGHT;
+            row = row.child(caution_state(label));
+        }
+        let mut space = div().flex_1().min_w_0();
+        if let Some(active) = elevation::active(agent, now) {
+            space = space.child(self.access_banner(active.until_epoch_secs, now, room, cx));
+        } else if agent.lineage.read_only_fork {
+            space = space.child(self.fork_banner(agent, room, cx));
+        }
+        row.child(space).child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx)).into_element()
     }
 }

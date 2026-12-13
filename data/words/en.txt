@@ -176,7 +176,7 @@ A letter goes on everything you can pick: controls, menu items, windows, Deskbar
 A little room
 A look at the infrared camera can stand for your password: sudo in Terminal, administrator requests, Passwords and the lock screen. Only infrared counts, so a photo on a screen can’t pass it.
 A lot of room
-A message won’t let it go on: type the go-ahead in its terminal, below.
+A message won’t let it go on. Type the go-ahead in its terminal.
 A mirror failed ({}): {}
 A month
 A move needs Olo’s helper on both hosts, built for their machines.
@@ -8960,7 +8960,7 @@ Keep It Going paused
 Make {} the lead instead of {}?
 Make {} the lead?
 Passwordless sudo
-Read only fork
+Read-only fork
 The agent restarts when idle to apply this change.
 This change applies the next time the agent starts.
 Turn off Full Permissions for {}?
@@ -8990,3 +8990,8 @@ Your SSH configuration names another agent, {}. Check IdentityAgent in ~/.ssh/co
 Sign in again to use this manager for SSH. If your login provides an agent, Olo keeps it.
 SSH uses Olo Passwords in this session.
 SSH uses 1Password in this session.
+Focus Request
+Provider busy
+Refusals ({})…
+Review Request
+Review Request…

@@ -534,8 +534,8 @@ Una mirada a la cámara de infrarrojos puede sustituir a tu contraseña: sudo en
 A lot of room
 Mucho espacio
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-Un mensaje no le dejará seguir: escribe tu visto bueno en su terminal, abajo.
+A message won’t let it go on. Type the go-ahead in its terminal.
+Un mensaje no le dejará seguir: escribe tu visto bueno en su terminal.
 
 A mirror failed ({}): {}
 Falló un espejo ({}): {}
@@ -27150,7 +27150,7 @@ Make {} the lead?
 Passwordless sudo
 sudo sin contraseña
 
-Read only fork
+Read-only fork
 Bifurcación de solo lectura
 
 The agent restarts when idle to apply this change.
@@ -27239,3 +27239,18 @@ SSH usa Olo Passwords en esta sesión.
 
 SSH uses 1Password in this session.
 SSH usa 1Password en esta sesión.
+
+Focus Request
+Enfocar la solicitud
+
+Provider busy
+Proveedor ocupado
+
+Refusals ({})…
+Rechazos ({})…
+
+Review Request
+Revisar solicitud
+
+Review Request…
+Revisar solicitud…

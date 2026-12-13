@@ -414,7 +414,7 @@ fn a_box_raised_resizes_nothing_and_one_resize_waits_at_a_time() {
     let (cols, rows) = ours[0];
     push(&window, ServerPush::PtyResized { tree_id: "t".into(), handle: "a".into(), pty_id: "p1".into(), seq: 2, cols, rows });
     let boxed: olo_armada_proto::ApprovalBox = serde_json::from_value(serde_json::json!({
-        "approval_id": "ap1", "tool": "Bash", "command": "make test", "summary": "Run make test", "raw_box": "", "raised_at": 0,
+        "approval_id": "ap1", "shown_whole": true, "tool": "Bash", "command": "make test", "summary": "Run make test", "raw_box": "", "raised_at": 0,
         "choices": [{ "index": 1, "label": "Yes", "changes_mode": false, "safe_once": true, "is_reject": false }, { "index": 2, "label": "No", "changes_mode": false, "safe_once": false, "is_reject": true }]
     }))
     .unwrap();

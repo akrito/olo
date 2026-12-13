@@ -532,8 +532,8 @@ Terminal의 sudo, 관리자 요청, Passwords, 잠금 화면에서 암호 대신
 A lot of room
 여백 넓게
 
-A message won’t let it go on: type the go-ahead in its terminal, below.
-메시지로는 계속 진행되지 않습니다. 아래 터미널에 허락을 입력하세요.
+A message won’t let it go on. Type the go-ahead in its terminal.
+메시지로는 계속 진행되지 않습니다. 터미널에 허락을 입력하세요.
 
 A mirror failed ({}): {}
 미러 오류 ({}): {}
@@ -26884,7 +26884,7 @@ Make {} the lead?
 Passwordless sudo
 비밀번호 없는 sudo
 
-Read only fork
+Read-only fork
 읽기 전용 포크
 
 The agent restarts when idle to apply this change.
@@ -26973,3 +26973,18 @@ SSH uses Olo Passwords in this session.
 
 SSH uses 1Password in this session.
 이 세션에서 SSH는 1Password를 사용합니다.
+
+Focus Request
+요청에 초점 맞추기
+
+Provider busy
+제공자가 사용 중입니다
+
+Refusals ({})…
+거부({})…
+
+Review Request
+요청 검토
+
+Review Request…
+요청 검토…
