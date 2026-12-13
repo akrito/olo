@@ -3989,6 +3989,89 @@ pub fn codex_holds(screen: &str, message: &str) -> Option<CodexHolds> {
     found
 }
 
+/// The local Codex composer can be empty before it will take a steer.
+/// Only the preview attached to the last ruled field says where an
+/// entry went. Its headings and the sender line can wrap independently.
+#[derive(Debug, Default)]
+pub struct CodexDelivery {
+    pub held: Option<CodexHolds>,
+    pub progress: bool,
+    pub running_after: Option<String>,
+    pub echoed: bool,
+    pub completed: usize,
+    pub finished: bool,
+}
+
+pub fn codex_delivery(screen: &str, id: &str) -> CodexDelivery {
+    let rows: Vec<_> = screen.lines().map(str::trim_end).collect();
+    let Some((top, _)) = codex_ruled_field(&rows) else { return CodexDelivery::default() };
+    let mut above = &rows[..top];
+    let mut seen = CodexDelivery::default();
+    let marker = format!(";id{id}]");
+    // Match the whole id, including its closing bracket. A preview can
+    // cut two messages from the same sender at the same word.
+    let names = |lines: &[&str]| {
+        if id.is_empty() {
+            return false;
+        }
+        let words = lines.iter().flat_map(|line| line.split_whitespace()).collect::<String>();
+        let header = words.trim_start_matches(['↳', '›', '»']);
+        (header.starts_with("[Messagefrom") || header.starts_with("[OloAgentArmada")) && header.split_inclusive(']').next().is_some_and(|h| h.ends_with(&marker))
+    };
+    above = codex_pending_lists(above, |kind, mut rest| {
+        while !rest.is_empty() {
+            let next = rest[1..].iter().position(|l| l.starts_with("  ↳ ")).map_or(rest.len(), |i| i + 1);
+            if names(&rest[..next]) {
+                seen.held = Some(kind);
+            }
+            rest = &rest[next..];
+        }
+    });
+
+    let echo = above.iter().rposition(|l| l.starts_with(['›', '»']));
+    if let Some(pos) = echo {
+        // The rules can precede a message in the same paste. Look only
+        // in the last user echo and stop at the first unindented answer.
+        let user_end = above[pos + 1..].iter().position(|l| !l.is_empty() && !l.starts_with(' ')).map_or(above.len(), |n| pos + 1 + n);
+        let user = &above[pos..user_end];
+        seen.echoed = names(user) || user.windows(2).enumerate().any(|(i, pair)| pair[0].is_empty() && pair[1].trim_start().starts_with('[') && names(&user[i + 1..]));
+        // With no transcript, a tool that Codex ran after this particular
+        // input also proves acceptance. A Working clock alone cannot.
+        seen.progress = seen.echoed && above[user_end..].iter().any(|row| row.starts_with("• Ran ") || row.starts_with("• Explored") || row.starts_with("• Called "));
+    }
+    // The first lines of a long brief can scroll away. Keep the end
+    // immediately before the tool for the sender to compare. A clock
+    // alone appears before the first input has been accepted.
+    let mut bottom = above.iter().rposition(|line| !line.is_empty());
+    if let Some(i) = bottom
+        && above[i].trim_start().starts_with("Tip:")
+    {
+        bottom = above[..i].iter().rposition(|line| !line.is_empty());
+    }
+    let working = bottom.filter(|&i| codex_status(above[i]) || codex_unmarked_status(above[i]));
+    seen.progress &= working.is_some();
+    if let Some(i) = working
+        && let Some(tool) = above[..i].iter().rposition(|line| !line.is_empty())
+        && let Some(details) = above[tool].strip_prefix("    ▸ ")
+    {
+        let command = details.split_once(" tool calls · ").filter(|(count, _)| count.parse::<usize>().is_ok()).map_or(details, |(_, command)| command);
+        if command.starts_with("Running ") || command.starts_with("Ran ") {
+            let start = echo.unwrap_or(0).min(tool);
+            seen.running_after = Some(above[start..tool].join("").trim_start_matches(['›', '»']).to_owned());
+        }
+    }
+    // Short turns can finish between looks. A reply bullet, warning
+    // or reflow of an older answer cannot stand in for a turn boundary.
+    for (index, row) in above.iter().enumerate() {
+        let elapsed = row.strip_prefix("  Worked for ").and_then(|rest| rest.split(" • ").next());
+        if elapsed.is_some_and(|s| s == "<1s" || codex_clock(s)) || row.starts_with("■ ") {
+            seen.completed += 1;
+            seen.finished = working.is_none() && seen.held.is_none() && echo.is_none_or(|start| index > start);
+        }
+    }
+    seen
+}
+
 /// Codex's questions asked while it works ([`CodexQuestions`]), if its
 /// screen has them: folded under the last "• Queued follow-up inputs"
 /// with its field under them, or one open with the editor's own foot as
@@ -4337,6 +4420,24 @@ mod tests {
             assert_eq!(ap.choices.len(), 3, "at {width}: {:?}", ap.choices);
             assert_eq!(approvable_for(Agent::Codex, &screen).map(|a| (a.question, a.down)), Some(("Would you like to run the following command?".into(), 0)), "Auto Approve's, at {width}");
         }
+    }
+
+    #[test]
+    fn a_codex_receipt_belongs_to_the_entry_under_the_live_heading() {
+        let send = "• Messages to be submitted after next tool call";
+        let later = "• Queued follow-up inputs";
+        let row = "  ↳ [Message from the agent orchard/lee, through Olo Agent Armada; id";
+        let field = "────────────────────\n› Ask Codex to do anything\n────────────────────\n  GPT-6.3-Astra high · ~/orchard";
+        let work = "• Working (4s • esc to interrupt)";
+        let a = "5c148adb-c45c-4901-b939-c3265747525f";
+        let b = "5c148adb-c45c-4901-b939-c32657475250";
+        let split = a.replace("01-b", "01-\n    b");
+        let both = format!("{work}\n\n{send}\n{row} {split}]\n    Pick pears\n\n{later}\n{row} {b}]\n    Pick apples\n    shift+← edit last queued message\n\n{field}");
+        assert_eq!(codex_delivery(&both, a).held, Some(CodexHolds::UntilStep));
+        assert_eq!(codex_delivery(&both, b).held, Some(CodexHolds::UntilTurnEnds));
+        assert_eq!(codex_delivery(&both.replace(later, "• Messages to be submitted at end of turn"), b).held, Some(CodexHolds::UntilTurnEnds));
+        let quote = format!("{later}\n{row} {a}]\n\n• Finished.\n  Worked for 1s\n\n{send}\n{row} 5c148adb-\n    …\n\n{field}");
+        assert_eq!(codex_delivery(&quote, a).held, None);
     }
 
     #[test]

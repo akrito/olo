@@ -1108,7 +1108,11 @@ pub(crate) fn receipt_said(receipt: &SendReceipt, cli: CliKind, running: bool) -
         DeliveryStatus::Delivered if receipt.as_command => (olo_kit::tr!("Given to {} as its own command.", handle), false),
         DeliveryStatus::Delivered => (olo_kit::tr!("Given to {}.", handle), false),
         DeliveryStatus::QueuedForTurn => (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false),
-        DeliveryStatus::QueuedForStep if cli == CliKind::Codex => (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false),
+        // Older daemons also use this status for work kept by a hook.
+        // Only a typed receipt identifies a steer in Codex's preview.
+        DeliveryStatus::QueuedForStep if cli == CliKind::Codex && receipt.via != Some(olo_armada_proto::DeliveryRoad::Typed) => {
+            (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false)
+        }
         DeliveryStatus::QueuedForStep => (olo_kit::tr!("{} is working: it gets this after its current step.", handle), false),
         // (Behind a screen of its harness's that is a person's (its folder's trust, Codex's
         // Command Center, its lock), there is no approval to give: it waits on the person.)
@@ -1404,6 +1408,8 @@ mod tests {
     #[test]
     fn a_receipt_says_what_is_known() {
         let receipt = |status| SendReceipt::new("c1", status, "m");
+        let steer = SendReceipt { via: Some(olo_armada_proto::DeliveryRoad::Typed), ..receipt(DeliveryStatus::QueuedForStep) };
+        assert_eq!(receipt_said(&steer, CliKind::Codex, true), ("c1 is working: it gets this after its current step.".into(), false));
         let (said, failed) = receipt_said(&receipt(DeliveryStatus::NotSubmitted { reason: "text still visible".into() }), CliKind::Claude, true);
         assert!(!failed && !said.contains("press") && said.contains("its terminal"), "{said}");
         let (said, failed) = receipt_said(&receipt(DeliveryStatus::Failed { reason: "gone".into() }), CliKind::Claude, true);

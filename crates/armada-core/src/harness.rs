@@ -242,6 +242,9 @@ fn codex_trust_words(screen: &str) -> Option<String> {
 pub struct TurnRecord {
     pub path: PathBuf,
     agy: bool,
+    // One bounded read can include both our message and a later user
+    // steer. Hand all the fingerprints from that read to the watcher.
+    pub(crate) accepted: Vec<([u8; 32], i64)>,
     /// Antigravity's turns, counted (it names none).
     begun: u64,
     read_to: u64,
@@ -387,6 +390,7 @@ impl TurnRecord {
     /// head and skip the rest. Parse only lines naming events we use.
     pub fn read_on(&mut self) -> u64 {
         use std::io::{Read as _, Seek as _};
+        self.accepted.clear();
         let Ok(len) = fs::metadata(&self.path).map(|m| m.len()) else { return 0 };
         if len < self.read_to {
             *self = TurnRecord { path: std::mem::take(&mut self.path), agy: self.agy, look_bytes: self.look_bytes, ..TurnRecord::default() };
@@ -457,9 +461,14 @@ impl TurnRecord {
         read
     }
 
+    pub(crate) fn input_id(text: &str) -> [u8; 32] {
+        use sha2::Digest as _;
+        sha2::Sha256::digest(text.trim().as_bytes()).into()
+    }
+
     /// The words a line of this record must hold to be one of its events read here.
     fn events(&self) -> &'static [&'static [u8]] {
-        if self.agy { &[b"USER_INPUT", b"PLANNER_RESPONSE"] } else { &[b"task_started", b"task_complete", b"turn_aborted", b"\"questions\""] }
+        if self.agy { &[b"USER_INPUT", b"PLANNER_RESPONSE"] } else { &[b"task_started", b"task_complete", b"turn_aborted", b"\"UserMessage\"", b"\"questions\""] }
     }
 
     fn line(&mut self, line: &[u8], first: bool) {
@@ -481,6 +490,15 @@ impl TurnRecord {
                 self.questions.clear();
                 self.under_way = Some(turn);
                 self.begun_seen = !first;
+            }
+            Some("item_completed") if !turn.is_empty() && self.under_way.as_ref() == Some(&turn) && payload["item"]["type"] == "UserMessage" => {
+                if let Some([part]) = payload["item"]["content"].as_array().map(Vec::as_slice)
+                    && part["type"] == "text"
+                    && let Some(text) = part["text"].as_str()
+                {
+                    let at = entry["timestamp"].as_str().and_then(|s| s.parse::<jiff::Timestamp>().ok()).map_or(0, |t| t.as_millisecond());
+                    self.accepted.push((Self::input_id(text), at));
+                }
             }
             Some("task_complete") => {
                 self.questions.clear();

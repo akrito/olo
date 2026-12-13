@@ -71,6 +71,28 @@ while True:
             prompt()
         elif mode in ("text", "replaced"):
             draw(Path("menu").read_text(), "\x1b[6;3H")
+        elif mode in ("cover", "brief-cover"):
+            os.write(1, b"\x1b[?2004h")
+            draw(("  Ready" if mode == "brief-cover" else "• Working (1s • esc to interrupt)") + "\n" + composer())
+        elif mode == "old-tool":
+            draw("› Sort the pears\n\n    ▸ Ran ls\n\n• Working (3s • esc to interrupt)\n" + composer())
+        elif mode == "restore":
+            words = draft.decode().replace("\x1b[200~", "").replace("\x1b[201~", "")
+            if "; id " in words:
+                cut = words.index("; id ") + 14
+                words = words[:cut] + "\n" + words[cut:]
+            previous = "› Sort the pears\n\n    ▸ Ran ls\n\n• Working (2s • esc to interrupt)\n" if words == "Sort the pears" else ""
+            draw(previous + "─" * 50 + "\n› " + words.replace("\n", "\n  ") + "\n" + "─" * 50 + "\n  GPT-5.5 default · /made-up/work")
+        elif mode in ("startup", "active", "pending", "done", "rejected", "cancel", "blank", "tool", "redraw"):
+            os.write(1, b"\x1b[?2004h")
+            if mode == "startup":
+                draw("  Setting up\n" + composer())
+            else:
+                echo = Path("first").read_text().replace("  ↳ ", "› ") if Path("first").exists() else ""
+                state = {"tool":"• Ran ls\n• Working (2s • esc to interrupt)", "redraw":"• An unrelated bullet.\n⚠ Check the warning.",
+                         "active":"• Working (1s • esc to interrupt)", "pending":"• Starting MCP servers (1s • esc to interrupt)",
+                         "done":"• Sorted.\n  Worked for <1s", "rejected":"■ Message too long", "cancel":"■ Conversation interrupted", "blank":""}[mode]
+                draw(echo + "\n\n" + state + "\n\n" + composer())
         elif mode == "working":
             draw("• Working (1s • esc to interrupt)\n" + composer())
         elif mode == "quote":
@@ -103,6 +125,11 @@ while True:
     if mode == "hold-draft" and key == b"2":
         fcntl.ioctl(0, termios.TIOCNXCL)
     keys.write(key)
+    if mode == "quote" and b"\r" in key:
+        # Acknowledge Return with a fresh frame. The Working line in
+        # the quoted transcript predates the message.
+        draw("• Working (1s • esc to interrupt)\n" + composer())
+        continue
     if mode in ("folded", "gone") and key == b"\x1b[1;2D":
         if mode == "folded":
             draw(Path("open").read_text())
@@ -170,6 +197,35 @@ while True:
     if mode == "hold-draft":
         if key == b"2":
             draft.extend(key)
+        continue
+    if mode in ("cover", "brief-cover"):
+        draft.extend(key)
+        draw(Path("menu").read_text())
+        continue
+    if mode == "restore":
+        if key == b"\r":
+            draft.clear()
+            draw("  Ready\n" + composer())
+        continue
+    if mode in ("startup", "active", "done", "rejected", "cancel", "blank", "tool"):
+        draft.extend(key)
+        if b"\r" not in draft:
+            continue
+        import re
+        if b"/status" in draft:
+            draft.clear()
+            draw("  Status report\n" + composer())
+            continue
+        Path("submitted").write_bytes(draft.split(b"\x1b[200~")[-1].split(b"\x1b[201~")[0].rstrip(b"\r"))
+        mid = re.search(rb"; id ([a-f0-9-]+)\]", draft).group(1).decode()
+        draft.clear()
+        row = "  ↳ [Message from the agent site/lead, through Olo Agent Armada; id " + mid + "]"
+        if mode == "startup":
+            Path("first").write_text(row)
+            draw("• Queued follow-up inputs\n" + row + "\n    shift+← edit last queued message\n\n" + composer())
+        else:
+            draw("• Working (1s • esc to interrupt)\n\n• Messages to be submitted after next tool call\n" +
+                 row + "\n\n• Queued follow-up inputs\n  ↳ Save the seeds\n    shift+← edit last queued message\n\n" + composer())
         continue
     if mode != "prompt":
         continue
@@ -317,6 +373,22 @@ impl CodexWaitPty {
         let keys = vec![super::super::codex_wait::key("2", "2")];
         let request = Request::PtyInput { tree_id: "site".into(), handle: "builder".into(), bytes: bytes.to_vec(), writer: writer.map(str::to_owned), seq, typed: true, pty_id: None, keys };
         ask(&self.eng, &person("dana"), request)
+    }
+
+    // When the test checks a synchronous receipt, let the sender
+    // claim the inbox before the watcher can drain it.
+    fn hold_watcher(&self) -> impl Drop + '_ {
+        struct Held<'a>(&'a deliver::AgentHold);
+        impl Drop for Held<'_> {
+            fn drop(&mut self) {
+                self.0.let_go();
+            }
+        }
+        let hold = &self.eng.look_hold;
+        hold.hold(("site".into(), "builder".into()));
+        let watch = Held(hold);
+        assert!(hold.reached(HANG_GUARD_SECS));
+        watch
     }
 
     fn send(&self, text: &str) -> SendReceipt {
@@ -628,15 +700,7 @@ fn codex_slow_menu_action_cannot_type_into_the_returned_composer() {
     rig.draw("menu");
     until("the slow menu", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::SlowResponseMenu { .. }));
     // Hold the watch on the old menu while the PTY redraws.
-    struct Held<'a>(&'a deliver::AgentHold);
-    impl Drop for Held<'_> {
-        fn drop(&mut self) {
-            self.0.let_go();
-        }
-    }
-    rig.eng.look_hold.hold(("site".into(), "builder".into()));
-    let watch = Held(&rig.eng.look_hold);
-    assert!(rig.eng.look_hold.reached(HANG_GUARD_SECS));
+    let watch = rig.hold_watcher();
     let switch = || {
         let action = Request::SlowMenuAction { tree_id: "site".into(), handle: "builder".into(), keep_waiting: false };
         ask(&rig.eng, &agent_caller(&rig.eng, "site", "lead"), action)
@@ -1367,6 +1431,183 @@ fn a_codex_turn_with_a_tip_and_goal_takes_messages_while_it_works() {
     assert_ne!(receipt.status, DeliveryStatus::HeldWaitingApproval);
     assert!(events_of(&rig.eng, EventKind::QuestionNeeded).is_empty());
     until("the message reached Codex", HANG_GUARD_SECS, &|| String::from_utf8_lossy(&rig.keys()).contains(message));
+}
+
+#[test]
+fn codex_keeps_the_next_message_until_the_first_turn_starts() {
+    let menu = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-models.txt");
+    let rig = CodexWaitPty::new(CliKind::Codex, false, menu, false);
+    rig.draw("startup");
+    until("the startup prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Setting up")));
+    let watch = rig.hold_watcher();
+    let first = rig.send("Sort the pears");
+    until("the first entry in the queue", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&first.msg_id)));
+    let next = rig.send("Keep the seeds");
+    assert_eq!(next.status, DeliveryStatus::StoredInInbox, "{next:?}");
+    assert_eq!(first.status, DeliveryStatus::QueuedForTurn, "{first:?}");
+    let record = rig.dir.join("codex/old.jsonl");
+    std::fs::write(
+        &record,
+        r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"old"}}
+"#,
+    )
+    .unwrap();
+    let saved = rig.eng.db.update_agent("site", "builder", |a| {
+        a.lineage.conversation_id = Some("old".into());
+        a.lineage.transcript_path = Some(record.to_string_lossy().into());
+    });
+    drop(watch);
+    saved.unwrap();
+    rig.draw("blank");
+    until("the optimistic echo before the clock", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&first.msg_id) && !s.contains("Queued follow-up inputs")));
+    rig.wait_for_redraw_check();
+    assert_eq!(kept_ids(&rig.eng, "builder"), std::slice::from_ref(&next.msg_id));
+    rig.draw("redraw");
+    until("the warning on the redrawn prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("unrelated bullet")));
+    rig.wait_for_redraw_check();
+    assert_eq!(kept_ids(&rig.eng, "builder"), std::slice::from_ref(&next.msg_id));
+    rig.draw("pending");
+    until("the optimistic echo", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Starting MCP servers")));
+    rig.wait_for_redraw_check();
+    assert_eq!(kept_ids(&rig.eng, "builder"), std::slice::from_ref(&next.msg_id));
+    rig.draw("active");
+    until("the first clock", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("• Working")));
+    rig.wait_for_redraw_check();
+    assert_eq!(kept_ids(&rig.eng, "builder"), std::slice::from_ref(&next.msg_id));
+    let mut file = std::fs::OpenOptions::new().append(true).open(&record).unwrap();
+    let text = std::fs::read_to_string(rig.dir.join("work/submitted")).unwrap();
+    writeln!(file, "{}", serde_json::json!({"type":"event_msg","payload":{"type":"task_started","turn_id":"current"}})).unwrap();
+    let input = |at: &str, turn: &str, words: &str| serde_json::json!({"timestamp":at,"type":"event_msg","payload":{"type":"item_completed","turn_id":turn,"item":{"type":"UserMessage","content":[{"type":"text","text":words}]}}});
+    let now = "2099-01-01T12:00:00Z";
+    for stale in [input(now, "old", &text), input(now, "current", "Other work"), input("2001-01-01T12:00:00Z", "current", &text)] {
+        writeln!(file, "{stale}").unwrap();
+    }
+    rig.wait_for_redraw_check();
+    assert_eq!(kept_ids(&rig.eng, "builder"), std::slice::from_ref(&next.msg_id));
+    // A picker holds the peer while the watcher reads two inputs at
+    // once. The second input must not hide acceptance of the first.
+    rig.draw("menu");
+    until("the picker covering the prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Select Model and Effort")));
+    rig.wait_for_redraw_check();
+    writeln!(file, "{}\n{}", input(now, "current", &text), input(now, "current", "Another basket")).unwrap();
+    rig.wait_for_redraw_check();
+
+    rig.draw("active");
+    until("the follow-up steered", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&next.msg_id)));
+    let keys = rig.all_queued_bytes();
+    let typed = String::from_utf8_lossy(&keys);
+    assert_eq!(typed.matches("Sort the pears").count(), 1);
+    assert_eq!(typed.matches("Keep the seeds").count(), 1);
+    assert_eq!(typed.matches('\r').count(), 2);
+}
+
+#[test]
+fn codex_releases_the_inbox_even_if_no_running_clock_was_drawn() {
+    for outcome in ["done", "rejected", "cancel", "command", "tool"] {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, "", false);
+        rig.draw("startup");
+        until("a fresh prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Setting up")));
+        let watch = rig.hold_watcher();
+        let first = rig.send(if outcome == "command" { "/status" } else { "Sort the pears" });
+        if outcome == "command" {
+            assert!(first.as_command);
+            until("status without a turn", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Status report")));
+            assert_eq!(rig.send("Keep the seeds").status, DeliveryStatus::QueuedForTurn);
+        } else {
+            let next = rig.send("Keep the seeds");
+            assert_eq!(next.status, DeliveryStatus::StoredInInbox);
+            drop(watch);
+            rig.draw(outcome);
+            until("the next submission after a short turn", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&next.msg_id)));
+        }
+        assert_eq!(String::from_utf8_lossy(&rig.all_queued_bytes()).matches("Keep the seeds").count(), 1);
+    }
+}
+
+#[test]
+fn the_watcher_drains_codexs_inbox_when_both_senders_found_the_writer_busy() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, "", false);
+    rig.draw("startup");
+    until("the startup prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Setting up")));
+    // Codex takes /status on its own line even when both entries
+    // are waiting. Hold the writer on a different thread from Send.
+    let writer = rig.eng.with_run(&("site".into(), "builder".into()), |m| m.codex_send.clone());
+    let (command, next) = std::thread::scope(|scope| {
+        let _busy = writer.lock().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let rig = &rig;
+        scope.spawn(move || {
+            let both = (rig.send("/status"), rig.send("Keep the seeds"));
+            assert!(rig.all_queued_bytes().is_empty());
+            tx.send(both).unwrap();
+        });
+        rx.recv_timeout(Duration::from_secs(HANG_GUARD_SECS)).expect("both sends return while the writer is busy")
+    });
+    for receipt in [&command, &next] {
+        assert_eq!(receipt.kept_because, Some(KeptBecause::BehindKept), "{receipt:?}");
+    }
+    until("the watcher delivered both entries", HANG_GUARD_SECS, &|| rig.eng.given_at(&command.msg_id).is_some() && rig.eng.given_at(&next.msg_id).is_some());
+    let keys = rig.all_queued_bytes();
+    let typed = String::from_utf8_lossy(&keys);
+    assert_eq!(typed.matches("/status").count(), 1);
+    assert_eq!(typed.matches("Keep the seeds").count(), 1);
+    assert!(typed.find("/status") < typed.find("Keep the seeds"));
+    assert_eq!(typed.matches('\r').count(), 2);
+}
+
+#[test]
+fn a_codex_picker_between_paste_and_return_keeps_the_brief_or_message_first() {
+    for brief in [true, false] {
+        let menu = include_str!("../../../../agent-screen/tests/fixtures/codex-0.177.1-models.txt");
+        let rig = CodexWaitPty::new(CliKind::Codex, false, menu, false);
+        let key = ("site".to_owned(), "builder".to_owned());
+        let words = "Sort the pears";
+        if brief {
+            rig.draw("brief-cover");
+            until("the empty prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("  Ready")));
+            rig.eng.pending_briefs.lock().unwrap().insert(key, words.to_string());
+        } else {
+            rig.draw("cover");
+            until("the active turn", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("• Working")));
+            rig.send(words);
+        }
+        until("the picker covered the paste", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Select Model and Effort")));
+        let next = rig.send("Keep the seeds");
+        assert_eq!(next.status, DeliveryStatus::StoredInInbox);
+        assert!(!rig.all_queued_bytes().contains(&b'\r'));
+        rig.draw("restore");
+        until("the paste reappeared", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(words) || s.contains("  Ready")));
+        until("Return for the restored paste", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\r") && rig.visible(|s| s.contains("  Ready")));
+        if brief {
+            // The same brief and tool were on screen before Return.
+            // A new clock on that old echo cannot release the peer.
+            rig.draw("old-tool");
+            until("the old tool redrawn", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("3s • esc")));
+        }
+        rig.wait_for_redraw_check();
+        let keys = rig.all_queued_bytes();
+        assert_eq!(String::from_utf8_lossy(&keys).matches(words).count(), 1);
+        assert_eq!(keys.iter().filter(|&&b| b == b'\r').count(), 1);
+        assert_eq!(kept_ids(&rig.eng, "builder"), std::slice::from_ref(&next.msg_id));
+        rig.draw("done");
+        until("the next message after the first turn", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&next.msg_id)));
+    }
+}
+
+#[test]
+fn codex_reports_the_steer_beside_a_persons_tab_queue() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, "", false);
+    rig.draw("active");
+    until("the working turn", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+    let _watch = rig.hold_watcher();
+    let receipt = rig.send("Keep the seeds");
+    assert_eq!(receipt.status, DeliveryStatus::QueuedForStep, "{receipt:?}");
+    assert_eq!(receipt.via, Some(olo_armada_proto::DeliveryRoad::Typed));
+    // No transcript. Codex has consumed the steer by the next call.
+    rig.draw("active");
+    until("the preview has gone", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("• Working") && !s.contains(&receipt.msg_id)));
+    let next = rig.send("Label the jars");
+    assert_eq!(next.status, DeliveryStatus::QueuedForStep, "{next:?}");
 }
 
 const FOLDED_FRUIT: &str = "◦ Working (5s • esc to interrupt)

@@ -551,6 +551,82 @@ enum Submit {
     Submitted,
 }
 
+/// A Return can reach the startup queue even after the clock appears.
+/// Codex drains one entry on startup. A second waits for the turn's end.
+#[derive(Debug, Clone)]
+pub(super) struct FirstReturn {
+    ids: Vec<String>,
+    input: [u8; 32],
+    after: i64,
+    tail: [u8; 32],
+    old_tool: bool,
+    completed: usize,
+    rate_limit_keeps: u64,
+    accepted: bool,
+}
+
+// Codex wraps the echo, and may have scrolled away the start of a
+// long brief. Compare its last 160 non-space characters before a tool.
+fn echo_end(text: &str) -> [u8; 32] {
+    crate::harness::TurnRecord::input_id(&text.chars().rev().filter(|c| !c.is_whitespace()).take(160).collect::<String>())
+}
+
+impl FirstReturn {
+    pub(super) fn observe(&mut self, inputs: &[([u8; 32], i64)]) {
+        self.accepted |= inputs.iter().any(|&(input, at)| input == self.input && at >= self.after);
+    }
+
+    pub(super) fn ready(&self, screen: &str, stored: &StoredAgent) -> bool {
+        if self.accepted || stored.codex_rate_limit_keeps > self.rate_limit_keeps {
+            return true;
+        }
+        let id = self.ids.first().map_or("", String::as_str);
+        let view = olo_agent_screen::codex_delivery(screen, id);
+        // The echo, task_started and clock all precede acceptance
+        // during MCP startup on 0.177.4. Only a steer under its own
+        // heading, a tool after this input or its end will do.
+        view.held == Some(olo_agent_screen::CodexHolds::UntilStep)
+            || view.finished && (view.echoed || view.completed > self.completed)
+            || view.progress
+            || !self.old_tool && view.running_after.as_deref().is_some_and(|echo| echo_end(echo) == self.tail)
+    }
+
+    fn at_return(screen: &str, typed: &Typed, stored: &StoredAgent) -> Self {
+        let before = olo_agent_screen::codex_delivery(screen, "");
+        let tail = echo_end(&typed.text);
+        let old_tool = before.running_after.as_deref().is_some_and(|echo| echo_end(echo) == tail);
+        Self {
+            ids: typed.ids.clone(),
+            completed: before.completed,
+            rate_limit_keeps: stored.codex_rate_limit_keeps,
+            input: crate::harness::TurnRecord::input_id(&typed.text),
+            after: jiff::Timestamp::now().as_millisecond(),
+            tail,
+            old_tool,
+            accepted: false,
+        }
+    }
+}
+
+// Codex can wrap an ID in the middle, including right after a
+// hyphen. Join the pieces only for the exact IDs in this paste.
+fn draft_words(text: &str, ids: &[String]) -> String {
+    let mut normalized = words(text);
+    let mut offset = 0;
+    while let Some(mark) = normalized[offset..].find("; id ") {
+        let start = offset + mark + "; id ".len();
+        let Some(end) = normalized[start..].find(']').map(|n| start + n) else { break };
+        let id = normalized[start..end].replace(' ', "");
+        if ids.contains(&id) {
+            normalized.replace_range(start..end, &id);
+            offset = start + id.len();
+        } else {
+            offset = start;
+        }
+    }
+    normalized
+}
+
 /// What the typed road typed and waits to see taken.
 #[derive(Clone, Debug)]
 pub struct Typed {
@@ -1563,6 +1639,20 @@ impl ArmadaEngine {
             self.keep_for_codex_picker(stored);
             return Some(KeptBecause::CodexWaitMenu);
         }
+        // Claim before taking anything from the database. Two concurrent
+        // sends could otherwise take successive batches and write the later
+        // one first. Never wait here on the watcher or on another sender.
+        let turn = (stored.manifest.cli == CliKind::Codex).then(|| self.with_run(&key, |m| m.codex_send.clone()));
+        let _writer = match turn.as_ref() {
+            Some(turn) => {
+                let Ok(writer) = turn.try_lock() else { return Some(KeptBecause::BehindKept) };
+                if self.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&key) {
+                    return Some(KeptBecause::BehindKept);
+                }
+                Some(writer)
+            }
+            None => None,
+        };
         let kept = self.db.list_undelivered_inbox(tree, handle).unwrap_or_default();
         let first = kept.first()?;
         let (hooked, typing, person_at, human_input, silent, idle_since, typings) =
@@ -1624,6 +1714,9 @@ impl ArmadaEngine {
         if self.person_typing(person_at) {
             return Some(KeptBecause::PersonTyping);
         }
+        if turn.is_some() && !self.codex_ready(&key, stored, sess) {
+            return Some(KeptBecause::BehindKept);
+        }
         if hooked && !command && silent {
             return Some(KeptBecause::HookSilent);
         }
@@ -1672,13 +1765,38 @@ impl ArmadaEngine {
             let (text, rules) = if out_of_quota { (text, false) } else { self.with_rules_due(&key, stored, text) };
             (text, items.into_iter().map(|i| i.id).collect(), false, rules, None)
         };
-        // (Where no reader can see it taken, Pi's and a command's, given once written, as
-        // before.)
         let supervised = !command && !supervisors.is_empty();
+        let typed = Typed {
+            at: Instant::now(),
+            by_clock: self.clock_at(),
+            human_input,
+            ids,
+            text,
+            fixed,
+            taken: false,
+            pressed_again: None,
+            seen_holding: false,
+            rules,
+            only,
+            supervised,
+            submit: Submit::Writing,
+        };
+        self.write_typed(stored, sess, typed, typings, turn.is_some() && !command)
+    }
+
+    /// Use the same paste owner for the brief and for every inbox entry.
+    /// A picker can cover either paste before its Return reaches Codex.
+    fn write_typed(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession, mut typed: Typed, typings: u64, reserve: bool) -> Option<olo_armada_proto::KeptBecause> {
+        use olo_armada_proto::KeptBecause;
+        let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
+        let key = (tree.to_owned(), handle.to_owned());
+        let Typed { at, human_input, ref ids, ref text, rules, supervised, .. } = typed;
         let agent = crate::harness::screen_agent(stored.manifest.cli);
         let seen = agent.is_some();
         let checked_prompt = supervised || stored.manifest.cli == CliKind::Codex;
-        let (at, by_clock) = (Instant::now(), self.clock_at());
+        if !checked_prompt {
+            typed.submit = Submit::Submitted;
+        }
         // (Its typing claimed as it is set, where none was claimed since this one read the
         // road free: another of its callers that read it so at once typed already, and its
         // line is the one typed, taken or not since (an unanswered fixed line is let go at
@@ -1689,14 +1807,12 @@ impl ArmadaEngine {
                 let free = m.typed.is_none() && m.typings == typings;
                 if free {
                     m.typings += 1;
-                    let submit = if checked_prompt { Submit::Writing } else { Submit::Submitted };
-                    m.typed =
-                        Some(Typed { at, by_clock, human_input, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only, supervised, submit });
+                    m.typed = Some(typed.clone());
                 }
                 free
             })
         {
-            let _ = self.db.put_back(&ids);
+            let _ = self.db.put_back(ids);
             if rules {
                 self.rules_due_again(&key);
             }
@@ -1711,6 +1827,12 @@ impl ArmadaEngine {
         let look = |plain: &str, unfaint: &str, since: bool| {
             #[cfg(test)]
             self.submit_hold.here(&key);
+            if reserve {
+                // Arm before Return. A fast input can be recorded before
+                // the write returns, even if the turn started at paste.
+                let first = FirstReturn::at_return(plain, &typed, stored);
+                self.with_run(&key, |m| m.codex_return = Some(first));
+            }
             if since && agent.is_some_and(|a| holds_typed(a, plain, unfaint)) {
                 self.with_run(&key, |m| {
                     if let Some(t) = m.typed.as_mut().filter(|t| t.at == at) {
@@ -1727,7 +1849,7 @@ impl ArmadaEngine {
             }
         }
         let submitted = if supervised {
-            let checked = |paste: fn(&str, &str) -> bool, submit: fn(&str, &str) -> bool| sess.write_checked_prompt(&text, &look, human_input, paste, submit);
+            let checked = |paste: fn(&str, &str) -> bool, submit: fn(&str, &str) -> bool| sess.write_checked_prompt(text, &look, human_input, paste, submit);
             match stored.manifest.cli {
                 CliKind::Claude => checked(|s, u| quota_prompt(CliKind::Claude, s, u, true), |s, u| quota_prompt(CliKind::Claude, s, u, false)),
                 CliKind::Antigravity => checked(|s, u| quota_prompt(CliKind::Antigravity, s, u, true), |s, u| quota_prompt(CliKind::Antigravity, s, u, false)),
@@ -1735,13 +1857,16 @@ impl ArmadaEngine {
                 _ => Ok(PromptWrite::Blocked),
             }
         } else if stored.manifest.cli == CliKind::Codex {
-            sess.write_checked_prompt(&text, &look, human_input, super::codex_wait::may_paste, super::codex_wait::may_submit)
+            sess.write_checked_prompt(text, &look, human_input, super::codex_wait::may_paste, super::codex_wait::may_submit)
         } else {
-            self.submit(sess, &text, seen.then_some(&look as olo_armada_pty::ScreenLook<'_>)).map(|()| PromptWrite::Submitted)
+            self.submit(sess, text, seen.then_some(&look as olo_armada_pty::ScreenLook<'_>)).map(|()| PromptWrite::Submitted)
         };
+        if reserve && !matches!(submitted, Ok(PromptWrite::Submitted)) {
+            self.with_run(&key, |m| m.codex_return = None);
+        }
         // The paste belongs to us even if a chooser blocked Return.
         if matches!(submitted, Ok(PromptWrite::Blocked) | Err(_)) {
-            let _ = self.db.put_back(&ids);
+            let _ = self.db.put_back(ids);
             self.with_run(&key, |m| m.typed = None);
             if rules {
                 self.rules_due_again(&key);
@@ -1761,11 +1886,58 @@ impl ArmadaEngine {
             return Some(if self.codex_wait_holds(stored, &sess.active_bottom_text(u16::MAX)) { KeptBecause::CodexWaitMenu } else { KeptBecause::NoPrompt });
         }
         if !seen {
-            let items = self.db.list_inbox_ids(&ids).unwrap_or_default();
+            let items = self.db.list_inbox_ids(ids).unwrap_or_default();
             self.given(tree, handle, DeliveryRoad::Typed, &items);
         }
         self.mark_kept(tree, handle);
         None
+    }
+
+    // The per-run writer is held from this check through the paste
+    // and Return. The watcher can still record an intervening input.
+    fn codex_ready(&self, key: &(String, String), stored: &StoredAgent, sess: &olo_armada_pty::PtySession) -> bool {
+        let Some(first) = self.with_run(key, |m| m.codex_return.clone()) else { return true };
+        if !first.ready(&sess.active_bottom_text(u16::MAX), stored) {
+            return false;
+        }
+        self.with_run(key, |m| m.codex_return = None);
+        true
+    }
+
+    /// A launch brief precedes the inbox and has no inbox id. It needs
+    /// the same reservation and checks at both writes as a handover.
+    pub(super) fn codex_brief(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession) -> bool {
+        let key = (sess.tree_id.clone(), sess.handle.clone());
+        let (turn, human_input, last, typings, typing) = self.with_run(&key, |m| (m.codex_send.clone(), m.person_input, m.person_typed_at, m.typings, m.typed.is_some()));
+        let Ok(_writer) = turn.try_lock() else { return false };
+        let screen = sess.active_bottom_text(u16::MAX);
+        if typing || self.person_typing(last) || self.codex_wait_holds(stored, &screen) || !self.codex_ready(&key, stored, sess) {
+            return false;
+        }
+        let Some(brief) = self.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).remove(&key) else { return false };
+        let (text, rules) = self.with_rules_due(&key, stored, olo_armada_proto::quote_daemon_lines(&brief).into_owned());
+        let typed = Typed {
+            at: Instant::now(),
+            by_clock: self.clock_at(),
+            human_input,
+            ids: Vec::new(),
+            text,
+            fixed: false,
+            taken: false,
+            pressed_again: None,
+            seen_holding: false,
+            rules,
+            only: None,
+            supervised: false,
+            submit: Submit::Writing,
+        };
+        let reserve = !olo_armada_proto::is_own_command(&typed.text);
+        self.write_typed(stored, sess, typed, typings, reserve);
+        let owned = self.with_run(&key, |m| m.typings != typings && (m.typed.is_some() || m.codex_return.is_some()));
+        if !owned {
+            self.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).insert(key, brief);
+        }
+        owned
     }
 
     /// What the typed road typed, looked at again on `screen`: taken (its prompt hook's
@@ -1806,10 +1978,6 @@ impl ArmadaEngine {
             let allowed = |s: &str, u: &str| {
                 if typed.supervised { quota_prompt(stored.manifest.cli, s, u, false) } else { super::codex_wait::may_submit(s, u) }
             };
-            let ours = |s: &str| {
-                let Some(field) = olo_agent_screen::field_text(agent, s) else { return false };
-                if typed.supervised { field == typed.text.trim_end_matches(['\r', '\n']) } else { words(&field) == words(&typed.text) }
-            };
             let person = sess.human_input() != typed.human_input;
             if person && !typed.fixed {
                 // The paste reached the field. The person can edit, send
@@ -1832,6 +2000,10 @@ impl ArmadaEngine {
                 }
                 return;
             }
+            let ours = |s: &str| {
+                let Some(field) = olo_agent_screen::field_text(agent, s) else { return false };
+                if typed.supervised { field == typed.text.trim_end_matches(['\r', '\n']) } else { draft_words(&field, &typed.ids) == draft_words(&typed.text, &typed.ids) }
+            };
             if !ours(screen) {
                 return;
             }
@@ -1841,6 +2013,14 @@ impl ArmadaEngine {
             if live.stamp.human_input != typed.human_input || !allowed(&live.text, &live.text) || !ours(&live.text) {
                 return;
             }
+            let turn = (stored.manifest.cli == CliKind::Codex && !clear).then(|| self.with_run(&key, |m| m.codex_send.clone()));
+            let _writer = match turn.as_ref() {
+                Some(turn) => {
+                    let Ok(writer) = turn.try_lock() else { return };
+                    Some(writer)
+                }
+                None => None,
+            };
             let claimed = self.with_run(&key, |m| {
                 let Some(t) = m.typed.as_mut() else { return false };
                 if t.at != typed.at || t.taken || t.submit != typed.submit {
@@ -1855,7 +2035,14 @@ impl ArmadaEngine {
             let mut press = super::codex_wait::key(if clear { "u" } else { "enter" }, "");
             press.ctrl = clear;
             // Only an explicit refusal proves that retrying cannot send a second key.
+            if turn.is_some() && !olo_armada_proto::is_own_command(&typed.text) {
+                let first = FirstReturn::at_return(&live.text, &typed, stored);
+                self.with_run(&key, |m| m.codex_return = Some(first));
+            }
             let refused = matches!(sess.write_seen_key(&press, live.stamp), Ok(false));
+            if refused && turn.is_some() {
+                self.with_run(&key, |m| m.codex_return = None);
+            }
             self.with_run(&key, |m| {
                 let Some(t) = m.typed.as_mut().filter(|t| t.at == typed.at) else { return };
                 if refused {
@@ -1895,6 +2082,25 @@ impl ArmadaEngine {
                 }
             });
         }
+        // A turn already in progress can still be drawing the old screen
+        // after Return. Its Working line cannot acknowledge this paste.
+        let answered = if stored.manifest.cli == CliKind::Codex && !typed.fixed {
+            empty && (typed.ids.first().is_some_and(|id| {
+                let preview = olo_agent_screen::codex_delivery(screen, id);
+                // The steer preview may be gone by the time another
+                // message arrives. Keep its evidence with this Return.
+                if preview.held == Some(olo_agent_screen::CodexHolds::UntilStep) {
+                    self.with_run(&key, |m| {
+                        if let Some(first) = m.codex_return.as_mut().filter(|first| first.ids.first() == Some(id)) {
+                            first.accepted = true;
+                        }
+                    });
+                }
+                preview.held.is_some() || preview.echoed
+            }) || answered)
+        } else {
+            answered
+        };
         if typed.taken || (!typed.fixed && (answered || (empty && (typed.seen_holding || late)))) {
             if resolve(false) && !typed.fixed {
                 let items = self.db.list_inbox_ids(&typed.ids).unwrap_or_default();

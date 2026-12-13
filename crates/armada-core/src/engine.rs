@@ -500,6 +500,10 @@ struct RunMarks {
     person_typed_at: Option<Instant>,
     /// The terminal's input count when we recorded that key.
     person_input: u64,
+    // Immediate sends, the first brief and inbox drains compete for one
+    // composer. A busy writer leaves the next message for the watcher.
+    codex_send: Arc<Mutex<()>>,
+    codex_return: Option<deliver::FirstReturn>,
     codex_wait: codex_wait::WaitPicker,
     codex_question: Option<codex_choice::Standing>,
     codex_answering: bool,
@@ -600,6 +604,8 @@ impl RunMarks {
             idle_since: None,
             person_typed_at: None,
             person_input: 0,
+            codex_send: Arc::default(),
+            codex_return: None,
             codex_wait: codex_wait::WaitPicker::default(),
             codex_question: None,
             codex_answering: false,
@@ -2233,9 +2239,19 @@ impl ArmadaEngine {
                                 }
                                 marks.turn_record.as_ref().map(|(_, record)| Arc::clone(record))
                             });
-                            let (under_way, untold) = record.map_or((false, None), |record| {
-                                let mut record = record.lock().unwrap_or_else(|e| e.into_inner());
+                            let (under_way, untold) = record.map_or((false, None), |reader| {
+                                let mut record = reader.lock().unwrap_or_else(|e| e.into_inner());
                                 record.read_on();
+                                // Publish acceptance before open_turns can save a cursor
+                                // beyond this input. Readers always drop the runs lock
+                                // before they lock the transcript.
+                                if !record.accepted.is_empty() {
+                                    eng.with_run(&key, |m| {
+                                        if let Some(first) = &mut m.codex_return {
+                                            first.observe(&record.accepted);
+                                        }
+                                    });
+                                }
                                 // An intermediate chunk can hold an old start or end.
                                 // Don't invent a Working to Idle transition from it.
                                 let under_way = if record.catching_up() { matches!(prev_state, AgentState::Working) } else { record.under_way_now() };
@@ -2731,7 +2747,14 @@ impl ArmadaEngine {
                         // Deliver queued initial brief once a newly started agent renders its idle prompt.
                         let brief_waits = || eng.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&key);
                         if !survey_holds && matches!(next_state, AgentState::Idle) && !next_state.on_box() && brief_waits() && may_type() {
-                            let brief = eng.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+                            let brief = if cli == CliKind::Codex {
+                                if eng.codex_brief(&stored, &sess) {
+                                    next_state = AgentState::Working;
+                                }
+                                None
+                            } else {
+                                eng.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).remove(&key)
+                            };
                             if let Some(brief_text) = brief {
                                 // (A brief is another's words too, a lead's: none of its
                                 // lines begins as the daemon's own. Its run's rules before
@@ -8170,11 +8193,21 @@ impl ArmadaEngine {
             .into_iter()
             .map(|d| match d {
                 Delivering::Done(receipt) => receipt,
-                Delivering::Typed { ag, item_id, behind, as_command, .. } => {
+                Delivering::Typed { ag, sess, item_id, behind, as_command } => {
                     let handle = ag.manifest.handle.clone();
                     match self.given_by(&item_id) {
                         Some(via) => {
-                            let status = if matches!(ag.state, AgentState::Working) && ag.manifest.cli == CliKind::Codex { DeliveryStatus::QueuedForTurn } else { DeliveryStatus::Delivered };
+                            // A typed receipt says only what this entry's own preview shows.
+                            // A person's Tab queue can stand beside a steer in the same turn.
+                            let status = if ag.manifest.cli == CliKind::Codex && !as_command && via == olo_armada_proto::DeliveryRoad::Typed {
+                                match olo_agent_screen::codex_delivery(&sess.active_bottom_text(u16::MAX), &item_id).held {
+                                    Some(olo_agent_screen::CodexHolds::UntilStep) => DeliveryStatus::QueuedForStep,
+                                    Some(olo_agent_screen::CodexHolds::UntilTurnEnds) => DeliveryStatus::QueuedForTurn,
+                                    None => DeliveryStatus::Delivered,
+                                }
+                            } else {
+                                DeliveryStatus::Delivered
+                            };
                             SendReceipt { handle, status, msg_id: item_id, as_command, via: Some(via), kept_because: None }
                         }
                         None => SendReceipt {

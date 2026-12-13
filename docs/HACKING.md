@@ -43143,10 +43143,27 @@ typed road is what is left where none is open
   `delivered` is given now (a waiting hook, or typed and taken);
   `queued_for_step` kept for its next tool's end or its turn's end;
   `stored_in_inbox` kept, and why.
+  For a typed Codex message the daemon checks the entry's full ID
+  under the live composer's pending lists. A steer after the next
+  tool call gets `queued_for_step`. A follow-up at the end of the
+  turn gets `queued_for_turn`. Codex can show both lists at once.
+  Without a matching preview the receipt says only that Armada gave
+  Codex the message. Hook receipts keep their earlier meaning.
   `not_submitted` is never said of a message.
   If a subagent's tool ends while a message is queued, its inbox entry
   records `kept_because: subagent_hook`. The eventual `message_given`
   event keeps that reason with the affected message ID in `deferred`.
+- **Starting a Codex turn.** Codex 0.177.4 can clear the field, echo
+  the prompt and show a working clock while it still queues Return
+  for a later turn. Armada keeps later messages in the inbox until
+  Codex records that input as a completed `UserMessage`, shows the
+  entry as a steer, runs a tool for it or finishes the turn. A refusal
+  or cancellation also frees the composer. When a long brief scrolls
+  off screen and there is no transcript, Armada checks the last 160
+  non-space characters above the tool against the brief and checks
+  for a live clock. If a picker covers a paste, Armada presses Return
+  when the original draft reappears. If someone types, Armada leaves
+  the field alone.
 - **One quiet line.** A message given is one event, `message_given`
   (`via`, `msg_ids`, `kinds`, `from`, `first_words`; "b-1 was given a
   message from sam, a person (and 2 more), at a tool's end: first

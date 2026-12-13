@@ -3556,6 +3556,9 @@ mod tests {
         shows(&window, kept(StoredInInbox), format!("b-x isn’t running: this waits in its inbox for its next start. · {}", at_said(2_000_000)));
         listed(true);
         shows(&window, kept(QueuedForStep), format!("b-x is working: it gets this after its current turn. · {}", at_said(2_000_000)));
+        let mut steer = press(Some(QueuedForStep), None, None);
+        steer.receipt.as_mut().unwrap().via = Some(olo_armada_proto::DeliveryRoad::Typed);
+        shows(&window, standup(vec![steer], 1_000), format!("b-x is working: it gets this after its current step. · {}", at_said(2_000_000)));
         // (Its answer as the host gave it, cleaned and bounded here: no host is trusted to.)
         let long = format!("on it,\u{7} shipping now {}", "x".repeat(400));
         shows(
