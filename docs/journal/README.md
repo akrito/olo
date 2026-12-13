@@ -6,22 +6,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
-### Sharing dates in Armada’s Vault
-
-*19:46* — Change the language or switch between the 12- and 24-hour clocks and the open Vault updates its dates. Sharing deadlines in another year include the year. In narrow windows, Share can move to a second line. The sidebar shows the quota reset time, with the full message in a tip.
-
-![Sharing dates in Armada’s Vault](2026-12-13/194604-sharing-dates-in-armada-s-vault.png)
 ### Typing continues after leaving a tab bundle
 
-*20:31* — The message bar now reads “abcjk”. When you let go of Super or Alt, app_server tells the window that received the keyboard.
+*20:31* — After the same switch, the message bar reads “abcjk”. When Super or Alt comes up, app_server tells the window that has the keyboard.
 
 ![Typing continues after leaving a tab bundle](2026-12-13/203106-typing-continues-after-leaving-a-tab-bundle.png)
 
 ### Before the fix, typing stopped after Super+Tab
 
-*20:31* — I switched from a Tracker tab bundle to Armada and typed “jk”. The message bar kept the draft “abc” because Armada still saw Control held down.
+*20:31* — After a switch from a Tracker tab bundle to Armada with Super+Tab, “jk” never reached the draft “abc” in the message bar: Armada still saw Control held down.
 
 ![Before the fix, typing stopped after Super+Tab](2026-12-13/203105-before-the-fix-typing-stopped-after-super-tab.png)
+
+### Sharing dates in Armada’s Vault
+
+*19:46* — Change the language or switch between the 12- and 24-hour clocks and the open Vault updates its dates. Sharing deadlines in another year include the year. In narrow windows, Share can move to a second line. The sidebar shows the quota reset time, with the full message in a tip.
+
+![Sharing dates in Armada’s Vault](2026-12-13/194604-sharing-dates-in-armada-s-vault.png)
 
 ### A Japanese alert keeps the comma with the preceding kana
 
@@ -34,6 +35,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *19:42* — In this sample Tracker alert, the kit left the comma at the start of the second line.
 
 ![A Japanese alert before the line break fix](2026-12-13/194210-a-japanese-alert-before-the-line-break-fix.png)
+
 ### Armada gives the selected screen room in a quarter tile
 
 *19:28* — When the preview would be too short, choose a screen in the list to see its tabs. The back arrow returns to the list with that screen still selected.
@@ -45,11 +47,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *19:28* — In a quarter tile, the list and the two rows of header controls left too little room to read History, Stats or Vault Passwords.
 
 ![Armada’s blank preview before the fix](2026-12-13/192818-armada-s-blank-preview-before-the-fix.png)
-### Sharing dates in Armada’s Vault
-
-*19:46* — Change the language or switch between the 12- and 24-hour clocks and the open Vault updates its dates. Sharing deadlines in another year include the year. In narrow windows, Share can move to a second line. The sidebar shows the quota reset time, with the full message in a tip.
-
-![Sharing dates in Armada’s Vault](2026-12-13/194604-sharing-dates-in-armada-s-vault.png)
 
 ### Armada names the status settings to restore
 

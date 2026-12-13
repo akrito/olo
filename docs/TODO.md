@@ -13,6 +13,68 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:44 UTC, 2026-12-13: Armada's message bar takes typing again after a bundle panel (ARMADA-BAR-TYPING, P1); Armada's Screens tabs in a quarter tile (P3); dates and times stage five, Armada; Account Pool's private quota check (stage three, part c); pull request #73, a window icon that loses its buffer early
+
+- Typing after a Tab Bundle: while a bundle's panel had the keyboard,
+  Super+Tab or Alt+Tab to another window kept both halves of the
+  modifier in the panel, so the window that took the keyboard saw Ctrl
+  or Alt down as it was entered and never heard it come up: Armada's
+  message bar, the filter and any field then took letters as shortcuts
+  until another modifier moved (Super+A then Cut was Ben's way out).
+  app_server still keeps the panel's press and release private, and now
+  tells the window holding the keyboard when that release changes the
+  modifiers. Ben's two reports both came this way through an open
+  panel; the case between two ordinary windows didn't reproduce.
+- Armada's Screens view in a quarter tile: when the list and its header
+  would leave History, Stats or Vault Passwords too short to read (12
+  points at 3024 × 1890 at 2×), choosing a screen opens it in place of
+  the list, the back arrow returns with the screen still selected, and
+  the choice survives a reload while the same screen is there. The
+  footer gives the name field what the translated buttons leave and
+  drops a whole button that doesn't fit (German Delete Screen ran past
+  the list in a vertical third).
+- Dates stage five, Armada: the Vault's Added and Shared columns follow
+  the language, the 12- or 24-hour clock and the day as they change,
+  with the year where it isn't this one ("bis 18. Sep. 2099, 15:21"),
+  on the next draw and with no timer; the columns grow for Spanish,
+  the widest, and the footer wraps in a vertical third. A quota
+  deadline in a narrow sidebar keeps its time ("Until 03:21"; a menu
+  that needs an answer still comes first), whole in its tip and the
+  agent tree, and the selected agent's heading wraps it. Armada's tests
+  keep their sockets in the test runner's own temporary folder.
+- Account Pool, stage three, part c: a private quota check holds the
+  program's lock through its reading and its final save, so an ordinary
+  run can't start in between; the check runs Antigravity in a private
+  terminal and reads its usage on demand. Its tests send a long failure
+  to a scratch file, where a full pipe had made a failing child look
+  stuck for 75 s. Nothing selects it yet: the wiring (part d) is next.
+- Pull request #73 (merged with the contributor's commit kept): a
+  client that destroys a window icon's buffer before the icon (gamescope
+  does, as Steam's window opens) no longer gets the fatal `no_buffer`
+  error. Olo's Smithay drops that buffer at every size that used it,
+  keeps the icon's name and other sizes, warns once per icon, and stops
+  after reporting a change to an assigned icon as Immutable.
+- Checked: each commit read whole against its review diff; the typing
+  test failed on main for Super and Alt, completed and cancelled, and
+  checks no panel key reaches a bundled app, with the stuck bar and the
+  fixed one pictured after Super+Tab and Alt+Tab; the Screens test
+  failed before the fix, with German quarters and vertical thirds at
+  1280 × 800 and 3024 × 1890 in light, dark and night; the Vault test
+  caught a stale 3:21 PM after switching to 24 hours, with German and
+  Japanese headings in every theme and scale and Spanish footers; the
+  Account Pool probe hit its guard with a 200 KiB failure before and
+  reported it at once after; #73's four tests failed on main in a Fedora
+  guest and passed with the fix; every catalog has every key;
+  stay-home, test-changed and clippy; the gate.
+- Next: Enter in a pin's text box (PIN-FIELD-ENTER, P2, builder-22);
+  Doctor batch three's second part with the Scheduler pane's two lines
+  (builder-24); Account Pool's wiring (pool-1); Board and Activity at
+  1.5× (builder-18), then its plan for Tab Bundles Previews, which Ben
+  approved; Codex turns reported ended early (ARMADA-CODEX-EARLY-IDLE,
+  P2); names for window tabs (a look to choose) and widgets in a row
+  Deskbar wait on Ben's approval on their pins; #69's closed lid (LD1) and #71
+  (PG1) wait on Ben; #59, #64, #70 and #72 wait on their authors.
+
 ### 19:54 UTC, 2026-12-13: Tracker's move tests no longer wait on the build disk (TRACKER-OPS-WAIT, P2); Agent Screens repairs an old release tag (AGENT-SCREENS-STALE-TAG, P3); Doctor's findings in the person's language, batch two (the start-up screen and chime, packages, rtkit, Kache, Tracker, temporary files, USB, displays, Bluetooth and Wi-Fi) and batch three's first part (language settings, open files and file watches); Japanese and Chinese lines keep their punctuation (KIT-KINSOKU, P2)
 
 - Tracker's move tests: a move to another disk calls `syncfs` on the
@@ -19561,7 +19623,9 @@ spaces when another filter changes. Four tests, each failing on main
   Terminal's restore line, then Logs and the Rex panels. Part one
   was accepted at 9:45 AM and is on main since the batch of 18:16 UTC;
   part two was accepted at 10:43 AM and is on main since the batch of
-  18:55 UTC. Stage five, Armada, is being built.
+  18:55 UTC. Stage five, Armada (the Vault's dates and a quota deadline
+  in a narrow sidebar), was accepted at 12:36 PM and goes to main with
+  the batch of 20:44 UTC.
 - **Doctor's findings are English in every language (P2)**: the titles
   and explanations (the NVIDIA driver, keyd, file limits, codecs, the
   start-up screen and chime, and the rest) are `format!` strings in
@@ -19580,9 +19644,10 @@ spaces when another filter changes. Four tests, each failing on main
   part (language settings, open files and file watches, with the
   summary's punctuation, one Japanese spacing style and whole sentences
   for batch two's fragments) was sent back at 11:46 AM for one German
-  word and blank lines and accepted at 11:51 AM; both go to main with
+  word and blank lines and accepted at 11:51 AM; both are on main since
   the batch of 19:54 UTC. Batch three's second part (memory, voice, phone,
-  scheduling and desktop priority) is being built.
+  scheduling and desktop priority, and the Scheduler pane's two English
+  lines beside its buttons) is being built.
 - **Activity Monitor's empty Tuning table runs past its header (P3)**:
   with no readable tunables the table is 6 points wider than its header,
   and in a vertical third its horizontal scroll bar covers the headings
@@ -19636,7 +19701,7 @@ spaces when another filter changes. Four tests, each failing on main
   line of its own (Tracker's る). Follow the line-breaking rules: no
   break before closing punctuation or small kana, none after an opening
   bracket. Every Japanese and Chinese window wraps this way. Fixed in
-  the kit's line wrapper; goes to main with the batch of {B} UTC
+  the kit's line wrapper; on main since the batch of 19:54 UTC
   (builder-15). A lone kana at the end of a long name is left for later.
 - **Tracker's move tests overrun their 20 s wait under load
   (TRACKER-OPS-WAIT, P2)**: the tests in `apps/tracker/src/ops.rs` wait
@@ -19648,7 +19713,7 @@ spaces when another filter changes. Four tests, each failing on main
   failed once on main on 2026-12-13 and passed when run again. Find why
   a 1 MiB move takes 20 s under load, and raise the guard to the 75 s
   hang limit at most. Fixed: the flush to the shared disk under load
-  was the wait; goes to main with the batch of 19:54 UTC (builder-15).
+  was the wait; on main since the batch of 19:54 UTC (builder-15).
 - **Preferences sends a refused request twice (PREFS-RETRIES-REFUSAL,
   P3)**: `send()` in `apps/preferences/src/server.rs` retries every
   error once as a dropped connection, but the protocol's client returns
@@ -19682,7 +19747,8 @@ spaces when another filter changes. Four tests, each failing on main
   leaves its History, Stats and Vault Passwords tabs 12 points tall and
   blank; in German in a vertical third at 1.5×, its footer's last button
   ends 2.7 points past the list. Weather's half wasn't reproduced (its
-  demo has no fixed clock). builder-22, fixing both.
+  demo has no fixed clock). Both fixed; go to main with the batch of
+  20:44 UTC (builder-22).
 - **The pre-push checks can't build a release on ARM Linux
   (PREPUSH-AARCH64, P3)**: their own checkout lacks
   `vendor/ghostty-vt/lib/aarch64-linux-gnu/libghostty-vt.a`, which is
@@ -19709,18 +19775,29 @@ spaces when another filter changes. Four tests, each failing on main
   Ben, 2026-12-13, twice. A draft half typed in the Agent Pins tab's
   message bar, then another app and back: the bar shows its focus ring
   but inserts nothing more, though the window takes Super+A and Cut;
-  emptying the bar lets typing work again. builder-15, finding the
-  cause.
+  emptying the bar lets typing work again. The cause: leaving a Tab
+  Bundle's panel with Super+Tab or Alt+Tab, app_server kept the
+  modifier's release in the panel, so the window that took the keyboard
+  thought Ctrl or Alt was still down. Fixed; goes to main with the batch
+  of 20:44 UTC (builder-15).
 - **Names for window tabs** (Ben, 2026-12-13): give a window's yellow
   tab a name of one's own (one Terminal window per project, say), in
   place of the program's title, perhaps with a small mark before it.
   Bundles and Terminal's inner tabs can be renamed today; a window's
-  tab can't. A design spike by design-1 is on the pins for Ben.
+  tab can't. Ben chose names for this login only (restored where Olo can
+  match the window, as bundles are). After his note, design-1's second
+  round makes the mark one of six variations of the program's own icon
+  (a diamond, triangle, square, heart, moon or plus over its corner,
+  drawn once for every icon set and outside app), shown wherever the
+  window is named; the program's own buttons keep the plain icon. Ben's
+  choice of how a variation looks, and his approval, are on its pin.
+  About 6 to 10 days.
 - **Armada's Board and Activity previews sit 4.5 points from their
   splitter at 1.5× (P3)**: in German and Japanese, the selected count in
   Board's list and the selected row's date in Activity's preview are
   4.5 points from the splitter, which the kit's check flags. Both use
   `split_under` in `apps/armada/src/board.rs` (builder-18, 2026-12-13).
+  builder-18, fixing.
 - **A held manual Agent Screens retry asks twice (HOST-SYNC-RETRY-TWICE,
   P3)**: a retry that starts an idle host sync worker sets
   `retry_requested` first; if a running screen holds that attempt, the
@@ -19738,6 +19815,44 @@ spaces when another filter changes. Four tests, each failing on main
 - **Rex's Started column has 2 points to spare in Hindi (P3, a note)**:
   "12:00 अपराह्न" takes 78 of its 80 points. Widen the column if Started
   ever gains words.
+- **Enter in a pin's text box sends nothing (PIN-FIELD-ENTER, P2)**:
+  Ben, 2026-12-13: "when responding in a text box in an agent pin if i
+  hit enter nothing happens ... it should work the same as clicking the
+  button". Only the button sends (`apps/armada/src/pins.rs`). Enter
+  presses the field's own button (the one after it in its group, or a
+  default the view names where there are several), with the same
+  disabled button and "Sending…"; where none can be found the person is
+  told, and `oa pin look` warns the agent. builder-22.
+- **Codex turns reported ended at their first sentence
+  (ARMADA-CODEX-EARLY-IDLE, P2)**: seen by ShiftUp's lead from about
+  20:15 UTC on 2026-12-13: a Codex agent (GPT 6.3 Astra) raises
+  `agent_idle` with its first progress sentence as the turn's last
+  words, sometimes twice in seconds, while it goes on working, so
+  `oa wait` wakes on a turn end that is none. Find what in Codex's
+  record the daemon now reads as a turn's end.
+- **Widgets in a row Deskbar** (Ben, 2026-12-13, from #71's review: "we
+  should probably allow widgets in row deskbar too ... a column
+  design/view/layout and a row one"): design-2's design is on its own
+  pin. One widget list, laid out by where Deskbar is; each widget gets
+  a compact row form with its full view in a card; past the room, app
+  names go first, then labels and graphs shrink, then whole widgets
+  move to a More menu; the workspace map switches workspaces in a row
+  and also moves windows by drag in a column. New settings in a file of
+  their own so an older build keeps reading its own. About 18 days.
+  Ben chose that an upgrade doesn't show saved column widgets in an
+  existing row at once: Preferences offers Show widgets in rows with a
+  preview, and a new list starts with it on. His approval waits on the
+  pin; #71's column pager would be the map's column form.
+- **Deskbar samples widgets no display shows (DESKBAR-HIDDEN-SAMPLES,
+  P3)**: `Live::tell` in `apps/deskbar/src/widgets.rs` asks for readings
+  by kind and pause state, not by placement, so a column widget hidden
+  by a row Deskbar is still sampled. Idle cost. Found in design-2's
+  read for widgets in a row.
+- **Rex Client's settings are partly English in German (P3)**: the
+  pre-push checks' German review lists "Connected", "Rex’s own server.
+  It can’t be disconnected or removed." and "Ask to run commands on this
+  computer" in Olo Rex Client-Einstellungen, and "Move Up" in Standard-
+  Apps ▸ Öffnen mit.
 - **Four Doctor SSH tests fail under umask 002
   (DOCTOR-SSH-FIXTURE-UMASK, P3)**: their fixture files and folders come
   out 0664 and 0775, which `apps/doctor/src/pqc/ssh.rs` (lines 150 and
@@ -19761,8 +19876,8 @@ spaces when another filter changes. Four tests, each failing on main
   again, and `screen install` (`crates/rex-link/src/screens.rs:4538`)
   skips it on the version alone, so the old tag stays. Write the
   metadata as one step, or check both before skipping. Fixed in
-  `screen install`, which now checks both; goes to main with the batch
-  of 19:54 UTC (builder-15).
+  `screen install`, which now checks both; on main since the batch of
+  19:54 UTC (builder-15).
 - **German ui-lint flags the Agent Screens icon in Armada's Activity and
   Fleet in a horizontal third (P3)**: `tools/dev/ui-lint --dev --tiles`
   in German marks the same icon in both, 21 points high in a 94 point
@@ -19837,6 +19952,11 @@ spaces when another filter changes. Four tests, each failing on main
   and a person's edit to the managed status keys refused in words) are
   fixed and go to main with the batch of 18:55 UTC; Ben checks Antigravity's status command with its existing type,
   creating a missing Codex list, and the real programs' readings.
+  Stage three's private quota check (part c) goes to main with the batch
+  of 20:44 UTC; its wiring (part d: a blocked launch named with its
+  repair, one queued check woken when the run lets go, the installed
+  program's version) is being built, and then Ben compares one real
+  Antigravity reading with the program's own.
 - **Doctor's older "Try Again" and the Installer's progress lines are
   English in other languages (P3)**: seen while reading pull request
   #24.
@@ -20026,6 +20146,21 @@ spaces when another filter changes. Four tests, each failing on main
   the proxy; each Olo app's fields; the agents' query and verbs. All 13
   catalogs each stage; pictures light and dark at 1x, 1.5x and 2x in
   every tile.
+- **Tab Bundles: a Previews view** (Ben, 2026-12-13: "a ctrl+up style
+  view where in the window you see a live preview of all the bundled
+  tab windows and clicking one unbundles it ... also show the window/tab
+  name for each too under it (we also need to add that to ctrl+up)";
+  design-1's design approved at 12:17 PM). A bundle gets a second view
+  beside its list: each window live, with ⌃↑'s yellow letter and its
+  name under it; a click or the letter takes it out as a tab, and boxes
+  under the pictures select several for Unbundle N. Ben's choices: a
+  bundle opens in Previews when every window fits on one page at its
+  size then, else in the list, and a view he picks himself is kept per
+  bundle for this login; past the room, pages (each picture at least
+  about 144 × 82 points, at most 26 a page so each keeps a letter).
+  ⌃↑ shows names under its windows too. Reuses the overview's spread,
+  letters and ring; the live pictures inside a bundle's frame are new.
+  11 to 16 days; builder-18 plans it.
 - **Port forwarding: a host's app in your own browser** (Ben,
   2026-12-12, request 188: "i want to make it so lead agents have the
   ability to setup a port forward to a user/client desktop e.g. if i

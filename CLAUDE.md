@@ -628,6 +628,14 @@ are universal and non-negotiable:
     decisions pin (each question with its choices as buttons, a
     recommendation named) and a design's own pin while it is being
     decided. Board lines stay short. A press reaches the lead as `choose:ID:N` from the person.
+    Ben, 2026-12-13: every decision row and every pin or card about a
+    work item carries a drawn explainer or captioned screenshots ("it
+    makes it so much easier to understand!"); `pin/make-decisions-pin`
+    refuses a row without them, and the board's cards take theirs from
+    `pin/status.json`. Once Ben has settled a pin, it moves down: its
+    title starts "Resolved:" with the outcome, it goes back into the
+    columns (`--wide off`) and is folded, so the pins still open for him
+    stay above it ("so that i can tell what is and isn't handled").
     Every time written on a pin, the board, an item or a message comes
     from the clock or the message's id (the first 12 hex digits of a
     UUIDv7 are milliseconds since 1970), never a guess.
