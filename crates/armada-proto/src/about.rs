@@ -119,6 +119,7 @@ pub enum BoardViewShown {
     Board,
     Fleet,
     Jobs,
+    Ports,
     /// One this daemon doesn't know (a newer app's), or none said: the Status tab alone.
     #[default]
     #[serde(other)]
@@ -134,6 +135,7 @@ impl SentAbout {
             SentAbout::Board { view: BoardViewShown::List, .. } => "Olo Agent Armada's Status tab (its List)",
             SentAbout::Board { view: BoardViewShown::Board, .. } => "Olo Agent Armada's Status tab (its Board)",
             SentAbout::Board { view: BoardViewShown::Fleet, .. } => "Olo Agent Armada's Status tab (its Fleet)",
+            SentAbout::Board { view: BoardViewShown::Ports, .. } => "Olo Agent Armada's Status tab (its Ports)",
             SentAbout::Board { view: BoardViewShown::Jobs, .. } => "Olo Agent Armada's Status tab (its Jobs)",
             SentAbout::Board { view: BoardViewShown::Unknown, .. } | SentAbout::Unknown => PLACE_STATUS_TAB,
         }
@@ -153,7 +155,7 @@ mod tests {
         let view: SentAbout = serde_json::from_str(r#"{"from":"board","view":"gantt","entries":["e1"],"locks":["l"]}"#).unwrap();
         assert_eq!(view, SentAbout::Board { view: BoardViewShown::Unknown, entries: vec!["e1".into()], jobs: Vec::new(), slots: Vec::new() });
         assert_eq!(view.place(), PLACE_STATUS_TAB);
-        for view in [BoardViewShown::List, BoardViewShown::Board, BoardViewShown::Fleet, BoardViewShown::Jobs] {
+        for view in [BoardViewShown::List, BoardViewShown::Board, BoardViewShown::Fleet, BoardViewShown::Jobs, BoardViewShown::Ports] {
             let p = SentAbout::Board { view, entries: Vec::new(), jobs: Vec::new(), slots: Vec::new() }.place();
             assert!(p.starts_with(PLACE_STATUS_TAB_PREFIX), "{p}");
             assert_eq!(MessageBarPlace::from_place(p), Some(MessageBarPlace::Status));

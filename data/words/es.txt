@@ -27047,3 +27047,51 @@ Passwords no pudo volver a abrir la bóveda tras la actualización.
 
 This version cannot run Account Pool. Install the matching Olo version.
 Esta versión no admite Account Pool. Instala la versión de Olo correspondiente.
+
+Host Port
+Puerto del host
+
+Local Address
+Dirección local
+
+Forward Port…
+Reenviar puerto…
+
+No Ports Forwarded
+No hay puertos reenviados
+
+Forward a port to use an app on the host from this computer.
+Reenvía un puerto para usar una aplicación del host desde este ordenador.
+
+Update Armada on both computers to forward ports.
+Actualiza Armada en ambos ordenadores para reenviar puertos.
+
+Cannot open this port
+No se puede abrir el puerto
+
+1024 to 65535
+De 1024 a 65535
+
+{} forwarded port {} for {}.
+{} reenvió el puerto {} para {}.
+
+{} changed the forward to port {} for {}.
+{} cambió el reenvío al puerto {} para {}.
+
+{} stopped forwarding port {} for {}.
+{} dejó de reenviar el puerto {} para {}.
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+Elige un puerto entre 1024 y 65535 que no usen SSH, Armada ni Token Pool.
+
+This project already forwards that port to that person.
+Este proyecto ya reenvía ese puerto para esa persona.
+
+The app has disconnected.
+La aplicación se ha desconectado.
+
+No such forward in this project.
+Ese reenvío no existe en este proyecto.
+
+Connect to the host first.
+Conéctate primero al host.

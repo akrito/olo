@@ -127,7 +127,12 @@ fn relay(mut daemon: std::os::unix::net::UnixStream) -> Result<(), String> {
 }
 
 /// The modes of a stdio bridge.
-pub const MODES: [&str; 7] = ["rpc", "push", "present", "keys", "files", "folders", "joblog"];
+pub const MODES: [&str; 8] = ["port", "rpc", "push", "present", "keys", "files", "folders", "joblog"];
+
+pub(crate) fn support(version: u8, bridge: Option<u16>) -> olo_armada_proto::ports::Support {
+    let ssh = std::env::var("SSH_CONNECTION").ok().and_then(|value| value.split_whitespace().nth(3)?.parse().ok());
+    olo_armada_proto::ports::Support { version, ssh, bridge }
+}
 
 /// The hello line `olo-armadad bridge` is told its person in ([`olo_armada_proto::bridge`]),
 /// read from its standard input a byte at a time, so that what follows it is there still
@@ -236,7 +241,15 @@ fn present_channel(sock_path: &std::path::Path, identity: UserIdentity) -> Resul
     use olo_armada_proto::presence::{PRESENT_HEADER, PresenceVia, Presenting};
     let said = olo_armada_core::endpoints::read_line_bounded(&mut io::stdin().lock(), 4096).ok_or("no presence header")?;
     let app: Presenting = serde_json::from_slice(&said).unwrap_or_default();
-    let header = Presenting { wire: app.wire, user: Some(identity), via: Some(PresenceVia::Ssh), replaces: app.replaces, draws: app.draws, scoped_pty: app.scoped_pty };
+    let header = Presenting {
+        ports: crate::stdio_bridge::support(app.ports.version, None),
+        wire: app.wire,
+        user: Some(identity),
+        via: Some(PresenceVia::Ssh),
+        replaces: app.replaces,
+        draws: app.draws,
+        scoped_pty: app.scoped_pty,
+    };
     let json = serde_json::to_string(&header).map_err(|e| e.to_string())?;
     let mut daemon = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("cannot reach the daemon at {}: {e}", sock_path.display()))?;
     daemon.write_all(format!("{PRESENT_HEADER} {json}\n").as_bytes()).map_err(|e| e.to_string())?;
@@ -297,8 +310,15 @@ pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, use
         "keys" => keys_channel(&sock_path, writer.as_deref().unwrap_or_default()),
         "files" => files_channel(&sock_path, identity),
         "present" => present_channel(&sock_path, identity),
+        "port" => {
+            use olo_armada_proto::ports::{HEADER, Open};
+            let line = header_line(4096).map_err(|_| "No PORT header.")?;
+            let mut header: Open = serde_json::from_slice(&line).map_err(|_| "Invalid PORT header.")?;
+            header.user = identity;
+            stream_to_daemon(&sock_path, HEADER, &header)
+        }
         "folders" => folders_channel(&sock_path, identity),
         "joblog" => job_log_channel(&sock_path),
-        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `present`, `keys`, `files`, `folders` or `joblog`)")),
+        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `present`, `keys`, `files`, `folders`, `port` or `joblog`)")),
     }
 }

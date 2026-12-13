@@ -382,7 +382,7 @@ fn middle_ellipsize(s: &str, max_chars: usize) -> String {
     format!("{prefix}…{suffix}")
 }
 
-fn open_url_in_browser(url: String) {
+pub(crate) fn open_url_in_browser(url: String) {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return;
     }

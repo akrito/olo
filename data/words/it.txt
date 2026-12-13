@@ -27047,3 +27047,51 @@ Passwords non è riuscito a riaprire la cassaforte dopo l’aggiornamento.
 
 This version cannot run Account Pool. Install the matching Olo version.
 Questa versione non supporta Account Pool. Installa la versione di Olo corrispondente.
+
+Host Port
+Porta host
+
+Local Address
+Indirizzo locale
+
+Forward Port…
+Inoltra porta…
+
+No Ports Forwarded
+Nessuna porta inoltrata
+
+Forward a port to use an app on the host from this computer.
+Inoltra una porta per usare un’app dell’host da questo computer.
+
+Update Armada on both computers to forward ports.
+Aggiorna Armada su entrambi i computer per inoltrare le porte.
+
+Cannot open this port
+Impossibile aprire la porta
+
+1024 to 65535
+Da 1024 a 65535
+
+{} forwarded port {} for {}.
+{} ha inoltrato la porta {} per {}.
+
+{} changed the forward to port {} for {}.
+{} ha spostato l’inoltro sulla porta {} per {}.
+
+{} stopped forwarding port {} for {}.
+{} ha interrotto l’inoltro della porta {} per {}.
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+Scegli una porta tra 1024 e 65535 che non sia usata da SSH, Armada o da Token Pool.
+
+This project already forwards that port to that person.
+Questo progetto inoltra già la porta per questa persona.
+
+The app has disconnected.
+L’app si è disconnessa.
+
+No such forward in this project.
+Questo inoltro non esiste nel progetto.
+
+Connect to the host first.
+Connettiti prima all’host.

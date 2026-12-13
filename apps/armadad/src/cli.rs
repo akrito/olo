@@ -266,6 +266,11 @@ SLOTS, LOCKS AND JOBS (the skill says when to use which, with a worked line for 
   oa slot set NAME PLACES --tree TREE            Project TREE's own, any of its agents', told there
                                                  alone: at most PLACES of its agents at once, within
                                                  the host's of that name; 0 takes it away
+  oa port forward TREE PORT --to PERSON         The lead forwards a host port to that person's connected apps.
+  oa port list TREE                             Show the project's forwards and their local ports.
+  oa port edit TREE ID --port N                 Change the host port.
+  oa port remove TREE ID                        Close the forward on every connected app.
+
   oa job run TREE NAME [--slot S] [--lock L] [--cwd DIR] [--out NAME] [--quiet] [--retry-if-provider-busy] -- CMD...
                                                  A command the daemon runs for you in project TREE,
                                                  outliving your turn; its end is told to you
@@ -1061,13 +1066,17 @@ fn send_with_files(sock: &Path, env: &RpcEnvelope, put: Vec<String>) -> Result<o
         Request::TreeCreate { manifest } => manifest.agents.iter().any(|a| new_level(a.effort)) || manifest.templates.iter().any(|t| new_level(t.effort)),
         _ => false,
     };
-    if needs_update {
+    if needs_update || matches!(env.request, Request::Port { .. }) {
         let status = unix_rpc(sock, &RpcEnvelope { id: env.id, caller: env.caller.clone(), request: Request::DaemonStatus })?;
         if !status.ok {
             return Ok(status);
         }
         let Some(ResponseData::DaemonStatus(host)) = status.data else { return Err("The host did not send its Armada version.".into()) };
-        if host.wire < olo_armada_proto::ASTRA_EFFORTS_WIRE {
+        if matches!(env.request, Request::Port { .. }) {
+            if host.ports != olo_armada_proto::ports::VERSION {
+                return Ok(olo_armada_proto::RpcReply::err(env.id, "host_too_old", olo_armada_proto::ports::UPDATE));
+            }
+        } else if host.wire < olo_armada_proto::ASTRA_EFFORTS_WIRE {
             return Ok(olo_armada_proto::RpcReply::err(
                 env.id,
                 "host_too_old",
@@ -1655,6 +1664,18 @@ pub(crate) fn local_caller() -> CallerContext {
 pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
     let a = |i: usize| args.get(i).map(String::as_str);
     match a(0) {
+        Some("port") => {
+            use olo_armada_proto::ports::Change;
+            let port = |s: &str| s.parse::<u16>().map_err(|_| "Give a port number from 1024 to 65535.");
+            let (tree, change) = match args {
+                [_, verb, tree, n, opt, to] if verb == "forward" && opt == "--to" => (tree, Change::Forward { port: port(n)?, to: to.clone() }),
+                [_, verb, tree] if verb == "list" => (tree, Change::List),
+                [_, verb, tree, id, opt, n] if verb == "edit" && opt == "--port" => (tree, Change::Edit { id: id.clone(), port: port(n)? }),
+                [_, verb, tree, id] if verb == "remove" => (tree, Change::Remove { id: id.clone() }),
+                _ => return Err("Use oa port forward TREE PORT --to PERSON, list TREE, edit TREE ID --port N or remove TREE ID.".into()),
+            };
+            Ok(Request::Port { tree_id: tree.clone(), change })
+        }
         Some("status") => Ok(Request::DaemonStatus),
         Some("temp") => match a(1) {
             None => Ok(Request::TempUsage),
@@ -3056,6 +3077,16 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool, sorted_p
             }
         }
         ResponseData::Job(j) => println!("job {} [{}] {:?} exit={}", j.job_id, j.name, j.status, j.exit_code.map_or_else(|| "-".to_owned(), |c| c.to_string())),
+        ResponseData::Ports(rows) => {
+            if rows.is_empty() {
+                println!("No ports forwarded.");
+            }
+            for row in rows {
+                let f = &row.forward;
+                let local = row.local_ports.iter().map(|p| format!("127.0.0.1:{p}")).collect::<Vec<_>>().join(", ");
+                println!("{}  {} for {} by {}  {}", f.id, f.port, f.person, f.creator, if local.is_empty() { "not open" } else { &local });
+            }
+        }
         ResponseData::Jobs(jobs) => {
             for j in jobs {
                 println!(
@@ -3715,12 +3746,20 @@ mod tests {
     }
 
     #[test]
-    fn oa_explains_effort_on_an_older_host_before_it_can_apply_half_an_edit() {
+    fn oa_explains_effort_and_port_forwarding_on_an_older_host_before_sending_edits() {
         use std::io::{BufRead as _, Write as _};
         let dir = crate::test_dir::TestDir::new("host-wire");
         let sock = dir.join("d.sock");
         let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
-        for line in ["verb site qa set-effort persistent", "assist site qa --effort ultra", "assist site qa --model gpt-6.3-astra --effort high"] {
+        for line in [
+            "verb site qa set-effort persistent",
+            "assist site qa --effort ultra",
+            "assist site qa --model gpt-6.3-astra --effort high",
+            "port forward site 3000 --to sam",
+            "port list site",
+            "port edit site id --port 8080",
+            "port remove site id",
+        ] {
             let listener = daemon.try_clone().unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -3742,7 +3781,11 @@ mod tests {
             assert!(matches!(server.join().unwrap(), Request::DaemonStatus));
             assert_eq!(answer.error_code.as_deref(), Some("host_too_old"));
             let message = answer.error.unwrap();
-            assert!(message.contains("Persistent") && message.contains("Ultra") && message.contains("Update"));
+            if line.starts_with("port ") {
+                assert!(message.contains("Update") && message.contains("port"), "{message}");
+            } else {
+                assert!(message.contains("Persistent") && message.contains("Ultra") && message.contains("Update"));
+            }
         }
     }
 

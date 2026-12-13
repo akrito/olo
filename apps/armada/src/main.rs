@@ -36,6 +36,8 @@ mod people;
 mod pin_draw;
 mod pin_pictures;
 mod pins;
+mod ports;
+mod ports_view;
 mod provider_login_dialog;
 mod providers;
 mod project_dialog;
@@ -533,6 +535,7 @@ enum Msg {
     VaultContext(usize, olo_kit::Point<olo_kit::Pixels>),
     /// A tree's jobs and the daemon's slots, as just asked for.
     JobsLoaded(String, Option<Vec<JobRecord>>, Option<Vec<SlotInfo>>, Option<Vec<LockInfo>>),
+    Ports(ports_view::Action),
     /// Status ▸ Jobs' own.
     Jobs(crate::jobs_view::JobsMsg),
     Providers(ProvidersMsg),
@@ -864,6 +867,7 @@ struct ArmadaApp {
     screens_pane: crate::screens_tab::ScreensPane,
     screen_name_field: Child<TextField>,
     board_pane: crate::board::BoardPane,
+    ports: ports_view::Pane,
     /// Status ▸ Jobs' own ([`crate::jobs_view`]).
     jobs_pane: crate::jobs_view::JobsPane,
     /// How the person sorted each table of the window's (by its list's id): its column's
@@ -1202,6 +1206,7 @@ impl ArmadaApp {
             screens_pane,
             screen_name_field,
             board_pane: Default::default(),
+            ports: Default::default(),
             jobs_pane: crate::jobs_view::JobsPane::new(saved.as_ref().and_then(|s| s.jobs.as_ref()), jobs_look, cx),
             table_sorts: saved.as_ref().map(|s| s.table_sorts.iter().filter(|(id, _)| !id.starts_with("pin/")).map(|(id, sort)| (id.clone(), sort.clone())).collect()).unwrap_or_default(),
             vault_pane: Default::default(),
@@ -1279,7 +1284,7 @@ impl ArmadaApp {
             app.screens_message(crate::screens_tab::ScreensMsg::ShowStopped(true), cx);
         }
         // (Status as it was left; or as asked for: `--board fleet` (or `list`, `board`,
-        // `jobs`), with `--tab board`, opens on the fleet. The layout lint's second look at
+        // `jobs`, `ports`), with `--tab board`, opens on the fleet. The layout lint's second look at
         // this app.)
         if let Some(saved) = &saved {
             app.board_pane.view = crate::board::BoardView::from_index(saved.board_view);
@@ -1297,6 +1302,7 @@ impl ArmadaApp {
                 "board" | "columns" => crate::board::BoardView::Board,
                 "fleet" => crate::board::BoardView::Fleet,
                 "jobs" => crate::board::BoardView::Jobs,
+                "ports" => crate::board::BoardView::Ports,
                 _ => crate::board::BoardView::List,
             };
         }
@@ -1719,6 +1725,7 @@ impl ArmadaApp {
     fn retry_connection(&mut self, cx: &mut Cx<Self>) {
         // A dial can lose its route before the old push stream ends.
         if self.conn.take().is_some() {
+            self.ports = Default::default();
             self.hearing = None;
             self.presence_out = None;
             self.place_said = None;
@@ -5803,6 +5810,7 @@ impl ArmadaApp {
                         self.connect_host(&hid, cx);
                     } else {
                         self.cancel_reconnect();
+                        self.ports = Default::default();
                         self.conn = None;
                         self.close_fill_sheet();
                         self.typing_through_conn();
@@ -5835,6 +5843,7 @@ impl ArmadaApp {
                     self.cancel_reconnect();
                 }
                 if self.connected_host_id.as_deref() == Some(host_id.as_str()) {
+                    self.ports = Default::default();
                     self.conn = None;
                     self.close_fill_sheet();
                     self.typing_through_conn();
@@ -6357,6 +6366,7 @@ impl ArmadaApp {
                             crate::file_manager::connected(&host, payload.conn.clone());
                             self.file_managers_reached(&host, cx);
                         }
+                        self.ports = Default::default();
                         self.conn = Some(payload.conn);
                         if self.moved_during_dial {
                             self.probe_connection(cx);
@@ -6417,6 +6427,7 @@ impl ArmadaApp {
                     }
                     Err(e) => {
                         self.cancel_reconnect();
+                        self.ports = Default::default();
                         self.conn = None;
                         self.close_fill_sheet();
                         self.host_let_go(cx);
@@ -6514,6 +6525,9 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             Msg::PushEnded(which) => {
+                if self.still_connected_by(&which) {
+                    self.ports = Default::default();
+                }
                 if self.still_connected_by(&which) && !self.connecting {
                     self.retry_connection(cx);
                 }
@@ -6758,6 +6772,7 @@ impl ArmadaApp {
                         cx.invalidate();
                     }
                 }
+                ServerPush::Ports { ticket, forwards } => self.ports_changed(ticket, forwards, cx),
                 ServerPush::Present { conn } => {
                     self.people.present(conn);
                     // (A job's terminal shown live is attached again on this channel.)
@@ -7180,6 +7195,7 @@ impl ArmadaApp {
                     cx.invalidate();
                 }
             }
+            Msg::Ports(action) => self.port_action(action, cx),
             Msg::Jobs(msg) => self.jobs_message(msg, cx),
             Msg::Providers(msg) => self.providers_message(msg, cx),
             Msg::PoolStood(host_id, stood, asked) => self.pool_stood(host_id, stood, asked, cx),

@@ -8926,3 +8926,19 @@ Pool offline. Restart it.
 Update the pool host
 Passwords couldn’t reopen the vault after the update.
 This version cannot run Account Pool. Install the matching Olo version.
+Host Port
+Local Address
+Forward Port…
+No Ports Forwarded
+Forward a port to use an app on the host from this computer.
+Update Armada on both computers to forward ports.
+Cannot open this port
+1024 to 65535
+{} forwarded port {} for {}.
+{} changed the forward to port {} for {}.
+{} stopped forwarding port {} for {}.
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+This project already forwards that port to that person.
+The app has disconnected.
+No such forward in this project.
+Connect to the host first.

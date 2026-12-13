@@ -27045,3 +27045,51 @@ Passwords couldn’t reopen the vault after the update.
 
 This version cannot run Account Pool. Install the matching Olo version.
 इस संस्करण में Account Pool नहीं चल सकता। Olo का संगत संस्करण इंस्टॉल करें।
+
+Host Port
+होस्ट पोर्ट
+
+Local Address
+स्थानीय पता
+
+Forward Port…
+पोर्ट फ़ॉरवर्ड करें…
+
+No Ports Forwarded
+कोई पोर्ट फ़ॉरवर्ड नहीं किया गया
+
+Forward a port to use an app on the host from this computer.
+इस कंप्यूटर से होस्ट का ऐप इस्तेमाल करने के लिए पोर्ट फ़ॉरवर्ड करें।
+
+Update Armada on both computers to forward ports.
+पोर्ट फ़ॉरवर्ड करने के लिए दोनों कंप्यूटरों पर Armada अपडेट करें।
+
+Cannot open this port
+यह पोर्ट नहीं खुल सका
+
+1024 to 65535
+1024 से 65535 तक
+
+{} forwarded port {} for {}.
+{0} ने {2} के लिए पोर्ट {1} फ़ॉरवर्ड किया।
+
+{} changed the forward to port {} for {}.
+{0} ने {2} के लिए फ़ॉरवर्डिंग का पोर्ट बदलकर {1} किया।
+
+{} stopped forwarding port {} for {}.
+{0} ने {2} के लिए पोर्ट {1} फ़ॉरवर्ड करना बंद किया।
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+1024 से 65535 के बीच ऐसा पोर्ट चुनें जिसका इस्तेमाल SSH, Armada या Token Pool नहीं कर रहे हैं।
+
+This project already forwards that port to that person.
+इस प्रोजेक्ट में उस व्यक्ति के लिए यह पोर्ट पहले से फ़ॉरवर्ड हो रहा है।
+
+The app has disconnected.
+ऐप का कनेक्शन टूट गया है।
+
+No such forward in this project.
+इस प्रोजेक्ट में यह फ़ॉरवर्डिंग नहीं है।
+
+Connect to the host first.
+पहले होस्ट से कनेक्ट करें।

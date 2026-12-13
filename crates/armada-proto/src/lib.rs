@@ -21,6 +21,7 @@ pub mod op_cli;
 pub mod pin_source;
 pub mod pin_kinds;
 pub mod pin_view;
+pub mod ports;
 pub mod presence;
 pub mod project;
 pub mod release;

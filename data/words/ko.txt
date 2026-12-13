@@ -26781,3 +26781,51 @@ Passwords couldn’t reopen the vault after the update.
 
 This version cannot run Account Pool. Install the matching Olo version.
 이 버전에서는 Account Pool을 실행할 수 없습니다. 호환되는 Olo 버전을 설치하세요.
+
+Host Port
+호스트 포트
+
+Local Address
+로컬 주소
+
+Forward Port…
+포트 전달…
+
+No Ports Forwarded
+전달 중인 포트 없음
+
+Forward a port to use an app on the host from this computer.
+이 컴퓨터에서 호스트의 앱을 사용하려면 포트를 전달하세요.
+
+Update Armada on both computers to forward ports.
+포트를 전달하려면 두 컴퓨터에서 Armada를 업데이트하세요.
+
+Cannot open this port
+포트를 열 수 없음
+
+1024 to 65535
+1024~65535
+
+{} forwarded port {} for {}.
+{0} 님이 {2} 님에게 {1}번 포트를 전달했습니다.
+
+{} changed the forward to port {} for {}.
+{0} 님이 {2} 님의 전달 포트를 {1}번으로 변경했습니다.
+
+{} stopped forwarding port {} for {}.
+{0} 님이 {2} 님에게 {1}번 포트 전달을 중지했습니다.
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+1024에서 65535 사이에서 SSH, Armada, Token Pool이 사용하지 않는 포트를 선택하세요.
+
+This project already forwards that port to that person.
+이 프로젝트에서 해당 사용자에게 이미 이 포트를 전달하고 있습니다.
+
+The app has disconnected.
+앱 연결이 끊어졌습니다.
+
+No such forward in this project.
+이 프로젝트에 해당 포트 전달 설정이 없습니다.
+
+Connect to the host first.
+먼저 호스트에 연결하세요.

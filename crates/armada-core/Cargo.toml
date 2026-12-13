@@ -35,6 +35,7 @@ unicode-width = "0.2"
 zeroize = "1"
 
 [dev-dependencies]
+socket2 = "0.6"
 olo-armada-pty = { workspace = true, features = ["test-snapshot"] }
 tempfile = "3"
 # (What SQLite does counted in a test, its machine's steps: `progress_handler`. Its tests

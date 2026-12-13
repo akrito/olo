@@ -57,6 +57,8 @@ mod pin_draw;
 pub(crate) mod pin_kind;
 #[path = "pin_press.rs"]
 mod pin_press;
+#[path = "ports.rs"]
+pub(crate) mod ports;
 #[path = "presence.rs"]
 mod presence;
 #[path = "projects.rs"]
@@ -326,6 +328,7 @@ pub struct ArmadaEngine {
     monitor_at_rest: std::sync::atomic::AtomicBool,
     monitor_thread: std::sync::OnceLock<std::thread::Thread>,
     push_subs: PushSubs,
+    ports: ports::Ports,
     /// Who is here: each person's apps' presence channels (`presence`).
     people: presence::People,
     /// Per-provider last launch timestamp (for per-provider start staggering).
@@ -1183,6 +1186,7 @@ impl ArmadaEngine {
             monitor_at_rest: std::sync::atomic::AtomicBool::new(false),
             monitor_thread: std::sync::OnceLock::new(),
             push_subs,
+            ports: ports::Ports::default(),
             people,
             last_provider_start: Mutex::new(HashMap::new()),
             restarted_logins: Mutex::new(HashSet::new()),
@@ -5037,6 +5041,9 @@ impl ArmadaEngine {
                 }))
             }
 
+            Request::Port { tree_id, change } => self.port_command(caller, tree_id, change),
+            Request::AppPort { ticket, change } => self.app_port(caller, ticket, change),
+
             // --- Durable Event Inbox Watch (standing boxes FIRST + explicit ack cursor!) ---
             Request::Wait { tree_id, handles, waits_for, timeout_secs, peek } => self.wait(caller, tree_id, handles, waits_for, timeout_secs, peek),
             Request::Last { tree_id, handle } => self.last(caller, &tree_id, &handle),
@@ -8203,6 +8210,7 @@ impl ArmadaEngine {
             pins: olo_armada_proto::PINS_LEVEL,
             pin_sources: 1,
             home_files: true,
+            ports: olo_armada_proto::ports::VERSION,
             home_upload: true,
             containers: Some(self.containers()),
             pin_files: 1,
@@ -10243,7 +10251,7 @@ for i in range(0, len(args), 2):
             let (mut stream, served) = std::os::unix::net::UnixStream::pair().unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             let served = Serving::start(eng, served, olo_armada_proto::Principal::Operator, true);
-            let header = olo_armada_proto::presence::Presenting { wire: 0, user: Some(user.clone()), via, replaces, draws, scoped_pty };
+            let header = olo_armada_proto::presence::Presenting { ports: Default::default(), wire: 0, user: Some(user.clone()), via, replaces, draws, scoped_pty };
             stream.write_all(format!("PRESENT {}\n", serde_json::to_string(&header).unwrap()).as_bytes()).unwrap();
             let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
             let conn = match next_push(&mut reader) {
@@ -10518,7 +10526,16 @@ for i in range(0, len(args), 2):
         let (mut agent, served) = std::os::unix::net::UnixStream::pair().unwrap();
         agent.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let serving = Serving::start(&eng, served, principal, false);
-        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { wire: 0, user: Some(sam.clone()), via: None, replaces: None, draws: Vec::new(), scoped_pty: false }).unwrap();
+        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting {
+            ports: Default::default(),
+            wire: 0,
+            user: Some(sam.clone()),
+            via: None,
+            replaces: None,
+            draws: Vec::new(),
+            scoped_pty: false,
+        })
+        .unwrap();
         std::io::Write::write_all(&mut agent, format!("PRESENT {header}\n").as_bytes()).unwrap();
         let mut refused = String::new();
         std::io::BufRead::read_line(&mut std::io::BufReader::new(agent.try_clone().unwrap()), &mut refused).unwrap();
@@ -10533,6 +10550,7 @@ for i in range(0, len(args), 2):
         nameless.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
         let serving = Serving::start(&eng, served, olo_armada_proto::Principal::Operator, true);
         let header = serde_json::to_string(&olo_armada_proto::presence::Presenting {
+            ports: Default::default(),
             wire: 0,
             user: Some(UserIdentity { handle: String::new(), display_name: String::new(), ..sam.clone() }),
             via: None,

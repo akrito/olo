@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Armada forwards a host port
+
+*04:56* — Status > Ports shows the local address for each forwarded port. Select a row to open it in a browser, copy the address or stop forwarding.
+
+![Armada forwards a host port](2026-12-13/045654-armada-forwards-a-host-port.png)
+
 ### Unlock Passwords after an interrupted update
 
 *04:37* — When Passwords cannot reopen the vault after an update, the lock panel explains why it asks for your login password again.

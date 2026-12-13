@@ -493,7 +493,9 @@ impl ArmadaEngine {
         let (tx, rx) = mpsc::sync_channel(PUSH_QUEUE_CAP);
         let draws_pins = presenting.draws.iter().any(|d| d == olo_armada_proto::presence::DRAWS_PIN);
         let scoped_pty = presenting.scoped_pty;
+        let handle = user.handle.clone();
         let conn = self.people.join(user, presenting.via.unwrap_or_default(), presenting.replaces, draws_pins, scoped_pty, tx, shutdown_sock);
+        self.ports_join(conn, handle, presenting.ports, presenting.via.unwrap_or_default());
         // (Pushes on a thread of their own, as they come; this one reads what the app says.)
         let wrote = std::thread::Builder::new().name("armada-present".into()).spawn(move || {
             let mut writer = writer;
@@ -521,6 +523,7 @@ impl ArmadaEngine {
         // (Closed first: its writer, woken by the push of who is here now, ends at once.)
         let _ = out.shutdown(std::net::Shutdown::Both);
         self.clear_viewers(conn);
+        self.ports_left(conn);
         self.people.left(conn);
         self.sources_places_changed();
     }

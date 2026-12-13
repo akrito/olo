@@ -314,6 +314,9 @@ fn people_line(who: &str, wording: &olo_armada_proto::activity::ActivityWording)
         format!("{:02}:{:02} UTC", m / 60, m % 60)
     };
     Some(match wording {
+        W::PortForwarded { port, person } => tr!("{} forwarded port {} for {}.", who, port, person),
+        W::PortChanged { port, person } => tr!("{} changed the forward to port {} for {}.", who, port, person),
+        W::PortStopped { port, person } => tr!("{} stopped forwarding port {} for {}.", who, port, person),
         W::Pressed { action, title } => tr!("{} pressed “{}” on the pin “{}”", who, action, title),
         W::Command { handle, text } => tr!("{} gave {} its own command: {}", who, handle, text),
         W::Message { handle, text } if text.is_empty() => tr!("{} sent {} a message", who, handle),
@@ -417,8 +420,7 @@ fn translated_activity(item: &ActivityItem) -> Option<String> {
     if let Some(olo_armada_proto::activity::ActivityWording::AccountHold { hold }) = item.wording.as_deref() {
         return Some(crate::account_hold_line(hold));
     }
-    if item.kind == ActivityKind::People
-        && let (Some(who), Some(wording)) = (&item.person, item.wording.as_deref())
+    if let (Some(who), Some(wording)) = (who_of(item), item.wording.as_deref())
         && let Some(line) = people_line(who, wording)
     {
         return Some(line);
@@ -1332,29 +1334,10 @@ impl ArmadaApp {
                         }
                     }
                 }
-                // (A person: their mark, then their name; the tip says how the host knew them.
-                // An agent: its handle.)
-                "Who" => match item.person.as_deref().filter(|_| is_persons(item)) {
-                    Some(handle) => {
-                        let someone = this.people.named(handle, item.known_by);
-                        let ground = if cell.selected { p.list_selected_background } else { p.document_background };
-                        let centre = olo_kit::point(cell.bounds.left() + px(m::CELL_INSET + olo_kit::person::MARK_ROW / 2.0), cell.bounds.center().y);
-                        olo_kit::person::mark(g, centre, olo_kit::person::MARK_ROW, &someone, ground);
-                        let rest = olo_kit::Bounds::from_corners(olo_kit::point(cell.bounds.left() + px(WHO_MARK_ROOM), cell.bounds.top()), cell.bounds.bottom_right());
-                        style::label_fit(g, rest.left() + px(m::CELL_INSET), rest.center().y, style::Align::Left, someone.name.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), quiet, rest.size.width - px(2.0 * m::CELL_INSET));
-                        g.note_cut(someone.tip.clone(), rest);
-                        cell.say(someone.name.clone());
-                    }
-                    // (After the marks' room where the list has a person under Who: the names
-                    // one column.)
-                    None => {
-                        let indent = if this.activity.who_names.iter().any(|(_, person)| *person) { WHO_MARK_ROOM } else { 0.0 };
-                        let whole = cell.bounds;
-                        cell.bounds = olo_kit::Bounds::from_corners(olo_kit::point(whole.left() + px(indent), whole.top()), whole.bottom_right());
-                        cell.text_with(g, who_of(item).unwrap_or_default().to_owned(), style::ui_font(FontWeight::NORMAL), quiet);
-                        cell.bounds = whole;
-                    }
-                },
+                "Who" => {
+                    let person = item.person.as_deref().filter(|_| is_persons(item)).map(|h| this.people.named(h, item.known_by));
+                    who_cell(g, cell, person, item.by.as_deref().unwrap_or_default(), room > 0.0);
+                }
                 "When" => cell.text_with(g, crate::board::said_when(item.at_ms), style::ui_font(FontWeight::NORMAL), quiet),
                 _ => {}
             }
@@ -1557,6 +1540,28 @@ fn is_persons(item: &ActivityItem) -> bool {
 /// The room a person's mark takes under Who, before their name: the mark, inset as the
 /// name is.
 const WHO_MARK_ROOM: f32 = m::CELL_INSET + olo_kit::person::MARK_ROW;
+
+/// Activity's Who and Ports' Added By align handles with people's names.
+pub(super) fn who_cell(g: &mut Painter, cell: &mut Cell, person: Option<olo_kit::person::Someone>, agent: &str, has_people: bool) {
+    let p = theme::palette();
+    let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
+    let whole = cell.bounds;
+    if has_people {
+        cell.bounds = olo_kit::Bounds::from_corners(olo_kit::point(whole.left() + px(WHO_MARK_ROOM), whole.top()), whole.bottom_right());
+    }
+    if let Some(someone) = person {
+        let ground = if cell.selected { p.list_selected_background } else { p.document_background };
+        let centre = olo_kit::point(whole.left() + px(m::CELL_INSET + olo_kit::person::MARK_ROW / 2.0), whole.center().y);
+        olo_kit::person::mark(g, centre, olo_kit::person::MARK_ROW, &someone, ground);
+        let rest = cell.bounds;
+        style::label_fit(g, rest.left() + px(m::CELL_INSET), rest.center().y, style::Align::Left, someone.name.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), quiet, rest.size.width - px(2.0 * m::CELL_INSET));
+        g.note_cut(someone.tip, rest);
+        cell.say(someone.name);
+    } else {
+        cell.text_with(g, agent.to_owned(), style::ui_font(FontWeight::NORMAL), quiet);
+    }
+    cell.bounds = whole;
+}
 
 /// A host's files as items, where its daemon has no Activity: newest first, each seen
 /// (the host keeps no marks to say otherwise), under All and Files alone.

@@ -50,6 +50,8 @@ pub const PLACES_PUSHED_EVERY_MS: u64 = 250;
 /// hold till its network's timeout).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Presenting {
+    #[serde(default)]
+    pub ports: crate::ports::Support,
     /// The wire level this app reads, also passed through by the SSH and QUIC bridges.
     #[serde(default)]
     pub wire: u32,

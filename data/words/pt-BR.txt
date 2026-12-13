@@ -27047,3 +27047,51 @@ O Passwords não conseguiu reabrir o cofre após a atualização.
 
 This version cannot run Account Pool. Install the matching Olo version.
 Esta versão não é compatível com o Account Pool. Instale a versão correspondente do Olo.
+
+Host Port
+Porta do host
+
+Local Address
+Endereço local
+
+Forward Port…
+Encaminhar porta…
+
+No Ports Forwarded
+Nenhuma porta encaminhada
+
+Forward a port to use an app on the host from this computer.
+Encaminhe uma porta para usar um aplicativo do host neste computador.
+
+Update Armada on both computers to forward ports.
+Atualize o Armada nos dois computadores para encaminhar portas.
+
+Cannot open this port
+Não foi possível abrir a porta
+
+1024 to 65535
+De 1024 a 65535
+
+{} forwarded port {} for {}.
+{} encaminhou a porta {} para {}.
+
+{} changed the forward to port {} for {}.
+{} alterou o encaminhamento para a porta {} para {}.
+
+{} stopped forwarding port {} for {}.
+{} parou de encaminhar a porta {} para {}.
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+Escolha uma porta entre 1024 e 65535 que o SSH, o Armada e o Token Pool não estejam usando.
+
+This project already forwards that port to that person.
+Este projeto já encaminha essa porta para essa pessoa.
+
+The app has disconnected.
+O aplicativo se desconectou.
+
+No such forward in this project.
+Esse encaminhamento não existe neste projeto.
+
+Connect to the host first.
+Conecte-se primeiro ao host.

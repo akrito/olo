@@ -262,6 +262,8 @@ pub struct DaemonStatus {
     /// manager says the host is to be updated.)
     #[serde(default)]
     pub home_files: bool,
+    #[serde(default)]
+    pub ports: u8,
     /// Supports the File Manager's operator-only batch upload over FILES.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub home_upload: bool,
@@ -961,6 +963,14 @@ pub struct GrantedKey {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Request {
+    Port {
+        tree_id: String,
+        change: crate::ports::Change,
+    },
+    AppPort {
+        ticket: String,
+        change: crate::ports::FromApp,
+    },
     /// Handshake identifying client/user and returning initial state & queued notifications.
     Hello {
         protocol_version: u32,
@@ -2313,6 +2323,7 @@ pub fn wire_of(line: &str) -> u32 {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum ResponseData {
+    Ports(Vec<crate::ports::Listed>),
     Ok,
     HarnessPreview(crate::harness_change::HarnessPreview),
     /// An agent's conversations (`SessionList`).
@@ -2534,6 +2545,10 @@ impl RpcReply {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "push", content = "data", rename_all = "snake_case")]
 pub enum ServerPush {
+    Ports {
+        ticket: String,
+        forwards: Vec<crate::ports::Forward>,
+    },
     Event(ArmadaEvent),
     AgentUpdated(AgentView),
     PresenceUpdated(Vec<PresenceEntry>),

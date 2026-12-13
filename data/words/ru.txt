@@ -27567,3 +27567,51 @@ Passwords не удалось снова открыть хранилище по�
 
 This version cannot run Account Pool. Install the matching Olo version.
 Эта версия не поддерживает Account Pool. Установите подходящую версию Olo.
+
+Host Port
+Порт хоста
+
+Local Address
+Локальный адрес
+
+Forward Port…
+Пробросить порт…
+
+No Ports Forwarded
+Нет проброшенных портов
+
+Forward a port to use an app on the host from this computer.
+Пробросьте порт, чтобы с этого компьютера работать с приложением на хосте.
+
+Update Armada on both computers to forward ports.
+Чтобы пробросить порт, обновите Armada на обоих компьютерах.
+
+Cannot open this port
+Не удалось открыть порт
+
+1024 to 65535
+От 1024 до 65535
+
+{} forwarded port {} for {}.
+{} пробросил порт {} для {}.
+
+{} changed the forward to port {} for {}.
+{0} изменил порт проброса для {2} на {1}.
+
+{} stopped forwarding port {} for {}.
+{} остановил проброс порта {} для {}.
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+Выберите порт от 1024 до 65535, который не используют SSH, Armada и Token Pool.
+
+This project already forwards that port to that person.
+В этом проекте порт уже проброшен для этого пользователя.
+
+The app has disconnected.
+Приложение отключилось.
+
+No such forward in this project.
+В этом проекте нет такого проброса.
+
+Connect to the host first.
+Сначала подключитесь к хосту.

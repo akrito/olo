@@ -1567,7 +1567,19 @@ fn people_words(ev: &ArmadaEvent, line: &str) -> Option<ActivityWording> {
         EventKind::DaemonNotice => W::Conversation { handle, fresh: p["to"].is_null() },
         // PersonActed has a 200-character limit across the whole line. If
         // it was shortened, don't put the missing tail back on the wire.
+        EventKind::PersonActed if line == ev.summary && p.get("port_change").is_some() => port_words(p)?,
         EventKind::PersonActed if line == ev.summary => action_words(p, handle)?,
+        _ => return None,
+    })
+}
+
+fn port_words(p: &serde_json::Value) -> Option<ActivityWording> {
+    let port = u16::try_from(p["port"].as_u64()?).ok()?;
+    let person = p["for"].as_str()?.to_owned();
+    Some(match p["action"].as_str()? {
+        "forwarded" => ActivityWording::PortForwarded { port, person },
+        "changed the forward to" => ActivityWording::PortChanged { port, person },
+        "stopped forwarding" => ActivityWording::PortStopped { port, person },
         _ => return None,
     })
 }
@@ -1807,6 +1819,10 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
                 state,
                 ..base(ev, ActivityKind::Agent)
             })
+        }
+        EventKind::DaemonNotice if ev.payload.get("port_change").is_some() => {
+            let wording = port_words(&ev.payload).map(Box::new);
+            Some(ActivityItem { wording, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
         }
         EventKind::DaemonNotice if ev.payload.get("vault_share_expired").is_some() || ev.payload.get("vault_share_refused").is_some() => {
             Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Unknown, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })

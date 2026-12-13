@@ -26781,3 +26781,51 @@ Passwords couldn’t reopen the vault after the update.
 
 This version cannot run Account Pool. Install the matching Olo version.
 此版本不支持 Account Pool。请安装匹配的 Olo 版本。
+
+Host Port
+主机端口
+
+Local Address
+本地地址
+
+Forward Port…
+转发端口…
+
+No Ports Forwarded
+没有转发的端口
+
+Forward a port to use an app on the host from this computer.
+转发端口后，即可在这台电脑上使用主机上的应用。
+
+Update Armada on both computers to forward ports.
+要转发端口，请在两台电脑上更新 Armada。
+
+Cannot open this port
+无法打开此端口
+
+1024 to 65535
+1024 到 65535
+
+{} forwarded port {} for {}.
+{0} 为 {2} 转发了端口 {1}。
+
+{} changed the forward to port {} for {}.
+{0} 将 {2} 的转发端口改为 {1}。
+
+{} stopped forwarding port {} for {}.
+{0} 停止了为 {2} 转发端口 {1}。
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+请在 1024 到 65535 之间选择 SSH、Armada 和 Token Pool 都未使用的端口。
+
+This project already forwards that port to that person.
+此项目已为该用户转发了该端口。
+
+The app has disconnected.
+应用已断开连接。
+
+No such forward in this project.
+此项目中没有该转发设置。
+
+Connect to the host first.
+请先连接到主机。

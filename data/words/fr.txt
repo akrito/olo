@@ -27046,3 +27046,51 @@ Passwords n’a pas pu rouvrir le coffre après la mise à jour.
 
 This version cannot run Account Pool. Install the matching Olo version.
 Cette version ne prend pas en charge Account Pool. Installez la version d’Olo correspondante.
+
+Host Port
+Port de l’hôte
+
+Local Address
+Adresse locale
+
+Forward Port…
+Rediriger un port…
+
+No Ports Forwarded
+Aucun port redirigé
+
+Forward a port to use an app on the host from this computer.
+Redirigez un port pour utiliser une application de l’hôte depuis cet ordinateur.
+
+Update Armada on both computers to forward ports.
+Mettez à jour Armada sur les deux ordinateurs pour rediriger des ports.
+
+Cannot open this port
+Impossible d’ouvrir ce port
+
+1024 to 65535
+De 1024 à 65535
+
+{} forwarded port {} for {}.
+{} a redirigé le port {} pour {}.
+
+{} changed the forward to port {} for {}.
+{0} a changé la redirection pour {2} vers le port {1}.
+
+{} stopped forwarding port {} for {}.
+{} a arrêté la redirection du port {} pour {}.
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+Choisissez un port entre 1024 et 65535 que ni SSH, ni Armada, ni Token Pool n’utilisent.
+
+This project already forwards that port to that person.
+Ce projet redirige déjà ce port pour cette personne.
+
+The app has disconnected.
+L’application s’est déconnectée.
+
+No such forward in this project.
+Cette redirection n’existe pas dans ce projet.
+
+Connect to the host first.
+Connectez-vous d’abord à l’hôte.

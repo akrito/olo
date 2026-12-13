@@ -41288,6 +41288,27 @@ Olo Agent Armada is the persistent agent-tree daemon
 client (`olo-armada`) running side-by-side with legacy Olo Rex without
 touching it:
 
+- **Port forwarding** (Status > Ports). The project lead runs
+  `oa port forward TREE PORT --to PERSON`, `oa port list TREE`,
+  `oa port edit TREE ID --port N` or `oa port remove TREE ID`. A person
+  can also add or stop their own forwards in Ports. Each connected app
+  opens a listener on 127.0.0.1, using the host port if free or a port
+  the system assigns. On This Computer the app always asks for a free
+  port to avoid connecting to itself. Only Open in Browser opens a URL.
+  Anyone on that computer can reach the listener. TCP passes unchanged,
+  including cookies and credentials. Activity records changes to the
+  list and never records traffic.
+
+  The daemon keeps the destination with the project. Each app gets its
+  list and a fresh ticket on its presence channel. A PORT stream names
+  the ticket, forward and revision. The daemon checks the version and
+  resolves the destination again for each connection. It tries 127.0.0.1
+  first and ::1 only if IPv4 refuses the connection. Only host loopback
+  ports from 1024 through 65535 are eligible. The bridges report their
+  SSH and QUIC ports so the daemon can exclude them alongside the Token
+  Pool ports. Stopping or changing a forward closes its streams. Closing
+  the app ends its listeners, and reconnecting restores its saved list.
+
 - **Wire protocol & cross-platform `op` helper (`crates/armada-proto`):**
   100% platform-neutral types, rich typed agent states, structured
   approval/question boxes, durable event inbox, daemon-owned jobs &

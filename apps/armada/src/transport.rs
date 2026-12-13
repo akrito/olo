@@ -723,7 +723,7 @@ impl ArmadaConn {
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {keys} {writer}\n")),
             Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => {
                 let (cmd, first) = bridge_start("keys", user, key_fp.as_deref(), Some(writer), older.load(Ordering::Relaxed));
-                ssh_stream(rt, ssh, "The host's keys", cmd, first)
+                ssh_stream(rt, ssh, "The host's keys", cmd, first, false)
             }
         }
     }
@@ -757,7 +757,7 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{JOB_LOG_HEADER} {json}\n")),
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {JOB_LOG_HEADER}\n{json}\n")),
-            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, "The host's job log", job_log_command(), format!("{json}\n").into_bytes()),
+            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, "The host's job log", job_log_command(), format!("{json}\n").into_bytes(), false),
         }
     }
 
@@ -845,7 +845,16 @@ impl ArmadaConn {
         // channel of its own this one replaces.)
         // (It draws a pin for its agent, asked: `pin_draw`.)
         let draws = vec![olo_armada_proto::presence::DRAWS_PIN.to_owned()];
-        let header = serde_json::to_string(&Presenting { wire: olo_armada_proto::WIRE_LEVEL, user: Some(user.clone()), via: None, replaces, draws, scoped_pty: true }).map_err(|e| e.to_string())?;
+        let header = serde_json::to_string(&Presenting {
+            ports: olo_armada_proto::ports::Support { version: olo_armada_proto::ports::VERSION, ..Default::default() },
+            wire: olo_armada_proto::WIRE_LEVEL,
+            user: Some(user.clone()),
+            via: None,
+            replaces,
+            draws,
+            scoped_pty: true,
+        })
+        .map_err(|e| e.to_string())?;
         let stream = match self {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{PRESENT_HEADER} {header}\n"))?,
@@ -854,6 +863,16 @@ impl ArmadaConn {
         };
         let reader = stream.try_clone().map_err(|e| e.to_string())?;
         Ok((stream, reader))
+    }
+
+    pub fn open_port(&self, ticket: String, id: String, revision: u64) -> Result<std::os::unix::net::UnixStream, String> {
+        use olo_armada_proto::ports::{HEADER, Open, VERSION};
+        let header = serde_json::to_string(&Open { version: VERSION, ticket, user: self.user().clone(), id, revision }).map_err(|e| e.to_string())?;
+        match self {
+            Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{HEADER} {header}\n")),
+            Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {HEADER}\n{header}\n")),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => bridge_stream(rt, ssh, "port", user, key_fp.as_deref(), older, format!("{header}\n").as_bytes()),
+        }
     }
 
     /// A file manager's stream over the host's home (`olo_armada_proto::folders`): this
@@ -1186,7 +1205,7 @@ fn local_stream(sock_path: &std::path::Path, first: String) -> Result<std::os::u
 }
 
 /// A stream of the QUIC connection that says `header` first, as this app's end of a
-/// socket: either way ending ends both (the app let go, or the host closed it).
+/// socket. TCP must keep the reply direction open after the request ends.
 fn quic_stream(rt: &tokio::runtime::Runtime, conn: &quinn::Connection, header: String) -> Result<std::os::unix::net::UnixStream, String> {
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
     theirs.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -1199,6 +1218,19 @@ fn quic_stream(rt: &tokio::runtime::Runtime, conn: &quinn::Connection, header: S
             return;
         }
         let (mut from_app, mut to_app) = theirs.into_split();
+        if header.split_whitespace().nth(2) == Some(olo_armada_proto::ports::HEADER) {
+            tokio::join!(
+                async {
+                    let _ = tokio::io::copy(&mut recv, &mut to_app).await;
+                    let _ = to_app.shutdown().await;
+                },
+                async {
+                    let _ = tokio::io::copy(&mut from_app, &mut send).await;
+                    let _ = send.finish();
+                }
+            );
+            return;
+        }
         tokio::select! {
             _ = tokio::io::copy(&mut recv, &mut to_app) => {}
             _ = tokio::io::copy(&mut from_app, &mut send) => {}
@@ -1210,7 +1242,7 @@ fn quic_stream(rt: &tokio::runtime::Runtime, conn: &quinn::Connection, header: S
 }
 
 /// `cmd` run on the host over SSH, `first` its first input, as this app's end of a socket.
-fn ssh_stream(rt: &tokio::runtime::Runtime, ssh: &Arc<russh::client::Handle<SshClientHandler>>, what: &str, cmd: String, first: Vec<u8>) -> Result<std::os::unix::net::UnixStream, String> {
+fn ssh_stream(rt: &tokio::runtime::Runtime, ssh: &Arc<russh::client::Handle<SshClientHandler>>, what: &str, cmd: String, first: Vec<u8>, port: bool) -> Result<std::os::unix::net::UnixStream, String> {
     let line = carried(what, &cmd, LinePath::Account)?;
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
     theirs.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -1227,6 +1259,7 @@ fn ssh_stream(rt: &tokio::runtime::Runtime, ssh: &Arc<russh::client::Handle<SshC
         }
         let (mut from_app, mut to_app) = theirs.into_split();
         let mut buf = vec![0u8; 16 << 10];
+        let mut sent_eof = false;
         loop {
             tokio::select! {
                 said = channel.wait() => match said {
@@ -1238,7 +1271,11 @@ fn ssh_stream(rt: &tokio::runtime::Runtime, ssh: &Arc<russh::client::Handle<SshC
                     Some(russh::ChannelMsg::Eof | russh::ChannelMsg::Close) | None => break,
                     Some(_) => {}
                 },
-                read = from_app.read(&mut buf) => match read {
+                read = from_app.read(&mut buf), if !sent_eof => match read {
+                    Ok(0) if port => {
+                        if channel.eof().await.is_err() { break; }
+                        sent_eof = true;
+                    }
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         if channel.data(&buf[..n]).await.is_err() {
@@ -2239,10 +2276,11 @@ fn bridge_stream(
         "files" => "The host's files",
         "present" => "Presence on the host",
         "folders" => "The host's folders",
+        "port" => "Port forwarding",
         "push" => "The host's notices",
         _ => "A bridge on the host",
     };
-    ssh_stream(rt, ssh, what, cmd, first)
+    ssh_stream(rt, ssh, what, cmd, first, mode == "port")
 }
 
 /// A job's log's bridge, over SSH ([`ArmadaConn::open_job_log`]): nothing of the person on
@@ -2631,7 +2669,7 @@ mod tests {
         let (fp, writer) = ("SHA256:zq0fpQ", "zq-writer-42");
         let theirs = ["zoe-quill", "zoe.quill", "Zoe", "Quill", "zq0fpQ", "zq-writer-42"];
         let mut commands = Vec::new();
-        for mode in ["quic", "rpc", "push", "present", "keys", "files", "folders"] {
+        for mode in ["quic", "rpc", "push", "present", "keys", "files", "folders", "port"] {
             let (command, first) = bridge_start(mode, &person, Some(fp), (mode == "keys").then_some(writer), false);
             assert!(command.contains(&format!("bridge '{mode}'")), "{mode}: {command}");
             let hello = BridgeHello::read(&first).unwrap_or_else(|e| panic!("{mode}: {e}"));

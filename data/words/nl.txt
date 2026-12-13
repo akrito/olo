@@ -27042,3 +27042,51 @@ Passwords kon de kluis na de update niet opnieuw openen.
 
 This version cannot run Account Pool. Install the matching Olo version.
 Deze versie ondersteunt Account Pool niet. Installeer de bijbehorende versie van Olo.
+
+Host Port
+Hostpoort
+
+Local Address
+Lokaal adres
+
+Forward Port…
+Poort doorsturen…
+
+No Ports Forwarded
+Geen poorten doorgestuurd
+
+Forward a port to use an app on the host from this computer.
+Stuur een poort door om een app op de host vanaf deze computer te gebruiken.
+
+Update Armada on both computers to forward ports.
+Werk Armada op beide computers bij om poorten door te sturen.
+
+Cannot open this port
+Kan poort niet openen
+
+1024 to 65535
+1024 tot 65535
+
+{} forwarded port {} for {}.
+{} heeft poort {} doorgestuurd voor {}.
+
+{} changed the forward to port {} for {}.
+{0} heeft de doorgestuurde poort voor {2} gewijzigd in {1}.
+
+{} stopped forwarding port {} for {}.
+{} is gestopt met het doorsturen van poort {} voor {}.
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+Kies een poort van 1024 tot 65535 die SSH, Armada en Token Pool niet gebruiken.
+
+This project already forwards that port to that person.
+Dit project stuurt die poort al door voor die persoon.
+
+The app has disconnected.
+De app heeft de verbinding verbroken.
+
+No such forward in this project.
+Deze doorsturing bestaat niet in dit project.
+
+Connect to the host first.
+Maak eerst verbinding met de host.

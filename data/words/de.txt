@@ -27042,3 +27042,51 @@ Passwords konnte den Tresor nach dem Update nicht wieder öffnen.
 
 This version cannot run Account Pool. Install the matching Olo version.
 Diese Version unterstützt Account Pool nicht. Installieren Sie die passende Olo-Version.
+
+Host Port
+Host-Port
+
+Local Address
+Lokale Adresse
+
+Forward Port…
+Port weiterleiten…
+
+No Ports Forwarded
+Keine Ports weitergeleitet
+
+Forward a port to use an app on the host from this computer.
+Leiten Sie einen Port weiter, um eine App auf dem Host von diesem Computer aus zu nutzen.
+
+Update Armada on both computers to forward ports.
+Aktualisieren Sie Armada auf beiden Computern, um Ports weiterzuleiten.
+
+Cannot open this port
+Port lässt sich nicht öffnen
+
+1024 to 65535
+1024 bis 65535
+
+{} forwarded port {} for {}.
+{} hat Port {} für {} weitergeleitet.
+
+{} changed the forward to port {} for {}.
+{0} hat die Weiterleitung für {2} auf Port {1} geändert.
+
+{} stopped forwarding port {} for {}.
+{} hat die Weiterleitung von Port {} für {} beendet.
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+Wählen Sie einen Port zwischen 1024 und 65535, den weder SSH noch Armada noch der Token Pool verwendet.
+
+This project already forwards that port to that person.
+Dieses Projekt leitet den Port bereits für diese Person weiter.
+
+The app has disconnected.
+Die App hat die Verbindung getrennt.
+
+No such forward in this project.
+Diese Weiterleitung gibt es in diesem Projekt nicht.
+
+Connect to the host first.
+Verbinden Sie sich zuerst mit dem Host.

@@ -443,6 +443,34 @@ impl Db {
         Ok(tree_id)
     }
 
+    pub(crate) fn forwards(&self) -> Result<Vec<olo_armada_proto::ports::Forward>, DbError> {
+        let c = self.conn.lock().unwrap();
+        Ok(c.prepare("SELECT id, tree_id, person, creator, port, revision FROM port_forwards ORDER BY id")?
+            .query_map([], |r| {
+                Ok(olo_armada_proto::ports::Forward { id: r.get(0)?, tree_id: r.get(1)?, person: r.get(2)?, creator: r.get(3)?, port: r.get(4)?, revision: r.get::<_, i64>(5)? as u64 })
+            })?
+            .collect::<Result<_, _>>()?)
+    }
+
+    pub(crate) fn forward_port(&self, id: &str, person: &str, revision: u64) -> Result<Option<u16>, DbError> {
+        let c = self.conn.lock().unwrap();
+        Ok(c.query_row("SELECT port FROM port_forwards WHERE id=?1 AND person=?2 AND revision=?3", params![id, person, revision as i64], |r| r.get(0)).optional()?)
+    }
+
+    pub(crate) fn save_forward(&self, f: &olo_armada_proto::ports::Forward, remove: bool) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap();
+        if remove {
+            c.execute("DELETE FROM port_forwards WHERE id=?1", [&f.id])?;
+        } else {
+            c.execute(
+                "INSERT INTO port_forwards VALUES (?1,?2,?3,?4,?5,?6)
+                       ON CONFLICT(id) DO UPDATE SET port=excluded.port, revision=excluded.revision",
+                params![f.id, f.tree_id, f.person, f.creator, f.port, f.revision as i64],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Tree `tree_id`'s record changed by `change` (its name, folder, owner), read and written
     /// under one lock: never a manifest read before and saved over what was changed meanwhile.
     /// A name it is given that another tree has is refused ([`DbError::Exists`]), as
@@ -3310,6 +3338,15 @@ fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
             root_cwd TEXT NOT NULL,
             manifest_json TEXT NOT NULL,
             updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS port_forwards (
+            id TEXT PRIMARY KEY,
+            tree_id TEXT NOT NULL REFERENCES trees(tree_id) ON DELETE CASCADE,
+            person TEXT NOT NULL,
+            creator TEXT NOT NULL,
+            port INTEGER NOT NULL,
+            revision INTEGER NOT NULL,
+            UNIQUE(tree_id, person, port)
         );
         CREATE TABLE IF NOT EXISTS agents (
             tree_id TEXT NOT NULL,

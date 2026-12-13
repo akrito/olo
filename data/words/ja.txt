@@ -26781,3 +26781,51 @@ Passwords couldn’t reopen the vault after the update.
 
 This version cannot run Account Pool. Install the matching Olo version.
 このバージョンでは Account Pool を実行できません。対応するバージョンの Olo をインストールしてください。
+
+Host Port
+ホストのポート
+
+Local Address
+ローカルアドレス
+
+Forward Port…
+ポートを転送…
+
+No Ports Forwarded
+転送中のポートはありません
+
+Forward a port to use an app on the host from this computer.
+ポートを転送すると、このコンピューターからホストのアプリを使えます。
+
+Update Armada on both computers to forward ports.
+ポートを転送するには、両方のコンピューターで Armada を更新してください。
+
+Cannot open this port
+ポートを開けません
+
+1024 to 65535
+1024 から 65535
+
+{} forwarded port {} for {}.
+{0} が {2} のためにポート {1} を転送しました。
+
+{} changed the forward to port {} for {}.
+{0} が {2} の転送ポートを {1} に変更しました。
+
+{} stopped forwarding port {} for {}.
+{0} が {2} のポート {1} の転送を停止しました。
+
+Choose a port from 1024 to 65535 that SSH, Armada and the Token Pool do not use.
+1024 から 65535 の範囲で、SSH、Armada、Token Pool が使用していないポートを選んでください。
+
+This project already forwards that port to that person.
+このプロジェクトでは、そのユーザーにこのポートをすでに転送しています。
+
+The app has disconnected.
+アプリの接続が切れました。
+
+No such forward in this project.
+このプロジェクトにその転送設定はありません。
+
+Connect to the host first.
+先にホストに接続してください。

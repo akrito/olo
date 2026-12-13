@@ -1732,6 +1732,14 @@ fn serve_counted(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
             }
             return;
         }
+        if let Some(header) = trimmed.strip_prefix("PORT ") {
+            if people && matches!(principal, Principal::Operator) {
+                engine.serve_port(header, reader, out);
+            } else {
+                let _ = out.write_all(b"ERR Only a person's app may open a port.\n");
+            }
+            return;
+        }
         // (A person's file manager over the host's home: `home_files`.)
         if let Some(header) = trimmed.strip_prefix(olo_armada_proto::folders::FOLDERS_HEADER).and_then(|rest| rest.strip_prefix(' ')) {
             crate::engine::home_files::serve(engine, header, reader, out, &principal, people);

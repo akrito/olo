@@ -438,6 +438,25 @@ approval policy and the person's answers apply to the subagent's boxes.
 
 **What an agent's auto mode does with what it flags.** An agent without Full Permissions starts in its harness's auto mode, and what that mode flags reaches you in one of two ways. Claude Code's (`--permission-mode auto`) and Codex's (its own reviewer, with no sandbox: `-c approvals_reviewer="auto_review" -c approval_policy="on-request" -c sandbox_mode="danger-full-access"`) refuse it: the agent stops and says so in words (an `agent_idle` whose last message says it; no box to `oa approve`). A Claude Code agent's refusal also raises `auto_mode_refused` (one a turn: who, the tool, the command whole and the check's reason, such as "[Destructive or Unwanted Actions]"); the turn's later ones are counted with it, its row says "Auto mode refused N commands: …" till new words reach it (a message, a reminder, Keep It Going's nudge, words typed in its terminal), and `oa agent show <TREE_ID> <HANDLE>` lists them with their reasons. The daemon leaves the refusal standing (its hook never answers `retry`). A refused agent tells you (rule 6) and waits. You can't approve it: there is no box. A Claude Code agent goes on only at a person's own words typed in its terminal, naming the action. No message lets it: not a person's `oa send` (it reaches the agent by a hook, and auto mode refuses the same command again), nor yours, whether you tell it (`oa tell`) or relay a person's words (`--relayed-from`). So judge the need, then do the thing yourself where you judge it right and your own mode lets you, or ask a person to type it in the agent's terminal. (Codex: a message is typed into its terminal, and a person's lets it go on; whether yours does is unseen.) Codex's verdict is a second model's, at the agent's own provider, sent the conversation and the command. A Codex agent has no sandbox: its commands and edits run unasked, as the host's account (`oa`, the network and everything the account can reach), and its reviewer is asked only about what Codex sends it, such as a forced `rm`. A sandbox on a Codex agent is a person's choice, which `oa agent show` names: you can't give a child one, change it, take it away or set it aside with Full Permissions or Codex's bypass flag (refused), and from inside one `oa` may not reach the daemon. Antigravity's (`--mode auto`) runs edits and the commands it judges safe in a sandbox of its own; a command it doesn't clear (one outside that sandbox) waits as an `approval_needed` box, which you answer. Pi has no auto mode and asks as it always did.
 
+### Port forwarding
+
+Only the project's lead runs these commands, when a person asks. Use the
+handle from `oa who TREE`. The app opens a listener on each connected
+computer for that person. Give them the local address the command reports.
+The address can change when they reconnect.
+
+```sh
+oa port forward TREE PORT --to PERSON
+oa port list TREE
+oa port edit TREE ID --port N
+oa port remove TREE ID
+```
+
+Each takes `--json`. A forward carries TCP unchanged, including cookies and
+credentials. Anyone on that computer can connect to its loopback address.
+It stays in the project until removed. Status > Ports shows the address and
+lets the person stop it.
+
 ### Slots, Locks and Jobs: sharing a machine with other agents
 Three things, each for its own need. Reach for the first that fits:
 

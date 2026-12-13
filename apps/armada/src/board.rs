@@ -1,4 +1,4 @@
-//! Status (the Status Board until ARMADA-HOST-8 B): what a tree is doing, four ways (Ben,
+//! Status (the Status Board until ARMADA-HOST-8 B): what a tree is doing, five ways (Ben,
 //! 2026-12-04: "we should support list view, board view (aka kanban), and factory view";
 //! the app was Agent Factory then, and the third is the fleet at sea, `fleet.rs`; the
 //! fourth, its jobs, is ARMADA-HOST-8 B's, `jobs_view.rs`).
@@ -10,6 +10,7 @@
 //! - **Fleet**: the agents, terminals and screens as ships, and what passes between them.
 //! - **Jobs**: the project's jobs, one of them and its output, and the host's slots and
 //!   locks.
+//! - **Ports**: where this computer listens for the project's forwards.
 //!
 //! Under the List and the Board, a pane the person sizes and puts away (the kit's
 //! [`olo_kit::widgets::Split`]) has what is selected whole, to read and copy (Ben,
@@ -37,7 +38,8 @@ use super::*;
 use crate::message_row::MessageTo;
 
 /// The tab's views, in the order the saved state keeps them by.
-const VIEWS: [&str; 4] = ["List", "Board", "Fleet", "Jobs"];
+const VIEWS: [&str; 5] = ["List", "Board", "Fleet", "Jobs", "Ports"];
+const WITH_REFRESH: f32 = 244.0;
 
 /// The selected items' pane: as tall as it opens, and the least it is dragged to.
 pub(crate) const READER_HEIGHT: f32 = 150.0;
@@ -178,7 +180,7 @@ fn board_line_width(words: &[BoardLineWord]) -> f32 {
     children.iter().sum::<f32>() + BOARD_LINE_GAP * children.len().saturating_sub(1) as f32
 }
 
-/// Which of the four the tab shows.
+/// Which view the Status tab shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BoardView {
     #[default]
@@ -187,6 +189,7 @@ pub enum BoardView {
     Fleet,
     /// The project's jobs, and one of them ([`crate::jobs_view`]).
     Jobs,
+    Ports,
 }
 
 impl BoardView {
@@ -195,7 +198,7 @@ impl BoardView {
     }
 
     pub fn from_index(i: usize) -> BoardView {
-        [BoardView::List, BoardView::Board, BoardView::Fleet, BoardView::Jobs].get(i).copied().unwrap_or_default()
+        [BoardView::List, BoardView::Board, BoardView::Fleet, BoardView::Jobs, BoardView::Ports].get(i).copied().unwrap_or_default()
     }
 }
 
@@ -292,6 +295,7 @@ impl ArmadaApp {
             BoardView::Board => BoardViewShown::Board,
             BoardView::Fleet => BoardViewShown::Fleet,
             BoardView::Jobs => BoardViewShown::Jobs,
+            BoardView::Ports => BoardViewShown::Ports,
         };
         let (entries, jobs, slots, owners): (Vec<String>, Vec<String>, Vec<String>, Vec<Option<String>>) = match view {
             BoardView::List | BoardView::Board => {
@@ -304,7 +308,7 @@ impl ArmadaApp {
                 // (A person's job, `@name`, is no agent's to be told of.)
                 (Vec::new(), job.map(|j| vec![j.job_id.clone()]).unwrap_or_default(), slots, job.map(|j| j.requested_by.clone().filter(|by| !by.starts_with('@'))).into_iter().collect())
             }
-            BoardView::Fleet => (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+            BoardView::Fleet | BoardView::Ports => (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
         };
         let selected = entries.len() + jobs.len() + slots.len();
         let about = SentAbout::Board { view: shown, entries, jobs, slots };
@@ -445,14 +449,24 @@ impl ArmadaApp {
         // (In a tile a third of the screen high the foot's controls are in the head, after
         // the views: a row more for what the board holds. The board in a line gives way to
         // them: each table's heading has its count.)
-        let one_row = avail_h < 200.0 && page_w >= 684.0 && matches!(view, BoardView::List | BoardView::Board);
+        let views_width = segmented_width(&VIEWS.map(Segment::new));
         let mut head = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().flex_shrink_0();
         if self.back_in_page() {
             head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
-        head = head.child(SegmentedControl::new("board-view", VIEWS, view.index()).on_choose(cx.msg_with(|i: &usize| Msg::Board(BoardMsg::View(*i)))));
+        let back = if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
+        let choose = cx.msg_with(|i: &usize| Msg::Board(BoardMsg::View(*i)));
+        head = if page_w < views_width + back {
+            head.child(MenuField::new("board-view", VIEWS.map(|name| olo_kit::words::tr(name).into()).to_vec(), view.index()).name("Status").on_change(choose))
+        } else {
+            head.child(SegmentedControl::new("board-view", VIEWS, view.index()).on_choose(choose))
+        };
+        // Leave the spacer and both gaps between the views and the footer.
+        // Refresh still fits beside all five views in Russian at 684 points.
+        let footer_width = page_w - views_width - back - 3.0 * m::SPACING;
+        let one_row = avail_h < 200.0 && page_w >= 684.0 && footer_width >= WITH_REFRESH && reading_view(view);
         if one_row {
-            head = head.child(div().w(px(m::SPACING)).flex_shrink_0()).child(div().flex_1().min_w_0().child(self.build_board_footer(cx, page_w - 230.0)));
+            head = head.child(div().w(px(m::SPACING)).flex_shrink_0()).child(div().flex_1().min_w_0().child(self.build_board_footer(cx, footer_width)));
         } else {
             head = head.child(div().flex_1().min_w_0());
             // (The board in a line, in the room the views leave, the gaps either side of
@@ -461,7 +475,7 @@ impl ArmadaApp {
             // then what is blocked; what waits on the person stays to the last. Shown
             // whatever the width, "· 1 blocked" ran past the window's edge in a vertical
             // third.)
-            let room = page_w - segmented_width(&VIEWS.map(Segment::new)) - 2.0 * m::SPACING - if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
+            let room = page_w - views_width - 2.0 * m::SPACING - back;
             // (How many items, where the items are: over the Jobs view "0 items" counted
             // nothing it shows, and read as its own count.)
             let items = reading_view(view).then(|| olo_kit::words::count(self.board.len() as u64, "1 item", "{n} items"));
@@ -519,6 +533,7 @@ impl ArmadaApp {
             BoardView::List => self.build_board_list(cx, avail_w, body_h),
             BoardView::Board => self.build_board_columns(cx, avail_w),
             BoardView::Fleet => self.build_fleet_view(cx, avail_w, body_h),
+            BoardView::Ports => self.build_ports(cx, page_w, body_h),
             BoardView::Jobs => self.build_jobs_view(cx, avail_w, body_h),
         };
         if view != BoardView::Jobs {
@@ -583,7 +598,7 @@ impl ArmadaApp {
         if width >= 364.0 && let Some(at) = self.last_updated {
             row = row.child(StringView::new(olo_kit::tr!("Updated {}", crate::hhmm(at))).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
-        if width >= 244.0 {
+        if width >= WITH_REFRESH {
             row = row.child(Button::new("Refresh").on_click(cx.listener(|this, _, cx| this.refresh_live(cx))));
         }
         row.into_element()
