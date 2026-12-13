@@ -53,7 +53,11 @@ pub fn read_due(v: &ToDoApp, cx: &Cx<ToDoApp>) -> Result<Option<When>, String> {
     let shown_day = mini::Day::parse_date(&day)
         .and_then(|d| jiff::civil::Date::new(d.year.try_into().ok()?, d.month as i8, d.day as i8).ok())
         .map(|d| d.to_string());
-    quick::fields(shown_day.as_deref().unwrap_or(&day), &time, &v.now, v.month_first).map_err(|which| match which {
+    // The quick-entry parser accepts English periods. Read back the
+    // prefix or suffix that this field displayed in the desktop language.
+    let (digits, period) = olo_kit::clock::split_period(&time);
+    let normalized = period.map(|pm| format!("{digits} {}", if pm { "PM" } else { "AM" }));
+    quick::fields(shown_day.as_deref().unwrap_or(&day), normalized.as_deref().unwrap_or(&time), &v.now, v.month_first).map_err(|which| match which {
         quick::Field::Day => olo_kit::tr!("“{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.", day.trim()),
         quick::Field::Time => olo_kit::tr!("“{}” isn’t a time I can read: try 14:30 or 2:30 PM.", time.trim()),
     })
@@ -82,7 +86,12 @@ pub fn set_due(todo: &mut ToDo, due: Option<When>) {
 pub fn reminders(todo: &ToDo) -> Vec<(Option<Remind>, SharedString)> {
     let mut out: Vec<(Option<Remind>, SharedString)> = vec![(None, "None".into())];
     match &todo.due {
-        Some(When::Date(_)) => out.extend(words::BEFORE_A_DAY.iter().map(|(s, w)| (Some(Remind::Before(*s)), SharedString::from(*w)))),
+        Some(When::Date(_)) => {
+            let at = olo_kit::when::compact_time(9, 0, olo_kit::when::twenty_four_hour());
+            out.extend(words::BEFORE_A_DAY.iter().map(|(s, w)| {
+                (Some(Remind::Before(*s)), olo_kit::words::fill(olo_kit::words::tr(w), &[&at]).into())
+            }));
+        }
         Some(_) => out.extend(words::BEFORE_A_TIME.iter().map(|(s, w)| (Some(Remind::Before(*s)), SharedString::from(*w)))),
         None => {}
     }

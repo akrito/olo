@@ -708,8 +708,8 @@ Una bóveda necesita un nombre.
 A week
 Una semana
 
-A week before, at 9 AM
-Una semana antes a las 9:00
+A week before, at {}
+Una semana antes a las {}
 
 A word back or on
 Una palabra atrás o adelante
@@ -12201,8 +12201,8 @@ En espera
 On it now
 Lo usan ahora
 
-On the day, at 9 AM
-El mismo día a las 9:00
+On the day, at {}
+El mismo día a las {}
 
 On the host
 En el host
@@ -17420,8 +17420,8 @@ La copia está completa. Lo que se quedó está en «{}».
 The daemon refused.
 El daemon se negó.
 
-The day before, at 9 AM
-El día anterior a las 9:00
+The day before, at {}
+El día anterior a las {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 La tasa de aciertos del día, las plazas del pool en uso y las compilaciones y aciertos de las últimas horas.
@@ -27437,3 +27437,54 @@ No se reconoció tu rostro.
 
 This computer is locked.
 Este equipo está bloqueado.
+
+until {}
+hasta las {}
+
+now, until {}
+ahora, hasta las {}
+
+Then {} · {}
+Después {} · {}
+
+Calendar: {}.
+Calendario: {}.
+
+Calendar: {}. {}{}
+Calendario: {}. {}{}
+
+Weekday {0} day {1}
+{0} {1}
+
+Later today at {}
+Hoy a las {}
+
+Tomorrow at {}
+Mañana a las {}
+
+Back {}
+Vuelve {}
+
+Back {} {}
+Vuelve {} {}
+
+Later Today
+Más tarde hoy
+
+This Weekend
+Este fin de semana
+
+Starting at {}
+desde las {}
+
+Nothing in the {0} weeks from {1}.
+No hay eventos en las {0} semanas a partir del {1}.
+
+Snoozed until {}
+Pospuesto ({})
+
+Whole hour {} AM
+{} a. m.
+
+Whole hour {} PM
+{} p. m.

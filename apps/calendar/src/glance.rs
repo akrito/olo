@@ -92,7 +92,7 @@ fn make(asked: &[Request], demo: bool, held: &mut Option<Book>) -> Vec<(u32, Tim
     };
     let settings: Settings = if demo { Settings::default() } else { olo_kit::store::load(&crate::settings_path()).unwrap_or_default() };
     let me: Vec<_> = accounts.iter().map(|a| (a.id(), a.address.clone())).collect();
-    let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+    let h24 = olo_kit::when::twenty_four_hour();
     let with = With { book: &book, choices: &settings.choices, me: &me, zone: &zone, h24, set_up: !accounts.is_empty() };
     asked.iter().map(|r| (r.widget, timeline(r, &with, &now))).collect()
 }
@@ -185,14 +185,15 @@ fn next(coming: &[Shown], t: DateTime, days: i32, with: &With) -> Glance {
     let calendar = with.book.cals.get(s.cal).map(|c| c.kept.name.clone()).unwrap_or_default();
     let place = |words: String| if s.location.is_empty() { words } else { format!("{words} · {}", s.location) };
     let (value, detail) = if s.start <= t {
-        ("Now".to_owned(), place(format!("until {}", words::time(s.end.time(), with.h24))))
+        (olo_kit::tr!("Now").to_owned(), place(olo_kit::tr!("until {}", words::time(s.end.time(), with.h24))))
     } else {
         (words::time(s.start.time(), with.h24), place(day_word(s.start.date(), t.date())))
     };
     // What comes after it.
     let note = timed.next().map(|n| {
         let when = words::time(n.start.time(), with.h24);
-        if n.start.date() == t.date() { format!("Then {when} · {}", n.title) } else { format!("Then {} {when} · {}", words::weekday_short(n.start.date()), n.title) }
+        let when = if n.start.date() == t.date() { when } else { format!("{} {when}", words::weekday_short(n.start.date())) };
+        olo_kit::tr!("Then {} · {}", when, n.title)
     });
     let said: Vec<String> = [s.title.to_string(), format!("{} {}", day_word(s.start.date(), t.date()).to_lowercase(), words::when(s.start, s.end, false, with.h24)), s.location.to_string(), calendar]
         .into_iter()
@@ -200,7 +201,7 @@ fn next(coming: &[Shown], t: DateTime, days: i32, with: &With) -> Glance {
         .collect();
     // (A click: Calendar on it, as a reminder's Show.)
     let open = vec!["--show".to_owned(), s.href.to_string(), s.start.to_string()];
-    Glance { icon: Some("calendar".into()), value, title: s.title.to_string(), detail, note, body: None, tip: format!("Calendar: {}.", said.join(", ")), plain: true, open }
+    Glance { icon: Some("calendar".into()), value, title: s.title.to_string(), detail, note, body: None, tip: olo_kit::tr!("Calendar: {}.", said.join(", ")), plain: true, open }
 }
 
 /// The Day Ahead at `t`: the day, what's left of it, and the next
@@ -222,7 +223,7 @@ fn the_day(coming: &[Shown], t: DateTime, count: usize, with: &With) -> Glance {
             let weekday = words::weekday_short(s.start.date());
             let (label, full) = match (on_today, s.all_day, s.start <= t) {
                 (true, true, _) => (olo_kit::words::tr("all day").to_owned(), olo_kit::words::tr("all day").to_owned()),
-                (true, false, true) => ("Now".to_owned(), format!("now, until {}", words::time(s.end.time(), with.h24))),
+                (true, false, true) => (olo_kit::tr!("Now").to_owned(), olo_kit::tr!("now, until {}", words::time(s.end.time(), with.h24))),
                 (true, false, false) => (words::time(s.start.time(), with.h24), words::time(s.start.time(), with.h24)),
                 (false, true, _) => (weekday.to_owned(), weekday.to_owned()),
                 (false, false, _) => (weekday.to_owned(), format!("{weekday} {}", words::time(s.start.time(), with.h24))),
@@ -234,11 +235,11 @@ fn the_day(coming: &[Shown], t: DateTime, count: usize, with: &With) -> Glance {
         0 => olo_kit::words::tr("Nothing more today").to_owned(),
         n => olo_kit::words::count(n as u64, "1 to come", "{n} to come"),
     };
-    let tip = format!("Calendar: {}. {}{}", words::long_day(today), detail, if said.is_empty() { ".".to_owned() } else { format!(": {}.", said.join("; ")) });
+    let tip = olo_kit::tr!("Calendar: {}. {}{}", words::long_day(today), detail, if said.is_empty() { ".".to_owned() } else { format!(": {}.", said.join("; ")) });
     // (One line of ordinary words over the list: "Wed 18  3 to come".)
     Glance {
         icon: Some("calendar".into()),
-        value: format!("{} {}", words::weekday_short(today), today.day()),
+        value: olo_kit::words::fill(olo_kit::words::tr_keyed("Weekday {0} day {1}", "{0} {1}"), &[&words::weekday_short(today), &today.day()]),
         title: detail,
         detail: String::new(),
         note: None,

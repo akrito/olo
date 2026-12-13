@@ -711,7 +711,7 @@ impl Mail {
         let mut v = Mail {
             settings,
             demo,
-            h24: false,
+            h24: olo_kit::when::twenty_four_hour(),
             store,
             accounts: Vec::new(),
             book: Arc::new(Book::default()),

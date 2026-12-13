@@ -545,6 +545,7 @@ pub fn date(text: &str, today: Date, month_first: bool) -> Option<Date> {
 /// A time as typed: "14:00", "1400", "14", "2pm", "2:30 PM", "2.30pm",
 /// "noon", "midnight".
 pub fn time(text: &str) -> Option<Time> {
+    let (text, period) = olo_kit::clock::split_period(text);
     let lower = text.trim().to_ascii_lowercase();
     match lower.as_str() {
         "noon" | "midday" => return Some(Time::constant(12, 0, 0, 0)),
@@ -553,7 +554,9 @@ pub fn time(text: &str) -> Option<Time> {
     }
     // "2 PM", "2pm", "2p", "2 p.m.": which half of the day, if said.
     let compact: String = lower.chars().filter(|c| !c.is_whitespace()).collect::<String>().replace("a.m.", "am").replace("p.m.", "pm");
-    let (digits, half) = if let Some(d) = compact.strip_suffix("am").or_else(|| compact.strip_suffix('a')) {
+    let (digits, half) = if period.is_some() {
+        (compact.as_str(), period)
+    } else if let Some(d) = compact.strip_suffix("am").or_else(|| compact.strip_suffix('a')) {
         (d, Some(false))
     } else if let Some(d) = compact.strip_suffix("pm").or_else(|| compact.strip_suffix('p')) {
         (d, Some(true))

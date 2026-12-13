@@ -706,8 +706,8 @@ A vault needs a name.
 A week
 일주일
 
-A week before, at 9 AM
-일주일 전 오전 9시
+A week before, at {}
+일주일 전 {}
 
 A word back or on
 한 단어 뒤로 또는 앞으로
@@ -12154,8 +12154,8 @@ On hold
 On it now
 지금 사용 중
 
-On the day, at 9 AM
-마감 당일 오전 9시
+On the day, at {}
+마감 당일 {}
 
 On the host
 호스트에서
@@ -17356,8 +17356,8 @@ The copy is whole. What stayed is in “{}”.
 The daemon refused.
 데몬이 거부했습니다.
 
-The day before, at 9 AM
-하루 전 오전 9시
+The day before, at {}
+하루 전 {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 오늘의 캐시 적중률, 풀의 사용 중인 슬롯, 최근 몇 시간의 빌드와 적중 횟수.
@@ -25220,10 +25220,10 @@ Sun
 {0}일 {1} {2}년
 
 {0} – {1} {2}
-{0}일~{1}일 {2}
+{2} {0}일~{1}일
 
 {0} – {1} {2} {3}
-{0}일~{1}일 {2} {3}년
+{3}년 {2} {0}일~{1}일
 
 {2} {0} – {1}
 {2} {0}일~{1}일
@@ -27171,3 +27171,54 @@ Your face wasn’t recognised.
 
 This computer is locked.
 이 컴퓨터는 잠겨 있습니다.
+
+until {}
+{}까지
+
+now, until {}
+진행 중, {}까지
+
+Then {} · {}
+다음 {} · {}
+
+Calendar: {}.
+캘린더: {}.
+
+Calendar: {}. {}{}
+캘린더: {}. {}{}
+
+Weekday {0} day {1}
+{1}일({0})
+
+Later today at {}
+오늘 {}
+
+Tomorrow at {}
+내일 {}
+
+Back {}
+다시 표시 {}
+
+Back {} {}
+다시 표시 {} {}
+
+Later Today
+오늘 나중에
+
+This Weekend
+이번 주말
+
+Starting at {}
+{}부터
+
+Nothing in the {0} weeks from {1}.
+{1}부터 {0}주 동안 일정이 없습니다.
+
+Snoozed until {}
+{}까지 다시 알림 설정
+
+Whole hour {} AM
+오전 {}시
+
+Whole hour {} PM
+오후 {}시

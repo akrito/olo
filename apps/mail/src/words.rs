@@ -36,17 +36,18 @@ pub fn when(unix: i64, now: i64, h24: bool) -> String {
         let mut c = said.chars();
         return c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or(said);
     }
-    match zoned(unix) {
-        Some(z) => olo_kit::tr!("{} at {}", z.strftime("%a, %b %-d, %Y"), time(unix, h24)),
-        None => String::new(),
-    }
+    written(unix, h24)
+}
+
+fn day(z: &Zoned) -> olo_kit::widgets::month::Day {
+    olo_kit::widgets::month::Day::new(z.year().into(), z.month() as u8, z.day() as u8)
 }
 
 /// When a message was written, said whole, for what outlives today (a
 /// quote's "On … wrote:"): "Wed, Nov 18, 2026 at 9:41 AM".
 pub fn written(unix: i64, h24: bool) -> String {
     match zoned(unix) {
-        Some(z) => olo_kit::tr!("{} at {}", z.strftime("%a, %b %-d, %Y"), time(unix, h24)),
+        Some(z) => olo_kit::tr!("{} at {}", day(&z).brief(true), time(unix, h24)),
         None => String::new(),
     }
 }
@@ -66,8 +67,8 @@ pub fn until(unix: i64, now: i64, h24: bool) -> String {
     match days_between(now, unix) {
         ..=0 => olo_kit::tr!("Later today at {}", at),
         1 => olo_kit::tr!("Tomorrow at {}", at),
-        2..=6 => olo_kit::tr!("{} at {}", zoned(unix).map(|z| z.strftime("%A").to_string()).unwrap_or_default(), at),
-        _ => olo_kit::tr!("{} at {}", zoned(unix).map(|z| z.strftime("%a, %b %-d").to_string()).unwrap_or_default(), at),
+        2..=6 => olo_kit::tr!("{} at {}", zoned(unix).map(|z| day(&z).weekday_name(false).to_owned()).unwrap_or_default(), at),
+        _ => olo_kit::tr!("{} at {}", zoned(unix).map(|z| day(&z).brief(false)).unwrap_or_default(), at),
     }
 }
 
@@ -79,8 +80,8 @@ pub fn back(unix: i64, now: i64, h24: bool) -> String {
     let at = time(unix, h24);
     match days_between(now, unix) {
         ..=0 => olo_kit::tr!("Back {}", at),
-        1..=6 => olo_kit::tr!("Back {} {}", zoned(unix).map(|z| z.strftime("%a").to_string()).unwrap_or_default(), at),
-        _ => olo_kit::tr!("Back {}", zoned(unix).map(|z| z.strftime("%b %-d").to_string()).unwrap_or_default()),
+        1..=6 => olo_kit::tr!("Back {} {}", zoned(unix).map(|z| day(&z).weekday_name(true).to_owned()).unwrap_or_default(), at),
+        _ => olo_kit::tr!("Back {}", zoned(unix).map(|z| day(&z).written(true, false)).unwrap_or_default()),
     }
 }
 
@@ -135,6 +136,22 @@ pub fn size(bytes: usize) -> String {
     } else {
         olo_kit::tr!("{} MB", format!("{:.1}", b / 1_000_000.0))
     }
+}
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[test]
+fn localized_message_header_and_snooze_use_the_same_calendar() {
+    test_language::in_language("ja", || {
+        let at = jiff::civil::date(2026, 12, 13).at(15, 21, 0, 0).to_zoned(TimeZone::UTC).unwrap().timestamp().as_second();
+        let week = 7 * 86_400;
+        assert_eq!(when(at, at + week, false), "2026年12月13日(日) 午後3:21");
+        assert_eq!(written(at, true), "2026年12月13日(日) 15:21");
+        assert_eq!(until(at, at - week, true), "12月13日(日) 15:21");
+        assert_eq!(until(at, at - 2 * 86_400, false), "日曜日 午後3:21");
+    });
 }
 
 #[cfg(test)]

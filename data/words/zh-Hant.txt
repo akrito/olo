@@ -706,8 +706,8 @@ A vault needs a name.
 A week
 一週
 
-A week before, at 9 AM
-一週前上午 9 點
+A week before, at {}
+一週前{}
 
 A word back or on
 前移或後移一個字詞
@@ -12154,8 +12154,8 @@ On hold
 On it now
 目前使用
 
-On the day, at 9 AM
-當天上午 9 點
+On the day, at {}
+當天{}
 
 On the host
 在主機上
@@ -17356,8 +17356,8 @@ The copy is whole. What stayed is in “{}”.
 The daemon refused.
 常駐程式拒絕了。
 
-The day before, at 9 AM
-前一天上午 9 點
+The day before, at {}
+前一天{}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 當天的命中率、池中已用插槽，以及最近幾小時的建置與命中次數。
@@ -25220,10 +25220,10 @@ Sun
 {0}日 {1} {2}年
 
 {0} – {1} {2}
-{0}日至{1}日 {2}
+{2}{0}日至{1}日
 
 {0} – {1} {2} {3}
-{0}日至{1}日 {2} {3}年
+{3}年{2}{0}日至{1}日
 
 {2} {0} – {1}
 {2}{0}日至{1}日
@@ -27171,3 +27171,54 @@ Your face wasn’t recognised.
 
 This computer is locked.
 這部電腦已鎖定。
+
+until {}
+至 {}
+
+now, until {}
+進行中，至 {}
+
+Then {} · {}
+接下來 {} · {}
+
+Calendar: {}.
+行事曆：{}。
+
+Calendar: {}. {}{}
+行事曆：{}。{}{}
+
+Weekday {0} day {1}
+{1}日{0}
+
+Later today at {}
+今天 {}
+
+Tomorrow at {}
+明天 {}
+
+Back {}
+返回 {}
+
+Back {} {}
+返回 {} {}
+
+Later Today
+今天稍後
+
+This Weekend
+本週末
+
+Starting at {}
+{} 起
+
+Nothing in the {0} weeks from {1}.
+從{1}起的 {0} 週內沒有行程。
+
+Snoozed until {}
+延後至{}
+
+Whole hour {} AM
+上午{}點
+
+Whole hour {} PM
+下午{}點

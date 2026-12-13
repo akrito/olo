@@ -4,7 +4,7 @@
 use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 
 use crate::widgets::month::Day;
-pub use crate::clock::{time as civil_time, twenty_four_hour, with_time};
+pub use crate::clock::{compact_time, time as civil_time, twenty_four_hour, with_time};
 pub(crate) use crate::clock::set_twenty_four_hour;
 
 fn local(unix: i64) -> DateTime<Local> {

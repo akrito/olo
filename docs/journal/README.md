@@ -11,6 +11,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *13:05* — While recording, you can click a button beside the camera circle, even under its shadow. Here, clicking the 8 key reaches DeskCalc. Drag the circle to move the camera.
 
 ![Click beside the camera bubble](2026-12-13/130557-click-beside-the-camera-bubble.png)
+### Calendar shows dates and times in Japanese
+
+*12:39* — Calendar, To Do, Mail and the Palette use the desktop language and Deskbar’s clock. On the 12-hour clock, Calendar puts 午前 or 午後 before each time in the Japanese agenda.
+
+![Calendar shows dates and times in Japanese](2026-12-13/123901-calendar-shows-dates-and-times-in-japanese.png)
+
 ### Signing in and unlocking in Japanese
 
 *12:17* — The login and lock screens explain a refused password in the desktop language. They also translate the prompts for the fingerprint reader and the messages about the camera and login service.

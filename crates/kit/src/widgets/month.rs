@@ -98,6 +98,32 @@ impl Day {
         crate::clock::with_weekday(self.weekday(), &self.written(short, with_year), short)
     }
 
+    /// A short date in a sentence or a list, with a comma in English.
+    pub fn brief(self, year: bool) -> String {
+        if words::current().code == "en" {
+            format!("{}, {}", self.weekday_name(true), self.written(true, year))
+        } else {
+            self.named(true, year)
+        }
+    }
+
+    /// A calendar heading. Show a shared month or year only once.
+    pub fn span(self, last: Self, short: bool, year: bool) -> String {
+        let lang = words::current().code;
+        if self.year == last.year && self.month == last.month {
+            let month = crate::clock::month_in_date(self.month, short);
+            return match (lang == "en" && date_order() == DateOrder::MonthDayYear, year) {
+                (true, true) => crate::tr!("{2} {0} – {1}, {3}", self.day, last.day, month, last.year),
+                (true, false) => crate::tr!("{2} {0} – {1}", self.day, last.day, month),
+                (false, true) => crate::tr!("{0} – {1} {2} {3}", self.day, last.day, month, last.year),
+                (false, false) => crate::tr!("{0} – {1} {2}", self.day, last.day, month),
+            };
+        }
+        let year_first = matches!(lang, "ja" | "ko" | "zh-Hans" | "zh-Hant");
+        let both = self.year != last.year;
+        format!("{} – {}", self.written(short, year && (both || year_first)), last.written(short, year && (both || !year_first)))
+    }
+
     /// The date without a weekday, with month and day in regional order.
     pub fn date(self, short: bool, with_year: bool) -> String {
         self.date_in(date_order(), short, with_year)

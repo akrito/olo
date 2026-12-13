@@ -706,8 +706,8 @@ A vault needs a name.
 A week
 1週間
 
-A week before, at 9 AM
-1週間前の午前9時
+A week before, at {}
+1週間前の{}
 
 A word back or on
 1単語前または後へ
@@ -12154,8 +12154,8 @@ On hold
 On it now
 現在使用中
 
-On the day, at 9 AM
-当日の午前9時
+On the day, at {}
+当日の{}
 
 On the host
 ホスト上
@@ -17356,8 +17356,8 @@ The copy is whole. What stayed is in “{}”.
 The daemon refused.
 デーモンが拒否しました。
 
-The day before, at 9 AM
-前日の午前9時
+The day before, at {}
+前日の{}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 今日のヒット率、プールの使用中の枠、直近数時間のビルド数とキャッシュヒット数。
@@ -25220,10 +25220,10 @@ Sun
 {0}日 {1} {2}年
 
 {0} – {1} {2}
-{0}日～{1}日 {2}
+{2}{0}日～{1}日
 
 {0} – {1} {2} {3}
-{0}日～{1}日 {2} {3}年
+{3}年{2}{0}日～{1}日
 
 {2} {0} – {1}
 {2}{0}日～{1}日
@@ -27171,3 +27171,54 @@ Your face wasn’t recognised.
 
 This computer is locked.
 このコンピュータはロックされています。
+
+until {}
+{}まで
+
+now, until {}
+開催中、{}まで
+
+Then {} · {}
+次は{} · {}
+
+Calendar: {}.
+カレンダー：{}。
+
+Calendar: {}. {}{}
+カレンダー：{}。{}{}
+
+Weekday {0} day {1}
+{1}日({0})
+
+Later today at {}
+今日 {}
+
+Tomorrow at {}
+明日 {}
+
+Back {}
+再表示 {}
+
+Back {} {}
+再表示 {} {}
+
+Later Today
+今日中
+
+This Weekend
+今週末
+
+Starting at {}
+{}から
+
+Nothing in the {0} weeks from {1}.
+{1}から{0}週間は予定がありません。
+
+Snoozed until {}
+{}までスヌーズ中
+
+Whole hour {} AM
+午前{}時
+
+Whole hour {} PM
+午後{}時

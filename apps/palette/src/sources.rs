@@ -594,7 +594,7 @@ impl Events {
             .and_then(|v| v.pointer("/choices/hidden").and_then(|h| h.as_array().cloned()))
             .map(|list| list.iter().filter_map(|h| h.as_str().map(str::to_owned)).collect())
             .unwrap_or_default();
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         let now = jiff::Zoned::now();
         event_items(&self.cals, &|href| hidden.iter().any(|h| h == href), query, &now, h24)
     }
@@ -603,30 +603,34 @@ impl Events {
 /// How many events a query lists.
 const EVENTS: usize = 6;
 
+fn calendar_day(d: jiff::civil::Date, today: jiff::civil::Date) -> String {
+    match (d - today).get_days() {
+        0 => olo_kit::tr!("Today").into(),
+        1 => olo_kit::tr!("Tomorrow").into(),
+        -1 => olo_kit::tr!("Yesterday").into(),
+        _ => olo_kit::widgets::month::Day::new(d.year().into(), d.month() as u8, d.day() as u8).brief(d.year() != today.year()),
+    }
+}
+
+fn calendar_time(t: jiff::civil::Time, h24: bool) -> String {
+    olo_kit::when::compact_time(t.hour() as u32, t.minute() as u32, h24)
+}
+
 /// `query`'s events among `cals` as results: its title; when, where and
 /// in which calendar under it.
 pub fn event_items(cals: &[olo_calendar::find::Read], hidden: &dyn Fn(&str) -> bool, query: &str, now: &jiff::Zoned, h24: bool) -> Vec<Item> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     let today = now.date();
-    let clock = |t: jiff::civil::Time| match (h24, t.minute()) {
-        (true, m) => format!("{:02}:{m:02}", t.hour()),
-        (false, 0) => format!("{} {}", (t.hour() + 11) % 12 + 1, if t.hour() < 12 { "AM" } else { "PM" }),
-        (false, m) => format!("{}:{m:02} {}", (t.hour() + 11) % 12 + 1, if t.hour() < 12 { "AM" } else { "PM" }),
-    };
-    let day = |d: jiff::civil::Date| {
-        let apart = d.since((jiff::Unit::Day, today)).map_or(i64::MAX, |s| s.get_days() as i64);
-        match apart {
-            0 => "Today".to_owned(),
-            1 => "Tomorrow".to_owned(),
-            -1 => "Yesterday".to_owned(),
-            _ if d.year() == today.year() => d.strftime("%a, %b %-d").to_string(),
-            _ => d.strftime("%a, %b %-d, %Y").to_string(),
-        }
-    };
     olo_calendar::find::find(cals, hidden, &words, now, EVENTS)
         .into_iter()
         .map(|f| {
-            let when = if f.all_day { day(f.start.date()) } else { format!("{}, {} – {}", day(f.start.date()), clock(f.start.time()), clock(f.end.time())) };
+            let date = calendar_day(f.start.date(), today);
+            let when = if f.all_day {
+                date
+            } else {
+                let time = format!("{} – {}", calendar_time(f.start.time(), h24), calendar_time(f.end.time(), h24));
+                olo_kit::when::with_time(&date, &time)
+            };
             let said: Vec<&str> = [when.as_str(), f.location.as_str(), f.calendar.as_str()].into_iter().filter(|w| !w.is_empty()).collect();
             // (Found by its notes too: it answers to what was typed.)
             Item::new(Kind::Event, f.title.clone(), Action::Spawn(vec!["olo-calendar".into(), "--show".into(), f.href.clone(), f.start.to_string()]))
@@ -668,7 +672,7 @@ impl ToDos {
             return Vec::new();
         }
         let now = jiff::Zoned::now();
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         let mut out: Vec<Item> = new_todo_item(query, &now, h24).into_iter().collect();
         let root = olo_todo::store::root();
         let stamp = Self::stamp_of(&root);
@@ -687,24 +691,11 @@ const TODOS: usize = 6;
 /// When a to-do is due, said short: "Today", "Tomorrow, 3 PM", "Fri, Nov 27".
 fn due_said(due: &olo_calendar::event::When, now: &jiff::Zoned, h24: bool) -> String {
     let today = now.date();
-    let day = |d: jiff::civil::Date| match d.since((jiff::Unit::Day, today)).map_or(i64::MAX, |s| s.get_days() as i64) {
-        0 => "Today".to_owned(),
-        1 => "Tomorrow".to_owned(),
-        -1 => "Yesterday".to_owned(),
-        _ if d.year() == today.year() => d.strftime("%a, %b %-d").to_string(),
-        _ => d.strftime("%a, %b %-d, %Y").to_string(),
-    };
     match due {
-        olo_calendar::event::When::Date(d) => day(*d),
+        olo_calendar::event::When::Date(d) => calendar_day(*d, today),
         other => {
             let at = other.moment(now.time_zone());
-            let t = at.time();
-            let clock = match (h24, t.minute()) {
-                (true, m) => format!("{:02}:{m:02}", t.hour()),
-                (false, 0) => format!("{} {}", (t.hour() + 11) % 12 + 1, if t.hour() < 12 { "AM" } else { "PM" }),
-                (false, m) => format!("{}:{m:02} {}", (t.hour() + 11) % 12 + 1, if t.hour() < 12 { "AM" } else { "PM" }),
-            };
-            format!("{}, {clock}", day(at.date()))
+            olo_kit::when::with_time(&calendar_day(at.date(), today), &calendar_time(at.time(), h24))
         }
     }
 }
@@ -1077,6 +1068,20 @@ pub fn workers(proxy: Proxy) -> Workers {
         }
     });
     Workers { files, passwords, events, search }
+}
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[test]
+fn localized_palette_shows_the_due_time_before_adding_a_task() {
+    test_language::in_language("ja", || {
+        let now = jiff::civil::date(2026, 12, 12).at(10, 0, 0, 0).to_zoned(jiff::tz::TimeZone::UTC).unwrap();
+        let add = |h24| new_todo_item("todo Call Sam tomorrow at 3pm", &now, h24).unwrap().subtitle;
+        assert_eq!(add(false), "期限：明日 午後3時");
+        assert_eq!(add(true), "期限：明日 15:00");
+    });
 }
 
 #[cfg(test)]

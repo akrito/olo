@@ -13,10 +13,7 @@
 use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex},
 };
 
 use jiff::{Zoned, tz::TimeZone};
@@ -98,15 +95,6 @@ pub fn run() -> std::process::ExitCode {
     let _ = std::fs::create_dir_all(&root);
     // What changed since the last waking (the watch's), read then.
     let changed: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
-    let h24 = Arc::new(AtomicBool::new(true));
-    {
-        let (h24, waker) = (h24.clone(), alarm.waker());
-        olo_kit::settings::watch(move |s| {
-            if h24.swap(s.clock.twenty_four_hour, Ordering::Relaxed) != s.clock.twenty_four_hour {
-                waker.wake();
-            }
-        });
-    }
     // Which to-do each notification is of, and what's asked of it there
     // (done on this loop, which owns the files' reading).
     let showing: Arc<Mutex<HashMap<NoteId, String>>> = Arc::default();
@@ -183,7 +171,7 @@ pub fn run() -> std::process::ExitCode {
                 }
             }
         }
-        // (The reminders in the person's language, as it is now.)
+        // Read the language and clock together before showing any reminders.
         olo_kit::words::choose();
         let list = reminders(&book, &kept, &zone);
         for r in list.iter().filter(|r| r.at <= unix) {
@@ -198,7 +186,7 @@ pub fn run() -> std::process::ExitCode {
             }
             let fill = olo_kit::theme::palette().hue(book.list(&item.list).map_or(olo_theme::Hue::Blue, |l| l.hue));
             let note = Note::new(item.todo.title.clone())
-                .body(said(item, &book, &now, h24.load(Ordering::Relaxed)))
+                .body(said(item, &book, &now, olo_kit::when::twenty_four_hour()))
                 .icon("todo")
                 .kind(NoteKind::Important)
                 .accent([fill[0], fill[1], fill[2]])

@@ -706,8 +706,8 @@ A vault needs a name.
 A week
 一周
 
-A week before, at 9 AM
-提前一周，上午 9 点
+A week before, at {}
+提前一周，{}
 
 A word back or on
 前移或后移一个词
@@ -12154,8 +12154,8 @@ On hold
 On it now
 当前使用
 
-On the day, at 9 AM
-当天上午 9 点
+On the day, at {}
+当天{}
 
 On the host
 在主机上
@@ -17356,8 +17356,8 @@ The copy is whole. What stayed is in “{}”.
 The daemon refused.
 守护进程拒绝了。
 
-The day before, at 9 AM
-前一天上午 9 点
+The day before, at {}
+前一天{}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 当天的命中率、池中已用插槽，以及最近几小时的构建与命中次数。
@@ -25220,10 +25220,10 @@ Sun
 {0}日 {1} {2}年
 
 {0} – {1} {2}
-{0}日至{1}日 {2}
+{2}{0}日至{1}日
 
 {0} – {1} {2} {3}
-{0}日至{1}日 {2} {3}年
+{3}年{2}{0}日至{1}日
 
 {2} {0} – {1}
 {2}{0}日至{1}日
@@ -27171,3 +27171,54 @@ Your face wasn’t recognised.
 
 This computer is locked.
 此电脑已锁定。
+
+until {}
+至 {}
+
+now, until {}
+进行中，至 {}
+
+Then {} · {}
+接下来 {} · {}
+
+Calendar: {}.
+日历：{}。
+
+Calendar: {}. {}{}
+日历：{}。{}{}
+
+Weekday {0} day {1}
+{1}日{0}
+
+Later today at {}
+今天 {}
+
+Tomorrow at {}
+明天 {}
+
+Back {}
+返回 {}
+
+Back {} {}
+返回 {} {}
+
+Later Today
+今天晚些时候
+
+This Weekend
+本周末
+
+Starting at {}
+{} 起
+
+Nothing in the {0} weeks from {1}.
+从{1}起的 {0} 周内没有日程。
+
+Snoozed until {}
+推迟至{}
+
+Whole hour {} AM
+上午{}点
+
+Whole hour {} PM
+下午{}点

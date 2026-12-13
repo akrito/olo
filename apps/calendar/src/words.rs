@@ -3,7 +3,6 @@
 use jiff::civil::{Date, DateTime, Time};
 
 pub use olo_kit::widgets::month::{Day, MONTHS, WEEKDAYS};
-use olo_kit::widgets::month::{DateOrder, date_order};
 
 pub fn day_of(d: Date) -> Day {
     Day::new(d.year() as i32, d.month() as u8, d.day() as u8)
@@ -32,7 +31,7 @@ pub fn long_day(d: Date) -> String {
 
 pub fn named_day(d: Date, short: bool, year: bool) -> String {
     let day = day_of(d);
-    format!("{}, {}", day.weekday_name(short), day.date(short, year))
+    if short { day.brief(year) } else { day.named(false, year) }
 }
 
 pub fn month_forms(d: Date) -> Vec<String> {
@@ -42,7 +41,7 @@ pub fn month_forms(d: Date) -> Vec<String> {
 
 pub fn day_forms(d: Date) -> Vec<String> {
     let day = day_of(d);
-    vec![long_day(d), named_day(d, true, true), day.date(true, true), day.date(true, false)]
+    vec![long_day(d), named_day(d, true, true), day.written(true, true), day.written(true, false)]
 }
 
 pub fn span_forms(first: Date, last: Date) -> Vec<String> {
@@ -55,27 +54,12 @@ pub fn days_span(first: Date, last: Date) -> String {
 }
 
 fn span(first: Date, last: Date, short: bool, year: bool) -> String {
-    let (first, last) = (day_of(first), day_of(last));
-    let order = date_order();
-    if first.year == last.year && first.month == last.month && order != DateOrder::YearMonthDay {
-        let month = first.month_name(short);
-        return match (order, year) {
-            (DateOrder::MonthDayYear, true) => olo_kit::tr!("{2} {0} – {1}, {3}", first.day, last.day, month, last.year),
-            (DateOrder::MonthDayYear, false) => olo_kit::tr!("{2} {0} – {1}", first.day, last.day, month),
-            (_, true) => olo_kit::tr!("{0} – {1} {2} {3}", first.day, last.day, month, last.year),
-            (_, false) => olo_kit::tr!("{0} – {1} {2}", first.day, last.day, month),
-        };
-    }
-    format!("{} – {}", first.date(short, year && first.year != last.year), last.date(short, year))
+    day_of(first).span(day_of(last), short, year)
 }
 
 /// "14:05", or "2:05 PM" ("2 PM" on the hour).
 pub fn time(t: Time, h24: bool) -> String {
-    if h24 {
-        return format!("{:02}:{:02}", t.hour(), t.minute());
-    }
-    let (h, half) = (if t.hour() % 12 == 0 { 12 } else { t.hour() % 12 }, if t.hour() < 12 { "AM" } else { "PM" });
-    if t.minute() == 0 { format!("{h} {half}") } else { format!("{h}:{:02} {half}", t.minute()) }
+    olo_kit::when::compact_time(t.hour() as u32, t.minute() as u32, h24)
 }
 
 /// An hour down the side of a day: "14:00", or "2 PM".
@@ -86,7 +70,7 @@ pub fn hour(h: i8, h24: bool) -> String {
 /// "14:00 – 15:30", for an event on one day; with the days where it's on
 /// more than one, or all day.
 pub fn when(start: DateTime, end: DateTime, all_day: bool, h24: bool) -> String {
-    let short = |d: Date| format!("{} {}", weekday_short(d), day_of(d).date(true, false));
+    let short = |d: Date| day_of(d).named(true, false);
     if all_day {
         let last = end.date().yesterday().unwrap_or(end.date()).max(start.date());
         return if last == start.date() { olo_kit::tr!("{}, all day", short(last)) } else { format!("{} – {}", short(start.date()), short(last)) };
@@ -96,6 +80,31 @@ pub fn when(start: DateTime, end: DateTime, all_day: bool, h24: bool) -> String 
     } else {
         format!("{} {} – {} {}", short(start.date()), time(start.time(), h24), short(end.date()), time(end.time(), h24))
     }
+}
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[test]
+fn localized_calendar_keeps_the_date_range_and_reads_back_the_event_time() {
+    test_language::in_language("ja", || {
+        let day = jiff::civil::date(2026, 12, 13);
+        let at = day.at(15, 0, 0, 0);
+        assert_eq!(when(at, at.checked_add(jiff::Span::new().minutes(45)).unwrap(), false, false), "午後3時 – 午後3:45");
+        assert_eq!(crate::edit::time(&time(at.time(), false)), Some(at.time()));
+        assert_eq!(named_day(day, true, false), "12月13日(日)");
+        for (lang, expected) in [("ko", "오후 3시"), ("zh-Hans", "下午3点"), ("zh-Hant", "下午3點")] {
+            olo_kit::words::set(lang);
+            let said = time(at.time(), false);
+            assert_eq!(said, expected);
+            assert_eq!(crate::edit::time(&said), Some(at.time()));
+        }
+        olo_kit::words::set("de");
+        assert_eq!(days_span(day, day.tomorrow().unwrap()), "13.–14. Dezember 2026");
+        olo_kit::words::set("ru");
+        assert_eq!(days_span(day, day.tomorrow().unwrap()), "13–14 декабря 2026 г.");
+    });
 }
 
 #[cfg(test)]

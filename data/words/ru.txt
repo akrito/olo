@@ -712,8 +712,8 @@ A vault needs a name.
 A week
 Неделя
 
-A week before, at 9 AM
-За неделю, в 9:00
+A week before, at {}
+За неделю, в {}
 
 A word back or on
 На слово назад или вперёд
@@ -12295,8 +12295,8 @@ On hold
 On it now
 Сейчас используют
 
-On the day, at 9 AM
-В день выполнения, в 9:00
+On the day, at {}
+В день выполнения, в {}
 
 On the host
 На узле
@@ -17548,8 +17548,8 @@ The copy is whole. What stayed is in “{}”.
 The daemon refused.
 Демон отказал.
 
-The day before, at 9 AM
-Накануне, в 9:00
+The day before, at {}
+Накануне, в {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Доля попаданий за день, занятые слоты пула, сборки и попадания за последние часы.
@@ -27957,3 +27957,54 @@ Your face wasn’t recognised.
 
 This computer is locked.
 Компьютер заблокирован.
+
+until {}
+до {}
+
+now, until {}
+сейчас, до {}
+
+Then {} · {}
+Затем {} · {}
+
+Calendar: {}.
+Календарь: {}.
+
+Calendar: {}. {}{}
+Календарь: {}. {}{}
+
+Weekday {0} day {1}
+{0}, {1}
+
+Later today at {}
+Сегодня в {}
+
+Tomorrow at {}
+Завтра в {}
+
+Back {}
+Вернётся {}
+
+Back {} {}
+Вернётся {} {}
+
+Later Today
+Сегодня позже
+
+This Weekend
+В эти выходные
+
+Starting at {}
+с {}
+
+Nothing in the {0} weeks from {1}.
+Нет событий на ближайшие {0} нед. начиная с {1}.
+
+Snoozed until {}
+Отложено ({})
+
+Whole hour {} AM
+{} AM
+
+Whole hour {} PM
+{} PM

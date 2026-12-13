@@ -105,7 +105,7 @@ pub fn found_span(v: &Calendar, i: usize) -> Option<(f32, f32)> {
 pub fn view(v: &mut Calendar, cx: &mut Cx<Calendar>) -> Element {
     let all = lines(v);
     if all.is_empty() {
-        return EmptyState::new("Nothing on").icon("calendar").detail(format!("Nothing in the {} weeks from {}.", crate::view::AGENDA_DAYS / 7, words::long_day(v.cursor))).into_element();
+        return EmptyState::new("Nothing on").icon("calendar").detail(olo_kit::tr!("Nothing in the {0} weeks from {1}.", crate::view::AGENDA_DAYS / 7, words::long_day(v.cursor))).into_element();
     }
     list(v, cx, all, false)
 }
@@ -182,9 +182,9 @@ fn list(v: &mut Calendar, cx: &mut Cx<Calendar>, all: Vec<Line>, found: bool) ->
                         } else if first == last {
                             words::when(s.start, s.end, false, v.h24)
                         } else if day == first {
-                            format!("from {}", words::time(s.start.time(), v.h24))
+                            olo_kit::words::fill(olo_kit::words::tr_keyed("Starting at {}", "from {}"), &[&words::time(s.start.time(), v.h24)])
                         } else if day == last {
-                            format!("until {}", words::time(s.end.time(), v.h24))
+                            olo_kit::tr!("until {}", words::time(s.end.time(), v.h24))
                         } else {
                             olo_kit::words::tr("all day").to_owned()
                         };

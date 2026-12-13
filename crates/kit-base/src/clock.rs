@@ -149,7 +149,7 @@ pub fn month_name(month: u8, short: bool) -> &'static str {
     words::tr((if short { &SHORT_MONTHS } else { &MONTHS })[i])
 }
 
-fn in_date(month: u8, short: bool) -> &'static str {
+pub fn month_in_date(month: u8, short: bool) -> &'static str {
     if short {
         return month_name(month, true);
     }
@@ -166,7 +166,7 @@ pub fn month_year(year: i32, month: u8, short: bool) -> String {
 /// A written date follows the desktop language, even when a numeric
 /// date field uses another region's order. English has both orders.
 pub fn written_date(year: i32, month: u8, day: u8, short: bool, with_year: bool) -> String {
-    let month = in_date(month, short);
+    let month = month_in_date(month, short);
     let british = words::current().code == "en" && date_order() != DateOrder::MonthDayYear;
     if with_year {
         let pattern = words::tr_keyed("Date {0} {1} {2}", if british { "{1} {0} {2}" } else { "{0} {1}, {2}" });
@@ -194,19 +194,34 @@ fn half_day(pm: bool) -> &'static str {
     if pm { words::tr("{} PM") } else { words::tr("{} AM") }
 }
 
-/// Strip the same morning or afternoon marker that the clock shows.
-/// The input field also checks for English suffixes.
+fn whole_hour(pm: bool) -> &'static str {
+    if pm { words::tr_keyed("Whole hour {} PM", "{} PM") } else { words::tr_keyed("Whole hour {} AM", "{} AM") }
+}
+
+/// Try the whole hour first. In Japanese, for example, the editor
+/// must remove both parts of “午後3時” before trying “午後3:30”.
 pub fn split_period(text: &str) -> (&str, Option<bool>) {
     let text = text.trim();
     for pm in [false, true] {
-        if let Some((before, after)) = half_day(pm).split_once("{}")
-            && !(before.is_empty() && after.is_empty())
-            && let Some(digits) = text.strip_prefix(before).and_then(|s| s.strip_suffix(after))
-        {
-            return (digits.trim(), Some(pm));
+        for pattern in [whole_hour(pm), half_day(pm)] {
+            if let Some((before, after)) = pattern.split_once("{}")
+                && !(before.is_empty() && after.is_empty())
+                && let Some(digits) = text.strip_prefix(before).and_then(|s| s.strip_suffix(after))
+            {
+                return (digits.trim(), Some(pm));
+            }
         }
     }
     (text, None)
+}
+
+/// Whole hours in narrow columns can omit “:00” when the period is shown.
+pub fn compact_time(hour: u32, minute: u32, h24: bool) -> String {
+    if !h24 && minute == 0 {
+        words::fill(whole_hour(hour >= 12), &[&((hour + 11) % 12 + 1)])
+    } else {
+        time(hour, minute, None, h24)
+    }
 }
 
 /// A clock reading in the caller's time zone. The preview in Preferences

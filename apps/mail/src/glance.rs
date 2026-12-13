@@ -49,7 +49,7 @@ pub fn serve() -> std::process::ExitCode {
         let now = crate::now();
         let (kept, snoozed) = mail_of(demo, store.load(&crate::accounts()), || store.snoozed(), now);
         let book = Book::new(kept, &snoozed, now);
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         (asked.iter().map(|r| (r.widget, timeline(r, &book, &snoozed, now, h24))).collect(), Some(AGAIN))
     })
 }

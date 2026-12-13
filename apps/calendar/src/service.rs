@@ -12,10 +12,7 @@
 
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex},
 };
 
 use jiff::{Zoned, tz::TimeZone};
@@ -227,15 +224,6 @@ pub fn run() -> std::process::ExitCode {
     followed.push(crate::settings_path());
     followed.extend(sync::store_dir());
     let _watch = olo_kit::watch::watch(followed, move |_| waker.wake());
-    let h24 = Arc::new(AtomicBool::new(true));
-    {
-        let (h24, waker) = (h24.clone(), alarm.waker());
-        olo_kit::settings::watch(move |s| {
-            if h24.swap(s.clock.twenty_four_hour, Ordering::Relaxed) != s.clock.twenty_four_hour {
-                waker.wake();
-            }
-        });
-    }
     // Which reminder each notification is of (to open Calendar on it).
     let showing: Arc<Mutex<HashMap<NoteId, Vec<String>>>> = Arc::default();
     let notes = {
@@ -290,7 +278,7 @@ pub fn run() -> std::process::ExitCode {
             }
         }
         let settings: Settings = if demo { Settings::default() } else { olo_kit::store::load(&crate::settings_path()).unwrap_or_default() };
-        // (The reminders in the person's language, as it is now.)
+        // Read the language and clock together before showing any reminders.
         olo_kit::words::choose();
         let me: Vec<_> = sources.iter().map(|s| (s.account.id(), s.account.address.clone())).collect();
         let list = reminders(&book, &settings.choices, &me, &now, &zone);
@@ -305,7 +293,7 @@ pub fn run() -> std::process::ExitCode {
             let fill = olo_kit::theme::palette().hue(r.hue);
             let which = vec!["--show".to_owned(), r.href.clone(), r.starts.to_string()];
             let mut note = Note::new(r.title.clone())
-                .body(said(r, unix, h24.load(Ordering::Relaxed)))
+                .body(said(r, unix, olo_kit::when::twenty_four_hour()))
                 .icon("calendar")
                 .kind(NoteKind::Important)
                 .accent([fill[0], fill[1], fill[2]])

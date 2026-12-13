@@ -129,7 +129,7 @@ pub fn view(cx: &mut Cx<Calendar>) -> Element {
                 let cell = Bounds::from_corners(point(xs[col], y0), point(xs[col + 1], y1));
                 let inside = day.month() == v.cursor.month();
                 let mid = y0 + px(NUMBER / 2.0);
-                let said = if day.day() == 1 { words::day_of(day).date(true, false) } else { day.day().to_string() };
+                let said = if day.day() == 1 { words::day_of(day).written(true, false) } else { day.day().to_string() };
                 let x = xs[col] + px(INSET);
                 let number = if day == v.today {
                     // Today: its number on the look's mark colour.

@@ -125,7 +125,7 @@ fn when(start: DateTime, end: DateTime, all_day: bool, h24: bool) -> String {
     match (all_day, one_day) {
         (true, true) => olo_kit::tr!("{}, all day", words::long_day(start.date())),
         (true, false) => words::days_span(start.date(), last),
-        (false, true) => format!("{}, {}", words::long_day(start.date()), words::when(start, end, false, h24)),
+        (false, true) => olo_kit::when::with_time(&words::long_day(start.date()), &words::when(start, end, false, h24)),
         (false, false) => words::when(start, end, false, h24),
     }
 }

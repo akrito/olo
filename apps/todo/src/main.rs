@@ -620,7 +620,7 @@ impl ToDoApp {
             selected: saved.selected,
             zone,
             now,
-            h24: true,
+            h24: olo_kit::when::twenty_four_hour(),
             month_first: month_first(),
             lingering: HashMap::new(),
             history: History::default(),

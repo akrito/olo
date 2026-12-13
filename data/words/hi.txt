@@ -708,8 +708,8 @@ A vault needs a name.
 A week
 एक हफ़्ता
 
-A week before, at 9 AM
-एक सप्ताह पहले, सुबह 9 बजे
+A week before, at {}
+एक सप्ताह पहले, {}
 
 A word back or on
 एक शब्द पीछे या आगे
@@ -12201,8 +12201,8 @@ On hold
 On it now
 अभी इस पर
 
-On the day, at 9 AM
-उसी दिन सुबह 9 बजे
+On the day, at {}
+उसी दिन {}
 
 On the host
 होस्ट पर
@@ -17420,8 +17420,8 @@ The copy is whole. What stayed is in “{}”.
 The daemon refused.
 डेमन ने मना कर दिया।
 
-The day before, at 9 AM
-एक दिन पहले, सुबह 9 बजे
+The day before, at {}
+एक दिन पहले, {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 आज की कैश हिट दर, पूल के इस्तेमाल में स्लॉट और पिछले घंटों के बिल्ड व हिट।
@@ -27435,3 +27435,54 @@ Your face wasn’t recognised.
 
 This computer is locked.
 यह कंप्यूटर लॉक है।
+
+until {}
+{} तक
+
+now, until {}
+अभी, {} तक
+
+Then {} · {}
+फिर {} · {}
+
+Calendar: {}.
+कैलेंडर: {}।
+
+Calendar: {}. {}{}
+कैलेंडर: {}। {}{}
+
+Weekday {0} day {1}
+{0} {1}
+
+Later today at {}
+आज {} बजे
+
+Tomorrow at {}
+कल {} बजे
+
+Back {}
+वापसी {}
+
+Back {} {}
+वापसी {} {}
+
+Later Today
+आज बाद में
+
+This Weekend
+इस सप्ताहांत
+
+Starting at {}
+{} से
+
+Nothing in the {0} weeks from {1}.
+{0} हफ़्तों में कोई कार्यक्रम नहीं है। शुरुआत {1} से है।
+
+Snoozed until {}
+{} तक स्थगित
+
+Whole hour {} AM
+{} पूर्वाह्न
+
+Whole hour {} PM
+{} अपराह्न

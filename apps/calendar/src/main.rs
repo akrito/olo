@@ -524,7 +524,7 @@ impl Calendar {
             demo,
             demo_due,
             zone,
-            h24: true,
+            h24: olo_kit::when::twenty_four_hour(),
             today,
             cursor,
             mini: (cursor.year(), cursor.month()),

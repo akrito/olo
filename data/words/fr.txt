@@ -708,8 +708,8 @@ Un coffre a besoin d’un nom.
 A week
 Une semaine
 
-A week before, at 9 AM
-Une semaine avant, à 9 h
+A week before, at {}
+Une semaine avant, à {}
 
 A word back or on
 Un mot en arrière ou en avant
@@ -12201,8 +12201,8 @@ En attente
 On it now
 L’utilisent maintenant
 
-On the day, at 9 AM
-Le jour même à 9 h
+On the day, at {}
+Le jour même à {}
 
 On the host
 Sur l’hôte
@@ -17420,8 +17420,8 @@ La copie est complète. Ce qui est resté se trouve dans « {} ».
 The daemon refused.
 Le démon a refusé.
 
-The day before, at 9 AM
-La veille à 9 h
+The day before, at {}
+La veille à {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Le taux de succès du jour, les places du pool utilisées, et les compilations et succès des dernières heures.
@@ -27436,3 +27436,54 @@ Votre visage n’a pas été reconnu.
 
 This computer is locked.
 Cet ordinateur est verrouillé.
+
+until {}
+jusqu’à {}
+
+now, until {}
+en cours, jusqu’à {}
+
+Then {} · {}
+Puis {} · {}
+
+Calendar: {}.
+Calendrier : {}.
+
+Calendar: {}. {}{}
+Calendrier : {}. {}{}
+
+Weekday {0} day {1}
+{0} {1}
+
+Later today at {}
+Aujourd’hui à {}
+
+Tomorrow at {}
+Demain à {}
+
+Back {}
+Retour {}
+
+Back {} {}
+Retour {} {}
+
+Later Today
+Plus tard aujourd’hui
+
+This Weekend
+Ce week-end
+
+Starting at {}
+à partir de {}
+
+Nothing in the {0} weeks from {1}.
+Aucun événement pendant les {0} semaines à partir du {1}.
+
+Snoozed until {}
+En attente ({})
+
+Whole hour {} AM
+{} AM
+
+Whole hour {} PM
+{} PM

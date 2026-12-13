@@ -47,7 +47,7 @@ pub fn serve() -> std::process::ExitCode {
         let zone = TimeZone::system();
         let now = crate::now(&zone);
         let book = Book::load(&root);
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         (asked.iter().map(|r| (r.widget, timeline(r, &book, &now, h24))).collect(), Some(AGAIN))
     })
 }

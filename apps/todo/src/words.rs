@@ -7,7 +7,7 @@ use jiff::{
     civil::{Date, Time},
 };
 use olo_calendar::event::When;
-use olo_kit::{tr, widgets::month::Day};
+use olo_kit::widgets::month::Day;
 
 pub fn kit_day(d: Date) -> Day {
     Day::new(i32::from(d.year()), d.month() as u8, d.day() as u8)
@@ -18,7 +18,7 @@ pub fn short_weekday(d: Date) -> &'static str {
 }
 
 pub fn short_date(d: Date, today: Date) -> String {
-    kit_day(d).date(true, d.year() != today.year())
+    kit_day(d).written(true, d.year() != today.year())
 }
 
 pub fn weekday_of(d: Date) -> &'static str {
@@ -26,21 +26,12 @@ pub fn weekday_of(d: Date) -> &'static str {
 }
 
 pub fn long_day(d: Date) -> String {
-    format!("{}, {}", weekday_of(d), kit_day(d).date(false, false))
+    kit_day(d).named(false, false)
 }
 
 /// "14:05", or "2:05 PM" ("2 PM" on the hour).
 pub fn time(t: Time, h24: bool) -> String {
-    if h24 {
-        return format!("{:02}:{:02}", t.hour(), t.minute());
-    }
-    let (h, pm) = (t.hour(), t.hour() >= 12);
-    let h12 = match h % 12 {
-        0 => 12,
-        h => h,
-    };
-    let half = if pm { "PM" } else { "AM" };
-    if t.minute() == 0 { format!("{h12} {half}") } else { format!("{h12}:{:02} {half}", t.minute()) }
+    olo_kit::when::compact_time(t.hour() as u32, t.minute() as u32, h24)
 }
 
 /// A day, said by name next to today, else by its date with its
@@ -53,8 +44,8 @@ pub fn day(d: Date, today: Date) -> String {
         0 => olo_kit::words::tr("Today").into(),
         1 => olo_kit::words::tr("Tomorrow").into(),
         -1 => olo_kit::words::tr("Yesterday").into(),
-        _ if d.year() == today.year() => format!("{}, {}", short_weekday(d), short_date(d, today)),
-        _ => kit_day(d).date(true, true),
+        _ if d.year() == today.year() => kit_day(d).brief(false),
+        _ => kit_day(d).written(true, true),
     }
 }
 
@@ -76,7 +67,7 @@ pub fn due_in_words(due: &When, now: &Zoned, h24: bool) -> String {
         When::Date(d) => in_words(*d, now.date()),
         other => {
             let at = other.moment(now.time_zone());
-            tr!("{}, {}", in_words(at.date(), now.date()), time(at.time(), h24))
+            olo_kit::when::with_time(&in_words(at.date(), now.date()), &time(at.time(), h24))
         }
     }
 }
@@ -100,7 +91,7 @@ pub fn due(due: &When, now: &Zoned, h24: bool) -> String {
         When::Date(d) => day(*d, now.date()),
         other => {
             let at = other.moment(now.time_zone());
-            tr!("{}, {}", day(at.date(), now.date()), time(at.time(), h24))
+            olo_kit::when::with_time(&day(at.date(), now.date()), &time(at.time(), h24))
         }
     }
 }
@@ -124,7 +115,22 @@ pub const BEFORE_A_TIME: [(i64, &str); 7] = [
 
 /// …and for one due on a day: seconds before its start (negative: into
 /// the day).
-pub const BEFORE_A_DAY: [(i64, &str); 3] = [(-9 * 3600, "On the day, at 9 AM"), (15 * 3600, "The day before, at 9 AM"), (7 * 86_400 - 9 * 3600, "A week before, at 9 AM")];
+pub const BEFORE_A_DAY: [(i64, &str); 3] = [(-9 * 3600, "On the day, at {}"), (15 * 3600, "The day before, at {}"), (7 * 86_400 - 9 * 3600, "A week before, at {}")];
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[test]
+fn localized_due_date_tracks_the_local_day_across_midnight() {
+    test_language::in_language("ja", || {
+        let now = jiff::civil::date(2026, 12, 10).at(10, 0, 0, 0).to_zoned(jiff::tz::TimeZone::UTC).unwrap();
+        let task = When::Zoned("2026-12-14T00:00+09:00[Asia/Tokyo]".parse().unwrap());
+        assert_eq!(due(&task, &now, false), "12月13日(日) 午後3時");
+        assert_eq!(due(&task, &now, true), "12月13日(日) 15:00");
+        assert_eq!(due(&When::Date(task.local().date()), &now, false), "12月14日(月)");
+    });
+}
 
 #[cfg(test)]
 mod tests {

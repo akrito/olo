@@ -708,8 +708,8 @@ Geef de kluis een naam.
 A week
 Een week
 
-A week before, at 9 AM
-Een week van tevoren om 9.00 uur
+A week before, at {}
+Een week van tevoren om {}
 
 A word back or on
 Een woord terug of verder
@@ -12201,8 +12201,8 @@ In de wacht
 On it now
 Gebruiken het nu
 
-On the day, at 9 AM
-Op de dag zelf om 9.00 uur
+On the day, at {}
+Op de dag zelf om {}
 
 On the host
 Op de host
@@ -17420,8 +17420,8 @@ De kopie is volledig. Wat achterbleef, staat in ‘{}’.
 The daemon refused.
 De daemon weigerde.
 
-The day before, at 9 AM
-De dag ervoor om 9.00 uur
+The day before, at {}
+De dag ervoor om {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Het trefferpercentage van vandaag, de bezette plaatsen in de pool en de builds en treffers van de afgelopen uren.
@@ -27432,3 +27432,54 @@ Uw gezicht is niet herkend.
 
 This computer is locked.
 Deze computer is vergrendeld.
+
+until {}
+tot {}
+
+now, until {}
+nu, tot {}
+
+Then {} · {}
+Daarna {} · {}
+
+Calendar: {}.
+Agenda: {}.
+
+Calendar: {}. {}{}
+Agenda: {}. {}{}
+
+Weekday {0} day {1}
+{0} {1}
+
+Later today at {}
+Vandaag om {}
+
+Tomorrow at {}
+Morgen om {}
+
+Back {}
+Terug {}
+
+Back {} {}
+Terug {} {}
+
+Later Today
+Later vandaag
+
+This Weekend
+Dit weekend
+
+Starting at {}
+vanaf {}
+
+Nothing in the {0} weeks from {1}.
+Geen afspraken in de {0} weken vanaf {1}.
+
+Snoozed until {}
+Uitgesteld ({})
+
+Whole hour {} AM
+{} AM
+
+Whole hour {} PM
+{} PM

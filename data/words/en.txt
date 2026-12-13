@@ -234,7 +234,7 @@ A town, an address, or 47.61, -122.33
 A value
 A vault needs a name.
 A week
-A week before, at 9 AM
+A week before, at {}
 A word back or on
 AI
 AI features use OpenAI’s models through the Token Pool’s Codex accounts, spent in its order.
@@ -4050,7 +4050,7 @@ On disk
 On for every agent, and the agents they start
 On hold
 On it now
-On the day, at 9 AM
+On the day, at {}
 On the host
 On the network
 On the path
@@ -5784,7 +5784,7 @@ The connection to this host ended.
 The copy is no longer available. Copy the picture again.
 The copy is whole. What stayed is in “{}”.
 The daemon refused.
-The day before, at 9 AM
+The day before, at {}
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 The default words, under a line that names no one.
 The destination changed during the upload. Check these names on the host: {}.
@@ -9056,3 +9056,20 @@ Touch ID or enter your password
 Fingerprint not recognised
 Your face wasn’t recognised.
 This computer is locked.
+until {}
+now, until {}
+Then {} · {}
+Calendar: {}.
+Calendar: {}. {}{}
+Weekday {0} day {1}
+Later today at {}
+Tomorrow at {}
+Back {}
+Back {} {}
+Later Today
+This Weekend
+Starting at {}
+Nothing in the {0} weeks from {1}.
+Snoozed until {}
+Whole hour {} AM
+Whole hour {} PM

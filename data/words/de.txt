@@ -708,8 +708,8 @@ Ein Tresor braucht einen Namen.
 A week
 Eine Woche
 
-A week before, at 9 AM
-Eine Woche vorher um 9 Uhr
+A week before, at {}
+Eine Woche vorher um {}
 
 A word back or on
 Ein Wort zurück oder vor
@@ -3560,7 +3560,7 @@ Click a shortcut to give it other keys.
 Klicken Sie auf ein Tastenkürzel, um es zu ändern.
 
 Click an event to see it here; double-click it to change it.
-Klicken Sie auf einen Termin, um ihn hier zu sehen; doppelklicken Sie darauf, um ihn zu ändern.
+Ein Klick zeigt den Termin an. Mit einem Doppelklick ändern Sie ihn.
 
 Click and hold
 Klicken und halten
@@ -12201,8 +12201,8 @@ Gehalten
 On it now
 Jetzt darauf
 
-On the day, at 9 AM
-Am Fälligkeitstag um 9 Uhr
+On the day, at {}
+Am Fälligkeitstag um {}
 
 On the host
 Auf dem Host
@@ -17420,8 +17420,8 @@ Die Kopie ist vollständig. Was zurückblieb, liegt in „{}“.
 The daemon refused.
 Der Daemon hat abgelehnt.
 
-The day before, at 9 AM
-Am Vortag um 9 Uhr
+The day before, at {}
+Am Vortag um {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Die Trefferquote des Tages, die belegten Plätze des Pools und die Builds und Treffer der letzten Stunden.
@@ -27432,3 +27432,54 @@ Ihr Gesicht wurde nicht erkannt.
 
 This computer is locked.
 Dieser Computer ist gesperrt.
+
+until {}
+bis {}
+
+now, until {}
+jetzt, bis {}
+
+Then {} · {}
+Danach {} · {}
+
+Calendar: {}.
+Kalender: {}.
+
+Calendar: {}. {}{}
+Kalender: {}. {}{}
+
+Weekday {0} day {1}
+{0} {1}.
+
+Later today at {}
+Heute um {}
+
+Tomorrow at {}
+Morgen um {}
+
+Back {}
+Zurück {}
+
+Back {} {}
+Zurück {} {}
+
+Later Today
+Heute später
+
+This Weekend
+Dieses Wochenende
+
+Starting at {}
+ab {}
+
+Nothing in the {0} weeks from {1}.
+Keine Termine in den {0} Wochen ab {1}.
+
+Snoozed until {}
+Zurückgestellt ({})
+
+Whole hour {} AM
+{} AM
+
+Whole hour {} PM
+{} PM

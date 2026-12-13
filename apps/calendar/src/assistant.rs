@@ -421,7 +421,7 @@ pub fn read(answer: &Value, index: &[(String, DateTime)], shown: &[Shown], calen
 /// How a proposal's time is said: "Thu, Nov 19, 12 PM – 1 PM".
 fn when_said(p: &Proposal, h24: bool) -> String {
     let day = words::named_day(p.start.date(), true, false);
-    if p.all_day { day } else { format!("{day}, {}", words::when(p.start, p.end, false, h24)) }
+    if p.all_day { day } else { olo_kit::when::with_time(&day, &words::when(p.start, p.end, false, h24)) }
 }
 
 /// How a proposal is said on its card's title: what it would do, and to

@@ -708,8 +708,8 @@ Dai un nome alla cassaforte.
 A week
 Una settimana
 
-A week before, at 9 AM
-Una settimana prima, alle 9:00
+A week before, at {}
+Una settimana prima, alle {}
 
 A word back or on
 Una parola indietro o avanti
@@ -12201,8 +12201,8 @@ In attesa
 On it now
 Lo usano ora
 
-On the day, at 9 AM
-Il giorno stesso, alle 9:00
+On the day, at {}
+Il giorno stesso, alle {}
 
 On the host
 Sull’host
@@ -17420,8 +17420,8 @@ La copia è completa. Ciò che è rimasto è in “{}”.
 The daemon refused.
 Il daemon ha rifiutato.
 
-The day before, at 9 AM
-Il giorno prima, alle 9:00
+The day before, at {}
+Il giorno prima, alle {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Percentuale di riscontri di oggi, posti occupati nel pool e build e riscontri delle ultime ore.
@@ -27437,3 +27437,54 @@ Il volto non è stato riconosciuto.
 
 This computer is locked.
 Questo computer è bloccato.
+
+until {}
+fino alle {}
+
+now, until {}
+in corso, fino alle {}
+
+Then {} · {}
+Poi {} · {}
+
+Calendar: {}.
+Calendario: {}.
+
+Calendar: {}. {}{}
+Calendario: {}. {}{}
+
+Weekday {0} day {1}
+{0} {1}
+
+Later today at {}
+Oggi alle {}
+
+Tomorrow at {}
+Domani alle {}
+
+Back {}
+Torna {}
+
+Back {} {}
+Torna {} {}
+
+Later Today
+Più tardi oggi
+
+This Weekend
+Questo fine settimana
+
+Starting at {}
+dalle {}
+
+Nothing in the {0} weeks from {1}.
+Nessun evento nelle {0} settimane a partire da {1}.
+
+Snoozed until {}
+Posticipato ({})
+
+Whole hour {} AM
+{} AM
+
+Whole hour {} PM
+{} PM

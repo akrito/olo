@@ -708,8 +708,8 @@ Dê um nome ao cofre.
 A week
 Uma semana
 
-A week before, at 9 AM
-Uma semana antes, às 9h
+A week before, at {}
+Uma semana antes, às {}
 
 A word back or on
 Uma palavra para trás ou para a frente
@@ -12201,8 +12201,8 @@ Em espera
 On it now
 Usando agora
 
-On the day, at 9 AM
-No dia da entrega, às 9h
+On the day, at {}
+No dia da entrega, às {}
 
 On the host
 No host
@@ -17420,8 +17420,8 @@ A cópia está completa. O que ficou está em “{}”.
 The daemon refused.
 O daemon recusou.
 
-The day before, at 9 AM
-No dia anterior, às 9h
+The day before, at {}
+No dia anterior, às {}
 
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Taxa de acertos do dia, vagas ocupadas no pool e compilações e acertos nas últimas horas.
@@ -27437,3 +27437,54 @@ Seu rosto não foi reconhecido.
 
 This computer is locked.
 Este computador está bloqueado.
+
+until {}
+até {}
+
+now, until {}
+agora, até {}
+
+Then {} · {}
+Depois {} · {}
+
+Calendar: {}.
+Calendário: {}.
+
+Calendar: {}. {}{}
+Calendário: {}. {}{}
+
+Weekday {0} day {1}
+{0} {1}
+
+Later today at {}
+Hoje às {}
+
+Tomorrow at {}
+Amanhã às {}
+
+Back {}
+Volta {}
+
+Back {} {}
+Volta {} {}
+
+Later Today
+Ainda hoje
+
+This Weekend
+Neste fim de semana
+
+Starting at {}
+a partir das {}
+
+Nothing in the {0} weeks from {1}.
+Nenhum evento nas {0} semanas a partir de {1}.
+
+Snoozed until {}
+Adiado ({})
+
+Whole hour {} AM
+{} AM
+
+Whole hour {} PM
+{} PM

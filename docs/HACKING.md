@@ -2518,7 +2518,11 @@ gives the year when it differs from today's.
 
 `when::time` takes a Unix timestamp. Use `when::clock_time` for a
 `NaiveTime` and `when::civil_time` for an hour, minute and optional
-second in a known zone. Read `when::twenty_four_hour()` when drawing
+second in a known zone. Calendar, To Do and the Palette use
+`when::compact_time` to show whole hours as “3 PM” or “15:00”.
+`Day::brief` includes the weekday and `Day::span` shares a month
+or year across a range. Keep editable dates in regional order.
+Read `when::twenty_four_hour()` when drawing
 the time. The kit keeps Deskbar's choice in `kit-base/clock.rs` and
 redraws windows when it changes. Glance providers get the same choice
 at startup and when their settings watch refreshes the language.
