@@ -13577,6 +13577,9 @@ Afsluiten en aanrakingen verwerpen
 Quota Left
 Resterend quotum
 
+Quota unavailable
+Quotum niet beschikbaar
+
 Quotas:
 Quota:
 

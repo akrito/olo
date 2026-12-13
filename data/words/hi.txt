@@ -13577,6 +13577,9 @@ Quit, dropping the touches
 Quota Left
 बचा कोटा
 
+Quota unavailable
+कोटा उपलब्ध नहीं है
+
 Quotas:
 कोटा:
 

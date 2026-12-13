@@ -33976,11 +33976,10 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     the saved operation and syncs the directory without writing a
     second revision. A pending receipt blocks an ownership change.
     The daemon never receives a credential through this socket.
-  - Account Pool reserves version 1 for the local quota report and the
-    managed status settings record. The quota readers in
-    `armada-core/src/quota.rs` currently run only in fixtures. They
-    decide whether to pause, stop or check a reading. They start no
-    program and send no messages. No personal settings change.
+  - Only fixtures select managed launches so far. No personal settings
+    change. The quota readers in `armada-core/src/quota.rs` decide
+    whether to pause, stop or check a reading. They start no program
+    and send no messages.
   - After other writers exit and the host grants the managed writer
     lease, the preparation worker checks the launch flags and updates
     that account's settings. It never follows a settings path from a
@@ -34001,6 +34000,29 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     command in `statusLine.command` for Claude Code and Antigravity.
     Keep Antigravity's type and remove only duplicate `quota` and
     `reset` entries from its existing `usageIndicators` list.
+  - Claude Code and Antigravity call `olo-armadad hook quota-v1` with
+    `claude` or `agy`. The helper reads up to 256 KiB of JSON and
+    shows the lowest percentage first, or “Quota unavailable”. The
+    managed launch supplies Antigravity's `OLO_ARMADA_QUOTA_BUCKET`.
+    The helper allows 50 ms in all, including up to 15 ms for one
+    exchange on the run socket. A missing reply leaves the reading
+    visible. The helper never tries the operator socket or a provider.
+  - The local report uses `AgentHook` with `CliKind::Command` on wire
+    4. In version 1, `quota_v1` names the program, `bucket` holds a
+    SHA-256 digest and `readings` carries at most two windows with
+    unrounded percentages and optional reset times in Unix milliseconds.
+    The daemon checks the socket principal, the live run and its
+    pinned program, the helper executable and its direct parent.
+    It supplies the account, generation, sign-in and observation time.
+    It counts rejected reports without recording their contents.
+    Older daemons ignore this hook. No report renews a credential.
+  - A custom line needs explicit approval for that managed folder
+    and command. The daemon returns their digests. The helper checks
+    the daemon executable and compares both digests with the folder
+    and the original command in its receipt. Neither the input nor
+    the reply supplies a command. The reply and custom output each
+    have a 4 KiB limit. The helper drops a failed or late command's
+    output and fits the line to the terminal, up to 512 columns.
   - The first managed observation creates SQLite table
     `account_quota_v1`. Ordinary startup never creates it. Each program
     and opaque account ID has one row. The generation and sign-in number

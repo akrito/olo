@@ -13675,6 +13675,9 @@ Quit, dropping the touches
 Quota Left
 Остаток квоты
 
+Quota unavailable
+Квота недоступна
+
 Quotas:
 Квоты:
 

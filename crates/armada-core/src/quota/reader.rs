@@ -32,7 +32,7 @@ pub(crate) struct Run<'a> {
 }
 
 impl Run<'_> {
-    pub(super) fn sample(&self, period: Period, source: Source, remaining: f64, observed: i64, reset: Option<i64>) -> Option<Sample> {
+    pub(crate) fn sample(&self, period: Period, source: Source, remaining: f64, observed: i64, reset: Option<i64>) -> Option<Sample> {
         if !(0.0..=100.0).contains(&remaining)
             || observed < self.started
             || reset.is_some_and(|t| t <= observed)

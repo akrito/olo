@@ -13528,6 +13528,9 @@ Quit, dropping the touches
 Quota Left
 残りクォータ
 
+Quota unavailable
+残りの利用枠を取得できません
+
 Quotas:
 利用枠:
 

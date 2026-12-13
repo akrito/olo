@@ -13577,6 +13577,9 @@ Beenden, Berührungen verwerfen
 Quota Left
 Verbleibendes Kontingent
 
+Quota unavailable
+Kontingent nicht verfügbar
+
 Quotas:
 Kontingente:
 

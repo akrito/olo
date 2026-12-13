@@ -1396,7 +1396,7 @@ impl Whose {
 /// an RPC with its error (`not_yours`), a file's stream with its refusal, a screen's
 /// command with `ERR`, a hold and a job's log each with its own refusal (and then ended,
 /// as they are: what follows their first line isn't lines); anything else ends it.
-pub fn serve_refused(stream: UnixStream, why: &str) {
+pub fn serve_refused(engine: &ArmadaEngine, stream: UnixStream, why: &str) {
     let Ok(read) = stream.try_clone() else { return };
     let mut reader = BufReader::new(read);
     let mut out = stream;
@@ -1418,7 +1418,10 @@ pub fn serve_refused(stream: UnixStream, why: &str) {
         } else if trimmed.starts_with(SCREEN_HEADER) {
             Some(format!("ERR {why}"))
         } else {
-            serde_json::from_str::<RpcEnvelope>(trimmed).ok().and_then(|env| serde_json::to_string(&RpcReply::err(env.id, "not_yours", why)).ok())
+            serde_json::from_str::<RpcEnvelope>(trimmed).ok().and_then(|env| {
+                engine.count_refused_status(&env.request);
+                serde_json::to_string(&RpcReply::err(env.id, "not_yours", why)).ok()
+            })
         };
         let Some(said) = said else { return };
         if out.write_all(format!("{said}\n").as_bytes()).is_err() || ends {
@@ -1524,7 +1527,7 @@ fn serve_one(engine: Weak<ArmadaEngine>, ep: Arc<Endpoint>, keys: bool, listener
                             if keys {
                                 refuse_keys(stream);
                             } else {
-                                serve_refused(stream, &why);
+                                serve_refused(&engine, stream, &why);
                             }
                         } else if keys {
                             crate::agent_keys::serve(&engine, stream, &ep2);

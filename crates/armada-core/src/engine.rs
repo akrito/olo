@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Weak, mpsc};
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,8 @@ use olo_sync::Mutex;
 
 #[path = "account_holds.rs"]
 mod account_holds;
+#[path = "status.rs"]
+pub mod status;
 #[path = "account_login.rs"]
 mod account_login;
 #[path = "access.rs"]
@@ -392,6 +394,7 @@ pub struct ArmadaEngine {
     /// What the daemon keeps of each agent's run, from its start to its next: never
     /// dropped by a look ([`RunMarks`]).
     runs: Mutex<HashMap<(String, String), RunMarks>>,
+    status_dropped: AtomicU64,
     /// Keep It Going's count of each agent's nudges (`keep_going`), from `daemon_meta` the
     /// first time each is asked for.
     keep_going: Mutex<HashMap<(String, String), keep_going::Count>>,
@@ -462,6 +465,7 @@ pub struct ArmadaEngine {
 /// alone, and the daemon said yes to it).
 #[derive(Clone, Debug)]
 struct RunMarks {
+    status: Option<Arc<status::Binding>>,
     /// The last key sent to its folder-trust dialog, by the watch or a person's answer, and
     /// whether that dialog is a person's: nothing more is sent to it until what that key
     /// did is seen; once a person's, a person's for the rest of the run.
@@ -582,6 +586,7 @@ impl RunMarks {
     /// A run just started.
     fn new() -> Self {
         RunMarks {
+            status: None,
             trust: None,
             prompt_seen: false,
             since: Instant::now(),
@@ -1261,6 +1266,7 @@ impl ArmadaEngine {
             #[cfg(test)]
             tell_hold: deliver::AgentHold::default(),
             runs: Mutex::new(HashMap::new()),
+            status_dropped: AtomicU64::new(0),
             pin_changes: Arc::default(),
             dismissals: Arc::default(),
             pin_draws: pin_draw::PinDraws::default(),

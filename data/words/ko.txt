@@ -13528,6 +13528,9 @@ Quit, dropping the touches
 Quota Left
 남은 할당량
 
+Quota unavailable
+할당량을 확인할 수 없음
+
 Quotas:
 사용 한도:
 

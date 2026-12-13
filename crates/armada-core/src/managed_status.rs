@@ -338,3 +338,11 @@ pub(super) fn edit(cli: CliKind, root: &Path, install: Option<&Path>) -> Result<
         save(&dir, RECEIPT, Some(&bytes))
     }
 }
+
+pub(crate) fn original(cli: CliKind, root: &Path) -> Option<String> {
+    let dir = folder(cli, root).ok()?;
+    let bytes = read(&dir, RECEIPT).ok()??;
+    let record: Record = serde_json::from_slice(&bytes).ok()?;
+    if record.version != 1 || record.program != cli.as_str() || record.pending.is_some() { return None; }
+    record.original.command
+}

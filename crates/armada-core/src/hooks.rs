@@ -853,6 +853,9 @@ impl ArmadaEngine {
     /// every request's locals.)
     #[inline(never)]
     pub(super) fn hook_answer(&self, caller: &CallerContext, harness: CliKind, report: &Value) -> Result<ResponseData, (String, String)> {
+        if harness == CliKind::Command {
+            return Ok(self.status_answer(caller, report));
+        }
         let Some(me) = self.resolve_caller_agent(caller)? else {
             return Err(("forbidden".into(), "a hook speaks for the agent whose run it is in: a person sends none".into()));
         };

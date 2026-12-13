@@ -13577,6 +13577,9 @@ Sair e descartar os toques
 Quota Left
 Cota restante
 
+Quota unavailable
+Cota indisponível
+
 Quotas:
 Cotas:
 

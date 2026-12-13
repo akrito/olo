@@ -13577,6 +13577,9 @@ Esci e scarta i tocchi
 Quota Left
 Quota rimasta
 
+Quota unavailable
+Quota non disponibile
+
 Quotas:
 Quote:
 

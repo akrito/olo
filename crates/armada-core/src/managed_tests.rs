@@ -62,6 +62,7 @@ case "$KIND" in
         test "$2" = -c
         test "$3" = 'cli_auth_credentials_store="file"' ;;
     agy) root=$HOME
+        test "$OLO_ARMADA_QUOTA_BUCKET" = studio
         test "$DBUS_SESSION_BUS_ADDRESS" = unix:path=/dev/null
         test -f "$root/.agents/skills/olo-agent-armada/SKILL.md" ;;
 esac
@@ -75,7 +76,11 @@ if test "$KIND" != agy; then test -f "$root/skills/olo-agent-armada/SKILL.md"; f
         let root = dir.join(cli.as_str());
         let mut cfg = config(&dir);
         cfg.env.insert("KIND".into(), cli.as_str().into());
-        configure(cli, &root, &mut cfg, &mut store, &[skills::ARMADA]).unwrap();
+        cfg.env.insert("OLO_ARMADA_QUOTA_BUCKET".into(), "other".into());
+        configure(cli, &root, &mut cfg, &mut store, &[skills::ARMADA], Some("studio")).unwrap();
+        if cli != CliKind::Antigravity {
+            assert!(!cfg.env.contains_key("OLO_ARMADA_QUOTA_BUCKET"));
+        }
         let child = olo_armada_pty::SpawnedPty::spawn(&cfg).unwrap();
         let mut status = 0;
         // SAFETY: this test owns the child and status is writable.
@@ -95,12 +100,12 @@ if test "$KIND" != agy; then test -f "$root/skills/olo-agent-armada/SKILL.md"; f
         for key in ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "HTTPS_PROXY", "ANTHROPIC_AUTH_TOKEN", "GOOGLE_APPLICATION_CREDENTIALS"] {
             let mut changed = config(&dir);
             changed.env.insert(key.into(), "fictional".into());
-            assert_eq!(configure(cli, &root, &mut changed, &mut store, &[]), Err(Override));
+            assert_eq!(configure(cli, &root, &mut changed, &mut store, &[], None), Err(Override));
         }
         for flag in ["resume", "fork", "-prompt", "--resume", "-r", "--remote=other", "--profile=other", "--config=forced_chatgpt_workspace_id=other"] {
             let mut changed = config(&dir);
             changed.argv.push(flag.into());
-            assert_eq!(configure(cli, &root, &mut changed, &mut store, &[]), Err(Override));
+            assert_eq!(configure(cli, &root, &mut changed, &mut store, &[], None), Err(Override));
         }
     }
 }
@@ -152,7 +157,7 @@ fn a_personal_writer_can_finish_before_the_last_save() {
             }
         }
     });
-    let launch = Launch { selection, pool: &pool, home: &home, carried: &[], workspace: None };
+    let launch = Launch { selection, pool: &pool, home: &home, carried: &[], workspace: None, bucket: None };
     let mut cfg = config(&dir);
     cfg.init = Some(dir.join("oa"));
     let mut store = Store::of(&home, "/studio", &cfg.env, &dir);
@@ -235,7 +240,7 @@ fn disconnect_is_not_a_successful_final_save() {
     let mut cfg = config(&dir);
     cfg.init = Some(dir.join("oa"));
     let mut store = Store::of(&home, "/studio", &cfg.env, &dir);
-    let launch = Launch { selection, pool: &pool, home: &home, carried: &[], workspace: None };
+    let launch = Launch { selection, pool: &pool, home: &home, carried: &[], workspace: None, bucket: None };
     let session = launch.prepare_with(&mut cfg, &mut store, Cancel::new().unwrap(), |_| {}, || Ok(Vec::new())).unwrap();
     drop(session);
     peer.join().unwrap();
@@ -278,6 +283,13 @@ fn status_first_preserves_settings_across_upgrade_and_undo() {
         fs::write(&path, original.to_string()).unwrap();
         let read = || serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap()).unwrap();
         install(cli);
+        use crate::engine::status::{Trusted, approved};
+        let (stream, _other) = UnixStream::pair().unwrap();
+        let peer = crate::engine::status::daemon(&stream).unwrap();
+        let consent = Trusted::new(&root, "studio");
+        assert_eq!(approved(&peer, cli, &root, &consent.0).as_deref(), Some("studio"));
+        assert!(approved(&peer, cli, &root, &Trusted::new(&root, "ana").0).is_none());
+        assert!(approved(&peer, cli, &root, &Trusted::new(&dir, "studio").0).is_none());
         let first = read();
         let line = &first["statusLine"];
         assert_eq!(line["padding"], 2);

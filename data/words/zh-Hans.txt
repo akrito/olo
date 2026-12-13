@@ -13528,6 +13528,9 @@ Quit, dropping the touches
 Quota Left
 剩余配额
 
+Quota unavailable
+配额不可用
+
 Quotas:
 额度：
 

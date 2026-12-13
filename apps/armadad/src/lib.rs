@@ -10,6 +10,7 @@ pub mod prune_cmd;
 pub mod provision;
 pub mod quic_server;
 pub mod server;
+mod status;
 pub mod stdio_bridge;
 mod vault_service;
 #[cfg(test)]

@@ -483,6 +483,9 @@ fn tree_verb_help(args: &[String]) -> Option<String> {
 }
 
 pub fn run_from_args(args: Vec<String>) -> i32 {
+    if let [hook, status, program] = args.as_slice() && hook == "hook" && status == "quota-v1" {
+        return crate::status::run(program);
+    }
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
         print!("{}", help());
         return 0;

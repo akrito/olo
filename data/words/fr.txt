@@ -13577,6 +13577,9 @@ Quitter sans garder les touchers
 Quota Left
 Quota restant
 
+Quota unavailable
+Quota indisponible
+
 Quotas:
 Quotas :
 

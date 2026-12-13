@@ -724,7 +724,7 @@ fn handle_unix_client(engine: Arc<ArmadaEngine>, stream: UnixStream, ask: olo_ar
             ),
         };
         tracing::warn!("refused: {why}");
-        olo_armada_core::endpoints::serve_refused(stream, &why);
+        olo_armada_core::endpoints::serve_refused(&engine, stream, &why);
         return;
     }
     olo_armada_core::endpoints::serve_peoples(&engine, stream, ask);
