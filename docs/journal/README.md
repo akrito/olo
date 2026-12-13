@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### Automatic rotation and brightness in Display preferences
+
+*09:37* — On this convertible, the screen rotates when you turn the tablet. To let the screen adapt to the light in the room, turn on “Adjust brightness automatically”.
+
+![Automatic rotation and brightness in Display preferences](2026-12-13/093744-automatic-rotation-and-brightness-in-display-pre.png)
+
 ### Weather waits for Passwords in Deskbar
 
 *09:18* — When Weather needs its API key, the widget asks you to unlock Passwords. It reads the key when you unlock, without opening a window or asking every 15 minutes.
