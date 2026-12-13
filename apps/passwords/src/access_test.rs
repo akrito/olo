@@ -36,6 +36,7 @@ fn passwords_questions_and_lock() {
         "reference",
         "cancel-write",
         "screen",
+        "agent-screen",
         "setup",
         "edit",
         "public",
@@ -73,6 +74,9 @@ fn passwords_questions_and_lock() {
         std::fs::write(&restore, saved.to_string()).unwrap();
         if case != "sleep" {
             child.env("OLO_RESTORE", restore);
+        }
+        if case == "agent-screen" {
+            child.env("OLO_SCREEN", "sam");
         }
         let mut bus = Command::new(target.join("debug/olo-bus"))
             .env_clear()
@@ -160,6 +164,14 @@ fn run_case(case: &str) {
     std::fs::create_dir_all(olo_kit::config_dir()).unwrap();
     std::fs::write(settings_path(), if case == "setup" { r#"{"local_only":false}"# } else { r#"{"local_only":true}"# }).unwrap();
     std::thread::spawn(main);
+    if case == "agent-screen" {
+        // An agent screen has an empty shared store until someone shares an item.
+        assert!(matches!(search(), Response::Items { .. }));
+        app().message(Box::new(ScreenLocked(true)));
+        assert!(matches!(search(), Response::Items { .. }), "screen lock refused the agent's search");
+        assert!(app().conn == Conn::Ready, "screen lock closed the shared store");
+        return;
+    }
     if case == "setup" {
         // Before setup there is no locked store to turn callers away.
         assert!(matches!(search(), Response::NotSetUp));

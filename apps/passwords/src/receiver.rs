@@ -484,7 +484,11 @@ impl Passwords {
     pub(super) fn screen_changed(&mut self, locked: bool) {
         self.screen_locked = locked;
         if locked {
-            self.close_store(false);
+            if on_screen() {
+                self.retire_questions();
+            } else {
+                self.close_store(false);
+            }
         } else if self.lock.locked {
             self.ui.clear_lock = true;
         }
