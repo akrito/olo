@@ -5890,8 +5890,13 @@ impl ArmadaApp {
                 let answer = match answer {
                     AttachAnswer::Snapshot { pty_id, seq, bytes } => {
                         // (The terminal shown is this one: what is typed in it is for it.)
-                        if let Some(agent) = self.agents.iter_mut().find(|a| a.tree_id == tree && a.handle == handle) {
+                        if let Some(agent) = self.agents.iter_mut().find(|a| a.tree_id == tree && a.handle == handle)
+                            && agent.pty_id.as_ref() != Some(&pty_id)
+                        {
                             agent.pty_id = Some(pty_id.clone());
+                            // A changed terminal retires the request's text view.
+                            // Redraw the card that owns it along with the terminal.
+                            cx.invalidate();
                         }
                         term_sync::Answer::Snapshot { pty_id, seq, bytes }
                     }
@@ -11840,6 +11845,7 @@ mod tree_rows {
             ask(&window, move |app, cx| {
                 app.conn = Some(conn);
                 app.status = Some(ordered_status());
+                app.active_tree = Some(asking.tree_id.clone());
                 app.agents = vec![agent("a", AgentState::Idle)];
                 app.selected_agent = Some("a".into());
                 app.sync_terminal_for_selected(cx);
@@ -11856,7 +11862,7 @@ mod tree_rows {
                 std::thread::sleep(Duration::from_millis(20));
             };
             let words: Vec<&str> = nodes.iter().filter(|n| n.role == "Document").filter_map(|n| n.value.as_deref()).collect();
-            assert_eq!(words, [whole.as_str()], "{height} tall: its words not whole");
+            assert_eq!(words, [whole.as_str()], "{height} tall at {scale}×: its words not whole");
             // The two-line card has a knob without arrows. A command that fits
             // should have no bar at all, including at 2×.
             let doc = nodes.iter().find(|n| n.role == "Document").unwrap();
@@ -11927,6 +11933,7 @@ mod tree_rows {
                 ask(&window, move |app, cx| {
                     app.conn = Some(conn);
                     app.status = Some(ordered_status());
+                    app.active_tree = Some(asking.tree_id.clone());
                     app.agents = vec![agent("a", AgentState::Idle)];
                     app.selected_agent = Some("a".into());
                     app.sync_terminal_for_selected(cx);

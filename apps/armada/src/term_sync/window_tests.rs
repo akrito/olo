@@ -265,6 +265,31 @@ fn a_terminal_shown_is_its_hosts_whatever_reached_the_window_first() {
     window.close();
 }
 
+/// An attach can name the terminal after its request is already on screen.
+/// The button and the command belong to the same card.
+#[test]
+fn an_unread_request_keeps_its_command_when_the_terminal_arrives() {
+    let _lint = olo_kit::lint::Lint::new();
+    let (window, mut host, _dir) = window("term-card", &["sam"]);
+    show(&window, "sam");
+    assert_eq!(host.attaches(1), 1);
+    let request = serde_json::from_value(serde_json::json!({
+        "approval_id": "ap1", "tool": "Bash", "command": "make test", "summary": "Run the tests?",
+        "raw_box": "", "raised_at": 0, "choices": [], "words_from": "hook", "unread": true
+    })).unwrap();
+    push(&window, ServerPush::AgentUpdated(agent("sam", AgentState::WaitingApproval(request))));
+    let check = || {
+        let nodes = olo_kit::lint::nodes(&window);
+        assert!(nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some("Answer in Terminal")));
+        assert!(nodes.iter().any(|n| n.role == "Document" && n.value.as_deref() == Some("$ make test")), "the card lost the command");
+    };
+    check();
+    host.snapshot(0, "p1", "ready", 1);
+    assert_eq!(copy_comes_to(&window, "ready"), "ready");
+    check();
+    window.close();
+}
+
 /// Rows changed quickly: another agent's screen never shows under this one's output, and an
 /// answer asked before the last is never loaded over it, whatever order they come in.
 /// (The copy was written over, and answers loaded as they came, an older last.)
