@@ -486,7 +486,12 @@ impl Reactor {
                         self.protocol_version,
                     )?;
                 }
-                Err(TryRecvError::Empty) => return Ok(true),
+                Err(TryRecvError::Empty) => {
+                    // Olo: the idle client test can let go of the last handle
+                    // now, with no work left to wake the reactor.
+                    log::trace!(target: "pulseaudio::olo_idle", "waiting for events");
+                    return Ok(true);
+                }
                 Err(TryRecvError::Disconnected) => return Ok(false),
             };
         }

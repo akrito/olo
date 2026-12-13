@@ -19,5 +19,4 @@ pulseaudio = "0.3"
 # workspace's tests stopped compiling there: `cargo test --workspace`.)
 [dev-dependencies]
 olo-preview.workspace = true
-futures-lite = "2"
 log = "0.4"

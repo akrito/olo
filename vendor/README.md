@@ -231,25 +231,21 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   are left out, since a stable Rust function can't forward varargs and
   no wrapper or Olo code calls them. The X11 module, its example and its
   dev-dependencies are left out too.
-- **pulseaudio 0.3.2** (MIT), the PulseAudio protocol client behind
-  Olo's sound (olo-system's recordings and settings, olo-preview's
-  players, olo-fakesound). Dropping a `Client`'s last handle is how its
-  connection is closed, and the crate took that for a failure: its
-  reactor thread logged "ERROR pulseaudio::client::reactor: Reactor
-  error: Client disconnected". And when the client went while that
-  thread slept, as an idle client's does, nothing woke it. It saw the
-  closed channel only when the server next sent something, so against a
-  quiet server the thread and its socket stayed open. The patch (`src/client/reactor.rs`, each place
-  marked "Olo:") is the one proposed in colinmarc/pulseaudio-rs#21. A
-  closed command channel ends the reactor without an error (a server
-  that closes the socket is still `Disconnected`), and the handles'
-  shared state wakes the reactor when the last of them drops. The
-  examples and dev-dependencies are left out, with their entries in the
-  manifest. The test is olo-fakesound's
-  `a_client_let_go_closes_its_connection`: a client is dropped while its
-  thread sleeps, the server must see the connection end, and nothing may
-  be logged as an error. It fails on the published crate and on either
-  change alone. Drop it once a release has the fix.
+- **pulseaudio 0.3.2** (MIT). The recorder and player in
+  `crates/system/src/recording.rs` use its client. Dropping the last
+  handle left an idle client's thread and socket open until the server
+  sent something. The thread then reported a normal close as an error.
+  The fix proposed in colinmarc/pulseaudio-rs#21 wakes the thread after
+  the last command sender drops and lets it exit quietly. Losing the
+  server still counts as an error.
+  Our `pulseaudio::olo_idle` trace tells the test in
+  `crates/fakesound/tests/closing.rs` when it can drop the client
+  without a pending request waking the thread. The test checks both
+  ends of a socket pair. All changes in `src/client/reactor.rs` are
+  marked “Olo:”. We left out the examples, their audio sample, the
+  dev-dependencies, the crate's lockfile and original manifest,
+  `.cargo_vcs_info.json`, `.gitignore`, the workflow and editor settings.
+  Drop this copy once a release includes the fix.
 - **nvenc-sys/** (MIT): NVIDIA's NVENC API (nvEncodeAPI.h, Video Codec
   SDK 12) as declarations only: nvidia-video-codec-sdk 0.4.0's bindgen
   output (types, the function table, GUIDs, structure versions) with

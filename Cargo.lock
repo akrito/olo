@@ -8007,7 +8007,6 @@ dependencies = [
 name = "olo-fakesound"
 version = "0.1.0"
 dependencies = [
- "futures-lite",
  "log",
  "olo-crash",
  "olo-preview",

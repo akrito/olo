@@ -134,8 +134,8 @@ taffy = { path = "vendor/taffy" }
 # xkbcommon 0.8.0: libxkbcommon opened when first used, not linked
 # (vendor/README.md).
 xkbcommon = { path = "vendor/xkbcommon" }
-# pulseaudio 0.3.2: a client let go closes its connection at once, and
-# quietly (vendor/README.md).
+# Let an idle pulseaudio client close quietly when its last handle
+# goes away (vendor/README.md).
 pulseaudio = { path = "vendor/pulseaudio" }
 
 [profile.release]
