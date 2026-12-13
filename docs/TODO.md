@@ -13,6 +13,33 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 06:35 UTC, 2026-12-13: Unlock with the Screen on, the last of Security part D; Terminal's sudo through the first-time notice and sudo-rs; test desktops in a private home; the Agent tab's head (198, first part)
+
+- Security part D is complete. With Unlock with the Screen on, the
+  login password that unlocks the screen opens Passwords' vault, once
+  per lock, unless File > Lock was chosen. The final guest runs on
+  Fedora 44, Ubuntu 26.04 and Arch, all on one build, kept approval,
+  a hidden window, an unsaved edit, the search and File > Lock through
+  three in-place updates, and a changed login password resealed the
+  vault. The switch is its own commit, the same line the guests ran.
+- Terminal's sudo answers only the whole password line it asked for,
+  plain or inside sudo-rs's own question, and shows sudo's first-time
+  notice in the shell instead of hanging behind it.
+- tools/dev/tsession gives every test desktop a private home, state,
+  cache and Armada socket, so Armada's Providers probe in a test can't
+  reach the account's pool helper or its socket. It refuses the login
+  home as a test home.
+- The Agent tab's head shows the agent's activity in its row's
+  colour, Full Permissions as a warning, and Agent Details as labelled
+  rows.
+- Checked: I read each commit whole, the three guests' reports and
+  pictures, the Details window and the head in English and German at
+  three scales and both themes; catalogs that clashed kept both
+  sides; the journal README written again by journal.py redo.
+- Next: the Agent tab's head, second and third parts; Account Pool
+  stage three; the gate's catalog-only test gap and a flaky transport
+  test; #52; then the release waits for Ben's word.
+
 ### 06:15 UTC, 2026-12-13: port forwarding for a project's members (request 188); Passwords checked through an update on Fedora, Ubuntu and Arch guests; Deskbar shows approval rightly after an update; Account Pool 2b's fifth commit
 
 - Port forwarding: a project's lead or a person forwards a host
