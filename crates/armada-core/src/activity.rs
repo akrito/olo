@@ -874,6 +874,14 @@ impl ArmadaEngine {
         // first. Who answered an ask is said apart from its line and Who, and read for the
         // page alone.)
         let mut here = here;
+        // The line itself can name the sender and quote the held message.
+        // Hide both wherever Watch would, before sorting by the line too.
+        let visible = |mut ev: ArmadaEvent| {
+            if let Who::Agent(me) = who {
+                self.unknown_screen_event_as_seen(me, &mut ev);
+            }
+            (ev.seq, ev)
+        };
         let mut events: HashMap<u64, ArmadaEvent> = HashMap::new();
         match asked.sort {
             None => here.retain(|r| asked.before_seq.is_none_or(|b| r.seq < b)),
@@ -883,7 +891,7 @@ impl ArmadaEngine {
                 }
             }
             Some(sort) => {
-                events = self.db.events_by_seqs(tree, &seqs_of(here.iter().copied()))?.into_iter().map(|e| (e.seq, e)).collect();
+                events = self.db.events_by_seqs(tree, &seqs_of(here.iter().copied()))?.into_iter().map(visible).collect();
                 let said: HashMap<u64, ActivityItem> = here.iter().filter_map(|r| Some((r.seq, item_of(r, &events, &now)?))).collect();
                 // (One whose event is gone, removed between the reads, after the rest: its row
                 // is left off the page as it would be in any order.)
@@ -902,7 +910,7 @@ impl ArmadaEngine {
         // said.
         let seqs: Vec<u64> = seqs_of(page.iter().chain(news.iter()).copied()).into_iter().filter(|s| !events.contains_key(s)).collect();
         if !seqs.is_empty() {
-            events.extend(self.db.events_by_seqs(tree, &seqs)?.into_iter().map(|e| (e.seq, e)));
+            events.extend(self.db.events_by_seqs(tree, &seqs)?.into_iter().map(visible));
         }
         let mut files = HashMap::new();
         for ev in page.iter().chain(news.iter()).filter(|r| r.kind == ActivityKind::File).filter_map(|r| events.get(&r.seq)) {
@@ -3626,7 +3634,7 @@ mod tests {
             &eng,
             "solo",
             EventKind::DaemonNotice,
-            "solo: 2 messages kept behind an unknown screen after 100 delivery tries",
+            "solo: 2 messages kept behind an unknown screen after 100 delivery tries (oldest from kim, a person: Please check the staging rollout log). Inspect with `oa read site solo`",
             serde_json::json!({
                 "unknown_screen_hold": true,
                 "no_lead": true,
@@ -3661,6 +3669,28 @@ mod tests {
                 "screen_tail": "Unexpected modal",
             }),
         );
+
+        let row = |caller: &CallerContext| list(&eng, caller, &[ActivityKind::Agent], false).items.into_iter().find(|i| i.seq == s1).unwrap();
+        let watch = Request::Watch {
+            tree_id: "site".into(),
+            since: Some(s1 - 1),
+            role_cursor: None,
+            kinds: vec![EventKind::DaemonNotice],
+            timeout_secs: 0,
+            limit: 20,
+            ack_seq: None,
+            auto_ack: false,
+            handles: vec!["solo".into()],
+            full: false,
+        };
+        let Ok(ResponseData::Events { events, .. }) = ask(&eng, &solo, watch) else { panic!("watch failed") };
+        let restricted = events.iter().find(|e| e.seq == s1).unwrap();
+        assert!(!serde_json::to_string(restricted).unwrap().contains("kim"));
+        assert_eq!(restricted.summary, "solo: 2 messages kept behind an unknown screen");
+        assert!(row(&ana).line.contains("kim, a person: Please check the staging rollout log"));
+        assert_eq!(row(&lead).line, row(&ana).line);
+        assert!(detail(&solo, s1).unwrap().unknown_screen.unwrap().first_words.is_empty());
+        assert_eq!(row(&solo).line, restricted.summary, "Activity revealed the sender and message that Watch and the preview hid");
 
         // 1. Person gets full typed detail with no host-made English prose.
         let d_ana = detail(&ana, s1).unwrap();

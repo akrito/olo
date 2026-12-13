@@ -814,7 +814,7 @@ impl ArmadaEngine {
     /// An unknown-screen stall event as agent `me` sees it: the screen's last lines (which
     /// may show an account header or prompt context) and the held message's words are for the
     /// stalled agent's lead (or a person) alone, never for siblings or other subagents.
-    fn unknown_screen_event_as_seen(&self, me: &StoredAgent, e: &mut olo_armada_proto::ArmadaEvent) {
+    pub(super) fn unknown_screen_event_as_seen(&self, me: &StoredAgent, e: &mut olo_armada_proto::ArmadaEvent) {
         if e.kind != olo_armada_proto::EventKind::DaemonNotice || e.payload.get("unknown_screen_hold").and_then(|v| v.as_bool()) != Some(true) {
             return;
         }
