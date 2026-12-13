@@ -89,6 +89,9 @@ pub enum Who {
     Clients(fn(SocketAddr, SocketAddr) -> Option<crate::peer::Program>),
     /// Any program (tests that are the client themselves).
     Anyone,
+    /// In a test, send raw tunnels only to this loopback listener.
+    #[cfg(test)]
+    Loopback(u16),
 }
 
 /// Listen on `port` (loopback; 0: any), on the current runtime; where it
@@ -172,7 +175,13 @@ async fn connection(mut client: TcpStream, peer: SocketAddr, shared: Arc<Shared>
     }
     if !opened {
         // (Tests keep off the network: `OLO_POOL_NO_TUNNEL`.)
-        if std::env::var_os("OLO_POOL_NO_TUNNEL").is_some() {
+        let disabled = std::env::var_os("OLO_POOL_NO_TUNNEL").is_some();
+        #[cfg(test)]
+        let (host, port, disabled) = match who {
+            Who::Loopback(port) => ("127.0.0.1".to_owned(), port, false),
+            _ => (host, port, disabled),
+        };
+        if disabled {
             let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
             return Err(format!("not tunnelling to {host}:{port} (OLO_POOL_NO_TUNNEL)"));
         }
@@ -184,6 +193,9 @@ async fn connection(mut client: TcpStream, peer: SocketAddr, shared: Arc<Shared>
                 return Err(format!("couldn’t reach {host}:{port}"));
             }
         };
+        // The tunnel carries the client’s own sign-in. A change waits
+        // only for the connection to open.
+        drop(work);
         let _ = upstream.set_nodelay(true);
         client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").await.map_err(|e| e.to_string())?;
         if !rest.is_empty() {

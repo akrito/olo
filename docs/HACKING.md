@@ -33269,8 +33269,11 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
     A bad entry for a known program holds that program alone.
   - The pool checks ownership before opening a tunnel, on each request
     over an existing connection and before a provider call, including a
-    retry. A change stops new work for that program. Its streams finish
-    and its renewals are saved before the client settings are put back.
+    retry. A raw tunnel carries the client's own sign-in. The pool checks
+    it at CONNECT. Once the tunnel connects, an ownership change leaves
+    it open and does not wait for it to close. A change stops new work
+    for that program. The pool finishes its own streams and saves its
+    renewals before putting back the client settings.
     The store lock protects each generation check and durable write.
     No lock is held waiting for a stream. A restart during a change
     keeps the program held for the matching change ID and generation.

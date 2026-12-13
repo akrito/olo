@@ -347,3 +347,53 @@ fn the_watcher_can_find_a_held_client_without_capturing_it() {
     let account = Account::new("sam".into(), "sam".into(), p);
     assert!(capture::capture(&account, &credential, &|_| {}).is_err_and(|e| e.contains("Account Pool")));
 }
+
+#[test]
+#[ignore = "live: a raw CONNECT stays open across an ownership change"]
+fn a_raw_tunnel_uses_the_clients_sign_in_and_does_not_hold_the_change() {
+    use crate::{
+        authority::Authority,
+        intercept::{self, Who},
+        ownership::{Change, Mode},
+    };
+    use futures_util::FutureExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    if std::env::var_os("POOL_TEST_CASE").is_none() {
+        isolated("a_raw_tunnel_uses_the_clients_sign_in_and_does_not_hold_the_change", "default");
+        return;
+    }
+    let store = fixture("default");
+    crate::ownership::start();
+    let exercise = async {
+        let upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = upstream.local_addr().unwrap();
+        let pool = Shared::new(Saved::default(), Some(store), Upstreams::fake(&format!("http://{addr}")), || {});
+        let proxy = intercept::serve(pool.clone(), Arc::new(Authority::ephemeral()), 0, Who::Loopback(addr.port())).await.unwrap();
+        let connect = b"CONNECT auth.openai.com:443 HTTP/1.1\r\n\r\n";
+        let mut client = tokio::net::TcpStream::connect(proxy).await.unwrap();
+        client.write_all(connect).await.unwrap();
+        let (mut server, _) = upstream.accept().await.unwrap();
+        let ok = b"HTTP/1.1 200 Connection Established\r\n\r\n";
+        let mut reply = vec![0; ok.len()];
+        client.read_exact(&mut reply).await.unwrap();
+        assert_eq!(reply.as_slice(), ok);
+
+        let change = Change { provider: Provider::Codex, generation: 0, id: "first".into(), target: Mode::AccountPool };
+        change.begin(&pool).unwrap();
+        assert!(change.drained().now_or_never().is_some(), "the raw tunnel still holds the ownership change");
+        change.finish(&pool).unwrap();
+        let mut next = tokio::net::TcpStream::connect(proxy).await.unwrap();
+        next.write_all(connect).await.unwrap();
+        let mut refused = [0; 12];
+        next.read_exact(&mut refused).await.unwrap();
+        assert_eq!(&refused, b"HTTP/1.1 403");
+        client.write_all(b"a").await.unwrap();
+        assert_eq!(server.read_u8().await.unwrap(), b'a');
+        server.write_all(b"b").await.unwrap();
+        assert_eq!(client.read_u8().await.unwrap(), b'b');
+    };
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+        tokio::time::timeout(HANG_GUARD, exercise).await.expect("raw tunnel test hung");
+    });
+}
