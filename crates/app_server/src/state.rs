@@ -2004,16 +2004,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 }
             });
         }
-        // (The session's: a test's desktop reads none, its stand-ins
-        // only shown.)
         if BackendData::IS_SESSION {
             state.sensors = crate::sensors::Sensors::find();
             state.listen_to_sensors();
-        } else {
-            state.sensors = crate::sensors::Sensors::stand_in();
-            if state.sensors.reads() {
-                state.listen_to_sensors();
-            }
         }
         if let Some(presence) = state.power.presence_rx.take() {
             let _ = state.handle.insert_source(presence, |event, _, state| {

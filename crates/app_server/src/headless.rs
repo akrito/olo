@@ -534,6 +534,10 @@ pub fn run_headless(size_arg: Option<&str>, running: std::sync::Arc<std::sync::a
             return;
         }
     };
+    state.sensors = crate::sensors::Sensors::stand_in();
+    if state.sensors.reads() {
+        state.listen_to_sensors();
+    }
     state.captures.dma = capture_dma;
     let shm_formats = state.backend_data.renderer.shm_formats();
     state.shm_state.update_formats(shm_formats);

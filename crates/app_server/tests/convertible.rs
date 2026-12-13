@@ -1,22 +1,8 @@
-//! A convertible's session, on headless displays: what only a live
-//! app_server does with a turn and with the light.
-//!
-//! - A turn to portrait moves the windows that no longer fit, and nothing
-//!   put them back when the display turned back to landscape (the PX13's
-//!   owner, 2026-12-12: "when I went into portrait mode and came back to
-//!   landscape, my windows were all still in portrait mode"). Each
-//!   display keeps its own windows' frames, and a window moved by hand
-//!   while it was turned stays where it was put (Ben's review,
-//!   2026-12-12). Here the displays are turned by IPC, as Preferences
-//!   turns one, which takes the same path as the accelerometer's turn
-//!   (`refit_turned`).
-//! - Brightness set in HDR moves SDR's white, and while the brightness
-//!   follows the light it must be kept as the person's bias from the
-//!   light's level, as it is in SDR; it wasn't, so the next change of
-//!   light undid it. The light moves the built-in panel alone, follows
-//!   it only once the person turns it on, and an older client's settings
-//!   don't turn it off again. Here the light sensor is a folder the test
-//!   writes (`OLO_LIGHT_SENSOR`).
+//! Test the same output requests that Preferences sends. Turning a
+//! display back should restore windows unless someone moved them.
+//! Adjusting brightness in HDR should survive the next light sample
+//! and a settings save by an older client. The sensor reads a private
+//! folder and app_server draws the test windows on headless outputs.
 
 use std::{
     fs::{File, OpenOptions},
@@ -51,6 +37,7 @@ struct Server {
     dir: TempDir,
     wayland: PathBuf,
     ipc: PathBuf,
+    deadline: Instant,
 }
 
 impl Drop for Server {
@@ -69,7 +56,7 @@ impl Server {
     /// folder, Rex server, agents folder and Token Pool port, never the
     /// person's.
     fn start(screens: &str, env: &[(&str, &Path)]) -> Self {
-        let dir = test_dir::new("olo-convertible.");
+        let dir = test_dir::with_limit("turn.", 78);
         let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
@@ -80,6 +67,9 @@ impl Server {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", &home)
+            .env("TMPDIR", dir.path())
+            .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/no-system", runtime.display()))
+            .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/no-session", runtime.display()))
             .env("XDG_RUNTIME_DIR", &runtime)
             .env("XDG_CONFIG_HOME", home.join(".config"))
             .env("XDG_STATE_HOME", home.join(".local/state"))
@@ -100,9 +90,8 @@ impl Server {
             .envs(env.iter().copied())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(log_file.try_clone().unwrap()));
-        if let Some(mesa) = ["/usr/share/glvnd/egl_vendor.d/50_mesa.json", "/etc/glvnd/egl_vendor.d/50_mesa.json"].into_iter().find(|p| Path::new(p).is_file()) {
-            cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);
-        }
+        // Leave Mesa selection to app_server's headless startup.
+        let deadline = Instant::now() + HANG_GUARD;
         let mut child = cmd.spawn().expect("spawn headless olo-app-server");
         let stdout = child.stdout.take().unwrap();
         let (ready, listening) = mpsc::sync_channel(1);
@@ -117,17 +106,17 @@ impl Server {
                 }
             }
         });
-        let server = Server { child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
-        listening.recv_timeout(HANG_GUARD).unwrap_or_else(|_| panic!("hit the server hang guard waiting for the IPC listener:\n{}", std::fs::read_to_string(&log).unwrap_or_default()));
+        let server = Server { deadline, child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
+        listening.recv_timeout(remaining(deadline)).unwrap_or_else(|_| panic!("hit the server hang guard waiting for the IPC listener:\n{}", std::fs::read_to_string(&log).unwrap_or_default()));
         server
     }
 
     fn request(&self, req: &Request) -> Reply {
         let mut stream = UnixStream::connect(&self.ipc).expect("connect to IPC");
-        stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        stream.set_write_timeout(Some(remaining(self.deadline))).unwrap();
         writeln!(stream, "{}", serde_json::to_string(req).unwrap()).unwrap();
         let mut line = String::new();
-        BufReader::new(stream).read_line(&mut line).expect("an IPC reply within the hang guard");
+        BufReader::new(Guarded(stream, self.deadline)).read_line(&mut line).expect("an IPC reply within the hang guard");
         serde_json::from_str(line.trim()).unwrap_or_else(|e| panic!("bad reply {line:?}: {e}"))
     }
 
@@ -165,9 +154,9 @@ impl Server {
     /// A connection that receives the displays' changes.
     fn outputs_changed(&self) -> Changes {
         let mut stream = UnixStream::connect(&self.ipc).expect("connect to IPC");
-        stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+        stream.set_write_timeout(Some(remaining(self.deadline))).unwrap();
         writeln!(stream, "{}", serde_json::to_string(&Request::SubscribeTo { events: vec![EventKind::Outputs] }).unwrap()).unwrap();
-        let mut reader = BufReader::new(stream);
+        let mut reader = BufReader::new(Guarded(stream, self.deadline));
         let mut line = String::new();
         reader.read_line(&mut line).expect("the subscription's reply within the hang guard");
         assert!(matches!(serde_json::from_str(line.trim()), Ok(Reply::Ok)), "{line}");
@@ -176,18 +165,31 @@ impl Server {
 }
 
 /// The displays' changes as app_server sends them.
-struct Changes(BufReader<UnixStream>);
+struct Changes(BufReader<Guarded>);
+
+// Use the same deadline across partial reads, events and Wayland round trips.
+fn remaining(deadline: Instant) -> Duration {
+    let left = deadline.saturating_duration_since(Instant::now());
+    assert!(!left.is_zero(), "convertible desktop hit the hang guard");
+    left
+}
+
+struct Guarded(UnixStream, Instant);
+
+impl std::io::Read for Guarded {
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        self.0.set_read_timeout(Some(remaining(self.1)))?;
+        std::io::Read::read(&mut self.0, bytes)
+    }
+}
 
 impl Changes {
     /// The displays as the first change that `done` takes says them,
     /// within one hang guard for the whole wait; app_server closing the
     /// connection fails the test.
     fn until(&mut self, what: &str, done: impl Fn(&[OutputInfo]) -> bool) -> Vec<OutputInfo> {
-        let deadline = Instant::now() + HANG_GUARD;
         loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            assert!(!left.is_zero(), "hit the hang guard waiting for {what}");
-            self.0.get_mut().set_read_timeout(Some(left)).unwrap();
+            remaining(self.0.get_ref().1);
             let mut line = String::new();
             let read = self.0.read_line(&mut line).unwrap_or_else(|e| panic!("hit the hang guard waiting for {what}: {e}"));
             assert!(read > 0, "app_server closed the connection while waiting for {what}");
@@ -265,6 +267,7 @@ delegate_noop!(Client: ignore wl_surface::WlSurface);
 
 /// An app's window that draws each size it's asked for, at scale 1.
 struct Window {
+    deadline: Instant,
     conn: Connection,
     queue: EventQueue<Client>,
     client: Client,
@@ -286,26 +289,26 @@ impl Window {
         let queue = conn.new_event_queue::<Client>();
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
-        let file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(server.dir.path().join(format!("{app_id}.shm"))).unwrap();
+        let file = OpenOptions::new().read(true).write(true).create_new(true).open(server.dir.path().join(format!("{app_id}.shm"))).unwrap();
         file.set_len(POOL as u64).unwrap();
         let mut client = Client::default();
         let mut queue = queue;
         let _registered = conn.display().sync(&qh, ());
-        pump_until(&mut queue, &mut client, "the registry", |c| c.synced == 1);
+        pump_until(server.deadline, &mut queue, &mut client, "the registry", |c| c.synced == 1);
         let surface = client.compositor.as_ref().expect("wl_compositor").create_surface(&qh, ());
         let xdg = client.wm.as_ref().expect("xdg_wm_base").get_xdg_surface(&surface, &qh, ());
         let toplevel = xdg.get_toplevel(&qh, ());
         toplevel.set_app_id(app_id.into());
         let pool = client.shm.as_ref().expect("wl_shm").create_pool(file.as_fd(), POOL as i32, &qh, ());
         surface.commit();
-        let mut w = Window { conn, queue, client, surface, xdg, _toplevel: toplevel, pool, _file: file, drawn: (500, 300), app_id: app_id.into() };
+        let mut w = Window { deadline: server.deadline, conn, queue, client, surface, xdg, _toplevel: toplevel, pool, _file: file, drawn: (500, 300), app_id: app_id.into() };
         w.pump_until("the first configure", |c| c.unanswered.is_some());
         w.answer();
         w
     }
 
     fn pump_until(&mut self, what: &str, done: impl Fn(&Client) -> bool) {
-        pump_until(&mut self.queue, &mut self.client, what, done);
+        pump_until(self.deadline, &mut self.queue, &mut self.client, what, done);
     }
 
     fn sync(&mut self) {
@@ -331,7 +334,6 @@ impl Window {
     /// Every configure answered until the compositor has finished with
     /// the window: its frame then.
     fn settle(&mut self, server: &Server) -> Frame {
-        let deadline = Instant::now() + HANG_GUARD;
         loop {
             self.sync();
             if self.client.unanswered.is_some() {
@@ -342,13 +344,12 @@ impl Window {
                     return w.frame.expect("the window is on screen");
                 }
             }
-            assert!(Instant::now() < deadline, "hit the hang guard waiting for the window to settle");
+            assert!(Instant::now() < self.deadline, "hit the hang guard waiting for the window to settle");
         }
     }
 }
 
-fn pump_until(queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
-    let deadline = Instant::now() + HANG_GUARD;
+fn pump_until(deadline: Instant, queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
     loop {
         queue.flush().expect("flush Wayland requests");
         queue.dispatch_pending(client).expect("dispatch Wayland events");

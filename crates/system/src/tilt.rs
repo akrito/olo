@@ -149,8 +149,8 @@ mod tests {
     /// never one of two that don't say.
     #[test]
     fn the_displays_accelerometer() {
-        let root = std::path::PathBuf::from(format!("/var/tmp/olo-system-tilt-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let dir = crate::test_dir::new("olo-tilt.");
+        let root = dir.path().to_owned();
         let accel = |dir: &str, extra: &[(&str, &str)]| {
             let d = root.join(dir);
             std::fs::create_dir_all(&d).unwrap();
@@ -167,7 +167,6 @@ mod tests {
         accel("unsaid/iio:device0", &[]);
         accel("unsaid/iio:device1", &[]);
         assert_eq!(sensor_under(&root.join("unsaid")), None);
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -181,8 +180,8 @@ mod tests {
         assert_eq!(up([-6.0, -6.0, -2.0]), None);
         assert_eq!([Up::Top, Up::Left, Up::Bottom, Up::Right].map(Up::rotation), [0, 90, 180, 270]);
 
-        let root = PathBuf::from(format!("/var/tmp/olo-system-tilt-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let dir = crate::test_dir::new("olo-tilt.");
+        let root = dir.path().to_owned();
         for (p, v) in [("iio:device3/name", "als"), ("iio:device2/name", "accel_3d"), ("iio:device2/in_accel_x_raw", "0"), ("iio:device2/in_accel_y_raw", "-9"), ("iio:device2/in_accel_z_raw", "-2")] {
             std::fs::create_dir_all(root.join(p).parent().unwrap()).unwrap();
             std::fs::write(root.join(p), format!("{v}\n")).unwrap();
@@ -195,6 +194,5 @@ mod tests {
         std::fs::write(s.join("in_accel_x_raw"), "9\n").unwrap();
         std::fs::write(s.join("in_accel_y_raw"), "0\n").unwrap();
         assert_eq!(read(&s).and_then(up), Some(Up::Top));
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

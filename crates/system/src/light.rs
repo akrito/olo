@@ -126,8 +126,8 @@ mod tests {
     /// the light never turns the panel off.
     #[test]
     fn the_light_sets_the_level_the_person_moved() {
-        let root = PathBuf::from(format!("/var/tmp/olo-system-light-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let dir = crate::test_dir::new("olo-light.");
+        let root = dir.path().to_owned();
         let put = |p: &str, v: &str| {
             let p = root.join(p);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -162,6 +162,5 @@ mod tests {
         assert_eq!(level(100_000.0, 0.5), 1.0);
         assert!(!changed(100.0, 130.0) && changed(100.0, 170.0) && changed(100.0, 55.0));
         assert!(!changed(0.0, 0.4) && changed(0.0, 1.0));
-        let _ = std::fs::remove_dir_all(&root);
     }
 }
