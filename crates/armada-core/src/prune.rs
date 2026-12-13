@@ -53,8 +53,8 @@ fn jobs_not_ended(jobs: &[JobRecord]) -> Option<(&'static str, String)> {
         .join(", ");
     let why = match open.as_slice() {
         [] => return None,
-        [one] => format!("one of its jobs hasn\u{2019}t ended: {named}: cancel it (oa job cancel {}) or wait for its end", one.job_id),
-        many => format!("{} of its jobs haven\u{2019}t ended: {named}: cancel them (oa job cancel ID) or wait for their end", many.len()),
+        [one] => format!(/* words */ "one of its jobs hasn\u{2019}t ended: {named}: cancel it (oa job cancel {}) or wait for its end", one.job_id),
+        many => format!(/* words */ "{} of its jobs haven\u{2019}t ended: {named}: cancel them (oa job cancel ID) or wait for their end", many.len()),
     };
     Some(("jobs_not_ended", why))
 }
@@ -65,10 +65,10 @@ impl ArmadaEngine {
     /// `jobs`, its) runs or waits its turn, each named.
     fn prune_refused(&self, tree_id: &str, handle: &str, jobs: &[JobRecord]) -> Option<(&'static str, String)> {
         if self.ptys.get(tree_id, handle).is_some_and(|s| s.is_alive()) {
-            return Some(("still_running", format!("`{handle}` is running: stop it first (oa stop {tree_id} {handle})")));
+            return Some(("still_running", format!(/* words */ "`{handle}` is running: stop it first (oa stop {tree_id} {handle})")));
         }
         if self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&(tree_id.to_owned(), handle.to_owned())) {
-            return Some(("still_running", format!("`{handle}` is starting: stop it first (oa stop {tree_id} {handle})")));
+            return Some(("still_running", format!(/* words */ "`{handle}` is starting: stop it first (oa stop {tree_id} {handle})")));
         }
         jobs_not_ended(jobs)
     }

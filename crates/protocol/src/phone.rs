@@ -65,12 +65,30 @@ impl Link {
     /// In a few words, for a status line.
     pub fn words(self) -> &'static str {
         match self {
-            Link::NotPaired => "No phone paired",
-            Link::Away => "Out of reach",
-            Link::Connecting => "Connecting…",
-            Link::Allow => "Waiting for the phone to allow it",
-            Link::Ready => "Connected",
-            Link::Taken => "Another program has the phone",
+            Link::NotPaired => {
+                /* words */
+                "No phone paired"
+            }
+            Link::Away => {
+                /* words */
+                "Out of reach"
+            }
+            Link::Connecting => {
+                /* words */
+                "Connecting…"
+            }
+            Link::Allow => {
+                /* words */
+                "Waiting for the phone to allow it"
+            }
+            Link::Ready => {
+                /* words */
+                "Connected"
+            }
+            Link::Taken => {
+                /* words */
+                "Another program has the phone"
+            }
         }
     }
 
@@ -238,10 +256,22 @@ pub enum CallState {
 impl CallState {
     pub fn words(self) -> &'static str {
         match self {
-            CallState::Ringing => "Incoming call",
-            CallState::Calling => "Calling…",
-            CallState::Active => "On a call",
-            CallState::Held => "On hold",
+            CallState::Ringing => {
+                /* words */
+                "Incoming call"
+            }
+            CallState::Calling => {
+                /* words */
+                "Calling…"
+            }
+            CallState::Active => {
+                /* words */
+                "On a call"
+            }
+            CallState::Held => {
+                /* words */
+                "On hold"
+            }
         }
     }
 }

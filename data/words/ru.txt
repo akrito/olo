@@ -28587,3 +28587,21 @@ other: {n} сборки
 
 {}, {}% hits
 {}, попаданий {} %
+
+Its provider refused the sign-in.
+Поставщик отклонил запрос на вход.
+
+`{}` is running: stop it first (oa stop {} {})
+`{}` работает. Сначала остановите агента (oa stop {} {})
+
+`{}` is starting: stop it first (oa stop {} {})
+`{}` запускается. Сначала остановите агента (oa stop {} {})
+
+one of its jobs hasn’t ended: {}: cancel it (oa job cancel {}) or wait for its end
+Одно задание агента ещё не завершено ({}). Отмените его командой oa job cancel {} или дождитесь завершения
+
+the host said no more
+Узел не сообщил подробностей
+
+{} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
+Количество незавершённых заданий агента: {} ({}). Отмените их по одному командой oa job cancel ID или дождитесь завершения

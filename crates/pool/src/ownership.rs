@@ -72,11 +72,11 @@ pub enum Hold {
 impl Hold {
     pub fn message(self, programs: &str) -> String {
         match self {
-            Self::Missing => format!("{programs} cannot start because pool.accounts is missing. Restore the file from backup."),
-            Self::Unreadable => format!("{programs} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup."),
-            Self::Unknown => format!("{programs} cannot start because this pool does not recognize the ownership record. Install the matching Olo version."),
-            Self::Unfinished => format!("{programs} cannot start because an account change is unfinished. Resume the change in Providers."),
-            Self::Managed => format!("Account Pool manages {programs}. Use Providers to manage sign-ins."),
+            Self::Missing => format!(/* words */ "{programs} cannot start because pool.accounts is missing. Restore the file from backup."),
+            Self::Unreadable => format!(/* words */ "{programs} cannot start because the pool cannot read the ownership record. Restore the record and its key from backup."),
+            Self::Unknown => format!(/* words */ "{programs} cannot start because this pool does not recognize the ownership record. Install the matching Olo version."),
+            Self::Unfinished => format!(/* words */ "{programs} cannot start because an account change is unfinished. Resume the change in Providers."),
+            Self::Managed => format!(/* words */ "Account Pool manages {programs}. Use Providers to manage sign-ins."),
         }
     }
 }

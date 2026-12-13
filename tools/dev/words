@@ -13,7 +13,8 @@
       the lints' last lists (in /var/tmp/olo-words) instead of running them.
       A word handed to a widget through a helper of the file's own (a
       closure's or a function's first parameter: `button("Undo Move", …)`)
-      is gathered as the widget's.
+      is gathered as the widget's. In protocol, armada-core, armada-proto
+      and pool, put /* words */ immediately before a string the app translates.
 
   words self-test
       The gatherer on a tree of its own: a helper's words gathered, an
@@ -175,9 +176,32 @@ def helpers(src):
     return names
 
 
+MARKER = "/* words */"
+
+
+def producer_keys():
+    """English sent to an app that translates it. The wire keeps Rust's original text."""
+    keys = set()
+    for crate in ("protocol", "armada-core", "armada-proto", "pool"):
+        for path in glob.glob(os.path.join(ROOT, "crates", crate, "src/**/*.rs"), recursive=True):
+            src = open(path).read()
+            if MARKER not in src:
+                continue
+            rel = os.path.relpath(path, ROOT)
+            for literal in rust_strings(without_test_blocks(src), marked_in=rel):
+                text = re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: chr(int(m.group(1), 16)), literal)
+                # of_said sees a value at each occurrence, even for a repeated field.
+                key = re.sub(r"\{(?:[a-zA-Z_]\w*|\d+)\}", "{}", text)
+                if not key or "\\" in key or "\n" in key or re.search(r"[{}]", key.replace("{}", "")):
+                    sys.exit(f"words: {rel}: unsupported {MARKER} literal {literal!r}")
+                keys.add(key)
+    return keys
+
+
 def in_code(installer=False):
     """The words in the code, and of them those asked for by name."""
-    found, asked = set(), set()
+    asked = set() if installer else producer_keys()
+    found = asked.copy()
     # (The kit's, and a folder's view: Tracker's windows and the Armada
     # app's file manager say its words, from `crates/folder-view`.)
     apps = "apps/installer/src/**/*.rs" if installer else "apps/*/src/**/*.rs"
@@ -225,6 +249,7 @@ def self_test():
     closure's, a function's) is gathered; one a helper hands to no widget (an id) isn't."""
     import tempfile
     global ROOT
+    producer_keys()  # Check the markers in the checkout too.
     kept = ROOT
     with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or "/var/tmp") as d:
         os.makedirs(os.path.join(d, "apps/x/src"))
@@ -243,16 +268,47 @@ def self_test():
             "    StringView::new(text).bold(true)\n"
             "}\n"
         )
+        refusal = "Its provider refused the sign-in."
+        running = "`{}` is running: stop it first (oa stop {} {})"
+        sources = {
+            "protocol": '/* words */ "Connected"',
+            "armada-core": 'format!(/* words */ "`{handle}` is running: stop it first (oa stop {tree_id} {handle})")',
+            "armada-proto": '/* words */\n"the host said no more"',
+            "pool": f'/* words */ "{refusal}"; /* words */ "{refusal}"',
+            "other": '/* words */ "not a producer"',
+        }
+        for crate, source in sources.items():
+            folder = os.path.join(d, "crates", crate, "src")
+            os.makedirs(folder)
+            with open(os.path.join(folder, "lib.rs"), "w") as f:
+                f.write(source + '; "internal"; // /* words */ "example"\n')
+                f.write('r#"/* words */ "quoted""#;\n#[cfg(test)] fn demo() { /* words */ "fixture" }\n')
         ROOT = d
         try:
-            found, _ = in_code()
+            found, asked = in_code()
+            marked = {refusal, running, "Connected", "the host said no more"}
+            if marked - asked:
+                sys.exit(f"words self-test: FAIL: missing producer keys {sorted(marked - asked)}")
+            if in_code(installer=True)[0]:
+                sys.exit("words self-test: FAIL: Setup gathered another program's words")
+            for bad in ("/* words */", '/* words */ identify("later")'):
+                with open(os.path.join(d, "crates/pool/src/drift.rs"), "w") as f:
+                    f.write(bad)
+                try:
+                    producer_keys()
+                except SystemExit as e:
+                    if "drift.rs" not in str(e):
+                        raise
+                else:
+                    sys.exit(f"words self-test: FAIL: accepted {bad}")
         finally:
             ROOT = kept
-    want, never = {"Undo Move", "Try Again", "Disk space", "Mail Archive"}, {"not shown", "Archive"}
+    want = {"Undo Move", "Try Again", "Disk space", "Mail Archive"} | marked
+    never = {"not shown", "Archive", "internal", "not a producer", "example", "quoted", "fixture"}
     missed, wrong = want - found, never & found
     if missed or wrong:
         sys.exit(f"words self-test: FAIL: missed {sorted(missed)}, gathered {sorted(wrong)}")
-    print("words self-test: PASS (gathered widget labels and the mailbox key, skipped the id and fallback)")
+    print("words self-test: PASS (gathered widget labels, mailbox and producer keys, rejected stray markers)")
     for path in sorted(glob.glob(os.path.join(WORDS, "*.txt"))):
         lang = os.path.basename(path)[:-4]
         if lang != "en":
@@ -321,9 +377,10 @@ def literals():
     return held
 
 
-def rust_strings(src):
+def rust_strings(src, *, marked_in=None):
     """The string literals of Rust source, as written (escapes kept), less
-    comments, character literals and lifetimes; a raw string whole."""
+    comments, character literals and lifetimes; a raw string whole.
+    With a filename, take only ordinary strings directly after a marker."""
     i, n = 0, len(src)
     while i < n:
         c = src[i]
@@ -331,8 +388,27 @@ def rust_strings(src):
             i = src.find("\n", i)
             i = n if i < 0 else i
         elif src.startswith("/*", i):
-            i = src.find("*/", i + 2)
-            i = n if i < 0 else i + 2
+            if marked_in and src.startswith(MARKER, i):
+                i += len(MARKER)
+                while i < n and src[i].isspace():
+                    i += 1
+                if not src.startswith('"', i):
+                    sys.exit(f'words: {marked_in}: {MARKER} needs a string literal immediately after it')
+                end = scan_string(src, i)
+                yield src[i + 1:end - 1]
+                i = end
+                continue
+            depth = 1
+            i += 2
+            while i < n and depth:
+                if src.startswith("/*", i):
+                    depth += 1
+                    i += 2
+                elif src.startswith("*/", i):
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
         elif c == "'":
             # A character ('a', '\'', '\u{2026}'), or a lifetime ('a).
             m = re.match(r"'(?:\\u\{[0-9a-fA-F]+\}|\\.|[^\\'\n])'", src[i:i + 12])
@@ -341,13 +417,15 @@ def rust_strings(src):
             hashes = len(re.match(r'r(#*)"', src[i:i + 8]).group(1))
             end = src.find('"' + "#" * hashes, i + 2 + hashes)
             end = n if end < 0 else end
-            yield src[i + 2 + hashes:end]
+            if not marked_in:
+                yield src[i + 2 + hashes:end]
             i = end + 1 + hashes
         elif c == '"':
             j = i + 1
             while j < n and src[j] != '"':
                 j += 2 if src[j] == "\\" else 1
-            yield src[i + 1:j]
+            if not marked_in:
+                yield src[i + 1:j]
             i = j + 1
         else:
             i += 1

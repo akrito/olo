@@ -18740,7 +18740,17 @@ Where a window shows a service's words, the service marks them
 `words::en("turned off")` or `olo_kit::en!("the keyring can't be read:
 {}", e)`: English as before, but gathered into the catalogs, and the
 window gives them in the person's language with `words::of_said(text)`.
-An exact match wins. Otherwise the kit looks for two words together
+
+The protocol, armada-core, armada-proto and pool crates send English
+to apps without depending on the kit. In these crates, put `/* words */`
+immediately before a string literal that the app translates. For example,
+`format!(/* words */ "{handle} is ready")` gives `tools/dev/words gather`
+the key `{} is ready`. Each occurrence of a field gets its own `{}` in
+display order. The command line and the wire keep the original English.
+Run `tools/dev/words self-test` to check that each marker still touches
+its literal after formatting.
+
+An exact match wins in `of_said`. Otherwise the kit looks for two words together
 in the template, words at both ends, or a verb with a quoted value
 like `Move “{}”`. A lone word at one end needs a figure next to it,
 as in `3 backups`, `tree, git, unzip and 2 more` or `1.2 GB freed`.

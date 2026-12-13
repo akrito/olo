@@ -27789,3 +27789,21 @@ other: {n} 次构建
 
 {}, {}% hits
 {}，命中率 {}%
+
+Its provider refused the sign-in.
+提供商拒绝了登录请求。
+
+`{}` is running: stop it first (oa stop {} {})
+`{}` 正在运行。请先停止此智能体（oa stop {} {}）。
+
+`{}` is starting: stop it first (oa stop {} {})
+`{}` 正在启动。请先停止此智能体（oa stop {} {}）。
+
+one of its jobs hasn’t ended: {}: cancel it (oa job cancel {}) or wait for its end
+还有一项作业未结束（{}）。请用 oa job cancel {} 取消该作业，或等待作业结束。
+
+the host said no more
+主机未提供更多信息
+
+{} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
+还有 {} 项作业未结束（{}）。请用 oa job cancel ID 逐一取消，或等待作业结束。

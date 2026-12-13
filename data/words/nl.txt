@@ -28054,3 +28054,21 @@ other: {n} builds
 
 {}, {}% hits
 {}, {}% treffers
+
+Its provider refused the sign-in.
+De aanbieder heeft de aanmelding geweigerd.
+
+`{}` is running: stop it first (oa stop {} {})
+`{}` is actief. Stop eerst de agent (oa stop {} {})
+
+`{}` is starting: stop it first (oa stop {} {})
+`{}` wordt gestart. Stop eerst de agent (oa stop {} {})
+
+one of its jobs hasn’t ended: {}: cancel it (oa job cancel {}) or wait for its end
+Een van de jobs is nog niet klaar ({}). Annuleer de job met oa job cancel {} of wacht tot die klaar is
+
+the host said no more
+De host heeft geen verdere informatie gegeven
+
+{} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
+{} jobs zijn nog niet klaar ({}). Annuleer ze een voor een met oa job cancel ID of wacht tot ze klaar zijn

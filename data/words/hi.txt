@@ -28057,3 +28057,21 @@ other: {n} बिल्ड
 
 {}, {}% hits
 {}, {}% हिट
+
+Its provider refused the sign-in.
+प्रदाता ने लॉगिन का अनुरोध अस्वीकार कर दिया।
+
+`{}` is running: stop it first (oa stop {} {})
+`{}` चल रहा है। पहले एजेंट को रोकें (oa stop {} {})
+
+`{}` is starting: stop it first (oa stop {} {})
+`{}` शुरू हो रहा है। पहले एजेंट को रोकें (oa stop {} {})
+
+one of its jobs hasn’t ended: {}: cancel it (oa job cancel {}) or wait for its end
+इसका एक जॉब अभी पूरा नहीं हुआ है ({})। उसे oa job cancel {} से रद्द करें या उसके पूरा होने की प्रतीक्षा करें
+
+the host said no more
+होस्ट ने और जानकारी नहीं दी
+
+{} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
+इसके {} जॉब अभी पूरे नहीं हुए हैं ({})। हर जॉब को oa job cancel ID से रद्द करें या उनके पूरा होने की प्रतीक्षा करें

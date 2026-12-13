@@ -27789,3 +27789,21 @@ other: ビルド{n}回
 
 {}, {}% hits
 {}、ヒット率{}%
+
+Its provider refused the sign-in.
+プロバイダがサインインを拒否しました。
+
+`{}` is running: stop it first (oa stop {} {})
+`{}` は実行中です。先にエージェントを停止してください（oa stop {} {}）。
+
+`{}` is starting: stop it first (oa stop {} {})
+`{}` は起動中です。先にエージェントを停止してください（oa stop {} {}）。
+
+one of its jobs hasn’t ended: {}: cancel it (oa job cancel {}) or wait for its end
+ジョブが 1 件終了していません（{}）。oa job cancel {} でキャンセルするか、終了するまでお待ちください。
+
+the host said no more
+ホストからの追加情報はありません
+
+{} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
+ジョブが {} 件終了していません（{}）。oa job cancel ID で 1 件ずつキャンセルするか、終了するまでお待ちください。

@@ -855,6 +855,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn german_refusals_keep_the_agent_and_the_stop_command() {
+        crate::test_language::in_language("de", || {
+            assert_eq!(of_said("Its provider refused the sign-in."), "Der Anbieter hat die Anmeldung abgelehnt.");
+            assert_eq!(of_said("`sam` is running: stop it first (oa stop garden sam)"), "`sam` läuft noch. Stoppen Sie den Agenten zuerst (oa stop garden sam)");
+        });
+    }
+
+    #[test]
     fn audit_keeps_paths_and_translated_status_words() {
         const CASE: &str = "OLO_WORDS_TEST_PATH_STATUS";
         if std::env::var_os(CASE).is_none() {

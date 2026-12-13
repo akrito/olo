@@ -27789,3 +27789,21 @@ other: {n} 次建置
 
 {}, {}% hits
 {}，命中率 {}%
+
+Its provider refused the sign-in.
+供應商拒絕了登入要求。
+
+`{}` is running: stop it first (oa stop {} {})
+`{}` 正在執行。請先停止這個代理程式（oa stop {} {}）。
+
+`{}` is starting: stop it first (oa stop {} {})
+`{}` 正在啟動。請先停止這個代理程式（oa stop {} {}）。
+
+one of its jobs hasn’t ended: {}: cancel it (oa job cancel {}) or wait for its end
+還有一項工作尚未結束（{}）。請用 oa job cancel {} 取消這項工作，或等候工作結束。
+
+the host said no more
+主機未提供更多資訊
+
+{} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
+還有 {} 項工作尚未結束（{}）。請用 oa job cancel ID 逐一取消，或等候工作結束。

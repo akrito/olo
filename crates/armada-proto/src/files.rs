@@ -161,7 +161,7 @@ impl FileAnswer {
 
     /// Why it was refused, as said; or that nothing was said.
     pub fn why(&self) -> String {
-        self.error.clone().unwrap_or_else(|| "the host said no more".into())
+        self.error.clone().unwrap_or_else(|| /* words */ "the host said no more".into())
     }
 }
 

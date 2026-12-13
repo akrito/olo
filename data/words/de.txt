@@ -28054,3 +28054,21 @@ other: {n} Builds
 
 {}, {}% hits
 {}, {} % Treffer
+
+Its provider refused the sign-in.
+Der Anbieter hat die Anmeldung abgelehnt.
+
+`{}` is running: stop it first (oa stop {} {})
+`{}` läuft noch. Stoppen Sie den Agenten zuerst (oa stop {} {})
+
+`{}` is starting: stop it first (oa stop {} {})
+`{}` wird gerade gestartet. Stoppen Sie den Agenten zuerst (oa stop {} {})
+
+one of its jobs hasn’t ended: {}: cancel it (oa job cancel {}) or wait for its end
+Ein Job ist noch nicht beendet ({}). Brechen Sie ihn mit oa job cancel {} ab oder warten Sie, bis er beendet ist
+
+the host said no more
+Der Host hat keine weiteren Angaben gemacht
+
+{} of its jobs haven’t ended: {}: cancel them (oa job cancel ID) or wait for their end
+{} Jobs sind noch nicht beendet ({}). Brechen Sie sie einzeln mit oa job cancel ID ab oder warten Sie, bis sie beendet sind

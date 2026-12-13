@@ -4434,7 +4434,7 @@ pub async fn serve_host(
                     a.merge_windows(windows);
                 }
                 if refused_still {
-                    a.signed_out = Some("Its provider refused the sign-in.".into());
+                    a.signed_out = Some(/* words */ "Its provider refused the sign-in.".into());
                 }
                 if current && let Some(rej) = &rejection {
                     if rej.model_only {
@@ -4661,7 +4661,7 @@ pub async fn serve_socket(s: Arc<Shared>, path: String, query: Option<String>, h
                     a.merge_windows(windows);
                 }
                 if status == StatusCode::UNAUTHORIZED && same_signin {
-                    a.signed_out = Some("Its provider refused the sign-in.".into());
+                    a.signed_out = Some(/* words */ "Its provider refused the sign-in.".into());
                 }
             }
         }
