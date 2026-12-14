@@ -1940,7 +1940,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             let geometry = self.space.element_geometry(window);
             let arranged = Self::arrangement_of(window);
             let joined_only = |t: &Trip| t.joined.is_some_and(|g| window.meta().joined.get().is_some_and(|j| j.group == g && j.untouched(geometry, arranged)));
-            let back = trip.as_ref().filter(|t| t.home == to.name() && t.home_area == dest && (home || t.arrived == here || joined_only(t)));
+            // (Its display come back: back to it even if its room there
+            // isn't what it was, its frames moved with the room and kept
+            // in it. On a person's screens Deskbar comes back to the
+            // display a moment after the windows do, so the room beside it
+            // was another, and a window cut down to fit the other display
+            // stayed so: found on a laptop with a monitor, 2026-12-14.)
+            let back = trip.as_ref().filter(|t| t.home == to.name() && (t.home_area == dest || home) && (home || t.arrived == here || joined_only(t)));
             if let Some(t) = &back {
                 // Its own frame and arrangement are the ones it goes back
                 // to now.
@@ -1948,7 +1954,17 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 Self::rearrange(window, t.left_arrangement);
             }
             let there = match &back {
-                Some(t) => t.left,
+                Some(t) if t.home_area == dest => t.left,
+                Some(t) => {
+                    let onto = |r: Rectangle<i32, Logical>| {
+                        let size = Size::from((r.size.w.min(dest.size.w), r.size.h.min(dest.size.h)));
+                        let loc = r.loc - t.home_area.loc + dest.loc;
+                        let x = loc.x.clamp(dest.loc.x, dest.loc.x + dest.size.w - size.w);
+                        let y = loc.y.clamp(dest.loc.y, dest.loc.y + dest.size.h - size.h);
+                        Rectangle::new(Point::from((x, y)), size)
+                    };
+                    Carried { frame: t.left.frame.map(onto), pre: t.left.pre.map(onto), along_from: t.left.along_from.map(onto), zoomed_from: t.left.zoomed_from.map(onto) }
+                }
                 None => {
                     // What unzooming it puts back goes along too.
                     let along_from = here.along_from.map(place);

@@ -599,3 +599,41 @@ fn a_second_panel_set_to_off_comes_back_after_the_lid() {
         assert_eq!(lit(&rig), ["DSI-1", "DSI-2"]);
     });
 }
+
+/// A display switched off and back on somewhere else in the arrangement
+/// (its room another than when its windows left: Deskbar not back on it
+/// yet does the same on a person's screens): a window cut down to fit
+/// the display it went to gets back its own size there, in the same
+/// place on it.
+#[test]
+fn a_display_back_in_another_place_gives_back_a_cut_down_window_its_size() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_display_back_in_another_place_gives_back_a_cut_down_window_its_size", || {
+        let mut rig = Rig::start();
+        rig.state.settings.display.scale = 1.0;
+        rig.state.displays_changed();
+        let big = rig.attach_sized("DP-1", 1600, 1000);
+        let mut client = Window::framed(&mut rig, 0);
+        client.follow_sizes(&mut rig);
+        let w = rig.state.space.elements().next().unwrap().clone();
+        w.meta().placed.set(true);
+        let area = rig.state.space.output_geometry(&big).unwrap();
+        rig.request_ok(Request::Place { id: w.id(), frame: olo_protocol::Frame { x: area.loc.x + 100, y: area.loc.y + 100, width: 1000, height: 700 } });
+        client.follow_sizes(&mut rig);
+        let was = rig.state.space.element_geometry(&w).unwrap();
+        assert!(was.size.w > 640, "bigger than the stand-in panels: {was:?}");
+
+        set_off(&mut rig, "DP-1", true).unwrap();
+        client.follow_sizes(&mut rig);
+        assert!(rig.state.space.element_geometry(&w).unwrap().size.w <= 640, "cut down to fit");
+        // Put back on the other side of the panels.
+        rig.state.settings.display.config_mut(&display_key(&big), "DP-1").position = Some((-1600, 0));
+        set_off(&mut rig, "DP-1", false).unwrap();
+        client.follow_sizes(&mut rig);
+        let moved = rig.state.space.output_geometry(&big).unwrap();
+        assert_ne!(moved.loc, area.loc, "the display came back somewhere else");
+        let now = rig.state.space.element_geometry(&w).unwrap();
+        assert_eq!(rig.state.display_of(&w).map(|o| o.name()).as_deref(), Some("DP-1"));
+        assert_eq!(now.size, was.size, "its own size back");
+        assert_eq!(now.loc - moved.loc, was.loc - area.loc, "the same place on the display");
+    });
+}
