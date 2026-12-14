@@ -654,8 +654,8 @@ fn a_failed_settlement_wakes_once_without_another_launch() {
     }
 }
 
-fn registered(start: &Start) -> Child {
-    Child { endpoint: start.clone(), pty: start.spawn, verified: verified(start) }
+fn registered(start: &Start) -> Registration {
+    Registration { endpoint: start.clone(), pty: start.spawn, pty_id: "terminal-1".into(), cwd: "/studio".into() }
 }
 
 #[test]
@@ -685,6 +685,8 @@ fn a_withdrawn_waiter_cannot_lose_a_reserved_start_or_a_reply() {
     assert!(lost.submit(|_| panic!("the pause won")).is_none());
     assert!(paused.collect(last).unwrap());
     assert!(!paused.collect(last).unwrap());
+    let slot = &paused.launches.deferred.issued[&run.spawn];
+    assert!(slot.inspect(|| (registered(&slot.ticket.start), vec![("fictional-session".into(), "/studio".into())])));
     assert!(paused.collect(run.spawn).unwrap());
     assert!(!paused.collect(run.spawn).unwrap());
     let frozen = freeze(&mut paused);
@@ -750,6 +752,8 @@ fn an_update_waits_for_the_producer_and_its_uncollected_result() {
     let (send, waiter) = std::sync::mpsc::channel();
     send.send(kim.submit(|start| Ok(registered(start)))).unwrap();
     assert!(matches!(waiter.try_recv(), Ok(Some(Ok(child))) if child == expected));
+    let slot = &starts.deferred.issued[&live[0].spawn];
+    assert!(slot.inspect(|| (expected, vec![("fictional-session".into(), "/studio".into())])));
     assert!(starts.collect(live[0].spawn));
     let sam = starts.issue("studio", "sam").unwrap().unwrap();
     let reservation = sam.start().clone();
@@ -806,4 +810,91 @@ fn an_unwinding_launcher_leaves_its_winner_pending_for_observation() {
     let ticket = &tickets[0];
     assert!(ticket.start == reserved && !ticket.claim());
     assert!(next.report(ticket, &observed(ticket)).unwrap());
+}
+
+#[test]
+fn registration_can_return_before_the_first_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let mut starts = Launches::new(&db, OWNER, &endpoints);
+    let sam = starts.issue("studio", "sam").unwrap().unwrap();
+    let start = sam.start().clone();
+    let slot = starts.deferred.issued[&start.spawn].clone();
+    let answer = sam.submit(|s| {
+        assert!(!slot.inspect(|| panic!("no terminal yet")));
+        Ok(registered(s))
+    });
+    assert!(matches!(answer, Some(Ok(receipt)) if receipt == registered(&start)), "the waiter cannot send the first prompt");
+    assert!(!slot.inspect(|| (registered(&start), vec![])));
+    assert!(!starts.collect(start.spawn));
+    assert!(starts.issue("studio", "sam").unwrap().is_none());
+}
+
+#[test]
+fn a_registered_terminal_needs_its_own_conversation_before_transfer() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let mut starts = Launches::new(&db, OWNER, &endpoints);
+    let kim = starts.issue("studio", "kim").unwrap().unwrap();
+    let start = kim.start().clone();
+    drop(kim.submit(|s| Ok(registered(s))));
+    let mut paused = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+    assert!(!paused.collect(start.spawn).unwrap());
+    assert_eq!(paused.change.decision(&db, 11).unwrap(), Decision::Wait);
+    assert!(paused.transfer().is_none(), "an update would forget which terminal registered");
+
+    let slot = paused.launches.deferred.issued[&start.spawn].clone();
+    let terminal = registered(&start);
+    let session = ("story".to_string(), "/studio".to_string());
+    for (current, records) in [
+        (terminal.clone(), vec![]),
+        (terminal.clone(), vec![(String::new(), "/studio".into())]),
+        (terminal.clone(), vec![("story".into(), "/elsewhere".into())]),
+        (terminal.clone(), vec![session.clone(), ("draft".into(), "/studio".into())]),
+        (Registration { pty: 0, ..terminal.clone() }, vec![session.clone()]),
+        (Registration { pty_id: "terminal-2".into(), ..terminal.clone() }, vec![session.clone()]),
+    ] {
+        assert!(!slot.inspect(|| (current, records)));
+    }
+    assert!(!paused.report(&slot.ticket, &observed(&slot.ticket)).unwrap());
+    assert!(!paused.report(&slot.ticket, &Outcome::Reply(slot.ticket.attempt(), Reply::Missing)).unwrap());
+    assert!(slot.inspect(|| (terminal, vec![session])));
+    assert!(!slot.inspect(|| panic!("the worker already has the result")));
+    assert!(paused.transfer().is_none());
+    assert!(paused.collect(start.spawn).unwrap());
+    assert!(!paused.collect(start.spawn).unwrap());
+    let reopened = Db::open(db.path()).unwrap();
+    let run = Run { session: "story".into(), ..verified(&start) };
+    let (_, pending) = Paused::adopt(&reopened, OWNER, &endpoints, Some(&freeze(&mut paused)), &[run]).unwrap();
+    assert!(pending.is_empty());
+}
+
+#[test]
+fn a_registered_terminal_cannot_publish_after_ownership_changes() {
+    for replace_source in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("state")).unwrap();
+        let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+        let mut starts = Launches::new(&db, OWNER, &endpoints);
+        let kim = starts.issue("studio", "kim").unwrap().unwrap();
+        let start = kim.start().clone();
+        drop(kim.submit(|s| Ok(registered(s))));
+        let mut paused = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+        let slot = &paused.launches.deferred.issued[&start.spawn];
+        assert!(slot.inspect(|| (registered(&start), vec![("story".into(), "/studio".into())])));
+        let pending = std::slice::from_ref(&start);
+        let other = Db::open(db.path()).unwrap();
+        if replace_source {
+            Change::adopt(&other, OWNER, &[], pending).unwrap();
+            assert!(paused.collect(start.spawn).is_err());
+        } else {
+            paused.launches.worker.lock().unwrap().generation += 1;
+            assert!(!paused.collect(start.spawn).unwrap());
+        }
+        assert!(paused.transfer().is_none());
+        let reopened = Db::open(db.path()).unwrap();
+        Change::adopt(&reopened, OWNER, &[], pending).unwrap();
+    }
 }

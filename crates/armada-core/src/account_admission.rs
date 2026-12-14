@@ -221,11 +221,46 @@ impl Outcome {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct Registration {
+    endpoint: Start,
+    pty: u64,
+    pty_id: String,
+    cwd: String,
+}
+
+impl Registration {
+    fn matches(&self, start: &Start) -> bool {
+        self.endpoint == *start && self.pty != 0 && self.pty == start.spawn && !self.pty_id.is_empty() && !self.cwd.is_empty()
+    }
+}
+
 // The worker keeps the exact ticket and the evidence. The waiter can
 // give up its reply without losing either one.
 struct Issued {
     ticket: Ticket,
+    registration: OnceLock<(Attempt, Registration)>,
     result: OnceLock<Outcome>,
+}
+
+impl Issued {
+    // The first prompt can create the conversation. Inspect the current
+    // terminal and its candidate (session, directory) pairs after registration.
+    fn inspect(&self, read: impl FnOnce() -> (Registration, Vec<(String, String)>)) -> bool {
+        let Some((attempt, registered)) = self.registration.get() else { return false };
+        if self.result.get().is_some() || &self.ticket.attempt() != attempt {
+            return false;
+        }
+        let (current, records) = read();
+        let [(session, cwd)] = records.as_slice() else { return false };
+        if &current != registered || cwd != &current.cwd || session.trim().is_empty() {
+            return false;
+        }
+        let Start { tree, agent, spawn } = current.endpoint.clone();
+        let verified = Run { tree, agent, spawn, session: session.clone(), cwd: cwd.clone() };
+        let child = Child { endpoint: current.endpoint, pty: current.pty, verified };
+        self.result.set(Outcome::Observed(attempt.clone(), child)).is_ok()
+    }
 }
 
 enum WaitFailure {
@@ -241,14 +276,19 @@ impl Producer {
     }
 
     // No borrow of admission or a held run crosses the launch.
-    fn submit(self, launch: impl FnOnce(&Start) -> Result<Child, LaunchFailure>) -> Option<Result<Child, WaitFailure>> {
+    fn submit(self, launch: impl FnOnce(&Start) -> Result<Registration, LaunchFailure>) -> Option<Result<Registration, WaitFailure>> {
         let ticket = &self.0.ticket;
         if !ticket.claim() {
             return None;
         }
         let attempt = ticket.attempt();
         let (outcome, reply) = match launch(self.start()) {
-            Ok(child) if child.matches(self.start()) => (Outcome::Started(attempt, child.clone()), Ok(child)),
+            Ok(pty) if pty.matches(self.start()) => {
+                if self.0.registration.set((attempt, pty.clone())).is_err() {
+                    return Some(Err(WaitFailure::Uncertain));
+                }
+                return Some(Ok(pty));
+            }
             Ok(_) => (Outcome::Reply(attempt, Reply::Missing), Err(WaitFailure::Uncertain)),
             Err(error) => {
                 let evidence = match &error {
@@ -265,6 +305,9 @@ impl Producer {
 
 impl Drop for Producer {
     fn drop(&mut self) {
+        if self.0.registration.get().is_some() {
+            return;
+        }
         // Withdrawal can cancel only a ticket that never won. If the
         // launcher unwinds after a win, we still owe an observation.
         self.0.result.get_or_init(|| {
@@ -298,7 +341,7 @@ impl<'a> Launches<'a> {
 
     fn issue(&mut self, tree: &str, agent: &str) -> Result<Option<Producer>, DbError> {
         let Some(ticket) = self.reserve(tree, agent)? else { return Ok(None) };
-        let slot = Arc::new(Issued { ticket, result: OnceLock::new() });
+        let slot = Arc::new(Issued { ticket, registration: OnceLock::new(), result: OnceLock::new() });
         self.deferred.issued.insert(slot.ticket.start.spawn, slot.clone());
         Ok(Some(Producer(slot)))
     }
@@ -321,13 +364,25 @@ impl<'a> Launches<'a> {
         Ok(Some(Ticket { worker: self.worker.clone(), used: AtomicBool::new(false), start }))
     }
 
+    fn accepts(&self, ticket: &Ticket, outcome: &Outcome) -> bool {
+        // A registered terminal can only settle with its own inspection.
+        if let Some(slot) = self.deferred.issued.get(&ticket.start.spawn) {
+            match slot.result.get() {
+                Some(result) if result == outcome => {}
+                Some(Outcome::Reply(_, Reply::Missing)) if matches!(outcome, Outcome::Observed(..)) => {}
+                _ => return false,
+            }
+        }
+        ticket.accepts(&self.worker, outcome)
+    }
+
     // Publish under the same admission guard as pause. A failed pause
     // freezes this roster until the original snapshot is durable.
     fn report(&mut self, ticket: &Ticket, outcome: Outcome) -> bool {
         if !self.worker.lock().unwrap().open {
             return self.intent.is_some() && self.queued(&ticket.start).is_none() && self.retain(ticket, outcome);
         }
-        if !ticket.accepts(&self.worker, &outcome) || !self.admission.finish(&ticket.start) {
+        if !self.accepts(ticket, &outcome) || !self.admission.finish(&ticket.start) {
             return false;
         }
         self.finished(ticket.start.spawn);
@@ -351,7 +406,7 @@ impl<'a> Launches<'a> {
 
     fn retain(&mut self, ticket: &Ticket, outcome: Outcome) -> bool {
         let start = &ticket.start;
-        if !self.admission.contains(start) || !ticket.accepts(&self.worker, &outcome) {
+        if !self.admission.contains(start) || !self.accepts(ticket, &outcome) {
             return false;
         }
         if let Some(exit) = self.deferred.early.get(&start.agent) && outcome.run() != Some(exit) {
