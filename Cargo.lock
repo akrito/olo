@@ -7418,6 +7418,8 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-bidi",
+ "unicode-segmentation",
+ "unicode-width",
  "url",
  "zeroize",
 ]

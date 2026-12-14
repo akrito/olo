@@ -55,6 +55,8 @@ tracing.workspace = true
 # (A pin's command that holds a script written right to left isn't offered to copy: the kit
 # draws it in another order than it is copied.)
 unicode-bidi = "0.3"
+unicode-segmentation = "1"
+unicode-width = "0.2"
 zeroize = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -29656,3 +29656,57 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 बिल्ट-इन स्पीकर और माइक्रोफ़ोन का ड्राइवर नहीं है
+
+Waiting for Codex to confirm. Don’t send again.
+Codex की पुष्टि का इंतज़ार है। जवाब दोबारा न भेजें।
+
+Answer not sent. Check the question in the terminal.
+जवाब नहीं भेजा गया। टर्मिनल में सवाल देखें।
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+जवाब की पुष्टि नहीं हुई। लिखने से पहले देखें कि टर्मिनल में कोई ड्राफ़्ट है या नहीं।
+
+Review Answer
+जवाब जाँचें
+
+Answer…
+जवाब दें…
+
+Later
+बाद में
+
+Write…
+लिखें…
+
+Choose an answer to send it now.
+जवाब चुनते ही भेज दिया जाएगा।
+
+{} asks a question
+{} ने एक सवाल पूछा है
+
+Your answer
+आपका जवाब
+
+Discard your written answer?
+लिखा हुआ जवाब हटाएँ?
+
+Keep Open
+खुला रखें
+
+Keep Editing
+लिखना जारी रखें
+
+The question changed. This draft cannot be sent.
+सवाल बदल गया है। यह ड्राफ़्ट नहीं भेजा जा सकता।
+
+Send Answer
+जवाब भेजें
+
+{} of {} cells, {} of {} bytes
+{} / {} सेल, {} / {} बाइट
+
+Use one line within both limits, without spaces at either end.
+दोनों सीमाओं में रहकर एक ही पंक्ति में लिखें। शुरू या अंत में खाली जगह न छोड़ें।
+
+Review
+जाँचें

@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### Review a written answer in Armada
+
+*11:34* — Dana chose Write to suggest Saturday. The review window shows the question and the answer together. Dana can go back to edit the wording before sending.
+
+![Review a written answer in Armada](2026-12-14/113455-review-a-written-answer-in-armada.png)
+
+### Quick Answers in Armada’s Agent tab
+
+*11:34* — Dana can answer Sam’s question with one click. The terminal stays locked and the message about the side gate stays in the draft.
+
+![Quick Answers in Armada’s Agent tab](2026-12-14/113455-quick-answers-in-armada-s-agent-tab.png)
+
 ### The folder stays where you drop it
 
 *08:04* — Amber stays 64 points from the left edge of the right display. Moving that display down keeps the folder in the same spot on its desktop.

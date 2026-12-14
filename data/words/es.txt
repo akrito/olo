@@ -29658,3 +29658,57 @@ Mientras tanto puede escuchar sonido por Bluetooth, USB y HDMI.
 
 The built-in speakers and microphones have no driver
 Los altavoces y micrófonos integrados no tienen controlador
+
+Waiting for Codex to confirm. Don’t send again.
+Esperando la confirmación de Codex. No vuelvas a enviar la respuesta.
+
+Answer not sent. Check the question in the terminal.
+No se envió la respuesta. Revisa la pregunta en el terminal.
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+Respuesta sin confirmar. Comprueba si hay un borrador en el terminal antes de escribir.
+
+Review Answer
+Revisar respuesta
+
+Answer…
+Responder…
+
+Later
+Más tarde
+
+Write…
+Escribir…
+
+Choose an answer to send it now.
+Elige una respuesta para enviarla ahora.
+
+{} asks a question
+{} hace una pregunta
+
+Your answer
+Tu respuesta
+
+Discard your written answer?
+¿Descartar tu respuesta escrita?
+
+Keep Open
+Mantener abierta
+
+Keep Editing
+Seguir editando
+
+The question changed. This draft cannot be sent.
+La pregunta cambió. No se puede enviar este borrador.
+
+Send Answer
+Enviar respuesta
+
+{} of {} cells, {} of {} bytes
+{} de {} celdas, {} de {} bytes
+
+Use one line within both limits, without spaces at either end.
+Respeta ambos límites y usa una sola línea sin espacios al principio ni al final.
+
+Review
+Revisar

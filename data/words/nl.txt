@@ -29653,3 +29653,57 @@ Intussen werkt het geluid via Bluetooth, USB en HDMI.
 
 The built-in speakers and microphones have no driver
 Het stuurprogramma voor de ingebouwde luidsprekers en microfoons ontbreekt
+
+Waiting for Codex to confirm. Don’t send again.
+Wachten op bevestiging van Codex. Verstuur het antwoord niet opnieuw.
+
+Answer not sent. Check the question in the terminal.
+Antwoord niet verzonden. Controleer de vraag in de terminal.
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+Antwoord niet bevestigd. Controleer voor het typen of er een concept in de terminal staat.
+
+Review Answer
+Antwoord controleren
+
+Answer…
+Antwoorden…
+
+Later
+Later
+
+Write…
+Schrijven…
+
+Choose an answer to send it now.
+Kies een antwoord om het meteen te versturen.
+
+{} asks a question
+{} stelt een vraag
+
+Your answer
+Je antwoord
+
+Discard your written answer?
+Je geschreven antwoord weggooien?
+
+Keep Open
+Open laten
+
+Keep Editing
+Verder bewerken
+
+The question changed. This draft cannot be sent.
+De vraag is gewijzigd. Je kunt dit concept niet versturen.
+
+Send Answer
+Antwoord versturen
+
+{} of {} cells, {} of {} bytes
+{} van {} cellen, {} van {} bytes
+
+Use one line within both limits, without spaces at either end.
+Gebruik één regel zonder spaties aan het begin of einde en blijf binnen beide limieten.
+
+Review
+Controleren

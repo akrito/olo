@@ -29376,3 +29376,57 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 内蔵スピーカーとマイクのドライバーがありません
+
+Waiting for Codex to confirm. Don’t send again.
+Codex の確認を待っています。再送信しないでください。
+
+Answer not sent. Check the question in the terminal.
+回答を送信できませんでした。端末で質問を確認してください。
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+回答を確認できません。入力する前に端末に下書きがあるか確認してください。
+
+Review Answer
+回答の確認
+
+Answer…
+回答する…
+
+Later
+あとで
+
+Write…
+記入する…
+
+Choose an answer to send it now.
+回答を選ぶとすぐに送信されます。
+
+{} asks a question
+{} からの質問
+
+Your answer
+回答
+
+Discard your written answer?
+入力した回答を破棄しますか？
+
+Keep Open
+開いたままにする
+
+Keep Editing
+編集を続ける
+
+The question changed. This draft cannot be sent.
+質問が変わったため、この下書きは送信できません。
+
+Send Answer
+回答を送信
+
+{} of {} cells, {} of {} bytes
+{} / {} セル、{} / {} バイト
+
+Use one line within both limits, without spaces at either end.
+両方の上限内で、先頭と末尾に空白を入れずに 1 行で入力してください。
+
+Review
+確認

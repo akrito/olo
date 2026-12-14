@@ -1,4 +1,5 @@
 mod input;
+mod panel;
 
 use super::*;
 use crate::message_row::MessageFrom;
@@ -93,6 +94,7 @@ fn connect(window: Window, version: u8, name: &'static str) -> Desktop {
         })
     });
     ask(&window, move |app, _| {
+        app.quick.panel.separate_controls = true;
         app.conn = Some(conn);
         app.status = Some(DaemonStatus { presence_channel: true, ..ordered_status() });
         app.connecting = false;

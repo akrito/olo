@@ -29376,3 +29376,57 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 內建喇叭和麥克風缺少驅動程式
+
+Waiting for Codex to confirm. Don’t send again.
+正在等候 Codex 確認。請勿重複傳送。
+
+Answer not sent. Check the question in the terminal.
+未傳送回答。請在終端機中查看問題。
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+回答尚未確認。輸入前請先查看終端機中是否有草稿。
+
+Review Answer
+檢查回答
+
+Answer…
+回答…
+
+Later
+稍後
+
+Write…
+自行填寫…
+
+Choose an answer to send it now.
+選擇回答後會立即傳送。
+
+{} asks a question
+{} 提出一個問題
+
+Your answer
+你的回答
+
+Discard your written answer?
+捨棄你填寫的回答嗎？
+
+Keep Open
+保持開啟
+
+Keep Editing
+繼續編輯
+
+The question changed. This draft cannot be sent.
+問題已變更，無法傳送此草稿。
+
+Send Answer
+傳送回答
+
+{} of {} cells, {} of {} bytes
+{} / {} 格，{} / {} 位元組
+
+Use one line within both limits, without spaces at either end.
+請在兩項限制內輸入一行文字，開頭和結尾不要留空格。
+
+Review
+檢查
