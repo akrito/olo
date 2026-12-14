@@ -29703,3 +29703,39 @@ Leave the name empty to use the app’s title.
 
 Couldn’t rename this window.
 无法重命名此窗口。
+
+Swiping
+轻扫
+
+Three fingers:
+三指：
+
+Go back and forward
+后退和前进
+
+Switch workspaces
+切换工作区
+
+Four fingers sideways go back and forward.
+四指左右轻扫可后退和前进。
+
+Four fingers sideways switch workspaces.
+四指左右轻扫可切换工作区。
+
+Three fingers up open the Overview, and down close it.
+三指向上轻扫打开概览，向下轻扫关闭概览。
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+三指拖移已开启，因此三指轻扫不起作用。
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+四指拖移已开启，因此四指轻扫不起作用。
+
+Natural swiping
+自然轻扫
+
+Workspaces and pages follow your fingers.
+工作区和页面随手指移动。
+
+Fingers to the right bring in the next workspace and go forward.
+手指向右移动会显示下一个工作区，并前进一页。

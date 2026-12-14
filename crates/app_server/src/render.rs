@@ -36,8 +36,9 @@ smithay::backend::renderer::element::render_elements! {
     Pointer=PointerRenderElement<R>,
     Surface=WaylandSurfaceRenderElement<R>,
     Overlay=Exact<MemoryRenderBufferRenderElement<R>>,
-    /// A solid colour: the pixel that keeps the GPU's memory warm, and the
-    /// ring round a window being shared (`private.rs`).
+    /// A solid colour: the pixel that keeps the GPU's memory warm, the
+    /// ring round a window being shared (`private.rs`), and the colour of
+    /// a workspace sliding in (`swipe.rs`).
     Warm=smithay::backend::renderer::element::solid::SolidColorRenderElement,
     #[cfg(feature = "debug")]
     // Note: We would like to borrow this element instead, but that would introduce
@@ -300,8 +301,7 @@ where
         // recording's controls nor a saved picture's card: on the screen,
         // not in what's recorded; in a screenshot, never that card:
         // `left_out`.)
-        map
-            .layers()
+        map.layers()
             .rev()
             .filter(|l| crate::rescue::shows_layer(l))
             .filter(|l| !left_out(capturing, l.namespace()))
@@ -364,6 +364,14 @@ where
         let area = Rectangle::from_size(region.size.to_f64().to_physical(scale).to_i32_ceil());
         let mut dim = crate::spotlight::dim(&output.name(), area);
         let presel = crate::shell::autotile::presel_shown();
+        // Sliding to the workspace beside under a swipe's fingers
+        // (`swipe.rs`): the workspace's windows that far to the side
+        // (not those on every workspace), a full-screen one too.
+        let slide = crate::swipe::drawn(&output.name());
+        let shift = |w: &WindowElement| -> Point<f64, Logical> {
+            let slides = slide.as_ref().filter(|_| !w.meta().pip.get() && !w.meta().all_workspaces.get());
+            (slides.map_or(0.0, |s| s.offset), 0.0).into()
+        };
         for w in space.elements().rev() {
             let (Some(bbox), Some(at)) = (space.element_bbox(w), space.element_location(w)) else { continue };
             // (Its menus' shadows reach past it: a menu at a display's edge
@@ -374,7 +382,7 @@ where
             // Behind the window Focus shows (`shell::modes`), or filling
             // a display (drawn by that one).
             // (Kept to another display: not drawn on this one.)
-            if !region.overlaps(bbox) || w.meta().covered.get() || w.meta().fullscreen.get() || w.meta().confined.borrow().as_ref().is_some_and(|(_, c)| !c.overlaps(region)) {
+            if !region.overlaps(bbox) || w.meta().covered.get() || w.meta().fullscreen.get() && slide.is_none() || w.meta().confined.borrow().as_ref().is_some_and(|(_, c)| !c.overlaps(region)) {
                 continue;
             }
             if dim.as_ref().is_some_and(|(bright, _)| !bright.contains(&w.id())) {
@@ -389,7 +397,7 @@ where
                 let at = Rectangle::new(half.loc - region.loc, half.size).to_f64().to_physical(scale).to_i32_round();
                 out.push(window(WindowRenderElement::Decoration(presel_element(&output.name(), at))));
             }
-            let location = (at - SpaceElement::geometry(w).loc - region.loc).to_physical_precise_round(scale);
+            let location = ((at - SpaceElement::geometry(w).loc - region.loc).to_f64() + shift(w)).to_physical_precise_round(scale);
             let start = std::time::Instant::now();
             let elements: Vec<WindowRenderElement<R>> = w.render_parts(renderer, location, scale.into(), 1.0, false);
             menus.extend(w.menu_elements(renderer, location, scale.into(), 1.0).into_iter().map(window));
@@ -398,6 +406,17 @@ where
         }
         if let Some((_, d)) = dim {
             out.push(window(WindowRenderElement::Decoration(d)));
+        }
+        // The workspace beside, coming in: its windows as they were left
+        // (parked, each shows its last frame), as `workspace_picture`
+        // draws them for a share of it.
+        if let Some(slide) = &slide {
+            let by: Point<f64, Logical> = (slide.beside_offset, 0.0).into();
+            for (w, at) in &slide.beside {
+                let location = ((*at - SpaceElement::geometry(w).loc - region.loc).to_f64() + by).to_physical_precise_round(scale);
+                let elements: Vec<WindowRenderElement<R>> = w.render_parts(renderer, location, scale.into(), 1.0, false);
+                out.extend(elements.into_iter().map(window));
+            }
         }
     }
     out.splice(menus_at..menus_at, menus);
@@ -693,8 +712,9 @@ where
         }
         return (elements, Color32F::new(r, g, b, a));
     }
-    // (In Rescue a full-screen window is put away with the rest.)
-    if let Some(window) = crate::shell::shown_fullscreen(space, output) {
+    // (In Rescue a full-screen window is put away with the rest. While its
+    // workspace slides, it slides with the rest: `space_elements`.)
+    if let Some(window) = crate::shell::shown_fullscreen(space, output).filter(|_| !crate::swipe::sliding(&output.name())) {
         let scale = output.current_scale().fractional_scale().into();
         // (Its menus drawn as every window's are, with their shadows, then
         // the window: drawn whole, its own context menu had none: Astra's
@@ -750,6 +770,12 @@ where
         let start = std::time::Instant::now();
         let wallpaper = if crate::rescue::active() { Vec::new() } else { crate::wallpaper::element(renderer, output) };
         output_render_elements.extend(wallpaper.into_iter().map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
+        // Under it, the colour of a workspace sliding in beside the one
+        // showing (whose colour is the clear colour): `swipe.rs`.
+        let height = (f64::from(screen.h) * output.current_scale().fractional_scale()).ceil() as i32;
+        if let Some(fill) = crate::swipe::beside_fill(&output.name(), output.current_scale().fractional_scale(), height) {
+            output_render_elements.push(OutputRenderElements::Custom(CustomRenderElements::Warm(fill)));
+        }
         slow_elements(start, || "the wallpaper".into());
         part("gather: wallpaper", start);
 
@@ -1102,12 +1128,7 @@ where
     let Some(region) = space.output_geometry(output) else { return Vec::new() };
     let layers: Vec<(LayerSurface, Point<f64, Logical>)> = {
         let map = layer_map_for_output(output);
-        map
-            .layers()
-            .rev()
-            .filter(|l| !olo_protocol::recording::only_on_the_screen(l.namespace()))
-            .filter_map(|l| crate::shell::layer_frame(output, &map, l).map(|g| (l.clone(), g.rect.loc)))
-            .collect()
+        map.layers().rev().filter(|l| !olo_protocol::recording::only_on_the_screen(l.namespace())).filter_map(|l| crate::shell::layer_frame(output, &map, l).map(|g| (l.clone(), g.rect.loc))).collect()
     };
     let mut out: Vec<OutputRenderElements<R, WindowRenderElement<R>>> = Vec::new();
     let surfaces = |renderer: &mut R, out: &mut Vec<_>, of: &[Layer]| {

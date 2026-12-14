@@ -1588,6 +1588,9 @@ pub fn run_udev(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
         },
         move |event, &mut (), data| match event {
             SessionEvent::PauseSession => {
+                // (A swipe going on goes back as it began: what libinput
+                // says of its end now is no lift.)
+                data.swipe_interrupted();
                 if let Some((libinput, _)) = data.backend_data.libinput.as_mut() {
                     libinput.suspend();
                 }

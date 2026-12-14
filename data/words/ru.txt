@@ -30540,3 +30540,39 @@ Leave the name empty to use the app’s title.
 
 Couldn’t rename this window.
 Не удалось переименовать это окно.
+
+Swiping
+Смахивание
+
+Three fingers:
+Три пальца:
+
+Go back and forward
+Назад и вперёд
+
+Switch workspaces
+Переключать рабочие пространства
+
+Four fingers sideways go back and forward.
+Смахивание четырьмя пальцами в сторону переходит назад и вперёд.
+
+Four fingers sideways switch workspaces.
+Смахивание четырьмя пальцами в сторону переключает рабочие пространства.
+
+Three fingers up open the Overview, and down close it.
+Смахивание тремя пальцами вверх открывает обзор, а вниз закрывает его.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Перетаскивание тремя пальцами включено, поэтому смахивание тремя пальцами ничего не делает.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Перетаскивание четырьмя пальцами включено, поэтому смахивание четырьмя пальцами ничего не делает.
+
+Natural swiping
+Естественное смахивание
+
+Workspaces and pages follow your fingers.
+Рабочие пространства и страницы следуют за пальцами.
+
+Fingers to the right bring in the next workspace and go forward.
+Пальцы вправо открывают следующее рабочее пространство и переходят вперёд.

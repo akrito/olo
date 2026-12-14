@@ -614,6 +614,14 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     if settings.touchpad.mouse_natural_scroll.is_none() {
         settings.touchpad.mouse_natural_scroll = current.touchpad.mouse_natural_scroll;
     }
+    // The swipes' fingers and way, each on its own, from a client built
+    // before them (another Preferences pane saved, or Deskbar folding).
+    if settings.touchpad.workspace_swipe.is_none() {
+        settings.touchpad.workspace_swipe = current.touchpad.workspace_swipe;
+    }
+    if settings.touchpad.natural_swipe.is_none() {
+        settings.touchpad.natural_swipe = current.touchpad.natural_swipe;
+    }
     if settings.check_for_system_updates.is_none() {
         settings.check_for_system_updates = current.check_for_system_updates;
     }
@@ -1973,6 +1981,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.showing_raw(output) == index {
             return;
         }
+        // (Its slide, if it was sliding, is over: from here it shows the
+        // workspace switched to. A swipe that switches starts it again.)
+        crate::swipe::end_slide(&output.name());
         self.overview_interrupted();
         // Park everything on it, bottom-most first to keep stacking order
         // (not picture in picture: it is on each workspace).
@@ -2133,9 +2144,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             // A second monitor can leave before the lid opens. Keep the
             // original panel and workspace through that move, including
             // when the outside monitor goes back to mirroring the panel.
-            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| {
-                self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home)
-            });
+            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home));
             if w.meta().moved_on_purpose.replace(false) || !returning {
                 *w.meta().away.borrow_mut() = Some((key.clone(), ws));
             }
@@ -2459,6 +2468,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if let Some(ws) = saved.filter(|ws| *ws != was) {
             self.switch_workspace_on(output, ws);
         }
+        self.swipe_displays_changed();
         self.tell_workspaces();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
         self.tell_usable_areas();
@@ -2476,6 +2486,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.pacer.busy()
             || (self.pointer.is_grabbed() && !self.pointer.with_grab(|_, g| g.is::<smithay::desktop::PopupPointerGrab<Self>>()).unwrap_or(false))
             || self.overview.as_ref().is_some_and(|o| o.animating(std::time::Instant::now()))
+            // (A workspace settling after a swipe: `swipe.rs`.)
+            || crate::swipe::settling()
             || self.twitch.is_some()
             || self.hints.active()
             || crate::spotlight::active()
@@ -2737,6 +2749,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) {
             self.apply_mirroring();
             self.follow_sensors();
+            // (A slide on a display that mirrors now ends.)
+            self.swipe_displays_changed();
             save_settings(&self.settings);
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();
@@ -2750,6 +2764,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.refit_turned(&output, before);
         // (Its turning or its light may be wanted now, or no longer.)
         self.follow_sensors();
+        // (A slide on it of another size ends.)
+        self.swipe_displays_changed();
         Ok(())
     }
 
@@ -2760,6 +2776,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         let pointer = self.pointer.current_location();
         fixup_positions(&mut self.space, &self.settings.display, pointer);
         self.rehome_windows();
+        // (A slide on it is the width it was: ended.)
+        self.swipe_displays_changed();
         self.lock_outputs_changed();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
         self.tell_usable_areas();
@@ -2956,6 +2974,9 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.rehome_windows();
             }
             self.apply_mirroring();
+            // (A slide on a display set another way ends, though it may be
+            // set back before the fingers lift.)
+            self.swipe_displays_changed();
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();
         }
@@ -3200,6 +3221,44 @@ mod settings_tests {
         assert_eq!(loaded_old.appearance.pointer, None);
         normalize_loaded_settings(&mut loaded_old);
         assert_eq!(set(serde_json::to_value(&loaded_old).unwrap()), "");
+    }
+
+    /// Three fingers for workspaces and natural swiping off stay so when
+    /// a client built before them saves the settings (a Preferences pane
+    /// of an older build, Deskbar folding: each writes the whole settings
+    /// back), each kept on its own, while a newer Preferences setting them
+    /// back to 4 fingers and natural is followed. Omitted read as the
+    /// defaults would put back 4 and natural behind the person's back.
+    #[test]
+    fn swipe_choices_survive_a_client_that_predates_them() {
+        let mut current = Settings::default();
+        (current.touchpad.workspace_swipe, current.touchpad.natural_swipe) = (Some(3), Some(false));
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            (s.touchpad.workspace_fingers(), s.touchpad.natural_swiping())
+        };
+        let without = |keys: &[&str]| {
+            let mut wire = serde_json::to_value(&current).unwrap();
+            let touchpad = wire["touchpad"].as_object_mut().unwrap();
+            keys.iter().for_each(|k| _ = touchpad.remove(*k));
+            touchpad.insert("tap_to_click".into(), serde_json::json!(false));
+            wire
+        };
+        assert_eq!(set(without(&["workspace_swipe", "natural_swipe"])), (3, false), "an older client's save reset the swipes");
+        // One said, the other left out: each on its own.
+        let mut one = without(&["natural_swipe"]);
+        one["touchpad"]["workspace_swipe"] = serde_json::json!(4);
+        assert_eq!(set(one), (4, false));
+        let mut other = without(&["workspace_swipe"]);
+        other["touchpad"]["natural_swipe"] = serde_json::json!(true);
+        assert_eq!(set(other), (3, true));
+        // Both said, as the defaults: followed.
+        let mut defaults = without(&[]);
+        (defaults["touchpad"]["workspace_swipe"], defaults["touchpad"]["natural_swipe"]) = (serde_json::json!(4), serde_json::json!(true));
+        assert_eq!(set(defaults), (4, true));
     }
 
     #[test]

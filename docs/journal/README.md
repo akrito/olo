@@ -54,6 +54,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![A camera that sends no picture](2026-12-14/102450-camera-a-video-with-no-picture-is-not-saved.png)
 
+### Natural swiping
+
+*09:52* — The Swiping box chooses which way sideways swipes go. On, the default, workspaces and pages follow the fingers. Off, as some set a Mac, fingers to the right bring in the next workspace and go forward. Three fingers up open the Overview either way.
+
+![Natural swiping](2026-12-14/095220-natural-swiping.png)
+
+### Workspaces follow the fingers
+
+*08:30* — Four fingers sideways slide the workspace with them, and the next one comes in beside it with its windows where they were left. When the fingers lift, the workspace more than half in stays, or the one a flick heads for.
+
+![Workspaces follow the fingers](2026-12-14/083059-workspaces-follow-the-fingers.png)
+
+### Swiping in Touchpad & Mouse
+
+*08:30* — The Gestures tab chooses what three fingers do sideways: go back and forward, or switch workspaces. Four fingers do the other. When Drag with takes three fingers, the box says three-finger swipes do nothing.
+
+![Swiping in Touchpad & Mouse](2026-12-14/083058-swiping-in-touchpad-mouse.png)
+
 ### The folder stays where you drop it
 
 *08:04* — Amber stays 64 points from the left edge of the right display. Moving that display down keeps the folder in the same spot on its desktop.

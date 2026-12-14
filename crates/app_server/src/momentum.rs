@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 /// How far back the fingers' speed is measured when they lift.
-const WINDOW: Duration = Duration::from_millis(80);
+pub const WINDOW: Duration = Duration::from_millis(80);
 /// Fingers that stopped this long before lifting were resting: no glide.
 const RESTED: Duration = Duration::from_millis(50);
 /// The slowest flick that glides, in pixels per millisecond.
@@ -66,26 +66,7 @@ impl Momentum {
         if self.length <= 0.0 {
             return false;
         }
-        let Some(&(first, ..)) = samples.iter().find(|s| now.duration_since(s.0) <= WINDOW) else { return false };
-        let Some(&(last, ..)) = samples.back() else { return false };
-        if now.duration_since(last) > RESTED {
-            return false;
-        }
-        // Each move is how far the fingers went since the report before
-        // it: the first in the window went before it began, so the speed
-        // is the rest over the time from it to the last. One move alone
-        // is taken to have taken a usual report's time.
-        let recent: Vec<_> = samples.iter().filter(|s| s.0 >= first).collect();
-        let (sx, sy, ms) = if recent.len() > 1 {
-            let (x, y) = recent[1..].iter().fold((0.0, 0.0), |(x, y), s| (x + s.1, y + s.2));
-            (x, y, (last.duration_since(first).as_secs_f64() * 1000.0).max(1.0))
-        } else {
-            (recent[0].1, recent[0].2, STEP.as_secs_f64() * 1000.0)
-        };
-        let (vx, vy) = (sx / ms, sy / ms);
-        if vx.hypot(vy) < MIN_START {
-            return false;
-        }
+        let Some((vx, vy)) = flick(samples.iter().map(|s| (now.duration_since(s.0), s.1, s.2))) else { return false };
         self.generation += 1;
         self.glide = Some(Glide { vx, vy, last: now });
         true
@@ -130,6 +111,37 @@ impl Momentum {
     pub fn gliding(&self) -> bool {
         self.glide.is_some()
     }
+}
+
+/// The fingers' speed as they lifted (per millisecond, x and y), from
+/// their moves, oldest first, each as long before the lift as it came and
+/// how far it went: None unless it was a flick (they moved in the last
+/// [`RESTED`], at [`MIN_START`] or more). A touchpad swipe's lift is
+/// judged the same way (`swipe.rs`).
+pub fn flick(moves: impl Iterator<Item = (Duration, f64, f64)>) -> Option<(f64, f64)> {
+    let recent: Vec<_> = moves.filter(|m| m.0 <= WINDOW).collect();
+    let (&(first, ..), &(last, ..)) = (recent.first()?, recent.last()?);
+    if last > RESTED {
+        return None;
+    }
+    // Each move is how far the fingers went since the report before it:
+    // the first in the window went before it began, so the speed is the
+    // rest over the time from it to the last. One move alone is taken to
+    // have taken a usual report's time.
+    let (sx, sy, ms) = if recent.len() > 1 {
+        let (x, y) = recent[1..].iter().fold((0.0, 0.0), |(x, y), m| (x + m.1, y + m.2));
+        (x, y, (first.saturating_sub(last).as_secs_f64() * 1000.0).max(1.0))
+    } else {
+        (recent[0].1, recent[0].2, STEP.as_secs_f64() * 1000.0)
+    };
+    let (vx, vy) = (sx / ms, sy / ms);
+    (vx.hypot(vy) >= MIN_START).then_some((vx, vy))
+}
+
+/// How far a glide from speed `v` (per millisecond) goes before it comes
+/// to rest, at macOS's normal deceleration.
+pub fn coast(v: f64) -> f64 {
+    v / -DECAY.ln()
 }
 
 #[cfg(test)]

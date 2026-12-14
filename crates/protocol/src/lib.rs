@@ -187,7 +187,9 @@ pub enum Request {
         app: launch::DesktopApp,
     },
     /// The direct child of the desktop launch on this connection.
-    DesktopChild { pid: u32 },
+    DesktopChild {
+        pid: u32,
+    },
     /// The launcher still held the unreaped child when app_server
     /// acknowledged opening the child's pidfd.
     ConfirmDesktopChild,
@@ -965,12 +967,58 @@ pub enum SyntheticEvent {
     /// An app_server from before it refuses the request whole.
     ButtonOn { window: WindowId, button: u32, pressed: bool },
     /// A touchpad's swipe of `fingers` fingers, `dx`, `dy` points in all,
-    /// begun, moved and ended at once, to the window under the pointer
-    /// (pointer-gestures' swipe): for agents and tests, a page turned (a
-    /// kit window takes three fingers or more to the right as Back, to
-    /// the left as Forward). An app_server from before it refuses the
-    /// request whole.
+    /// begun, moved and ended at once, as [`Self::SwipeBegin`],
+    /// [`Self::SwipeMove`] and [`Self::SwipeEnd`] would make it. app_server
+    /// keeps the swipes it uses: sideways with the fingers Preferences ▸
+    /// Touchpad & Mouse gives workspaces (four unless set to three), the
+    /// workspace going to the next one when `dx` is more than 200 points
+    /// to the left (half of app_server's `swipe::WORKSPACE_TRAVEL`), to
+    /// the one before when it is more than 200 to the right (the other
+    /// way round with `TouchpadSettings::natural_swipe` off); three
+    /// fingers up (`dy` negative) open the Overview, down close it. Every
+    /// other swipe goes to the window under the pointer (pointer-gestures'
+    /// swipe): a kit window takes one of three fingers or more to the
+    /// right as Back, to the left as Forward. Slow: it lands where `dx`,
+    /// `dy` leave it, never as a flick. An app_server from before it
+    /// refuses the request whole.
     Swipe { fingers: u32, dx: f64, dy: f64 },
+    /// Fingers put down on the touchpad to swipe: what the swipe is for
+    /// is decided once they have moved a little ([`Self::SwipeMove`]).
+    /// A swipe already going on ends first, cancelled. An app_server from
+    /// before it refuses the request whole.
+    SwipeBegin { fingers: u32 },
+    /// The swipe's fingers moved by `dx`, `dy` points, `ms` milliseconds
+    /// after the swipe's last event (100 unless given): a workspace being
+    /// switched follows them, as the Overview being opened or closed does.
+    /// A synthetic swipe keeps this time of its own, however fast the
+    /// requests come, so its speed is exactly what they say. Nothing
+    /// without a swipe begun.
+    SwipeMove {
+        dx: f64,
+        dy: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u32>,
+    },
+    /// The swipe's fingers lifted, `ms` milliseconds after its last event
+    /// (100 unless given, fingers that rested): a workspace being switched
+    /// settles on the nearer of the two showing, the Overview opens or
+    /// closes as it is more or less than half out. Fingers lifted less
+    /// than 100 ms after a move (libinput sends none while they lift one
+    /// by one) and moving fast (0.3 points a millisecond or more) carry on
+    /// as momentum scrolling glides, and it lands where they would have
+    /// come to rest: a flick. `cancelled`: the swipe called off, not
+    /// lifted: a workspace being switched goes back to where it was, the
+    /// Overview goes back out or away as it was when the swipe began, with
+    /// no flick, and a window's is sent as called off. (A touchpad's own
+    /// call-off, as its fingers lift one by one, is a lift.) A connection
+    /// that owns its input (`Request::OwnInput`) and goes with a swipe
+    /// begun calls it off so. Nothing without a swipe begun.
+    SwipeEnd {
+        #[serde(default)]
+        cancelled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u32>,
+    },
     /// Press or let go of the key that types `keysym` (an XKB keysym) on
     /// the keyboard's layout, with Shift (or AltGr) as that takes; one
     /// the layout has no key for is typed as it's pressed.
@@ -3967,6 +4015,25 @@ pub struct TouchpadSettings {
     pub drag_lock: String,
     /// Three-finger drag: 0 off, 3 or 4 fingers.
     pub three_finger_drag: u8,
+    /// How many fingers switch workspaces when they swipe sideways: 4
+    /// (the default), leaving three to go Back and Forward in the window
+    /// under the pointer, or 3, which gives Back and Forward to four.
+    /// app_server keeps the workspace swipe to itself, and three fingers
+    /// up or down for the Overview (`swipe.rs`). `None` from a client
+    /// built before it: app_server keeps the choice it has
+    /// ([`Self::workspace_fingers`] reads it).
+    pub workspace_swipe: Option<u8>,
+    /// Whether sideways swipes go with the fingers (the default, "Natural
+    /// swiping" in Preferences ▸ Touchpad & Mouse ▸ Gestures ▸ Swiping):
+    /// the workspace showing slides the way they go, so fingers to the
+    /// left bring in the next one, and fingers to the right go Back in a
+    /// window, as a page turns. Off, both go the other way, for someone
+    /// used to it on a Mac. Three fingers up open the Overview either way.
+    /// Like `workspace_swipe`, a personal choice no profile sets, and
+    /// `None` from a client built before it ([`Self::natural_swiping`]
+    /// reads it); the kit follows it for Back and Forward
+    /// (`olo_interface::set_natural_swiping`).
+    pub natural_swipe: Option<bool>,
     /// Two fingers pinching reach the window under them (zooming in a
     /// browser, a picture). Off by default: a pinch made by accident
     /// while scrolling zoomed Chrome's pages.
@@ -4002,6 +4069,16 @@ impl TouchpadSettings {
     /// Whether mice scroll naturally: their own setting, or the touchpad's.
     pub fn mouse_natural(&self) -> bool {
         self.mouse_natural_scroll.unwrap_or(self.natural_scroll)
+    }
+
+    /// How many fingers swipe workspaces: 3, or 4 (the default).
+    pub fn workspace_fingers(&self) -> u8 {
+        if self.workspace_swipe == Some(3) { 3 } else { 4 }
+    }
+
+    /// Whether sideways swipes go with the fingers (the default).
+    pub fn natural_swiping(&self) -> bool {
+        self.natural_swipe.unwrap_or(true)
     }
 }
 
@@ -4280,6 +4357,8 @@ impl Default for TouchpadSettings {
             glide: 1.0,
             drag_lock: "off".into(),
             three_finger_drag: 0,
+            workspace_swipe: None,
+            natural_swipe: None,
             pinch_zoom: false,
             tap_button_map: "lrm".into(),
             clickfinger_button_map: "lrm".into(),

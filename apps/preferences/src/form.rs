@@ -37,6 +37,10 @@ thread_local! {
         d.keyboard.drag_windows = Some(olo_protocol::DragKey::Off);
         // The same for mice's natural scrolling: Reset turns it off.
         d.touchpad.mouse_natural_scroll = Some(false);
+        // And the swipes' fingers and way: Reset sends four and natural,
+        // and a Swiping box showing those is at its defaults.
+        d.touchpad.workspace_swipe = Some(4);
+        d.touchpad.natural_swipe = Some(true);
         // And Camera's two: a box showing them off is at its defaults,
         // and its Reset sends them off.
         d.camera.confirm_on_screen = Some(false);

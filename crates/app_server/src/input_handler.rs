@@ -1,6 +1,6 @@
-use crate::touch_screens::{Contact, Route, Source};
 #[cfg(feature = "udev")]
 use crate::touch_screens::TouchDevice;
+use crate::touch_screens::{Contact, Route, Source};
 
 use std::{convert::TryInto, process::Command, sync::atomic::Ordering};
 
@@ -20,9 +20,7 @@ use smithay::{
     input::{
         keyboard::{FilterResult, KeyboardSource, Keysym, ModifiersState, keysyms as xkb},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
-        pointer::{
-            GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent, GestureSwipeUpdateEvent,
-        },
+        pointer::{GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent},
         tablet::{TabletDescriptor, TabletSeatTrait},
         touch::{DownEvent, UpEvent},
     },
@@ -951,6 +949,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.chord_let_go();
         }
         let serial = SCOUNTER.next_serial();
+        // (A workspace sliding or the Overview held by a swipe goes back as
+        // it was: the press is the person's next move.)
+        if state == wl_pointer::ButtonState::Pressed {
+            self.swipe_gives_way();
+        }
 
         if self.overview_button(button, state == wl_pointer::ButtonState::Pressed) || self.twitch_button(button, state == wl_pointer::ButtonState::Pressed) {
             return;
@@ -979,22 +982,30 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
+    /// A swipe switches workspaces or opens the Overview where it is
+    /// one app_server keeps (`swipe.rs`), else reaches the window under
+    /// the pointer.
     fn on_gesture_swipe_begin<B: InputBackend>(&mut self, evt: B::GestureSwipeBeginEvent) {
-        self.stop_glide();
-        let serial = SCOUNTER.next_serial();
-        let pointer = self.pointer.clone();
-        pointer.gesture_swipe_begin(self, &GestureSwipeBeginEvent { serial, time: evt.time(), fingers: evt.fingers() });
+        // (The touchpad's own: an agent's connection that began the swipe
+        // before it no longer calls this one off as it ends, as another
+        // connection's begin takes it from it: `ipc::owners_after`.)
+        for (_, held) in &mut self.ipc.owned_input {
+            held.retain(|h| *h != crate::ipc::HeldInput::Swipe);
+        }
+        self.swipe_begin(evt.fingers(), evt.time(), crate::swipe::Hand::Touchpad);
     }
 
     fn on_gesture_swipe_update<B: InputBackend>(&mut self, evt: B::GestureSwipeUpdateEvent) {
-        let pointer = self.pointer.clone();
-        pointer.gesture_swipe_update(self, &GestureSwipeUpdateEvent { time: evt.time(), delta: evt.delta() });
+        let delta = evt.delta();
+        self.swipe_update(delta.x, delta.y, evt.time(), crate::swipe::Hand::Touchpad);
     }
 
+    /// libinput calls a swipe off when its count of fingers changes for
+    /// more than 100 ms: fingers lifting one by one, or one put down or
+    /// lifted for a swipe of another count. app_server's own lands as on
+    /// a lift; a window's stays called off (`swipe.rs` says why).
     fn on_gesture_swipe_end<B: InputBackend>(&mut self, evt: B::GestureSwipeEndEvent) {
-        let serial = SCOUNTER.next_serial();
-        let pointer = self.pointer.clone();
-        pointer.gesture_swipe_end(self, &GestureSwipeEndEvent { serial, time: evt.time(), cancelled: evt.cancelled() });
+        self.swipe_end(evt.cancelled(), evt.time(), crate::swipe::Hand::Touchpad);
     }
 
     /// A pinch reaches the window under the pointer only with
@@ -1068,10 +1079,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // https://gitlab.freedesktop.org/wayland/wayland/-/issues/294
         if !self.pointer.is_grabbed() && (!keyboard.is_grabbed() || input_method.keyboard_grabbed()) && !touch.map(|touch| touch.is_grabbed()).unwrap_or(false) {
             let output = self.space.output_under(location).next().cloned();
+            // (Sliding to the workspace beside, or settling after: its
+            // windows aren't where they're drawn, so a press there raises
+            // and focuses none, as `surface_under` gives them none.)
+            let sliding = output.as_ref().is_some_and(crate::swipe::slides);
             if let Some(output) = output.as_ref() {
                 let output_geo = self.space.output_geometry(output).unwrap();
                 // (Not a window in front of it, which the windows below take.)
-                if let Some(window) = crate::shell::shown_fullscreen(&self.space, output)
+                if !sliding
+                    && let Some(window) = crate::shell::shown_fullscreen(&self.space, output)
                     && !self.in_front_of_fullscreen_under(output, &window, location)
                     && let Some((_, _)) = window.surface_under(location - output_geo.loc.to_f64(), WindowSurfaceType::ALL)
                 {
@@ -1115,6 +1131,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 if let Some(layer) = front(WlrLayer::Top, WindowSurfaceType::ALL - WindowSurfaceType::POPUP) {
                     return take(self, layer);
                 }
+            }
+            if sliding {
+                return;
             }
 
             if let Some((window, at)) = self.window_under(location).map(|(w, p)| (w.clone(), p)) {
@@ -1233,9 +1252,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             })
         };
 
-        // The overview out: only what is over it (Deskbar) takes the
-        // pointer; windows and the desktop under it don't.
-        if self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+        // The overview out, or the display sliding to the workspace beside
+        // under a swipe's fingers or settling after (its windows aren't
+        // where they're drawn: `swipe.rs`): only what is over them
+        // (Deskbar) takes the pointer; windows and the desktop under it
+        // don't.
+        if self.overview.as_ref().is_some_and(|o| !o.leaving()) || crate::swipe::slides(output) {
             return layer_under(WlrLayer::Overlay).or(menu).or_else(|| layer_under(WlrLayer::Top));
         }
         let mut under = None;
@@ -1543,6 +1565,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if self.touch_screens.contact(source, raw).is_some() {
             return;
         }
+        // (As a press does: `pointer_button`.)
+        self.swipe_gives_way();
         let Some(touch_slot) = self.touch_screens.free_slot() else { return };
         let slot = i32::from(touch_slot);
         self.touch_hides_pointer = true;
@@ -1575,8 +1599,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             self.touch_screens.begin(source, raw, touch_slot, output, Route::Pointer);
             self.touch_pointer = Some(TouchPointer {
-                source, slot, down_at: touch_location, at: touch_location, pressed: false,
-                scroll: None, lifting: false, started: [touch_location; 2], two: TwoFingers::Undecided,
+                source,
+                slot,
+                down_at: touch_location,
+                at: touch_location,
+                pressed: false,
+                scroll: None,
+                lifting: false,
+                started: [touch_location; 2],
+                two: TwoFingers::Undecided,
             });
             self.touch_pointer_to(touch_location, time);
             return;
@@ -2075,6 +2106,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// it names, a window to move or put a finger down by, is gone): not
     /// kept as made (`ipc::PutDown`).
     pub fn synthetic_input(&mut self, event: olo_protocol::SyntheticEvent) -> bool {
+        self.synthetic_input_by(event, crate::swipe::Hand::Anyone)
+    }
+
+    /// [`Self::synthetic_input`] by `hand`: a swipe it begins is its own,
+    /// which another hand's moves and lift leave alone (`swipe::Hand`).
+    pub fn synthetic_input_by(&mut self, event: olo_protocol::SyntheticEvent, hand: crate::swipe::Hand) -> bool {
         use olo_protocol::SyntheticEvent as S;
         // (A sensor's reading, not input: nothing wakes for it.)
         if let S::Presence { present, attentive } = event {
@@ -2092,13 +2129,18 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             S::Button { pressed: true, .. } | S::ButtonOn { pressed: true, .. } | S::Touch { phase: olo_protocol::TouchPhase::Down, .. } => Some(crate::input_counts::Input::Click),
             S::Key { pressed: true, .. } | S::Keysym { pressed: true, .. } => Some(crate::input_counts::Input::Key),
             S::Scroll { .. } | S::Wheel { .. } => Some(crate::input_counts::Input::Scroll),
-            S::Swipe { .. } => Some(crate::input_counts::Input::Gesture),
+            S::Swipe { .. } | S::SwipeBegin { .. } => Some(crate::input_counts::Input::Gesture),
             _ => None,
         };
         if let Some(what) = counted {
             self.input_counts.note(what, std::time::Instant::now());
         }
-        self.synthetic_input_inner(event);
+        if matches!(event, S::Swipe { .. } | S::SwipeBegin { .. } | S::SwipeMove { .. } | S::SwipeEnd { .. }) {
+            self.power_activity();
+            self.synthetic_swipe(event, hand);
+        } else {
+            self.synthetic_input_inner(event);
+        }
         if pointing {
             self.wake_under_pointer(before);
         } else {
@@ -2129,12 +2171,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // (Where the pointer is over `window`: `Request::Synthetic`
             // looked before it came here.)
             S::ButtonOn { button, pressed, .. } => self.synthetic_input_inner(S::Button { button, pressed }),
-            // A whole swipe, as a touchpad's would come.
-            S::Swipe { fingers, dx, dy } => {
-                pointer.gesture_swipe_begin(self, &GestureSwipeBeginEvent { serial, time, fingers });
-                pointer.gesture_swipe_update(self, &GestureSwipeUpdateEvent { time, delta: (dx, dy).into() });
-                pointer.gesture_swipe_end(self, &GestureSwipeEndEvent { serial: SCOUNTER.next_serial(), time, cancelled: false });
-            }
+            // (Taken in `synthetic_input_by`, with whose they are:
+            // `swipe::synthetic_swipe`.)
+            S::Swipe { .. } | S::SwipeBegin { .. } | S::SwipeMove { .. } | S::SwipeEnd { .. } => {}
             S::Keysym { keysym, pressed } => {
                 let _ = (serial, time, pointer);
                 self.keysym_input(keysym, pressed);
@@ -2956,6 +2995,10 @@ mod touch_input_tests;
 #[cfg(all(test, feature = "udev"))]
 #[path = "bundle_input_tests.rs"]
 mod bundle_input_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "swipe_input_tests.rs"]
+mod swipe_input_tests;
 
 #[cfg(all(test, feature = "udev"))]
 #[path = "sight_tests.rs"]

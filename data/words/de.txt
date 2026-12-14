@@ -29981,3 +29981,39 @@ Lassen Sie den Namen leer, um den Fenstertitel der App zu verwenden.
 
 Couldn’t rename this window.
 Das Fenster konnte nicht umbenannt werden.
+
+Swiping
+Wischen
+
+Three fingers:
+Drei Finger:
+
+Go back and forward
+Zurück und vorwärts gehen
+
+Switch workspaces
+Arbeitsfläche wechseln
+
+Four fingers sideways go back and forward.
+Vier Finger seitwärts gehen zurück und vorwärts.
+
+Four fingers sideways switch workspaces.
+Vier Finger seitwärts wechseln die Arbeitsfläche.
+
+Three fingers up open the Overview, and down close it.
+Drei Finger nach oben öffnen die Übersicht, nach unten schließen sie sie.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Ziehen mit drei Fingern ist an, deshalb bewirkt Wischen mit drei Fingern nichts.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Ziehen mit vier Fingern ist an, deshalb bewirkt Wischen mit vier Fingern nichts.
+
+Natural swiping
+Natürliches Wischen
+
+Workspaces and pages follow your fingers.
+Arbeitsflächen und Seiten folgen den Fingern.
+
+Fingers to the right bring in the next workspace and go forward.
+Finger nach rechts holen die nächste Arbeitsfläche und gehen vorwärts.

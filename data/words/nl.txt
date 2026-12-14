@@ -29981,3 +29981,39 @@ Laat de naam leeg om de titel van de app te gebruiken.
 
 Couldn’t rename this window.
 De naam van dit venster kon niet worden gewijzigd.
+
+Swiping
+Vegen
+
+Three fingers:
+Drie vingers:
+
+Go back and forward
+Terug en vooruit gaan
+
+Switch workspaces
+Van werkblad wisselen
+
+Four fingers sideways go back and forward.
+Vier vingers opzij gaan terug en vooruit.
+
+Four fingers sideways switch workspaces.
+Vier vingers opzij wisselen van werkblad.
+
+Three fingers up open the Overview, and down close it.
+Drie vingers omhoog openen het Overzicht, en omlaag sluiten het.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Slepen met drie vingers staat aan, dus vegen met drie vingers doet niets.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Slepen met vier vingers staat aan, dus vegen met vier vingers doet niets.
+
+Natural swiping
+Natuurlijk vegen
+
+Workspaces and pages follow your fingers.
+Werkbladen en pagina’s volgen uw vingers.
+
+Fingers to the right bring in the next workspace and go forward.
+Vingers naar rechts halen het volgende werkblad erbij en gaan vooruit.

@@ -117,6 +117,13 @@ pub enum HeldInput {
     Key(u32),
     Keysym(u32),
     Button(u32),
+    /// A touchpad swipe's fingers (`SwipeBegin`): when its owner goes,
+    /// the swipe is called off, and a workspace it held half switched
+    /// goes back. Another's begin takes it from the owner, the touchpad's
+    /// too (`on_gesture_swipe_begin`), so an owner going never calls off
+    /// a swipe it didn't begin. Only the owner's own lift lets it go, as
+    /// only the hand that began a swipe ends it (`swipe::Hand`).
+    Swipe,
 }
 
 /// The most one connection is kept as holding (a keyboard has fewer
@@ -132,6 +139,8 @@ impl HeldInput {
             S::Key { key, pressed } => Some((Self::Key(*key), *pressed)),
             S::Keysym { keysym, pressed } => Some((Self::Keysym(*keysym), *pressed)),
             S::Button { button, pressed } | S::ButtonOn { button, pressed, .. } => Some((Self::Button(*button), *pressed)),
+            S::SwipeBegin { .. } => Some((Self::Swipe, true)),
+            S::SwipeEnd { .. } => Some((Self::Swipe, false)),
             // (Not a finger on a touch screen: lifting one for a
             // connection that has gone can press and let go the button
             // under the pointer, wherever that is by then, and a finger
@@ -148,6 +157,7 @@ impl HeldInput {
             Self::Key(key) => S::Key { key, pressed: false },
             Self::Keysym(keysym) => S::Keysym { keysym, pressed: false },
             Self::Button(button) => S::Button { button, pressed: false },
+            Self::Swipe => S::SwipeEnd { cancelled: true, ms: None },
         }
     }
 }
@@ -155,7 +165,10 @@ impl HeldInput {
 /// What one synthetic event makes of what the connections that own
 /// their input hold (`owners`), sent by one of them (`sender`, its
 /// place there) or by a connection that owns nothing. A letting go
-/// takes the thing from whoever had it. A press: the sender's own
+/// takes the thing from whoever had it, but a swipe's lift only from
+/// its sender: from any other it ends nothing (`swipe_end`), and the
+/// owner that has the swipe must still call it off as it goes. A press:
+/// the sender's own
 /// where it is this press that puts it down, or where another owner had
 /// it (whoever pressed last has it: two owners that both pressed Shift
 /// left it down for good, the second having found it down and the
@@ -170,7 +183,11 @@ impl HeldInput {
 pub fn owners_after<T>(owners: &mut [(T, Vec<HeldInput>)], sender: Option<usize>, event: &olo_protocol::SyntheticEvent, seat_down: impl FnOnce() -> bool) -> bool {
     let Some((what, down)) = HeldInput::of(event) else { return true };
     if !down {
-        owners.iter_mut().for_each(|(_, held)| held.retain(|h| *h != what));
+        match sender {
+            Some(at) if what == HeldInput::Swipe => owners[at].1.retain(|h| *h != what),
+            _ if what == HeldInput::Swipe => {}
+            _ => owners.iter_mut().for_each(|(_, held)| held.retain(|h| *h != what)),
+        }
         return true;
     }
     if let Some(at) = sender
@@ -1456,7 +1473,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // window that has gone wasn't, and kept, it was down on
                     // the list with nothing down on the seat.)
                     let what = e.clone();
-                    if self.synthetic_input(e) {
+                    let hand = self.hand_of(conn);
+                    if self.synthetic_input_by(e, hand) {
                         self.ipc.put_down.made(conn, &what);
                     }
                 }

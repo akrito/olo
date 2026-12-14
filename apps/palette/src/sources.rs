@@ -244,6 +244,8 @@ const KNOWN_AS: &[(&str, &str, &str)] = &[
     ("touchpad", "Focus follows the pointer", "focus follows mouse sloppy focus"),
     ("touchpad", "Keep scrolling after a flick", "momentum inertia kinetic scrolling"),
     ("touchpad", "Pinch to zoom", "pinch zoom gesture"),
+    ("touchpad", "Swiping", "swipe gesture three four fingers workspaces spaces back forward overview mission control"),
+    ("touchpad", "Natural swiping", "reverse invert swipe direction"),
     ("touchpad", "Palms and Hovering Fingers", "palm rejection"),
     ("touchpad", "Ignore the touchpad while typing", "palm rejection disable while typing dwt"),
     ("windows", "Default mode", "tiling floating stacking"),

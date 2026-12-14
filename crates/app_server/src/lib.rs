@@ -72,6 +72,7 @@ pub mod sight;
 pub mod sockfile;
 pub mod spotlight;
 pub mod surface_sight;
+pub mod swipe;
 pub mod tabtip;
 #[cfg(all(test, feature = "udev"))]
 mod test_panels;

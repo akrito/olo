@@ -355,10 +355,11 @@ mod tests {
 
     #[test]
     fn profiles_keep_personal_choices() {
-        let mut t = TouchpadSettings { tap_to_click: false, natural_scroll: true, speed: 0.4, ..Default::default() };
+        let mut t = TouchpadSettings { tap_to_click: false, natural_scroll: true, speed: 0.4, workspace_swipe: Some(3), natural_swipe: Some(false), ..Default::default() };
         t.apply_profile("standard");
         assert!(!t.filter.enabled && !t.momentum);
         assert!(!t.tap_to_click && t.natural_scroll && t.speed == 0.4);
+        assert!(t.workspace_fingers() == 3 && !t.natural_swiping(), "the swipes are the person's");
         assert!(t.matches_profile("standard") && !t.matches_profile("macbook"));
         t.apply_profile("macbook");
         assert!(t.filter.enabled && t.momentum && t.matches_profile("macbook"));

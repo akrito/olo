@@ -29986,3 +29986,39 @@ Deixe o nome em branco para usar o título do aplicativo.
 
 Couldn’t rename this window.
 Não foi possível renomear esta janela.
+
+Swiping
+Deslizar
+
+Three fingers:
+Três dedos:
+
+Go back and forward
+Voltar e avançar
+
+Switch workspaces
+Alternar espaços de trabalho
+
+Four fingers sideways go back and forward.
+Quatro dedos para o lado voltam e avançam.
+
+Four fingers sideways switch workspaces.
+Quatro dedos para o lado alternam os espaços de trabalho.
+
+Three fingers up open the Overview, and down close it.
+Três dedos para cima abrem a visão geral, e para baixo a fecham.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Arrastar com três dedos está ativado, então deslizar três dedos não faz nada.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Arrastar com quatro dedos está ativado, então deslizar quatro dedos não faz nada.
+
+Natural swiping
+Deslizar natural
+
+Workspaces and pages follow your fingers.
+Os espaços de trabalho e as páginas acompanham os dedos.
+
+Fingers to the right bring in the next workspace and go forward.
+Os dedos para a direita trazem o próximo espaço de trabalho e avançam.

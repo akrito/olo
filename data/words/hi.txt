@@ -29984,3 +29984,39 @@ Leave the name empty to use the app’s title.
 
 Couldn’t rename this window.
 इस विंडो का नाम नहीं बदला जा सका।
+
+Swiping
+स्वाइप करना
+
+Three fingers:
+तीन उँगलियाँ:
+
+Go back and forward
+पीछे और आगे जाएँ
+
+Switch workspaces
+कार्यक्षेत्र बदलें
+
+Four fingers sideways go back and forward.
+चार उँगलियों से बगल में स्वाइप करने पर पीछे और आगे जाते हैं।
+
+Four fingers sideways switch workspaces.
+चार उँगलियों से बगल में स्वाइप करने पर कार्यक्षेत्र बदलता है।
+
+Three fingers up open the Overview, and down close it.
+तीन उँगलियों से ऊपर स्वाइप करने पर अवलोकन खुलता है, और नीचे करने पर बंद होता है।
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+तीन उँगलियों से खींचना चालू है, इसलिए तीन उँगलियों से स्वाइप करने पर कुछ नहीं होता।
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+चार उँगलियों से खींचना चालू है, इसलिए चार उँगलियों से स्वाइप करने पर कुछ नहीं होता।
+
+Natural swiping
+स्वाभाविक स्वाइप
+
+Workspaces and pages follow your fingers.
+कार्यक्षेत्र और पन्ने उँगलियों के साथ चलते हैं।
+
+Fingers to the right bring in the next workspace and go forward.
+दाईं ओर उँगलियाँ चलाने से अगला कार्यक्षेत्र आता है और पन्ना आगे जाता है।

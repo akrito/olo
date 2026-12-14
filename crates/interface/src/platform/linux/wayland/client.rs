@@ -1325,7 +1325,8 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()> for Wa
 /// sideways and far enough (`swiped_to`), is the mouse's Back or Forward
 /// button on the window the pointer is on, pressed and let go as it ends:
 /// fingers to the right go back, to the left forward, as pages turn on a
-/// Mac. So every window that takes those buttons (the kit's history,
+/// Mac (the other way round with the desktop's natural swiping off,
+/// `crate::natural_swiping`). So every window that takes those buttons (the kit's history,
 /// `olo_kit::history`: Go ▸ Back and Forward) takes the swipe too.
 impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for WaylandClientStatePtr {
     fn event(this: &mut Self, _: &zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, event: zwp_pointer_gesture_swipe_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
@@ -1344,7 +1345,7 @@ impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for Wa
             }
             Event::End { cancelled, .. } => {
                 let (fingers, dx, dy) = std::mem::take(&mut state.swiped);
-                match swiped_to(fingers, dx, dy, cancelled != 0) {
+                match swiped_to(fingers, dx, dy, cancelled != 0, crate::natural_swiping()) {
                     Some(direction) => direction,
                     None => return,
                 }
@@ -1367,15 +1368,19 @@ impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for Wa
 const SWIPE_TRAVEL: f64 = 80.0;
 
 /// Where a swipe of `fingers` that went `dx`, `dy` (summed) goes: Back
-/// for one to the right, Forward to the left; nowhere if it was
-/// cancelled, of fewer than three fingers (two scroll), short of
-/// [`SWIPE_TRAVEL`], or not mostly sideways (twice as far across as
-/// down, at least).
-fn swiped_to(fingers: u32, dx: f64, dy: f64, cancelled: bool) -> Option<NavigationDirection> {
+/// for one to the right, Forward to the left (the other way round if not
+/// `natural`, natural swiping off); nowhere if it was `cancelled`, of
+/// fewer than three fingers (two scroll), short of [`SWIPE_TRAVEL`], or
+/// not mostly sideways (twice as far across as down, at least). A
+/// compositor calls a swipe off when the pointer leaves the window
+/// mid-swipe (smithay ends it so before `wl_pointer.leave`); libinput's
+/// own call-off as the fingers lift one by one is a lift by the time
+/// app_server sends it (its `on_gesture_swipe_end`).
+fn swiped_to(fingers: u32, dx: f64, dy: f64, cancelled: bool, natural: bool) -> Option<NavigationDirection> {
     if cancelled || fingers < 3 || dx.abs() < SWIPE_TRAVEL || dx.abs() < 2.0 * dy.abs() {
         return None;
     }
-    Some(if dx > 0.0 { NavigationDirection::Back } else { NavigationDirection::Forward })
+    Some(if (dx > 0.0) == natural { NavigationDirection::Back } else { NavigationDirection::Forward })
 }
 
 delegate_noop!(WaylandClientStatePtr: ignore wl_compositor::WlCompositor);
@@ -2951,16 +2956,20 @@ mod swipe_tests {
     use super::{NavigationDirection, swiped_to};
 
     /// Three fingers or more, far enough and mostly sideways: to the
-    /// right Back, to the left Forward; two fingers (a scroll), a short
-    /// or a slanting swipe, or one the compositor cancelled, nothing.
+    /// right Back, to the left Forward, the other way round with natural
+    /// swiping off; two fingers (a scroll), a short or a slanting swipe,
+    /// or one the compositor called off (the pointer left the window
+    /// mid-swipe), nothing.
     #[test]
     fn a_sideways_swipe_goes_back_or_forward() {
-        assert_eq!(swiped_to(3, 120.0, 10.0, false), Some(NavigationDirection::Back));
-        assert_eq!(swiped_to(4, -150.0, -30.0, false), Some(NavigationDirection::Forward));
-        assert_eq!(swiped_to(2, 300.0, 0.0, false), None);
-        assert_eq!(swiped_to(3, 60.0, 0.0, false), None);
-        assert_eq!(swiped_to(3, 120.0, 80.0, false), None);
-        assert_eq!(swiped_to(3, 200.0, 0.0, true), None);
+        assert_eq!(swiped_to(3, 120.0, 10.0, false, true), Some(NavigationDirection::Back));
+        assert_eq!(swiped_to(4, -150.0, -30.0, false, true), Some(NavigationDirection::Forward));
+        assert_eq!(swiped_to(3, 120.0, 10.0, false, false), Some(NavigationDirection::Forward));
+        assert_eq!(swiped_to(4, -150.0, -30.0, false, false), Some(NavigationDirection::Back));
+        assert_eq!(swiped_to(2, 300.0, 0.0, false, true), None);
+        assert_eq!(swiped_to(3, 60.0, 0.0, false, false), None);
+        assert_eq!(swiped_to(3, 120.0, 80.0, false, true), None);
+        assert_eq!(swiped_to(3, 200.0, 0.0, true, true), None);
     }
 }
 

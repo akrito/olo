@@ -13021,9 +13021,26 @@ connection's button), goes nowhere. Without a refusal a release goes
 as asked, whoever pressed (`tsession down` and `up` are two
 connections), and a connection that ends leaves what it put down down,
 unless it owns its input (`Request::OwnInput`: let go when it ends). `SyntheticEvent::Swipe { fingers, dx, dy }` is a touchpad's
-swipe, begun, moved and ended at once (pointer-gestures), for agents
-and tests: a kit window takes one of three fingers or more, sideways,
-as the mouse's Back or Forward (below, "The touchpad").
+swipe, begun, moved and ended at once, for agents and tests; `SwipeBegin
+{ fingers }`, `SwipeMove { dx, dy, ms }` and `SwipeEnd { cancelled, ms }`
+make one a step at a time, so a test can look at the screen with the
+fingers still down. A synthetic swipe keeps its own time: each move and
+the lift come `ms` after the event before (100 unless given), so a test
+flicks exactly, however fast its requests arrive. `SwipeEnd { cancelled:
+true }` calls a swipe off: what it held goes back as it was when it
+began, with no flick, and a window's is sent as called off. A connection
+that owns its input and ends mid-swipe calls its swipe off the same way
+(`ipc::HeldInput::Swipe`), but only its own. A swipe is its hand's
+(`swipe::Hand`): the touchpad's, a connection's that owns its input, or
+the one hand every other connection shares, as their keys and buttons
+are (`tsession` sends each step on a connection of its own). Only that
+hand moves the swipe and ends it, and a move or lift that comes late
+from a hand whose swipe a newer begin took over does nothing: it leaves
+the owner that has the swipe holding it too (`owners_after`), so that
+owner going still calls it off. app_server keeps the swipes it uses
+(workspaces and the Overview, below, "The touchpad") and the window
+under the pointer gets the rest: a kit window takes one of three fingers
+or more, sideways, as the mouse's Back or Forward.
 
 ## Shortcuts of two parts (olo_protocol::shortcuts::Keys, app_server chord.rs, the palette's chord.rs)
 
@@ -15915,14 +15932,105 @@ the panel waits on it, nothing is polled). Headless, a test names the
 devices in a JSON file (`OLO_HEADLESS_INPUT_DEVICES`, as
 `Reply::InputDevices` lists them).
 
-**A swipe goes Back and Forward.** app_server hands a pad's swipes of
-three fingers or more to the window under the pointer
+**Swipes switch workspaces and open the Overview** (issue #60,
+`swipe.rs`). app_server decides what a swipe is for once its fingers
+have moved 8 points (`DECIDE`) one way at least twice as far as the
+other (`LEADS`), or 48 if they set off diagonally (`DECIDE_ANYWAY`: a
+tester's swipe up began 12 points left and 11 up), holding its begin
+back from the window until then. Sideways with the fingers Preferences gives workspaces
+(Touchpad & Mouse ▸ Gestures ▸ Three fingers: `workspace_swipe`, 4
+unless 3; it and `natural_swipe` are `Option`s, and app_server keeps
+its own choice when a client built before them leaves them out,
+`keep_omitted_rex_settings`), the display under the pointer slides with them, 400 points
+of the pointer's travel to its whole width however wide it is
+(`WORKSPACE_TRAVEL`; one point to one, the first try, was 1280 points
+to switch on a 4K display at 1.5), and the workspace beside comes in:
+its parked windows where they were left, its colour under the
+wallpaper (`swipe::beside_fill`). Deskbar, the desktop and windows on
+every workspace stay put. When the fingers lift the switch is made if
+the workspace beside would be more than half in, and the rest is a
+settle of up to 260 ms, so `Request::Workspaces` already says the new
+one; past the first or last workspace the slide gives a little
+(`PULL`) and comes back. Three fingers up bring the Overview out as
+they go (`hold_overview`: 400 points is all the way, `OVERVIEW_TRAVEL`)
+and down put it away; it stays where it would be more than half way
+when they lift, and a swipe up while it is leaving takes it back from
+there. "Would be": fingers still moving as they lift carry on, as on a
+Mac. Their speed is measured as momentum scrolling measures a scroll's
+(`momentum::flick`, on the events' own times) and the swipe lands
+where a glide from it would come to rest (`momentum::coast`), so a
+short flick does what a long swipe does; a flick back stops where the
+swipe began. One of app_server's own swipes that the touchpad calls off
+is a lift (`on_gesture_swipe_end`), as GNOME Shell's swipe tracker
+takes one (`TouchpadGesturePhase.CANCEL` ends a swipe there as `END`
+does). libinput calls a swipe off when its count of fingers changes for
+more than 100 ms (`DEFAULT_GESTURE_SWITCH_TIMEOUT` in its
+`evdev-mt-touchpad-gestures.c`): fingers lifting one by one, which
+people do all the time, or a finger put down or lifted for a swipe of
+another count. Taking those back, as the first try did, undid swipes
+that had plainly gone far enough. A window's swipe that libinput calls
+off reaches the window called off, so three fingers that a fourth joins
+make no Back or Forward before the four switch workspaces. While
+they lift libinput sends no moves, so a lift less than those 100 ms
+after the last move is judged as if it came right after it (`HELD`;
+flicks lifted 56 and 64 ms after it sprang back on a MacBook Pro). With
+natural swiping off (Swiping ▸ "Natural swiping",
+`TouchpadSettings::natural_swipe`, for someone used to it on a Mac)
+the workspaces go the other way, fingers to the right bringing in the
+next one (`swipe_way`), and the kit turns Back and Forward round to
+match; a window's swipe reaches it as the fingers went, and three
+fingers up open the Overview either way.
+What takes the pointer or the screen while app_server holds a swipe,
+or is still deciding one, calls it off (`swipe_interrupted`): the lock
+screen (in `cover_screen`, which Olo's lock screen and a lock client
+both go through), a press, a finger on the touch screen, a grab of the
+pointer or of the touch screen (a window moved, a drag), a window of
+the Overview held down on (`overview_held`: the Overview takes the
+button, so there is no grab), Twitcher, the session paused. The
+workspace springs back, the Overview goes back as it was, and the
+fingers do nothing more until they lift, so nothing switches behind the
+lock. Olo Rescue, entered, calls off any swipe, a window's too. A swipe
+that begins over one of those is the window's from the start, but not
+behind the lock screen, where it is no one's (the pointer's focus is
+still the window it was over as the screen locked), even once
+unlocked before the fingers lift. Three fingers up open no Overview in
+Olo Rescue, as its shortcut doesn't (`hold_overview` refuses there). A
+slide is kept by its display (smithay's `Output`, so another monitor
+on the connector, or the same one plugged in again, is another), the
+display's place and size, and the workspace it began on: any of them
+changed (the display unplugged, mirrored, hidden by the lid, moved or
+resized, set another way in the settings, or its monitor telling who
+it is late) ends it at once (`swipe_displays_changed`, once the lid's
+layout is synced), and a lift then switches nothing, though the display
+was set back before it.
+The slide is drawn by `render::space_elements` from a thread-local
+(`swipe::drawn`), so the many paths that draw a display need no new
+argument; the full-screen shortcut is skipped while a display slides.
+Its windows aren't where they are drawn then, so while it slides or
+settles they take no pointer or touch (`surface_under` gives what is
+over them, Deskbar, as with the Overview out), and a share of one of
+its workspaces draws that workspace at rest (`swipe::AtRest`), never
+the one beside it coming in.
+A swipe app_server keeps never reaches a window, and one it doesn't
+use reaches it whole, begin included. With three- or four-finger drag
+on (libinput's, "Drag with"), the pad never sends swipes of that count,
+and the Gestures tab says which swipes that turns off.
+
+**A swipe goes Back and Forward.** app_server hands a pad's swipes it
+doesn't keep to the window under the pointer
 (pointer-gestures, `on_gesture_swipe_*`); the kit's Wayland client
 takes them (`zwp_pointer_gesture_swipe_v1`, beside the pinch) and, as
 one ends that went at least 80 points across (`SWIPE_TRAVEL`), twice as
-far across as down and wasn't cancelled (`swiped_to`), presses and lets
-go of the mouse's Back button (fingers to the right) or Forward (to the
-left), as pages turn on a Mac. So every window that takes those
+far across as down (`swiped_to`), presses and lets go of the mouse's
+Back button (fingers to the right) or Forward (to the left), as pages
+turn on a Mac; the other way round with natural swiping off
+(`TouchpadSettings::natural_swipe`, which the kit hands
+`olo_interface::set_natural_swiping` as it does the tips' wait). One the compositor calls off goes nowhere: smithay
+calls a swipe off as the pointer leaves the window mid-swipe, and
+libinput's call-off reaches the window called off too. A finger put
+down or lifted for a swipe of another count turns no page, and neither
+do fingers lifted one by one, the last more than 100 ms after the
+first: libinput's events can't tell the two apart. So every window that takes those
 buttons (the kit's history: `olo_kit::history`, Tracker's folders,
 Passwords) takes the swipe with no code of its own; two fingers stay a
 scroll.

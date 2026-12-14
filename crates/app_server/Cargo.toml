@@ -97,6 +97,7 @@ drm-ffi = "0.9"
 mlua = { version = "0.10", features = ["lua54", "vendored"] }
 # examples/color_probe: a client tagging its window's colours.
 wayland-client = "0.31"
-wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+# tests/swipes: a window that hears its swipes (pointer gestures, unstable).
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
 # tests/zoom_refit and tests/deskbar_clear: a stand-in for Deskbar, a layer surface.
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

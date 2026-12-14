@@ -139,8 +139,12 @@ where
 }
 
 impl<B: Backend + 'static> AnvilState<B> {
-    fn cover_screen(&mut self) {
+    /// The screen locked, by Olo's lock screen or a lock client
+    /// (`ext_session_lock_v1`): the swipe going on is called off first, so
+    /// nothing switches or opens behind the cover as its fingers lift.
+    pub(crate) fn cover_screen(&mut self) {
         self.lock.locked = true;
+        self.swipe_interrupted();
         // Cancel the drag immediately. During the normal Overview fade,
         // releasing the button could still move the window.
         if self.overview.take().is_some() {

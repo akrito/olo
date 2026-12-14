@@ -29703,3 +29703,39 @@ Leave the name empty to use the app’s title.
 
 Couldn’t rename this window.
 このウィンドウの名前を変更できませんでした。
+
+Swiping
+スワイプ
+
+Three fingers:
+3本指:
+
+Go back and forward
+戻る/進む
+
+Switch workspaces
+ワークスペースを切り替える
+
+Four fingers sideways go back and forward.
+4本指で左右にスワイプすると、戻る/進むになります。
+
+Four fingers sideways switch workspaces.
+4本指で左右にスワイプすると、ワークスペースを切り替えます。
+
+Three fingers up open the Overview, and down close it.
+3本指で上にスワイプすると概要を開き、下にスワイプすると閉じます。
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+3本指のドラッグがオンのため、3本指のスワイプでは何も起きません。
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+4本指のドラッグがオンのため、4本指のスワイプでは何も起きません。
+
+Natural swiping
+ナチュラルスワイプ
+
+Workspaces and pages follow your fingers.
+ワークスペースとページが指に合わせて動きます。
+
+Fingers to the right bring in the next workspace and go forward.
+指を右に動かすと次のワークスペースが現れ、ページは進みます。

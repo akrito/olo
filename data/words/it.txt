@@ -29986,3 +29986,39 @@ Lascia vuoto il nome per usare il titolo dell’app.
 
 Couldn’t rename this window.
 Impossibile rinominare questa finestra.
+
+Swiping
+Gesti di scorrimento
+
+Three fingers:
+Tre dita:
+
+Go back and forward
+Vai indietro e avanti
+
+Switch workspaces
+Cambia spazio di lavoro
+
+Four fingers sideways go back and forward.
+Quattro dita di lato vanno indietro e avanti.
+
+Four fingers sideways switch workspaces.
+Quattro dita di lato cambiano spazio di lavoro.
+
+Three fingers up open the Overview, and down close it.
+Tre dita verso l’alto aprono la panoramica, verso il basso la chiudono.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Trascina con tre dita è attivo, quindi scorrere con tre dita non fa nulla.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Trascina con quattro dita è attivo, quindi scorrere con quattro dita non fa nulla.
+
+Natural swiping
+Gesti di scorrimento naturali
+
+Workspaces and pages follow your fingers.
+Spazi di lavoro e pagine seguono le dita.
+
+Fingers to the right bring in the next workspace and go forward.
+Le dita verso destra portano lo spazio di lavoro successivo e vanno avanti.
