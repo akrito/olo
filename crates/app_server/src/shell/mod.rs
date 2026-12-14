@@ -1060,6 +1060,10 @@ pub fn fixup_positions(space: &mut Space<WindowElement>, display: &olo_protocol:
         .collect();
     for (output, at) in outputs.iter().zip(positions) {
         space.map_output(output, at);
+        // `map_output` doesn't tell clients (wl_output, xdg-output).
+        if output.current_location() != at {
+            output.change_current_state(None, None, None, Some(at));
+        }
         layer_map_for_output(output).arrange();
     }
     for o in &outputs {

@@ -11,7 +11,7 @@ use olo_protocol::{Event as OloEvent, EventKind, OutputInfo, Reply, Request};
 use smithay::backend::input::TouchSlot;
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
-    protocol::{wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch},
+    protocol::{wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch},
 };
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
@@ -115,16 +115,20 @@ struct Client {
     closes: usize,
     synced: usize,
     outputs: std::collections::HashSet<u32>,
+    /// wl_output's name and position, by global.
+    places: std::collections::HashMap<u32, (String, (i32, i32))>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Client {
     fn event(c: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
         if let wl_registry::Event::GlobalRemove { name } = event {
             c.outputs.remove(&name);
+            c.places.remove(&name);
         } else if let wl_registry::Event::Global { name, interface, version } = event {
             match interface.as_str() {
                 "wl_output" => {
                     c.outputs.insert(name);
+                    let _: wl_output::WlOutput = registry.bind(name, version.min(4), qh, name);
                 }
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "xdg_toplevel_icon_manager_v1" => c.icons = Some(registry.bind(name, 1, qh, ())),
@@ -134,6 +138,17 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "wl_seat" => c.seat = Some(registry.bind(name, version.min(5), qh, ())),
                 _ => {}
             }
+        }
+    }
+}
+
+impl Dispatch<wl_output::WlOutput, u32> for Client {
+    fn event(c: &mut Self, _: &wl_output::WlOutput, event: wl_output::Event, global: &u32, _: &Connection, _: &QueueHandle<Self>) {
+        let seen = c.places.entry(*global).or_default();
+        match event {
+            wl_output::Event::Geometry { x, y, .. } => seen.1 = (x, y),
+            wl_output::Event::Name { name } => seen.0 = name,
+            _ => {}
         }
     }
 }
@@ -356,6 +371,21 @@ impl Window {
         self.sync(rig);
         std::mem::take(&mut self.client.buttons)
     }
+}
+
+#[test]
+fn clients_learn_where_a_display_moves_to() {
+    isolated("input_handler::touch_input_tests::clients_learn_where_a_display_moves_to", || {
+        let mut rig = Rig::start();
+        let mut window = Window::framed(&mut rig, 0);
+        rig.state.configure_output("DSI-2", olo_protocol::OutputConfig { position: Some((-WIDTH, 0)), ..Default::default() }).unwrap();
+        window.sync(&mut rig);
+        let mut told: Vec<_> = window.client.places.values().cloned().collect();
+        told.sort();
+        let placed: Vec<(String, (i32, i32))> = rig.panels.iter().map(|p| (p.name(), rig.state.space.output_geometry(p).unwrap().loc.into())).collect();
+        assert_ne!(placed[0].1, (0, 0));
+        assert_eq!(told, placed);
+    });
 }
 
 #[test]
