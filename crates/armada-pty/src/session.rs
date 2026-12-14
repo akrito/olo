@@ -218,6 +218,7 @@ pub struct PtySession {
     /// Dedicated channel guaranteeing strictly in-order writes into the PTY master.
     input_tx: mpsc::Sender<Input>,
     alive: Arc<AtomicBool>,
+    lifetime: Lifetime,
     exit_code: Arc<Mutex<Option<i32>>>,
     /// The signal that ended its program (its init's, through its init), 0 where none did:
     /// set before `exit_code`.
@@ -281,7 +282,7 @@ impl PtySession {
     /// Spawn a new PTY session and start its reader + ordered writer threads.
     pub fn spawn(tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<Self>, PtyError> {
         let pty = Arc::new(SpawnedPty::spawn(cfg)?);
-        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, (None, 0), on_event, None, cfg.job.clone())
+        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, (None, 0), on_event, None, cfg.job.clone(), Lifetime::default())
     }
 
     /// Adopt an inherited PTY across a `SIGURG` hot-upgrade.
@@ -296,7 +297,21 @@ impl PtySession {
             let _ = std::fs::remove_file(file);
             olo_rex_vt::snapshot::SnapshotDecoder::decode_all(bytes?, false, None).ok().map(|(term, _)| term)
         });
-        let sess = Self::from_spawned(entry.pty_id.clone(), entry.run, entry.personal, entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, (screen, entry.seq), on_event, entry.ended, job)?;
+        let sess = Self::from_spawned(
+            entry.pty_id.clone(),
+            entry.run,
+            entry.personal,
+            entry.tree_id.clone(),
+            entry.handle.clone(),
+            pty,
+            entry.cols,
+            entry.rows,
+            (screen, entry.seq),
+            on_event,
+            entry.ended,
+            job,
+            Lifetime::default(),
+        )?;
         *sess.input_seen.lock().unwrap_or_else(|e| e.into_inner()) = entry.input_seen.clone();
         Ok(sess)
     }
@@ -318,6 +333,7 @@ impl PtySession {
         on_event: Option<mpsc::Sender<PtyEvent>>,
         ended: Option<crate::pty::HandedEnd>,
         job: Option<Arc<JobTerm>>,
+        lifetime: Lifetime,
     ) -> Result<Arc<Self>, PtyError> {
         // (From its fork, on the forking thread, or its start as the build before said it:
         // taken before a start waited its turn there, a shell that failed at once after a
@@ -434,6 +450,7 @@ impl PtySession {
         let reader_pty = pty.clone();
         let reader_term = term.clone();
         let reader_alive = alive.clone();
+        let reader_lifetime = lifetime.clone();
         let (reader_exit, reader_exited, reader_signal) = (exit_code.clone(), exited.clone(), exit_signal.clone());
         let reader_job = job.clone();
         let reader_lived = lived.clone();
@@ -457,6 +474,7 @@ impl PtySession {
                 // SAFETY: dup fd so File owns a distinct handle while SpawnedPty retains master.
                 let dup_fd = unsafe { libc::fcntl(read_fd, libc::F_DUPFD_CLOEXEC, 0) };
                 if dup_fd < 0 {
+                    reader_lifetime.reader_done(false);
                     reader_alive.store(false, Ordering::Relaxed);
                     return;
                 }
@@ -601,6 +619,7 @@ impl PtySession {
                 if code.is_some() && reader_job.is_none() {
                     code = reader_pty.try_wait_signal().or(code);
                 }
+                reader_lifetime.reader_done(code.is_some());
                 let (final_code, by_signal) = code.unwrap_or((-1, None));
                 if let Some(sig) = by_signal {
                     reader_signal.store(sig, Ordering::Relaxed);
@@ -632,6 +651,7 @@ impl PtySession {
             term,
             input_tx,
             alive,
+            lifetime,
             exit_code,
             exit_signal,
             exited,
@@ -1365,6 +1385,61 @@ fn checked_launch<P, G, S>(running: Option<u32>, acquire: impl FnOnce() -> Check
 
 type UntabledCount = Arc<(Mutex<usize>, Condvar)>;
 
+/// The manager lends this identity once, before the reader starts. The directory
+/// is the one requested at launch. Neither chdir nor exec is confirmed here.
+pub struct LaunchIdentity<'a> {
+    pty_id: &'a str,
+    tree_id: &'a str,
+    handle: &'a str,
+    run: u64,
+    cwd: &'a std::path::Path,
+}
+
+impl LaunchIdentity<'_> {
+    pub fn pty_id(&self) -> &str {
+        self.pty_id
+    }
+
+    pub fn tree_id(&self) -> &str {
+        self.tree_id
+    }
+
+    pub fn handle(&self) -> &str {
+        self.handle
+    }
+
+    pub fn run(&self) -> u64 {
+        self.run
+    }
+
+    pub fn cwd(&self) -> &std::path::Path {
+        self.cwd
+    }
+}
+
+/// What first ended observation of this terminal. Only Exited confirms an exit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalEnd {
+    Exited,
+    ReaderLost,
+    Replaced,
+}
+
+#[derive(Clone, Default)]
+struct Lifetime(Option<Arc<dyn Fn(TerminalEnd) + Send + Sync>>);
+
+impl Lifetime {
+    fn finish(&self, end: TerminalEnd) {
+        if let Some(observer) = &self.0 {
+            observer(end);
+        }
+    }
+
+    fn reader_done(&self, confirmed: bool) {
+        self.finish(if confirmed { TerminalEnd::Exited } else { TerminalEnd::ReaderLost });
+    }
+}
+
 /// Registry of all live PTY sessions owned by `olo-armadad`, keyed by `(tree_id, handle)`.
 pub struct PtyManager {
     sessions: Mutex<HashMap<(String, String), Arc<PtySession>>>,
@@ -1487,26 +1562,73 @@ impl PtyManager {
     /// registry holds one run of each, and one put in over another left that one going,
     /// unknown to the daemon (2026-12-08).
     pub fn spawn(&self, tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<PtySession>, PtyError> {
-        self.spawn_checked(tree_id, handle, cfg, on_event).map_err(LaunchFailure::into_error)
+        let key = (tree_id, handle);
+        checked_launch(self.running(&key), || self.start_checked(cfg), |pty| self.register(key, cfg, on_event, pty, new_id(), Lifetime::default())).map_err(LaunchFailure::into_error)
     }
 
-    fn spawn_checked(&self, tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Checked<Arc<PtySession>> {
-        let running = self.get(&tree_id, &handle).filter(|s| s.is_alive()).map(|s| s.pid);
-        checked_launch(running, || self.start_checked(cfg), |pty| self.register(tree_id, handle, cfg, on_event, pty))
+    /// Start a numbered run. Call `record` on the requesting thread after
+    /// acquisition, before the reader can start. Only its returned observer
+    /// stays with the terminal. It must only invalidate the binding, without
+    /// waiting or calling back into the manager. The reader may hold the
+    /// handoff lock. Removal is reported after releasing the registry lock.
+    pub fn spawn_recorded<F>(
+        &self,
+        tree_id: String,
+        handle: String,
+        cfg: &PtySpawnConfig,
+        on_event: Option<mpsc::Sender<PtyEvent>>,
+        record: impl FnOnce(LaunchIdentity<'_>) -> F,
+    ) -> Result<Arc<PtySession>, LaunchFailure>
+    where
+        F: Fn(TerminalEnd) + Send + Sync + 'static,
+    {
+        self.launch((tree_id, handle), cfg, || self.start_checked(cfg), record, |key, pty, id, lifetime| self.register(key, cfg, on_event, pty, id, lifetime))
     }
 
-    fn register(&self, tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>, pty: SpawnedPty) -> Result<Arc<PtySession>, PtyError> {
-        let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event, None, None)?;
+    fn running(&self, key: &(String, String)) -> Option<u32> {
+        self.sessions.lock().unwrap().get(key).filter(|s| s.is_alive()).map(|s| s.pid)
+    }
+
+    fn launch<P, G, S, F>(
+        &self,
+        key: (String, String),
+        cfg: &PtySpawnConfig,
+        acquire: impl FnOnce() -> Checked<(P, G)>,
+        record: impl FnOnce(LaunchIdentity<'_>) -> F,
+        install: impl FnOnce((String, String), P, String, Lifetime) -> Result<S, PtyError>,
+    ) -> Checked<S>
+    where
+        F: Fn(TerminalEnd) + Send + Sync + 'static,
+    {
+        if cfg.run == 0 {
+            return Err(LaunchFailure::NoFork(PtyError::Io(io::Error::new(io::ErrorKind::InvalidInput, "a recorded terminal needs a run number"))));
+        }
+        checked_launch(self.running(&key), acquire, |pty| {
+            let id = new_id();
+            let observer = record(LaunchIdentity { pty_id: &id, tree_id: &key.0, handle: &key.1, run: cfg.run, cwd: &cfg.cwd });
+            let first = std::sync::Once::new();
+            let lifetime = Lifetime(Some(Arc::new(move |end| first.call_once(|| observer(end)))));
+            install(key, pty, id, lifetime)
+        })
+    }
+
+    fn register(&self, key: (String, String), cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>, pty: SpawnedPty, id: String, lifetime: Lifetime) -> Result<Arc<PtySession>, PtyError> {
+        let sess = PtySession::from_spawned(id, cfg.run, cfg.personal, key.0.clone(), key.1.clone(), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event, None, None, lifetime.clone())
+            .inspect_err(|_| lifetime.reader_done(false))?;
         let mut sessions = self.sessions.lock().unwrap();
         // (One started meanwhile: this one ended whole, its group with it, not kept.)
-        if let Some(running) = sessions.get(&(tree_id.clone(), handle.clone())).filter(|s| s.is_alive()) {
+        if let Some(running) = sessions.get(&key).filter(|s| s.is_alive()) {
             let pid = running.pid;
             drop(sessions);
+            lifetime.finish(TerminalEnd::Replaced);
             sess.pty.signal(libc::SIGKILL);
             return Err(PtyError::Running(pid));
         }
-        sessions.insert((tree_id, handle), sess.clone());
+        let old = sessions.insert(key, sess.clone());
         drop(sessions);
+        if let Some(old) = old {
+            old.lifetime.finish(TerminalEnd::Replaced);
+        }
         self.wake_watchers();
         Ok(sess)
     }
@@ -1557,7 +1679,21 @@ impl PtyManager {
         }
         // (Counted as not in the table till this returns: `wait_tabled`.)
         let (pty, _untabled) = self.started_by_forker(cfg)?;
-        let sess = PtySession::from_spawned(new_id(), cfg.run, false, tree_id, crate::job::job_handle(job_id), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event, None, cfg.job.clone())?;
+        let sess = PtySession::from_spawned(
+            new_id(),
+            cfg.run,
+            false,
+            tree_id,
+            crate::job::job_handle(job_id),
+            Arc::new(pty),
+            cfg.cols,
+            cfg.rows,
+            (None, 0),
+            on_event,
+            None,
+            cfg.job.clone(),
+            Lifetime::default(),
+        )?;
         self.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(job_id.to_owned(), sess.clone());
         Ok(sess)
     }
@@ -1606,14 +1742,26 @@ impl PtyManager {
     }
 
     pub fn remove(&self, tree_id: &str, handle: &str) -> Option<Arc<PtySession>> {
-        self.sessions.lock().unwrap().remove(&(tree_id.to_owned(), handle.to_owned()))
+        self.detach(tree_id, handle, None)
     }
 
     /// [`Self::remove`] of the terminal `pty_id` only: not one started since in its place.
     pub fn remove_this(&self, tree_id: &str, handle: &str, pty_id: &str) -> Option<Arc<PtySession>> {
+        self.detach(tree_id, handle, Some(pty_id))
+    }
+
+    fn detach(&self, tree_id: &str, handle: &str, pty_id: Option<&str>) -> Option<Arc<PtySession>> {
         let mut sessions = self.sessions.lock().unwrap();
         let key = (tree_id.to_owned(), handle.to_owned());
-        if sessions.get(&key).is_some_and(|s| s.pty_id == pty_id) { sessions.remove(&key) } else { None }
+        if let Some(id) = pty_id
+            && sessions.get(&key)?.pty_id != id
+        {
+            return None;
+        }
+        let session = sessions.remove(&key)?;
+        drop(sessions);
+        session.lifetime.finish(TerminalEnd::Replaced);
+        Some(session)
     }
 
     /// How many terminals have joined so far: read before looking at them, and given to
@@ -1728,7 +1876,11 @@ impl PtyManager {
         let mut count = 0;
         for e in entries {
             if let Ok(sess) = unsafe { PtySession::adopt(e, on_event.clone(), None) } {
-                self.sessions.lock().unwrap_or_else(|p| p.into_inner()).insert((e.tree_id.clone(), e.handle.clone()), sess);
+                let key = (e.tree_id.clone(), e.handle.clone());
+                let old = self.sessions.lock().unwrap_or_else(|p| p.into_inner()).insert(key, sess);
+                if let Some(old) = old {
+                    old.lifetime.finish(TerminalEnd::Replaced);
+                }
                 count += 1;
             }
         }

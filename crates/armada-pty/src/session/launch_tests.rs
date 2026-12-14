@@ -129,3 +129,148 @@ fn abandoning_a_reply_releases_only_its_own_terminal() {
     drop(held);
     assert_eq!(pending(), 0);
 }
+
+fn request() -> PtySpawnConfig {
+    PtySpawnConfig {
+        argv: vec![],
+        cwd: "studio".into(),
+        cols: 80,
+        rows: 24,
+        env: Default::default(),
+        env_strip: vec![],
+        allow_token_pool: false,
+        init: None,
+        supervise: None,
+        run: 73,
+        personal: false,
+        inherit: Default::default(),
+        job: None,
+        gate: None,
+    }
+}
+
+#[test]
+fn the_reader_and_the_waiter_get_the_same_terminal_on_either_route() {
+    let manager = PtyManager::new();
+    for queued in [false, true] {
+        for end in [TerminalEnd::Exited, TerminalEnd::ReaderLost, TerminalEnd::Replaced] {
+            let recorded = std::cell::OnceCell::new();
+            let (tell, events) = mpsc::channel();
+            let result = manager.launch(
+                ("garden".into(), "sam".into()),
+                &request(),
+                || {
+                    if !queued {
+                        return Ok(((), None));
+                    }
+                    let (pty, guard) = checked_ask(|answer| {
+                        manager.answer_checked(answer, Ok(()));
+                        Ok::<_, ()>(())
+                    })?;
+                    Ok((pty, Some(guard)))
+                },
+                |identity| {
+                    assert_eq!((identity.tree_id(), identity.handle(), identity.run()), ("garden", "sam", 73));
+                    assert_eq!(identity.cwd(), std::path::Path::new("studio"));
+                    recorded.set(identity.pty_id().to_owned()).unwrap();
+                    move |event| tell.send(event).unwrap()
+                },
+                |_, (), id, observer| {
+                    assert_eq!(*manager.untabled.0.lock().unwrap(), usize::from(queued));
+                    assert!(!id.is_empty());
+                    assert_eq!(recorded.get(), Some(&id), "the reader can end before the caller knows its terminal");
+                    let reader = observer.clone();
+                    if end == TerminalEnd::Replaced {
+                        observer.finish(TerminalEnd::Replaced);
+                    }
+                    reader.reader_done(end != TerminalEnd::ReaderLost);
+                    observer.finish(TerminalEnd::Replaced);
+                    Ok(id)
+                },
+            );
+            assert_eq!(result.unwrap(), recorded.into_inner().unwrap());
+            assert_eq!(events.try_iter().collect::<Vec<_>>(), [end]);
+            assert_eq!(*manager.untabled.0.lock().unwrap(), 0);
+        }
+    }
+}
+
+#[test]
+fn only_an_acquired_terminal_can_leave_an_identity_on_failure() {
+    let manager = PtyManager::new();
+    for (run, lost, collision) in [(0, false, false), (73, true, false), (73, false, true)] {
+        let mut cfg = request();
+        cfg.run = run;
+        let mut acquired = false;
+        let mut recorded = None;
+        let result: Checked<()> = manager.launch(
+            ("garden".into(), "sam".into()),
+            &cfg,
+            || {
+                acquired = true;
+                checked_ask(|answer| {
+                    if !lost {
+                        manager.answer_checked(answer, Ok(()));
+                    }
+                    Ok::<_, ()>(())
+                })
+            },
+            |identity| {
+                recorded = Some(identity.pty_id().to_owned());
+                |_| {}
+            },
+            |_, (), _, _| Err(PtyError::Running(42)),
+        );
+        assert_eq!(acquired, run != 0, "a recorded launch needs an endpoint run before submission");
+        assert_eq!(recorded.is_some(), collision);
+        match (run, lost, result) {
+            (0, _, Err(LaunchFailure::NoFork(_))) | (73, true, Err(LaunchFailure::Unknown(PtyError::Io(_)))) | (73, false, Err(LaunchFailure::Unknown(PtyError::Running(42)))) => {}
+            _ => panic!("the failure must preserve what the manager knows about the fork"),
+        }
+        assert_eq!(*manager.untabled.0.lock().unwrap(), 0);
+    }
+}
+
+#[test]
+fn only_removing_the_recorded_terminal_can_preempt_its_exit() {
+    let home = tempfile::tempdir().unwrap();
+    for remove in [true, false] {
+        let manager = Arc::new(PtyManager::new());
+        let mut cfg = request();
+        cfg.cwd = home.path().into();
+        cfg.argv = vec!["/bin/sh".into(), "-c".into(), "read answer".into()];
+        let (events, output) = mpsc::channel();
+        let (tell, ends) = mpsc::channel();
+        let lookup = Arc::downgrade(&manager);
+        let mut recorded = String::new();
+        let session = manager
+            .spawn_recorded("garden".into(), "sam".into(), &cfg, Some(events), |id| {
+                recorded = id.pty_id().to_owned();
+                move |end| {
+                    let removed = end == TerminalEnd::Replaced && lookup.upgrade().unwrap().get("garden", "sam").is_none();
+                    tell.send((end, removed)).unwrap();
+                }
+            })
+            .unwrap();
+        assert_eq!(session.pty_id, recorded);
+        assert!(manager.remove_this("garden", "sam", "earlier").is_none());
+        assert!(ends.try_recv().is_err());
+        if remove {
+            assert!(Arc::ptr_eq(&session, &manager.remove_this("garden", "sam", &recorded).unwrap()));
+        }
+        session.write_input(b"done\n".to_vec()).unwrap();
+        let guard = Instant::now() + Duration::from_secs(75);
+        loop {
+            if let PtyEvent::Exited { pty_id, code, .. } = output.recv_timeout(guard.saturating_duration_since(Instant::now())).unwrap() {
+                assert_eq!(pty_id, recorded);
+                assert_eq!(code, 0);
+                break;
+            }
+        }
+        if !remove {
+            assert!(manager.remove_this("garden", "sam", &recorded).is_some());
+        }
+        let expected = if remove { TerminalEnd::Replaced } else { TerminalEnd::Exited };
+        assert_eq!(ends.try_iter().collect::<Vec<_>>(), [(expected, remove)]);
+    }
+}
