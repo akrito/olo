@@ -201,7 +201,6 @@ while True:
         continue
     if mode in ("cover", "brief-cover"):
         draft.extend(key)
-        draw(Path("menu").read_text())
         continue
     if mode == "restore":
         if key == b"\r":
@@ -250,6 +249,13 @@ enum Opening {
     Prompt,
     WithRule,
     Menu,
+}
+
+struct HeldDelivery<'a>(&'a deliver::AgentHold);
+impl Drop for HeldDelivery<'_> {
+    fn drop(&mut self) {
+        self.0.let_go();
+    }
 }
 
 impl CodexWaitPty {
@@ -379,15 +385,9 @@ impl CodexWaitPty {
     // When the test checks a synchronous receipt, let the sender
     // claim the inbox before the watcher can drain it.
     fn hold_watcher(&self) -> impl Drop + '_ {
-        struct Held<'a>(&'a deliver::AgentHold);
-        impl Drop for Held<'_> {
-            fn drop(&mut self) {
-                self.0.let_go();
-            }
-        }
         let hold = &self.eng.look_hold;
         hold.hold(("site".into(), "builder".into()));
-        let watch = Held(hold);
+        let watch = HeldDelivery(hold);
         assert!(hold.reached(HANG_GUARD_SECS));
         watch
     }
@@ -1575,16 +1575,28 @@ fn a_codex_picker_between_paste_and_return_keeps_the_brief_or_message_first() {
         let rig = CodexWaitPty::new(CliKind::Codex, false, menu, false);
         let key = ("site".to_owned(), "builder".to_owned());
         let words = "Sort the pears";
-        if brief {
-            rig.draw("brief-cover");
-            until("the empty prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("  Ready")));
-            rig.eng.pending_briefs.lock().unwrap().insert(key.clone(), words.to_string());
-        } else {
-            rig.draw("cover");
-            until("the active turn", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("• Working")));
-            rig.send(words);
-        }
-        until("the picker covered the paste", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Select Model and Effort")));
+        let (mode, prompt) = if brief { ("brief-cover", "  Ready") } else { ("cover", "• Working") };
+        rig.draw(mode);
+        until("the initial prompt", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(prompt)));
+
+        // Make the picker appear between the paste and the writer's
+        // check for Return, even if the program is slow to read the paste.
+        let writer = rig.eng.with_run(&key, |m| m.codex_send.clone());
+        std::thread::scope(|scope| {
+            let hold = &rig.eng.submit_hold;
+            hold.hold(key.clone());
+            let _held = HeldDelivery(hold);
+            if brief {
+                rig.eng.pending_briefs.lock().unwrap().insert(key.clone(), words.to_string());
+            } else {
+                scope.spawn(|| rig.send(words));
+            }
+            assert!(hold.reached(HANG_GUARD_SECS), "the writer never pasted the first input");
+            until("the program read the paste", HANG_GUARD_SECS, &|| rig.keys().ends_with(b"\x1b[201~"));
+            rig.draw("menu");
+            until("the picker covered the paste", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("Select Model and Effort")));
+        });
+        until("the first writer finished", HANG_GUARD_SECS, &|| writer.try_lock().is_ok());
         let next = rig.send("Keep the seeds");
         assert_eq!(next.status, DeliveryStatus::StoredInInbox);
         assert!(!rig.all_queued_bytes().contains(&b'\r'));
