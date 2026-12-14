@@ -310,6 +310,10 @@ pub fn watched() -> Vec<PathBuf> {
 pub enum Auth {
     /// An app password.
     Password(String),
+    /// An IMAP account's password as kept for one saved version of the
+    /// account: the keyring's name for it, and the password. It signs in
+    /// only to the servers of that version ([`servers::servers_for`]).
+    Saved(String, String),
     /// A Google access token (`AUTHENTICATE XOAUTH2`).
     Token(String),
 }
@@ -359,16 +363,24 @@ pub fn auth_of(account: &Account) -> Result<Auth, String> {
     {
         return Ok(Auth::Password(p));
     }
-    // (An IMAP account's, under its id: an address may have a Gmail
-    // account's app password too.)
-    let key = if account.provider == Provider::Imap { account.id() } else { account.address.clone() };
-    password(&key).map(Auth::Password).ok_or_else(|| "no password in the keyring".to_owned())
+    // (An IMAP account's, under the name its saved version gives it: the
+    // password and the servers it goes to come from one version.)
+    if account.provider == Provider::Imap {
+        if standin_imap().is_some() {
+            return Ok(Auth::Password(standin::PASSWORD.into()));
+        }
+        let kept = servers::imap_account_of(account).ok_or_else(|| format!("{} isn’t set up any more", account.address))?;
+        let key = kept.secret.ok_or_else(|| "no password in the keyring".to_owned())?;
+        return password(&key).map(|p| Auth::Saved(key, p)).ok_or_else(|| "no password in the keyring".to_owned());
+    }
+    password(&account.address).map(Auth::Password).ok_or_else(|| "no password in the keyring".to_owned())
 }
 
-/// Keep `password` for `account` in the login keyring: an IMAP
-/// account's under its id, another's under its address. Blocking.
+/// Keep `password` for `account` in the login keyring, under its
+/// address (an IMAP account's goes with each saved version of it:
+/// [`servers::save_imap_account`]). Blocking.
 pub fn keep_account_password(account: &Account, password: &str) -> Result<(), String> {
-    if account.provider == Provider::Imap { keep_password(&account.id(), password) } else { keep_password(&account.address, password) }
+    keep_password(&account.address, password)
 }
 
 /// The accounts set up are these.
@@ -425,11 +437,19 @@ pub fn password(address: &str) -> Option<String> {
 
 /// Forget `address`'s app password. Blocking.
 pub fn forget_password(address: &str) {
-    if let Some(file) = test_password(address) {
-        let _ = std::fs::remove_file(file);
-        return;
+    let _ = forget_secret(address);
+}
+
+/// Forget the password kept under `key`, saying whether that failed
+/// (one already gone is no failure). Blocking.
+pub fn forget_secret(key: &str) -> Result<(), String> {
+    if let Some(file) = test_password(key) {
+        return match std::fs::remove_file(file) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        };
     }
-    let _ = olo_system::secrets::delete(&attributes(address));
+    olo_system::secrets::delete(&attributes(key)).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// How long the server has to answer anything (an idle wait aside).
@@ -488,10 +508,21 @@ pub fn loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Plain text for a server at `host`, as the person chose it
-/// ([`Security::Plain`]): Err for any host but this computer.
-pub(crate) fn plain_to(host: &str) -> Result<(), Failed> {
-    if loopback(host) { Ok(()) } else { Err(Failed::new(Trouble::PlainElsewhere, host, format!("{host} isn’t this computer: Olo speaks plain text only to a server on this computer"))) }
+/// Connected for plain text to a server at `host`, as the person chose
+/// it ([`Security::Plain`]): only where the name is this computer's and
+/// every address it resolves to is a loopback one, and only to those
+/// addresses. Err for any other host, nothing connected.
+pub(crate) fn plain_to(host: &str, port: u16) -> Result<TcpStream, Failed> {
+    let elsewhere = || Failed::new(Trouble::PlainElsewhere, host, format!("{host} isn’t this computer: Olo speaks plain text only to a server on this computer"));
+    if !loopback(host) {
+        return Err(elsewhere());
+    }
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    let addrs: Vec<std::net::SocketAddr> = (bare, port).to_socket_addrs().map_err(|e| Failed::new(Trouble::NotFound, host, format!("{host} couldn’t be found ({e})")))?.collect();
+    if addrs.is_empty() || !addrs.iter().all(|a| a.ip().is_loopback()) {
+        return Err(elsewhere());
+    }
+    connect_to(host, &addrs)
 }
 
 /// Where a session connects: an IMAP server (TLS from the first byte,
@@ -569,6 +600,8 @@ pub struct Session {
     stream: BufReader<Stream>,
     /// The connection itself: its waits, and stopping it from elsewhere.
     socket: TcpStream,
+    /// What it reaches, as opened ([`Session::reach`]).
+    reach: Option<String>,
     tag: u32,
     /// The UID the next message to come will have: what's new is from
     /// here (moved on as messages are read).
@@ -645,7 +678,7 @@ fn quoted(s: &str) -> String {
 /// SASL message it's put in, so neither is sent with one.
 pub(crate) fn sendable(user: &str, auth: &Auth, who: &str) -> Result<(), Failed> {
     let secret = match auth {
-        Auth::Password(p) | Auth::Token(p) => p.as_str(),
+        Auth::Password(p) | Auth::Token(p) | Auth::Saved(_, p) => p.as_str(),
     };
     if user.chars().chain(secret.chars()).any(char::is_control) {
         return Err(Failed::new(Trouble::Unsendable, who, format!("the user name or password for {who} holds a control character, so it wasn’t sent")));
@@ -698,6 +731,7 @@ pub struct Failed {
     pub why: String,
     /// The server's reply, made safe to show: control characters and
     /// runs of spaces made one space, at most [`MOST_SAID`] characters.
+    /// For a refused sign-in, only the codes in it ([`auth_code`]).
     pub said: String,
     /// The certificate refused, with the server and port that showed it:
     /// what was tried, not looked up afterwards.
@@ -728,10 +762,50 @@ impl Failed {
         Failed { trouble, host: host.to_owned(), why: why.into(), said: String::new(), untrusted: None }
     }
 
-    /// The server's own reply kept beside the words.
-    pub(crate) fn saying(self, said: &str) -> Failed {
-        Failed { said: tamed(said), ..self }
+    /// A refused sign-in's reply, kept only as the codes in it that Olo
+    /// knows ([`auth_code`]): what a server says beside them may echo
+    /// what it was sent.
+    pub(crate) fn coded(self, said: &str) -> Failed {
+        Failed { said: auth_code(said), ..self }
     }
+
+    /// A code, in brackets after the words, where there is one.
+    pub(crate) fn code_said(code: &str) -> String {
+        if code.is_empty() { String::new() } else { format!(" ({code})") }
+    }
+}
+
+/// The codes in a server's refusal of a sign-in, and nothing else of its
+/// words: IMAP's response code (`AUTHENTICATIONFAILED`, RFC 5530), SMTP's
+/// reply code and enhanced status (`535 5.7.8`). Empty where it has none.
+pub fn auth_code(said: &str) -> String {
+    let said = said.trim_start();
+    let mut out: Vec<String> = Vec::new();
+    // (IMAP: "NO [CODE] …"; the code is capitals and hyphens.)
+    if let Some((_, rest)) = said.split_once('[')
+        && let Some((code, _)) = rest.split_once(']')
+    {
+        let word = code.split_whitespace().next().unwrap_or_default();
+        // (Only codes the RFCs name: anything else in brackets may be
+        // what was sent.)
+        const KNOWN: [&str; 12] =
+            ["AUTHENTICATIONFAILED", "AUTHORIZATIONFAILED", "EXPIRED", "PRIVACYREQUIRED", "CONTACTADMIN", "NOPERM", "INUSE", "UNAVAILABLE", "SERVERBUG", "LIMIT", "ALERT", "CANNOT"];
+        if KNOWN.iter().any(|k| word.eq_ignore_ascii_case(k)) {
+            out.push(word.to_ascii_uppercase());
+        }
+    }
+    // (SMTP: "535 5.7.8 …"; a reply code, then an enhanced one.)
+    let mut words = said.split_whitespace();
+    if let Some(reply) = words.next().filter(|w| w.len() == 3 && w.chars().all(|c| c.is_ascii_digit()) && matches!(w.as_bytes()[0], b'4' | b'5')) {
+        out.push(reply.to_owned());
+        if let Some(enhanced) = words.next().filter(|w| {
+            let parts: Vec<&str> = w.split('.').collect();
+            parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.chars().all(|c| c.is_ascii_digit()))
+        }) {
+            out.push(enhanced.to_owned());
+        }
+    }
+    out.join(" ")
 }
 
 impl From<String> for Failed {
@@ -760,9 +834,14 @@ impl std::fmt::Display for Failed {
 
 /// Connect to `host:port` within `PATIENCE`, each of its addresses tried.
 fn connect(host: &str, port: u16) -> Result<TcpStream, Failed> {
-    let addrs = (host, port).to_socket_addrs().map_err(|e| Failed::new(Trouble::NotFound, host, format!("{host} couldn’t be found ({e})")))?;
+    let addrs: Vec<std::net::SocketAddr> = (host, port).to_socket_addrs().map_err(|e| Failed::new(Trouble::NotFound, host, format!("{host} couldn’t be found ({e})")))?.collect();
+    connect_to(host, &addrs)
+}
+
+/// Connected to the first of `addrs` (`host`'s) that answers.
+pub(crate) fn connect_to(host: &str, addrs: &[std::net::SocketAddr]) -> Result<TcpStream, Failed> {
     let mut last = Failed::new(Trouble::NotFound, host, format!("{host} couldn’t be found"));
-    for addr in addrs {
+    for &addr in addrs {
         match TcpStream::connect_timeout(&addr, PATIENCE) {
             Ok(s) => return Ok(s),
             Err(e) => last = Failed::new(Trouble::Unreachable, host, format!("{host} couldn’t be reached ({e})")),
@@ -786,7 +865,25 @@ impl Session {
     /// IMAP account's password as typed; or a Google token) and open its
     /// inbox.
     pub fn open(account: &Account, auth: impl Into<Auth>) -> Result<Session, String> {
-        Session::open_at(&Server::of(account)?, account, auth)
+        let auth = auth.into();
+        if let Some(at) = standin_imap() {
+            return Session::open_at(&Server::Plain(at), account, auth);
+        }
+        // (The servers, user name and password of one saved version of
+        // the account, read once: never this version's password to the
+        // last one's server.)
+        let servers = servers::servers_for(account, &auth)?;
+        let user = if account.provider == Provider::Imap { servers.username.clone() } else { account.address.clone() };
+        let mut s = Session::signed_in(&Server::Remote(servers.imap.clone()), &user, auth.for_provider(account.provider), &whose(account))?;
+        s.reach = servers::reach_of(account, &servers);
+        s.select_inbox()?;
+        Ok(s)
+    }
+
+    /// What this session reaches ([`servers::reach`]), as it was when it
+    /// was opened: what it reads is kept as that server's.
+    pub fn reach(&self) -> Option<&str> {
+        self.reach.as_deref()
     }
 
     /// [`Session::open`] at `server`.
@@ -837,11 +934,17 @@ impl Session {
     fn sign_in(&mut self, user: &str, auth: Auth, who: &str) -> Result<(), Failed> {
         let s = self;
         match auth {
-            Auth::Password(pass) => {
+            Auth::Password(pass) | Auth::Saved(_, pass) => {
                 // (Gmail's and Fastmail's take an app password, made for Olo.)
                 let what = if matches!(who, "Gmail" | "Fastmail") { "address and app password" } else { "user name and password" };
+                // (Refused: only the codes of its reply kept, never its
+                // words, which may echo what was sent.)
                 let refused = |e: String| {
-                    if e.starts_with("NO") || e.starts_with("BAD") { Failed::new(Trouble::SignIn, who, format!("{who} didn’t take the {what} ({})", tamed(&e))).saying(&e) } else { Failed::from(e) }
+                    if e.starts_with("NO") || e.starts_with("BAD") {
+                        Failed::new(Trouble::SignIn, who, format!("{who} didn’t take the {what}{}", Failed::code_said(&auth_code(&e)))).coded(&e)
+                    } else {
+                        Failed::from(e)
+                    }
                 };
                 if s.can("AUTH=PLAIN") {
                     use base64::Engine as _;
@@ -868,8 +971,12 @@ impl Session {
                 let said = base64::engine::general_purpose::STANDARD.encode(format!("user={user}\x01auth=Bearer {token}\x01\x01"));
                 s.command(&format!("AUTHENTICATE XOAUTH2 {said}")).map_err(|e| {
                     if e.starts_with("NO") || e.starts_with("BAD") {
-                        Failed::new(Trouble::SignIn, who, format!("{who} didn’t take the account’s sign-in ({}): is Mail allowed for it, and IMAP turned on in its Gmail settings?", tamed(&e)))
-                            .saying(&e)
+                        Failed::new(
+                            Trouble::SignIn,
+                            who,
+                            format!("{who} didn’t take the account’s sign-in{}: is Mail allowed for it, and IMAP turned on in its Gmail settings?", Failed::code_said(&auth_code(&e))),
+                        )
+                        .coded(&e)
                     } else {
                         Failed::from(e)
                     }
@@ -1011,8 +1118,7 @@ impl Session {
             // (Plain text, as the person chose for a server on this
             // computer, Proton Bridge: nothing it's sent leaves it.)
             Server::Remote(at) if at.security == Security::Plain => {
-                plain_to(&at.host)?;
-                let socket = connect(&at.host, at.port)?;
+                let socket = plain_to(&at.host, at.port)?;
                 (socket.try_clone().map_err(|e| e.to_string())?, Stream::Plain(socket))
             }
             Server::Remote(at) if at.security == Security::StartTls => {
@@ -1035,6 +1141,7 @@ impl Session {
             broken: false,
             stream: BufReader::new(raw),
             socket,
+            reach: None,
             tag: 0,
             uid_next: 0,
             exists: 0,
@@ -1158,9 +1265,20 @@ impl Session {
     /// The messages of the mailbox looked in that match `criteria`
     /// (IMAP's own search keys: `SUBJECT "code" SINCE 1-Jan-2026`), by
     /// UID, oldest first.
+    ///
+    /// An answer with no `SEARCH` line (any case), or one with a word that
+    /// isn't a UID, is an Err, not "none": a server that didn't say isn't
+    /// one that found nothing.
     pub fn search(&mut self, criteria: &str) -> Result<Vec<u32>, String> {
         let found = self.command(&format!("UID SEARCH {criteria}"))?;
-        let mut uids: Vec<u32> = found.iter().filter_map(|a| a.text.strip_prefix("* SEARCH")).flat_map(|r| r.split_whitespace().filter_map(|n| n.parse::<u32>().ok())).collect();
+        let lines: Vec<&str> = found.iter().filter_map(|a| a.text.get(..8).filter(|h| h.eq_ignore_ascii_case("* SEARCH")).map(|_| &a.text[8..])).collect();
+        if lines.is_empty() {
+            return Err("the server’s answer to SEARCH had no SEARCH line".into());
+        }
+        let mut uids: Vec<u32> = Vec::new();
+        for word in lines.iter().flat_map(|r| r.split_whitespace()) {
+            uids.push(word.parse::<u32>().map_err(|_| format!("the server’s answer to SEARCH had “{}” in it", tamed(word)))?);
+        }
         uids.sort_unstable();
         uids.dedup();
         Ok(uids)

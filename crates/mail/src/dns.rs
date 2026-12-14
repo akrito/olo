@@ -25,7 +25,7 @@ const IN: u16 = 1;
 
 /// A domain's mail hosts, the most preferred first.
 pub fn mx(domain: &str) -> Vec<String> {
-    let mut found: Vec<(u16, String)> = ask(domain, MX).into_iter().filter_map(|r| Some((u16::from_be_bytes([*r.data.first()?, *r.data.get(1)?]), name_at(&r.message, r.at + 2)?.0))).collect();
+    let mut found: Vec<(u16, String)> = ask(domain, MX).into_iter().filter_map(|r| Some((u16::from_be_bytes([*r.data.first()?, *r.data.get(1)?]), r.name(2)?))).collect();
     found.sort();
     found.into_iter().map(|(_, h)| h).filter(|h| !h.is_empty()).collect()
 }
@@ -39,7 +39,7 @@ pub fn srv(name: &str) -> Vec<(String, u16)> {
         .filter_map(|r| {
             let d = &r.data;
             let n = |i: usize| Some(u16::from_be_bytes([*d.get(i)?, *d.get(i + 1)?]));
-            Some((n(0)?, std::cmp::Reverse(n(2)?), name_at(&r.message, r.at + 6)?.0, n(4)?))
+            Some((n(0)?, std::cmp::Reverse(n(2)?), r.name(6)?, n(4)?))
         })
         .collect();
     found.sort();
@@ -52,6 +52,20 @@ struct Record {
     message: Vec<u8>,
     at: usize,
     data: Vec<u8>,
+}
+
+impl Record {
+    /// The name at `offset` in the record's data, where it lies within
+    /// the data (a pointer in it may lead back into the message).
+    fn name(&self, offset: usize) -> Option<String> {
+        within(&self.message, self.at + offset, self.at + self.data.len())
+    }
+}
+
+/// The name at `at` in `message`, where its own bytes end by `end`.
+fn within(message: &[u8], at: usize, end: usize) -> Option<String> {
+    let (name, next) = name_at(message, at)?;
+    (next <= end).then_some(name)
 }
 
 /// The nameservers to ask.
@@ -87,7 +101,12 @@ fn query(id: u16, name: &str, kind: u16) -> Option<Vec<u8>> {
 /// The records of type `kind` the resolver answers for `name` (none: no
 /// answer, or none could be had).
 fn ask(name: &str, kind: u16) -> Vec<Record> {
-    let id = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) & 0xffff) as u16;
+    // (A random id, so an answer can't be guessed at: RFC 5452 9.2.)
+    let mut bytes = [0u8; 2];
+    if getrandom::fill(&mut bytes).is_err() {
+        return Vec::new();
+    }
+    let id = u16::from_be_bytes(bytes);
     let Some(q) = query(id, name, kind) else { return Vec::new() };
     for server in nameservers() {
         let Some(message) = over_udp(server, &q, id) else { continue };
@@ -217,7 +236,7 @@ fn answers(message: &[u8], name: &str, kind: u16) -> Option<Vec<Record>> {
             if t == kind {
                 out.push(Record { message: message.to_vec(), at: data_at, data });
             } else if t == CNAME
-                && let Some((alias, _)) = name_at(message, data_at)
+                && let Some(alias) = within(message, data_at, data_at + len)
             {
                 owners.push(alias);
             }
@@ -270,6 +289,15 @@ mod tests {
         other[7] = 1;
         other.extend_from_slice(&[4, b'e', b'v', b'i', b'l', 0, 0, 15, 0, 1, 0, 0, 1, 0, 0, 4, 0, 1, 0xc0, 12]);
         assert!(answers(&other, "example.org", MX).unwrap().is_empty());
+        // (A name running past its record's length: no name, never the
+        // next record's bytes read as this one's.)
+        let mut over = query(7, "example.org", MX).unwrap();
+        over[2] = 0x81;
+        over[3] = 0x80;
+        over[7] = 1;
+        over.extend_from_slice(&[0xc0, 12, 0, 15, 0, 1, 0, 0, 1, 0, 0, 4, 0, 10, 3, b'm', b'x', b'1', 0xc0, 12]);
+        let records = answers(&over, "example.org", MX).unwrap();
+        assert!(records.len() == 1 && records[0].name(2).is_none());
         // (A pointer to itself, or forwards: no name, not a loop for ever.)
         assert!(name_at(&[0xc0, 0], 0).is_none());
         assert!(name_at(&[0xc0, 2, 0], 0).is_none());

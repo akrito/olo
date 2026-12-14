@@ -87,10 +87,7 @@ impl Conn {
             }
             // (Plain text, as the person chose for one on this computer,
             // Proton Bridge: nothing sent to it leaves the computer.)
-            Submission::Remote(SmtpEndpoint { host, port, security: Security::Plain, .. }) => {
-                crate::plain_to(host)?;
-                Stream::Plain(connect(host, *port)?)
-            }
+            Submission::Remote(SmtpEndpoint { host, port, security: Security::Plain, .. }) => Stream::Plain(crate::plain_to(host, *port)?),
             Submission::Remote(SmtpEndpoint { host, port, security: Security::StartTls, .. }) => Stream::Plain(connect(host, *port)?),
             Submission::Remote(SmtpEndpoint { host, port, security: Security::Tls, pinned }) => crate::tls(host, *port, pinned.as_deref(), connect(host, *port)?)?,
         };
@@ -238,11 +235,15 @@ struct Signer {
 
 impl Signer {
     fn of(account: &Account, auth: &Auth) -> Signer {
+        Signer::through(account, auth, servers::servers_of(account).as_ref())
+    }
+
+    /// Who signs in to `servers`, the account's as read once.
+    fn through(account: &Account, auth: &Auth, servers: Option<&servers::Servers>) -> Signer {
         let auth = auth.clone().for_provider(account.provider);
         match account.provider {
             Provider::Imap => {
-                let servers = servers::servers_of(account);
-                Signer { user: servers.as_ref().map_or_else(|| account.address.clone(), |s| s.smtp_user().to_owned()), auth, who: servers.map_or_else(|| account.address.clone(), |s| s.smtp.host) }
+                Signer { user: servers.map_or_else(|| account.address.clone(), |s| s.smtp_user().to_owned()), auth, who: servers.map_or_else(|| account.address.clone(), |s| s.smtp.host.clone()) }
             }
             p => Signer { user: account.address.clone(), auth, who: p.name().to_owned() },
         }
@@ -253,8 +254,16 @@ impl Signer {
 /// to the account's submission server. Blocking: a worker's. Err: why,
 /// beginning [`MAYBE_SENT`] where that's so.
 pub fn send(account: &Account, auth: &Auth, from: &str, to: &[String], data: &[u8]) -> Result<(), String> {
-    let at = Submission::of(account)?;
-    let signer = Signer::of(account, auth);
+    // (The server, user name and password of one saved version of the
+    // account, read once: never this version's password to the last
+    // one's server.)
+    let (at, signer) = match crate::standin_smtp()? {
+        Some(at) => (Submission::Plain(at), Signer::of(account, auth)),
+        None => {
+            let servers = servers::servers_for(account, auth)?;
+            (Submission::Remote(servers.smtp.clone()), Signer::through(account, auth, Some(&servers)))
+        }
+    };
     match submit(&at, &signer, from, to, data) {
         // (Port 465 unreachable where 587 may not be: a network that lets
         // only the usual one through, for Gmail's and Fastmail's servers,
@@ -342,9 +351,11 @@ fn greeted(at: &Submission, mut c: Conn) -> Result<Conn, Failed> {
 /// Signed in, the way the server offers (EHLO's `AUTH`). Err: why,
 /// nothing sent.
 fn signed_in(signer: &Signer, c: &mut Conn) -> Result<(), Failed> {
+    // (Refused: only the codes of its reply kept, never its words, which
+    // may echo what was sent.)
     let refused = |e: String| -> Failed {
         if e.starts_with('5') || e.starts_with('4') {
-            Failed::new(Trouble::SignIn, &signer.who, format!("{} didn’t take the account’s sign-in for sending ({})", signer.who, crate::tamed(&e))).saying(&e)
+            Failed::new(Trouble::SignIn, &signer.who, format!("{} didn’t take the account’s sign-in for sending{}", signer.who, Failed::code_said(&crate::auth_code(&e)))).coded(&e)
         } else {
             Failed::from(e)
         }
@@ -386,7 +397,7 @@ fn signed_in(signer: &Signer, c: &mut Conn) -> Result<(), Failed> {
                 _ => return Err(refused(format!("{code} {why}"))),
             }
         }
-        Auth::Password(pass) => {
+        Auth::Password(pass) | Auth::Saved(_, pass) => {
             if offered("PLAIN") {
                 c.ask(&format!("AUTH PLAIN {}", b64(&format!("\0{user}\0{pass}"))), &[235]).map_err(refused)?;
             } else if offered("LOGIN") {
@@ -463,7 +474,10 @@ mod tests {
         send_at(&at, &gmail, &Auth::Token(standin::TOKEN.into()), "ada@example.com", &["bob@example.com".into()], msg).unwrap();
         assert_eq!(smtp.sent()[1].user, "ada@example.com");
         let e = send_at(&at, &me, &Auth::Password("wrong".into()), "ada@example.org", &["bob@example.com".into()], msg).unwrap_err();
-        assert!(e.starts_with("Fastmail didn’t take the account’s sign-in for sending"), "{e}");
+        // (Only the codes of the refusal kept: its words may echo what
+        // was sent.)
+        assert!(e.starts_with("Fastmail didn’t take the account’s sign-in for sending (535 5.7.8)"), "{e}");
+        assert!(!e.contains("accepted") && !e.contains("credentials") && !e.contains("failed"), "{e}");
         let e = send_at(&at, &gmail, &Auth::Token("stale".into()), "ada@example.com", &["bob@example.com".into()], msg).unwrap_err();
         assert!(e.starts_with("Gmail didn’t take"), "{e}");
         assert_eq!(smtp.sent().len(), 2, "nothing sent without signing in");

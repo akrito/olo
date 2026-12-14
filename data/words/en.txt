@@ -9886,3 +9886,6 @@ Choose TLS for a server elsewhere. “None” is only for one on this computer.
 Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
 Type the password again.
 The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+{} is set up already.
+Edit that account on the IMAP tab, or type another address.
+Olo couldn’t remove the account. {}

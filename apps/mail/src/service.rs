@@ -56,7 +56,9 @@ pub fn running(store: &Store) -> bool {
 }
 
 enum Ev {
-    Told(String, Told),
+    /// An account's watch says how it's going: its id, and what the
+    /// account reached when the watch began.
+    Told(String, Option<String>, Told),
     Accounts,
     /// What's snoozed changed (the window snoozed one).
     Snoozes,
@@ -143,11 +145,11 @@ pub fn run() -> std::process::ExitCode {
             for a in &accounts {
                 let id = a.id();
                 if !lives.contains_key(&id) {
-                    let (send, told) = (tx.clone(), id.clone());
+                    let (send, told, reach) = (tx.clone(), id.clone(), reaches.get(&id).cloned().flatten());
                     lives.insert(
                         id.clone(),
                         Live::start(a.clone(), store.clone(), move |t| {
-                            let _ = send.send(Ev::Told(told.clone(), t));
+                            let _ = send.send(Ev::Told(told.clone(), reach.clone(), t));
                         }),
                     );
                     workers.insert(id, Worker::start(a.clone(), store.clone()));
@@ -183,7 +185,9 @@ pub fn run() -> std::process::ExitCode {
             },
         };
         match ev {
-            Some(Ev::Told(_, Told::Synced(synced))) => {
+            // (From where an account was before it was moved: let go of.)
+            Some(Ev::Told(id, reach, _)) if reaches.get(&id) != Some(&reach) => {}
+            Some(Ev::Told(_, _, Told::Synced(synced))) => {
                 for (key, m) in synced.new.iter().take(5) {
                     let note = Note::new(m.from.shown())
                         .body(if m.snippet.is_empty() { m.subject.clone() } else { format!("{}\n{}", m.subject, m.snippet) })
@@ -194,7 +198,7 @@ pub fn run() -> std::process::ExitCode {
                     notes.show(None, note);
                 }
             }
-            Some(Ev::Told(id, Told::Failed(e))) => tracing::info!("mail: {id}: {e}"),
+            Some(Ev::Told(id, _, Told::Failed(e))) => tracing::info!("mail: {id}: {e}"),
             Some(Ev::Told(..)) | Some(Ev::Snoozes) | None => {}
             Some(Ev::Accounts) => fresh = true,
             Some(Ev::Woke(s, result)) => {

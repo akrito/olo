@@ -29664,3 +29664,12 @@ Type the password again.
 
 The address, a server or a user name changed, so Olo doesn’t send the saved password there.
 アドレス、サーバ、ユーザ名のいずれかが変わったため、Olo は保存したパスワードをそこへ送りません。
+
+{} is set up already.
+{} はすでに設定されています。
+
+Edit that account on the IMAP tab, or type another address.
+IMAP タブでそのアカウントを編集するか、別のアドレスを入力してください。
+
+Olo couldn’t remove the account. {}
+Oloはアカウントを削除できませんでした。{}

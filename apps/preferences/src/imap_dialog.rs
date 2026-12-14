@@ -148,7 +148,7 @@ impl Pin {
 enum Pass {
     /// Typed now.
     Typed(String),
-    /// The one kept for the account of this id, sent to the very servers
+    /// The one kept under this name for the account's saved version, sent to the very servers
     /// and user names it was kept for.
     Kept(String),
 }
@@ -279,9 +279,10 @@ pub enum DialogMsg {
     /// password, typed or kept). One stopped since is let go of.
     Tried(u64, Option<Result<usize, Refused>>),
     /// The account and its password kept, or why not.
-    Kept(Result<(), String>),
-    /// The certificate a server showed, asked about: trusted, or not.
-    Trust(Which, Untrusted, bool),
+    Kept(Result<(), servers::Saving>),
+    /// The certificate a server showed at the try of that number, at the
+    /// security it was tried with, asked about: trusted, or not.
+    Trust(u64, Which, Security, Untrusted, bool),
 }
 
 pub struct ImapDialog {
@@ -317,6 +318,17 @@ pub struct ImapDialog {
     /// the search: Stop begins no step after the one under way.
     trying: Arc<AtomicBool>,
     attempt: u64,
+    /// The servers of the try waited on or last refused.
+    tried: Option<Servers>,
+}
+
+impl Drop for ImapDialog {
+    /// The window closed however it was (its close box too): what it set
+    /// going is stopped at its next step.
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.trying.store(true, Ordering::SeqCst);
+    }
 }
 
 /// The fields' labels, for where their text begins.
@@ -391,6 +403,7 @@ impl ImapDialog {
             look: 0,
             trying: Arc::new(AtomicBool::new(false)),
             attempt: 0,
+            tried: None,
         };
         let kept = editing.as_ref().and_then(|id| servers::imap_accounts().into_iter().find(|a| a.account().is(id)));
         match kept {
@@ -645,12 +658,13 @@ impl ImapDialog {
         if !typed.is_empty() {
             return Ok(Pass::Typed(typed));
         }
-        let (Some(id), Some(kept)) = (&self.editing, &self.kept) else { return Err(NoPass::Missing) };
+        let (Some(_), Some(kept)) = (&self.editing, &self.kept) else { return Err(NoPass::Missing) };
         let (was, now) = (&kept.servers, servers);
         let same_imap = was.imap.host.eq_ignore_ascii_case(&now.imap.host) && was.imap.port == now.imap.port && was.imap.security == now.imap.security;
         let same_smtp = was.smtp.host.eq_ignore_ascii_case(&now.smtp.host) && was.smtp.port == now.smtp.port && was.smtp.security == now.smtp.security;
         let same_users = was.username == now.username && was.smtp_user() == now.smtp_user();
-        if kept.address.eq_ignore_ascii_case(address) && same_imap && same_smtp && same_users { Ok(Pass::Kept(id.clone())) } else { Err(NoPass::Again) }
+        let Some(secret) = kept.secret.clone() else { return Err(NoPass::Missing) };
+        if kept.address.eq_ignore_ascii_case(address) && same_imap && same_smtp && same_users { Ok(Pass::Kept(secret)) } else { Err(NoPass::Again) }
     }
 
     /// No password to sign in with, said.
@@ -681,12 +695,13 @@ impl ImapDialog {
         self.enable(cx);
         self.attempt += 1;
         self.trying = Arc::new(AtomicBool::new(false));
+        self.tried = Some(servers.clone());
         let (attempt, stop) = (self.attempt, self.trying.clone());
         cx.work(
             move || {
                 let password = match pass {
                     Pass::Typed(p) => Some(p),
-                    Pass::Kept(id) => olo_mail::password(&id),
+                    Pass::Kept(secret) => olo_mail::password(&secret),
                 };
                 password.map(|p| servers::try_servers(&servers, &p, &stop))
             },
@@ -710,12 +725,11 @@ impl ImapDialog {
         cx.invalidate();
     }
 
-    /// Both servers took it: the account listed and its password kept,
-    /// so that a failure part way leaves the account as it was. A
-    /// password typed is kept first; then the list is saved in one write,
-    /// the changed account in place of the old one; only then is a
-    /// password let go of (the old address's). The list not saved, the
-    /// keyring is put back as it was.
+    /// Both servers took it: the account saved
+    /// ([`servers::save_imap_account`]: a password typed is kept under a
+    /// name of its own first, the list then written in one step, and the
+    /// last version's password let go of only after; refused where
+    /// another account has the address).
     fn keep(&mut self, cx: &mut Cx<Self>) {
         let Some(servers) = self.typed(cx) else { return };
         let address = self.text(&self.address, cx);
@@ -724,36 +738,18 @@ impl ImapDialog {
             Ok(p) => p,
             Err(why) => return self.no_password(why),
         };
-        let account = ImapAccount { name, address, servers };
+        let account = ImapAccount { name, address, servers, secret: None };
         let was = self.editing.clone();
         self.stage = Stage::Saving;
         self.enable(cx);
         cx.work(
             move || {
-                let id = account.account().id();
-                let moved = was.as_deref().filter(|w| !account.account().is(w)).map(str::to_owned);
-                match pass {
-                    // (The one kept, for these very servers: nothing to
-                    // put in the keyring.)
-                    Pass::Kept(_) => servers::replace_imap_account(was.as_deref(), account).map_err(|e| e.to_string()),
-                    Pass::Typed(password) => {
-                        let before = if moved.is_none() { olo_mail::password(&id) } else { None };
-                        olo_mail::keep_account_password(&account.account(), &password)?;
-                        if let Err(e) = servers::replace_imap_account(was.as_deref(), account) {
-                            match before {
-                                Some(old) => {
-                                    let _ = olo_mail::keep_password(&id, &old);
-                                }
-                                None => olo_mail::forget_password(&id),
-                            }
-                            return Err(e.to_string());
-                        }
-                        if let Some(old) = moved {
-                            olo_mail::forget_password(&old);
-                        }
-                        Ok(())
-                    }
-                }
+                let typed = match &pass {
+                    Pass::Typed(p) => Some(p.as_str()),
+                    // (The one kept, for these very servers.)
+                    Pass::Kept(_) => None,
+                };
+                servers::save_imap_account(was.as_deref(), account, typed)
             },
             DialogMsg::Kept,
         );
@@ -762,7 +758,7 @@ impl ImapDialog {
     /// The certificate of a server the system doesn't vouch for, asked
     /// about over the dialog: Cancel the default, so Return never trusts
     /// one.
-    fn ask_trust(&mut self, which: Which, u: Untrusted, cx: &mut Cx<Self>) {
+    fn ask_trust(&mut self, which: Which, security: Security, u: Untrusted, cx: &mut Cx<Self>) {
         // (As 2027-03-14 in every language: strftime's month names are
         // English.)
         let until = jiff::Timestamp::from_second(u.not_after).map(|t| t.strftime("%Y-%m-%d").to_string()).unwrap_or_default();
@@ -785,9 +781,9 @@ impl ImapDialog {
             message.push_str(&format!("\n{}: {until}", words::tr("Valid until")));
         }
         message.push_str(&format!("\nSHA-256: {}", Untrusted::shown(&u.sha256)));
-        let send = cx.messenger();
+        let (send, attempt) = (cx.messenger(), self.attempt);
         let _ = olo_kit::widgets::open_alert(cx, "Trust This Certificate?", "warning", &message, &["Trust This Certificate", "Cancel"], move |chosen, _| {
-            send.send(DialogMsg::Trust(which, u.clone(), *chosen == Some(0)));
+            send.send(DialogMsg::Trust(attempt, which, security, u.clone(), *chosen == Some(0)));
         });
     }
 }
@@ -885,7 +881,13 @@ impl View for ImapDialog {
                 self.password.update(cx, |f, cx| f.clear_secret(cx));
                 cx.close_window();
             }
-            DialogMsg::Kept(Err(e)) => {
+            DialogMsg::Kept(Err(servers::Saving::Taken(address))) => {
+                self.stage = Stage::Ready;
+                self.enable(cx);
+                self.status = std::mem::take(&mut self.before);
+                self.problem(Some(Field::Address), olo_kit::tr!("{} is set up already.", address), words::tr("Edit that account on the IMAP tab, or type another address."));
+            }
+            DialogMsg::Kept(Err(servers::Saving::Failed(e))) => {
                 self.stage = Stage::Ready;
                 self.enable(cx);
                 self.status = std::mem::take(&mut self.before);
@@ -897,8 +899,10 @@ impl View for ImapDialog {
                 self.status = std::mem::take(&mut self.before);
                 if let Some(u) = refused.untrusted().cloned() {
                     let which = if matches!(refused, Refused::Imap(_)) { Which::Incoming } else { Which::Outgoing };
+                    // (The security this try used for that server.)
+                    let security = self.tried.as_ref().map_or(Security::Tls, |t| if which == Which::Incoming { t.imap.security } else { t.smtp.security });
                     self.problem(None, olo_kit::tr!("{}’s certificate isn’t one your system trusts.", u.host), words::tr("Nothing was sent to it."));
-                    self.ask_trust(which, u, cx);
+                    self.ask_trust(which, security, u, cx);
                 } else {
                     let (which, main) = match refused {
                         Refused::Imap(_) => (Which::Incoming, words::tr("Olo couldn’t sign in to the incoming server.")),
@@ -914,13 +918,16 @@ impl View for ImapDialog {
                     self.problem(field, main, crate::imap::said(refused.failed()));
                 }
             }
-            DialogMsg::Trust(which, u, yes) => {
-                // (Trusted for the server that showed it, at the port it
-                // showed it on, and only while that's still the one typed:
-                // never for the other server of the same name.)
+            DialogMsg::Trust(attempt, which, tried, u, yes) => {
+                // (Trusted for the try that was refused, the server that
+                // showed it, at the port and security it showed it with,
+                // and only while those are still the ones typed and chosen,
+                // with no other try since: never for the other server of
+                // the same name.)
                 let (fields, security) = if which == Which::Incoming { (&self.incoming, self.imap_security) } else { (&self.outgoing, self.security) };
                 let (host, port) = (self.text(&fields.host, cx), self.text(&fields.port, cx).parse::<u16>().ok());
-                if yes && host.eq_ignore_ascii_case(&u.host) && port == Some(u.port) && security != Security::Plain {
+                let same = attempt == self.attempt && self.stage == Stage::Ready && security == tried && security != Security::Plain;
+                if yes && same && host.eq_ignore_ascii_case(&u.host) && port == Some(u.port) {
                     let pin = Some(Pin { host: u.host.clone(), port: u.port, security, sha256: u.sha256.clone() });
                     match which {
                         Which::Incoming => self.pins.0 = pin,

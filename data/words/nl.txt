@@ -29942,3 +29942,12 @@ Typ het wachtwoord opnieuw.
 
 The address, a server or a user name changed, so Olo doesn’t send the saved password there.
 Het adres, een server of een gebruikersnaam is gewijzigd, dus Olo stuurt het bewaarde wachtwoord daar niet heen.
+
+{} is set up already.
+{} is al ingesteld.
+
+Edit that account on the IMAP tab, or type another address.
+Bewerk dat account op het tabblad IMAP, of typ een ander adres.
+
+Olo couldn’t remove the account. {}
+Olo kon het account niet verwijderen. {}

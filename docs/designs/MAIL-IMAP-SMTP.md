@@ -423,15 +423,19 @@ keeps its height and the dialog keeps its own.
   with what to change and the server's own words: wrong password, a
   host not found, a server that wants OAuth. The dialog closes when
   both servers took the account, and the new row appears on the tab.
-  Cancel is off while the account is being kept. The password typed is
-  kept in the keyring first, then the list is written with the account
-  in place of the old one; if the list can't be written, the keyring
-  is put back as it was, and a password the account no longer uses is
-  removed only after the list is written.
+  Cancel is off while the account is being kept. A password typed is
+  kept in the keyring under a new name for this version of the account
+  first, then the list is written, under a lock, with the account
+  naming it; if the list can't be written, the new password is taken
+  out again, and the last version's password is removed only after the
+  list is written. An address another account has is refused before
+  anything is written. Closing the dialog stops what it set going.
 - **A certificate not trusted** opens a BeOS alert over the dialog (a
   32 pt warning icon, the consequence, issuer, expiry and SHA-256
   fingerprint), with Trust This Certificate and Cancel, which is the
-  default button, so Return never trusts a server by accident.
+  default button, so Return never trusts a server by accident. A Trust
+  counts only for the try that was refused, at the host, port and
+  security it was refused with.
 - Mail's "Add an Account…" opens the tab and this dialog. The one-time
   code watch reads these accounts too, since `olo_mail::accounts()`
   lists them.

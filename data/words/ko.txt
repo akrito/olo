@@ -29664,3 +29664,12 @@ Type the password again.
 
 The address, a server or a user name changed, so Olo doesn’t send the saved password there.
 주소, 서버 또는 사용자 이름이 바뀌어 Olo가 저장된 암호를 그곳으로 보내지 않습니다.
+
+{} is set up already.
+{}은(는) 이미 설정되어 있습니다.
+
+Edit that account on the IMAP tab, or type another address.
+IMAP 탭에서 해당 계정을 편집하거나 다른 주소를 입력하세요.
+
+Olo couldn’t remove the account. {}
+Olo가 계정을 제거하지 못했습니다. {}

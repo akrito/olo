@@ -175,10 +175,15 @@ pub fn sync(account: &Account, store: &Store, cancel: &AtomicBool, progress: &mu
 pub fn sync_in(s: &mut Session, account: &Account, store: &Store, only: Option<&[Role]>, cancel: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<Synced, String> {
     let id = account.id();
     // (Kept from another server, before the account was changed to this
-    // one: let go of, not read as this server's.)
-    if let Some(reach) = crate::servers::reach(account) {
-        store.keep_reach(&id, &reach);
+    // one: let go of, not read as this server's. What this session
+    // reaches is the server it opened, not what the list says now.)
+    let reach = s.reach().map(str::to_owned);
+    if let Some(reach) = &reach {
+        store.keep_reach(&id, reach)?;
     }
+    // (The account moved to another server while this ran: nothing more
+    // of this one's kept as the new one's.)
+    let moved = |store: &Store| reach.as_deref().is_some_and(|r| !store.reach_is(&id, r));
     let kept_folders = store.folders(&id);
     let first = kept_folders.is_empty();
     let listed = only.is_none() || first;
@@ -191,6 +196,9 @@ pub fn sync_in(s: &mut Session, account: &Account, store: &Store, only: Option<&
     for (n, &i) in todo.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
             break;
+        }
+        if moved(store) {
+            return Err(format!("{} moved to another server while it was read: what was read is let go of", account.address));
         }
         progress(Progress { account: id.clone(), folder: folders[i].shown(), done: n, of: todo.len() });
         sync_folder(s, account, store, &folders[i], first, &mut out)?;

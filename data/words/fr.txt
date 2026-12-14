@@ -29946,3 +29946,12 @@ Saisissez à nouveau le mot de passe.
 
 The address, a server or a user name changed, so Olo doesn’t send the saved password there.
 L’adresse, un serveur ou un nom d’utilisateur a changé, donc Olo n’y envoie pas le mot de passe enregistré.
+
+{} is set up already.
+{} est déjà configurée.
+
+Edit that account on the IMAP tab, or type another address.
+Modifiez ce compte dans l’onglet IMAP, ou saisissez une autre adresse.
+
+Olo couldn’t remove the account. {}
+Olo n’a pas pu supprimer le compte. {}

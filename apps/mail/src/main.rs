@@ -361,13 +361,17 @@ pub enum Msg {
     UndoProposal(u64),
     Retry(u64),
     /// What's kept, read (load `n`): the accounts, the book, the drafts.
-    Loaded(u64, Vec<Account>, Arc<Book>, Vec<Snooze>, Vec<Draft>),
+    /// What was read: its number, the accounts and what each reaches
+    /// now ([`olo_mail::servers::reach`]), the book, snoozes and drafts.
+    Loaded(u64, Vec<Account>, HashMap<String, Option<String>>, Arc<Book>, Vec<Snooze>, Vec<Draft>),
     /// What's kept changed (another process, a sync of ours).
     Kept,
     /// The accounts set up changed (Preferences ▸ Integrations).
     Accounts,
-    /// An account's watch (by its id) says how it's going.
-    Told(String, Told),
+    /// An account's watch (by its id, and what the account reached when
+    /// the watch began) says how it's going. One begun for where the
+    /// account was before it was moved is let go of.
+    Told(String, Option<String>, Told),
     /// A message read whole (its key, the revision it was read at: its
     /// copy's UID, or a draft kept here's own), or why not.
     Whole(String, u64, Result<Arc<reader::Read>, String>),
@@ -818,14 +822,16 @@ impl Mail {
         cx.work(
             move || {
                 let accounts = accounts();
+                // (Read here, off the window's thread, with the accounts.)
+                let reaches: HashMap<String, Option<String>> = accounts.iter().map(|a| (a.id(), olo_mail::servers::reach(a))).collect();
                 let mut kept = store.load(&accounts);
                 let snoozed = store.snoozed();
                 let drafts = store.drafts();
                 olo_mail::store::add_local_drafts(&mut kept, &drafts);
                 let book = Arc::new(Book::new(kept, &snoozed, t));
-                (accounts, book, snoozed, drafts)
+                (accounts, reaches, book, snoozed, drafts)
             },
-            move |(accounts, book, snoozed, drafts)| Msg::Loaded(n, accounts, book, snoozed, drafts),
+            move |(accounts, reaches, book, snoozed, drafts)| Msg::Loaded(n, accounts, reaches, book, snoozed, drafts),
         );
     }
 
@@ -836,10 +842,10 @@ impl Mail {
     /// Each account kept in step: its worker for what's asked now, and
     /// its watch (where the session's service isn't keeping it already);
     /// those of accounts gone, let go.
-    fn connect(&mut self, cx: &mut Cx<Self>) {
+    /// `now`: what each account reaches, as last read.
+    fn connect(&mut self, now: HashMap<String, Option<String>>, cx: &mut Cx<Self>) {
         // (An account changed to another server: its worker and watch let
         // go of, and new ones started for where it is now.)
-        let now: HashMap<String, Option<String>> = self.accounts.iter().map(|a| (a.id(), olo_mail::servers::reach(a))).collect();
         let same = |a: &String| now.get(a).is_some_and(|r| self.reaches.get(a) == Some(r));
         self.workers.retain(|a, _| same(a));
         self.lives.retain(|(a, _)| same(a));
@@ -858,10 +864,11 @@ impl Mail {
             if !self.served && !self.lives.iter().any(|(x, _)| *x == id) {
                 let send = cx.messenger();
                 let told = id.clone();
+                let reach = self.reaches.get(&id).cloned().flatten();
                 self.lives.push((
                     id,
                     Live::start(a.clone(), self.store.clone(), move |t| {
-                        send.send(Msg::Told(told.clone(), t));
+                        send.send(Msg::Told(told.clone(), reach.clone(), t));
                     }),
                 ));
             }
@@ -1997,9 +2004,10 @@ impl Mail {
             for (id, w) in &self.workers {
                 let send = cx.messenger();
                 let id = id.clone();
+                let reach = self.reaches.get(&id).cloned().flatten();
                 w.ask(Job::Sync {
                     reply: Box::new(move |r| {
-                        send.send(Msg::Told(id, r.map_or_else(Told::Failed, Told::Synced)));
+                        send.send(Msg::Told(id, reach, r.map_or_else(Told::Failed, Told::Synced)));
                     }),
                 });
             }
@@ -2595,7 +2603,7 @@ impl View for Mail {
 
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
-            Msg::Loaded(n, accounts, book, snoozed, drafts) => {
+            Msg::Loaded(n, accounts, reaches, book, snoozed, drafts) => {
                 self.loaded_n = n;
                 let first = self.loading;
                 self.loading = false;
@@ -2631,8 +2639,11 @@ impl View for Mail {
                 for k in stale {
                     self.reading.forget(&k);
                 }
-                if changed_accounts || first {
-                    self.connect(cx);
+                // (An account moved to another server is the same account,
+                // by its address: what it reaches says it moved.)
+                let moved = reaches != self.reaches;
+                if changed_accounts || first || moved {
+                    self.connect(reaches, cx);
                 }
                 let restored = first && self.quiet_open;
                 self.refresh(cx);
@@ -2689,7 +2700,7 @@ impl View for Mail {
                 // store's own folder, watched. The window's watches let go
                 // of, or started.)
                 if service::running(&self.store) != self.served {
-                    self.connect(cx);
+                    self.connect(self.reaches.clone(), cx);
                 }
                 self.load(cx);
                 return;
@@ -2698,7 +2709,10 @@ impl View for Mail {
                 self.load(cx);
                 return;
             }
-            Msg::Told(id, told) => {
+            // (From where the account was before it was moved, or from an
+            // account gone: let go of.)
+            Msg::Told(id, reach, _) if self.reaches.get(&id) != Some(&reach) => {}
+            Msg::Told(id, _, told) => {
                 let s = self.standing.entry(id.clone()).or_default();
                 match told {
                     Told::Progress(p) => s.progress = Some(p),

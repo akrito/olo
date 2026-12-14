@@ -30501,3 +30501,12 @@ Type the password again.
 
 The address, a server or a user name changed, so Olo doesn’t send the saved password there.
 Изменился адрес, сервер или имя пользователя, поэтому Olo не отправляет туда сохранённый пароль.
+
+{} is set up already.
+{} уже настроен.
+
+Edit that account on the IMAP tab, or type another address.
+Измените эту учётную запись на вкладке IMAP или введите другой адрес.
+
+Olo couldn’t remove the account. {}
+Olo не удалось удалить учётную запись. {}

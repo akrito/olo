@@ -9957,8 +9957,11 @@ lint at a time).
   the list, reads "Name · Can't sign in" in error red over the reason
   in grey, said once, and has Edit Account… over its Status cell
   (`over_cell`). The reason is the refusal's kind in the person's
-  language (`imap::said` of an `olo_mail::Failed`), with the server's
-  own reply for a refused sign-in. Below are Add an IMAP Account…,
+  language (`imap::said` of an `olo_mail::Failed`), with only the
+  code of the server's reply for a refused sign-in (`auth_code`:
+  IMAP's `AUTHENTICATIONFAILED`, SMTP's `535 5.7.8`; its words may echo
+  what was sent). A row stays until its Remove is saved; where the list
+  or the keyring refuses, why is said under the list in error red. Below are Add an IMAP Account…,
   Edit Account…, Remove Account, `Checked HH:MM` and Check Again.
   Remove Account is confirmed under the list in a `widgets::alert_card`
   (Cancel the default, for Return and Escape); each account is tried as
@@ -31629,8 +31632,20 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   its `Servers`: IMAP's `Endpoint`, SMTP's `SmtpEndpoint` with its
   `Security`, the user names, `SentCopy`), kept in `mail-imap.json`
   beside `mail-accounts.json` and listed by `accounts()` with the
-  others (`Provider::Imap`; its password in the keyring under the
-  account's id). Each endpoint has its `Security`: IMAP is TLS on 993,
+  others (`Provider::Imap`). Each saved version of an account has its
+  password in the keyring under a name of its own
+  (`ImapAccount::secret`, the id and 64 random bits): `auth_of` gives
+  `Auth::Saved(name, password)`, and `servers_for` refuses it the
+  servers of any later version, so a reader that read the list before
+  an edit never sends the old password to the new server.
+  `save_imap_account` saves under a lock (a process mutex and
+  `File::lock` on `mail-imap.json.lock`): it refuses an address another
+  account has (`Saving::Taken`), keeps a typed password under a new
+  name, writes the list, and lets go of the last version's password
+  only then (the list not written, the new one is taken out again, and
+  either failure is said). `remove_imap_account` writes the list
+  without the account first, then takes its password out, and says if
+  that fails. Each endpoint has its `Security`: IMAP is TLS on 993,
   never STARTTLS (it has been attacked too often to be worth keeping);
   SMTP is TLS or STARTTLS. `Security::Plain` ("None, this computer
   only") is the person's explicit choice for a server on this computer
@@ -31639,13 +31654,15 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   a host name never makes a connection plain by itself. The list is
   read with its errors (`read_imap_accounts`: a file that can't be
   parsed is an error, never an empty list to save over) and written
-  whole to a temporary file, synced and renamed into place;
-  `replace_imap_account` swaps the edited account for the old one in
-  that one write. `reach` names what an account reaches (host, port,
+  whole to a temporary file, synced and renamed into place. `reach` names what an account reaches (host, port,
   security and user name of its IMAP server): Mail's store keeps it
   beside the account's files (`Store::keep_reach`) and forgets what it
   kept when it changes, and the app and the service start the account's
-  worker and watches again then. `try_servers` signs in to both and
+  worker and watches again then. A session carries the reach it opened
+  (`Session::reach`): a sync keeps what it reads as that server's, and
+  stops when the store's mark has moved on (`Store::reach_is`). Each
+  watch's and worker's messages carry the reach they began with, and
+  the app and the service drop those of a reach no longer current. `try_servers` signs in to both and
   lists the mailboxes, nothing sent, and hears a stop flag between its
   steps (`Trouble::Stopped`); a refusal (`Refused`, which server)
   carries a `Failed`: what kind of trouble it was (`Trouble`: not
@@ -31683,8 +31700,15 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   mailbox.org), SRV records (RFC 6186), and last the usual names
   greeted in parallel. The autoconfig file is asked of the address's
   domain alone (the address isn't sent), over HTTPS with at most three
-  redirects, each to HTTPS on a public address; its `emailProvider`
-  must name the address's domain. A server any step names on a private
+  redirects, each to HTTPS on a public address; the domain must be a
+  plain host name before it goes in a URL. Its `emailProvider` must
+  name the address's domain, and only that block's servers are read;
+  the address's parts go in user names only, and a host name holding
+  any other placeholder is refused. The HTTPS fetch connects only to
+  the addresses its own lookup checked (`PublicResolver`, wrapping
+  ureq's), and the guessing step greets only the public addresses
+  checked (`public_addrs`), so a name that answers differently a
+  second time reaches nothing private. A server any step names on a private
   or loopback address is left out (`public`, `public_ip`), and one the
   domain's file or DNS names at another domain is shown with a warning
   before anything is sent to it (`elsewhere`). Thunderbird's ISPDB isn't asked: asking sends
@@ -31696,9 +31720,10 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   `Net` of closures, so the tests give it a world of their own.
   `dns` is a minimal MX and SRV resolver (UDP, TCP on truncation,
   `/etc/resolv.conf`'s servers) that takes an answer only as RFC 5452
-  says: a response to a standard query with the same id, the question
+  says: a response to a standard query with the same random id, the question
   asked (name, type, class IN), records owned by that name or a CNAME
-  reached from it, compression pointers followed only backwards, and
+  reached from it, a name in a record ending within that record,
+  compression pointers followed only backwards, and
   an answer still cut short after TCP taken as none.
 - **`cert`**: a certificate the person trusted, pinned by its SHA-256
   for one endpoint (host and port), is accepted there as an exception;

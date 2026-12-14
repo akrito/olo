@@ -28,7 +28,6 @@ fn an_imap_account() {
         imap.mailbox_of(address, name, flags);
     }
     let smtp = Smtp::start_with(Some(imap.clone()));
-    olo_mail::use_standins(imap.address(), smtp.address());
 
     let home = ImapAccount {
         name: "mailbox.org".into(),
@@ -40,9 +39,33 @@ fn an_imap_account() {
             smtp_username: None,
             sent_copy: SentCopy::Detect,
         },
+        secret: None,
     };
     servers::keep_imap_account(home.clone()).unwrap();
     let account = home.account();
+
+    // Each saved version's password under a name of its own: a reader
+    // holding the last version's password is refused the next version's
+    // servers, and the last password is let go of once the new one is
+    // listed.
+    servers::save_imap_account(Some(&account.id()), home.clone(), Some("first password")).unwrap();
+    let first = servers::imap_account_of(&account).unwrap().secret.unwrap();
+    assert_eq!(olo_mail::password(&first).as_deref(), Some("first password"));
+    let held = olo_mail::Auth::Saved(first.clone(), "first password".into());
+    assert!(servers::servers_for(&account, &held).is_ok());
+    let moved = ImapAccount { servers: Servers { imap: Endpoint { host: "imap.elsewhere.example".into(), ..home.servers.imap.clone() }, ..home.servers.clone() }, ..home.clone() };
+    servers::save_imap_account(Some(&account.id()), moved, Some("second password")).unwrap();
+    let second = servers::imap_account_of(&account).unwrap().secret.unwrap();
+    assert_ne!(first, second);
+    assert!(servers::servers_for(&account, &held).is_err(), "the last version's password sent to the new server");
+    assert_eq!((olo_mail::password(&first), olo_mail::password(&second).as_deref()), (None, Some("second password")));
+    // (Another account of the same address: refused, nothing written.)
+    let before = std::fs::read(servers::path()).unwrap();
+    let twin = ImapAccount { name: "Twin".into(), ..home.clone() };
+    assert!(matches!(servers::save_imap_account(None, twin, Some("twin")), Err(servers::Saving::Taken(_))));
+    assert_eq!(std::fs::read(servers::path()).unwrap(), before);
+    servers::save_imap_account(Some(&account.id()), home.clone(), None).unwrap();
+    olo_mail::use_standins(imap.address(), smtp.address());
     assert_eq!(olo_mail::accounts(), std::slice::from_ref(&account), "listed with the others");
     assert_eq!(servers::name_of(&account), "mailbox.org");
 
@@ -103,12 +126,13 @@ fn an_imap_account() {
 
     // A refusal says what kind it is, which Preferences says in the
     // person's language and frames the field by: a wrong password is a
-    // sign-in refused, with the server's own reply kept; a port where
-    // nothing listens is a server that didn't answer.
+    // sign-in refused, with only the code of the server's reply kept (its
+    // words may echo what was sent); a port where nothing listens is a
+    // server that didn't answer.
     match servers::try_servers(&bridge, "wrong", &go) {
         Err(servers::Refused::Imap(f)) => {
-            assert_eq!(f.trouble, Trouble::SignIn, "{f:?}");
-            assert!(f.said.starts_with("NO"), "the server's reply kept: {f:?}");
+            assert_eq!((f.trouble, f.said.as_str()), (Trouble::SignIn, "AUTHENTICATIONFAILED"), "{f:?}");
+            assert!(!f.why.contains("Invalid credentials"), "the server's words kept: {f:?}");
         }
         other => panic!("a wrong password taken: {other:?}"),
     }

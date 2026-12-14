@@ -599,20 +599,29 @@ impl Store {
         }
     }
 
-    /// What's kept of `account` is of `reach` (its server, port, security
-    /// and user name, [`crate::servers::reach`]): kept of another, it's
-    /// let go of first, so mail of the server it was changed from is
-    /// never read as this one's.
-    pub fn keep_reach(&self, account: &str, reach: &str) {
+    /// Mail of `account` kept from now on as `reach`'s
+    /// ([`crate::servers::reach`]): what was kept as another's is
+    /// forgotten first, so an account moved to another server never shows
+    /// the last one's mail as its own. Err where it couldn't be forgotten,
+    /// or the mark not written: nothing is kept then.
+    pub fn keep_reach(&self, account: &str, reach: &str) -> Result<(), String> {
         let file = self.dir(account).join("reach");
         match std::fs::read_to_string(&file) {
-            Ok(was) if was == reach => return,
-            Ok(_) => self.forget_account(account),
+            Ok(was) if was == reach => return Ok(()),
+            Ok(_) => match std::fs::remove_dir_all(self.dir(account)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("what was kept of {account} couldn’t be let go of ({e})")),
+                _ => {}
+            },
             Err(_) => {}
         }
-        if Store::make_dir(&self.dir(account)).is_ok() {
-            let _ = std::fs::write(&file, reach);
-        }
+        Store::make_dir(&self.dir(account)).map_err(|e| e.to_string())?;
+        std::fs::write(&file, reach).map_err(|e| e.to_string())
+    }
+
+    /// Whether `account`'s mail is kept as `reach`'s now: no longer once
+    /// the account has been moved to another server.
+    pub fn reach_is(&self, account: &str, reach: &str) -> bool {
+        std::fs::read_to_string(self.dir(account).join("reach")).is_ok_and(|r| r == reach)
     }
 
     /// What's kept of an account let go of (it's no longer set up).
@@ -888,11 +897,12 @@ mod tests {
         // (An account moved to another server: what was kept of the old
         // one is forgotten, never shown as the new one's; the same server
         // keeps it.)
-        s.keep_reach(ada, "imap.one.example:993:Tls:ada");
-        s.keep_reach(ada, "imap.one.example:993:Tls:ada");
+        s.keep_reach(ada, "imap.one.example:993:Tls:ada").unwrap();
+        s.keep_reach(ada, "imap.one.example:993:Tls:ada").unwrap();
         assert_eq!(s.folders(ada), folders);
-        s.keep_reach(ada, "imap.two.example:993:Tls:ada");
+        s.keep_reach(ada, "imap.two.example:993:Tls:ada").unwrap();
         assert!(s.folders(ada).is_empty());
+        assert!(s.reach_is(ada, "imap.two.example:993:Tls:ada") && !s.reach_is(ada, "imap.one.example:993:Tls:ada"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

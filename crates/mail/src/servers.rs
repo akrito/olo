@@ -1,8 +1,12 @@
 //! Accounts on any IMAP server (Preferences ▸ Integrations ▸ IMAP):
 //! each with the servers it reads and sends through, kept in a list of
-//! its own beside `mail.json` (`mail-imap.json`, nothing secret in it),
-//! its password in the login keyring under the account's id. Gmail's and
-//! Fastmail's servers are known, and come from [`Provider`]'s constants.
+//! its own beside `mail.json` (`mail-imap.json`, nothing secret in it).
+//! Each saved version of an account has its password in the login
+//! keyring under a name of its own ([`ImapAccount::secret`]), so a
+//! password and the servers it goes to are always read from one version:
+//! a reader holding the last version never gets the next one's password.
+//! Gmail's and Fastmail's servers are known, and come from [`Provider`]'s
+//! constants.
 //!
 //! IMAP is spoken over TLS from the first byte only (port 993): Olo has
 //! no IMAP STARTTLS. Sending takes TLS on 465, or STARTTLS on 587 where a
@@ -125,6 +129,10 @@ pub struct ImapAccount {
     pub name: String,
     pub address: String,
     pub servers: Servers,
+    /// The keyring's name for this version's password (None: none kept).
+    /// A new one for each password typed ([`save_imap_account`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
 }
 
 impl ImapAccount {
@@ -177,35 +185,149 @@ pub fn save_imap_accounts(accounts: &[ImapAccount]) -> io::Result<()> {
     Ok(())
 }
 
-/// `account` put in the list: in place of `was` (its id, where an account
-/// being changed had another) or of the one of its own id, else added.
-/// One write: the list has either the old account or the new one.
-pub fn replace_imap_account(was: Option<&str>, account: ImapAccount) -> io::Result<()> {
-    let mut all = read_imap_accounts()?;
-    let id = account.account().id();
-    let old = was.unwrap_or(&id);
-    let at = all.iter().position(|a| a.account().is(old)).or_else(|| all.iter().position(|a| a.account().is(&id)));
-    all.retain(|a| !a.account().is(old) && !a.account().is(&id));
-    match at {
-        Some(i) => all.insert(i.min(all.len()), account),
-        None => all.push(account),
+/// Why an account wasn't saved or removed.
+#[derive(Debug)]
+pub enum Saving {
+    /// Another account of the list has that address.
+    Taken(String),
+    /// The list or the keyring couldn't be read or written: what was
+    /// done, and what couldn't be undone, said.
+    Failed(String),
+}
+
+impl std::fmt::Display for Saving {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Saving::Taken(address) => write!(f, "{address} is set up already"),
+            Saving::Failed(why) => f.write_str(why),
+        }
     }
-    save_imap_accounts(&all)
 }
 
-/// `account` added, or put in place of the one of its id.
+/// One change of the list at a time: this process's threads, and any
+/// other process (Preferences' windows), by a lock on a file beside it.
+fn changing<T>(change: impl FnOnce() -> Result<T, Saving>) -> Result<T, Saving> {
+    static HERE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _here = HERE.lock().unwrap_or_else(|e| e.into_inner());
+    let lock_path = path().with_extension("json.lock");
+    if let Some(dir) = lock_path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Saving::Failed(e.to_string()))?;
+    }
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path).map_err(|e| Saving::Failed(e.to_string()))?;
+    file.lock().map_err(|e| Saving::Failed(e.to_string()))?;
+    let out = change();
+    let _ = file.unlock();
+    out
+}
+
+/// A new name in the keyring for a version of `id`'s password: the id
+/// and 64 random bits, never one used before.
+fn new_secret(id: &str) -> Result<String, Saving> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).map_err(|e| Saving::Failed(e.to_string()))?;
+    Ok(format!("{id}#{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()))
+}
+
+/// `account` saved: added, or in place of `was` (the id of the account
+/// being changed). With `password`, a password typed: kept under a new
+/// name first, then the list written in one step with the account naming
+/// it, and only then the last version's password let go of; the list not
+/// written, the new password is let go of again and the old one stays.
+/// Without, the account keeps `was`'s password (the caller sends that
+/// only to the servers it was saved for). Refused, nothing written, where
+/// another account of the list has the address. Blocking.
+pub fn save_imap_account(was: Option<&str>, mut account: ImapAccount, password: Option<&str>) -> Result<(), Saving> {
+    changing(|| {
+        let mut all = read_imap_accounts().map_err(|e| Saving::Failed(e.to_string()))?;
+        let id = account.account().id();
+        if all.iter().any(|a| a.account().is(&id)) && was.is_none_or(|w| !w.eq_ignore_ascii_case(&id)) {
+            return Err(Saving::Taken(account.address.clone()));
+        }
+        let old = was.and_then(|w| all.iter().find(|a| a.account().is(w)).cloned());
+        if was.is_some() && old.is_none() {
+            return Err(Saving::Failed(format!("{} isn’t set up any more", account.address)));
+        }
+        let staged = match password {
+            Some(p) => {
+                let key = new_secret(&id)?;
+                crate::keep_password(&key, p).map_err(Saving::Failed)?;
+                Some(key)
+            }
+            None => None,
+        };
+        account.secret = staged.clone().or_else(|| old.as_ref().and_then(|o| o.secret.clone()));
+        let at = was.and_then(|w| all.iter().position(|a| a.account().is(w)));
+        all.retain(|a| was.is_none_or(|w| !a.account().is(w)));
+        match at {
+            Some(i) => all.insert(i.min(all.len()), account),
+            None => all.push(account),
+        }
+        if let Err(e) = save_imap_accounts(&all) {
+            let mut why = format!("the list of accounts couldn’t be saved ({e})");
+            if let Some(key) = &staged
+                && let Err(f) = crate::forget_secret(key)
+            {
+                why.push_str(&format!("; the new password couldn’t be taken out of the keyring again ({f})"));
+            }
+            return Err(Saving::Failed(why));
+        }
+        // (The list names the new password now: the last one let go of.)
+        if staged.is_some()
+            && let Some(key) = old.and_then(|o| o.secret)
+            && let Err(e) = crate::forget_secret(&key)
+        {
+            tracing::warn!("mail: the account’s last password couldn’t be taken out of the keyring ({e})");
+        }
+        Ok(())
+    })
+}
+
+/// `account` added, or put in place of the one of its id, with no
+/// password of its own (a test's, whose sign-in is its stand-in's).
 pub fn keep_imap_account(account: ImapAccount) -> io::Result<()> {
-    replace_imap_account(None, account)
+    let id = account.account().id();
+    let was = imap_accounts().iter().any(|a| a.account().is(&id)).then_some(id);
+    save_imap_account(was.as_deref(), account, None).map_err(|e| io::Error::other(e.to_string()))
 }
 
-/// The account of `id` off the list, and its password out of the keyring
-/// once the list without it is saved. Blocking.
-pub fn remove_imap_account(id: &str) -> io::Result<()> {
-    let mut all = read_imap_accounts()?;
-    all.retain(|a| !a.account().is(id));
-    save_imap_accounts(&all)?;
-    crate::forget_password(id);
-    Ok(())
+/// The account of `id` off the list, then its password out of the
+/// keyring. Err, and the account still listed, where the list couldn't
+/// be written; Err too where the password couldn't be taken out after
+/// (the account is off the list then). Blocking.
+pub fn remove_imap_account(id: &str) -> Result<(), Saving> {
+    changing(|| {
+        let mut all = read_imap_accounts().map_err(|e| Saving::Failed(e.to_string()))?;
+        let gone: Vec<ImapAccount> = all.iter().filter(|a| a.account().is(id)).cloned().collect();
+        all.retain(|a| !a.account().is(id));
+        save_imap_accounts(&all).map_err(|e| Saving::Failed(format!("the list of accounts couldn’t be saved ({e})")))?;
+        for key in gone.into_iter().filter_map(|a| a.secret) {
+            crate::forget_secret(&key).map_err(|e| Saving::Failed(format!("the account is removed, but its password couldn’t be taken out of the keyring ({e})")))?;
+        }
+        Ok(())
+    })
+}
+
+/// The listed account `account` is, as saved now.
+pub fn imap_account_of(account: &Account) -> Option<ImapAccount> {
+    imap_accounts().into_iter().find(|a| a.account() == *account || a.account().is(&account.id()))
+}
+
+/// The servers `account` is reached through with `auth`: those of the
+/// saved version whose password `auth` is (Err where the account has
+/// been saved again since, so a version's password never goes to
+/// another version's servers), else [`servers_of`]'s.
+pub fn servers_for(account: &Account, auth: &crate::Auth) -> Result<Servers, String> {
+    let gone = || format!("{} isn’t set up any more", account.address);
+    if account.provider != Provider::Imap {
+        return servers_of(account).ok_or_else(gone);
+    }
+    let kept = imap_account_of(account).ok_or_else(gone)?;
+    if let crate::Auth::Saved(key, _) = auth
+        && kept.secret.as_deref() != Some(key.as_str())
+    {
+        return Err(format!("{}’s settings changed while Mail was connecting: it tries again", account.address));
+    }
+    Ok(kept.servers)
 }
 
 /// What an IMAP account's mail kept on this computer belongs to: its
@@ -214,10 +336,15 @@ pub fn remove_imap_account(id: &str) -> io::Result<()> {
 /// numbering, let go of rather than read as this one's. None for Gmail
 /// and Fastmail, whose servers don't change.
 pub fn reach(account: &Account) -> Option<String> {
+    reach_of(account, &servers_of(account)?)
+}
+
+/// What `account` reaches through `servers` ([`reach`]).
+pub fn reach_of(account: &Account, servers: &Servers) -> Option<String> {
     if account.provider != Provider::Imap {
         return None;
     }
-    let s = servers_of(account)?;
+    let s = servers;
     Some(format!("{}:{}:{:?}:{}", s.imap.host.to_ascii_lowercase(), s.imap.port, s.imap.security, s.username))
 }
 
@@ -225,7 +352,7 @@ pub fn reach(account: &Account) -> Option<String> {
 /// known ones, an IMAP account's from its list (None: it isn't listed).
 pub fn servers_of(account: &Account) -> Option<Servers> {
     match account.provider {
-        Provider::Imap => imap_accounts().into_iter().find(|a| a.account() == *account || a.account().is(&account.id())).map(|a| a.servers),
+        Provider::Imap => imap_account_of(account).map(|a| a.servers),
         p => Some(Servers {
             imap: Endpoint { host: p.host().to_owned(), port: IMAPS, security: Security::Tls, pinned: None },
             smtp: SmtpEndpoint { host: p.smtp_host().to_owned(), port: SUBMISSIONS, security: Security::Tls, pinned: None },

@@ -124,11 +124,7 @@ const GREET: Duration = Duration::from_secs(6);
 /// computer, in a private or shared network, link-local or unspecified.
 /// A name that has no address isn't.
 pub fn public(host: &str) -> bool {
-    use std::net::{IpAddr, ToSocketAddrs};
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    let Ok(addrs) = (host, 443).to_socket_addrs() else { return false };
-    let addrs: Vec<IpAddr> = addrs.map(|a| a.ip()).collect();
-    !addrs.is_empty() && addrs.iter().all(|ip| public_ip(*ip))
+    public_addrs(host, 443).is_some()
 }
 
 /// Whether `ip` is a public address.
@@ -160,13 +156,41 @@ pub fn public_ip(ip: std::net::IpAddr) -> bool {
 /// The most redirects a domain's file is followed through.
 const REDIRECTS: usize = 3;
 
+/// ureq's own name lookup, with every address checked: a name with one
+/// that isn't public ([`public_ip`]) is no host at all. The addresses
+/// connected to are the ones checked, so a name can't answer one way
+/// when checked and another when used; the TLS name stays the host's.
+#[derive(Debug, Default)]
+struct PublicResolver(ureq::unversioned::resolver::DefaultResolver);
+
+impl ureq::unversioned::resolver::Resolver for PublicResolver {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: ureq::unversioned::transport::NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let addrs = self.0.resolve(uri, config, timeout)?;
+        if addrs.iter().all(|a| public_ip(a.ip())) { Ok(addrs) } else { Err(ureq::Error::HostNotFound) }
+    }
+}
+
+/// `host`'s addresses on `port`, where every one is public; None
+/// otherwise (or where it has none). What's connected to is these.
+fn public_addrs(host: &str, port: u16) -> Option<Vec<std::net::SocketAddr>> {
+    use std::net::ToSocketAddrs;
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let addrs: Vec<std::net::SocketAddr> = (host, port).to_socket_addrs().ok()?.collect();
+    (!addrs.is_empty() && addrs.iter().all(|a| public_ip(a.ip()))).then_some(addrs)
+}
+
 /// A page over HTTPS, at most 1 MB of it: from a public address only,
 /// through at most [`REDIRECTS`] redirects, each to HTTPS on a public
 /// address too.
 fn fetch(url: &str) -> Option<String> {
     olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let config = ureq::Agent::config_builder()
         .tls_config(tls)
         .user_agent("Olo Mail")
         .timeout_global(Some(Duration::from_secs(10)))
@@ -174,8 +198,9 @@ fn fetch(url: &str) -> Option<String> {
         .https_only(true)
         // (Each redirect looked at here, before it's followed.)
         .max_redirects(0)
-        .build()
-        .into();
+        .build();
+    // (Connected only to the public addresses its own lookup checked.)
+    let agent = ureq::Agent::with_parts(config, ureq::unversioned::transport::DefaultConnector::new(), PublicResolver::default());
     let mut url = url.to_owned();
     for _ in 0..=REDIRECTS {
         let authority = url.strip_prefix("https://")?.split(['/', '?', '#']).next()?;
@@ -184,7 +209,7 @@ fn fetch(url: &str) -> Option<String> {
             Some(v6) => v6.split(']').next()?,
             None => at.split(':').next()?,
         };
-        if !public(name) {
+        if !host_name(name) {
             return None;
         }
         let resp = agent.get(&url).call().ok()?;
@@ -211,7 +236,9 @@ fn greets(probe: Probe) -> bool {
     let (host, port) = match &probe {
         Probe::Imap(h, p) | Probe::Smtp(h, p, _) => (h.clone(), *p),
     };
-    let Ok(addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port)) else { return false };
+    // (Only to the public addresses checked: never one on the person's
+    // own network, whatever the name says next time it's asked.)
+    let Some(addrs) = public_addrs(&host, port) else { return false };
     let Some(socket) = addrs.into_iter().find_map(|a| std::net::TcpStream::connect_timeout(&a, GREET).ok()) else { return false };
     let _ = socket.set_read_timeout(Some(GREET));
     let _ = socket.set_write_timeout(Some(GREET));
@@ -290,7 +317,16 @@ fn known() -> &'static [Known] {
 fn parts(address: &str) -> Option<(&str, String)> {
     let (local, domain) = address.trim().rsplit_once('@')?;
     let domain = domain.trim_end_matches('.').to_ascii_lowercase();
-    (!local.is_empty() && domain.contains('.')).then_some((local, domain))
+    (!local.is_empty() && host_name(&domain)).then_some((local, domain))
+}
+
+/// Whether `name` is a host name as DNS has them: dot-separated labels
+/// of letters, digits and inner hyphens, 63 bytes each, 253 in all, at
+/// least two of them. Nothing else goes in a URL or a DNS question.
+fn host_name(name: &str) -> bool {
+    name.len() <= 253
+        && name.split('.').count() >= 2
+        && name.split('.').all(|l| !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
 }
 
 /// "host:port[:starttls]".
@@ -337,7 +373,10 @@ fn from_known(k: &Known, address: &str, from: Source) -> Option<Found> {
 pub fn from_config(xml: &str, address: &str) -> Option<(Servers, Option<String>)> {
     let doc = roxmltree::Document::parse(xml).ok()?;
     let (local, domain) = parts(address)?;
+    // (The address's parts go in user names only; a host name is the
+    // file's own, or the address's domain.)
     let fill = |s: &str| s.replace("%EMAILADDRESS%", address).replace("%EMAILLOCALPART%", local).replace("%EMAILDOMAIN%", &domain);
+    let host = |s: &str| Some(s.replace("%EMAILDOMAIN%", &domain)).filter(|h| host_name(h));
     let text = |n: roxmltree::Node, tag: &str| n.children().find(|c| c.has_tag_name(tag)).and_then(|c| c.text()).map(|t| t.trim().to_owned());
     let provider = doc.descendants().find(|n| n.has_tag_name("emailProvider"))?;
     // (The file counts for the domain it names: one served for another
@@ -350,11 +389,13 @@ pub fn from_config(xml: &str, address: &str) -> Option<(Servers, Option<String>)
         let auths: Vec<String> = n.children().filter(|c| c.has_tag_name("authentication")).filter_map(|c| c.text()).map(|t| t.trim().to_ascii_lowercase()).collect();
         auths.is_empty() || auths.iter().any(|a| a == "password-cleartext" || a == "plain" || a == "password-encrypted")
     };
-    let imap = doc
-        .descendants()
+    // (Servers of the provider block that names the domain, and of no
+    // other in the file.)
+    let imap = provider
+        .children()
         .filter(|n| n.has_tag_name("incomingServer") && n.attribute("type") == Some("imap"))
         .find(|n| text(*n, "socketType").is_some_and(|t| t.eq_ignore_ascii_case("SSL")) && password_ok(*n))?;
-    let smtps: Vec<roxmltree::Node> = doc.descendants().filter(|n| n.has_tag_name("outgoingServer") && n.attribute("type") == Some("smtp") && password_ok(*n)).collect();
+    let smtps: Vec<roxmltree::Node> = provider.children().filter(|n| n.has_tag_name("outgoingServer") && n.attribute("type") == Some("smtp") && password_ok(*n)).collect();
     let smtp = smtps
         .iter()
         .find(|n| text(**n, "socketType").is_some_and(|t| t.eq_ignore_ascii_case("SSL")))
@@ -363,8 +404,8 @@ pub fn from_config(xml: &str, address: &str) -> Option<(Servers, Option<String>)
     let username = fill(&text(imap, "username").unwrap_or_else(|| address.to_owned()));
     let smtp_user = fill(&text(*smtp, "username").unwrap_or_else(|| username.clone()));
     let servers = Servers {
-        imap: Endpoint { host: fill(&text(imap, "hostname")?), port: text(imap, "port")?.parse().ok()?, security: Security::Tls, pinned: None },
-        smtp: SmtpEndpoint { host: fill(&text(*smtp, "hostname")?), port: text(*smtp, "port")?.parse().ok()?, security, pinned: None },
+        imap: Endpoint { host: host(&text(imap, "hostname")?)?, port: text(imap, "port")?.parse().ok()?, security: Security::Tls, pinned: None },
+        smtp: SmtpEndpoint { host: host(&text(*smtp, "hostname")?)?, port: text(*smtp, "port")?.parse().ok()?, security, pinned: None },
         smtp_username: (smtp_user != username).then_some(smtp_user),
         username,
         sent_copy: SentCopy::Detect,
@@ -577,6 +618,16 @@ mod tests {
             r#"<incomingServer type="imap"><hostname>imap.example.org</hostname><port>143</port><socketType>plain</socketType>"#,
         );
         assert!(from_config(&only_starttls, "ada@example.org").is_none());
+        // (Servers only from the block that names the domain: another
+        // provider's in the same file aren't this address's.)
+        let two = CONFIG
+            .replace("<emailProvider id=\"example.org\"><domain>example.org</domain>", "<emailProvider id=\"other\"><domain>other.example</domain>")
+            .replace("</emailProvider></clientConfig>", "</emailProvider><emailProvider id=\"example.org\"><domain>example.org</domain></emailProvider></clientConfig>");
+        assert!(from_config(&two, "ada@example.org").is_none(), "another provider's servers taken");
+        // (The address's parts go in user names, never in a host name.)
+        let named = CONFIG.replace("<hostname>imap.example.org</hostname><port>993</port>", "<hostname>%EMAILLOCALPART%.example.org</hostname><port>993</port>");
+        assert!(from_config(&named, "ada@example.org").is_none());
+        assert!(from_config(CONFIG, "ada@exa mple.org").is_none() && from_config(CONFIG, "ada@example.org/x?").is_none());
     }
 
     /// SRV records, and then guessing: the servers that greet, IMAP only

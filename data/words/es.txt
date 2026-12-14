@@ -29947,3 +29947,12 @@ Vuelve a escribir la contraseña.
 
 The address, a server or a user name changed, so Olo doesn’t send the saved password there.
 La dirección, un servidor o un nombre de usuario ha cambiado, así que Olo no envía allí la contraseña guardada.
+
+{} is set up already.
+{} ya está configurada.
+
+Edit that account on the IMAP tab, or type another address.
+Edita esa cuenta en la pestaña IMAP o escribe otra dirección.
+
+Olo couldn’t remove the account. {}
+Olo no pudo eliminar la cuenta. {}

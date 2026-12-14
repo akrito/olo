@@ -29664,3 +29664,12 @@ Type the password again.
 
 The address, a server or a user name changed, so Olo doesn’t send the saved password there.
 地址、服务器或用户名已更改，因此 Olo 不会把已保存的密码发送到那里。
+
+{} is set up already.
+{} 已设置。
+
+Edit that account on the IMAP tab, or type another address.
+请在 IMAP 标签页中编辑该账户，或输入其他地址。
+
+Olo couldn’t remove the account. {}
+Olo 无法移除该账户。{}

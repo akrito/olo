@@ -64,6 +64,8 @@ pub struct State {
     started: bool,
     /// The account whose Remove is being confirmed.
     removing: Option<String>,
+    /// Why the last Remove failed, said under the list until the next.
+    unremoved: Arc<Mutex<Option<String>>>,
     proxy: olo_kit::Proxy,
     /// Mail's list of IMAP accounts, followed.
     _watch: Option<olo_kit::watch::Watch>,
@@ -114,7 +116,7 @@ fn check(accounts: Listed, checked: Arc<Mutex<Option<String>>>, round: Arc<Atomi
         *accounts.lock().unwrap() = Some(listed.iter().map(|a| (a.clone(), Stands::Checking)).collect());
         proxy.send(Msg::Redraw);
         for a in listed {
-            let now = match olo_mail::password(&a.account().id()) {
+            let now = match a.secret.as_deref().and_then(olo_mail::password) {
                 None => Stands::NoPassword,
                 Some(password) => match servers::try_servers(&a.servers, &password, &AtomicBool::new(false)) {
                     Ok(boxes) => Stands::Connected(boxes),
@@ -148,6 +150,7 @@ impl State {
             list: ListModel::new(false),
             picked: None,
             started: false,
+            unremoved: Arc::default(),
             removing: None,
             proxy: olo_kit::proxy(),
             _watch: None,
@@ -164,6 +167,7 @@ impl State {
                     smtp_username: None,
                     sent_copy: olo_mail::SentCopy::Detect,
                 },
+                secret: None,
             };
             *st.accounts.lock().unwrap() = Some(ordered(vec![
                 (made_up("mailbox.org", "ada@lovelace.example", "mailbox.org"), Stands::Connected(14)),
@@ -198,17 +202,20 @@ impl State {
     }
 
     /// An account off the list, its password out of the keyring (Mail lets
-    /// go of what it kept of its mail).
+    /// go of what it kept of its mail). Its row goes when the list saved
+    /// says so (the list is followed); where it couldn't be saved, the row
+    /// stays and why is said under the list.
     fn remove(&mut self, id: String) {
-        if let Some(list) = self.accounts.lock().unwrap().as_mut() {
-            list.retain(|(a, _)| !a.account().is(&id));
-        }
         self.list.state_mut().selected.clear();
         self.picked = None;
         self.removing = None;
+        *self.unremoved.lock().unwrap() = None;
+        let (unremoved, proxy) = (self.unremoved.clone(), self.proxy.clone());
         std::thread::spawn(move || {
             if let Err(e) = servers::remove_imap_account(&id) {
-                tracing::warn!("mail accounts: couldn’t save ({e})");
+                tracing::warn!("mail accounts: couldn’t remove {id} ({e})");
+                *unremoved.lock().unwrap() = Some(crate::integrations::sentence(&e.to_string()));
+                proxy.send(Msg::Redraw);
             }
         });
     }
@@ -371,6 +378,9 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         .child(div().flex_1())
         .child(StringView::new(checked.map(|t| olo_kit::tr!("Checked {}", t)).unwrap_or_default()).dim(true))
         .child(Button::new("Check Again").id("imap-check").enabled(!checking && !list.is_empty()).on_click(act(ui, |st, _| st.check())));
+    if let Some(why) = st.unremoved.lock().unwrap().clone() {
+        items.push(StringView::new(olo_kit::tr!("Olo couldn’t remove the account. {}", why)).wrap(true).color(style::c(theme::palette().failure)).into_element());
+    }
     items.push(footer.into_element());
     ui.add(BBox::new("IMAP").children(items));
 }
