@@ -10020,6 +10020,7 @@ Switch workspaces
 Four fingers sideways go back and forward.
 Four fingers sideways switch workspaces.
 Three fingers up open the Overview, and down close it.
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
 Dragging with three fingers is on, so three-finger swipes do nothing.
 Dragging with four fingers is on, so four-finger swipes do nothing.
 Natural swiping

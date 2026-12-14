@@ -30907,6 +30907,9 @@ Four fingers sideways switch workspaces.
 Three fingers up open the Overview, and down close it.
 Смахивание тремя пальцами вверх открывает обзор, а вниз закрывает его.
 
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
+Если обзор не открыт, смахивание тремя пальцами вниз открывает обзор окон приложения, а вверх закрывает его.
+
 Dragging with three fingers is on, so three-finger swipes do nothing.
 Перетаскивание тремя пальцами включено, поэтому смахивание тремя пальцами ничего не делает.
 

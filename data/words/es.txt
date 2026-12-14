@@ -30351,6 +30351,9 @@ Cuatro dedos hacia un lado cambian de espacio de trabajo.
 Three fingers up open the Overview, and down close it.
 Tres dedos hacia arriba abren la vista general, y hacia abajo la cierran.
 
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
+Sin ninguna vista general abierta, tres dedos hacia abajo abren la vista general de las ventanas de la aplicación, y hacia arriba la cierran.
+
 Dragging with three fingers is on, so three-finger swipes do nothing.
 Arrastrar con tres dedos está activado, así que deslizar tres dedos no hace nada.
 

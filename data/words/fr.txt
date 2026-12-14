@@ -30350,6 +30350,9 @@ Quatre doigts balayés sur le côté changent d’espace de travail.
 Three fingers up open the Overview, and down close it.
 Trois doigts vers le haut ouvrent la vue d’ensemble, et vers le bas la ferment.
 
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
+Sans vue d’ensemble ouverte, trois doigts vers le bas ouvrent la vue d’ensemble des fenêtres de l’application, et vers le haut la ferment.
+
 Dragging with three fingers is on, so three-finger swipes do nothing.
 Glisser avec trois doigts est activé, donc balayer avec trois doigts ne fait rien.
 

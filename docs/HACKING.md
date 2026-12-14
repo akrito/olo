@@ -11471,7 +11471,8 @@ behind the caption. The bench
 
 App Overview (⌃↓ on every keyboard profile, `Shortcut::AppOverview`)
 shows one app's windows across workspaces. It uses the focused window's
-app. The Palette uses the window it opened over. An agent can name a
+app, and so do three fingers down (below, "The touchpad"). The Palette
+uses the window it opened over. An agent can name a
 window in `RunShortcut` or send
 `{"type":"overview","show":true,"app":APP_ID}`.
 `OverviewInfo::app` identifies the filter. If the app ID is empty or
@@ -16068,7 +16069,10 @@ one; past the first or last workspace the slide gives a little
 they go (`hold_overview`: 400 points is all the way, `OVERVIEW_TRAVEL`)
 and down put it away; it stays where it would be more than half way
 when they lift, and a swipe up while it is leaving takes it back from
-there. "Would be": fingers still moving as they lift carry on, as on a
+there. With neither overview out, three fingers down bring out the app
+Overview of the focused app the same way (`Swipe::Overview`'s `app`),
+and up put it away, as on a Mac; down with the app Overview out, or up
+with the Overview out, does nothing. "Would be": fingers still moving as they lift carry on, as on a
 Mac. Their speed is measured as momentum scrolling measures a scroll's
 (`momentum::flick`, on the events' own times) and the swipe lands
 where a glide from it would come to rest (`momentum::coast`), so a

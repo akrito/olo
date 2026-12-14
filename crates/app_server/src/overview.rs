@@ -684,6 +684,12 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
+    /// The app whose windows three fingers down bring out: the focused
+    /// window's, as ⌃↓ has it (`run_shortcut`).
+    pub fn focused_app(&self) -> Option<String> {
+        self.focused_window().or_else(|| self.focused_bundle()).map(|w| w.app_id())
+    }
+
     pub fn open_overview(&mut self) {
         self.open_overview_of(None);
     }
@@ -1027,14 +1033,15 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// A touchpad swipe's fingers hold it `p` of the way out (0 the
     /// desktop, 1 all out), opening it first if it isn't out or is going
-    /// away: false where it can't be (the screen locked, Twitcher up, Olo
-    /// Rescue, whose workspace is its own).
-    pub fn hold_overview(&mut self, p: f64) -> bool {
+    /// away (with `app`, the app Overview of that app): false where it
+    /// can't be (the screen locked, Twitcher up, Olo Rescue, whose
+    /// workspace is its own, nothing of the app's to show).
+    pub fn hold_overview(&mut self, p: f64, app: Option<&str>) -> bool {
         if self.rescue.is_some() {
             return false;
         }
         if self.overview.as_ref().is_none_or(Overview::leaving) {
-            self.open_overview();
+            self.open_overview_of(app.map(str::to_owned));
         }
         let Some(o) = self.overview.as_mut().filter(|o| !o.leaving()) else { return false };
         o.held = Some(p.clamp(0.0, 1.0));
@@ -1065,11 +1072,6 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// button, so the pointer has no grab): a swipe leaves it alone.
     pub fn overview_held(&self) -> bool {
         self.overview.as_ref().is_some_and(|o| o.drag.is_some())
-    }
-
-    /// How far out it is now, going away too (0 when it isn't).
-    pub fn overview_out(&self) -> f64 {
-        self.overview.as_ref().map_or(0.0, |o| o.progress(Instant::now()))
     }
 
     /// Something else chose a window or a workspace (Deskbar, an agent,
@@ -1393,8 +1395,9 @@ mod tests {
 
     /// The app Overview with none of its windows left goes away, however
     /// it comes to be laid out again: here the room on a display changes
-    /// before the tick sees the window close. An empty app Overview left
-    /// out fails here.
+    /// before the tick sees the window close, while three fingers down
+    /// bring it out. An empty app Overview left out, or the rest of the
+    /// swipe bringing out an overview again, fails here.
     #[cfg(feature = "udev")]
     #[test]
     fn an_app_overview_laid_out_with_no_windows_goes_away() {
@@ -1404,19 +1407,18 @@ mod tests {
 
             let mut window = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
             let _other = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 1);
-            rig.state.open_app_overview("olo.test.touch-0".into());
-            rig.state.hold_overview(1.0);
-            rig.state.let_go_overview(true);
+            let first = rig.state.all_windows().into_iter().find(|w| w.app_id() == "olo.test.touch-0").unwrap();
+            rig.state.restore(&first);
             rig.state.synthetic_input(S::SwipeBegin { fingers: 3 });
             let down = || S::SwipeMove { dx: 0.0, dy: 40.0, ms: None };
             rig.state.synthetic_input(down());
-            assert_eq!(rig.state.overview_info().app.as_deref(), Some("olo.test.touch-0"));
+            assert_eq!(rig.state.overview_info().app.as_deref(), Some("olo.test.touch-0"), "three fingers down brought out no app Overview");
             window.accept_close(&mut rig);
             rig.state.overview_resized();
             assert!(!rig.state.overview_info().shown, "the app Overview stayed out with none of its windows");
 
             // The last window closed while the fingers were moving down.
-            // The rest of that swipe must not bring out every other app.
+            // The rest of that swipe must bring out no overview again.
             rig.state.synthetic_input(down());
             assert!(!rig.state.overview_info().shown, "the swipe reopened the full Overview");
             rig.state.synthetic_input(S::SwipeEnd { cancelled: true, ms: None });
