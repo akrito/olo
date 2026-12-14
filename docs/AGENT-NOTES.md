@@ -1352,6 +1352,56 @@ says "failed to download" here; of a crate that isn't there it says
 "attempting to make an HTTP request, but --offline was specified" or
 "no matching package named".
 
+### On an atomic Fedora without Jato: build in the `olo-fedora-45` toolbox (2026-12-12, mail-imap-smtp)
+
+On a contributor's Silverblue machine there was no `jato`, and the
+host's `cargo` couldn't build the workspace: there is no `gcc` on the
+host, and `aws-lc-sys` and `rav1d`'s assembly need a C compiler and
+`nasm`. The older `fedora-toolbox-44` container had `gcc` but no `nasm`,
+installing it needed a `sudo` password, and the rustup proxy there
+failed to load `libssl.so.4`. The toolbox that `tools/setup.sh` makes,
+`olo-fedora-45`, has `gcc`, `nasm` and `mold`, so build there. Call the
+pinned toolchain's `cargo` by its path, not through the rustup proxy,
+and leave `CARGO_TARGET_DIR` unset, so it builds into the tree's own
+`target`:
+
+    TC=$HOME/.rustup/toolchains/nightly-2026-11-14-x86_64-unknown-linux-gnu/bin
+    cd ~/src/olo && flatpak-spawn --host toolbox run -c olo-fedora-45 \
+      env PATH="$TC:/usr/bin:/bin" RUSTC="$TC/rustc" "$TC/cargo" check -p PKG
+
+A target folder of its own under `/var/tmp` was used at first and
+doubled what the builds take: the toolbox's `/var/tmp` lives in
+`~/.local/share/containers`, on the same disk as the home folder, and
+one such folder reached 36 GB on a disk 96% full. The tree's `target`
+is shared with the host and seen from every shell. Dev builds go to
+`target/debug`, which the person's session doesn't watch; a release
+build goes to `target/release`, which it does (`share/olo/build-dir`),
+so Deskbar offers it as an upgrade.
+
+(`flatpak-spawn --host` is needed only from a sandboxed shell, such as
+the Claude desktop app's.) This replaces Jato's queue and cache, so say
+so in the work's report. `cargo clippy` run this way warned about
+much older code across the workspace (type complexity, `chunks_exact`
+and more, in crates nobody had touched), so read only the warnings in
+the files you changed.
+
+Pictures from that toolbox (2026-12-13, the review's fixes on
+mail-imap-smtp) meet four more traps:
+
+- The toolbox's `/var/tmp` is its own, and so is the Claude desktop
+  app's sandbox's: a file written in one isn't seen from the other. The
+  home folder is shared, so pass files through it (`~/.cache/NAME`) and
+  remove them after.
+- Run `tools/dev/tsession` inside the toolbox too, and build `olo-bus`
+  beside `app_server` and the app: without it the session wants busd,
+  whose build fetches crates.
+- A program run from a target folder outside the tree doesn't find the
+  tree's `data/`, so it draws no icons at all. Give it
+  `CARGO_MANIFEST_DIR=…/apps/APP` (`tsession run NAME
+  CARGO_MANIFEST_DIR=… PROGRAM`), which `olo_xdg` follows to `data/`.
+- PIL is in the toolbox's `/usr/bin/python3`, not the host's or the
+  sandbox's: run `tools/journal.py` there.
+
 ### `jato diag` can answer for the file as it was (2026-12-01)
 
 Between edits `jato diag --errors-only FILE` is the quick check, but its

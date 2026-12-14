@@ -334,6 +334,9 @@ SSH鍵 1個
 4 weeks
 4週間
 
+465 with TLS, or 587 with STARTTLS.
+TLSなら465、STARTTLSなら587です。
+
 48 hours
 48時間
 
@@ -945,6 +948,12 @@ Add a repository: its packages and updates come with Fedora’s. Add only ones y
 
 Add an App…
 アプリを追加…
+
+Add an IMAP Account
+IMAPアカウントを追加
+
+Add an IMAP Account…
+IMAPアカウントを追加…
 
 Add an account in Preferences
 環境設定でアカウントを追加
@@ -2101,6 +2110,9 @@ Asking the host…
 Asking whether {} can use sudo
 {} がsudoを使えるか確認中
 
+Asking {} for its mail settings…
+{}にメール設定を問い合わせています…
+
 Asking…
 問い合わせ中…
 
@@ -2172,6 +2184,9 @@ At the time it's due
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 この画素密度ではヒンティングで文字の線とベースラインをピクセルの境界にそろえます。文字が鮮明になり、色にじみが出ません。
+
+At {}
+{}時点
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 1インチあたり{}ピクセルでは、ClearTypeと同じく、各ピクセルの赤、緑、青の縞を別々に描画します。横方向は3分の1ピクセルの精度になります。
@@ -2989,6 +3004,9 @@ Can’t move {} to {}
 Can’t reach {}
 {}に接続できません
 
+Can’t sign in
+サインインできません
+
 Cap unwritten data in memory
 メモリ内の未書き込みデータを制限する
 
@@ -3081,6 +3099,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 変更は「環境設定 ▸ キーボード ▸ ショートカット」で行えます。
+
+Change what you need, then save.
+必要なところを変更して保存してください。
 
 Change {} to {}?
 {} を {} に変更しますか？
@@ -3177,6 +3198,9 @@ Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys
 
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 選択したバックアップを簡易検証します。必要なデータが揃っているか調べ、保存先と送信時のチェックサムを比較します。各バックアップの直後と同じように、一部を読み戻して確認し、破損があれば可能な範囲で修復します。
+
+Check them, then add the account. Nothing has been sent to them yet.
+内容を確かめてから、アカウントを追加してください。サーバーにはまだ何も送信していません。
 
 Checked
 確認済み
@@ -3913,6 +3937,9 @@ Connected {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 {}に接続しましたが、{}の利用が許可されていません。「再サインイン」を選び、必要な権限をすべて許可してください。
 
+Connected, {n} mailboxes
+other: 接続済み、メールボックス{n}個
+
 Connected, {}%
 接続済み、{}%
 
@@ -3990,6 +4017,9 @@ Contents
 
 Context switches
 コンテキスト切り替え
+
+Continue
+続ける
 
 Control
 Control
@@ -5575,6 +5605,9 @@ Edit Host Connection
 Edit Host…
 ホストを編集…
 
+Edit IMAP Account
+IMAPアカウントを編集
+
 Edit Location
 場所を編集
 
@@ -6727,6 +6760,18 @@ Forward…
 Found as {}. Leave it empty for that name.
 {}として検出しました。この名前を使う場合は空欄にします。
 
+Found by trying the usual server names.
+よく使われるサーバー名を試して見つかりました。
+
+Found in Olo’s list of providers.
+Oloのプロバイダ一覧で見つかりました。
+
+Found in {}’s DNS.
+{}のDNSで見つかりました。
+
+Found in {}’s own mail settings.
+{}自身のメール設定で見つかりました。
+
 Four fingers
 4本指
 
@@ -7480,6 +7525,12 @@ I/O負荷
 ID
 ID
 
+IMAP
+IMAP
+
+IMAP over TLS is on port 993.
+TLS経由のIMAPはポート993です。
+
 INI
 INI
 
@@ -7756,8 +7807,20 @@ Includes {}. Installing it restarts the window server. Olo's windows stay open, 
 Includes {}. Your windows stay open.
 対象: {}。ウィンドウは開いたままです。
 
+Incoming (IMAP)
+受信（IMAP）
+
 Incoming call
 着信
+
+Incoming port
+受信ポート
+
+Incoming server
+受信サーバー
+
+Incoming user name
+受信ユーザー名
 
 Incomplete expression
 式が未完成です
@@ -7975,6 +8038,12 @@ Invite:
 Is waiting for me
 確認を待っているとき
 
+Issued by
+発行者
+
+Issued to
+発行先
+
 It Matches
 一致する
 
@@ -8064,6 +8133,9 @@ It leaves:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
 本体の利用者がUSB経由でモニター（Apple Studio Display、Pro Display XDR、LG UltraFine）の明るさを調整できます。現在、対象のモニターは接続されていません。修復すると/etc/udev/rules.d/70-olo-displays.rulesをインストールします。
+
+It looks like name@example.org.
+name@example.org のような形式です。
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 記録された会話とは別の会話にいる可能性がありますが、それを証明できませんでした: {}。
@@ -8391,6 +8463,9 @@ Its packager wrote nothing.
 
 Its packages’ signatures aren’t checked.
 パッケージの署名は検証されません。
+
+Its password isn’t in the keyring. Edit the account and type it again.
+パスワードがキーリングにありません。アカウントを編集して、もう一度入力してください。
 
 Its password isn’t in the keyring: remove it and add it again.
 パスワードがキーリングにありません。アカウントを削除して追加し直してください。
@@ -9478,8 +9553,14 @@ Looking for the phone…
 Looking for volumes…
 ボリュームを検索中…
 
+Looking for {}’s mail servers…
+{}のメールサーバーを探しています…
+
 Looking this computer over…
 コンピューターを確認中…
+
+Looking up {}’s mail servers…
+{}のメールサーバーを調べています…
 
 Looking…
 検索中…
@@ -9591,6 +9672,12 @@ Mail is read only while a page waits for a code, for up to a minute.
 
 Mail is read only while a page waits for a code, for up to a minute. A phone, set up in Phone, is looked in too.
 ページがコードを待っている間だけ、最長1分間メールを確認します。「電話」に設定した端末も確認します。
+
+Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.
+Mailは、mailbox.org、Posteo、iCloud、独自ドメインなど、ほかのIMAPサーバーにあるアカウントのメールを読み書きします。
+
+Mail stops reading this account. Its mail stays on the server.
+Mailはこのアカウントを読まなくなります。メールはサーバー上に残ります。
 
 Mail to {} ({})
 {}宛てのメール（{}）
@@ -9705,6 +9792,9 @@ Manage…
 
 Manually
 手動
+
+Many providers need an app password for Olo instead of your account password. Olo keeps the password in your login keyring.
+多くのプロバイダは、アカウントのパスワードではなくOlo用のアプリ用パスワードを求めます。Oloはパスワードをログインキーリングに保管します。
 
 Mapped
 割り当て済み
@@ -9951,6 +10041,9 @@ More noise
 
 More space between windows
 ウィンドウの間隔を広げる
+
+Most take the whole address.
+ほとんどはメールアドレス全体です。
 
 Mostly clear
 おおむね晴れ
@@ -10675,6 +10768,9 @@ No Groups
 No Guesses Found
 候補が見つかりませんでした
 
+No IMAP accounts yet
+IMAPアカウントはまだありません
+
 No Item Selected
 項目が選択されていません
 
@@ -11134,6 +11230,9 @@ None yet: add one below, named by its extensions.
 None, or corp.example
 なし、または corp.example
 
+None, on this computer
+なし（このコンピュータ上）
+
 None. An alert’s Ignore This Process adds one here.
 ありません。警告の「このプロセスを無視」で追加できます。
 
@@ -11491,6 +11590,9 @@ Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
 Armadaが設定を読み込めない間は何も保存されません。
 
+Nothing is sent to them yet.
+まだ何も送信していません。
+
 Nothing matches “{}”.
 「{}」に一致する項目がありません。
 
@@ -11601,6 +11703,9 @@ Nothing was removed from {}’s folder: another host is connected now.
 
 Nothing was removed: another host is connected now.
 何も削除されませんでした。現在は別のホストに接続しています。
+
+Nothing was sent to it.
+何も送信していません。
 
 Nothing was sent. {}
 何も送信されませんでした。{}
@@ -11908,6 +12013,21 @@ Olo Rex Client：エージェントとセッション
 Olo Rex:
 Olo Rex:
 
+Olo couldn’t find this address’s servers.
+Oloはこのアドレスのサーバーを見つけられませんでした。
+
+Olo couldn’t make a secure connection to {}. Check the port and security.
+Oloは{}と安全な接続を確立できませんでした。ポートとセキュリティを確認してください。
+
+Olo couldn’t save the account.
+Oloはアカウントを保存できませんでした。
+
+Olo couldn’t sign in to the incoming server.
+Oloは受信サーバーにサインインできませんでした。
+
+Olo couldn’t sign in to the outgoing server.
+Oloは送信サーバーにサインインできませんでした。
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 このコンピューターには{}用のアプリがありません。Google Cloud ▸ Oloのプロジェクト ▸ クライアントでIDとシークレットを確認して入力してください。エージェントに任せるには「キャンセル」の後に「Googleアカウントを追加…」を選びます。
 
@@ -11959,6 +12079,9 @@ Oloは1時間ごとに新しいリリースを確認します。
 Olo looks for a newer release two minutes after it starts, then every hour.
 Oloは起動の2分後、その後は1時間ごとに新しいリリースを確認します。
 
+Olo looks up the servers. Nothing is sent to them until you add the account.
+Oloがサーバーを調べます。アカウントを追加するまで、サーバーには何も送信しません。
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 このホストの Olo（{}）は全エージェントの画面をアカウントのフォルダーに保存します。Olo（チェックサム検証済み、壁紙と Chrome を除く）を ~/.local/share/olo/desktop へ {} としてダウンロードします。画面の実行中は置き換えません。
 
@@ -11985,6 +12108,15 @@ Oloはこのコンピューターで動作しているため、インストー�
 
 Olo saying its name
 Oloが名前を読み上げる音
+
+Olo signs in to both servers again before it keeps the change.
+変更を保存する前に、Oloは両方のサーバーにもう一度サインインします。
+
+Olo signs in to both servers and signs out again. No mail is sent.
+Oloは両方のサーバーにサインインしてからサインアウトします。メールは送信しません。
+
+Olo signs in with it to check the servers.
+Oloはこれでサインインしてサーバーを確かめます。
 
 Olo updates its skills for agents at each agent’s start, or now.
 Oloはエージェント用のスキルを、エージェントの起動のたびに更新します。今すぐ更新することもできます。
@@ -12433,6 +12565,9 @@ Open the sign-in page on this computer, or scan the code with your phone. After 
 Open the website
 ウェブサイトを開く
 
+Open the {} Tab
+「{}」タブを開く
+
 Open with {}
 {}で開く
 
@@ -12576,6 +12711,18 @@ Out of the list and the tab’s count, for you alone: under Archived.
 
 Outdoor License
 アウトドアライセンス
+
+Outgoing (SMTP)
+送信（SMTP）
+
+Outgoing port
+送信ポート
+
+Outgoing server
+送信サーバー
+
+Outgoing user name
+送信ユーザー名
 
 Output
 出力
@@ -13126,6 +13273,9 @@ Pool
 Port
 ポート
 
+Port 143 wants STARTTLS, which Olo doesn’t use for IMAP.
+ポート143はSTARTTLSを使いますが、OloはIMAPでSTARTTLSを使いません。
+
 Port {} is in use by another app.
 ポート{}は別のアプリが使用中です。
 
@@ -13281,6 +13431,9 @@ Previous auto-tiling layout
 
 Previous day, week or month
 前の日、週、または月
+
+Previous fingerprint: {}
+以前のフィンガープリント: {}
 
 Previous tab in the window
 ウィンドウ内の前のタブ
@@ -15253,6 +15406,9 @@ Server delivers at
 Server:
 サーバー:
 
+Servers
+サーバー
+
 Servers of Your Own
 指定のDNSサーバー
 
@@ -15958,6 +16114,9 @@ Signing in as {}…
 Signing in to Fastmail…
 Fastmailにサインイン中…
 
+Signing in to {}…
+{}にサインインしています…
+
 Signs In With
 サインイン方法
 
@@ -16143,6 +16302,9 @@ Some of what changed takes effect only once the computer starts again.
 
 Some of what was inside was removed.
 中身の一部は削除されました。
+
+Some providers need an app password for Olo instead. Their help pages explain how.
+代わりにOlo用のアプリ用パスワードを求めるプロバイダもあります。作り方はプロバイダのヘルプページにあります。
 
 Some room
 標準の幅
@@ -16816,6 +16978,9 @@ TLS接続を確立できません：{}
 TLS opened in
 TLS接続時間
 
+TLS, always
+TLS（常に）
+
 TOML
 TOML
 
@@ -17116,6 +17281,9 @@ That password isn’t right. Try again:
 That secret is empty in Passwords.
 Passwords内の秘密情報が空です。
 
+That tab connects the account to Mail and Calendar with its own sign-in.
+そのタブでは、独自のサインインでアカウントをMailとCalendarに接続します。
+
 That's all of them. Press {} to learn your hands.
 すべてのタッチが揃いました。{}を押すと学習を開始します。
 
@@ -17322,6 +17490,9 @@ The backups take {} there
 
 The bell's count in:
 ベルの件数表示の色:
+
+The certificate of {} has changed since you trusted it. Trust the new one only if you know why it changed, for example because you renewed it yourself. Otherwise someone may be intercepting the connection.
+{}の証明書は、あなたが信頼したときから変わっています。変わった理由が分かっている場合（自分で更新したなど）だけ、新しい証明書を信頼してください。そうでなければ、誰かが通信を傍受しているおそれがあります。
 
 The change couldn’t be made: {}.
 変更できませんでした：{}。
@@ -18925,6 +19096,12 @@ Trust Folder
 Trust Folder and Repository
 フォルダとリポジトリを信頼
 
+Trust This Certificate
+この証明書を信頼
+
+Trust This Certificate?
+この証明書を信頼しますか？
+
 Trust This Host
 このホストを信頼
 
@@ -18960,6 +19137,9 @@ Try the Vault again after the host’s service is running.
 
 Trying each setting on it: {} of {}…
 各設定をテスト中：{} / {}…
+
+Trying the usual server names at {}…
+{}でよく使われるサーバー名を試しています…
 
 Tuned for {}
 {}向けに調整済み
@@ -19078,11 +19258,23 @@ Type in All Panes
 Type the PIN for “{}” (often 0000).
 「{}」のPINを入力してください（多くの場合は0000）。
 
+Type the account’s password.
+アカウントのパスワードを入力してください。
+
+Type the address and password, then click Continue.
+アドレスとパスワードを入力して、「続ける」をクリックしてください。
+
 Type the code “{}” shows on its screen.
 「{}」の画面に表示されたコードを入力してください。
 
 Type the go-ahead in its terminal
 ターミナルで許可を入力してください
+
+Type the incoming server.
+受信サーバーを入力してください。
+
+Type the incoming server’s port.
+受信サーバーのポートを入力してください。
 
 Type the key to press after {}. Esc leaves it as it is.
 {}のあとに押すキーを押してください。Escでそのままにします。
@@ -19093,6 +19285,12 @@ Type the keys. Esc cancels; ⌫ removes them.
 Type the keys…
 キーを押してください…
 
+Type the outgoing server.
+送信サーバーを入力してください。
+
+Type the outgoing server’s port.
+送信サーバーのポートを入力してください。
+
 Type the passkey shown by “{}”.
 「{}」に表示されたペアリングコードを入力してください。
 
@@ -19101,6 +19299,15 @@ Type the password it’s to be opened with.
 
 Type the repository’s address.
 リポジトリのアドレスを入力してください。
+
+Type the user name the incoming server takes.
+受信サーバーが受け付けるユーザー名を入力してください。
+
+Type the whole address.
+アドレスを省略せずに入力してください。
+
+Type them below. Your provider’s help pages list them.
+下に入力してください。プロバイダのヘルプページに載っています。
 
 Type this
 この文字列を入力
@@ -19326,6 +19533,9 @@ Until Tomorrow
 
 Until Turned Off
 オフにするまで
+
+Until it does, Mail can’t read this account.
+それまでは、Mailはこのアカウントを読めません。
 
 Until this finishes, {} stays stopped.
 これが終わるまで、{}は停止したままです。
@@ -19750,6 +19960,9 @@ Use as:
 Use login user in place
 ログインユーザーをそのまま使う
 
+Use port 993, where servers take IMAP over TLS from the start.
+最初からTLSでIMAPを受け付けるポート993を使ってください。
+
 Use the Usual Order
 通常の順序に戻す
 
@@ -19767,6 +19980,9 @@ Use:
 
 User
 ユーザー
+
+User name:
+ユーザー名:
 
 User {}, over SSH
 SSH経由でユーザー{}として
@@ -19806,6 +20022,9 @@ VPN
 
 VT engine:
 VTエンジン:
+
+Valid until
+有効期限
 
 Validate Fully…
 完全に検証…
@@ -20892,6 +21111,12 @@ Your password store has no items, or isn’t unlocked.
 
 Your phone’s calls, messages and one-time codes.
 電話の通話、メッセージ、ワンタイムコード。
+
+Your provider’s help pages name it. It often starts with “imap.”
+プロバイダのヘルプページに載っています。多くは「imap.」で始まります。
+
+Your provider’s help pages name it. It often starts with “smtp.”
+プロバイダのヘルプページに載っています。多くは「smtp.」で始まります。
 
 Your repositories
 リポジトリ
@@ -22180,6 +22405,9 @@ the account signed in
 the account’s
 このアカウントのもの
 
+the account’s password or an app password
+アカウントのパスワードまたはアプリ用パスワード
+
 the agent didn’t start: {}
 エージェントが起動しませんでした：{}
 
@@ -22452,6 +22680,9 @@ typing in {}’s terminal
 
 unassigned
 未割り当て
+
+unchanged: the one in the keyring
+変更なし: キーリングにあるもの
 
 under a minute
 1分未満
@@ -23173,6 +23404,9 @@ other: {n} 作業中
 {} accounts
 {}アカウント
 
+{} accounts are set up on the {} tab.
+{}のアカウントは「{}」タブで設定します。
+
 {} added a reminder for {}: {}
 {} が {} にリマインダーを追加しました：{}
 
@@ -23335,6 +23569,9 @@ other: {n} 作業中
 {} couldn’t be cloned: {}
 {}をクローンできませんでした：{}
 
+{} couldn’t be found. Check the server’s name.
+{}が見つかりませんでした。サーバー名を確認してください。
+
 {} couldn’t be put back in the Trash. Look in “{}”.
 ゴミ箱に戻せませんでした: {}。「{}」を確認してください。
 
@@ -23389,11 +23626,17 @@ other: {n} 作業中
 {} didn’t answer
 {}から応答がありませんでした
 
+{} didn’t answer. Check the port, or try again later.
+{}から応答がありませんでした。ポートを確認するか、後でもう一度お試しください。
+
 {} didn’t download: {}
 {}をダウンロードできませんでした：{}
 
 {} didn’t say how its limits stand.
 {}から上限の設定状況が返されませんでした。
+
+{} didn’t take the user name and password ({}).
+{}はユーザー名とパスワードを受け付けませんでした（{}）。
 
 {} different commands, of {} run
 {1}回実行したうち、異なるコマンドは{0}個
@@ -23403,6 +23646,9 @@ other: {n} 作業中
 
 {} doesn’t hold a JSON object.
 {} に JSON オブジェクトがありません。
+
+{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.
+{}はこのポートでSTARTTLSを提供していません。対応していれば、ポート465でTLSを使ってください。
 
 {} dpi as it comes
 標準{} dpi
@@ -23785,6 +24031,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} joined the pool; {} still isn’t signed in.
 {}がプールに加わりました。{}はまだサインインしていません。
 
+{} keeps its mail at {}. These are that provider’s servers.
+{}のメールは{}にあります。これはそのプロバイダのサーバーです。
+
 {} kept in {}{}.
 {1}に{0}を保存しました{2}。
 
@@ -23844,6 +24093,12 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} need you
 {} 件の対応待ち
+
+{} needs a {} sign-in, which Olo doesn’t have yet.
+{}には{}のサインインが必要ですが、Oloはまだ対応していません。
+
+{} needs an app password for Olo. Make an App Password opens the page where you create one.
+{}はOlo用のアプリ用パスワードを求めます。「アプリ用パスワードを作成」で作成ページが開きます。
 
 {} needs full access.
 {}にはフルアクセスが必要です。
@@ -24078,6 +24333,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} shared with this screen
 この画面と{}件共有中
+
+{} shows a certificate that your system doesn’t trust. Trust it only if you know the certificate belongs to this server, for example because you run the server yourself.
+{}は、システムが信頼していない証明書を示しています。証明書がこのサーバーのものだと分かっている場合（自分でサーバーを運用しているなど）だけ信頼してください。
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {}はToken Poolでサインインしますが、{}アカウントがありません：追加する（「{}」）か、「独自のサインイン」を選んでください。
@@ -24615,6 +24873,9 @@ Tailscale経由で{}
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}のToken Poolは古いOloのものです。ここで表示・管理するにはアップデートしてください。アカウントはそのまま残り、応答中のものは途切れません。
+
+{}’s certificate isn’t one your system trusts.
+{}の証明書は、システムが信頼するものではありません。
 
 {}’s command is taken off:
 {}のコマンドが外されます：
@@ -27576,9 +27837,6 @@ Apply {} {}
 
 Apply {}
 {} 件の適用
-
-At {}
-{}時点
 
 Sharing expired for Vault item {}.
 保管庫の項目 {} の共有期限が切れました。

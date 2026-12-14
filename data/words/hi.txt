@@ -336,6 +336,9 @@ other: +{n} और
 4 weeks
 4 हफ़्ते
 
+465 with TLS, or 587 with STARTTLS.
+TLS के साथ 465, या STARTTLS के साथ 587।
+
 48 hours
 48 घंटे
 
@@ -949,6 +952,12 @@ Add a repository: its packages and updates come with Fedora’s. Add only ones y
 
 Add an App…
 ऐप जोड़ें…
+
+Add an IMAP Account
+IMAP खाता जोड़ें
+
+Add an IMAP Account…
+IMAP खाता जोड़ें…
 
 Add an account in Preferences
 वरीयताओं में खाता जोड़ें
@@ -2109,6 +2118,9 @@ Asking the host…
 Asking whether {} can use sudo
 जाँच रहे हैं कि {} sudo इस्तेमाल कर सकता है या नहीं
 
+Asking {} for its mail settings…
+{} से उसकी मेल सेटिंग्स पूछी जा रही हैं…
+
 Asking…
 पूछ रहे हैं…
 
@@ -2180,6 +2192,9 @@ At the time it's due
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 इस घनत्व पर, हिंटिंग अक्षरों के स्ट्रोक और आधार रेखा को पूरे पिक्सेल पर रखती है। इससे पाठ साफ़ रहता है और उसके किनारों पर रंग नहीं आते।
+
+At {}
+{} पर
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 {} पिक्सेल प्रति इंच पर ClearType की तरह हर पिक्सेल की लाल, हरी और नीली पट्टियाँ अलग-अलग बनाई जाती हैं। इससे क्षैतिज सटीकता एक तिहाई पिक्सेल तक पहुँचती है।
@@ -3005,6 +3020,9 @@ Can’t move {} to {}
 Can’t reach {}
 {} तक नहीं पहुँच सकते
 
+Can’t sign in
+साइन इन नहीं हो सकता
+
 Cap unwritten data in memory
 मेमोरी में बिना लिखे डेटा की सीमा तय करें
 
@@ -3097,6 +3115,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 इन्हें वरीयताएँ ▸ कीबोर्ड ▸ शॉर्टकट में बदलें।
+
+Change what you need, then save.
+जो बदलना है बदलें, फिर सहेजें।
 
 Change {} to {}?
 क्या {} को {} पर बदलें?
@@ -3193,6 +3214,9 @@ Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys
 
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 चुने हुए बैकअप की जल्दी जाँच करें। ज़रूरी डेटा मौजूद है या नहीं देखें, भेजे गए डेटा से चेकसम मिलाएँ और कुछ नमूने वापस पढ़ें, जैसे हर बैकअप के बाद होता है। जहाँ संभव हो, क्षतिग्रस्त डेटा ठीक किया जाएगा।
+
+Check them, then add the account. Nothing has been sent to them yet.
+इन्हें जाँचें, फिर खाता जोड़ें। अभी उन्हें कुछ नहीं भेजा गया है।
 
 Checked
 जाँचा गया
@@ -3934,6 +3958,10 @@ Connected {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 {} जुड़ा है, लेकिन लॉगिन को {} की अनुमति नहीं मिली। फिर लॉगिन करें और सभी अनुरोधित अनुमतियाँ दें।
 
+Connected, {n} mailboxes
+one: जुड़ा हुआ, {n} मेलबॉक्स
+other: जुड़ा हुआ, {n} मेलबॉक्स
+
 Connected, {}%
 जुड़ा है, {}%
 
@@ -4014,6 +4042,9 @@ Contents
 
 Context switches
 संदर्भ बदलाव
+
+Continue
+जारी रखें
 
 Control
 Control
@@ -5609,6 +5640,9 @@ Edit Host Connection
 Edit Host…
 होस्ट संपादित करें…
 
+Edit IMAP Account
+IMAP खाता संपादित करें
+
 Edit Location
 स्थान संपादित करें
 
@@ -6768,6 +6802,18 @@ Forward…
 Found as {}. Leave it empty for that name.
 नाम {} मिला। इसी नाम के लिए खाली छोड़ें।
 
+Found by trying the usual server names.
+आम सर्वर नाम आज़माकर मिला।
+
+Found in Olo’s list of providers.
+Olo की प्रदाता सूची में मिला।
+
+Found in {}’s DNS.
+{} के DNS में मिला।
+
+Found in {}’s own mail settings.
+{} की अपनी मेल सेटिंग्स में मिला।
+
 Four fingers
 चार उँगलियाँ
 
@@ -7521,6 +7567,12 @@ I/O दबाव
 ID
 ID
 
+IMAP
+IMAP
+
+IMAP over TLS is on port 993.
+TLS पर IMAP पोर्ट 993 पर चलता है।
+
 INI
 INI
 
@@ -7801,8 +7853,20 @@ Includes {}. Installing it restarts the window server. Olo's windows stay open, 
 Includes {}. Your windows stay open.
 इसमें {} शामिल हैं। आपकी विंडो खुली रहेंगी।
 
+Incoming (IMAP)
+आने वाली (IMAP)
+
 Incoming call
 आने वाली कॉल
+
+Incoming port
+आने वाली मेल का पोर्ट
+
+Incoming server
+आने वाली मेल का सर्वर
+
+Incoming user name
+आने वाली मेल का उपयोगकर्ता नाम
 
 Incomplete expression
 अधूरा व्यंजक
@@ -8020,6 +8084,12 @@ Invite:
 Is waiting for me
 मेरी प्रतीक्षा कर रहा हो
 
+Issued by
+जारीकर्ता
+
+Issued to
+जारी किया गया
+
 It Matches
 मेल खाता है
 
@@ -8109,6 +8179,9 @@ It leaves:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
 कंप्यूटर पर बैठा व्यक्ति USB से Apple Studio Display, Pro Display XDR और LG UltraFine जैसे मॉनिटर की चमक बदल सकता है। अभी ऐसा कोई मॉनिटर जुड़ा नहीं है। सुधार से /etc/udev/rules.d/70-olo-displays.rules इंस्टॉल होगी।
+
+It looks like name@example.org.
+यह name@example.org जैसा दिखता है।
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 हो सकता है यह दर्ज की गई बातचीत के बजाय किसी दूसरी बातचीत में हो, और यह साबित नहीं हो सका: {}।
@@ -8436,6 +8509,9 @@ Its packager wrote nothing.
 
 Its packages’ signatures aren’t checked.
 इसके पैकेज के हस्ताक्षर नहीं जाँचे जाते।
+
+Its password isn’t in the keyring. Edit the account and type it again.
+इसका पासवर्ड कीरिंग में नहीं है। खाता संपादित करें और उसे फिर से टाइप करें।
 
 Its password isn’t in the keyring: remove it and add it again.
 इसका पासवर्ड कीरिंग में नहीं है। खाते को हटाकर फिर जोड़ें।
@@ -9525,8 +9601,14 @@ Looking for the phone…
 Looking for volumes…
 वॉल्यूम खोज रहे हैं…
 
+Looking for {}’s mail servers…
+{} के मेल सर्वर खोजे जा रहे हैं…
+
 Looking this computer over…
 कंप्यूटर की जाँच हो रही है…
+
+Looking up {}’s mail servers…
+{} के मेल सर्वर देखे जा रहे हैं…
 
 Looking…
 खोज रहे हैं…
@@ -9638,6 +9720,12 @@ Mail is read only while a page waits for a code, for up to a minute.
 
 Mail is read only while a page waits for a code, for up to a minute. A phone, set up in Phone, is looked in too.
 मेल तभी पढ़ी जाती है जब कोई पेज कोड की प्रतीक्षा करे, अधिकतम एक मिनट तक। “फ़ोन” में जोड़ा गया फ़ोन भी जाँचा जाएगा।
+
+Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.
+Mail दूसरे IMAP सर्वरों पर आपके खातों की मेल पढ़ता और भेजता है, जैसे mailbox.org, Posteo, iCloud या आपका अपना डोमेन।
+
+Mail stops reading this account. Its mail stays on the server.
+Mail यह खाता पढ़ना बंद कर देगा। इसकी मेल सर्वर पर बनी रहेगी।
 
 Mail to {} ({})
 {} को आई मेल ({})
@@ -9752,6 +9840,9 @@ Manage…
 
 Manually
 मैन्युअल
+
+Many providers need an app password for Olo instead of your account password. Olo keeps the password in your login keyring.
+कई प्रदाता आपके खाते के पासवर्ड के बजाय Olo के लिए ऐप पासवर्ड माँगते हैं। Olo पासवर्ड को आपकी लॉगिन कीरिंग में रखता है।
 
 Mapped
 मैप किए गए
@@ -9998,6 +10089,9 @@ More noise
 
 More space between windows
 विंडो के बीच ज़्यादा जगह
+
+Most take the whole address.
+ज़्यादातर पूरा पता लेते हैं।
 
 Mostly clear
 अधिकतर साफ़
@@ -10722,6 +10816,9 @@ No Groups
 No Guesses Found
 कोई सुझाया शब्द नहीं
 
+No IMAP accounts yet
+अभी कोई IMAP खाता नहीं
+
 No Item Selected
 कोई आइटम नहीं चुना गया
 
@@ -11181,6 +11278,9 @@ None yet: add one below, named by its extensions.
 None, or corp.example
 खाली छोड़ें या corp.example लिखें
 
+None, on this computer
+कोई नहीं, इसी कंप्यूटर पर
+
 None. An alert’s Ignore This Process adds one here.
 कोई नहीं। चेतावनी में “यह प्रक्रिया अनदेखी करें” चुनने से वह यहाँ जुड़ जाएगी।
 
@@ -11538,6 +11638,9 @@ Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
 जब तक Armada अपनी सेटिंग नहीं पढ़ पाता, कुछ भी सहेजा नहीं जाता।
 
+Nothing is sent to them yet.
+अभी उन्हें कुछ नहीं भेजा जाता।
+
 Nothing matches “{}”.
 “{}” से कुछ मेल नहीं खाता।
 
@@ -11648,6 +11751,9 @@ Nothing was removed from {}’s folder: another host is connected now.
 
 Nothing was removed: another host is connected now.
 कुछ नहीं हटाया गया: अब कोई दूसरा होस्ट जुड़ा है।
+
+Nothing was sent to it.
+इसे कुछ नहीं भेजा गया।
 
 Nothing was sent. {}
 कुछ भी नहीं भेजा गया। {}
@@ -11955,6 +12061,21 @@ Olo Rex Client: एजेंट और सत्र
 Olo Rex:
 Olo Rex:
 
+Olo couldn’t find this address’s servers.
+Olo इस पते के सर्वर नहीं ढूँढ सका।
+
+Olo couldn’t make a secure connection to {}. Check the port and security.
+Olo {} से सुरक्षित कनेक्शन नहीं बना सका। पोर्ट और सुरक्षा जाँचें।
+
+Olo couldn’t save the account.
+Olo खाता सहेज नहीं सका।
+
+Olo couldn’t sign in to the incoming server.
+Olo आने वाली मेल के सर्वर में साइन इन नहीं कर सका।
+
+Olo couldn’t sign in to the outgoing server.
+Olo जाने वाली मेल के सर्वर में साइन इन नहीं कर सका।
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 इस कंप्यूटर पर {} का Olo ऐप नहीं है। Google Cloud ▸ इसका Olo प्रोजेक्ट ▸ Clients से क्लाइंट ID और सीक्रेट दें, या रद्द करके “Google खाता जोड़ें…” चुनें ताकि एजेंट सेट करे।
 
@@ -12006,6 +12127,9 @@ Olo हर घंटे नया संस्करण खोजता है�
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo शुरू होने के दो मिनट बाद और फिर हर घंटे नया संस्करण खोजता है।
 
+Olo looks up the servers. Nothing is sent to them until you add the account.
+Olo सर्वर खोजता है। जब तक आप खाता नहीं जोड़ते, उन्हें कुछ नहीं भेजा जाता।
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 इस होस्ट पर Olo ({}) सभी एजेंटों की स्क्रीन खाते के फ़ोल्डर में रखता है. Olo (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना) को ~/.local/share/olo/desktop में {} के रूप में डाउनलोड करता है. कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
 
@@ -12032,6 +12156,15 @@ Olo इसी कंप्यूटर पर चलता है: इस पर
 
 Olo saying its name
 Olo के नाम की आवाज़
+
+Olo signs in to both servers again before it keeps the change.
+बदलाव रखने से पहले Olo दोनों सर्वरों में फिर से साइन इन करता है।
+
+Olo signs in to both servers and signs out again. No mail is sent.
+Olo दोनों सर्वरों में साइन इन करके फिर साइन आउट करता है। कोई मेल नहीं भेजी जाती।
+
+Olo signs in with it to check the servers.
+सर्वर जाँचने के लिए Olo इससे साइन इन करता है।
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo अपने एजेंट कौशल हर एजेंट की शुरुआत पर अपडेट करता है, या अभी।
@@ -12480,6 +12613,9 @@ Open the sign-in page on this computer, or scan the code with your phone. After 
 Open the website
 वेबसाइट खोलें
 
+Open the {} Tab
+{} टैब खोलें
+
 Open with {}
 {} से खोलें
 
@@ -12623,6 +12759,18 @@ Out of the list and the tab’s count, for you alone: under Archived.
 
 Outdoor License
 आउटडोर लाइसेंस
+
+Outgoing (SMTP)
+जाने वाली (SMTP)
+
+Outgoing port
+जाने वाली मेल का पोर्ट
+
+Outgoing server
+जाने वाली मेल का सर्वर
+
+Outgoing user name
+जाने वाली मेल का उपयोगकर्ता नाम
 
 Output
 आउटपुट
@@ -13175,6 +13323,9 @@ Pool
 Port
 पोर्ट
 
+Port 143 wants STARTTLS, which Olo doesn’t use for IMAP.
+पोर्ट 143 STARTTLS माँगता है, जिसे Olo IMAP के लिए इस्तेमाल नहीं करता।
+
 Port {} is in use by another app.
 पोर्ट {} किसी और ऐप के इस्तेमाल में है।
 
@@ -13330,6 +13481,9 @@ Previous auto-tiling layout
 
 Previous day, week or month
 पिछला दिन, सप्ताह या महीना
+
+Previous fingerprint: {}
+पिछला फ़िंगरप्रिंट: {}
 
 Previous tab in the window
 विंडो का पिछला टैब
@@ -15309,6 +15463,9 @@ Server delivers at
 Server:
 सर्वर:
 
+Servers
+सर्वर
+
 Servers of Your Own
 अपने सर्वर
 
@@ -16014,6 +16171,9 @@ Signing in as {}…
 Signing in to Fastmail…
 Fastmail में लॉगिन हो रहा है…
 
+Signing in to {}…
+{} में साइन इन हो रहा है…
+
 Signs In With
 लॉगिन का तरीक़ा
 
@@ -16199,6 +16359,9 @@ Some of what changed takes effect only once the computer starts again.
 
 Some of what was inside was removed.
 अंदर की कुछ चीज़ें हटा दी गईं।
+
+Some providers need an app password for Olo instead. Their help pages explain how.
+कुछ प्रदाता इसके बजाय Olo के लिए ऐप पासवर्ड माँगते हैं। उनके सहायता पेज बताते हैं कि कैसे।
 
 Some room
 कुछ जगह
@@ -16876,6 +17039,9 @@ TLS कनेक्शन नहीं बना: {}
 TLS opened in
 TLS कनेक्शन का समय
 
+TLS, always
+TLS, हमेशा
+
 TOML
 TOML
 
@@ -17176,6 +17342,9 @@ That password isn’t right. Try again:
 That secret is empty in Passwords.
 Passwords में यह गोपनीय मान खाली है।
 
+That tab connects the account to Mail and Calendar with its own sign-in.
+वह टैब खाते को अपने साइन-इन से Mail और Calendar से जोड़ता है।
+
 That's all of them. Press {} to learn your hands.
 सभी स्पर्श दर्ज हो गए। आपके हाथ पहचानने का प्रशिक्षण शुरू करने के लिए {} दबाएँ।
 
@@ -17386,6 +17555,9 @@ The backups take {} there
 
 The bell's count in:
 घंटी की गिनती का रंग:
+
+The certificate of {} has changed since you trusted it. Trust the new one only if you know why it changed, for example because you renewed it yourself. Otherwise someone may be intercepting the connection.
+जब से आपने {} के प्रमाणपत्र पर भरोसा किया, वह बदल गया है। नए पर तभी भरोसा करें जब आप जानते हों कि वह क्यों बदला, जैसे कि आपने उसे खुद नवीनीकृत किया। वरना हो सकता है कोई कनेक्शन को बीच में पकड़ रहा हो।
 
 The change couldn’t be made: {}.
 बदलाव नहीं हो सका: {}।
@@ -19002,6 +19174,12 @@ Trust Folder
 Trust Folder and Repository
 फ़ोल्डर और रिपॉज़िटरी पर भरोसा करें
 
+Trust This Certificate
+इस प्रमाणपत्र पर भरोसा करें
+
+Trust This Certificate?
+इस प्रमाणपत्र पर भरोसा करें?
+
 Trust This Host
 इस होस्ट पर भरोसा करें
 
@@ -19037,6 +19215,9 @@ Try the Vault again after the host’s service is running.
 
 Trying each setting on it: {} of {}…
 हर सेटिंग आज़मा रहे हैं: {} / {}…
+
+Trying the usual server names at {}…
+{} पर आम सर्वर नाम आज़माए जा रहे हैं…
 
 Tuned for {}
 {} के लिए समायोजित
@@ -19155,11 +19336,23 @@ Type in All Panes
 Type the PIN for “{}” (often 0000).
 “{}” का PIN लिखें (अक्सर 0000 होता है)।
 
+Type the account’s password.
+खाते का पासवर्ड टाइप करें।
+
+Type the address and password, then click Continue.
+पता और पासवर्ड टाइप करें, फिर जारी रखें पर क्लिक करें।
+
 Type the code “{}” shows on its screen.
 “{}” की स्क्रीन पर दिख रहा कोड लिखें।
 
 Type the go-ahead in its terminal
 इसके टर्मिनल में अपनी अनुमति लिखें
+
+Type the incoming server.
+आने वाली मेल का सर्वर टाइप करें।
+
+Type the incoming server’s port.
+आने वाली मेल के सर्वर का पोर्ट टाइप करें।
 
 Type the key to press after {}. Esc leaves it as it is.
 वह कुंजी दबाएँ जो {} के बाद दबानी है। Esc इसे जैसा है वैसा छोड़ देता है।
@@ -19170,6 +19363,12 @@ Type the keys. Esc cancels; ⌫ removes them.
 Type the keys…
 कुंजियाँ दबाएँ…
 
+Type the outgoing server.
+जाने वाली मेल का सर्वर टाइप करें।
+
+Type the outgoing server’s port.
+जाने वाली मेल के सर्वर का पोर्ट टाइप करें।
+
 Type the passkey shown by “{}”.
 “{}” पर दिख रहा पेयरिंग कोड लिखें।
 
@@ -19178,6 +19377,15 @@ Type the password it’s to be opened with.
 
 Type the repository’s address.
 रिपॉज़िटरी का पता लिखें।
+
+Type the user name the incoming server takes.
+वह उपयोगकर्ता नाम टाइप करें जो आने वाली मेल का सर्वर लेता है।
+
+Type the whole address.
+पूरा पता टाइप करें।
+
+Type them below. Your provider’s help pages list them.
+इन्हें नीचे टाइप करें। आपके प्रदाता के सहायता पेज इन्हें बताते हैं।
 
 Type this
 यह लिखें
@@ -19403,6 +19611,9 @@ Until Tomorrow
 
 Until Turned Off
 बंद करने तक
+
+Until it does, Mail can’t read this account.
+तब तक Mail यह खाता नहीं पढ़ सकता।
 
 Until this finishes, {} stays stopped.
 यह पूरा होने तक {} रुका रहेगा।
@@ -19827,6 +20038,9 @@ Use as:
 Use login user in place
 लॉगिन उपयोगकर्ता को ही इस्तेमाल करें
 
+Use port 993, where servers take IMAP over TLS from the start.
+पोर्ट 993 इस्तेमाल करें, जहाँ सर्वर शुरू से TLS पर IMAP लेते हैं।
+
 Use the Usual Order
 सामान्य क्रम इस्तेमाल करें
 
@@ -19844,6 +20058,9 @@ Use:
 
 User
 उपयोगकर्ता
+
+User name:
+उपयोगकर्ता नाम:
 
 User {}, over SSH
 SSH पर, उपयोगकर्ता {}
@@ -19883,6 +20100,9 @@ VPN
 
 VT engine:
 VT इंजन:
+
+Valid until
+इस तारीख तक मान्य
 
 Validate Fully…
 पूरी जाँच करें…
@@ -20970,6 +21190,12 @@ Your password store has no items, or isn’t unlocked.
 
 Your phone’s calls, messages and one-time codes.
 आपके फ़ोन के कॉल, संदेश और एकबारगी कोड।
+
+Your provider’s help pages name it. It often starts with “imap.”
+आपके प्रदाता के सहायता पेज इसका नाम बताते हैं। यह अक्सर “imap.” से शुरू होता है।
+
+Your provider’s help pages name it. It often starts with “smtp.”
+आपके प्रदाता के सहायता पेज इसका नाम बताते हैं। यह अक्सर “smtp.” से शुरू होता है।
 
 Your repositories
 आपकी रिपॉज़िटरी
@@ -22275,6 +22501,9 @@ the account signed in
 the account’s
 खाते का अपना
 
+the account’s password or an app password
+खाते का पासवर्ड या ऐप पासवर्ड
+
 the agent didn’t start: {}
 एजेंट शुरू नहीं हुआ: {}
 
@@ -22551,6 +22780,9 @@ typing in {}’s terminal
 
 unassigned
 किसी को नहीं सौंपा
+
+unchanged: the one in the keyring
+अपरिवर्तित: कीरिंग वाला
 
 under a minute
 एक मिनट से कम
@@ -23407,6 +23639,9 @@ other: {n} कार्यरत
 {} accounts
 {} खाते
 
+{} accounts are set up on the {} tab.
+{} खाते {} टैब पर सेट किए जाते हैं।
+
 {} added a reminder for {}: {}
 {} ने {} के लिए एक रिमाइंडर जोड़ा: {}
 
@@ -23569,6 +23804,9 @@ other: {n} कार्यरत
 {} couldn’t be cloned: {}
 {} क्लोन नहीं हो सका: {}
 
+{} couldn’t be found. Check the server’s name.
+{} नहीं मिला। सर्वर का नाम जाँचें।
+
 {} couldn’t be put back in the Trash. Look in “{}”.
 रद्दी में वापस नहीं रखा जा सका: {}। “{}” में देखें।
 
@@ -23623,11 +23861,17 @@ other: {n} कार्यरत
 {} didn’t answer
 {} ने जवाब नहीं दिया
 
+{} didn’t answer. Check the port, or try again later.
+{} ने जवाब नहीं दिया। पोर्ट जाँचें, या बाद में फिर कोशिश करें।
+
 {} didn’t download: {}
 {} डाउनलोड नहीं हुआ: {}
 
 {} didn’t say how its limits stand.
 {} ने अपनी सीमाओं की स्थिति नहीं बताई।
+
+{} didn’t take the user name and password ({}).
+{} ने उपयोगकर्ता नाम और पासवर्ड स्वीकार नहीं किया ({})।
 
 {} different commands, of {} run
 {1} बार चलाई गई कमांड में {0} अलग कमांड
@@ -23637,6 +23881,9 @@ other: {n} कार्यरत
 
 {} doesn’t hold a JSON object.
 {} में JSON ऑब्जेक्ट नहीं है।
+
+{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.
+{} इस पोर्ट पर STARTTLS नहीं देता। अगर उसमें हो, तो पोर्ट 465 पर TLS इस्तेमाल करें।
 
 {} dpi as it comes
 मूल रूप में {} dpi
@@ -24019,6 +24266,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} joined the pool; {} still isn’t signed in.
 {} पूल में जुड़ गया; {} अब भी लॉगिन नहीं है।
 
+{} keeps its mail at {}. These are that provider’s servers.
+{} की मेल {} पर रहती है। ये उसी प्रदाता के सर्वर हैं।
+
 {} kept in {}{}.
 {0} को {1} में रखा गया है{2}।
 
@@ -24078,6 +24328,12 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} need you
 {} को आपकी ज़रूरत है
+
+{} needs a {} sign-in, which Olo doesn’t have yet.
+{} को {} साइन-इन चाहिए, जो Olo में अभी नहीं है।
+
+{} needs an app password for Olo. Make an App Password opens the page where you create one.
+{} को Olo के लिए ऐप पासवर्ड चाहिए। ऐप पासवर्ड बनाएँ वह पेज खोलता है जहाँ आप इसे बनाते हैं।
 
 {} needs full access.
 {} को पूरी पहुँच चाहिए।
@@ -24312,6 +24568,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} shared with this screen
 इस स्क्रीन से {} साझा
+
+{} shows a certificate that your system doesn’t trust. Trust it only if you know the certificate belongs to this server, for example because you run the server yourself.
+{} ऐसा प्रमाणपत्र दिखाता है जिस पर आपका सिस्टम भरोसा नहीं करता। इस पर तभी भरोसा करें जब आप जानते हों कि प्रमाणपत्र इसी सर्वर का है, जैसे कि सर्वर आप खुद चलाते हैं।
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {} Token Pool से साइन इन करता है, जिसमें कोई {} खाता नहीं है: एक जोड़ें (“{}”) या “इसका अपना लॉगिन” चुनें।
@@ -24849,6 +25108,9 @@ Tailscale पर, {}
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {} का Token Pool पुराने Olo का है। उसे यहाँ देखने और प्रबंधित करने के लिए अपडेट करें: उसके खाते बने रहते हैं, और जिसका जवाब चल रहा है वह नहीं कटता।
+
+{}’s certificate isn’t one your system trusts.
+आपका सिस्टम {} के प्रमाणपत्र पर भरोसा नहीं करता।
 
 {}’s command is taken off:
 {} का कमांड हटाया जाता है:
@@ -27840,9 +28102,6 @@ Apply {} {}
 
 Apply {}
 {} लागू करें
-
-At {}
-{} पर
 
 Sharing expired for Vault item {}.
 तिजोरी के आइटम {} को साझा करने की अवधि खत्म हो गई।

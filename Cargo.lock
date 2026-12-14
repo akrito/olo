@@ -8484,12 +8484,17 @@ dependencies = [
  "olo-pqc",
  "olo-system",
  "olo-xdg",
+ "psl",
+ "roxmltree",
  "rustls",
  "rustls-platform-verifier 0.7.1",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "tracing",
+ "ureq",
+ "x509-parser",
 ]
 
 [[package]]

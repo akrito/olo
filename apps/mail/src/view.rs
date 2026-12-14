@@ -207,9 +207,15 @@ pub fn body(v: &mut Mail, cx: &mut Cx<Mail>) -> Element {
                     .text_size(px(12.0))
                     .text_color(style::secondary_text(&p))
                     .line_height(olo_kit::relative(style::LINE_HEIGHT))
-                    .child("Add a Google or Fastmail account to read its mail here."),
+                    .child("Add a Google, Fastmail or IMAP account to read its mail here."),
             )
-            .child(div().pt(px(m::SPACING)).child(Button::new("Add an Account…").id("add-account").default(true).on_click(|_: &ClickEvent, _| olo_kit::app_menu::open_settings("integrations"))));
+            .child(div().pt(px(m::SPACING)).child(Button::new("Add an Account…").id("add-account").default(true).on_click(|_: &ClickEvent, _| {
+                // (The IMAP tab, and Add an IMAP Account over it: a Gmail or
+                // Fastmail address typed there is sent on to its own tab.)
+                if let Err(e) = olo_xdg::spawn_detached("olo-preferences integrations --tab IMAP --add-imap-account") {
+                    tracing::warn!("Add an Account: {e}");
+                }
+            })));
         // (Its middle a third of the way down where there's room for it,
         // as a list's empty state has it: centred, it sat low.)
         let room = f32::from(cx.viewport_size().height) - m::CONTROL_HEIGHT;

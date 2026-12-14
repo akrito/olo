@@ -1371,6 +1371,21 @@ pub fn soft_shadow(g: &mut Painter, r: Bounds<Pixels>, palette: &Palette) {
     }
 }
 
+/// The height of a list row of two lines: a name, and a smaller line
+/// under it (an IMAP account over its server, a screen over whose it is).
+pub const TWO_LINE_ROW: f32 = 2.0 * crate::metrics::LIST_ROW - 4.0;
+
+/// How far each line of a [`TWO_LINE_ROW`] cell is drawn toward the
+/// other from the middle of its half, so the two read as one item.
+const TWO_LINE_PULL: f32 = 2.0;
+
+/// The vertical centres of the two lines of a [`TWO_LINE_ROW`] cell, for
+/// [`label_fit`]: the first line, then the second.
+pub fn two_line_centres(cell: Bounds<Pixels>) -> (Pixels, Pixels) {
+    let half = cell.size.height / 2.0;
+    (cell.top() + half / 2.0 + px(TWO_LINE_PULL), cell.top() + half * 1.5 - px(TWO_LINE_PULL))
+}
+
 /// [`label`] cut short with "…" to fit `max_width` ([`fit`]).
 #[allow(clippy::too_many_arguments)]
 pub fn label_fit(g: &mut Painter, x: Pixels, center_y: Pixels, align: Align, text: impl Into<SharedString>, font_size: f32, font: Font, color: Hsla, max_width: Pixels) -> Bounds<Pixels> {
@@ -1839,6 +1854,10 @@ pub fn selection_band(g: &mut Painter, r: Bounds<Pixels>, palette: &Palette) {
 pub fn turned(g: &Painter, period: f64) -> f32 {
     (g.moment().as_secs_f64() / period).fract() as f32
 }
+
+/// The side of the box a small [`spinner`] turns in, beside a line of
+/// text (a dialog's "Signing in…"): its radius is half of it.
+pub const SPINNER_SIZE: f32 = 16.0;
 
 /// A busy spinner round `center`,
 /// `radius` points: an arc three points wide that turns and breathes.
@@ -2594,7 +2613,8 @@ mod tests {
     #[test]
     fn a_names_cut_never_parts_a_letter_from_its_marks() {
         use unicode_segmentation::UnicodeSegmentation as _;
-        for name in ["Re\u{301}sume\u{301} de\u{301}finitif du projet.pdf", "परियोजना की अंतिम रिपोर्ट.pdf", "\u{1F44D}\u{1F3FD}\u{1F44D}\u{1F3FD}\u{1F44D}\u{1F3FD} notes.txt"] {
+        for name in ["Re\u{301}sume\u{301} de\u{301}finitif du projet.pdf", "परियोजना की अंतिम रिपोर्ट.pdf", "\u{1F44D}\u{1F3FD}\u{1F44D}\u{1F3FD}\u{1F44D}\u{1F3FD} notes.txt"]
+        {
             let bounds: Vec<usize> = name.grapheme_indices(true).map(|(at, _)| at).chain([name.len()]).collect();
             for most in 2..name.chars().count() {
                 let cut = fit_name_overflow_chars(name, |s| s.chars().count() <= most);

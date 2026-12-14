@@ -37,6 +37,8 @@ mod face_unlock;
 mod fastmail;
 mod form;
 mod google;
+mod imap;
+mod imap_dialog;
 mod integrations;
 mod keyboard;
 mod language;
@@ -343,12 +345,15 @@ impl Prefs {
         // A setting to show (the command palette's, `olo_xdg::settings`):
         // its panel opens with it lit, on its tab, in its box.
         let (mut show, mut tab, mut group, mut rest) = (None, None, None, Vec::new());
+        // (Mail's Add an Account…: the IMAP tab, and its dialog over it.)
+        let mut add_imap = false;
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--show" => show = it.next().cloned(),
                 "--tab" => tab = it.next().cloned(),
                 "--group" => group = it.next().cloned(),
+                "--add-imap-account" => add_imap = true,
                 _ => rest.push(a.clone()),
             }
         }
@@ -376,6 +381,9 @@ impl Prefs {
             && (tab.is_some() || show.is_some())
         {
             window.messenger().send(PanelMsg::Show { tab, group, name: show });
+        }
+        if add_imap {
+            imap_dialog::open(None);
         }
         // A backup opened from Tracker: what it holds, ready to import
         // (waiting for the panel made for it, or taken by the one there).

@@ -80,16 +80,33 @@ impl Role {
         if top.contains(['/', '.']) {
             return Role::Other;
         }
-        let last = top.to_ascii_lowercase();
-        match last.as_str() {
-            "sent" | "sent items" | "sent messages" | "sent mail" => Role::Sent,
-            "drafts" => Role::Drafts,
-            "trash" | "deleted items" | "deleted messages" | "bin" => Role::Trash,
-            "junk" | "spam" | "junk mail" | "junk e-mail" => Role::Junk,
-            "archive" | "archives" => Role::Archive,
-            _ => Role::Other,
-        }
+        // (In the languages servers name them in: `data/mail/folder-names.json`.)
+        let last = top.to_lowercase();
+        folder_names().iter().find(|(name, _)| *name == last).map_or(Role::Other, |(_, role)| *role)
     }
+}
+
+/// The names servers without special-use flags give their mailboxes, in
+/// many languages ("Gesendet", "Entwürfe", "Corbeille"), and the role
+/// each plays: `data/mail/folder-names.json`, read once.
+fn folder_names() -> &'static [(String, Role)] {
+    static NAMES: std::sync::OnceLock<Vec<(String, Role)>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        let all: std::collections::BTreeMap<String, serde_json::Value> = serde_json::from_str(include_str!("../../../data/mail/folder-names.json")).unwrap_or_default();
+        let mut out = Vec::new();
+        for (role, names) in all {
+            let role = match role.as_str() {
+                "sent" => Role::Sent,
+                "drafts" => Role::Drafts,
+                "trash" => Role::Trash,
+                "junk" => Role::Junk,
+                "archive" => Role::Archive,
+                _ => continue,
+            };
+            out.extend(names.as_array().into_iter().flatten().filter_map(|n| n.as_str()).map(|n| (n.to_lowercase(), role)));
+        }
+        out
+    })
 }
 
 /// A mailbox as last seen.
@@ -755,6 +772,10 @@ mod tests {
         assert_eq!(f("Trash", &[]), Role::Trash);
         assert_eq!(f("Projects/Trash", &[]), Role::Other);
         assert_eq!(f("Projects.Bin", &[]), Role::Other);
+        // (A German or French server that says no special use: its names.)
+        assert_eq!(f("Gesendete Objekte", &[]), Role::Sent);
+        assert_eq!(f("INBOX.Entwürfe", &[]), Role::Drafts);
+        assert_eq!(f("Corbeille", &[]), Role::Trash);
         assert!(Role::said(&["\\HasNoChildren".into(), "\\Trash".into()]) && !Role::said(&["\\HasNoChildren".into()]));
         let folder = |name: &str, d: Option<char>| Folder { name: name.into(), delimiter: d, ..Folder::default() }.shown();
         assert_eq!(folder("[Gmail]/Sent Mail", Some('/')), "Sent Mail");

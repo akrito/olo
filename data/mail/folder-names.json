@@ -1,0 +1,34 @@
+{
+  "_about": "What servers without special-use flags (RFC 6154) call their mailboxes, lower case, by the role each plays in Mail. Read by olo_mail::store::Role::of.",
+  "sent": [
+    "sent", "sent items", "sent messages", "sent mail",
+    "gesendet", "gesendete objekte", "gesendete elemente", "gesendete nachrichten",
+    "envoyés", "éléments envoyés", "messages envoyés",
+    "enviados", "elementos enviados", "mensajes enviados", "itens enviados",
+    "inviati", "posta inviata", "elementi inviati",
+    "verzonden", "verzonden items", "skickat", "skickade objekt", "sendt", "sendte elementer",
+    "wysłane", "odeslaná pošta", "lähetetyt"
+  ],
+  "drafts": [
+    "drafts", "draft",
+    "entwürfe", "entwurf",
+    "brouillons", "borradores", "rascunhos", "bozze", "concepten", "utkast", "kladder", "kopie robocze", "koncepty", "luonnokset"
+  ],
+  "trash": [
+    "trash", "deleted items", "deleted messages", "bin",
+    "papierkorb", "gelöschte elemente", "gelöschte objekte", "gelöscht",
+    "corbeille", "éléments supprimés", "papelera", "elementos eliminados", "lixeira", "lixo", "itens excluídos",
+    "cestino", "posta eliminata", "prullenbak", "verwijderde items", "papperskorgen", "borttaget", "papirkurv", "slettet",
+    "kosz", "koš", "roskakori"
+  ],
+  "junk": [
+    "junk", "spam", "junk mail", "junk e-mail", "bulk mail",
+    "spamverdacht", "junk-e-mail",
+    "indésirables", "courrier indésirable", "correo no deseado", "lixo eletrônico",
+    "posta indesiderata", "ongewenste e-mail", "skräppost", "uønsket post", "roskaposti"
+  ],
+  "archive": [
+    "archive", "archives",
+    "archiv", "archivo", "arquivo", "archivio", "archief", "arkiv", "archiwum", "arkisto"
+  ]
+}

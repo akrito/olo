@@ -334,6 +334,9 @@ other: 另有 {n} 项
 4 weeks
 4 周
 
+465 with TLS, or 587 with STARTTLS.
+TLS 用 465，STARTTLS 用 587。
+
 48 hours
 48 小时
 
@@ -945,6 +948,12 @@ Add a repository: its packages and updates come with Fedora’s. Add only ones y
 
 Add an App…
 添加应用…
+
+Add an IMAP Account
+添加 IMAP 账户
+
+Add an IMAP Account…
+添加 IMAP 账户…
 
 Add an account in Preferences
 在偏好设置中添加账户
@@ -2101,6 +2110,9 @@ Asking the host…
 Asking whether {} can use sudo
 正在确认 {} 能否使用 sudo
 
+Asking {} for its mail settings…
+正在向 {} 询问邮件设置…
+
 Asking…
 正在询问…
 
@@ -2172,6 +2184,9 @@ At the time it's due
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 在此像素密度下，字体微调会将笔画和基线对齐到整像素位置。文字清晰，没有彩边。
+
+At {}
+{} 时的记录
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 每英寸 {} 像素时，像 ClearType 一样分别绘制每个像素的红、绿、蓝色条，横向精度达到三分之一个像素。
@@ -2989,6 +3004,9 @@ Can’t move {} to {}
 Can’t reach {}
 无法连接 {}
 
+Can’t sign in
+无法登录
+
 Cap unwritten data in memory
 限制内存中未写入的数据
 
@@ -3081,6 +3099,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 可在“偏好设置 ▸ 键盘 ▸ 快捷键”中更改。
+
+Change what you need, then save.
+修改需要的内容，然后存储。
 
 Change {} to {}?
 将 {} 切换到 {}？
@@ -3177,6 +3198,9 @@ Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys
 
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 快速检查所选备份是否完整：确认数据齐全、核对存储中的校验和与发送时是否一致，再抽样读回检查，步骤与每次备份完成后的检查相同。发现损坏时会尽量修复。
+
+Check them, then add the account. Nothing has been sent to them yet.
+请检查它们，然后添加账户。尚未向它们发送任何内容。
 
 Checked
 已检查
@@ -3913,6 +3937,9 @@ Connected {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 已连接 {}，但登录时未授予{}权限。请重新登录并允许所请求的全部权限。
 
+Connected, {n} mailboxes
+other: 已连接，{n} 个邮箱
+
 Connected, {}%
 已连接，{}%
 
@@ -3990,6 +4017,9 @@ Contents
 
 Context switches
 上下文切换
+
+Continue
+继续
 
 Control
 Control
@@ -5575,6 +5605,9 @@ Edit Host Connection
 Edit Host…
 编辑主机…
 
+Edit IMAP Account
+编辑 IMAP 账户
+
 Edit Location
 编辑位置
 
@@ -6727,6 +6760,18 @@ Forward…
 Found as {}. Leave it empty for that name.
 检测到名称“{}”。留空即可使用此名称。
 
+Found by trying the usual server names.
+通过尝试常用服务器名称找到。
+
+Found in Olo’s list of providers.
+在 Olo 的服务商列表中找到。
+
+Found in {}’s DNS.
+在 {} 的 DNS 中找到。
+
+Found in {}’s own mail settings.
+在 {} 自己的邮件设置中找到。
+
 Four fingers
 四指
 
@@ -7480,6 +7525,12 @@ I/O 压力
 ID
 ID
 
+IMAP
+IMAP
+
+IMAP over TLS is on port 993.
+基于 TLS 的 IMAP 使用端口 993。
+
 INI
 INI
 
@@ -7756,8 +7807,20 @@ Includes {}. Installing it restarts the window server. Olo's windows stay open, 
 Includes {}. Your windows stay open.
 包含 {}。打开的窗口会保留。
 
+Incoming (IMAP)
+收件（IMAP）
+
 Incoming call
 来电
+
+Incoming port
+收件端口
+
+Incoming server
+收件服务器
+
+Incoming user name
+收件用户名
 
 Incomplete expression
 表达式不完整
@@ -7975,6 +8038,12 @@ Invite:
 Is waiting for me
 等待我响应时
 
+Issued by
+颁发者
+
+Issued to
+颁发给
+
 It Matches
 号码一致
 
@@ -8064,6 +8133,9 @@ It leaves:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
 在电脑前操作的用户可以通过 USB 调节 Apple Studio Display、Pro Display XDR 和 LG UltraFine 等显示器的亮度。当前未连接此类显示器。修复时会安装 /etc/udev/rules.d/70-olo-displays.rules。
+
+It looks like name@example.org.
+格式如 name@example.org。
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 它可能在记录之外的另一个对话中，但无法证明：{}。
@@ -8391,6 +8463,9 @@ Its packager wrote nothing.
 
 Its packages’ signatures aren’t checked.
 不检查此软件源的软件包签名。
+
+Its password isn’t in the keyring. Edit the account and type it again.
+它的密码不在钥匙环中。请编辑账户并重新输入。
 
 Its password isn’t in the keyring: remove it and add it again.
 密钥环中没有此账户的密码，请移除账户后重新添加。
@@ -9478,8 +9553,14 @@ Looking for the phone…
 Looking for volumes…
 正在查找卷…
 
+Looking for {}’s mail servers…
+正在查找 {} 的邮件服务器…
+
 Looking this computer over…
 正在检查这台电脑…
+
+Looking up {}’s mail servers…
+正在查询 {} 的邮件服务器…
 
 Looking…
 正在查找…
@@ -9591,6 +9672,12 @@ Mail is read only while a page waits for a code, for up to a minute.
 
 Mail is read only while a page waits for a code, for up to a minute. A phone, set up in Phone, is looked in too.
 仅当页面等待验证码时才读取邮件，最多一分钟。也会检查“电话”中设置的手机。
+
+Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.
+Mail 读取和发送你在其他 IMAP 服务器上的账户邮件，例如 mailbox.org、Posteo、iCloud 或你自己的域名。
+
+Mail stops reading this account. Its mail stays on the server.
+Mail 将不再读取此账户。它的邮件会保留在服务器上。
 
 Mail to {} ({})
 发往 {} 的邮件（{}）
@@ -9705,6 +9792,9 @@ Manage…
 
 Manually
 手动
+
+Many providers need an app password for Olo instead of your account password. Olo keeps the password in your login keyring.
+许多服务商要求使用 Olo 专用的应用密码，而不是你的账户密码。Olo 将密码保存在你的登录钥匙环中。
 
 Mapped
 已映射
@@ -9951,6 +10041,9 @@ More noise
 
 More space between windows
 增大窗口间距
+
+Most take the whole address.
+大多数使用完整地址。
 
 Mostly clear
 大部晴朗
@@ -10675,6 +10768,9 @@ No Groups
 No Guesses Found
 无拼写建议
 
+No IMAP accounts yet
+还没有 IMAP 账户
+
 No Item Selected
 未选择项目
 
@@ -11134,6 +11230,9 @@ None yet: add one below, named by its extensions.
 None, or corp.example
 留空，或填入 corp.example
 
+None, on this computer
+无，在这台电脑上
+
 None. An alert’s Ignore This Process adds one here.
 暂无。在警告中选择“忽略此进程”即可添加。
 
@@ -11491,6 +11590,9 @@ Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
 在 Armada 无法读取其设置期间，不会保存任何内容。
 
+Nothing is sent to them yet.
+尚未向它们发送任何内容。
+
 Nothing matches “{}”.
 没有与“{}”匹配的内容。
 
@@ -11601,6 +11703,9 @@ Nothing was removed from {}’s folder: another host is connected now.
 
 Nothing was removed: another host is connected now.
 没有移除任何内容：现在连接的是另一台主机。
+
+Nothing was sent to it.
+没有向它发送任何内容。
 
 Nothing was sent. {}
 未发送任何内容。{}
@@ -11908,6 +12013,21 @@ Olo Rex Client：智能体与会话
 Olo Rex:
 Olo Rex:
 
+Olo couldn’t find this address’s servers.
+Olo 找不到此地址的服务器。
+
+Olo couldn’t make a secure connection to {}. Check the port and security.
+Olo 无法与 {} 建立安全连接。请检查端口和安全设置。
+
+Olo couldn’t save the account.
+Olo 无法保存账户。
+
+Olo couldn’t sign in to the incoming server.
+Olo 无法登录收件服务器。
+
+Olo couldn’t sign in to the outgoing server.
+Olo 无法登录发件服务器。
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 这台电脑上没有 {} 的专属应用。请填入客户端 ID 和密钥（Google Cloud ▸ 对应的 Olo 项目 ▸ 客户端），或取消并选择“添加 Google 账户…”，让智能体代为设置。
 
@@ -11959,6 +12079,9 @@ Olo 每小时检查一次新版本。
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo 在启动两分钟后检查新版本，之后每小时检查一次。
 
+Olo looks up the servers. Nothing is sent to them until you add the account.
+Olo 会查找服务器。在你添加账户之前，不会向它们发送任何内容。
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 此主机上的 Olo（{}）将所有智能体的屏幕保存在账号文件夹中。下载 Olo（已校验校验和，不含壁纸和 Chrome）到 ~/.local/share/olo/desktop（账号：{}）。有屏幕运行时不会替换文件。
 
@@ -11985,6 +12108,15 @@ Olo 就在本机上运行：无需在本机安装任何内容。
 
 Olo saying its name
 Olo 读出自己的名字
+
+Olo signs in to both servers again before it keeps the change.
+保存更改前，Olo 会重新登录两台服务器。
+
+Olo signs in to both servers and signs out again. No mail is sent.
+Olo 登录两台服务器后再退出。不会发送邮件。
+
+Olo signs in with it to check the servers.
+Olo 用它登录以检查服务器。
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo 会在每个智能体启动时更新其智能体技能，也可以现在更新。
@@ -12433,6 +12565,9 @@ Open the sign-in page on this computer, or scan the code with your phone. After 
 Open the website
 打开网站
 
+Open the {} Tab
+打开“{}”标签页
+
 Open with {}
 使用 {} 打开
 
@@ -12576,6 +12711,18 @@ Out of the list and the tab’s count, for you alone: under Archived.
 
 Outdoor License
 户外许可证
+
+Outgoing (SMTP)
+发件（SMTP）
+
+Outgoing port
+发件端口
+
+Outgoing server
+发件服务器
+
+Outgoing user name
+发件用户名
 
 Output
 输出
@@ -13126,6 +13273,9 @@ Pool
 Port
 端口
 
+Port 143 wants STARTTLS, which Olo doesn’t use for IMAP.
+端口 143 需要 STARTTLS，而 Olo 不在 IMAP 中使用它。
+
 Port {} is in use by another app.
 端口 {} 正被其他应用使用。
 
@@ -13281,6 +13431,9 @@ Previous auto-tiling layout
 
 Previous day, week or month
 上一天、上一周或上个月
+
+Previous fingerprint: {}
+之前的指纹：{}
 
 Previous tab in the window
 窗口中的上一个标签页
@@ -15253,6 +15406,9 @@ Server delivers at
 Server:
 服务器：
 
+Servers
+服务器
+
 Servers of Your Own
 自定义服务器
 
@@ -15958,6 +16114,9 @@ Signing in as {}…
 Signing in to Fastmail…
 正在登录 Fastmail…
 
+Signing in to {}…
+正在登录 {}…
+
 Signs In With
 登录方式
 
@@ -16143,6 +16302,9 @@ Some of what changed takes effect only once the computer starts again.
 
 Some of what was inside was removed.
 其中的部分内容已被移除。
+
+Some providers need an app password for Olo instead. Their help pages explain how.
+有些服务商要求改用 Olo 专用的应用密码。它们的帮助页面说明了创建方法。
 
 Some room
 适量留白
@@ -16816,6 +16978,9 @@ TLS couldn't be set up: {}
 TLS opened in
 TLS 建连用时
 
+TLS, always
+TLS，始终
+
 TOML
 TOML
 
@@ -17116,6 +17281,9 @@ That password isn’t right. Try again:
 That secret is empty in Passwords.
 Passwords 中的机密值为空。
 
+That tab connects the account to Mail and Calendar with its own sign-in.
+该标签页会通过其自己的登录方式，将账户连接到 Mail 和 Calendar。
+
 That's all of them. Press {} to learn your hands.
 触摸已收集完毕。按 {} 学习您的手部特征。
 
@@ -17322,6 +17490,9 @@ The backups take {} there
 
 The bell's count in:
 铃铛上的计数显示：
+
+The certificate of {} has changed since you trusted it. Trust the new one only if you know why it changed, for example because you renewed it yourself. Otherwise someone may be intercepting the connection.
+自你信任 {} 的证书以来，它已经改变。只有在你知道它为何改变时（例如你自己续期了它）才信任新证书。否则可能有人在截获连接。
 
 The change couldn’t be made: {}.
 未能完成更改：{}。
@@ -18925,6 +19096,12 @@ Trust Folder
 Trust Folder and Repository
 信任文件夹和仓库
 
+Trust This Certificate
+信任此证书
+
+Trust This Certificate?
+信任此证书？
+
 Trust This Host
 信任此主机
 
@@ -18960,6 +19137,9 @@ Try the Vault again after the host’s service is running.
 
 Trying each setting on it: {} of {}…
 正在逐项试用设置：{} / {}…
+
+Trying the usual server names at {}…
+正在尝试 {} 的常用服务器名称…
 
 Tuned for {}
 已针对 {} 调整
@@ -19078,11 +19258,23 @@ Type in All Panes
 Type the PIN for “{}” (often 0000).
 请输入“{}”的 PIN（通常为 0000）。
 
+Type the account’s password.
+请输入账户密码。
+
+Type the address and password, then click Continue.
+输入地址和密码，然后点按“继续”。
+
 Type the code “{}” shows on its screen.
 输入“{}”屏幕上显示的代码。
 
 Type the go-ahead in its terminal
 请在它的终端里输入你的许可
+
+Type the incoming server.
+请输入收件服务器。
+
+Type the incoming server’s port.
+请输入收件服务器的端口。
 
 Type the key to press after {}. Esc leaves it as it is.
 请按下要在 {} 之后按的键。按 Esc 保持不变。
@@ -19093,6 +19285,12 @@ Type the keys. Esc cancels; ⌫ removes them.
 Type the keys…
 请按下按键…
 
+Type the outgoing server.
+请输入发件服务器。
+
+Type the outgoing server’s port.
+请输入发件服务器的端口。
+
 Type the passkey shown by “{}”.
 输入“{}”上显示的配对码。
 
@@ -19101,6 +19299,15 @@ Type the password it’s to be opened with.
 
 Type the repository’s address.
 请输入仓库地址。
+
+Type the user name the incoming server takes.
+请输入收件服务器接受的用户名。
+
+Type the whole address.
+请输入完整地址。
+
+Type them below. Your provider’s help pages list them.
+请在下方输入。服务商的帮助页面会列出它们。
 
 Type this
 输入以下内容
@@ -19326,6 +19533,9 @@ Until Tomorrow
 
 Until Turned Off
 直到手动关闭
+
+Until it does, Mail can’t read this account.
+在此之前，Mail 无法读取此账户。
 
 Until this finishes, {} stays stopped.
 完成之前，{} 将保持停止。
@@ -19750,6 +19960,9 @@ Use as:
 Use login user in place
 直接使用登录用户
 
+Use port 993, where servers take IMAP over TLS from the start.
+请使用端口 993，服务器在该端口从一开始就通过 TLS 接受 IMAP。
+
 Use the Usual Order
 恢复常用顺序
 
@@ -19767,6 +19980,9 @@ Use:
 
 User
 用户
+
+User name:
+用户名：
 
 User {}, over SSH
 用户 {}，通过 SSH
@@ -19806,6 +20022,9 @@ VPN
 
 VT engine:
 VT 引擎：
+
+Valid until
+有效期至
 
 Validate Fully…
 完整验证…
@@ -20892,6 +21111,12 @@ Your password store has no items, or isn’t unlocked.
 
 Your phone’s calls, messages and one-time codes.
 手机的通话、消息和一次性验证码。
+
+Your provider’s help pages name it. It often starts with “imap.”
+服务商的帮助页面会写明。它通常以“imap.”开头。
+
+Your provider’s help pages name it. It often starts with “smtp.”
+服务商的帮助页面会写明。它通常以“smtp.”开头。
 
 Your repositories
 您的仓库
@@ -22180,6 +22405,9 @@ the account signed in
 the account’s
 此账户的
 
+the account’s password or an app password
+账户密码或应用密码
+
 the agent didn’t start: {}
 智能体未能启动：{}
 
@@ -22452,6 +22680,9 @@ typing in {}’s terminal
 
 unassigned
 未分配
+
+unchanged: the one in the keyring
+不变：使用钥匙环中的密码
 
 under a minute
 不到一分钟
@@ -23173,6 +23404,9 @@ other: {n} 个工作中
 {} accounts
 {} 个账户
 
+{} accounts are set up on the {} tab.
+{} 账户在“{}”标签页中设置。
+
 {} added a reminder for {}: {}
 {} 为 {} 添加了提醒：{}
 
@@ -23335,6 +23569,9 @@ other: {n} 个工作中
 {} couldn’t be cloned: {}
 无法克隆 {}：{}
 
+{} couldn’t be found. Check the server’s name.
+找不到 {}。请检查服务器名称。
+
 {} couldn’t be put back in the Trash. Look in “{}”.
 无法放回废纸篓：{}。请查看“{}”。
 
@@ -23389,11 +23626,17 @@ other: {n} 个工作中
 {} didn’t answer
 {} 没有应答
 
+{} didn’t answer. Check the port, or try again later.
+{} 没有响应。请检查端口，或稍后再试。
+
 {} didn’t download: {}
 {} 下载失败：{}
 
 {} didn’t say how its limits stand.
 {} 未报告其限制状态。
+
+{} didn’t take the user name and password ({}).
+{} 不接受该用户名和密码（{}）。
 
 {} different commands, of {} run
 共运行 {1} 次，涉及 {0} 条不同的命令
@@ -23403,6 +23646,9 @@ other: {n} 个工作中
 
 {} doesn’t hold a JSON object.
 {} 不包含 JSON 对象。
+
+{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.
+{} 在此端口上不提供 STARTTLS。如果它支持，请在端口 465 上使用 TLS。
 
 {} dpi as it comes
 默认 {} dpi
@@ -23785,6 +24031,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} joined the pool; {} still isn’t signed in.
 {} 已加入池；{} 仍未登录。
 
+{} keeps its mail at {}. These are that provider’s servers.
+{} 的邮件托管在 {}。这些是该服务商的服务器。
+
 {} kept in {}{}.
 {} 保存在 {} 中{}。
 
@@ -23844,6 +24093,12 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} need you
 {} 个需要你处理
+
+{} needs a {} sign-in, which Olo doesn’t have yet.
+{} 需要 {} 登录，而 Olo 尚不支持。
+
+{} needs an app password for Olo. Make an App Password opens the page where you create one.
+{} 要求使用 Olo 专用的应用密码。“创建应用密码”会打开创建页面。
 
 {} needs full access.
 {} 需要完全访问权限。
@@ -24078,6 +24333,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} shared with this screen
 与此屏幕共享的有 {}
+
+{} shows a certificate that your system doesn’t trust. Trust it only if you know the certificate belongs to this server, for example because you run the server yourself.
+{} 出示了一个你的系统不信任的证书。只有在你确定该证书属于这台服务器时（例如服务器由你自己运行）才信任它。
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {} 通过 Token Pool 登录，但其中没有 {} 账户：请添加一个（“{}”），或选择“其自己的登录”。
@@ -24615,6 +24873,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {} 的 Token Pool 来自较旧的 Olo。请更新它，以便在这里查看和管理：它的账户会保留，正在应答的请求不会中断。
+
+{}’s certificate isn’t one your system trusts.
+你的系统不信任 {} 的证书。
 
 {}’s command is taken off:
 {} 的命令将被移除：
@@ -27576,9 +27837,6 @@ Apply {} {}
 
 Apply {}
 应用 {} 项
-
-At {}
-{} 时的记录
 
 Sharing expired for Vault item {}.
 保险库项目 {} 的共享已过期。

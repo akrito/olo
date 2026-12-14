@@ -340,6 +340,9 @@ other: Ещё {n}
 4 weeks
 4 недели
 
+465 with TLS, or 587 with STARTTLS.
+465 с TLS или 587 с STARTTLS.
+
 48 hours
 48 часов
 
@@ -957,6 +960,12 @@ Add a repository: its packages and updates come with Fedora’s. Add only ones y
 
 Add an App…
 Добавить приложение…
+
+Add an IMAP Account
+Добавить учётную запись IMAP
+
+Add an IMAP Account…
+Добавить учётную запись IMAP…
 
 Add an account in Preferences
 Добавить учётную запись в настройках
@@ -2125,6 +2134,9 @@ Asking the host…
 Asking whether {} can use sudo
 Проверка, может ли {} использовать sudo
 
+Asking {} for its mail settings…
+Запрос настроек почты у {}…
+
 Asking…
 Запрос…
 
@@ -2196,6 +2208,9 @@ At the time it's due
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 При такой плотности хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
+
+At {}
+В {}
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 При {} пикселях на дюйм красные, зелёные и синие полосы каждого пикселя рисуются отдельно, как в ClearType. Точность по горизонтали составляет треть пикселя.
@@ -3037,6 +3052,9 @@ Can’t move {} to {}
 Can’t reach {}
 Не удаётся связаться с {}
 
+Can’t sign in
+Не удаётся войти
+
 Cap unwritten data in memory
 Ограничить объём незаписанных данных в памяти
 
@@ -3129,6 +3147,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Изменить их можно в «Настройки ▸ Клавиатура ▸ Сочетания».
+
+Change what you need, then save.
+Измените что нужно и сохраните.
 
 Change {} to {}?
 Перевести {} на {}?
@@ -3225,6 +3246,9 @@ Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys
 
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 Быстрая проверка выбранных копий: все ли данные на месте, совпадают ли контрольные суммы с исходными, читаются ли отдельные образцы. Та же проверка выполняется после каждого копирования. При возможности повреждения исправляются.
+
+Check them, then add the account. Nothing has been sent to them yet.
+Проверьте их и добавьте учётную запись. Им ещё ничего не отправлено.
 
 Checked
 Проверено
@@ -3976,6 +4000,12 @@ Connected {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 Аккаунт {0} подключён, но при входе не получено разрешение на {1}. Войдите снова и предоставьте запрошенные права.
 
+Connected, {n} mailboxes
+one: Подключено, {n} почтовый ящик
+few: Подключено, {n} почтовых ящика
+many: Подключено, {n} почтовых ящиков
+other: Подключено, почтовых ящиков: {n}
+
 Connected, {}%
 Подключено, {} %
 
@@ -4062,6 +4092,9 @@ Contents
 
 Context switches
 Переключения контекста
+
+Continue
+Продолжить
 
 Control
 Control
@@ -5677,6 +5710,9 @@ Edit Host Connection
 Edit Host…
 Изменить хост…
 
+Edit IMAP Account
+Изменить учётную запись IMAP
+
 Edit Location
 Изменить адрес
 
@@ -6850,6 +6886,18 @@ Forward…
 Found as {}. Leave it empty for that name.
 Найдено под именем «{}». Оставьте поле пустым, чтобы сохранить его.
 
+Found by trying the usual server names.
+Найдено перебором обычных имён серверов.
+
+Found in Olo’s list of providers.
+Найдено в списке провайдеров Olo.
+
+Found in {}’s DNS.
+Найдено в DNS {}.
+
+Found in {}’s own mail settings.
+Найдено в собственных настройках почты {}.
+
 Four fingers
 Четыре пальца
 
@@ -7603,6 +7651,12 @@ I/O Pressure
 ID
 ID
 
+IMAP
+IMAP
+
+IMAP over TLS is on port 993.
+IMAP через TLS работает на порту 993.
+
 INI
 INI
 
@@ -7891,8 +7945,20 @@ Includes {}. Installing it restarts the window server. Olo's windows stay open, 
 Includes {}. Your windows stay open.
 Включает {}. Ваши окна останутся открытыми.
 
+Incoming (IMAP)
+Входящая (IMAP)
+
 Incoming call
 Входящий вызов
+
+Incoming port
+Порт входящей почты
+
+Incoming server
+Сервер входящей почты
+
+Incoming user name
+Имя пользователя для входящей почты
 
 Incomplete expression
 Неполное выражение
@@ -8110,6 +8176,12 @@ Invite:
 Is waiting for me
 Ждёт моего ответа
 
+Issued by
+Кем выдан
+
+Issued to
+Кому выдан
+
 It Matches
 Совпадает
 
@@ -8199,6 +8271,9 @@ It leaves:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
 За этим компьютером можно менять по USB яркость мониторов Apple Studio Display, Pro Display XDR и LG UltraFine. Сейчас ни один из них не подключён. При исправлении устанавливается /etc/udev/rules.d/70-olo-displays.rules.
+
+It looks like name@example.org.
+Он выглядит как name@example.org.
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Возможно, он в другой беседе, а не в записанной, и подтвердить это не удалось: {}.
@@ -8526,6 +8601,9 @@ Its packager wrote nothing.
 
 Its packages’ signatures aren’t checked.
 Подписи пакетов из этого источника не проверяются.
+
+Its password isn’t in the keyring. Edit the account and type it again.
+Её пароля нет в связке ключей. Измените учётную запись и введите его снова.
 
 Its password isn’t in the keyring: remove it and add it again.
 Пароля нет в связке ключей. Удалите учётную запись и добавьте её заново.
@@ -9619,8 +9697,14 @@ Looking for the phone…
 Looking for volumes…
 Поиск томов…
 
+Looking for {}’s mail servers…
+Поиск почтовых серверов {}…
+
 Looking this computer over…
 Проверка компьютера…
+
+Looking up {}’s mail servers…
+Поиск почтовых серверов {} в DNS…
 
 Looking…
 Поиск…
@@ -9732,6 +9816,12 @@ Mail is read only while a page waits for a code, for up to a minute.
 
 Mail is read only while a page waits for a code, for up to a minute. A phone, set up in Phone, is looked in too.
 Почта проверяется только пока страница ждёт код, не дольше минуты. Проверяются и сообщения телефона, подключённого в приложении «Телефон».
+
+Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.
+Mail читает и отправляет почту ваших учётных записей на других серверах IMAP, например mailbox.org, Posteo, iCloud или на вашем собственном домене.
+
+Mail stops reading this account. Its mail stays on the server.
+Mail перестанет читать эту учётную запись. Её почта останется на сервере.
 
 Mail to {} ({})
 Письма на {} ({})
@@ -9846,6 +9936,9 @@ Manage…
 
 Manually
 Вручную
+
+Many providers need an app password for Olo instead of your account password. Olo keeps the password in your login keyring.
+Многие провайдеры требуют для Olo пароль приложения вместо пароля учётной записи. Olo хранит пароль в вашей связке ключей входа.
 
 Mapped
 Сопоставленный
@@ -10092,6 +10185,9 @@ More noise
 
 More space between windows
 Больше места между окнами
+
+Most take the whole address.
+Большинство ожидает полный адрес.
 
 Mostly clear
 Преимущественно ясно
@@ -10816,6 +10912,9 @@ No Groups
 No Guesses Found
 Нет вариантов
 
+No IMAP accounts yet
+Учётных записей IMAP пока нет
+
 No Item Selected
 Элемент не выбран
 
@@ -11275,6 +11374,9 @@ None yet: add one below, named by its extensions.
 None, or corp.example
 Оставьте пустым или укажите corp.example
 
+None, on this computer
+Нет, на этом компьютере
+
 None. An alert’s Ignore This Process adds one here.
 Нет. Чтобы добавить процесс, выберите в предупреждении «Игнорировать этот процесс».
 
@@ -11632,6 +11734,9 @@ Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
 Ничего не сохраняется, пока Armada не может прочитать свои настройки.
 
+Nothing is sent to them yet.
+Им пока ничего не отправляется.
+
 Nothing matches “{}”.
 По запросу «{}» ничего не найдено.
 
@@ -11742,6 +11847,9 @@ Nothing was removed from {}’s folder: another host is connected now.
 
 Nothing was removed: another host is connected now.
 Ничего не удалено: сейчас подключён другой хост.
+
+Nothing was sent to it.
+Ему ничего не отправлено.
 
 Nothing was sent. {}
 Ничего не отправлено. {}
@@ -12049,6 +12157,21 @@ Olo Rex Client: агенты и сеансы
 Olo Rex:
 Olo Rex:
 
+Olo couldn’t find this address’s servers.
+Olo не удалось найти серверы этого адреса.
+
+Olo couldn’t make a secure connection to {}. Check the port and security.
+Olo не удалось установить защищённое соединение с {}. Проверьте порт и защиту.
+
+Olo couldn’t save the account.
+Olo не удалось сохранить учётную запись.
+
+Olo couldn’t sign in to the incoming server.
+Olo не удалось войти на сервер входящей почты.
+
+Olo couldn’t sign in to the outgoing server.
+Olo не удалось войти на сервер исходящей почты.
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 На этом компьютере нет приложения для {}. Введите ID и секрет клиента (Google Cloud ▸ проект Olo ▸ Clients) или нажмите «Отменить», затем «Добавить учётную запись Google…», чтобы поручить настройку агенту.
 
@@ -12100,6 +12223,9 @@ Olo проверяет наличие новых выпусков каждый �
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo проверяет наличие новых выпусков через две минуты после запуска, а затем каждый час.
 
+Olo looks up the servers. Nothing is sent to them until you add the account.
+Olo ищет серверы. Им ничего не отправляется, пока вы не добавите учётную запись.
+
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo на этом хосте ({}) хранит экраны всех агентов в папке учётной записи. Загружает Olo (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает экран, ничего не заменяется.
 
@@ -12126,6 +12252,15 @@ Olo работает на этом компьютере: устанавлива�
 
 Olo saying its name
 Голос произносит «Olo»
+
+Olo signs in to both servers again before it keeps the change.
+Перед сохранением изменения Olo снова входит на оба сервера.
+
+Olo signs in to both servers and signs out again. No mail is sent.
+Olo входит на оба сервера и снова выходит. Почта не отправляется.
+
+Olo signs in with it to check the servers.
+Olo входит с ним, чтобы проверить серверы.
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo обновляет свои навыки для агентов при каждом запуске агента — или сейчас.
@@ -12574,6 +12709,9 @@ Open the sign-in page on this computer, or scan the code with your phone. After 
 Open the website
 Открыть сайт
 
+Open the {} Tab
+Открыть вкладку {}
+
 Open with {}
 Открыть в {}
 
@@ -12717,6 +12855,18 @@ Out of the list and the tab’s count, for you alone: under Archived.
 
 Outdoor License
 Лицензия на охоту и рыбалку
+
+Outgoing (SMTP)
+Исходящая (SMTP)
+
+Outgoing port
+Порт исходящей почты
+
+Outgoing server
+Сервер исходящей почты
+
+Outgoing user name
+Имя пользователя для исходящей почты
 
 Output
 Вывод
@@ -13273,6 +13423,9 @@ Pool
 Port
 Порт
 
+Port 143 wants STARTTLS, which Olo doesn’t use for IMAP.
+Порт 143 требует STARTTLS, который Olo для IMAP не использует.
+
 Port {} is in use by another app.
 Порт {} занят другим приложением.
 
@@ -13428,6 +13581,9 @@ Previous auto-tiling layout
 
 Previous day, week or month
 Предыдущий день, неделя или месяц
+
+Previous fingerprint: {}
+Прежний отпечаток: {}
 
 Previous tab in the window
 Предыдущая вкладка окна
@@ -15421,6 +15577,9 @@ Server delivers at
 Server:
 Сервер:
 
+Servers
+Серверы
+
 Servers of Your Own
 Свои серверы
 
@@ -16126,6 +16285,9 @@ Signing in as {}…
 Signing in to Fastmail…
 Вход в Fastmail…
 
+Signing in to {}…
+Вход на {}…
+
 Signs In With
 Вход через
 
@@ -16311,6 +16473,9 @@ Some of what changed takes effect only once the computer starts again.
 
 Some of what was inside was removed.
 Часть содержимого была удалена.
+
+Some providers need an app password for Olo instead. Their help pages explain how.
+Некоторые провайдеры требуют вместо этого пароль приложения для Olo. На их страницах справки сказано, как его создать.
 
 Some room
 Небольшой интервал
@@ -16996,6 +17161,9 @@ TLS couldn't be set up: {}
 TLS opened in
 Время установки TLS
 
+TLS, always
+TLS, всегда
+
 TOML
 TOML
 
@@ -17296,6 +17464,9 @@ That password isn’t right. Try again:
 That secret is empty in Passwords.
 В Passwords это секретное значение пусто.
 
+That tab connects the account to Mail and Calendar with its own sign-in.
+Эта вкладка подключает учётную запись к Mail и Calendar через собственный вход.
+
 That's all of them. Press {} to learn your hands.
 Все примеры собраны. Нажмите {}, чтобы обучить модель на ваших касаниях.
 
@@ -17514,6 +17685,9 @@ The backups take {} there
 
 The bell's count in:
 Цвет счётчика на колокольчике:
+
+The certificate of {} has changed since you trusted it. Trust the new one only if you know why it changed, for example because you renewed it yourself. Otherwise someone may be intercepting the connection.
+Сертификат {} изменился с тех пор, как вы ему доверились. Доверяйте новому, только если знаете, почему он изменился, например потому что вы сами его обновили. Иначе кто-то может перехватывать соединение.
 
 The change couldn’t be made: {}.
 Не удалось внести изменение: {}.
@@ -19156,6 +19330,12 @@ Trust Folder
 Trust Folder and Repository
 Доверять папке и репозиторию
 
+Trust This Certificate
+Доверять этому сертификату
+
+Trust This Certificate?
+Доверять этому сертификату?
+
 Trust This Host
 Доверять этому хосту
 
@@ -19191,6 +19371,9 @@ Try the Vault again after the host’s service is running.
 
 Trying each setting on it: {} of {}…
 Проверка каждого варианта: {} из {}…
+
+Trying the usual server names at {}…
+Перебор обычных имён серверов в {}…
 
 Tuned for {}
 Настроено для {}
@@ -19309,11 +19492,23 @@ Type in All Panes
 Type the PIN for “{}” (often 0000).
 Введите PIN-код для «{}» (часто это 0000).
 
+Type the account’s password.
+Введите пароль учётной записи.
+
+Type the address and password, then click Continue.
+Введите адрес и пароль и нажмите «Продолжить».
+
 Type the code “{}” shows on its screen.
 Введите код с экрана устройства «{}».
 
 Type the go-ahead in its terminal
 Введите своё разрешение в его терминале
+
+Type the incoming server.
+Введите сервер входящей почты.
+
+Type the incoming server’s port.
+Введите порт сервера входящей почты.
 
 Type the key to press after {}. Esc leaves it as it is.
 Нажмите клавишу, которая пойдёт после {}. Esc оставляет всё как есть.
@@ -19324,6 +19519,12 @@ Type the keys. Esc cancels; ⌫ removes them.
 Type the keys…
 Нажмите клавиши…
 
+Type the outgoing server.
+Введите сервер исходящей почты.
+
+Type the outgoing server’s port.
+Введите порт сервера исходящей почты.
+
 Type the passkey shown by “{}”.
 Введите код сопряжения с экрана «{}».
 
@@ -19332,6 +19533,15 @@ Type the password it’s to be opened with.
 
 Type the repository’s address.
 Введите адрес репозитория.
+
+Type the user name the incoming server takes.
+Введите имя пользователя, которое ожидает сервер входящей почты.
+
+Type the whole address.
+Введите адрес полностью.
+
+Type them below. Your provider’s help pages list them.
+Введите их ниже. Они указаны на страницах справки вашего провайдера.
 
 Type this
 Введите этот текст
@@ -19557,6 +19767,9 @@ Until Tomorrow
 
 Until Turned Off
 До отключения
+
+Until it does, Mail can’t read this account.
+До тех пор Mail не может читать эту учётную запись.
 
 Until this finishes, {} stays stopped.
 Пока это не закончится, {} остаётся остановленным.
@@ -19981,6 +20194,9 @@ Use as:
 Use login user in place
 Использовать пользователя входа как есть
 
+Use port 993, where servers take IMAP over TLS from the start.
+Используйте порт 993, где серверы принимают IMAP через TLS с самого начала.
+
 Use the Usual Order
 Вернуть обычный порядок
 
@@ -19998,6 +20214,9 @@ Use:
 
 User
 Пользователь
+
+User name:
+Имя пользователя:
 
 User {}, over SSH
 Пользователь {}, по SSH
@@ -20037,6 +20256,9 @@ VPN
 
 VT engine:
 Движок VT:
+
+Valid until
+Действителен до
 
 Validate Fully…
 Полная проверка…
@@ -21126,6 +21348,12 @@ Your password store has no items, or isn’t unlocked.
 
 Your phone’s calls, messages and one-time codes.
 Звонки, сообщения и одноразовые коды с вашего телефона.
+
+Your provider’s help pages name it. It often starts with “imap.”
+Он указан на страницах справки вашего провайдера. Часто он начинается с «imap.»
+
+Your provider’s help pages name it. It often starts with “smtp.”
+Он указан на страницах справки вашего провайдера. Часто он начинается с «smtp.»
 
 Your repositories
 Ваши репозитории
@@ -22465,6 +22693,9 @@ the account signed in
 the account’s
 этой учётной записи
 
+the account’s password or an app password
+пароль учётной записи или пароль приложения
+
 the agent didn’t start: {}
 не удалось запустить агента: {}
 
@@ -22749,6 +22980,9 @@ typing in {}’s terminal
 
 unassigned
 не назначен
+
+unchanged: the one in the keyring
+без изменений: тот, что в связке ключей
 
 under a minute
 меньше минуты
@@ -23884,6 +24118,9 @@ Armada удалён: {}
 {} accounts
 Учётных записей: {}
 
+{} accounts are set up on the {} tab.
+Учётные записи {} настраиваются на вкладке {}.
+
 {} added a reminder for {}: {}
 {} добавил напоминание для {}: {}
 
@@ -24046,6 +24283,9 @@ Armada удалён: {}
 {} couldn’t be cloned: {}
 Не удалось клонировать {}: {}
 
+{} couldn’t be found. Check the server’s name.
+{} не найден. Проверьте имя сервера.
+
 {} couldn’t be put back in the Trash. Look in “{}”.
 Не удалось вернуть в корзину: {}. Посмотрите в «{}».
 
@@ -24100,11 +24340,17 @@ Armada удалён: {}
 {} didn’t answer
 Хост {} не ответил
 
+{} didn’t answer. Check the port, or try again later.
+{} не ответил. Проверьте порт или повторите попытку позже.
+
 {} didn’t download: {}
 Не удалось скачать {}: {}
 
 {} didn’t say how its limits stand.
 {} не сообщил состояние своих лимитов.
+
+{} didn’t take the user name and password ({}).
+{} не принял имя пользователя и пароль ({}).
 
 {} different commands, of {} run
 Разных команд: {}, всего запущено: {}
@@ -24114,6 +24360,9 @@ Armada удалён: {}
 
 {} doesn’t hold a JSON object.
 В {} нет объекта JSON.
+
+{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.
+{} не предлагает STARTTLS на этом порту. Используйте TLS на порту 465, если он есть.
 
 {} dpi as it comes
 Заводское значение: {} dpi
@@ -24496,6 +24745,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} joined the pool; {} still isn’t signed in.
 {} добавлена в пул; {} всё ещё без входа.
 
+{} keeps its mail at {}. These are that provider’s servers.
+Почта {} хранится у {}. Это серверы этого провайдера.
+
 {} kept in {}{}.
 Хранится {} в {}{}.
 
@@ -24555,6 +24807,12 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} need you
 {} ждут вас
+
+{} needs a {} sign-in, which Olo doesn’t have yet.
+{} требует вход через {}, которого в Olo пока нет.
+
+{} needs an app password for Olo. Make an App Password opens the page where you create one.
+{} требует пароль приложения для Olo. Кнопка «Создать пароль приложения» открывает страницу, где его создают.
 
 {} needs full access.
 Для {} нужен полный доступ.
@@ -24789,6 +25047,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} shared with this screen
 Этому экрану доступно: {}
+
+{} shows a certificate that your system doesn’t trust. Trust it only if you know the certificate belongs to this server, for example because you run the server yourself.
+{} показывает сертификат, которому ваша система не доверяет. Доверяйте ему, только если знаете, что сертификат принадлежит этому серверу, например потому что вы сами управляете сервером.
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {} входит через Token Pool, в котором нет учётной записи {}: добавьте её («{}») или выберите «Свой вход».
@@ -25326,6 +25587,9 @@ Token Pool на {} — от более старого Olo. Обновите ег
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 Token Pool на {} — от более старого Olo. Обновите его, чтобы видеть его и управлять им здесь: его учётные записи остаются, и ничего из того, на что он отвечает, не обрывается.
+
+{}’s certificate isn’t one your system trusts.
+Ваша система не доверяет сертификату {}.
 
 {}’s command is taken off:
 Команда {} снимается:
@@ -28362,9 +28626,6 @@ Apply {} {}
 
 Apply {}
 Применить {}
-
-At {}
-В {}
 
 Sharing expired for Vault item {}.
 Срок общего доступа к записи {} в Сейфе истёк.

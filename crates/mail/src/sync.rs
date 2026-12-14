@@ -548,7 +548,9 @@ fn same_message(a: &Summary, b: &Summary) -> bool {
 /// (so the app's other windows, its service and Deskbar see it at once).
 pub fn act_in(s: &mut Session, account: &Account, store: &Store, act: &Act) -> Result<Done, String> {
     let id = account.id();
-    let gmail = account.provider == crate::Provider::Gmail;
+    // (Gmail's way of keeping mail, by its server's word: an IMAP
+    // account may be on Gmail's servers too.)
+    let gmail = account.provider == crate::Provider::Gmail || s.can("X-GM-EXT-1");
     match act {
         Act::Flag { folder, validity, uids, flag, on } => {
             open_as_read(s, store, &id, folder, *validity, false)?;
@@ -799,8 +801,11 @@ pub struct Replacing {
 pub fn append_in(s: &mut Session, account: &Account, store: &Store, role: Role, raw: &[u8], flags: &[&str], replacing: Option<&Replacing>) -> Result<Option<crate::store::OnServer>, String> {
     let id = account.id();
     let folder = store.folders(&id).into_iter().find(|f| f.role == role).map(|f| f.name).ok_or_else(|| format!("{} has no {role:?} mailbox", account.address))?;
-    let mut put = s.append(&folder, flags, raw)?;
     let mid = mime::read(raw).id;
+    if role == Role::Sent && server_filed(s, account, &folder, &mid) {
+        return Ok(None);
+    }
+    let mut put = s.append(&folder, flags, raw)?;
     // (No APPENDUID: found by its Message-ID, where it's the only one of
     // it, so it's replaced, not put there again beside, at the next save:
     // Astra's review.)
@@ -851,6 +856,45 @@ pub fn append_in(s: &mut Session, account: &Account, store: &Store, role: Role, 
         key: key_of(&id, &mid, &folder, validity, uid),
     }))
 }
+
+/// Whether the server filed message `mid`, just sent, in Sent itself, so
+/// no copy is to be put there. Gmail's servers do, Fastmail's don't. An
+/// IMAP account's server may (Office 365, Yahoo): Mail looks in `sent`
+/// for it, and where it isn't there yet, waits on Sent for the server to
+/// say a message came (IDLE, or NOOP for a server without it:
+/// [`Session::wait`]) and looks again, for [`FILED_WITHIN`] at most,
+/// before a copy is put there ([`crate::SentCopy::Detect`]). SMTP's 250
+/// comes before a server files its copy, so its absence at once says
+/// nothing. The wait sleeps on the connection, not on a timer: what
+/// ends it is the server's word, the time running out, or the
+/// connection shut from another thread ([`Session::stopper`]), and then
+/// the copy is put there. Blocking.
+fn server_filed(s: &mut Session, account: &Account, sent: &str, mid: &str) -> bool {
+    match crate::servers::servers_of(account).map_or(crate::SentCopy::Append, |v| v.sent_copy) {
+        crate::SentCopy::Append => false,
+        crate::SentCopy::ServerKeeps => true,
+        crate::SentCopy::Detect => {
+            if mid.is_empty() {
+                return false;
+            }
+            let wanted = format!("HEADER Message-ID {}", crate::quoted(&format!("<{mid}>")));
+            let there = |s: &mut Session| s.open_box(sent, true).is_ok() && s.search(&wanted).is_ok_and(|found| !found.is_empty());
+            let until = Instant::now() + FILED_WITHIN;
+            while !there(s) {
+                // (Time up, or the connection gone: one last look, for a
+                // copy filed while the wait began.)
+                if !matches!(s.wait(until), Ok(true)) {
+                    return there(s);
+                }
+            }
+            true
+        }
+    }
+}
+
+/// How long Mail waits for a server to file a sent message in Sent
+/// itself before it puts a copy there.
+const FILED_WITHIN: Duration = Duration::from_secs(5);
 
 /// Shared between a thread that works on an account and who stops it.
 struct Stop {

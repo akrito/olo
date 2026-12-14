@@ -294,11 +294,7 @@ fn ui_lint_every_panel() {
         } else {
             olo_kit::words::tr(panel.title())
         };
-        let title = if Panel::APPS.contains(&panel) || matches!(panel, Panel::Deskbar | Panel::Notifications | Panel::Phone) {
-            olo_kit::tr!("{} Preferences", name)
-        } else {
-            name.to_owned()
-        };
+        let title = if Panel::APPS.contains(&panel) || matches!(panel, Panel::Deskbar | Panel::Notifications | Panel::Phone) { olo_kit::tr!("{} Preferences", name) } else { name.to_owned() };
         assert_eq!(options.title.as_ref(), title, "{} window title", panel.arg());
         // Room kept for what the lint doesn't draw (Telegram's sign-in:
         // a QR code to scan, and the code and password steps; a finger
@@ -675,6 +671,26 @@ fn ui_lint_rex_windows() {
     }
     seen("a host’s backup restore".into(), lint.window(&windows::backup_restore_options(), |cx| windows::BackupRestoreWindow::of("dev-box", cx)));
     assert_clean("Olo Rex Client’s windows of a host", &found);
+}
+
+/// Add an IMAP Account in each of its states. (Every field is there in
+/// all of them, so it is one height in each: Michael, 2026-12-12, of the
+/// form that grew as it went.)
+#[ignore = "live: rendering, headless windows"]
+#[test]
+fn ui_lint_imap_dialog() {
+    use crate::imap_dialog::{self, ImapDialog, MadeUp};
+
+    let mut lint = Lint::new();
+    fresh();
+    let mut found = Vec::new();
+    for state in MadeUp::ALL {
+        let options = imap_dialog::options(state == MadeUp::Editing);
+        for f in lint.window(&options, move |cx| ImapDialog::made_up(state, cx)) {
+            found.push(olo_kit::lint::Found { text: format!("Add an IMAP Account, {state:?}: {}", f.text), ..f });
+        }
+    }
+    assert_clean("Add an IMAP Account", &found);
 }
 
 /// Train for Your Palm, full screen: each step in each of its states (a

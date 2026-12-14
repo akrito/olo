@@ -195,7 +195,10 @@ impl IntoElement for Banner {
         let p = theme::palette();
         // (A note's and a warning's words in their own inks; a success's and a failure's as
         // they were.)
-        let (title_view, detail_view) = (StringView::new(title).bold(true).size(style::TITLE_SIZE).height(style::line_row(style::TITLE_SIZE)), StringView::new(detail).size(style::LEAD_SIZE).height(style::line_row(style::LEAD_SIZE)));
+        let (title_view, detail_view) = (
+            StringView::new(title).bold(true).size(style::TITLE_SIZE).height(style::line_row(style::TITLE_SIZE)),
+            StringView::new(detail).size(style::LEAD_SIZE).height(style::line_row(style::LEAD_SIZE)),
+        );
         let (title_view, detail_view) = match tone {
             Tone::Note | Tone::Warning => (title_view.color(style::c(tone.title_ink(&p))), detail_view.color(style::c(tone.words_ink(&p)))),
             Tone::Success | Tone::Failure => (title_view, detail_view),
@@ -226,11 +229,8 @@ impl Banner {
         .inset_0();
         // (Its mark level with the first line's words: centred on that line.)
         let line = style::line_row(style::PLAIN_SIZE);
-        let mark = canvas(move |g, b| verdict_mark(g, b, tone, INLINE_MARK, &theme::palette()))
-            .paint_key(style::key(("inline-mark", tone)))
-            .w(px(INLINE_MARK))
-            .h(px(INLINE_MARK.max(line)))
-            .flex_shrink_0();
+        let mark =
+            canvas(move |g, b| verdict_mark(g, b, tone, INLINE_MARK, &theme::palette())).paint_key(style::key(("inline-mark", tone))).w(px(INLINE_MARK)).h(px(INLINE_MARK.max(line))).flex_shrink_0();
         let p = theme::palette();
         let mut words = div().flex().flex_col().gap(px(m::TIGHT)).flex_1().min_w_0().pt(px(((INLINE_MARK - line) / 2.0).max(0.0)));
         if !title.is_empty() {
@@ -245,6 +245,42 @@ impl Banner {
         }
         div().relative().w_full().child(back).child(row)
     }
+}
+
+/// A question asked in place, beside what it is about (a list's Remove
+/// Account, confirmed under the list): BeOS's alert set into the view.
+/// `tone`'s 32-point mark (a warning's "warning" icon, a failure's
+/// cross), a bold title, the consequence under it, and `actions` (a
+/// [`button_row`](super::button_row), the safe answer the default) on
+/// the right under them, on the panel lifted a step ([`Tone::fill`]) in
+/// a 1-point frame of the tone's ink. Its words wrap: it is as tall as
+/// they take. Agents read it as an "Alert" named by its title, the
+/// consequence its value.
+pub fn alert_card(tone: Tone, title: impl Into<SharedString>, detail: impl Into<SharedString>, actions: Element) -> Element {
+    let (title, detail): (SharedString, SharedString) = (title.into(), detail.into());
+    let (name, value) = (title.clone(), detail.clone());
+    let back = canvas(move |g, b| {
+        let p = theme::palette();
+        style::fill_rect(g, b, style::c(tone.fill(&p)));
+        style::frame_rect(g, b, tone.ink(&p));
+        g.agent(agent::Node { role: "Alert", name: Some(name.clone()), value: Some(value.clone()), bounds: b, enabled: true, ..Default::default() });
+    })
+    .paint_key(style::key(("alert-card", tone, &title, &detail)))
+    .absolute()
+    .inset_0();
+    let mark = canvas(move |g, b| verdict_mark(g, b, tone, MARK, &theme::palette())).paint_key(style::key(("alert-card-mark", tone))).w(px(MARK)).h(px(MARK)).flex_shrink_0();
+    let p = theme::palette();
+    let words = div()
+        .flex()
+        .flex_col()
+        .gap(px(m::TIGHT))
+        .flex_1()
+        .min_w_0()
+        .child(StringView::new(title).bold(true).wrap(true).color(style::c(tone.title_ink(&p))))
+        .child(StringView::new(detail).wrap(true).color(style::c(tone.words_ink(&p))))
+        .child(div().pt(px(m::TIGHT)).w_full().child(actions));
+    let row = div().flex().flex_row().items_start().gap(px(m::SPACING)).w_full().p(px(m::SPACING)).child(mark).child(words);
+    div().relative().w_full().child(back).child(row).into_element()
 }
 
 /// A countdown to something about to be done by itself, with Stop: a

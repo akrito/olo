@@ -4357,9 +4357,13 @@ it.
   rows (it scrolls with them), in a box where the cell is and as big
   (`ListModel::cell_bounds(columns, row, column)`, as the person
   arranged the columns: keep it inside, a longer name scrolling in its
-  field): a name edited in place. A press anywhere on that cell is its,
-  not the list's (a click in the field puts the caret there and the
-  keyboard stays in it). `no_header()` shows the rows
+  field): a name edited in place, or a row's own button (an IMAP
+  account that can't sign in has Edit Account… over its Status cell).
+  Called again, another cell gets one too. A press anywhere on such a
+  cell is its, not the list's (a click in the field puts the caret
+  there and the keyboard stays in it). A row of two lines, a name over
+  a smaller line, is `style::TWO_LINE_ROW` tall, its lines centred at
+  `style::two_line_centres(cell.bounds)`. `no_header()` shows the rows
   alone (a list of things, not of columns: Passwords' items), its
   frame's line along their top; a cell drawn by hand (an icon and two
   lines) says its text to agents with `cell.say(text)`.
@@ -4627,6 +4631,13 @@ it.
   tone on that neutral fill in its own frame (a success's and a
   failure's tint, set among a pin's blocks, read as a pink or green
   strip), a Status to agents: Armada's pin `callout`),
+  `widgets::alert_card(tone, title, detail, actions)` (a question asked
+  in place, beside what it is about, as an inline confirmation is:
+  BeOS's alert set into the view, the tone's 32-point mark, a bold
+  title, the consequence, `actions` (a `button_row`, the safe answer the
+  default) on the right under them, on `Tone::fill` in 1 point of the
+  tone's ink, its words wrapped, an "Alert" to agents: Preferences' IMAP
+  tab's Remove Account),
   `widgets::countdown_box(lead, text, id, on_stop)` (something about
   to be done by itself, with Stop: a small panel of one line, edged as
   a button is, 6 points of padding all round, `lead` (a mark) before
@@ -5262,7 +5273,8 @@ it.
   History list sits.
 - `style::spinner(window, centre, radius, colour)` (a busy spinner, a
   turning arc as a GPU ring slice; ask for the next frame while it
-  shows),
+  shows; beside a line of text, in a box `style::SPINNER_SIZE` square
+  with half that for its radius),
   `widgets::check_box_look` (a check box's look alone, for one drawn in
   a canvas: a task list's), `TextField::font(font)` and `max_len(n)`.
 - `WindowCx::set_input_region(Some(rectangles))` lets a click outside the
@@ -9898,7 +9910,7 @@ lint at a time).
   `go-keyring-base64:` values decoded). Test the keyring parts with
   `tools/dev/private-keyring` (`github::tests::tokens_from_a_keyring`).
   The tabs are a provider's or a service's each: Google, Fastmail,
-  CalDAV, GitHub, Telegram (Ben, 2026-11-18; the Mail & Calendars tab,
+  CalDAV, IMAP, GitHub, Telegram (Ben, 2026-11-18; the Mail & Calendars tab,
   which mixed providers, is gone). Mail reads the Google accounts ticked
   for Mail (see "Google accounts") and the Fastmail accounts ticked for
   it (below), looked in for one-time codes (see "Codes sent by mail").
@@ -9935,7 +9947,44 @@ lint at a time).
   every list, its mail looked for at Google. **CalDAV** (`caldav.rs`):
   calendars on other servers (Nextcloud, iCloud with an app-specific
   password), added with the server's address, a name and a password,
-  tried first, kept in `calendar-accounts.json`.
+  tried first, kept in `calendar-accounts.json`. **IMAP** (`imap.rs`,
+  `imap_dialog.rs`): Mail's accounts on other IMAP and SMTP servers
+  (mailbox.org, Posteo, iCloud, a domain of one's own; see "Mail's
+  engine", `servers` and `discover`). The tab lists them in a column
+  list of a fixed three rows of two lines each (`style::TWO_LINE_ROW`).
+  A healthy row is quiet: "Name · address" over its incoming server,
+  how it stands in the Status column. One that can't sign in, first in
+  the list, reads "Name · Can't sign in" in error red over the reason
+  in grey, said once, and has Edit Account… over its Status cell
+  (`over_cell`). The reason is the refusal's kind in the person's
+  language (`imap::said` of an `olo_mail::Failed`), with the server's
+  own reply for a refused sign-in. Below are Add an IMAP Account…,
+  Edit Account…, Remove Account, `Checked HH:MM` and Check Again.
+  Remove Account is confirmed under the list in a `widgets::alert_card`
+  (Cancel the default, for Return and Escape); each account is tried as
+  the panel opens and on Check Again, on a worker
+  (`servers::try_servers`: both servers signed in to, nothing sent),
+  and the tab follows `mail-imap.json`. Each check is numbered: a newer
+  one, or the tab going, stops an older one at its next account, and
+  nothing it found after that is shown. An account is added or edited
+  in a dialog of its own, not in the tab, so neither changes height
+  (Michael, 2026-12-12: the form that grew with each step made the
+  window jump): every field is there from the start, the server fields
+  disabled until Continue has looked for them (`discover` on a thread,
+  each step said in a status block of three lines with a spinner and
+  Stop). Add Account signs in to both servers first, with a spinner
+  and a Stop that goes back to the servers as they were (the answer of
+  the try stopped is let go of when it comes), and only then
+  keeps the password (`keep_account_password`, under the account's id)
+  and the account. A refusal frames the field it is about in red, found
+  by its kind (`Trouble`), never by its words. Port
+  143 is refused before anything is tried, except on this computer,
+  where Security reads "None, on this computer". A certificate the system
+  doesn't trust is asked about in an alert (its subject, issuer, expiry
+  and SHA-256; Cancel the default), and trusting it pins it on that
+  server's endpoint. Mail's Add an Account… opens this tab with the
+  dialog over it (`olo-preferences integrations --tab IMAP
+  --add-imap-account`).
 * Tracker (`tracker.rs`) sets `Settings::tracker` (the view new folder
   windows open in); its icon is Tracker's own, as in Haiku.
 * Terminal (`terminal.rs`) sets `Settings::terminal`: where New
@@ -31563,10 +31612,63 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   never the person themself; `references_after`; `quoted`;
   `forwarded`).
 - **`smtp`**: submission (RFC 6409): TLS from the first byte on 465,
-  else STARTTLS on 587; `AUTH XOAUTH2` with a Google account's token,
-  `AUTH PLAIN` with an app password; dots stuffed. `Provider::
+  else STARTTLS on 587, which is required: a server that doesn't offer
+  STARTTLS after EHLO is refused, and so is one that sends anything
+  after its `220` before the TLS handshake (a STARTTLS injection). The
+  sign-in mechanism is the one EHLO offers (`AUTH XOAUTH2` or
+  `OAUTHBEARER` with a Google account's token; `PLAIN`, else `LOGIN`,
+  with a password); a message over the server's `SIZE` is refused
+  before it is sent, `SIZE=` and `SMTPUTF8` are given where offered;
+  dots stuffed. `check_at` signs in and out, for Preferences. `Provider::
   keeps_sent`: Gmail puts what's sent in Sent Mail itself, Fastmail's
-  is appended there by the app.
+  is appended there by the app; for an IMAP account `SentCopy` says
+  (`Detect`, the default: Sent is searched for the Message-ID, and
+  where it isn't there yet Mail waits on Sent for the server to say a
+  message came, by IDLE or NOOP, and searches again, for 5 s at most;
+  the copy is appended only where none came).
+- **`servers`**: IMAP accounts (`ImapAccount`: a name, the address and
+  its `Servers`: IMAP's `Endpoint`, SMTP's `SmtpEndpoint` with its
+  `Security`, the user names, `SentCopy`), kept in `mail-imap.json`
+  beside `mail-accounts.json` and listed by `accounts()` with the
+  others (`Provider::Imap`; its password in the keyring under the
+  account's id). IMAP is TLS on 993 only, never STARTTLS (Michael,
+  2026-12-12: it has been attacked too often to be worth keeping), so
+  `Endpoint` has no security of its own. A server on this computer
+  (Proton Bridge; `loopback`) is spoken to in plain text, IMAP and SMTP,
+  whatever its port and security say. `try_servers` signs in to both
+  and lists the mailboxes, nothing sent; a refusal (`Refused`, which
+  server) carries a `Failed`: what kind of trouble it was (`Trouble`:
+  not found, no answer, port 143, no STARTTLS, TLS not agreed,
+  certificate, sign-in, other), the host, the English words and the
+  server's own reply, so Preferences says it in the person's language
+  and frames the right field. The sign-in (`signed_in`, in
+  the crate's root) reads CAPABILITY first (the greeting's where it
+  has one), sends ID where it's offered, then AUTHENTICATE PLAIN
+  (SASL-IR, or the two-step form) else LOGIN, and never LOGIN under
+  LOGINDISABLED (RFC 3501 6.2.3: PLAIN offered beside it is still
+  used). Mailbox names are modified UTF-7 on the wire
+  (`utf7`); the roles of mailboxes without special-use flags come from
+  their names in many languages (`data/mail/folder-names.json`:
+  "Gesendete Objekte", "Éléments envoyés").
+- **`discover`**: an address's servers found, as Thunderbird finds
+  them: Olo's own list (`data/mail/providers.json`, which also sends
+  Gmail and Fastmail to their tabs and says Outlook.com needs a
+  Microsoft sign-in), the domain's own `autoconfig` file over HTTPS,
+  its MX hosts against that list (a domain of one's own at
+  mailbox.org), SRV records (RFC 6186), and last the usual names
+  greeted in parallel. Thunderbird's ISPDB isn't asked: asking sends
+  the domain to Mozilla, and a copy would be a second list beside
+  `providers.json` to keep current. A provider the steps miss is set up
+  by hand, or added to `providers.json`. Each step is told (`Step`;
+  SRV under the MX lookup's line) and the stop flag heard between
+  them. A config's IMAP without SSL is left out. The network is a
+  `Net` of closures, so the tests give it a world of their own.
+  `dns` is a minimal MX and SRV resolver (UDP, TCP on truncation,
+  `/etc/resolv.conf`'s servers).
+- **`cert`**: a certificate pinned by its SHA-256 is accepted, else the
+  system's verdict stands; one refused is kept (`Untrusted`: host,
+  fingerprint, subject, issuer, expiry, and the pin it replaces) and
+  the error's words point to it, so Preferences can ask about it.
 - **`store`**: what's kept on this computer (`$XDG_DATA_HOME/olo/mail/`,
   `OLO_MAIL_STORE`): each account's mailboxes as last seen
   (`folders.json`: UIDVALIDITY, next UID) and each one's newest messages
@@ -31632,7 +31734,10 @@ told of once; read, starred, archived and taken back, to the trash and
 back by its id; read whole and kept; sent, in Gmail's Sent Mail, and
 appended to Fastmail's; a draft appended and replaced; the server
 searched; snoozed; and told at once of what comes, by IDLE, in 0.26 s
-all of it).
+all of it). `tests/imap_account.rs`: an IMAP account kept and listed
+with the others, synced with German mailbox names that get their roles,
+mail sent with `SentCopy::Detect` against a server that files a copy
+itself and one that doesn't (one copy in Sent each time), and removed.
 
 ## Mail (apps/mail, `olo-mail`; its package `olo-mail-app`)
 

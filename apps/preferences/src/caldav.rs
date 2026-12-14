@@ -25,7 +25,7 @@ use olo_sync::Mutex;
 use crate::{
     Msg, PanelView,
     form::Ui,
-    integrations::{buttons, service},
+    integrations::{buttons, sentence, service},
 };
 
 /// How an account stands.
@@ -75,18 +75,6 @@ fn said(e: &dav::Error) -> String {
         dav::Error::SignIn => olo_kit::words::tr("The server didn’t take the name and password.").into(),
         e => sentence(&e.to_string()),
     }
-}
-
-/// What went wrong, as a sentence.
-fn sentence(why: &str) -> String {
-    let mut s = why.trim().to_owned();
-    if let Some(first) = s.chars().next() {
-        s.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
-    }
-    if !s.ends_with('.') {
-        s.push('.');
-    }
-    s
 }
 
 /// Read the accounts on other servers, and try each, on a worker.
