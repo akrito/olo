@@ -149,7 +149,8 @@ while True:
         draw(Path("second").read_text())
         continue
     if mode == "other" and key == b"\x1b[200~Purple\x1b[201~":
-        draw(Path("menu").read_text().replace("› 1.", "  1.").replace("  3. Other", "› 3. Purple"), "\x1b[7;14H")
+        page = Path("menu").read_text().replace("› 1.", "  1.").replace("  3. Other", "› 3. Purple")
+        draw(page, "\x1b[%d;14H" % (page[:page.index("› 3. Purple")].count("\n") + 1))
         continue
     if (mode in ("opened", "folded") and key == b"2") or (mode in ("text", "other") and key == b"\r"):
         mode = "prompt"
@@ -1708,17 +1709,18 @@ impl CodexWaitPty {
         let start = r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"picking"}}"#;
         let event = serde_json::json!({"type":"event_msg","payload":item});
         std::fs::write(&record, format!("{start}\n{event}\n")).unwrap();
+        self.install_record(&record, parent);
+    }
+
+    fn install_record(&self, record: &std::path::Path, parent: Option<&str>) {
         // Install the transcript between looks. A look already under way
         // can save the old conversation over the one we installed.
-        self.eng.look_hold.hold(("site".into(), "builder".into()));
-        let reached = self.eng.look_hold.reached(HANG_GUARD_SECS);
+        let _watch = self.hold_watcher();
         let saved = self.eng.db.update_agent("site", "builder", |a| {
             a.lineage.conversation_id = Some("orchard".into());
             a.lineage.transcript_path = Some(record.to_string_lossy().into());
             a.manifest.parent_handle = parent.map(str::to_owned);
         });
-        self.eng.look_hold.let_go();
-        assert!(reached, "the watcher did not reach the builder");
         saved.unwrap();
         std::fs::write(self.dir.join("work/open"), OPEN_FRUIT).unwrap();
     }
@@ -1964,4 +1966,112 @@ fn a_codex_dialog_quoted_in_a_reply_never_holds_a_message() {
     let receipt = rig.send(message);
     assert_ne!(receipt.status, DeliveryStatus::HeldWaitingApproval);
     until("the message reached Codex", HANG_GUARD_SECS, &|| String::from_utf8_lossy(&rig.keys()).contains(message));
+}
+
+// Codex 0.177.4 can show the same prompt and choices twice in one call.
+#[test]
+fn codex_rejects_a_delayed_digit_on_the_next_identical_page() {
+    let first = OPEN_FRUIT.replace("  Which crates?", "  1 of 2\n  Which crates?") + "   ⇧← next question";
+    let second = first.replace("1 of 2", "2 of 2").replace("main prompt   ⇧← next question", "prev question");
+    let rig = CodexWaitPty::new(CliKind::Codex, false, &first, false);
+    let id = rig.question("opened");
+    for (menu, page) in [(&second, "2 of 2"), (&first, "1 of 2")] {
+        std::fs::write(rig.dir.join("work/menu"), menu).unwrap();
+        rig.draw("opened");
+        until("the selected page appeared", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(page)));
+        rig.wait_for_redraw_check();
+        let reply = ask(&rig.eng, &person("sam"), Request::AnswerQuestion {
+            tree_id: "site".into(), handle: "builder".into(), question_id: id.clone(), answer: "2".into(),
+        });
+        assert_eq!(rig.all_queued_bytes(), b"", "a reply to page one reached {page}");
+        assert!(!reply.ok);
+    }
+    let AgentState::QueuedQuestion(current) = rig.state() else { panic!("missing first page") };
+    assert!(rig.answer(&current.question_id, "2").ok);
+    assert_eq!(rig.all_queued_bytes(), b"2");
+}
+
+#[test]
+fn codex_rejects_a_delayed_digit_after_an_identical_folded_replacement() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, FOLDED_FRUIT, false);
+    rig.ask_about_crates(None);
+    let id = rig.question("folded");
+    rig.wait_for_redraw_check();
+    // Hold the watcher between its two bounded reads. The first still
+    // has the old question. The second contains its replacement.
+    let held = rig.hold_watcher();
+    let reader = rig.eng.with_run(&("site".into(), "builder".into()), |run| run.turn_record.as_ref().unwrap().1.clone());
+    let mut file = std::fs::OpenOptions::new().append(true).open(rig.dir.join("codex/orchard.jsonl")).unwrap();
+    let bound = crate::harness::RECORD_LOOK_BYTES;
+    writeln!(file, "{}", " ".repeat(bound as usize - 1)).unwrap();
+    writeln!(file, "{}", serde_json::json!({"type":"event_msg","payload":{
+        "type":"item_completed", "turn_id":"picking", "item":{
+            "type":"AgentMessage", "id":"call_again", "delivery":"async",
+            "questions":[{"title":"Which crates?", "options":["Blue","Green"]}]
+        }
+    }})).unwrap();
+    {
+        let mut record = reader.lock().unwrap();
+        assert_eq!(record.read_on(), bound);
+        assert!(record.catching_up());
+    }
+    let late = rig.answer(&id, "2");
+    assert_eq!(rig.all_queued_bytes(), b"", "the old ID opened a queue while its record was behind");
+    assert!(!late.ok);
+    drop(held);
+    rig.wait_for_redraw_check();
+    assert!(!rig.answer(&id, "2").ok);
+    assert_eq!(rig.all_queued_bytes(), b"", "the replacement was opened");
+    let AgentState::QueuedQuestion(current) = rig.state() else { panic!("missing replacement") };
+    assert!(rig.answer(&current.question_id, "2").ok);
+    assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D2");
+}
+
+#[test]
+fn codex_same_page_keeps_its_choice_through_a_redraw() {
+    let rig = CodexWaitPty::new(CliKind::Codex, false, OPEN_FRUIT, false);
+    let id = rig.question("opened");
+    let resize = Request::PtyResize { tree_id: "site".into(), handle: "builder".into(), cols: 120, rows: 40, cell_w: 9, cell_h: 18 };
+    assert!(ask(&rig.eng, &CallerContext::operator(), resize).ok);
+    std::fs::write(rig.dir.join("work/menu"), format!("• Working (4s • esc to interrupt)\n\n{OPEN_FRUIT}")).unwrap();
+    rig.draw("opened");
+    until("the progress row changed", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("4s • esc")));
+    rig.wait_for_redraw_check();
+    assert!(rig.answer(&id, "2").ok);
+    assert_eq!(rig.all_queued_bytes(), b"2");
+}
+
+#[test]
+fn codex_never_sends_return_on_a_different_page_after_pasting() {
+    let first = OPEN_FRUIT.replace("  Which crates?", "  1 of 2\n  Which crates?") + "   ⇧← next question";
+    let rig = CodexWaitPty::new(CliKind::Codex, false, &first, false);
+    let id = rig.question("other");
+    // The foreground program reads this page when the paste arrives.
+    std::fs::write(rig.dir.join("work/menu"), first.replace("1 of 2", "2 of 2")).unwrap();
+    let response = rig.answer(&id, "Purple");
+    assert!(!response.ok);
+    assert_eq!(rig.all_queued_bytes(), b"\x1b[200~Purple\x1b[201~");
+    assert!(rig.visible(|s| s.contains("2 of 2") && s.contains("3. Purple")));
+}
+
+#[test]
+fn codex_rejects_a_delayed_digit_during_the_first_record_line() {
+    for first in [None, Some(""), Some(r#"{"type":"event_msg","payload":{"type":"task_star"#)] {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, FOLDED_FRUIT, false);
+        let record = rig.dir.join("codex/orchard.jsonl");
+        if let Some(text) = first {
+            std::fs::write(&record, text).unwrap();
+        }
+        rig.install_record(&record, None);
+        let id = rig.question("folded");
+        let _watch = rig.hold_watcher();
+        let reply = rig.answer(&id, "2");
+        if first.is_some_and(|s| !s.is_empty()) {
+            assert_eq!(rig.all_queued_bytes(), b"", "the first line was still being written");
+            assert!(!reply.ok);
+        } else {
+            assert!(reply.ok, "{:?}", reply.error);
+            assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D2");
+        }
+    }
 }

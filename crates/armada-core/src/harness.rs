@@ -275,6 +275,9 @@ pub struct TurnRecord {
     /// Read with the turn, outside the engine lock. The screen alone
     /// decides whether a question is still pending.
     questions: Vec<CodexQuestion>,
+    // A new completed question can have the same words and queue length.
+    // Keep this identity in the reader, including for legacy events without IDs.
+    question_batch: Option<String>,
 }
 
 /// Only Codex's structured async items describe questions. A tool call
@@ -512,6 +515,7 @@ impl TurnRecord {
             }
             _ if self.under_way.as_ref().is_some_and(|current| turn.is_empty() || current == &turn) => {
                 if let Some(batch) = CodexQuestion::from_event(payload) {
+                    self.question_batch = Some(olo_armada_proto::new_id());
                     self.questions = batch;
                 }
             }
@@ -577,6 +581,22 @@ impl TurnRecord {
 
     pub(crate) fn catching_up(&self) -> bool {
         self.catching_up
+    }
+
+    /// A missing transcript still allows the old terminal-only check.
+    /// A reader partway through a transcript cannot vouch for a page.
+    pub(crate) fn question_read_complete(&self) -> bool {
+        if self.catching_up || self.passing {
+            return false;
+        }
+        match fs::metadata(&self.path) {
+            Ok(file) => file.len() == self.read_to,
+            Err(e) => self.read_to == 0 && e.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+
+    pub(crate) fn question_batch(&self) -> Option<&str> {
+        if self.current_questions().is_empty() { None } else { self.question_batch.as_deref() }
     }
 
     pub(crate) fn current_questions(&self) -> &[CodexQuestion] {

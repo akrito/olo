@@ -24,9 +24,27 @@ pub(super) struct Standing {
     terminal: String,
     id: String,
     contents: String,
-    waiting: Option<usize>,
+    page: Option<Page>,
     detail: Option<CodexQuestion>,
     taken: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Page {
+    number: usize,
+    total: usize,
+    batch: Option<String>,
+}
+
+// In a folded queue Shift+Left opens the first question. Once open,
+// Codex prints the position only when more than one question remains.
+fn position(asked: &olo_agent_screen::CodexQuestions, screen: &str) -> Option<usize> {
+    if asked.open.is_none() || asked.waiting == 1 {
+        return Some(1);
+    }
+    let (number, total) = editor(screen)?.lines().next()?.trim().split_once(" of ")?;
+    let number = number.parse().ok()?;
+    (total.parse() == Ok(asked.waiting) && (1..=asked.waiting).contains(&number)).then_some(number)
 }
 
 /// Look up from the foot to the first numbered choice and its own
@@ -91,18 +109,21 @@ impl ArmadaEngine {
         let run_key = (sess.tree_id.clone(), sess.handle.clone());
         let queue = q.queued.then(|| olo_agent_screen::codex_questions(screen)).flatten();
         let mut detail = None;
-        let waiting = queue.as_ref().map(|asked| asked.waiting);
+        let mut page = None;
         let body = if let Some(asked) = &queue {
+            let record = self.with_run(&run_key, |run| run.turn_record.as_ref().map(|(_, r)| r.clone()));
+            let record = record.as_ref().map(|r| r.lock().unwrap_or_else(|e| e.into_inner()));
+            let batch = record.as_ref().and_then(|r| r.question_batch()).map(str::to_owned);
+            let number = position(asked, screen).unwrap_or(0);
+            page = Some(Page { number, total: asked.waiting, batch });
             // Codex can print its question far above the active screen.
             // The rollout has the whole text. Never guess from a quote.
             detail = question_words(asked, screen).or_else(|| {
-                let record = self.with_run(&run_key, |run| run.turn_record.as_ref().map(|(_, r)| r.clone()))?;
-                let record = record.lock().unwrap_or_else(|e| e.into_inner());
-                let questions = record.current_questions();
+                let questions = record.as_ref()?.current_questions();
                 if questions.len() != asked.waiting {
                     return None;
                 }
-                questions.first().cloned()
+                questions.get(number.checked_sub(1)?).cloned()
             });
             queued_contents(screen).unwrap_or_default()
         } else {
@@ -115,8 +136,8 @@ impl ArmadaEngine {
                 && let AgentState::WaitingQuestion(prev) | AgentState::QueuedQuestion(prev) = previous
                 && prev.question_id == old.id
                 && old.terminal == sess.pty_id
-                && old.waiting == waiting
-                && match waiting {
+                && old.page == page
+                && match &page {
                     Some(_) => old.detail.is_none() || detail.is_none() || old.detail == detail,
                     None => old.contents == body,
                 }
@@ -132,7 +153,7 @@ impl ArmadaEngine {
                 return;
             }
             q.question_id = new_id();
-            run.codex_question = Some(Standing { terminal: sess.pty_id.clone(), id: q.question_id.clone(), contents: body, waiting, detail: detail.clone(), taken: false });
+            run.codex_question = Some(Standing { terminal: sess.pty_id.clone(), id: q.question_id.clone(), contents: body, page, detail: detail.clone(), taken: false });
         });
         if let Some(asked) = queue {
             if let Some(words) = detail {
@@ -180,7 +201,7 @@ impl ArmadaEngine {
         let queued = matches!(ag.state, AgentState::QueuedQuestion(_));
         let body = if queued { queued_contents(&input.text).ok_or(GONE)? } else { contents(block(&input.text).ok_or(UNCLEAR)?) };
         let run_key = (m.tree_id.clone(), m.handle.clone());
-        let detail = self.with_run(&run_key, |run| {
+        let (detail, batch) = self.with_run(&run_key, |run| {
             let Some(q) = &mut run.codex_question else {
                 return Err("This run has no recorded question. Check the agent's terminal.");
             };
@@ -190,7 +211,7 @@ impl ArmadaEngine {
             if q.id != id {
                 return Err("This question has ended. Read the current question in the agent's terminal.");
             }
-            if q.contents != body {
+            if q.contents != body || q.page.as_ref().is_some_and(|p| p.number == 0) {
                 return Err("The Codex list changed. Check the choices in the agent's terminal.");
             }
             if q.taken || run.codex_answering {
@@ -198,9 +219,28 @@ impl ArmadaEngine {
             }
             q.taken = true;
             run.codex_answering = true;
-            Ok(q.detail.clone())
+            Ok((q.detail.clone(), q.page.as_ref().and_then(|p| p.batch.clone())))
         })?;
-        let result = if queued { answer_queue(&sess, input, answer.trim(), detail.as_ref()) } else { choose(&sess, input, answer.trim()) };
+        let result = if queued {
+            // Opening the editor and pasting both wait for a redraw.
+            // The watcher may have read a replacement in the meantime.
+            let current = || {
+                let Some(record) = self.with_run(&run_key, |run| {
+                    let q = run.codex_question.as_ref()?;
+                    (q.id == id && q.taken).then(|| run.turn_record.as_ref().map(|(_, r)| r.clone()))
+                }) else {
+                    return false;
+                };
+                let record = record.as_ref().map(|r| r.lock().unwrap_or_else(|e| e.into_inner()));
+                match record {
+                    Some(r) => r.question_read_complete() && r.question_batch() == batch.as_deref(),
+                    None => batch.is_none(),
+                }
+            };
+            answer_queue(&sess, input, answer.trim(), detail.as_ref(), current)
+        } else {
+            choose(&sess, input, answer.trim())
+        };
         self.with_run(&run_key, |run| {
             run.codex_answering = false;
             if result.is_err()
@@ -274,7 +314,7 @@ fn question_words(asked: &olo_agent_screen::CodexQuestions, screen: &str) -> Opt
     Some(CodexQuestion { title, options })
 }
 
-fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expected: Option<&CodexQuestion>) -> Result<(), &'static str> {
+fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expected: Option<&CodexQuestion>, current_claim: impl Fn() -> bool) -> Result<(), &'static str> {
     let asked = olo_agent_screen::codex_questions(&input.text).ok_or(CHANGED)?;
     let deadline = Instant::now() + CODEX_CHOICE_REDRAW;
     let (tx, events) = std::sync::mpsc::channel();
@@ -322,13 +362,13 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
         }
         let mut open = key("left", "");
         open.shift = true;
-        if !sess.write_seen_key(&open, input.stamp).unwrap_or(false) {
+        if !current_claim() || !sess.write_seen_key(&open, input.stamp).unwrap_or(false) {
             return Err(CHANGED);
         }
         loop {
             let now = redraw(&input)?;
             let next = olo_agent_screen::codex_questions(&now.text).ok_or(GONE)?;
-            if next.waiting != asked.waiting {
+            if next.waiting != asked.waiting || position(&next, &now.text) != Some(1) {
                 return Err(CHANGED);
             }
             if next.open.is_some() {
@@ -362,6 +402,9 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
                 return Err("Choose a numbered answer or give the text you want to send.");
             }
             let digit = (target + 1).to_string();
+            if !current_claim() {
+                return Err(CHANGED);
+            }
             press(sess, &input, &digit, &digit)?;
             return submitted(&input);
         }
@@ -400,7 +443,7 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
         return Err("This answer won't fit on one line in Codex. Ask a person to answer in the agent's terminal.");
     }
     const DRAFT: &str = "Armada couldn't verify the answer. Check the agent's terminal for an unsent draft before trying again.";
-    if !sess.paste_seen(answer, input.stamp).map_err(|_| DRAFT)? {
+    if !current_claim() || !sess.paste_seen(answer, input.stamp).map_err(|_| DRAFT)? {
         return Err(CHANGED);
     }
     loop {
@@ -409,7 +452,8 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
         if current == body {
             continue;
         }
-        if current != expected
+        if !current_claim()
+            || current != expected
             || !matches!(now.cursor, Some((x, y)) if usize::from(y) == row && usize::from(x) == start + cells)
             || olo_agent_screen::codex_questions(&now.text).as_ref() != Some(&open)
         {
