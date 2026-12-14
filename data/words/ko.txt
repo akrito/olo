@@ -30034,8 +30034,11 @@ the account was saved again since this was suggested: nothing was sent
 Nothing was deleted: the account was saved again while you were asked.
 아무것도 삭제되지 않았습니다. 확인하는 동안 계정이 다시 저장되었습니다.
 
-Its account was saved again since: nothing was done.
-그 계정이 그 후 다시 저장되었습니다. 아무것도 하지 않았습니다.
+This account changed. Mail didn’t apply the suggestion.
+계정이 변경되어 메일에서 제안을 적용하지 않았습니다.
+
+Back from snooze
+다시 알림 시간입니다
 
 Swiping
 쓸어넘기기

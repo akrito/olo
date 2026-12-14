@@ -32171,12 +32171,11 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   (`Replying::reach`), a permanent delete confirmed
   (`Doomed::reach`), a snooze (`Snooze::reach`: it hides only that
   version's conversation, and is let go of on waking in another) and a server search's finds (`Found`). The window
-  takes a worker's answers to a read, a job or a search only while the
-  account still reaches what it did when it asked (`Msg::Bound`; a job
-  comes as gone wrong, a read is dropped), and lets go of every message
-  read whole, and every read still out, with Undo's steps, where moves
-  put things, a reply waiting for its message and a server search's
-  finds, when an account is saved again or removed. A body kept is read
+  builds its worker map from those same records. It checks the account
+  and reach before following a repaired Message-ID, replaying a pending
+  flag or move, accepting a worker reply or approving a proposal. If the
+  account changes, Mail drops its selection, cached bodies and queued
+  replies before showing the next inbox. A body kept is read
   only under the account's lock and while the mark is that version's
   (`sync::kept_body`). A draft's copy on a server (`OnServer::reach`,
   `Replacing::reach`) is moved to the trash or let go of only on that
@@ -32489,14 +32488,16 @@ every layout, light and dark.
   Stop or Escape lets go of an answer; the conversation's words are
   kept across an upgrade in place. A conversation at its end stays
   there as its words wrap again when its scroll bar comes (`chat_bar`).
-- **New mail** is told of as a notification (who, the subject, the
-  first words; a click shows it: `olo-mail --show KEY`, which
-  Notifications may start: its `RELAUNCHES`) by whoever keeps the
-  account in step and finds it first: the session's service (`olo-mail
-  --service`, `service.rs`: each account's `Live` while the window's
-  shut; a snooze's end marks its conversation unread and tells of it;
-  it holds `service.lock`, and the window, seeing it held, leaves the
-  keeping in step to it), else the window, while it isn't in front.
+- **New mail** notifications show the sender, subject and first words.
+  The session service (`olo-mail --service`) holds `service.lock`, keeps
+  accounts in sync and wakes snoozed conversations. When the service
+  is absent, the Mail window announces new mail while in the background.
+  Before announcing new mail or a snooze, Mail checks the saved IMAP
+  account again. Show and the Deskbar widget pass one argument to
+  `olo-mail --show`. Gmail and Fastmail use the message key. IMAP uses
+  `KEY:REVISION` with the random revision from the account save. Mail
+  checks both parts against the loaded inbox, even when the message
+  arrives later. Older links with a bare key cannot open IMAP mail.
 - **Deskbar's Unread Mail** (`glance.rs`, `olo-mail --glance`;
   `olo_protocol::glance`'s "mail": "unread"): how many conversations are
   unread in the inboxes (every account's, or one's: its `account`

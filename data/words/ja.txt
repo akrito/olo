@@ -30034,8 +30034,11 @@ the account was saved again since this was suggested: nothing was sent
 Nothing was deleted: the account was saved again while you were asked.
 何も削除されていません。確認中にアカウントが保存し直されました。
 
-Its account was saved again since: nothing was done.
-そのアカウントはその後保存し直されました。何も行われていません。
+This account changed. Mail didn’t apply the suggestion.
+このアカウントは変更されました。メールは提案を適用しませんでした。
+
+Back from snooze
+スヌーズが終了しました
 
 Swiping
 スワイプ

@@ -839,11 +839,9 @@ impl Default for Account {
 mod tests {
     use super::*;
 
-    fn store() -> (Store, PathBuf) {
-        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let dir = PathBuf::from(format!("/var/tmp/olo-mail-store-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-        let _ = std::fs::remove_dir_all(&dir);
-        (Store::at(&dir), dir)
+    fn store() -> (Store, tempfile::TempDir) {
+        let dir = tempfile::Builder::new().prefix("olo-mail-store-").tempdir().unwrap();
+        (Store::at(dir.path()), dir)
     }
 
     #[test]
@@ -898,8 +896,7 @@ mod tests {
         assert_ne!(file_name("fastmail:sales=west@x.example"), file_name("fastmail:sales_west@x.example"));
         assert_eq!(file_name("fastmail:Ada@x.example"), file_name("fastmail:ada@x.example"));
         // Snoozes that can't be read aren't written over by the next one.
-        let (s, dir) = store();
-        std::fs::create_dir_all(&dir).unwrap();
+        let (s, _dir) = store();
         std::fs::write(s.snoozed_path(), b"{not snoozes").unwrap();
         assert!(s.change_snoozed(|all| all.push(Snooze { account: ada.into(), ids: vec!["x@y".into()], until: 9, ..Snooze::default() })).is_err());
         assert_eq!(std::fs::read(s.snoozed_path()).unwrap(), b"{not snoozes");
@@ -914,13 +911,12 @@ mod tests {
         // (An IMAP account always has a saved version: none named, its
         // files aren't held, so nothing read or written blind.)
         assert!(s.lock_at("imap:ada@example.org", None).is_err());
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn kept_and_read_back() {
         use std::os::unix::fs::PermissionsExt as _;
-        let (s, dir) = store();
+        let (s, _dir) = store();
         let account = Account { provider: crate::Provider::Gmail, address: "Ada@Example.com".into() };
         let ada = &account.id();
         assert_eq!(ada, "gmail:ada@example.com");
@@ -991,6 +987,5 @@ mod tests {
         // the first, in this process too.)
         drop(s.lock_at(ada, Some("imap.two.example:993:Tls:ada")).unwrap());
         drop(s.lock_at(ada, None).unwrap());
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

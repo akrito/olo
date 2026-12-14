@@ -209,7 +209,7 @@ pub fn body(v: &mut Mail, cx: &mut Cx<Mail>) -> Element {
                     .line_height(olo_kit::relative(style::LINE_HEIGHT))
                     .child(olo_kit::words::tr("Add a Google, Fastmail or IMAP account to read its mail here.")),
             )
-            .child(div().pt(px(m::SPACING)).child(Button::new("Add an Account…").id("add-account").default(true).on_click(|_: &ClickEvent, _| {
+            .child(div().pt(px(m::SPACING)).child(Button::new("Add Account…").id("add-account").default(true).on_click(|_: &ClickEvent, _| {
                 // (The IMAP tab, and Add an IMAP Account over it: a Gmail or
                 // Fastmail address typed there is sent on to its own tab.)
                 if let Err(e) = olo_xdg::spawn_detached("olo-preferences integrations --tab IMAP --add-imap-account") {

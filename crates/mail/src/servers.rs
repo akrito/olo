@@ -467,6 +467,23 @@ fn reach_of(kept: &ImapAccount) -> String {
     format!("{}:{}:{:?}:{}:{}", s.imap.host.to_ascii_lowercase(), s.imap.port, s.imap.security, s.username, kept.revision.as_deref().unwrap_or(""))
 }
 
+/// The opaque part of a saved IMAP reach that may go in a notification.
+/// Older records without a save token cannot support Show.
+pub fn revision_of(reach: &str) -> Option<&str> {
+    let (_, token) = reach.rsplit_once(':')?;
+    (token.len() == 16 && token.bytes().all(|b| b.is_ascii_hexdigit())).then_some(token)
+}
+
+/// Whether mail from this account can still be announced. Reads the
+/// saved accounts on disk for IMAP, including after a delayed snooze.
+pub fn still_reaches(id: &str, reach: Option<&str>) -> bool {
+    if !id.starts_with("imap:") {
+        return reach.is_none();
+    }
+    let Some(reach) = reach else { return false };
+    imap_accounts().iter().find(|a| a.account().is(id)).is_some_and(|a| reach_of(a) == reach)
+}
+
 /// The servers `account` reads and sends through: Gmail's and Fastmail's
 /// known ones, an IMAP account's from its list (None: it isn't listed).
 pub fn servers_of(account: &Account) -> Option<Servers> {

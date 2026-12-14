@@ -1024,7 +1024,7 @@ impl View for ImapDialog {
                 .flex()
                 .flex_col()
                 .gap(px(m::STACK))
-                .child(StringView::new(title.to_owned()).bold(true))
+                .child(StringView::new(title).bold(true))
                 .child(control(Part::Host, "Server:"))
                 .child(control(Part::Port, "Port:"))
                 .child(security)

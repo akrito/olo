@@ -190,14 +190,8 @@ pub fn run() -> std::process::ExitCode {
         match ev {
             // (From where an account was before it was moved: let go of.)
             Some(Ev::Told(id, reach, _)) if reaches.get(&id) != Some(&reach) => {}
-            Some(Ev::Told(_, _, Told::Synced(synced))) => {
-                for (key, m) in synced.new.iter().take(5) {
-                    let note = Note::new(m.from.shown())
-                        .body(if m.snippet.is_empty() { m.subject.clone() } else { format!("{}\n{}", m.subject, m.snippet) })
-                        .icon("mail")
-                        .kind(NoteKind::Important)
-                        .action(format!("show:{key}"), olo_kit::words::tr("Show"))
-                        .shows(["--show".to_owned(), key.clone()]);
+            Some(Ev::Told(id, reach, Told::Synced(synced))) => {
+                for note in arrivals(&id, reach.as_deref(), &synced.new) {
                     notes.show(None, note);
                 }
             }
@@ -207,13 +201,9 @@ pub fn run() -> std::process::ExitCode {
             Some(Ev::Woke(s, result)) => {
                 waking.retain(|w| *w != s);
                 match result {
+                    Ok(_) if !olo_mail::servers::still_reaches(&s.account, s.reach.as_deref()) => {}
                     Ok(key) if !key.is_empty() => {
-                        let note = Note::new(olo_kit::words::tr("Back from snooze"))
-                            .body(s.subject.clone())
-                            .icon("mail")
-                            .kind(NoteKind::Important)
-                            .action(format!("show:{key}"), olo_kit::words::tr("Show"))
-                            .shows(["--show".to_owned(), key]);
+                        let note = reminder(&s, key);
                         notes.show(None, note);
                     }
                     // (Its conversation not kept here (older than what's
@@ -232,6 +222,44 @@ pub fn run() -> std::process::ExitCode {
         }
     }
     std::process::ExitCode::SUCCESS
+}
+
+/// A notification and a widget can both outlive the account. Only the
+/// message key and the random revision travel in an IMAP launch argument.
+pub(super) fn target(id: &str, reach: Option<&str>, key: &str) -> Option<String> {
+    if id.starts_with("imap:") {
+        let revision = olo_mail::servers::revision_of(reach?)?;
+        Some(format!("{key}:{revision}"))
+    } else {
+        Some(key.to_owned())
+    }
+}
+
+fn with_show(note: Note, id: &str, reach: Option<&str>, key: &str) -> Note {
+    let Some(target) = target(id, reach, key) else { return note };
+    note.action(format!("show:{target}"), olo_kit::words::tr("Show")).shows(["--show".to_owned(), target])
+}
+
+/// A sync can finish after Preferences saves a different server. Check
+/// once per batch, off the window thread, before publishing any subjects.
+pub(super) fn arrivals(id: &str, reach: Option<&str>, new: &[(String, olo_mail::Summary)]) -> Vec<Note> {
+    if new.is_empty() || !olo_mail::servers::still_reaches(id, reach) {
+        return Vec::new();
+    }
+    new.iter().take(5).map(|(key, m)| arrival(id, reach, key, m)).collect()
+}
+
+pub(super) fn arrival(id: &str, reach: Option<&str>, key: &str, m: &olo_mail::Summary) -> Note {
+    let note = Note::new(m.from.shown())
+        .body(if m.snippet.is_empty() { m.subject.clone() } else { format!("{}\n{}", m.subject, m.snippet) })
+        .icon("mail")
+        .kind(NoteKind::Important);
+    with_show(note, id, reach, key)
+}
+
+pub(super) fn reminder(s: &Snooze, key: String) -> Note {
+    let note = Note::new(olo_kit::words::tr("Back from snooze")).body(s.subject.clone()).icon("mail").kind(NoteKind::Important);
+    with_show(note, &s.account, s.reach.as_deref(), &key)
 }
 
 /// Mail opened on a message (a notification's Show).

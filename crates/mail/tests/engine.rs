@@ -41,8 +41,8 @@ fn session(a: &Account) -> Session {
 
 #[test]
 fn mail_end_to_end() {
-    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-engine-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let scratch = tempfile::Builder::new().prefix("olo-mail-engine-").tempdir().unwrap();
+    let dir = scratch.path();
     let started = now();
     let d = demo::start(started);
     let store = Store::at(dir.join("store"));
@@ -344,5 +344,4 @@ fn mail_end_to_end() {
     assert!(refused.as_ref().is_err_and(|e| e.contains("nothing was changed")), "{refused:?}");
     let trash = d.imap.messages_of(demo::FASTMAIL, "Trash");
     assert!(trash.iter().any(|m| m.uid == gone && !m.flags.iter().any(|f| f.eq_ignore_ascii_case("\\Deleted"))), "still there, not flagged deleted: {trash:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

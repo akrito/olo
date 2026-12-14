@@ -30318,8 +30318,11 @@ a conta foi salva de novo desde que isto foi sugerido: nada foi enviado
 Nothing was deleted: the account was saved again while you were asked.
 Nada foi apagado: a conta foi salva de novo enquanto você era consultado.
 
-Its account was saved again since: nothing was done.
-A conta foi salva de novo desde então: nada foi feito.
+This account changed. Mail didn’t apply the suggestion.
+Esta conta mudou. O Mail não aplicou a sugestão.
+
+Back from snooze
+Lembrete da conversa adiada
 
 Swiping
 Deslizar

@@ -9,8 +9,8 @@ use olo_mail::{Account, Auth, Provider};
 
 #[test]
 fn a_fastmail_account_moves_with_its_password() {
-    let dir = std::path::PathBuf::from(format!("/var/tmp/olo-mail-fastmail-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let scratch = tempfile::Builder::new().prefix("olo-mail-fastmail-").tempdir().unwrap();
+    let dir = scratch.path();
     std::fs::create_dir_all(dir.join("mail-secrets")).unwrap();
     // SAFETY: the one test in this binary.
     unsafe {
@@ -51,5 +51,4 @@ fn a_fastmail_account_moves_with_its_password() {
     assert_eq!(olo_mail::auth_of(&fastmail), Ok(Auth::Password("fastmail-app-password".into())));
     // Read again: the same, nothing moved twice.
     assert_eq!(olo_mail::accounts(), [fastmail, gmail]);
-    let _ = std::fs::remove_dir_all(&dir);
 }

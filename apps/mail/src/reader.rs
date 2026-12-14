@@ -147,6 +147,9 @@ impl Reading {
         let letter = &old.letters[old.letter(key)?];
         let account = &old.accounts[letter.account];
         let (index, mailbox) = next.accounts.iter().enumerate().find(|(_, a)| a.account == account.account)?;
+        if mailbox.reach != account.reach || (account.account.provider == olo_mail::Provider::Imap && account.reach.is_none()) {
+            return None;
+        }
         let pos = next.letters.iter().position(|l| {
             l.account == index
                 && l.s.gm_id.zip(letter.s.gm_id).is_none_or(|(a, b)| a == b)

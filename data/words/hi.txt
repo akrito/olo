@@ -30316,8 +30316,11 @@ the account was saved again since this was suggested: nothing was sent
 Nothing was deleted: the account was saved again while you were asked.
 कुछ नहीं हटाया गया: पूछे जाने के दौरान खाता फिर से सहेजा गया।
 
-Its account was saved again since: nothing was done.
-इसका खाता तब से फिर से सहेजा गया: कुछ नहीं किया गया।
+This account changed. Mail didn’t apply the suggestion.
+यह खाता बदल गया है। Mail ने सुझाव लागू नहीं किया।
+
+Back from snooze
+बाद के लिए टाली गई बातचीत का रिमाइंडर
 
 Swiping
 स्वाइप करना
