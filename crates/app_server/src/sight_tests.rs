@@ -327,6 +327,60 @@ fn not_seen(serial: u32, why: Hidden) -> Heard {
 }
 
 #[test]
+fn a_workspace_slide_breaks_sight_only_on_its_own_display() {
+    use olo_protocol::SyntheticEvent as S;
+
+    isolated("input_handler::sight_tests::a_workspace_slide_breaks_sight_only_on_its_own_display", || {
+        let mut rig = Rig::start();
+        let [left, right] = rig.panels.clone();
+        let mut amber = Program::open(&mut rig, "olo.test.amber", (100, 100));
+        let mut blue = Program::open(&mut rig, "olo.test.blue", (WIDTH + 100, 100));
+        let a = amber.watch(&mut rig);
+        let b = blue.watch(&mut rig);
+        amber.mark(&mut rig, a);
+        blue.mark(&mut rig, b);
+        amber.draw(&mut rig);
+        blue.draw(&mut rig);
+        frame(&mut rig, &left, at(1));
+        frame(&mut rig, &right, at(1));
+        let shown = Heard::Shown { at: at(1), local: true };
+        assert_eq!(amber.heard(&mut rig), [(a, shown)]);
+        assert_eq!(blue.heard(&mut rig), [(b, shown)]);
+
+        // A quarter of the left display clips amber but leaves part of it
+        // in the frame. A check can arrive before that frame is presented.
+        rig.state.synthetic_input(S::Move { x: 150.0, y: 150.0 });
+        rig.state.synthetic_input(S::SwipeBegin { fingers: 4 });
+        rig.state.synthetic_input(S::SwipeMove { dx: -crate::swipe::WORKSPACE_TRAVEL / 4.0, dy: 0.0, ms: None });
+        assert_eq!(amber.check(&mut rig, a, 1), not_seen(1, Hidden::OffScreen));
+        let new = amber.watch(&mut rig);
+        amber.mark(&mut rig, new);
+        amber.draw(&mut rig);
+        frame(&mut rig, &left, at(2));
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::OffScreen)), (new, Heard::Hidden(Hidden::OffScreen))]);
+
+        // Keep presenting both displays while the workspace springs back.
+        rig.state.synthetic_input(S::SwipeEnd { cancelled: true, ms: None });
+        frame(&mut rig, &left, at(3));
+        frame(&mut rig, &right, at(3));
+        assert_eq!(amber.heard(&mut rig), []);
+        assert_eq!(blue.heard(&mut rig), []);
+        assert_eq!(blue.check(&mut rig, b, 2), Heard::Checked { serial: 2, seen: true, why: Hidden::NoWindow });
+
+        // Complete the slide as slide_tick does, without waiting for a timer.
+        // The first unobstructed frame starts only the waiting watch.
+        crate::swipe::end_slide(&left.name());
+        frame(&mut rig, &left, at(4));
+        assert_eq!(amber.heard(&mut rig), [(new, Heard::Shown { at: at(4), local: true })]);
+        assert_eq!(amber.check(&mut rig, a, 3), not_seen(3, Hidden::OffScreen));
+        amber.mark(&mut rig, a);
+        amber.draw(&mut rig);
+        frame(&mut rig, &left, at(5));
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Shown { at: at(5), local: true })]);
+    });
+}
+
+#[test]
 fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
     isolated("input_handler::sight_tests::a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break", || {
         let mut rig = Rig::start();

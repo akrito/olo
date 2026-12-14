@@ -87,6 +87,11 @@ impl<B: Backend> AnvilState<B> {
         if !self.backend_data.output_on(output) {
             return Some(Hidden::ScreenOff);
         }
+        // During a swipe and its return, a window can be partly off screen
+        // and its controls take no clicks. Its resting position stays mapped.
+        if crate::swipe::slides(output) {
+            return Some(Hidden::OffScreen);
+        }
         let Some(screen) = self.space.output_geometry(output) else { return Some(Hidden::OffScreen) };
         let geo = w.geometry();
         let fullscreen = crate::shell::shown_fullscreen(&self.space, output);

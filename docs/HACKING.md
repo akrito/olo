@@ -1859,7 +1859,11 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   overview, Twitcher, keyboard hints or upgrade veil. It must not be
   minimized, rolled up, behind another tab, on a workspace no display
   shows or still undrawn, and the screen must be unlocked, awake and
-  free of the screen saver. app_server (surface_sight.rs) works it out
+  free of the screen saver. A workspace slide counts as off screen on
+  that display until it settles. The window can still appear in the
+  frame, but Camera's Cancel button cannot take a click. A presented
+  slide ends a shown watch even if the workspace springs back.
+  app_server (surface_sight.rs) works it out
   when it draws a frame for the display showing a watched window, and
   tells it when that frame is presented; with no watch it does nothing
   for it. A client holds at most 4 watches, and app_server 32 in all.
