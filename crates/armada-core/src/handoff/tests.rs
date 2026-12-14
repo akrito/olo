@@ -471,3 +471,88 @@ fn release_before_the_first_hold_survives_restart() {
     hold(&db, &kim.tree, Cause::Parent(&kim.agent), "lead").unwrap();
     assert!(Admission::new(&db, SAM).reserve(&kim.tree, pending(&kim)).unwrap());
 }
+
+#[test]
+fn retired_holds_do_not_add_work_to_a_managed_launch() {
+    use caller::{Admission, Cause, hold, release};
+    use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let kim = run("kim", 7);
+    let parent = Cause::Parent(&kim.agent);
+    let schema = || db.conn.lock().unwrap().query_row("PRAGMA schema_version", [], |row| row.get::<_, i64>(0)).unwrap();
+    let cold = schema();
+    assert!(Admission::new(&db, SAM).reserve(&kim.tree, pending(&kim)).unwrap());
+    assert_eq!(schema(), cold);
+    release(&db, &kim.tree, parent, "ended").unwrap();
+    let steps = Arc::new(AtomicU64::new(0));
+    let count = steps.clone();
+    db.conn.lock().unwrap().progress_handler(1, Some(move || {
+        count.fetch_add(1, Ordering::Relaxed);
+        false
+    })).unwrap();
+    let launch = |allowed| {
+        steps.store(0, Ordering::Relaxed);
+        assert_eq!(Admission::new(&db, SAM).reserve(&kim.tree, pending(&kim)).unwrap(), allowed);
+        steps.load(Ordering::Relaxed)
+    };
+    let before = launch(true);
+    db.conn.lock().unwrap().execute(
+        "WITH RECURSIVE old(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM old WHERE n<8192)
+         INSERT INTO account_hold_v1 SELECT ?1, CASE n%2 WHEN 0 THEN '' ELSE ?2 END, 'old-'||n, 1 FROM old",
+        params![kim.tree, kim.agent],
+    ).unwrap();
+    for cause in [Cause::Project, parent] {
+        hold(&db, &kim.tree, cause, "current").unwrap();
+        let held = launch(false);
+        release(&db, &kim.tree, cause, "current").unwrap();
+        let open = launch(true);
+        // Allow variation in preparing the statement. Even one step per
+        // released row would exceed this margin.
+        assert!(held.max(open) <= before * 2 + 1000, "baseline {before}, held {held}, open {open}");
+    }
+}
+
+#[test]
+fn adoption_restores_the_old_hold_lookup_without_releasing_anyone() {
+    use caller::{Admission, Cause, hold, release};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let kim = run("kim", 7);
+    let sue = Run { tree: kim.tree.clone(), ..run("sue", 8) };
+    let other = Account { program: CliKind::Claude, ..SAM };
+    {
+        let db = Db::open(&path).unwrap();
+        hold(&db, &kim.tree, Cause::Parent(&kim.agent), "parent").unwrap();
+        Change::begin(&db, SAM, vec![], vec![], NOW, Action::Pause).unwrap();
+        db.conn.lock().unwrap().execute_batch("DROP INDEX IF EXISTS account_hold_active_v1").unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    let allowed = |r: &Run| Admission::new(&db, other).reserve(&r.tree, pending(r));
+    assert!(allowed(&sue).is_err(), "an ordinary launch used an unindexed table");
+    Admission::recover(&db, SAM, vec![], &[]).unwrap();
+    assert!(!allowed(&kim).unwrap());
+    assert!(allowed(&sue).unwrap());
+    release(&db, &kim.tree, Cause::Parent(&kim.agent), "parent").unwrap();
+    assert!(allowed(&kim).unwrap());
+}
+
+#[test]
+fn a_broken_hold_lookup_cannot_transfer_the_worker_or_release_a_hold() {
+    use caller::{Admission, Cause, hold, release};
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let kim = run("kim", 7);
+    hold(&db, &kim.tree, Cause::Project, "repair").unwrap();
+    let prior = Change::begin(&db, SAM, vec![kim.clone()], vec![], NOW, Action::Pause).unwrap();
+    db.conn.lock().unwrap().execute_batch(
+        "DROP INDEX IF EXISTS account_hold_active_v1;
+         CREATE INDEX account_hold_active_v1 ON account_hold_v1(source) WHERE released=1"
+    ).unwrap();
+    assert!(Admission::recover(&db, SAM, vec![], std::slice::from_ref(&kim)).is_err());
+    assert_eq!(prior.decision(&db, NOW).unwrap(), Decision::Wait);
+    assert!(release(&db, &kim.tree, Cause::Project, "repair").is_err());
+    let sue = run("sue", 8);
+    let other = Account { program: CliKind::Claude, ..SAM };
+    assert!(Admission::new(&db, other).reserve(&sue.tree, pending(&sue)).is_err());
+}

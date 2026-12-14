@@ -1,8 +1,40 @@
 //! One caller per managed program. The owner serializes these short
 //! admission steps. No run waits for the transcript while inside one.
 use super::{Account, Action, Change, Db, Result, Run, Start, exists, program_held, unknown, stale, write_tx};
-use rusqlite::params;
+use rusqlite::{Connection, Transaction, params};
 use std::collections::BTreeMap;
+
+const ACTIVE: &str = "CREATE INDEX account_hold_active_v1 ON account_hold_v1(tree,agent) WHERE released IS NOT 1";
+
+// Released causes must survive updates, but a launch should read only
+// active causes. Reject a different index installed under the same name.
+fn check_index(c: &Connection) -> Result<()> {
+    if !c.prepare("SELECT 1 FROM sqlite_schema WHERE type='index' AND name='account_hold_active_v1' AND sql=?1")?.exists([ACTIVE])? {
+        return Err(stale());
+    }
+    Ok(())
+}
+
+pub(super) fn index_holds(tx: &Transaction<'_>) -> Result<()> {
+    if exists(tx, "account_hold_v1")? {
+        if !exists(tx, "account_hold_active_v1")? {
+            tx.execute_batch(ACTIVE)?;
+        }
+        check_index(tx)?;
+    }
+    Ok(())
+}
+
+fn held(c: &Connection, tree: &str, agent: &str) -> Result<bool> {
+    if !exists(c, "account_hold_v1")? {
+        return Ok(false);
+    }
+    check_index(c)?;
+    // Without statistics SQLite can prefer the primary key, which
+    // includes every cause the project has ever released.
+    Ok(c.prepare("SELECT 1 FROM account_hold_v1 INDEXED BY account_hold_active_v1
+        WHERE released IS NOT 1 AND tree=?1 AND (agent='' OR agent=?2)")?.exists(params![tree, agent])?)
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Cause<'a> {
@@ -41,6 +73,7 @@ fn set_hold(db: &Db, tree: &str, cause: Cause<'_>, source: &str, raised: bool) -
         tree TEXT NOT NULL, agent TEXT NOT NULL, source TEXT NOT NULL, released INTEGER NOT NULL CHECK(released IN (0,1)),
         PRIMARY KEY(tree,agent,source)
     ) WITHOUT ROWID")?;
+    index_holds(&tx)?;
     if raised {
         // A project repair has one row. For a parent, any released
         // descendant closes the same source to late registrations.
@@ -106,9 +139,7 @@ impl<'a> Admission<'a> {
         let c = self.db.conn.lock().unwrap();
         if tree != start.tree || tree.is_empty() || start.spawn == 0 || start.agent.is_empty() || program_held(&c, self.owner.program)?
             || self.starting.contains_key(&start.agent)
-            || (exists(&c, "account_hold_v1")? && c.prepare(
-                "SELECT 1 FROM account_hold_v1 WHERE released IS NOT 1 AND tree=?1 AND (agent='' OR agent=?2)"
-            )?.exists(params![tree, start.agent])?)
+            || held(&c, tree, &start.agent)?
         {
             return Ok(false);
         }

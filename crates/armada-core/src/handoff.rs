@@ -159,6 +159,10 @@ impl Change {
             params![next.revision, record, self.program.as_str(), self.id, self.revision, expected])? != 1 {
             return Err(stale());
         }
+        if next.worker != self.worker {
+            // A failed upgrade of the hold lookup leaves the old worker in charge.
+            caller::index_holds(&tx)?;
+        }
         tx.commit()?;
         *self = next;
         Ok(())
