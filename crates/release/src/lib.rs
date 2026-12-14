@@ -1651,6 +1651,71 @@ mod tests {
         assert!(home.join(".local/share/olo/icons/32/doctor.png").is_file());
     }
 
+    /// The release machine must still be able to use the libraries with the host
+    /// toolchain out of reach. A 9p directory read once failed partway through
+    /// the suite build, leaving shlex without std or alloc. Exercise the real
+    /// transfer, with a tiny toolchain and a folder standing in for the guest.
+    #[test]
+    fn the_release_machine_gets_a_private_copy_of_the_pinned_toolchain() {
+        use std::{fs, process::Command};
+
+        let scratch = crate::test_dir::new("release-rust-");
+        let dir = scratch.path();
+        let home = dir.join("host tools");
+        let tool = home.join("toolchains/nightly");
+        let script = |path: PathBuf, body: &str| {
+            fs::write(&path, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        fs::create_dir_all(tool.join("bin")).unwrap();
+        fs::create_dir(tool.join("lib")).unwrap();
+        fs::write(home.join("settings.toml"), "").unwrap();
+        fs::create_dir(home.join("toolchains/other")).unwrap();
+        script(dir.join("rustup"), r#"echo "$RUSTUP_HOME/toolchains/nightly/bin/rustc""#);
+        script(
+            dir.join("vm"),
+            r#"test "$1" = ssh && test "$2" = suite || exit 1
+exec sh -c "$3""#,
+        );
+        script(tool.join("bin/cargo"), "exit 0");
+        script(
+            tool.join("bin/rustc"),
+            r#"root=${0%/bin/rustc}
+if [ "$1" = --print ]; then echo "$root"; else cat >/dev/null; test -r "$root/lib/std"; fi"#,
+        );
+        let stage = |guest: &Path| {
+            fs::create_dir(guest).unwrap();
+            let output = Command::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/dev/release-rust"))
+                .arg(dir.join("vm"))
+                .arg("suite")
+                .env_clear()
+                .env("HOME", guest)
+                .env("RUSTUP_HOME", &home)
+                .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+                .output()
+                .unwrap();
+            // Make the private directories removable even on the failure path.
+            let dirs = Command::new("find").arg(guest).args(["-type", "d", "-exec", "chmod", "u+w", "{}", "+"]).status().unwrap();
+            assert!(dirs.success());
+            output
+        };
+        let incomplete = stage(&dir.join("incomplete"));
+        assert!(!incomplete.status.success() && incomplete.stdout.is_empty());
+        fs::write(tool.join("lib/std"), "library").unwrap();
+        let guest = dir.join("release machine");
+        let copied = stage(&guest);
+        assert!(copied.status.success(), "{}", String::from_utf8_lossy(&copied.stderr));
+        fs::rename(&home, dir.join("unmounted")).unwrap();
+        let local = PathBuf::from(String::from_utf8(copied.stdout).unwrap().trim_end());
+        assert!(local.starts_with(&guest));
+        let pinned = local.join("toolchains/pinned");
+        assert_ne!(pinned.join("bin/cargo").metadata().unwrap().permissions().mode() & 0o111, 0);
+        let library = pinned.join("lib/std");
+        assert_eq!(fs::read_to_string(&library).unwrap(), "library");
+        assert!(library.metadata().unwrap().permissions().readonly());
+        assert!(!local.join("settings.toml").exists() && !local.join("toolchains/other").exists());
+    }
+
     /// The release chooses where its containers run by trying each in turn, and one that
     /// hangs is passed over in its time, never waited on: a docker whose daemon never
     /// answers held the release there for good. `--choose-only` says what it chose, a real

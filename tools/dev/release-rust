@@ -1,0 +1,33 @@
+#!/bin/bash
+# Give the test suite the pinned toolchain, on the disposable machine's
+# own disk. Only the compiler and its tools and libraries go across.
+# The caller runs this from the checkout it will publish.
+set -euo pipefail
+vm=$1 machine=$2
+home=${RUSTUP_HOME:-$HOME/.rustup}
+compiler=$(rustup which rustc)
+case $compiler in
+    "${home%/}"/toolchains/*/bin/rustc) ;;
+    *) echo "release-rust: $compiler is outside $home/toolchains" >&2; exit 1 ;;
+esac
+
+# A directory read on the 9p share needed a contiguous 512 KiB in the
+# guest. When that allocation failed, rustc reported a missing std even
+# though the files were there. Stream the tree from the host instead.
+tar -C "${compiler%/bin/rustc}" -cf - . | "$vm" ssh "$machine" '
+    set -eu
+    home=$HOME/olo-suite-rust
+    root=$home/toolchains/pinned
+    mkdir -m 700 "$home"
+    mkdir -p "$root"
+    tar -C "$root" -xf -
+    chmod -R a-w "$root"
+    test -x "$root/bin/cargo"
+    sysroot=$("$root/bin/rustc" --print sysroot)
+    test "$sysroot" = "$root"
+    # Exercise the same two libraries a host build dependency needs.
+    echo "extern crate alloc;" | "$root/bin/rustc" --crate-name check_std \
+        --crate-type lib --emit metadata -o "$home/check.rmeta" -
+    rm -f "$home/check.rmeta"
+    printf "%s\n" "$home"
+'

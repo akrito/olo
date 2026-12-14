@@ -21014,11 +21014,17 @@ container steps run in a Fedora 44 machine of the release's own (`tools/dev/arma
 over the release's prepared image, with its kept disk: both below; as
 many processors as `CARGO_BUILD_JOBS` says, else all, half its memory up
 to 96 GB, a 200 GB disk), started before the builds and going with the
-script however it ends: the work folder, the Git store and this
-computer's Rust toolchain shared at their own paths (the store and the
-toolchain read-only), the cargo registry's index and crates copied to
-its kept disk (`CARGO_HOME`'s, as cargo takes it, else `~/.cargo`'s;
-what is newer each time), what `tools/needs.txt` lists installed. **It
+script however it ends. The machine shares the work folder and the
+read-only Git store at their own paths. `tools/dev/release-rust` sends
+the pinned toolchain to the machine's own disk for both halves of the
+suite. Before either build starts it checks that the copied compiler
+can use `std` and `alloc`. The read-only copy goes away with the machine.
+Reading the Rust library directory over 9p could fail when the guest
+couldn't allocate a contiguous 512 KiB, leaving rustc unable to find
+`std` even with the library installed. The machine gets the packages in `tools/needs.txt`.
+The publisher copies the cargo registry's index and crates to the
+kept disk from `CARGO_HOME` or, by default, `~/.cargo`. It copies
+only newer files on subsequent runs. **It
 builds, tests and packs from a copy of the commit on the machine's own
 disk**, the builds' targets and Jato's caches on its kept disk (over 9p
 the suite paid cargo's freshness check on every file, 117 s of its 337,
