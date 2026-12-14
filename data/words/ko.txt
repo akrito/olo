@@ -13591,8 +13591,8 @@ Project draining.
 Project paused.
 프로젝트를 일시 정지했습니다.
 
-Project restored.
-프로젝트를 복원했습니다.
+Project resumed.
+프로젝트를 재개했습니다.
 
 Project started.
 프로젝트를 시작했습니다.
@@ -14587,8 +14587,8 @@ Restore Defaults
 Restore Files…
 파일 복원…
 
-Restore Project
-프로젝트 복원
+Resume Project
+프로젝트 재개
 
 Restore To…
 다른 위치에 복원…
@@ -29652,3 +29652,15 @@ Use one line within both limits, without spaces at either end.
 
 Review
 검토
+
+Start “{}”?
+“{}”을(를) 시작할까요?
+
+To resume paused or draining agents, choose “{}”.
+일시 정지했거나 작업을 마무리 중인 에이전트를 재개하려면 “{}”을(를) 선택하세요.
+
+The list of stopped agents changed. Choose “{}” again.
+중지된 에이전트 목록이 변경되었습니다. “{}”을(를) 다시 선택하세요.
+
+This starts {n} stopped agents.
+other: 중지된 에이전트 {n}개를 시작합니다.

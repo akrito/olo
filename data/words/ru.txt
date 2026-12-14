@@ -13738,8 +13738,8 @@ Project draining.
 Project paused.
 Проект приостановлен.
 
-Project restored.
-Проект восстановлен.
+Project resumed.
+Работа проекта возобновлена.
 
 Project started.
 Проект запущен.
@@ -14740,8 +14740,8 @@ Restore Defaults
 Restore Files…
 Восстановить файлы…
 
-Restore Project
-Восстановить проект
+Resume Project
+Возобновить проект
 
 Restore To…
 Восстановить в…
@@ -30486,3 +30486,18 @@ Use one line within both limits, without spaces at either end.
 
 Review
 Проверить
+
+Start “{}”?
+Запустить проект «{}»?
+
+To resume paused or draining agents, choose “{}”.
+Чтобы возобновить работу агентов, которые приостановлены или завершают задачи, выберите «{}».
+
+The list of stopped agents changed. Choose “{}” again.
+Список остановленных агентов изменился. Снова выберите «{}».
+
+This starts {n} stopped agents.
+one: Будет запущен {n} остановленный агент.
+few: Будут запущены {n} остановленных агента.
+many: Будет запущено {n} остановленных агентов.
+other: Будет запущено {n} остановленных агентов.

@@ -4529,7 +4529,7 @@ Project
 Project Folder…
 Project draining.
 Project paused.
-Project restored.
+Project resumed.
 Project started.
 Project:
 Projects
@@ -4861,7 +4861,7 @@ Restore
 Restore Copy-on-Write on index.db
 Restore Defaults
 Restore Files…
-Restore Project
+Resume Project
 Restore To…
 Restore copy-on-write
 Restore systemd lingering to off for olo-agent-armada
@@ -9883,3 +9883,7 @@ Send Answer
 {} of {} cells, {} of {} bytes
 Use one line within both limits, without spaces at either end.
 Review
+Start “{}”?
+To resume paused or draining agents, choose “{}”.
+The list of stopped agents changed. Choose “{}” again.
+This starts {n} stopped agents.

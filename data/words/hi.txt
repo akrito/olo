@@ -13640,8 +13640,8 @@ Project draining.
 Project paused.
 प्रोजेक्ट रोका गया।
 
-Project restored.
-प्रोजेक्ट बहाल किया गया।
+Project resumed.
+प्रोजेक्ट फिर से चल रहा है।
 
 Project started.
 प्रोजेक्ट शुरू हुआ।
@@ -14638,8 +14638,8 @@ Restore Defaults
 Restore Files…
 फ़ाइलें बहाल करें…
 
-Restore Project
-प्रोजेक्ट बहाल करें
+Resume Project
+प्रोजेक्ट फिर से चलाएँ
 
 Restore To…
 यहाँ बहाल करें…
@@ -29932,3 +29932,16 @@ Use one line within both limits, without spaces at either end.
 
 Review
 जाँचें
+
+Start “{}”?
+“{}” शुरू करें?
+
+To resume paused or draining agents, choose “{}”.
+रुके हुए या अपना काम पूरा कर रहे एजेंट फिर से चलाने के लिए “{}” चुनें।
+
+The list of stopped agents changed. Choose “{}” again.
+बंद एजेंटों की सूची बदल गई है। फिर से “{}” चुनें।
+
+This starts {n} stopped agents.
+one: इससे {n} बंद एजेंट शुरू होगा।
+other: इससे {n} बंद एजेंट शुरू होंगे।

@@ -13640,8 +13640,8 @@ Projet en cours de vidage.
 Project paused.
 Projet mis en pause.
 
-Project restored.
-Projet restauré.
+Project resumed.
+Projet repris.
 
 Project started.
 Projet démarré.
@@ -14638,8 +14638,8 @@ Rétablir les réglages
 Restore Files…
 Restaurer des fichiers…
 
-Restore Project
-Restaurer le projet
+Resume Project
+Reprendre le projet
 
 Restore To…
 Restaurer vers…
@@ -29933,3 +29933,16 @@ Respectez les deux limites et utilisez une seule ligne sans espaces au début ni
 
 Review
 Vérifier
+
+Start “{}”?
+Démarrer « {} » ?
+
+To resume paused or draining agents, choose “{}”.
+Pour relancer les agents en pause ou qui terminent leur tâche, choisissez « {} ».
+
+The list of stopped agents changed. Choose “{}” again.
+La liste des agents arrêtés a changé. Choisissez à nouveau « {} ».
+
+This starts {n} stopped agents.
+one: Vous allez démarrer {n} agent arrêté.
+other: Vous allez démarrer {n} agents arrêtés.

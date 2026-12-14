@@ -13640,8 +13640,8 @@ Svuotamento del progetto in corso.
 Project paused.
 Progetto in pausa.
 
-Project restored.
-Progetto ripristinato.
+Project resumed.
+Progetto ripreso.
 
 Project started.
 Progetto avviato.
@@ -14638,8 +14638,8 @@ Ripristina valori
 Restore Files…
 Ripristina file…
 
-Restore Project
-Ripristina progetto
+Resume Project
+Riprendi progetto
 
 Restore To…
 Ripristina in…
@@ -29934,3 +29934,16 @@ Rispetta entrambi i limiti e usa una sola riga senza spazi iniziali o finali.
 
 Review
 Controlla
+
+Start “{}”?
+Avviare “{}”?
+
+To resume paused or draining agents, choose “{}”.
+Per riprendere gli agenti in pausa o che stanno terminando il lavoro, scegli “{}”.
+
+The list of stopped agents changed. Choose “{}” again.
+L’elenco degli agenti arrestati è cambiato. Scegli di nuovo “{}”.
+
+This starts {n} stopped agents.
+one: Verrà avviato {n} agente arrestato.
+other: Verranno avviati {n} agenti arrestati.

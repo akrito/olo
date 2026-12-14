@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### Starting and resuming an Armada project
+
+*13:32* — Start Project (Up) shows how many stopped agents it will start. Pressing Return cancels. Resume Project continues only the paused or draining agents.
+
+![Starting and resuming an Armada project](2026-12-14/133254-starting-and-resuming-an-armada-project.png)
+
 ### Review a written answer in Armada
 
 *11:34* — Dana chose Write to suggest Saturday. The review window shows the question and the answer together. Dana can go back to edit the wording before sending.

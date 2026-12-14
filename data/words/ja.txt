@@ -13591,8 +13591,8 @@ Project draining.
 Project paused.
 プロジェクトを一時停止しました。
 
-Project restored.
-プロジェクトを復元しました。
+Project resumed.
+プロジェクトを再開しました。
 
 Project started.
 プロジェクトを開始しました。
@@ -14587,8 +14587,8 @@ Restore Defaults
 Restore Files…
 ファイルを復元…
 
-Restore Project
-プロジェクトを復元
+Resume Project
+プロジェクトを再開
 
 Restore To…
 復元先…
@@ -29652,3 +29652,15 @@ Use one line within both limits, without spaces at either end.
 
 Review
 確認
+
+Start “{}”?
+「{}」を開始しますか？
+
+To resume paused or draining agents, choose “{}”.
+一時停止中または作業を終えようとしているエージェントを再開するには、「{}」を選んでください。
+
+The list of stopped agents changed. Choose “{}” again.
+停止中のエージェントが変わりました。もう一度「{}」を選んでください。
+
+This starts {n} stopped agents.
+other: 停止中のエージェントを{n}件起動します。

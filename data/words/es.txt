@@ -13640,8 +13640,8 @@ Vaciando el proyecto.
 Project paused.
 Proyecto en pausa.
 
-Project restored.
-Proyecto restaurado.
+Project resumed.
+Proyecto reanudado.
 
 Project started.
 Proyecto iniciado.
@@ -14638,8 +14638,8 @@ Restaurar valores
 Restore Files…
 Restaurar archivos…
 
-Restore Project
-Restaurar proyecto
+Resume Project
+Reanudar proyecto
 
 Restore To…
 Restaurar en…
@@ -29934,3 +29934,16 @@ Respeta ambos límites y usa una sola línea sin espacios al principio ni al fin
 
 Review
 Revisar
+
+Start “{}”?
+¿Iniciar «{}»?
+
+To resume paused or draining agents, choose “{}”.
+Para reanudar los agentes en pausa o que están terminando sus tareas, elija «{}».
+
+The list of stopped agents changed. Choose “{}” again.
+La lista de agentes detenidos ha cambiado. Vuelva a elegir «{}».
+
+This starts {n} stopped agents.
+one: Se iniciará {n} agente detenido.
+other: Se iniciarán {n} agentes detenidos.

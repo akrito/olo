@@ -13591,8 +13591,8 @@ Project draining.
 Project paused.
 專案已暫停。
 
-Project restored.
-專案已還原。
+Project resumed.
+已繼續專案。
 
 Project started.
 專案已啟動。
@@ -14587,8 +14587,8 @@ Restore Defaults
 Restore Files…
 還原檔案…
 
-Restore Project
-還原專案
+Resume Project
+繼續專案
 
 Restore To…
 還原到…
@@ -29652,3 +29652,15 @@ Use one line within both limits, without spaces at either end.
 
 Review
 檢查
+
+Start “{}”?
+要啟動「{}」嗎？
+
+To resume paused or draining agents, choose “{}”.
+若要讓已暫停或正在完成目前工作的代理繼續工作，請選擇「{}」。
+
+The list of stopped agents changed. Choose “{}” again.
+已停止的代理清單已變更。請再次選擇「{}」。
+
+This starts {n} stopped agents.
+other: 將啟動 {n} 個已停止的代理。

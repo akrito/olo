@@ -13640,8 +13640,8 @@ Project wordt leeggemaakt.
 Project paused.
 Project gepauzeerd.
 
-Project restored.
-Project hersteld.
+Project resumed.
+Project hervat.
 
 Project started.
 Project gestart.
@@ -14638,8 +14638,8 @@ Standaard herstellen
 Restore Files…
 Bestanden herstellen…
 
-Restore Project
-Project herstellen
+Resume Project
+Project hervatten
 
 Restore To…
 Herstellen naar…
@@ -29929,3 +29929,16 @@ Gebruik één regel zonder spaties aan het begin of einde en blijf binnen beide 
 
 Review
 Controleren
+
+Start “{}”?
+‘{}’ starten?
+
+To resume paused or draining agents, choose “{}”.
+Kies ‘{}’ om agents te hervatten die gepauzeerd zijn of hun werk afronden.
+
+The list of stopped agents changed. Choose “{}” again.
+De lijst met gestopte agents is gewijzigd. Kies opnieuw ‘{}’.
+
+This starts {n} stopped agents.
+one: Hiermee start u {n} gestopte agent.
+other: Hiermee start u {n} gestopte agents.

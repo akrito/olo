@@ -13640,8 +13640,8 @@ Projekt wird geleert.
 Project paused.
 Projekt pausiert.
 
-Project restored.
-Projekt wiederhergestellt.
+Project resumed.
+Projekt fortgesetzt.
 
 Project started.
 Projekt gestartet.
@@ -14638,8 +14638,8 @@ Standard wiederherstellen
 Restore Files…
 Dateien wiederherstellen …
 
-Restore Project
-Projekt wiederherstellen
+Resume Project
+Projekt fortsetzen
 
 Restore To…
 Wiederherstellen nach …
@@ -29929,3 +29929,16 @@ Verwenden Sie eine Zeile ohne Leerzeichen am Anfang oder Ende und halten Sie bei
 
 Review
 Prüfen
+
+Start “{}”?
+„{}“ starten?
+
+To resume paused or draining agents, choose “{}”.
+Wählen Sie „{}“ für Agenten, die pausieren oder ihre Arbeit abschließen.
+
+The list of stopped agents changed. Choose “{}” again.
+Die Liste der gestoppten Agenten hat sich geändert. Wählen Sie erneut „{}“.
+
+This starts {n} stopped agents.
+one: Damit starten Sie {n} gestoppten Agenten.
+other: Damit starten Sie {n} gestoppte Agenten.

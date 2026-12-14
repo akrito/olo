@@ -13591,8 +13591,8 @@ Project draining.
 Project paused.
 项目已暂停。
 
-Project restored.
-项目已恢复。
+Project resumed.
+已继续项目。
 
 Project started.
 项目已启动。
@@ -14587,8 +14587,8 @@ Restore Defaults
 Restore Files…
 恢复文件…
 
-Restore Project
-恢复项目
+Resume Project
+继续项目
 
 Restore To…
 恢复到…
@@ -29652,3 +29652,15 @@ Use one line within both limits, without spaces at either end.
 
 Review
 检查
+
+Start “{}”?
+要启动“{}”吗？
+
+To resume paused or draining agents, choose “{}”.
+要让已暂停或正在完成手头任务的智能体继续工作，请选择“{}”。
+
+The list of stopped agents changed. Choose “{}” again.
+已停止的智能体列表已更改。请再次选择“{}”。
+
+This starts {n} stopped agents.
+other: 将启动 {n} 个已停止的智能体。
