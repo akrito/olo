@@ -30273,6 +30273,19 @@ come back locked (only in the same session: display names get reused). Before sl
 app_server holds a logind delay inhibitor until every output shows the lock
 surface (or 3 s).
 
+The locks Olo starts by itself go through `lock_by_itself(why)`: the
+displays turning off for idleness, the screen saver's lock, the person
+walking away (a presence sensor) and sleep (logind `PrepareForSleep`, the
+lid closing too). Preferences ▸ Security ▸ Sign In ▸ Screen Lock's "Never
+lock by itself" (`SecuritySettings::never_lock_by_itself`, off by
+default) turns all of these off, for a device with no keyboard to type the
+password on (a handheld, issue #28): a lock there couldn't be undone. Sleep
+then goes at once, with the delay inhibitor let go. Locks asked for still
+lock: ⌃⌘Q, Deskbar, the power button set to Lock, `Request::Lock`,
+logind's `Lock`, and an app_server that comes back locked. Under the
+choice, a warning says anyone who picks the computer up can use it while
+it's on (in red once Never is chosen).
+
 `olo-lock` (on olo-kit) uses `olo_kit::lock_session(app, build,
 on_event)` (a window from `build` on every output, each on a looper of
 its own, and on any added while locked; `on_event`, on the app's

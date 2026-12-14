@@ -1802,6 +1802,9 @@ Qualquer pessoa na tailnet
 Anyone who is identified
 Qualquer pessoa identificada
 
+Anyone who picks up this computer can use it while it’s on.
+Qualquer pessoa que pegar este computador pode usá-lo enquanto estiver ligado.
+
 App
 App
 
@@ -9558,6 +9561,9 @@ Bloquear após
 Lock after idle for:
 Bloquear após inatividade de:
 
+Lock by itself when idle or asleep
+Bloquear sozinho quando inativo ou em repouso
+
 Lock the Screen
 Bloquear tela
 
@@ -10619,6 +10625,9 @@ Nunca alertar sobre
 
 Never fade
 Nunca esmaecer
+
+Never lock by itself
+Nunca bloquear sozinho
 
 Never since the computer started
 Nenhuma vez desde a inicialização

@@ -597,6 +597,7 @@ Anyone
 Anyone at all
 Anyone on the tailnet
 Anyone who is identified
+Anyone who picks up this computer can use it while it’s on.
 App
 App caches
 App password:
@@ -3169,6 +3170,7 @@ Lock Screen
 Lock Terminal
 Lock after
 Lock after idle for:
+Lock by itself when idle or asleep
 Lock the Screen
 Lock the screen
 Lock the screen when the display turns off
@@ -3523,6 +3525,7 @@ Never Started
 Never Use Usage Credits
 Never Warned About
 Never fade
+Never lock by itself
 Never since the computer started
 Never wait for large pieces of graphics memory
 New

@@ -175,6 +175,19 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.ensure_locker();
     }
 
+    /// Lock for a reason of Olo's own (idle, the screen saver, the person
+    /// away, sleep), unless Preferences ▸ Security says the screen never
+    /// locks by itself (`SecuritySettings::never_lock_by_itself`). Whether
+    /// it locked.
+    pub fn lock_by_itself(&mut self, why: &str) -> bool {
+        if self.settings.security.never_lock_by_itself {
+            tracing::debug!(why, "not locking: the screen never locks by itself");
+            return false;
+        }
+        self.lock_screen();
+        true
+    }
+
     /// Lock again at startup if the previous app_server was locked.
     pub fn relock(&mut self) {
         // Only this session's lock: a marker left by another session that
@@ -206,8 +219,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             match event {
                 LoginEvent::Sleeping(guard) => {
                     info!("going to sleep");
-                    state.lock_screen();
-                    if let Some(guard) = guard {
+                    // (Not locking: the guard goes at once, and the sleep
+                    // with it.)
+                    if !state.lock_by_itself("sleep") {
+                        drop(guard);
+                    } else if let Some(guard) = guard {
                         state.lock.sleep_guard = Some((guard, Instant::now()));
                         // Let the sleep go once every screen is covered.
                         let _ = state.handle.insert_source(Timer::from_duration(SLEEP_POLL), |_, _, state| {

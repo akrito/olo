@@ -166,6 +166,14 @@ fn sign_in(ui: &mut Ui, st: &mut State) {
 }
 
 fn screen_lock(ui: &mut Ui, sensor: Option<Option<bool>>) {
+    let never = ui.s.security.never_lock_by_itself;
+    ui.bbox("Screen Lock", |ui| {
+        ui.radio("Lock by itself when idle or asleep", !never, |s| s.security.never_lock_by_itself = false);
+        ui.radio("Never lock by itself", never, |s| s.security.never_lock_by_itself = true);
+        // (Shown under Never whichever is chosen, as a problem once it is.)
+        let warning = "Anyone who picks up this computer can use it while it’s on.";
+        if never { ui.problem_note(warning) } else { ui.note(warning) }
+    });
     let saver = ui.s.screen_saver.clone();
     let power = ui.s.power.clone();
     ui.columns(

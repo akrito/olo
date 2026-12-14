@@ -1802,6 +1802,9 @@ Iedereen op het tailnet
 Anyone who is identified
 Iedereen die is geïdentificeerd
 
+Anyone who picks up this computer can use it while it’s on.
+Iedereen die deze computer oppakt, kan hem gebruiken zolang hij aanstaat.
+
 App
 App
 
@@ -9558,6 +9561,9 @@ Vergrendelen na
 Lock after idle for:
 Vergrendelen na inactiviteit van:
 
+Lock by itself when idle or asleep
+Vanzelf vergrendelen bij inactiviteit of sluimer
+
 Lock the Screen
 Scherm vergrendelen
 
@@ -10619,6 +10625,9 @@ Uitgesloten van waarschuwingen
 
 Never fade
 Nooit vervagen
+
+Never lock by itself
+Nooit vanzelf vergrendelen
 
 Never since the computer started
 Geen enkele keer sinds het opstarten

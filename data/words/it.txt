@@ -1802,6 +1802,9 @@ Chiunque sulla tailnet
 Anyone who is identified
 Chiunque sia identificato
 
+Anyone who picks up this computer can use it while it’s on.
+Chiunque prenda in mano questo computer può usarlo finché è acceso.
+
 App
 App
 
@@ -9558,6 +9561,9 @@ Blocca dopo
 Lock after idle for:
 Blocca dopo un’inattività di:
 
+Lock by itself when idle or asleep
+Blocca da solo quando inattivo o in stop
+
 Lock the Screen
 Blocca lo schermo
 
@@ -10619,6 +10625,9 @@ Esclusi dagli avvisi
 
 Never fade
 Non sfumare mai
+
+Never lock by itself
+Non bloccare mai da solo
 
 Never since the computer started
 Mai dall’avvio del computer

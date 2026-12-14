@@ -1816,6 +1816,9 @@ Anyone on the tailnet
 Anyone who is identified
 Любой опознанный пользователь
 
+Anyone who picks up this computer can use it while it’s on.
+Любой, кто возьмёт этот компьютер, сможет пользоваться им, пока он включён.
+
 App
 Приложение
 
@@ -9652,6 +9655,9 @@ Lock after
 Lock after idle for:
 Блокировать при бездействии через:
 
+Lock by itself when idle or asleep
+Блокировать при бездействии и во сне
+
 Lock the Screen
 Заблокировать экран
 
@@ -10713,6 +10719,9 @@ Never Warned About
 
 Never fade
 Не скрывать
+
+Never lock by itself
+Никогда не блокировать само
 
 Never since the computer started
 Ни разу после включения

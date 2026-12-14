@@ -463,7 +463,7 @@ Open **Preferences&nbsp;▸ Display** to arrange your screens on a map: drag one
 
 ### Security, Login, Upgrades and Olo Rescue
 
-Olo has its own login screen, Plymouth boot splash, start-up chime and screen saver. Lock the screen with <kbd>⌃⌘Q</kbd>, and unlock it with your password, your fingerprint (Touch ID) or your face (with an infrared camera); use FIDO security keys and Touch ID keyboards for `sudo` and Passwords; or turn on **Approve Without Asking** in Deskbar’s&nbsp;tray.
+Olo has its own login screen, Plymouth boot splash, start-up chime and screen saver. Lock the screen with <kbd>⌃⌘Q</kbd>, and unlock it with your password, your fingerprint (Touch ID) or your face (with an infrared camera); use FIDO security keys and Touch ID keyboards for `sudo` and Passwords; or turn on **Approve Without Asking** in Deskbar’s&nbsp;tray. On a device with no keyboard, such as a handheld, **Preferences&nbsp;▸ Security&nbsp;▸ Sign In** can have the screen never lock by itself (when idle, asleep or the lid closes); anyone who picks it up can then use&nbsp;it.
 
 Deskbar checks Olo’s releases and upgrades the running desktop in place. Your windows stay open, held by the session’s own Wayland proxy (were it off or unable to start, Olo’s apps would come back but other programs’ windows would close). Your terminals and Olo Agent Armada windows restore their state cleanly, Token Pool hands over as its own section says (new requests to the new version, those under way going on in the old for up to twenty minutes), and DiskBackup picks up where it stopped. When something goes wrong (a stuck driver, an incomplete backup, or a misconfigured setting), open **Olo Doctor** to see findings ranked by severity and apply available fixes with one&nbsp;click.
 

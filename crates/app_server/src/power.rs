@@ -762,8 +762,8 @@ impl<B: Backend> AnvilState<B> {
             let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(after), move |_, _, state| {
                 // Still away since then: locked.
                 if state.power.away_since.is_some_and(|t| t.elapsed() >= after) && state.settings.power.lock_when_away_seconds > 0 && !state.lock.locked() {
-                    info!("the person walked away: locked");
-                    state.lock_screen();
+                    info!("the person walked away");
+                    state.lock_by_itself("away");
                 }
                 calloop::timer::TimeoutAction::Drop
             });
@@ -957,7 +957,7 @@ impl<B: Backend> AnvilState<B> {
             lock = true;
         }
         if lock {
-            self.lock_screen();
+            self.lock_by_itself("idle");
         }
         if saver_dim {
             self.dim_hdr_panel();
