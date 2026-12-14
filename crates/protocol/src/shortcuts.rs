@@ -851,12 +851,13 @@ impl ShortcutInfo {
     }
 
     /// Whether it acts on the focused window, so does nothing without one
-    /// (the palette offers it only with a window in front).
+    /// (the palette offers it only with a window in front). The app
+    /// Overview is of that window's app.
     pub fn acts_on_window(&self) -> bool {
         if self.uses_opening_output() {
             return false;
         }
-        [HALVES, THIRDS, ZOOM, FOCUS, EDGES, FLOATING, WINDOWS, TO_WORKSPACES].contains(&self.group) || self.action == Shortcut::AllWorkspaces
+        [HALVES, THIRDS, ZOOM, FOCUS, EDGES, FLOATING, WINDOWS, TO_WORKSPACES].contains(&self.group) || matches!(self.action, Shortcut::AllWorkspaces | Shortcut::AppOverview)
     }
 
     /// Its keys on `platform`, as it comes.

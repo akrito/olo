@@ -442,7 +442,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             S::Lock => self.lock_screen(),
             S::Overview => self.toggle_overview(),
-            S::AppOverview => self.toggle_app_overview(),
+            S::AppOverview => self.toggle_app_overview(focused),
             // From the palette or an agent, with no keys to hold: a quick
             // press and release, to the app (or window) before.
             S::SwitchApps | S::SwitchAppsHere | S::SwitchWindows => {

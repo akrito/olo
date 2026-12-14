@@ -605,13 +605,14 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    /// ⌃↓: the focused app's windows out, or whichever overview is out
-    /// back.
-    pub fn toggle_app_overview(&mut self) {
+    /// ⌃↓: the windows of `of`'s app out (the focused window, or the one
+    /// the Palette opened over or an agent named), or whichever overview
+    /// is out back.
+    pub fn toggle_app_overview(&mut self, of: Option<WindowElement>) {
         if self.overview.as_ref().is_some_and(|o| !o.leaving()) {
             self.close_overview(None);
-        } else if let Some(app) = self.focused_window().or_else(|| self.focused_bundle()).map(|w| w.app_id()) {
-            self.open_app_overview(app);
+        } else if let Some(w) = of {
+            self.open_app_overview(w.app_id());
         }
     }
 
@@ -620,18 +621,27 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// The app Overview: `app`'s windows (its `app_id`) alone. It stays
-    /// away for an app with none to show (all minimized, or none open).
+    /// away for an app with none to show (all minimized, or none open),
+    /// and for windows with no `app_id` (`""`), which are no one app's.
     pub fn open_app_overview(&mut self, app: String) {
         self.open_overview_of(Some(app));
     }
 
+    /// Either overview, out. Not over the lock screen, Twitcher or Olo
+    /// Rescue (which takes no overview's keys, so nothing would put it
+    /// away), nor while a press or drag holds the pointer or a finger
+    /// (a window being moved, a tab dragged, a button held down).
     fn open_overview_of(&mut self, app: Option<String>) {
-        if self.lock.locked() || self.twitch.is_some() || self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+        let grabbed = self.pointer.is_grabbed() || self.seat.get_touch().is_some_and(|t| t.is_grabbed());
+        if self.lock.locked() || self.twitch.is_some() || self.rescue.is_some() || grabbed || self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+            return;
+        }
+        if app.as_deref() == Some("") {
             return;
         }
         let (panes_out, cells) = self.overview_layout(app.as_deref());
         if app.is_some() && cells.is_empty() {
-            tracing::info!(app = app.as_deref(), "no windows of the app for its overview");
+            tracing::debug!("no windows of the app for its overview");
             return;
         }
         if self.hints.active() {
@@ -687,12 +697,18 @@ impl<B: Backend + 'static> AnvilState<B> {
             let number = olo_protocol::display_number(&infos, &output.name());
             let area = area.to_f64();
             let area = Rectangle::new((area.loc.x + MARGIN, area.loc.y + MARGIN).into(), ((area.size.w - 2.0 * MARGIN).max(1.0), (area.size.h - 2.0 * MARGIN).max(1.0)).into());
-            // Its windows: (window, workspace, frame, where it shows).
-            let mine: Vec<(WindowElement, u32, Rect, Option<Rect>)> = windows
+            let here: Vec<&WindowElement> = windows
                 .iter()
                 .filter(|w| w.alive() && !w.meta().minimized.get() && !(w.decorated() && w.decoration().behind))
-                .filter(|w| app.is_none_or(|a| w.app_id() == a))
                 .filter(|w| self.display_of(w).as_ref() == Some(output))
+                .collect();
+            // (Every app's count for New Workspace: an empty workspace,
+            // never one of another app's.)
+            let taken: Vec<u32> = here.iter().map(|w| self.workspace_of(w)).collect();
+            // Its windows: (window, workspace, frame, where it shows).
+            let mine: Vec<(WindowElement, u32, Rect, Option<Rect>)> = here
+                .into_iter()
+                .filter(|w| app.is_none_or(|a| w.app_id() == a))
                 .map(|w| {
                     let ws = self.workspace_of(w);
                     let shown = self.space.element_bbox(w).map(|b| b.to_f64());
@@ -717,7 +733,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             let new_rect = Rectangle::new((area.loc.x + area.size.w - new_w, area.loc.y + (area.size.h - new_h) / 2.0).into(), (new_w, new_h).into());
             let area = Rectangle::new(area.loc, ((area.size.w - strip).max(1.0), area.size.h).into());
             let count = self.settings.workspace_count.max(1);
-            let empty = (0..count).find(|i| !workspaces.contains(i)).unwrap_or(count);
+            let empty = (0..count).find(|i| *i != current && !taken.contains(i)).unwrap_or(count);
             panes_out.push(Pane { output: output.name(), workspace: empty, name: "New Workspace".into(), rect: new_rect, current: false, new: true });
             for (ws, rect) in workspaces.iter().zip(panes(area, workspaces.len(), aspect)) {
                 let in_it: Vec<_> = mine.iter().filter(|m| m.1 == *ws).collect();
@@ -773,7 +789,10 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// Follow the same changes as the window list. A moving picture
-    /// doesn't need its title read or shaped again.
+    /// doesn't need its title read or shaped again. The app Overview
+    /// keeps to its app: a window of it closed, minimized or now another
+    /// app's (its `app_id`) lays it out again, and with none left it goes
+    /// away.
     pub(crate) fn overview_names_changed(&mut self) {
         let Some(o) = &mut self.overview else { return };
         for cell in &mut o.cells {
@@ -784,6 +803,14 @@ impl<B: Backend + 'static> AnvilState<B> {
                     display.captions.remove(&cell.window.id());
                 }
             }
+        }
+        let gone = |c: &Cell, app: &str| !c.window.alive() || c.window.meta().minimized.get() || c.window.app_id() != app;
+        if o.leaving() || !o.app.as_deref().is_some_and(|app| o.cells.iter().any(|c| gone(c, app))) {
+            return;
+        }
+        self.overview_relayout(None);
+        if self.overview.as_ref().is_some_and(|o| o.cells.is_empty()) {
+            self.close_overview(None);
         }
     }
 
