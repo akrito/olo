@@ -100,7 +100,8 @@ struct Answers<'a> {
     /// check failed, and is left out.
     errors: std::cell::RefCell<Vec<String>>,
     notices: std::cell::RefCell<Vec<String>>,
-    /// The password was asked for.
+    /// Stays set across the account check. A greeting after the password
+    /// can come from either stage.
     asked: std::cell::Cell<bool>,
 }
 
@@ -109,14 +110,34 @@ struct Answers<'a> {
 const MOST_SAID: usize = 4;
 const MOST_CHARS: usize = 200;
 
-/// A module's message as it may be shown: control characters and the
-/// marks that turn text's direction round taken out, runs of space made
-/// one, cut to `MOST_CHARS` with "…".
+/// Collapse whitespace and direction marks as we decode. Only the
+/// part that fits needs a buffer, even for a long or malformed notice.
 fn cleaned(text: &CStr) -> String {
-    let text = text.to_string_lossy();
-    let kept: String = text.chars().map(|c| if c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') { ' ' } else { c }).collect();
-    let one = kept.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one.chars().count() > MOST_CHARS { format!("{}…", one.chars().take(MOST_CHARS - 1).collect::<String>()) } else { one }
+    let chars = text.to_bytes().utf8_chunks().flat_map(|chunk| chunk.valid().chars().chain((!chunk.invalid().is_empty()).then_some(char::REPLACEMENT_CHARACTER)));
+    let mut out = String::new();
+    let mut space = false;
+    let mut count = 0;
+    for c in chars {
+        if c.is_whitespace() || c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') {
+            space = !out.is_empty();
+            continue;
+        }
+        if count + usize::from(space) >= MOST_CHARS {
+            if count == MOST_CHARS {
+                out.pop();
+            }
+            out.push('…');
+            break;
+        }
+        if space {
+            out.push(' ');
+            count += 1;
+            space = false;
+        }
+        out.push(c);
+        count += 1;
+    }
+    out
 }
 
 /// PAM frees the responses with free(), so they must come from malloc.
@@ -148,12 +169,13 @@ unsafe extern "C" fn converse(n: c_int, msgs: *mut *const PamMessage, resp: *mut
                         _ if !answers.asked.get() => Some(&answers.notices),
                         _ => None,
                     };
-                    let text = cleaned(CStr::from_ptr((*m).msg));
                     if let Some(kept) = kept
-                        && !text.is_empty()
                         && kept.borrow().len() < MOST_SAID
                     {
-                        kept.borrow_mut().push(text);
+                        let text = cleaned(CStr::from_ptr((*m).msg));
+                        if !text.is_empty() {
+                            kept.borrow_mut().push(text);
+                        }
                     }
                     None
                 }
@@ -241,8 +263,7 @@ fn check(service: &str, confdir: Option<&Path>, user: &str, password: &str) -> R
         }
         let mut r = authenticate(handle, 0);
         if r == PAM_SUCCESS {
-            // (The account's check says its own: nothing the password's
-            // check said is why it refuses.)
+            // Only the account check can explain an account refusal.
             answers.errors.borrow_mut().clear();
             answers.notices.borrow_mut().clear();
             r = acct_mgmt(handle, 0);
@@ -353,6 +374,17 @@ mod tests {
         // only the account's error.
         service("account", &[preamble.clone(), password.clone(), format!("account required pam_nologin.so file={}", nologin.display())]);
         assert_eq!(check("account", Some(dir), &user, "open sesame"), Err(AuthError::Told(Said::Error, "Not today.".into())));
+        // A silent account refusal must also clear the earlier notice.
+        let deny = "account required pam_deny.so".to_owned();
+        service("silent", &[preamble.clone(), password.clone(), deny.clone()]);
+        assert!(matches!(check("silent", Some(dir), &user, "open sesame"), Err(AuthError::Denied(_))));
+        // An account notice is useful only before the first password prompt.
+        let later = notice("later", "Try again later.", false);
+        let account = format!("account optional pam_exec.so stdout quiet {}", later.display());
+        service("without-prompt", &["auth required pam_permit.so".into(), account.clone(), deny.clone()]);
+        assert_eq!(check("without-prompt", Some(dir), &user, "pw"), Err(AuthError::Told(Said::Notice, "Try again later.".into())));
+        service("with-prompt", &[password.clone(), account, deny]);
+        assert!(matches!(check("with-prompt", Some(dir), &user, "open sesame"), Err(AuthError::Denied(_))));
         // A notice after the password (a greeting) is no reason.
         let after = dir.join("after.sh");
         std::fs::write(&after, "#!/bin/sh\nread -r p\necho 'Welcome back.'\nexit 1\n").unwrap();
@@ -360,11 +392,11 @@ mod tests {
         service("after", &[format!("auth requisite pam_exec.so expose_authtok stdout quiet {}", after.display()), permit.clone()]);
         assert!(matches!(check("after", Some(dir), &user, "open sesame"), Err(AuthError::Denied(_))), "a notice after the password isn't a reason");
         // A module's text cleaned: no control or direction marks, cut short.
-        let long = format!("Locked\u{202e}reversed {}", "x".repeat(400));
+        let long = format!("Locked\u{061c}until\u{202e}noon {}", "x".repeat(400));
         let noisy = notice("noisy", &long, true);
         service("noisy", &[format!("auth requisite pam_exec.so stdout quiet {}", noisy.display()), permit.clone()]);
         let Err(AuthError::Told(Said::Notice, said)) = check("noisy", Some(dir), &user, "pw") else { panic!("the notice wasn't kept") };
-        assert!(said.starts_with("Locked reversed") && !said.contains('\u{202e}') && said.chars().count() <= MOST_CHARS, "{said}");
+        assert!(said.starts_with("Locked until noon ") && said.ends_with('…') && said.chars().count() == MOST_CHARS);
         // pam_faillock itself, with a tally and settings of the test's own
         // (not the host's faillock.conf): a wrong password is wrong, and
         // locks the account at one; the next try, the right password too,

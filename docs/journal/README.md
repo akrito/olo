@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### The lock screen shows when to try again
+
+*21:12* — When PAM reports a lockout, Olo shows its message below the password field. Long messages keep their first and last lines so you can see a retry time at the end.
+
+![The lock screen shows when to try again](2026-12-14/211200-the-lock-screen-shows-when-to-try-again.png)
+
+### Switch off one display
+
+*20:37* — In Preferences ▸ Display, choose Off under Use as. Olo moves your windows to a screen that stays on. Choose Extended desktop to bring the display and its windows back.
+
+![Switch off one display](2026-12-14/203757-switch-off-one-display.png)
+
 ### Palette: GNOME's Agenda beside Olo's, in Dutch
 
 *18:00* — In Dutch, the palette now lists Olo's Calendar by its Dutch name, “Agenda”. GNOME's Calendar is also “Agenda” in Dutch, so among other programs' apps it is “Agenda (GNOME)” (issue #74).
@@ -17,11 +29,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *18:00* — Other Applications ▸ Office lists GNOME's Calendar as “Calendar (GNOME)”, because Olo's Calendar is installed under the same name. Olo's apps keep their names, and both still start their own programs (issue #74).
 
 ![Deskbar: another app named like one of Olo's says where it comes from](2026-12-14/180035-deskbar-another-app-named-like-one-of-olo-s-says.png)
-### Switch off one display
-
-*20:37* — In Preferences ▸ Display, choose Off under Use as. Olo moves your windows to a screen that stays on. Choose Extended desktop to bring the display and its windows back.
-
-![Switch off one display](2026-12-14/203757-switch-off-one-display.png)
 
 ### Find a named window in a Tab Bundle
 

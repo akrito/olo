@@ -35,6 +35,7 @@ use zeroize::Zeroizing;
 
 const APP_ID: &str = "olo.lock";
 const PANEL: (f32, f32) = (340.0, 150.0);
+const BELOW_CENTRE: f32 = 40.0;
 /// How long a wrong answer shakes the panel.
 const SHAKE: f32 = 0.4;
 
@@ -505,7 +506,7 @@ impl Screen {
             }
         }
         let (name, user) = (self.name.clone(), self.user.clone());
-        let (note, error) = (self.shown.note.clone(), self.shown.error);
+        let (mut note, error) = (self.shown.note.clone(), self.shown.error);
         let inset = m::WINDOW_INSET;
         let key = style::key((&name, &user));
         let face = canvas(move |g, b| {
@@ -530,19 +531,29 @@ impl Screen {
         .absolute()
         .inset_0();
         let field = div().absolute().left(px(inset)).right(px(inset)).top(px(inset + 64.0 + inset)).h(px(m::CONTROL_HEIGHT)).child(TextControl::new(cx, &self.field));
-        // The note under the field, wrapped within the panel's inset, the
-        // panel as much taller as it has lines more than one (a lockout's
-        // words, PAM's, run to two or three; one line ran past the
-        // panel's sides).
+        // Grow down from the field, leaving a margin at the screen edge.
         let p = theme::palette();
         let color = if error { style::c(p.failure) } else { style::disabled_text(&p) };
         let line = style::PLAIN_SIZE * style::LINE_HEIGHT;
-        // (Each of its lines wrapped by itself: the refusal, then PAM's.)
-        let lines: usize = note.split('\n').map(|part| StringView::new(part.to_owned()).lines_at(PANEL.0 - 2.0 * inset)).sum();
-        let more = lines.saturating_sub(1) as f32 * line;
+        let room = (f32::from(cx.viewport_size().height) - PANEL.1) / 2.0 - BELOW_CENTRE - inset;
+        let limit = 1 + (room.max(0.0) / line).floor() as usize;
+        let layout = olo_kit::para::Para::plain(&note, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color, PANEL.0 - 2.0 * inset, None);
+        let rows = (layout.h / layout.lh).round().max(1.0) as usize;
+        if rows > limit && limit >= 3 {
+            // Keep the refusal at the start and the retry time often given
+            // at the end. Cut at the same row breaks the kit draws.
+            let tail = 2.min(limit - 2);
+            let start = |row| layout.index_at(point(px(0.0), px(row as f32 * layout.lh)));
+            if let (Some(from), Some(to)) = (start(limit - tail - 1), start(rows - tail))
+                && from < to
+            {
+                note = format!("{}\n…\n{}", note[..from].trim_end(), note[to..].trim_start());
+            }
+        }
+        let more = rows.min(limit).saturating_sub(1) as f32 * line;
         let note = StringView::new(if note.is_empty() { " ".to_owned() } else { note }).wrap(true).centred(true).color(color);
         let note_top = inset + 64.0 + inset + m::CONTROL_HEIGHT + inset + 4.0 - line / 2.0;
-        let note = div().absolute().left(px(inset)).right(px(inset)).top(px(note_top)).text_center().child(note);
+        let note = div().absolute().left(px(inset)).right(px(inset)).top(px(note_top)).text_center().line_clamp(limit).child(note);
         // Centred, a little below the middle (grown downwards only: the
         // date and time above it stay clear).
         div()
@@ -551,7 +562,7 @@ impl Screen {
             .flex()
             .items_center()
             .justify_center()
-            .child(div().relative().left(px(dx)).top(px(40.0 + more / 2.0)).w(px(PANEL.0)).h(px(PANEL.1 + more)).child(face).child(field).child(note).id("panel"))
+            .child(div().relative().left(px(dx)).top(px(BELOW_CENTRE + more / 2.0)).w(px(PANEL.0)).h(px(PANEL.1 + more)).child(face).child(field).child(note).id("panel"))
     }
 }
 
@@ -618,6 +629,30 @@ fn main() {
     if let Ok(thread) = finished.try_recv() {
         let _ = thread.join();
     }
+}
+
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
+#[test]
+fn a_long_refusal_keeps_the_retry_time_on_the_smallest_screen() {
+    test_language::in_language("en", || {
+        let mut lint = olo_kit::lint::Lint::new();
+        let options = olo_kit::WindowOptions::new("Lock", 1280.0, 800.0);
+        for word in ["W", "界"] {
+            let detail = [word.repeat(200), word.repeat(200), word.repeat(200), format!("{} Retry in 8 minutes.", word.repeat(180))].join(" ");
+            let note = auth::AuthError::Told(auth::Said::Notice, detail).shown("Incorrect password");
+            let nodes = lint.tree_after(
+                &options,
+                |cx| Screen::new("sam".into(), "Sam".into(), [0; 3], cx),
+                move |screen, cx| screen.message(ScreenMsg::Shown(Shown { panel: true, note: note.clone(), error: true, checking: false }), cx),
+            );
+            let label = nodes.iter().find(|n| n.name.as_deref().is_some_and(|s| s.starts_with("Incorrect password"))).unwrap();
+            assert!(label.y + label.height < 800.0, "refusal ends at {}", label.y + label.height);
+            assert!(label.name.as_deref().unwrap().ends_with("Retry in 8 minutes."));
+        }
+    });
 }
 
 #[test]

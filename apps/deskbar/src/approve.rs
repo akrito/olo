@@ -170,7 +170,13 @@ impl Ask {
     fn answer(&mut self, answer: Answer, cx: &mut Cx<Self>) {
         match answer.0 {
             Ok(()) => self.close(cx),
-            Err(e) => {
+            Err(mut e) => {
+                // app_server sends this line alone or above PAM's notice.
+                // PAM supplies its own wording and language.
+                const REFUSAL: &str = "That password isn’t right.";
+                if e.split('\n').next() == Some(REFUSAL) {
+                    e.replace_range(..REFUSAL.len(), olo_kit::words::tr(REFUSAL));
+                }
                 self.conv.error = e;
                 self.conv.ask("Password".into(), false);
                 self.field.update(cx, |f, cx| f.set_enabled(true, cx));
@@ -269,6 +275,21 @@ mod tests {
         for (_, _, minutes) in LENGTHS {
             assert!((5..=24 * 60).contains(&minutes));
         }
+    }
+
+    #[test]
+    fn approval_translates_the_refusal_and_keeps_the_modules_words() {
+        crate::test_language::in_language("de", || {
+            let mut lint = Lint::new();
+            for (reply, shown) in [
+                ("That password isn’t right.", "Dieses Passwort stimmt nicht."),
+                ("That password isn’t right.\nRetry in 8 minutes.", "Dieses Passwort stimmt nicht.\nRetry in 8 minutes."),
+                ("That password isn’t right. Try later.", "That password isn’t right. Try later."),
+            ] {
+                let nodes = lint.tree_after(&approval_window(), |cx| Ask::new(15, cx), move |ask, cx| ask.answer(Answer(Err(reply.into())), cx));
+                assert!(nodes.iter().any(|n| n.name.as_deref() == Some(shown)), "missing {shown:?}");
+            }
+        });
     }
 
     #[test]

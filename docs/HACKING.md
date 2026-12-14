@@ -30611,7 +30611,18 @@ surface makes no commit before its first configure and checks the password with 
 libpam, on a thread) while listening for Touch ID with
 `olo_system::fingerprint` and looking for the person's face
 (`olo_system::face`). A security key doesn't unlock it (see "Security
-keys": a key left plugged in mustn't open a computer someone found). Debug builds take `OLO_PAM_CONFDIR` +
+keys": a key left plugged in mustn't open a computer someone found).
+
+When PAM refuses a check, `olo_system::auth` keeps only messages from
+the stage that refused it. An explicit error takes precedence. Otherwise
+the lock screen shows notices such as a retry time below its own
+refusal. It keeps the beginning and end of long messages so the field
+stays put and the retry time stays visible. The first password prompt
+ends notice collection, even if the account check follows. A successful
+check discards all messages. For Approve Without Asking, Deskbar
+translates the refusal line from app_server and leaves PAM's text alone.
+
+Debug builds take `OLO_PAM_CONFDIR` +
 `OLO_PAM_SERVICE` (passed through by tsession), so tests use a private
 pam_exec service and never a real password; then (or with
 `OLO_NO_FINGERPRINT=1`) it leaves the fingerprint reader alone, which is
