@@ -110,14 +110,15 @@ PERSISTENT AGENT TREE (a project by its manifest):
   oa tree create FILE.toml|json                  Create/update a project from a manifest file
   oa tree get TREE                               Show a project's manifest
   oa tree export TREE [--toml|--json]            Export tree manifest
-  oa tree up TREE [--tag TAG] [--stagger-ms N]   Idempotent start/restore with staggering
+  oa tree up TREE [--tag TAG] [--stagger-ms N]   Start stopped agents with staggering
   oa tree adopt TREE HANDLE [--from-fork]        Make HANDLE the project's lead
-  oa tree pause TREE [--tag T] [--provider P] [--message TEXT]
-                                                 Pause agents with safe-point acks
-  oa tree drain TREE [--tag T] [--provider P] [--message TEXT]
-                                                 Drain agents to safe point
-  oa tree restore TREE [--swap OLD=NEW] [--message TEXT]
-                                                 Restore paused/drained agents (resumes via message unless swapped)
+  oa tree pause TREE [--handle H]… [--handles H,H] [--tag T] [--provider P] [--account A] [--timeout N] [--message TEXT]
+     Pause agents at a safe point. Providers are anthropic, openai, google, pi and local.
+  oa tree drain TREE [--handle H]… [--handles H,H] [--tag T] [--provider P] [--account A] [--timeout N] [--message TEXT]
+     Drain agents to a safe point. Providers are anthropic, openai, google, pi and local.
+  oa tree restore TREE [--handle H]… [--handles H,H] [--tag T] [--provider P] [--account A] [--swap OLD=NEW] [--stagger-ms N] [--message TEXT]
+     Resume only paused or draining agents. A change of account restarts the matching held runs.
+     Providers are anthropic, openai, google, pi and local.
 
 AGENTS:
   oa list [--tree TREE] [--tag TAG] [--json]      List agents with state, CPU/RAM, context% & notes
@@ -1674,6 +1675,57 @@ pub(crate) fn local_caller() -> CallerContext {
     }
 }
 
+fn tree_action(verb: &str, args: &[String]) -> Result<Request, String> {
+    let Some((tree, words)) = args.split_first().filter(|(t, _)| !t.trim().is_empty() && !t.starts_with("--")) else {
+        return Err("missing TREE".into());
+    };
+    let mut flags = vec!["--tag"];
+    if verb != "up" {
+        flags.extend(["--provider", "--account", "--handles", "--message"]);
+    }
+    match verb {
+        "up" => flags.push("--stagger-ms"),
+        "restore" => flags.extend(["--stagger-ms", "--swap"]),
+        _ => flags.push("--timeout"),
+    }
+    let repeated: &[&str] = if verb == "up" { &[] } else { &["--handle"] };
+    let Given { mut once, mut many } = options_given(words, &flags, repeated, &[])?;
+    for (flag, value) in &once {
+        if value.trim().is_empty() {
+            return Err(format!("{flag} needs a value"));
+        }
+    }
+    let number = |flag: &str| once.get(flag).map_or(Ok(None), |v| whole::<u64>(flag, &[v]));
+    let stagger_ms = number("--stagger-ms")?;
+    let timeout_secs = number("--timeout")?.unwrap_or(120);
+    let tag = once.remove("--tag");
+    if verb == "up" {
+        return Ok(Request::TreeUp { tree_id: tree.clone(), tag, stagger_ms });
+    }
+
+    // An empty handle list would select the whole project.
+    let mut handles = many.remove("--handle").unwrap_or_default();
+    if let Some(list) = once.remove("--handles") {
+        handles.extend(list.split(',').map(|h| h.trim().to_owned()));
+    }
+    if handles.iter().any(|h| h.trim().is_empty() || h.contains(',') || h.starts_with("--")) {
+        return Err("Give one name per --handle or a comma-separated list with --handles".into());
+    }
+    let selector = TargetSelector { tree_id: tree.clone(), handles, tag, provider: once.remove("--provider"), provider_account: once.remove("--account"), ..Default::default() };
+    let message = once.remove("--message");
+    if verb != "restore" {
+        return Ok(Request::TreeDrain { selector, pause_only: verb == "pause", timeout_secs, message });
+    }
+    let mut swap_account = BTreeMap::new();
+    if let Some(pair) = once.remove("--swap") {
+        let Some((old, new)) = pair.split_once('=').filter(|(old, new)| !old.trim().is_empty() && !new.trim().is_empty() && !new.contains('=')) else {
+            return Err("--swap takes OLD=NEW".into());
+        };
+        swap_account.insert(old.to_owned(), new.to_owned());
+    }
+    Ok(Request::TreeRestore { selector, swap_account, stagger_ms, message })
+}
+
 pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
     let a = |i: usize| args.get(i).map(String::as_str);
     match a(0) {
@@ -1740,34 +1792,9 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             }
             Some("get") => Ok(Request::TreeGet { tree_id: a(2).ok_or("missing TREE")?.into() }),
             Some("export") => Ok(Request::TreeExport { tree_id: a(2).ok_or("missing TREE")?.into() }),
-            Some("up") => Ok(Request::TreeUp { tree_id: a(2).ok_or("missing TREE")?.into(), tag: flag_val(args, "--tag"), stagger_ms: number(args, "--stagger-ms")? }),
+            Some(verb @ ("up" | "pause" | "drain" | "restore")) => tree_action(verb, &args[2..]),
             Some("adopt") => {
                 Ok(Request::TreeAdopt { tree_id: a(2).ok_or("missing TREE")?.into(), new_owner_handle: a(3).ok_or("missing HANDLE")?.into(), from_fork: args.iter().any(|x| x == "--from-fork") })
-            }
-            Some("pause") | Some("drain") => {
-                let pause_only = a(1) == Some("pause");
-                let tree_id = a(2).ok_or("missing TREE")?.into();
-                Ok(Request::TreeDrain {
-                    selector: TargetSelector { tree_id, tag: flag_val(args, "--tag"), provider: flag_val(args, "--provider"), provider_account: flag_val(args, "--account"), ..Default::default() },
-                    pause_only,
-                    timeout_secs: number(args, "--timeout")?.unwrap_or(120),
-                    message: flag_val(args, "--message"),
-                })
-            }
-            Some("restore") => {
-                let tree_id = a(2).ok_or("missing TREE")?.into();
-                let mut swap_account = BTreeMap::new();
-                if let Some(sw) = flag_val(args, "--swap")
-                    && let Some((old, new)) = sw.split_once('=')
-                {
-                    swap_account.insert(old.to_owned(), new.to_owned());
-                }
-                Ok(Request::TreeRestore {
-                    selector: TargetSelector { tree_id, tag: flag_val(args, "--tag"), ..Default::default() },
-                    swap_account,
-                    stagger_ms: number(args, "--stagger-ms")?,
-                    message: flag_val(args, "--message"),
-                })
             }
             _ => Err("usage: oa tree list|create|get|export|up|adopt|pause|drain|restore".into()),
         },
@@ -3628,6 +3655,39 @@ mod tests {
         }
         assert!(usage(&["screen", "stop", "help", "amber"]).is_none());
         assert!(usage(&["screen", "start", "amber", "--", "demo", "--help"]).is_none());
+    }
+
+    #[test]
+    fn tree_restore_and_both_holds_reach_only_the_requested_handles() {
+        for verb in ["pause", "drain", "restore"] {
+            let request = parse(&["tree", verb, "t", "--handle", "a", "--handle", "b", "--handles=c,d", "--tag", "build", "--account", "old", "--provider", "anthropic"]).unwrap();
+            let selector = match request {
+                Request::TreeDrain { selector, pause_only, .. } if pause_only == (verb == "pause") => selector,
+                Request::TreeRestore { selector, .. } if verb == "restore" => selector,
+                _ => panic!("{verb}"),
+            };
+            assert_eq!(selector.handles, ["a", "b", "c", "d"], "{verb}");
+            assert_eq!(selector.tag.as_deref(), Some("build"));
+            assert_eq!(selector.provider.as_deref(), Some("anthropic"));
+            assert_eq!(selector.provider_account.as_deref(), Some("old"));
+        }
+    }
+
+    #[test]
+    fn tree_restore_never_takes_a_bad_filter_for_the_whole_project() {
+        for verb in ["pause", "drain", "restore", "up"] {
+            for bad in ["--handl a", "--handle", "--handles ,", "--handles a,,b", "--tag=", "--account --tag x", "--provider=", "--tag a --tag b"] {
+                let mut words = vec!["tree", verb, "t"];
+                words.extend(bad.split_whitespace());
+                assert!(parse(&words).is_err(), "{words:?}");
+            }
+        }
+        assert!(parse(&["tree", "up", "t", "--handle", "a"]).is_err());
+        for bad in ["", "old", "old=", "=new", "a=b=c"] {
+            assert!(parse(&["tree", "restore", "t", "--swap", bad]).is_err(), "{bad}");
+        }
+        assert!(matches!(parse(&["tree", "restore", "t", "--swap", "old=new", "--message", "Go", "--stagger-ms", "7"]),
+            Ok(Request::TreeRestore { swap_account, message: Some(m), stagger_ms: Some(7), .. }) if swap_account["old"] == "new" && m == "Go"));
     }
 
     #[test]

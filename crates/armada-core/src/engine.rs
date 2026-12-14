@@ -4762,65 +4762,93 @@ impl ArmadaEngine {
             },
             None,
         )?;
-        for mut ag in targets {
-            // (Nor is it resumed, or started again: see the drain's.)
-            if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
+        // Remember the runs before the first stagger. A later stop and start
+        // can put another run under the same handle.
+        let runs: Vec<_> = targets.iter().map(|ag| self.ptys.get(&ag.manifest.tree_id, &ag.manifest.handle).map(|s| s.pty_id.clone())).collect();
+        let on_hold = |ag: &StoredAgent| matches!(ag.state, AgentState::Paused { .. } | AgentState::Draining { .. });
+        for (selected, run) in targets.into_iter().zip(runs) {
+            let (tree, handle) = (&selected.manifest.tree_id, &selected.manifest.handle);
+            if self.is_persons_terminal(tree, handle) {
                 continue;
             }
-            let mut swapped = false;
-            if let Some(ref acct) = ag.manifest.provider_account
-                && let Some(new_acct) = swap_account.get(acct)
-            {
-                ag.manifest.provider_account = Some(new_acct.clone());
-                swapped = true;
-                self.db.save_agent(&mut ag).map_err(dbe)?;
-            }
+            let Some(id) = run.filter(|_| selected.state.is_live()) else {
+                views.push(self.view_of(&selected));
+                continue;
+            };
+            let same_run = || self.ptys.get(tree, handle).is_some_and(|s| s.pty_id == id && s.is_alive());
+            let eligible = |ag: &StoredAgent| ag.agent_id == selected.agent_id && Self::selected(&selector, ag) && on_hold(ag);
             if let Some(ms) = stagger_ms
                 && ms > 0
+                && on_hold(&selected)
+                && same_run()
+                && eligible(&self.db.get_agent(tree, handle).map_err(dbe)?)
             {
                 std::thread::sleep(Duration::from_millis(ms.min(5000)));
             }
-            // A screen may have replaced the hold with a question.
-            // Withdraw its request either way. Only a held run needs a resume.
-            if !swapped && ag.state.is_live() {
-                let (tree, handle) = (&ag.manifest.tree_id, &ag.manifest.handle);
-                let _held = self.hold_run_queued(tree, handle, RunWork::Drain);
+
+            let swap = selected.manifest.provider_account.as_ref().and_then(|old| swap_account.get(old).filter(|new| *new != old));
+            let work = if swap.is_some() && on_hold(&selected) { RunWork::Restart } else { RunWork::Drain };
+            let mut held = self.hold_run_queued(tree, handle, work);
+            let mut ag = self.db.get_agent(tree, handle).map_err(dbe)?;
+            if !same_run() || ag.agent_id != selected.agent_id || !Self::selected(&selector, &ag) {
+                views.push(self.view_of(&ag));
+                continue;
+            }
+            if !on_hold(&ag) {
+                // A question may have displaced the hold. Retire only our
+                // automatic notice, without answering or restarting the agent.
                 self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
-                if !self.ptys.get(tree, handle).is_some_and(|s| s.is_alive()) {
-                    views.push(self.view_of(&self.db.get_agent(tree, handle).map_err(dbe)?));
+                views.push(self.view_of(&ag));
+                continue;
+            }
+            if !on_hold(&selected) || ag.manifest.provider_account != selected.manifest.provider_account {
+                views.push(self.view_of(&ag));
+                continue;
+            }
+            if let Some(account) = swap {
+                if let Some((_, why)) = self.start_asks(&mut ag) {
+                    self.passed_over(&ag, &why, "restarted");
+                    views.push(self.view_of(&ag));
                     continue;
                 }
-                let (ag, resumed) = self.db.update_agent_if(tree, handle, |current| {
-                    if !matches!(current.state, AgentState::Paused { .. } | AgentState::Draining { .. }) {
+                let _admitted = self.admit_program(ag.manifest.cli).map_err(|why| ("account_hold".to_owned(), why))?;
+                let current = self.db.get_agent(tree, handle).map_err(dbe)?;
+                if !eligible(&current) || current.manifest.provider_account != ag.manifest.provider_account || !same_run() {
+                    views.push(self.view_of(&current));
+                    continue;
+                }
+                self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
+                let Some(sess) = self.ptys.remove_this(tree, handle, &id) else {
+                    views.push(self.view_of(&self.db.get_agent(tree, handle).map_err(dbe)?));
+                    continue;
+                };
+                self.withdraw_start(&mut held);
+                self.end_taken_out(&sess, current.manifest.cli, &current.state);
+                self.run_ended(tree, handle);
+                views.push(self.start_held_on(tree, handle, caller, &held, &by, Some(account))?);
+                continue;
+            }
+
+            self.db.retire_drain_notice(tree, handle).map_err(dbe)?;
+            let (ag, resumed) = self
+                .db
+                .update_agent_if(tree, handle, |current| {
+                    if !eligible(current) {
                         return false;
                     }
                     current.state = AgentState::Working;
                     true
-                }).map_err(dbe)?;
-                if !resumed {
-                    views.push(self.view_of(&ag));
-                    continue;
-                }
-                // (As the drain's: its own words typed into no command.)
-                if given.is_some() || self.takes_own_words(&ag) {
-                    let _ = self.deliver_message(&ag, resume_body, &env, false);
-                }
-                self.person_acted(&ag.manifest.tree_id, &ag.manifest.handle, &by, None, &format!("resumed {}", ag.manifest.handle), serde_json::json!({ "did": "resumed" }));
-                views.push(self.told(&ag));
-            } else if let Some((_, why)) = self.start_asks(&mut ag) {
-                // (Not ended where its start would be refused: its conversation is a
-                // person's to choose first.)
-                self.passed_over(&ag, &why, "restarted");
+                })
+                .map_err(dbe)?;
+            if !resumed {
                 views.push(self.view_of(&ag));
-            } else {
-                let held = self.hold_run(&ag.manifest.tree_id, &ag.manifest.handle, RunWork::Restart);
-                let _admitted = self.admit_program(ag.manifest.cli).map_err(|why| ("account_hold".to_owned(), why))?;
-                if let Some(sess) = self.ptys.remove(&ag.manifest.tree_id, &ag.manifest.handle) {
-                    self.end_taken_out(&sess, ag.manifest.cli, &ag.state);
-                    self.run_ended(&ag.manifest.tree_id, &ag.manifest.handle);
-                }
-                views.push(self.start_held(&ag.manifest.tree_id, &ag.manifest.handle, caller, &held, &by)?);
+                continue;
             }
+            if given.is_some() || self.takes_own_words(&ag) {
+                let _ = self.deliver_message(&ag, resume_body, &env, false);
+            }
+            self.person_acted(tree, handle, &by, None, &format!("resumed {handle}"), serde_json::json!({ "did": "resumed" }));
+            views.push(self.told(&ag));
         }
         Ok(ResponseData::Agents(views))
     }
@@ -7434,6 +7462,10 @@ impl ArmadaEngine {
     /// this fails. (`by`: who started it, where a person did, said in its event; the
     /// daemon's own restarts are no one's.)
     fn start_held(&self, tree_id: &str, handle: &str, caller: &CallerContext, held: &RunHeld<'_>, by: &activity::Actor) -> Result<AgentView, (String, String)> {
+        self.start_held_on(tree_id, handle, caller, held, by, None)
+    }
+
+    fn start_held_on(&self, tree_id: &str, handle: &str, caller: &CallerContext, held: &RunHeld<'_>, by: &activity::Actor, account: Option<&str>) -> Result<AgentView, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
         if let Some(sess) = self.ptys.get(tree_id, handle).filter(|s| s.is_alive()) {
             let just = if held.waited == Some(RunWork::Restart) { ", started again by its restart a moment ago" } else { "" };
@@ -7470,6 +7502,12 @@ impl ArmadaEngine {
             && let Some(asks) = self.start_asks(&mut stored)
         {
             return Err(asks);
+        }
+
+        // Save a swap with the new start, including one waiting for the
+        // shared server. A refused start leaves the old account in place.
+        if let Some(account) = account {
+            stored.manifest.provider_account = Some(account.to_owned());
         }
 
         // (A Codex conversation whose last run had the account's shared background server, which
@@ -8641,16 +8679,15 @@ impl ArmadaEngine {
     fn select_agents(&self, sel: &TargetSelector) -> Result<Vec<StoredAgent>, (String, String)> {
         let dbe = |e: crate::db::DbError| e.refusal();
         let all = self.db.list_stored_agents(Some(&sel.tree_id)).map_err(dbe)?;
-        Ok(all
-            .into_iter()
-            .filter(|a| {
-                (sel.handles.is_empty() || sel.handles.iter().any(|h| h == &a.manifest.handle))
-                    && sel.tag.as_ref().is_none_or(|t| a.manifest.tags.iter().any(|x| x == t))
-                    && sel.provider.as_ref().is_none_or(|p| a.manifest.cli.provider_name() == p.as_str())
-                    && sel.provider_account.as_ref().is_none_or(|ac| a.manifest.provider_account.as_deref() == Some(ac.as_str()))
-                    && sel.parent_handle.as_ref().is_none_or(|ph| a.manifest.parent_handle.as_deref() == Some(ph.as_str()))
-            })
-            .collect())
+        Ok(all.into_iter().filter(|a| Self::selected(sel, a)).collect())
+    }
+
+    fn selected(sel: &TargetSelector, a: &StoredAgent) -> bool {
+        (sel.handles.is_empty() || sel.handles.iter().any(|h| h == &a.manifest.handle))
+            && sel.tag.as_ref().is_none_or(|t| a.manifest.tags.iter().any(|x| x == t))
+            && sel.provider.as_ref().is_none_or(|p| a.manifest.cli.provider_name() == p.as_str())
+            && sel.provider_account.as_ref().is_none_or(|ac| a.manifest.provider_account.as_deref() == Some(ac.as_str()))
+            && sel.parent_handle.as_ref().is_none_or(|ph| a.manifest.parent_handle.as_deref() == Some(ph.as_str()))
     }
 
     fn daemon_status(&self) -> DaemonStatus {
@@ -10095,6 +10132,7 @@ pub(crate) mod tests {
     mod login_tests;
     #[path = "codex_wait_tests.rs"]
     mod codex_wait_tests;
+    mod tree_restore;
     use super::*;
     use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, InboxKind, PresenceEntry, TreeManifest, UserIdentity, UserProfile, WaitState};
 
