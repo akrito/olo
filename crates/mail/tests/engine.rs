@@ -284,7 +284,7 @@ fn mail_end_to_end() {
     f.close();
 
     // Snoozed: out of the inbox until its time.
-    let snooze = Snooze { account: fid.clone(), ids: vec!["set-12@logic.example".into()], until: now() + 3600, at: now(), subject: "Exercises".into() };
+    let snooze = Snooze { account: fid.clone(), ids: vec!["set-12@logic.example".into()], until: now() + 3600, at: now(), subject: "Exercises".into(), reach: None };
     store.save_snoozed(std::slice::from_ref(&snooze)).unwrap();
     let b = book(&store, &store.snoozed());
     let ex = &b.threads[b.thread(&k).unwrap()];

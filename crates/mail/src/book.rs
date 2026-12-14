@@ -142,6 +142,9 @@ pub struct Thread {
 pub struct Mailboxes {
     pub account: Account,
     pub folders: Vec<Folder>,
+    /// The saved version of the account they were read from
+    /// ([`crate::store::Kept::reach`]).
+    pub reach: Option<String>,
 }
 
 impl Mailboxes {
@@ -301,7 +304,7 @@ impl Book {
                     }
                 }
             }
-            accounts.push(Mailboxes { account: k.account, folders });
+            accounts.push(Mailboxes { account: k.account, folders, reach: k.reach });
         }
         let mut book = Book { accounts, letters, threads: Vec::new(), now, by_key, thread_of: Vec::new() };
         book.tie(snoozed);
@@ -830,6 +833,7 @@ mod tests {
     fn gmail() -> Kept {
         Kept {
             account: Account { provider: Provider::Gmail, address: "ada@example.com".into() },
+            reach: None,
             folders: vec![
                 (
                     folder("INBOX", Role::Inbox),
@@ -944,7 +948,7 @@ mod tests {
     /// a reply comes after it was snoozed.
     #[test]
     fn snoozed_until_its_time() {
-        let snooze = Snooze { account: "gmail:ada@example.com".into(), ids: vec!["b1@x".into()], until: 2000, at: 900, subject: "Sale".into() };
+        let snooze = Snooze { account: "gmail:ada@example.com".into(), ids: vec!["b1@x".into()], until: 2000, at: 900, subject: "Sale".into(), reach: None };
         let b = Book::new(vec![gmail()], std::slice::from_ref(&snooze), 1000);
         let inbox = Place::All { of: Gathered::Inboxes };
         assert_eq!(b.list(&inbox).len(), 1, "the sale's gone from the inbox");
@@ -980,6 +984,7 @@ mod tests {
     fn replies_by_subject() {
         let k = Kept {
             account: Account { provider: Provider::Fastmail, address: "ada@example.org".into() },
+            reach: None,
             folders: vec![(
                 folder("INBOX", Role::Inbox),
                 vec![

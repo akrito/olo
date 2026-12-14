@@ -891,11 +891,11 @@ impl Session {
         // (The servers, user name and password of one saved version of
         // the account, read once: never this version's password to the
         // last one's server.)
-        let servers = servers::servers_for(account, &auth)?;
+        let (servers, reach) = servers::version_for(account, &auth)?;
         let user = if account.provider == Provider::Imap { servers.username.clone() } else { account.address.clone() };
         let secret = if let Auth::Saved(key, _) = &auth { Some(key.clone()) } else { None };
         let mut s = Session::signed_in(&Server::Remote(servers.imap.clone()), &user, auth.for_provider(account.provider), &whose(account))?;
-        s.reach = servers::reach_of(account, &servers);
+        s.reach = reach;
         s.secret = secret;
         s.select_inbox()?;
         Ok(s)

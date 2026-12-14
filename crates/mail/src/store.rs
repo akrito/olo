@@ -237,6 +237,10 @@ pub struct Snooze {
     pub until: i64,
     pub at: i64,
     pub subject: String,
+    /// The saved version of the account it was snoozed in
+    /// ([`crate::servers::reach`]): woken only there, else let go of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reach: Option<String>,
 }
 
 /// A message on a server: whose (its account's id, [`Account::id`]),
@@ -633,12 +637,19 @@ impl Store {
         }
         let dir = self.dir(account);
         let file = dir.join("reach");
+        let unread = |e: std::io::Error| format!("what was kept of {account} couldn’t be read ({e})");
         let foreign = match std::fs::read_to_string(&file) {
             Ok(was) if was == reach => return Ok(()),
             Ok(_) => true,
             // (No mark: kept by nothing that says whose it is, so not
-            // taken as this server's.)
-            Err(_) => std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()),
+            // taken as this server's. Any other error reading either is
+            // said, nothing changed.)
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => match std::fs::read_dir(&dir) {
+                Ok(mut d) => d.next().is_some(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                Err(e) => return Err(unread(e)),
+            },
+            Err(e) => return Err(unread(e)),
         };
         if foreign {
             match std::fs::remove_dir_all(&dir) {
@@ -692,14 +703,14 @@ impl Store {
                 // the same; else none, never another's.)
                 let held = self.lock(&id);
                 if a.provider == crate::Provider::Imap && (held.is_err() || reach.as_deref().is_none_or(|r| !self.reach_is(&id, r))) {
-                    return Kept { account: a.clone(), folders: Vec::new() };
+                    return Kept { account: a.clone(), folders: Vec::new(), reach };
                 }
                 let folders = self.folders(&id);
                 let boxes = folders.into_iter().map(|f| {
                     let messages = self.summaries(&id, &f.name);
                     (f, messages)
                 });
-                Kept { account: a.clone(), folders: boxes.collect() }
+                Kept { account: a.clone(), folders: boxes.collect(), reach }
             })
             .collect()
     }
@@ -728,6 +739,10 @@ fn file_name(name: &str) -> String {
 pub struct Kept {
     pub account: Account,
     pub folders: Vec<(Folder, Vec<Summary>)>,
+    /// The saved version of the account they were read from
+    /// ([`crate::servers::reach`]): what's asked of them is asked of that
+    /// one, or of none.
+    pub reach: Option<String>,
 }
 
 impl Draft {
@@ -940,6 +955,12 @@ mod tests {
         // keeps it. keep_reach holds the account itself.)
         drop(_l);
         let one = || Some("imap.one.example:993:Tls:ada".to_owned());
+        // (Its mark unreadable (here, a folder): said, nothing changed.)
+        let mark = s.dir(ada).join("reach");
+        std::fs::create_dir_all(&mark).unwrap();
+        assert!(s.keep_reach(ada, "imap.one.example:993:Tls:ada", one).is_err());
+        assert_eq!(s.folders(ada), folders);
+        std::fs::remove_dir(&mark).unwrap();
         // (Kept with no mark of whose it is: not taken as this server's.)
         s.keep_reach(ada, "imap.one.example:993:Tls:ada", one).unwrap();
         assert!(s.folders(ada).is_empty());

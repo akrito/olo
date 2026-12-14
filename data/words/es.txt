@@ -29980,3 +29980,12 @@ La cuenta se eliminó, pero Olo no pudo asegurarlo en el disco. {}
 
 the account was moved to another server
 la cuenta se pasó a otro servidor
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+la cuenta del mensaje reenviado se guardó de nuevo desde entonces: sus adjuntos no pueden ir con él
+
+the account was saved again since this was suggested: nothing was sent
+la cuenta se guardó de nuevo desde que se sugirió esto: no se envió nada
+
+Nothing was deleted: the account was saved again while you were asked.
+No se eliminó nada: la cuenta se guardó de nuevo mientras se te preguntaba.

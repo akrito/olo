@@ -29697,3 +29697,12 @@ The account is removed, but Olo couldn’t make sure of it on disk. {}
 
 the account was moved to another server
 该账户已移至另一台服务器
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+所转发邮件的账户之后已重新保存：无法附带其附件
+
+the account was saved again since this was suggested: nothing was sent
+提出此建议后账户已重新保存：未发送任何内容
+
+Nothing was deleted: the account was saved again while you were asked.
+未删除任何内容：询问期间账户已重新保存。

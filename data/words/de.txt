@@ -29975,3 +29975,12 @@ Das Konto ist entfernt, aber Olo konnte das nicht sicher auf die Festplatte schr
 
 the account was moved to another server
 das Konto wurde auf einen anderen Server umgestellt
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+das Konto der weitergeleiteten Nachricht wurde seitdem neu gespeichert: ihre Anhänge können nicht mitgehen
+
+the account was saved again since this was suggested: nothing was sent
+das Konto wurde seit dem Vorschlag neu gespeichert: nichts wurde gesendet
+
+Nothing was deleted: the account was saved again while you were asked.
+Nichts wurde gelöscht: Das Konto wurde neu gespeichert, während die Rückfrage offen war.

@@ -30534,3 +30534,12 @@ The account is removed, but Olo couldn’t make sure of it on disk. {}
 
 the account was moved to another server
 учётная запись перенесена на другой сервер
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+учётная запись пересылаемого письма с тех пор сохранена заново: его вложения не могут быть отправлены
+
+the account was saved again since this was suggested: nothing was sent
+учётная запись сохранена заново после этого предложения: ничего не отправлено
+
+Nothing was deleted: the account was saved again while you were asked.
+Ничего не удалено: учётная запись была сохранена заново, пока шёл вопрос.

@@ -1065,7 +1065,7 @@ fn live(account: &Account, store: &Store, reach: Option<&str>, stop: &Stop, told
         let r = (|| -> Result<(), String> {
             let auth = auth_of(account)?;
             let mut s = Session::open(account, &auth)?;
-            if reach.is_some() && s.reach() != reach {
+            if s.reach() != reach {
                 s.close();
                 return Err(format!("{} was moved to another server: it’s watched there", account.address));
             }
@@ -1218,7 +1218,7 @@ fn cancel(job: Job) {
 /// (`bound`); an Err where it was moved to another server since, so
 /// nothing read from the last one is taken as the new one's.
 fn still<T>(account: &Account, bound: &Option<String>, r: Result<T, String>) -> Result<T, String> {
-    if bound.is_some() && crate::servers::reach(account) != *bound {
+    if crate::servers::reach(account) != *bound {
         return Err(format!("{} was moved to another server: asked again there", account.address));
     }
     r
@@ -1234,6 +1234,15 @@ fn work(account: &Account, store: &Store, bound: Option<String>, stop: &Stop, rx
                 cancel(left);
             }
             break;
+        }
+        // (Nothing asked of a version of the account saved over since:
+        // its numbers may be another message's on the new one.)
+        if crate::servers::reach(account) != bound {
+            if let Some(s) = session.take() {
+                s.close();
+            }
+            cancel(job);
+            continue;
         }
         // (Signed in once, and again if the connection was lost. What
         // changes nothing is tried again on a new connection. A change is
@@ -1252,7 +1261,7 @@ fn work(account: &Account, store: &Store, bound: Option<String>, stop: &Stop, rx
                 if session.is_none() {
                     let auth: Auth = auth_of(account)?;
                     let s = Session::open(account, &auth)?;
-                    if bound.is_some() && s.reach() != bound.as_deref() {
+                    if s.reach() != bound.as_deref() {
                         s.close();
                         return Err(format!("{} was moved to another server: asked again there", account.address));
                     }

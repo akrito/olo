@@ -290,6 +290,13 @@ fn wake(store: &Store, accounts: &[Account], workers: &HashMap<String, Worker>, 
             continue;
         }
         let a = &book.accounts[t.account];
+        // (Snoozed in a version of the account saved over since: its
+        // messages there are another's; let go of, told of by its subject.)
+        if a.reach != s.reach {
+            let r = let_go(&s).map(|()| String::new());
+            tell(s, r);
+            continue;
+        }
         let newest = book.newest(t);
         let (Some(w), Some((c, f))) = (workers.get(&a.account.id()), newest.copies.iter().find(|c| c.uid > 0).and_then(|c| Some((c, a.folders.get(c.folder)?)))) else {
             tell(s, Err("its account isn't connected".into()));
@@ -321,7 +328,7 @@ mod tests {
         let dir = crate::test_dir::new("mail-wake-");
         let store = Store::at(dir.path());
         let account = olo_mail::Account { provider: olo_mail::Provider::Fastmail, address: "ada@example.org".into() };
-        let s = Snooze { account: account.id(), ids: vec!["x@y".into()], until: 1, at: 0, subject: "Invoice".into() };
+        let s = Snooze { account: account.id(), ids: vec!["x@y".into()], until: 1, at: 0, subject: "Invoice".into(), reach: None };
         store.save_snoozed(std::slice::from_ref(&s)).unwrap();
         let (tx, rx) = mpsc::channel();
         let waking = wake(&store, std::slice::from_ref(&account), &HashMap::new(), vec![s.clone()], &tx);

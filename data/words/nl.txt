@@ -29975,3 +29975,12 @@ Het account is verwijderd, maar Olo kon dat niet zeker op schijf zetten. {}
 
 the account was moved to another server
 het account is naar een andere server verplaatst
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+het account van het doorgestuurde bericht is sindsdien opnieuw opgeslagen: de bijlagen kunnen niet mee
+
+the account was saved again since this was suggested: nothing was sent
+het account is opnieuw opgeslagen sinds dit werd voorgesteld: er is niets verzonden
+
+Nothing was deleted: the account was saved again while you were asked.
+Er is niets verwijderd: het account is opnieuw opgeslagen terwijl het je werd gevraagd.

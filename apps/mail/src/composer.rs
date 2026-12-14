@@ -530,7 +530,7 @@ impl Composer {
                 // kept for filing it: smtp::send refuses it too where the
                 // account was saved again meanwhile.)
                 let secret = if let olo_mail::Auth::Saved(key, _) = &auth { Some(key.clone()) } else { None };
-                let reach = olo_mail::servers::servers_for(&account, &auth).ok().and_then(|s| olo_mail::servers::reach_of(&account, &s));
+                let reach = olo_mail::servers::version_for(&account, &auth).ok().and_then(|(_, r)| r);
                 let raw = compose::message(&o);
                 olo_mail::smtp::send(&account, &auth, &account.address, &o.recipients(), &raw)?;
                 // Sent: the draft let go of here at once (it can't be sent
@@ -706,8 +706,14 @@ fn let_go(old: &OnServer, store: &Store) -> Result<(), String> {
     }
     let r = olo_mail::sync::act_in(&mut s, &account, store, &olo_mail::sync::Act::Delete { folder: old.folder.clone(), validity: old.validity, uids: vec![old.uid] });
     s.close();
-    store.forget_body(&old.account, &old.key);
-    r.map(|_| ())
+    r?;
+    // (Its body here let go of only once it's gone there, and under the
+    // account's lock while what's kept is that server's: a cleanup late
+    // never drops a newer body of the same key.)
+    if let Ok(_held) = store.lock_at(&old.account, old.reach.as_deref()) {
+        store.forget_body(&old.account, &old.key);
+    }
+    Ok(())
 }
 
 /// A message sent, filed: in Sent where its server doesn't keep a copy
@@ -759,14 +765,26 @@ pub fn file(f: &mut Filing, store: &Store) -> Result<(), String> {
 /// another account's mailbox named another message: Astra's and Neon's
 /// reviews). Blocking.
 fn forwarded(src: &OnServer, store: &Store) -> Result<Vec<u8>, String> {
-    if !src.key.is_empty()
-        && let Some(raw) = store.body(&src.account, &src.key)
-    {
-        return Ok(raw);
-    }
     let account = account_of(&src.account).ok_or_else(|| olo_kit::words::tr("the message forwarded is in an account that isn’t set up any more: its attachments can’t go with it").to_owned())?;
+    // (Only from the saved version of the account it was read in: on
+    // another, its key and numbers may be another message's.)
+    let moved = || olo_kit::words::tr("the account of the message forwarded was saved again since: its attachments can’t go with it").to_owned();
+    if olo_mail::servers::reach(&account) != src.reach {
+        return Err(moved());
+    }
+    if !src.key.is_empty() {
+        let kept = store.lock_at(&src.account, src.reach.as_deref()).map_err(|_| moved())?;
+        if let Some(raw) = store.body(&src.account, &src.key) {
+            return Ok(raw);
+        }
+        drop(kept);
+    }
     let auth = olo_mail::auth_of(&account)?;
     let mut s = olo_mail::Session::open(&account, &auth)?;
+    if s.reach() != src.reach.as_deref() {
+        s.close();
+        return Err(moved());
+    }
     let key = if src.key.is_empty() { olo_mail::store::key_of(&src.account, "", &src.folder, src.validity, src.uid) } else { src.key.clone() };
     let r = olo_mail::sync::whole_in(&mut s, &account, store, &src.folder, src.validity, src.uid, &key, false);
     s.close();

@@ -29697,3 +29697,12 @@ The account is removed, but Olo couldn’t make sure of it on disk. {}
 
 the account was moved to another server
 アカウントが別のサーバーに移されました
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+転送するメッセージのアカウントがその後保存し直されました。添付ファイルは付けられません
+
+the account was saved again since this was suggested: nothing was sent
+提案のあとにアカウントが保存し直されました。何も送信されていません
+
+Nothing was deleted: the account was saved again while you were asked.
+何も削除されていません。確認中にアカウントが保存し直されました。

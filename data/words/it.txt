@@ -29980,3 +29980,12 @@ L’account è stato rimosso, ma Olo non è riuscito ad assicurarlo sul disco. {
 
 the account was moved to another server
 l’account è stato spostato su un altro server
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+l’account del messaggio inoltrato è stato salvato di nuovo nel frattempo: i suoi allegati non possono seguirlo
+
+the account was saved again since this was suggested: nothing was sent
+l’account è stato salvato di nuovo da quando è stato suggerito: non è stato inviato nulla
+
+Nothing was deleted: the account was saved again while you were asked.
+Non è stato eliminato nulla: l’account è stato salvato di nuovo mentre ti veniva chiesto.

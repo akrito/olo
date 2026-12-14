@@ -161,11 +161,19 @@ pub struct Doomed {
     folder: String,
     validity: u32,
     numbered: Vec<(String, u32)>,
+    /// The saved version of the account they were numbered in
+    /// ([`olo_mail::servers::reach`]): deleted only there.
+    reach: Option<String>,
 }
 
 /// A search of the servers as its accounts answer: how many are still
-/// to, the keys found, what went wrong.
-type Gathering = (usize, Vec<String>, Vec<String>);
+/// to, the keys found (by the account and the saved version of it they
+/// were found in), what went wrong.
+type Gathering = (usize, Vec<Found>, Vec<String>);
+
+/// Keys a server search found in an account (its id), and the saved
+/// version of the account it asked ([`olo_mail::servers::reach`]).
+type Found = (String, Option<String>, Vec<String>);
 
 /// A place as one string (to key what a search found by).
 fn place_id(place: &Place) -> String {
@@ -383,8 +391,9 @@ pub enum Msg {
     /// the account was moved to.
     Bound(String, Option<String>, Box<Msg>),
     /// The servers searched for what's looked for (its words): the
-    /// letters found (their keys), and what went wrong in any account.
-    Searched(String, Vec<String>, Vec<String>),
+    /// letters found (their keys, by account), and what went wrong in any
+    /// account.
+    Searched(String, Vec<Found>, Vec<String>),
     Clock(bool),
     Place(Place),
     Select(Option<String>),
@@ -426,14 +435,13 @@ pub enum Msg {
 }
 
 impl Msg {
-    /// What a worker's answer becomes when its account was moved to
-    /// another server since it was asked: a read or a job gone wrong, so
-    /// what waits on it hears; anything else let go of.
+    /// What a worker's answer becomes when its account was saved again
+    /// or taken away since it was asked: a job gone wrong, so what waits
+    /// on it hears; anything else (a read, whose asking was let go of
+    /// then, and a search) dropped, never taken for a newer one's.
     fn moved(self) -> Option<Msg> {
-        let gone = || olo_kit::words::tr("the account was moved to another server").to_owned();
         match self {
-            Msg::Whole(key, rev, _) => Some(Msg::Whole(key, rev, Err(gone()))),
-            Msg::Done(job, _) => Some(Msg::Done(job, Err(gone()))),
+            Msg::Done(job, _) => Some(Msg::Done(job, Err(olo_kit::words::tr("the account was moved to another server").to_owned()))),
             _ => None,
         }
     }
@@ -868,8 +876,12 @@ impl Mail {
         // read whole here let go of, as a key names a message on any
         // server: the new one's are read from it.)
         let same = |a: &String| now.get(a).is_some_and(|r| self.reaches.get(a) == Some(r));
-        if self.reaches.iter().any(|(a, r)| now.get(a).is_some_and(|n| n != r)) {
-            let read: Vec<String> = self.reading.bodies.keys().chain(self.reading.failed.keys()).cloned().collect();
+        // (An account saved again or taken away alike: one made again
+        // under its id later is another's mail. Reads still out are let
+        // go of too: their answers are dropped when they come.)
+        if self.reaches.iter().any(|(a, r)| now.get(a) != Some(r)) {
+            let r = &self.reading;
+            let read: std::collections::HashSet<String> = r.bodies.keys().chain(r.failed.keys()).chain(r.asked.iter()).chain(r.read_at.keys()).cloned().collect();
             for k in read {
                 self.reading.forget(&k);
             }
@@ -1244,7 +1256,11 @@ impl Mail {
                     // old words came back: Astra's and Neon's reviews.)
                     let mut out = Vec::new();
                     for (key, d) in &records {
+                        // (Only where the account is still the saved version
+                        // it was put on: else its copy there is left, the
+                        // record here let go of all the same.)
                         if let Some(old) = &d.server
+                            && self.reaches.get(&old.account) == Some(&old.reach)
                             && let Some(ai) = self.book.account(&old.account)
                             && let Some(trash) = self.folder_of(ai, Role::Trash)
                         {
@@ -1309,7 +1325,14 @@ impl Mail {
                 return Err(olo_kit::words::tr("This conversation can’t be snoozed: its messages have no Message-ID to find them by again.").into());
             }
             Action::Snooze(until) => vec![What::Snooze {
-                snooze: Snooze { account: id.clone(), ids: letters().map(|l| l.s.id.clone()).filter(|i| !i.is_empty()).collect(), until: *until, at: now(), subject: t.subject.clone() },
+                snooze: Snooze {
+                    account: id.clone(),
+                    ids: letters().map(|l| l.s.id.clone()).filter(|i| !i.is_empty()).collect(),
+                    until: *until,
+                    at: now(),
+                    subject: t.subject.clone(),
+                    reach: a.reach.clone(),
+                },
                 on: true,
             }],
             Action::Wake => match self.snoozed.iter().find(|s| s.account.eq_ignore_ascii_case(&id) && letters().any(|l| s.ids.contains(&l.s.id))) {
@@ -1759,7 +1782,7 @@ impl Mail {
             let numbered: Vec<(String, u32)> =
                 t.letters.iter().filter_map(|&l| self.book.letters[l].copies.iter().find(|c| c.folder == trash && c.uid > 0).map(|c| (self.book.letters[l].key.clone(), c.uid))).collect();
             if !numbered.is_empty() {
-                out.push(Doomed { account: a.account.id(), folder: a.folders[trash].name.clone(), validity: a.folders[trash].validity, numbered });
+                out.push(Doomed { account: a.account.id(), folder: a.folders[trash].name.clone(), validity: a.folders[trash].validity, numbered, reach: a.reach.clone() });
             }
         }
         out
@@ -1769,7 +1792,13 @@ impl Mail {
     /// those, numbered as they were when asked (renumbered since, the
     /// server refuses).
     fn delete_for_good(&mut self, keys: &[String], doomed: Vec<Doomed>, cx: &mut Cx<Self>) {
-        for Doomed { account, folder, validity, numbered } in doomed {
+        for Doomed { account, folder, validity, numbered, reach } in doomed {
+            // (The account saved again while it was asked: nothing deleted
+            // by numbers that may be another message's now.)
+            if self.reaches.get(&account) != Some(&reach) {
+                self.say(olo_kit::words::tr("Nothing was deleted: the account was saved again while you were asked."), cx);
+                continue;
+            }
             let uids: Vec<u32> = numbered.iter().map(|(_, u)| *u).collect();
             if let Some(job) = self.send_act(&account, Act::Delete { folder: folder.clone(), validity, uids }, cx) {
                 let ops: Vec<Op> = numbered.iter().map(|(l, _)| Op::Move { letter: l.clone(), from: Some(folder.clone()), to: None }).collect();
@@ -1993,6 +2022,7 @@ impl Mail {
         let gathered: Arc<std::sync::Mutex<Gathering>> = Arc::new(std::sync::Mutex::new((workers.len(), Vec::new(), Vec::new())));
         for (a, within) in workers {
             let (send, gathered, words, id) = (cx.messenger(), gathered.clone(), words.clone(), a.clone());
+            let reach = self.reaches.get(&a).cloned().flatten();
             // (Keys as the book makes them: Gmail's messages sharing a
             // Message-ID by their Gmail ids too.)
             let ai = self.book.account(&a);
@@ -2005,7 +2035,10 @@ impl Mail {
                     reply: Box::new(move |r| {
                         let mut g = gathered.lock().unwrap_or_else(|e| e.into_inner());
                         match r {
-                            Ok(found) => g.1.extend(found.into_iter().map(|(folder, validity, m)| olo_mail::book::letter_key(&id, &m, &folder, validity, &shared))),
+                            Ok(found) => {
+                                let keys = found.into_iter().map(|(folder, validity, m)| olo_mail::book::letter_key(&id, &m, &folder, validity, &shared)).collect();
+                                g.1.push((id.clone(), reach, keys));
+                            }
                             Err(e) => g.2.push(format!("{}: {e}", id.split_once(':').map_or(id.as_str(), |(_, a)| a))),
                         }
                         g.0 -= 1;
@@ -2084,14 +2117,7 @@ impl Mail {
                 // its mailbox, numbering and UID, and its key.)
                 let forwards = l.copies.iter().find(|c| c.uid > 0).and_then(|c| {
                     let f = a.folders.get(c.folder)?;
-                    Some(olo_mail::store::OnServer {
-                        account: a.account.id(),
-                        folder: f.name.clone(),
-                        uid: c.uid,
-                        validity: f.validity,
-                        key: l.key.clone(),
-                        reach: self.reaches.get(&a.account.id()).cloned().flatten(),
-                    })
+                    Some(olo_mail::store::OnServer { account: a.account.id(), folder: f.name.clone(), uid: c.uid, validity: f.validity, key: l.key.clone(), reach: a.reach.clone() })
                 });
                 let opening = composer::Opening::reply(&self.accounts, from, &read.mail, how, letter.to_owned(), forwards, now(), self.h24);
                 self.open_composer(opening, cx);
@@ -2873,6 +2899,9 @@ impl View for Mail {
             }
             Msg::Searched(words, found, wrong) => {
                 self.searching_servers = false;
+                // (Only what was found in an account still the saved
+                // version it was asked of.)
+                let found: Vec<String> = found.into_iter().filter(|(a, reach, _)| self.reaches.get(a) == Some(reach)).flat_map(|(_, _, keys)| keys).collect();
                 let n = found.len();
                 self.found = Some((words, found));
                 if wrong.is_empty() {
@@ -2955,7 +2984,7 @@ impl View for Mail {
                         // (Only where the account still reaches the server it
                         // was sent through: never filed on one it moved to.
                         // Never sent again, whatever happens here.)
-                        let moved = filing.reach.is_some() && self.reaches.get(&filing.account) != Some(&filing.reach);
+                        let moved = self.reaches.get(&filing.account) != Some(&filing.reach);
                         if moved && filing.sent.is_some() {
                             self.say(olo_kit::words::tr("A message sent couldn’t be put in Sent: the account was moved to another server since it was sent."), cx);
                         }

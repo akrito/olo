@@ -78,6 +78,16 @@ fn an_imap_account() {
     let r2 = edited(&saved());
     assert!(matches!(servers::save_imap_account(Some(servers::Edited { id: &id, revision: r2.as_deref() }), home.clone(), None), Err(servers::Saving::Again)));
     assert_eq!(std::fs::read(servers::path()).unwrap(), before);
+    // (Saved again with the same servers: another version all the same,
+    // so a worker of the last one does nothing more.)
+    let was = servers::reach(&account).unwrap();
+    servers::save_imap_account(Some(servers::Edited { id: &id, revision: r2.as_deref() }), saved(), Some("second password")).unwrap();
+    assert_ne!(servers::reach(&account).unwrap(), was);
+    let late = olo_mail::sync::Worker::start(account.clone(), Store::at(dir.join("late")), Some(was));
+    let (tx, rx) = std::sync::mpsc::channel();
+    late.ask(olo_mail::sync::Job::Sync { reply: Box::new(move |r| drop(tx.send(r.is_err()))) });
+    assert!(rx.recv_timeout(std::time::Duration::from_secs(60)).unwrap(), "a worker of the version before still asked");
+    drop(late);
     olo_mail::use_standins(imap.address(), smtp.address());
     assert_eq!(olo_mail::accounts(), std::slice::from_ref(&account), "listed with the others");
     assert_eq!(servers::name_of(&account), "mailbox.org");

@@ -29978,3 +29978,12 @@ The account is removed, but Olo couldn’t make sure of it on disk. {}
 
 the account was moved to another server
 खाता किसी दूसरे सर्वर पर ले जाया गया
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+अग्रेषित संदेश का खाता तब से फिर से सहेजा गया: उसके अनुलग्नक साथ नहीं जा सकते
+
+the account was saved again since this was suggested: nothing was sent
+यह सुझाव दिए जाने के बाद खाता फिर से सहेजा गया: कुछ नहीं भेजा गया
+
+Nothing was deleted: the account was saved again while you were asked.
+कुछ नहीं हटाया गया: पूछे जाने के दौरान खाता फिर से सहेजा गया।

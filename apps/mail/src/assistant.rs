@@ -76,6 +76,9 @@ pub struct Replying {
     /// Its account as the card names it (its provider beside where two
     /// accounts share the address: Astra's review).
     pub from_named: String,
+    /// The saved version of the account the message was read from
+    /// ([`olo_mail::servers::reach`]): sent only through that one.
+    pub reach: Option<String>,
 }
 
 /// What a proposal would do.
@@ -431,6 +434,7 @@ pub fn reply_of(book: &Book, ti: usize, text: String, all: bool) -> Option<Reply
         cc,
         subject: compose::reply_subject(&letter.s.subject),
         from_named: crate::account_named(&book.accounts.iter().map(|m| m.account.clone()).collect::<Vec<_>>(), &a.account),
+        reach: a.reach.clone(),
     })
 }
 
@@ -498,6 +502,12 @@ pub fn send_reply(account: &Account, store: &Store, r: &Replying, now: i64, h24:
     }
     let auth = olo_mail::auth_of(account)?;
     let mut s = olo_mail::Session::open(account, &auth)?;
+    // (Only through the saved version of the account the message was read
+    // from: on another, its numbers may be another message's.)
+    if s.reach() != r.reach.as_deref() {
+        s.close();
+        return Err(olo_kit::words::tr("the account was saved again since this was suggested: nothing was sent").into());
+    }
     let raw = olo_mail::sync::whole_in(&mut s, account, store, &r.folder, r.validity, r.uid, &r.letter, false)?;
     let m = olo_mail::mime::read(&raw);
     let when = m.date.map(|d| words::written(d, h24)).unwrap_or_default();

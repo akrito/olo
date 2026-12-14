@@ -29979,3 +29979,12 @@ Le compte est supprimé, mais Olo n’a pas pu s’en assurer sur le disque. {}
 
 the account was moved to another server
 le compte a été déplacé vers un autre serveur
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+le compte du message transféré a été enregistré à nouveau depuis : ses pièces jointes ne peuvent pas suivre
+
+the account was saved again since this was suggested: nothing was sent
+le compte a été enregistré à nouveau depuis cette suggestion : rien n’a été envoyé
+
+Nothing was deleted: the account was saved again while you were asked.
+Rien n’a été supprimé : le compte a été enregistré à nouveau pendant la question.

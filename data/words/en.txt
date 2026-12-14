@@ -9897,3 +9897,6 @@ the account was moved to another server since it was sent
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 The account is removed, but Olo couldn’t make sure of it on disk. {}
 the account was moved to another server
+the account of the message forwarded was saved again since: its attachments can’t go with it
+the account was saved again since this was suggested: nothing was sent
+Nothing was deleted: the account was saved again while you were asked.

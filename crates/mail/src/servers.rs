@@ -427,9 +427,15 @@ pub fn imap_account_of(account: &Account) -> Option<ImapAccount> {
 /// been saved again since, so a version's password never goes to
 /// another version's servers), else [`servers_of`]'s.
 pub fn servers_for(account: &Account, auth: &crate::Auth) -> Result<Servers, String> {
+    version_for(account, auth).map(|(servers, _)| servers)
+}
+
+/// [`servers_for`]'s servers, with the [`reach`] of the saved version
+/// they are.
+pub fn version_for(account: &Account, auth: &crate::Auth) -> Result<(Servers, Option<String>), String> {
     let gone = || format!("{} isn’t set up any more", account.address);
     if account.provider != Provider::Imap {
-        return servers_of(account).ok_or_else(gone);
+        return servers_of(account).map(|s| (s, None)).ok_or_else(gone);
     }
     let kept = imap_account_of(account).ok_or_else(gone)?;
     if let crate::Auth::Saved(key, _) = auth
@@ -437,25 +443,28 @@ pub fn servers_for(account: &Account, auth: &crate::Auth) -> Result<Servers, Str
     {
         return Err(format!("{}’s settings changed while Mail was connecting: it tries again", account.address));
     }
-    Ok(kept.servers)
+    let reach = reach_of(&kept);
+    Ok((kept.servers, Some(reach)))
 }
 
-/// What an IMAP account's mail kept on this computer belongs to: its
-/// incoming server, port, security and user name. Kept mail of another
-/// reach (the account changed to another server) is another server's
-/// numbering, let go of rather than read as this one's. None for Gmail
-/// and Fastmail, whose servers don't change.
+/// What an IMAP account's mail kept on this computer belongs to: the
+/// saved version of the account (its revision), with its incoming
+/// server, port, security and user name. Kept mail of another reach (the
+/// account saved again, moved to another server, or removed and made
+/// again) is let go of rather than read as this one's. None for Gmail
+/// and Fastmail, whose servers don't change; None for an IMAP account
+/// too where its record can't be read, which every check of it refuses.
 pub fn reach(account: &Account) -> Option<String> {
-    reach_of(account, &servers_of(account)?)
+    match account.provider {
+        Provider::Imap => imap_account_of(account).map(|kept| reach_of(&kept)),
+        _ => None,
+    }
 }
 
-/// What `account` reaches through `servers` ([`reach`]).
-pub fn reach_of(account: &Account, servers: &Servers) -> Option<String> {
-    if account.provider != Provider::Imap {
-        return None;
-    }
-    let s = servers;
-    Some(format!("{}:{}:{:?}:{}", s.imap.host.to_ascii_lowercase(), s.imap.port, s.imap.security, s.username))
+/// What a saved IMAP account reaches ([`reach`]).
+fn reach_of(kept: &ImapAccount) -> String {
+    let s = &kept.servers;
+    format!("{}:{}:{:?}:{}:{}", s.imap.host.to_ascii_lowercase(), s.imap.port, s.imap.security, s.username, kept.revision.as_deref().unwrap_or(""))
 }
 
 /// The servers `account` reads and sends through: Gmail's and Fastmail's

@@ -29697,3 +29697,12 @@ The account is removed, but Olo couldn’t make sure of it on disk. {}
 
 the account was moved to another server
 계정이 다른 서버로 옮겨졌습니다
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+전달할 메시지의 계정이 그 후 다시 저장되었습니다. 첨부 파일을 함께 보낼 수 없습니다
+
+the account was saved again since this was suggested: nothing was sent
+제안된 후 계정이 다시 저장되었습니다. 아무것도 보내지 않았습니다
+
+Nothing was deleted: the account was saved again while you were asked.
+아무것도 삭제되지 않았습니다. 확인하는 동안 계정이 다시 저장되었습니다.
