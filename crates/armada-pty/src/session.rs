@@ -115,8 +115,27 @@ pub enum PromptWrite {
     Drafted,
 }
 
+/// An approval card and the single write it can still authorize.
+#[derive(Debug)]
+pub struct AnswerClaim {
+    pub id: String,
+    taken: AtomicBool,
+}
+
+impl AnswerClaim {
+    pub fn new(id: String) -> Arc<Self> {
+        Arc::new(Self { id, taken: AtomicBool::new(false) })
+    }
+
+    /// The writer takes the answer or an explicit choice cancels it.
+    pub fn take(&self) -> bool {
+        !self.taken.swap(true, Ordering::AcqRel)
+    }
+}
+
 enum InputCheck {
     Stamp(InputScreenStamp),
+    Answer(InputScreenStamp, Arc<AnswerClaim>),
     Screen(ScreenAllowsInput, u64),
 }
 
@@ -130,6 +149,8 @@ enum Input {
         check: InputCheck,
         before: Instant,
         written: mpsc::Sender<bool>,
+        #[cfg(feature = "test-snapshot")]
+        on_dequeue: Option<Box<dyn FnOnce() + Send>>,
     },
     /// Told once everything sent before it has been written.
     Written(mpsc::Sender<()>),
@@ -156,6 +177,7 @@ pub const SNAPSHOT_WAIT: Duration = Duration::from_secs(1);
 
 #[cfg(feature = "test-snapshot")]
 thread_local! {
+    pub static ON_ANSWER_DEQUEUE: std::cell::Cell<Option<Box<dyn FnOnce() + Send>>> = const { std::cell::Cell::new(None) };
     /// The engine test releases the rest of a split write once its attach is waiting.
     /// Only that thread's next wait uses the test's hang guard.
     pub static ON_SNAPSHOT_WAIT: std::cell::Cell<Option<Box<dyn FnOnce() -> Duration>>> = const { std::cell::Cell::new(None) };
@@ -340,11 +362,24 @@ impl PtySession {
                 while let Ok(input) = input_rx.recv() {
                     let (bytes, told) = match input {
                         Input::Bytes(bytes) => (bytes, None),
-                        Input::Checked { bytes, check, before, written } => {
+                        Input::Checked {
+                            bytes, check, before, written,
+                            #[cfg(feature = "test-snapshot")]
+                            on_dequeue,
+                        } => {
+                            #[cfg(feature = "test-snapshot")]
+                            if let Some(hold) = on_dequeue {
+                                hold();
+                            }
                             let allowed = writer_term.lock().ok().is_some_and(|term| {
                                 Instant::now() < before
                                     && match check {
                                         InputCheck::Stamp(stamp) => writer_seq.load(Ordering::Acquire) == stamp.seq && writer_human.load(Ordering::Acquire) == stamp.human_input,
+                                        InputCheck::Answer(stamp, claim) => {
+                                            writer_seq.load(Ordering::Acquire) == stamp.seq
+                                                && writer_human.load(Ordering::Acquire) == stamp.human_input
+                                                && claim.take()
+                                        }
                                         InputCheck::Screen(allows, _) => {
                                             let (screen, unfaint) = term.active_bottom_text_unfaint(u16::MAX);
                                             allows(&screen, &unfaint)
@@ -720,6 +755,20 @@ impl PtySession {
         self.checked_input(bytes, InputCheck::Stamp(stamp))
     }
 
+    /// Send the daemon's answer and Return together, on the observed screen only.
+    /// The writer and an explicit answer compete for the same claim.
+    pub fn write_seen_answer(&self, choice: usize, stamp: InputScreenStamp, claim: Arc<AnswerClaim>) -> io::Result<bool> {
+        if !(1..=9).contains(&choice) {
+            return Ok(false);
+        }
+        self.checked_input(vec![b'0' + choice as u8, b'\r'], InputCheck::Answer(stamp, claim))
+    }
+
+    /// An explicit choice has already cancelled any pending automatic answer.
+    pub fn write_seen_choice(&self, choice: usize, stamp: InputScreenStamp, claim: Arc<AnswerClaim>) -> io::Result<bool> {
+        self.checked_input(format!("{choice}\r").into_bytes(), InputCheck::Answer(stamp, claim))
+    }
+
     /// Paste without Return only while the observed screen and human input still match.
     pub fn paste_seen(&self, text: &str, stamp: InputScreenStamp) -> io::Result<bool> {
         let bytes = if self.input_modes().2 { format!("\x1b[200~{text}\x1b[201~").into_bytes() } else { text.as_bytes().to_vec() };
@@ -748,7 +797,7 @@ impl PtySession {
             // enqueue holds this same lock from counting a person's key
             // through sending it to the one writer. A key that comes
             // after this check therefore goes behind our bytes.
-            if let InputCheck::Screen(_, expected) = &check {
+            if let InputCheck::Screen(_, expected) | InputCheck::Answer(InputScreenStamp { human_input: expected, .. }, _) = &check {
                 if self.human_input() != *expected {
                     return Ok(false);
                 }
@@ -757,7 +806,16 @@ impl PtySession {
                     *typist = (None, typist.1 + 1);
                 }
             }
-            self.input_tx.send(Input::Checked { bytes, check, before, written }).map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "pty writer closed"))?;
+            self.input_tx
+                .send(Input::Checked {
+                    bytes,
+                    check,
+                    before,
+                    written,
+                    #[cfg(feature = "test-snapshot")]
+                    on_dequeue: ON_ANSWER_DEQUEUE.take(),
+                })
+                .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "pty writer closed"))?;
         }
         result.recv_timeout(before.saturating_duration_since(Instant::now())).map_err(|e| io::Error::new(io::ErrorKind::TimedOut, e))
     }

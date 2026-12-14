@@ -15,6 +15,7 @@ use olo_armada_proto::{
     MessageEnvelope, PROTOCOL_VERSION, PoolStatus, ProviderConfigInfo, Request, ResponseData, RpcEnvelope, RpcReply, ScreenFillDestination, SendReceipt, ServerPush, SessionLineage, TargetSelector,
     VaultItemDetail, VaultSecretValue, VaultSnapshot, VerbResult, WaitState, new_id, now_ms,
 };
+use olo_armada_pty::session::AnswerClaim;
 use olo_armada_pty::{ProcTable, PtyEvent, PtyManager, PtySpawnConfig};
 use olo_screen_fill_wire::Refusal as FillRefusal;
 use olo_sync::Mutex;
@@ -464,6 +465,18 @@ pub struct ArmadaEngine {
     /// Where a test holds the watch's look at an agent once it has walked its processes.
     #[cfg(test)]
     walk_hold: deliver::AgentHold,
+    #[cfg(test)]
+    agy_press_hold: deliver::AgentHold,
+    #[cfg(test)]
+    agy_manual_hold: deliver::AgentHold,
+    #[cfg(test)]
+    agy_read_hold: deliver::AgentHold,
+    #[cfg(test)]
+    agy_written_hold: deliver::AgentHold,
+    #[cfg(test)]
+    agy_dequeue_hold: deliver::AgentHold,
+    #[cfg(test)]
+    lose_ag_reply: std::sync::atomic::AtomicBool,
     /// Where a test holds an agent's typed road between its read and its take.
     #[cfg(test)]
     typing_hold: deliver::AgentHold,
@@ -478,6 +491,26 @@ pub struct ArmadaEngine {
     /// Where a test holds the watch's tell of an agent's end, once it is the watch's to tell.
     #[cfg(test)]
     tell_hold: deliver::AgentHold,
+}
+
+// A stream of different boxes may never show the chat prompt. Leave the
+// rest to a person instead of discarding a key that could appear again.
+const AGY_ATTEMPT_LIMIT: usize = 256;
+
+/// Antigravity can repaint a box under a new approval ID. Both automatic
+/// paths share one attempt per screen key until the chat prompt returns.
+#[derive(Clone, Debug)]
+struct AgyAnswers {
+    terminal: String,
+    manual: Option<Arc<AnswerClaim>>,
+    attempts: HashMap<String, AgyAttempt>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct AgyAttempt {
+    sent: Option<Instant>,
+    // The approval ID guards against a late answer from an old card.
+    automatic: Option<Arc<AnswerClaim>>,
 }
 
 /// What the daemon keeps of an agent's run. Made at its start; a run taken up from an
@@ -528,6 +561,7 @@ struct RunMarks {
     question_screen: Option<olo_armada_pty::InputScreenStamp>,
     codex_answering: bool,
     codex_approval: Option<String>,
+    agy_answers: Option<Box<AgyAnswers>>,
     /// What the typed road typed, until it is taken or kept again.
     typed: Option<deliver::Typed>,
     /// How many lines the typed road has claimed this run ([`deliver::Typed`]): one that read
@@ -631,6 +665,7 @@ impl RunMarks {
             question_screen: None,
             codex_answering: false,
             codex_approval: None,
+            agy_answers: None,
             typed: None,
             typings: 0,
             hook_silent: false,
@@ -1286,6 +1321,18 @@ impl ArmadaEngine {
             look_hold: deliver::AgentHold::default(),
             #[cfg(test)]
             walk_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
+            agy_press_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
+            agy_manual_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
+            agy_read_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
+            agy_written_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
+            agy_dequeue_hold: deliver::AgentHold::default(),
+            #[cfg(test)]
+            lose_ag_reply: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             typing_hold: deliver::AgentHold::default(),
             #[cfg(test)]
@@ -2204,12 +2251,16 @@ impl ArmadaEngine {
                         // Live screen classification directly from in-process GhosttyTerminal.
                         // (Further up where a question stands above the rows read: its answers
                         // alone, without it, are no box. `olo_agent_screen::question_above`.)
+                        let mut agy_stamp = None;
                         let (mut bottom, codex_input) = if stored.manifest.cli == CliKind::Codex && let Some(screen) = sess.input_screen() {
                             (screen.text, Some((screen.cursor, screen.stamp)))
+                        } else if stored.manifest.cli == CliKind::Antigravity && let Some(screen) = sess.input_screen() {
+                            agy_stamp = Some(screen.stamp);
+                            (screen.text, None)
                         } else {
                             (sess.active_bottom_text(32), None)
                         };
-                        if codex_input.is_none()
+                        if codex_input.is_none() && agy_stamp.is_none()
                             && let Some(agent) = crate::harness::screen_agent(stored.manifest.cli)
                             && olo_agent_screen::question_above(agent, &bottom)
                         {
@@ -2507,6 +2558,12 @@ impl ArmadaEngine {
                         eng.with_run(&key, |m| {
                             m.idle_since = if matches!(next_state, AgentState::Idle) { m.idle_since.or(Some(Instant::now())) } else { None };
                             m.limit_met &= !read_past_work;
+                            // For Idle, read_past_work requires the harness's own prompt.
+                            if cli == CliKind::Antigravity && read_past_work && matches!(next_state, AgentState::Idle)
+                                && m.agy_answers.as_ref().is_some_and(|a| a.terminal == sess.pty_id)
+                            {
+                                m.agy_answers = None;
+                            }
                         });
                         if matches!(next_state, AgentState::Starting) && crate::harness::screen_agent(stored.manifest.cli).is_some() && eng.prompt_unseen_to_tell(&key) {
                             let kept = eng.db.list_undelivered_inbox(&stored.manifest.tree_id, &stored.manifest.handle).map(|held| held.len()).unwrap_or(0);
@@ -2670,6 +2727,84 @@ impl ArmadaEngine {
                             compaction_latched.remove(&key);
                         }
 
+                        let mut agy_tried = false;
+                        if cli == CliKind::Antigravity && let AgentState::WaitingApproval(b) = &next_state
+                            && let Some(sent) = eng.with_run(&key, |m| {
+                                let a = m.agy_answers.as_ref().filter(|a| a.terminal == sess.pty_id)?;
+                                a.attempts.get(&b.screen_key).map(|attempt| attempt.sent).or_else(|| (a.attempts.len() >= AGY_ATTEMPT_LIMIT).then_some(None))
+                            })
+                        {
+                            agy_tried = true;
+                            // Let a successful press clear the box. If it stays, a person can answer.
+                            hold_event |= sent.is_some_and(|at| eng.clock_at().saturating_duration_since(at) < auto_answer::KEPT_AFTER);
+                        }
+                        let press = |b: &olo_armada_proto::ApprovalBox, choice: usize| {
+                            if cli != CliKind::Antigravity {
+                                return eng.press_approval(&stored, &sess, b, choice);
+                            }
+                            // Reserve before queueing. Even a lost reply can mean the keys arrived.
+                            let changed = "Check Antigravity's box in the terminal. Armada couldn't confirm the answer.";
+                            let claim = AnswerClaim::new(b.approval_id.clone());
+                            if !eng.with_run(&key, |m| {
+                                if !sess.is_alive() || !eng.ptys.get(&key.0, &key.1).is_some_and(|s| Arc::ptr_eq(&s, &sess)) {
+                                    return false;
+                                }
+                                let a = m.agy_answers.get_or_insert_with(|| Box::new(AgyAnswers { manual: None, terminal: sess.pty_id.clone(), attempts: HashMap::new() }));
+                                if a.terminal != sess.pty_id || a.attempts.len() >= AGY_ATTEMPT_LIMIT || a.attempts.contains_key(&b.screen_key) {
+                                    return false;
+                                }
+                                a.attempts.insert(b.screen_key.clone(), AgyAttempt { sent: None, automatic: Some(claim.clone()) });
+                                true
+                            }) {
+                                return Err(changed);
+                            }
+                            // The saved state can keep a box through a blank redraw. Require its
+                            // actual words and a single numbered Yes for this call on this screen.
+                            let stamp = agy_stamp.ok_or(changed)?;
+                            let live = olo_agent_screen::parse_approval(olo_agent_screen::Agent::Antigravity, &bottom).ok_or(changed)?;
+                            let mut choices = live.choices.iter().filter(|c| c.number.map(|n| n as usize) == Some(choice));
+                            if !(1..=9).contains(&choice) || !live.command_whole || live.command != b.command || format!("{:016x}", live.key) != b.screen_key
+                                || crate::harness::choices_shown(b, &bottom).is_none()
+                                || !choices.next().is_some_and(|c| c.kind == olo_agent_screen::ChoiceKind::Once) || choices.next().is_some()
+                            {
+                                return Err(changed);
+                            }
+                            #[cfg(test)]
+                            eng.agy_press_hold.here(&key);
+                            #[cfg(test)]
+                            {
+                                let watch = eng.clone();
+                                let agent = key.clone();
+                                olo_armada_pty::session::ON_ANSWER_DEQUEUE.set(Some(Box::new(move || watch.agy_dequeue_hold.here(&agent))));
+                            }
+                            let written = sess.write_seen_answer(choice, stamp, claim);
+                            #[cfg(test)]
+                            if matches!(written, Ok(true)) {
+                                eng.agy_written_hold.here(&key);
+                            }
+                            // Lose the acknowledgement only after the real writer has taken the bytes.
+                            #[cfg(test)]
+                            let written = if matches!(written, Ok(true)) && eng.lose_ag_reply.swap(false, Ordering::Relaxed) {
+                                Err(std::io::ErrorKind::TimedOut.into())
+                            } else {
+                                written
+                            };
+                            match written {
+                                Ok(true) => {
+                                    let now = eng.clock_at();
+                                    eng.with_run(&key, |m| {
+                                        if let Some(a) = m.agy_answers.as_mut().filter(|a| a.terminal == sess.pty_id)
+                                            && let Some(attempt) = a.attempts.get_mut(&b.screen_key)
+                                        {
+                                            attempt.sent = Some(now);
+                                        }
+                                    });
+                                    Ok(())
+                                }
+                                Ok(false) | Err(_) => Err(changed),
+                            }
+                        };
+
                         // Deterministic per-agent allow rules: auto-answer known safe `--once` boxes in-process!
                         // (Never what its manifest denies, wherever it stands in the command, nor what
                         // a hook found denied, nor a command the box shows a part of.)
@@ -2693,6 +2828,7 @@ impl ArmadaEngine {
                         if let AgentState::WaitingApproval(ref box_) = next_state
                             && !survey_holds
                             && !hold_event
+                            && !agy_tried
                             && !refused(box_)
                             && (hook_declined.is_none() || unmatched)
                             && stored.manifest.cli.auto_approve_answers()
@@ -2722,7 +2858,8 @@ impl ArmadaEngine {
                                 }
                             } else if stored.manifest.cli.boxes_answered_from_screen() || (ask.is_some() && eng.box_still(&stored, &sess, box_, ask)) {
                                 if rule_left.get(&key) != Some(&box_.approval_id) {
-                                    if let Err(why) = eng.press_approval(&stored, &sess, box_, choice_idx) {
+                                    if let Err(why) = press(box_, choice_idx) {
+                                        agy_tried |= cli == CliKind::Antigravity;
                                         eng.auto_answer_stop(&key, &box_.approval_id, ask);
                                         rule_left.insert(key.clone(), box_.approval_id.clone());
                                         let _ = eng.emit(
@@ -2767,7 +2904,7 @@ impl ArmadaEngine {
                         if !survey_holds {
                             if auto_acts {
                                 let standing = match &next_state {
-                                    AgentState::WaitingApproval(box_) if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
+                                    AgentState::WaitingApproval(box_) if !agy_tried && box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
                                         let now = eng.clock_at();
                                         let is = auto_answer::BoxIs {
                                             ask: box_ask.map(|(ask, _)| ask),
@@ -2812,7 +2949,7 @@ impl ArmadaEngine {
                                             None
                                         }
                                         auto_answer::Look::Press(choice) if eng.box_still(&stored, &sess, box_, ask) => {
-                                            if let Err(why) = eng.press_approval(&stored, &sess, box_, choice) {
+                                            if let Err(why) = press(box_, choice) {
                                                 eng.auto_answer_stop(&key, &box_.approval_id, ask);
                                                 let _ = eng.emit(
                                                     &stored.manifest.tree_id, Some(&stored.agent_id), Some(&stored.manifest.handle), EventKind::DaemonNotice,
@@ -8035,24 +8172,82 @@ impl ArmadaEngine {
         // (Its box read again from its screen before any key, and before its countdown is
         // stopped: one answered, or another raised in its place, since its record was read is
         // never typed into. Keys are its only road for now: said so, ApprovalResolved's `road`.)
+        let agy_box = ag.manifest.cli == CliKind::Antigravity && box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL);
+        let checked = if box_.tool.as_deref() == Some(crate::harness::TRUST_TOOL) { None } else { self.ptys.get(&tree_id, &handle) };
         if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL)
-            && let Some(sess) = self.ptys.get(&tree_id, &handle)
-            && !auto_answer::box_on_screen(ag.manifest.cli, &sess, &ag.state, box_)
+            && let Some(sess) = &checked
+            && !auto_answer::box_on_screen(ag.manifest.cli, sess, &ag.state, box_)
         {
             return Err((
                 "box_changed".into(),
                 format!("the screen of `{handle}` no longer shows the box `{approval_id}`: nothing was typed. See what it shows now (`oa agent show {tree_id} {handle}`, its box’s id there) and answer that; a box being drawn again shows in a moment"),
             ));
         }
+        let manual_stamp = if agy_box {
+            let changed = || ("box_changed".to_owned(), "Antigravity's approval changed or an answer is already on its way. Check the terminal.".to_owned());
+            let sess = checked.as_ref().ok_or_else(changed)?;
+            let screen = sess.input_screen().ok_or_else(changed)?;
+            let live = olo_agent_screen::parse_approval(olo_agent_screen::Agent::Antigravity, &screen.text).ok_or_else(changed)?;
+            let key = (tree_id.clone(), handle.clone());
+            // A second decision can reach the writer while we read the database,
+            // even when the terminal displays exactly the same words throughout.
+            let previous = self.with_run(&key, |m| m.agy_answers.as_ref().and_then(|a| a.manual.clone()));
+            if format!("{:016x}", live.key) != box_.screen_key
+                || !live.choices.iter().any(|c| c.number.map(|n| n as usize) == Some(choice_index) && c.label == choice.label)
+                || !matches!(self.db.get_agent(&tree_id, &handle).map_err(dbe)?.state, AgentState::WaitingApproval(b) if b.approval_id == approval_id)
+            {
+                return Err(changed());
+            }
+            // An explicit answer can still take a queued automatic answer's place
+            // until the writer takes the claim. Never follow an issued key on its old ID.
+            #[cfg(test)]
+            self.agy_read_hold.here(&key);
+            let claim = AnswerClaim::new(approval_id.clone());
+            if !self.with_run(&key, |m| {
+                if !sess.is_alive() || !self.ptys.get(&tree_id, &handle).is_some_and(|s| Arc::ptr_eq(&s, sess)) {
+                    return false;
+                }
+                let a = m.agy_answers.get_or_insert_with(|| Box::new(AgyAnswers { manual: None, terminal: sess.pty_id.clone(), attempts: HashMap::new() }));
+                if a.terminal != sess.pty_id || a.manual.as_ref().is_some_and(|last| last.id == approval_id) || a.manual.as_ref().map(|last| &last.id) != previous.as_ref().map(|last| &last.id) {
+                    return false;
+                }
+                if let Some(attempt) = a.attempts.get_mut(&box_.screen_key) {
+                    if let Some(auto) = &attempt.automatic
+                        && !auto.take()
+                        && auto.id == approval_id
+                    {
+                        return false;
+                    }
+                } else if a.attempts.len() < AGY_ATTEMPT_LIMIT {
+                    a.attempts.insert(box_.screen_key.clone(), AgyAttempt::default());
+                }
+                a.manual = Some(claim.clone());
+                true
+            }) {
+                return Err(changed());
+            }
+            #[cfg(test)]
+            self.agy_manual_hold.here(&(tree_id.clone(), handle.clone()));
+            Some((screen.stamp, claim))
+        } else {
+            None
+        };
         // (Answered here, Auto Approve's countdown over it, or over a request its hook holds,
         // ends: the hook says nothing, and its allow is never told.)
         self.auto_answer_typed(&(tree_id.clone(), handle.clone()), Some(&approval_id));
-        if let Some(sess) = self.ptys.get(&tree_id, &handle) {
+        let terminal = if agy_box { checked } else { self.ptys.get(&tree_id, &handle) };
+        if let Some(sess) = terminal {
             // (A folder to trust has no numbers on its choices, and its mark starts on
             // "No, exit": its answer is chosen by the mark, seen where it is meant to be.)
             if box_.tool.as_deref() == Some(crate::harness::TRUST_TOOL) {
                 let at = box_.choices.iter().position(|c| c.index == choice_index).unwrap_or_default();
                 self.press_trust_choice(ag.manifest.cli, &sess, box_, at).map_err(|why| ("not_answered".to_owned(), why))?;
+            } else if let Some((stamp, claim)) = manual_stamp {
+                if !self.ptys.get(&tree_id, &handle).is_some_and(|live| Arc::ptr_eq(&live, &sess))
+                    || !matches!(sess.write_seen_choice(choice_index, stamp, claim), Ok(true))
+                {
+                    return Err(("not_answered".into(), "Armada couldn't confirm the answer. Check Antigravity's terminal.".into()));
+                }
             } else {
                 self.press_approval(&ag, &sess, box_, choice_index).map_err(|why| ("not_answered".to_owned(), why.to_owned()))?;
             }
@@ -22173,69 +22368,612 @@ exec cat > "$PWD/keys""#;
         ended(eng);
     }
 
-    /// Antigravity, the one exception to Auto Approve's rule (its hooks aren't given it yet:
-    /// `CliKind::boxes_answered_from_screen`), has its boxes answered from its screen as
-    /// before, through the gates they went through: one its never list holds is answered
-    /// nothing, one its allow rule allows is pressed Yes at once, and one Auto Approve may
-    /// answer is pressed Yes once its countdown ends. (The fault the
-    /// rule for every harness could bring: Antigravity's boxes, which no hook of its reports,
-    /// left for a person, Ben's Auto Approve of 2026-11-23 undone.)
-    #[test]
-    fn auto_approve_answers_antigravitys_box_from_its_screen_but_never_what_it_denies() {
-        let (eng, dir) = test_engine();
-        project(&eng, "site");
-        eng.hold_clock();
-        with_fake_claude(&eng, &dir, SHOWS, Default::default(), Vec::new());
-        eng.agy_auth.override_cli(CliKind::Antigravity, dir.join("fake-claude"));
-        let work = dir.join("ag");
-        std::fs::create_dir_all(&work).unwrap();
-        let mut ag = AgentManifest::minimal("site", "ag", CliKind::Antigravity, work.to_string_lossy());
-        ag.parent_handle = Some("lead".into());
-        ag.policy = olo_armada_proto::AgentPolicy {
-            allow_token_pool: false,
-            auto_approve: true,
-            auto_approve_after_secs: 1,
-            deny_commands: vec!["git push".into()],
-            auto_allow: vec![olo_armada_proto::AllowRule { command_prefix: Some("cargo ".into()), ..Default::default() }],
-            ..Default::default()
-        };
-        let made = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: ag, start_now: true } });
-        assert!(made.ok, "{:?}", made.error);
-        let stored = || eng.db.get_agent("site", "ag").unwrap();
-        // (Antigravity's box for a command, as `agent-screen` reads it.)
-        let agy_box = |command: &str| {
+    /// SHOWS draws each command as text and records every byte sent to the terminal.
+    struct AgyScreen<'a> {
+        eng: &'a Arc<ArmadaEngine>,
+        work: PathBuf,
+        frame: std::cell::Cell<usize>,
+        agent: (String, String),
+    }
+
+    impl Drop for AgyScreen<'_> {
+        fn drop(&mut self) {
+            let eng = self.eng;
+            for hold in [&eng.look_hold, &eng.walk_hold, &eng.agy_press_hold, &eng.agy_written_hold, &eng.agy_dequeue_hold, &eng.agy_manual_hold, &eng.agy_read_hold] {
+                hold.let_go();
+            }
+        }
+    }
+
+    impl<'a> AgyScreen<'a> {
+        fn start(eng: &'a Arc<ArmadaEngine>, dir: &std::path::Path) -> Self {
+            project(eng, "site");
+            eng.hold_clock();
+            with_fake_claude(eng, dir, SHOWS, Default::default(), Vec::new());
+            eng.agy_auth.override_cli(CliKind::Antigravity, dir.join("fake-claude"));
+            let work = dir.join("ag");
+            std::fs::create_dir_all(&work).unwrap();
+            let mut ag = AgentManifest::minimal("site", "ag", CliKind::Antigravity, work.to_string_lossy());
+            ag.parent_handle = Some("lead".into());
+            ag.policy = olo_armada_proto::AgentPolicy {
+                allow_token_pool: false,
+                auto_approve: true,
+                auto_approve_after_secs: 1,
+                deny_commands: vec!["git push".into()],
+                auto_allow: vec![olo_armada_proto::AllowRule { command_prefix: Some("cargo ".into()), ..Default::default() }],
+                ..Default::default()
+            };
+            let made = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: ag, start_now: true } });
+            assert!(made.ok, "{:?}", made.error);
+            let screen = Self { eng, work, frame: std::cell::Cell::new(0), agent: ("site".into(), "ag".into()) };
+            screen.draw(&Self::approval("git push origin main"));
+            screen.wait_for_box("git push origin main");
+            screen.advance(&eng.look_hold, &eng.walk_hold);
+            screen
+        }
+
+        fn approval(command: &str) -> String {
             let first = command.split_whitespace().next().unwrap_or_default();
             format!(
                 "> Do what the brief says.\n● Bash({command}) (ctrl+o to expand)\nCommand\n{}\nRequesting permission for:\n   {command}\nRun this command?\n> 1. Yes, run command\n  2. Yes, and always allow in this conversation for commands that start with '{first}'\n  3. Yes, and always allow for commands that start with '{first}' (Persist to settings.json)\n  4. No, cancel\n  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command\nesc to cancel",
                 "─".repeat(70)
             )
-        };
-        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
-        let looks = |n: usize| {
-            for _ in 0..n {
-                let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
-                until("a look of the watch", 10, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+        }
+
+        fn terminal(&self) -> Arc<olo_armada_pty::PtySession> {
+            self.eng.ptys.get("site", "ag").unwrap()
+        }
+
+        fn stored(&self) -> StoredAgent {
+            self.eng.db.get_agent("site", "ag").unwrap()
+        }
+
+        fn wait_for_box(&self, command: &str) {
+            until(command, 30, &|| matches!(self.stored().state, AgentState::WaitingApproval(b) if b.command.as_deref() == Some(command)));
+        }
+
+        fn standing(&self, command: &str) -> olo_armada_proto::ApprovalBox {
+            let AgentState::WaitingApproval(b) = self.stored().state else { panic!("no approval for {command}") };
+            assert_eq!(b.command.as_deref(), Some(command));
+            b
+        }
+
+        fn keys(&self) -> String {
+            std::fs::read_to_string(self.work.join("keys")).unwrap_or_default()
+        }
+
+        fn expect_keys(&self, expected: &str) {
+            until("the stand-in read the answer", 30, &|| self.keys().len() >= expected.len());
+            assert_eq!(self.keys(), expected);
+        }
+
+        fn resolved(&self) -> Vec<ArmadaEvent> {
+            events_of(self.eng, EventKind::ApprovalResolved)
+        }
+
+        fn screen(&self) -> String {
+            self.terminal().active_bottom_text(80)
+        }
+
+        fn prompt(&self) -> Option<olo_agent_screen::ApprovalPrompt> {
+            olo_agent_screen::parse_approval(olo_agent_screen::Agent::Antigravity, &self.screen())
+        }
+
+        fn draw(&self, text: &str) {
+            let n = self.frame.get();
+            show(&self.work, n, text);
+            self.frame.set(n + 1);
+        }
+
+        fn drawn(&self, command: &str) {
+            until("the stand-in drew the whole box", 30, &|| self.screen().contains("esc to cancel") && self.prompt().is_some_and(|p| p.command.as_deref() == Some(command)));
+        }
+
+        fn paint(&self, command: &str) {
+            // Wait for this drawing even if the preceding one had the same command.
+            let tag = format!("Drawing {}.", self.frame.get());
+            self.draw(&Self::approval(command).replace("Do what the brief says.", &tag));
+            until("the new drawing", 30, &|| self.screen().contains(&tag));
+            self.drawn(command);
+        }
+
+        fn boundary(&self) {
+            self.draw(include_str!("../../agent-screen/tests/fixtures/agy-1.5.26-auto-notice-at-prompt.txt"));
+            until("the chat field", 30, &|| olo_agent_screen::at_prompt(olo_agent_screen::Agent::Antigravity, &self.screen()));
+            assert!(self.prompt().is_none());
+            self.pass();
+            assert!(matches!(self.stored().state, AgentState::Idle));
+        }
+
+        fn advance(&self, next: &deliver::AgentHold, current: &deliver::AgentHold) {
+            next.hold(self.agent.clone());
+            current.let_go();
+            assert!(next.reached(WATCH_HANG_GUARD_SECS), "watch did not reach ag");
+        }
+
+        // The next look after a process walk starts once the watch has saved the previous pass.
+        fn pass(&self) {
+            self.advance(&self.eng.walk_hold, &self.eng.look_hold);
+            self.advance(&self.eng.look_hold, &self.eng.walk_hold);
+        }
+
+        fn steady(&self, expected: &str, events: usize) {
+            for _ in 0..3 {
+                self.eng.turn_clock(10_000);
+                self.pass();
+                assert_eq!(self.keys(), expected);
+                assert_eq!(self.resolved().len(), events);
             }
-        };
-        let read_as = |command: &str| until(&format!("{command} read as its box"), 30, &|| matches!(&stored().state, AgentState::WaitingApproval(b) if b.command.as_deref() == Some(command)));
-        // Its never list's: nothing typed, its countdown long past.
-        show(&work, 0, &agy_box("git push origin main"));
-        read_as("git push origin main");
+        }
+
+        fn policy(&self, auto: bool, prefix: &str) {
+            self.eng
+                .db
+                .update_agent("site", "ag", |ag| {
+                    ag.manifest.policy.auto_approve = auto;
+                    ag.manifest.policy.auto_allow[0].command_prefix = Some(prefix.into());
+                })
+                .unwrap();
+        }
+
+        fn stop(&self) {
+            self.eng.look_hold.let_go();
+            let stop = Request::AgentStop { tree_id: "site".into(), handle: "ag".into(), tree_subtree: false };
+            assert!(ask(self.eng, &CallerContext::operator(), stop).ok);
+        }
+
+        fn restart(&self, command: &str, prefix: &str) {
+            let old = self.terminal().pty_id.clone();
+            self.stop();
+            until("old terminal gone", 30, &|| self.eng.ptys.get("site", "ag").is_none());
+            for n in 0..self.frame.replace(0) {
+                std::fs::rename(self.work.join(format!("show{n}")), self.work.join(format!("first{n}"))).unwrap();
+            }
+            std::fs::rename(self.work.join("keys"), self.work.join("first-keys")).unwrap();
+            self.policy(false, prefix);
+            let start = Request::AgentStart { tree_id: "site".into(), handle: "ag".into() };
+            assert!(ask(self.eng, &CallerContext::operator(), start).ok);
+            assert_ne!(self.terminal().pty_id, old);
+            self.draw(&Self::approval(command));
+        }
+    }
+
+    #[test]
+    fn auto_approve_answers_antigravitys_box_from_its_screen_but_never_what_it_denies() {
+        let (eng, dir) = test_engine();
+        let ag = AgyScreen::start(&eng, &dir);
         eng.turn_clock(10_000);
-        looks(5);
-        assert_eq!(keys(), "", "typed at what its manifest denies");
-        // One its allow rule allows: Yes, at once, from its screen.
-        show(&work, 1, &agy_box("cargo check"));
-        until("its rule's Yes typed", 30, &|| keys() == "1\r");
-        // One Auto Approve may answer: Yes, once its countdown ends, and said.
-        show(&work, 2, &agy_box("make release-notes"));
-        read_as("make release-notes");
+        for _ in 0..5 {
+            ag.pass();
+        }
+        assert_eq!(ag.keys(), "", "typed at what its manifest denies");
+        assert!(ag.resolved().is_empty());
+        // Leave the same box standing after the rule's first answer.
+        ag.paint("cargo check");
+        ag.pass();
+        until("its rule's Yes typed", 30, &|| ag.keys().contains('\r'));
+        for _ in 0..3 {
+            ag.pass();
+        }
+        let rule_keys = ag.keys();
+        let rule_events = ag.resolved();
+        ag.draw(&AgyScreen::approval("make release-notes"));
+        until("cargo check left the screen", 30, &|| !ag.screen().contains("cargo check"));
+        let at_change = ag.keys();
+        ag.drawn("make release-notes");
+        for _ in 0..3 {
+            ag.pass();
+        }
+        let next = ag.standing("make release-notes");
+        let before_due = ag.keys();
+        let before_events = ag.resolved();
         eng.turn_clock(10_000);
-        until("its Yes typed", 30, &|| keys() == "1\r1\r");
-        let by = |who: &str| events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["by"] == who).count();
+        ag.pass();
+        until("the next box's Yes typed", 30, &|| ag.keys().len() >= before_due.len() + 2);
+        for _ in 0..3 {
+            ag.pass();
+        }
+        let all = ag.resolved();
+        let final_keys = ag.keys();
+        let left = events_of(&eng, EventKind::DaemonNotice).iter().any(|e| e.summary.starts_with("Auto Approve left ag's box"));
+        assert_eq!(at_change, rule_keys, "a stale key arrived as cargo check disappeared");
+        assert_eq!(before_due, at_change, "typed before the countdown ended");
+        assert_eq!(before_events.len(), rule_events.len());
+        assert_eq!(final_keys, format!("{before_due}1\r"));
+        assert_eq!(all.len(), before_events.len() + 1);
+        assert_eq!(all.last().unwrap().payload["approval_id"], next.approval_id);
+        assert!(!left, "left for a person");
+        let by = |who: &str| all.iter().filter(|e| e.payload["by"] == who).count();
         assert_eq!((by("policy_rule"), by("auto_approve")), (1, 1));
-        assert!(!events_of(&eng, EventKind::DaemonNotice).iter().any(|e| e.summary.starts_with("Auto Approve left ag's box")), "left for a person");
-        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "ag".into(), tree_subtree: false } });
+        assert_eq!(rule_keys, "1\r");
+        assert_eq!(final_keys, "1\r1\r");
+
+        let empty = || {
+            ag.draw("");
+            until("erased", 30, &|| ag.screen().trim().is_empty());
+            assert!(!olo_agent_screen::at_prompt(olo_agent_screen::Agent::Antigravity, &ag.screen()));
+        };
+        let redraw = |command: &str, expected: &str, events: usize| {
+            let key = ag.prompt().unwrap().key;
+            ag.paint(command);
+            assert_eq!(ag.prompt().unwrap().key, key);
+            ag.steady(expected, events);
+            empty();
+            ag.steady(expected, events);
+            ag.paint(command);
+            assert_eq!(ag.prompt().unwrap().key, key);
+            ag.steady(expected, events);
+        };
+
+        // The countdown already answered. A newly matching rule cannot answer too.
+        ag.policy(true, "make ");
+        redraw("make release-notes", &final_keys, 2);
+        ag.boundary();
+        ag.policy(false, "cargo ");
+        ag.paint("cargo check");
+        ag.pass();
+        until("rule alone", 30, &|| ag.keys().len() >= final_keys.len() + 2);
+        let mut expected = format!("{final_keys}1\r");
+        assert_eq!(ag.resolved()[2].payload["by"], "policy_rule");
+        assert_ne!(ag.resolved()[2].payload["approval_id"], all[0].payload["approval_id"]);
+        redraw("cargo check", &expected, 3);
+        // Switching Auto Approve on after a rule-only answer cannot arm a new countdown.
+        ag.policy(true, "other ");
+        redraw("cargo check", &expected, 3);
+        ag.boundary();
+        ag.paint("cargo check");
+        ag.pass();
+        assert_eq!(ag.keys(), expected);
+        eng.turn_clock(10_000);
+        ag.pass();
+        expected.push_str("1\r");
+        until("a fresh countdown", 30, &|| ag.keys().len() >= expected.len());
+        assert_eq!(ag.resolved()[3].payload["by"], "auto_approve");
+        assert_ne!(ag.resolved()[3].payload["approval_id"], ag.resolved()[2].payload["approval_id"]);
+        ag.steady(&expected, 4);
+
+        // A blank already present when the watch reads the due box can
+        // inherit the old state. Its unchanged stamp alone is insufficient.
+        ag.boundary();
+        ag.paint("cargo check");
+        ag.pass();
+        assert!(matches!(ag.stored().state, AgentState::WaitingApproval(_)));
+        empty();
+        ag.steady(&expected, 4);
+
+        // Disturb each route after it chose a key. On an uncertain write, the
+        // stand-in sees one answer and Armada records no successful resolution.
+        for rule in [true, false] {
+            for change in ["blank", "changed", "denied", "human", "lost reply"] {
+                ag.boundary();
+                ag.policy(true, if rule { "cargo " } else { "other " });
+                ag.paint("cargo check");
+                if !rule {
+                    ag.pass();
+                    eng.turn_clock(10_000);
+                }
+                ag.advance(&eng.agy_press_hold, &eng.look_hold);
+                match change {
+                    "blank" => empty(),
+                    "changed" => ag.paint("make different"),
+                    "denied" => ag.paint("git push origin main"),
+                    "human" => {
+                        ag.terminal().write_human_input(b"x".to_vec()).unwrap();
+                        expected.push('x');
+                    }
+                    "lost reply" => {
+                        eng.lose_ag_reply.store(true, Ordering::Relaxed);
+                        expected.push_str("1\r");
+                    }
+                    _ => unreachable!(),
+                }
+                ag.advance(&eng.look_hold, &eng.agy_press_hold);
+                ag.expect_keys(&expected);
+                assert_eq!(ag.resolved().len(), 4);
+                if change != "changed" {
+                    ag.steady(&expected, 4);
+                }
+                // Switch routes without a chat prompt. No retry, even on a new ID.
+                ag.policy(true, if rule { "other " } else { "cargo " });
+                ag.paint("cargo check");
+                ag.steady(&expected, 4);
+            }
+        }
+
+        ag.boundary();
+        ag.policy(false, "cargo ");
+        let wide = AgyScreen::approval("cargo check")
+            .replace("1. Yes, run command", "1. No, cancel")
+            .replace("4. No, cancel", "10. Yes, run command")
+            .replace("2. Yes,", "4. Yes,")
+            .replace("3. Yes,", "7. Yes,");
+        ag.draw(&wide);
+        ag.drawn("cargo check");
+        let parsed = crate::harness::approval_box(&ag.prompt().unwrap(), &ag.screen());
+        let old_choice = matches_allow_rule(&ag.stored().manifest.policy.auto_allow, &parsed);
+        assert_eq!(old_choice, Some(10));
+        ag.steady(&expected, 4);
+        ag.draw(&AgyScreen::approval("cargo check").replace("1. Yes,", "0. Yes,"));
+        until("zero shortcut", 30, &|| {
+            let text = ag.screen();
+            text.contains("> 0. Yes, run command") && text.contains("esc to cancel")
+        });
+        assert!(ag.prompt().is_none());
+        ag.steady(&expected, 4);
+
+        // Fill all but one slot without hundreds of extra monitor passes.
+        ag.boundary();
+        let terminal = ag.terminal().pty_id.clone();
+        eng.with_run(&ag.agent, |m| {
+            let attempts = (1..AGY_ATTEMPT_LIMIT).map(|i| (format!("fixture-{i}"), AgyAttempt::default())).collect();
+            m.agy_answers = Some(Box::new(AgyAnswers { manual: None, terminal, attempts }));
+        });
+        ag.paint("cargo check");
+        ag.pass();
+        expected.push_str("1\r");
+        until("last slot", 30, &|| ag.keys().len() >= expected.len());
+        ag.policy(true, "cargo ");
+        for command in ["cargo build", "make other", "cargo check"] {
+            ag.paint(command);
+            ag.steady(&expected, 5);
+            assert!(matches!(ag.stored().state, AgentState::WaitingApproval(b) if b.command.as_deref() == Some(command)));
+        }
+        ag.boundary();
+        ag.paint("cargo check");
+        ag.pass();
+        expected.push_str("1\r");
+        until("prompt reset", 30, &|| ag.keys().len() >= expected.len());
+        ag.steady(&expected, 6);
+
+        // The same handle and command in another run must still work.
+        // Stop can send Ctrl+C to the stand-in in raw mode. Count the answers before it.
+        assert_eq!(ag.keys(), expected);
+        ag.restart("cargo check", "cargo ");
+        ag.expect_keys("1\r");
+        ag.advance(&eng.look_hold, &eng.walk_hold);
+        ag.steady("1\r", 7);
+        assert_eq!(ag.resolved()[6].payload["by"], "policy_rule");
+        ag.stop();
+        drop(ag);
+        ended(eng);
+    }
+
+    #[test]
+    fn antigravity_does_not_answer_after_a_manual_choice() {
+        let (eng, dir) = test_engine();
+        let ag = AgyScreen::start(&eng, &dir);
+        let stamp = ag.terminal().input_screen().unwrap().stamp;
+        for invalid in [0, 10, usize::MAX] {
+            assert!(!ag.terminal().write_seen_answer(invalid, stamp, AnswerClaim::new("bad shortcut".into())).unwrap());
+        }
+        assert_eq!(ag.keys(), "");
+        let answer = |id: &str, choice_index, reason: Option<&str>| {
+            ask(
+                &eng,
+                &CallerContext::operator(),
+                Request::Approve { tree_id: "site".into(), handle: "ag".into(), approval_id: id.into(), choice_index, allow_mode_change: false, reason: reason.map(str::to_owned) },
+            )
+        };
+        // A held box must not get a Yes on a later pass, even if a new rule now matches.
+        for (n, (rule, choice)) in [(false, 4), (false, 1), (true, 4), (true, 1)].into_iter().enumerate() {
+            let command = format!("make proof-{n}");
+            ag.paint(&command);
+            ag.pass();
+            let b = ag.standing(&command);
+            assert!(b.choices.iter().any(|c| c.index == choice && c.is_reject == (choice == 4)));
+            let expected = format!("{}{choice}\r", ag.keys());
+            let count = ag.resolved().len();
+            let reply = answer(&b.approval_id, choice, None);
+            assert!(reply.ok, "{:?}", reply.error);
+            ag.expect_keys(&expected);
+            assert_eq!(ag.resolved()[count].payload["approval_id"], b.approval_id);
+            assert_eq!(ag.resolved()[count].payload["choice"], choice);
+            assert!(matches!(ag.stored().state, AgentState::Working));
+            if rule {
+                ag.policy(true, &command);
+            }
+            ag.steady(&expected, count + 1);
+            assert_eq!(format!("{:016x}", ag.prompt().unwrap().key), b.screen_key);
+            ag.boundary();
+            assert_eq!(ag.keys(), expected);
+            assert_eq!(ag.resolved().len(), count + 1);
+        }
+        for rule in [true, false] {
+            for (stage, hold) in [("preparing", &eng.agy_press_hold), ("queued", &eng.agy_dequeue_hold), ("written", &eng.agy_written_hold), ("lost", &eng.agy_written_hold)] {
+                let command = format!("make proof-{}", ag.frame.get());
+                ag.paint(&command);
+                ag.pass();
+                let b = ag.standing(&command);
+                let id = &b.approval_id;
+                let before = ag.keys();
+                let count = ag.resolved().len();
+                let audits = eng.db.audit_details("approve").len();
+                if rule {
+                    ag.policy(true, &command);
+                } else {
+                    eng.turn_clock(10_000);
+                }
+                ag.advance(hold, &eng.look_hold);
+                let issued = matches!(stage, "written" | "lost");
+                let reason = (stage == "preparing").then_some("wait for review");
+                let expected = if issued {
+                    "1\r"
+                } else if reason.is_some() {
+                    "4\rwait for review\r"
+                } else {
+                    "4\r"
+                };
+                if issued {
+                    ag.expect_keys(&format!("{before}1\r"));
+                    assert_eq!(ag.resolved().len(), count);
+                    assert!(matches!(ag.stored().state, AgentState::WaitingApproval(ref old) if old.approval_id == *id));
+                    assert_eq!(answer(id, 4, None).error_code.as_deref(), Some("box_changed"));
+                    if stage == "lost" {
+                        eng.lose_ag_reply.store(true, Ordering::Relaxed);
+                    }
+                    ag.advance(&eng.look_hold, hold);
+                } else {
+                    // The first No owns the ID but has sent no bytes yet. Even an
+                    // explicit Yes for that same ID must lose before either writes.
+                    eng.agy_manual_hold.hold(ag.agent.clone());
+                    std::thread::scope(|threads| {
+                        let first = threads.spawn(|| answer(id, 4, reason));
+                        let claimed = eng.agy_manual_hold.reached(WATCH_HANG_GUARD_SECS);
+                        let other = claimed.then(|| answer(id, 1, None));
+                        let unchanged = ag.keys() == before;
+                        eng.look_hold.hold(ag.agent.clone());
+                        eng.agy_manual_hold.let_go();
+                        hold.let_go();
+                        let reply = first.join().unwrap();
+                        assert!(claimed && unchanged && reply.ok, "{stage} {claimed} {unchanged} {:?}", reply.error);
+                        assert_eq!(other.unwrap().error_code.as_deref(), Some("box_changed"));
+                        assert!(eng.look_hold.reached(WATCH_HANG_GUARD_SECS));
+                    });
+                }
+                let expected = format!("{before}{expected}");
+                ag.expect_keys(&expected);
+                ag.steady(&expected, count + usize::from(stage != "lost"));
+                let kept = ag.standing(&command);
+                assert_eq!(kept.screen_key, b.screen_key);
+                let late = answer(id, 4, None);
+                assert!(!late.ok);
+                assert_eq!(ag.keys(), expected);
+                assert_eq!(ag.resolved().len(), count + usize::from(stage != "lost"));
+                let audit = eng.db.audit_details("approve");
+                assert_eq!(audit.len(), audits + usize::from(!issued));
+                if !issued {
+                    assert_eq!(audit[audits]["approval_id"], *id);
+                    assert_eq!(audit[audits]["choice_index"], 4);
+                }
+                if stage != "lost" {
+                    assert_eq!(ag.resolved()[count].payload["approval_id"], *id);
+                    assert_eq!(ag.resolved()[count].payload["choice"], if issued { 1 } else { 4 });
+                    assert_ne!(kept.approval_id, *id);
+                    assert_eq!(late.error_code.as_deref(), Some("stale_approval_id"));
+                }
+                let fresh = if stage == "lost" {
+                    assert_eq!(kept.approval_id, *id);
+                    assert_eq!(late.error_code.as_deref(), Some("box_changed"));
+                    // A different box intervenes without a chat prompt. When
+                    // the original words return, only the new card may answer.
+                    ag.paint("git push origin main");
+                    ag.pass();
+                    ag.paint(&command);
+                    ag.pass();
+                    let fresh = ag.standing(&command);
+                    assert_eq!(fresh.screen_key, b.screen_key);
+                    assert_ne!(fresh.approval_id, *id);
+                    assert_eq!(answer(id, 4, None).error_code.as_deref(), Some("stale_approval_id"));
+                    fresh
+                } else {
+                    kept
+                };
+                if issued {
+                    // A new card accepts its own explicit No even if the words are unchanged.
+                    assert!(answer(&fresh.approval_id, 4, None).ok);
+                    ag.expect_keys(&format!("{before}1\r4\r"));
+                    let events = ag.resolved();
+                    assert_eq!(events.len(), count + if stage == "lost" { 1 } else { 2 });
+                    let last = &events.last().unwrap().payload;
+                    assert_eq!(last["approval_id"], fresh.approval_id);
+                    assert_eq!(last["choice"], 4);
+                    assert_eq!(eng.db.audit_details("approve").len(), audits + 1);
+                }
+                ag.boundary();
+            }
+        }
+
+        // The manual request owns the ID but the terminal changes before
+        // it can write. A failed request resolves nothing and releases no Yes.
+        for human in [true, false] {
+            let command = format!("make proof-{}", ag.frame.get());
+            ag.paint(&command);
+            ag.pass();
+            let b = ag.standing(&command);
+            let before = ag.keys();
+            let count = ag.resolved().len();
+            let audits = eng.db.audit_details("approve").len();
+            eng.agy_manual_hold.hold(ag.agent.clone());
+            std::thread::scope(|threads| {
+                let first = threads.spawn(|| answer(&b.approval_id, 4, Some("wait")));
+                struct Resume<'a>(&'a deliver::AgentHold);
+                impl Drop for Resume<'_> {
+                    fn drop(&mut self) {
+                        self.0.let_go();
+                    }
+                }
+                let resume = Resume(&eng.agy_manual_hold);
+                assert!(eng.agy_manual_hold.reached(WATCH_HANG_GUARD_SECS));
+                if human {
+                    ag.terminal().write_human_input(b"x".to_vec()).unwrap();
+                    until("human key", 30, &|| ag.keys().len() > before.len());
+                } else {
+                    ag.paint("git push origin main");
+                }
+                drop(resume);
+                assert_eq!(first.join().unwrap().error_code.as_deref(), Some("not_answered"));
+            });
+            ag.paint(&command);
+            ag.policy(true, &command);
+            let expected = if human { format!("{before}x") } else { before };
+            ag.steady(&expected, count);
+            assert!(!answer(&b.approval_id, 4, None).ok);
+            assert_eq!(ag.keys(), expected);
+            assert_eq!(ag.resolved().len(), count);
+            assert_eq!(eng.db.audit_details("approve").len(), audits);
+            ag.boundary();
+        }
+
+        // Pause after the database read. Two decisions on the same drawing
+        // can finish before the oldest request reaches the run lock.
+        let delayed = |id: String| {
+            eng.agy_read_hold.hold(ag.agent.clone());
+            let engine = eng.clone();
+            let call = std::thread::spawn(move || {
+                ask(&engine, &CallerContext::operator(), Request::Approve { tree_id: "site".into(), handle: "ag".into(), approval_id: id, choice_index: 1, allow_mode_change: false, reason: None })
+            });
+            assert!(eng.agy_read_hold.reached(WATCH_HANG_GUARD_SECS));
+            call
+        };
+        let command = "make unchanged";
+        ag.paint(command);
+        ag.pass();
+        let b = ag.standing(command);
+        let before = ag.keys();
+        let count = ag.resolved().len();
+        let audits = eng.db.audit_details("approve").len();
+        let old = delayed(b.approval_id.clone());
+        assert!(answer(&b.approval_id, 4, None).ok);
+        eng.turn_clock(10_000);
+        ag.pass();
+        let next = ag.standing(command);
+        assert_eq!(b.screen_key, next.screen_key);
+        assert_ne!(b.approval_id, next.approval_id);
+        assert!(answer(&next.approval_id, 4, None).ok);
+        eng.agy_read_hold.let_go();
+        assert_eq!(old.join().unwrap().error_code.as_deref(), Some("box_changed"));
+        ag.expect_keys(&format!("{before}4\r4\r"));
+        assert_eq!(ag.resolved().len(), count + 2);
+        assert_eq!(eng.db.audit_details("approve").len(), audits + 2);
+
+        ag.pass();
+        let last = ag.standing(command);
+        let old = delayed(last.approval_id.clone());
+        ag.restart(command, "other ");
+        ag.wait_for_box(command);
+        ag.advance(&eng.look_hold, &eng.walk_hold);
+        let new = ag.standing(command);
+        assert_ne!(new.approval_id, last.approval_id);
+        assert_eq!(new.screen_key, last.screen_key);
+        eng.agy_read_hold.let_go();
+        assert_eq!(old.join().unwrap().error_code.as_deref(), Some("box_changed"));
+        assert!(ag.keys().is_empty());
+        assert_eq!(ag.resolved().len(), count + 2);
+        assert_eq!(eng.db.audit_details("approve").len(), audits + 2);
+        assert!(answer(&new.approval_id, 4, None).ok);
+        ag.expect_keys("4\r");
+        ag.stop();
+        drop(ag);
         ended(eng);
     }
 
