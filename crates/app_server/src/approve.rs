@@ -174,6 +174,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             let checked = olo_system::auth::check_password(&user, &password)
                 .map_err(|e| match e {
                     olo_system::auth::AuthError::Denied(_) => "That password isn’t right.".to_owned(),
+                    told @ olo_system::auth::AuthError::Told(..) => told.shown("That password isn’t right."),
                     e => e.to_string(),
                 })
                 .and_then(|()| {
