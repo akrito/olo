@@ -330,6 +330,9 @@ pub fn sender_line(item: &InboxItem) -> String {
         InboxKind::AgentScreenStalled => format!("{}: an agent of yours holds messages on a screen it can't read; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::AgentQuestion => format!("{}: an agent has a question for you; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::Elevation => format!("{}: your sudo elevation changed; id {id}]", olo_armada_proto::OPENS_ARMADA),
+        InboxKind::HarnessHandover if super::codex_filter_handover::is_daemon_session_handover(item) => {
+            format!("{}: session handover; id {id}]", olo_armada_proto::OPENS_ARMADA)
+        }
         InboxKind::HarnessHandover => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada: harness handover; id {id}]"),
         InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
     }
@@ -434,9 +437,11 @@ pub fn given_as_command(item: &InboxItem, cli: olo_armada_proto::CliKind) -> boo
 }
 
 /// Whether `item` is a person's own message: sent by them (the app, their `oa send`),
-/// not a reminder, a nudge, nor a person's words an agent passes on.
+/// not a reminder, a nudge, a daemon-initiated session handover, nor a person's words an agent passes on.
 fn persons_message(item: &InboxItem) -> bool {
-    matches!(item.kind, InboxKind::Message | InboxKind::HarnessHandover) && matches!(item.envelope, MessageEnvelope::Human { .. })
+    matches!(item.kind, InboxKind::Message | InboxKind::HarnessHandover)
+        && matches!(item.envelope, MessageEnvelope::Human { .. })
+        && !super::codex_filter_handover::is_daemon_session_handover(item)
 }
 
 // The PTY writer checks the screen twice. A chooser may replace the field
@@ -563,6 +568,11 @@ pub struct FirstReturn {
     old_tool: bool,
     completed: usize,
     rate_limit_keeps: u64,
+    /// True if Codex's cybersecurity/Daybreak banner was already anchored on
+    /// screen before this Return was pressed, so that pre-Return banner alone
+    /// cannot prove acceptance or trigger a handover before Codex accepts Return.
+    #[serde(default)]
+    banner_before: bool,
     #[serde(skip)]
     accepted: bool,
 }
@@ -578,7 +588,13 @@ impl FirstReturn {
         self.accepted |= inputs.iter().any(|&(input, at)| input == self.input && at >= self.after);
     }
 
-    pub(super) fn ready(&self, screen: &str, stored: &StoredAgent) -> bool {
+    pub(super) fn completed_turn(&self, screen: &str) -> bool {
+        let id = self.ids.first().map_or("", String::as_str);
+        let view = olo_agent_screen::codex_delivery(screen, id);
+        view.finished && (view.echoed || view.completed > self.completed)
+    }
+
+    fn accepted_evidence(&self, screen: &str, stored: &StoredAgent) -> bool {
         if self.accepted || stored.codex_rate_limit_keeps > self.rate_limit_keeps {
             return true;
         }
@@ -593,6 +609,24 @@ impl FirstReturn {
             || !self.old_tool && view.running_after.as_deref().is_some_and(|echo| echo_end(echo) == self.tail)
     }
 
+    /// True while this Return is still waiting for Codex to accept it.
+    /// A brand-new Daybreak banner that appeared after a clean prompt proves
+    /// Codex handled the turn, whereas a banner already standing before Return
+    /// must wait for real acceptance evidence so it never triggers a false handover.
+    pub(super) fn waiting_for_acceptance(&self, screen: &str, stored: &StoredAgent) -> bool {
+        if self.accepted_evidence(screen, stored) {
+            return false;
+        }
+        if !self.banner_before && olo_agent_screen::codex_cybersecurity_filter(screen).is_some() {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn ready(&self, screen: &str, stored: &StoredAgent) -> bool {
+        !self.waiting_for_acceptance(screen, stored)
+    }
+
     fn at_return(screen: &str, typed: &Typed, stored: &StoredAgent) -> Self {
         let before = olo_agent_screen::codex_delivery(screen, "");
         let tail = echo_end(&typed.text);
@@ -605,6 +639,7 @@ impl FirstReturn {
             after: jiff::Timestamp::now().as_millisecond(),
             tail,
             old_tool,
+            banner_before: olo_agent_screen::codex_cybersecurity_filter(screen).is_some(),
             accepted: false,
         }
     }
@@ -848,7 +883,7 @@ impl ArmadaEngine {
     }
 
     /// The account's own person, as the sender of what the daemon puts in a queue for them.
-    fn own_person(&self) -> MessageEnvelope {
+    pub(super) fn own_person(&self) -> MessageEnvelope {
         use std::os::unix::fs::MetadataExt as _;
         MessageEnvelope::Human {
             user: olo_armada_proto::UserIdentity {
@@ -1254,15 +1289,18 @@ impl ArmadaEngine {
         // nudge given is said now, by whichever road. A reminder is the daemon's own words.)
         let key = (tree.to_owned(), handle.to_owned());
         self.unknown_screen_moved(&key);
-        if items.iter().any(|i| matches!(i.kind, InboxKind::Message | InboxKind::HarnessHandover | InboxKind::Unknown)) {
-            self.keep_going_heard(&key);
-        } else if items.iter().any(|i| i.kind == InboxKind::KeepGoing) {
-            self.keep_going_given(&key);
+        let stored = self.db.get_agent(tree, handle).ok();
+        let suppress_keep_going = stored.as_ref().is_some_and(|ag| self.on_codex_filter_delivery(ag, items));
+        if !suppress_keep_going {
+            if items.iter().any(|i| matches!(i.kind, InboxKind::Message | InboxKind::HarnessHandover | InboxKind::Unknown)) {
+                self.keep_going_heard(&key);
+            } else if items.iter().any(|i| i.kind == InboxKind::KeepGoing) {
+                self.keep_going_given(&key);
+            }
         }
         // (New words for it begin a turn, as a prompt does, by whichever road they came: what
         // auto mode refused before them is put away, and the next refusal is told again. Not
         // a reminder given again, words it had before, nor a harness's own command.)
-        let stored = self.db.get_agent(tree, handle).ok();
         if let Some(stored) = &stored
             && items.iter().any(|i| begins_a_turn(i, stored.manifest.cli))
         {
@@ -1275,33 +1313,41 @@ impl ArmadaEngine {
             self.broadcast(olo_armada_proto::ServerPush::RemindersChanged { tree_id: tree.to_owned(), handle: handle.to_owned() });
         }
         let agent_id = stored.map(|a| a.agent_id);
-        let from = match first.kind {
-            InboxKind::KeepGoing => "Keep It Going".to_owned(),
-            InboxKind::JobEnded
-            | InboxKind::PinSourceFailed
-            | InboxKind::BoardDismissed
-            | InboxKind::JobAsking
-            | InboxKind::PressUnanswered
-            | InboxKind::AgentScreenStalled
-            | InboxKind::AgentQuestion
-            | InboxKind::Elevation => "Olo Agent Armada".to_owned(),
-            _ => sender_words(&first.envelope),
+        let from = if super::codex_filter_handover::is_daemon_session_handover(first) {
+            "Olo Agent Armada".to_owned()
+        } else {
+            match first.kind {
+                InboxKind::KeepGoing => "Keep It Going".to_owned(),
+                InboxKind::JobEnded
+                | InboxKind::PinSourceFailed
+                | InboxKind::BoardDismissed
+                | InboxKind::JobAsking
+                | InboxKind::PressUnanswered
+                | InboxKind::AgentScreenStalled
+                | InboxKind::AgentQuestion
+                | InboxKind::Elevation => "Olo Agent Armada".to_owned(),
+                _ => sender_words(&first.envelope),
+            }
         };
-        let what = match first.kind {
-            InboxKind::Reminder if first.after_compaction => "a reminder again after compaction",
-            InboxKind::Reminder if first.reminder_of.is_some() => "a reminder again",
-            InboxKind::Reminder => "a reminder",
-            InboxKind::KeepGoing => "Keep It Going's nudge",
-            InboxKind::JobEnded => "a job's end",
-            InboxKind::PinSourceFailed => "a pin's source failing",
-            InboxKind::BoardDismissed => "word of board items taken off",
-            InboxKind::JobAsking => "a job asking",
-            InboxKind::PressUnanswered => "a reminder of presses unanswered",
-            InboxKind::AgentScreenStalled => "word of an agent holding messages on an unknown screen",
-            InboxKind::AgentQuestion => "a question from an agent",
-            InboxKind::Elevation => "word of your sudo elevation",
-            InboxKind::HarnessHandover => "a harness handover",
-            InboxKind::Message | InboxKind::Unknown => "a message",
+        let what = if super::codex_filter_handover::is_daemon_session_handover(first) {
+            "a session handover"
+        } else {
+            match first.kind {
+                InboxKind::Reminder if first.after_compaction => "a reminder again after compaction",
+                InboxKind::Reminder if first.reminder_of.is_some() => "a reminder again",
+                InboxKind::Reminder => "a reminder",
+                InboxKind::KeepGoing => "Keep It Going's nudge",
+                InboxKind::JobEnded => "a job's end",
+                InboxKind::PinSourceFailed => "a pin's source failing",
+                InboxKind::BoardDismissed => "word of board items taken off",
+                InboxKind::JobAsking => "a job asking",
+                InboxKind::PressUnanswered => "a reminder of presses unanswered",
+                InboxKind::AgentScreenStalled => "word of an agent holding messages on an unknown screen",
+                InboxKind::AgentQuestion => "a question from an agent",
+                InboxKind::Elevation => "word of your sudo elevation",
+                InboxKind::HarnessHandover => "a harness handover",
+                InboxKind::Message | InboxKind::Unknown => "a message",
+            }
         };
         let more = if items.len() > 1 { format!(" (and {} more)", items.len() - 1) } else { String::new() };
         let road_words = road.said();
@@ -1697,6 +1743,9 @@ impl ArmadaEngine {
             self.keep_for_codex_picker(stored);
             return Some(KeptBecause::CodexWaitMenu);
         }
+        if self.codex_filter_in_flight(&key) {
+            return Some(KeptBecause::BehindKept);
+        }
         // Claim before taking anything from the database. Two concurrent
         // sends could otherwise take successive batches and write the later
         // one first. Never wait here on the watcher or on another sender.
@@ -1720,13 +1769,18 @@ impl ArmadaEngine {
         }
         let at_limit = matches!(now, olo_armada_proto::AgentState::QuotaExhausted { .. });
         let out_of_quota = self.out_of_quota(now);
+        let content_filtered = matches!(now, olo_armada_proto::AgentState::ContentFiltered { .. });
         // (Codex's reminders kept again as it compacted wait for its next turn's start, whose
         // hook gives them with no turn of their own (C5), where its hooks were given and have
         // answered in this run: what is behind them is typed meanwhile.)
         let at_turn_start = stored.lineage.started_with.as_ref().is_some_and(|with| with.codex_hooks)
             && self.run_hooks(&key, |run| run.last_report.is_some()) == Some(true);
         let supervisors = if out_of_quota && crate::harness::screen_agent(stored.manifest.cli).is_some() { self.supervisor_mail(tree, handle, &kept) } else { Default::default() };
-        let of = |item: &InboxItem| (!out_of_quota || persons_message(item) || supervisors.contains(&item.id)) && !(at_turn_start && after_compaction(item));
+        let of = |item: &InboxItem| {
+            (!out_of_quota || persons_message(item) || supervisors.contains(&item.id))
+                && (!content_filtered || persons_message(item))
+                && !(at_turn_start && after_compaction(item))
+        };
         let head = kept.iter().find(|item| of(item)).unwrap_or(first);
         let command = given_as_command(head, stored.manifest.cli);
         if stored.manifest.cli == CliKind::Pi && head.kind == InboxKind::HarnessHandover && !crate::harness::pi_empty_editor(screen) {
@@ -1751,6 +1805,9 @@ impl ArmadaEngine {
         }
         if out_of_quota && !kept.iter().any(of) {
             return Some(KeptBecause::OutOfQuota);
+        }
+        if content_filtered && !kept.iter().any(of) {
+            return Some(KeptBecause::NoPrompt);
         }
         // (Its prompt first, and a person's words in its field, as they are drawn, said as
         // theirs; then the one rule, of the same screen.)

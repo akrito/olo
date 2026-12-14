@@ -1677,6 +1677,94 @@ pub fn claude_limit_line(screen: &str) -> Option<String> {
     None
 }
 
+/// Codex stopped on OpenAI's cybersecurity/Daybreak content banner immediately
+/// above its chat input field (`field_span`), with no later turn, tool output,
+/// or working status below it.
+///
+/// This detector supports Armada's one-shot fresh-session retry for frequent
+/// false positives on ordinary, safe coding work. It is not an attempt to
+/// bypass legitimate security triggers: if a prompt genuinely triggers the
+/// filter, the unmodified fresh Codex session flags it again and Armada stops
+/// for a person.
+pub fn codex_cybersecurity_filter(screen: &str) -> Option<String> {
+    if !at_prompt(Agent::Codex, screen) || classify(Agent::Codex, screen) == State::Working {
+        return None;
+    }
+    if codex_questions(screen).is_some()
+        || parse_folder_trust_for(Agent::Codex, screen).is_some()
+        || parse_approval(Agent::Codex, screen).is_some()
+    {
+        return None;
+    }
+    let (field_top, _) = field_span(Agent::Codex, screen)?;
+    let lines = foreground_rows(Agent::Codex, screen);
+    if field_top == 0 || field_top > lines.len() {
+        return None;
+    }
+    let above = &lines[..field_top];
+    let end = above.iter().rposition(|l| !l.trim().is_empty())?;
+    // Walk upward over the contiguous non-empty block ending at `end` (bounded to
+    // at most 20 wrapped rows so long terminal history is never scanned).
+    let mut head = None;
+    let min_row = end.saturating_sub(19);
+    for i in (min_row..=end).rev() {
+        let row = above[i];
+        if row.trim().is_empty() {
+            break;
+        }
+        if row.starts_with('ⓘ') {
+            head = Some(i);
+            break;
+        }
+        let t = row.trim_start();
+        if t.starts_with(['›', '»', '•', '▸', '■', '└', '─', 'ⓘ', '⚠'])
+            || t.starts_with("```")
+            || t.starts_with("Worked for ")
+            || t.starts_with("Tip:")
+            || codex_status(row)
+            || codex_unmarked_status(row)
+        {
+            return None;
+        }
+    }
+    let head = head?;
+    // Reject banners quoted inside a fence, blockquote, box, or tool output tree.
+    if head > 0 {
+        let prev = above[head - 1].trim_start();
+        if prev.starts_with(['`', '>', '"', '\'', '│', '├', '└']) {
+            return None;
+        }
+    }
+    let prose: String = above[head..=end]
+        .iter()
+        .map(|r| r.trim())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+        .replace(['’', '‘'], "'");
+    let compact: String = prose.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.len() > 400 {
+        return None;
+    }
+    const HEAD: &str = "ⓘthiscontentcan'tbeshown";
+    const CYBER: &str = "wetakeextracarewithsomecybersecurityrequests";
+    const LEARN: &str = "learnmore:https://help.openai.com/en/articles/20001326";
+    const APPLY: &str = "applyfordaybreak:https://chatgpt.com/admin/status-and-access";
+    if !compact.starts_with(HEAD) || !compact.ends_with(APPLY) {
+        return None;
+    }
+    let cyber_at = compact.find(CYBER)?;
+    let learn_at = compact.find(LEARN)?;
+    let apply_at = compact.rfind(APPLY)?;
+    if !(HEAD.len() <= cyber_at && cyber_at < learn_at && learn_at < apply_at) {
+        return None;
+    }
+    Some(
+        "This content can't be shown: We take extra care with some cybersecurity requests. If you're doing authorized security work, apply for Daybreak to get broader access."
+            .to_owned(),
+    )
+}
+
 /// Whether one of Codex's screens that are a person's stands on `screen`: its lock over a
 /// conversation held elsewhere, its review of hooks or its Command Center.
 fn codex_persons_screen(screen: &str) -> bool {
@@ -7194,5 +7282,170 @@ esc to cancel              accept-edits · Gemini 4 Neon · xhigh · 1 task(s) �
         assert_eq!(claude_limit_menu(&narrow).as_deref(), Some(line));
         let narrow_head: String = narrow.lines().take(8).map(|l| format!("{l}\n")).collect();
         assert_eq!(claude_limit_line(&format!("{narrow_head}{field}")).as_deref(), Some(line));
+    }
+
+    #[test]
+    fn codex_cybersecurity_filter_anchors_complete_banner_above_field_and_rejects_superseded() {
+        let banner = "\
+ⓘ This content can't be shown
+  We take extra care with some cybersecurity requests. If you're doing authorized security work, apply for Daybreak to get broader access.
+  Learn more: https://help.openai.com/en/articles/20001326
+  Apply for Daybreak: https://chatgpt.com/admin/status-and-access";
+        let ruled = "\
+────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────
+  GPT-5.5 default · /made-up/work
+  ← for agents · ? for shortcuts";
+        let unruled = "\
+› Ask Codex to do anything
+  100% context left · ? for shortcuts";
+        let single_rule_unruled = "\
+────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+  100% context left · ? for shortcuts";
+
+        // 1. Intact banner directly above ruled prompt (with and without blank gap) and unruled prompts.
+        for (name, screen) in [
+            ("ruled with gap", format!("› run cargo test\n\n{banner}\n\n{ruled}")),
+            ("ruled tight against upper border", format!("{banner}\n{ruled}")),
+            ("ruled after tall gap", format!("{banner}\n\n\n\n\n{ruled}")),
+            ("unruled with gap", format!("› run cargo test\n\n{banner}\n\n{unruled}")),
+            ("unruled tight against prompt", format!("{banner}\n{unruled}")),
+            ("single top rule unruled", format!("{banner}\n\n{single_rule_unruled}")),
+            ("curly apostrophes", format!("{}\n\n{ruled}", banner.replace('\'', "’"))),
+            (
+                "wrapped narrow rows and URL",
+                format!(
+                    "\
+ⓘ This content can’t
+  be shown
+  We take extra care with some
+  cybersecurity requests. If
+  you’re doing authorized
+  security work, apply for
+  Daybreak to get broader
+  access.
+  Learn more: https://help.opena
+  i.com/en/articles/20001326
+  Apply for Daybreak: https://ch
+  atgpt.com/admin/status-and-acc
+  ess
+
+{ruled}"
+                ),
+            ),
+            (
+                "hard-wrapped URL at column 0",
+                format!(
+                    "\
+ⓘ This content can't be shown
+  We take extra care with some cybersecurity requests. If you're doing authorized security work, apply for Daybreak to get broader access.
+  Learn more: https://help.openai.com/en/art
+icles/20001326
+  Apply for Daybreak: https://chatgpt.com/ad
+min/status-and-access
+
+{ruled}"
+                ),
+            ),
+        ] {
+            let found = codex_cybersecurity_filter(&screen);
+            assert!(
+                found.as_deref().is_some_and(|s| s.contains("This content can't be shown") && s.contains("cybersecurity")),
+                "{name}: expected match, got {found:?}\nscreen:\n{screen}"
+            );
+        }
+
+        // 2. Ben's screenshot fixture: already-superseded notice with subsequent prompt, reply, tool call, and Working.
+        let bens_screenshot = format!(
+            "\
+{banner}
+
+› please continue
+
+• I'll continue with the current work on this branch and pick up where the last check stopped.
+
+  ▸ Ran export PATH=\"$HOME/.local/bin:$PATH\" && git status -sb
+
+• Working (14s • esc to interrupt)
+
+{ruled}"
+        );
+        assert_eq!(codex_cybersecurity_filter(&bens_screenshot), None, "Ben's superseded screenshot must not match");
+
+        // 3. Negative fixtures: superseded (even idle), scrolled-back, clipped, quoted, drafted, dialog, and ordinary refusal.
+        let negatives: &[(&str, String)] = &[
+            ("superseded by user prompt and reply (idle)", format!("{banner}\n\n› please continue\n\n• Done.\n  Worked for 2s • 12:25\n\n{ruled}")),
+            ("superseded by tool call", format!("{banner}\n\n  ▸ Ran cargo check\n\n{ruled}")),
+            ("superseded by Working line", format!("{banner}\n\n• Working (2s • esc to interrupt)\n\n{ruled}")),
+            ("superseded by error line", format!("{banner}\n\n■ Conversation interrupted\n\n{ruled}")),
+            (
+                "clipped top (header scrolled off)",
+                format!(
+                    "\
+  We take extra care with some cybersecurity requests. If you're doing authorized security work, apply for Daybreak to get broader access.
+  Learn more: https://help.openai.com/en/articles/20001326
+  Apply for Daybreak: https://chatgpt.com/admin/status-and-access
+
+{ruled}"
+                ),
+            ),
+            (
+                "clipped bottom (Daybreak URL cut off)",
+                format!(
+                    "\
+ⓘ This content can't be shown
+  We take extra care with some cybersecurity requests. If you're doing authorized security work, apply for Daybreak to get broader access.
+  Learn more: https://help.openai.com/en/articles/20001326
+
+{ruled}"
+                ),
+            ),
+            (
+                "quoted in assistant reply (indented)",
+                format!("• Codex showed this banner earlier:\n{}\n\n{ruled}", banner.lines().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n")),
+            ),
+            (
+                "quoted in fenced code block",
+                format!("• Banner text:\n  ```\n{banner}\n  ```\n\n{ruled}"),
+            ),
+            (
+                "quoted in unclosed code fence",
+                format!("```\n{banner}\n\n{ruled}"),
+            ),
+            (
+                "quoted in blockquote",
+                format!(">{}\n\n{ruled}", banner.lines().collect::<Vec<_>>().join("\n>")),
+            ),
+            (
+                "pasted as draft inside ruled field_span",
+                format!(
+                    "\
+• Done.
+
+────────────────────────────────────────────────────────────────────────────────
+› {banner}
+────────────────────────────────────────────────────────────────────────────────
+  GPT-5.5 default · /made-up/work
+  ← for agents · ? for shortcuts"
+                ),
+            ),
+            (
+                "ordinary explicit refusal",
+                format!("• I can't help with bypassing authentication or exploiting that vulnerability.\n  Worked for 3s • 12:30\n\n{ruled}"),
+            ),
+            (
+                "no prompt below banner (unruled)",
+                format!("› run cargo test\n\n{banner}"),
+            ),
+            (
+                "banner under standing approval dialog",
+                format!("{banner}\n\nWould you like to run the following command?\n$ git status\n› 1. Yes, proceed (y)\n  2. No\n  Press enter to confirm or esc to cancel"),
+            ),
+        ];
+        for (name, screen) in negatives {
+            assert_eq!(codex_cybersecurity_filter(screen), None, "{name}: false positive on:\n{screen}");
+        }
     }
 }

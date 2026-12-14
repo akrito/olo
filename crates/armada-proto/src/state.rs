@@ -216,7 +216,7 @@ impl AgentState {
         !matches!(self, Self::Stopped | Self::Exited { .. } | Self::Done)
     }
 
-    /// True when an approval, question, slow-response menu, or auth prompt needs attention.
+    /// True when an approval, question, slow-response menu, auth prompt, quota stop, content filter stop, or resume mismatch needs attention.
     pub fn needs_attention(&self) -> bool {
         matches!(
             self,
@@ -226,6 +226,7 @@ impl AgentState {
                 | Self::SlowResponseMenu { .. }
                 | Self::AuthExpired { .. }
                 | Self::QuotaExhausted { .. }
+                | Self::ContentFiltered { .. }
                 | Self::ResumeMismatch { .. }
         )
     }

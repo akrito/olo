@@ -189,6 +189,59 @@ impl ArmadaEngine {
             place: None,
         };
         let envelope = self.verified_envelope(caller, &claim, None)?;
+        let (new, _handover) = self.commit_fresh_handover(old, &envelope, ConversationChange::Harness, held, |new| {
+            let manifest = &mut new.manifest;
+            manifest.cli = preview.target.cli;
+            manifest.model.clone_from(&preview.target.model);
+            manifest.effort = preview.target.effort;
+            manifest.flags.clear();
+            manifest.env.retain(|key, _| !source_env(key));
+            manifest.provider_account = None;
+            if preview.auto_approve_off {
+                manifest.policy.auto_approve = false;
+            }
+            if preview.removed.allow_rules > 0 {
+                manifest.policy.auto_allow.clear();
+            }
+            if preview.token_pool_off {
+                manifest.policy.allow_token_pool = false;
+            }
+            if preview.account_connectors_off {
+                manifest.policy.account_mcp = false;
+            }
+        })?;
+        // A manual harness change by a person or lead begins an explicit new run,
+        // clearing any open Codex content-filter handover episode.
+        self.clear_codex_filter_episode(&tree, &handle);
+        self.harness_changed(caller, actor, &new, preview);
+        self.start_held(&tree, &handle, caller, held, actor).map(ResponseData::Agent).map_err(|(code, why)| {
+            (code, format!("{handle}'s harness was changed. The handover is kept for its next start. {why}"))
+        })
+    }
+
+    /// Stop an active agent run and commit a same-harness fresh session with a
+    /// neutral transcript handover while keeping all harness settings intact
+    /// (`cli`, `model`, `effort`, `flags`, `env`, `provider_account`, and `policy`).
+    ///
+    /// Used by `codex_filter_handover` to give a Codex agent one clean retry in an
+    /// unmodified fresh session after a frequent false positive on legitimate work,
+    /// without attempting to bypass genuine security blocks (which flag again in the
+    /// fresh session and stop for a person).
+    pub(super) fn fresh_same_harness_handover(
+        &self, old: StoredAgent, envelope: &MessageEnvelope, held: &mut RunHeld<'_>,
+    ) -> Result<(StoredAgent, olo_armada_proto::InboxItem), Refusal> {
+        self.commit_fresh_handover(old, envelope, ConversationChange::New, held, |_| {})
+    }
+
+    /// Shared stop, transcript snapshot, handover commit, and lineage reset used by
+    /// both cross-harness replacement (`take_over`) and same-harness fresh-session
+    /// handover (`fresh_same_harness_handover`).
+    fn commit_fresh_handover(
+        &self, old: StoredAgent, envelope: &MessageEnvelope, change: ConversationChange, held: &mut RunHeld<'_>,
+        mutate_manifest: impl FnOnce(&mut StoredAgent),
+    ) -> Result<(StoredAgent, olo_armada_proto::InboxItem), Refusal> {
+        let (tree, handle) = (old.manifest.tree_id.clone(), old.manifest.handle.clone());
+        let dbe = |e: crate::db::DbError| e.refusal();
         self.withdraw_start(held);
         self.stop_run_held(&tree, &handle, old.manifest.cli, &old.state);
         let at = now_ms();
@@ -215,9 +268,8 @@ impl ArmadaEngine {
             left.transcript_path.clone_from(path);
         }
         let body = handover_words(&old, at, record.as_ref().map(|(_, path)| path), copy.as_ref());
-        let (new, handover) = self.db.commit_handover(&old, &envelope, |reminders| with_reminders(body, reminders), |new| {
-            let manifest = &mut new.manifest;
-            let cli = manifest.cli;
+        let (new, handover) = self.db.commit_handover(&old, envelope, |reminders| with_reminders(body, reminders), |new| {
+            let cli = new.manifest.cli;
             let mut lineage = std::mem::take(&mut new.lineage);
             for (left, path) in lineage.left.iter_mut().zip(paths) {
                 left.cli.get_or_insert(cli);
@@ -225,45 +277,25 @@ impl ArmadaEngine {
             }
             lineage.conversation_id = record.as_ref().map(|(id, _)| id.clone());
             lineage.transcript_path = record.as_ref().map(|(_, path)| path.to_string_lossy().into_owned());
-            lineage.begin_afresh(ConversationChange::Harness, at, cli);
+            lineage.begin_afresh(change, at, cli);
             if let (Some(last), Some((path, _))) = (lineage.left.last_mut(), &copy) {
                 last.plain_copy = Some(path.to_string_lossy().into_owned());
             }
             new.lineage.left = lineage.left;
             new.lineage.prior_session_ids = lineage.prior_session_ids;
             new.lineage.opened_by_person = lineage.opened_by_person;
-            manifest.cli = preview.target.cli;
-            manifest.model.clone_from(&preview.target.model);
-            manifest.effort = preview.target.effort;
-            manifest.conversation_id = None;
-            manifest.flags.clear();
-            manifest.env.retain(|key, _| !source_env(key));
-            manifest.provider_account = None;
-            if preview.auto_approve_off {
-                manifest.policy.auto_approve = false;
-            }
-            if preview.removed.allow_rules > 0 {
-                manifest.policy.auto_allow.clear();
-            }
-            if preview.token_pool_off {
-                manifest.policy.allow_token_pool = false;
-            }
-            if preview.account_connectors_off {
-                manifest.policy.account_mcp = false;
-            }
+            new.manifest.conversation_id = None;
+            mutate_manifest(new);
             new.usage = Default::default();
             new.resources = Default::default();
         }).map_err(dbe).map_err(stopped)?;
         self.keep_long_text(&tree, &handle, &handover);
         self.mark_kept(&tree, &handle);
         self.told(&new);
-        self.harness_changed(caller, actor, &new, preview);
-        self.start_held(&tree, &handle, caller, held, actor).map(ResponseData::Agent).map_err(|(code, why)| {
-            (code, format!("{handle}'s harness was changed. The handover is kept for its next start. {why}"))
-        })
+        Ok((new, handover))
     }
 
-    fn handover_source(&self, old: &StoredAgent) -> Result<Option<(String, PathBuf)>, Refusal> {
+    pub(super) fn handover_source(&self, old: &StoredAgent) -> Result<Option<(String, PathBuf)>, Refusal> {
         let cli = old.manifest.cli;
         let id = old.lineage.conversation_id.as_ref().or(old.manifest.conversation_id.as_ref());
         let store = self.store_of(&old.manifest);

@@ -673,6 +673,28 @@ impl ArmadaEngine {
         });
     }
 
+    /// Standing per-handle lookup keys fetched past [`ACTIVITY_REACH`] on full pages:
+    /// unsure conversations and repeat or failed Codex content-filter stops waiting for a person.
+    pub(super) fn activity_choosing_keys(&self, tree: &str, agents: &HashMap<String, AgentNow>) -> Vec<String> {
+        agents
+            .values()
+            .filter(|a| a.unsure_at_ms.is_some())
+            .map(|a| format!("conversation:{}", a.handle))
+            .chain(
+                agents
+                    .values()
+                    .filter(|a| {
+                        matches!(a.state, AgentState::ContentFiltered { .. })
+                            || (!runs_again(Some(&a.state))
+                                && self
+                                    .codex_filter_episode(tree, &a.handle, &a.agent_id)
+                                    .is_some_and(|ep| ep.phase == super::codex_filter_handover::Phase::StoppedForHuman))
+                    })
+                    .map(|a| format!("codex_filter_handover:{}", a.handle)),
+            )
+            .collect()
+    }
+
     /// A page of `tree`'s Activity for `who` ([`Request::ActivityList`]). Every item the list
     /// reaches is known first by its event's Activity columns and the person's marks (read
     /// by their own index, never past them, whatever else the tree has done), so the counts
@@ -705,8 +727,7 @@ impl ArmadaEngine {
         // back it was: a decision under Decisions, an approval or a question its agent stands
         // on, a file. Past the reach, by what it is about.)
         if full {
-            // (An agent's conversation to choose, by its handle, as `activity_of` keys it.)
-            let choosing: Vec<String> = agents.values().filter(|a| a.unsure_at_ms.is_some()).map(|a| format!("conversation:{}", a.handle)).collect();
+            let choosing = self.activity_choosing_keys(tree, &agents);
             let standing: Vec<&str> = agents
                 .values()
                 .filter_map(|a| match &a.state {
@@ -1184,6 +1205,9 @@ impl ArmadaEngine {
                     screen_blank,
                     first_words: text(&ev, "first_words"),
                 });
+            }
+            EventKind::DaemonNotice if ev.payload.get("codex_filter_handover").and_then(|v| v.as_str()).is_some() => {
+                detail.body = text(&ev, "detail");
             }
             EventKind::AgentIdle => {
                 let msg = ev.last_message.clone().filter(|m| !m.trim().is_empty()).or_else(|| {
@@ -2024,6 +2048,24 @@ fn event_item(ev: &ArmadaEvent, now: &Now, words: bool) -> Option<ActivityItem> 
             let handle = ev.handle.clone()?;
             let wording = ev.payload["codex_rate_limit_menu"].as_str().filter(|_| words).map(|outcome| Box::new(W::CodexMenu { outcome: outcome.into() }));
             Some(ActivityItem { wording, target: ActivityTarget::Agent { handle }, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) })
+        }
+        EventKind::DaemonNotice if ev.payload.get("codex_filter_handover").and_then(|v| v.as_str()).is_some() => {
+            let handle = ev.handle.clone()?;
+            let outcome = ev.payload["codex_filter_handover"].as_str()?;
+            let line = crate::engine::hooks::one_line(&ev.summary, 200);
+            match outcome {
+                "handover" => Some(ActivityItem { line, wording: None, target: ActivityTarget::Agent { handle }, state: ActivityState::AsItStood, ..base(ev, ActivityKind::Agent) }),
+                "stopped" | "failed" => {
+                    let standing = now.agents.get(&handle).map(|a| &a.state);
+                    let open = match outcome {
+                        "stopped" => matches!(standing, Some(AgentState::ContentFiltered { .. })),
+                        _ => matches!(standing, Some(AgentState::ContentFiltered { .. })) || !runs_again(standing),
+                    };
+                    let state = if open { ActivityState::Open } else { ActivityState::Answered };
+                    Some(ActivityItem { line, wording: None, target: ActivityTarget::Agent { handle }, state, ..base(ev, ActivityKind::WantsYou) })
+                }
+                _ => None,
+            }
         }
         EventKind::JobFinished => {
             let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok()?;

@@ -179,6 +179,7 @@ impl ArmadaEngine {
             }
         };
         self.endpoints.retire(tree_id, handle);
+        self.clear_codex_filter_episode(tree_id, handle);
         // (Its pins' runs under way ended, and their sources taken off its pins, which stay.)
         let sources = self.sources_end_owner(tree_id, handle);
         // (The files on its pins gone, put there for the person by it: the pins stay.)

@@ -46,6 +46,8 @@ mod codex_choice;
 mod codex_effort;
 #[path = "codex_wait.rs"]
 mod codex_wait;
+#[path = "codex_filter_handover.rs"]
+mod codex_filter_handover;
 #[path = "elevation.rs"]
 mod elevation;
 #[path = "files.rs"]
@@ -424,6 +426,9 @@ pub struct ArmadaEngine {
     /// Keep It Going's count of each agent's nudges (`keep_going`), from `daemon_meta` the
     /// first time each is asked for.
     keep_going: Mutex<HashMap<(String, String), keep_going::Count>>,
+    /// Agents currently running an automatic Codex content-filter fresh-session handover
+    /// worker; durable episode state lives in SQLite `daemon_meta`.
+    codex_filter_in_flight: Arc<Mutex<HashSet<(String, String)>>>,
     /// Auto Approve's countdowns over each agent's boxes (`auto_answer`), and what wakes a
     /// hook held for one.
     auto_answers: Mutex<HashMap<(String, String), Vec<auto_answer::Countdown>>>,
@@ -1317,6 +1322,7 @@ impl ArmadaEngine {
             auto_allowed: Mutex::new(HashMap::new()),
             typists: Mutex::new(HashMap::new()),
             keep_going: Mutex::new(HashMap::new()),
+            codex_filter_in_flight: Arc::new(Mutex::new(HashSet::new())),
             auto_answers: Mutex::new(HashMap::new()),
             auto_answer_wake: olo_sync::Condvar::new(),
             agy_awaiting_chat: Mutex::new(HashMap::new()),
@@ -2402,6 +2408,7 @@ impl ArmadaEngine {
                         // whole.)
                         let mut record_changed = false;
                         let mut codex_reader = None;
+                        let mut codex_rollout_busy = false;
                         let mut record_turn_end = false;
                         let mut record_said: Option<String> = None;
                         if let Some(path) = eng.turn_record_path(&stored) {
@@ -2425,7 +2432,7 @@ impl ArmadaEngine {
                             if cli == CliKind::Codex {
                                 codex_reader = record.clone();
                             }
-                            let (under_way, untold) = record.map_or((false, None), |reader| {
+                            let (under_way, untold, rollout_busy) = record.map_or((false, None, false), |reader| {
                                 let mut record = reader.lock().unwrap_or_else(|e| e.into_inner());
                                 if cli == CliKind::Codex {
                                     record.codex_input((typings, sess.human_input()));
@@ -2447,12 +2454,16 @@ impl ArmadaEngine {
                                 }
                                 // An intermediate chunk can hold an old start or end.
                                 // Don't invent a Working to Idle transition from it.
+                                let busy = record.catching_up() || record.under_way_now();
                                 let under_way = if record.catching_up() { matches!(prev_state, AgentState::Working) } else { record.under_way_now() };
                                 // (Its end told at the look that reads it at rest, its words with it:
                                 // never an earlier turn's words for a turn its record doesn't hold.)
                                 let untold = if cli != CliKind::Codex && !under_way && at_rest { record.untold_end() } else { None };
-                                (under_way, untold)
+                                (under_way, untold, busy)
                             });
+                            if cli == CliKind::Codex {
+                                codex_rollout_busy = rollout_busy;
+                            }
                             // (Not where its limit's reset has passed with its line still over its
                             // prompt: Antigravity's record holds the turn its line ended, with no
                             // answer, under way for good; at rest it is idle.)
@@ -2462,9 +2473,12 @@ impl ArmadaEngine {
                             record_turn_end = untold.is_some();
                             record_said = untold.flatten();
                         }
+                        if eng.watch_codex_filter(&stored, &sess, &bottom, &mut next_state, codex_rollout_busy) == codex_filter_handover::WatchOutcome::HoldInFlight {
+                            continue;
+                        }
                         // (Seen working by its screen, before anything typed here makes it
                         // "working": what Keep It Going counts as work done.)
-                        if stored.manifest.policy.keep_going && matches!(next_state, AgentState::Working) {
+                        if stored.manifest.policy.keep_going && matches!(next_state, AgentState::Working) && !eng.codex_filter_suppresses_keep_going(&stored) {
                             eng.keep_going_worked(&stored);
                         }
                         // (Its harness's own prompt seen in this run, by the reader's own word, not
@@ -3085,7 +3099,18 @@ impl ArmadaEngine {
                         // terminal (see `deliver_message`).
                         // (Out of quota too: a person's message is given there, and the rest
                         // once its reset passes: `type_kept`.)
-                        if !persons_terminal(&stored) && matches!(next_state, AgentState::Idle | AgentState::Working | AgentState::QuotaExhausted { .. }) {
+                        let mut codex_clean_end_noted = false;
+                        let mut note_codex_clean_end = |next: &AgentState| {
+                            if !codex_clean_end_noted
+                                && !persons_terminal(&stored)
+                                && matches!(prev_state, AgentState::Working)
+                                && matches!(next, AgentState::Idle | AgentState::Done)
+                            {
+                                eng.on_codex_clean_turn_end(&stored, codex_rollout_busy, &bottom);
+                                codex_clean_end_noted = true;
+                            }
+                        };
+                        if !persons_terminal(&stored) && matches!(next_state, AgentState::Idle | AgentState::Working | AgentState::QuotaExhausted { .. } | AgentState::ContentFiltered { .. }) {
                             // (The whole screen, as `bottom` is: rows counted from what was
                             // read left a blank last row out, and with it the field's rule at
                             // the top of a screen drawn from its top.)
@@ -3093,24 +3118,43 @@ impl ArmadaEngine {
                             if matches!(agy_survey, AgySurveyLook::Acted | AgySurveyLook::WaitingAfterSkip | AgySurveyLook::WaitingForPerson) {
                                 eng.kept_behind_draft(&stored, None);
                                 eng.reset_unknown_screen_tries(&key);
+                                note_codex_clean_end(&next_state);
                             } else if eng.with_run(&key, |m| m.typed.is_some()) {
                                 let (screen, unfaint, drawn_since) = sess.screen_since_typed(u16::MAX);
                                 let answered = matches!(next_state, AgentState::Working) || (fresh_limit && drawn_since);
                                 eng.look_typed(&stored, &sess, &screen, &unfaint, drawn_since, answered);
                                 eng.reset_unknown_screen_tries(&key);
-                            } else if !kept().is_empty() {
-                                let (screen, unfaint) = now_read();
-                                let why = eng.type_kept(&stored, &next_state, &sess, &screen, &unfaint);
-                                // Sending a message does not prove the account has quota again.
-                                if why.is_none() && !eng.out_of_quota(&next_state) && eng.with_run(&key, |m| m.typed.is_some()) {
-                                    next_state = AgentState::Working;
-                                    eng.unknown_screen_moved(&key);
+                                // Confirm in-flight delivery BEFORE recording a clean turn end.
+                                // Also handle a fast Codex turn that already finished on screen
+                                // before the watch loop observed a separate Working tick.
+                                note_codex_clean_end(&next_state);
+                                if !codex_clean_end_noted
+                                    && matches!(next_state, AgentState::Idle | AgentState::Done)
+                                    && eng.with_run(&key, |m| {
+                                        m.typed.is_none() && m.codex_return.as_ref().is_some_and(|first| first.completed_turn(&screen))
+                                    })
+                                {
+                                    eng.on_codex_clean_turn_end(&stored, codex_rollout_busy, &bottom);
+                                    codex_clean_end_noted = true;
                                 }
-                                eng.kept_behind_draft(&stored, why);
-                                eng.kept_on_unknown_screen(&stored, &next_state, why, &screen, kept());
                             } else {
-                                eng.kept_behind_draft(&stored, None);
-                                eng.reset_unknown_screen_tries(&key);
+                                // Record a clean Codex turn end BEFORE `type_kept` can immediately
+                                // start the next turn for a queued follow-up message on this tick.
+                                note_codex_clean_end(&next_state);
+                                if !kept().is_empty() {
+                                    let (screen, unfaint) = now_read();
+                                    let why = eng.type_kept(&stored, &next_state, &sess, &screen, &unfaint);
+                                    // Sending a message does not prove the account has quota again.
+                                    if why.is_none() && !eng.out_of_quota(&next_state) && eng.with_run(&key, |m| m.typed.is_some()) {
+                                        next_state = AgentState::Working;
+                                        eng.unknown_screen_moved(&key);
+                                    }
+                                    eng.kept_behind_draft(&stored, why);
+                                    eng.kept_on_unknown_screen(&stored, &next_state, why, &screen, kept());
+                                } else {
+                                    eng.kept_behind_draft(&stored, None);
+                                    eng.reset_unknown_screen_tries(&key);
+                                }
                             }
                         } else if !persons_terminal(&stored) {
                             eng.reset_unknown_screen_tries(&key);
@@ -3144,6 +3188,7 @@ impl ArmadaEngine {
                             && matches!(next_state, AgentState::Idle)
                             && stored.wait_state == WaitState::Working
                             && !matches!(stored.state, AgentState::Draining { .. } | AgentState::Paused { .. })
+                            && !eng.codex_filter_suppresses_keep_going(&stored)
                             && may_type()
                         {
                             let now = eng.clock_ms();
@@ -3210,6 +3255,9 @@ impl ArmadaEngine {
                         let turn_finished = !persons_terminal(&stored) && (matches!(prev_state, AgentState::Working) || record_turn_end) && matches!(next_state, AgentState::Idle | AgentState::Done);
                         if turn_finished {
                             eng.with_run(&key, |marks| marks.turn_end_told = true);
+                            if !codex_clean_end_noted {
+                                eng.on_codex_clean_turn_end(&stored, codex_rollout_busy, &bottom);
+                            }
                         }
                         let mut hold_turn_end = false;
                         // (Its conversation, at each turn's end until it is recorded: none sure is
@@ -8586,6 +8634,9 @@ impl ArmadaEngine {
             self.keep_for_codex_picker(ag);
             return Ok(receipt(DeliveryStatus::StoredInInbox, None, Some(KeptBecause::CodexWaitMenu)));
         }
+        if self.codex_filter_in_flight(&key) {
+            return Ok(receipt(DeliveryStatus::StoredInInbox, None, Some(KeptBecause::BehindKept)));
+        }
         if ag.state.on_box() {
             // (Behind a person's own screen it waits on no approval: said so, for the
             // words a sender reads.)
@@ -9985,6 +10036,7 @@ impl ArmadaEngine {
             marks.person_input = sess.human_input();
             marks.person_typed_at = Some(self.clock_at());
         });
+        self.on_codex_human_terminal_input(&sess.tree_id, &sess.handle);
     }
 }
 
@@ -10142,6 +10194,8 @@ pub(crate) mod tests {
     mod login_tests;
     #[path = "codex_wait_tests.rs"]
     mod codex_wait_tests;
+    #[path = "codex_filter_handover_tests.rs"]
+    mod codex_filter_handover_tests;
     mod tree_restore;
     use super::*;
     use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, InboxKind, PresenceEntry, TreeManifest, UserIdentity, UserProfile, WaitState};

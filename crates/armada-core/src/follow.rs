@@ -819,6 +819,7 @@ impl ArmadaEngine {
             })
             .map_err(dbe)?;
         let _ = self.db.record_audit(caller.user.as_ref(), "session_use", &format!("{tree_id}/{handle}"), json!({ "from": from, "to": chosen }));
+        self.clear_codex_filter_episode(tree_id, handle);
         let said = match &chosen {
             Some(id) if from.as_deref() == Some(id) => format!("{handle} resumes {id} at its next start, as recorded: a person chose it"),
             Some(id) => format!(
@@ -994,6 +995,7 @@ impl ArmadaEngine {
             &format!("{tree_id}/{handle}"),
             json!({ "conversation_id": conversation_id, "same_file": imported.same_file, "record": imported.transcript_path }),
         );
+        self.clear_codex_filter_episode(tree_id, handle);
         let how = if imported.same_file { "imported where it already was: its record is pointed at it, the file left as it is" } else { "imported" };
         let before = from.as_deref().filter(|f| *f != conversation_id).map(|f| format!(" The one before, {f}, is kept in its history.")).unwrap_or_default();
         let _ = self.emit(

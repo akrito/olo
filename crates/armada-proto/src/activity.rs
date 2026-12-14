@@ -707,6 +707,12 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
             Some((act::AGENT, format!("host_update:updated:{target}")))
         }
         K::DaemonNotice if text("codex_rate_limit_menu").is_some() => Some((act::AGENT, format!("codex_rate_limit_menu:{}", handle?))),
+        K::DaemonNotice if text("codex_filter_handover").as_deref() == Some("handover") => {
+            Some((act::AGENT, format!("codex_filter_handover:{}", handle?)))
+        }
+        K::DaemonNotice if matches!(text("codex_filter_handover").as_deref(), Some("stopped" | "failed")) => {
+            Some((act::WANTS, format!("codex_filter_handover:{}", handle?)))
+        }
         K::DaemonNotice if text("port_change").is_some() => Some((act::AGENT, text("port_change")?)),
         K::DaemonNotice if text("vault_signature").is_some() => Some((act::AGENT, text("vault_signature")?)),
         K::DaemonNotice if text("vault_share_expired").is_some() || text("vault_share_refused").is_some() => {
