@@ -10217,6 +10217,10 @@ lint at a time).
   1Password. Olo provides its own `op`
   link only while `manager` is `"olo"` and `op_cli` is set. Switching
   managers keeps the choice. Programs can still open Olo Passwords.
+  Weather reads an `op://` reference from the manager chosen: from
+  1Password through its app (`onepassword::resolve_here`) when
+  `manager` is `"1password"`. A key Weather kept itself stays in Olo
+  Passwords, where it was kept.
 * At sign-in, olo-session keeps any inherited `SSH_AUTH_SOCK`, even
   an empty value. Otherwise, if `security.passwords.ssh_agent` is on,
   it sets the socket for this display's Olo Passwords or
@@ -32617,6 +32621,15 @@ each app and unlocks itself; users turn on Settings ▸ Developer ▸ Integrate
 with other apps. Service-account (token) access is not implemented: that
 needs 1Password's closed core.
 
+`onepassword::resolve_here(reference, integration, version)` reads a
+reference's secret for an app that has no account of its own to name
+(Weather's key with 1Password chosen): each account `accounts::local()`
+lists, in turn, until one has the vault and item, the first error if
+none does, `NoAccount` if none is signed in. It stops at
+`DesktopAppUnavailable` or `ConnectionDropped` (the person declined),
+so the person isn't asked again for another account.
+`OLO_1PASSWORD_SOCKET` points it at a stand-in.
+
 `onepassword::accounts::local()` lists the accounts signed in to the
 app (name, email, sign-in address, UUID) from the summaries in its
 `1password.sqlite` (`~/.config/1Password`, or the Flatpak's;
@@ -35817,13 +35830,21 @@ next start if it couldn't be). `OLO_WEATHER_TOMORROW_URL`,
 `OLO_WEATHER_GEOCODE_URL`, `OLO_WEATHER_ADDRESS_URL` and
 `OLO_WEATHER_ZONE_URL` point them elsewhere (tests).
 
-**The key** (`key.rs`), always in Passwords: typed once in File ▸ Data
-Provider… and kept as Weather's own Password item ("Weather: tomorrow.io
-API key", `KeepSecret`, read back with `Secrets`), or a secret reference
-to one already there (`op://vault/item/[section/]field`, read with
-`Reference`, which Passwords answers once the person allows Weather
-that secret: "The keychain"). Either waits for Passwords to be
-unlocked. The key is held in memory while Weather runs, zeroed when
+**The key** (`key.rs`): typed once in File ▸ Data Provider… and kept
+as Weather's own Password item in Olo Passwords ("Weather: tomorrow.io
+API key", `KeepSecret`, read back with `Secrets`), or a secret
+reference to one already in the password manager chosen in Preferences
+▸ Security (`op://vault/item/[section/]field`). With Olo Passwords
+chosen, the reference is read with `Reference`, which Passwords answers
+once the person allows Weather that secret ("The keychain"). With
+1Password chosen, it is read from the 1Password app
+(`onepassword::resolve_here`, as "Olo Weather"), which asks the person
+whether to allow Weather; the Data Provider dialog and the fetch's
+"Waiting for 1Password…" name 1Password then. Weather asks app_server
+which manager is chosen each time it reads the key (`key::manager_now`)
+and follows a change while it runs: a reference refused by the manager
+chosen before is read again from the new one. Either waits for the
+manager to be unlocked. The key is held in memory while Weather runs, zeroed when
 dropped, and written nowhere else. With no key, the forecast's place
 says what's needed and offers Give a Key….
 
@@ -35853,8 +35874,12 @@ key and tries again when the counter or the key source changes. If
 Passwords was not running, the same counter lets the widget try again
 as soon as Passwords unlocks. The 15-minute retry still covers a missed
 notification. Unlocking does not shorten the wait after a denial. A
-fresh forecast from the app still appears immediately. Tests can use
-the "demo" provider for a forecast without a key.
+fresh forecast from the app still appears immediately. A widget never
+asks 1Password for a reference, because 1Password would show the
+person a window to allow or unlock it. With 1Password chosen, the
+widget shows the app's forecasts and asks the person to open Weather
+once they are 30 minutes old. Tests can use the "demo" provider for a
+forecast without a key.
 
 **A place's own name** (Ben, 2026-11-15: "in the weather app i should
 be able to set custom names for places i've added"): File ▸ Rename

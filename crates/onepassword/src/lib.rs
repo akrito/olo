@@ -47,6 +47,10 @@ pub enum Error {
     DesktopAppUnavailable,
     #[error("the 1Password app dropped the connection. Make sure it is running and Settings > Developer > Integrate with other apps is on")]
     ConnectionDropped,
+    /// No account is signed in to the 1Password app on this computer
+    /// ([`resolve_here`]).
+    #[error("no account is signed in to the 1Password app on this computer")]
+    NoAccount,
     /// The app's session for this client ended (locked, or the
     /// authorisation lapsed); calls retry once on a fresh client.
     #[error("{0}")]
@@ -90,6 +94,32 @@ impl Error {
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// The secret `reference` points to, read through the 1Password app on
+/// this computer for the app named `integration`. 1Password shows that
+/// name when it asks the person whether to allow the app. The reference
+/// names no account, so the accounts signed in to the app are tried in
+/// turn ([`accounts::local`]) until one has its vault and item. When the
+/// app can't be reached, or drops the connection because the person
+/// declined, no other account is tried, so the person isn't asked again.
+/// `OLO_1PASSWORD_SOCKET` names a stand-in app's socket (tests).
+pub fn resolve_here(reference: &str, integration: &str, version: &str) -> Result<String> {
+    reference::validate(reference)?;
+    let accounts = accounts::local();
+    let socket = std::env::var("OLO_1PASSWORD_SOCKET").unwrap_or_else(|_| desktop::SOCKET.into());
+    let mut first = None;
+    for account in &accounts {
+        let resolved = Client::builder().desktop_app_integration(&account.uuid).integration_info(integration, version).desktop_socket(&socket).build().and_then(|c| c.secrets().resolve(reference));
+        match resolved {
+            Ok(secret) => return Ok(secret),
+            Err(e @ (Error::DesktopAppUnavailable | Error::ConnectionDropped)) => return Err(e),
+            Err(e) => {
+                first.get_or_insert(e);
+            }
+        }
+    }
+    Err(first.unwrap_or(Error::NoAccount))
+}
 
 /// Describes the client to 1Password (the app shows the integration's name
 /// when it asks to allow it).

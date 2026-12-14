@@ -48,6 +48,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![A recording error in German](2026-12-14/111856-camera-a-failed-capture-s-reason-in-the-person-s.png)
 
+### Weather reads its key from 1Password when it is chosen
+
+*10:57* — With 1Password chosen in Preferences ▸ Security ▸ Password Manager, Weather reads an op:// reference from the 1Password app, not from Olo Passwords, and Data Provider names 1Password.
+
+![Weather reads its key from 1Password when it is chosen](2026-12-14/105722-weather-reads-its-key-from-1password-when-it-is-.png)
+
 ### A camera that sends no picture
 
 *10:24* — If the camera sends no frames, Camera explains why it couldn’t save a video and leaves no empty file.

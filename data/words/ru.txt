@@ -30915,3 +30915,33 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 Пальцы вправо открывают следующее рабочее пространство и переходят вперёд.
+
+Waiting for Passwords…
+Ожидание Passwords…
+
+Waiting for 1Password…
+Ожидание 1Password…
+
+That secret is empty in 1Password.
+В 1Password это секретное значение пусто.
+
+Sign in to 1Password on this computer, then try again.
+Войдите в 1Password на этом компьютере и повторите попытку.
+
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+1Password закрыл соединение. Если появится запрос на доступ для Weather, нажмите «Разрешить» и повторите попытку.
+
+Open Weather to read its key from 1Password
+Откройте Weather, чтобы прочитать ключ из 1Password
+
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+Ссылка имеет вид op://vault/item/field. Её можно получить командой «Скопировать ссылку на секрет» в 1Password.
+
+Now: {}, in 1Password.
+Сейчас: {}, в 1Password.
+
+Use a key already in 1Password
+Использовать ключ из 1Password
+
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+Укажите ссылку из команды «Скопировать ссылку на секрет» в 1Password. 1Password спросит, разрешить ли доступ приложению Weather.

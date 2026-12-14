@@ -30075,3 +30075,33 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 手指向右移动会显示下一个工作区，并前进一页。
+
+Waiting for Passwords…
+正在等待 Passwords…
+
+Waiting for 1Password…
+正在等待 1Password…
+
+That secret is empty in 1Password.
+1Password 中的机密值为空。
+
+Sign in to 1Password on this computer, then try again.
+请在这台电脑上登录 1Password，然后重试。
+
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+1Password 已断开连接。如果它询问是否允许 Weather 访问，请选择“允许”，然后重试。
+
+Open Weather to read its key from 1Password
+打开 Weather 以从 1Password 读取密钥
+
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+引用格式为 op://vault/item/field。可在 1Password 中选择“复制密钥引用”获取。
+
+Now: {}, in 1Password.
+当前：{}，存放在 1Password 中。
+
+Use a key already in 1Password
+使用已存入 1Password 的密钥
+
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+在 1Password 中选择“复制密钥引用”获取此引用。1Password 会询问是否允许 Weather 访问。

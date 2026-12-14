@@ -30359,3 +30359,33 @@ Spazi di lavoro e pagine seguono le dita.
 
 Fingers to the right bring in the next workspace and go forward.
 Le dita verso destra portano lo spazio di lavoro successivo e vanno avanti.
+
+Waiting for Passwords…
+In attesa di Passwords…
+
+Waiting for 1Password…
+In attesa di 1Password…
+
+That secret is empty in 1Password.
+Il segreto è vuoto in 1Password.
+
+Sign in to 1Password on this computer, then try again.
+Accedi a 1Password su questo computer, poi riprova.
+
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+1Password ha chiuso la connessione. Se ha chiesto di autorizzare Weather, scegli Consenti e riprova.
+
+Open Weather to read its key from 1Password
+Apri Weather per leggere la chiave da 1Password
+
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+Un riferimento ha la forma op://vault/item/field. Per ottenerlo, scegli Copia riferimento al segreto in 1Password.
+
+Now: {}, in 1Password.
+Ora: {}, in 1Password.
+
+Use a key already in 1Password
+Usa una chiave già salvata in 1Password
+
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+Usa il riferimento ottenuto con Copia riferimento al segreto in 1Password. 1Password chiede se autorizzare Weather.

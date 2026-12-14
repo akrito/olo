@@ -144,6 +144,9 @@ pub enum Msg {
     /// A kept place's own name (Rename Place; empty: the name it was
     /// found as).
     RenamePlace(usize, String),
+    /// The password manager chosen in Preferences ▸ Security, now and
+    /// after each change.
+    Manager(olo_protocol::PasswordManager),
 }
 
 pub struct Weather {
@@ -151,6 +154,10 @@ pub struct Weather {
     demo: bool,
     pub entries: HashMap<String, Entry>,
     key: Option<Arc<Zeroizing<String>>>,
+    /// The password manager chosen, as app_server last said (None until
+    /// it has): for the words shown, as a fetch asks again before it
+    /// reads the key.
+    manager: Option<olo_protocol::PasswordManager>,
     fetches: u64,
     due: u64,
     /// Each range's own scroll (each keeps its place).
@@ -228,6 +235,7 @@ impl Weather {
             demo,
             entries: HashMap::new(),
             key: None,
+            manager: None,
             fetches: 0,
             due: 0,
             scrolls: [ScrollHandle::new(), ScrollHandle::new(), ScrollHandle::new()],
@@ -244,6 +252,17 @@ impl Weather {
             rename_dialog: None,
             locating: Default::default(),
         };
+        if !demo {
+            // (Told only of a change of manager, not of every setting.)
+            let to_view = cx.messenger();
+            let last = std::sync::Mutex::new(None);
+            olo_kit::settings::watch(move |s| {
+                let manager = s.security.passwords.manager;
+                if last.lock().unwrap_or_else(|e| e.into_inner()).replace(manager) != Some(manager) {
+                    to_view.send(Msg::Manager(manager));
+                }
+            });
+        }
         w.refresh(false, cx);
         w.locate_missing(cx);
         w
@@ -348,7 +367,7 @@ impl Weather {
         let provider = self.provider();
         let source = self.settings.key.clone();
         let held = self.key.clone();
-        let first = if held.is_none() && provider.needs_key() { "Waiting for Passwords…" } else { "Fetching…" };
+        let first = if held.is_none() && provider.needs_key() { key::waiting(&source, self.manager.unwrap_or_default()) } else { "Fetching…" };
         let entry = self.entries.entry(id.clone()).or_default();
         entry.fetching = Some((n, stop.clone(), first));
         let stage = cx.messenger();
@@ -357,7 +376,12 @@ impl Weather {
                 let (key, read) = match held {
                     Some(k) => (k, None),
                     None if !provider.needs_key() => (Arc::new(Zeroizing::new(String::new())), None),
-                    None => match key::read(provider, &source) {
+                    None => match key::read(provider, &source, {
+                        // (Asked here, as the watch may not have answered yet.)
+                        let manager = key::manager_now();
+                        stage.send(Msg::Stage(n, key::waiting(&source, manager)));
+                        manager
+                    }) {
                         Ok(k) => {
                             let k = Arc::new(k);
                             (k.clone(), Some(k))
@@ -501,7 +525,7 @@ impl Weather {
         if olo_kit::raise(self.key_dialog.as_ref()) {
             return;
         }
-        self.key_dialog = Some(dialogs::KeyDialog::open(self.settings.provider.clone(), self.settings.key.clone(), cx.messenger()));
+        self.key_dialog = Some(dialogs::KeyDialog::open(self.settings.provider.clone(), self.settings.key.clone(), self.manager.unwrap_or_default(), cx.messenger()));
     }
 
     /// Ask what's typed in the assistant's field.
@@ -765,6 +789,24 @@ impl View for Weather {
                 cx.invalidate();
             }
             Msg::RenamePlace(i, name) => self.rename_place(i, &name, cx),
+            Msg::Manager(manager) => {
+                let changed = self.manager.replace(manager).is_some_and(|before| before != manager);
+                // A reference refused by the manager chosen before is
+                // read again from the one chosen now.
+                if changed && matches!(self.settings.key, key::Source::Reference { .. }) && self.key.is_none() {
+                    let mut refused = false;
+                    for e in self.entries.values_mut() {
+                        if matches!(e.error, Some(Error::Key(_))) {
+                            e.error = None;
+                            e.retry_at = None;
+                            refused = true;
+                        }
+                    }
+                    if refused {
+                        self.refresh(true, cx);
+                    }
+                }
+            }
             Msg::Provider(provider, source) => {
                 let changed = provider != self.settings.provider || source != self.settings.key;
                 self.settings.provider = provider;
@@ -929,7 +971,7 @@ fn print(args: &[String]) -> std::process::ExitCode {
     let provider = provider::by_id(&settings.provider);
     let forecast = if fetch || provider::cached(provider, place).is_none() {
         let key = if provider.needs_key() {
-            match key::read(provider, &settings.key) {
+            match key::read(provider, &settings.key, key::manager_now()) {
                 Ok(k) => k,
                 Err(e) => {
                     eprintln!("olo-weather: {e}");

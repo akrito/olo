@@ -25,7 +25,10 @@ use std::{
     time::Duration,
 };
 
-use olo_protocol::glance::{Body, Entry, Glance, Request, Slot, Span, Timeline};
+use olo_protocol::{
+    PasswordManager,
+    glance::{Body, Entry, Glance, Request, Slot, Span, Timeline},
+};
 use zeroize::Zeroizing;
 
 use crate::{
@@ -48,7 +51,7 @@ pub fn serve() -> std::process::ExitCode {
     // provider follows: `olo_kit::glance::serve`.)
     let watched = vec![crate::settings_path(), provider::cache_dir(), olo_keychain::unlock_path()];
     let mut st = State::default();
-    olo_kit::glance::serve("weather", watched, move |asked| make(asked, demo, &mut st, provider::now()))
+    olo_kit::glance::serve("weather", watched, move |asked| make(asked, demo, &mut st, provider::now(), &key::manager_now))
 }
 
 #[derive(Default)]
@@ -64,8 +67,9 @@ struct State {
 }
 
 /// Every widget asked for, from the forecast (fetched first if it's old),
-/// and when to look again.
-fn make(asked: &[Request], demo: bool, st: &mut State, now: i64) -> (Vec<(u32, Timeline)>, Option<Duration>) {
+/// and when to look again. `manager` says which password manager is
+/// chosen, asked only when the key is to be read.
+fn make(asked: &[Request], demo: bool, st: &mut State, now: i64, manager: &dyn Fn() -> PasswordManager) -> (Vec<(u32, Timeline)>, Option<Duration>) {
     let settings: Settings =
         if demo { Settings { provider: "demo".into(), places: vec![Place::demo()], ..Settings::default() } } else { olo_kit::store::load(&crate::settings_path()).unwrap_or_default() };
     let say = |detail: &str| asked.iter().map(|r| (r.widget, message(detail, now))).collect::<Vec<_>>();
@@ -98,7 +102,7 @@ fn make(asked: &[Request], demo: bool, st: &mut State, now: i64) -> (Vec<(u32, T
             return locked();
         }
         st.waiting_at = None;
-        match fetch(provider, &settings, &place, st) {
+        match fetch(provider, &settings, &place, st, manager) {
             Ok(f) => {
                 provider::keep(&f, &place);
                 st.retry_at = None;
@@ -133,13 +137,13 @@ fn make(asked: &[Request], demo: bool, st: &mut State, now: i64) -> (Vec<(u32, T
     (made, Some(Duration::from_secs((next - now) as u64)))
 }
 
-fn fetch(provider: &'static dyn provider::Provider, settings: &Settings, place: &Place, st: &mut State) -> Result<Forecast, Error> {
+fn fetch(provider: &'static dyn provider::Provider, settings: &Settings, place: &Place, st: &mut State, manager: &dyn Fn() -> PasswordManager) -> Result<Forecast, Error> {
     let key = match &st.key {
         Some(k) => k.clone(),
         None if !provider.needs_key() => Arc::new(Zeroizing::new(String::new())),
         None if settings.key == key::Source::None => return Err(Error::Key(olo_kit::words::tr("Open Weather to set up its data provider").into())),
         None => {
-            let k = Arc::new(key::background(provider, &settings.key)?);
+            let k = Arc::new(key::background(provider, &settings.key, manager())?);
             st.key = Some(k.clone());
             k
         }
@@ -417,7 +421,7 @@ mod tests {
         save(key::Source::Kept);
         let mut state = State::default();
         let mut show = |now| {
-            let (rows, next) = make(&[ask("now", &[]), ask("hours", &[])], false, &mut state, now);
+            let (rows, next) = make(&[ask("now", &[]), ask("hours", &[])], false, &mut state, now, &|| PasswordManager::Olo);
             (rows[0].1.at(now).unwrap().tip.clone(), next)
         };
         let stale = crate::tomorrow::parse(&serde_json::json!({"forecast":{"timelines":{}}}), 0).unwrap();
