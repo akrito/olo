@@ -1130,6 +1130,14 @@ impl Endpoints {
         }
     }
 
+    pub(crate) fn next_spawn(&self) -> u64 {
+        self.spawns.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub(crate) fn include_spawn(&self, spawn: u64) {
+        self.spawns.fetch_max(spawn, Ordering::SeqCst);
+    }
+
     /// New sockets for a new run of agent `agent_id` (`tree_id`/`handle`), its last run's
     /// ended first; served for `engine`.
     pub fn open(&self, engine: &Arc<ArmadaEngine>, tree_id: &str, handle: &str, agent_id: &str, supervised: bool) -> Result<Arc<Endpoint>, String> {
@@ -1152,7 +1160,7 @@ impl Endpoints {
             tree_id: tree_id.to_owned(),
             handle: handle.to_owned(),
             agent_id: agent_id.to_owned(),
-            spawn: self.spawns.fetch_add(1, Ordering::SeqCst) + 1,
+            spawn: self.next_spawn(),
             dir,
             run,
             listening: Mutex::new(Listening {
@@ -1222,7 +1230,7 @@ impl Endpoints {
         // SAFETY: the caller's word: these are the handed-over descriptors, owned from here.
         let (daemon, keys) = unsafe { (UnixListener::from_raw_fd(h.daemon_fd), UnixListener::from_raw_fd(h.keys_fd)) };
         let supervisor = if fd_is(h.supervisor_fd, libc::SOCK_STREAM) { Supervisor::new(unsafe { UnixStream::from_raw_fd(h.supervisor_fd) }) } else { None };
-        self.spawns.fetch_max(h.spawn, Ordering::SeqCst);
+        self.include_spawn(h.spawn);
         // (The files at their paths, taken for the ones handed over where the root is this
         // daemon's; in one that isn't, none: nothing there is trusted.)
         let files = if ours { [socket_file(&h.dir.join("d.sock")), socket_file(&h.dir.join("k.sock"))] } else { [None, None] };

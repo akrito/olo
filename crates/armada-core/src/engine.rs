@@ -19,6 +19,9 @@ use olo_armada_pty::{ProcTable, PtyEvent, PtyManager, PtySpawnConfig};
 use olo_screen_fill_wire::Refusal as FillRefusal;
 use olo_sync::Mutex;
 
+#[path = "account_admission.rs"]
+#[cfg_attr(not(test), expect(dead_code, reason = "Only private fixtures reserve managed starts."))]
+mod account_admission;
 #[path = "account_holds.rs"]
 mod account_holds;
 #[path = "status.rs"]

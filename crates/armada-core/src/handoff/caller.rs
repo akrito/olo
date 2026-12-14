@@ -2,6 +2,7 @@
 //! admission steps. No run waits for the transcript while inside one.
 use super::{Account, Action, Change, Db, Result, Run, Start, exists, program_held, unknown, stale, write_tx};
 use rusqlite::params;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Cause<'a> {
@@ -63,16 +64,21 @@ fn set_hold(db: &Db, tree: &str, cause: Cause<'_>, source: &str, raised: bool) -
 pub(crate) struct Admission<'a> {
     db: &'a Db,
     owner: Account<'a>,
-    starting: Vec<Start>,
+    starting: BTreeMap<String, Start>,
 }
 
 impl<'a> Admission<'a> {
     pub fn new(db: &'a Db, owner: Account<'a>) -> Self {
-        Self { db, owner, starting: Vec::new() }
+        Self { db, owner, starting: BTreeMap::new() }
     }
 
     pub fn recover(db: &'a Db, owner: Account<'a>, starting: Vec<Start>, live: &[Run]) -> Result<(Self, Change)> {
-        let caller = Self { db, owner, starting };
+        let mut caller = Self::new(db, owner);
+        for start in starting {
+            if caller.starting.insert(start.agent.clone(), start).is_some() {
+                return Err(stale());
+            }
+        }
         let change = caller.adopt(live)?;
         Ok((caller, change))
     }
@@ -80,7 +86,9 @@ impl<'a> Admission<'a> {
     /// None means the spawn definitely failed. Leave an uncertain
     /// start reserved until the caller can account for it.
     pub fn settle(&mut self, change: &mut Change, start: &Start, launched: Option<Run>) -> Result<bool> {
-        let Some(i) = self.starting.iter().position(|s| s == start) else { return Ok(false) };
+        if self.starting.get(&start.agent) != Some(start) {
+            return Ok(false);
+        }
         if change.program != self.owner.program || change.account != self.owner.id
             || change.generation != self.owner.generation || change.sign_in != self.owner.sign_in {
             return Err(stale());
@@ -88,7 +96,7 @@ impl<'a> Admission<'a> {
         if !change.settle(self.db, start, launched)? {
             return Ok(false);
         }
-        self.starting.remove(i);
+        self.starting.remove(&start.agent);
         Ok(true)
     }
 
@@ -97,22 +105,28 @@ impl<'a> Admission<'a> {
         // hold racing this request must land before or after admission.
         let c = self.db.conn.lock().unwrap();
         if tree != start.tree || tree.is_empty() || start.spawn == 0 || start.agent.is_empty() || program_held(&c, self.owner.program)?
-            || self.starting.iter().any(|s| s.agent == start.agent)
+            || self.starting.contains_key(&start.agent)
             || (exists(&c, "account_hold_v1")? && c.prepare(
                 "SELECT 1 FROM account_hold_v1 WHERE released IS NOT 1 AND tree=?1 AND (agent='' OR agent=?2)"
             )?.exists(params![tree, start.agent])?)
         {
             return Ok(false);
         }
-        self.starting.push(start);
+        self.starting.insert(start.agent.clone(), start);
         Ok(true)
     }
 
+    // Copy the roster only at a pause or update. A launch looks up
+    // one stable agent ID regardless of how many others are starting.
+    pub fn reservations(&self) -> Vec<Start> {
+        self.starting.values().cloned().collect()
+    }
+
     pub fn adopt(&self, live: &[Run]) -> Result<Change> {
-        Change::adopt(self.db, self.owner, live, &self.starting)
+        Change::adopt(self.db, self.owner, live, &self.reservations())
     }
 
     pub fn pause(&self, live: Vec<Run>, now: i64, why: Action) -> Result<Change> {
-        Change::begin(self.db, self.owner, live, self.starting.clone(), now, why)
+        Change::begin(self.db, self.owner, live, self.reservations(), now, why)
     }
 }
