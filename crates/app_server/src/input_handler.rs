@@ -427,7 +427,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         match shortcut {
             S::Command(n) => {
-                if let Some(c) = self.settings.keyboard.commands.as_ref().and_then(|c| c.get(usize::from(n))) {
+                if let Some(c) = self.commands.get(usize::from(n)) {
                     self.spawn_command(&c.name, &c.command);
                 }
             }

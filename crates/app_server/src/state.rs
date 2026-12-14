@@ -429,6 +429,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// go nowhere.
     pub twitch_buttons: Vec<u32>,
     pub settings: olo_protocol::Settings,
+    /// The person's command shortcuts, kept apart from `settings`
+    /// (`desktop::load_commands`) so no app is ever told them.
+    pub commands: Vec<olo_protocol::shortcuts::CommandShortcut>,
     pub(crate) cursor_worker: Option<crate::cursor::ThemeWorker>,
     pub ipc: crate::ipc::IpcState,
     /// Frame times and event-loop lateness, while watched (`timings`).
@@ -1888,6 +1891,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             told_active: None,
             clipboard_helpers: Vec::new(),
             twitch_buttons: Vec::new(),
+            commands: crate::desktop::load_commands(),
             settings: {
                 let settings = crate::desktop::load_settings();
                 olo_kit_base::words::start(&settings.language);
@@ -2022,7 +2026,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             });
         }
         state.presence_settings();
-        state.keymap.set_bindings(olo_protocol::shortcuts::bindings_with(&state.settings.keyboard.profile, state.settings.keyboard.commands.as_deref().unwrap_or_default()));
+        state.rebind_keys();
         state.chords_changed();
         state.keymap.set_chrome(olo_protocol::app_keys::chrome_keys(&state.settings.keyboard.profile));
         if let Some(found) = state.power.displays_found.take() {

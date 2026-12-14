@@ -356,6 +356,16 @@ pub enum Request {
     /// display is composed by its own GPU.
     Gpus,
     GetSettings,
+    /// The person's command shortcuts ([`Reply::Commands`]). They are
+    /// kept apart from [`Settings`] in a file of app_server's own
+    /// (`commands.json`), so their programs and arguments never reach
+    /// the apps that read settings.
+    Commands,
+    /// Replace the person's command shortcuts with `commands` (an empty
+    /// list clears them) and save them. `SetSettings` never changes them.
+    SetCommands {
+        commands: Vec<shortcuts::CommandShortcut>,
+    },
     /// Every theme, the icon sets, the colours of a theme that can be
     /// changed, and the palette in use: what Preferences ▸ Themes offers.
     /// Choose with `SetSettings` (`appearance.look`; what's changed of a
@@ -1141,6 +1151,10 @@ pub enum Reply {
     },
     Settings {
         settings: Settings,
+    },
+    /// [`Request::Commands`]' answer.
+    Commands {
+        commands: Vec<shortcuts::CommandShortcut>,
     },
     /// [`Request::Looks`]' answer: the themes in Preferences' order, the
     /// icon sets a theme can be given, the colours of one that can be
@@ -4103,11 +4117,6 @@ pub struct KeyboardSettings {
     /// Profiles saved under their own names, and a platform's once changed
     /// ("Mac (Customized)"), to pick again.
     pub profiles: Vec<KeyboardProfile>,
-    /// Programs of the person's own started by keys, whichever profile
-    /// is chosen ([`shortcuts::CommandShortcut`]). `None` when a client
-    /// from before them sent its settings: app_server keeps its own.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub commands: Option<Vec<shortcuts::CommandShortcut>>,
     /// The keyboards (by name, as `Request::Keyboards` lists them) whose
     /// Alt and Super (Windows) keys change places, left and right: on a
     /// PC keyboard Alt is where a Mac's ⌘ is, so with the Mac profile the
@@ -4432,7 +4441,6 @@ impl Default for KeyboardSettings {
             repeat_rate_hz: 35,
             profile: KeyboardProfile::default(),
             profiles: Vec::new(),
-            commands: None,
             swap_alt_super: Vec::new(),
             fkeys_first: Vec::new(),
             globe_emoji: true,

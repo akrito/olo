@@ -537,13 +537,13 @@ pub enum Shortcut {
     RestoreOrHide,
     /// Close the focused window, whatever the app (Windows' Alt+F4).
     CloseWindow,
-    /// Start a program of the person's own: `keyboard.commands[n]`
+    /// Start a program of the person's own: the `n`th of their command shortcuts
     /// ([`CommandShortcut`]), as Cinnamon's and GNOME's custom shortcuts do.
     Command(u16),
 }
 
-/// A program of the person's own started by keys (`keyboard.commands`
-/// in app_server's settings, whatever the keyboard profile): a
+/// A program of the person's own started by keys, whatever the keyboard profile (kept in
+/// app_server's `commands.json`, apart from the settings): a
 /// text-to-speech client reading the selection, a script. app_server
 /// starts it in the session, with the session's environment, without a
 /// shell.

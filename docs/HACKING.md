@@ -11813,22 +11813,29 @@ Settings refer to shortcuts by ID, so moving a shortcut to another
 group preserves its keys.
 
 **Command shortcuts** start a program of the person's own, as
-Cinnamon's and GNOME's custom shortcuts do: `keyboard.commands` in
-app_server's settings, a list of `CommandShortcut { name, command, keys }`
-kept whichever profile is chosen. `shortcuts::bindings_with` puts their
-keys before every other shortcut's, each as `Shortcut::Command(n)`, and
-`run_shortcut` starts `commands[n]` with `spawn_command`: the command
-split as a shell splits it (`shlex`: quotes and backslashes, no
-variables or pipes; for those, name a script), started without a shell,
-in the session's environment, and not waited for. `commands` is an
-`Option`: a client from before it sends none, and `set_settings` keeps
-app_server's (`keep_omitted_rex_settings`); an empty list clears them.
-Preferences doesn't list them yet: they are written into
-`~/.config/olo/app_server.json` while app_server isn't running, for
-example
+Cinnamon's and GNOME's custom shortcuts do. Each is a
+`CommandShortcut { name, command, keys }`, kept whichever profile is
+chosen. `shortcuts::bindings_with` puts their keys before every other
+shortcut's, each as `Shortcut::Command(n)`, and `run_shortcut` starts
+`commands[n]` with `spawn_command`: the command split as a shell splits
+it (`shlex`: quotes and backslashes, no variables or pipes; for those,
+name a script), started without a shell, in the session's environment,
+and not waited for.
+
+The commands are kept apart from the settings, in
+`~/.config/olo/commands.json` beside `app_server.json`, which only
+app_server reads and writes. `GetSettings` never carries them, so no app
+is told a program's arguments, and `SetSettings` never changes them, so
+an app that saves all its settings can't add, change or remove one.
+`Request::Commands` reads them and `Request::SetCommands` replaces them
+(an empty list clears them), saved and bound at once. In Rescue they
+are not bound. A settings file from an earlier build that held
+`keyboard.commands` is read once, when `commands.json` doesn't exist
+yet, and its commands are moved there. Preferences doesn't list them
+yet. A script can send the request on app_server's socket:
 
 ```json
-"keyboard": { "commands": [ { "name": "Speak Selection",
+{ "type": "set_commands", "commands": [ { "name": "Speak Selection",
   "command": "/opt/tts-server/venv/bin/python3 /opt/tts-server/tts_client.py",
   "keys": ["Cmd+Q"] } ] }
 ```

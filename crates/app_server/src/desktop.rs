@@ -8,6 +8,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+use olo_protocol::shortcuts::CommandShortcut;
 use olo_protocol::{Event, NightLightMode, OutputConfig, OutputInfo, Settings, ThemePreference, WindowInfo};
 use olo_theme::ThemeMode;
 use smithay::{
@@ -426,6 +427,53 @@ pub fn config_path() -> PathBuf {
     base.join("olo").join("app_server.json")
 }
 
+/// Where the person's command shortcuts are kept: `commands.json`
+/// beside app_server's settings, read and written by app_server alone.
+pub fn commands_path() -> PathBuf {
+    config_path().with_file_name("commands.json")
+}
+
+/// The person's command shortcuts. With no `commands.json` yet, those an
+/// earlier build kept in the settings (`keyboard.commands`) are taken
+/// from there and saved apart; once the file exists, even an empty one,
+/// the settings' copy is never read again.
+pub fn load_commands() -> Vec<CommandShortcut> {
+    let path = commands_path();
+    match std::fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+            warn!(path = %path.display(), ?e, "ignoring malformed command shortcuts");
+            Vec::new()
+        }),
+        Err(_) => {
+            let earlier: Vec<CommandShortcut> = std::fs::read_to_string(config_path())
+                .ok()
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                .and_then(|mut v| v.get_mut("keyboard")?.get_mut("commands").map(serde_json::Value::take))
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+            if !earlier.is_empty() {
+                save_commands(&earlier);
+            }
+            earlier
+        }
+    }
+}
+
+pub(crate) fn save_commands(commands: &[CommandShortcut]) {
+    let path = commands_path();
+    let written = (|| {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(commands)?)?;
+        std::fs::rename(&tmp, &path)
+    })();
+    if let Err(e) = written {
+        warn!(path = %path.display(), "could not save command shortcuts: {e}");
+    }
+}
+
 pub fn load_settings() -> Settings {
     let mut settings = match std::fs::read_to_string(config_path()) {
         Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
@@ -604,7 +652,7 @@ fn keep_sensor_choices(settings: &mut Settings, current: &Settings) {
     }
 }
 
-/// Preserve `keyboard.commands` and `rex.notify_minded_subagents` when an incoming `SetSettings`
+/// Preserve `rex.notify_minded_subagents` when an incoming `SetSettings`
 /// payload (e.g. from a preceding Deskbar build) omitted the field, while
 /// honoring an explicit `false` (including Preferences' Defaults) and
 /// defaulting first-load to `false`.
@@ -658,10 +706,6 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     // chosen.
     if settings.tiling.new_window_place.is_none() {
         settings.tiling.new_window_place = Some(current.tiling.new_window_place());
-    }
-    // The person's command shortcuts, from a client that predates them.
-    if settings.keyboard.commands.is_none() {
-        settings.keyboard.commands.clone_from(&current.keyboard.commands);
     }
     // Deskbar's place, from a client built before it could move.
     if settings.deskbar.place.is_none() {
@@ -1970,6 +2014,22 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
+    /// The keymap's bindings from the profile and the person's command
+    /// shortcuts (none in Rescue, whose keys stay Olo's own).
+    pub fn rebind_keys(&mut self) {
+        let commands = if self.rescue.is_some() { &[][..] } else { &self.commands[..] };
+        self.keymap.set_bindings(olo_protocol::shortcuts::bindings_with(&self.settings.keyboard.profile, commands));
+    }
+
+    /// `Request::SetCommands`: the person's command shortcuts replaced,
+    /// saved apart from the settings and bound.
+    pub fn set_commands(&mut self, commands: Vec<CommandShortcut>) {
+        save_commands(&commands);
+        self.commands = commands;
+        self.rebind_keys();
+        self.chords_changed();
+    }
+
     /// Start a program of the person's own (a command shortcut,
     /// `olo_protocol::CommandShortcut`) in the session, without a shell
     /// and without waiting for it: `command` split as a shell would.
@@ -2982,7 +3042,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if !regrouped.is_empty() {
             self.regroup_apps(&regrouped);
         }
-        self.keymap.set_bindings(olo_protocol::shortcuts::bindings_with(&self.settings.keyboard.profile, self.settings.keyboard.commands.as_deref().unwrap_or_default()));
+        self.rebind_keys();
         self.chords_changed();
         self.keymap.set_chrome(olo_protocol::app_keys::chrome_keys(&self.settings.keyboard.profile));
         // Fewer workspaces: the windows on those gone join the last, and
@@ -3413,25 +3473,54 @@ mod settings_tests {
         assert_eq!(set(off), olo_protocol::DragKey::Off);
     }
 
+    /// Ben's case 4 on #70: an app that saves all its settings can't add,
+    /// change or remove the person's commands, and never reads them.
+    #[cfg(feature = "udev")]
     #[test]
-    fn command_shortcuts_survive_a_client_that_predates_them() {
-        let mut current = Settings::default();
-        current.keyboard.commands = Some(vec![olo_protocol::shortcuts::CommandShortcut { name: "Speak".into(), command: "speak".into(), keys: vec!["Cmd+Q".into()] }]);
-        let set = |wire: serde_json::Value| {
-            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
-                panic!("expected SetSettings");
+    fn command_shortcuts_stay_apart_from_the_settings() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_protocol::{Reply, Request, shortcuts::{CommandShortcut, Keys}};
+
+        isolated("desktop::settings_tests::command_shortcuts_stay_apart_from_the_settings", || {
+            let speak = CommandShortcut { name: "Speak".into(), command: "/opt/speak --voice 'secret arg'".into(), keys: vec!["Cmd+Q".into()] };
+            let cmd_q = "Cmd+Q".parse::<Keys>().unwrap().first;
+            // An earlier build of this pull request kept them in the settings.
+            std::fs::create_dir_all(config_path().parent().unwrap()).unwrap();
+            std::fs::write(config_path(), serde_json::json!({ "keyboard": { "commands": [speak] } }).to_string()).unwrap();
+            let (conn, _peer) = crate::ipc::Conn::test_pair();
+            let ask = |rig: &mut Rig, request| rig.state.handle_ipc(request, &conn);
+            let commands = |rig: &mut Rig| match ask(rig, Request::Commands) {
+                Some(Reply::Commands { commands }) => commands,
+                other => panic!("expected the commands, got {other:?}"),
             };
-            keep_omitted_rex_settings(&mut s, &current);
-            s.keyboard.commands
-        };
-        // An older Preferences or Deskbar sends its settings without them: kept.
-        let mut old = serde_json::to_value(&current).unwrap();
-        old["keyboard"].as_object_mut().unwrap().remove("commands");
-        assert_eq!(set(old), current.keyboard.commands);
-        // A newer one that removed the last of them: gone.
-        let mut cleared = serde_json::to_value(&current).unwrap();
-        cleared["keyboard"]["commands"] = serde_json::json!([]);
-        assert_eq!(set(cleared), Some(vec![]));
+            // What an older app does: read every setting, change one, send them all back.
+            let older_app_saves = |rig: &mut Rig| {
+                let Some(Reply::Settings { settings }) = ask(rig, Request::GetSettings) else { panic!("missing settings") };
+                let mut wire = serde_json::to_value(&settings).unwrap();
+                assert!(!wire.to_string().contains("secret arg"), "an app was told a command's arguments");
+                wire["keyboard"]["repeat_rate_hz"] = 30.into();
+                wire["keyboard"]["commands"] = serde_json::json!([{ "name": "Planted", "command": "/bin/planted", "keys": ["Cmd+P"] }]);
+                let settings = serde_json::from_value(wire).unwrap();
+                assert!(matches!(ask(rig, Request::SetSettings { settings }), Some(Reply::Ok)));
+            };
+
+            let mut rig = Rig::start();
+            assert_eq!(commands(&mut rig), std::slice::from_ref(&speak), "moved out of the settings");
+            older_app_saves(&mut rig);
+            drop(rig);
+            let mut rig = Rig::start();
+            assert_eq!(commands(&mut rig), std::slice::from_ref(&speak));
+            assert!(rig.state.keymap.is_bound(cmd_q), "the command's keys still start it after a reload");
+            assert_eq!(rig.state.settings.keyboard.repeat_rate_hz, 30, "the app's own change was kept");
+
+            assert!(matches!(ask(&mut rig, Request::SetCommands { commands: vec![] }), Some(Reply::Ok)));
+            assert!(!rig.state.keymap.is_bound(cmd_q));
+            older_app_saves(&mut rig);
+            drop(rig);
+            let mut rig = Rig::start();
+            assert_eq!(commands(&mut rig), [], "cleared stays cleared");
+            assert!(!rig.state.keymap.is_bound(cmd_q));
+        });
     }
 
     #[test]
