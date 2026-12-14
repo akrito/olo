@@ -16,6 +16,7 @@ use wayland_client::{
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols::xdg::toplevel_icon::v1::client::{xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1, xdg_toplevel_icon_v1::XdgToplevelIconV1};
+use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1::ZxdgOutputManagerV1, zxdg_output_v1};
 
 use super::*;
 use crate::{input_thread::{Abs, Dev, Ev, Threaded, TouchAt, TouchOf, test_touch_device}, state::ClientState};
@@ -93,6 +94,15 @@ enum Touch {
     Cancel,
 }
 
+struct SeenOutput {
+    wl: wl_output::WlOutput,
+    name: String,
+    geometry: Option<(i32, i32)>,
+    logical: Option<(i32, i32)>,
+    // The kit reads both positions at wl_output.done.
+    published: Option<((i32, i32), (i32, i32))>,
+}
+
 #[derive(Default)]
 struct Client {
     compositor: Option<wl_compositor::WlCompositor>,
@@ -114,22 +124,21 @@ struct Client {
     buttons: Vec<wl_pointer::ButtonState>,
     closes: usize,
     synced: usize,
-    outputs: std::collections::HashSet<u32>,
-    /// wl_output's name and position, by global.
-    places: std::collections::HashMap<u32, (String, (i32, i32))>,
+    outputs: std::collections::HashMap<u32, SeenOutput>,
+    xdg_outputs: Option<ZxdgOutputManagerV1>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Client {
     fn event(c: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
         if let wl_registry::Event::GlobalRemove { name } = event {
             c.outputs.remove(&name);
-            c.places.remove(&name);
         } else if let wl_registry::Event::Global { name, interface, version } = event {
             match interface.as_str() {
                 "wl_output" => {
-                    c.outputs.insert(name);
-                    let _: wl_output::WlOutput = registry.bind(name, version.min(4), qh, name);
+                    let wl = registry.bind(name, version.min(4), qh, name);
+                    c.outputs.insert(name, SeenOutput { wl, name: String::new(), geometry: None, logical: None, published: None });
                 }
+                "zxdg_output_manager_v1" => c.xdg_outputs = Some(registry.bind(name, 3, qh, ())),
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "xdg_toplevel_icon_manager_v1" => c.icons = Some(registry.bind(name, 1, qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
@@ -144,11 +153,24 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
 
 impl Dispatch<wl_output::WlOutput, u32> for Client {
     fn event(c: &mut Self, _: &wl_output::WlOutput, event: wl_output::Event, global: &u32, _: &Connection, _: &QueueHandle<Self>) {
-        let seen = c.places.entry(*global).or_default();
+        let Some(seen) = c.outputs.get_mut(global) else { return };
         match event {
-            wl_output::Event::Geometry { x, y, .. } => seen.1 = (x, y),
-            wl_output::Event::Name { name } => seen.0 = name,
+            wl_output::Event::Geometry { x, y, .. } => seen.geometry = Some((x, y)),
+            wl_output::Event::Name { name } => seen.name = name,
+            wl_output::Event::Done => seen.published = seen.geometry.zip(seen.logical),
             _ => {}
+        }
+    }
+}
+
+delegate_noop!(Client: ignore ZxdgOutputManagerV1);
+
+impl Dispatch<zxdg_output_v1::ZxdgOutputV1, u32> for Client {
+    fn event(c: &mut Self, _: &zxdg_output_v1::ZxdgOutputV1, event: zxdg_output_v1::Event, global: &u32, _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_output_v1::Event::LogicalPosition { x, y } = event
+            && let Some(seen) = c.outputs.get_mut(global)
+        {
+            seen.logical = Some((x, y));
         }
     }
 }
@@ -378,13 +400,23 @@ fn clients_learn_where_a_display_moves_to() {
     isolated("input_handler::touch_input_tests::clients_learn_where_a_display_moves_to", || {
         let mut rig = Rig::start();
         let mut window = Window::framed(&mut rig, 0);
+        let manager = window.client.xdg_outputs.as_ref().unwrap();
+        for (&global, seen) in &window.client.outputs {
+            manager.get_xdg_output(&seen.wl, &window.queue.handle(), global);
+        }
+        let check = |window: &mut Window, rig: &mut Rig| {
+            window.sync(rig);
+            for panel in &rig.panels {
+                let name = panel.name();
+                let at: (i32, i32) = rig.state.space.output_geometry(panel).unwrap().loc.into();
+                let seen = window.client.outputs.values().find(|o| o.name == name).unwrap();
+                assert_eq!(seen.published, Some((at, at)), "{name} geometry and logical position at wl_output.done");
+            }
+        };
+        check(&mut window, &mut rig);
         rig.state.configure_output("DSI-2", olo_protocol::OutputConfig { position: Some((-WIDTH, 0)), ..Default::default() }).unwrap();
-        window.sync(&mut rig);
-        let mut told: Vec<_> = window.client.places.values().cloned().collect();
-        told.sort();
-        let placed: Vec<(String, (i32, i32))> = rig.panels.iter().map(|p| (p.name(), rig.state.space.output_geometry(p).unwrap().loc.into())).collect();
-        assert_ne!(placed[0].1, (0, 0));
-        assert_eq!(told, placed);
+        assert_ne!(rig.state.space.output_geometry(&rig.panels[0]).unwrap().loc.x, 0);
+        check(&mut window, &mut rig);
     });
 }
 

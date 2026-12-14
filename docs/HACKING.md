@@ -11746,14 +11746,14 @@ far left as it must to stay in the area, its tab kept where the fan put
 it: moved with its frame, it lay over the other tabs). A tiled window with no tiled neighbours
 on that line is being sized away from its tile, and forgets it. Windows
 not tiled by a command are never pushed. Tiles and parts are kept across
-a restart in the layout (`Placement::tile`, `part`). Moving screens in
-the arrangement takes their windows along (`fixup_positions`); each
-window goes with the screen it was on as the screens were last arranged
-(`Arranged`), not by where it is now, so a screen that got smaller (a new
-scale or mode) keeps its windows (one past its new edge comes in from
-it) rather than handing them to the screen beside, and tells clients
-where each screen went (`Output::change_current_state`). When displays come
-or go (`follow_main_output` → `rehome_windows`), windows left on none go to
+a restart in the layout (`Placement::tile`, `part`). When displays move,
+`fixup_positions` takes each window along with the display that held it
+in the last arrangement (`Arranged`). If a scale or mode change shrinks
+a display, windows past its new edge move back onto it. For each display
+that moved, `Output::change_current_state` sends clients the new origin
+over both wl_output and xdg-output. Tracker uses it to place desktop
+icons. When displays come or go (`follow_main_output` → `rehome_windows`),
+windows left on none go to
 the main display, cascaded and shrunk to fit, the rest are re-tiled,
 re-zoomed or fitted where they are, and the pointer is brought back; a
 minimized window is fitted when it comes back. Fitting (`refit`) works
