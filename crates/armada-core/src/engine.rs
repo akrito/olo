@@ -427,7 +427,8 @@ pub struct ArmadaEngine {
     auto_answer_wake: olo_sync::Condvar,
     /// Only inherited terminals can enter this set. Antigravity may still
     /// show a box the previous daemon answered, even after a blank redraw.
-    agy_awaiting_chat: Mutex<HashSet<String>>,
+    /// Each entry permits only the manual approval ID read by this daemon.
+    agy_awaiting_chat: Mutex<HashMap<String, Option<String>>>,
     /// How far a test has turned the engine's clock on ([`Self::clock_ms`]): 0 but in tests.
     clock_ahead_ms: AtomicI64,
     /// The last view's place in the daemon's order ([`Self::view_order`]).
@@ -1314,7 +1315,7 @@ impl ArmadaEngine {
             keep_going: Mutex::new(HashMap::new()),
             auto_answers: Mutex::new(HashMap::new()),
             auto_answer_wake: olo_sync::Condvar::new(),
-            agy_awaiting_chat: Mutex::new(HashSet::new()),
+            agy_awaiting_chat: Mutex::new(HashMap::new()),
             clock_ahead_ms: AtomicI64::new(0),
             views_made: std::sync::atomic::AtomicU64::new(0),
             #[cfg(test)]
@@ -1854,11 +1855,15 @@ impl ArmadaEngine {
     }
 
     fn hold_inherited_approvals(&self, entries: &[olo_armada_pty::HandoffEntry]) {
-        self.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).extend(entries.iter().map(|entry| entry.pty_id.clone()));
+        self.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).extend(entries.iter().map(|entry| (entry.pty_id.clone(), None)));
     }
 
     fn agy_waiting_for_chat(&self, id: &str) -> bool {
-        self.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).contains(id)
+        self.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).contains_key(id)
+    }
+
+    fn agy_needs_fresh_id(&self, terminal: &str, approval: &str) -> bool {
+        self.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).get(terminal).is_some_and(|current| current.as_deref() != Some(approval))
     }
 
     pub fn subscribe_push(&self) -> mpsc::Receiver<ServerPush> {
@@ -2619,6 +2624,20 @@ impl ArmadaEngine {
                         if let AgentState::WaitingApproval(ref mut asked) = next_state
                             && asked.tool.as_deref() != Some(crate::harness::TRUST_TOOL)
                         {
+                            // Classification keeps a saved card over a blank redraw. Only
+                            // a box we can read on this terminal can get a new ID.
+                            if cli == CliKind::Antigravity && eng.agy_needs_fresh_id(&sess.pty_id, &asked.approval_id)
+                                && let Some(live) = olo_agent_screen::parse_approval(olo_agent_screen::Agent::Antigravity, &bottom)
+                                && format!("{:016x}", live.key) == asked.screen_key
+                                && sess.is_alive() && eng.ptys.get(&key.0, &key.1).is_some_and(|current| Arc::ptr_eq(&current, &sess))
+                            {
+                                if matches!(&prev_state, AgentState::WaitingApproval(old) if old.approval_id == asked.approval_id) {
+                                    asked.approval_id = new_id();
+                                }
+                                if let Some(current) = eng.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&sess.pty_id) {
+                                    *current = Some(asked.approval_id.clone());
+                                }
+                            }
                             let now = eng.clock_at();
                             let seen = box_first_seen.entry(key.clone()).or_insert_with(|| (asked.screen_key.clone(), now, None));
                             if seen.0 != asked.screen_key {
@@ -2744,12 +2763,7 @@ impl ArmadaEngine {
 
                         // Idle alone can be a blank frame. For Idle, read_past_work
                         // also requires the chat prompt on this terminal.
-                        if cli == CliKind::Antigravity && read_past_work && matches!(next_state, AgentState::Idle)
-                            && eng.agy_waiting_for_chat(&sess.pty_id) && sess.is_alive()
-                            && eng.ptys.get(&key.0, &key.1).is_some_and(|current| Arc::ptr_eq(&current, &sess))
-                        {
-                            eng.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).remove(&sess.pty_id);
-                        }
+                        let agy_chat = cli == CliKind::Antigravity && read_past_work && matches!(next_state, AgentState::Idle);
                         let mut agy_tried = cli == CliKind::Antigravity && matches!(next_state, AgentState::WaitingApproval(_)) && eng.agy_waiting_for_chat(&sess.pty_id);
                         if cli == CliKind::Antigravity && let AgentState::WaitingApproval(b) = &next_state
                             && let Some(sent) = eng.with_run(&key, |m| {
@@ -3469,6 +3483,14 @@ impl ArmadaEngine {
                                 awaiting_final_turn.remove(&key);
                             }
                             stored = eng.save_look(stored, &mut read);
+                        }
+
+                        // Keep rejecting the old ID until the record no longer offers it.
+                        if agy_chat && !matches!(read.state, AgentState::WaitingApproval(_))
+                            && eng.agy_waiting_for_chat(&sess.pty_id) && sess.is_alive()
+                            && eng.ptys.get(&key.0, &key.1).is_some_and(|current| Arc::ptr_eq(&current, &sess))
+                        {
+                            eng.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).remove(&sess.pty_id);
                         }
 
                         // Trigger any deferred rolling restart now that this agent reached Idle safely!
@@ -8163,6 +8185,11 @@ impl ArmadaEngine {
         let AgentState::WaitingApproval(ref box_) = ag.state else {
             return Err(("no_approval_pending".into(), format!("`{handle}` is not standing on an approval box")));
         };
+        let agy_box = ag.manifest.cli == CliKind::Antigravity && box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL);
+        let agy_terminal = if agy_box { self.ptys.get(&tree_id, &handle) } else { None };
+        if agy_terminal.as_ref().is_some_and(|sess| self.agy_needs_fresh_id(&sess.pty_id, &approval_id)) {
+            return Err(("stale_approval_id".into(), "This Antigravity approval ID is stale. Check the current approval after the update.".into()));
+        }
         if box_.approval_id != approval_id {
             return Err(("stale_approval_id".into(), format!("approval_id `{approval_id}` is stale; current box is `{}`", box_.approval_id)));
         }
@@ -8204,8 +8231,7 @@ impl ArmadaEngine {
         // (Its box read again from its screen before any key, and before its countdown is
         // stopped: one answered, or another raised in its place, since its record was read is
         // never typed into. Keys are its only road for now: said so, ApprovalResolved's `road`.)
-        let agy_box = ag.manifest.cli == CliKind::Antigravity && box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL);
-        let checked = if box_.tool.as_deref() == Some(crate::harness::TRUST_TOOL) { None } else { self.ptys.get(&tree_id, &handle) };
+        let checked = if agy_box { agy_terminal } else if box_.tool.as_deref() == Some(crate::harness::TRUST_TOOL) { None } else { self.ptys.get(&tree_id, &handle) };
         if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL)
             && let Some(sess) = &checked
             && !auto_answer::box_on_screen(ag.manifest.cli, sess, &ag.state, box_)
@@ -23231,6 +23257,101 @@ exec cat > "$PWD/keys""#;
             }
         }
         assert!(duplicates.is_empty(), "answered again before a chat prompt {duplicates:?}");
+    }
+
+    #[test]
+    fn antigravity_take_up_keeps_old_decisions_off_a_fresh_card() {
+        let mut failures = Vec::new();
+        for stage in ["before", "visible", "blank", "manual"] {
+            let (eng, dir) = test_engine();
+            let ag = AgyScreen::start(&eng, &dir);
+            let answer = |id: &str| {
+                ask(
+                    &eng,
+                    &CallerContext::operator(),
+                    Request::Approve { tree_id: "site".into(), handle: "ag".into(), approval_id: id.to_owned(), choice_index: 4, allow_mode_change: false, reason: None },
+                )
+            };
+            let command = "make sample";
+            let manual = stage == "manual";
+            ag.policy(!manual, "other ");
+            ag.paint(command);
+            ag.pass();
+            let old = ag.standing(command);
+            let initial = if manual {
+                assert!(answer(&old.approval_id).ok);
+                "4\r"
+            } else {
+                eng.lose_ag_reply.store(true, Ordering::Relaxed);
+                eng.turn_clock(10_000);
+                ag.pass();
+                assert!(!eng.lose_ag_reply.load(Ordering::Relaxed));
+                "1\r"
+            };
+            ag.expect_keys(initial);
+            eng.auto_answer_forget(&ag.agent);
+            inherit_approval_screen(&ag, stage == "blank");
+            ag.policy(true, "make ");
+            let count = usize::from(manual);
+            let reject_old = |when: &str| {
+                let reply = answer(&old.approval_id);
+                eprintln!("MANUAL {stage} {when} old={} error={:?}", old.approval_id, reply.error_code);
+                reply.error_code.as_deref() == Some("stale_approval_id") && !reply.ok && ag.resolved().len() == count && eng.db.audit_details("approve").len() == count
+            };
+            if stage == "blank" {
+                ag.draw("");
+                until("blank redraw", 30, &|| ag.screen().trim().is_empty());
+                ag.pass();
+                assert_eq!(ag.standing(command).approval_id, old.approval_id);
+                if !reject_old("blank") {
+                    failures.push((stage, "blank"));
+                }
+                ag.paint(command);
+            } else if stage == "before" && !reject_old("before watch") {
+                failures.push((stage, "before watch"));
+            }
+            ag.pass();
+            let card = ag.standing(command);
+            assert_eq!(card.screen_key, old.screen_key);
+            ag.paint(command);
+            ag.pass();
+            eng.turn_clock(10_000);
+            ag.pass();
+            let repaint = ag.standing(command);
+            eprintln!("MANUAL {stage} first={} repaint={}", card.approval_id, repaint.approval_id);
+            assert_eq!(card.approval_id, repaint.approval_id);
+            assert!(eng.view_of(&ag.stored()).auto_answer.is_none());
+            if !reject_old("after repaint") || card.approval_id == old.approval_id {
+                failures.push((stage, "after repaint"));
+            }
+            ag.terminal().write_input(vec![0x1e]).unwrap();
+            until("old decision marker", 30, &|| ag.keys().ends_with('\x1e'));
+            eprintln!("MANUAL {stage} held={:?} resolutions={} audits={}", ag.keys(), ag.resolved().len(), eng.db.audit_details("approve").len());
+            if ag.keys() != format!("{initial}\x1e") {
+                failures.push((stage, "extra keys"));
+            } else if card.approval_id != old.approval_id {
+                assert!(answer(&card.approval_id).ok);
+                assert_eq!(answer(&old.approval_id).error_code.as_deref(), Some("no_approval_pending"));
+                ag.expect_keys(&format!("{initial}\x1e4\r"));
+                assert_eq!(ag.resolved()[count].payload["approval_id"], card.approval_id);
+                assert_eq!(eng.db.audit_details("approve").len(), count + 1);
+                ag.policy(true, "other ");
+                ag.paint("make second");
+                ag.steady(&format!("{initial}\x1e4\r"), count + 1);
+                let second = ag.standing("make second");
+                assert_ne!(second.approval_id, card.approval_id);
+                assert!(answer(&second.approval_id).ok);
+                ag.terminal().write_input(vec![0x1f]).unwrap();
+                ag.expect_keys(&format!("{initial}\x1e4\r4\r\x1f"));
+                assert_eq!(ag.resolved().len(), count + 2);
+                assert_eq!(eng.db.audit_details("approve").len(), count + 2);
+                eprintln!("FRESH {stage} keys={:?} resolutions={} audits={}", ag.keys(), ag.resolved().len(), eng.db.audit_details("approve").len());
+            }
+            ag.stop();
+            drop(ag);
+            ended(eng);
+        }
+        assert!(failures.is_empty(), "old decisions survived takeover {failures:?}");
     }
 
     /// Claude Code's menu at its account's usage limit, drawn by a stand-in as 2.1.339 drew
