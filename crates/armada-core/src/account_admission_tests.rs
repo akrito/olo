@@ -653,3 +653,157 @@ fn a_failed_settlement_wakes_once_without_another_launch() {
         assert!(pending.is_empty());
     }
 }
+
+fn registered(start: &Start) -> Child {
+    Child { endpoint: start.clone(), pty: start.spawn, verified: verified(start) }
+}
+
+#[test]
+fn a_withdrawn_waiter_cannot_lose_a_reserved_start_or_a_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let mut starts = Launches::new(&db, OWNER, &endpoints);
+    let withdrawn = starts.issue("studio", "sam").unwrap().unwrap();
+    let first = withdrawn.start().spawn;
+    drop(withdrawn);
+    assert!(starts.collect(first));
+    assert!(!starts.collect(first));
+    let next = starts.issue("studio", "sam").unwrap().unwrap();
+    let run = verified(next.start());
+    let lost = starts.issue("studio", "kim").unwrap().unwrap();
+    let last = lost.start().spawn;
+    let (send, waiter) = std::sync::mpsc::channel();
+    let mut paused = None;
+    let answer = next.submit(|start| {
+        drop(waiter);
+        paused = Some(starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}")));
+        Ok(registered(start))
+    });
+    assert!(send.send(answer).is_err());
+    let mut paused = paused.unwrap();
+    assert!(lost.submit(|_| panic!("the pause won")).is_none());
+    assert!(paused.collect(last).unwrap());
+    assert!(!paused.collect(last).unwrap());
+    assert!(paused.collect(run.spawn).unwrap());
+    assert!(!paused.collect(run.spawn).unwrap());
+    let frozen = freeze(&mut paused);
+    let reopened = Db::open(db.path()).unwrap();
+    let (_, pending) = Paused::adopt(&reopened, OWNER, &endpoints, Some(&frozen), &[run]).unwrap();
+    assert!(pending.is_empty());
+}
+
+#[test]
+fn only_a_confirmed_refusal_clears_a_collision() {
+    use olo_armada_pty::PtyError;
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let mut starts = Launches::new(&db, OWNER, &endpoints);
+    for (agent, failure, definite) in [
+        ("sam", LaunchFailure::NoFork(PtyError::Running(42)), true),
+        ("kim", LaunchFailure::Unknown(PtyError::Running(42)), false),
+        ("sue", LaunchFailure::Unknown(PtyError::Io(std::io::Error::from_raw_os_error(libc::EPIPE))), false),
+    ] {
+        let producer = starts.issue("studio", agent).unwrap().unwrap();
+        let spawn = producer.start().spawn;
+        let Some(Err(WaitFailure::Launcher(error))) = producer.submit(|_| Err(failure)) else { panic!("lost the launcher error") };
+        match (agent, error) {
+            ("sam", LaunchFailure::NoFork(PtyError::Running(42))) | ("kim", LaunchFailure::Unknown(PtyError::Running(42))) => {}
+            ("sue", LaunchFailure::Unknown(PtyError::Io(e))) => assert_eq!(e.raw_os_error(), Some(libc::EPIPE)),
+            _ => panic!("changed the launcher error for {agent}"),
+        }
+        assert_eq!(starts.collect(spawn), definite, "{agent}");
+    }
+    let reused = starts.issue("studio", "sam").unwrap().unwrap();
+    let sam = reused.start().spawn;
+    let (send, waiter) = std::sync::mpsc::channel();
+    let reply = reused.submit(|start| {
+        let mut other = registered(start);
+        other.pty += 1;
+        Ok(other)
+    });
+    send.send(reply).unwrap();
+    assert!(matches!(waiter.try_recv(), Ok(Some(Err(WaitFailure::Uncertain)))), "the waiter received a different run");
+    assert!(!starts.collect(sam));
+    let mut paused = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+    let frozen = freeze(&mut paused);
+    let reopened = Db::open(db.path()).unwrap();
+    let (mut next, tickets) = Paused::adopt(&reopened, OWNER, &endpoints, Some(&frozen), &[]).unwrap();
+    assert_eq!(tickets.len(), 3);
+    for ticket in tickets {
+        assert!(!ticket.claim());
+        assert!(!next.report(&ticket, &started(&ticket)).unwrap());
+        assert!(next.report(&ticket, &observed(&ticket)).unwrap());
+    }
+}
+
+#[test]
+fn an_update_waits_for_the_producer_and_its_uncollected_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let mut starts = Launches::new(&db, OWNER, &endpoints);
+    let kim = starts.issue("studio", "kim").unwrap().unwrap();
+    let live = [verified(kim.start())];
+    let expected = registered(kim.start());
+    let (send, waiter) = std::sync::mpsc::channel();
+    send.send(kim.submit(|start| Ok(registered(start)))).unwrap();
+    assert!(matches!(waiter.try_recv(), Ok(Some(Ok(child))) if child == expected));
+    assert!(starts.collect(live[0].spawn));
+    let sam = starts.issue("studio", "sam").unwrap().unwrap();
+    let reservation = sam.start().clone();
+    let mut writer = Admission::new(&db, OWNER);
+    assert!(writer.reserve("studio", reservation.clone()).unwrap());
+    let mut paused = None;
+    drop(sam.submit(|start| {
+        let mut old = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+        assert!(old.transfer().is_none(), "the launcher has not returned");
+        assert!(!old.collect(start.spawn).unwrap());
+        paused = Some(old);
+        Err(LaunchFailure::NoFork(olo_armada_pty::PtyError::Running(42)))
+    }));
+    let mut old = paused.unwrap();
+    assert!(old.transfer().is_none(), "nobody has collected the reply");
+    let sql = reject_updates(&db);
+    assert!(old.collect(reservation.spawn).is_err());
+    assert!(old.transfer().is_none());
+    sql.execute_batch("DROP TRIGGER refuse").unwrap();
+    // A refusal creates no notice ID. The second writer can commit the
+    // exact same row while the first still waits for acknowledgement.
+    assert!(writer.settle(&mut old.change.clone(), &reservation, None).unwrap());
+    old.retry().unwrap();
+    assert!(!old.collect(reservation.spawn).unwrap());
+    let frozen = freeze(&mut old);
+    let reopened = Db::open(db.path()).unwrap();
+    assert!(Paused::adopt(&reopened, OWNER, &endpoints, Some(&frozen), &[]).is_err());
+    old.abort(frozen).unwrap();
+    let frozen = freeze(&mut old);
+    sql.execute_batch("UPDATE account_handoff_v1 SET record=json_set(record,'$.worker','replacement')").unwrap();
+    assert!(Paused::adopt(&reopened, OWNER, &endpoints, Some(&frozen), &live).is_err());
+    assert!(old.abort(frozen).is_err());
+    assert!(old.transfer().is_none());
+}
+
+#[cfg(panic = "unwind")]
+#[test]
+fn an_unwinding_launcher_leaves_its_winner_pending_for_observation() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let mut starts = Launches::new(&db, OWNER, &endpoints);
+    let sam = starts.issue("studio", "sam").unwrap().unwrap();
+    let reserved = sam.start().clone();
+    let unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || sam.submit(|_| panic!("fictional launcher lost its reply"))));
+    assert!(unwind.is_err());
+    let mut paused = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+    assert!(paused.transfer().is_none());
+    assert!(!paused.collect(reserved.spawn).unwrap());
+    let frozen = freeze(&mut paused);
+    let reopened = Db::open(db.path()).unwrap();
+    let (mut next, tickets) = Paused::adopt(&reopened, OWNER, &endpoints, Some(&frozen), &[]).unwrap();
+    assert_eq!(tickets.len(), 1);
+    let ticket = &tickets[0];
+    assert!(ticket.start == reserved && !ticket.claim());
+    assert!(next.report(ticket, &observed(ticket)).unwrap());
+}

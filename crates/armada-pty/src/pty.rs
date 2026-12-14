@@ -26,7 +26,7 @@ pub enum PtyError {
 pub(crate) type Checked<T> = Result<T, LaunchFailure>;
 
 #[derive(Debug)]
-pub(crate) enum LaunchFailure {
+pub enum LaunchFailure {
     NoFork(PtyError),
     Unknown(PtyError),
 }

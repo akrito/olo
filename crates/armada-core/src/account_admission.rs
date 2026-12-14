@@ -5,9 +5,13 @@ use crate::db::{
     quota::Account,
 };
 use crate::endpoints::Endpoints;
+use olo_armada_pty::pty::LaunchFailure;
 use olo_sync::Mutex;
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Arc, atomic::{AtomicBool, Ordering::SeqCst}};
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicBool, Ordering::SeqCst},
+};
 
 #[cfg(test)]
 #[path = "account_admission_tests.rs"]
@@ -147,6 +151,7 @@ enum Receipt {
 
 #[derive(Default)]
 struct Deferred {
+    issued: BTreeMap<u64, Arc<Issued>>,
     ready: VecDeque<Receipt>,
     // An exit can arrive before the matching launch. It cannot go
     // ahead of that launch or block an unrelated result.
@@ -216,6 +221,61 @@ impl Outcome {
     }
 }
 
+// The worker keeps the exact ticket and the evidence. The waiter can
+// give up its reply without losing either one.
+struct Issued {
+    ticket: Ticket,
+    result: OnceLock<Outcome>,
+}
+
+enum WaitFailure {
+    Launcher(LaunchFailure),
+    Uncertain,
+}
+
+struct Producer(Arc<Issued>);
+
+impl Producer {
+    fn start(&self) -> &Start {
+        &self.0.ticket.start
+    }
+
+    // No borrow of admission or a held run crosses the launch.
+    fn submit(self, launch: impl FnOnce(&Start) -> Result<Child, LaunchFailure>) -> Option<Result<Child, WaitFailure>> {
+        let ticket = &self.0.ticket;
+        if !ticket.claim() {
+            return None;
+        }
+        let attempt = ticket.attempt();
+        let (outcome, reply) = match launch(self.start()) {
+            Ok(child) if child.matches(self.start()) => (Outcome::Started(attempt, child.clone()), Ok(child)),
+            Ok(_) => (Outcome::Reply(attempt, Reply::Missing), Err(WaitFailure::Uncertain)),
+            Err(error) => {
+                let evidence = match &error {
+                    LaunchFailure::NoFork(_) => Reply::Rejected,
+                    LaunchFailure::Unknown(_) => Reply::Missing,
+                };
+                (Outcome::Reply(attempt, evidence), Err(WaitFailure::Launcher(error)))
+            }
+        };
+        let _ = self.0.result.set(outcome);
+        Some(reply)
+    }
+}
+
+impl Drop for Producer {
+    fn drop(&mut self) {
+        // Withdrawal can cancel only a ticket that never won. If the
+        // launcher unwinds after a win, we still owe an observation.
+        self.0.result.get_or_init(|| {
+            let ticket = &self.0.ticket;
+            let attempt = ticket.attempt();
+            let won = ticket.worker.lock().unwrap().won(&ticket.start);
+            Outcome::Reply(attempt, if won { Reply::Missing } else { Reply::Cancelled })
+        });
+    }
+}
+
 struct Launches<'a> {
     endpoints: &'a Endpoints,
     admission: Admission<'a>,
@@ -234,6 +294,19 @@ impl Drop for Launches<'_> {
 impl<'a> Launches<'a> {
     fn new(db: &'a Db, owner: Account<'a>, endpoints: &'a Endpoints) -> Self {
         Self { endpoints, intent: None, deferred: Deferred::default(), live: BTreeMap::new(), admission: Admission::new(db, owner), worker: Arc::new(Mutex::new(Gate { open: true, sign_in: owner.sign_in, generation: owner.generation, ..Gate::default() })) }
+    }
+
+    fn issue(&mut self, tree: &str, agent: &str) -> Result<Option<Producer>, DbError> {
+        let Some(ticket) = self.reserve(tree, agent)? else { return Ok(None) };
+        let slot = Arc::new(Issued { ticket, result: OnceLock::new() });
+        self.deferred.issued.insert(slot.ticket.start.spawn, slot.clone());
+        Ok(Some(Producer(slot)))
+    }
+
+    fn collect(&mut self, spawn: u64) -> bool {
+        let Some(slot) = self.deferred.issued.get(&spawn).cloned() else { return false };
+        let Some(result) = slot.result.get() else { return false };
+        self.report(&slot.ticket, result.clone())
     }
 
     fn reserve(&mut self, tree: &str, agent: &str) -> Result<Option<Ticket>, DbError> {
@@ -257,11 +330,16 @@ impl<'a> Launches<'a> {
         if !ticket.accepts(&self.worker, &outcome) || !self.admission.finish(&ticket.start) {
             return false;
         }
-        self.worker.lock().unwrap().pending.remove(&ticket.start.spawn);
+        self.finished(ticket.start.spawn);
         if let Some(run) = outcome.run() {
             self.live.insert(run.agent.clone(), run.clone());
         }
         true
+    }
+
+    fn finished(&mut self, spawn: u64) {
+        self.worker.lock().unwrap().pending.remove(&spawn);
+        self.deferred.issued.remove(&spawn);
     }
 
     fn queued(&self, start: &Start) -> Option<&Outcome> {
@@ -350,9 +428,21 @@ impl<'a> Paused<'a> {
         Self { launches, change, wake: None, sent: Wake::Idle, epoch: Arc::new(()), frozen: false }
     }
 
+    fn collect(&mut self, spawn: u64) -> Result<bool, DbError> {
+        let Some(slot) = self.launches.deferred.issued.get(&spawn).cloned() else { return Ok(false) };
+        let Some(result) = slot.result.get() else { return Ok(false) };
+        self.report(&slot.ticket, result)
+    }
+
     fn transfer(&self) -> Option<Draft> {
         let queue = &self.launches.deferred;
-        (!self.frozen && queue.ready.is_empty() && queue.early.is_empty()).then(|| Draft(self.epoch.clone()))
+        if self.frozen || !queue.ready.is_empty() || !queue.early.is_empty() {
+            return None;
+        }
+        // An uncertain start can cross the update as a pending winner
+        // only once this worker has collected the missing reply.
+        let gate = self.launches.worker.lock().unwrap();
+        queue.issued.keys().all(|id| matches!(gate.pending.get(id), Some((_, Dispatch::Uncertain)))).then(|| Draft(self.epoch.clone()))
     }
 
     fn freeze(&mut self, draft: Draft) -> Option<Frozen> {
@@ -429,9 +519,11 @@ impl<'a> Paused<'a> {
                     if !launches.admission.settle(&mut self.change, start, run.cloned())? {
                         return Err(DbError::NotFound("reserved start".into()));
                     }
-                    launches.worker.lock().unwrap().pending.remove(&start.spawn);
+                    let spawn = start.spawn;
+                    let run = run.cloned();
+                    launches.finished(spawn);
                     if let Some(run) = run {
-                        launches.live.insert(run.agent.clone(), run.clone());
+                        launches.live.insert(run.agent.clone(), run);
                     }
                 }
                 Receipt::Exit(run) => {
