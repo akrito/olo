@@ -16,6 +16,8 @@ pub(crate) fn hold(db: &Db, tree: &str, cause: Cause<'_>, source: &str) -> Resul
     set_hold(db, tree, cause, source, true)
 }
 
+/// Release this cause throughout its project. For a parent, the named
+/// descendant need not have registered yet. A later change gets a new source.
 pub(crate) fn release(db: &Db, tree: &str, cause: Cause<'_>, source: &str) -> Result<()> {
     set_hold(db, tree, cause, source, false)
 }
@@ -39,9 +41,20 @@ fn set_hold(db: &Db, tree: &str, cause: Cause<'_>, source: &str, raised: bool) -
         PRIMARY KEY(tree,agent,source)
     ) WITHOUT ROWID")?;
     if raised {
-        tx.execute("INSERT INTO account_hold_v1 VALUES(?1,?2,?3,0) ON CONFLICT DO NOTHING", params![tree, agent, source])?;
+        // A project repair has one row. For a parent, any released
+        // descendant closes the same source to late registrations.
+        tx.execute("INSERT INTO account_hold_v1
+            SELECT ?1,?2,?3,0 WHERE ?2='' OR NOT EXISTS (
+                SELECT 1 FROM account_hold_v1 WHERE tree=?1 AND source=?3 AND agent<>'' AND released=1
+            ) ON CONFLICT DO NOTHING", params![tree, agent, source])?;
     } else {
-        tx.execute("UPDATE account_hold_v1 SET released=1 WHERE tree=?1 AND agent=?2 AND source=?3", params![tree, agent, source])?;
+        // Record a release even if it arrives before the first hold.
+        tx.execute("INSERT INTO account_hold_v1 VALUES(?1,?2,?3,1)
+            ON CONFLICT DO UPDATE SET released=1", params![tree, agent, source])?;
+        if !agent.is_empty() {
+            tx.execute("UPDATE account_hold_v1 SET released=1
+                WHERE tree=?1 AND source=?2 AND agent<>'' AND released=0", params![tree, source])?;
+        }
     }
     tx.commit()?;
     Ok(())

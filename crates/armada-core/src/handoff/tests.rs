@@ -419,3 +419,55 @@ fn releasing_either_hold_preserves_the_other() {
         assert!(program.reserve(&kim.tree, pending(&kim)).unwrap());
     }
 }
+
+#[test]
+fn a_released_cause_cannot_hold_a_late_descendant_after_restart() {
+    use caller::{Admission, Cause, hold, release};
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    let kim = run("kim", 7);
+    let pat = Run { tree: kim.tree.clone(), ..run("pat", 8) };
+    let sue = Run { tree: kim.tree.clone(), ..run("sue", 9) };
+    let other = run("alex", 10);
+    let source = "first";
+    {
+        let db = Db::open(&state).unwrap();
+        hold(&db, &kim.tree, Cause::Parent(&kim.agent), source).unwrap();
+        hold(&db, &kim.tree, Cause::Parent(&pat.agent), source).unwrap();
+        hold(&db, &kim.tree, Cause::Project, source).unwrap();
+        hold(&db, &other.tree, Cause::Parent(&other.agent), source).unwrap();
+        release(&db, &kim.tree, Cause::Parent(&kim.agent), source).unwrap();
+    }
+    let db = Db::open(&state).unwrap();
+    let allowed = |run: &Run| Admission::new(&db, SAM).reserve(&run.tree, pending(run)).unwrap();
+    assert!(!allowed(&kim), "the project repair still applies");
+    release(&db, &kim.tree, Cause::Project, source).unwrap();
+    assert!(!allowed(&other), "the other project still has its parent hold");
+    hold(&db, &kim.tree, Cause::Parent(&sue.agent), source).unwrap();
+    assert!(allowed(&sue), "a late descendant joined a closed change");
+    assert!(allowed(&pat), "another descendant kept the old hold");
+
+    hold(&db, &kim.tree, Cause::Parent(&sue.agent), "second").unwrap();
+    release(&db, &kim.tree, Cause::Parent(&kim.agent), source).unwrap();
+    assert!(!allowed(&sue), "the new cause still applies");
+    release(&db, &kim.tree, Cause::Parent(&sue.agent), "second").unwrap();
+    assert!(allowed(&sue));
+}
+
+#[test]
+fn release_before_the_first_hold_survives_restart() {
+    use caller::{Admission, Cause, hold, release};
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    let kim = run("kim", 7);
+    {
+        let db = Db::open(&state).unwrap();
+        release(&db, &kim.tree, Cause::Project, "repair").unwrap();
+        release(&db, &kim.tree, Cause::Parent(&kim.agent), "lead").unwrap();
+    }
+    let db = Db::open(&state).unwrap();
+    hold(&db, &kim.tree, Cause::Project, "repair").unwrap();
+    assert!(Admission::new(&db, SAM).reserve(&kim.tree, pending(&kim)).unwrap());
+    hold(&db, &kim.tree, Cause::Parent(&kim.agent), "lead").unwrap();
+    assert!(Admission::new(&db, SAM).reserve(&kim.tree, pending(&kim)).unwrap());
+}
