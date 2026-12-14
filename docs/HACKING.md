@@ -13720,11 +13720,20 @@ built-in one.
 **An ASUS laptop's keys** (`asus_keys.rs`; a ProArt PX13, 2026-12-11).
 Its own keyboard ("N-KEY Device", USB 0b05) sends two keys of its row as
 nothing Olo knew. The display key (F7) is Windows' shortcut: Super, then
-P a millisecond later, with Super held until Fn is let go. From that
-keyboard, a P within 10 ms of its Super opens Preferences ▸ Display.
-app_server lets Super go at once (no palette) and takes the late
-release of Super and the release of P. A person's Super+P, tens of
-milliseconds apart, stays Super+P. Each keyboard's keys are tracked
+P a millisecond later, with Super held until Fn is let go. A quick
+Super+P is the same two keys, and nothing else tells them apart (the
+vendor node and the ASUS interface send nothing for F7; its scancodes
+are Left Meta's and P's). So the key is the person's to turn on
+(Preferences ▸ Keyboard ▸ Keyboards ▸ "ASUS Display Key",
+`KeyboardSettings::asus_display_key`, off to begin with). Turned on,
+from that keyboard, a P within 1.5 ms of its Super opens Preferences ▸
+Display. Recorded on the PX13 (2026-12-15), Super to P took 0.8 to 1.0 ms
+in 20 presses of Fn+F7, and 2, 4, 9, 11, 18 ms and up in 22 chords pressed
+as fast as a person could; the margin is under a millisecond, which is
+why it starts off. app_server lets Super go at once (no palette) and
+takes the late release of Super and the release of P. A Super+P a person
+types stays Super+P, and every one does while the setting is off. Each
+keyboard's keys are tracked
 apart (`asus_keys::Keyboards`, by libinput's id), so a Super on the
 laptop's keyboard and a P on another are never the display key, and a
 keyboard that goes takes what it held with it. Super is let go as it

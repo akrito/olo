@@ -30075,3 +30075,12 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 指を右に動かすと次のワークスペースが現れ、ページは進みます。
+
+ASUS Display Key
+ASUSのディスプレイキー
+
+Fn+F7 opens Display Preferences
+Fn+F7でディスプレイ環境設定を開く
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
+このキーボードはディスプレイキーに対して、Superを送り、1ミリ秒後にPを送ります。オンにすると、これほど間隔の近いこの2つのキーで環境設定 ▸ ディスプレイを開きます。ご自分で押したSuper+Pはそのままです。

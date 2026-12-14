@@ -138,7 +138,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // (asus_keys.rs).
         let pressed = evt.state() == KeyState::Pressed;
         let swap = &self.settings.keyboard.swap_alt_super;
-        match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros(), |key| as_swapped(swap, || evt.device().name(), key)) {
+        match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros(), self.settings.keyboard.asus_display_key, |key| as_swapped(swap, || evt.device().name(), key)) {
             crate::asus_keys::Route::Pass => {}
             crate::asus_keys::Route::Swallow => return KeyAction::None,
             crate::asus_keys::Route::Display { release } => {

@@ -30354,3 +30354,12 @@ Werkbladen en pagina’s volgen uw vingers.
 
 Fingers to the right bring in the next workspace and go forward.
 Vingers naar rechts halen het volgende werkblad erbij en gaan vooruit.
+
+ASUS Display Key
+ASUS-schermtoets
+
+Fn+F7 opens Display Preferences
+Fn+F7 opent de voorkeuren van Scherm
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
+Dit toetsenbord stuurt voor zijn schermtoets Super en een milliseconde later P. Als dit aanstaat, openen die twee toetsen zo kort na elkaar Voorkeuren ▸ Scherm. Een Super+P die u zelf indrukt, blijft zoals het is.

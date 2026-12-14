@@ -7,7 +7,12 @@
 //!   then P a millisecond later (.622257, .623274), and Super is held
 //!   until Fn is let go (twelve seconds later there, every key between
 //!   pressed with it). Olo makes it Preferences ▸ Display, as a ThinkPad's
-//!   KEY_SWITCHVIDEOMODE, and lets Super go at once.
+//!   KEY_SWITCHVIDEOMODE, and lets Super go at once, where the person has
+//!   turned that on (`KeyboardSettings::asus_display_key`, off to begin
+//!   with): the same two keys are what a quick Super+P types, and nothing
+//!   else tells them apart. Super to P took 0.8 to 1.0 ms in all 20 of
+//!   the PX13's F7 presses and 2.0 ms or more in 22 chords pressed as fast
+//!   as a person could (2, 4, 9, 11, 18 ms and up; 2026-12-15).
 //! - F12, ASUS's own key, is KEY_PROG1: Preferences ▸ Power, where ASUS's
 //!   own program has its power and fan settings.
 //!
@@ -25,14 +30,14 @@ use std::collections::BTreeMap;
 /// ASUS's USB vendor id.
 const ASUS: u32 = 0x0b05;
 /// What hid-asus calls a laptop's own keyboard.
-pub const N_KEY: &str = "N-KEY Device";
+pub const N_KEY: &str = olo_protocol::keyboards::ASUS_LAPTOP;
 
 const KEY_P: u32 = 25;
 pub const KEY_LEFTMETA: u32 = 125;
 pub const KEY_PROG1: u32 = 148;
-/// The firmware's Super and its P come this close; a person's, never
-/// (a quick typist's are tens of milliseconds apart).
-const DISPLAY_KEY_WITHIN_US: u64 = 10_000;
+/// The firmware's Super and its P come this close (1.0 ms at most in 20
+/// presses); a person's chord never did (2.0 ms at the quickest in 22).
+const DISPLAY_KEY_WITHIN_US: u64 = 1_500;
 
 /// What a key of the row is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,7 +94,9 @@ impl Keyboards {
     /// A key from `device` at `micros` (the kernel's time): what it is.
     /// `as_sent` gives the key Olo passes a key on as (Alt and Super
     /// swapped, where that keyboard's are); asked only for Super.
-    pub fn route(&mut self, device: impl FnOnce() -> String, key: u32, pressed: bool, micros: u64, as_sent: impl FnOnce(u32) -> u32) -> Route {
+    /// `display_key` says whether the display key is Olo's: off, its
+    /// Super and P are passed on as typed.
+    pub fn route(&mut self, device: impl FnOnce() -> String, key: u32, pressed: bool, micros: u64, display_key: bool, as_sent: impl FnOnce(u32) -> u32) -> Route {
         if self.held.is_empty() {
             return Route::Pass;
         }
@@ -104,7 +111,7 @@ impl Keyboards {
                 if std::mem::take(&mut held.taken_super) { Route::Swallow } else { Route::Pass }
             }
             (KEY_P, true) => match held.super_down {
-                Some((at, sent)) if micros.saturating_sub(at) <= DISPLAY_KEY_WITHIN_US => {
+                Some((at, sent)) if display_key && micros.saturating_sub(at) <= DISPLAY_KEY_WITHIN_US => {
                     held.super_down = None;
                     held.taken_p = true;
                     held.taken_super = true;
@@ -140,9 +147,14 @@ mod tests {
     /// What reaches the seat from a run of keys: each passed on (as
     /// `as_sent` has it), the display key's release, and what's opened.
     fn typed(k: &mut Keyboards, keys: &[(&str, u32, bool, u64)], as_sent: impl Fn(u32) -> u32) -> (Vec<(u32, bool)>, Vec<&'static str>) {
+        typed_with(k, keys, true, as_sent)
+    }
+
+    /// [`typed`], with the display key Olo's (`display_key`) or not.
+    fn typed_with(k: &mut Keyboards, keys: &[(&str, u32, bool, u64)], display_key: bool, as_sent: impl Fn(u32) -> u32) -> (Vec<(u32, bool)>, Vec<&'static str>) {
         let (mut seat, mut opened) = (Vec::new(), Vec::new());
         for &(dev, key, pressed, t) in keys {
-            match k.route(|| dev.to_owned(), key, pressed, t, &as_sent) {
+            match k.route(|| dev.to_owned(), key, pressed, t, display_key, &as_sent) {
                 Route::Pass => seat.push((as_sent(key), pressed)),
                 Route::Swallow => {}
                 Route::Display { release } => {
@@ -188,6 +200,24 @@ mod tests {
         let (seat, opened) = typed(&mut k, &[("event5", KEY_LEFTMETA, true, 400_000_000), ("event26", KEY_P, true, 400_000_500), ("event26", KEY_PROG1, true, 400_100_000)], same);
         assert_eq!(seat, [(KEY_LEFTMETA, true), (KEY_P, true), (KEY_PROG1, true)]);
         assert!(opened.is_empty());
+    }
+
+    /// The display key is Olo's only where the person turned it on, and
+    /// then only for the firmware's own gap (1.0 ms at most in 20 presses
+    /// of the PX13's F7): the gaps of the quick chords recorded beside
+    /// them (2, 4, 9 and 11 ms) are Super+P as typed, as is every F7
+    /// while it is off.
+    #[test]
+    fn the_display_key_is_the_persons_to_turn_on_and_only_for_its_own_gap() {
+        let chord = |gap_us: u64| [("event5", KEY_LEFTMETA, true, 5_000_000), ("event5", KEY_P, true, 5_000_000 + gap_us), ("event5", KEY_P, false, 5_150_000), ("event5", KEY_LEFTMETA, false, 5_200_000)];
+        let typed_as_is = (vec![(KEY_LEFTMETA, true), (KEY_P, true), (KEY_P, false), (KEY_LEFTMETA, false)], vec![]);
+        for gap in [800, 1_000] {
+            assert_eq!(typed_with(&mut px13(), &chord(gap), false, |k| k), typed_as_is, "off: F7 ({gap} µs) is Super+P");
+            assert_eq!(typed_with(&mut px13(), &chord(gap), true, |k| k).1, ["display"], "on: F7 ({gap} µs)");
+        }
+        for gap in [2_000, 4_000, 9_000, 11_000] {
+            assert_eq!(typed_with(&mut px13(), &chord(gap), true, |k| k), typed_as_is, "on: a chord of {gap} µs is Super+P");
+        }
     }
 
     /// With the laptop keyboard's Alt and Super swapped, the firmware's

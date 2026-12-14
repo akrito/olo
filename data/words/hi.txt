@@ -30357,3 +30357,12 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 दाईं ओर उँगलियाँ चलाने से अगला कार्यक्षेत्र आता है और पन्ना आगे जाता है।
+
+ASUS Display Key
+ASUS डिस्प्ले कुंजी
+
+Fn+F7 opens Display Preferences
+Fn+F7 डिस्प्ले वरीयताएँ खोलती है
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
+यह कीबोर्ड अपनी डिस्प्ले कुंजी के लिए Super भेजता है, और एक मिलीसेकंड बाद P। इसे चालू करने पर इतने पास आई ये दो कुंजियाँ वरीयताएँ ▸ डिस्प्ले खोलती हैं। आपके स्वयं दबाए गए Super+P को वैसा ही रहने दिया जाता है।

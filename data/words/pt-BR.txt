@@ -30359,3 +30359,12 @@ Os espaços de trabalho e as páginas acompanham os dedos.
 
 Fingers to the right bring in the next workspace and go forward.
 Os dedos para a direita trazem o próximo espaço de trabalho e avançam.
+
+ASUS Display Key
+Tecla de tela da ASUS
+
+Fn+F7 opens Display Preferences
+Fn+F7 abre as preferências de Tela
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
+Este teclado envia Super e, um milissegundo depois, P para a tecla de tela. Com isso ativado, essas duas teclas tão próximas abrem Preferências ▸ Tela. Um Super+P que você pressiona fica como está.

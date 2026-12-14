@@ -30915,3 +30915,12 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 Пальцы вправо открывают следующее рабочее пространство и переходят вперёд.
+
+ASUS Display Key
+Клавиша дисплея ASUS
+
+Fn+F7 opens Display Preferences
+Fn+F7 открывает настройки дисплея
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
+Для клавиши дисплея эта клавиатура отправляет Super, а через миллисекунду P. Если включить, две клавиши, нажатые так близко друг к другу, открывают Настройки ▸ Дисплей. Super+P, который вы нажимаете сами, остаётся как есть.

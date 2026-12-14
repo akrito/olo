@@ -30358,3 +30358,12 @@ Les espaces de travail et les pages suivent vos doigts.
 
 Fingers to the right bring in the next workspace and go forward.
 Les doigts vers la droite amènent l’espace de travail suivant et vont en avant.
+
+ASUS Display Key
+Touche d’écran ASUS
+
+Fn+F7 opens Display Preferences
+Fn+F7 ouvre les préférences d’Écran
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
+Ce clavier envoie Super, puis P une milliseconde plus tard, pour sa touche d’écran. Activé, ces deux touches aussi rapprochées ouvrent Préférences ▸ Écran. Un Super+P que vous tapez vous-même reste inchangé.

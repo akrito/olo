@@ -227,6 +227,14 @@ fn keyboards(ui: &mut Ui, st: &State) {
     for (name, model) in plugged.names.iter().filter_map(|n| olo_protocol::keyboards::identify(n).map(|m| (n, m))) {
         known_keyboard(ui, model, name, &mut globe);
     }
+    // An ASUS laptop's own keyboard: its display key, which a quick
+    // Super+P also sends, so it is the person's to turn on.
+    if plugged.names.iter().any(|n| n.contains(olo_protocol::keyboards::ASUS_LAPTOP)) {
+        ui.bbox("ASUS Display Key", |ui| {
+            ui.check("Fn+F7 opens Display Preferences", ui.s.keyboard.asus_display_key, |s, v| s.keyboard.asus_display_key = v);
+            ui.note("This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.");
+        });
+    }
     ui.bbox("Swap Alt and the Windows Key", |ui| {
         for (name, here) in all {
             let label = if here { keyboard_name(&name) } else { olo_kit::tr!("{} (not connected)", keyboard_name(&name)) };

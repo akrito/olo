@@ -30359,3 +30359,12 @@ Spazi di lavoro e pagine seguono le dita.
 
 Fingers to the right bring in the next workspace and go forward.
 Le dita verso destra portano lo spazio di lavoro successivo e vanno avanti.
+
+ASUS Display Key
+Tasto schermo ASUS
+
+Fn+F7 opens Display Preferences
+Fn+F7 apre le preferenze di Schermo
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
+Questa tastiera invia Super e, un millisecondo dopo, P per il suo tasto schermo. Se è attivo, questi due tasti così ravvicinati aprono Preferenze ▸ Schermo. Un Super+P premuto da te resta com’è.

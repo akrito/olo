@@ -30075,3 +30075,12 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 手指向右移动会显示下一个工作区，并前进一页。
+
+ASUS Display Key
+ASUS 显示器键
+
+Fn+F7 opens Display Preferences
+Fn+F7 打开显示器偏好设置
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
+这个键盘的显示器键会先发送 Super，一毫秒后再发送 P。开启后，间隔这么近的这两个键会打开偏好设置 ▸ 显示器。你自己按下的 Super+P 保持不变。
