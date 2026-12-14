@@ -1362,11 +1362,14 @@ impl<B: Backend + 'static> AnvilState<B> {
                             self.run_shortcut_at(info.action, None, Some(output));
                         }
                     } else {
-                        match window.map(|w| self.window_by_id(w)) {
-                            // (The window named has gone: nothing, rather
-                            // than the shortcut on whichever window has
-                            // the keyboard now.)
-                            Some(None) => return Some(not_found()),
+                        match window.map(|w| self.window_by_id(w).filter(smithay::utils::IsAlive::alive)) {
+                            // (The window named has gone: nothing for a
+                            // shortcut done to a window, rather than do it
+                            // to whichever has the keyboard now. One for
+                            // the desktop, as Lock, goes on: the Palette
+                            // names the window it opened over with every
+                            // shortcut it runs.)
+                            Some(None) if info.acts_on_window() => return Some(not_found()),
                             target => self.run_shortcut(info.action, target.flatten()),
                         }
                     }

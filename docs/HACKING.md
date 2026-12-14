@@ -11342,7 +11342,11 @@ is: for the shortcut, the app of the window it is done to (the focused
 one, or the one the Palette opened over or `RunShortcut` names; the
 Palette offers it only with a window in front, `acts_on_window`). A
 `RunShortcut` naming a window that has gone answers "no such window"
-and does nothing, rather than act on the window with the keyboard. Its
+and does nothing, rather than act on the window with the keyboard,
+when its shortcut is done to a window (`acts_on_window`); a window
+closed on another workspace, still listed until the tick, has gone
+too. A shortcut for the desktop, such as Lock, still runs, as the
+Palette names the window it opened over with every shortcut it runs. Its
 panes are the workspaces holding that app's windows and the one each
 display shows, with New Workspace beside them, so a window can still be
 dragged to another workspace; New Workspace stands for a workspace no
@@ -11352,22 +11356,31 @@ shortcut does nothing, and an agent reads `shown: false`. While it is
 out it keeps to its app (`overview_names_changed`, on the tick's window
 list): it is laid out again when a window of it is minimized, closed or
 now another app's, a window becomes the app's, or another app takes or
-leaves a workspace, so New Workspace still stands for an empty one, and
-with none of its windows left it goes away. A title changing lays out
-nothing (`places` compares what the layout puts where). When the window
-the arrows chose goes, the one left nearest it is chosen, so Return
-still picks; when the window held down goes, the drag ends, and the
-pointer chooses again. Neither overview
+leaves a workspace, so New Workspace still stands for an empty one.
+With none of its windows left it goes away, whatever lays it out (the
+room on a display changing can come before the tick). A title changing
+lays out nothing: `overview_members` finds what the layout would hold,
+and `places_of` compares it with the layout out before anything is
+packed again (`overview_packed`). When the window the arrows chose
+goes, the one left nearest it is chosen, so Return still picks; when
+the window held down goes, the drag ends, and the pointer chooses
+again. A window held while the rest are laid out again keeps the point
+of its picture held under the pointer, moved or not yet moved, and a
+press not yet moved stays a click, counted from where it was
+(`Drag::press`). Neither overview
 opens over the lock screen, Twitcher or Olo Rescue, or while a press or
 drag holds the pointer or a finger. Either shortcut puts away whichever
 overview is out, and neither opens one over the other.
 `OverviewInfo::app` names the app it is limited to.
 `tests/app_overview.rs` drives it on a headless app_server with real
 Wayland clients: what it shows, its keys, a window picked on another
-workspace, the window named, and the changes it follows. Olo Rescue's
-guard is tested on the in-process rig (`overview::tests`), as asking a
-headless app_server for Rescue could start a real `olo-rescue` from
-PATH.
+workspace, the window named, and the changes it follows. The in-process
+rig (`overview::tests`) tests Olo Rescue's guard, a closed window's
+shortcuts, an emptied app Overview, a held window and a new title.
+Asking a headless app_server for Rescue could start a real
+`olo-rescue`, and the rig's Rescue and lock start neither it nor
+`olo-lock` (`cfg!(test)` in `start_rescue_app` and `ensure_locker`:
+`find_program` looks beside the running program before PATH).
 
 ## Key repeat (app_server key_repeat.rs; Olo's smithay; the kit's Wayland client)
 

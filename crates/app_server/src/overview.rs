@@ -129,11 +129,14 @@ pub struct Cell {
     prev: Option<Rect>,
 }
 
-/// A window being dragged: which, where the press was, where the pointer
-/// is, and whether it has moved enough to be a drag (not a click).
+/// A window being dragged: which, where the press was, the point of its
+/// picture held (where the press was on it, moved with the picture when
+/// the overview is laid out again), where the pointer is, and whether it
+/// has moved enough to be a drag (not a click).
 #[derive(Debug, Clone)]
 struct Drag {
     id: u64,
+    press: Point<f64, Logical>,
     grab: Point<f64, Logical>,
     at: Point<f64, Logical>,
     moved: bool,
@@ -279,6 +282,37 @@ pub fn panes(area: Rect, n: usize, aspect: f64) -> Vec<Rect> {
 /// [`places`]: each pane's display, workspace and whether it is New
 /// Workspace's; each window's id, display and workspace.
 type Places = (Vec<(String, u32, bool)>, Vec<(u64, String, u32)>);
+
+/// One display's part of an overview before it is laid out: the
+/// display, where it is and the room on it, the workspace it shows, the
+/// empty one New Workspace stands for, and the windows, each with its
+/// workspace.
+struct Members {
+    output: Output,
+    geo: Rectangle<i32, Logical>,
+    area: Rectangle<i32, Logical>,
+    current: u32,
+    empty: u32,
+    windows: Vec<(WindowElement, u32)>,
+}
+
+/// [`places`] of an overview `members` would lay out, without laying it
+/// out.
+fn places_of(members: &[Members]) -> Places {
+    let (mut p, mut c) = (Vec::new(), Vec::new());
+    for m in members {
+        let name = m.output.name();
+        let mut workspaces: Vec<u32> = m.windows.iter().map(|w| w.1).chain([m.current]).collect();
+        workspaces.sort();
+        workspaces.dedup();
+        p.push((name.clone(), m.empty, true));
+        p.extend(workspaces.into_iter().map(|ws| (name.clone(), ws, false)));
+        c.extend(m.windows.iter().map(|(w, ws)| (w.id(), name.clone(), *ws)));
+    }
+    p.sort();
+    c.sort();
+    (p, c)
+}
 
 /// What an overview's layout puts where: each window on its display and
 /// workspace, and each pane (New Workspace's: the empty workspace it
@@ -699,41 +733,57 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// that app's windows, and only the workspaces with any of them (and
     /// the one each display shows).
     fn overview_layout(&self, app: Option<&str>) -> (Vec<Pane>, Vec<Cell>) {
+        self.overview_packed(self.overview_members(app))
+    }
+
+    /// What an overview of `app` (every app's: None) holds on each display
+    /// now, before it is laid out ([`Self::overview_packed`], which costs
+    /// more).
+    fn overview_members(&self, app: Option<&str>) -> Vec<Members> {
         let windows = self.all_windows();
-        let infos = self.output_infos();
-        let stacking: Vec<WindowElement> = self.space.elements().cloned().collect();
         let mut outputs: Vec<Output> = self.space.outputs().cloned().collect();
         outputs.sort_by_key(|o| self.space.output_geometry(o).map(|g| (g.loc.x, g.loc.y)));
+        let count = self.settings.workspace_count.max(1);
+        outputs
+            .into_iter()
+            .filter_map(|output| {
+                let (geo, area) = (self.space.output_geometry(&output)?, self.usable_area(&output)?);
+                // Each display has its own workspaces.
+                let current = self.showing(&output);
+                let here: Vec<&WindowElement> =
+                    windows.iter().filter(|w| w.alive() && !w.meta().minimized.get() && !(w.decorated() && w.decoration().behind)).filter(|w| self.display_of(w).as_ref() == Some(&output)).collect();
+                // (Every app's count for New Workspace: an empty workspace,
+                // never one of another app's.)
+                let taken: Vec<u32> = here.iter().map(|w| self.workspace_of(w)).collect();
+                let empty = (0..count).find(|i| *i != current && !taken.contains(i)).unwrap_or(count);
+                let windows = here.into_iter().filter(|w| app.is_none_or(|a| w.app_id() == a)).map(|w| (w.clone(), self.workspace_of(w))).collect();
+                Some(Members { output, geo, area, current, empty, windows })
+            })
+            .collect()
+    }
+
+    /// `members` laid out: each display's panes, and its windows spread
+    /// in them.
+    fn overview_packed(&self, members: Vec<Members>) -> (Vec<Pane>, Vec<Cell>) {
+        let infos = self.output_infos();
+        let stacking: Vec<WindowElement> = self.space.elements().cloned().collect();
         let mut panes_out = Vec::new();
         let mut cells = Vec::new();
-        for output in &outputs {
-            let (Some(geo), Some(area)) = (self.space.output_geometry(output), self.usable_area(output)) else { continue };
-            // Each display has its own workspaces.
-            let current = self.showing(output);
+        for Members { output, geo, area, current, empty, windows } in members {
             let number = olo_protocol::display_number(&infos, &output.name());
             let area = area.to_f64();
             let area = Rectangle::new((area.loc.x + MARGIN, area.loc.y + MARGIN).into(), ((area.size.w - 2.0 * MARGIN).max(1.0), (area.size.h - 2.0 * MARGIN).max(1.0)).into());
-            let here: Vec<&WindowElement> = windows
-                .iter()
-                .filter(|w| w.alive() && !w.meta().minimized.get() && !(w.decorated() && w.decoration().behind))
-                .filter(|w| self.display_of(w).as_ref() == Some(output))
-                .collect();
-            // (Every app's count for New Workspace: an empty workspace,
-            // never one of another app's.)
-            let taken: Vec<u32> = here.iter().map(|w| self.workspace_of(w)).collect();
             // Its windows: (window, workspace, frame, where it shows).
-            let mine: Vec<(WindowElement, u32, Rect, Option<Rect>)> = here
+            let mine: Vec<(WindowElement, u32, Rect, Option<Rect>)> = windows
                 .into_iter()
-                .filter(|w| app.is_none_or(|a| w.app_id() == a))
-                .map(|w| {
-                    let ws = self.workspace_of(w);
-                    let shown = self.space.element_bbox(w).map(|b| b.to_f64());
+                .map(|(w, ws)| {
+                    let shown = self.space.element_bbox(&w).map(|b| b.to_f64());
                     let frame = shown.unwrap_or_else(|| {
-                        let b = SpaceElement::bbox(w);
-                        let at = w.meta().saved_location.get() - SpaceElement::geometry(w).loc + b.loc;
+                        let b = SpaceElement::bbox(&w);
+                        let at = w.meta().saved_location.get() - SpaceElement::geometry(&w).loc + b.loc;
                         Rectangle::new(at, b.size).to_f64()
                     });
-                    (w.clone(), ws, frame, shown)
+                    (w, ws, frame, shown)
                 })
                 .collect();
             let mut workspaces: Vec<u32> = mine.iter().map(|m| m.1).chain([current]).collect();
@@ -748,8 +798,6 @@ impl<B: Backend + 'static> AnvilState<B> {
             let new_h = (new_w / aspect).min(area.size.h);
             let new_rect = Rectangle::new((area.loc.x + area.size.w - new_w, area.loc.y + (area.size.h - new_h) / 2.0).into(), (new_w, new_h).into());
             let area = Rectangle::new(area.loc, ((area.size.w - strip).max(1.0), area.size.h).into());
-            let count = self.settings.workspace_count.max(1);
-            let empty = (0..count).find(|i| *i != current && !taken.contains(i)).unwrap_or(count);
             panes_out.push(Pane { output: output.name(), workspace: empty, name: "New Workspace".into(), rect: new_rect, current: false, new: true });
             for (ws, rect) in workspaces.iter().zip(panes(area, workspaces.len(), aspect)) {
                 let in_it: Vec<_> = mine.iter().filter(|m| m.1 == *ws).collect();
@@ -793,9 +841,20 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// [`Self::overview_relayout`] with the layout made. The window the
     /// arrows chose, gone, gives way to the one left nearest where it was,
     /// so Return still picks one; a window held down on, gone, is let go
-    /// of, so the pointer chooses again.
+    /// of, so the pointer chooses again, and one still held stays under
+    /// the pointer as it was in its picture, moved or resized. The app
+    /// Overview with none of its windows left goes away, whatever laid it
+    /// out (a window closed, or the room on a display changed before the
+    /// tick saw it close).
     fn overview_laid_out(&mut self, (panes, mut cells): (Vec<Pane>, Vec<Cell>), dropped: Option<(u64, Rect)>) {
         let Some(o) = self.overview.as_mut() else { return };
+        let none_left = o.app.is_some() && cells.is_empty();
+        if let Some(d) = o.drag.as_mut()
+            && let (Some(old), Some(new)) = (o.cells.iter().find(|c| c.window.id() == d.id).map(|c| c.to), cells.iter().find(|c| c.window.id() == d.id).map(|c| c.to))
+        {
+            let (fx, fy) = ((d.grab.x - old.loc.x) / old.size.w.max(1.0), (d.grab.y - old.loc.y) / old.size.h.max(1.0));
+            d.grab = (new.loc.x + fx * new.size.w, new.loc.y + fy * new.size.h).into();
+        }
         if let Some(id) = o.selected
             && !cells.iter().any(|c| c.window.id() == id)
         {
@@ -824,6 +883,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         (o.panes, o.cells, o.moved_at, o.hovered) = (panes, cells, Some(Instant::now()), None);
         self.sight_changed = true;
         self.backend_data.wake(None);
+        if none_left {
+            self.close_overview(None);
+        }
     }
 
     /// Follow the same changes as the window list. A moving picture
@@ -844,18 +906,15 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
         }
         let Some(app) = o.app.clone().filter(|_| !o.leaving()) else { return };
-        // (Laid out as it would be now; again only if that puts other
-        // windows or workspaces in it, not for a title.)
-        let layout = self.overview_layout(Some(&app));
+        // (Laid out again only if other windows or workspaces are in it
+        // now, not for a title.)
+        let members = self.overview_members(Some(&app));
         let Some(o) = &self.overview else { return };
-        if places(&layout.0, &layout.1) == places(&o.panes, &o.cells) {
+        if places_of(&members) == places(&o.panes, &o.cells) {
             return;
         }
-        let none = layout.1.is_empty();
+        let layout = self.overview_packed(members);
         self.overview_laid_out(layout, None);
-        if none {
-            self.close_overview(None);
-        }
     }
 
     /// A press on a window let go: picked, if it didn't move; else put on
@@ -964,7 +1023,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let pos = self.pointer.current_location();
         if let Some(d) = self.overview.as_mut().and_then(|o| o.drag.as_mut()) {
             d.at = pos;
-            if !d.moved && (pos.x - d.grab.x).hypot(pos.y - d.grab.y) > DRAG_START {
+            if !d.moved && (pos.x - d.press.x).hypot(pos.y - d.press.y) > DRAG_START {
                 d.moved = true;
             }
             if let Some(o) = self.overview.as_mut() {
@@ -1008,7 +1067,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if button == LEFT
             && let Some(id) = o.cell_at(pos).map(|c| c.window.id())
         {
-            o.drag = Some(Drag { id, grab: pos, at: pos, moved: false });
+            o.drag = Some(Drag { id, press: pos, grab: pos, at: pos, moved: false });
             return true;
         }
         // New Workspace: an empty one shown, and out.
@@ -1190,8 +1249,8 @@ mod tests {
 
     /// The app Overview never comes out over Olo Rescue, whose workspace
     /// is its own, and does again once Rescue is left. On the rig, whose
-    /// empty PATH starts no `olo-rescue`. An app Overview over Rescue
-    /// would fail here.
+    /// Rescue starts no `olo-rescue` (`start_rescue_app`). An app Overview
+    /// over Rescue would fail here.
     #[cfg(feature = "udev")]
     #[test]
     fn the_app_overview_stays_away_from_rescue() {
@@ -1208,6 +1267,125 @@ mod tests {
             assert!(!shown(&mut rig), "the app Overview came out over Olo Rescue");
             rig.state.leave_rescue();
             assert!(shown(&mut rig), "the app Overview stayed away after Rescue");
+        });
+    }
+
+    /// A shortcut the Palette runs names the window it opened over. With
+    /// that window closed (here parked on another workspace, where it is
+    /// listed until the tick), one done to a window is refused rather
+    /// than done to another, and one for the desktop still runs. Lock
+    /// refused, or the app Overview opened for a closed window, fails
+    /// here.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_closed_windows_shortcut_is_refused_but_lock_still_runs() {
+        crate::test_panels::isolated("overview::tests::a_closed_windows_shortcut_is_refused_but_lock_still_runs", || {
+            let mut rig = crate::test_panels::Rig::start();
+            let mut window = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
+            let id = rig.state.all_windows()[0].id();
+            rig.state.switch_workspace(1);
+            window.accept_close(&mut rig);
+            assert!(rig.state.window_by_id(id).is_some(), "the closed window was no longer listed");
+            let (connection, _peer) = crate::ipc::Conn::test_pair();
+            let run = |rig: &mut crate::test_panels::Rig, shortcut: &str| rig.state.handle_ipc(olo_protocol::Request::RunShortcut { id: shortcut.into(), window: Some(id), output: None }, &connection);
+            assert!(matches!(run(&mut rig, "app-overview"), Some(olo_protocol::Reply::Error { .. })), "the app Overview ran for a closed window");
+            assert!(rig.state.overview.is_none());
+            assert!(matches!(run(&mut rig, "lock"), Some(olo_protocol::Reply::Ok)));
+            assert!(rig.state.lock.locked(), "Lock named with a closed window left the screen uncovered");
+        });
+    }
+
+    /// The app Overview with none of its windows left goes away, however
+    /// it comes to be laid out again: here the room on a display changes
+    /// before the tick sees the window close. An empty app Overview left
+    /// out fails here.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn an_app_overview_laid_out_with_no_windows_goes_away() {
+        crate::test_panels::isolated("overview::tests::an_app_overview_laid_out_with_no_windows_goes_away", || {
+            let mut rig = crate::test_panels::Rig::start();
+            let mut window = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
+            rig.state.open_app_overview("olo.test.touch-0".into());
+            assert!(rig.state.overview_info().shown);
+            window.accept_close(&mut rig);
+            rig.state.overview_resized();
+            assert!(!rig.state.overview_info().shown, "the app Overview stayed out with none of its windows");
+        });
+    }
+
+    /// A window held down on in the app Overview keeps the point of its
+    /// picture under the pointer when another of the app's windows closes
+    /// and the rest are laid out again: pressed and not yet moved (a press
+    /// that hasn't moved stays a click, the drag still counted from where
+    /// the press was), and moved. The picture jumping off the pointer, or a
+    /// press turned into a drag by the layout, fails here.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_held_window_keeps_its_grab_when_another_closes() {
+        crate::test_panels::isolated("overview::tests::a_held_window_keeps_its_grab_when_another_closes", || {
+            let mut rig = crate::test_panels::Rig::start();
+            let _held = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
+            let mut others = [2, 4].map(|n| crate::input_handler::touch_input_tests::Window::framed(&mut rig, n));
+            // (Each on its own, as an app's windows are when it isn't set
+            // to group them: not tabs of one window.)
+            for w in rig.state.all_windows() {
+                *w.meta().grouping.borrow_mut() = crate::shell::groups::Grouping::Alone;
+            }
+            for other in &mut others {
+                other.app_id(&mut rig, "olo.test.touch-0");
+            }
+            let id = rig.state.space.elements().find(|w| w.overview_name() == "Amber").unwrap().id();
+            rig.state.open_app_overview("olo.test.touch-0".into());
+            assert_eq!(rig.state.overview_info().windows.len(), 3);
+            let place = |state: &crate::state::AnvilState<crate::test_panels::TestBackend>| state.overview.as_ref().unwrap().cells.iter().find(|c| c.window.id() == id).unwrap().to;
+            let held = |state: &crate::state::AnvilState<crate::test_panels::TestBackend>| {
+                let o = state.overview.as_ref().unwrap();
+                let d = o.drag.as_ref().filter(|d| d.moved).expect("the window was not being dragged");
+                let cell = o.cells.iter().find(|c| c.window.id() == id).unwrap();
+                let r = o.drawn_at(cell, 1.0, Instant::now());
+                ((d.at.x - r.loc.x) / r.size.w, (d.at.y - r.loc.y) / r.size.h)
+            };
+            let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9;
+            let first = place(&rig.state);
+            let (x, y) = (first.loc.x + first.size.w / 3.0, first.loc.y + first.size.h / 3.0);
+            rig.state.warp_pointer((x, y).into());
+            rig.state.overview_pointer();
+            assert!(rig.state.overview_button(0x110, true));
+            others[0].accept_close(&mut rig);
+            // (The rig's first tick: one runs at most each `TICK`.)
+            rig.state.tick();
+            let second = place(&rig.state);
+            assert_ne!(first, second, "the held window's place didn't change");
+            rig.state.warp_pointer((x + 2.0, y + 1.0).into());
+            rig.state.overview_pointer();
+            assert!(rig.state.overview.as_ref().unwrap().drag.as_ref().is_some_and(|d| !d.moved), "a press became a drag without moving");
+            rig.state.warp_pointer((x + 40.0, y + 10.0).into());
+            rig.state.overview_pointer();
+            assert!(near(held(&rig.state), (1.0 / 3.0, 1.0 / 3.0)), "the picture pressed moved under the pointer: {:?}", held(&rig.state));
+            others[1].accept_close(&mut rig);
+            // (What the tick does when the windows change.)
+            rig.state.overview_names_changed();
+            assert_ne!(second, place(&rig.state), "the held window's place didn't change");
+            assert!(near(held(&rig.state), (1.0 / 3.0, 1.0 / 3.0)), "the picture dragged moved under the pointer: {:?}", held(&rig.state));
+        });
+    }
+
+    /// A new title in the app Overview changes only a caption: nothing is
+    /// laid out again, so the settled overview draws no frames for it. A
+    /// layout made again for a title fails here.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_new_title_leaves_the_app_overview_at_rest() {
+        crate::test_panels::isolated("overview::tests::a_new_title_leaves_the_app_overview_at_rest", || {
+            let mut rig = crate::test_panels::Rig::start();
+            let mut window = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
+            rig.state.open_app_overview("olo.test.touch-0".into());
+            rig.state.overview.as_mut().unwrap().opened -= OPEN;
+            assert!(!rig.state.keeps_awake());
+            window.title(&mut rig, "Garden");
+            rig.state.overview_names_changed();
+            assert_eq!(rig.state.overview_info().windows[0].title, "Garden");
+            assert!(!rig.state.keeps_awake(), "a new title laid the app Overview out again");
         });
     }
 

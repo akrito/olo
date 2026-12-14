@@ -360,7 +360,7 @@ impl Window {
         std::mem::take(&mut self.client.received)
     }
 
-    pub(super) fn title(&mut self, rig: &mut Rig, title: &str) {
+    pub(crate) fn title(&mut self, rig: &mut Rig, title: &str) {
         self._toplevel.set_title(title.into());
         self._surface.commit();
         self.sync(rig);
@@ -377,7 +377,14 @@ impl Window {
         self.client.closes
     }
 
-    pub(super) fn accept_close(&mut self, rig: &mut Rig) {
+    /// The window says it is now `app_id`'s.
+    pub(crate) fn app_id(&mut self, rig: &mut Rig, app_id: &str) {
+        self._toplevel.set_app_id(app_id.into());
+        self._surface.commit();
+        self.sync(rig);
+    }
+
+    pub(crate) fn accept_close(&mut self, rig: &mut Rig) {
         self.client.decoration.take().unwrap().destroy();
         self._toplevel.destroy();
         self._xdg.destroy();

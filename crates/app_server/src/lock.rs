@@ -234,7 +234,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Keep a lock screen running while locked (start it, or again after a
     /// crash, at most every two seconds).
     pub fn ensure_locker(&mut self) {
-        if !self.lock.locked {
+        // (Never in this crate's own tests, whose app_server is in the test
+        // binary: `find_program` looks beside it before PATH.)
+        if cfg!(test) || !self.lock.locked {
             return;
         }
         if let Some((_, gone)) = &self.lock.locker {
