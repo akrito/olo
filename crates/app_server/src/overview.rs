@@ -1031,9 +1031,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// A key, while it may be out: true if it was its. Esc leaves,
-    /// a letter or Return picks, the arrows walk; either overview's
-    /// shortcut goes on to the keymap (which leaves); anything else does
-    /// nothing.
+    /// a letter or Return picks, and the arrows walk. Either overview's
+    /// shortcut (which leaves) and the Lock shortcut go on to the keymap;
+    /// anything else does nothing.
     pub fn overview_key(&mut self, key: u32, pressed: bool) -> bool {
         const ESC: u32 = 1;
         const RETURN: u32 = 28;
@@ -1051,7 +1051,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if o.leaving() || olo_protocol::shortcuts::MODIFIER_KEYS.contains(&key) {
             return false;
         }
-        if matches!(self.keymap.shortcut_for(key), Some(olo_protocol::Shortcut::Overview | olo_protocol::Shortcut::AppOverview)) {
+        if matches!(self.keymap.shortcut_for(key), Some(olo_protocol::Shortcut::Overview | olo_protocol::Shortcut::AppOverview | olo_protocol::Shortcut::Lock)) {
             return false;
         }
         o.swallowed.push(key);

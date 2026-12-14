@@ -29379,3 +29379,57 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 内置扬声器和麦克风缺少驱动程序
+
+Waiting for Codex to confirm. Don’t send again.
+正在等待 Codex 确认。请勿重复发送。
+
+Answer not sent. Check the question in the terminal.
+回答未发送。请在终端中查看问题。
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+回答尚未确认。输入前请检查终端中是否有草稿。
+
+Review Answer
+检查回答
+
+Answer…
+回答…
+
+Later
+稍后
+
+Write…
+自行填写…
+
+Choose an answer to send it now.
+选择回答后会立即发送。
+
+{} asks a question
+{} 提出一个问题
+
+Your answer
+你的回答
+
+Discard your written answer?
+丢弃你填写的回答吗？
+
+Keep Open
+保持打开
+
+Keep Editing
+继续编辑
+
+The question changed. This draft cannot be sent.
+问题已更改，无法发送此草稿。
+
+Send Answer
+发送回答
+
+{} of {} cells, {} of {} bytes
+{} / {} 格，{} / {} 字节
+
+Use one line within both limits, without spaces at either end.
+请在两项限制内输入一行文字，首尾不要留空格。
+
+Review
+检查

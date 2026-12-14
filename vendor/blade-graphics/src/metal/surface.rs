@@ -117,7 +117,7 @@ impl super::Context {
         surface.info = crate::SurfaceInfo {
             format: match config.color_space {
                 crate::ColorSpace::Linear => crate::TextureFormat::Bgra8UnormSrgb,
-                crate::ColorSpace::Srgb | crate::ColorSpace::DisplayP3 => {
+                crate::ColorSpace::Srgb | crate::ColorSpace::DisplayP3 | crate::ColorSpace::Hdr10 => {
                     crate::TextureFormat::Bgra8Unorm
                 }
             },

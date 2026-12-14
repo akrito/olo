@@ -47,6 +47,7 @@ mod providers;
 mod project_dialog;
 mod projects;
 mod pushed;
+mod quick_answers;
 mod remote_folder_dialog;
 mod remove_agent;
 mod saving;
@@ -451,6 +452,9 @@ enum Msg {
     /// Attach `.1` of an agent's terminal (tree, handle) answered, over the connection it
     /// was asked of.
     Attached(std::sync::Weak<ArmadaConn>, u64, String, String, AttachAnswer),
+    QuickAction(quick_answers::Action),
+    QuickPanel(quick_answers::panel::Command),
+    QuickReply(std::sync::Weak<ArmadaConn>, u64, olo_armada_proto::quick::Status),
     /// Resize `.0` of the terminal shown answered by its host: set (its screen made that
     /// size and pushed before the answer), or not.
     PtyResizeAnswered(u64, bool),
@@ -814,6 +818,7 @@ struct ArmadaApp {
     people: people::People,
     /// Where this app says what it has in front of it (a daemon with a presence channel).
     presence_out: Option<transport::PresenceOut>,
+    quick: quick_answers::Answers,
     /// The connection's pushes, as this window hears them: let go with it.
     hearing: Option<transport::Hearing>,
     /// When the window last applied a push of each kind a listing holds.
@@ -1187,6 +1192,7 @@ impl ArmadaApp {
             presence: Vec::new(),
             people: people::People::default(),
             presence_out: None,
+            quick: Default::default(),
             hearing: None,
             pushed: pushed::Pushed::default(),
             place_said: None,
@@ -1483,9 +1489,13 @@ impl ArmadaApp {
     /// What this app has in front of it, said on its presence channel when it changed (a
     /// comparison of a few words after each message; nothing sent otherwise).
     fn say_where(&mut self, cx: &Cx<Self>) {
+        let visit = self.quick_visit();
         let Some(out) = &self.presence_out else { return };
         let place = self.place_now(cx);
-        if self.place_said.as_ref() != Some(&place) {
+        if let Some((number, showing)) = visit {
+            out.visit(out.quick, place.clone(), number, showing);
+            self.place_said = Some(place);
+        } else if self.place_said.as_ref() != Some(&place) {
             out.say(place.clone());
             self.place_said = Some(place);
         }
@@ -2675,6 +2685,7 @@ impl ArmadaApp {
         let messenger = cx.messenger();
         let from_conn = Arc::downgrade(&conn);
         let from = from_conn.clone();
+        self.quick_attaching(agent, view_seq);
         // (The host's terminal is made the size of this view; before the view has been
         // laid out, or while rows of it are lent to an alert, it is left as it is, and the
         // view says its size once the snapshot is in.)
@@ -4200,7 +4211,8 @@ impl ArmadaApp {
                 cx.msg(Msg::StopAutoAnswer(run, told.approval_id, told.request)),
             )))
         });
-        col = col.child(div().relative().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()).children(countdown));
+        let terminal = div().relative().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()).children(countdown);
+        col = col.child(self.quick_terminal(terminal, &agent, cx));
         if let Some(strip) = self.upload_strip(compact_h, cx) {
             col = col.child(strip);
         }
@@ -5092,6 +5104,7 @@ impl View for ArmadaApp {
         self.keyboard_after(asked, cx);
         self.tell_hosts_dialog();
         self.say_where(cx);
+        self.quick_review_status();
     }
 }
 
@@ -5914,6 +5927,16 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             Msg::FillTargetChecked(..) | Msg::ScreenFillDone(..) => {}
+            Msg::QuickPanel(cmd) => self.quick_control(cmd, cx),
+            Msg::QuickAction(action) => {
+                self.quick_activate(action, cx);
+                cx.invalidate();
+            }
+            Msg::QuickReply(from, number, status) => {
+                let current = self.still_connected_by(&from);
+                self.quick.finished(number, current, status);
+                cx.invalidate();
+            }
             Msg::Attached(from, _, _, _, _) if !self.still_connected_by(&from) => {}
             Msg::Attached(_, n, tree, handle, answer) => {
                 let answer = match answer {
@@ -5939,6 +5962,9 @@ impl ArmadaApp {
                     AttachAnswer::Failed => term_sync::Answer::Failed,
                 };
                 let dos = self.term_sync.answered(n, answer);
+                if dos.iter().any(|d| matches!(d, term_sync::Do::Load { numbered: true, .. })) {
+                    self.quick.numbered(n);
+                }
                 self.apply_term(dos, cx);
             }
             // (Set, the copy is made that size by the host's push, in its place among what was
@@ -6429,6 +6455,10 @@ impl ArmadaApp {
                         self.board = entries;
                         cx.invalidate();
                     }
+                }
+                ServerPush::Quick(notice) => {
+                    self.quick_notice(notice);
+                    cx.invalidate();
                 }
                 ServerPush::Ports { ticket, forwards } => self.ports_changed(ticket, forwards, cx),
                 ServerPush::Present { conn } => {
@@ -9121,6 +9151,7 @@ fn main() {
 /// news and a press come in one turn of a busy window); then the release.
 #[cfg(test)]
 mod tree_rows {
+    mod quick_visits;
     use super::*;
     use olo_kit::{MouseButton, WindowHandle};
     use std::{sync::mpsc, time::Duration};
@@ -13788,7 +13819,10 @@ mod tree_rows {
         let on = |agent: Option<&str>, typing: Option<TypingInto>, unlocked: bool| Place { tree_id: Some("t".into()), tab: Some(PlaceTab::Agent), agent: agent.map(str::to_owned), typing, unlocked };
         assert_eq!(said.lock().unwrap().clone(), Some(on(Some("a"), Some(TypingInto::Terminal), true)), "the agent wasn't in front, typed in, unlocked");
         ask(&window, |_, _| ());
-        let last = heard.try_iter().last();
+        let last = heard.try_iter().last().map(|line| match line {
+            olo_armada_proto::presence::PresenceSays::Place { place } => place,
+            _ => panic!("expected the public place"),
+        });
         assert_eq!(last, Some(on(None, None, false)), "a file manager shown was said to be on its agent");
         window.close();
     }

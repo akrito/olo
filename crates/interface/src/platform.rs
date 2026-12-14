@@ -327,9 +327,9 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn is_fullscreen(&self) -> bool;
     /// The callback draws a frame if anything changed, and says if it did.
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions) -> bool>);
-    /// Something to call when the window has something new to draw, for
-    /// platforms that draw only then (Olo's Wayland).
-    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
+    /// Wake the display loop. Only new damage (true) can restart a
+    /// parked repaint. A reply to input may only release a held frame.
+    fn frame_waker(&self) -> Option<Rc<dyn Fn(bool)>> {
         None
     }
     /// How to draw text for the display the window is on (Olo).
@@ -352,7 +352,11 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn begin_frame(&self, _damage: Option<&[Bounds<crate::ScaledPixels>]>) -> FrameRegion {
         FrameRegion::All
     }
-    fn draw(&self, scene: &Scene);
+    /// True once the platform has presented the scene or a headless
+    /// window has consumed the frame.
+    fn draw(&self, scene: &Scene) -> bool;
+    /// The stage still has damage but could not acquire or present.
+    fn missed_frame(&self) {}
     fn completed_frame(&self) {}
     /// Olo: the next frame drawn is read back and handed to `done`
     /// (from a worker: the display thread never waits for the GPU for

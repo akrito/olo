@@ -29661,3 +29661,57 @@ Enquanto isso, o som funciona por Bluetooth, USB e HDMI.
 
 The built-in speakers and microphones have no driver
 Falta o driver dos alto-falantes e microfones integrados
+
+Waiting for Codex to confirm. Don’t send again.
+Aguardando a confirmação do Codex. Não envie a resposta de novo.
+
+Answer not sent. Check the question in the terminal.
+Resposta não enviada. Confira a pergunta no terminal.
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+Resposta sem confirmação. Antes de digitar, veja se há um rascunho no terminal.
+
+Review Answer
+Revisar resposta
+
+Answer…
+Responder…
+
+Later
+Mais tarde
+
+Write…
+Escrever…
+
+Choose an answer to send it now.
+Escolha uma resposta para enviá-la agora.
+
+{} asks a question
+{} fez uma pergunta
+
+Your answer
+Sua resposta
+
+Discard your written answer?
+Descartar a resposta escrita?
+
+Keep Open
+Manter aberta
+
+Keep Editing
+Continuar editando
+
+The question changed. This draft cannot be sent.
+A pergunta mudou. Não é possível enviar este rascunho.
+
+Send Answer
+Enviar resposta
+
+{} of {} cells, {} of {} bytes
+{} de {} células, {} de {} bytes
+
+Use one line within both limits, without spaces at either end.
+Respeite os dois limites e use uma única linha sem espaços no início ou no fim.
+
+Review
+Revisar

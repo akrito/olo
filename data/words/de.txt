@@ -29656,3 +29656,57 @@ Bis dahin funktioniert die Tonwiedergabe über Bluetooth, USB und HDMI.
 
 The built-in speakers and microphones have no driver
 Für die eingebauten Lautsprecher und Mikrofone fehlt der Treiber
+
+Waiting for Codex to confirm. Don’t send again.
+Codex hat die Antwort noch nicht bestätigt. Bitte nicht erneut senden.
+
+Answer not sent. Check the question in the terminal.
+Antwort nicht gesendet. Prüfen Sie die Frage im Terminal.
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+Antwort unbestätigt. Prüfen Sie vor der Eingabe, ob im Terminal ein Entwurf steht.
+
+Review Answer
+Antwort prüfen
+
+Answer…
+Antworten…
+
+Later
+Später
+
+Write…
+Schreiben…
+
+Choose an answer to send it now.
+Wählen Sie eine Antwort, um sie sofort zu senden.
+
+{} asks a question
+{} stellt eine Frage
+
+Your answer
+Ihre Antwort
+
+Discard your written answer?
+Ihre geschriebene Antwort verwerfen?
+
+Keep Open
+Offen lassen
+
+Keep Editing
+Weiter bearbeiten
+
+The question changed. This draft cannot be sent.
+Die Frage hat sich geändert. Dieser Entwurf kann nicht gesendet werden.
+
+Send Answer
+Antwort senden
+
+{} of {} cells, {} of {} bytes
+{} von {} Zellen, {} von {} Bytes
+
+Use one line within both limits, without spaces at either end.
+Verwenden Sie eine Zeile ohne Leerzeichen am Anfang oder Ende und halten Sie beide Grenzen ein.
+
+Review
+Prüfen

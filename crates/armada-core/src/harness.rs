@@ -10,6 +10,8 @@ use rusqlite::Connection;
 
 use crate::conversations::Store;
 
+pub(crate) mod codex_last;
+
 /// Snapshot of a harness conversation inspected directly from its on-disk store.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConversationProbe {
@@ -242,6 +244,9 @@ fn codex_trust_words(screen: &str) -> Option<String> {
 pub struct TurnRecord {
     pub path: PathBuf,
     agy: bool,
+    last: codex_last::Last,
+    file_id: Option<(u64, u64)>,
+    missing: bool,
     // One bounded read can include both our message and a later user
     // steer. Hand all the fingerprints from that read to the watcher.
     pub(crate) accepted: Vec<([u8; 32], i64)>,
@@ -278,7 +283,12 @@ pub struct TurnRecord {
     // A new completed question can have the same words and queue length.
     // Keep this identity in the reader, including for legacy events without IDs.
     question_batch: Option<String>,
+    pub(crate) asked: quick_record::Questions,
+    question_file: Option<quick_record::Stamp>,
 }
+
+#[path = "quick_record.rs"]
+pub(crate) mod quick_record;
 
 /// Only Codex's structured async items describe questions. A tool call
 /// can be rejected, and a transcript can quote a complete question.
@@ -392,12 +402,63 @@ impl TurnRecord {
     /// finish. For a longer line than one read can hold, read its
     /// head and skip the rest. Parse only lines naming events we use.
     pub fn read_on(&mut self) -> u64 {
+        self.read_observed(fs::metadata(&self.path))
+    }
+
+    fn unavailable(&mut self) -> u64 {
+        if self.question_file.is_some() {
+            self.asked.invalidate();
+        }
+        // Keep the file identity with the cursor, and the task ID
+        // until its end. Neither vouches for the cached words.
+        if !self.agy && self.file_id.is_some() && !self.missing {
+            self.missing = true;
+            self.boundary(true);
+            self.catching_up = false;
+        }
+        0
+    }
+
+    pub(crate) fn read_observed(&mut self, observed: std::io::Result<fs::Metadata>) -> u64 {
         use std::io::{Read as _, Seek as _};
+        use std::os::unix::fs::MetadataExt;
         self.accepted.clear();
-        let Ok(len) = fs::metadata(&self.path).map(|m| m.len()) else { return 0 };
-        if len < self.read_to {
+        let Ok(mut file) = observed else { return self.unavailable() };
+        let id = |m: &fs::Metadata| (m.dev(), m.ino());
+        let mut replaced = !self.agy && self.file_id.is_some_and(|old| old != id(&file));
+        // A quiet pass only needs the path's metadata. Before using
+        // the cursor, check the file we actually opened.
+        let mut input = None;
+        if file.len() != self.read_to || replaced {
+            let Ok(opened) = crate::conversations::open_quietly(&self.path) else { return self.unavailable() };
+            if !self.agy {
+                let Ok(actual) = opened.metadata() else { return self.unavailable() };
+                replaced |= id(&actual) != id(&file);
+                file = actual;
+            }
+            input = Some(opened);
+        }
+        let len = file.len();
+        let stamp = quick_record::Stamp::of(&file);
+        if let Some(old) = &self.question_file
+            && !old.can_append(&stamp)
+        {
+            if old.same_file_and_size(&stamp) && self.read_to == len && !self.catching_up && !self.passing {
+                self.asked.changed_in_place();
+            } else {
+                self.asked.invalidate();
+            }
+            if !self.agy {
+                self.boundary(true);
+            }
+        }
+        if len < self.read_to || replaced {
+            self.asked.invalidate();
             *self = TurnRecord { path: std::mem::take(&mut self.path), agy: self.agy, look_bytes: self.look_bytes, ..TurnRecord::default() };
         }
+        self.missing = false;
+        self.file_id = Some(id(&file));
+        self.question_file = Some(stamp);
         // A truncated rollout no longer contains the original snapshot.
         if len < self.told_through {
             self.told_through = 0;
@@ -419,10 +480,10 @@ impl TurnRecord {
         let already_told = from < self.told_through;
         let end = if already_told { self.told_through } else { len };
         let upto = end.min(from + bound);
-        let Ok(mut file) = crate::conversations::open_quietly(&self.path) else { return 0 };
+        let Some(mut file) = input else { return 0 };
         let mut added = Vec::new();
         if file.seek(std::io::SeekFrom::Start(from)).is_err() || file.take(upto - from).read_to_end(&mut added).is_err() {
-            return 0;
+            return self.unavailable();
         }
         let read = added.len() as u64;
         self.catching_up = !self.agy && upto < len;
@@ -460,6 +521,9 @@ impl TurnRecord {
         }
         if history || already_told {
             self.told = self.ended.as_ref().map(|(turn, _)| turn.clone());
+            if !self.agy {
+                self.boundary(false);
+            }
         }
         read
     }
@@ -471,17 +535,46 @@ impl TurnRecord {
 
     /// The words a line of this record must hold to be one of its events read here.
     fn events(&self) -> &'static [&'static [u8]] {
-        if self.agy { &[b"USER_INPUT", b"PLANNER_RESPONSE"] } else { &[b"task_started", b"task_complete", b"turn_aborted", b"\"UserMessage\"", b"\"questions\""] }
+        if self.agy {
+            &[b"USER_INPUT", b"PLANNER_RESPONSE"]
+        } else {
+            &[b"task_started", b"task_complete", b"turn_aborted", br#""assistant""#, br#""user""#, br#""user_message""#, br#""agent_message""#, br#""UserMessage""#, br#""AgentMessage""#, br#""questions""#]
+        }
     }
 
     fn line(&mut self, line: &[u8], first: bool) {
-        if !self.events().iter().any(|event| holds(line, event)) {
+        let interesting = self.events().iter().any(|event| holds(line, event));
+        let interesting = interesting || (!self.agy && (holds(line, b"request_user_input_async") || holds(line, b"\"compacted\"")));
+        if !interesting {
             return;
         }
-        let Ok(entry) = serde_json::from_slice::<serde_json::Value>(line) else { return };
+        let Ok(entry) = serde_json::from_slice::<serde_json::Value>(line) else {
+            self.asked.invalidate();
+            return;
+        };
         if self.agy {
             self.agy_step(&entry, first);
             return;
+        }
+        if !first && self.under_way_now() {
+            if entry["type"] == "compacted" {
+                self.asked.invalidate();
+            } else if entry["type"] == "response_item" {
+                self.asked.request(self.under_way.as_deref().unwrap_or_default(), &entry["payload"]);
+            }
+        }
+        self.codex_line(&entry, first, false);
+    }
+
+    fn codex_line(&mut self, entry: &serde_json::Value, first: bool, prefix: bool) {
+        if self.under_way_now() && codex_last::foreign(entry, self.under_way.as_deref().unwrap_or_default()) {
+            return;
+        }
+        if prefix {
+            self.asked.invalidate();
+        }
+        if let Some(line) = codex_last::line(entry, prefix) {
+            self.observe(line);
         }
         if entry.get("type").and_then(|t| t.as_str()) != Some("event_msg") {
             return;
@@ -490,30 +583,35 @@ impl TurnRecord {
         let turn = payload.get("turn_id").and_then(|t| t.as_str()).unwrap_or_default().to_owned();
         match payload.get("type").and_then(|t| t.as_str()) {
             Some("task_started") => {
+                if !prefix {
+                    self.asked.invalidate();
+                    self.asked = Default::default();
+                }
                 self.questions.clear();
                 self.under_way = Some(turn);
                 self.begun_seen = !first;
             }
-            Some("item_completed") if !turn.is_empty() && self.under_way.as_ref() == Some(&turn) && payload["item"]["type"] == "UserMessage" => {
+            Some("item_completed") if !first && !prefix && !turn.is_empty() && self.under_way.as_ref() == Some(&turn) && payload["item"]["type"] == "UserMessage" => {
                 if let Some([part]) = payload["item"]["content"].as_array().map(Vec::as_slice)
                     && part["type"] == "text"
                     && let Some(text) = part["text"].as_str()
                 {
                     let at = entry["timestamp"].as_str().and_then(|s| s.parse::<jiff::Timestamp>().ok()).map_or(0, |t| t.as_millisecond());
+                    self.asked.message(&turn, text);
                     self.accepted.push((Self::input_id(text), at));
+                } else {
+                    self.asked.invalidate();
                 }
             }
-            Some("task_complete") => {
-                self.questions.clear();
-                self.under_way = None;
-                let said = payload.get("last_agent_message").and_then(|m| m.as_str()).map(str::trim).filter(|m| !m.is_empty()).map(|m| truncate_chars(m, olo_armada_proto::WORDS_MAX));
-                self.ended = Some((turn, said));
-            }
-            Some("turn_aborted") => {
+            Some("task_complete" | "turn_aborted") => {
+                self.asked.invalidate();
                 self.questions.clear();
                 self.under_way = None;
             }
-            _ if self.under_way.as_ref().is_some_and(|current| turn.is_empty() || current == &turn) => {
+            _ if !prefix && self.under_way.as_ref().is_some_and(|current| turn.is_empty() || current == &turn) => {
+                if payload["item"]["questions"].is_array() || payload["questions"].is_array() {
+                    self.asked.completed(payload);
+                }
                 if let Some(batch) = CodexQuestion::from_event(payload) {
                     self.question_batch = Some(olo_armada_proto::new_id());
                     self.questions = batch;
@@ -538,18 +636,12 @@ impl TurnRecord {
             }
             return;
         }
-        let head = &head[..head.len().min(512)];
-        if !holds(head, b"\"event_msg\"") {
-            return;
-        }
-        if holds(head, b"\"task_complete\"") {
-            self.questions.clear();
-            if let Some(turn) = self.under_way.take() {
-                self.ended = Some((turn, None));
-            }
-        } else if holds(head, b"\"turn_aborted\"") {
-            self.questions.clear();
-            self.under_way = None;
+        // A prefix can identify a turn, but cannot prove a choice,
+        // a submitted message or the words of an answer.
+        if let Some(entry) = codex_last::envelope(head) {
+            self.codex_line(&entry, first, true);
+        } else {
+            self.asked.invalidate();
         }
     }
 
@@ -593,6 +685,13 @@ impl TurnRecord {
             Ok(file) => file.len() == self.read_to,
             Err(e) => self.read_to == 0 && e.kind() == std::io::ErrorKind::NotFound,
         }
+    }
+
+    pub(crate) fn quick_record_is_current(&self) -> bool {
+        if !self.under_way_now() || self.catching_up || self.passing || self.read_to == 0 {
+            return false;
+        }
+        self.question_file.as_ref().is_some_and(|stamp| fs::metadata(&self.path).is_ok_and(|m| m.len() == self.read_to && quick_record::Stamp::of(&m) == *stamp))
     }
 
     pub(crate) fn question_batch(&self) -> Option<&str> {
@@ -1750,6 +1849,8 @@ pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fal
         // step's or turn's, never its final ones. A turn whose only step before its answer was
         // a tool with no words (a Read) was told with the turn before's last words, and kept
         // them: the live `long-by-wake`, 2026-12-08.)
+        let mut codex_boundary = false;
+        let mut tail = codex_last::Tail::default();
         let mut given_since = false;
         let mut found = None;
         let _ = lines_from_end(path, WORDS_LOOK_MAX, |line| {
@@ -1758,6 +1859,16 @@ pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fal
                 return false;
             }
             let Ok(v) = serde_json::from_str::<serde_json::Value>(t) else { return false };
+            if v["payload"]["type"] == "item_completed" && tail.turn.as_deref().is_some_and(|turn| codex_last::foreign(&v, turn)) {
+                return false;
+            }
+            if let Some(line) = codex_last::line(&v, false) {
+                codex_boundary = true;
+                return tail.take(line);
+            }
+            if codex_boundary {
+                return false;
+            }
             if let Some((text, is_final_turn)) = extract_assistant_text_from_json(&v) {
                 let trimmed = text.trim();
                 if !trimmed.is_empty() {
@@ -1769,6 +1880,9 @@ pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fal
             }
             false
         });
+        if codex_boundary {
+            return tail.words().map(|text| ExtractedMessage { text, is_final_turn: true, from_record: true });
+        }
         if found.is_some() {
             return found;
         }

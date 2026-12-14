@@ -9,6 +9,8 @@ mod test_dir;
 
 mod atspi;
 mod find;
+#[cfg(test)]
+mod hit_tests;
 mod sidebar;
 mod viewer;
 
@@ -1717,7 +1719,7 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
                     let f = find::find(&s, &q)?;
                     // (With no place to click, what a click on it does,
                     // invoked: Chrome's tabs, whose strip Chrome draws.)
-                    if let Some(command) = f.command.clone().filter(|_| f.width < 1.0 || f.height < 1.0) {
+                    if let Some(command) = click_command(&f) {
                         let w = s.windows()?.into_iter().find(|w| w.id == f.window).ok_or_else(|| format!("its window {} has gone", f.window))?;
                         // (The command names its own target, a Chrome
                         // tab's: asked of the app as a whole; but where a
@@ -1949,6 +1951,9 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
                 }
                 std::thread::sleep(Duration::from_millis(120));
             };
+            if !in_view(&s, &chosen) {
+                return Err(format!("the menu item {item:?} has no visible point to click"));
+            }
             s.input(screens::click(chosen.center.0 as f64, chosen.center.1 as f64, screens::LEFT, 1))?;
             print_json(&json!({ "field": field, "chose": chosen, "after": afterwards(&s, quick, None) }));
             Ok(())
@@ -2000,7 +2005,7 @@ fn run_command(args: &[String]) -> Option<Result<(), String>> {
                     Ok::<_, String>((x.trim().parse::<f64>().map_err(|_| "--at is X,Y")?, y.trim().parse::<f64>().map_err(|_| "--at is X,Y")?))
                 })
                 .transpose()?;
-            let f = scroll_to(&s, &q, at)?;
+            let f = scroll_to(&s, &q, at, None)?;
             let mut v = json!({ "found": f });
             if !quick {
                 v["after"] = json!(afterwards(&s, false, None));
@@ -2221,66 +2226,106 @@ fn crop_picture(s: &screens::Screen, out: &std::path::Path, window: Option<u64>,
     encoder.write_header().and_then(|mut w| w.write_image_data(&data)).map_err(|e| e.to_string())
 }
 
-/// Scroll the list under `at` (or the middle of the window) until `q`
-/// shows whole: to the top first, then down a few notches at a time.
-fn scroll_to(s: &screens::Screen, q: &find::Query, at: Option<(f64, f64)>) -> Result<find::Found, String> {
-    let shown = |s: &screens::Screen| -> Result<(Option<find::Found>, String), String> {
-        let trees = trees(s, q.window)?;
-        Ok((find::matches(&trees, q).into_iter().nth(q.index), outline(&trees, &Filter::default())))
+fn click_command(f: &find::Found) -> Option<String> {
+    f.command.as_ref().filter(|_| !f.offscreen && f.covered.is_none() && (f.width == 0.0 || f.height == 0.0)).cloned()
+}
+
+/// Scroll under `at` or over the target window. A named press already
+/// has its target. An explicit scroll-to can also search a list whose
+/// rows only appear as it moves.
+fn scroll_to(s: &screens::Screen, q: &find::Query, at: Option<(f64, f64)>, target: Option<find::Found>) -> Result<find::Found, String> {
+    let press = target.is_some();
+    let first = match target {
+        Some(f) => Some(f),
+        None => find::pick(find::matches(&trees(s, q.window)?, q), q.index),
     };
-    let whole = |f: &find::Found| f.role != "Row" || f.height >= 12.0;
-    let first = shown(s)?.0;
-    if let Some(f) = &first
-        && whole(f)
-        && in_view(s, f)?
-    {
-        return Ok(f.clone());
-    }
-    let (x, y) = match at {
-        Some(p) => p,
-        None => {
-            let w = app_window(s, q.window)?;
-            let c = w.content.ok_or("the window isn't showing")?;
-            ((c.x + c.width / 2) as f64, (c.y + c.height / 2) as f64)
+    let window = first.as_ref().map(|f| f.window).or(q.window);
+    let mut moved = false;
+    resolve(s, q, first, press, |wheel| {
+        if let Some(notches) = wheel {
+            if !moved {
+                let (x, y) = match at {
+                    Some(p) => p,
+                    None => {
+                        let c = app_window(s, window)?.content.ok_or("the window isn't showing")?;
+                        ((c.x + c.width / 2) as f64, (c.y + c.height / 2) as f64)
+                    }
+                };
+                s.input(vec![SyntheticEvent::Move { x, y }])?;
+                moved = true;
+            }
+            s.input_paced(screens::wheel(0, notches))?;
+            std::thread::sleep(Duration::from_millis(80));
+        } else {
+            std::thread::sleep(Duration::from_millis(50));
         }
+        trees(s, window)
+    })
+}
+
+/// Read the next frame after wheeling, or without wheeling while the
+/// page settles. An immediate press needs neither a wait nor a new read.
+fn resolve(s: &screens::Screen, q: &find::Query, first: Option<find::Found>, press: bool, mut read: impl FnMut(Option<i32>) -> Result<Vec<ScreenTree>, String>) -> Result<find::Found, String> {
+    let whole = |f: &find::Found| f.role != "Row" || f.height >= 12.0;
+    let first = match first {
+        Some(f) if (press || whole(&f)) && in_view(s, &f) => return Ok(f),
+        other => other,
     };
-    s.input(vec![SyntheticEvent::Move { x, y }])?;
-    // Straight to it, if it's there out of sight (a web page's tree has
-    // the whole page); out from under what lies over it, if it's in sight
-    // under a layer of its page's (a sticky header); else up to the top,
-    // then down; until it shows or the list stops moving.
+    if press && let Some(f) = &first {
+        // A wheel can move a web page out from under its own header.
+        // Over an open menu it could scroll that menu instead.
+        if f.under_popup {
+            return Err(format!("a menu covers the {}. Close it before clicking", q.describe()));
+        }
+        if f.offscreen && in_sight(s, f) {
+            return Err(format!("the {} is clipped by its pane. Use scroll-to with --at X,Y over the pane first", q.describe()));
+        }
+        if !inside(f) {
+            return Err(format!("the {} contains no whole point to click", q.describe()));
+        }
+        if f.ambiguous {
+            return Err(format!("cannot tell which {} to follow while scrolling", q.describe()));
+        }
+    }
+    // Out from under a sticky header, straight to a known target, or
+    // up to the top of a list and down through it.
     let covered: [(i32, usize); 1];
     let plan: &[(i32, usize)] = match &first {
-        Some(f) if f.covered.is_some() && in_sight(s, f)? => {
-            covered = [(clear_of_cover(s, f)?, 12)];
+        Some(f) if f.covered.is_some() && in_sight(s, f) => {
+            let top = f.view.y.max(0) as f32;
+            let bottom = (f.view.y as f32 + f.view.height as f32).min(s.height as f32);
+            covered = [(wheel_out(f.center.1, top, bottom), 12)];
             &covered
         }
-        Some(f) if f.center.1 < view_of(s, f)?.1 => &[(-3, 1000)],
+        Some(f) if f.center.1 < f.view.y.max(0) as f32 => &[(-3, 1000)],
         Some(_) => &[(3, 1000)],
         None => &[(-10, 100), (3, 1000)],
     };
-    let mut under = first.filter(|f| f.covered.is_some());
+    let mut under = first.as_ref().filter(|f| f.covered.is_some()).cloned();
     for &(notches, rounds) in plan {
         let mut last = String::new();
         for _ in 0..rounds {
-            s.input_paced(screens::wheel(0, notches))?;
-            std::thread::sleep(Duration::from_millis(80));
-            let (found, now) = shown(s)?;
+            let trees = read(Some(notches))?;
+            let found = match &first {
+                Some(f) if press => Some(find::again(&trees, q, f)?),
+                _ => find::pick(find::matches(&trees, q), q.index),
+            };
             if let Some(f) = found {
-                if whole(&f) && in_view(s, &f)? {
-                    return settled(s, &shown, f);
+                if press && f.under_popup {
+                    return Err(format!("a menu now covers the {}", q.describe()));
+                }
+                if whole(&f) && in_view(s, &f) {
+                    return settled(s, q, f, || read(None));
                 }
                 under = f.covered.is_some().then_some(f);
             }
+            let now = outline(&trees, &Filter::default());
             if now == last {
                 break;
             }
             last = now;
         }
     }
-    // (In sight but under the page's own layer all along: a click would
-    // reach that, and said it pressed what it never did, an agent's
-    // report, 2026-11-24.)
     if let Some(f) = under {
         return Err(format!(
             "the {} {:?} is under the page's {}, and scrolling didn't bring it out: a click at its middle would reach that instead (close it, or scroll the page yourself)",
@@ -2289,68 +2334,52 @@ fn scroll_to(s: &screens::Screen, q: &find::Query, at: Option<(f64, f64)>) -> Re
             f.covered.as_deref().unwrap_or("layer")
         ));
     }
-    Err(format!("scrolled the whole list; nothing matches {}", q.describe()))
+    Err(format!("could not bring {} into view", q.describe()))
 }
 
-type ShownLookup<'a> = dyn Fn(&screens::Screen) -> Result<(Option<find::Found>, String), String> + 'a;
-
-/// `f` once it stops moving: a browser scrolls smoothly, so what the
-/// wheel brought into view goes on gliding for a moment, and a click at
-/// where it was read mid-glide missed it (`set` on a web form). Read again
-/// every 50 ms until two reads agree, a second at most.
-fn settled(s: &screens::Screen, shown: &ShownLookup<'_>, mut f: find::Found) -> Result<find::Found, String> {
+/// A smooth scroll can keep moving the target after the wheel stops.
+/// A stale rectangle can now belong to another button.
+fn settled(s: &screens::Screen, q: &find::Query, mut f: find::Found, mut read: impl FnMut() -> Result<Vec<ScreenTree>, String>) -> Result<find::Found, String> {
     for _ in 0..20 {
-        std::thread::sleep(Duration::from_millis(50));
-        match shown(s)?.0 {
-            Some(now) if (now.x, now.y, now.width, now.height) == (f.x, f.y, f.width, f.height) => return Ok(now),
-            Some(now) => f = now,
-            None => break,
+        let now = find::again(&read()?, q, &f)?;
+        if !in_view(s, &now) {
+            return Err(format!("the {} is no longer in view", q.describe()));
         }
+        if (now.view, now.x, now.y, now.width, now.height) == (f.view, f.x, f.y, f.width, f.height) {
+            return Ok(now);
+        }
+        f = now;
     }
-    Ok(f)
+    Err(format!("the {} is still moving", q.describe()))
 }
 
-/// Where a click lands on what shows: the part of the screen `f`'s window
-/// shows its content in (x, y, right, bottom), else the whole screen.
-fn view_of(s: &screens::Screen, f: &find::Found) -> Result<(f32, f32, f32, f32), String> {
-    let screen = (0.0, 0.0, s.width as f32, s.height as f32);
-    let content = s.windows()?.into_iter().find(|w| w.id == f.window).and_then(|w| w.content);
-    Ok(content.map_or(screen, |c| (c.x.max(0) as f32, c.y.max(0) as f32, ((c.x + c.width) as f32).min(screen.2), ((c.y + c.height) as f32).min(screen.3))))
+fn contains(frame: Frame, (x, y): (f32, f32)) -> bool {
+    let (left, top) = (frame.x as f32, frame.y as f32);
+    x >= left && x < left + frame.width as f32 && y >= top && y < top + frame.height as f32
 }
 
-/// Whether a click at `f`'s middle lands on it: within what its window
-/// shows, on the screen. (A web page's tree has the whole page: a field
-/// below the fold was at y 1045 of a 900-point screen, clicked where
-/// nothing is, and `set` failed seven times on 2026-11-13.)
-fn in_view(s: &screens::Screen, f: &find::Found) -> Result<bool, String> {
-    Ok(in_sight(s, f)? && f.covered.is_none())
-}
-
-/// Whether `f`'s middle is in its view, whatever lies over it.
-fn in_sight(s: &screens::Screen, f: &find::Found) -> Result<bool, String> {
+// Even a positive strip may contain no whole point in one dimension.
+fn inside(f: &find::Found) -> bool {
     let (x, y) = f.center;
-    let (left, top, right, bottom) = view_of(s, f)?;
-    Ok(x >= left && x < right && y >= top && y < bottom)
+    x >= f.x && x < f.x + f.width && y >= f.y && y < f.y + f.height
 }
 
-/// Which way to wheel `f`, under a layer of its page's own, to bring it
-/// out: a notch up where it is in the view's upper half (under a sticky
-/// header, it comes out below it), down in the lower (a banner at the
-/// foot). A notch at a time: a header is a notch or two tall.
-fn clear_of_cover(s: &screens::Screen, f: &find::Found) -> Result<i32, String> {
-    let (_, top, _, bottom) = view_of(s, f)?;
-    Ok(wheel_out(f.center.1, top, bottom))
+fn in_view(s: &screens::Screen, f: &find::Found) -> bool {
+    !f.offscreen && f.covered.is_none() && inside(f) && in_sight(s, f)
 }
 
-/// A notch up for a middle at `y` in the upper half of a view from `top`
-/// to `bottom`, else down: the way out from under what covers it.
+fn in_sight(s: &screens::Screen, f: &find::Found) -> bool {
+    let (x, y) = f.center;
+    x >= 0. && x < s.width as f32 && y >= 0. && y < s.height as f32 && contains(f.view, f.center)
+}
+
 fn wheel_out(y: f32, top: f32, bottom: f32) -> i32 {
     if y < (top + bottom) / 2.0 { -1 } else { 1 }
 }
 
 /// `f`, scrolled into view first if it's out of sight (`scroll_to`).
 fn into_view(s: &screens::Screen, q: &find::Query, f: find::Found) -> Result<find::Found, String> {
-    if in_view(s, &f)? { Ok(f) } else { scroll_to(s, q, None) }
+    scroll_to(s, q, None, Some(f))
 }
 
 /// "X,Y" as two numbers.
@@ -2522,7 +2551,17 @@ struct ScreenTree {
     /// Where its open menus and dropdowns are (their items are in
     /// `nodes`, under a `Menu` each).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    popups: Vec<Frame>,
+    popups: Vec<Popup>,
+}
+
+// The popup starts at this node in the combined tree. Only its own
+// items can use its rectangle outside the window.
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Popup {
+    #[serde(skip)]
+    first: usize,
+    frame: Frame,
 }
 
 /// A window's open menus and dropdowns, put under it. A program gives a
@@ -2536,7 +2575,7 @@ struct ScreenTree {
 /// dropped: an open menu's items, a dropdown's, weren't in `tree` and
 /// couldn't be clicked by name, as the skill says they can.) The popups
 /// taken, in order.
-fn with_popups(nodes: &mut Vec<commands::UiNode>, popups: &[Frame], rest: &mut Vec<commands::WindowTree>, windows: &[String]) -> Vec<Frame> {
+fn with_popups(nodes: &mut Vec<commands::UiNode>, popups: &[Frame], rest: &mut Vec<commands::WindowTree>, windows: &[String]) -> Vec<Popup> {
     let root = nodes.first().map(|n| n.id);
     // Reserve all exact matches first. Rounding a menu by one point
     // must not give it the tree of the next menu.
@@ -2567,6 +2606,7 @@ fn with_popups(nodes: &mut Vec<commands::UiNode>, popups: &[Frame], rest: &mut V
     for (p, menu) in popups.iter().zip(menus) {
         let Some(menu) = menu else { continue };
         let after = nodes.iter().map(|n| n.id).max().map_or(0, |m| m + 1);
+        shown.push(Popup { first: nodes.len(), frame: *p });
         for mut n in menu.nodes {
             n.id += after;
             n.x += p.x as f32;
@@ -2580,7 +2620,6 @@ fn with_popups(nodes: &mut Vec<commands::UiNode>, popups: &[Frame], rest: &mut V
             }
             nodes.push(n);
         }
-        shown.push(*p);
     }
     shown
 }
@@ -2759,18 +2798,21 @@ impl Filter {
     }
 
     /// Keep `n` (at `depth`, in a window whose content is `c`)?
-    fn keeps(&self, n: &commands::UiNode, depth: usize, c: Frame, popups: &[Frame]) -> bool {
+    fn keeps(&self, n: &commands::UiNode, depth: usize, c: Frame, popups: &[Popup]) -> bool {
         if self.depth.is_some_and(|d| depth > d) {
             return false;
         }
         if self.visible_only {
+            if n.offscreen {
+                return false;
+            }
             // (A menu's items show wherever its popup is, the window's
             // content or not.)
             let within = |c: &Frame| n.x < (c.x + c.width) as f32 && n.y < (c.y + c.height) as f32 && n.x + n.width > c.x as f32 && n.y + n.height > c.y as f32;
-            let inside = within(&c) || popups.iter().any(within);
+            let inside = within(&c) || popups.iter().any(|p| within(&p.frame));
             // (What has no place but is shown, done by a command, is kept:
             // Chrome's tabs.)
-            if (n.width < 1.0 || n.height < 1.0 || !inside) && n.command.is_none() {
+            if (n.width <= 0.0 || n.height <= 0.0 || !inside) && n.command.is_none() {
                 return false;
             }
         }
@@ -2861,6 +2903,7 @@ fn outline(trees: &[ScreenTree], filter: &Filter) -> String {
                 (n.selected == Some(true), "selected"),
                 (n.minimized, "minimized"),
                 (n.busy, "busy"),
+                (n.offscreen, "offscreen"),
             ] {
                 if on {
                     let _ = write!(o, " {word}");
@@ -3153,6 +3196,10 @@ mod tests {
             height: 30.0,
             center: (x + 100.0, 115.0),
             focused: true,
+            offscreen: false,
+            ambiguous: false,
+            under_popup: false,
+            view: Frame { x: 0, y: 0, width: 800, height: 600 },
             row: None,
             rows: None,
             options: Vec::new(),
@@ -3341,18 +3388,13 @@ mod tests {
 
     #[test]
     fn rounded_menus_leave_exact_matches_for_their_own_popup() {
-        let menu = |width, name: &str| commands::WindowTree {
-            width,
-            height: 60,
-            nodes: vec![commands::UiNode { name: Some(name.into()), ..Default::default() }],
-            ..Default::default()
-        };
+        let menu = |width, name: &str| commands::WindowTree { width, height: 60, nodes: vec![commands::UiNode { name: Some(name.into()), ..Default::default() }], ..Default::default() };
         let first = Frame { x: 40, y: 10, width: 200, height: 60 };
         let second = Frame { x: 250, width: 201, ..first };
         for popups in [[first, second], [second, first]] {
             let mut rest = vec![menu(201, "Style"), menu(199, "Font")];
             let mut nodes = Vec::new();
-            assert_eq!(with_popups(&mut nodes, &popups, &mut rest, &[]), popups);
+            assert_eq!(with_popups(&mut nodes, &popups, &mut rest, &[]).iter().map(|p| p.frame).collect::<Vec<_>>(), popups);
             for (node, popup) in nodes.iter().zip(popups) {
                 assert_eq!(node.name.as_deref(), Some(if popup == first { "Font" } else { "Style" }));
                 assert_eq!(node.x, popup.x as f32);
@@ -3433,7 +3475,7 @@ mod tests {
         // one logical point, as Terminal's font popup did at 1.25×.
         let popups = [Frame { x: 400, y: 300, width: 200, height: 61 }, Frame { x: 0, y: 0, width: 77, height: 77 }, Frame { x: 598, y: 320, width: 121, height: 40 }];
         let shown = with_popups(&mut nodes, &popups, &mut rest, &["Notes".to_owned(), "Letter".to_owned()]);
-        assert_eq!(shown, vec![popups[0], popups[2]]);
+        assert_eq!(json!(shown), json!([popups[0], popups[2]]));
         assert_eq!(rest.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["", "Letter"], "the tree no popup fits stays, and another window's");
         assert_eq!(
             nodes.split_off(5).iter().map(|n| (n.id, n.parent, n.role.as_str(), n.name.as_deref(), n.x, n.y)).collect::<Vec<_>>(),
@@ -3455,6 +3497,7 @@ mod tests {
         let t = ScreenTree { window: 7, app_id: "olo.notes".into(), title: "Notes".into(), focused: true, content: Frame { x: 50, y: 60, width: 300, height: 200 }, nodes, popups: shown };
         let found = find::matches(std::slice::from_ref(&t), &find::Query { role: Some("MenuItem".into()), name: Some("Paste".into()), ..Default::default() });
         assert_eq!(found.len(), 1);
+        assert_eq!(found[0].view, popups[0]);
         let o = outline(std::slice::from_ref(&t), &Filter { visible_only: true, ..Default::default() });
         assert!(o.contains("Menu at 400,300 100x20") && o.contains("MenuItem \"Copy\" at 404,304"), "{o}");
     }

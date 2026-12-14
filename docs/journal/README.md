@@ -17,6 +17,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *12:04* — ⌃↑ on the left shows every window. ⌃↓ on the right, with StyledEdit in front, shows StyledEdit's three windows and leaves DeskCalc out. Trip.txt, on workspace 2, is in that workspace's pane.
 
 ![The app Overview](2026-12-14/120415-the-app-overview.png)
+### Review a written answer in Armada
+
+*11:34* — Dana chose Write to suggest Saturday. The review window shows the question and the answer together. Dana can go back to edit the wording before sending.
+
+![Review a written answer in Armada](2026-12-14/113455-review-a-written-answer-in-armada.png)
+
+### Quick Answers in Armada’s Agent tab
+
+*11:34* — Dana can answer Sam’s question with one click. The terminal stays locked and the message about the side gate stays in the draft.
+
+![Quick Answers in Armada’s Agent tab](2026-12-14/113455-quick-answers-in-armada-s-agent-tab.png)
 
 ### The folder stays where you drop it
 

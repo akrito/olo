@@ -338,7 +338,17 @@ and carries its licence:
 - **blade-graphics 0.7.1** (MIT; Dzmitry Malyshau and the Blade
   contributors, https://github.com/kvark/blade): the GPU layer the
   Interface Kit draws with (Vulkan here). It replaces the crates.io
-  release for the whole workspace (`[patch.crates-io]`).
+  release for the whole workspace (`[patch.crates-io]`). A fullscreen
+  switch can invalidate a Vulkan swapchain without changing the window
+  size. The local patch reports acquire and present outcomes separately,
+  retires the old chain even if replacement fails, and locks the queue
+  during the idle wait. Metal and GLES report no Vulkan swapchain
+  status and fall back to sRGB for HDR10 requests.
+  The Interface Kit retries a missed repaint and
+  waits for new damage after a successful suboptimal frame. Check with
+  `jato test -p olo-interface --lib recovery::tests` and a fullscreen
+  transition with a static window. Drop this patch when upstream reports
+  those outcomes and handles failed replacement and teardown safely.
 - **blade-util 0.3.0** (MIT, same authors): its buffer belt (per-frame
   GPU buffers): chunks are made a power of two in size, so a frame that
   grows reuses them rather than making a new one every frame (none is

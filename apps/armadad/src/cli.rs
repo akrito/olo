@@ -20,8 +20,14 @@ use olo_armada_proto::VaultShare;
 use crate::server::{RpcFailure, default_socket_path, default_state_dir, run_daemon, unix_rpc, unix_rpc_tracked};
 use crate::stdio_bridge::run_stdio_bridge;
 
+const SCREEN_STOP_HELP: &str = "  oa screen stop SCREEN...
+        For an agent, NAME means a screen in its current run. For a person, NAME means an account screen.
+        For another run you may control, use the exact NAME@RUN from the first column of oa screen list
+        (screen_id in JSON). The title can differ.
+        If one stop fails, oa tries the rest. With -h or --help anywhere in the list, oa stops nothing.";
+
 fn help() -> String {
-    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string())
+    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string()).replace("{SCREEN_STOP}", SCREEN_STOP_HELP)
 }
 
 const HELP: &str = "\
@@ -104,14 +110,15 @@ PERSISTENT AGENT TREE (a project by its manifest):
   oa tree create FILE.toml|json                  Create/update a project from a manifest file
   oa tree get TREE                               Show a project's manifest
   oa tree export TREE [--toml|--json]            Export tree manifest
-  oa tree up TREE [--tag TAG] [--stagger-ms N]   Idempotent start/restore with staggering
+  oa tree up TREE [--tag TAG] [--stagger-ms N]   Start stopped agents with staggering
   oa tree adopt TREE HANDLE [--from-fork]        Make HANDLE the project's lead
-  oa tree pause TREE [--tag T] [--provider P] [--message TEXT]
-                                                 Pause agents with safe-point acks
-  oa tree drain TREE [--tag T] [--provider P] [--message TEXT]
-                                                 Drain agents to safe point
-  oa tree restore TREE [--swap OLD=NEW] [--message TEXT]
-                                                 Restore paused/drained agents (resumes via message unless swapped)
+  oa tree pause TREE [--handle H]… [--handles H,H] [--tag T] [--provider P] [--account A] [--timeout N] [--message TEXT]
+     Pause agents at a safe point. Providers are anthropic, openai, google, pi and local.
+  oa tree drain TREE [--handle H]… [--handles H,H] [--tag T] [--provider P] [--account A] [--timeout N] [--message TEXT]
+     Drain agents to a safe point. Providers are anthropic, openai, google, pi and local.
+  oa tree restore TREE [--handle H]… [--handles H,H] [--tag T] [--provider P] [--account A] [--swap OLD=NEW] [--stagger-ms N] [--message TEXT]
+     Resume only paused or draining agents. A change of account restarts the matching held runs.
+     Providers are anthropic, openai, google, pi and local.
 
 AGENTS:
   oa list [--tree TREE] [--tag TAG] [--json]      List agents with state, CPU/RAM, context% & notes
@@ -226,12 +233,12 @@ INBOX, MESSAGING & APPROVALS:
   oa reminder rm TREE HANDLE ID                  Remove one (a person's, by a person alone)
   oa reminder give TREE HANDLE ID                Give it again now (once a box it waits on is answered)
   oa approve TREE HANDLE APPROVAL_ID CHOICE [--allow-mode-change] [--reason TEXT]
+                                                 For Antigravity and Codex, omit --reason.
+                                                 To explain a rejection, use oa tell.
   oa answer TREE HANDLE QUESTION_ID TEXT|--file PATH
                                                  Answer a standing or queued question. For a Codex list
                                                  give the printed number or one exact label. A person
                                                  answers the shared daemon menu in the terminal.
-                                                 Reject a Codex approval without --reason, then use
-                                                 oa tell to explain why.
   oa slow-menu TREE HANDLE --keep-waiting|--switch-faster
   oa key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, f2, ctrl-f12...)
   oa hook claude                                 Run by Claude Code's hooks the daemon gives it (not by hand):
@@ -402,9 +409,9 @@ REMOTE TOKEN POOL & AGENT SCREENS:
   oa screen list [--tree TREE] | oa screen start NAME [--width W] [--height H] [--assign HANDLE] [-- CMD...]
         a real Olo screen on this host (Agent Screens, set up from the app); started by an
         agent it is that agent's. Drive it with olo-screen (look, tree, click, type, run: olo-screen --help).
-        An agent lists its own; a person every project's and the account's, or one project's with --tree
-  oa screen stop NAME... | oa screen assign NAME [HANDLE]
-        stop: each screen named, one refused not stopping the rest (deleting one is olo-screen delete NAME)
+        The list shows screens you may act on. A person can limit it to one project with --tree.
+{SCREEN_STOP}
+  oa screen assign NAME [HANDLE]
   oa screen vault NAME
   oa screen fill NAME ITEM_ID [FIELD] --window ID FIND
   oa screen paste-secret TREE HANDLE NAME op://... --window ID FIND
@@ -449,10 +456,14 @@ PROVIDERS, SKILLS, TOKEN POOL & DIRECT ACCOUNT SIGN-IN:
   oa agy status | oa agy login                   Shortcuts for Antigravity direct sign-in
 ";
 
-/// Read TREE-first usage from the same help as `oa --help`. A flag after
-/// TREE or `--` can belong to the command or its input.
-fn tree_verb_help(args: &[String]) -> Option<String> {
+/// Check the whole stop list before sending the first request. For TREE-first
+/// commands a flag after TREE or `--` can belong to the input.
+fn verb_help(args: &[String]) -> Option<String> {
     let mut args = args.iter().map(String::as_str).filter(|arg| *arg != "--json");
+    let mut stop = args.clone();
+    if stop.next() == Some("screen") && stop.next() == Some("stop") && stop.any(|arg| matches!(arg, "-h" | "--help")) {
+        return Some(format!("Usage\n{SCREEN_STOP_HELP}\n"));
+    }
     if !matches!(args.next_back(), Some("-h" | "--help")) {
         return None;
     }
@@ -494,7 +505,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         println!("oa / olo-armadad {}", env!("CARGO_PKG_VERSION"));
         return 0;
     }
-    if let Some(usage) = tree_verb_help(&args) {
+    if let Some(usage) = verb_help(&args) {
         print!("{usage}");
         return 0;
     }
@@ -1110,7 +1121,7 @@ fn send_with_files(sock: &Path, env: &RpcEnvelope, put: Vec<String>) -> Result<o
     }
 }
 
-/// `oa screen stop NAME…`: each screen asked to stop in turn, what became of each said (the
+/// `oa screen stop SCREEN…`: each screen asked to stop in turn, what became of each said (the
 /// daemon's refusal in its words, one refused not stopping the rest), exit 1 where any was
 /// refused. `oa screen list --tree TREE`: the screens of that project's agents alone (the
 /// daemon lists a person every project's, and the account's, which are in none).
@@ -1664,6 +1675,57 @@ pub(crate) fn local_caller() -> CallerContext {
     }
 }
 
+fn tree_action(verb: &str, args: &[String]) -> Result<Request, String> {
+    let Some((tree, words)) = args.split_first().filter(|(t, _)| !t.trim().is_empty() && !t.starts_with("--")) else {
+        return Err("missing TREE".into());
+    };
+    let mut flags = vec!["--tag"];
+    if verb != "up" {
+        flags.extend(["--provider", "--account", "--handles", "--message"]);
+    }
+    match verb {
+        "up" => flags.push("--stagger-ms"),
+        "restore" => flags.extend(["--stagger-ms", "--swap"]),
+        _ => flags.push("--timeout"),
+    }
+    let repeated: &[&str] = if verb == "up" { &[] } else { &["--handle"] };
+    let Given { mut once, mut many } = options_given(words, &flags, repeated, &[])?;
+    for (flag, value) in &once {
+        if value.trim().is_empty() {
+            return Err(format!("{flag} needs a value"));
+        }
+    }
+    let number = |flag: &str| once.get(flag).map_or(Ok(None), |v| whole::<u64>(flag, &[v]));
+    let stagger_ms = number("--stagger-ms")?;
+    let timeout_secs = number("--timeout")?.unwrap_or(120);
+    let tag = once.remove("--tag");
+    if verb == "up" {
+        return Ok(Request::TreeUp { tree_id: tree.clone(), tag, stagger_ms });
+    }
+
+    // An empty handle list would select the whole project.
+    let mut handles = many.remove("--handle").unwrap_or_default();
+    if let Some(list) = once.remove("--handles") {
+        handles.extend(list.split(',').map(|h| h.trim().to_owned()));
+    }
+    if handles.iter().any(|h| h.trim().is_empty() || h.contains(',') || h.starts_with("--")) {
+        return Err("Give one name per --handle or a comma-separated list with --handles".into());
+    }
+    let selector = TargetSelector { tree_id: tree.clone(), handles, tag, provider: once.remove("--provider"), provider_account: once.remove("--account"), ..Default::default() };
+    let message = once.remove("--message");
+    if verb != "restore" {
+        return Ok(Request::TreeDrain { selector, pause_only: verb == "pause", timeout_secs, message });
+    }
+    let mut swap_account = BTreeMap::new();
+    if let Some(pair) = once.remove("--swap") {
+        let Some((old, new)) = pair.split_once('=').filter(|(old, new)| !old.trim().is_empty() && !new.trim().is_empty() && !new.contains('=')) else {
+            return Err("--swap takes OLD=NEW".into());
+        };
+        swap_account.insert(old.to_owned(), new.to_owned());
+    }
+    Ok(Request::TreeRestore { selector, swap_account, stagger_ms, message })
+}
+
 pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
     let a = |i: usize| args.get(i).map(String::as_str);
     match a(0) {
@@ -1730,34 +1792,9 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             }
             Some("get") => Ok(Request::TreeGet { tree_id: a(2).ok_or("missing TREE")?.into() }),
             Some("export") => Ok(Request::TreeExport { tree_id: a(2).ok_or("missing TREE")?.into() }),
-            Some("up") => Ok(Request::TreeUp { tree_id: a(2).ok_or("missing TREE")?.into(), tag: flag_val(args, "--tag"), stagger_ms: number(args, "--stagger-ms")? }),
+            Some(verb @ ("up" | "pause" | "drain" | "restore")) => tree_action(verb, &args[2..]),
             Some("adopt") => {
                 Ok(Request::TreeAdopt { tree_id: a(2).ok_or("missing TREE")?.into(), new_owner_handle: a(3).ok_or("missing HANDLE")?.into(), from_fork: args.iter().any(|x| x == "--from-fork") })
-            }
-            Some("pause") | Some("drain") => {
-                let pause_only = a(1) == Some("pause");
-                let tree_id = a(2).ok_or("missing TREE")?.into();
-                Ok(Request::TreeDrain {
-                    selector: TargetSelector { tree_id, tag: flag_val(args, "--tag"), provider: flag_val(args, "--provider"), provider_account: flag_val(args, "--account"), ..Default::default() },
-                    pause_only,
-                    timeout_secs: number(args, "--timeout")?.unwrap_or(120),
-                    message: flag_val(args, "--message"),
-                })
-            }
-            Some("restore") => {
-                let tree_id = a(2).ok_or("missing TREE")?.into();
-                let mut swap_account = BTreeMap::new();
-                if let Some(sw) = flag_val(args, "--swap")
-                    && let Some((old, new)) = sw.split_once('=')
-                {
-                    swap_account.insert(old.to_owned(), new.to_owned());
-                }
-                Ok(Request::TreeRestore {
-                    selector: TargetSelector { tree_id, tag: flag_val(args, "--tag"), ..Default::default() },
-                    swap_account,
-                    stagger_ms: number(args, "--stagger-ms")?,
-                    message: flag_val(args, "--message"),
-                })
             }
             _ => Err("usage: oa tree list|create|get|export|up|adopt|pause|drain|restore".into()),
         },
@@ -2023,14 +2060,32 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 other => Err(format!("unknown `oa reminder {other}`: list, add, edit, rm or give")),
             }
         }
-        Some("approve") => Ok(Request::Approve {
-            tree_id: a(1).ok_or("missing TREE")?.into(),
-            handle: a(2).ok_or("missing HANDLE")?.into(),
-            approval_id: a(3).ok_or("missing APPROVAL_ID")?.into(),
-            choice_index: whole("CHOICE", &a(4).into_iter().collect::<Vec<_>>())?.ok_or("missing CHOICE index")?,
-            allow_mode_change: args.iter().any(|x| x == "--allow-mode-change"),
-            reason: flag_val(args, "--reason"),
-        }),
+        Some("approve") => {
+            let mut reason = None;
+            let mut options = args.iter().skip(5);
+            while let Some(option) = options.next() {
+                if option == "--reason" {
+                    if reason.is_some() {
+                        return Err("Give --reason only once.".into());
+                    }
+                    let text = options.next().ok_or("Give text after --reason.")?;
+                    if text.trim().is_empty() || matches!(text.as_str(), "--allow-mode-change" | "--reason") || text.starts_with("--reason=") {
+                        return Err("Give text after --reason.".into());
+                    }
+                    reason = Some(text.clone());
+                } else if option.starts_with("--reason=") {
+                    return Err("Use --reason TEXT with a space before the text.".into());
+                }
+            }
+            Ok(Request::Approve {
+                tree_id: a(1).ok_or("missing TREE")?.into(),
+                handle: a(2).ok_or("missing HANDLE")?.into(),
+                approval_id: a(3).ok_or("missing APPROVAL_ID")?.into(),
+                choice_index: whole("CHOICE", &a(4).into_iter().collect::<Vec<_>>())?.ok_or("missing CHOICE index")?,
+                allow_mode_change: args.iter().any(|x| x == "--allow-mode-change"),
+                reason,
+            })
+        }
         Some("answer") => Ok(Request::AnswerQuestion {
             tree_id: a(1).ok_or("missing TREE")?.into(),
             handle: a(2).ok_or("missing HANDLE")?.into(),
@@ -2312,7 +2367,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     initial_command: cmd,
                 })
             }
-            Some("stop") => Ok(Request::ScreenStop { screen_id: a(2).ok_or("missing SCREEN_ID")?.into() }),
+            Some("stop") => Ok(Request::ScreenStop { screen_id: a(2).ok_or("missing screen name or ID")?.into() }),
             Some("assign") => Ok(Request::ScreenAssign { screen_id: a(2).ok_or("missing SCREEN_ID")?.into(), agent_handle: a(3).map(str::to_owned) }),
             Some("paste-secret") => Ok(Request::ScreenGuardedPasteSecret {
                 tree_id: a(2).ok_or("missing TREE")?.into(),
@@ -3570,6 +3625,70 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approval_help_and_parser_keep_a_reason_from_becoming_a_plain_choice() {
+        let approve = |options: &[&str]| {
+            let mut words = vec!["approve", "site", "ag", "id", "4"];
+            words.extend_from_slice(options);
+            parse(&words)
+        };
+        for options in [&["--reason=amber"][..], &["--reason"], &["--reason", ""], &["--reason", "--allow-mode-change"], &["--reason", "amber", "--reason", "blue"]] {
+            assert!(approve(options).is_err(), "{options:?}");
+        }
+        assert!(matches!(approve(&[]), Ok(Request::Approve { choice_index: 4, reason: None, allow_mode_change: false, .. })));
+        assert!(matches!(approve(&["--allow-mode-change", "--reason", "amber"]), Ok(Request::Approve { reason: Some(s), allow_mode_change: true, .. }) if s == "amber"));
+        let help = verb_help(&["approve".into(), "--help".into()]).unwrap();
+        assert!(help.contains("Antigravity") && help.contains("Codex") && help.contains("omit --reason") && help.contains("oa tell"), "{help}");
+    }
+
+    #[test]
+    fn screen_stop_help_precedes_every_name() {
+        let usage = |args: &[&str]| verb_help(&args.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+        for flag in ["-h", "--help"] {
+            for args in
+                [vec!["screen", "stop", flag], vec!["screen", "stop", flag, "amber"], vec!["screen", "stop", "amber", flag, "blue"], vec!["--json", "screen", "stop", "amber", "blue", flag, "--json"]]
+            {
+                let text = usage(&args).unwrap_or_else(|| panic!("would dispatch {args:?}"));
+                assert!(text.contains("oa screen stop") && text.contains("screen_id"));
+            }
+        }
+        assert!(usage(&["screen", "stop", "help", "amber"]).is_none());
+        assert!(usage(&["screen", "start", "amber", "--", "demo", "--help"]).is_none());
+    }
+
+    #[test]
+    fn tree_restore_and_both_holds_reach_only_the_requested_handles() {
+        for verb in ["pause", "drain", "restore"] {
+            let request = parse(&["tree", verb, "t", "--handle", "a", "--handle", "b", "--handles=c,d", "--tag", "build", "--account", "old", "--provider", "anthropic"]).unwrap();
+            let selector = match request {
+                Request::TreeDrain { selector, pause_only, .. } if pause_only == (verb == "pause") => selector,
+                Request::TreeRestore { selector, .. } if verb == "restore" => selector,
+                _ => panic!("{verb}"),
+            };
+            assert_eq!(selector.handles, ["a", "b", "c", "d"], "{verb}");
+            assert_eq!(selector.tag.as_deref(), Some("build"));
+            assert_eq!(selector.provider.as_deref(), Some("anthropic"));
+            assert_eq!(selector.provider_account.as_deref(), Some("old"));
+        }
+    }
+
+    #[test]
+    fn tree_restore_never_takes_a_bad_filter_for_the_whole_project() {
+        for verb in ["pause", "drain", "restore", "up"] {
+            for bad in ["--handl a", "--handle", "--handles ,", "--handles a,,b", "--tag=", "--account --tag x", "--provider=", "--tag a --tag b"] {
+                let mut words = vec!["tree", verb, "t"];
+                words.extend(bad.split_whitespace());
+                assert!(parse(&words).is_err(), "{words:?}");
+            }
+        }
+        assert!(parse(&["tree", "up", "t", "--handle", "a"]).is_err());
+        for bad in ["", "old", "old=", "=new", "a=b=c"] {
+            assert!(parse(&["tree", "restore", "t", "--swap", bad]).is_err(), "{bad}");
+        }
+        assert!(matches!(parse(&["tree", "restore", "t", "--swap", "old=new", "--message", "Go", "--stagger-ms", "7"]),
+            Ok(Request::TreeRestore { swap_account, message: Some(m), stagger_ms: Some(7), .. }) if swap_account["old"] == "new" && m == "Go"));
+    }
 
     #[test]
     fn an_item_option_never_grants_or_revokes_the_whole_project() {

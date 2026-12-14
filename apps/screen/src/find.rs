@@ -76,7 +76,16 @@ pub struct Found {
     pub y: f32,
     pub width: f32,
     pub height: f32,
-    /// Its middle, where a click lands.
+    /// A pane hid the whole control. Its rectangle is the layout position.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub offscreen: bool,
+    #[serde(skip)]
+    pub view: crate::Frame,
+    #[serde(skip)]
+    pub ambiguous: bool,
+    #[serde(skip)]
+    pub under_popup: bool,
+    /// The nearest whole point to the middle, inside the bounds when one fits.
     pub center: (f32, f32),
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub focused: bool,
@@ -142,9 +151,23 @@ pub fn likeness(want: &str, name: &str) -> usize {
 }
 
 impl Found {
-    pub fn new(window: u64, n: &UiNode) -> Found {
+    fn new(t: &ScreenTree, index: usize) -> Found {
+        let n = &t.nodes[index];
+        // A strip at y=743, one point high, ends at 744. Rounding its
+        // middle to 744 would press the next row.
+        let middle = |at: f32, size: f32| (at + size / 2.).round().min((at + size).ceil() - 1.).max(at.ceil());
+        let center = (middle(n.x, n.width), middle(n.y, n.height));
+        let view = t.popups.iter().rev().find(|p| p.first <= index).map_or(t.content, |p| p.frame);
+        let under_popup = t.popups.iter().any(|p| p.first > index && crate::contains(p.frame, center));
+        let covered = n.covered.clone().or_else(|| under_popup.then(|| "open menu".to_owned()));
         Found {
-            window,
+            window: t.window,
+            view,
+            // Search folds adjacent repeats. Remember that there was
+            // more than one before a scroll can leave only one behind.
+            ambiguous: t.nodes.get(index + 1).is_some_and(|next| repeats(n, next)),
+            under_popup,
+            offscreen: n.offscreen,
             role: n.role.clone(),
             name: n.name.clone(),
             value: n.value.clone(),
@@ -152,15 +175,19 @@ impl Found {
             y: n.y,
             width: n.width,
             height: n.height,
-            center: ((n.x + n.width / 2.0).round(), (n.y + n.height / 2.0).round()),
+            center,
             focused: n.focused,
             row: n.row,
             rows: n.rows,
             options: n.options.clone(),
-            covered: n.covered.clone(),
+            covered,
             command: n.command.clone(),
         }
     }
+}
+
+fn repeats(a: &UiNode, b: &UiNode) -> bool {
+    a.role == b.role && a.name == b.name && a.value == b.value && a.x == b.x && a.y == b.y
 }
 
 /// Everything in `trees` that matches, best first: exact names before
@@ -172,27 +199,27 @@ pub fn matches(trees: &[ScreenTree], q: &Query) -> Vec<Found> {
     let mut partial = Vec::new();
     for t in trees {
         let mut last: Option<&UiNode> = None;
-        for n in &t.nodes {
-            let repeat = last.is_some_and(|l| l.role == n.role && l.name == n.name && l.value == n.value && l.x == n.x && l.y == n.y);
+        for (i, n) in t.nodes.iter().enumerate() {
+            let repeat = last.is_some_and(|l| repeats(l, n));
             last = Some(n);
             // (No area, nothing to click: but for what a command does.)
-            let placeless = (n.width < 1.0 || n.height < 1.0) && n.command.is_none();
+            let placeless = (n.width <= 0.0 || n.height <= 0.0) && n.command.is_none();
             if repeat || placeless || !q.role_ok(n) || !q.text_ok(n) {
                 continue;
             }
             match &q.name {
-                None => exact.push(Found::new(t.window, n)),
+                None => exact.push(Found::new(t, i)),
                 Some(want) => {
                     let names = [&n.name, &n.value];
                     let want_plain = plain(want);
                     if names.iter().any(|s| s.as_deref() == Some(want.as_str())) {
-                        exact.push(Found::new(t.window, n));
+                        exact.push(Found::new(t, i));
                     } else if names.iter().any(|s| s.as_ref().is_some_and(|s| plain(s) == want_plain)) {
                         // (The same but for its case, quotes or dots:
                         // before one that only holds it.)
-                        same.push(Found::new(t.window, n));
+                        same.push(Found::new(t, i));
                     } else if names.iter().any(|s| s.as_ref().is_some_and(|s| plain(s).contains(&want_plain))) {
-                        partial.push(Found::new(t.window, n));
+                        partial.push(Found::new(t, i));
                     }
                 }
             }
@@ -238,6 +265,33 @@ pub fn acted_on(role: &str) -> bool {
     )
 }
 
+// The index picks a control on the first read. After a scroll, an
+// index or a traversal ID can belong to a different row. Compare the
+// full label and value, even for a query that matched only part of one.
+fn same(a: &Found, b: &Found) -> bool {
+    a.window == b.window && a.role == b.role && a.name == b.name && a.value == b.value && a.row == b.row && a.command == b.command
+}
+
+pub fn pick(mut hits: Vec<Found>, index: usize) -> Option<Found> {
+    hits.get(index)?;
+    let mut f = hits.swap_remove(index);
+    f.ambiguous |= hits.iter().any(|other| same(&f, other));
+    Some(f)
+}
+
+pub fn again(trees: &[ScreenTree], q: &Query, target: &Found) -> Result<Found, String> {
+    // Search can fold adjacent repeats into one line. Here even two
+    // identical controls at the same position make the match uncertain.
+    let gone = || format!("the original {} is no longer there", q.describe());
+    let t = trees.iter().find(|t| t.window == target.window).ok_or_else(gone)?;
+    let mut hits = t.nodes.iter().enumerate().filter(|(_, n)| n.role == target.role && n.name == target.name && n.value == target.value && n.row == target.row && n.command == target.command);
+    let (index, _) = hits.next().ok_or_else(gone)?;
+    if target.ambiguous || hits.next().is_some() {
+        return Err(format!("more than one control matches the original {} after the screen changed", q.describe()));
+    }
+    Ok(Found::new(t, index))
+}
+
 /// The one element `q` means.
 pub fn find(s: &Screen, q: &Query) -> Result<Found, String> {
     let mut trees = trees(s, q.window)?;
@@ -262,7 +316,7 @@ pub fn find(s: &Screen, q: &Query) -> Result<Found, String> {
         }
     }
     let n = found.len();
-    found.into_iter().nth(q.index).ok_or_else(|| {
+    pick(found, q.index).ok_or_else(|| {
         if n > 0 {
             return format!("only {n} match {} (--index counts from 0)", q.describe());
         }
@@ -384,7 +438,7 @@ fn focus_now(s: &Screen) -> After {
 /// already: `crate::afterwards`).
 pub fn focus_of(windows: &[WindowInfo], trees: &[ScreenTree]) -> After {
     let Some(w) = windows.iter().find(|w| w.focused) else { return After { window: None, focused: None } };
-    let focused = trees.iter().find_map(|t| t.nodes.iter().find(|n| n.focused).map(|n| Found::new(t.window, n)));
+    let focused = trees.iter().find_map(|t| t.nodes.iter().position(|n| n.focused).map(|i| Found::new(t, i)));
     After { window: Some(serde_json::json!({ "id": w.id, "app_id": w.app_id, "title": w.title })), focused }
 }
 
@@ -443,6 +497,10 @@ mod tests {
             height: 30.0,
             center: (at.0 + 150.0, at.1 + 15.0),
             focused: false,
+            offscreen: false,
+            ambiguous: false,
+            under_popup: false,
+            view: crate::Frame { x: 0, y: 0, width: 800, height: 600 },
             row: None,
             rows: None,
             options: Vec::new(),

@@ -1,3 +1,6 @@
+#[path = "codex_last_tests.rs"]
+mod codex_last_tests;
+
 use super::*;
 use olo_armada_proto::KeptBecause;
 use std::io::Write as _;
@@ -60,7 +63,15 @@ while True:
             Path("barrier").touch()
             continue
         mode = command
-        if mode in ("text", "replaced", "folded", "gone", "opened", "other", "unanswered"):
+        # Toggle bracketed paste without repainting the editor.
+        if mode == "paste-off":
+            os.write(1, b"\x1b[?2004l")
+            continue
+        if mode == "paste-on":
+            os.write(1, b"\x1b[?2004h")
+            mode = "choice"
+            continue
+        if mode in ("text", "replaced", "folded", "gone", "opened", "other", "unanswered", "choice"):
             os.write(1, b"\x1b[?2004h")
         if mode == "quit":
             sys.exit(0)
@@ -125,6 +136,23 @@ while True:
     if mode == "hold-draft" and key == b"2":
         fcntl.ioctl(0, termios.TIOCNXCL)
     keys.write(key)
+    # Buffer both escape sequences even when read(2) splits the paste.
+    if mode == "choice" and Path("echo.cells").exists():
+        if not draft and key in (b"1", b"3", b"\r"):
+            continue
+        draft.extend(key)
+        if draft.endswith(b"\x1b[201~"):
+            assert draft.startswith(b"\x1b[200~")
+            text = draft[6:-6].decode()
+            draft.clear()
+            if Path("alter-echo").exists():
+                text = "X" + text[1:]
+            page = Path("menu").read_text().replace("› 1.", "  1.", 1)
+            page = page.replace("  4. Other (write an answer)", "› 4. " + text, 1)
+            col = 8 + int(Path("echo.cells").read_text())
+            row = page[:page.index("› 4. ")].count("\n") + 1
+            draw(page, "\x1b[%d;%dH" % (row, col))
+        continue
     if mode == "quote" and b"\r" in key:
         # Acknowledge Return with a fresh frame. The Working line in
         # the quoted transcript predates the message.
@@ -147,6 +175,10 @@ while True:
         continue
     if mode == "pair" and key == b"2":
         draw(Path("second").read_text())
+        continue
+    if mode == "choice" and key == b"\x1b[200~42\x1b[201~":
+        echo = "4" if Path("partial").exists() else "42"
+        draw(Path("menu").read_text().replace("› 1.", "  1.").replace("  4. Other (write an answer)", "› 4. " + echo), "\x1b[8;%dH" % (8 + len(echo)))
         continue
     if mode == "other" and key == b"\x1b[200~Purple\x1b[201~":
         page = Path("menu").read_text().replace("› 1.", "  1.").replace("  3. Other", "› 3. Purple")
@@ -2087,6 +2119,1211 @@ fn codex_rejects_a_delayed_digit_during_the_first_record_line() {
         } else {
             assert!(reply.ok, "{:?}", reply.error);
             assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D2");
+        }
+    }
+}
+
+mod quick {
+    use super::*;
+    use crate::engine::codex_choice::quick_answer::{Gesture, Offer};
+    use serde_json::{Value, json};
+    use crate::harness::quick_record::Status;
+
+    const LABELS: &str = "• Queued follow-up inputs
+
+  Which plot?
+
+  › 1. 2
+    2. 1
+    3. Other
+    4. Other (write an answer)
+
+  enter submit   ^] skip   shift+→ main prompt";
+    const FOLDED: &str = "? Which plot?
+
+  • 2
+  • 1
+  • Other
+
+• Working (4s • esc to interrupt)
+
+• Queued follow-up inputs
+  ? 1 question
+    shift+← to answer
+────────────────────
+› Ask Codex to do anything
+────────────────────
+  GPT-6.3-Astra high · ~/orchard
+  ← for agents · ? for shortcuts";
+
+    fn event(payload: Value) -> String {
+        format!("{}\n", json!({"type":"event_msg", "payload":payload}))
+    }
+
+    fn question(id: &str, labels: &[&str]) -> String {
+        let questions = json!([{"title":"Which plot?", "options":labels}]);
+        let call = json!({"type":"response_item","payload":{"type":"function_call","namespace":"functions",
+            "name":"request_user_input_async","call_id":id,"arguments":json!({"questions":questions}).to_string(),
+            "status":"completed","internal_chat_message_metadata_passthrough":{"turn_id":"plots"}}});
+        let question = event(json!({"type":"item_completed","turn_id":"plots",
+            "item":{"type":"AgentMessage","delivery":"async","id":id,"questions":questions}}));
+        format!("{call}\n{question}")
+    }
+
+    fn message(text: &str) -> String {
+        event(json!({"type":"item_completed","turn_id":"plots","item":{"type":"UserMessage","content":[{"type":"text","text":text}]}}))
+    }
+
+    fn receipt(call: &str, answer: &str) -> String {
+        let id = json!(["request_user_input_async", call, 0]).to_string();
+        let reply = json!([{"answer":answer,"question":"Which plot?","questionItemId":id}]);
+        message(&format!("<send_user_message_question_reply>\n{reply}\n</send_user_message_question_reply>"))
+    }
+
+    fn show(menu: &str, batch: &str) -> CodexWaitPty {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, menu, false);
+        let record = rig.dir.join("codex/orchard.jsonl");
+        std::fs::write(&record, event(json!({"type":"task_started","turn_id":"plots"})) + batch).unwrap();
+        rig.install_record(&record, None);
+        std::fs::write(rig.dir.join("work/open"), LABELS).unwrap();
+        rig.question(if menu == FOLDED { "folded" } else { "choice" });
+        rig.wait_for_redraw_check();
+        rig
+    }
+
+    fn append(rig: &CodexWaitPty, text: &str) {
+        let mut file = std::fs::OpenOptions::new().append(true).open(rig.dir.join("codex/orchard.jsonl")).unwrap();
+        // The watcher sees one complete append here. Exercise the
+        // intermediate stamp separately, even on a fast filesystem.
+        let reader = rig.eng.with_run(&("site".into(), "builder".into()), |r| r.turn_record.as_ref().unwrap().1.clone());
+        {
+            let _held = reader.lock().unwrap();
+            file.write_all(text.as_bytes()).unwrap();
+        }
+        rig.wait_for_redraw_check();
+    }
+
+    fn offer(rig: &CodexWaitPty) -> Option<Offer> {
+        rig.eng.offer(&person("sam"), "site", "builder", 7)
+    }
+
+    #[test]
+    fn quick_answers_bind_the_visible_choice_until_its_receipt() {
+        let rig = show(FOLDED, &question("days", &["2", "1", "Other"]));
+        let q = offer(&rig).expect("one complete question");
+        let sam = person("sam");
+        let lead = agent_caller(&rig.eng, "site", "lead");
+        let pick = || Gesture::Pick(&q.choices[2]);
+        assert!(rig.eng.offer(&lead, "site", "builder", 7).is_none());
+        assert!(rig.eng.send_choice(&lead, || 7, &q, pick()).is_err());
+        assert!(rig.eng.send_choice(&person("kim"), || 7, &q, pick()).is_err());
+        // A reattach can show exactly the same terminal.
+        assert!(rig.eng.send_choice(&sam, || 8, &q, pick()).is_err());
+        assert!(rig.eng.send_choice(&sam, || 7, &q, Gesture::Pick(&[3; 32])).is_err());
+        assert!(rig.all_queued_bytes().is_empty());
+        let pending = rig.eng.send_choice(&sam, || 7, &q, pick()).unwrap();
+        assert!(rig.eng.send_choice(&sam, || 7, &q, pick()).is_err());
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D3");
+        assert_eq!(pending.status(), Status::Pending);
+        append(&rig, &(receipt("elsewhere", "Other") + &message("Keep the beds apart.")));
+        assert_eq!(pending.status(), Status::Pending);
+        // Both completed messages arrive in one read. Steer delivery
+        // must still see them in that order.
+        rig.draw("active");
+        until("the turn resumed while the reply was pending", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+        let held = rig.hold_watcher();
+        let steer = rig.send("Keep the seeds.");
+        assert_eq!(steer.status, DeliveryStatus::QueuedForStep, "{steer:?}");
+        let text = std::fs::read_to_string(rig.dir.join("work/submitted")).unwrap();
+        assert!(text.contains(&steer.msg_id));
+        let reader = rig.eng.with_run(&("site".into(), "builder".into()), |r| r.turn_record.as_ref().unwrap().1.clone());
+        let mut file = std::fs::OpenOptions::new().append(true).open(rig.dir.join("codex/orchard.jsonl")).unwrap();
+        let answer = receipt("days", "Other");
+        let item: Value = serde_json::from_str(&answer).unwrap();
+        let reply = item["payload"]["item"]["content"][0]["text"].as_str().unwrap();
+        file.write_all((answer + &message(&text)).as_bytes()).unwrap();
+        {
+            use crate::harness::TurnRecord;
+            let mut r = reader.lock().unwrap();
+            r.read_on();
+            assert_eq!(r.accepted, [(TurnRecord::input_id(reply), 0), (TurnRecord::input_id(&text), 0)]);
+        }
+        drop(held);
+        assert_eq!(pending.status(), Status::Confirmed);
+        assert!(offer(&rig).is_none());
+        let keys = rig.all_queued_bytes();
+        assert!(keys.starts_with(b"\x1b[1;2D3"));
+        assert_eq!(String::from_utf8_lossy(&keys).matches("Keep the seeds.").count(), 1);
+    }
+
+    #[test]
+    fn quick_answers_do_not_turn_written_numbers_into_shortcuts() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        assert!(rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("")).is_err());
+        let pending = rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("42")).unwrap();
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[200~42\x1b[201~\r");
+        assert_eq!(pending.status(), Status::Pending);
+        append(&rig, &receipt("plots", "42"));
+        assert_eq!(pending.status(), Status::Confirmed);
+
+        // A refusal before Return cannot undo a paste that was sent.
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        let mut pasted = false;
+        let result = rig.eng.send_choice_with(
+            &person("sam"),
+            || 7,
+            &q,
+            Gesture::Write("42"),
+            |send| {
+                if pasted {
+                    return Err("the tab changed before Return");
+                }
+                pasted = true;
+                send()
+            },
+        );
+        assert_eq!(result.unwrap().status(), Status::Uncertain);
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[200~42\x1b[201~");
+        let id = redraw_after_gap(&rig);
+        assert!(offer(&rig).is_none());
+        assert!(!rig.answer(&id, "1").ok);
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[200~42\x1b[201~");
+
+        // The editor echoed only part of a write-in. Leave it without
+        // Return and never retry the paste when the page comes back.
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        std::fs::write(rig.dir.join("work/partial"), "").unwrap();
+        let q = offer(&rig).unwrap();
+        assert!(rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("42")).is_err());
+        let before = rig.all_queued_bytes();
+        assert!(before.ends_with(b"\x1b[201~") && !before.contains(&b'\r'));
+        assert!(rig.visible(|s| s.contains("› 4. 4") && !s.contains("› 4. 42")));
+        let id = redraw_after_gap(&rig);
+        assert!(offer(&rig).is_none(), "the partial draft became a new offer");
+        assert!(!rig.answer(&id, "3").ok);
+        assert!(rig.all_queued_bytes() == before);
+    }
+
+    #[test]
+    fn quick_answers_do_not_retry_or_follow_a_repeated_question() {
+        let first = question("first", &["2", "1", "Other"]);
+        let rig = show(LABELS, &first);
+        let q = offer(&rig).unwrap();
+        let sam = person("sam");
+        std::fs::write(rig.dir.join("work/menu"), format!("• Working (7s • esc to interrupt)\n\n{LABELS}")).unwrap();
+        rig.draw("choice");
+        until("the fresh progress row", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("7s • esc")));
+        rig.wait_for_redraw_check();
+        assert_eq!(offer(&rig).as_ref(), Some(&q));
+        append(&rig, &(message("Keep the seeds.") + &question("next", &["2", "1", "Other"])));
+        let next = offer(&rig).unwrap();
+        assert_ne!(q, next);
+        assert!(rig.eng.send_choice(&sam, || 7, &q, Gesture::Pick(&q.choices[0])).is_err());
+        assert!(rig.eng.send_choice(&sam, || 7, &next, Gesture::Pick(&q.choices[0])).is_err());
+        assert_eq!(rig.all_queued_bytes(), b"");
+        let sent = rig.eng.send_choice(&sam, || 7, &next, Gesture::Pick(&next.choices[0])).unwrap();
+        assert_eq!(sent.status(), Status::Pending);
+        assert!(offer(&rig).is_none());
+        let AgentState::QueuedQuestion(current) = rig.state() else { panic!("missing pending question") };
+        assert!(!rig.answer(&current.question_id, "3").ok);
+        assert_eq!(rig.all_queued_bytes(), b"1");
+        append(&rig, &event(json!({"type":"task_complete","turn_id":"plots"})));
+        assert_eq!(sent.status(), Status::Uncertain);
+    }
+
+    #[test]
+    fn quick_answers_need_fresh_input_and_a_new_call_after_a_rewrite() {
+        let labels = ["2", "1", "Other"];
+        for case in ["new", "late reply only", "spent call", "missing first"] {
+            let rig = show(LABELS, &question("first", &labels));
+            let sam = person("sam");
+            let old = offer(&rig).unwrap();
+            let click = || rig.eng.send_choice(&sam, || 7, &old, Gesture::Pick(&old.choices[0]));
+            let sent = click().unwrap();
+            let path = rig.dir.join("codex/orchard.jsonl");
+            if case == "missing first" {
+                let saved = path.with_extension("saved");
+                std::fs::rename(&path, &saved).unwrap();
+                rig.wait_for_redraw_check();
+                std::fs::rename(saved, &path).unwrap();
+            }
+            // Same inode, length and contents. Even an exact late
+            // reply can no longer confirm the first digit.
+            let bytes = std::fs::read(&path).unwrap();
+            std::fs::OpenOptions::new().write(true).open(&path).unwrap().write_all(&bytes).unwrap();
+            rig.wait_for_redraw_check();
+            assert_eq!(sent.status(), Status::Uncertain);
+            assert!(offer(&rig).is_none());
+            let mut lines = receipt("first", "2");
+            if case != "late reply only" {
+                lines += &message("Keep the seeds.");
+            }
+            lines += &question(if case == "spent call" { "first" } else { "next" }, &labels);
+            append(&rig, &lines);
+            assert_eq!(sent.status(), Status::Uncertain);
+            assert!(click().is_err());
+            if case == "new" {
+                let next = offer(&rig).expect("the fresh call should be answerable");
+                assert_ne!(old.question, next.question);
+                assert!(rig.eng.send_choice(&sam, || 7, &next, Gesture::Pick(&next.choices[1])).is_ok());
+                assert_eq!(rig.all_queued_bytes(), b"12");
+            } else {
+                assert!(offer(&rig).is_none(), "{case}");
+                assert_eq!(rig.all_queued_bytes(), b"1");
+            }
+        }
+    }
+
+    #[test]
+    fn quick_answers_require_a_record_even_when_the_old_command_can_answer() {
+        let labels = LABELS.replace("1. 2", "1. North").replace("2. 1", "2. South");
+        let rig = CodexWaitPty::new(CliKind::Codex, false, &labels, false);
+        let id = rig.question("opened");
+        rig.wait_for_redraw_check();
+        assert!(offer(&rig).is_none());
+        assert!(rig.all_queued_bytes().is_empty());
+        assert!(rig.answer(&id, "2").ok);
+        assert_eq!(rig.all_queued_bytes(), b"2");
+    }
+
+    #[test]
+    fn quick_answers_leave_partial_hidden_and_ambiguous_questions_alone() {
+        let batch = question("first", &["2", "1", "Other"]);
+        for (screen, rollout) in [
+            (LABELS, String::new()),
+            (LABELS, batch.split_once('\n').unwrap().1.to_owned()),
+            (LABELS, batch.replace("functions", "lookalike")),
+            (LABELS, question("other", &["2", "South", "Other"])),
+            (LABELS, question("duplicate", &["2", "2", "Other"])),
+            (LABELS, question("missing", &[])),
+            (FOLDED_FRUIT, batch.clone()),
+            (FOLDED, batch.clone() + &question("second", &["2", "1", "Other"])),
+            (LABELS, batch.clone() + "{\"type\":"),
+            (LABELS, batch.clone() + "{\"type\":\"compacted\"}\n"),
+            (LABELS, question("long", &["2", &"a".repeat(544), "1", "Other"])),
+        ] {
+            let rig = show(screen, &rollout);
+            assert!(offer(&rig).is_none(), "{rollout}");
+            assert!(rig.all_queued_bytes().is_empty());
+        }
+    }
+
+    #[test]
+    fn quick_answers_reject_a_replaced_rollout_and_a_delayed_reattach() {
+        let rig = show(LABELS, &question("a", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        let sam = person("sam");
+        let click = || Gesture::Pick(&q.choices[0]);
+        let file = rig.dir.join("codex/orchard.jsonl");
+        let copy = file.with_extension("copy");
+        std::fs::copy(&file, &copy).unwrap();
+        std::fs::rename(&copy, &file).unwrap();
+        assert!(rig.eng.send_choice(&sam, || 7, &q, click()).is_err());
+        rig.wait_for_redraw_check();
+        assert!(offer(&rig).is_none());
+        assert_eq!(rig.all_queued_bytes(), b"");
+
+        let rig = show(FOLDED, &question("b", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        // A person's tab has changed by the time the editor opens.
+        let attachment = || if rig.visible(|s| s.contains("1. 2")) { 9 } else { 7 };
+        assert!(rig.eng.send_choice(&sam, attachment, &q, Gesture::Pick(&q.choices[0])).is_err());
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D");
+    }
+
+    fn hand_over_reader(rig: &CodexWaitPty) {
+        let held = rig.hold_watcher();
+        let (turns, agy) = rig.eng.open_turns();
+        let pty = rig.eng.ptys.get("site", "builder").unwrap();
+        assert!(turns.contains_key(&pty.pty_id));
+        // Hand over only the turn reader. The same test PTY keeps
+        // displaying the original page throughout.
+        let entry = serde_json::from_value(json!({
+            "tree_id":"site","handle":"builder","pty_id":pty.pty_id,
+            "pid":pty.pid,"cols":80,"rows":24,"master_fd":-1
+        }))
+        .unwrap();
+        rig.eng.take_up_turns(&[entry], turns, agy);
+        drop(held);
+        rig.wait_for_redraw_check();
+        assert!(rig.visible(|s| s.contains("Which plot?")));
+    }
+
+    #[test]
+    fn quick_answers_do_not_survive_daemon_adoption_on_the_same_terminal() {
+        for sent in [false, true] {
+            let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+            let old = offer(&rig).unwrap();
+            let click = || rig.eng.send_choice(&person("sam"), || 7, &old, Gesture::Pick(&old.choices[0]));
+            let pending = sent.then(|| click().unwrap());
+            hand_over_reader(&rig);
+            assert!(offer(&rig).is_none());
+            assert!(click().is_err());
+            if let Some(receipt_before_handoff) = pending {
+                append(&rig, &receipt("plots", "2"));
+                assert_eq!(receipt_before_handoff.status(), Status::Uncertain);
+                assert_eq!(rig.all_queued_bytes(), b"1");
+            } else {
+                assert!(rig.all_queued_bytes().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn quick_answers_need_all_the_rows_and_the_original_shortcuts() {
+        let batch = question("plots", &["2", "1", "Other"]);
+        let rig = show(LABELS, &batch);
+        let q = offer(&rig).unwrap();
+        let held = rig.hold_watcher();
+        // Interrupt the draw before the footer and then replace a label.
+        // The watcher still has the old page throughout both frames.
+        for (menu, end) in [
+            (LABELS.split_once("    3.").unwrap().0.to_owned(), "2. 1"),
+            (LABELS.replace("2. 1", "2. South"), "main prompt"),
+            (LABELS.replace("  enter submit   ^] skip   shift+→ main prompt", "  Scroll to read the entire option"), "entire option"),
+        ] {
+            std::fs::write(rig.dir.join("work/menu"), menu).unwrap();
+            rig.draw("choice");
+            until("the partial or changed editor", HANG_GUARD_SECS, &|| rig.visible(|s| s.trim_end().ends_with(end)));
+            assert!(offer(&rig).is_none());
+            assert!(rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Pick(&q.choices[1])).is_err());
+        }
+        assert!(rig.all_queued_bytes().is_empty());
+        drop(held);
+
+        let rig = show(FOLDED, &batch);
+        std::fs::write(rig.dir.join("work/open"), LABELS.replace("2. 1", "2. South")).unwrap();
+        let folded = offer(&rig).unwrap();
+        assert!(rig.eng.send_choice(&person("sam"), || 7, &folded, Gesture::Pick(&folded.choices[1])).is_err());
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D");
+    }
+
+    #[test]
+    fn quick_answers_retire_a_click_after_input_even_if_the_editor_still_shows() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let old = offer(&rig).unwrap();
+        assert!(rig.type_choice(None, 0, b"2").ok);
+        assert_eq!(rig.all_queued_bytes(), b"2");
+        assert!(rig.visible(|s| s.contains("1. 2")));
+        assert!(rig.eng.send_choice(&person("sam"), || 7, &old, Gesture::Pick(&old.choices[0])).is_err());
+        rig.wait_for_redraw_check();
+        if let Some(fresh) = offer(&rig) {
+            let _ = rig.eng.send_choice(&person("sam"), || 7, &fresh, Gesture::Pick(&fresh.choices[1]));
+        }
+        assert_eq!(rig.all_queued_bytes(), b"2");
+        assert!(offer(&rig).is_none());
+        let AgentState::QueuedQuestion(current) = rig.state() else { panic!("expected the unchanged editor") };
+        assert!(!rig.answer(&current.question_id, "3").ok);
+        assert_eq!(rig.all_queued_bytes(), b"2");
+    }
+
+    #[test]
+    fn quick_answers_do_not_resend_after_a_lost_write_result() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let q = offer(&rig).unwrap();
+        let click = || Gesture::Pick(&q.choices[2]);
+        // Losing the attachment before the write leaves the question free.
+        let checks = std::cell::Cell::new(0);
+        let attachment = || {
+            checks.set(checks.get() + 1);
+            if checks.get() == 1 { 7 } else { 8 }
+        };
+        assert!(rig.eng.send_choice(&sam, attachment, &q, click()).is_err());
+        assert!(rig.all_queued_bytes().is_empty());
+        assert_eq!(offer(&rig).as_ref(), Some(&q));
+
+        // The channel can close at the last check, after the claim
+        // but before the writer sees a byte. There is no receipt.
+        let refused = rig.eng.send_choice_with(&sam, || 7, &q, click(), |_| Err("channel closed"));
+        assert!(refused.is_err());
+        assert!(rig.all_queued_bytes().is_empty());
+        assert_eq!(offer(&rig).as_ref(), Some(&q));
+
+        // Let the actual checked PTY write succeed. Lose only its result.
+        let sent = rig.eng.send_choice_with(
+            &sam,
+            || 7,
+            &q,
+            click(),
+            |send| {
+                send()?;
+                Err("lost the writer's answer")
+            },
+        );
+        assert_eq!(rig.all_queued_bytes(), b"3");
+        rig.wait_for_redraw_check();
+        assert!(rig.visible(|s| s.contains("1. 2")));
+        let retry = rig.eng.send_choice(&sam, || 7, &q, click());
+        assert_eq!(rig.all_queued_bytes(), b"3", "the repeated click reached the editor");
+        assert!(retry.is_err());
+        let AgentState::QueuedQuestion(current) = rig.state() else { panic!("expected the unchanged editor") };
+        assert!(!rig.answer(&current.question_id, "3").ok);
+        assert!(offer(&rig).is_none());
+        let result = sent.unwrap();
+        assert_eq!(result.status(), Status::Uncertain);
+        append(&rig, &receipt("plots", "Other"));
+        assert_eq!(result.status(), Status::Uncertain);
+        assert_eq!(rig.all_queued_bytes(), b"3");
+    }
+
+    #[test]
+    fn quick_answers_never_confirm_after_a_conflicting_reply() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        let sent = rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Pick(&q.choices[0])).unwrap();
+        assert_eq!(sent.status(), Status::Pending);
+        append(&rig, &receipt("plots", "1"));
+        append(&rig, &receipt("plots", "2"));
+        assert_eq!(sent.status(), Status::Uncertain);
+        assert!(offer(&rig).is_none());
+        assert_eq!(rig.all_queued_bytes(), b"1");
+    }
+
+    #[test]
+    fn quick_answers_never_follow_a_replaced_reader_while_pending() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        let sam = person("sam");
+        let click = || Gesture::Pick(&q.choices[0]);
+        let result = rig.eng.send_choice(&sam, || 7, &q, click()).unwrap();
+        assert_eq!(result.status(), Status::Pending);
+        assert!(rig.eng.offer(&sam, "site", "builder", 8).is_none());
+        assert!(rig.eng.send_choice(&sam, || 8, &q, click()).is_err());
+        let old = rig.dir.join("codex/orchard.jsonl");
+        let replacement = old.with_extension("copy");
+        std::fs::copy(&old, &replacement).unwrap();
+        std::fs::rename(&replacement, &old).unwrap();
+        append(&rig, &receipt("plots", "2"));
+        assert_eq!(result.status(), Status::Uncertain);
+        assert_eq!(rig.all_queued_bytes(), b"1");
+    }
+
+    fn redraw_after_gap(rig: &CodexWaitPty) -> String {
+        rig.draw("active");
+        until("the watcher saw the editor disappear", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+        rig.question("opened");
+        rig.wait_for_redraw_check();
+        let AgentState::QueuedQuestion(current) = rig.state() else { panic!("missing redrawn question") };
+        current.question_id
+    }
+
+    #[test]
+    fn quick_answers_do_not_reopen_a_spent_question_after_a_gap() {
+        let sam = person("sam");
+        let labels = LABELS.replace("1. 2", "1. North").replace("2. 1", "2. South");
+        let batch = |id| question(id, &["North", "South", "Other"]);
+        let mut doubles = Vec::new();
+        for case in ["pending", "lost", "person"] {
+            let rig = show(&labels, &batch("first"));
+            let AgentState::QueuedQuestion(first) = rig.state() else { panic!("missing first question") };
+            let original = offer(&rig).unwrap();
+            let pick = Gesture::Pick(&original.choices[1]);
+            match case {
+                "pending" => assert_eq!(rig.eng.send_choice(&sam, || 7, &original, pick).unwrap().status(), Status::Pending),
+                "lost" => {
+                    let lost = rig.eng.send_choice_with(&sam, || 7, &original, pick, |write| {
+                        write()?;
+                        Err("missing acknowledgement")
+                    });
+                    assert_eq!(lost.unwrap().status(), Status::Uncertain);
+                }
+                _ => assert!(rig.type_choice(None, 0, b"2").ok),
+            }
+            assert_eq!(rig.all_queued_bytes().len(), 1);
+            let id = redraw_after_gap(&rig);
+            assert_ne!(id, first.question_id);
+            let fresh = offer(&rig).is_some();
+            let legacy = rig.answer(&id, "2").ok;
+            let count = rig.all_queued_bytes().len();
+            if fresh || legacy || count != 1 {
+                doubles.push((case, fresh, legacy, count));
+                continue;
+            }
+            if case == "person" {
+                // One watcher pass sees the queue but has no batch ID.
+                // The rest of the transcript contains no new question.
+                let held = rig.hold_watcher();
+                let bound = crate::harness::RECORD_LOOK_BYTES;
+                let mut file = std::fs::OpenOptions::new().append(true).open(rig.dir.join("codex/orchard.jsonl")).unwrap();
+                writeln!(file, "{}\n{{}}", " ".repeat(bound as usize - 1)).unwrap();
+                let reader = rig.eng.with_run(&("site".into(), "builder".into()), |run| run.turn_record.as_ref().unwrap().1.clone());
+                assert_eq!(reader.lock().unwrap().read_on(), bound);
+                assert!(reader.lock().unwrap().catching_up());
+                let pty = rig.eng.ptys.get("site", "builder").unwrap();
+                let previous = rig.state();
+                let mut state = previous.clone();
+                rig.eng.observe_codex_question(&pty, &pty.active_bottom_text(u16::MAX), &mut state, &previous);
+                let AgentState::QueuedQuestion(ref between) = state else { panic!("missing queue") };
+                assert_ne!(between.question_id, id);
+                rig.eng.db.update_agent_if("site", "builder", |ag| {
+                    ag.state = state.clone();
+                    true
+                }).unwrap();
+                assert!(offer(&rig).is_none());
+                assert!(!rig.answer(&between.question_id, "2").ok);
+                drop(held);
+                rig.wait_for_redraw_check();
+                assert!(!reader.lock().unwrap().catching_up());
+                let AgentState::QueuedQuestion(current) = rig.state() else { panic!("missing queue after catch-up") };
+                assert_ne!(current.question_id, between.question_id);
+                assert!(offer(&rig).is_none());
+                assert!(!rig.answer(&current.question_id, "2").ok);
+                assert_eq!(rig.all_queued_bytes().len(), 1);
+            }
+            // A second call with the same words needs a fresh gesture.
+            append(&rig, &(receipt("first", "South") + &batch("second")));
+            let second = offer(&rig).expect("the next call should have its own choice");
+            assert!(rig.eng.send_choice(&sam, || 7, &original, Gesture::Pick(&original.choices[1])).is_err());
+            assert!(rig.eng.send_choice(&sam, || 7, &second, Gesture::Pick(&second.choices[1])).is_ok());
+            assert_eq!(rig.all_queued_bytes().len(), 2);
+        }
+        assert!(doubles.is_empty(), "source, fresh offer, legacy accepted, byte count = {doubles:?}");
+    }
+
+    fn next_quick(app: &mut Present) -> olo_armada_proto::quick::Notice {
+        loop {
+            match next_push(&mut app.reader) {
+                Some(ServerPush::Quick(notice)) => return notice,
+                Some(ServerPush::Present { .. }) => panic!("no private update before the barrier"),
+                Some(_) => {}
+                None => panic!("missing private question push"),
+            }
+        }
+    }
+
+    struct Release<'a>(&'a deliver::AgentHold);
+
+    impl Drop for Release<'_> {
+        fn drop(&mut self) {
+            self.0.let_go();
+        }
+    }
+
+    #[test]
+    fn quick_answers_follow_one_visit_and_take_one_gesture() {
+        use olo_armada_proto::{
+            presence::{PlaceTab, PresenceSays, TypingInto},
+            quick::{Answer, Choice, Notice, Showing, Status as Delivery, VERSION},
+        };
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let user = sam.user.as_ref().unwrap();
+        let open = |version| Present::open_version(&rig.eng, user, None, None, vec![], true, version);
+        let mut app = open(VERSION);
+        let Notice::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("no handshake") };
+        assert_eq!((conn, version), (app.conn, VERSION));
+        let mut other = open(VERSION);
+        let Notice::Ready { ticket: other_ticket, .. } = next_quick(&mut other) else { panic!("no second channel") };
+        let attach = |seq| ask(&rig.eng, &sam, Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq: Some(seq) });
+        let Some(ResponseData::PtyAttached { pty_id, seq: Some(_), .. }) = attach(3).data else { panic!("no numbered terminal") };
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("missing editor") };
+        let showing = Showing { view_seq: 3, pty_id, question_id: q.question_id };
+        let here = at("site", PlaceTab::Agent, Some("builder"));
+        let visit = |app: &mut Present, visit, showing| {
+            let view = PresenceSays::Viewing { place: here.clone(), visit, showing };
+            writeln!(app.stream, "{}", serde_json::to_string(&view).unwrap()).unwrap();
+        };
+        let offer_at = |app: &mut Present, expected| {
+            let Notice::Current { visit, offer: Some(offer), .. } = next_quick(app) else { panic!("no offer") };
+            assert_eq!(visit, expected);
+            assert_eq!(offer.choices.len(), 3);
+            Answer { version, conn, ticket, visit, view_seq: 3, token: offer.token, number: 1, choice: Choice::Pick { option: offer.choices[0].0 } }
+        };
+        let submit = |who: &CallerContext, answer: &Answer| ask(&rig.eng, who, Request::AnswerCurrent(answer.clone()));
+        visit(&mut app, 1, Some(showing.clone()));
+        let old = offer_at(&mut app, 1);
+        // Same place before and after a typing update and a tab switch.
+        let mut typing = here.clone();
+        typing.typing = Some(TypingInto::Bar);
+        app.says(typing);
+        visit(&mut app, 2, None);
+        app.says(here.clone());
+        visit(&mut app, 3, Some(showing.clone()));
+        let current = offer_at(&mut app, 3);
+        assert!(!submit(&sam, &old).ok);
+        assert!(attach(2).ok);
+        let mut mixed = sam.clone();
+        mixed.user.as_mut().unwrap().auth_level = olo_armada_proto::AuthLevel::VerifiedKey { fingerprint: "different".into() };
+        let mut agent = agent_caller(&rig.eng, "site", "lead");
+        agent.user = sam.user.clone();
+        for caller in [
+            agent,
+            mixed,
+            person("kim"),
+            CallerContext::operator(),
+            CallerContext { agent_hint: Some("lead".into()), ..sam.clone() },
+            CallerContext { tree_hint: Some("site".into()), ..sam.clone() },
+            CallerContext { harness_session_id: Some("session".into()), ..sam.clone() },
+            CallerContext { screen_token: Some("screen".into()), ..sam.clone() },
+        ] {
+            assert!(!submit(&caller, &current).ok);
+        }
+        for wrong in [
+            Answer { conn: other.conn, ..current.clone() },
+            Answer { ticket: other_ticket, ..current.clone() },
+            Answer { version: VERSION + 1, ..current.clone() },
+            Answer { view_seq: 2, ..current.clone() },
+            Answer { visit: 1, ..current.clone() },
+        ] {
+            assert!(!submit(&sam, &wrong).ok);
+        }
+        assert!(rig.all_queued_bytes().is_empty());
+        let channel = rig.eng.people.quick(conn).unwrap();
+        channel.writing.hold(("site".into(), "builder".into()));
+        let first = std::thread::scope(|scope| {
+            let worker = scope.spawn(|| submit(&sam, &current));
+            let release = Release(&channel.writing);
+            assert!(channel.writing.reached(HANG_GUARD_SECS));
+            assert!(matches!(submit(&sam, &current).data, Some(ResponseData::CurrentAnswer(Delivery::Sending))));
+            assert!(!submit(&sam, &Answer { token: old.token, ..current.clone() }).ok);
+            assert!(!submit(&sam, &Answer { choice: Choice::Write { line: "South".into() }, ..current.clone() }).ok);
+            assert!(!submit(&sam, &Answer { number: 2, ..current.clone() }).ok);
+            drop(release);
+            worker.join().unwrap()
+        });
+        assert!(matches!(first.data, Some(ResponseData::CurrentAnswer(Delivery::Pending))));
+        assert!(matches!(submit(&sam, &current).data, Some(ResponseData::CurrentAnswer(Delivery::Pending))));
+        assert!(!submit(&sam, &Answer { number: 2, ..current.clone() }).ok);
+        append(&rig, &receipt("plots", "2"));
+        assert!(matches!(next_quick(&mut app), Notice::Result { visit: 3, number: 1, status: Delivery::Confirmed, .. }));
+        assert!(matches!(submit(&sam, &current).data, Some(ResponseData::CurrentAnswer(Delivery::Confirmed))));
+        assert_eq!(rig.all_queued_bytes().len(), 1);
+        // A later presence update is a barrier for every previous push.
+        quiet_through_board(&mut other);
+        other.close();
+        app.close();
+        assert!(!submit(&sam, &current).ok);
+        for version in [0, VERSION + 1] {
+            let mut old = open(version);
+            assert!(ask(&rig.eng, &sam, Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(old.conn), view_seq: Some(1) }).ok);
+            quiet_through_board(&mut old);
+            old.close();
+        }
+    }
+
+    fn quiet_through_board(app: &mut Present) {
+        let board = at("site", olo_armada_proto::presence::PlaceTab::Board, None);
+        app.says(board.clone());
+        loop {
+            match next_push(&mut app.reader) {
+                Some(ServerPush::Quick(_)) => panic!("a channel without this attachment saw a private push"),
+                Some(ServerPush::PresenceUpdated(list)) if list.iter().flat_map(|p| &p.places).any(|p| p.conn == app.conn && p.place == board) => break,
+                Some(_) => {}
+                None => panic!("missing presence barrier"),
+            }
+        }
+    }
+
+    #[test]
+    fn quick_answers_need_a_live_numbered_attach_even_after_a_legacy_detach() {
+        use olo_armada_proto::{
+            presence::{PlaceTab, PresenceSays},
+            quick::{Answer, Choice, Notice, Showing, VERSION},
+        };
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("missing editor") };
+        for case in ["closed", "evicted", "unnumbered", "unnumbered attach", "different key"] {
+            let mut app = Present::open_version(&rig.eng, sam.user.as_ref().unwrap(), None, None, vec![], true, VERSION);
+            let Notice::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("no handshake") };
+            let attach = |view_seq| ask(&rig.eng, &sam, Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq });
+            let Some(ResponseData::PtyAttached { pty_id, .. }) = attach(Some(3)).data else { panic!("no terminal") };
+            let view = |app: &mut Present, visit, view_seq| {
+                let showing = Showing { view_seq, pty_id: pty_id.clone(), question_id: q.question_id.clone() };
+                let place = at("site", PlaceTab::Agent, Some("builder"));
+                let line = PresenceSays::Viewing { place, visit, showing: Some(showing) };
+                writeln!(app.stream, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+            };
+            view(&mut app, 1, 3);
+            let Notice::Current { offer: Some(offer), .. } = next_quick(&mut app) else { panic!("no offer") };
+            let request = Request::AnswerCurrent(Answer { version, conn, ticket, visit: 1, view_seq: 3, token: offer.token, number: 1, choice: Choice::Pick { option: offer.choices[0].0 } });
+            match case {
+                "closed" => app.close(),
+                "evicted" => {
+                    rig.eng.people.evict(&[conn]);
+                    assert!(!ask(&rig.eng, &sam, request.clone()).ok);
+                    app.close();
+                }
+                _ => {
+                    let legacy = case == "unnumbered";
+                    if case == "unnumbered attach" {
+                        assert!(attach(None).ok);
+                    } else {
+                        assert!(
+                            ask(
+                                &rig.eng,
+                                &sam,
+                                Request::PtyDetach { tree_id: "site".into(), handle: if legacy { "builder" } else { "lead" }.into(), present: conn, view_seq: if legacy { None } else { Some(4) } }
+                            )
+                            .ok
+                        );
+                    }
+                    assert!(!ask(&rig.eng, &sam, request.clone()).ok, "{case}");
+                    assert!(attach(Some(2)).ok);
+                    view(&mut app, 2, if case == "different key" { 4 } else { 3 });
+                    quiet_through_board(&mut app);
+                    assert!(attach(Some(5)).ok);
+                    view(&mut app, 3, 5);
+                    assert!(matches!(next_quick(&mut app), Notice::Current { offer: Some(_), visit: 3, .. }));
+                    app.close();
+                }
+            }
+            assert!(!ask(&rig.eng, &sam, request).ok);
+            assert!(rig.all_queued_bytes().is_empty());
+        }
+    }
+
+    #[test]
+    fn quick_answers_report_a_missing_record_while_pending() {
+        use olo_armada_proto::{
+            presence::{PlaceTab, PresenceSays},
+            quick::{Answer, Choice, Notice, Showing, VERSION},
+        };
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("missing editor") };
+        let mut app = Present::open_version(&rig.eng, sam.user.as_ref().unwrap(), None, None, vec![], true, VERSION);
+        let Notice::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("no handshake") };
+        let attach = |view_seq| ask(&rig.eng, &sam, Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq });
+        let Some(ResponseData::PtyAttached { pty_id, .. }) = attach(Some(3)).data else { panic!("no terminal") };
+        let view = |app: &mut Present, visit, view_seq| {
+            let showing = Showing { view_seq, pty_id: pty_id.clone(), question_id: q.question_id.clone() };
+            let place = at("site", PlaceTab::Agent, Some("builder"));
+            let line = PresenceSays::Viewing { place, visit, showing: Some(showing) };
+            writeln!(app.stream, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+        };
+        view(&mut app, 1, 3);
+        let Notice::Current { offer: Some(offer), .. } = next_quick(&mut app) else { panic!("no offer") };
+        let request = Request::AnswerCurrent(Answer { version, conn, ticket, visit: 1, view_seq: 3, token: offer.token, number: 1, choice: Choice::Pick { option: offer.choices[0].0 } });
+        // The socket supplies the principal. Even a perfect copy
+        // of the person's request must fail on an agent socket.
+        let send = |principal, people| {
+            let (mut client, server) = std::os::unix::net::UnixStream::pair().unwrap();
+            let serving = Serving::start(&rig.eng, server, principal, people);
+            client.set_read_timeout(Some(Duration::from_secs(HANG_GUARD_SECS))).unwrap();
+            let line = RpcEnvelope { id: 8, caller: sam.clone(), request: request.clone() }.line().unwrap();
+            writeln!(client, "{line}").unwrap();
+            let mut reply = String::new();
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(client), &mut reply).unwrap();
+            serving.ended("the answer");
+            serde_json::from_str::<RpcReply>(&reply).unwrap()
+        };
+        assert!(!send(agent_caller(&rig.eng, "site", "lead").principal, false).ok);
+        assert!(matches!(send(sam.principal.clone(), true).data, Some(ResponseData::CurrentAnswer(olo_armada_proto::quick::Status::Pending))));
+        std::fs::remove_file(rig.dir.join("codex/orchard.jsonl")).unwrap();
+        rig.wait_for_redraw_check();
+        assert!(rig.eng.people.send_to(conn, ServerPush::Present { conn }));
+        assert!(matches!(next_quick(&mut app), Notice::Result { status: olo_armada_proto::quick::Status::Uncertain, .. }));
+        assert!(matches!(ask(&rig.eng, &sam, request.clone()).data, Some(ResponseData::CurrentAnswer(olo_armada_proto::quick::Status::Uncertain))));
+        app.close();
+        assert_eq!(rig.all_queued_bytes(), b"1");
+    }
+
+    #[test]
+    fn quick_answers_reoffer_on_a_new_visit_then_withdraw_when_the_record_goes() {
+        switch_during_write(false);
+    }
+
+    #[test]
+    fn quick_answers_keep_the_choice_when_a_visit_ends_at_the_last_check() {
+        switch_during_write(true);
+    }
+
+    fn switch_during_write(at_last_check: bool) {
+        use olo_armada_proto::{
+            presence::{PlaceTab, PresenceSays, TypingInto},
+            quick::{Answer, Choice, Notice, Showing, VERSION},
+        };
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let mut app = Present::open_version(&rig.eng, sam.user.as_ref().unwrap(), None, None, vec![], true, VERSION);
+        let Notice::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("no handshake") };
+        let attach = Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq: Some(6) };
+        let Some(ResponseData::PtyAttached { pty_id, .. }) = ask(&rig.eng, &sam, attach).data else { panic!("no terminal") };
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("no question") };
+        let showing = Showing { view_seq: 6, pty_id, question_id: q.question_id };
+        let place = at("site", PlaceTab::Agent, Some("builder"));
+        let view = |app: &mut Present, visit, showing| {
+            let line = PresenceSays::Viewing { place: place.clone(), visit, showing };
+            writeln!(app.stream, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+        };
+        view(&mut app, 1, Some(showing.clone()));
+        let Notice::Current { offer: Some(old), .. } = next_quick(&mut app) else { panic!("no offer") };
+        let first = Answer { version, conn, ticket, visit: 1, view_seq: 6, token: old.token, number: 1, choice: Choice::Pick { option: old.choices[0].0 } };
+        let channel = rig.eng.people.quick(conn).unwrap();
+        let barrier = if at_last_check { &channel.before_send } else { &channel.writing };
+        barrier.hold(("site".into(), "builder".into()));
+        let still = rig.hold_watcher();
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| ask(&rig.eng, &sam, Request::AnswerCurrent(first.clone())));
+            let release = Release(barrier);
+            assert!(barrier.reached(HANG_GUARD_SECS));
+            view(&mut app, 2, None);
+            view(&mut app, 3, Some(showing));
+            // A typing update on the same stream follows the refresh.
+            let mut typing = place.clone();
+            typing.typing = Some(TypingInto::Bar);
+            app.says(typing.clone());
+            app.until("the next visit", |list| list.iter().flat_map(|p| &p.places).any(|p| p.conn == conn && p.place == typing));
+            drop(release);
+            assert!(!worker.join().unwrap().ok);
+        });
+        assert!(rig.all_queued_bytes().is_empty());
+        assert!(rig.eng.people.send_to(conn, ServerPush::Present { conn }));
+        let Notice::Current { offer: Some(new), visit: 3, .. } = next_quick(&mut app) else { panic!("the new visit lost its offer") };
+        assert_ne!(new.token, first.token);
+        // Consume the barrier after the offer.
+        loop {
+            match next_push(&mut app.reader).expect("the barrier") {
+                ServerPush::Quick(_) => panic!("the old visit sent a private result"),
+                ServerPush::Present { .. } => break,
+                _ => {}
+            }
+        }
+        drop(still);
+        if at_last_check {
+            let fresh = Answer { visit: 3, token: new.token, number: 2, choice: Choice::Pick { option: new.choices[0].0 }, ..first };
+            let answer = || ask(&rig.eng, &sam, Request::AnswerCurrent(fresh.clone()));
+            assert!(matches!(answer().data, Some(ResponseData::CurrentAnswer(olo_armada_proto::quick::Status::Pending))));
+            append(&rig, &receipt("plots", "2"));
+            assert!(matches!(next_quick(&mut app), Notice::Result { visit: 3, number: 2, status: olo_armada_proto::quick::Status::Confirmed, .. }));
+            assert!(matches!(answer().data, Some(ResponseData::CurrentAnswer(olo_armada_proto::quick::Status::Confirmed))));
+            assert_eq!(rig.all_queued_bytes(), b"1");
+            app.close();
+            return;
+        }
+        std::fs::remove_file(rig.dir.join("codex/orchard.jsonl")).unwrap();
+        rig.wait_for_redraw_check();
+        assert!(rig.eng.people.send_to(conn, ServerPush::Present { conn }));
+        assert!(matches!(next_quick(&mut app), Notice::Current { offer: None, visit: 3, .. }));
+        let expired = Answer { visit: 3, token: new.token, number: 2, choice: Choice::Pick { option: new.choices[0].0 }, ..first };
+        assert!(!ask(&rig.eng, &sam, Request::AnswerCurrent(expired)).ok);
+        assert!(rig.all_queued_bytes().is_empty());
+        app.close();
+    }
+
+    mod write {
+        use super::*;
+        use olo_armada_proto::quick::{Answer as Submission, Choice as GestureOnWire, Notice as Update, Status as Delivery};
+
+        fn writer_fixture() -> CodexWaitPty {
+            let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+            let sess = rig.eng.ptys.get("site", "builder").unwrap();
+            sess.resize(80, 24, 0, 0).unwrap();
+            rig.wait_for_redraw_check();
+            rig
+        }
+
+        fn echo_cells(rig: &CodexWaitPty, width: usize) {
+            std::fs::write(rig.dir.join("work/echo.cells"), width.to_string()).unwrap();
+        }
+
+        #[test]
+        fn quick_write_and_pick_do_not_infer_an_action_from_the_label() {
+            for (index, label, shortcut) in [(2, "Other", b'3'), (0, "2", b'1')] {
+                for pick in [true, false] {
+                    let rig = writer_fixture();
+                    let q = offer(&rig).unwrap();
+                    echo_cells(&rig, label.len());
+                    let gesture = if pick { Gesture::Pick(&q.choices[index]) } else { Gesture::Write(label) };
+                    let sent = rig.eng.send_choice(&person("sam"), || 7, &q, gesture).unwrap();
+                    let expected = if pick { vec![shortcut] } else { format!("\x1b[200~{label}\x1b[201~\r").into_bytes() };
+                    assert!(rig.all_queued_bytes() == expected);
+                    assert_eq!(sent.status(), Status::Pending);
+                    append(&rig, &receipt("plots", label));
+                    assert_eq!(sent.status(), Status::Confirmed);
+                }
+            }
+        }
+
+        #[test]
+        fn quick_write_requires_the_exact_echo_and_caret() {
+            for (alter, width) in [(true, 5), (false, 4)] {
+                let rig = writer_fixture();
+                let q = offer(&rig).unwrap();
+                if alter {
+                    std::fs::write(rig.dir.join("work/alter-echo"), "").unwrap();
+                }
+                echo_cells(&rig, width);
+                let answer = || rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("Other"));
+                assert!(answer().is_err());
+                assert!(answer().is_err());
+                assert!(rig.all_queued_bytes() == b"\x1b[200~Other\x1b[201~");
+                assert!(offer(&rig).is_none());
+            }
+        }
+
+        #[test]
+        fn quick_write_rechecks_the_caret_boundary_after_resize() {
+            for (suffix, cells) in [("a", 1), ("e\u{301}", 1), ("👨‍👩‍👧‍👦", 2)] {
+                let rig = writer_fixture();
+                let sess = rig.eng.ptys.get("site", "builder").unwrap();
+                let old = offer(&rig).unwrap();
+                echo_cells(&rig, 70);
+                let fits = "x".repeat(70 - cells) + suffix;
+                let answer = |q: &Offer, text: &str| rig.eng.send_choice(&person("sam"), || 7, q, Gesture::Write(text));
+                assert!(answer(&old, &(fits.clone() + "x")).is_err());
+                sess.resize(79, 24, 0, 0).unwrap();
+                rig.wait_for_redraw_check();
+                let smaller = offer(&rig).unwrap();
+                assert!(answer(&old, &fits).is_err());
+                assert!(answer(&smaller, &fits).is_err());
+                assert!(rig.all_queued_bytes().is_empty());
+                sess.resize(80, 24, 0, 0).unwrap();
+                rig.wait_for_redraw_check();
+                let fresh = offer(&rig).unwrap();
+                let result = answer(&fresh, &fits);
+                check_echo(&rig, &fits, 70, result.map(|s| s.status()).ok());
+            }
+        }
+
+        // In the default terminal a joined family can occupy separate
+        // wide cells. Only the exact one-row echo warrants Return.
+        fn check_echo(rig: &CodexWaitPty, line: &str, width: u16, status: Option<Status>) {
+            let screen = rig.eng.ptys.get("site", "builder").unwrap().input_screen().unwrap();
+            assert_eq!(screen.cursor, Some((7 + width, 7)));
+            let mut rows = screen.text.lines().skip(7);
+            let echoed = rows.next().unwrap().strip_prefix("  › 4. ").unwrap();
+            let paste = format!("\x1b[200~{line}\x1b[201~");
+            let bytes = rig.all_queued_bytes();
+            if echoed == line {
+                assert_eq!(status, Some(Status::Pending));
+                assert!(bytes == format!("{paste}\r").as_bytes());
+            } else {
+                assert!(line.ends_with("👨‍👩‍👧‍👦"));
+                let next = rows.next().unwrap();
+                let expected = line.replace('\u{200d}', "\u{200d} ");
+                let observed = if next.is_empty() { echoed.to_owned() } else { format!("{echoed} {next}") };
+                eprintln!("FAMILY width={width} echoed={} following={} spacer_match={} return={}", echoed.len(), next.len(), observed == expected, bytes.ends_with(b"\r"));
+                assert!(observed == expected);
+                assert_eq!(status, None);
+                assert!(bytes == paste.as_bytes());
+                assert!(offer(rig).is_none());
+            }
+        }
+
+        #[test]
+        fn quick_write_does_not_submit_a_split_grapheme_even_with_the_right_caret() {
+            let rig = writer_fixture();
+            echo_cells(&rig, 9);
+            let q = offer(&rig).unwrap();
+            let line = "xxxxxxx👨‍👩‍👧‍👦";
+            let result = rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write(line));
+            check_echo(&rig, line, 9, result.map(|s| s.status()).ok());
+        }
+
+        #[test]
+        fn quick_write_cannot_fall_back_to_raw_bytes_when_paste_turns_off() {
+            let rig = writer_fixture();
+            let sess = rig.eng.ptys.get("site", "builder").unwrap();
+            let old = offer(&rig).unwrap();
+            assert!(sess.input_modes().2);
+            let mut entered = false;
+            let result = rig.eng.send_choice_with(&person("sam"), || 7, &old, Gesture::Write("2"), |send| {
+                // The host already checked the mode. Only the PTY reader needs
+                // to run here. Waiting for the watcher would deadlock the record.
+                assert!(!entered);
+                entered = true;
+                rig.draw("paste-off");
+                until("the PTY processed the mode change", HANG_GUARD_SECS, &|| !sess.input_modes().2);
+                send()
+            });
+            assert!(entered);
+            assert!(rig.all_queued_bytes().is_empty());
+            assert_eq!(result.unwrap().status(), Status::Uncertain);
+        }
+
+        #[test]
+        fn quick_write_losing_acknowledgement_keeps_the_paste_claimed() {
+            for lose_return in [false, true] {
+                let rig = writer_fixture();
+                let q = offer(&rig).unwrap();
+                echo_cells(&rig, 1);
+                let mut writes = 0;
+                let result = rig.eng.send_choice_with(&person("sam"), || 7, &q, Gesture::Write("2"), |send| {
+                    send()?;
+                    writes += 1;
+                    if writes == 1 && lose_return { Ok(()) } else { Err("lost acknowledgement") }
+                });
+                assert_eq!(writes, if lose_return { 2 } else { 1 });
+                assert_eq!(result.unwrap().status(), Status::Uncertain);
+                assert!(rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("2")).is_err());
+                let id = redraw_after_gap(&rig);
+                assert!(offer(&rig).is_none());
+                assert!(!rig.answer(&id, "1").ok);
+                let expected: &[u8] = if lose_return { b"\x1b[200~2\x1b[201~\r" } else { b"\x1b[200~2\x1b[201~" };
+                assert!(rig.all_queued_bytes() == expected);
+            }
+        }
+
+        fn visit_for_write(rig: &CodexWaitPty) -> (Present, Submission, Option<u64>) {
+            use olo_armada_proto::{
+                presence::{PlaceTab, PresenceSays},
+                quick::{Showing, VERSION},
+            };
+            let sam = person("sam");
+            let AgentState::QueuedQuestion(q) = rig.state() else { panic!("missing question") };
+            let mut app = Present::open_version(&rig.eng, sam.user.as_ref().unwrap(), None, None, vec![], true, VERSION);
+            let Update::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("missing ticket") };
+            let attach = Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq: Some(3) };
+            let Some(ResponseData::PtyAttached { pty_id, seq: Some(_), .. }) = ask(&rig.eng, &sam, attach).data else { panic!("missing terminal") };
+            let showing = Showing { view_seq: 3, pty_id, question_id: q.question_id };
+            let place = at("site", PlaceTab::Agent, Some("builder"));
+            let line = PresenceSays::Viewing { place, visit: 1, showing: Some(showing) };
+            writeln!(app.stream, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+            let Update::Current { offer: Some(o), visit: 1, .. } = next_quick(&mut app) else { panic!("missing offer") };
+            let cells = serde_json::to_value(&o).unwrap().get("write_cells").and_then(Value::as_u64);
+            let a = Submission { version, conn, ticket, visit: 1, view_seq: 3, token: o.token, number: 1, choice: GestureOnWire::Write { line: "2".into() } };
+            (app, a, cells)
+        }
+
+        fn submit_write(rig: &CodexWaitPty, a: &Submission) -> Option<Delivery> {
+            match ask(&rig.eng, &person("sam"), Request::AnswerCurrent(a.clone())).data {
+                Some(ResponseData::CurrentAnswer(status)) => Some(status),
+                _ => None,
+            }
+        }
+
+        #[test]
+        fn quick_write_rejects_a_missing_capability_before_the_writer() {
+            check_unavailable(true);
+        }
+
+        #[test]
+        fn quick_write_requires_paste_but_pick_still_works() {
+            check_unavailable(false);
+        }
+
+        fn check_unavailable(folded: bool) {
+            let rig = show(if folded { FOLDED } else { LABELS }, &question("plots", &["2", "1", "Other"]));
+            if !folded {
+                let sess = rig.eng.ptys.get("site", "builder").unwrap();
+                rig.draw("paste-off");
+                until("paste mode off", HANG_GUARD_SECS, &|| !sess.input_modes().2);
+            }
+            let (app, a, cells) = visit_for_write(&rig);
+            assert_eq!(cells, None);
+            let result = submit_write(&rig, &a);
+            assert_eq!(result, Some(Delivery::Refused));
+            assert_eq!(submit_write(&rig, &a), result);
+            assert!(rig.all_queued_bytes().is_empty());
+            app.close();
+            let fresh = offer(&rig).unwrap();
+            let sent = rig.eng.send_choice(&person("sam"), || 7, &fresh, Gesture::Pick(&fresh.choices[2])).unwrap();
+            assert_eq!(sent.status(), Status::Pending);
+            let expected: &[u8] = if folded { b"\x1b[1;2D3" } else { b"3" };
+            assert!(rig.all_queued_bytes() == expected);
+        }
+
+        #[test]
+        fn quick_write_leaves_a_marked_or_edited_last_row_alone() {
+            let marked = LABELS.replace("› 1.", "  1.").replace("  4. Other (write an answer)", "› 4. Other (write an answer)");
+            for body in [marked, LABELS.replace("Other (write an answer)", "keep this draft")] {
+                let rig = show(&body, &question("plots", &["2", "1", "Other"]));
+                assert!(offer(&rig).is_none());
+                assert!(rig.all_queued_bytes().is_empty());
+            }
+        }
+
+        #[test]
+        fn quick_write_caps_utf8_even_when_every_mark_fits() {
+            let rig = writer_fixture();
+            let (app, mut a, _) = visit_for_write(&rig);
+            let line = format!("ab{}", "\u{301}".repeat(2047));
+            assert_eq!(line.len(), 4096);
+            a.choice = GestureOnWire::Write { line: format!("{line}x") };
+            let too_big = ask(&rig.eng, &person("sam"), Request::AnswerCurrent(a.clone()));
+            assert!(!too_big.ok);
+            assert!(rig.all_queued_bytes().is_empty());
+            // Deliberately echo a different first character. Even a terminal
+            // that preserves 2047 marks must never receive Return here.
+            echo_cells(&rig, 2);
+            std::fs::write(rig.dir.join("work/alter-echo"), "").unwrap();
+            a.choice = GestureOnWire::Write { line: line.clone() };
+            let result = submit_write(&rig, &a);
+            assert_eq!(result, Some(Delivery::Uncertain));
+            assert_eq!(submit_write(&rig, &a), result);
+            assert!(rig.all_queued_bytes() == format!("\x1b[200~{line}\x1b[201~").as_bytes());
+            app.close();
+        }
+
+        #[test]
+        fn quick_write_keeps_a_valid_token_across_an_ordinary_paint() {
+            let rig = writer_fixture();
+            let (app, a, _) = visit_for_write(&rig);
+            let sess = rig.eng.ptys.get("site", "builder").unwrap();
+            echo_cells(&rig, 1);
+            let before = sess.input_screen().unwrap().stamp;
+            std::fs::write(rig.dir.join("work/menu"), format!("• Working (7s • esc to interrupt)\n\n{LABELS}")).unwrap();
+            rig.draw("choice");
+            until("updated clock above the question", HANG_GUARD_SECS, &|| {
+                sess.input_screen().is_some_and(|now| now.stamp != before && now.text.contains("7s • esc") && now.text.contains("shift+→ main prompt"))
+            });
+            rig.wait_for_redraw_check();
+            assert_eq!(submit_write(&rig, &a), Some(Delivery::Pending));
+            assert!(rig.all_queued_bytes() == b"\x1b[200~2\x1b[201~\r");
+            app.close();
+        }
+
+        #[test]
+        fn quick_write_retires_the_old_channel_token_after_a_resize_round_trip() {
+            change_and_return(false);
+        }
+
+        #[test]
+        fn quick_write_retires_the_old_channel_token_after_a_mode_round_trip() {
+            change_and_return(true);
+        }
+
+        fn change_and_return(mode_only: bool) {
+            let rig = writer_fixture();
+            let (mut app, mut a, original) = visit_for_write(&rig);
+            let sess = rig.eng.ptys.get("site", "builder").unwrap();
+            echo_cells(&rig, 1);
+            let mut changes = Vec::new();
+            for back in [false, true] {
+                if mode_only {
+                    rig.draw(if back { "paste-on" } else { "paste-off" });
+                    until("the paste mode changed", HANG_GUARD_SECS, &|| sess.input_modes().2 == back);
+                } else {
+                    let width = if back { 80 } else { 79 };
+                    sess.resize(width, 24, 0, 0).unwrap();
+                    assert_eq!(sess.input_screen().unwrap().cols, width);
+                }
+                // Let the watcher see each intermediate state. The presence
+                // marker bounds the pushes even if the old host sends none.
+                rig.wait_for_redraw_check();
+                assert!(rig.eng.people.send_to(a.conn, ServerPush::Present { conn: a.conn }));
+                let mut change = None;
+                loop {
+                    match next_push(&mut app.reader) {
+                        Some(ServerPush::Present { .. }) => break,
+                        Some(ServerPush::Quick(Update::Current { visit: 1, offer: Some(o), .. })) => {
+                            assert!(change.is_none());
+                            let cells = serde_json::to_value(&o).unwrap().get("write_cells").and_then(Value::as_u64);
+                            change = Some((o.token, cells));
+                        }
+                        Some(ServerPush::Quick(_)) | None => panic!("unexpected update during a width or paste change"),
+                        _ => {}
+                    }
+                }
+                changes.push(change);
+            }
+            // The same one-cell text still fits. Its original gesture expired.
+            let stale = submit_write(&rig, &a);
+            let wrote = !rig.all_queued_bytes().is_empty();
+            assert!(stale.is_none() && !wrote, "old token returned {stale:?}, wrote bytes = {wrote}");
+            let [Some((first, limit)), Some((last, restored))] = &changes[..] else { panic!("missing capability update") };
+            assert!(first != last && first != &a.token && last != &a.token);
+            assert_eq!((original, *limit, *restored), (Some(70), (!mode_only).then_some(69), Some(70)));
+            a.token = last.clone();
+            a.number += 1;
+            assert_eq!(submit_write(&rig, &a), Some(Delivery::Pending));
+            assert!(rig.all_queued_bytes() == b"\x1b[200~2\x1b[201~\r");
+            app.close();
         }
     }
 }

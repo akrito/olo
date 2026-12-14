@@ -396,6 +396,8 @@ pub struct BladeSurfaceConfig {
 // so that they are shared between windows. E.g. `pipelines`.
 // But that is complicated by the fact that pipelines depend on
 // the format and alpha mode.
+type Acquired = (gpu::Frame, Option<Vec<[i32; 4]>>, Option<Vec<[i32; 4]>>);
+
 /// What one of a swapchain's images holds, for drawing only what a
 /// frame needs.
 #[derive(Clone, Debug, PartialEq)]
@@ -487,13 +489,14 @@ pub struct BladeRenderer {
     /// Olo: the swapchain was let go while the window rested
     /// (`rest`): made again as its next frame begins.
     resting: bool,
+    recovery: super::recovery::Recovery,
     /// Olo: when it was made again and how long that took, until that
     /// frame is drawn (said in the log: what a rest costs).
     woke: Option<(std::time::Instant, std::time::Duration)>,
     /// A frame begun (`begin_frame`) and not drawn yet: its image, the
     /// parts of it to draw (None: all), and what changed in it for the
     /// compositor.
-    begun: Option<(gpu::Frame, Option<Vec<[i32; 4]>>, Option<Vec<[i32; 4]>>)>,
+    begun: Option<Acquired>,
     /// Olo: the part of the swapchain drawn in: all of it, or less while
     /// it has room to grow (`update_drawable_size_within`).
     drawn: gpu::Extent,
@@ -516,9 +519,8 @@ pub struct BladeRenderer {
     /// HDR10, as the surface took it.
     gamut: crate::Gamut,
     /// Olo: the window drawn into, to make its surface again when it's
-    /// lost (`remake_surface`), and when that was last tried.
+    /// lost (`remake_surface`).
     window: Option<RawHandles>,
-    remade: Option<std::time::Instant>,
     /// Olo: each video stream's textures, and the uploads' staging.
     yuv: std::collections::HashMap<u64, YuvTextures>,
     yuv_belt: BufferBelt,
@@ -580,26 +582,10 @@ impl BladeRenderer {
             crate::Gamut::Srgb => gpu::ColorSpace::Srgb,
         };
         if space != self.surface_config.color_space {
-            self.wait_for_gpu();
             self.surface_config.color_space = space;
-            let format = self.surface.info().format;
-            // (Made now, resting or not: the pipelines go by its format.)
             self.resting = false;
-            self.gpu.reconfigure_surface(&mut self.surface, self.surface_config);
-            self.images.clear();
-            // (P3's swapchain is ten bits a channel where offered: the
-            // pipelines made again for it, as for a change of alpha.)
-            if self.surface.info().format != format {
-                self.pipelines = shared_pipelines(&self.gpu, &self.pipeline_cache, self.surface.info(), self.rendering_parameters.path_sample_count);
-                self.subpixel_sprites = None;
-                self.destroy_path_targets();
-            }
+            self.reconfigure_swapchain();
         }
-        self.gamut = match self.surface.color_space() {
-            gpu::ColorSpace::DisplayP3 => crate::Gamut::DisplayP3,
-            gpu::ColorSpace::Hdr10 => crate::Gamut::Hdr10,
-            _ => crate::Gamut::Srgb,
-        };
         if gamut != crate::Gamut::Srgb {
             log::info!("asked to draw in {gamut:?}: {}", if self.gamut == gamut { "drawing in it" } else { "the surface doesn't offer it, sRGB" });
         }
@@ -638,6 +624,7 @@ impl BladeRenderer {
             last_sync_point: None,
             images: Vec::new(),
             resting: false,
+            recovery: Default::default(),
             woke: None,
             begun: None,
             drawn: surface_config.size,
@@ -651,7 +638,6 @@ impl BladeRenderer {
             rendering_parameters,
             gamut: crate::Gamut::Srgb,
             window: handles,
-            remade: None,
             yuv: std::collections::HashMap::new(),
             yuv_belt: BufferBelt::new(BufferBeltDescriptor { memory: gpu::Memory::Upload, min_chunk_size: 0x100000, alignment: 0x40 }),
             yuv_retired: Vec::new(),
@@ -770,37 +756,41 @@ impl BladeRenderer {
     /// one on the same window, at most every 2 s; the lost one kept if
     /// none can be made.
     fn remake_surface(&mut self) {
-        let Some(window) = &self.window else { return };
-        if self.remade.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2)) {
+        if !self.recovery.remake(std::time::Instant::now()) {
             return;
         }
-        self.remade = Some(std::time::Instant::now());
+        let Some(window) = &self.window else { return };
         let mut surface = match self.gpu.create_surface(window) {
             Ok(s) => s,
             Err(e) => {
+                self.recovery.presented(gpu::PresentStatus::SurfaceLost);
                 log::warn!("the window's surface is lost and can't be made again ({e:?})");
                 return;
             }
         };
         self.wait_for_gpu();
-        let format = self.surface.info().format;
+        let before = self.surface.info();
         self.gpu.destroy_surface(&mut self.surface);
         self.resting = false;
         self.gpu.reconfigure_surface(&mut surface, self.surface_config);
-        self.images.clear();
-        let other = surface.info().format != format;
         self.surface = surface;
-        // Olo: a new surface of another format (the compositor that came
-        // back offers its formats in another order: Tracker's came back
-        // Rgba8Unorm for Bgra8Unorm, 2026-11-17) is drawn with pipelines
-        // made for it; the old ones would draw red for blue, or not at all.
-        if other {
-            log::info!("the window's new surface is {:?} where it was {format:?}: its pipelines too", self.surface.info().format);
-            self.pipelines = shared_pipelines(&self.gpu, &self.pipeline_cache, self.surface.info(), self.rendering_parameters.path_sample_count);
+        self.surface_changed(before);
+    }
+
+    fn surface_changed(&mut self, before: gpu::SurfaceInfo) {
+        self.images.clear();
+        self.recovery.reconfigure = self.surface.invalid_extent();
+        let info = self.surface.info();
+        if info != before {
+            self.pipelines = shared_pipelines(&self.gpu, &self.pipeline_cache, info, self.rendering_parameters.path_sample_count);
             self.subpixel_sprites = None;
             self.destroy_path_targets();
         }
-        log::info!("the window's surface was lost: made again");
+        self.gamut = match self.surface.color_space() {
+            gpu::ColorSpace::DisplayP3 => crate::Gamut::DisplayP3,
+            gpu::ColorSpace::Hdr10 => crate::Gamut::Hdr10,
+            _ => crate::Gamut::Srgb,
+        };
     }
 
     fn wait_for_gpu(&mut self) {
@@ -828,7 +818,7 @@ impl BladeRenderer {
     /// 10 ms and more for a big one on Apple's GPU, every frame of a
     /// resize). It shows only its part (`drawn`, the viewport's source).
     pub fn update_drawable_size_within(&mut self, size: Size<DevicePixels>, room: Size<DevicePixels>) {
-        let (w, h) = (size.width.0.max(1) as u32, size.height.0.max(1) as u32);
+        let (w, h) = (size.width.0.max(0) as u32, size.height.0.max(0) as u32);
         let fits = self.surface_config.size.width >= w && self.surface_config.size.height >= h;
         let roomy = self.surface_config.size.width >= room.width.0 as u32 && self.surface_config.size.height >= room.height.0 as u32;
         if !(fits && roomy) {
@@ -857,6 +847,7 @@ impl BladeRenderer {
         self.wait_for_gpu();
         self.gpu.release_surface(&mut self.surface);
         self.images.clear();
+        self.recovery.reconfigure = false;
         self.resting = true;
     }
 
@@ -877,8 +868,7 @@ impl BladeRenderer {
             return;
         }
         let t = std::time::Instant::now();
-        self.gpu.reconfigure_surface(&mut self.surface, self.surface_config);
-        self.images.clear();
+        self.reconfigure_swapchain();
         self.woke = Some((t, t.elapsed()));
     }
 
@@ -902,14 +892,16 @@ impl BladeRenderer {
     }
 
     fn update_drawable_size_impl(&mut self, size: Size<DevicePixels>, always_resize: bool) {
-        let gpu_size = gpu::Extent { width: size.width.0 as u32, height: size.height.0 as u32, depth: 1 };
+        let gpu_size = gpu::Extent { width: size.width.0.max(0) as u32, height: size.height.0.max(0) as u32, depth: 1 };
 
         if always_resize || gpu_size != self.surface_config.size {
             self.wait_for_gpu();
             self.surface_config.size = gpu_size;
             // (A resting one stays so, at its new size: made as it wakes.)
             if !self.resting {
+                let before = self.surface.info();
                 self.gpu.reconfigure_surface(&mut self.surface, self.surface_config);
+                self.surface_changed(before);
             }
             self.images.clear();
             self.destroy_path_targets();
@@ -1046,17 +1038,49 @@ impl BladeRenderer {
         }
     }
 
-    /// Takes the next of the swapchain's images and works out how much
-    /// of it a frame showing `damage` (what changed since the last
-    /// frame, in device pixels; None: everything) has to draw: an image
-    /// keeps what was drawn into it, so only what changed since it was
-    /// last drawn is missing from it.
-    fn acquire(&mut self, damage: Option<&[Bounds<ScaledPixels>]>) -> (gpu::Frame, Option<Vec<[i32; 4]>>, Option<Vec<[i32; 4]>>) {
+    /// Olo: recreates the swapchain in place on the existing `VkSurfaceKHR`
+    /// when the compositor invalidates it without changing the window's size.
+    fn reconfigure_swapchain(&mut self) {
+        self.wait_for_gpu();
+        let before = self.surface.info();
+        self.gpu.reconfigure_surface(&mut self.surface, self.surface_config);
+        self.surface_changed(before);
+    }
+
+    pub fn retry_after(&self) -> Option<std::time::Duration> {
+        (!gpu::device_lost() && !self.surface.invalid_extent()).then(|| self.recovery.wait(std::time::Instant::now()))
+    }
+
+    // Each image keeps its last contents. Paint just what changed since
+    // we last used that image, or everything after a replacement.
+    fn acquire(&mut self, damage: Option<&[Bounds<ScaledPixels>]>) -> Option<Acquired> {
         self.wake();
-        let frame = {
-            profiling::scope!("acquire frame");
-            self.surface.acquire_frame()
-        };
+        if self.recovery.waiting_for_remake() {
+            self.remake_surface();
+            if self.recovery.waiting_for_remake() {
+                return None;
+            }
+        }
+        let frame = super::recovery::acquire(|again| {
+            if again || self.recovery.reconfigure {
+                self.reconfigure_swapchain();
+            }
+            let frame = self.surface.acquire_frame();
+            self.recovery.reconfigure = frame.is_out_of_date() || self.surface.invalid_extent();
+            (!frame.is_out_of_date()).then_some(frame)
+        })?;
+        if gpu::device_lost() || self.surface.invalid_extent() {
+            return None;
+        }
+        if frame.is_lost() {
+            self.images.clear();
+            self.recovery.presented(gpu::PresentStatus::SurfaceLost);
+            self.remake_surface();
+            return None;
+        }
+        if frame.is_suboptimal() {
+            self.recovery.reconfigure = true;
+        }
         let (width, height) = (self.surface_config.size.width as i32, self.surface_config.size.height as i32);
         // (Whole pixels first: two apart can meet once rounded out.)
         let changed = damage.filter(|_| damage_enabled()).map(|rects| {
@@ -1071,9 +1095,9 @@ impl BladeRenderer {
                     .collect(),
             )
         });
-        let Some(index) = frame.image_index().filter(|_| !frame.is_lost()) else {
+        let Some(index) = frame.image_index() else {
             self.images.clear();
-            return (frame, None, None);
+            return Some((frame, None, None));
         };
         let index = index as usize;
         if self.images.len() <= index {
@@ -1095,7 +1119,7 @@ impl BladeRenderer {
             Held::Nothing => None,
         };
         let shown = changed.filter(|_| part.is_some());
-        (frame, part, shown)
+        Some((frame, part, shown))
     }
 
     /// Begins a frame that shows `damage` (what changed since the last
@@ -1106,10 +1130,10 @@ impl BladeRenderer {
             return FrameRegion::None;
         }
         if self.begun.is_none() {
-            self.begun = Some(self.acquire(damage));
+            self.begun = self.acquire(damage);
         }
         match &self.begun {
-            Some((frame, _, _)) if frame.is_lost() => FrameRegion::All,
+            None => FrameRegion::None,
             Some((_, Some(parts), _)) => FrameRegion::Part(
                 parts
                     .iter()
@@ -1120,17 +1144,16 @@ impl BladeRenderer {
         }
     }
 
-    pub fn draw(&mut self, scene: &Scene) {
+    /// Draws `scene` and presents it; returns `false` when no image was
+    /// presented (device lost, surface lost, or swapchain out of date).
+    pub fn draw(&mut self, scene: &Scene) -> bool {
         // Olo: nothing to draw with (a driver reset); the program starts
         // anew at the end of this turn of its loop.
         if gpu::device_lost() {
             self.begun = None;
-            return;
+            return false;
         }
-        let (frame, part, shown) = match self.begun.take() {
-            Some(begun) => begun,
-            None => self.acquire(None),
-        };
+        let Some((frame, part, shown)) = self.begun.take().or_else(|| self.acquire(None)) else { return false };
         self.prepare_subpixel_sprites(scene);
         self.command_encoder.start();
         if super::gpu_timings() {
@@ -1179,21 +1202,8 @@ impl BladeRenderer {
         self.atlas.before_frame(&mut self.command_encoder);
         self.upload_yuv(scene);
 
-        // Olo: no image to draw into (the surface is lost): what's
-        // recorded (the atlas's uploads) goes, nothing is drawn, and the
-        // surface is made again for the next frame.
-        if frame.is_lost() {
-            let sync_point = self.gpu.submit(&mut self.command_encoder);
-            self.instance_belt.flush(&sync_point);
-            self.atlas.after_frame(&sync_point);
-            self.wait_for_gpu();
-            self.after_yuv(&sync_point);
-            self.last_sync_point = Some(sync_point);
-            self.remake_surface();
-            return;
-        }
-        // Each part apart, its own scissor, every draw made for each (they
-        // don't overlap, so nothing is blended twice).
+        // Each part has its own scissor. They don't overlap, so nothing
+        // is blended twice.
         let scissor: Option<Vec<gpu::ScissorRect>> = part.map(|parts| parts.iter().map(|&[x, y, w, h]| gpu::ScissorRect { x, y, w: w.max(0) as u32, h: h.max(0) as u32 }).collect());
         macro_rules! each_part {
             ($encoder:ident, $draw:expr) => {
@@ -1408,6 +1418,7 @@ impl BladeRenderer {
         self.wait_for_gpu();
         self.after_yuv(&sync_point);
         self.last_sync_point = Some(sync_point);
+        let present_status = self.command_encoder.take_present_status();
         // Olo: the first frame after a rest, from its swapchain's making
         // to its last GPU work done.
         if let Some((at, made)) = self.woke.take() {
@@ -1419,6 +1430,15 @@ impl BladeRenderer {
                 at.elapsed().as_secs_f64() * 1e3
             );
         }
+        if gpu::device_lost() {
+            return false;
+        }
+        if self.recovery.presented(present_status) {
+            return true;
+        }
+        self.images.clear();
+        self.remake_surface();
+        false
     }
 }
 

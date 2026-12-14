@@ -121,7 +121,10 @@ pub(crate) mod test_host {
     /// The daemon on `sock`: each request answered by `answer`, and told, as asked, to what
     /// it gives back. Its line of news is kept open, with nothing on it.
     pub(crate) fn serve(sock: &Path, answer: impl Fn(&Request) -> Answer + Send + Sync + 'static) -> mpsc::Receiver<Request> {
-        let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
+        serve_on(std::os::unix::net::UnixListener::bind(sock).unwrap(), answer)
+    }
+
+    pub(crate) fn serve_on(listener: std::os::unix::net::UnixListener, answer: impl Fn(&Request) -> Answer + Send + Sync + 'static) -> mpsc::Receiver<Request> {
         let (tx, asked) = mpsc::channel();
         let answer = Arc::new(answer);
         std::thread::spawn(move || {
