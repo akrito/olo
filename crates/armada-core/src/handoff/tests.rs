@@ -555,4 +555,75 @@ fn a_broken_hold_lookup_cannot_transfer_the_worker_or_release_a_hold() {
     let sue = run("sue", 8);
     let other = Account { program: CliKind::Claude, ..SAM };
     assert!(Admission::new(&db, other).reserve(&sue.tree, pending(&sue)).is_err());
+    assert!(Admission::recover_idle(&db, other).is_err());
+}
+
+#[test]
+fn recovery_without_a_handoff_preserves_released_and_live_project_holds() {
+    use caller::{Admission, Cause, hold, release};
+    let kim = run("kim", 7);
+    for active in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state");
+        {
+            let db = Db::open(&path).unwrap();
+            Admission::recover_idle(&db, SAM).unwrap();
+            assert!(!exists(&db.conn.lock().unwrap(), "account_hold_v1").unwrap());
+            hold(&db, &kim.tree, Cause::Project, "repair").unwrap();
+            if !active {
+                release(&db, &kim.tree, Cause::Project, "repair").unwrap();
+            }
+            db.conn.lock().unwrap().execute_batch("DROP INDEX account_hold_active_v1").unwrap();
+        }
+        {
+            let db = Db::open(&path).unwrap();
+            assert!(Admission::new(&db, SAM).reserve(&kim.tree, pending(&kim)).is_err());
+            Admission::recover_idle(&db, SAM).unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        let allowed = || Admission::new(&db, SAM).reserve(&kim.tree, pending(&kim)).unwrap();
+        assert_eq!(allowed(), !active);
+        // A late raise cannot revive a released cause after the upgrade.
+        hold(&db, &kim.tree, Cause::Project, "repair").unwrap();
+        assert_eq!(allowed(), !active);
+        release(&db, &kim.tree, Cause::Project, "repair").unwrap();
+        assert!(allowed());
+    }
+}
+
+#[test]
+fn idle_recovery_cannot_bypass_a_handoff_or_an_unknown_journal() {
+    use caller::Admission;
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let change = Change::begin(&db, SAM, vec![run("kim", 7)], vec![], NOW, Action::Pause).unwrap();
+    assert!(Admission::recover_idle(&db, SAM).is_err());
+    assert_eq!(change.decision(&db, NOW).unwrap(), Decision::Wait);
+    db.conn.lock().unwrap().execute_batch("CREATE TABLE account_hold_v2(tree TEXT)").unwrap();
+    assert!(Admission::recover_idle(&db, Account { program: CliKind::Claude, ..SAM }).is_err());
+}
+
+#[test]
+fn idle_recovery_keeps_a_released_parent_closed_to_late_descendants() {
+    use caller::{Admission, Cause, hold, release};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let kim = run("kim", 7);
+    {
+        let db = Db::open(&path).unwrap();
+        release(&db, &kim.tree, Cause::Parent("sam"), "old").unwrap();
+        db.conn.lock().unwrap().execute_batch("DROP INDEX account_hold_active_v1").unwrap();
+    }
+    {
+        let db = Db::open(&path).unwrap();
+        Admission::recover_idle(&db, SAM).unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    let allowed = || Admission::new(&db, SAM).reserve(&kim.tree, pending(&kim)).unwrap();
+    assert!(allowed());
+    let descendant = Cause::Parent(&kim.agent);
+    hold(&db, &kim.tree, descendant, "old").unwrap();
+    assert!(allowed());
+    hold(&db, &kim.tree, descendant, "fresh").unwrap();
+    assert!(!allowed());
 }

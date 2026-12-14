@@ -105,6 +105,19 @@ impl<'a> Admission<'a> {
         Self { db, owner, starting: BTreeMap::new() }
     }
 
+    /// The managed worker has accounted for all starts and has no
+    /// handoff to adopt. An older project hold can still need an index.
+    pub fn recover_idle(db: &'a Db, owner: Account<'a>) -> Result<Self> {
+        let c = db.conn.lock().unwrap();
+        let tx = write_tx(&c)?;
+        if program_held(&tx, owner.program)? {
+            return Err(stale());
+        }
+        index_holds(&tx)?;
+        tx.commit()?;
+        Ok(Self::new(db, owner))
+    }
+
     pub fn recover(db: &'a Db, owner: Account<'a>, starting: Vec<Start>, live: &[Run]) -> Result<(Self, Change)> {
         let mut caller = Self::new(db, owner);
         for start in starting {
