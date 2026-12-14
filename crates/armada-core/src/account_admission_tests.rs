@@ -40,8 +40,8 @@ fn a_reservation_without_an_endpoint_keeps_its_number_across_adoption() {
         assert!(after.next_spawn() > start.spawn, "a successor can reuse the pending number, smaller endpoint present = {smaller}");
         let ticket = &tickets[0];
         assert_eq!(paused.change.decision(&db, 11).unwrap(), Decision::Wait);
-        assert!(paused.report(ticket, &Outcome::NoChild(start.clone())).unwrap());
-        assert!(!paused.report(ticket, &Outcome::NoChild(start)).unwrap());
+        assert!(paused.report(ticket, &Outcome::Reply(ticket.attempt(), Reply::Cancelled)).unwrap());
+        assert!(!paused.report(ticket, &Outcome::Reply(ticket.attempt(), Reply::Cancelled)).unwrap());
         assert_eq!(paused.change.decision(&db, 11).unwrap(), if smaller { Decision::Wait } else { Decision::Stop });
     }
 }
@@ -58,7 +58,7 @@ fn a_late_receipt_cannot_follow_a_reused_handle() {
     let start = &old.start;
     let (mut current, tickets) = Paused::adopt(&db, OWNER, &endpoints, Some(&freeze(&mut prior)), &[]).unwrap();
     let ticket = &tickets[0];
-    let answer = |ep: &Start, pty| Outcome::Started { endpoint: ep.clone(), pty, verified: verified(start) };
+    let answer = |ep: &Start, pty| Outcome::Observed(ticket.attempt(), Child { endpoint: ep.clone(), pty, verified: verified(start) });
     assert!(prior.report(&old, &answer(start, start.spawn)).is_err());
     let mut sockets = std::collections::HashMap::from([("kim", start.clone())]);
     for replacement in [Start { agent: "new-kim-id".into(), ..start.clone() }, Start { spawn: start.spawn + 1, ..start.clone() }] {
@@ -69,7 +69,7 @@ fn a_late_receipt_cannot_follow_a_reused_handle() {
     assert!(!current.report(ticket, &answer(start, start.spawn + 1)).unwrap());
     let mut unknown = verified(start);
     unknown.session.clear();
-    assert!(!current.report(ticket, &Outcome::Started { endpoint: start.clone(), pty: start.spawn, verified: unknown }).unwrap());
+    assert!(!current.report(ticket, &Outcome::Observed(ticket.attempt(), Child { endpoint: start.clone(), pty: start.spawn, verified: unknown })).unwrap());
     assert!(current.report(ticket, &answer(start, start.spawn)).unwrap());
     assert!(Paused::adopt(&db, OWNER, &endpoints, Some(&freeze(&mut current)), &[verified(start)]).is_ok());
 }
@@ -83,15 +83,23 @@ fn a_missing_receipt_leaves_the_start_pending() {
     let ticket = launches.reserve("studio", "kim-id").unwrap().unwrap();
     let mut paused = launches.pause(10).unwrap_or_else(|(error, _)| panic!("{error}"));
     let previous = Start { spawn: ticket.start.spawn - 1, ..ticket.start.clone() };
-    assert!(!paused.report(&ticket, &Outcome::NoChild(previous)).unwrap());
-    assert!(!paused.report(&ticket, &Outcome::Unknown).unwrap());
+    assert!(!paused.report(&ticket, &Outcome::Reply(Attempt { start: previous, ..ticket.attempt() }, Reply::Cancelled)).unwrap());
+    assert!(!paused.report(&ticket, &Outcome::Reply(ticket.attempt(), Reply::Missing)).unwrap());
     assert!(Paused::adopt(&db, OWNER, &endpoints, None, &[]).is_err());
     let (current, _) = Paused::adopt(&db, OWNER, &endpoints, Some(&freeze(&mut paused)), &[]).unwrap();
     assert_eq!(current.change.decision(&db, 11).unwrap(), Decision::Wait);
 }
 
 fn started(ticket: &Ticket) -> Outcome {
-    Outcome::Started { endpoint: ticket.start.clone(), pty: ticket.start.spawn, verified: verified(&ticket.start) }
+    Outcome::Started(ticket.attempt(), child(ticket))
+}
+
+fn child(ticket: &Ticket) -> Child {
+    Child { endpoint: ticket.start.clone(), pty: ticket.start.spawn, verified: verified(&ticket.start) }
+}
+
+fn observed(ticket: &Ticket) -> Outcome {
+    Outcome::Observed(ticket.attempt(), child(ticket))
 }
 
 #[test]
@@ -112,12 +120,12 @@ fn a_failed_pause_closes_both_dispatches_before_the_write() {
     let mut paused = closed.pause(20).unwrap_or_else(|(error, _)| panic!("{error}"));
     assert_eq!(serde_json::to_string(&paused.change).unwrap(), original);
     sql.execute_batch("CREATE TRIGGER refuse BEFORE UPDATE ON account_handoff_v1 BEGIN SELECT RAISE(ABORT, 'fictional failure'); END").unwrap();
-    assert!(paused.report(&kim, &Outcome::NoChild(kim.start.clone())).is_err());
+    assert!(paused.report(&kim, &Outcome::Reply(kim.attempt(), Reply::Cancelled)).is_err());
     assert_eq!((kim.claim(), sam.claim()), (false, false));
     assert_eq!(paused.launches.admission.reservations().len(), 2);
     assert!(paused.transfer().is_none());
     sql.execute_batch("DROP TRIGGER refuse").unwrap();
-    assert!(paused.report(&kim, &Outcome::NoChild(kim.start.clone())).unwrap());
+    assert!(paused.report(&kim, &Outcome::Reply(kim.attempt(), Reply::Cancelled)).unwrap());
     assert_eq!(paused.change.decision(&db, 21).unwrap(), Decision::Wait);
 }
 
@@ -132,14 +140,14 @@ fn the_successor_accounts_for_claims_on_both_sides_of_a_pause() {
     let sue = launches.reserve("studio", "sue").unwrap().unwrap();
     assert!(kim.claim() && sam.claim());
     assert!(!kim.claim());
-    assert!(!launches.report(&kim, Outcome::Unknown));
+    assert!(!launches.report(&kim, Outcome::Reply(kim.attempt(), Reply::Missing)));
     assert!(launches.report(&kim, started(&kim)));
     assert!(!launches.report(&kim, started(&kim)));
     let mut paused = launches.pause(10).unwrap_or_else(|(error, _)| panic!("{error}"));
     assert!(!sue.claim());
     assert!(!paused.report(&sue, &started(&sue)).unwrap());
     assert!(!paused.manual(&verified(&sue.start)));
-    assert!(paused.report(&sue, &Outcome::NoChild(sue.start.clone())).unwrap());
+    assert!(paused.report(&sue, &Outcome::Reply(sue.attempt(), Reply::Cancelled)).unwrap());
     let live = [verified(&kim.start)];
     let mut transfer = freeze(&mut paused);
     let adopt = |snapshot: Option<&Frozen>, live: &[Run]| Paused::adopt(&db, OWNER, &endpoints, snapshot, live);
@@ -157,7 +165,7 @@ fn the_successor_accounts_for_claims_on_both_sides_of_a_pause() {
     assert!(!successor.report(&sam, &started(&sam)).unwrap());
     assert_eq!(successor.change.decision(&db, 120_010).unwrap(), Decision::Offer(2));
     let current = tickets.iter().find(|t| t.start == sam.start).unwrap();
-    assert!(successor.report(current, &started(current)).unwrap());
+    assert!(successor.report(current, &observed(current)).unwrap());
     let live = [verified(&kim.start), verified(&sam.start)];
     assert!(adopt(Some(&freeze(&mut successor)), &live).is_ok());
 }
@@ -226,9 +234,10 @@ fn freeze_returns_late_evidence_and_abort_checks_the_original_worker() {
     let frozen = freeze(&mut old);
     let (mut current, tickets) = Paused::adopt(&db, OWNER, &endpoints, Some(&frozen), &[]).unwrap();
     assert!(old.abort(frozen).is_err());
-    assert!(!current.report(&tickets[0], &Outcome::Unknown).unwrap());
+    assert!(!current.report(&tickets[0], &Outcome::Reply(tickets[0].attempt(), Reply::Missing)).unwrap());
     assert_eq!(current.change.decision(&db, 11).unwrap(), Decision::Wait);
-    assert!(current.report(&tickets[0], &answer).unwrap());
+    assert!(!current.report(&tickets[0], &answer).unwrap());
+    assert!(current.report(&tickets[0], &observed(&tickets[0])).unwrap());
     assert!(!current.report(&tickets[0], &answer).unwrap());
     let frozen = freeze(&mut current);
     let sql = rusqlite::Connection::open(db.path()).unwrap();
@@ -251,7 +260,7 @@ fn a_success_during_a_failed_pause_follows_the_original_write_once() {
     let (_, mut closed) = starts.pause(10).err().unwrap();
     assert!(closed.report(&sam, started(&sam)));
     assert!(!closed.report(&sam, started(&sam)));
-    assert!(!closed.report(&sam, Outcome::NoChild(sam.start.clone())));
+    assert!(!closed.report(&sam, Outcome::Reply(sam.attempt(), Reply::Rejected)));
     let original = serde_json::to_string(closed.intent.as_ref().unwrap()).unwrap();
     sql.execute_batch("DROP TABLE account_handoff_v2").unwrap();
     let mut paused = closed.pause(20).unwrap_or_else(|(e, _)| panic!("{e}"));
@@ -280,7 +289,7 @@ fn manual_exit_and_another_success_survive_a_failed_write_in_either_order() {
         let run = verified(&sam.start);
         if exit_first {
             assert!(paused.manual(&run));
-            assert!(!paused.report(&sam, &Outcome::NoChild(sam.start.clone())).unwrap());
+            assert!(!paused.report(&sam, &Outcome::Reply(sam.attempt(), Reply::Rejected)).unwrap());
         }
         assert!(paused.report(&sam, &started(&sam)).is_err());
         if !exit_first {
@@ -336,7 +345,7 @@ fn a_ticket_taken_before_closure_can_still_lose_dispatch() {
     let ticket = &tickets[0];
     assert!(!next.report(ticket, &started(ticket)).unwrap());
     assert!(!next.manual(&verified(&ticket.start)));
-    assert!(next.report(ticket, &Outcome::NoChild(ticket.start.clone())).unwrap());
+    assert!(next.report(ticket, &Outcome::Reply(ticket.attempt(), Reply::Cancelled)).unwrap());
     assert_eq!(next.change.decision(&db, 11).unwrap(), Decision::Stop);
 }
 
@@ -358,6 +367,195 @@ fn adoption_cannot_invent_a_winner_for_an_unclaimed_start() {
     assert!(!ticket.claim());
     assert!(!next.report(ticket, &started(ticket)).unwrap());
     assert!(!next.manual(&verified(&sue.start)));
-    assert!(next.report(ticket, &Outcome::NoChild(sue.start)).unwrap());
+    assert!(next.report(ticket, &Outcome::Reply(ticket.attempt(), Reply::Cancelled)).unwrap());
     assert_eq!(next.change.decision(&db, 11).unwrap(), Decision::Stop);
+}
+
+#[test]
+fn only_a_matching_rejection_or_cancellation_can_clear_a_start() {
+    for won in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("state")).unwrap();
+        let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+        let mut starts = Launches::new(&db, OWNER, &endpoints);
+        let sam = starts.reserve("studio", "sam").unwrap().unwrap();
+        let claim = sam.take().unwrap();
+        let mut paused = if won {
+            assert!(claim.finish());
+            starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"))
+        } else {
+            let paused = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+            assert!(!claim.finish());
+            paused
+        };
+        let reply = if won { Reply::Rejected } else { Reply::Cancelled };
+        let mut other = sam.attempt();
+        other.worker = Arc::new(Mutex::new(Gate::default()));
+        assert!(!paused.report(&sam, &Outcome::Reply(other, reply)).unwrap());
+        let mut stale = sam.attempt();
+        stale.sign_in += 1;
+        assert!(!paused.report(&sam, &Outcome::Reply(stale, reply)).unwrap());
+        let mut previous = sam.attempt();
+        previous.start.spawn += 1;
+        assert!(!paused.report(&sam, &Outcome::Reply(previous, reply)).unwrap());
+        let wrong = if won { Reply::Cancelled } else { Reply::Rejected };
+        assert!(!paused.report(&sam, &Outcome::Reply(sam.attempt(), wrong)).unwrap());
+        let proof = Outcome::Reply(sam.attempt(), reply);
+        assert!(paused.report(&sam, &proof).unwrap());
+        assert!(!paused.report(&sam, &proof).unwrap());
+        assert_eq!(paused.change.decision(&db, 11).unwrap(), Decision::Stop);
+    }
+}
+
+#[test]
+fn a_lost_fork_reply_stays_pending_across_adoption() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let (frozen, old) = {
+        let db = Db::open(&path).unwrap();
+        let mut starts = Launches::new(&db, OWNER, &endpoints);
+        let sam = starts.reserve("studio", "sam").unwrap().unwrap();
+        assert!(sam.claim());
+        let mut paused = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+        assert!(!paused.report(&sam, &Outcome::Reply(sam.attempt(), Reply::Missing)).unwrap());
+        let late = Outcome::Reply(sam.attempt(), Reply::Rejected);
+        assert!(!paused.report(&sam, &late).unwrap());
+        (freeze(&mut paused), late)
+    };
+    let db = Db::open(&path).unwrap();
+    let (mut current, tickets) = Paused::adopt(&db, OWNER, &endpoints, Some(&frozen), &[]).unwrap();
+    let ticket = &tickets[0];
+    assert!(!current.report(ticket, &old).unwrap());
+    assert!(!current.report(ticket, &Outcome::Reply(ticket.attempt(), Reply::Rejected)).unwrap());
+    assert_eq!(current.change.decision(&db, 11).unwrap(), Decision::Wait);
+    assert!(current.report(ticket, &observed(ticket)).unwrap());
+}
+
+#[test]
+fn an_exit_survives_two_failed_pause_writes_and_an_unrelated_result() {
+    for exit_first in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state");
+        let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+        let (frozen, kim, sue, sam) = {
+            let db = Db::open(&path).unwrap();
+            let mut starts = Launches::new(&db, OWNER, &endpoints);
+            let kim = starts.reserve("studio", "kim").unwrap().unwrap();
+            let sue = starts.reserve("studio", "sue").unwrap().unwrap();
+            let sam = starts.reserve("studio", "sam").unwrap().unwrap();
+            assert!(kim.claim() && sue.claim() && sam.claim());
+            let run = verified(&kim.start);
+            let sql = rusqlite::Connection::open(&path).unwrap();
+            // Block both attempts until all the evidence has arrived.
+            sql.execute_batch("CREATE TABLE account_handoff_v2(program TEXT)").unwrap();
+            let (_, mut closed) = starts.pause(10).err().unwrap();
+            if exit_first {
+                assert!(closed.manual(&run));
+                assert!(!closed.report(&kim, Outcome::Reply(kim.attempt(), Reply::Rejected)));
+            } else {
+                assert!(closed.report(&kim, started(&kim)));
+            }
+            assert!(closed.report(&sue, started(&sue)));
+            let (_, mut closed) = closed.pause(20).err().unwrap();
+            if exit_first {
+                assert!(closed.report(&kim, started(&kim)));
+            } else {
+                assert!(closed.manual(&run));
+            }
+            sql.execute_batch("DROP TABLE account_handoff_v2").unwrap();
+            let mut paused = closed.pause(30).unwrap_or_else(|(e, _)| panic!("{e}"));
+            assert!(paused.transfer().is_none());
+            paused.retry().unwrap();
+            (freeze(&mut paused), run, verified(&sue.start), sam.start)
+        };
+        let db = Db::open(&path).unwrap();
+        let (current, tickets) = Paused::adopt(&db, OWNER, &endpoints, Some(&frozen), &[sue]).unwrap();
+        assert!(current.change.manually_stopped(&kim));
+        assert_eq!(tickets.len(), 1);
+        assert!(tickets[0].start == sam);
+        assert_eq!(current.change.decision(&db, 120_010).unwrap(), Decision::Offer(2));
+    }
+}
+
+#[test]
+fn a_successor_needs_its_own_observation_of_the_child() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let mut starts = Launches::new(&db, OWNER, &endpoints);
+    let sam = starts.reserve("studio", "sam").unwrap().unwrap();
+    assert!(sam.claim());
+    let answer = started(&sam);
+    let mut wrong = sam.attempt();
+    wrong.sign_in += 1;
+    assert!(!starts.report(&sam, Outcome::Started(wrong, child(&sam))));
+    let mut other = sam.attempt();
+    other.start.spawn += 1;
+    assert!(!starts.report(&sam, Outcome::Started(other, child(&sam))));
+    let mut first = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+    let (mut next, tickets) = Paused::adopt(&db, OWNER, &endpoints, Some(&freeze(&mut first)), &[]).unwrap();
+    let inherited = &tickets[0];
+    assert!(!next.report(inherited, &answer).unwrap(), "old launch reply accepted with the new ticket");
+    assert!(!next.report(inherited, &started(inherited)).unwrap());
+    let prior = observed(inherited);
+    // Ownership changes after verification but before the observer returns.
+    let (mut last, tickets) = Paused::adopt(&db, OWNER, &endpoints, Some(&freeze(&mut next)), &[]).unwrap();
+    let ticket = &tickets[0];
+    assert!(!last.report(ticket, &prior).unwrap());
+    let mut other = ticket.attempt();
+    other.generation += 1;
+    assert!(!last.report(ticket, &Outcome::Observed(other, child(ticket))).unwrap());
+    assert_eq!(last.change.decision(&db, 11).unwrap(), Decision::Wait);
+    assert!(last.report(ticket, &observed(ticket)).unwrap());
+    let live = [verified(&sam.start)];
+    assert!(Paused::adopt(&db, OWNER, &endpoints, Some(&freeze(&mut last)), &live).is_ok());
+}
+
+#[test]
+fn a_lost_settlement_reply_cannot_change_the_accepted_result() {
+    for (rejected, next_first) in [(false, false), (false, true), (true, false), (true, true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state");
+        let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+        let (frozen, live) = {
+            let db = Db::open(&path).unwrap();
+            let mut starts = Launches::new(&db, OWNER, &endpoints);
+            let sam = starts.reserve("studio", "sam").unwrap().unwrap();
+            let kim = starts.reserve("studio", "kim").unwrap().unwrap();
+            assert!(kim.claim());
+            let reply = if rejected {
+                assert!(sam.claim());
+                Reply::Rejected
+            } else {
+                Reply::Cancelled
+            };
+            let mut writer = Admission::new(&db, OWNER);
+            assert!(writer.reserve("studio", sam.start.clone()).unwrap());
+            let mut paused = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+            assert!(!sam.claim());
+            let proof = Outcome::Reply(sam.attempt(), reply);
+            let sql = reject_updates(&db);
+            assert!(paused.report(&sam, &proof).is_err());
+            sql.execute_batch("DROP TRIGGER refuse").unwrap();
+            // Commit the exact queued write without advancing the waiting caller.
+            assert!(writer.settle(&mut paused.change.clone(), &sam.start, None).unwrap());
+            assert!(!paused.report(&sam, &Outcome::Reply(sam.attempt(), Reply::Missing)).unwrap());
+            assert!(!paused.report(&sam, &started(&sam)).unwrap());
+            assert!(paused.transfer().is_none());
+            let wrong = Attempt { sign_in: OWNER.sign_in + 1, ..sam.attempt() };
+            assert!(!paused.report(&sam, &Outcome::Reply(wrong, reply)).unwrap());
+            assert!(paused.transfer().is_none());
+            if !next_first {
+                assert!(paused.report(&sam, &proof).unwrap(), "lost the queued result, rejected = {rejected}");
+            }
+            assert!(paused.report(&kim, &started(&kim)).unwrap());
+            assert!(!paused.report(&sam, &proof).unwrap());
+            assert!(!paused.report(&kim, &started(&kim)).unwrap());
+            (freeze(&mut paused), verified(&kim.start))
+        };
+        let db = Db::open(&path).unwrap();
+        let (_, pending) = Paused::adopt(&db, OWNER, &endpoints, Some(&frozen), &[live]).unwrap();
+        assert!(pending.is_empty());
+    }
 }

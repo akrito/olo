@@ -13,44 +13,55 @@ use std::sync::{Arc, atomic::{AtomicBool, Ordering::SeqCst}};
 #[path = "account_admission_tests.rs"]
 mod tests;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dispatch {
+    Reserved,
+    Cancelled,
+    Won,
+    Uncertain,
+    Inherited,
+}
+
 // Closing dispatch and winning it take the same short lock. Drop it
 // before touching admission, SQLite or a run. Only pending starts
 // need an entry, even on a worker that serves many launches.
 #[derive(Default)]
 struct Gate {
     open: bool,
-    pending: BTreeMap<u64, (Start, bool)>,
+    sign_in: u64,
+    generation: u64,
+    pending: BTreeMap<u64, (Start, Dispatch)>,
 }
 
 impl Gate {
     fn win(&mut self, start: &Start) -> bool {
-        let Some((reserved, won)) = self.pending.get_mut(&start.spawn) else { return false };
-        if !self.open || *won || reserved != start {
+        let Some((reserved, state)) = self.pending.get_mut(&start.spawn) else { return false };
+        if !self.open || *state != Dispatch::Reserved || reserved != start {
             return false;
         }
-        *won = true;
+        *state = Dispatch::Won;
         true
     }
 
     fn won(&self, start: &Start) -> bool {
-        matches!(self.pending.get(&start.spawn), Some((reserved, true)) if reserved == start)
+        matches!(self.pending.get(&start.spawn), Some((reserved, Dispatch::Won | Dispatch::Uncertain | Dispatch::Inherited)) if reserved == start)
     }
 
-    fn successor(frozen: &Frozen) -> Result<Self, DbError> {
-        let mut gate = Self::default();
+    fn successor(frozen: &Frozen, owner: Account<'_>) -> Result<Self, DbError> {
+        let mut gate = Self { sign_in: owner.sign_in, generation: owner.generation, ..Self::default() };
         for start in &frozen.pending {
-            if gate.pending.insert(start.spawn, (start.clone(), false)).is_some() {
+            if gate.pending.insert(start.spawn, (start.clone(), Dispatch::Reserved)).is_some() {
                 return Err(DbError::NotFound("unique reservation".into()));
             }
         }
         for winner in &frozen.winners {
-            let Some((start, false)) = gate.pending.get(&winner.spawn) else {
+            let Some((start, Dispatch::Reserved)) = gate.pending.get(&winner.spawn) else {
                 return Err(DbError::NotFound("pending dispatch".into()));
             };
             if start != winner {
                 return Err(DbError::NotFound("matching reservation".into()));
             }
-            gate.pending.insert(winner.spawn, (winner.clone(), true));
+            gate.pending.insert(winner.spawn, (winner.clone(), Dispatch::Inherited));
         }
         Ok(gate)
     }
@@ -81,16 +92,38 @@ impl Ticket {
         (!self.used.swap(true, SeqCst)).then_some(Claim(self))
     }
 
-    fn receipt(&self, worker: &Arc<Mutex<Gate>>, outcome: Outcome) -> Option<Option<Run>> {
-        if !Arc::ptr_eq(&self.worker, worker) {
-            return None;
+    fn attempt(&self) -> Attempt {
+        let gate = self.worker.lock().unwrap();
+        Attempt { worker: self.worker.clone(), start: self.start.clone(), sign_in: gate.sign_in, generation: gate.generation }
+    }
+
+    fn accepts(&self, worker: &Arc<Mutex<Gate>>, outcome: &Outcome) -> bool {
+        let attempt = outcome.attempt();
+        if !Arc::ptr_eq(&self.worker, worker) || !Arc::ptr_eq(&attempt.worker, worker) || attempt.start != self.start {
+            return false;
         }
-        match outcome {
-            Outcome::NoChild(receipt) if receipt == self.start => Some(None),
-            Outcome::Started { endpoint, pty, verified } if endpoint == self.start && pty == endpoint.spawn && worker.lock().unwrap().won(&endpoint)
-                && verified.tree == endpoint.tree && verified.agent == endpoint.agent
-                && verified.spawn == endpoint.spawn && !verified.session.is_empty() => Some(Some(verified)),
-            _ => None,
+        let mut gate = worker.lock().unwrap();
+        if attempt.generation != gate.generation || attempt.sign_in != gate.sign_in {
+            return false;
+        }
+        let Some((start, state)) = gate.pending.get_mut(&self.start.spawn) else { return false };
+        if start != &self.start {
+            return false;
+        }
+        match (*state, outcome) {
+            (Dispatch::Reserved, Outcome::Reply(_, Reply::Cancelled)) => {
+                *state = Dispatch::Cancelled;
+                true
+            }
+            (Dispatch::Won, Outcome::Reply(_, Reply::Rejected)) => true,
+            (Dispatch::Won, Outcome::Reply(_, Reply::Missing)) => {
+                // Only positive evidence of a child can settle this start now.
+                *state = Dispatch::Uncertain;
+                false
+            }
+            (Dispatch::Won | Dispatch::Uncertain, Outcome::Started(_, child)) |
+            (Dispatch::Won | Dispatch::Uncertain | Dispatch::Inherited, Outcome::Observed(_, child)) => child.matches(start),
+            _ => false,
         }
     }
 }
@@ -108,7 +141,7 @@ struct Frozen {
 
 #[derive(PartialEq, Eq)]
 enum Receipt {
-    Launch(Start, Option<Run>),
+    Launch(Outcome),
     Exit(Run),
 }
 
@@ -120,13 +153,67 @@ struct Deferred {
     early: BTreeMap<String, Run>,
 }
 
-// The launcher supplies NoChild only on a definite failure for this
-// dispatch. An absent endpoint or a lost reply gives Unknown.
 #[derive(Clone)]
+struct Attempt {
+    worker: Arc<Mutex<Gate>>,
+    start: Start,
+    sign_in: u64,
+    generation: u64,
+}
+
+impl PartialEq for Attempt {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.worker, &other.worker) && self.start == other.start
+            && self.generation == other.generation && self.sign_in == other.sign_in
+    }
+}
+
+impl Eq for Attempt {}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reply {
+    Cancelled, // The ticket never won dispatch.
+    Rejected,  // The launcher confirms it never forked this request.
+    Missing,   // The request went out but no answer came back.
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Child {
+    endpoint: Start,
+    pty: u64,
+    verified: Run,
+}
+
+impl Child {
+    fn matches(&self, start: &Start) -> bool {
+        self.endpoint == *start && self.pty == start.spawn && self.verified.tree == start.tree
+            && self.verified.agent == start.agent && self.verified.spawn == start.spawn
+            && !self.verified.session.is_empty()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
 enum Outcome {
-    Unknown,
-    NoChild(Start),
-    Started { endpoint: Start, pty: u64, verified: Run },
+    Reply(Attempt, Reply),
+    // Capture the attempt at submission. Only its issuer can use the reply.
+    Started(Attempt, Child),
+    // Capture the current worker before inspecting the endpoint and PTY.
+    Observed(Attempt, Child),
+}
+
+impl Outcome {
+    fn attempt(&self) -> &Attempt {
+        match self {
+            Self::Reply(a, _) | Self::Started(a, _) | Self::Observed(a, _) => a,
+        }
+    }
+
+    fn run(&self) -> Option<&Run> {
+        match self {
+            Self::Reply(_, _) => None,
+            Self::Started(_, child) | Self::Observed(_, child) => Some(&child.verified),
+        }
+    }
 }
 
 struct Launches<'a> {
@@ -146,7 +233,7 @@ impl Drop for Launches<'_> {
 
 impl<'a> Launches<'a> {
     fn new(db: &'a Db, owner: Account<'a>, endpoints: &'a Endpoints) -> Self {
-        Self { endpoints, intent: None, deferred: Deferred::default(), live: BTreeMap::new(), admission: Admission::new(db, owner), worker: Arc::new(Mutex::new(Gate { open: true, ..Gate::default() })) }
+        Self { endpoints, intent: None, deferred: Deferred::default(), live: BTreeMap::new(), admission: Admission::new(db, owner), worker: Arc::new(Mutex::new(Gate { open: true, sign_in: owner.sign_in, generation: owner.generation, ..Gate::default() })) }
     }
 
     fn reserve(&mut self, tree: &str, agent: &str) -> Result<Option<Ticket>, DbError> {
@@ -157,37 +244,75 @@ impl<'a> Launches<'a> {
         if !self.admission.reserve(tree, start.clone())? {
             return Ok(None);
         }
-        self.worker.lock().unwrap().pending.insert(start.spawn, (start.clone(), false));
+        self.worker.lock().unwrap().pending.insert(start.spawn, (start.clone(), Dispatch::Reserved));
         Ok(Some(Ticket { worker: self.worker.clone(), used: AtomicBool::new(false), start }))
     }
 
     // Publish under the same admission guard as pause. A failed pause
     // freezes this roster until the original snapshot is durable.
     fn report(&mut self, ticket: &Ticket, outcome: Outcome) -> bool {
-        let Some(run) = ticket.receipt(&self.worker, outcome) else { return false };
         if !self.worker.lock().unwrap().open {
-            return self.intent.is_some() && self.retain(&ticket.start, run);
+            return self.intent.is_some() && self.queued(&ticket.start).is_none() && self.retain(ticket, outcome);
         }
-        self.worker.lock().unwrap().pending.remove(&ticket.start.spawn);
-        if !self.admission.finish(&ticket.start) {
+        if !ticket.accepts(&self.worker, &outcome) || !self.admission.finish(&ticket.start) {
             return false;
         }
-        if let Some(run) = run {
-            self.live.insert(run.agent.clone(), run);
+        self.worker.lock().unwrap().pending.remove(&ticket.start.spawn);
+        if let Some(run) = outcome.run() {
+            self.live.insert(run.agent.clone(), run.clone());
         }
         true
     }
 
-    fn retain(&mut self, start: &Start, run: Option<Run>) -> bool {
-        if !self.admission.contains(start) || self.deferred.ready.iter().any(|r| matches!(r, Receipt::Launch(s, _) if s == start)) {
+    fn queued(&self, start: &Start) -> Option<&Outcome> {
+        self.deferred.ready.iter().find_map(|r| match r {
+            Receipt::Launch(prior) if prior.attempt().start == *start => Some(prior),
+            _ => None,
+        })
+    }
+
+    fn retain(&mut self, ticket: &Ticket, outcome: Outcome) -> bool {
+        let start = &ticket.start;
+        if !self.admission.contains(start) || !ticket.accepts(&self.worker, &outcome) {
             return false;
         }
-        if let Some(exit) = self.deferred.early.get(&start.agent) && run.as_ref() != Some(exit) {
+        if let Some(exit) = self.deferred.early.get(&start.agent) && outcome.run() != Some(exit) {
             return false;
         }
-        self.deferred.ready.push_back(Receipt::Launch(start.clone(), run));
+        self.deferred.ready.push_back(Receipt::Launch(outcome));
         if let Some(exit) = self.deferred.early.remove(&start.agent) {
             self.deferred.ready.push_back(Receipt::Exit(exit));
+        }
+        true
+    }
+
+    // Retain at most one exit per start. A contradictory NoChild or
+    // a different conversation needs reconciliation by the sender.
+    fn manual(&mut self, run: &Run) -> bool {
+        if run.session.is_empty() || self.worker.lock().unwrap().open {
+            return false;
+        }
+        let queue = &mut self.deferred;
+        let start = Start { tree: run.tree.clone(), agent: run.agent.clone(), spawn: run.spawn };
+        let mut ready = self.live.get(&run.agent) == Some(run);
+        for receipt in &queue.ready {
+            match receipt {
+                Receipt::Exit(exit) if exit.agent == run.agent => return false,
+                Receipt::Launch(result) if result.attempt().start == start => {
+                    if result.run() != Some(run) {
+                        return false;
+                    }
+                    ready = true;
+                }
+                _ => {}
+            }
+        }
+        if ready {
+            queue.ready.push_back(Receipt::Exit(run.clone()));
+        } else if self.worker.lock().unwrap().won(&start) && !queue.early.contains_key(&run.agent) {
+            queue.early.insert(run.agent.clone(), run.clone());
+        } else {
+            return false;
         }
         true
     }
@@ -240,32 +365,8 @@ impl<'a> Paused<'a> {
         Ok(())
     }
 
-    // Retain at most one exit per start. A contradictory NoChild or
-    // a different conversation needs reconciliation by the sender.
     fn manual(&mut self, run: &Run) -> bool {
-        if self.frozen || run.session.is_empty() {
-            return false;
-        }
-        let queue = &mut self.launches.deferred;
-        let start = Start { tree: run.tree.clone(), agent: run.agent.clone(), spawn: run.spawn };
-        let mut ready = self.launches.live.get(&run.agent) == Some(run);
-        for receipt in &queue.ready {
-            match receipt {
-                Receipt::Exit(exit) if exit.agent == run.agent => return false,
-                Receipt::Launch(s, result) if s == &start => {
-                    if result.as_ref() != Some(run) {
-                        return false;
-                    }
-                    ready = true;
-                }
-                _ => {}
-            }
-        }
-        if ready {
-            queue.ready.push_back(Receipt::Exit(run.clone()));
-        } else if self.launches.worker.lock().unwrap().won(&start) && !queue.early.contains_key(&run.agent) {
-            queue.early.insert(run.agent.clone(), run.clone());
-        } else {
+        if self.frozen || !self.launches.manual(run) {
             return false;
         }
         self.epoch = Arc::new(());
@@ -281,8 +382,10 @@ impl<'a> Paused<'a> {
         let launches = &mut self.launches;
         while let Some(receipt) = launches.deferred.ready.front() {
             match receipt {
-                Receipt::Launch(start, run) => {
-                    if !launches.admission.settle(&mut self.change, start, run.clone())? {
+                Receipt::Launch(outcome) => {
+                    let start = &outcome.attempt().start;
+                    let run = outcome.run();
+                    if !launches.admission.settle(&mut self.change, start, run.cloned())? {
                         return Err(DbError::NotFound("reserved start".into()));
                     }
                     launches.worker.lock().unwrap().pending.remove(&start.spawn);
@@ -304,7 +407,7 @@ impl<'a> Paused<'a> {
     // worker and roster. Its new tickets can only reconcile receipts.
     fn adopt(db: &'a Db, owner: Account<'a>, endpoints: &'a Endpoints, transfer: Option<&Frozen>, live: &[Run]) -> Result<(Self, Vec<Ticket>), DbError> {
         let transfer = transfer.ok_or_else(|| DbError::NotFound("managed starts".into()))?;
-        let worker = Arc::new(Mutex::new(Gate::successor(transfer)?));
+        let worker = Arc::new(Mutex::new(Gate::successor(transfer, owner)?));
         let (admission, change) = Admission::recover(db, owner, transfer.source.clone(), transfer.pending.clone(), live)?;
         let starts = admission.reservations();
         if let Some(last) = starts.iter().map(|s| s.spawn).max() {
@@ -321,11 +424,17 @@ impl<'a> Paused<'a> {
         if self.frozen {
             return Err(DbError::NotFound("active worker".into()));
         }
-        let Some(run) = ticket.receipt(&self.launches.worker, outcome.clone()) else { return Ok(false) };
-        let repeated = self.launches.deferred.ready.iter().any(|r|
-            matches!(r, Receipt::Launch(s, prior) if s == &ticket.start && prior == &run));
-        if !repeated {
-            if !self.launches.retain(&ticket.start, run) {
+        // Once queued, only the same evidence can retry the write. In
+        // particular, Missing must not undo a confirmed rejection.
+        if let Some(prior) = self.launches.queued(&ticket.start) {
+            if prior != outcome || !Arc::ptr_eq(&ticket.worker, &self.launches.worker) {
+                return Ok(false);
+            }
+        } else {
+            if matches!(outcome, Outcome::Observed(..)) {
+                self.launches.admission.check_source(&self.change)?;
+            }
+            if !self.launches.retain(ticket, outcome.clone()) {
                 return Ok(false);
             }
             self.epoch = Arc::new(());
