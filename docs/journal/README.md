@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### The folder stays where you drop it
+
+*08:04* — Amber stays 64 points from the left edge of the right display. Moving that display down keeps the folder in the same spot on its desktop.
+
+![The folder stays where you drop it](2026-12-14/080406-the-folder-stays-where-you-drop-it.png)
+
+### Before the fix, the folder jumps back to the grid
+
+*08:03* — On the right display, dropping Amber near the left edge sent it back under Home. Tracker still had the old coordinates for that display.
+
+![Before the fix, the folder jumps back to the grid](2026-12-14/080358-before-the-fix-the-folder-jumps-back-to-the-grid.png)
+
 ### A wide clock in Token Pool
 
 *06:24* — At 560 × 360 points, a wide clock could leave only “claud…” of the model name. Activity now puts the table below the chart when the columns need more room. Both demo windows use the same extended Hindi clock format to show the change.
