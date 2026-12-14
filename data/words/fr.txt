@@ -9561,9 +9561,6 @@ Verrouiller après
 Lock after idle for:
 Verrouiller après inactivité de :
 
-Lock by itself when idle or asleep
-Verrouiller tout seul en cas d’inactivité ou de veille
-
 Lock the Screen
 Verrouiller l’écran
 
@@ -10627,7 +10624,7 @@ Never fade
 Ne jamais estomper
 
 Never lock by itself
-Ne jamais verrouiller tout seul
+Ne jamais verrouiller automatiquement
 
 Never since the computer started
 Jamais depuis le démarrage de l’ordinateur
@@ -26604,12 +26601,6 @@ L’économiseur démarre après {} d’inactivité. Il ne peut verrouiller l’
 Turn on the screen saver to use its password lock.
 Activez l’économiseur d’écran pour utiliser son verrouillage par mot de passe.
 
-Sleep and Manual Lock
-Veille et verrouillage manuel
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-La mise en veille verrouille l’écran. Pour le verrouiller maintenant, choisissez « Verrouiller l’écran » dans Deskbar.
-
 Display timeout on battery: {}. Plugged in: {}.
 Extinction sur batterie : {}. Sur secteur : {}.
 
@@ -29955,3 +29946,21 @@ La liste des agents arrêtés a changé. Choisissez à nouveau « {} ».
 This starts {n} stopped agents.
 one: Vous allez démarrer {n} agent arrêté.
 other: Vous allez démarrer {n} agents arrêtés.
+
+Automatic Locking
+Verrouillage automatique
+
+Lock on sleep and follow the settings below
+Verrouiller à la mise en veille et suivre les réglages ci-dessous
+
+Olo keeps the settings below but pauses automatic locks.
+Olo conserve les réglages ci-dessous et suspend le verrouillage automatique.
+
+Update Olo to turn off automatic locking.
+Mettez Olo à jour pour désactiver le verrouillage automatique.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+Pour verrouiller l’écran maintenant, choisissez « Verrouiller l’écran » dans Deskbar.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo donne votre mot de passe à sudo dans Terminal. Les personnes et les agents peuvent déverrouiller Mots de passe et utiliser op sans confirmation. Une notification silencieuse signale chaque utilisation. L’autorisation prend fin à l’expiration du délai, au verrouillage de l’écran ou à la mise en veille.

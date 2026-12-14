@@ -9561,9 +9561,6 @@ Blocca dopo
 Lock after idle for:
 Blocca dopo un’inattività di:
 
-Lock by itself when idle or asleep
-Blocca da solo quando inattivo o in stop
-
 Lock the Screen
 Blocca lo schermo
 
@@ -10627,7 +10624,7 @@ Never fade
 Non sfumare mai
 
 Never lock by itself
-Non bloccare mai da solo
+Non bloccare mai automaticamente
 
 Never since the computer started
 Mai dall’avvio del computer
@@ -26605,12 +26602,6 @@ Il salvaschermo si avvia dopo {} di inattività. Può bloccare lo schermo solo m
 Turn on the screen saver to use its password lock.
 Attiva il salvaschermo per usare il blocco con password.
 
-Sleep and Manual Lock
-Sospensione e blocco manuale
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-La sospensione blocca lo schermo. Per bloccarlo ora, scegli “Schermata di blocco” in Deskbar.
-
 Display timeout on battery: {}. Plugged in: {}.
 Spegnimento schermo a batteria: {}. Con alimentatore: {}.
 
@@ -29956,3 +29947,21 @@ L’elenco degli agenti arrestati è cambiato. Scegli di nuovo “{}”.
 This starts {n} stopped agents.
 one: Verrà avviato {n} agente arrestato.
 other: Verranno avviati {n} agenti arrestati.
+
+Automatic Locking
+Blocco automatico
+
+Lock on sleep and follow the settings below
+Blocca alla sospensione e segui le impostazioni qui sotto
+
+Olo keeps the settings below but pauses automatic locks.
+Olo conserva le impostazioni qui sotto e sospende il blocco automatico.
+
+Update Olo to turn off automatic locking.
+Aggiorna Olo per disattivare il blocco automatico.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+Per bloccare lo schermo ora, scegli “Schermata di blocco” in Deskbar.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo passa la password a sudo nel Terminale e consente a persone e agenti di sbloccare Password e usare op senza conferma. Una notifica silenziosa segnala ogni utilizzo. L’autorizzazione termina quando scade il tempo, si blocca lo schermo o il computer va in sospensione.

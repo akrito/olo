@@ -9514,9 +9514,6 @@ Lock after
 Lock after idle for:
 閒置多久後鎖定：
 
-Lock by itself when idle or asleep
-閒置或睡眠時自動鎖定
-
 Lock the Screen
 鎖定螢幕
 
@@ -26347,12 +26344,6 @@ The screen saver starts after {} of inactivity. It can only lock the screen whil
 Turn on the screen saver to use its password lock.
 請啟用螢幕保護程式以使用密碼鎖定。
 
-Sleep and Manual Lock
-睡眠與手動鎖定
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-睡眠時會鎖定螢幕。若要立即鎖定，請在 Deskbar 選取「鎖定螢幕」。
-
 Display timeout on battery: {}. Plugged in: {}.
 顯示器關閉時間：使用電池時為 {}，接上電源時為 {}。
 
@@ -29673,3 +29664,21 @@ The list of stopped agents changed. Choose “{}” again.
 
 This starts {n} stopped agents.
 other: 將啟動 {n} 個已停止的代理。
+
+Automatic Locking
+自動鎖定
+
+Lock on sleep and follow the settings below
+睡眠時鎖定，並依照下方設定
+
+Olo keeps the settings below but pauses automatic locks.
+Olo 會保留下方設定，並暫停自動鎖定。
+
+Update Olo to turn off automatic locking.
+請更新 Olo 以關閉自動鎖定。
+
+Choose Lock Screen in Deskbar to lock the screen now.
+若要立即鎖定，請在 Deskbar 選取「鎖定螢幕」。
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo 會在終端機將密碼提供給 sudo，並允許使用者和代理程式免確認就能解鎖「密碼」和使用 op。每次使用都會顯示靜音通知。時間到、螢幕鎖定或電腦進入睡眠時，授權就會結束。

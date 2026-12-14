@@ -9655,9 +9655,6 @@ Lock after
 Lock after idle for:
 Блокировать при бездействии через:
 
-Lock by itself when idle or asleep
-Блокировать при бездействии и во сне
-
 Lock the Screen
 Заблокировать экран
 
@@ -10721,7 +10718,7 @@ Never fade
 Не скрывать
 
 Never lock by itself
-Никогда не блокировать само
+Не блокировать автоматически
 
 Never since the computer started
 Ни разу после включения
@@ -27109,12 +27106,6 @@ The screen saver starts after {} of inactivity. It can only lock the screen whil
 Turn on the screen saver to use its password lock.
 Включите заставку, чтобы использовать блокировку паролем.
 
-Sleep and Manual Lock
-Сон и ручная блокировка
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-При переходе в сон экран блокируется. Чтобы заблокировать его сейчас, выберите «Заблокировать экран» в Deskbar.
-
 Display timeout on battery: {}. Plugged in: {}.
 Отключение экрана от батареи: {}. От сети: {}.
 
@@ -30510,3 +30501,21 @@ one: Будет запущен {n} остановленный агент.
 few: Будут запущены {n} остановленных агента.
 many: Будет запущено {n} остановленных агентов.
 other: Будет запущено {n} остановленных агентов.
+
+Automatic Locking
+Автоматическая блокировка
+
+Lock on sleep and follow the settings below
+Блокировать при переходе в сон и учитывать настройки ниже
+
+Olo keeps the settings below but pauses automatic locks.
+Olo сохраняет настройки ниже и приостанавливает автоматическую блокировку.
+
+Update Olo to turn off automatic locking.
+Обновите Olo, чтобы отключить автоматическую блокировку.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+Чтобы заблокировать экран сейчас, выберите «Заблокировать экран» в Deskbar.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo передаёт ваш пароль sudo в Терминале. Пользователи и агенты могут без запроса разблокировать «Пароли» и использовать op. При каждом таком действии появляется тихое уведомление. Разрешение истекает по таймеру, при блокировке экрана или переходе компьютера в сон.

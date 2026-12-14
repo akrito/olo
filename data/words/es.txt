@@ -9561,9 +9561,6 @@ Bloquear tras
 Lock after idle for:
 Bloquear tras inactividad de:
 
-Lock by itself when idle or asleep
-Bloquear sola si está inactiva o en reposo
-
 Lock the Screen
 Bloquear la pantalla
 
@@ -10627,7 +10624,7 @@ Never fade
 No desvanecer nunca
 
 Never lock by itself
-No bloquear nunca sola
+No bloquear automáticamente
 
 Never since the computer started
 Nunca desde que se inició el ordenador
@@ -26605,12 +26602,6 @@ El salvapantallas se inicia tras {} de inactividad. Solo puede bloquear la panta
 Turn on the screen saver to use its password lock.
 Active el salvapantallas para usar el bloqueo con contraseña.
 
-Sleep and Manual Lock
-Suspensión y bloqueo manual
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-Al suspender el equipo se bloquea la pantalla. Para bloquearla ahora, elija «Bloquear pantalla» en Deskbar.
-
 Display timeout on battery: {}. Plugged in: {}.
 Apagar la pantalla con batería: {}. Con corriente: {}.
 
@@ -29956,3 +29947,21 @@ La lista de agentes detenidos ha cambiado. Vuelva a elegir «{}».
 This starts {n} stopped agents.
 one: Se iniciará {n} agente detenido.
 other: Se iniciarán {n} agentes detenidos.
+
+Automatic Locking
+Bloqueo automático
+
+Lock on sleep and follow the settings below
+Bloquear al suspender el equipo y seguir los ajustes de abajo
+
+Olo keeps the settings below but pauses automatic locks.
+Olo conserva los siguientes ajustes y pausa el bloqueo automático.
+
+Update Olo to turn off automatic locking.
+Actualice Olo para desactivar el bloqueo automático.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+Para bloquear la pantalla ahora, elija «Bloquear pantalla» en Deskbar.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo da su contraseña a sudo en Terminal y permite que personas y agentes desbloqueen Contraseñas y usen op sin preguntar. Una notificación silenciosa indica cada uso. La autorización termina al agotarse el tiempo, bloquearse la pantalla o suspenderse el equipo.

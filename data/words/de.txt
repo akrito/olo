@@ -9561,9 +9561,6 @@ Sperren nach
 Lock after idle for:
 Sperren nach Leerlauf von:
 
-Lock by itself when idle or asleep
-Von selbst sperren, wenn inaktiv oder im Ruhezustand
-
 Lock the Screen
 Bildschirm sperren
 
@@ -10627,7 +10624,7 @@ Never fade
 Nie verblassen
 
 Never lock by itself
-Nie von selbst sperren
+Nie automatisch sperren
 
 Never since the computer started
 Nie, seit der Computer gestartet ist
@@ -26600,12 +26597,6 @@ Der Bildschirmschoner startet nach {} Inaktivität. Er kann den Bildschirm erst 
 Turn on the screen saver to use its password lock.
 Aktivieren Sie den Bildschirmschoner, um seine Passwortsperre zu verwenden.
 
-Sleep and Manual Lock
-Ruhezustand und manuelle Sperre
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-Im Ruhezustand wird der Bildschirm gesperrt. Zum sofortigen Sperren wählen Sie in der Deskbar „Bildschirm sperren“.
-
 Display timeout on battery: {}. Plugged in: {}.
 Bildschirme ausschalten im Akkubetrieb: {}. Im Netzbetrieb: {}.
 
@@ -29951,3 +29942,21 @@ Die Liste der gestoppten Agenten hat sich geändert. Wählen Sie erneut „{}“
 This starts {n} stopped agents.
 one: Damit starten Sie {n} gestoppten Agenten.
 other: Damit starten Sie {n} gestoppte Agenten.
+
+Automatic Locking
+Automatische Sperre
+
+Lock on sleep and follow the settings below
+Im Ruhezustand sperren und die folgenden Einstellungen beachten
+
+Olo keeps the settings below but pauses automatic locks.
+Olo behält die folgenden Einstellungen bei, setzt die automatische Sperre aber aus.
+
+Update Olo to turn off automatic locking.
+Aktualisieren Sie Olo, um die automatische Sperre auszuschalten.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+Zum sofortigen Sperren wählen Sie in der Deskbar „Bildschirm sperren“.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo gibt sudo im Terminal Ihr Passwort. Personen und Agenten können ohne Rückfrage Passwörter entsperren und op verwenden. Eine stille Mitteilung zeigt jede Nutzung an. Die Freigabe endet bei Zeitablauf, Bildschirmsperre oder Ruhezustand.

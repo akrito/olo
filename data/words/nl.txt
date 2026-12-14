@@ -9561,9 +9561,6 @@ Vergrendelen na
 Lock after idle for:
 Vergrendelen na inactiviteit van:
 
-Lock by itself when idle or asleep
-Vanzelf vergrendelen bij inactiviteit of sluimer
-
 Lock the Screen
 Scherm vergrendelen
 
@@ -26600,12 +26597,6 @@ De schermbeveiliging start na {} inactiviteit. Alleen dan kan deze het scherm ve
 Turn on the screen saver to use its password lock.
 Schakel de schermbeveiliging in voor vergrendeling met een wachtwoord.
 
-Sleep and Manual Lock
-Sluimeren en handmatig vergrendelen
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-De sluimerstand vergrendelt het scherm. Kies ‘Vergrendelscherm’ in Deskbar om het nu te vergrendelen.
-
 Display timeout on battery: {}. Plugged in: {}.
 Scherm uit op batterij: {}. Op netstroom: {}.
 
@@ -29951,3 +29942,21 @@ De lijst met gestopte agents is gewijzigd. Kies opnieuw ‘{}’.
 This starts {n} stopped agents.
 one: Hiermee start u {n} gestopte agent.
 other: Hiermee start u {n} gestopte agents.
+
+Automatic Locking
+Automatische vergrendeling
+
+Lock on sleep and follow the settings below
+Vergrendel bij sluimerstand en volg de instellingen hieronder
+
+Olo keeps the settings below but pauses automatic locks.
+Olo bewaart de instellingen hieronder en onderbreekt de automatische vergrendeling.
+
+Update Olo to turn off automatic locking.
+Werk Olo bij om automatisch vergrendelen uit te zetten.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+Kies ‘Vergrendelscherm’ in Deskbar om het scherm nu te vergrendelen.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo geeft sudo in Terminal uw wachtwoord. Mensen en agents mogen zonder bevestiging Wachtwoorden ontgrendelen en op gebruiken. Elk gebruik geeft een stille melding. De toestemming eindigt als de tijd om is, het scherm vergrendelt of de computer in de sluimerstand gaat.

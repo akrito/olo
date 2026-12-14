@@ -10127,7 +10127,9 @@ lint at a time).
 * Preferences ▸ Security (`security.rs`) has four tabs. Sign In holds
   Touch ID, Face Unlock and Security Keys. The old names `touchid`,
   `fingerprint`, `face`, `security-keys` and `yubikey` still open it.
-  Screen Saver and Power link to Screen Lock. That tab reads and sets
+  Screen Saver and Power link to Screen Lock. By default Olo locks on
+  sleep. "Never lock by itself" (`security.never_lock_by_itself`) pauses
+  automatic locking and keeps the four settings below. The tab sets
   `screen_saver.lock`, `screen_saver.lock_minutes`,
   `power.lock_on_display_off` and `power.lock_when_away_seconds` through
   `get_settings` and `set_settings`. Both saver timers count from the
@@ -13707,10 +13709,13 @@ and wakes the displays, asleep for idleness, when they come back
 front of it looks away (`dim_when_looking_away`: `attention` 0 for
 `DIM_AFTER`, 8 s, then the panel at `DIM_TO`, 30%, of its level; back as
 they look again or touch anything; `PowerStatus::dimmed` says so). Set
-the lock delay in Security ▸ Screen Lock. Power shows wake and dim
+the lock delay in Security ▸ Screen Lock. Choosing Never cancels any
+pending lock. Turning automatic locking back on starts a fresh delay if
+the sensor still reports nobody present. Power shows wake and dim
 controls when a sensor is present. All three start off. `SyntheticEvent::Presence` gives app_server
 a reading as the sensor would (tests, agents: it wakes nothing by
-itself). app_server watches the sensor only while one is on
+itself). With Never, an away delay alone starts no sensor watch.
+Wake and dim still work. app_server watches while a feature needs it
 (`presence_settings`): a thread waits on its buffer
 (`/dev/iio:deviceN`, which carries a sample only as either changes),
 `_raw` read once at the start (each read asks the sensor). Walking away
@@ -15151,8 +15156,9 @@ the password through PAM on a worker. While approval is on, only the
 session's Deskbar can change the duration without another password
 check. Send `minutes: None` to turn it off.
 app_server drops the password (`Zeroizing`) when approval expires,
-the user turns it off or the screen locks. It also ends approval if
-polkit rejects the stored password. Sleep locks the screen first.
+the user turns it off, the screen locks or polkit rejects the stored
+password. Sleep ends approval even if the screen stays unlocked. It
+also cancels pending checks and any handover to Passwords.
 A coordinated update keeps approval until the original deadline over
 the private control sockets. An abort ends approval. The password and
 timer never enter the handover files. Pending unlock requests end when
@@ -30259,9 +30265,7 @@ app only to make what's next.
 
 ## The lock screen (crates/app_server/src/lock.rs, apps/lock)
 
-`lock_screen()` (Ctrl+⌘Q, Deskbar ▸ Lock Screen, `Request::Lock`, the
-display turning off for idleness when `power.lock_on_display_off`, logind
-`PrepareForSleep` and `Lock`) covers every output in black at once, takes
+`lock_screen()` covers every output in black at once, takes
 keyboard focus away and starts `olo-lock` on a socket pair of its own
 (WAYLAND_SOCKET): ext-session-lock is offered to that one client only. The
 locker is restarted if it dies (at most every 2 s); the screen stays
@@ -30271,20 +30275,23 @@ minute. A marker, `$XDG_RUNTIME_DIR/olo-locked-$WAYLAND_DISPLAY`
 holding olo-session's pid, makes an app_server that reloaded or crashed
 come back locked (only in the same session: display names get reused). Before sleep,
 app_server holds a logind delay inhibitor until every output shows the lock
-surface (or 3 s).
+surface or three seconds pass.
 
-The locks Olo starts by itself go through `lock_by_itself(why)`: the
-displays turning off for idleness, the screen saver's lock, the person
-walking away (a presence sensor) and sleep (logind `PrepareForSleep`, the
-lid closing too). Preferences ▸ Security ▸ Sign In ▸ Screen Lock's "Never
-lock by itself" (`SecuritySettings::never_lock_by_itself`, off by
-default) turns all of these off, for a device with no keyboard to type the
-password on (a handheld, issue #28): a lock there couldn't be undone. Sleep
-then goes at once, with the delay inhibitor let go. Locks asked for still
-lock: ⌃⌘Q, Deskbar, the power button set to Lock, `Request::Lock`,
-logind's `Lock`, and an app_server that comes back locked. Under the
-choice, a warning says anyone who picks the computer up can use it while
-it's on (in red once Never is chosen).
+Preferences ▸ Security ▸ Screen Lock offers "Never lock by itself".
+Olo warns that anyone can use the unlocked computer. Choosing Never
+stops locks on idle display shutoff, the screen saver, walking away and
+sleep (logind `PrepareForSleep`). Closing the lid alone changes the
+displays. An unlocked session with Never releases the sleep inhibitor
+immediately. An existing lock still waits for coverage. Ctrl+⌘Q,
+Deskbar ▸ Lock Screen, the power button set to Lock, `Request::Lock`,
+logind's `Lock` and relocking after restart still work.
+
+A new server returns `security.never_lock_by_itself` in `get_settings`.
+It reports false for an older settings file. When an older client
+omits the field or the whole security group, `set_settings` keeps the
+current choice, including in Rescue. Send false to resume automatic
+locking. Older servers can ignore or drop the choice, so Preferences
+disables the new controls until it receives the field from the server.
 
 `olo-lock` (on olo-kit) uses `olo_kit::lock_session(app, build,
 on_event)` (a window from `build` on every output, each on a looper of

@@ -9514,9 +9514,6 @@ Lock after
 Lock after idle for:
 유휴 시 잠금까지:
 
-Lock by itself when idle or asleep
-사용하지 않거나 잠자기 상태일 때 자동으로 잠금
-
 Lock the Screen
 화면 잠금
 
@@ -26347,12 +26344,6 @@ The screen saver starts after {} of inactivity. It can only lock the screen whil
 Turn on the screen saver to use its password lock.
 비밀번호 잠금을 사용하려면 화면 보호기를 켜세요.
 
-Sleep and Manual Lock
-잠자기 및 수동 잠금
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-잠자기 상태가 되면 화면이 잠깁니다. 지금 잠그려면 Deskbar에서 “화면 잠그기”를 선택하세요.
-
 Display timeout on battery: {}. Plugged in: {}.
 화면 꺼짐 시간은 배터리 사용 시 {}, 전원 연결 시 {}입니다.
 
@@ -29673,3 +29664,21 @@ The list of stopped agents changed. Choose “{}” again.
 
 This starts {n} stopped agents.
 other: 중지된 에이전트 {n}개를 시작합니다.
+
+Automatic Locking
+자동 잠금
+
+Lock on sleep and follow the settings below
+잠자기 상태가 되면 잠그고 아래 설정 따르기
+
+Olo keeps the settings below but pauses automatic locks.
+Olo가 아래 설정을 유지하면서 자동 잠금을 일시 중지합니다.
+
+Update Olo to turn off automatic locking.
+자동 잠금을 끄려면 Olo를 업데이트하세요.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+지금 잠그려면 Deskbar에서 “화면 잠그기”를 선택하세요.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo가 터미널에서 sudo에 암호를 전달합니다. 사용자와 에이전트는 확인 없이 암호 앱의 잠금을 해제하고 op를 쓸 수 있습니다. 사용할 때마다 무음 알림이 표시됩니다. 시간이 다 되거나 화면이 잠기거나 컴퓨터가 잠자기 상태가 되면 승인이 끝납니다.

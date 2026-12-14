@@ -9561,9 +9561,6 @@ Bloquear após
 Lock after idle for:
 Bloquear após inatividade de:
 
-Lock by itself when idle or asleep
-Bloquear sozinho quando inativo ou em repouso
-
 Lock the Screen
 Bloquear tela
 
@@ -10627,7 +10624,7 @@ Never fade
 Nunca esmaecer
 
 Never lock by itself
-Nunca bloquear sozinho
+Nunca bloquear automaticamente
 
 Never since the computer started
 Nenhuma vez desde a inicialização
@@ -26605,12 +26602,6 @@ O protetor de tela inicia após {} de inatividade. Ele só pode bloquear a tela 
 Turn on the screen saver to use its password lock.
 Ative o protetor de tela para usar o bloqueio por senha.
 
-Sleep and Manual Lock
-Suspensão e bloqueio manual
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-A suspensão bloqueia a tela. Para bloqueá-la agora, escolha “Tela de bloqueio” na Deskbar.
-
 Display timeout on battery: {}. Plugged in: {}.
 Desligar a tela na bateria: {}. Na tomada: {}.
 
@@ -29956,3 +29947,21 @@ A lista de agentes parados mudou. Escolha “{}” novamente.
 This starts {n} stopped agents.
 one: Isso inicia {n} agente parado.
 other: Isso inicia {n} agentes parados.
+
+Automatic Locking
+Bloqueio automático
+
+Lock on sleep and follow the settings below
+Bloquear ao suspender e seguir os ajustes abaixo
+
+Olo keeps the settings below but pauses automatic locks.
+O Olo mantém os ajustes abaixo e pausa o bloqueio automático.
+
+Update Olo to turn off automatic locking.
+Atualize o Olo para desativar o bloqueio automático.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+Para bloquear a tela agora, escolha “Tela de bloqueio” na Deskbar.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+O Olo fornece sua senha ao sudo no Terminal e permite que pessoas e agentes desbloqueiem o app Senhas e usem op sem perguntar. Uma notificação silenciosa indica cada uso. A autorização termina quando o tempo acaba, a tela é bloqueada ou o computador entra em suspensão.

@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Starting and resuming an Armada project](2026-12-14/133254-starting-and-resuming-an-armada-project.png)
 
+### Keep a handheld unlocked after sleep
+
+*13:15* — In Preferences, open Security and choose Screen Lock. “Never lock by itself” pauses automatic locks and keeps your saved delays. Anyone who picks up the unlocked computer can use it. You can still choose Lock Screen in Deskbar.
+
+![Keep a handheld unlocked after sleep](2026-12-14/131525-keep-a-handheld-unlocked-after-sleep.png)
+
 ### Review a written answer in Armada
 
 *11:34* — Dana chose Write to suggest Saturday. The review window shows the question and the answer together. Dana can go back to edit the wording before sending.

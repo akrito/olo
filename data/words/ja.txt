@@ -9514,9 +9514,6 @@ Lock after
 Lock after idle for:
 操作がないときにロックするまで:
 
-Lock by itself when idle or asleep
-操作がないときやスリープ時に自動でロック
-
 Lock the Screen
 画面をロック
 
@@ -26347,12 +26344,6 @@ The screen saver starts after {} of inactivity. It can only lock the screen whil
 Turn on the screen saver to use its password lock.
 パスワードでロックするにはスクリーンセーバーを有効にしてください。
 
-Sleep and Manual Lock
-スリープと手動ロック
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-スリープ時に画面がロックされます。今すぐロックするには、Deskbar で「画面ロック」を選びます。
-
 Display timeout on battery: {}. Plugged in: {}.
 画面が消えるまでの時間はバッテリー使用時は {}、電源接続時は {} です。
 
@@ -29673,3 +29664,21 @@ The list of stopped agents changed. Choose “{}” again.
 
 This starts {n} stopped agents.
 other: 停止中のエージェントを{n}件起動します。
+
+Automatic Locking
+自動ロック
+
+Lock on sleep and follow the settings below
+スリープ時にロックし、下の設定に従う
+
+Olo keeps the settings below but pauses automatic locks.
+下の設定を保持したまま、自動ロックを一時停止します。
+
+Update Olo to turn off automatic locking.
+自動ロックをオフにするには Olo を更新してください。
+
+Choose Lock Screen in Deskbar to lock the screen now.
+今すぐロックするには、Deskbar で「画面ロック」を選びます。
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo はターミナルで sudo にパスワードを渡します。ユーザーとエージェントは確認なしで「パスワード」のロックを解除し、op を使えます。使うたびに音のない通知が届きます。時間切れ、画面ロック、スリープのいずれかで承認が終了します。
