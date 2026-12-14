@@ -425,6 +425,9 @@ pub struct ArmadaEngine {
     /// hook held for one.
     auto_answers: Mutex<HashMap<(String, String), Vec<auto_answer::Countdown>>>,
     auto_answer_wake: olo_sync::Condvar,
+    /// Only inherited terminals can enter this set. Antigravity may still
+    /// show a box the previous daemon answered, even after a blank redraw.
+    agy_awaiting_chat: Mutex<HashSet<String>>,
     /// How far a test has turned the engine's clock on ([`Self::clock_ms`]): 0 but in tests.
     clock_ahead_ms: AtomicI64,
     /// The last view's place in the daemon's order ([`Self::view_order`]).
@@ -1311,6 +1314,7 @@ impl ArmadaEngine {
             keep_going: Mutex::new(HashMap::new()),
             auto_answers: Mutex::new(HashMap::new()),
             auto_answer_wake: olo_sync::Condvar::new(),
+            agy_awaiting_chat: Mutex::new(HashSet::new()),
             clock_ahead_ms: AtomicI64::new(0),
             views_made: std::sync::atomic::AtomicU64::new(0),
             #[cfg(test)]
@@ -1842,8 +1846,19 @@ impl ArmadaEngine {
     /// # Safety
     /// Each entry's `master_fd` must be a valid PTY master descriptor inherited from that build.
     pub unsafe fn adopt_handoff(&self, entries: &[olo_armada_pty::HandoffEntry]) -> usize {
+        // Register before the watcher can see the terminal. Its screen snapshot
+        // or conversation record may be missing.
+        self.hold_inherited_approvals(entries);
         let pty_tx = self.pty_forwarder("adopted");
         unsafe { self.ptys.adopt_all(entries, Some(pty_tx)) }
+    }
+
+    fn hold_inherited_approvals(&self, entries: &[olo_armada_pty::HandoffEntry]) {
+        self.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).extend(entries.iter().map(|entry| entry.pty_id.clone()));
+    }
+
+    fn agy_waiting_for_chat(&self, id: &str) -> bool {
+        self.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).contains(id)
     }
 
     pub fn subscribe_push(&self) -> mpsc::Receiver<ServerPush> {
@@ -2727,7 +2742,15 @@ impl ArmadaEngine {
                             compaction_latched.remove(&key);
                         }
 
-                        let mut agy_tried = false;
+                        // Idle alone can be a blank frame. For Idle, read_past_work
+                        // also requires the chat prompt on this terminal.
+                        if cli == CliKind::Antigravity && read_past_work && matches!(next_state, AgentState::Idle)
+                            && eng.agy_waiting_for_chat(&sess.pty_id) && sess.is_alive()
+                            && eng.ptys.get(&key.0, &key.1).is_some_and(|current| Arc::ptr_eq(&current, &sess))
+                        {
+                            eng.agy_awaiting_chat.lock().unwrap_or_else(|e| e.into_inner()).remove(&sess.pty_id);
+                        }
+                        let mut agy_tried = cli == CliKind::Antigravity && matches!(next_state, AgentState::WaitingApproval(_)) && eng.agy_waiting_for_chat(&sess.pty_id);
                         if cli == CliKind::Antigravity && let AgentState::WaitingApproval(b) = &next_state
                             && let Some(sent) = eng.with_run(&key, |m| {
                                 let a = m.agy_answers.as_ref().filter(|a| a.terminal == sess.pty_id)?;
@@ -2744,6 +2767,9 @@ impl ArmadaEngine {
                             }
                             // Reserve before queueing. Even a lost reply can mean the keys arrived.
                             let changed = "Check Antigravity's box in the terminal. Armada couldn't confirm the answer.";
+                            if eng.agy_waiting_for_chat(&sess.pty_id) {
+                                return Err(changed);
+                            }
                             let claim = AnswerClaim::new(b.approval_id.clone());
                             if !eng.with_run(&key, |m| {
                                 if !sess.is_alive() || !eng.ptys.get(&key.0, &key.1).is_some_and(|s| Arc::ptr_eq(&s, &sess)) {
@@ -23032,6 +23058,179 @@ exec cat > "$PWD/keys""#;
         ag.stop();
         drop(ag);
         ended(eng);
+    }
+
+    // Only the registration step of adoption. The private stand-in keeps its
+    // own terminal, and no descriptor is transferred.
+    fn inherit_approval_screen(ag: &AgyScreen<'_>, blank: bool) {
+        let terminal = ag.terminal();
+        let entry: olo_armada_pty::HandoffEntry = serde_json::from_value(serde_json::json!({
+            "tree_id": "site", "handle": "ag", "pty_id": terminal.pty_id,
+            "pid": terminal.pid, "master_fd": -1, "cols": 80, "rows": 24
+        })).unwrap();
+        assert!(entry.screen.is_none());
+        ag.eng.hold_inherited_approvals(&[entry]);
+        let stored = ag.stored();
+        ag.eng.with_run(&ag.agent, |m| *m = if blank { RunMarks::new() } else { RunMarks::taken_up(&stored) });
+    }
+
+    #[test]
+    fn antigravity_take_up_drops_a_due_countdown_only_on_the_inherited_terminal() {
+        let (eng, dir) = test_engine();
+        let ag = AgyScreen::start(&eng, &dir);
+        ag.policy(true, "other ");
+        ag.paint("cargo check");
+        ag.pass();
+        let due = eng.view_of(&ag.stored()).auto_answer.unwrap();
+        assert_eq!(due.approval_id, ag.standing("cargo check").approval_id);
+        eng.turn_clock(10_000);
+        inherit_approval_screen(&ag, true);
+        ag.pass();
+        assert!(eng.view_of(&ag.stored()).auto_answer.is_none());
+        ag.expect_keys("");
+        assert!(ag.resolved().is_empty());
+        // An unrelated terminal sees its own idle prompt, then its own rule.
+        let work = dir.join("other");
+        std::fs::create_dir_all(&work).unwrap();
+        let mut other = AgentManifest::minimal("site", "other", CliKind::Antigravity, work.to_string_lossy());
+        other.parent_handle = Some("lead".into());
+        other.policy = ag.stored().manifest.policy;
+        other.policy.auto_allow[0].command_prefix = Some("cargo ".into());
+        other.policy.auto_approve = false;
+        show(&work, 0, include_str!("../../agent-screen/tests/fixtures/agy-1.5.26-auto-notice-at-prompt.txt"));
+        let op = CallerContext::operator();
+        let started = ask(&eng, &op, Request::AgentUpsert { manifest: other, start_now: true });
+        assert!(started.ok, "{:?}", started.error);
+        let second = eng.ptys.get("site", "other").unwrap();
+        until("other chat", 30, &|| olo_agent_screen::at_prompt(olo_agent_screen::Agent::Antigravity, &second.active_bottom_text(80)));
+        ag.pass();
+        ag.pass();
+        assert!(matches!(eng.db.get_agent("site", "other").unwrap().state, AgentState::Idle));
+        ag.policy(false, "cargo ");
+        show(&work, 1, &AgyScreen::approval("cargo check"));
+        until("other box", 30, &|| second.active_bottom_text(80).contains("esc to cancel"));
+        ag.pass();
+        ag.pass();
+        until("second answer", 30, &|| std::fs::read_to_string(work.join("keys")).unwrap_or_default() == "1\r");
+        ag.terminal().write_input(vec![0x1e]).unwrap();
+        ag.expect_keys("\x1e");
+        assert_eq!(ag.resolved().len(), 1);
+        assert!(ask(&eng, &op, Request::AgentStop { tree_id: "site".into(), handle: "other".into(), tree_subtree: false }).ok);
+        drop(second);
+        ag.restart("cargo check", "cargo ");
+        ag.expect_keys("1\r");
+        ag.advance(&eng.look_hold, &eng.walk_hold);
+        ag.steady("1\r", 2);
+        eprintln!("TAKE due cleared, unrelated chat left original held, other terminal and new run got one Yes each");
+        ag.stop();
+        drop(ag);
+        ended(eng);
+    }
+
+    #[test]
+    fn antigravity_take_up_never_repeats_an_answer() {
+        let mut duplicates = Vec::new();
+        for manual in [true, false] {
+            for rule in [true, false] {
+                for blank in [false, true] {
+                    let (eng, dir) = test_engine();
+                    let ag = AgyScreen::start(&eng, &dir);
+                    let command = "cargo check";
+                    let route = if rule { "policy_rule" } else { "auto_approve" };
+                    let case = format!("first={} next={route} blank={blank}", if manual { "No" } else { "uncertain" });
+                    ag.policy(!manual, "other ");
+                    ag.paint(command);
+                    ag.pass();
+                    let b = ag.standing(command);
+                    let first = if manual {
+                        let no = ask(&eng, &CallerContext::operator(), Request::Approve {
+                            tree_id: "site".into(), handle: "ag".into(), approval_id: b.approval_id.clone(),
+                            choice_index: 4, allow_mode_change: false, reason: None,
+                        });
+                        assert!(no.ok, "{:?}", no.error);
+                        assert_eq!(ag.resolved()[0].payload["choice"], 4);
+                        assert_eq!(ag.resolved()[0].payload["approval_id"], b.approval_id);
+                        "4\r"
+                    } else {
+                        eng.lose_ag_reply.store(true, Ordering::Relaxed);
+                        eng.turn_clock(10_000);
+                        ag.pass();
+                        assert!(!eng.lose_ag_reply.load(Ordering::Relaxed));
+                        "1\r"
+                    };
+                    ag.expect_keys(first);
+                    let count = usize::from(manual);
+                    assert_eq!(ag.resolved().len(), count);
+                    assert_eq!(eng.db.audit_details("approve").len(), count);
+                    let terminal = ag.terminal();
+                    inherit_approval_screen(&ag, blank);
+                    assert_eq!(format!("{:016x}", ag.prompt().unwrap().key), b.screen_key);
+                    // Take up this same run and forget the previous daemon's countdown.
+                    eng.auto_answer_forget(&ag.agent);
+                    if blank {
+                        ag.policy(false, "other ");
+                        ag.draw("");
+                        until("blank", 30, &|| ag.screen().trim().is_empty());
+                        assert!(!olo_agent_screen::at_prompt(olo_agent_screen::Agent::Antigravity, &ag.screen()));
+                        ag.pass();
+                        ag.expect_keys(first);
+                        ag.paint(command);
+                    }
+                    assert!(Arc::ptr_eq(&terminal, &ag.terminal()));
+                    assert_eq!(format!("{:016x}", ag.prompt().unwrap().key), b.screen_key);
+                    ag.policy(!rule, if rule { "cargo " } else { "other " });
+                    ag.pass();
+                    let due = eng.view_of(&ag.stored()).auto_answer.map(|a| (a.approval_id, a.left_ms));
+                    assert!(due.is_none());
+                    eng.turn_clock(10_000);
+                    ag.pass();
+                    ag.pass();
+                    terminal.write_input(vec![0x1e]).unwrap();
+                    until("held FIFO", 30, &|| ag.keys().ends_with('\x1e'));
+                    let held = ag.keys();
+                    let events = ag.resolved();
+                    let extras: Vec<_> = events.iter().skip(count).map(|e| (&e.payload["by"], &e.payload["approval_id"])).collect();
+                    eprintln!("TAKE {case} id={} key={} due={due:?} bytes={held:?} extra={extras:?}", b.approval_id, b.screen_key);
+                    assert_eq!(eng.db.audit_details("approve").len(), count);
+                    if held != format!("{first}\x1e") || events.len() != count {
+                        duplicates.push(case.clone());
+                    }
+                    ag.boundary();
+                    ag.paint("cargo next");
+                    ag.pass();
+                    eng.turn_clock(10_000);
+                    ag.pass();
+                    ag.expect_keys(&format!("{held}1\r"));
+                    assert_eq!(ag.resolved().len(), events.len()+1);
+                    ag.boundary();
+                    let held = ag.keys();
+                    let events = ag.resolved();
+                    ag.paint(command);
+                    assert_eq!(format!("{:016x}", ag.prompt().unwrap().key), b.screen_key);
+                    ag.pass();
+                    eng.turn_clock(10_000);
+                    ag.pass();
+                    ag.pass();
+                    terminal.write_input(vec![0x1f]).unwrap();
+                    until("fresh FIFO", 30, &|| ag.keys().ends_with('\x1f'));
+                    let fresh = ag.resolved();
+                    let bytes = ag.keys();
+                    let added = &bytes[held.len()..];
+                    eprintln!("FRESH {case} bytes={added:?} new_events={}", fresh.len() - events.len());
+                    assert_eq!(added, "1\r\x1f");
+                    assert_eq!(fresh.len(), events.len() + 1);
+                    let event = &fresh.last().unwrap().payload;
+                    assert_eq!(event["by"], route);
+                    assert_ne!(event["approval_id"], b.approval_id);
+                    assert_eq!(eng.db.audit_details("approve").len(), count);
+                    drop(terminal);
+                    ag.stop();
+                    drop(ag);
+                    ended(eng);
+                }
+            }
+        }
+        assert!(duplicates.is_empty(), "answered again before a chat prompt {duplicates:?}");
     }
 
     /// Claude Code's menu at its account's usage limit, drawn by a stand-in as 2.1.339 drew
