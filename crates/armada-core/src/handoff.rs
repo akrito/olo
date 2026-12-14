@@ -114,8 +114,28 @@ fn stale() -> DbError {
     DbError::NotFound("current handoff".into())
 }
 
+#[derive(Clone)]
+struct Settlement {
+    start: Start,
+    launched: Option<Run>,
+    before: Change,
+    after: Change,
+}
+
+impl Settlement {
+    fn persist(&self, db: &Db) -> Result<()> {
+        self.before.write(db, &self.after, true)
+    }
+}
+
 impl Change {
     pub fn begin(db: &Db, owner: Account<'_>, runs: Vec<Run>, starting: Vec<Start>, now: i64, action: Action) -> Result<Self> {
+        let change = Self::prepare(owner, runs, starting, now, action)?;
+        change.persist(db)?;
+        Ok(change)
+    }
+
+    fn prepare(owner: Account<'_>, runs: Vec<Run>, starting: Vec<Start>, now: i64, action: Action) -> Result<Self> {
         if action == Action::None || owner.generation == 0 || owner.sign_in == 0 || owner.program != CliKind::Codex
             || owner.id.len() != 16 || !owner.id.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(stale());
@@ -126,37 +146,60 @@ impl Change {
         {
             return Err(stale());
         }
-        let change = Self {
+        Ok(Self {
             program: owner.program, account: owner.id.into(), generation: owner.generation, sign_in: owner.sign_in,
             id: new_id(), worker: new_id(), revision: 0, requested: now, hard_limit: action == Action::Stop,
             starting, members: runs.into_iter().map(Member::new).collect(),
-        };
+        })
+    }
+
+    fn persist(&self, db: &Db) -> Result<()> {
         let c = db.conn.lock().unwrap();
         let tx = write_tx(&c)?;
-        if program_held(&tx, owner.program)? {
+        if unknown(&tx)? || self.revision != 0 {
             return Err(stale());
         }
         tx.execute_batch("CREATE TABLE IF NOT EXISTS account_handoff_v1 (
             program TEXT PRIMARY KEY, change_id TEXT NOT NULL, revision INTEGER NOT NULL, record TEXT NOT NULL
         ) WITHOUT ROWID")?;
-        tx.execute("INSERT INTO account_handoff_v1 VALUES(?1,?2,0,?3)",
-            params![owner.program.as_str(), change.id, serde_json::to_string(&change)?])?;
+        let record = serde_json::to_string(self)?;
+        if tx.execute("INSERT INTO account_handoff_v1 VALUES(?1,?2,0,?3) ON CONFLICT(program) DO NOTHING",
+            params![self.program.as_str(), self.id, record])? == 0 && !self.matches(&tx, &record)? {
+            return Err(stale());
+        }
         tx.commit()?;
-        Ok(change)
+        Ok(())
     }
 
     fn save(&mut self, db: &Db, mut next: Self) -> Result<()> {
         if next.worker == self.worker {
             next.revision = self.revision.checked_add(1).ok_or_else(stale)?;
         }
+        self.write(db, &next, false)?;
+        *self = next;
+        Ok(())
+    }
+
+    fn matches(&self, c: &Connection, record: &str) -> Result<bool> {
+        Ok(c.prepare("SELECT 1 FROM account_handoff_v1 WHERE program=?1 AND change_id=?2 AND revision=?3 AND record=?4")?
+            .exists(params![self.program.as_str(), self.id, self.revision, record])?)
+    }
+
+    fn write(&self, db: &Db, next: &Self, settlement: bool) -> Result<()> {
         // Compare the entire source. A replacement can have the same
         // revision and change ID as the worker that read the old row.
         let expected = serde_json::to_string(self)?;
-        let record = serde_json::to_string(&next)?;
+        let record = serde_json::to_string(next)?;
         let c = db.conn.lock().unwrap();
         let tx = write_tx(&c)?;
-        if unknown(&tx)? || tx.execute("UPDATE account_handoff_v1 SET revision=?1,record=?2 WHERE program=?3 AND change_id=?4 AND revision=?5 AND record=?6",
-            params![next.revision, record, self.program.as_str(), self.id, self.revision, expected])? != 1 {
+        if unknown(&tx)? {
+            return Err(stale());
+        }
+        let written = tx.execute("UPDATE account_handoff_v1 SET revision=?1,record=?2 WHERE program=?3 AND change_id=?4 AND revision=?5 AND record=?6",
+            params![next.revision, record, self.program.as_str(), self.id, self.revision, expected])?;
+        // Only a retained settlement may confirm a lost reply.
+        // Replaying a notice must never authorize another delivery.
+        if written != 1 && !(settlement && next.matches(&tx, &record)?) {
             return Err(stale());
         }
         if next.worker != self.worker {
@@ -164,14 +207,18 @@ impl Change {
             caller::index_holds(&tx)?;
         }
         tx.commit()?;
-        *self = next;
         Ok(())
     }
 
     pub fn adopt(db: &Db, owner: Account<'_>, live: &[Run], starting: &[Start]) -> Result<Self> {
         let record: String = db.conn.lock().unwrap().query_row("SELECT record FROM account_handoff_v1 WHERE program=?1",
             [owner.program.as_str()], |r| r.get(0))?;
-        let mut change: Self = serde_json::from_str(&record)?;
+        let change: Self = serde_json::from_str(&record)?;
+        change.take_over(db, owner, live, starting)
+    }
+
+    fn take_over(self, db: &Db, owner: Account<'_>, live: &[Run], starting: &[Start]) -> Result<Self> {
+        let mut change = self;
         if change.program != owner.program || change.account != owner.id || change.generation != owner.generation || change.sign_in != owner.sign_in
             || change.starting.len() != starting.len() || change.starting.iter().any(|agent| !starting.contains(agent))
             || change.members.iter().filter(|m| !m.manual).count() != live.len()
@@ -187,17 +234,24 @@ impl Change {
     }
 
     fn settle(&mut self, db: &Db, start: &Start, launched: Option<Run>) -> Result<bool> {
-        let Some(i) = self.starting.iter().position(|s| s == start) else { return Ok(false) };
+        let Some(update) = self.settlement(start, launched)? else { return Ok(false) };
+        update.persist(db)?;
+        *self = update.after;
+        Ok(true)
+    }
+
+    fn settlement(&self, start: &Start, launched: Option<Run>) -> Result<Option<Settlement>> {
+        let Some(i) = self.starting.iter().position(|s| s == start) else { return Ok(None) };
         let mut next = self.clone();
-        if let Some(run) = launched {
+        if let Some(run) = &launched {
             if run.session.is_empty() || start.tree != run.tree || start.agent != run.agent || start.spawn != run.spawn {
-                return Ok(false);
+                return Ok(None);
             }
-            next.members.push(Member::new(run));
+            next.members.push(Member::new(run.clone()));
         }
         next.starting.remove(i);
-        self.save(db, next)?;
-        Ok(true)
+        next.revision = self.revision.checked_add(1).ok_or_else(stale)?;
+        Ok(Some(Settlement { start: start.clone(), launched, before: self.clone(), after: next }))
     }
 
     fn member(&mut self, run: &Run) -> Result<&mut Member> {
@@ -282,8 +336,7 @@ impl Change {
     pub fn decision(&self, db: &Db, now: i64) -> Result<Decision> {
         let expected = serde_json::to_string(self)?;
         let c = db.conn.lock().unwrap();
-        if unknown(&c)? || !c.prepare("SELECT 1 FROM account_handoff_v1 WHERE program=?1 AND change_id=?2 AND revision=?3 AND record=?4")?
-            .exists(params![self.program.as_str(), self.id, self.revision, expected])? {
+        if unknown(&c)? || !self.matches(&c, &expected)? {
             return Err(stale());
         }
         let missing = self.starting.len() + self.members.iter().filter(|m| m.waiting()).count();

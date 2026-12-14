@@ -383,14 +383,14 @@ fn a_failed_launch_after_update_settles_only_the_reserved_spawn() {
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state");
     let kim = run("kim", 7);
-    {
+    let source = {
         let db = Db::open(&state).unwrap();
         let mut program = Admission::new(&db, SAM);
         assert!(program.reserve(&kim.tree, pending(&kim)).unwrap());
-        program.pause(vec![], NOW, Action::Pause).unwrap();
-    }
+        program.pause(vec![], NOW, Action::Pause).unwrap()
+    };
     let db = Db::open(&state).unwrap();
-    let (mut program, mut change) = Admission::recover(&db, SAM, vec![pending(&kim)], &[]).unwrap();
+    let (mut program, mut change) = Admission::recover(&db, SAM, source, vec![pending(&kim)], &[]).unwrap();
     assert!(!program.settle(&mut change, &pending(&run("kim", 6)), None).unwrap());
     assert_eq!(change.decision(&db, NOW).unwrap(), Decision::Wait);
     assert!(program.settle(&mut change, &pending(&kim), None).unwrap());
@@ -521,16 +521,17 @@ fn adoption_restores_the_old_hold_lookup_without_releasing_anyone() {
     let kim = run("kim", 7);
     let sue = Run { tree: kim.tree.clone(), ..run("sue", 8) };
     let other = Account { program: CliKind::Claude, ..SAM };
-    {
+    let source = {
         let db = Db::open(&path).unwrap();
         hold(&db, &kim.tree, Cause::Parent(&kim.agent), "parent").unwrap();
-        Change::begin(&db, SAM, vec![], vec![], NOW, Action::Pause).unwrap();
+        let source = Change::begin(&db, SAM, vec![], vec![], NOW, Action::Pause).unwrap();
         db.conn.lock().unwrap().execute_batch("DROP INDEX IF EXISTS account_hold_active_v1").unwrap();
-    }
+        source
+    };
     let db = Db::open(&path).unwrap();
     let allowed = |r: &Run| Admission::new(&db, other).reserve(&r.tree, pending(r));
     assert!(allowed(&sue).is_err(), "an ordinary launch used an unindexed table");
-    Admission::recover(&db, SAM, vec![], &[]).unwrap();
+    Admission::recover(&db, SAM, source, vec![], &[]).unwrap();
     assert!(!allowed(&kim).unwrap());
     assert!(allowed(&sue).unwrap());
     release(&db, &kim.tree, Cause::Parent(&kim.agent), "parent").unwrap();
@@ -549,7 +550,7 @@ fn a_broken_hold_lookup_cannot_transfer_the_worker_or_release_a_hold() {
         "DROP INDEX IF EXISTS account_hold_active_v1;
          CREATE INDEX account_hold_active_v1 ON account_hold_v1(source) WHERE released=1"
     ).unwrap();
-    assert!(Admission::recover(&db, SAM, vec![], std::slice::from_ref(&kim)).is_err());
+    assert!(Admission::recover(&db, SAM, prior.clone(), vec![], std::slice::from_ref(&kim)).is_err());
     assert_eq!(prior.decision(&db, NOW).unwrap(), Decision::Wait);
     assert!(release(&db, &kim.tree, Cause::Project, "repair").is_err());
     let sue = run("sue", 8);
@@ -626,4 +627,34 @@ fn idle_recovery_keeps_a_released_parent_closed_to_late_descendants() {
     assert!(allowed());
     hold(&db, &kim.tree, descendant, "fresh").unwrap();
     assert!(!allowed());
+}
+
+#[test]
+fn only_the_exact_pause_and_settlement_can_confirm_a_lost_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let sam = run("sam", 7);
+    let kim = run("kim", 8);
+    let intent = Change::prepare(SAM, vec![sam], vec![pending(&kim)], NOW, Action::Pause).unwrap();
+    {
+        let db = Db::open(&path).unwrap();
+        intent.persist(&db).unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    let mut different = intent.clone();
+    different.members[0].notice = new_id();
+    assert!(different.persist(&db).is_err());
+    intent.persist(&db).unwrap();
+    let update = intent.settlement(&pending(&kim), Some(kim)).unwrap().unwrap();
+    let mut other = update.clone();
+    other.before.worker = new_id();
+    assert!(other.persist(&db).is_err());
+    update.persist(&db).unwrap();
+    drop(db);
+    let db = Db::open(&path).unwrap();
+    let mut different = update.clone();
+    different.after.members[1].notice = new_id();
+    assert!(different.persist(&db).is_err());
+    update.persist(&db).unwrap();
+    assert_eq!(update.after.decision(&db, NOW + 120_000).unwrap(), Decision::Offer(2));
 }

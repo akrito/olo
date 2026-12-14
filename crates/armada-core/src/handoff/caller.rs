@@ -1,6 +1,6 @@
 //! One caller per managed program. The owner serializes these short
 //! admission steps. No run waits for the transcript while inside one.
-use super::{Account, Action, Change, Db, Result, Run, Start, exists, program_held, unknown, stale, write_tx};
+use super::{Account, Action, Change, Db, Result, Run, Settlement, Start, exists, program_held, unknown, stale, write_tx};
 use rusqlite::{Connection, Transaction, params};
 use std::collections::BTreeMap;
 
@@ -98,11 +98,12 @@ pub(crate) struct Admission<'a> {
     db: &'a Db,
     owner: Account<'a>,
     starting: BTreeMap<String, Start>,
+    pending: Option<Box<Settlement>>,
 }
 
 impl<'a> Admission<'a> {
     pub fn new(db: &'a Db, owner: Account<'a>) -> Self {
-        Self { db, owner, starting: BTreeMap::new() }
+        Self { db, owner, starting: BTreeMap::new(), pending: None }
     }
 
     /// The managed worker has accounted for all starts and has no
@@ -118,14 +119,14 @@ impl<'a> Admission<'a> {
         Ok(Self::new(db, owner))
     }
 
-    pub fn recover(db: &'a Db, owner: Account<'a>, starting: Vec<Start>, live: &[Run]) -> Result<(Self, Change)> {
+    pub fn recover(db: &'a Db, owner: Account<'a>, source: Change, starting: Vec<Start>, live: &[Run]) -> Result<(Self, Change)> {
         let mut caller = Self::new(db, owner);
         for start in starting {
             if caller.starting.insert(start.agent.clone(), start).is_some() {
                 return Err(stale());
             }
         }
-        let change = caller.adopt(live)?;
+        let change = source.take_over(db, owner, live, &caller.reservations())?;
         Ok((caller, change))
     }
 
@@ -139,11 +140,38 @@ impl<'a> Admission<'a> {
             || change.generation != self.owner.generation || change.sign_in != self.owner.sign_in {
             return Err(stale());
         }
-        if !change.settle(self.db, start, launched)? {
-            return Ok(false);
+        if let Some(write) = &self.pending {
+            if write.start != *start || write.launched != launched {
+                return Err(stale());
+            }
+        } else {
+            let Some(write) = change.settlement(start, launched)? else { return Ok(false) };
+            self.pending = Some(Box::new(write));
         }
+        self.pending.as_ref().unwrap().persist(self.db)?;
+        *change = self.pending.take().unwrap().after;
         self.starting.remove(&start.agent);
         Ok(true)
+    }
+
+    pub fn transfer(&self) -> Option<Vec<Start>> {
+        self.pending.is_none().then(|| self.reservations())
+    }
+
+    pub fn finish(&mut self, start: &Start) -> bool {
+        if self.starting.get(&start.agent) != Some(start) {
+            return false;
+        }
+        self.starting.remove(&start.agent);
+        true
+    }
+
+    pub fn save_pause(&self, intent: &mut Option<Change>, live: &BTreeMap<String, Run>, now: i64) -> Result<Change> {
+        if intent.is_none() {
+            *intent = Some(Change::prepare(self.owner, live.values().cloned().collect(), self.reservations(), now, Action::Pause)?);
+        }
+        intent.as_ref().unwrap().persist(self.db)?;
+        Ok(intent.take().unwrap())
     }
 
     pub fn reserve(&mut self, tree: &str, start: Start) -> Result<bool> {
