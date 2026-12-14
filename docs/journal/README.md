@@ -23,6 +23,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *08:30* — The Gestures tab chooses what three fingers do sideways: go back and forward, or switch workspaces. Four fingers do the other. When Drag with takes three fingers, the box says three-finger swipes do nothing.
 
 ![Swiping in Touchpad & Mouse](2026-12-14/083058-swiping-in-touchpad-mouse.png)
+
 ### The folder stays where you drop it
 
 *08:04* — Amber stays 64 points from the left edge of the right display. Moving that display down keeps the folder in the same spot on its desktop.
