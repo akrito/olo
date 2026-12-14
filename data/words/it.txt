@@ -12636,6 +12636,9 @@ Panoramica
 Overview of every window
 Panoramica di tutte le finestre
 
+Overview of the application's windows
+Panoramica delle finestre dell’applicazione
+
 Overwrite the old data with zeros (slow)
 Sovrascrivi i dati precedenti con zeri (lento)
 

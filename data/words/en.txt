@@ -4196,6 +4196,7 @@ Output
 Overdue
 Overview
 Overview of every window
+Overview of the application's windows
 Overwrite the old data with zeros (slow)
 Owner
 Owner: {}

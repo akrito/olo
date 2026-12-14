@@ -482,10 +482,10 @@ fn a_window_out_of_sight_is_told_so_and_told_again_when_it_is_back() {
 
     // The overview shows every workspace's windows, drawing: A is in
     // sight while it is open, and out of it once it has gone.
-    let Reply::Overview { overview } = server.request(&Request::Overview { show: Some(true) }) else { panic!("no overview") };
+    let Reply::Overview { overview } = server.request(&Request::Overview { show: Some(true), app: None }) else { panic!("no overview") };
     assert!(overview.shown, "the overview opened");
     app.told(a, false, "A to be told it is in sight in the overview");
-    let Reply::Overview { .. } = server.request(&Request::Overview { show: Some(false) }) else { panic!("no overview") };
+    let Reply::Overview { .. } = server.request(&Request::Overview { show: Some(false), app: None }) else { panic!("no overview") };
     app.told(a, true, "A to be told it is out of sight once the overview has gone");
     app.sync();
     assert!(!app.away(b), "B, in sight throughout, was told it is away");

@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### The app Overview in dark
+
+*12:04* — The same app Overview in dark, at 1×.
+
+![The app Overview in dark](2026-12-14/120416-the-app-overview-in-dark.png)
+
+### The app Overview
+
+*12:04* — ⌃↑ on the left shows every window. ⌃↓ on the right, with StyledEdit in front, shows StyledEdit's three windows and leaves DeskCalc out. Trip.txt, on workspace 2, is in that workspace's pane.
+
+![The app Overview](2026-12-14/120415-the-app-overview.png)
+
 ### The folder stays where you drop it
 
 *08:04* — Amber stays 64 points from the left edge of the right display. Moving that display down keeps the folder in the same spot on its desktop.

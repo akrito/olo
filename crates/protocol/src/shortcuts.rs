@@ -492,6 +492,10 @@ pub enum Shortcut {
     /// The overview: every display's workspaces and windows at once
     /// (app_server's overview.rs).
     Overview,
+    /// The app Overview: the overview with only the focused app's
+    /// windows, on every workspace (macOS's App Exposé, ⌃↓ beside
+    /// Mission Control's ⌃↑).
+    AppOverview,
     /// The command palette (apps/palette).
     Palette,
     /// The emoji picker (apps/emoji-picker): the emoji chosen goes into
@@ -1147,6 +1151,7 @@ pub const SHORTCUTS: &[ShortcutInfo] = &[
     s(Shortcut::SwitchAppsHere, "switch-apps-here", SWITCHING, "Switch applications on the workspaces showing", &["Alt+Tab"], &[], &[]),
     s(Shortcut::SwitchWindows, "switch-windows", SWITCHING, "Switch windows of the application", &["Cmd+Grave"], &["Alt+Grave"], &["Ctrl+Grave"]),
     s(Shortcut::Overview, "overview", SWITCHING, "Overview of every window", &["Ctrl+Up"], &["Cmd+Tab"], &["Cmd+Space"]),
+    s(Shortcut::AppOverview, "app-overview", SWITCHING, "Overview of the application's windows", &["Ctrl+Down"], &["Ctrl+Down"], &["Ctrl+Down"]),
     s(Shortcut::Palette, "palette", DESKTOP, "Command palette", &["Cmd+Space"], &["Cmd+S"], &["Alt+Space"]),
     s(Shortcut::Find, "find", DESKTOP, "Find", &["Alt+Cmd+Space"], &["Cmd+F"], &["Ctrl+Alt+F"]),
     s(Shortcut::EmojiPicker, "emoji-picker", DESKTOP, "Emoji & symbols", &["Ctrl+Cmd+Space"], &["Cmd+Period"], &["Ctrl+Cmd+Space"]),

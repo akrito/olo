@@ -362,11 +362,17 @@ pub enum Request {
     /// The keyboard hints showing now (Preferences ▸ Keyboard): each
     /// letter, where it is and what it picks.
     Hints,
-    /// The overview (⌃Space): with `show`, open it (true) or leave it
-    /// (false, everything as it was); answers what it shows.
+    /// The overview (⌃↑): with `show`, open it (true) or leave it
+    /// (false, everything as it was); answers what it shows. With `app`
+    /// (an `app_id`, as [`Request::ListWindows`] gives it) and `show:
+    /// true`, the app Overview (⌃↓): only that app's windows, on every
+    /// workspace. Neither opens while either is out, and the app
+    /// Overview opens only for an app with a window that isn't minimized.
     Overview {
         #[serde(default)]
         show: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        app: Option<String>,
     },
     /// The drag guide showing while a window is moved by its tab
     /// (app_server's `shell::snap`): the guide panel's rectangle, each
@@ -4072,6 +4078,9 @@ pub struct SnapPad {
 pub struct OverviewInfo {
     /// It is out (not leaving).
     pub shown: bool,
+    /// The app Overview's app: only its windows are shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     /// Each display's workspaces, global logical pixels.
     pub panes: Vec<OverviewPane>,
     /// Each window, where it shows in its pane and the letter that picks

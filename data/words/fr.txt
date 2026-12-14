@@ -12636,6 +12636,9 @@ Vue d’ensemble
 Overview of every window
 Vue d’ensemble de toutes les fenêtres
 
+Overview of the application's windows
+Vue d’ensemble des fenêtres de l’application
+
 Overwrite the old data with zeros (slow)
 Écraser les anciennes données avec des zéros (lent)
 

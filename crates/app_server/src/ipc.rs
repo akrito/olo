@@ -666,7 +666,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::Ping
                 | Request::OwnInput
                 | Request::ListWindows
-                | Request::Overview { show: None }
+                | Request::Overview { show: None, .. }
                 | Request::PaletteContext
                 | Request::LayerClients
                 | Request::Subscribe
@@ -1389,9 +1389,12 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Palette { palette: a.palette_of(theme.as_deref().unwrap_or(&a.look), mode.unwrap_or(a.effective_theme)) }
             }
             Request::Hints => Reply::Hints { hints: self.hints.infos() },
-            Request::Overview { show } => {
+            Request::Overview { show, app } => {
                 match show {
-                    Some(true) => self.open_overview(),
+                    Some(true) => match app {
+                        Some(app) => self.open_app_overview(app),
+                        None => self.open_overview(),
+                    },
                     Some(false) => self.close_overview(None),
                     None => {}
                 }

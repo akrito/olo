@@ -20,9 +20,16 @@
 //! windows); the overview stays out, its windows gliding to their new
 //! places. A click on New Workspace shows an empty workspace and leaves.
 //!
+//! The app Overview (⌃↓, `Shortcut::AppOverview`, macOS's App Exposé)
+//! is the same overview with only the focused app's windows: on every
+//! workspace and display, each in its workspace's pane, lettered and
+//! picked as in the full one. Minimized windows stay out of both. Either
+//! shortcut puts away whichever overview is out.
+//!
 //! Agents: `{"type":"overview"}` says what it shows (each window's place
-//! and letter, each pane), `{"show":true}` opens it and `false` leaves it;
-//! dragging is the pointer's (`synthetic` down, moves, up).
+//! and letter, each pane, and the app it is limited to), `{"show":true}`
+//! opens it (with `"app"`, that app's windows alone) and `false` leaves
+//! it; dragging is the pointer's (`synthetic` down, moves, up).
 
 use std::{
     cell::RefCell,
@@ -142,6 +149,8 @@ impl std::fmt::Debug for Overview {
 }
 
 pub struct Overview {
+    /// The app Overview's app (its `app_id`): only its windows show.
+    pub app: Option<String>,
     opened: Instant,
     /// Leaving: since when, and how far out it was then.
     closing: Option<(Instant, f64)>,
@@ -587,7 +596,7 @@ fn name_pixmap(p: &olo_theme::Palette, name: &str, bold: bool, s: f64) -> Pixmap
 }
 
 impl<B: Backend + 'static> AnvilState<B> {
-    /// ⌃Space: out, or back.
+    /// ⌃↑: out, or back (the app Overview too).
     pub fn toggle_overview(&mut self) {
         if self.overview.as_ref().is_some_and(|o| !o.leaving()) {
             self.close_overview(None);
@@ -596,16 +605,47 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
+    /// ⌃↓: the focused app's windows out, or whichever overview is out
+    /// back.
+    pub fn toggle_app_overview(&mut self) {
+        if self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+            self.close_overview(None);
+        } else if let Some(app) = self.focused_window().or_else(|| self.focused_bundle()).map(|w| w.app_id()) {
+            self.open_app_overview(app);
+        }
+    }
+
     pub fn open_overview(&mut self) {
+        self.open_overview_of(None);
+    }
+
+    /// The app Overview: `app`'s windows (its `app_id`) alone. It stays
+    /// away for an app with none to show (all minimized, or none open).
+    pub fn open_app_overview(&mut self, app: String) {
+        self.open_overview_of(Some(app));
+    }
+
+    fn open_overview_of(&mut self, app: Option<String>) {
         if self.lock.locked() || self.twitch.is_some() || self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+            return;
+        }
+        let (panes_out, cells) = self.overview_layout(app.as_deref());
+        if app.is_some() && cells.is_empty() {
+            tracing::info!(app = app.as_deref(), "no windows of the app for its overview");
             return;
         }
         if self.hints.active() {
             self.hints.close();
         }
-        let (panes_out, cells) = self.overview_layout();
         let focused = self.focused_bundle().or_else(|| self.focused_window()).map(|w| w.id());
+        // The app Overview of another app than the focused one starts on
+        // the window of it used last.
+        let focused = match &app {
+            Some(_) if !focused.is_some_and(|id| cells.iter().any(|c| c.window.id() == id)) => cells.iter().map(|c| c.window.id()).min_by_key(|id| self.recency(*id)),
+            _ => focused,
+        };
         self.overview = Some(Overview {
+            app,
             opened: Instant::now(),
             closing: None,
             panes: panes_out,
@@ -629,8 +669,10 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// The panes and where each window goes in them, as things are now:
     /// each display's workspaces with windows (and the one it shows), and
-    /// its New Workspace pane in a strip at the side.
-    fn overview_layout(&self) -> (Vec<Pane>, Vec<Cell>) {
+    /// its New Workspace pane in a strip at the side. With `app`, only
+    /// that app's windows, and only the workspaces with any of them (and
+    /// the one each display shows).
+    fn overview_layout(&self, app: Option<&str>) -> (Vec<Pane>, Vec<Cell>) {
         let windows = self.all_windows();
         let infos = self.output_infos();
         let stacking: Vec<WindowElement> = self.space.elements().cloned().collect();
@@ -649,6 +691,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             let mine: Vec<(WindowElement, u32, Rect, Option<Rect>)> = windows
                 .iter()
                 .filter(|w| w.alive() && !w.meta().minimized.get() && !(w.decorated() && w.decoration().behind))
+                .filter(|w| app.is_none_or(|a| w.app_id() == a))
                 .filter(|w| self.display_of(w).as_ref() == Some(output))
                 .map(|w| {
                     let ws = self.workspace_of(w);
@@ -710,7 +753,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// workspace), each window gliding from where it was in it
     /// (`dropped`: the one just let go, from where it was let go).
     fn overview_relayout(&mut self, dropped: Option<(u64, Rect)>) {
-        let (panes, mut cells) = self.overview_layout();
+        let app = self.overview.as_ref().and_then(|o| o.app.clone());
+        let (panes, mut cells) = self.overview_layout(app.as_deref());
         let Some(o) = self.overview.as_mut() else { return };
         for c in &mut cells {
             // (Out all the way: from the overview, not the desktop.)
@@ -916,8 +960,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// A key, while it may be out: true if it was its. Esc leaves,
-    /// a letter or Return picks, the arrows walk; its own shortcut goes
-    /// on to the keymap (which leaves); anything else does nothing.
+    /// a letter or Return picks, the arrows walk; either overview's
+    /// shortcut goes on to the keymap (which leaves); anything else does
+    /// nothing.
     pub fn overview_key(&mut self, key: u32, pressed: bool) -> bool {
         const ESC: u32 = 1;
         const RETURN: u32 = 28;
@@ -935,7 +980,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if o.leaving() || olo_protocol::shortcuts::MODIFIER_KEYS.contains(&key) {
             return false;
         }
-        if self.keymap.shortcut_for(key) == Some(olo_protocol::Shortcut::Overview) {
+        if matches!(self.keymap.shortcut_for(key), Some(olo_protocol::Shortcut::Overview | olo_protocol::Shortcut::AppOverview)) {
             return false;
         }
         o.swallowed.push(key);
@@ -1006,6 +1051,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let Some(o) = self.overview.as_ref().filter(|o| !o.leaving()) else { return olo_protocol::OverviewInfo::default() };
         olo_protocol::OverviewInfo {
             shown: true,
+            app: o.app.clone(),
             panes: o.panes.iter().map(|p| olo_protocol::OverviewPane { output: p.output.clone(), workspace: p.workspace, current: p.current, new: p.new, frame: frame(p.rect) }).collect(),
             windows: o
                 .cells
@@ -1065,7 +1111,7 @@ mod tests {
             let (connection, _peer) = crate::ipc::Conn::test_pair();
             rig.state.open_overview();
             rig.state.backend_data.woken.clear();
-            let reply = rig.state.handle_ipc(olo_protocol::Request::Overview { show: None }, &connection);
+            let reply = rig.state.handle_ipc(olo_protocol::Request::Overview { show: None, app: None }, &connection);
             assert!(matches!(reply, Some(olo_protocol::Reply::Overview { overview }) if overview.shown));
             assert!(rig.state.backend_data.woken.is_empty(), "reading the panes woke the displays");
         });

@@ -12636,6 +12636,9 @@ Visão geral
 Overview of every window
 Visão geral de todas as janelas
 
+Overview of the application's windows
+Visão geral das janelas do aplicativo
+
 Overwrite the old data with zeros (slow)
 Sobrescrever os dados antigos com zeros (lento)
 

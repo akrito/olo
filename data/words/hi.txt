@@ -12636,6 +12636,9 @@ Overview
 Overview of every window
 सभी विंडो का अवलोकन
 
+Overview of the application's windows
+ऐप्लिकेशन की विंडो का अवलोकन
+
 Overwrite the old data with zeros (slow)
 पुराने डेटा पर शून्य लिखें (धीमा)
 

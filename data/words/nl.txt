@@ -12636,6 +12636,9 @@ Overzicht
 Overview of every window
 Overzicht van alle vensters
 
+Overview of the application's windows
+Overzicht van de vensters van het programma
+
 Overwrite the old data with zeros (slow)
 Oude gegevens met nullen overschrijven (langzaam)
 

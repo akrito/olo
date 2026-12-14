@@ -174,6 +174,7 @@ pub fn in_rescue(action: Action) -> Option<Action> {
         Action::Palette | Action::Hints | Action::HintsAhead => return None,
         Action::Shortcut(s) => match s {
             S::Overview
+            | S::AppOverview
             | S::Palette
             | S::EmojiPicker
             | S::Find
