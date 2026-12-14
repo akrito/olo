@@ -135,6 +135,8 @@ where
 impl<B: Backend + 'static> AnvilState<B> {
     fn cover_screen(&mut self) {
         self.lock.locked = true;
+        // (Windows programs watch are lost as it locks, `sight_tick`.)
+        self.sight_tick();
         self.end_auto_approve("the screen locked");
         self.passwords_changed();
     }

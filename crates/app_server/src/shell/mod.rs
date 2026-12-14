@@ -213,6 +213,9 @@ impl<BackendData: Backend> CompositorHandler for AnvilState<BackendData> {
 
     fn new_surface(&mut self, surface: &WlSurface) {
         add_pre_commit_hook::<Self, _>(surface, move |state, _dh, surface| {
+            // (A watched surface's new buffer: its ticket goes with the
+            // commit, `surface_sight`.)
+            state.sight_ticket(surface);
             // A tile drawing a drag's step waits for the rest (`rounds`),
             // and for its fence, which may come after the rest: the round
             // shows once all are drawn on the GPU.

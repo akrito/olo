@@ -1,8 +1,8 @@
 //! What a program watching whether a person sees its window
 //! (`olo_surface_sight_v1`) hears, with live Wayland clients on the test
 //! panels. Frames are drawn and presented by hand (`sight_drawn`, then
-//! `sight_presented`), as the backends do; the tick's checks are
-//! `sight_tick`.
+//! `confirm` with what the render drew, then `sight_presented`), as the
+//! backends do; the tick's checks are `sight_tick`.
 
 use std::{
     fs::File,
@@ -13,16 +13,24 @@ use std::{
     time::{Duration, Instant},
 };
 
-use smithay::output::Output;
+use smithay::{
+    backend::renderer::{
+        element::{Id, RenderElementPresentationState, RenderElementState, RenderElementStates},
+        utils::with_renderer_surface_state,
+    },
+    output::Output,
+    reexports::wayland_server::Resource as _,
+    wayland::compositor::{Barrier, CompositorHandler as _, add_blocker},
+};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use crate::{
     shell::WindowElement,
-    state::{Backend as _, ClientState},
+    state::ClientState,
     test_panels::{HANG_GUARD, Rig, WIDTH, isolated, ready},
 };
 
@@ -126,6 +134,8 @@ delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Client: ignore wl_buffer::WlBuffer);
 delegate_noop!(Client: ignore wl_surface::WlSurface);
 delegate_noop!(Client: ignore xdg_toplevel::XdgToplevel);
+delegate_noop!(Client: ignore xdg_positioner::XdgPositioner);
+delegate_noop!(Client: ignore xdg_popup::XdgPopup);
 delegate_noop!(Client: ignore Manager);
 
 /// A program with one window, on a Wayland connection of its own.
@@ -227,6 +237,48 @@ impl Program {
         self.sync(rig);
         std::mem::take(&mut self.client.heard)
     }
+
+    /// A 50 × 50 menu (an xdg_popup) on its window, drawn, its top left
+    /// at `at` from the window's.
+    fn open_menu(&mut self, rig: &mut Rig, at: (i32, i32)) -> Menu {
+        let qh = self.queue.handle();
+        let shell = self.client.shell.as_ref().unwrap();
+        let positioner = shell.create_positioner(&qh, ());
+        positioner.set_size(50, 50);
+        positioner.set_anchor_rect(0, 0, 1, 1);
+        positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
+        positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
+        positioner.set_offset(at.0, at.1);
+        let surface = self.client.compositor.as_ref().unwrap().create_surface(&qh, ());
+        let xdg = shell.get_xdg_surface(&surface, &qh, ());
+        let popup = xdg.get_popup(Some(&self.xdg), &positioner, &qh, ());
+        positioner.destroy();
+        surface.commit();
+        self.sync(rig);
+        let buffer = self.pool.create_buffer(0, 50, 50, SIZE.0 * 4, wl_shm::Format::Xrgb8888, &qh, ());
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage_buffer(0, 0, 50, 50);
+        surface.commit();
+        self.buffers.push(buffer);
+        self.sync(rig);
+        Menu { surface, xdg, popup }
+    }
+}
+
+/// A menu a program opened (`Program::open_menu`).
+struct Menu {
+    surface: wl_surface::WlSurface,
+    xdg: xdg_surface::XdgSurface,
+    popup: xdg_popup::XdgPopup,
+}
+
+impl Menu {
+    fn close(self, program: &mut Program, rig: &mut Rig) {
+        self.popup.destroy();
+        self.xdg.destroy();
+        self.surface.destroy();
+        program.sync(rig);
+    }
 }
 
 fn roundtrip(rig: &mut Rig, connection: &Connection, queue: &mut EventQueue<Client>, client: &mut Client) {
@@ -246,9 +298,21 @@ fn roundtrip(rig: &mut Rig, connection: &Connection, queue: &mut EventQueue<Clie
     }
 }
 
-/// A frame drawn for `output` and presented at `at`, as a display does.
+/// A frame drawn for `output` and presented at `at`, as a display does,
+/// with every window shown drawn into it.
 fn frame(rig: &mut Rig, output: &Output, at: Duration) {
-    let drawn = rig.state.sight_drawn(output);
+    frame_without(rig, output, at, None);
+}
+
+/// The same, but for `left_out`, which its render didn't draw.
+fn frame_without(rig: &mut Rig, output: &Output, at: Duration, left_out: Option<&WindowElement>) {
+    let mut states = RenderElementStates::default();
+    for w in rig.state.space.elements().filter(|w| Some(*w) != left_out) {
+        let drawn = RenderElementState { visible_area: 1, presentation_state: RenderElementPresentationState::Rendering { reason: None }, needs_capture: false };
+        states.states.insert(Id::from_wayland_resource(&*w.wl_surface().unwrap()), drawn);
+    }
+    let mut drawn = rig.state.sight_drawn(output);
+    drawn.confirm(&states);
     rig.state.sight_presented(drawn, at);
 }
 
@@ -281,9 +345,22 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
             at(t)
         };
 
-        // Marked and seen, but the marked commit not drawn yet: not shown,
-        // and a check says so.
+        // A picture sent before the mark, held for its fence (as a
+        // dmabuf's is) until after it: marked and seen, but neither the
+        // frame before it lands nor the one after holds what was marked,
+        // so it isn't shown, and a check says so.
+        let surface = window.wl_surface().unwrap().into_owned();
+        let commit = || with_renderer_surface_state(&surface, |s| s.current_commit());
+        let fence = Barrier::new(false);
+        add_blocker(&surface, fence.clone());
+        amber.draw(&mut rig);
+        let held = commit();
         amber.mark(&mut rig, a);
+        frame(&mut rig, &panel, next());
+        fence.signal();
+        let dh = rig.state.display_handle.clone();
+        rig.state.client_compositor_state(&surface.client().unwrap()).blocker_cleared(&mut rig.state, &dh);
+        assert_ne!(commit(), held, "the held picture lands after the mark");
         frame(&mut rig, &panel, next());
         assert_eq!(amber.heard(&mut rig), []);
         assert_eq!(amber.check(&mut rig, a, 1), not_seen(1, Hidden::NoWindow));
@@ -294,9 +371,12 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
         frame(&mut rig, &panel, next());
         assert_eq!(amber.heard(&mut rig), [(a, Heard::Hidden(Hidden::Covered))]);
         assert_eq!(amber.check(&mut rig, a, 2), not_seen(2, Hidden::NoWindow));
-        // Uncovered, the next frame presents it: shown, at that frame's
-        // time, on one of the computer's own screens.
+        // Uncovered, in a frame whose render left it out: not drawn.
         cover(&mut rig, &blue, false);
+        frame_without(&mut rig, &panel, next(), Some(&window));
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Hidden(Hidden::NotDrawn))]);
+        // The next frame presents it: shown, at that frame's time, on one
+        // of the computer's own screens.
         let shown = next();
         frame(&mut rig, &panel, shown);
         assert_eq!(amber.heard(&mut rig), [(a, Heard::Shown { at: shown, local: true })]);
@@ -322,7 +402,7 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
                 },
                 true,
             ),
-            (Hidden::ScreenOff, |rig, _, _, on| rig.state.backend_data.set_output_on(&rig.panels[0].clone(), !on), false),
+            (Hidden::ScreenOff, |rig, _, _, on| rig.state.set_output_on(&rig.panels[0].clone(), !on), false),
         ];
         let mut serial = 3;
         for (why, change, by_frame) in breaks {
@@ -348,11 +428,29 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
             assert_eq!(amber.heard(&mut rig), [(a, Heard::Shown { at: shown, local: true })], "shown again after {why:?}");
         }
 
-        // Shown on a monitor that is then unplugged: disconnected at the
-        // next tick, wherever the window went.
+        // Switched off and on again with no tick between: lost all the
+        // same.
+        rig.state.set_output_on(&panel, false);
+        rig.state.set_output_on(&panel, true);
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::ScreenOff))]);
+        amber.mark(&mut rig, a);
+        amber.draw(&mut rig);
+        frame(&mut rig, &panel, next());
+        assert!(matches!(amber.heard(&mut rig)[..], [(_, Heard::Shown { .. })]));
+
+        // Shown on the panel, then moved to a monitor: a check says moved
+        // before any frame there, and the first frame there loses it.
         let monitor = rig.attach("HDMI-A-1");
         let there = rig.state.space.output_geometry(&monitor).unwrap().loc;
         rig.state.space.map_element(window.clone(), (there.x + 20, there.y + 20), false);
+        assert_eq!(amber.check(&mut rig, a, 90), not_seen(90, Hidden::Moved));
+        frame(&mut rig, &panel, next());
+        assert_eq!(amber.heard(&mut rig), []);
+        frame(&mut rig, &monitor, next());
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::Moved))]);
+
+        // Shown on the monitor, which is then unplugged: disconnected at
+        // the next tick, wherever the window went.
         amber.mark(&mut rig, a);
         amber.draw(&mut rig);
         let shown = next();
@@ -363,7 +461,7 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
         rig.state.sight_tick();
         assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::Disconnected))]);
 
-        // Locked while shown: lost at the next tick, not the next frame.
+        // Locked while shown: lost as it locks, before any tick or frame.
         rig.state.space.map_element(window.clone(), home, false);
         amber.mark(&mut rig, a);
         amber.draw(&mut rig);
@@ -371,7 +469,6 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
         assert!(matches!(amber.heard(&mut rig)[..], [(_, Heard::Shown { .. })]));
         rig.state.lock_screen();
         assert_eq!(amber.check(&mut rig, a, 100), not_seen(100, Hidden::Locked));
-        rig.state.sight_tick();
         assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::Locked))]);
 
         // The surface destroyed: the watch ends, once.
@@ -383,6 +480,37 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
         rig.state.sight_tick();
         assert_eq!(amber.heard(&mut rig), [(a, Heard::Ended(End::SurfaceGone))]);
         assert_eq!(blue.heard(&mut rig), [], "another program's watchless window heard something");
+    });
+}
+
+#[test]
+fn a_menu_of_a_window_under_the_watched_one_covers_it() {
+    isolated("input_handler::sight_tests::a_menu_of_a_window_under_the_watched_one_covers_it", || {
+        let mut rig = Rig::start();
+        // Blue's window beside amber's, under it in the stack: its menus
+        // reach over amber's window, and are drawn over every window.
+        let mut blue = Program::open(&mut rig, "olo.test.blue", (330, 100));
+        let mut amber = Program::open(&mut rig, "olo.test.amber", (100, 100));
+        let panel = rig.panels[0].clone();
+        let a = amber.watch(&mut rig);
+        let over_amber = (-60, 20);
+
+        // A menu over it: hidden, never shown.
+        let menu = blue.open_menu(&mut rig, over_amber);
+        amber.mark(&mut rig, a);
+        amber.draw(&mut rig);
+        frame(&mut rig, &panel, at(1));
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Hidden(Hidden::Covered))]);
+        // Closed: shown. Its own menu over it is its own content.
+        menu.close(&mut blue, &mut rig);
+        let own = amber.open_menu(&mut rig, (20, 20));
+        frame(&mut rig, &panel, at(2));
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Shown { at: at(2), local: true })]);
+        own.close(&mut amber, &mut rig);
+        // Opened again while shown: lost.
+        let _menu = blue.open_menu(&mut rig, over_amber);
+        frame(&mut rig, &panel, at(3));
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::Covered))]);
     });
 }
 

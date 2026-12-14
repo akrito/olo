@@ -320,7 +320,8 @@ pub fn run_winit(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
                         );
                         // (Drawn and presented in one step: what the frame
                         // showed of the windows programs watch, told now.)
-                        let drawn = state.sight_drawn(&output);
+                        let mut drawn = state.sight_drawn(&output);
+                        drawn.confirm(&states);
                         state.sight_presented(drawn, frame_target.into());
                     }
 

@@ -2,9 +2,10 @@
 //! preview's size in device pixels and handed to the window, the latest
 //! only, one waiting at a time, as the recording's bubble does. While
 //! the window is out of sight (a video recording keeps the camera on) no
-//! preview is made. A frame is kept whole only when a photo asks for it,
-//! and given to the recorder while a video records. Dropping the camera
-//! at the end stops the stream, and its light goes off.
+//! preview is made. A frame is kept whole only when the window asks for
+//! one ([`Shared::want`]), and given to the recorder while a video
+//! records. Dropping the camera at the end stops the stream, and its
+//! light goes off.
 
 use std::sync::{
     Arc,
@@ -29,8 +30,8 @@ pub struct Shared {
     pub mirrored: AtomicBool,
     /// The window is out of sight: no preview is made.
     pub hidden: AtomicBool,
-    /// A photo is wanted: the next frame, whole.
-    pub photo: AtomicBool,
+    /// The next frame, whole, for a photo or a video's thumbnail.
+    wanted: Mutex<Wanting>,
     /// The video being recorded.
     pub recorder: Mutex<Option<crate::record::Feed>>,
     /// Ends the stream at its next frame.
@@ -44,9 +45,82 @@ pub fn set_room(room: &AtomicU64, w: u32, h: u32) {
 }
 
 impl Shared {
+    /// A stream's state, its preview to fit `room` (the window's).
+    pub fn new(room: Arc<AtomicU64>) -> Shared {
+        Shared { room, ..Shared::default() }
+    }
+
     fn room(&self) -> (u32, u32) {
         let r = self.room.load(Ordering::Relaxed);
         ((r >> 32) as u32, r as u32)
+    }
+
+    /// The next frame, whole, handed to `take` on the camera's thread,
+    /// or why none will come: at once if the stream has ended, else when
+    /// it ends without one. One at a time: a frame asked for before is
+    /// given up.
+    pub fn want(&self, take: Wanted) {
+        let mut w = self.wanted.lock().unwrap_or_else(|e| e.into_inner());
+        if w.ended {
+            drop(w);
+            return take.give(Err(Wanted::NONE.into()));
+        }
+        let before = w.next.replace(take);
+        drop(w);
+        drop(before);
+    }
+}
+
+/// What [`Shared::want`] keeps.
+#[derive(Default)]
+struct Wanting {
+    next: Option<Wanted>,
+    /// The stream's thread has ended: nothing asked for now comes.
+    ended: bool,
+}
+
+/// A frame the window asked for whole, and what takes it. Dropped without
+/// a frame (the stream ended first, or its thread did), it is told why.
+pub struct Wanted(Option<Take>);
+
+/// What takes a frame asked for, or why none came.
+type Take = Box<dyn FnOnce(Result<Frame, String>) + Send>;
+
+impl Wanted {
+    const NONE: &'static str = "the camera stopped before it gave the picture";
+
+    pub fn new(take: impl FnOnce(Result<Frame, String>) + Send + 'static) -> Wanted {
+        Wanted(Some(Box::new(take)))
+    }
+
+    fn give(mut self, got: Result<Frame, String>) {
+        if let Some(take) = self.0.take() {
+            take(got);
+        }
+    }
+}
+
+impl Drop for Wanted {
+    fn drop(&mut self) {
+        if let Some(take) = self.0.take() {
+            take(Err(Wanted::NONE.into()));
+        }
+    }
+}
+
+/// Ends the stream's part in [`Shared::want`] however its thread ends,
+/// a panic too: what was asked for is told none comes, and so is what
+/// is asked for after.
+struct Ending(Arc<Shared>);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        let next = {
+            let mut w = self.0.wanted.lock().unwrap_or_else(|e| e.into_inner());
+            w.ended = true;
+            w.next.take()
+        };
+        drop(next);
     }
 }
 
@@ -57,8 +131,6 @@ pub enum Event {
     Opened(Info, (u32, u32)),
     /// A preview is waiting in [`Shared::latest`].
     Frame,
-    /// The frame a photo asked for.
-    Photo(Frame),
     /// It couldn't open, or it stopped.
     Failed(Error),
 }
@@ -66,7 +138,9 @@ pub enum Event {
 /// Opens camera `key` (the first that opens, without one) of `source` and
 /// streams it until `shared.stop` is set.
 pub fn start(source: Source, key: Option<String>, shared: Arc<Shared>, tell: impl Fn(Event) + Send + 'static) {
+    let ending = Ending(shared.clone());
     let spawned = std::thread::Builder::new().name("camera".into()).spawn(move || {
+        let _ending = ending;
         let mut camera = match source.open(key.as_deref(), WANT) {
             Ok(c) => c,
             Err(e) => return tell(Event::Failed(e)),
@@ -88,8 +162,9 @@ pub fn start(source: Source, key: Option<String>, shared: Arc<Shared>, tell: imp
             let (w, h) = shared.room();
             let shown = !shared.hidden.load(Ordering::Relaxed);
             let preview = (shown && w > 0 && h > 0).then(|| fit(&frame, (w, h), shared.mirrored.load(Ordering::Relaxed))).flatten();
-            if shared.photo.swap(false, Ordering::Relaxed) {
-                tell(Event::Photo(frame));
+            let wanted = shared.wanted.lock().unwrap_or_else(|e| e.into_inner()).next.take();
+            if let Some(wanted) = wanted {
+                wanted.give(Ok(frame));
             }
             let Some(preview) = preview else { continue };
             let first = {
@@ -102,6 +177,8 @@ pub fn start(source: Source, key: Option<String>, shared: Arc<Shared>, tell: imp
             }
         }
     });
+    // (Without its thread the closure is dropped, `Ending` with it: what
+    // is asked of this stream is told none comes.)
     if let Err(e) = spawned {
         eprintln!("olo-camera: no thread for the camera: {e}");
     }

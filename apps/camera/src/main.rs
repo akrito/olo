@@ -25,6 +25,7 @@
 //!
 //! `OLO_CAMERA_FAKE` gives Camera stand-ins instead (`olo_camera::Source`).
 
+mod file;
 mod record;
 mod stream;
 mod view;

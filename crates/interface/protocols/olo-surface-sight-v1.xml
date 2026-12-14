@@ -14,14 +14,18 @@
 
     A window is seen when all of its content is on a display that is on
     and connected, with nothing over it (no other window, panel or
-    overlay), the window neither minimized nor rolled up, behind a tab or
-    on a workspace no display shows, and the screen neither locked nor
-    showing the screen saver.
+    overlay, and no menu of another window, a panel or the desktop), the
+    window neither minimized nor rolled up, behind a tab or on a
+    workspace no display shows, and the screen neither locked nor showing
+    the screen saver.
 
     app_server works out whether a watched window is seen when it draws a
-    frame for the display showing it, and holds that answer until the
-    frame is presented. A display switched off or unplugged counts at
-    once. Nothing is worked out while no watch exists.
+    frame for the display showing it, counts it seen in that frame only
+    when the frame drew the window, and holds that answer until the frame
+    is presented. A display switched off or asleep, the screen locked or
+    the screen saver started counts as it begins, even when it is over
+    before the next frame, and a display unplugged counts at once.
+    Nothing is worked out while no watch exists.
 
     The global is offered only on app_server's direct socket, to Olo's
     own programs.
@@ -57,7 +61,8 @@
       The client marks the commit that first shows what the person must
       see. app_server sends shown once a frame with that commit, or a
       later one, is presented with the window seen. From then on, any
-      presented frame without the window seen, or its display switched
+      presented frame without the window seen, the window seen on
+      another display than the one it was shown on, its display switched
       off or unplugged, the screen locked or the screen saver started,
       ends the watch's run with lost. At the moment that matters (Camera:
       the shutter), the client asks with check whether the window has
@@ -70,18 +75,19 @@
     <enum name="hidden">
       <description summary="what hides a window"/>
       <entry name="no_window" value="0" summary="app_server shows no window with this surface now"/>
-      <entry name="not_drawn" value="1" summary="the window hasn't drawn its first frame"/>
+      <entry name="not_drawn" value="1" summary="the window hasn't drawn its first frame, or the frame didn't draw it"/>
       <entry name="minimized" value="2"/>
       <entry name="rolled" value="3" summary="rolled up to its tab"/>
       <entry name="away" value="4" summary="on a workspace no display shows, or in the scratchpad"/>
       <entry name="behind_tab" value="5" summary="another tab of its group is in front"/>
-      <entry name="covered" value="6" summary="another window, a panel or Focus mode's window is over it"/>
+      <entry name="covered" value="6" summary="another window, a panel, a menu (another window's, a panel's or the desktop's) or Focus mode's window is over it"/>
       <entry name="overlay" value="7" summary="the overview, Twitcher, keyboard hints or the upgrade's veil is drawn over the windows"/>
       <entry name="off_screen" value="8" summary="some of its content is off its display"/>
       <entry name="screen_off" value="9" summary="its display is off or asleep"/>
       <entry name="screen_saver" value="10"/>
       <entry name="locked" value="11" summary="the screen is locked"/>
       <entry name="disconnected" value="12" summary="the display it was seen on was unplugged"/>
+      <entry name="moved" value="13" summary="it moved to another display after it was shown"/>
     </enum>
 
     <enum name="end">
@@ -97,9 +103,12 @@
 
     <request name="mark">
       <description summary="the next commit shows what must be seen">
-        The surface's next commit (with a buffer) shows what the person
-        must see. The watch starts its run again: what was shown or lost
-        before no longer counts. A check before shown answers not seen.
+        The first commit with a buffer that the client sends after this
+        request shows what the person must see, even when app_server
+        holds it until the buffer's fence signals. A commit sent before
+        this request doesn't count, even when it is applied after it. The
+        watch starts its run again: what was shown or lost before no
+        longer counts. A check before shown answers not seen.
       </description>
     </request>
 
@@ -109,7 +118,8 @@
         was sent for the latest mark, every frame presented on the
         window's display since then had the window seen, the display has
         stayed on and connected, and the window is seen now (as it would
-        be drawn next, not only as last presented).
+        be drawn next, not only as last presented) on the display it was
+        shown on. Seen on another display, it answers moved.
       </description>
       <arg name="serial" type="uint" summary="returned in checked"/>
     </request>
@@ -138,10 +148,10 @@
 
     <event name="lost">
       <description summary="no longer seen since shown">
-        After shown, a presented frame had the window hidden, or its
-        display was switched off or unplugged, the screen locked or the
-        screen saver started. Sent once a mark: the run is over until the
-        next mark.
+        After shown, a presented frame had the window hidden or showed it
+        on another display (moved), or its display was switched off or
+        unplugged, the screen locked or the screen saver started. Sent
+        once a mark: the run is over until the next mark.
       </description>
       <arg name="why" type="uint" enum="hidden"/>
     </event>

@@ -3444,7 +3444,7 @@ fn render_surface<'a>(
     fit: Option<crate::render::Fit>,
     // What the frame shows of watched windows, kept with it until it is
     // presented.
-    sight: crate::surface_sight::Drawn,
+    mut sight: crate::surface_sight::Drawn,
     // (Drawn anything, each element's state, the pointer went on the
     // cursor plane.)
 ) -> Result<(bool, RenderElementStates, bool), SwapBuffersError> {
@@ -3615,6 +3615,9 @@ fn render_surface<'a>(
 
     if rendered {
         let output_presentation_feedback = take_presentation_feedback(output, space, &states);
+        // (A watched window counts as seen only where this frame drew it:
+        // the states of the path taken, HDR's composition's with them.)
+        sight.confirm(&states);
         surface.drm_output.queue_frame(Some((output_presentation_feedback, sight))).map_err(Into::<SwapBuffersError>::into)?;
     }
 

@@ -59,10 +59,11 @@ impl Which {
 
 /// Each stream's samples (stereo, interleaved) not mixed yet, and how
 /// many it has had in all (silence it was filled with too), from the
-/// recording's start.
+/// recording's start; and why the microphone was lost, not yet told.
 struct Bufs {
     data: Vec<Vec<f32>>,
     had: Vec<usize>,
+    lost: Option<String>,
 }
 
 impl Bufs {
@@ -99,28 +100,35 @@ impl Sound {
     /// the sound server ("Recording the screen": "Recording the screen:
     /// the microphone"). `trouble` hears, on the mixer's thread, when the
     /// sound stops reaching the file after it started (its encoder
-    /// failed), once.
+    /// failed, or [`Sound::start_from`]'s microphone was lost), once.
     pub fn start(which: Which, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
         Self::start_from(which, None, what, start, paused, trouble)
     }
 
     /// [`Sound::start`] with the microphone the sound server names
     /// `microphone` (`Device::name`), not whichever is the default: the
-    /// one a person agreed to. It fails if that microphone isn't there.
+    /// one a person agreed to. It fails if that microphone isn't there,
+    /// and the recording stays on it ([`Capture::start_fixed`]): if the
+    /// sound server moves it elsewhere or the microphone goes away, its
+    /// sound stops there (filled with silence beside the computer's, with
+    /// [`Which::Both`]) and `trouble` hears why, in words a person can
+    /// read.
     pub fn start_from(which: Which, microphone: Option<&str>, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
         let (computer, named) = (format!("{what}: the computer's sound"), format!("{what}: the microphone"));
-        let sources: Vec<(Option<&str>, &str)> = match which {
+        // (Each source, and whether it stays fixed: the microphone named.)
+        let mic = (microphone, named.as_str(), microphone.is_some());
+        let sources: Vec<(Option<&str>, &str, bool)> = match which {
             Which::Nothing => return Err("no sound asked for".into()),
-            Which::Computer => vec![(Some(COMPUTER), &computer)],
-            Which::Microphone => vec![(microphone, &named)],
-            Which::Both => vec![(Some(COMPUTER), &computer), (microphone, &named)],
+            Which::Computer => vec![(Some(COMPUTER), &computer, false)],
+            Which::Microphone => vec![mic],
+            Which::Both => vec![(Some(COMPUTER), &computer, false), mic],
         };
         let aac = Aac::new(RATE, 2, BITRATE)?;
         let track = aac.track();
         let n = sources.len();
-        let shared = Arc::new(Shared { bufs: Mutex::new(Bufs { data: vec![Vec::new(); n], had: vec![0; n] }), woken: Condvar::new(), done: AtomicBool::new(false) });
+        let shared = Arc::new(Shared { bufs: Mutex::new(Bufs { data: vec![Vec::new(); n], had: vec![0; n], lost: None }), woken: Condvar::new(), done: AtomicBool::new(false) });
         let mut streams = Vec::new();
-        for (i, (source, name)) in sources.into_iter().enumerate() {
+        for (i, (source, name, fixed)) in sources.into_iter().enumerate() {
             let sh = shared.clone();
             let mut first = true;
             let got = move |samples: &[f32]| {
@@ -149,7 +157,20 @@ impl Sound {
                     sh.woken.notify_one();
                 }
             };
-            streams.push(Capture::start(source, 2, name, got)?);
+            // (The microphone named stays the one recorded; its loss goes
+            // to the mixer, which tells `trouble`.)
+            let capture = match source {
+                Some(mic) if fixed => {
+                    let sh = shared.clone();
+                    let lost = move |why: String| {
+                        sh.bufs.lock().unwrap_or_else(|e| e.into_inner()).lost = Some(why);
+                        sh.woken.notify_one();
+                    };
+                    Capture::start_fixed(mic, 2, name, got, lost)?
+                }
+                _ => Capture::start(source, 2, name, got)?,
+            };
+            streams.push(capture);
         }
         let out: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
         let worker = {
@@ -188,9 +209,13 @@ fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>, trouble: impl F
     let frame = aac::FRAME * 2;
     let mut pcm: Vec<i16> = Vec::with_capacity(frame);
     loop {
-        let (ready, done) = {
+        let (ready, done, lost) = {
             let mut bufs = shared.bufs.lock().unwrap_or_else(|e| e.into_inner());
             loop {
+                // (The microphone lost: told outside the lock.)
+                if let Some(why) = bufs.lost.take() {
+                    break (Vec::new(), false, Some(why));
+                }
                 let done = shared.done.load(Ordering::SeqCst);
                 let longest = bufs.data.iter().map(Vec::len).max().unwrap_or(0);
                 // (A stream that has stalled, or not started: silence for
@@ -210,11 +235,16 @@ fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>, trouble: impl F
                             *m += s;
                         }
                     }
-                    break (mixed, done);
+                    break (mixed, done, None);
                 }
                 bufs = shared.woken.wait(bufs).unwrap_or_else(|e| e.into_inner());
             }
         };
+        if let Some(why) = lost
+            && !std::mem::replace(&mut told, true)
+        {
+            trouble(why);
+        }
         let mut units = Vec::new();
         for chunk in ready.chunks(frame) {
             pcm.clear();

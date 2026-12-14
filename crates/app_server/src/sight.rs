@@ -1,12 +1,14 @@
 //! Whether a person can see a window: all of its content on a display
-//! that is on, with nothing over it, the screen unlocked, awake and
-//! without the screen saver. The watches of `olo_surface_sight_v1`
-//! (surface_sight.rs) ask for each frame drawn while one exists, and
-//! nothing here runs otherwise.
+//! that is on, with nothing over it (another window above it, a panel,
+//! or a menu of another window or of a layer surface, which go over
+//! every window), the screen unlocked, awake and without the screen
+//! saver. The watches of `olo_surface_sight_v1` (surface_sight.rs) ask
+//! for each frame drawn while one exists, and nothing here runs
+//! otherwise.
 
 use olo_protocol::Hidden;
 use smithay::{
-    desktop::{WindowSurface, layer_map_for_output, space::SpaceElement as _},
+    desktop::{WindowSurface, layer_map_for_output, space::SpaceElement as _, utils::bbox_from_surface_tree},
     output::Output,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::Rectangle,
@@ -117,6 +119,24 @@ impl<B: Backend> AnvilState<B> {
                 && let Some(g) = layers.layer_geometry(layer)
                 && Rectangle::new(g.loc + screen.loc, g.size).overlaps(content)
             {
+                return Some(Hidden::Covered);
+            }
+        }
+        // (Let go: `layer_menus` takes the map again.)
+        drop(layers);
+        // (Menus go over every window, wherever the window they belong to
+        // is in the stack: another window's, or a layer surface's on this
+        // display, of any layer. Its own menus are its own content.)
+        for e in self.space.elements().filter(|e| *e != w) {
+            if let Some(there) = self.space.element_location(e)
+                && e.menu_rects(there - e.geometry().loc).iter().any(|m| m.overlaps(content))
+            {
+                return Some(Hidden::Covered);
+            }
+        }
+        let all = [Layer::Overlay, Layer::Top, Layer::Bottom, Layer::Background];
+        for (menu, at) in crate::shell::layer_menus(output, &all) {
+            if bbox_from_surface_tree(&menu, at.to_i32_round() + screen.loc).overlaps(content) {
                 return Some(Hidden::Covered);
             }
         }

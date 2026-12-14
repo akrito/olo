@@ -23,8 +23,9 @@ use olo_protocol::{CameraSettings, Hidden};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    record::{Microphone, Recording, Saved as VideoSaved},
-    stream::{self, Event, Shared},
+    file::Provisional,
+    record::{CANCELLED, Microphone, Recording, Saved as VideoSaved},
+    stream::{self, Event, Shared, Wanted},
 };
 
 /// The preview's surround, the same in every look so the picture's
@@ -165,6 +166,8 @@ enum Refused {
     NoPower,
     /// app_server didn't say the window is seen, or couldn't.
     NoSight,
+    /// The confirmation couldn't be shown.
+    NoConfirmation,
     /// What app_server said hides the window.
     Hidden(Hidden),
     /// Seen only on a headless app_server's virtual screen.
@@ -186,6 +189,7 @@ impl Refused {
             Refused::NoSettings => "Camera couldn't read Olo's settings, so it can't tell whether the person wants to confirm the capture first.",
             Refused::NoPower => "Camera couldn't read whether the screen is on, so it can't tell that anybody would see the countdown.",
             Refused::NoSight => "The desktop didn't say that Camera's window is in view, so Camera can't tell that anybody would see the countdown.",
+            Refused::NoConfirmation => "Camera couldn't show its confirmation, so the person couldn't agree to the capture.",
             Refused::NotLocal => "Camera's window is only on a virtual screen (an agent's or a test's), so nobody at the computer would see the countdown.",
             Refused::Restarted => "Camera restarted and couldn't read what it had saved of the request, so the capture wasn't taken.",
             Refused::Hidden(hidden) => match hidden {
@@ -202,6 +206,7 @@ impl Refused {
                 Hidden::ScreenSaver => "The screen saver is showing, so nobody would see the countdown.",
                 Hidden::Locked => "The screen is locked, so nobody would see the countdown.",
                 Hidden::Disconnected => "The display showing Camera's window was disconnected.",
+                Hidden::Moved => "Camera's window moved to another display during the countdown, so Camera can't tell that the person saw all of it.",
             },
         }
     }
@@ -275,7 +280,8 @@ pub struct Taken {
 
 /// The last capture, as the bar's thumbnail shows it.
 struct Last {
-    path: PathBuf,
+    /// Its file; none while a video records (it is named once finished).
+    path: Option<PathBuf>,
     /// Its middle square, small: what the thumbnail is made from at each
     /// scale.
     square: Option<Frame>,
@@ -292,12 +298,16 @@ struct Streaming {
     opened: Option<(Info, (u32, u32))>,
 }
 
-/// What a photo's frame is for.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PhotoFor {
-    Saving,
-    /// The thumbnail of the video that has just started.
-    Thumb,
+/// A recording being started on a worker.
+struct Starting {
+    /// The recording's number, and the stream's it records.
+    number: u64,
+    stream: u64,
+    /// What the worker made.
+    made: Pending<Started>,
+    /// Set when the start is given up: the worker opens no microphone
+    /// after it, and lets go of what it made.
+    cancelled: Arc<AtomicBool>,
 }
 
 #[derive(Clone)]
@@ -337,12 +347,15 @@ pub enum Msg {
     Sight(u64, SightEvent),
     /// app_server hasn't answered the shutter's check for request `n`.
     Unchecked(u64),
-    /// The microphone a video would record from, for the confirmation.
-    Microphone(Option<MicChoice>),
+    /// The microphone a video for request `n` would record from, for
+    /// the confirmation.
+    Microphone(u64, Option<MicChoice>),
     /// Recording `n` started on its worker, or couldn't.
     Started(u64),
-    /// The person's answer to the confirmation.
-    Confirmed(bool),
+    /// Recording `n`'s first frame, for its thumbnail.
+    Thumb(u64, Frame),
+    /// The person's answer to the confirmation of request `n`.
+    Confirmed(u64, bool),
     /// The sound stopped reaching recording `n`: why.
     SoundTrouble(u64, String),
     /// A command line's capture that ended before the program
@@ -372,19 +385,17 @@ pub struct Camera {
     settings: CameraSettings,
     /// Counting down: its number and the seconds left.
     countdown: Option<(u64, u32)>,
-    photo_for: PhotoFor,
     flash: bool,
     recording: Option<Recording>,
-    /// A recording being started on a worker: its number, and what the
-    /// worker made.
-    starting: Option<(u64, Pending<Started>)>,
+    starting: Option<Starting>,
     /// The recording's number, for its clock and its sound.
     recorded: u64,
     /// The recording's sound didn't start, or stopped: why.
     no_sound: Option<String>,
     /// A video being finished on a worker.
     saving: Option<Pending<Result<VideoSaved, String>>>,
-    /// A photo being saved on a worker.
+    /// A photo, from the shutter until it is saved: the camera's next
+    /// frame, then the file written on a worker.
     photo_saving: Option<Pending<Result<Taken, String>>>,
     /// Closing, or quitting, once what is being saved is saved.
     closing: bool,
@@ -470,7 +481,6 @@ impl Camera {
             unmirrored: saved.unmirrored,
             settings,
             countdown: None,
-            photo_for: PhotoFor::Saving,
             flash: false,
             recording: None,
             recorded: 0,
@@ -555,14 +565,15 @@ impl Camera {
     }
 
     /// Streams what [`Self::wanted`] says, if that isn't streaming already
-    /// (or failed). Nothing changes while a video records, a countdown
-    /// runs (a camera that comes back waits for it) or the window is out
-    /// of sight. When the camera in use was disconnected, another opens
-    /// only once the person says so (or chooses it), unless the chosen
-    /// camera or the one that went comes back.
+    /// (or failed). Nothing changes while a video records, a capture is
+    /// taken or saved, a countdown runs (a camera that comes back waits
+    /// for it) or the window is out of sight. When the camera in use was
+    /// disconnected, another opens only once the person says so (or
+    /// chooses it), unless the chosen camera or the one that went comes
+    /// back.
     fn follow(&mut self, cx: &mut Cx<Self>) {
         let counting = self.countdown.is_some() || self.under_way();
-        if self.recording.is_some() || self.starting.is_some() || counting || !self.shown || !self.listed {
+        if self.recording.is_some() || self.saving_any() || counting || !self.shown || !self.listed {
             return;
         }
         // (A camera chosen by its node or name is kept by its key.)
@@ -598,7 +609,7 @@ impl Camera {
         self.end_stream();
         self.numbers += 1;
         let number = self.numbers;
-        let shared = Arc::new(Shared { room: self.room.clone(), ..Shared::default() });
+        let shared = Arc::new(Shared::new(self.room.clone()));
         shared.mirrored.store(key.as_deref().is_none_or(|k| !self.unmirrored.contains(k)), Ordering::Relaxed);
         shared.hidden.store(!self.shown, Ordering::Relaxed);
         self.problem = None;
@@ -659,10 +670,7 @@ impl Camera {
                     self.frame = Some(Arc::new(RenderImage::new([image::Frame::new(img)])));
                 }
             }
-            Event::Photo(frame) => self.photo(frame, cx),
             Event::Failed(e) => {
-                // (No photo comes from a camera that has stopped.)
-                s.shared.photo.store(false, Ordering::Relaxed);
                 let gone = matches!(e, Error::Gone { .. });
                 let recorded = self.recording.is_some();
                 if gone && recorded {
@@ -750,7 +758,7 @@ impl Camera {
         if o.mode == Mode::Video {
             // (The microphone, from the sound server, first.)
             let stand_in = self.source != Source::Real;
-            cx.work(move || default_microphone(stand_in), Msg::Microphone);
+            cx.work(move || default_microphone(stand_in), move |m| Msg::Microphone(n, m));
         } else {
             self.open_confirmation(None, cx);
         }
@@ -871,8 +879,12 @@ impl Camera {
             (Mode::Video, Some(m)) => tr!("Another program asked Camera for a video with {} and {}. It will be saved to {}.", camera, m.shown, place).to_string(),
             (Mode::Video, None) => tr!("Another program asked Camera for a video with {}, without sound. It will be saved to {}.", camera, place).to_string(),
         };
-        let answered = cx.msg_with(|choice: &Option<usize>| Msg::Confirmed(*choice == Some(1)));
+        let n = self.outside.as_ref().map_or(0, |o| o.number);
+        let answered = cx.msg_with(move |choice: &Option<usize>| Msg::Confirmed(n, *choice == Some(1)));
         self.confirming = open_alert(cx, "Camera", "camera", &message, &["Cancel", "OK"], answered);
+        if self.confirming.is_none() {
+            self.refuse(Refused::NoConfirmation, cx);
+        }
     }
 
     /// The held number counts down from now.
@@ -992,43 +1004,38 @@ impl Camera {
             }
         }
         match self.mode {
-            Mode::Photo => {
-                if let Some(s) = &self.stream {
-                    self.photo_for = PhotoFor::Saving;
-                    s.shared.photo.store(true, Ordering::Relaxed);
-                }
-            }
+            Mode::Photo => self.take_photo(cx),
             Mode::Video => self.start_recording(sound, cx),
         }
     }
 
-    fn photo(&mut self, frame: Frame, cx: &mut Cx<Self>) {
-        match self.photo_for {
-            PhotoFor::Thumb => {
-                let mirrored = self.recording.as_ref().is_some_and(|r| r.mirrored);
-                if let Some(last) = &mut self.last {
-                    last.square = middle_square(&frame, mirrored);
-                    last.thumb = None;
-                }
-            }
-            PhotoFor::Saving => {
-                self.flash = true;
-                cx.after(Duration::from_millis(120), Msg::FlashOff);
-                let to = self.asked.as_ref().and_then(|a| a.to.clone());
-                let mirrored = self.saves_mirrored();
-                let pending = Pending::new();
-                let put = pending.clone();
-                cx.work(
-                    move || {
-                        let taken = save_photo(&frame, mirrored, to).map(|path| Taken { path, square: middle_square(&frame, mirrored), mirrored });
-                        put.put(taken.clone());
-                        taken
-                    },
-                    Msg::PhotoSaved,
-                );
-                self.photo_saving = Some(pending);
-            }
+    /// The shutter for a photo: the camera's next frame, saved on a worker
+    /// straight from the camera's thread. From now until it is saved (or
+    /// the camera stops before it gives the frame) the photo is under way:
+    /// the shutter, another camera, the window going out of sight,
+    /// closing or quitting wait for it ([`Self::saving_any`]), and a
+    /// restart waits for its file ([`View::save_state`]).
+    fn take_photo(&mut self, cx: &mut Cx<Self>) {
+        let pending = Pending::new();
+        let put = pending.clone();
+        let to = self.asked.as_ref().and_then(|a| a.to.clone());
+        let mirrored = self.saves_mirrored();
+        let tell = cx.messenger();
+        let wanted = Wanted::new(move |got: Result<Frame, String>| {
+            olo_kit::pool::run(move || {
+                let taken = got.and_then(|frame| save_photo(&frame, mirrored, to).map(|path| Taken { path, square: middle_square(&frame, mirrored), mirrored }));
+                put.put(taken.clone());
+                tell.send(Msg::PhotoSaved(taken));
+            })
+            .detach();
+        });
+        self.photo_saving = Some(pending);
+        match &self.stream {
+            Some(s) => s.shared.want(wanted),
+            None => drop(wanted),
         }
+        self.flash = true;
+        cx.after(Duration::from_millis(120), Msg::FlashOff);
     }
 
     /// Starts a recording on a worker (the encoder, the file and the
@@ -1038,37 +1045,63 @@ impl Camera {
         let to = self.asked.as_ref().and_then(|a| a.to.clone());
         let mirrored = self.saves_mirrored();
         let stand_in = self.source != Source::Real;
+        let Some(stream) = self.stream.as_ref().map(|s| s.number) else { return };
         self.numbers += 1;
         let number = self.numbers;
         let tell = cx.messenger();
         let trouble = move |why: String| {
             tell.send(Msg::SoundTrouble(number, why));
         };
-        let pending = Pending::new();
-        let put = pending.clone();
+        let made = Pending::new();
+        let put = made.clone();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancel = cancelled.clone();
         cx.work(
             move || {
-                put.put(start_video(to, size, sound, mirrored, stand_in, trouble));
+                let started = start_video(to, size, sound, mirrored, stand_in, &cancel, trouble);
+                // (Given up meanwhile: let go of, so nothing records and the
+                // file, never named, goes with it.)
+                put.put(if cancel.load(Ordering::SeqCst) { Err(CANCELLED.into()) } else { started });
             },
             move |()| Msg::Started(number),
         );
-        self.starting = Some((number, pending));
+        self.starting = Some(Starting { number, stream, made, cancelled });
         cx.invalidate();
     }
 
+    /// The recording being started is given up: closing, quitting or the
+    /// program ending won't wait for a video with nothing in it yet.
+    fn cancel_start(&self) {
+        if let Some(s) = &self.starting {
+            s.cancelled.store(true, Ordering::SeqCst);
+        }
+    }
+
     /// Recording `number` started, or couldn't: under way from now, its
-    /// first frame its thumbnail. One started as the window closes, or
-    /// as its camera stopped, is stopped and kept.
+    /// first frame its thumbnail. One started as the window closes is
+    /// stopped and kept; one whose stream is no longer the one it was
+    /// started for (its camera stopped as it started) is let go of, with
+    /// nothing recorded.
     fn started(&mut self, number: u64, cx: &mut Cx<Self>) {
-        let Some((n, pending)) = self.starting.take_if(|(n, _)| *n == number) else { return };
-        let Some(started) = pending.take(Duration::ZERO) else { return };
+        let Some(starting) = self.starting.take_if(|s| s.number == number) else { return };
+        let Some(started) = starting.made.take(Duration::ZERO) else { return };
+        let n = starting.number;
+        let streaming = self.stream.as_ref().filter(|s| s.number == starting.stream && s.opened.is_some() && self.problem.is_none());
+        let started = match (started, streaming) {
+            (Ok(r), Some(_)) => Ok(r),
+            (Ok(_), None) => Err("The camera stopped as the video started.".to_owned()),
+            (Err(e), _) => Err(e),
+        };
         let (recording, feed) = match started {
             Ok(r) => r,
             Err(e) => {
-                eprintln!("olo-camera: the video couldn't be started: {e}");
+                // (Given up by closing or quitting: nothing to say.)
+                if e != CANCELLED {
+                    eprintln!("olo-camera: the video couldn't be started: {e}");
+                }
                 if self.asked.is_some() {
                     self.end_request(e, cx);
-                } else {
+                } else if e != CANCELLED {
                     self.note = Some(tr!("The video couldn’t be started: {}", e).to_string());
                 }
                 self.after_saving(cx);
@@ -1081,17 +1114,16 @@ impl Camera {
             self.note = Some(tr!("Recording without sound: {}", why.clone()).to_string());
         }
         self.no_sound = recording.silent.clone();
-        let streaming = self.stream.as_ref().filter(|s| s.opened.is_some() && self.problem.is_none());
-        let Some(s) = streaming else {
-            self.recording = Some(recording);
-            self.recorded = n;
-            return self.stop_recording(cx);
-        };
+        let Some(s) = &self.stream else { return };
         *s.shared.recorder.lock().unwrap_or_else(|e| e.into_inner()) = Some(feed);
         // (The video's first frame becomes its thumbnail.)
-        self.photo_for = PhotoFor::Thumb;
-        s.shared.photo.store(true, Ordering::Relaxed);
-        self.last = Some(Last { path: recording.path.clone(), square: None, thumb: None });
+        let tell = cx.messenger();
+        s.shared.want(Wanted::new(move |got: Result<Frame, String>| {
+            if let Ok(frame) = got {
+                tell.send(Msg::Thumb(n, frame));
+            }
+        }));
+        self.last = Some(Last { path: None, square: None, thumb: None });
         self.recording = Some(recording);
         self.recorded = n;
         if self.closing || self.quitting {
@@ -1135,13 +1167,12 @@ impl Camera {
     /// waited for: the program is about to end or re-execute (the
     /// encoder's last frames and the file's index take a moment).
     fn finish_now(&mut self) -> Option<Result<VideoSaved, String>> {
-        // (One being started is waited for, and finished as soon as it has.)
-        if let Some((_, pending)) = self.starting.take() {
-            match pending.take(SAVE_WAIT) {
-                Some(Ok((recording, _feed))) => self.recording = Some(recording),
-                Some(Err(e)) => return Some(Err(e)),
-                None => eprintln!("olo-camera: the video wasn't started in time"),
-            }
+        // (One being started has nothing in it yet: given up. Its worker
+        // lets go of what it makes, and its file, never named, goes.)
+        if self.starting.is_some() {
+            self.cancel_start();
+            self.starting = None;
+            return Some(Err(CANCELLED.into()));
         }
         if let Some(recording) = self.recording.take() {
             if let Some(s) = &self.stream {
@@ -1156,21 +1187,18 @@ impl Camera {
         saved
     }
 
-    /// A capture is being taken or saved (a video starting, a photo the
-    /// camera hasn't given yet, either being saved): closing or quitting
-    /// waits for it, and the shutter does nothing meanwhile.
+    /// A capture is being taken or saved (a video starting, a photo from
+    /// its shutter on, either being saved): closing or quitting waits for
+    /// it, and neither the shutter nor another camera does anything
+    /// meanwhile.
     fn saving_any(&self) -> bool {
-        self.starting.is_some() || self.photo_due() || self.saving.is_some() || self.photo_saving.is_some()
+        self.starting.is_some() || self.saving.is_some() || self.photo_saving.is_some()
     }
 
-    /// The shutter has gone for a photo the camera hasn't given yet.
-    fn photo_due(&self) -> bool {
-        self.photo_for == PhotoFor::Saving && self.stream.as_ref().is_some_and(|s| s.shared.photo.load(Ordering::Relaxed))
-    }
-
-    /// (Not while a video records: it is of the camera it started with.)
+    /// (Not while a video records: it is of the camera it started with;
+    /// nor while a capture is taken or saved.)
     fn choose(&mut self, key: String, cx: &mut Cx<Self>) {
-        if self.recording.is_some() || self.starting.is_some() {
+        if self.recording.is_some() || self.saving_any() {
             return;
         }
         self.chosen = Some(key);
@@ -1203,7 +1231,7 @@ impl Camera {
         let record_label = if recording { "Stop Recording" } else { "Start Recording" };
         let mut camera = Menu::new("Camera");
         for c in &self.cameras {
-            camera = camera.item(words::of_text(&c.name), format!("camera:{}", c.key)).checked(self.current() == Some(c.key.as_str())).enabled(!recording && !pending);
+            camera = camera.item(words::of_text(&c.name), format!("camera:{}", c.key)).checked(self.current() == Some(c.key.as_str())).enabled(!recording && !pending && !self.saving_any());
         }
         if self.cameras.is_empty() {
             camera = camera.item("No Camera", "no-camera").enabled(false);
@@ -1247,7 +1275,7 @@ impl Camera {
                 .item("Open Pictures Folder", "open-pictures")
                 .item("Open Videos Folder", "open-videos")
                 .close_quit(),
-            Menu::new("Edit").item("Copy", "copy").key("c").enabled(self.last.as_ref().is_some_and(|l| is_photo(&l.path))),
+            Menu::new("Edit").item("Copy", "copy").key("c").enabled(self.last.as_ref().and_then(|l| l.path.as_deref()).is_some_and(is_photo)),
             camera,
         ]
     }
@@ -1487,7 +1515,7 @@ impl Camera {
                     return print_answer(self.photo_answer(taken));
                 }
                 match taken {
-                    Ok(t) => self.last = Some(Last { path: t.path, square: t.square, thumb: None }),
+                    Ok(t) => self.last = Some(Last { path: Some(t.path), square: t.square, thumb: None }),
                     Err(e) => self.note = Some(tr!("The photo couldn’t be saved: {}", e).to_string()),
                 }
                 self.after_saving(cx);
@@ -1497,14 +1525,23 @@ impl Camera {
                 if self.asked.is_some() {
                     return print_answer(self.video_answer(saved));
                 }
-                if let Err(e) = saved {
-                    self.note = Some(tr!("The video couldn’t be saved: {}", e).to_string());
+                match saved {
+                    Ok(v) => {
+                        if let Some(last) = &mut self.last {
+                            last.path = Some(v.path);
+                        }
+                    }
+                    Err(e) => {
+                        // (No file: no thumbnail of it either.)
+                        self.last = None;
+                        self.note = Some(tr!("The video couldn’t be saved: {}", e).to_string());
+                    }
                 }
                 self.after_saving(cx);
             }
             Msg::Choose(key) => self.choose(key, cx),
             Msg::Use(key) => {
-                if self.recording.is_none() {
+                if self.recording.is_none() && !self.saving_any() {
                     self.open(Some(key), cx);
                 }
             }
@@ -1521,12 +1558,14 @@ impl Camera {
                 }
             }
             Msg::TryAgain => {
-                let wanted = self.wanted();
-                self.open(wanted, cx);
+                if self.recording.is_none() && !self.saving_any() {
+                    let wanted = self.wanted();
+                    self.open(wanted, cx);
+                }
             }
             Msg::OpenLast => {
-                if let Some(last) = &self.last {
-                    open_in_viewer(&last.path);
+                if let Some(path) = self.last.as_ref().and_then(|l| l.path.as_ref()) {
+                    open_in_viewer(path);
                 }
             }
             Msg::Settings(settings) => self.settings = settings,
@@ -1554,9 +1593,22 @@ impl Camera {
                 }
             }
             Msg::Started(n) => self.started(n, cx),
-            Msg::Microphone(name) => self.open_confirmation(name, cx),
-            Msg::Confirmed(ok) => {
-                if self.outside.as_ref().is_some_and(|o| o.step == Step::Confirming) {
+            Msg::Thumb(n, frame) => {
+                if self.recording.is_some() && n == self.recorded {
+                    let mirrored = self.recording.as_ref().is_some_and(|r| r.mirrored);
+                    if let Some(last) = &mut self.last {
+                        last.square = middle_square(&frame, mirrored);
+                        last.thumb = None;
+                    }
+                }
+            }
+            Msg::Microphone(n, name) => {
+                if self.outside.as_ref().is_some_and(|o| o.number == n) {
+                    self.open_confirmation(name, cx);
+                }
+            }
+            Msg::Confirmed(n, ok) => {
+                if self.outside.as_ref().is_some_and(|o| o.number == n && o.step == Step::Confirming) {
                     self.confirming = None;
                     match (ok, self.unseen()) {
                         (false, _) => self.refuse(Refused::Declined, cx),
@@ -1593,6 +1645,10 @@ impl Camera {
             olo_kit::quit();
         } else if self.closing {
             cx.close_window();
+        } else if self.problem.as_ref().is_none_or(|e| matches!(e, Error::Gone { .. })) {
+            // (A camera that came or went while it was saved. One that
+            // failed otherwise waits for Try Again, as before.)
+            self.follow(cx);
         }
     }
 }
@@ -1655,9 +1711,9 @@ impl View for Camera {
             if self.under_way() {
                 self.refuse(Refused::OutOfSight, cx);
             }
-            // (Kept on for a video starting or recording, or a photo the
-            // shutter has taken and the camera hasn't given yet.)
-            if self.recording.is_none() && self.starting.is_none() && !self.photo_due() {
+            // (Kept on for a video starting or recording, or a photo from
+            // its shutter until it is saved.)
+            if self.recording.is_none() && self.starting.is_none() && self.photo_saving.is_none() {
                 self.end_stream();
                 self.countdown = None;
             }
@@ -1673,6 +1729,7 @@ impl View for Camera {
         if self.recording.is_some() {
             self.stop_recording(cx);
         }
+        self.cancel_start();
         if self.saving_any() {
             self.closing = true;
             self.mark_busy();
@@ -1707,6 +1764,7 @@ impl View for Camera {
         };
         if self.asked.is_none()
             && let Some(Err(e)) = video
+            && e != CANCELLED
         {
             eprintln!("olo-camera: the video couldn't be finished: {e}");
         }
@@ -1775,7 +1833,7 @@ impl Camera {
                 }
             }
             "copy" => {
-                if let Some(path) = self.last.as_ref().map(|l| l.path.clone()).filter(|p| is_photo(p)) {
+                if let Some(path) = self.last.as_ref().and_then(|l| l.path.clone()).filter(|p| is_photo(p)) {
                     match std::fs::read(&path) {
                         Ok(jpeg) => olo_kit::clipboard::write(olo_kit::ClipboardItem::from_entries(vec![olo_kit::ClipboardEntry::Image(olo_kit::Image::from_bytes(olo_kit::ImageFormat::Jpeg, jpeg))])),
                         Err(e) => eprintln!("olo-camera: {}: {e}", path.display()),
@@ -1794,6 +1852,7 @@ impl Camera {
                 if self.recording.is_some() {
                     self.stop_recording(cx);
                 }
+                self.cancel_start();
                 if self.saving_any() {
                     self.quitting = true;
                 } else {
@@ -1812,7 +1871,9 @@ impl Camera {
 /// The window gone: its recording finished, its camera off.
 impl Drop for Camera {
     fn drop(&mut self) {
-        if let Some(Err(e)) = self.finish_now() {
+        if let Some(Err(e)) = self.finish_now()
+            && e != CANCELLED
+        {
             eprintln!("olo-camera: the video couldn't be finished: {e}");
         }
         if let Some(p) = &self.photo_saving {
@@ -1842,17 +1903,16 @@ fn default_microphone(stand_in: bool) -> Option<MicChoice> {
 
 /// Makes a video's file and starts recording into it (on a worker). A
 /// stand-in camera's video takes its sound from a stand-in sound server
-/// or has none, never the computer's microphone. A start that fails
-/// leaves no file.
-fn start_video(to: Option<PathBuf>, size: (u32, u32), sound: Microphone, mirrored: bool, stand_in: bool, trouble: impl Fn(String) + Send + 'static) -> Started {
+/// or has none, never the computer's microphone. The file has no name
+/// until the video is finished, so a start that fails or is cancelled
+/// leaves nothing.
+fn start_video(to: Option<PathBuf>, size: (u32, u32), sound: Microphone, mirrored: bool, stand_in: bool, cancelled: &AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Started {
     let sound = match sound {
         Microphone::Default | Microphone::Named(_) if stand_in && !olo_system::audio::stand_in() => Microphone::Off("stand-in cameras record no sound from the computer's own microphone".into()),
         sound => sound,
     };
-    let (path, file) = new_file(to, "VIDEOS", "Videos", "Video", "mp4")?;
-    Recording::start(path.clone(), file, size, sound, mirrored, trouble).inspect_err(|_| {
-        let _ = std::fs::remove_file(&path);
-    })
+    let file = new_file(to, "VIDEOS", "Videos", "Video", "mp4")?;
+    Recording::start(file, size, sound, mirrored, cancelled, trouble)
 }
 
 /// `frame`'s middle square, flipped left to right when `mirrored`, at
@@ -1931,13 +1991,13 @@ fn open_in_viewer(path: &Path) {
     }
 }
 
-/// A file made new for a capture: `to` if asked, else in the user folder
-/// `folder`, named for now ("Photo 2026-12-12 at 14.03.22.jpg"), with
-/// " (2)" and on where that is taken.
-pub fn new_file(to: Option<PathBuf>, folder: &str, fallback: &str, what: &str, extension: &str) -> Result<(PathBuf, std::fs::File), String> {
-    let create = |p: &Path| std::fs::OpenOptions::new().write(true).create_new(true).open(p);
+/// A file for a capture, named once the capture is whole
+/// ([`Provisional`]): `to` if asked (refused now if a file has that name),
+/// else in the user folder `folder`, named for now ("Photo 2026-12-12 at
+/// 14.03.22.jpg"), with " (2)" and on where that is taken.
+fn new_file(to: Option<PathBuf>, folder: &str, fallback: &str, what: &str, extension: &str) -> Result<Provisional, String> {
     if let Some(to) = to {
-        return create(&to).map(|f| (to.clone(), f)).map_err(|e| format!("{}: {e}", to.display()));
+        return Provisional::at(to);
     }
     let dir = user_folder(folder, fallback);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -1947,23 +2007,15 @@ pub fn new_file(to: Option<PathBuf>, folder: &str, fallback: &str, what: &str, e
     // SAFETY: localtime_r reads `t` and fills `tm`, both ours.
     unsafe { libc::localtime_r(&t, &mut tm) };
     let stem = format!("{what} {:04}-{:02}-{:02} at {:02}.{:02}.{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
-    for n in 1..1000 {
-        let name = if n == 1 { format!("{stem}.{extension}") } else { format!("{stem} ({n}).{extension}") };
-        let path = dir.join(name);
-        match create(&path) {
-            Ok(f) => return Ok((path, f)),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-        }
-    }
-    Err(format!("{}: no free name for {stem}", dir.display()))
+    Provisional::in_folder(dir, stem, extension)
 }
 
 /// `frame` as a JPEG in a new file, flipped left to right when
-/// `mirrored`.
+/// `mirrored`; the file is named once it is written whole.
 fn save_photo(frame: &Frame, mirrored: bool, to: Option<PathBuf>) -> Result<PathBuf, String> {
     use std::io::Write as _;
-    let (path, file) = new_file(to, "PICTURES", "Pictures", "Photo", "jpg")?;
+    let made = new_file(to, "PICTURES", "Pictures", "Photo", "jpg")?;
+    let file = made.file();
     let mut rgb = Vec::with_capacity(frame.width as usize * frame.height as usize * 3);
     for row in frame.bgra.chunks_exact(frame.width as usize * 4) {
         let pixels = row.as_chunks::<4>().0;
@@ -1973,18 +2025,12 @@ fn save_photo(frame: &Frame, mirrored: bool, to: Option<PathBuf>) -> Result<Path
             rgb.extend(pixels.iter().flat_map(|p| [p[2], p[1], p[0]]));
         }
     }
-    let written = (|| -> Result<(), String> {
-        let mut w = std::io::BufWriter::new(&file);
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut w, 92).encode(&rgb, frame.width, frame.height, image::ExtendedColorType::Rgb8).map_err(|e| e.to_string())?;
-        w.flush().map_err(|e| e.to_string())?;
-        drop(w);
-        file.sync_all().map_err(|e| e.to_string())
-    })();
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&path);
-        return Err(e);
-    }
-    Ok(path)
+    let mut w = std::io::BufWriter::new(file);
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut w, 92).encode(&rgb, frame.width, frame.height, image::ExtendedColorType::Rgb8).map_err(|e| e.to_string())?;
+    w.flush().map_err(|e| e.to_string())?;
+    drop(w);
+    file.sync_all().map_err(|e| e.to_string())?;
+    made.name()
 }
 
 /// A command line's answer: the file, its size, a video's length, whether

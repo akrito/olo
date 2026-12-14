@@ -463,6 +463,25 @@ impl Reactor {
                     log::error!("unknown stream: {channel}");
                 }
             }
+            // Olo: a record stream moved to another source, or ended by the
+            // server, is told to its sink, here in order with its data. Both
+            // commands name the stream by its channel (PulseAudio and
+            // PipeWire send the channel in the moved command's
+            // `stream_index`).
+            protocol::Command::RecordStreamMoved(moved) => {
+                if let Some(stream) = state.record_streams.get_mut(&moved.stream_index) {
+                    stream.sink.moved(&moved);
+                } else {
+                    log::error!("unknown stream: {}", moved.stream_index);
+                }
+            }
+            protocol::Command::RecordStreamKilled(channel) => {
+                if let Some(stream) = state.record_streams.get_mut(&channel) {
+                    stream.sink.killed();
+                } else {
+                    log::error!("unknown stream: {channel}");
+                }
+            }
             _ => log::debug!("ignoring unexpected command: {cmd:?}"),
         }
     }

@@ -83,7 +83,8 @@ pub enum Source {
     /// A stand-in for each file in a folder, `OLO_CAMERA_FAKE=/a/folder`.
     /// The file's name is the camera's key and node, its first line the
     /// camera's name. A line `refuse: busy` (or `denied`, `unreadable`,
-    /// `bandwidth`) makes opening it fail as a real camera would.
+    /// `bandwidth`) makes opening it fail as a real camera would; with
+    /// `refuse: frames` it opens but sends no frame until it is unplugged.
     /// Removing the file unplugs the camera and ends its stream. While a
     /// stand-in streams, its file is locked (`flock`), so a second
     /// program finds it busy, and a file `.KEY.streaming` is beside it,
@@ -261,7 +262,7 @@ fn open_stand_in(dir: &Path, id: Option<&str>, want: (u32, u32)) -> Result<Camer
     }
     let mark = dir.join(format!(".{}.streaming", s.info.key));
     let _ = File::create(&mark);
-    let held = Held { file: Some(file), path: s.path, mark };
+    let held = Held { file: Some(file), path: s.path, mark, frames: s.refuse.as_deref() != Some("frames") };
     Ok(Camera { info: s.info, format: "fake".into(), width: want.0, height: want.1, source: Feed::Fake { started: Instant::now(), shown: 0, held: Some(held) } })
 }
 
@@ -271,6 +272,8 @@ struct Held {
     file: Option<File>,
     path: PathBuf,
     mark: PathBuf,
+    /// It sends frames (not one with `refuse: frames`).
+    frames: bool,
 }
 
 impl Drop for Held {
@@ -833,6 +836,12 @@ impl Camera {
                 }
             }
             Feed::Fake { started, shown, held } => {
+                if let Some(Held { file: Some(file), path, frames: false, .. }) = held {
+                    // (A frame time at a time, looking for the unplug.)
+                    while still_there(file, path) {
+                        std::thread::sleep(Duration::from_secs_f64(1.0 / 30.0));
+                    }
+                }
                 if let Some(Held { file: Some(file), path, .. }) = held
                     && !still_there(file, path)
                 {

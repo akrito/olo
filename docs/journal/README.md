@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### Camera: a video with no picture is not saved
+
+*10:24* — A video the camera sent no frame for leaves no file, and Camera says so. Photos and videos are written without a name and named only once whole, so a capture that fails or is given up leaves nothing.
+
+![Camera: a video with no picture is not saved](2026-12-14/102450-camera-a-video-with-no-picture-is-not-saved.png)
+
 ### Camera: another program's countdown waits at its first number until app_server shows it
 
 *07:39* — Camera's window is partly off the display, so app_server's olo_surface_sight_v1 watch says it is off screen. The countdown stays at 3 and doesn't count. If the window doesn't come into sight within 15 seconds, the request is cancelled.

@@ -83,6 +83,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                 info!(module = ss.module, "screen saver started");
                 self.lock.over = Some(id.clone());
                 self.saver.client = Some((id, gone));
+                // (Windows programs watch are lost as it starts.)
+                self.sight_tick();
                 self.saver.grace_until = deliberate.then(|| Instant::now() + GRACE);
                 self.power_changed();
             }

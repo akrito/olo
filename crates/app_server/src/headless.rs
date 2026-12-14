@@ -1016,7 +1016,8 @@ fn render_frame(state: &mut AnvilState<HeadlessData>, index: usize) -> bool {
                 // So do the windows programs watch (a mirror's frames
                 // don't count).
                 if source.is_none() {
-                    let drawn = state.sight_drawn(output);
+                    let mut drawn = state.sight_drawn(output);
+                    drawn.confirm(&states);
                     state.sight_presented(drawn, frame_target.into());
                 }
             }

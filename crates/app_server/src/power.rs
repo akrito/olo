@@ -943,6 +943,11 @@ impl<B: Backend> AnvilState<B> {
                 info!(?idle, "would sleep now (not the session)");
             }
         }
+        // (A window programs watch is lost as the displays fall asleep:
+        // input could wake them before the next tick.)
+        if went_dark {
+            self.sight_tick();
+        }
         if display_asleep {
             self.stop_screen_saver();
         } else if saver.enabled && saver.run_minutes > 0 && idle >= minutes(saver.run_minutes) {
@@ -1089,7 +1094,17 @@ impl<B: Backend> AnvilState<B> {
         let default = panels.iter().find(|o| self.power.default_panel(&o.name()));
         for output in &panels {
             let dark = self.power.lid_closed || (self.power.panel_off && Some(output) == default);
-            self.backend_data.set_output_on(output, !dark);
+            self.set_output_on(output, !dark);
+        }
+    }
+
+    /// `output` switched on or off. Switched off, a window shown on it
+    /// that programs watch is lost at once (`sight_tick`): on again
+    /// before the next tick, it would have been missed.
+    pub fn set_output_on(&mut self, output: &smithay::output::Output, on: bool) {
+        self.backend_data.set_output_on(output, on);
+        if !on {
+            self.sight_tick();
         }
     }
 

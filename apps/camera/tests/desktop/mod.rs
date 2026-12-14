@@ -159,6 +159,8 @@ impl Desktop {
 /// is ended.
 pub struct Sound {
     child: Child,
+    /// Where the test tells it to move or unplug a stream ([`Sound::tell`]).
+    commands: std::process::ChildStdin,
     pub socket: PathBuf,
     lines: Receiver<String>,
     deadline: Instant,
@@ -177,8 +179,9 @@ impl Sound {
     pub fn start(socket: &Path, env: &[(&str, &str)], deadline: Instant) -> Option<Sound> {
         let program = built("olo-fakesound")?;
         let mut command = Command::new(program);
-        command.arg(socket).env_clear().envs(env.iter().copied()).stdout(Stdio::null()).stderr(Stdio::piped());
+        command.arg(socket).env_clear().envs(env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
         let mut child = command.spawn().expect("olo-fakesound starts");
+        let commands = child.stdin.take().unwrap();
         let err = child.stderr.take().unwrap();
         let (tx, lines) = mpsc::channel();
         std::thread::spawn(move || {
@@ -186,7 +189,7 @@ impl Sound {
                 let _ = tx.send(line);
             }
         });
-        let sound = Sound { child, socket: socket.to_owned(), lines, deadline };
+        let sound = Sound { child, commands, socket: socket.to_owned(), lines, deadline };
         sound.until("listening", |l| l.starts_with("fakesound: listening"));
         Some(sound)
     }
@@ -213,6 +216,13 @@ impl Sound {
     /// The lines it has said since the last look.
     pub fn said(&self) -> Vec<String> {
         self.lines.try_iter().collect()
+    }
+
+    /// A command for it, a line: `move SOURCE` moves the record streams
+    /// that allow it to that source, `unplug SOURCE` ends the source's.
+    pub fn tell(&mut self, command: &str) {
+        self.commands.write_all(format!("{command}\n").as_bytes()).unwrap();
+        self.commands.flush().unwrap();
     }
 }
 

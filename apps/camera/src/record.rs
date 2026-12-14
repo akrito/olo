@@ -5,7 +5,6 @@
 //! for longer.
 
 use std::{
-    fs::File,
     path::PathBuf,
     sync::{
         Arc,
@@ -17,6 +16,8 @@ use std::{
 };
 
 use olo_camera::Frame;
+
+use crate::file::Provisional;
 
 /// Milliseconds: the MP4's ticks.
 const TIMESCALE: u32 = 1000;
@@ -38,9 +39,13 @@ impl Feed {
     }
 }
 
+/// Why a recording given up before it started has none.
+pub const CANCELLED: &str = "The video was cancelled before it started.";
+
 /// A recording under way.
 pub struct Recording {
-    pub path: PathBuf,
+    /// Its file, named once the video is finished with a frame in it.
+    file: Provisional,
     pub started: Instant,
     /// Frames in the file so far.
     pub frames: Arc<AtomicU32>,
@@ -75,21 +80,26 @@ pub struct Saved {
 }
 
 impl Recording {
-    /// Starts a recording into `file` (made new at `path`), `size` as the
-    /// camera streams, its sound from `microphone`, flipped left to right
-    /// when `mirrored`. The feed goes to the camera's thread; dropping it
-    /// ends the recording. `trouble` hears, on another thread, if the
-    /// sound stops reaching the file once it has started. A microphone
-    /// named that isn't there fails it: the person agreed to that one.
-    pub fn start(path: PathBuf, file: File, size: (u32, u32), microphone: Microphone, mirrored: bool, trouble: impl Fn(String) + Send + 'static) -> Result<(Recording, Feed), String> {
+    /// Starts a recording into `file`, `size` as the camera streams, its
+    /// sound from `microphone`, flipped left to right when `mirrored`.
+    /// The feed goes to the camera's thread; dropping it ends the
+    /// recording. `trouble` hears, on another thread, if the sound stops
+    /// reaching the file once it has started. A microphone named that
+    /// isn't there fails it: the person agreed to that one. Once
+    /// `cancelled` is set, no microphone is opened and nothing starts.
+    pub fn start(file: Provisional, size: (u32, u32), microphone: Microphone, mirrored: bool, cancelled: &AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<(Recording, Feed), String> {
         let (w, h) = size;
         let mut encoder = olo_video::H264::for_camera(w, h, 30)?;
         encoder.mirror(mirrored);
-        let mut mp4 = olo_video::Mp4::create_in(file, w, h, TIMESCALE, olo_video::Codec::H264).map_err(|e| e.to_string())?;
+        let writer = file.file().try_clone().map_err(|e| e.to_string())?;
+        let mut mp4 = olo_video::Mp4::create_in(writer, w, h, TIMESCALE, olo_video::Codec::H264).map_err(|e| e.to_string())?;
         mp4.mark_olo();
+        if cancelled.load(Ordering::SeqCst) {
+            return Err(CANCELLED.into());
+        }
         let started = Instant::now();
         let named = match &microphone {
-            Microphone::Off(why) => return Self::begin(path, encoder, mp4, started, None, Some(why.clone()), mirrored),
+            Microphone::Off(why) => return Self::begin(file, encoder, mp4, started, None, Some(why.clone()), mirrored),
             Microphone::Default => None,
             Microphone::Named(mic) => {
                 // (The sound server could quietly take the default for a
@@ -106,12 +116,19 @@ impl Recording {
             Err(e) if named.is_some() => return Err(format!("the microphone the person agreed to couldn't be opened: {e}")),
             Err(e) => (None, Some(e)),
         };
-        Self::begin(path, encoder, mp4, started, sound, silent, mirrored)
+        // (Cancelled while the microphone opened: closed again at once.)
+        if cancelled.load(Ordering::SeqCst) {
+            if let Some(s) = sound {
+                s.finish();
+            }
+            return Err(CANCELLED.into());
+        }
+        Self::begin(file, encoder, mp4, started, sound, silent, mirrored)
     }
 
     /// The recorder's thread started, with the sound found.
     fn begin(
-        path: PathBuf,
+        file: Provisional,
         encoder: olo_video::H264,
         mp4: olo_video::Mp4,
         started: Instant,
@@ -123,14 +140,21 @@ impl Recording {
         let frames = Arc::new(AtomicU32::new(0));
         let counted = frames.clone();
         let worker = std::thread::Builder::new().name("camera-recording".into()).spawn(move || encode(rx, encoder, mp4, sound, &counted)).map_err(|e| e.to_string())?;
-        Ok((Recording { path, started, frames, silent, mirrored, worker }, Feed { frames: tx }))
+        Ok((Recording { file, started, frames, silent, mirrored, worker }, Feed { frames: tx }))
     }
 
-    /// Waits for the file to be finished (its feed dropped first).
+    /// Waits for the file to be finished (its feed dropped first), and
+    /// names it: a video with no frame has none, and leaves nothing.
     pub fn finish(self) -> Result<Saved, String> {
-        let Recording { path, frames, mirrored, worker, .. } = self;
-        worker.join().map_err(|_| "the recorder stopped".to_owned())??;
-        let seconds = if frames.load(Ordering::Relaxed) > 0 { olo_video::read::Video::open(&path).map(|v| v.seconds()).unwrap_or_default() } else { 0.0 };
+        let Recording { file, frames, mirrored, worker, .. } = self;
+        let finished = worker.join().map_err(|_| "the recorder stopped".to_owned())?;
+        // (Said before the encoder's own complaint about an empty video.)
+        if frames.load(Ordering::Relaxed) == 0 {
+            return Err("the camera gave no picture before the video ended".into());
+        }
+        finished?;
+        let path = file.name()?;
+        let seconds = olo_video::read::Video::open(&path).map(|v| v.seconds()).unwrap_or_default();
         Ok(Saved { path, seconds, mirrored })
     }
 }

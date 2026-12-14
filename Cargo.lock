@@ -8035,6 +8035,7 @@ dependencies = [
  "olo-crash",
  "olo-preview",
  "olo-sync",
+ "olo-system",
  "pulseaudio",
  "tempfile",
 ]

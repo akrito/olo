@@ -27,7 +27,6 @@ use desktop::{Desktop, Sound, voice_listening};
 use olo_protocol::{Frame, Reply, Request};
 use watch::{Watch, on};
 
-
 struct Rig {
     dir: tempfile::TempDir,
     /// app_server, as the test has it answer.
@@ -154,6 +153,13 @@ impl Rig {
 /// Whether the window shows a node of `role` named `name`.
 fn has(now: &[(String, String, bool)], role: &str, name: &str) -> bool {
     now.iter().any(|(r, n, _)| r == role && n == name)
+}
+
+/// A second or more of the video recorded, as its clock says: at the
+/// stand-in's 30 frames a second, frames in it. (Its file has its name
+/// only once it is finished.)
+fn recorded_a_second(rig: &Rig, pid: u32) -> bool {
+    rig.shown(pid).iter().any(|(r, n, _)| r == "Status" && n.starts_with("Recording ") && n != "Recording 0:00")
 }
 
 /// The window's place on `desktop`, most of it past the display's right
@@ -344,7 +350,7 @@ fn a_recording_keeps_its_camera_and_its_end() {
     watch.until("the first camera on", || on(&cams, "a"));
     // (It counts down, then records.)
     assert_eq!(rig.ask(pid, serde_json::json!({ "invoke": "record" }))["ok"], true);
-    watch.until("frames in the video", || only_file(&videos).and_then(|v| std::fs::metadata(v).ok()).is_some_and(|m| m.len() > 20_000));
+    rig.until_asked("a second recorded", |rig| recorded_a_second(rig, pid));
 
     watch.forget();
     rig.ask(pid, serde_json::json!({ "invoke": "camera:b" }));
@@ -371,6 +377,53 @@ fn a_recording_keeps_its_camera_and_its_end() {
     let kept: serde_json::Value = std::fs::read_to_string(rig.path("home/state/olo/camera.json")).map_or(serde_json::Value::Null, |s| serde_json::from_str(&s).unwrap());
     assert_ne!(kept["camera"], "b", "the camera Camera opens next time: {kept}");
     assert!(kept["unmirrored"].as_array().is_none_or(Vec::is_empty), "Mirror Preview still on: {kept}");
+}
+
+/// A photo is under way from its shutter until it is saved. Meanwhile
+/// another camera isn't opened (the photo would be lost with the first),
+/// and closing the window waits for it. A camera that stops before it
+/// gives the picture ends the wait: the window closes, with no photo.
+#[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
+fn a_photo_holds_its_camera_until_it_is_saved_or_the_camera_stops() {
+    let rig = Rig::new();
+    let Some(desktop) = rig.desktop(None) else { return };
+    // (A camera that opens but sends no picture: the photo waits.)
+    std::fs::write(rig.path("cams/a"), "Test Camera\nrefuse: frames\n").unwrap();
+    std::fs::write(rig.path("cams/b"), "Other Camera\n").unwrap();
+    let (cams, pictures) = (rig.path("cams"), rig.path("home/Pictures"));
+    let watch = rig.watch(&[&cams]);
+    let camera = rig.camera_on(&desktop, &[]);
+    let pid = camera.pid();
+    watch.until("the camera on", || on(&cams, "a"));
+    assert_eq!(rig.ask(pid, serde_json::json!({ "invoke": "take-photo" }))["ok"], true);
+    // (The count, then the shutter: Take Photo is back, and off while
+    // the photo is under way.)
+    rig.until_asked("the shutter", |rig| rig.shown(pid).iter().any(|(r, n, enabled)| r == "Button" && n == "Take Photo" && !enabled));
+
+    rig.ask(pid, serde_json::json!({ "invoke": "camera:b" }));
+    rig.ask(pid, serde_json::json!({ "invoke": "close" }));
+    let now = rig.shown(pid);
+    assert!(has(&now, "Button", "Take Photo"), "the window waits for the photo: {now:?}");
+    std::fs::remove_file(cams.join("a")).unwrap();
+    assert!(camera.ended().1.success());
+    assert!(!watch.was_created(".b.streaming"), "the other camera never came on");
+    assert!(std::fs::read_dir(&pictures).unwrap().next().is_none(), "no photo, and nothing of one");
+}
+
+/// A video the camera gave no picture for is no video: the command line
+/// says so, and nothing is left where it was asked for.
+#[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
+fn a_video_without_a_picture_leaves_no_file() {
+    let rig = Rig::new();
+    let Some(desktop) = rig.desktop(None) else { return };
+    std::fs::write(rig.path("cams/a"), "Test Camera\nrefuse: frames\n").unwrap();
+    let to = rig.path("out/video.mp4");
+    std::fs::create_dir(rig.path("out")).unwrap();
+    let said = rig.camera_on(&desktop, &["--video", "--seconds", "1", "--to", to.to_str().unwrap()]).answer();
+    assert!(said["error"].as_str().is_some_and(|e| e.contains("no picture")), "{said}");
+    assert!(std::fs::read_dir(rig.path("out")).unwrap().next().is_none(), "nothing left of the video");
 }
 
 /// The command line uses the camera chosen in Camera unless `--camera`
@@ -479,7 +532,9 @@ fn a_capture_counts_down_only_in_sight() {
 /// whole video. With voice processing on, the confirmation says so, and
 /// the video records that microphone rather than the voice service's
 /// source, and keeps it when the default microphone changes as it
-/// records.
+/// records. Asked to move it, the sound server leaves it where it is;
+/// unplugged, the window says the sound stopped, and no other
+/// microphone takes its place.
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server and olo-fakesound built"]
 fn a_video_records_the_microphone_the_person_confirmed() {
@@ -491,11 +546,12 @@ fn a_video_records_the_microphone_the_person_confirmed() {
     }
     let rig = Rig::new();
     let Some(desktop) = rig.desktop(Some(serde_json::json!({ "camera": { "confirm_on_screen": true } }))) else { return };
-    let Some(sound) = Sound::start(&rig.path("sound.sock"), &[("FAKESOUND_MICS", "2"), ("FAKESOUND_VOICE", "1")], rig.deadline) else { return };
+    let Some(mut sound) = Sound::start(&rig.path("sound.sock"), &[("FAKESOUND_MICS", "2"), ("FAKESOUND_VOICE", "1")], rig.deadline) else { return };
     let server = format!("unix:{}", sound.socket.display());
     voice_listening(&rig.path("run"), "fake-mic");
     let to = rig.path("video.mp4");
-    let recording = rig.start(rig.on(&desktop, &["--video", "--seconds", "3", "--to", to.to_str().unwrap()]).env("PULSE_SERVER", &server));
+    // (Long enough to outlast the test, which stops it.)
+    let recording = rig.start(rig.on(&desktop, &["--video", "--seconds", "60", "--to", to.to_str().unwrap()]).env("PULSE_SERVER", &server));
     let pid = recording.pid();
 
     let without = "The microphone is recorded without voice processing.";
@@ -504,7 +560,7 @@ fn a_video_records_the_microphone_the_person_confirmed() {
     assert!(asked.contains("Fake Microphone"), "the microphone the voice service listens to: {asked}");
     // (OK, the alert's default button.)
     desktop.press_return();
-    let mut said = sound.until("record stream", |l| l.contains(": record "));
+    let mut said = sound.until("record stream", |l| l.contains(": record ") && !l.contains("record stream"));
     let moved = Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", "a_video_records_the_microphone_the_person_confirmed"])
         .env("CAMERA_TEST_DEFAULT_MIC", "fake-mic-2")
@@ -514,11 +570,21 @@ fn a_video_records_the_microphone_the_person_confirmed() {
         .unwrap();
     assert!(moved.success());
     said.extend(sound.until("the default moved", |l| l.contains("default microphone set to fake-mic-2")));
+    rig.until_asked("a second recorded", |rig| recorded_a_second(rig, pid));
+    sound.tell("move fake-mic-2");
+    let stays = sound.until("the move refused", |l| l.contains("record stream") && l.contains("fake-mic"));
+    assert!(stays.last().is_some_and(|l| l.contains("stays on fake-mic:")), "the recording asked not to be moved: {stays:?}");
+    said.extend(stays);
+    sound.tell("unplug fake-mic");
+    said.extend(sound.until("the recording ended", |l| l.contains("ended: fake-mic was unplugged")));
+    rig.until_asked("the window to say the sound stopped", |rig| rig.shown(pid).iter().any(|(_, n, _)| n.contains("The sound stopped reaching the video")));
+    assert_eq!(rig.ask(pid, serde_json::json!({ "invoke": "record" }))["ok"], true);
 
     let answer = recording.answer();
     assert_eq!(answer["path"], to.to_str().unwrap(), "{answer}");
     said.extend(sound.said());
-    let records: Vec<&String> = said.iter().filter(|l| l.contains(": record ")).collect();
+    // (A stream's first line; its later ones say "record stream".)
+    let records: Vec<&String> = said.iter().filter(|l| l.contains(": record ") && !l.contains("record stream")).collect();
     assert_eq!(records.len(), 1, "one recording of the microphone: {records:?}");
     assert!(records[0].contains(" from fake-mic:"), "the confirmed microphone, directly: {records:?}");
 }

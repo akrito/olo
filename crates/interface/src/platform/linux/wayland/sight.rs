@@ -68,6 +68,7 @@ fn hidden(why: WEnum<Hidden>) -> olo_protocol::Hidden {
         WEnum::Value(Hidden::ScreenSaver) => H::ScreenSaver,
         WEnum::Value(Hidden::Locked) => H::Locked,
         WEnum::Value(Hidden::Disconnected) => H::Disconnected,
+        WEnum::Value(Hidden::Moved) => H::Moved,
         _ => H::Covered,
     }
 }

@@ -8072,6 +8072,17 @@ to a card with its own volume). That is how a sound of a set loudness
 microphone the default; a subscribed client is told, and each record
 stream's line names the microphone it records (the default's name when
 it asked for the default). Camera's microphone test uses all three.
+A record stream must ask for a source the server has (a microphone, or
+an output's `.monitor`); any other is refused with `NoEntity`, and the
+reply names the source opened. A test changes the microphones with
+lines on the server's stdin (a terminal's are not read): `move SOURCE`
+moves every microphone's record stream to SOURCE, except those made
+with `no_move`; `force-move SOURCE` moves those too, as a server that
+disregards the flag would; and `unplug SOURCE` ends a `no_move` stream
+on that microphone (`RecordStreamKilled`), moves any other to the
+default, and makes `fake-mic` the default if SOURCE was. Each change is
+said on stderr. `crates/fakesound/tests/fixed_source.rs` uses them on
+`recording::Capture::start_fixed`.
 
 The stand-in accepts any cookie length. PipeWire rejects an empty
 cookie, which used to silence previews and the start-up sound on a
@@ -17045,7 +17056,13 @@ recording's bubble does.
 - **Files.** Photos are JPEGs in Pictures, videos MP4s in Videos, named
   as Screenshot names its recordings (`Photo 2026-12-12 at
   14.03.22.jpg`, `Video 2026-12-12 at 14.03.22.mp4`, with " (2)" after a
-  name already taken). A video is H.264 from OpenH264 at 30 frames a
+  name already taken). Each is written to a file without a name, made
+  in its folder (`O_TMPFILE`; a hidden `.NAME.part` where the file
+  system can't), and named only once it is whole (`apps/camera/src/file.rs`):
+  a capture that fails or is given up leaves nothing, and a finished one
+  never takes the place of a file another program put at its name, nor
+  removes it. A video the camera gave no picture for is not saved, and
+  says so. A video is H.264 from OpenH264 at 30 frames a
   second, each frame lasting until the next comes, with the microphone in
   AAC through `olo_video::sound`. The encoder runs in OpenH264's camera
   mode, held to the bitrate `olo_video::bitrate` gives (6.2 Mbit/s at
@@ -17060,7 +17077,14 @@ recording's bubble does.
   happens. Stop finishes the file on a worker, so the window keeps
   answering, and "Saving the video…" shows meanwhile. Closing the
   window or quitting right after Stop waits for the file to be finished,
-  then the window goes. Edit ▸ Copy copies the last photo.
+  then the window goes. A photo is under way from its shutter: the
+  camera's thread hands its next frame straight to a worker that saves
+  it (`stream::Shared::want`), and until the file is saved the shutter,
+  the Camera menu, closing, quitting and the window going out of sight
+  wait for it. A camera that stops first ends the wait, with no photo.
+  A video still starting when the window closes or the program quits is
+  given up: its microphone isn't opened, and nothing is left of it.
+  Edit ▸ Copy copies the last photo.
 - **When the camera is on.** Only while the window is shown. Closing the
   window, minimizing it or leaving its workspace ends the stream
   (`View::window_shown`, from xdg_toplevel's `suspended` state), so the
@@ -17125,7 +17149,14 @@ recording's bubble does.
   cancelled because Camera's window was out of sight. Once a video
   records, the window may be covered; Stop stays where it is. A video
   records from the microphone the alert named, directly, for the whole
-  video, whatever the default does (`record::Microphone::Named`). With
+  video, whatever the default does (`record::Microphone::Named`). The
+  sound server is asked not to move that recording, and the recording
+  fails unless the server's reply names that microphone
+  (`olo_video::sound::Sound::start_from`,
+  `olo_system::recording::Capture::start_fixed`). If the server moves
+  the recording anyway or the microphone is unplugged, the sound stops
+  there, never another microphone's, and Camera hears why
+  (`record::Recording::start`'s `trouble`). With
   voice processing on, the alert says the microphone is recorded
   without it: the processed source follows the default, which can
   move. The recording fails, with why, if that microphone is gone. With
@@ -17141,7 +17172,11 @@ recording's bubble does.
   tests), app_server not saying within 15 seconds that the person sees
   the window, or the window out of sight once the alert is up. It is
   also refused when the person cancels or declines, closes the window
-  first, or the camera hasn't opened within 15 seconds. A socket request
+  first, Camera can't show its alert, or the camera hasn't opened
+  within 15 seconds. What comes back from a worker or an alert (the
+  microphone looked up, the person's answer, a recording started)
+  carries the number of the request or stream it is for, so a late one
+  never acts on the request or camera after it. A socket request
   while another is pending, a video records or a capture is being saved
   is not taken (its `ok` is false): the shutter and File ▸ Take Photo
   and Start Recording are disabled until the save is done. Stop
@@ -17151,7 +17186,8 @@ recording's bubble does.
   and a video starting, included), and an upgrade waits for it
   (`olo_kit::upgrade_waits_while`). If the program
   re-executes anyway (app_server restarting), `save_state` finishes the
-  recording, waits for what is being saved (at most 1.8 s) and keeps the
+  recording, gives up one still starting, waits for what is being saved
+  (at most 1.8 s) and keeps the
   command line's request in the state handed over: one that ended is
   answered by the program that comes back, which prints the same JSON
   and captures nothing, and one not yet captured starts again from its
@@ -17198,6 +17234,8 @@ recording's bubble does.
   `OLO_CAMERA_FAKE` makes each file there a stand-in: the file's name is
   its key, its first line its name, and a line `refuse: busy`,
   `denied`, `unreadable` or `bandwidth` makes opening it fail that way.
+  With `refuse: frames` it opens but sends no frame until it is
+  unplugged, for a photo or video that waits on the camera.
   A stand-in streams a moving pattern at the size asked for while it
   holds a lock on its file (another program holding it is "busy") and
   keeps a file `.KEY.streaming` beside it, removed after the lock is let

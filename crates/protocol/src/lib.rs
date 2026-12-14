@@ -1758,7 +1758,8 @@ pub struct Frame {
 pub enum Hidden {
     /// app_server shows no window with this surface now.
     NoWindow,
-    /// The window hasn't drawn its first frame yet.
+    /// The window hasn't drawn its first frame yet, or the frame didn't
+    /// draw it.
     NotDrawn,
     Minimized,
     /// Rolled up to its tab.
@@ -1767,7 +1768,8 @@ pub enum Hidden {
     Away,
     /// Another tab of its group is in front.
     BehindTab,
-    /// Another window, a panel or Focus mode's window is over it.
+    /// Another window, a panel, a menu (another window's, a panel's or
+    /// the desktop's) or Focus mode's window is over it.
     Covered,
     /// The overview, Twitcher, keyboard hints or the upgrade's veil is
     /// drawn over the windows.
@@ -1780,6 +1782,8 @@ pub enum Hidden {
     Locked,
     /// The display it was seen on was disconnected.
     Disconnected,
+    /// It moved to another display after it was shown.
+    Moved,
 }
 
 /// Where windows go on a display (`Reply::UsableAreas`), in the
