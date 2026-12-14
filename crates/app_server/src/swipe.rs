@@ -430,9 +430,12 @@ fn slide_mut<T>(output: &str, f: impl FnOnce(&mut Slide) -> T) -> Option<T> {
 impl<B: Backend + 'static> AnvilState<B> {
     /// `fingers` put down to swipe, by `hand`. One still going on,
     /// another hand's (a touchpad never sends two, but an agent can), is
-    /// called off and its hand's moves and lift do nothing more. Over what
-    /// holds the pointer or the screen ([`Self::swipe_taken`]) the swipe
-    /// is the window's from the start, as it comes.
+    /// called off and its hand's moves and lift do nothing more. Behind
+    /// the lock screen it is no one's, even once unlocked before the
+    /// fingers lift: the pointer's focus is still the window it was over
+    /// when the screen locked. Over what else holds the pointer or the
+    /// screen ([`Self::swipe_taken`]) the swipe is the window's from the
+    /// start, as it comes.
     pub fn swipe_begin(&mut self, fingers: u32, time: InputTime, hand: Hand) {
         self.stop_glide();
         if self.swipe.is_some() {
@@ -441,7 +444,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.swipe_hand = Some(hand);
         self.swipe_moves.begin(time);
         let serial = SCOUNTER.next_serial();
-        self.swipe = Some(if self.swipe_taken() {
+        self.swipe = Some(if self.lock.locked() {
+            Swipe::Kept
+        } else if self.swipe_taken() {
             let pointer = self.pointer.clone();
             pointer.gesture_swipe_begin(self, &GestureSwipeBeginEvent { serial, time, fingers });
             Swipe::Window
@@ -617,9 +622,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
             return match (y < 0.0, out) {
                 // (Not in Olo Rescue, whose workspace is its own and where
-                // the Overview's shortcut isn't taken either: kept, so it
+                // the Overview's shortcut isn't taken either:
+                // `hold_overview` refuses, and the swipe is kept, so it
                 // reaches no window.)
-                (true, false) if self.rescue.is_some() => Swipe::Kept,
                 (true, false) | (false, true) => Swipe::Overview { from: self.overview_out(), up: 0.0 },
                 // (Up with it out, or down with it away: nothing to do, and
                 // nothing to a window behind the Overview.)

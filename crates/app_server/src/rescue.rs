@@ -279,6 +279,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             return;
         }
         let t = Instant::now();
+        // (A swipe going on is called off, a window's too: its fingers do
+        // nothing more in Rescue.)
+        self.swipe_interrupted();
         if self.overview.is_some() {
             self.close_overview(None);
         }

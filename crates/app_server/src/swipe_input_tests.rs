@@ -2,8 +2,9 @@
 //! them over) on an app_server in this process: what an agent's
 //! synthetic swipes can't show headless. libinput calling a swipe off,
 //! of app_server's and of a window's, the screen locking with the fingers
-//! down, a swipe taken over by another hand, what holds the pointer or
-//! Olo Rescue, and the display sliding not as it was.
+//! down or begun behind it, a swipe taken over by another hand, what
+//! holds the pointer, Olo Rescue, before or during a swipe, and the
+//! display sliding not as it was.
 
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -149,11 +150,34 @@ fn a_touchpads_call_off_lands_and_the_lock_takes_a_swipe() {
     });
 }
 
+/// A swipe begun behind the lock screen reaches no window, not the one
+/// the pointer was over as the screen locked, even once it is unlocked
+/// before the fingers lift. One sent there would fail here.
+#[test]
+fn a_swipe_begun_behind_the_lock_reaches_no_window() {
+    isolated("input_handler::swipe_input_tests::a_swipe_begun_behind_the_lock_reaches_no_window", || {
+        let mut rig = Rig::start();
+        let mut pad = Pad::new();
+        let mut window = Window::on_panel(&mut rig, 0, false);
+        rig.state.synthetic_input(S::Move { x: f64::from(WIDTH / 2), y: f64::from(HEIGHT / 2) });
+        rig.state.cover_screen();
+        pad.begin(&mut rig, 3);
+        smithay::wayland::session_lock::SessionLockHandler::unlock(&mut rig.state);
+        pad.across(&mut rig, 200.0);
+        pad.end(&mut rig, false);
+        assert_eq!(window.take_swipes(&mut rig), [], "a swipe begun behind the lock reached the window under the pointer");
+    });
+}
+
 /// An agent that owns its input and goes mid-swipe calls its swipe off:
 /// the workspace it held past half goes back. When the person's touchpad
 /// began a swipe after the agent's, the agent going calls off nothing of
-/// the person's, which lands where the fingers take it. An owner's going
-/// that landed its swipe, or called off the touchpad's, would fail here.
+/// the person's, which lands where the fingers take it. When another
+/// agent that owns its input took the swipe over, the first one's late
+/// lift leaves it the second's, whose going still calls it off. An
+/// owner's going that landed its swipe, called off the touchpad's, or
+/// left a slide held halfway after a late lift took it from its owner,
+/// would fail here.
 #[test]
 fn an_agent_going_calls_off_only_its_own_swipe() {
     isolated("input_handler::swipe_input_tests::an_agent_going_calls_off_only_its_own_swipe", || {
@@ -174,6 +198,19 @@ fn an_agent_going_calls_off_only_its_own_swipe() {
         agent.end(&mut rig);
         pad.end(&mut rig, false);
         assert_eq!(rig.state.showing(&panel), 1, "the agent's going called off the touchpad's swipe");
+
+        rig.state.switch_workspace_on(&panel, 0);
+        let (mut first, mut second) = (Agent::connect(), Agent::connect());
+        first.ask(&mut rig, &Request::OwnInput);
+        second.ask(&mut rig, &Request::OwnInput);
+        first.ask(&mut rig, &Request::Synthetic { events: vec![S::SwipeBegin { fingers: 4 }] });
+        second.ask(&mut rig, &Request::Synthetic { events: vec![S::SwipeBegin { fingers: 4 }, S::SwipeMove { dx: -0.75 * WORKSPACE_TRAVEL, dy: 0.0, ms: None }] });
+        first.ask(&mut rig, &Request::Synthetic { events: vec![S::SwipeEnd { cancelled: false, ms: None }] });
+        second.end(&mut rig);
+        let held = crate::swipe::sliding(&panel.name()) && !crate::swipe::settling();
+        assert!(rig.state.swipe.is_none() && !held, "an owner's going after another's late lift left its slide held");
+        assert_eq!(rig.state.showing(&panel), 0);
+        first.end(&mut rig);
     });
 }
 
@@ -331,6 +368,36 @@ fn a_swipe_does_nothing_over_a_press_rescue_or_a_held_window() {
     });
 }
 
+/// Olo Rescue entered while a swipe goes on calls it off. Three fingers
+/// that began opening the Overview and go on up open no Overview in
+/// Rescue, and a window's swipe reaches the window called off, so it
+/// makes no Back or Forward behind Rescue. An Overview opened again in
+/// Rescue, or a window's swipe that went on into it, would fail here.
+#[test]
+fn entering_rescue_calls_a_swipe_off() {
+    isolated("input_handler::swipe_input_tests::entering_rescue_calls_a_swipe_off", || {
+        let mut rig = Rig::start();
+        let mut pad = Pad::new();
+        let mut window = Window::on_panel(&mut rig, 0, false);
+        rig.state.synthetic_input(S::Move { x: f64::from(WIDTH / 2), y: f64::from(HEIGHT / 2) });
+        pad.begin(&mut rig, 3);
+        pad.across(&mut rig, 200.0);
+        rig.state.enter_rescue();
+        pad.across(&mut rig, 100.0);
+        pad.end(&mut rig, false);
+        assert_eq!(window.take_swipes(&mut rig), [(3, 200.0, true)], "a window's swipe went on into Rescue");
+        rig.state.leave_rescue();
+
+        pad.begin(&mut rig, 3);
+        pad.moved(&mut rig, 0.0, -0.25 * OVERVIEW_TRAVEL);
+        assert!(rig.state.overview.is_some());
+        rig.state.enter_rescue();
+        pad.moved(&mut rig, 0.0, -0.5 * OVERVIEW_TRAVEL);
+        pad.end(&mut rig, false);
+        assert!(rig.state.overview.as_ref().is_none_or(|o| o.leaving()), "an Overview swipe begun before Rescue opened the Overview in it");
+    });
+}
+
 /// A slide ends when its display isn't as it was: one of the same width
 /// and another height, or the same monitor plugged in again in one pass
 /// (another display on the connector, as like the old one as can be).
@@ -362,5 +429,40 @@ fn another_height_or_the_same_monitor_again_ends_its_slide() {
         rig.state.displays_changed();
         pad.end(&mut rig, false);
         assert_eq!(rig.state.showing(&again), 0, "the same monitor plugged in again was switched by a slide begun before");
+    });
+}
+
+/// A slide ends as its display is set another way in the settings
+/// (`SetSettings`), though it is set back before the fingers lift, and
+/// as its monitor tells who it is late, its own settings taking it to
+/// another scale. The fingers lifting past half after the first switch
+/// nothing, and the second display no longer slides. A slide that
+/// outlived the settings set and back, or a monitor told late, would
+/// fail here.
+#[test]
+fn a_display_set_another_way_ends_its_slide() {
+    isolated("input_handler::swipe_input_tests::a_display_set_another_way_ends_its_slide", || {
+        let mut rig = Rig::start();
+        let mut pad = Pad::new();
+        let panel = rig.panels[0].clone();
+        let mut settings = rig.state.settings.clone();
+        settings.display.scale = 1.0;
+        rig.state.set_settings(settings.clone());
+        pad.begin(&mut rig, 4);
+        pad.across(&mut rig, -0.75 * WORKSPACE_TRAVEL);
+        let mut larger = settings.clone();
+        larger.display.scale = 2.0;
+        rig.state.set_settings(larger);
+        rig.state.set_settings(settings);
+        pad.end(&mut rig, false);
+        assert_eq!(rig.state.showing(&panel), 0, "a display set another way and back was switched by a slide begun before");
+
+        let key = olo_protocol::display_key(&panel.name(), "Test", "Late", "7");
+        rig.state.settings.display.outputs.insert(key, olo_protocol::OutputConfig { scale: Some(2.0), ..Default::default() });
+        pad.begin(&mut rig, 4);
+        pad.across(&mut rig, -0.75 * WORKSPACE_TRAVEL);
+        rig.state.display_identified(&panel, "Test".into(), "Late".into(), "7".into());
+        assert!(!crate::swipe::sliding(&panel.name()), "a display its monitor's settings scaled went on sliding");
+        pad.end(&mut rig, false);
     });
 }

@@ -12970,7 +12970,9 @@ that owns its input and ends mid-swipe calls its swipe off the same way
 the one hand every other connection shares, as their keys and buttons
 are (`tsession` sends each step on a connection of its own). Only that
 hand moves the swipe and ends it, and a move or lift that comes late
-from a hand whose swipe a newer begin took over does nothing. app_server keeps the swipes it uses
+from a hand whose swipe a newer begin took over does nothing: it leaves
+the owner that has the swipe holding it too (`owners_after`), so that
+owner going still calls it off. app_server keeps the swipes it uses
 (workspaces and the Overview, below, "The touchpad") and the window
 under the pointer gets the rest: a kit window takes one of three fingers
 or more, sideways, as the mouse's Back or Forward.
@@ -15918,14 +15920,20 @@ the Overview held down on (`overview_held`: the Overview takes the
 button, so there is no grab), Twitcher, the session paused. The
 workspace springs back, the Overview goes back as it was, and the
 fingers do nothing more until they lift, so nothing switches behind the
-lock. A swipe that begins over one of those is the window's from the
-start. Three fingers up open no Overview in Olo Rescue, as its shortcut
-doesn't. A slide is kept by its display (smithay's `Output`, so another
-monitor on the connector, or the same one plugged in again, is
-another), the display's place and size, and the workspace it began on:
-any of them changed (the display unplugged, mirrored, hidden by the
-lid, moved or resized) ends it at once (`swipe_displays_changed`, once
-the lid's layout is synced), and a lift then switches nothing.
+lock. Olo Rescue, entered, calls off any swipe, a window's too. A swipe
+that begins over one of those is the window's from the start, but not
+behind the lock screen, where it is no one's (the pointer's focus is
+still the window it was over as the screen locked), even once
+unlocked before the fingers lift. Three fingers up open no Overview in
+Olo Rescue, as its shortcut doesn't (`hold_overview` refuses there). A
+slide is kept by its display (smithay's `Output`, so another monitor
+on the connector, or the same one plugged in again, is another), the
+display's place and size, and the workspace it began on: any of them
+changed (the display unplugged, mirrored, hidden by the lid, moved or
+resized, set another way in the settings, or its monitor telling who
+it is late) ends it at once (`swipe_displays_changed`, once the lid's
+layout is synced), and a lift then switches nothing, though the display
+was set back before it.
 The slide is drawn by `render::space_elements` from a thread-local
 (`swipe::drawn`), so the many paths that draw a display need no new
 argument; the full-screen shortcut is skipped while a display slides.

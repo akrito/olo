@@ -2452,6 +2452,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if let Some(ws) = saved.filter(|ws| *ws != was) {
             self.switch_workspace_on(output, ws);
         }
+        self.swipe_displays_changed();
         self.tell_workspaces();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
         self.tell_usable_areas();
@@ -2948,6 +2949,9 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.rehome_windows();
             }
             self.apply_mirroring();
+            // (A slide on a display set another way ends, though it may be
+            // set back before the fingers lift.)
+            self.swipe_displays_changed();
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();
         }

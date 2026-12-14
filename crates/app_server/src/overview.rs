@@ -822,8 +822,12 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// A touchpad swipe's fingers hold it `p` of the way out (0 the
     /// desktop, 1 all out), opening it first if it isn't out or is going
-    /// away: false where it can't be (the screen locked, Twitcher up).
+    /// away: false where it can't be (the screen locked, Twitcher up, Olo
+    /// Rescue, whose workspace is its own).
     pub fn hold_overview(&mut self, p: f64) -> bool {
+        if self.rescue.is_some() {
+            return false;
+        }
         if self.overview.as_ref().is_none_or(Overview::leaving) {
             self.open_overview();
         }
