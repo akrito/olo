@@ -71,6 +71,9 @@ struct State {
     runs: HashMap<libc::pid_t, Key>,
     /// Whether the thread that starts runs is there.
     timer: bool,
+    /// The last turn the scheduler checked while a source was running.
+    #[cfg(test)]
+    checked_ms: Option<i64>,
     /// Counted at each change it is woken for: one made between its look and its wait is
     /// seen as it comes to wait, not lost till its next due.
     woke: u64,
@@ -388,6 +391,8 @@ impl ArmadaEngine {
         }
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let until = self.clock_at() + Duration::from_secs(u64::from(deadline));
+        #[cfg(test)]
+        self.clock_wait_set("pin_source_deadline");
         let mut ended = false;
         loop {
             drain(&mut stdout, &mut out);
@@ -1085,6 +1090,10 @@ fn runs_when_due(weak: &Weak<ArmadaEngine>, sources: &Arc<Sources>) {
             }
         }
         let running = st.known.values().any(|k| k.running.is_some());
+        #[cfg(test)]
+        if running && due.is_empty() {
+            st.checked_ms = Some(now);
+        }
         let ends = next.is_none() && !running;
         if ends {
             st.timer = false;
@@ -1286,24 +1295,53 @@ mod tests {
         eng.hold_clock();
         let b1 = agent_caller(&eng, "site", "b-1");
         pin_made(&eng, &b1, "slow", serde_json::json!({}));
-        assert!(source(&eng, &b1, "slow", set(2, &["sh", "-c", "echo started >> starts; sleep 600 & echo $! > child; wait"])).ok);
+        let script = r#"echo started >> starts
+            case $(wc -l < starts) in
+                1) sleep 600 & echo $! > child; wait ;;
+                2) echo '{"run":2}' ;;
+                *) exit 1 ;;
+            esac"#;
+        assert!(source(&eng, &b1, "slow", set(2, &["sh", "-c", script])).ok);
         let mut sams = Present::open(&eng, &user("sam"), None, None);
-        sams.says(at("site", PlaceTab::Pins, None));
-        let child = until("its child started", || pid_in(&work.join("child")));
         let starts = || std::fs::read_to_string(work.join("starts")).unwrap_or_default().lines().count();
-        for _ in 0..4 {
+        let check = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            sams.says(at("site", PlaceTab::Pins, None));
+            let child = until("its child started", || pid_in(&work.join("child")));
+            until("its deadline set", || (eng.clock_waits("pin_source_deadline") > 0).then_some(()));
+            for _ in 0..4 {
+                eng.turn_clock(2_000);
+                let now = eng.clock_ms();
+                eng.sources_wake();
+                until("the scheduler checked this turn", || (eng.sources_lock().checked_ms == Some(now)).then_some(()));
+            }
+            assert_eq!(starts(), 1, "a second run beside the first");
+            assert!(!ended(child), "ended before its deadline");
+            eng.turn_clock(2_500);
+            until("its child ended with it", || ended(child).then_some(()));
+            let why = until("its end said", || kept(&eng, "slow").source_state.and_then(|s| s.failed));
+            assert!(why.contains("didn't end within 10 s"), "{why}");
             eng.turn_clock(2_000);
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        assert_eq!(starts(), 1, "a second run beside the first");
-        assert!(!ended(child), "ended before its deadline");
-        eng.turn_clock(2_500);
-        until("its child ended with it", || ended(child).then_some(()));
-        let why = until("its end said", || kept(&eng, "slow").source_state.and_then(|s| s.failed));
-        assert!(why.contains("didn't end within 10 s"), "{why}");
-        eng.turn_clock(2_000);
-        until("its next run", || (starts() == 2).then_some(()));
+            eng.sources_wake();
+            // The worker publishes the pin only after waiting for the command to exit.
+            let pin = until("the next run updated the pin", || Some(kept(&eng, "slow")).filter(|p| p.data["run"] == 2));
+            assert!(pin.source_state.is_some_and(|s| s.failed.is_none() && s.failing_since.is_none()));
+        }));
+        // An assertion can fail even before the shell writes its child's pid.
+        // Stop any run the engine owns and let its worker finish before unwinding.
         sams.close();
+        until("the source and its timer stopped", || {
+            let st = eng.sources_lock();
+            if check.is_err() {
+                for &pid in st.runs.keys() {
+                    super::signal_run(&st, pid, libc::SIGKILL);
+                }
+            }
+            (!st.timer && st.runs.is_empty()).then_some(())
+        });
+        if let Err(panic) = check {
+            std::panic::resume_unwind(panic);
+        }
+        assert_eq!(starts(), 2);
     }
 
     /// Who may do what: its owner alone sets a source; its lead and a person pause,
