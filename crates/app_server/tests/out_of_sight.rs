@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use olo_protocol::{Event, EventKind, Reply, Request, WindowId};
+use olo_protocol::{Event, EventKind, Frame, ImageFormat, Reply, Request, SyntheticEvent, WindowId};
 use tempfile::TempDir;
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
@@ -525,6 +525,37 @@ fn a_running_share_follows_moves_between_hidden_workspaces() {
     app.told(a, true, "the share to end");
     old.sync();
     assert_eq!(old.client.configured.len(), before, "a share sent a version 5 window an extra configure");
+}
+
+/// A share of the workspace showing keeps to that workspace while the
+/// display slides under a swipe's fingers to the next one: the next
+/// workspace's (black) window, held all the way in, is on the screen but
+/// never in the share. A share drawn from the screen's picture as it
+/// slid would fail here.
+#[test]
+fn a_workspace_share_keeps_to_its_workspace_while_the_display_slides() {
+    let server = Server::start();
+    let mut app = App::connect(&server, 6);
+    app.open("olo.test.next");
+    let id = server.id("olo.test.next");
+    let Reply::Windows { windows } = server.request(&Request::ListWindows) else { panic!("no windows") };
+    let frame = windows.into_iter().find(|w| w.id == id).and_then(|w| w.frame).expect("the window's frame");
+    server.ask(Request::Place { id, frame: Frame { x: (1280 / server.scale() - frame.width) / 2, y: (800 / server.scale() - frame.height) / 2, ..frame } });
+    server.move_to(id, 1);
+    app.sync();
+
+    let source = app.client.workspaces.as_ref().unwrap().create_workspace_source(app.client.output.as_ref().unwrap(), 0, &app.queue.handle(), ());
+    let share = app.share(source);
+    assert_ne!(app.centre_pixel(&server, &share), [0; 3], "the next workspace's window shows in the share at rest");
+    // Four fingers a whole workspace across, held: the next one fills the screen.
+    server.ask(Request::Synthetic { events: vec![SyntheticEvent::SwipeBegin { fingers: 4 }, SyntheticEvent::SwipeMove { dx: -400.0, dy: 0.0, ms: None }] });
+    let path = server.dir.path().join("shot.rgba");
+    server.ask(Request::Screenshot { path: path.to_string_lossy().into_owned(), output: None, window: None, border: true, pointer: false, format: ImageFormat::Rgba, as_shown: false });
+    let shot = std::fs::read(&path).unwrap();
+    let (w, h) = (u32::from_le_bytes(shot[0..4].try_into().unwrap()), u32::from_le_bytes(shot[4..8].try_into().unwrap()));
+    let at = 8 + ((h / 2 * w + w / 2) * 4) as usize;
+    assert_eq!(shot[at..at + 3], [0; 3], "the screen doesn't show the next workspace's window slid in");
+    assert_ne!(app.centre_pixel(&server, &share), [0; 3], "the share showed the next workspace sliding in");
 }
 
 #[test]

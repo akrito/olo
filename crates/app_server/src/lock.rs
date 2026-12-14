@@ -147,6 +147,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             info!("locking");
             self.cover_screen();
             self.screen_fill_cancel();
+            // (A swipe going on goes back as it began: nothing switches
+            // or changes behind the cover as its fingers lift.)
+            self.swipe_interrupted();
             self.twitch = None;
             self.twitcher.forget();
             crate::spotlight::end(false);

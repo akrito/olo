@@ -254,6 +254,9 @@ where
             Some(Picture { elements, clear, size: size(output)?, scale: output.current_scale().fractional_scale() })
         }
         Target::Output | Target::Workspace(_) => {
+            // (A share of the workspace showing: that workspace, at rest,
+            // while the display slides to the one beside under a swipe.)
+            let _at_rest = matches!(what, Target::Workspace(_)).then(crate::swipe::at_rest);
             let (overlays, overview, color, pointer) = screen();
             let (elements, clear) = crate::render::capture_elements(renderer, output, space, overlays, overview, color, locked, pointer, true);
             Some(Picture { elements, clear, size: size(output)?, scale: output.current_scale().fractional_scale() })

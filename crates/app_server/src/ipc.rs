@@ -118,7 +118,9 @@ pub enum HeldInput {
     Button(u32),
     /// A touchpad swipe's fingers (`SwipeBegin`): when its owner goes,
     /// the swipe is called off, and a workspace it held half switched
-    /// goes back.
+    /// goes back. Another's begin takes it from the owner, the touchpad's
+    /// too (`on_gesture_swipe_begin`), so an owner going never calls off
+    /// a swipe it didn't begin.
     Swipe,
 }
 

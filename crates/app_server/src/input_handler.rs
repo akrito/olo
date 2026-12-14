@@ -950,6 +950,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.chord_let_go();
         }
         let serial = SCOUNTER.next_serial();
+        // (A workspace sliding or the Overview held by a swipe goes back as
+        // it was: the press is the person's next move.)
+        if state == wl_pointer::ButtonState::Pressed {
+            self.swipe_gives_way();
+        }
 
         if self.overview_button(button, state == wl_pointer::ButtonState::Pressed) || self.twitch_button(button, state == wl_pointer::ButtonState::Pressed) {
             return;
@@ -982,6 +987,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// one app_server keeps (`swipe.rs`), else reaches the window under
     /// the pointer.
     fn on_gesture_swipe_begin<B: InputBackend>(&mut self, evt: B::GestureSwipeBeginEvent) {
+        // (The touchpad's own: an agent's connection that began the swipe
+        // before it no longer calls this one off as it ends, as another
+        // connection's begin takes it from it: `ipc::owners_after`.)
+        for (_, held) in &mut self.ipc.owned_input {
+            held.retain(|h| *h != crate::ipc::HeldInput::Swipe);
+        }
         self.swipe_begin(evt.fingers(), evt.time());
     }
 
@@ -990,8 +1001,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         self.swipe_update(delta.x, delta.y, evt.time());
     }
 
+    /// libinput calls a swipe off when its fingers lift one by one (the
+    /// last more than 100 ms after the first), which people do all the
+    /// time: a lift here, for app_server's swipes and a window's alike.
+    /// What calls one off for real (the lock, the session paused) has
+    /// taken it before (`swipe_interrupted`).
     fn on_gesture_swipe_end<B: InputBackend>(&mut self, evt: B::GestureSwipeEndEvent) {
-        self.swipe_end(evt.cancelled(), evt.time());
+        self.swipe_end(false, evt.time());
     }
 
     /// A pinch reaches the window under the pointer only with
@@ -1065,10 +1081,15 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // https://gitlab.freedesktop.org/wayland/wayland/-/issues/294
         if !self.pointer.is_grabbed() && (!keyboard.is_grabbed() || input_method.keyboard_grabbed()) && !touch.map(|touch| touch.is_grabbed()).unwrap_or(false) {
             let output = self.space.output_under(location).next().cloned();
+            // (Sliding to the workspace beside, or settling after: its
+            // windows aren't where they're drawn, so a press there raises
+            // and focuses none, as `surface_under` gives them none.)
+            let sliding = output.as_ref().is_some_and(crate::swipe::slides);
             if let Some(output) = output.as_ref() {
                 let output_geo = self.space.output_geometry(output).unwrap();
                 // (Not a window in front of it, which the windows below take.)
-                if let Some(window) = crate::shell::shown_fullscreen(&self.space, output)
+                if !sliding
+                    && let Some(window) = crate::shell::shown_fullscreen(&self.space, output)
                     && !self.in_front_of_fullscreen_under(output, &window, location)
                     && let Some((_, _)) = window.surface_under(location - output_geo.loc.to_f64(), WindowSurfaceType::ALL)
                 {
@@ -1112,6 +1133,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 if let Some(layer) = front(WlrLayer::Top, WindowSurfaceType::ALL - WindowSurfaceType::POPUP) {
                     return take(self, layer);
                 }
+            }
+            if sliding {
+                return;
             }
 
             if let Some((window, at)) = self.window_under(location).map(|(w, p)| (w.clone(), p)) {
@@ -1230,9 +1254,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             })
         };
 
-        // The overview out: only what is over it (Deskbar) takes the
-        // pointer; windows and the desktop under it don't.
-        if self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+        // The overview out, or the display sliding to the workspace beside
+        // under a swipe's fingers or settling after (its windows aren't
+        // where they're drawn: `swipe.rs`): only what is over them
+        // (Deskbar) takes the pointer; windows and the desktop under it
+        // don't.
+        if self.overview.as_ref().is_some_and(|o| !o.leaving()) || crate::swipe::slides(output) {
             return layer_under(WlrLayer::Overlay).or(menu).or_else(|| layer_under(WlrLayer::Top));
         }
         let mut under = None;
@@ -1540,6 +1567,8 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if self.touch_screens.contact(source, raw).is_some() {
             return;
         }
+        // (As a press does: `pointer_button`.)
+        self.swipe_gives_way();
         let Some(touch_slot) = self.touch_screens.free_slot() else { return };
         let slot = i32::from(touch_slot);
         self.touch_hides_pointer = true;
@@ -2965,3 +2994,7 @@ mod touch_input_tests;
 #[cfg(all(test, feature = "udev"))]
 #[path = "bundle_input_tests.rs"]
 mod bundle_input_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "swipe_input_tests.rs"]
+mod swipe_input_tests;

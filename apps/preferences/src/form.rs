@@ -37,6 +37,10 @@ thread_local! {
         d.keyboard.drag_windows = Some(olo_protocol::DragKey::Off);
         // The same for mice's natural scrolling: Reset turns it off.
         d.touchpad.mouse_natural_scroll = Some(false);
+        // And the swipes' fingers and way: Reset sends four and natural,
+        // and a Swiping box showing those is at its defaults.
+        d.touchpad.workspace_swipe = Some(4);
+        d.touchpad.natural_swipe = Some(true);
         let json = rounded(&d);
         (Rc::new(d), Rc::new(json))
     };

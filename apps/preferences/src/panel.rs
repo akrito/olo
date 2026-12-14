@@ -809,6 +809,8 @@ impl Panel {
                 // Send the effective direction. An omitted choice tells
                 // app_server to keep the current one for an older client.
                 settings.touchpad.mouse_natural_scroll = Some(from.touchpad.mouse_natural());
+                settings.touchpad.workspace_swipe = Some(from.touchpad.workspace_fingers());
+                settings.touchpad.natural_swipe = Some(from.touchpad.natural_swiping());
                 settings.mouse_speed = from.mouse_speed;
                 settings.wheel_speed = from.wheel_speed;
                 settings.focus_follows_mouse = from.focus_follows_mouse;

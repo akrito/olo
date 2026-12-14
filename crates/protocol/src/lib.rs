@@ -1000,10 +1000,13 @@ pub enum SyntheticEvent {
     /// than 100 ms after a move (libinput sends none while they lift one
     /// by one) and moving fast (0.3 points a millisecond or more) carry on
     /// as momentum scrolling glides, and it lands where they would have
-    /// come to rest: a flick. `cancelled`: as a touchpad calls one off (the
-    /// fingers lifted one by one, or another put down); app_server's own
-    /// swipes land the same either way, a window's is sent as called off.
-    /// Nothing without a swipe begun.
+    /// come to rest: a flick. `cancelled`: the swipe called off, not
+    /// lifted: a workspace being switched goes back to where it was, the
+    /// Overview goes back out or away as it was when the swipe began, with
+    /// no flick, and a window's is sent as called off. (A touchpad's own
+    /// call-off, as its fingers lift one by one, is a lift.) A connection
+    /// that owns its input (`Request::OwnInput`) and goes with a swipe
+    /// begun calls it off so. Nothing without a swipe begun.
     SwipeEnd {
         #[serde(default)]
         cancelled: bool,
@@ -3924,17 +3927,21 @@ pub struct TouchpadSettings {
     /// (the default), leaving three to go Back and Forward in the window
     /// under the pointer, or 3, which gives Back and Forward to four.
     /// app_server keeps the workspace swipe to itself, and three fingers
-    /// up or down for the Overview (`swipe.rs`).
-    pub workspace_swipe: u8,
+    /// up or down for the Overview (`swipe.rs`). `None` from a client
+    /// built before it: app_server keeps the choice it has
+    /// ([`Self::workspace_fingers`] reads it).
+    pub workspace_swipe: Option<u8>,
     /// Whether sideways swipes go with the fingers (the default, "Natural
-    /// swiping" in Preferences ▸ Touchpad & Mouse ▸ Gestures ▸ Swiping): the workspace showing slides the way they go, so
-    /// fingers to the left bring in the next one, and fingers to the
-    /// right go Back in a window, as a page turns. Off, both go the other
-    /// way, for someone used to it on a Mac. Three fingers up open the
-    /// Overview either way. Like `workspace_swipe`, a personal choice no
-    /// profile sets; the kit follows it for Back and Forward
+    /// swiping" in Preferences ▸ Touchpad & Mouse ▸ Gestures ▸ Swiping):
+    /// the workspace showing slides the way they go, so fingers to the
+    /// left bring in the next one, and fingers to the right go Back in a
+    /// window, as a page turns. Off, both go the other way, for someone
+    /// used to it on a Mac. Three fingers up open the Overview either way.
+    /// Like `workspace_swipe`, a personal choice no profile sets, and
+    /// `None` from a client built before it ([`Self::natural_swiping`]
+    /// reads it); the kit follows it for Back and Forward
     /// (`olo_interface::set_natural_swiping`).
-    pub natural_swipe: bool,
+    pub natural_swipe: Option<bool>,
     /// Two fingers pinching reach the window under them (zooming in a
     /// browser, a picture). Off by default: a pinch made by accident
     /// while scrolling zoomed Chrome's pages.
@@ -3970,6 +3977,16 @@ impl TouchpadSettings {
     /// Whether mice scroll naturally: their own setting, or the touchpad's.
     pub fn mouse_natural(&self) -> bool {
         self.mouse_natural_scroll.unwrap_or(self.natural_scroll)
+    }
+
+    /// How many fingers swipe workspaces: 3, or 4 (the default).
+    pub fn workspace_fingers(&self) -> u8 {
+        if self.workspace_swipe == Some(3) { 3 } else { 4 }
+    }
+
+    /// Whether sideways swipes go with the fingers (the default).
+    pub fn natural_swiping(&self) -> bool {
+        self.natural_swipe.unwrap_or(true)
     }
 }
 
@@ -4247,8 +4264,8 @@ impl Default for TouchpadSettings {
             glide: 1.0,
             drag_lock: "off".into(),
             three_finger_drag: 0,
-            workspace_swipe: 4,
-            natural_swipe: true,
+            workspace_swipe: None,
+            natural_swipe: None,
             pinch_zoom: false,
             tap_button_map: "lrm".into(),
             clickfinger_button_map: "lrm".into(),

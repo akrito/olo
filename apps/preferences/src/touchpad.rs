@@ -479,10 +479,10 @@ fn gestures(ui: &mut Ui, t: &TouchpadSettings) {
             // three fingers or four, the Overview on three. A personal
             // choice: no profile sets it.
             ui.bbox("Swiping", |ui| {
-                let three = if t.workspace_swipe == 3 { 3 } else { 4 };
+                let three = t.workspace_fingers();
                 let swipes = SWIPES;
                 let width = popup_width(ui);
-                ui.choose("three-finger-swipe", &swipes, &three, |f| f.label("Three fingers:").divider(DIVIDER).width(width), |s, v| tuned(s, |t| t.workspace_swipe = v));
+                ui.choose("three-finger-swipe", &swipes, &three, |f| f.label("Three fingers:").divider(DIVIDER).width(width), |s, v| tuned(s, |t| t.workspace_swipe = Some(v)));
                 ui.note(if three == 3 { "Four fingers sideways go back and forward." } else { "Four fingers sideways switch workspaces." });
                 ui.note("Three fingers up open the Overview, and down close it.");
                 // (libinput makes a drag of what the fingers dragging take
@@ -494,8 +494,8 @@ fn gestures(ui: &mut Ui, t: &TouchpadSettings) {
                 }
                 // (Which way the workspaces and Back and Forward go; the
                 // note says what it does now, wrapping in any language.)
-                ui.check("Natural swiping", t.natural_swipe, |s, v| tuned(s, |t| t.natural_swipe = v));
-                ui.note(if t.natural_swipe { "Workspaces and pages follow your fingers." } else { "Fingers to the right bring in the next workspace and go forward." });
+                ui.check("Natural swiping", t.natural_swiping(), |s, v| tuned(s, |t| t.natural_swipe = Some(v)));
+                ui.note(if t.natural_swiping() { "Workspaces and pages follow your fingers." } else { "Fingers to the right bring in the next workspace and go forward." });
             });
         },
     );

@@ -399,8 +399,11 @@ impl Prefs {
                 // field, or the server keeps the key the user just chose.
                 s.keyboard.drag_windows.get_or_insert(olo_protocol::DragKey::Off);
                 // And mice's natural scrolling, as it was in effect (the
-                // touchpad's, when the settings didn't have it).
+                // touchpad's, when the settings didn't have it), and the
+                // swipes' fingers and way.
                 s.touchpad.mouse_natural_scroll = Some(s.touchpad.mouse_natural());
+                s.touchpad.workspace_swipe = Some(s.touchpad.workspace_fingers());
+                s.touchpad.natural_swipe = Some(s.touchpad.natural_swiping());
                 // The first copy is also what Revert goes back to.
                 if self.settings.is_none() {
                     for w in &self.windows {

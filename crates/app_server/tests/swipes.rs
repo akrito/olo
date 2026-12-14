@@ -2,9 +2,10 @@
 //! (`SyntheticEvent::SwipeBegin`, `SwipeMove`, `SwipeEnd` and `Swipe`):
 //! a workspace follows the fingers and settles on the nearer one, three
 //! fingers up and down open and close the Overview, a flick goes as far
-//! as a long swipe, natural swiping off turns the workspaces round, and
+//! as a long swipe, natural swiping off turns the workspaces round,
 //! the window under the pointer gets every swipe app_server doesn't use,
-//! as Preferences ▸ Touchpad & Mouse sets it.
+//! as Preferences ▸ Touchpad & Mouse sets it, and a swipe gives way to a
+//! click or a finger on the touch screen.
 
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
@@ -26,11 +27,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use olo_protocol::{Frame, ImageFormat, Reply, Request, SyntheticEvent as S, WindowId};
+use olo_protocol::{Frame, ImageFormat, Reply, Request, SyntheticEvent as S, TouchPhase, WindowId};
 use tempfile::TempDir;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
-    protocol::{wl_buffer, wl_callback, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface},
+    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
+    protocol::{wl_buffer, wl_callback, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch},
 };
 use wayland_protocols::{
     wp::pointer_gestures::zv1::client::{zwp_pointer_gesture_swipe_v1 as swipe, zwp_pointer_gestures_v1 as gestures},
@@ -49,6 +50,9 @@ const SECOND: [u8; 3] = [0, 128, 128];
 
 /// The test window's content, white, in points.
 const SIZE: (i32, i32) = (160, 120);
+
+/// The left mouse button (evdev's `BTN_LEFT`).
+const LEFT: u32 = 0x110;
 
 struct Server {
     deadline: Instant,
@@ -71,6 +75,12 @@ impl Drop for Server {
 
 impl Server {
     fn start() -> Self {
+        Self::start_with(&[])
+    }
+
+    /// With `env` set for app_server too (`OLO_HEADLESS_TOUCH`: a touch
+    /// screen on the seat).
+    fn start_with(env: &[(&str, &str)]) -> Self {
         let deadline = Instant::now() + HANG_GUARD;
         let dir = test_dir::new("swipe.");
         let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
@@ -100,6 +110,7 @@ impl Server {
             .env("LIBGL_ALWAYS_SOFTWARE", "1")
             .env("GALLIUM_DRIVER", "llvmpipe")
             .env("LP_NUM_THREADS", "2")
+            .envs(env.iter().copied())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(log_file.try_clone().unwrap()));
         if let Some(mesa) = ["/usr/share/glvnd/egl_vendor.d/50_mesa.json", "/etc/glvnd/egl_vendor.d/50_mesa.json"].into_iter().find(|p| Path::new(p).is_file()) {
@@ -190,7 +201,7 @@ impl Server {
     }
 
     fn set_workspace_swipe(&self, fingers: u8) {
-        self.touchpad(|t| t.workspace_swipe = fingers);
+        self.touchpad(|t| t.workspace_swipe = Some(fingers));
     }
 
     fn touchpad(&self, f: impl FnOnce(&mut olo_protocol::TouchpadSettings)) {
@@ -241,6 +252,12 @@ struct Client {
     /// The swipes that reached the window, ended: fingers, how far
     /// across, whether called off.
     swipes: Vec<(u32, f64, bool)>,
+    /// Whether the seat has a touch screen.
+    touch_screen: bool,
+    /// Whether the pointer is on the window, and the button presses and
+    /// releases that reached it.
+    pointer_on: bool,
+    buttons: usize,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Client {
@@ -306,8 +323,26 @@ delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Client: ignore wl_buffer::WlBuffer);
 delegate_noop!(Client: ignore wl_surface::WlSurface);
-delegate_noop!(Client: ignore wl_seat::WlSeat);
-delegate_noop!(Client: ignore wl_pointer::WlPointer);
+delegate_noop!(Client: ignore wl_touch::WlTouch);
+
+impl Dispatch<wl_seat::WlSeat, ()> for Client {
+    fn event(c: &mut Self, _: &wl_seat::WlSeat, event: wl_seat::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_seat::Event::Capabilities { capabilities: WEnum::Value(caps) } = event {
+            c.touch_screen = caps.contains(wl_seat::Capability::Touch);
+        }
+    }
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for Client {
+    fn event(c: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            wl_pointer::Event::Enter { .. } => c.pointer_on = true,
+            wl_pointer::Event::Leave { .. } => c.pointer_on = false,
+            wl_pointer::Event::Button { .. } => c.buttons += 1,
+            _ => {}
+        }
+    }
+}
 delegate_noop!(Client: ignore xdg_toplevel::XdgToplevel);
 delegate_noop!(Client: ignore gestures::ZwpPointerGesturesV1);
 
@@ -319,6 +354,7 @@ struct App {
     _pool: (File, wl_shm_pool::WlShmPool),
     _window: (wl_surface::WlSurface, xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel),
     _swipe: swipe::ZwpPointerGestureSwipeV1,
+    _touch: Option<wl_touch::WlTouch>,
 }
 
 impl App {
@@ -351,9 +387,33 @@ impl App {
         surface.attach(Some(&buffer), 0, 0);
         surface.commit();
         buffer.destroy();
-        let mut app = App { deadline: server.deadline, conn, queue, client, _pool: (file, pool), _window: (surface, xdg, toplevel), _swipe: swipes };
+        let mut app = App { deadline: server.deadline, conn, queue, client, _pool: (file, pool), _window: (surface, xdg, toplevel), _swipe: swipes, _touch: None };
         app.sync();
         app
+    }
+
+    /// Touches asked for, as a program that takes them (Chrome, GTK)
+    /// does: a finger on it is its own, and app_server grabs the touch
+    /// screen while one is down.
+    fn take_touch(&mut self) {
+        pump_until(self.deadline, &mut self.queue, &mut self.client, "the seat's touch screen", |c| c.touch_screen);
+        self._touch = Some(self.client.seat.as_ref().unwrap().get_touch(&self.queue.handle(), ()));
+        self.sync();
+    }
+
+    /// Waits for the pointer to be on the window: a display that slides
+    /// takes it from its windows until it rests. (What app_server did for
+    /// the requests before has reached the window by the round trip.)
+    fn pointer_on(&mut self) {
+        self.sync();
+        pump_until(self.deadline, &mut self.queue, &mut self.client, "the pointer on the window as its workspace rests", |c| c.pointer_on);
+    }
+
+    /// The pointer's button presses and releases that have reached the
+    /// window since this was last asked.
+    fn buttons(&mut self) -> usize {
+        self.sync();
+        std::mem::take(&mut self.client.buttons)
     }
 
     /// A round trip: every event app_server has sent is in.
@@ -423,11 +483,12 @@ fn quick(fingers: u32, dx: f64, dy: f64, rest: u32) -> Vec<S> {
 /// The workspace showing slides with the fingers, the one beside it coming
 /// in with its own colour and windows, and when they lift it settles on
 /// the nearer of the two: back where it was from a quarter of the way,
-/// the next one from three quarters, called off by the touchpad or not;
-/// the one before for fingers to the right; and no further than the
-/// last. A slide drawn from the wrong side, a window left behind while
-/// its workspace slides, a switch made at less than half, a called-off
-/// swipe taken back or one past the last workspace would fail here.
+/// the next one from three quarters, but back where it was if the swipe
+/// is called off; the one before for fingers to the right; and no
+/// further than the last. A slide drawn from the wrong side, a window
+/// left behind while its workspace slides, a switch made at less than
+/// half, a called-off swipe that switched all the same or one past the
+/// last workspace would fail here.
 #[test]
 fn a_workspace_follows_the_fingers_and_settles_on_the_nearer_one() {
     let server = Server::start();
@@ -463,15 +524,17 @@ fn a_workspace_follows_the_fingers_and_settles_on_the_nearer_one() {
     server.swipe(vec![lift()]);
     assert_eq!(server.workspace(), 1);
 
-    // Past half and called off (the fingers lifted one by one): the
-    // next one all the same.
-    server.swipe(held(-0.75 * TRAVEL));
-    server.swipe(vec![S::SwipeEnd { cancelled: true, ms: None }]);
-    assert_eq!(server.workspace(), 2);
+    // Past half and called off (an agent's): back where it was, flicked
+    // or not.
+    let mut flicked = held(-0.75 * TRAVEL);
+    flicked.push(S::SwipeMove { dx: -20.0, dy: 0.0, ms: Some(8) });
+    server.swipe(flicked);
+    server.swipe(vec![S::SwipeEnd { cancelled: true, ms: Some(8) }]);
+    assert_eq!(server.workspace(), 1, "a swipe called off switched the workspace");
 
     // To the right: the one before.
     server.swipe(vec![S::Swipe { fingers: 4, dx: 0.75 * TRAVEL, dy: 0.0 }]);
-    assert_eq!(server.workspace(), 1);
+    assert_eq!(server.workspace(), 0);
 
     // From the last of the four, as far as the fingers go: it stays.
     server.ask(Request::SwitchWorkspace { index: 3, output: None });
@@ -481,9 +544,10 @@ fn a_workspace_follows_the_fingers_and_settles_on_the_nearer_one() {
 }
 
 /// Three fingers up bring the Overview out as they go, and it stays out
-/// when they lift past half way; down put it away. Not far enough, it
-/// goes back as it was. An Overview that opened only on lift, stayed
-/// open from a short swipe or ignored the swipe down would fail here.
+/// when they lift past half way; down put it away. Not far enough, or
+/// called off, it goes back as it was. An Overview that opened only on
+/// lift, stayed open from a short swipe or a called-off one, or ignored
+/// the swipe down would fail here.
 #[test]
 fn three_fingers_up_open_the_overview_and_down_close_it() {
     let server = Server::start();
@@ -504,9 +568,11 @@ fn three_fingers_up_open_the_overview_and_down_close_it() {
     server.swipe(vec![S::Swipe { fingers: 3, dx: 0.0, dy: 300.0 }]);
     assert!(!server.overview_shown());
 
-    // Called off past half (the fingers lifted one by one): out all the same.
-    server.swipe(vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: -300.0, ms: None }, S::SwipeEnd { cancelled: true, ms: None }]);
-    assert!(server.overview_shown(), "a swipe the touchpad called off was taken back");
+    // Called off past half (an agent's): away as it was.
+    server.swipe(vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: -300.0, ms: None }]);
+    assert!(server.overview_shown());
+    server.swipe(vec![S::SwipeEnd { cancelled: true, ms: None }]);
+    assert!(!server.overview_shown(), "a swipe called off left the Overview out");
 }
 
 /// Fingers still moving fast as they lift carry on, as a flick does on a
@@ -587,6 +653,7 @@ fn the_window_gets_the_swipes_app_server_does_not_use() {
     assert_eq!(app.swipes(), [(3, -200.0, false)]);
     server.swipe(vec![S::Swipe { fingers: 4, dx: -200.0, dy: 0.0 }]);
     assert!(app.swipes().is_empty(), "four fingers switch workspaces");
+    app.pointer_on();
     // (Begun and moved a point: sent whole as it lifts.)
     server.swipe(vec![S::SwipeBegin { fingers: 4 }, S::SwipeMove { dx: -1.0, dy: 0.0, ms: None }, lift()]);
     assert_eq!(app.swipes(), [(4, -1.0, false)]);
@@ -594,6 +661,7 @@ fn the_window_gets_the_swipes_app_server_does_not_use() {
     server.set_workspace_swipe(3);
     server.swipe(vec![S::Swipe { fingers: 3, dx: -200.0, dy: 0.0 }]);
     assert!(app.swipes().is_empty(), "three fingers switch workspaces now");
+    app.pointer_on();
     server.swipe(vec![S::Swipe { fingers: 4, dx: 200.0, dy: 0.0 }]);
     assert_eq!(app.swipes(), [(4, 200.0, false)]);
     assert_eq!(server.workspace(), 0);
@@ -613,7 +681,7 @@ fn natural_swiping_off_turns_the_workspaces_round() {
     let id = server.id("olo.test.swipe");
     server.centre(id);
     app.sync();
-    server.touchpad(|t| t.natural_swipe = false);
+    server.touchpad(|t| t.natural_swipe = Some(false));
     let (wide, _) = server.screen();
     let c = server.content(id);
     let (cx, cy) = (f64::from(c.x) + f64::from(c.width) / 2.0, f64::from(c.y) + f64::from(c.height) / 2.0);
@@ -634,6 +702,62 @@ fn natural_swiping_off_turns_the_workspaces_round() {
 
     // Over the window, three fingers: its own, as they went.
     server.ask(Request::Synthetic { events: vec![S::MoveOn { window: id, x: f64::from(c.width) / 2.0, y: f64::from(c.height) / 2.0 }] });
+    app.pointer_on();
     server.swipe(vec![S::Swipe { fingers: 3, dx: -200.0, dy: 0.0 }]);
     assert_eq!(app.swipes(), [(3, -200.0, false)]);
+}
+
+/// A finger on the touch screen takes the swipe from the workspaces. A
+/// swipe begun while a finger is down in a window that takes touch (the
+/// touch screen grabbed for it, as for a drag) switches nothing, and one
+/// held past half when a finger comes down springs back, its fingers
+/// lifting to nothing. A touch grab app_server didn't look at (it asked
+/// only the pointer's), or a lift that still switched, would fail here.
+#[test]
+fn a_finger_on_the_touch_screen_takes_the_swipe() {
+    let server = Server::start_with(&[("OLO_HEADLESS_TOUCH", "0")]);
+    let mut app = App::open(&server, "olo.test.swipe");
+    app.take_touch();
+    let id = server.id("olo.test.swipe");
+    let c = server.content(id);
+    let finger = |phase| S::Touch { slot: 0, phase, x: f64::from(c.width) / 2.0, y: f64::from(c.height) / 2.0, window: Some(id) };
+
+    server.swipe(vec![finger(TouchPhase::Down)]);
+    server.swipe(vec![S::Swipe { fingers: 4, dx: -0.75 * TRAVEL, dy: 0.0 }]);
+    assert_eq!(server.workspace(), 0, "a swipe switched the workspace under a finger held down");
+    server.swipe(vec![finger(TouchPhase::Up)]);
+
+    server.swipe(held(-0.75 * TRAVEL));
+    server.swipe(vec![finger(TouchPhase::Down), lift(), finger(TouchPhase::Up)]);
+    assert_eq!(server.workspace(), 0, "a swipe held as a finger came down switched as it lifted");
+}
+
+/// While a workspace slides, and while it settles after, its windows
+/// aren't where they're drawn, so a click reaches none of them: a click
+/// where the window is (drawn three quarters of the display away) doesn't
+/// reach it, and calls the swipe off, so its lift switches nothing. Once
+/// the workspace rests, the pointer is on the window again and a click
+/// reaches it. A click hit-tested at the windows' places while they
+/// slid, or windows left without the pointer after, would fail here.
+#[test]
+fn a_click_while_a_workspace_slides_reaches_no_window() {
+    let server = Server::start();
+    let mut app = App::open(&server, "olo.test.swipe");
+    let id = server.id("olo.test.swipe");
+    server.centre(id);
+    let c = server.content(id);
+    server.ask(Request::Synthetic { events: vec![S::MoveOn { window: id, x: f64::from(c.width) / 2.0, y: f64::from(c.height) / 2.0 }] });
+    app.pointer_on();
+    let click = || vec![S::Button { button: LEFT, pressed: true }, S::Button { button: LEFT, pressed: false }];
+
+    server.swipe(held(-0.75 * TRAVEL));
+    let mut pressed = click();
+    pressed.push(lift());
+    server.swipe(pressed);
+    assert_eq!(app.buttons(), 0, "a click reached a window drawn elsewhere");
+    assert_eq!(server.workspace(), 0, "a swipe a click called off switched as it lifted");
+
+    app.pointer_on();
+    server.swipe(click());
+    assert_eq!(app.buttons(), 2, "a click at rest didn't reach the window");
 }
