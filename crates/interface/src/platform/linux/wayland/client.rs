@@ -1869,9 +1869,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 }
             }
             wl_keyboard::Event::Key { serial, key, state: WEnum::Value(key_state), .. } => {
-                if key_state == wl_keyboard::KeyState::Pressed {
-                    state.serial_tracker.update(SerialKind::KeyPress, serial);
-                }
+                state.serial_tracker.key(key_state, serial);
 
                 let focused_window = state.keyboard_focused_window.clone();
                 let Some(focused_window) = focused_window else {
@@ -2155,9 +2153,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 }
             }
             wl_pointer::Event::Button { serial, button, state: WEnum::Value(button_state), .. } => {
-                if button_state == wl_pointer::ButtonState::Pressed {
-                    state.serial_tracker.update(SerialKind::MousePress, serial);
-                }
+                state.serial_tracker.button(button_state, serial);
                 state.entered_at = None;
                 let button = linux_button(button);
                 let Some(button) = button else { return };

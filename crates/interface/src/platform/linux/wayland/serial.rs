@@ -1,4 +1,5 @@
 use rustc_hash::FxHashMap;
+use wayland_client::protocol::{wl_keyboard::KeyState, wl_pointer::ButtonState};
 
 #[derive(Debug, Hash, PartialEq, Eq)]
 pub(crate) enum SerialKind {
@@ -36,6 +37,19 @@ impl SerialTracker {
         Self { serials: FxHashMap::default(), latest_press: 0 }
     }
 
+    pub fn key(&mut self, state: KeyState, serial: u32) {
+        if state == KeyState::Pressed {
+            self.update(SerialKind::KeyPress, serial);
+        }
+    }
+
+    // The kit receives a touch tap as a pointer press and release too.
+    pub fn button(&mut self, state: ButtonState, serial: u32) {
+        if state == ButtonState::Pressed {
+            self.update(SerialKind::MousePress, serial);
+        }
+    }
+
     pub fn update(&mut self, kind: SerialKind, value: u32) {
         if matches!(kind, SerialKind::MousePress | SerialKind::KeyPress) {
             self.latest_press = value;
@@ -58,25 +72,31 @@ impl SerialTracker {
 
 #[cfg(test)]
 mod tests {
-    use super::{SerialKind, SerialTracker};
+    use super::*;
 
     #[test]
-    fn latest_press_tracks_most_recent_mouse_or_key_press_only() {
+    fn popup_grabs_keep_the_press_across_releases_and_serial_wrap() {
         let mut tracker = SerialTracker::new();
-        assert_eq!(tracker.latest_press(), 0);
-
         tracker.update(SerialKind::MouseEnter, 10);
+        tracker.key(KeyState::Released, 11);
         assert_eq!(tracker.latest_press(), 0);
 
-        tracker.update(SerialKind::MousePress, 11);
-        assert_eq!(tracker.latest_press(), 11);
+        // A menu opened by a tap can reach the display thread after
+        // both pointer events. The release cannot authorize its grab.
+        tracker.button(ButtonState::Pressed, u32::MAX - 1);
+        tracker.button(ButtonState::Released, u32::MAX);
+        assert_eq!(tracker.latest_press(), u32::MAX - 1);
 
-        tracker.update(SerialKind::DataDevice, 12);
-        assert_eq!(tracker.latest_press(), 11);
+        tracker.key(KeyState::Pressed, 1);
+        tracker.update(SerialKind::DataDevice, 2);
+        tracker.key(KeyState::Released, 3);
+        tracker.button(ButtonState::Released, 4);
+        assert_eq!(tracker.latest_press(), 1);
+        assert_eq!(tracker.get(SerialKind::MousePress), u32::MAX - 1);
+        assert_eq!(tracker.get(SerialKind::KeyPress), 1);
 
-        tracker.update(SerialKind::KeyPress, 15);
-        assert_eq!(tracker.latest_press(), 15);
-        assert_eq!(tracker.get(SerialKind::MousePress), 11);
-        assert_eq!(tracker.get(SerialKind::KeyPress), 15);
+        tracker.button(ButtonState::Pressed, 5);
+        tracker.update(SerialKind::InputMethod, 6);
+        assert_eq!(tracker.latest_press(), 5);
     }
 }
