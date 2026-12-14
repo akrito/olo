@@ -287,11 +287,13 @@ fn the_active_screen_is_read_whatever_the_pane_shows() {
     let t = std::sync::Arc::new(t);
     let (said, heard) = std::sync::mpsc::channel();
     let reader = t.clone();
-    std::thread::spawn(move || {
+    let handle = std::thread::spawn(move || {
         let read = reader.active_bottom_text(3, |text| reader.size().1 > 0 && text.contains("Do you want to proceed?"));
+        drop(reader);
         let _ = said.send(read);
     });
     let read = heard.recv_timeout(std::time::Duration::from_secs(5)).expect("a predicate that asks the terminal its size is answered");
+    handle.join().expect("reader thread finished");
     assert!(read.starts_with("history line 38\nhistory line 39\nDo you want to proceed?"), "{read}");
     // A screen that won't hold still (its revision moved at every asking: a
     // search moving through it): one coherent reading after the fourth time,
