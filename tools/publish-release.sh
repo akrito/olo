@@ -170,6 +170,7 @@ else
         exit 1
     fi
     /usr/bin/python3 -I "$(dirname "$0")/release-notes-check" "$NOTES"
+    /usr/bin/python3 -I "$(dirname "$0")/readme-changelog.py" check --readme "$(dirname "$0")/../README.md"
 fi
 # The limits the release's machine is given (request 84): Olo's own, as
 # olo-crash sets them everywhere (crates/crash/src/lib.rs), which a shell
@@ -478,7 +479,7 @@ say "HEAD $SHA, $on, checked out in $ROOT"
 # machine and its suite's runner. For a release they are the commit's own,
 # so that what is published was made as the commit says; a dry run may try
 # them as they are here, against an older commit, and says so.)
-TOOLS=(tools/publish-release.sh tools/dev/armada-vm tools/dev/test-budget tools/dev/release-rust)
+TOOLS=(tools/publish-release.sh tools/readme-changelog.py tools/dev/armada-vm tools/dev/test-budget tools/dev/release-rust)
 if ! git -C "$REPO" diff --quiet "$SHA" -- "${TOOLS[@]}"; then
     changed=$(git -C "$REPO" diff --name-only "$SHA" -- "${TOOLS[@]}" | tr '\n' ' ')
     [ "$DRY" = 1 ] || fail "the release's tools here aren't the commit's (${changed% }): commit them first, or try them with --dry-run"
@@ -495,6 +496,7 @@ while gh release view "$TAG" > /dev/null 2>&1 || git ls-remote --exit-code --tag
     n=$((n + 1)); TAG="v$DAY.$n"; TITLE="Olo $DAY (update $n)"
 done
 say "release name: $TAG, \"$TITLE\" ($VERSION)"
+PREV_TAG=$(git -C "$REPO" describe --tags --abbrev=0 --match 'v20[0-9][0-9].*' "$SHA^" 2>/dev/null || true)
 lap "commit"
 
 # The release's machine, started before the builds where there is to be
@@ -1173,6 +1175,23 @@ say "$TAG, \"$TITLE\""
 lap "name"
 
 if [ "$DRY" = 1 ]; then
+    if [ "${OLO_NO_README_UPDATE:-}" != 1 ]; then
+        rm -rf "$WORK/readme-dryrun"
+        mkdir -p "$WORK/readme-dryrun/assets"
+        readme_args=(
+            add --readme "$REPO/README.md" --repo-root "$REPO"
+            --tag "$TAG" --date "${DAY//./-}"
+            --from-notes "$WORK/notes.md"
+            --dry-run-out "$WORK/readme-dryrun/README.md"
+            --dry-run-assets "$WORK/readme-dryrun/assets"
+        )
+        [ -n "$PREV_TAG" ] && readme_args+=(--from-journal "$PREV_TAG..$SHA")
+        out=$(/usr/bin/python3 -I "$REPO/tools/readme-changelog.py" "${readme_args[@]}" 2>&1) || fail "README visual changelog dry run failed: $out"
+        echo "$out" >> "$LOG"
+        say "dry run: $out"
+        out=$(/usr/bin/python3 -I "$REPO/tools/readme-changelog.py" check --readme "$WORK/readme-dryrun/README.md" --repo-root "$REPO" --extra-root "$WORK/readme-dryrun/assets" --require-tag "$TAG" 2>&1) || fail "README visual changelog check failed: $out"
+        echo "$out" >> "$LOG"
+    fi
     times_said
     say "dry run: $TAG made and checked in $DIST, nothing published"
     exit 0
@@ -1222,6 +1241,37 @@ else
 fi
 echo "$out" >> "$LOG"
 lap "older releases"
+step "9b. README visual changelog"
+if [ "${OLO_NO_README_UPDATE:-}" = 1 ]; then
+    say "left as it is (OLO_NO_README_UPDATE)"
+elif grep -qF "\"tag\": \"$TAG\"" "$REPO/README.md"; then
+    if out=$(/usr/bin/python3 -I "$REPO/tools/readme-changelog.py" check --readme "$REPO/README.md" --repo-root "$REPO" --require-tag "$TAG" 2>&1); then
+        echo "$out" >> "$LOG"
+        say "README.md already lists $TAG ($out)"
+    else
+        echo "$out" >> "$LOG"
+        say "README.md lists $TAG, but check failed: $(echo "$out" | tail -1)"
+    fi
+elif git -C "$REPO" diff --quiet -- README.md docs/readme; then
+    readme_args=(
+        add --readme "$REPO/README.md" --repo-root "$REPO"
+        --tag "$TAG" --date "${DAY//./-}"
+        --from-notes "$WORK/notes.md"
+        --prune-images
+    )
+    [ -n "$PREV_TAG" ] && readme_args+=(--from-journal "$PREV_TAG..$SHA")
+    if out=$(/usr/bin/python3 -I "$REPO/tools/readme-changelog.py" "${readme_args[@]}" 2>&1) &&
+       chk=$(/usr/bin/python3 -I "$REPO/tools/readme-changelog.py" check --readme "$REPO/README.md" --repo-root "$REPO" --require-tag "$TAG" 2>&1); then
+        printf '%s\n%s\n' "$out" "$chk" >> "$LOG"
+        say "$out (review README.md and docs/readme/changelog/, then commit and push)"
+    else
+        printf '%s\n%s\n' "${out:-}" "${chk:-}" >> "$LOG"
+        say "README.md was not updated: $(printf '%s\n' "${out:-}" "${chk:-}" | tail -1)"
+    fi
+else
+    say "README.md or docs/readme/ has uncommitted edits; run tools/readme-changelog.py add --tag $TAG --from-notes $WORK/notes.md --prune-images when clean"
+fi
+lap "readme changelog"
 step "10. this host"
 if [ "${OLO_NO_HOST_UPGRADE:-}" = 1 ]; then
     say "left as it is (OLO_NO_HOST_UPGRADE)"

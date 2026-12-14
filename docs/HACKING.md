@@ -21510,10 +21510,11 @@ and says what's missing.
 the background: Ben, 2026-11-24, "add a script/tool or something to
 publish the release more reliably … make sure you always run it in the
 background"): `NOTES.md` must begin with a concise 1 to 3 sentence summary before its
-first heading and contain no hidden format or control characters;
+first heading, contain no hidden format or control characters, and use no em dashes,
+en dashes, or spaced double hyphens in prose;
 `publish-release.sh` runs `/usr/bin/python3 -I tools/release-notes-check`
-before building anything and stops if the summary is missing, has more
-than three sentences, or contains hidden characters. From a clean HEAD that is on origin (a dry
+and `/usr/bin/python3 -I tools/readme-changelog.py check`
+before building anything and stops if either check fails. From a clean HEAD that is on origin (a dry
 run takes one that isn't yet, and says so), it builds the
 workspace in release in a **Fedora 44 container**
 (`tools/release-image/Dockerfile`: the oldest Fedora a release is for,
@@ -21597,12 +21598,28 @@ test-budget's timed phase built the workspace again (676 s against its
 300, 2026-12-08), which its `--run-only` now refuses. Its time and its
 slowest tests and binaries are in the log, passed or not (a green
 suite's own output is deleted); where it fails, its own output is copied
-out to `$WORK/suite`. The
-upload is this computer's. It runs holding every place of the host's
+out to `$WORK/suite`. The upload is this computer's. It runs holding every place of the host's
 build slot, which the script doesn't take itself: its caller does, `oa
 slot exec build --places 4 -- tools/publish-release.sh …` (all four at
 once, in turn). Its suite's time is the suite's alone that way, and
 beside four builders at once a test of it failed outright.
+
+**README visual changelog** (`tools/readme-changelog.py add` and `check`):
+The top of `README.md` holds a Visual Changelog between `<!-- visual-changelog:start -->`
+and `<!-- visual-changelog:end -->`, capped at the last 5 releases, newest first.
+The newest 2 releases stay expanded; releases 3 through 5 collapse into `<details>` blocks.
+Every image referenced in `README.md` must be a regular Git blob (never Git LFS),
+stored as a WebP under `docs/readme/` (permanent feature screenshots),
+`docs/readme/changelog/<tag>/` (per-release shots), or `website/assets/img/`.
+When a 6th release is added, `tools/readme-changelog.py add --prune-images` drops
+the oldest entry and removes its unused `docs/readme/changelog/<tag>/` folder.
+Run `tools/readme-changelog.py add --tag TAG --from-notes NOTES.md --item IMG::LABEL::DETAIL ... --prune-images`
+before a release to curate exact shots, or let `tools/publish-release.sh` step `9b`
+update `README.md` automatically after publishing (pass `OLO_NO_README_UPDATE=1` to skip it;
+`--dry-run` exercises the update into `$WORK/readme-dryrun/` without modifying the working tree).
+`tools/hooks/prepush-checks` runs `tools/readme-changelog.py check --rev SHA` whenever
+`README.md`, `docs/readme/`, or `tools/readme-changelog.py` changes, checking release count,
+non-LFS images, orphaned changelog folders, and Olo writing rules.
 
 **What a release's machine keeps** (Ben, 2026-12-09: "how can we make
 the release go faster?"). Every release made all of it again. On

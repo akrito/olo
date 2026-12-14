@@ -6,6 +6,8 @@ Usage: /usr/bin/python3 -I tools/release-notes-check NOTES.md
 Checks that NOTES.md:
 - contains no hidden Unicode format (Cf), tag (U+E0000..=U+E007F), or
   non-whitespace control (Cc) characters;
+- contains no em dashes (U+2014), en dashes (U+2013), or spaced double
+  hyphens (--) in prose outside code blocks, inline code, and URLs;
 - begins with a concise 1 to 3 sentence summary before the first Markdown
   heading, thematic break, code fence, or list item.
 
@@ -114,6 +116,39 @@ def count_sentences(preamble: str) -> int:
     return sentences
 
 
+def disallowed_dash(body: str):
+    """Return (lineno, reason) if prose outside code/URLs uses em/en/spaced dashes."""
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    for lineno, line in enumerate(body.splitlines(), start=1):
+        stripped = line.lstrip(" \t")
+        if not in_fence:
+            m = re.match(r"^(`{3,}|~{3,})", stripped)
+            if m:
+                in_fence = True
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                continue
+        else:
+            if re.match(rf"^{re.escape(fence_char)}{{{fence_len},}}\s*$", stripped):
+                in_fence = False
+            continue
+
+        # Mask inline code and URLs on this line.
+        prose = re.sub(r"`[^`\n]+`", " ", line)
+        prose = re.sub(r"https?://\S+", " ", prose)
+        prose = re.sub(r"\]\([^)\n]+\)", "]", prose)
+        if "\u2014" in prose:
+            return lineno, "em dash (U+2014)"
+        if "\u2013" in prose:
+            return lineno, "en dash (U+2013)"
+        compact = prose.strip()
+        if not re.match(r"^[-|:\s]+$", compact) and re.search(r"(?:^|\s)--(?:\s|$)", prose):
+            return lineno, "spaced double hyphen (--)"
+    return None
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print("usage: tools/release-notes-check NOTES.md", file=sys.stderr)
@@ -133,6 +168,15 @@ def main() -> int:
     if bad is not None:
         print(
             f"release-notes-check: release notes contain hidden format or control character U+{bad:04X}",
+            file=sys.stderr,
+        )
+        return 1
+
+    dash = disallowed_dash(body)
+    if dash is not None:
+        lineno, reason = dash
+        print(
+            f"release-notes-check: line {lineno}: release notes contain {reason} (not allowed in Olo prose)",
             file=sys.stderr,
         )
         return 1

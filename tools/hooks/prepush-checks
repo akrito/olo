@@ -50,6 +50,9 @@ changed=$(git diff --name-only "$since" "$sha")
 if grep -qE '^(docs/journal/|tools/journal\.py$)' <<< "$changed"; then
     /usr/bin/python3 tools/journal.py check "$sha" || { echo "pre-push: the journal is off (above): tools/journal.py redo, then commit" >&2; exit 1; }
 fi
+if grep -qE '^(README\.md$|docs/readme/|tools/readme-changelog\.py$)' <<< "$changed"; then
+    /usr/bin/python3 -I tools/readme-changelog.py check --rev "$sha" || { echo "pre-push: README visual changelog check failed (above)" >&2; exit 1; }
+fi
 ui_code=false
 german_catalog=false
 if grep -qE '^(apps/|crates/(kit|interface|kit-base|theme|preview|screen-pane)/|vendor/)' <<< "$changed"; then
