@@ -11140,17 +11140,17 @@ in `tick`, not while switching), so ⌘Tab goes back and forth between the
 last two apps wherever they are and ⌥Tab between the last two here (the
 apps on the workspaces showing, every display's); ←/→
 walk the chosen row and ↑/↓ go to the row above or below (its most
-recent first). ↓ on ⌘Tab's or ⌥Tab's bottom row, so at once with one
-row, opens the chosen app's windows in the app Overview, as ↓ does in a
-Mac's app switcher (`twitch_app_overview`, Ben's choice on #80).
-Twitcher goes away first with everything put back, as Esc leaves it,
-so Esc in the app Overview leaves things as they were before ⌘Tab.
-Letting go of ⌘ then changes nothing, since Twitcher is gone, and keys
-pressed while ⌘ is still held (Esc, the arrows, a window's letter) go
-to the app Overview first. Twitcher stays up where the app Overview has
-nothing to show (only minimized windows) or can't come out (Olo
-Rescue). ⌘\`'s rows are one app's windows already, so its ↓ only
-moves. Twitcher's keys are shortcuts of the profile (Switch
+recent first). In the app switcher, Down on the bottom row opens App
+Overview for the selected app. Twitcher restores the original workspace
+and focus first, so Escape returns there. A minimized window visible
+only for the preview does not count. If no window would remain, or
+Rescue prevents opening App Overview, Twitcher keeps the selection.
+On success the keymap ends switching but keeps any keys still held.
+Releasing Command leaves App Overview open. After Escape, Command
+with Left works in the original window again. In the window switcher
+(Command with Grave), Down only moves between rows.
+
+Twitcher's keys are shortcuts of the profile (Switch
 Applications ⌘Tab, Alt+Tab on Windows, Ctrl+Tab on BeOS; Switch
 Applications Here ⌥Tab; Switch Windows ⌘\`), and the keymap keeps the
 modifiers of whichever began switching (`keymap::Switching`): letting go
@@ -11469,55 +11469,49 @@ still bounds the picture alone. The `title` field gives the full name
 behind the caption. The bench
 (`tools/dev/bench`) times its frames opening, walked and leaving.
 
-The app Overview (⌃↓ on every keyboard profile, `Shortcut::AppOverview`,
-`{"type":"overview","show":true,"app":APP_ID}`) is the same overview
-with one app's windows alone (`Overview::app`), as macOS's App Exposé
-is: for the shortcut, the app of the window it is done to (the focused
-one, or the one the Palette opened over or `RunShortcut` names; the
-Palette offers it only with a window in front, `acts_on_window`). A
-`RunShortcut` naming a window that has gone answers "no such window"
-and does nothing, rather than act on the window with the keyboard,
-when its shortcut uses the window: one done to a window
-(`acts_on_window`), or a screenshot of the window, or the other windows
-cascaded or fanned out around it, which run without a window but take
-the one given; a window
-closed on another workspace, still listed until the tick, has gone
-too. A shortcut for the desktop, such as Lock, still runs, as the
-Palette names the window it opened over with every shortcut it runs. Its
-panes are the workspaces holding that app's windows and the one each
-display shows, with New Workspace beside them, so a window can still be
-dragged to another workspace; New Workspace stands for a workspace no
-app uses. Minimized windows stay out of both overviews. An app with no
-window to show gets none, and neither do windows with no `app_id`: the
-shortcut does nothing, and an agent reads `shown: false`. While it is
-out it keeps to its app (`overview_names_changed`, on the tick's window
-list): it is laid out again when a window of it is minimized, closed or
-now another app's, a window becomes the app's, or another app takes or
-leaves a workspace, so New Workspace still stands for an empty one.
-With none of its windows left it goes away, whatever lays it out (the
-room on a display changing can come before the tick). A title changing
-lays out nothing: `overview_members` finds what the layout would hold,
-and `places_of` compares it with the layout out before anything is
-packed again (`overview_packed`). When the window the arrows chose
-goes, the one left nearest it is chosen, so Return still picks; when
-the window held down goes, the drag ends, and the pointer chooses
-again. A window held while the rest are laid out again keeps the point
-of its picture held under the pointer, moved or not yet moved, and a
-press not yet moved stays a click, counted from where it was
-(`Drag::press`). Neither overview
-opens over the lock screen, Twitcher or Olo Rescue, or while a press or
-drag holds the pointer or a finger. Either shortcut puts away whichever
-overview is out, and neither opens one over the other.
-`OverviewInfo::app` names the app it is limited to.
-`tests/app_overview.rs` drives it on a headless app_server with real
-Wayland clients: what it shows, its keys, a window picked on another
-workspace, the window named, and the changes it follows. The in-process
-rig (`overview::tests`) tests Olo Rescue's guard, a closed window's
-shortcuts, an emptied app Overview, a held window and a new title.
-Asking a headless app_server for Rescue could start a real
-`olo-rescue`, and the rig's Rescue and lock start neither it nor
-`olo-lock` (`cfg!(test)` in `start_rescue_app` and `ensure_locker`:
-`find_program` looks beside the running program before PATH).
+App Overview (⌃↓ on every keyboard profile, `Shortcut::AppOverview`)
+shows one app's windows across workspaces. It uses the focused window's
+app. The Palette uses the window it opened over. An agent can name a
+window in `RunShortcut` or send
+`{"type":"overview","show":true,"app":APP_ID}`.
+`OverviewInfo::app` identifies the filter. If the app ID is empty or
+the app has no windows to show, the shortcut does nothing and the
+overview stays closed (`shown: false`).
+
+When a shortcut uses a window, `RunShortcut` answers "no such window"
+if the named window has closed, even if another workspace still lists
+it. This applies to `acts_on_window` shortcuts, moving focus, swapping
+the main window, taking a screenshot
+of a window, cascading the other windows or fanning them out. Without
+a window ID, Focus and Swap Main can still use a named display. The
+Palette sends a window ID even for global shortcuts such as Lock.
+These still run.
+
+Both overviews show a group as one thumbnail and omit minimized
+windows. App Overview keeps a pane for each workspace with a matching
+window and for the workspace each display shows. New Workspace always
+leads to an empty workspace. Drag a thumbnail there to move its window.
+When a window closes, changes app or moves, `overview_names_changed`
+checks which windows and workspaces belong in the view before packing
+them again. A new name or emoji changes only the caption. If the
+selected window goes away, Return picks the nearest remaining one.
+A press stays a click until the pointer moves far enough from where
+it started. During a drag the same point on the thumbnail stays under
+the pointer even when the layout changes.
+
+Either shortcut dismisses either overview. Neither opens over the
+lock screen, Twitcher or Olo Rescue, or during a pointer or touch
+grab. Opening an overview cancels a workspace swipe in progress.
+When the last matching window disappears, App Overview closes and
+the rest of a downward swipe cannot reopen the full Overview.
+
+`tests/app_overview.rs` drives a private headless display with Wayland
+clients. The two-display tests in `overview::tests` and
+`input_handler::swipe_input_tests` also cover changes during a gesture,
+a closed window's shortcuts, Rescue and Lock. Run the latter two checks
+in the test process, where `start_rescue_app` and `ensure_locker` skip
+launching programs. A headless server can find the real programs
+beside its executable even with an empty PATH.
 
 ## Key repeat (app_server key_repeat.rs; Olo's smithay; the kit's Wayland client)
 

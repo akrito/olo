@@ -3004,3 +3004,7 @@ mod swipe_input_tests;
 #[cfg(all(test, feature = "udev"))]
 #[path = "sight_tests.rs"]
 mod sight_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "twitch_input_tests.rs"]
+mod twitch_input_tests;

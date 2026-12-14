@@ -1,4 +1,7 @@
 //! Two DSI outputs in an isolated app_server. No session hardware.
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
 use std::{
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
     path::Path,
@@ -133,7 +136,7 @@ pub(crate) fn isolated_with_env(case: &str, env: &[(&str, &str)], test: impl FnO
         test();
         return;
     }
-    let dirs = tempfile::tempdir().unwrap();
+    let dirs = test_dir::new("panels.");
     let executable = std::env::current_exe().unwrap();
     let mut cmd = Command::new(executable);
     cmd.args(["--exact", case, "--nocapture"]).env_clear().env(CASE_ENV, case).env("TMPDIR", dirs.path());

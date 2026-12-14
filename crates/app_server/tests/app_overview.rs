@@ -14,31 +14,23 @@
 //!   windows with no app id, in Olo Rescue or under a held button.
 
 #[path = "../../../tools/dev/test_dir.rs"]
-mod test_dir;
+pub mod test_dir;
+
+mod headless;
+use headless::{Server, pump_until};
 
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Write},
-    os::{
-        fd::{AsFd, AsRawFd},
-        unix::{fs::DirBuilderExt, net::UnixStream},
-    },
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    sync::mpsc,
-    thread::{self, JoinHandle},
-    time::{Duration, Instant},
+    os::{fd::AsFd, unix::net::UnixStream},
+    time::Instant,
 };
 
 use olo_protocol::{Event, EventKind, Frame, OverviewInfo, Reply, Request, SyntheticEvent, WindowId, WindowInfo};
-use tempfile::TempDir;
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
-
-const HANG_GUARD: Duration = Duration::from_secs(75);
 
 /// evdev key codes.
 const ESC: u32 = 1;
@@ -50,121 +42,12 @@ const DOWN: u32 = 108;
 /// evdev's left button.
 const LEFT: u32 = 0x110;
 
-struct Server {
-    deadline: Instant,
-    /// Taken as it's reaped.
-    child: Option<Child>,
-    log_writer: Option<JoinHandle<()>>,
-    /// Sent once app_server's log has ended (its stdout closed).
-    log_done: mpsc::Receiver<()>,
-    dir: TempDir,
-    wayland: PathBuf,
-    ipc: PathBuf,
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        // (Reaped within the hang guard: one a kill doesn't end, stuck in
-        // the kernel, is left to the system rather than hanging the run.)
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let (reaped, waited) = mpsc::channel();
-            thread::spawn(move || {
-                let _ = child.wait();
-                let _ = reaped.send(());
-            });
-            let _ = waited.recv_timeout(self.deadline.saturating_duration_since(Instant::now()));
-        }
-        // (Joined once its log has ended, within the hang guard: a program
-        // app_server started can keep its stdout open.)
-        if let Some(writer) = self.log_writer.take()
-            && self.log_done.recv_timeout(self.deadline.saturating_duration_since(Instant::now())).is_ok()
-        {
-            let _ = writer.join();
-        }
-    }
-}
-
 impl Server {
-    fn start() -> Self {
-        let deadline = Instant::now() + HANG_GUARD;
-        // (Short enough for the sockets in `r` on a long TMPDIR.)
-        let dir = test_dir::with_limit("aov.", 78);
-        let (runtime, home, tmp) = (dir.path().join("r"), dir.path().join("h"), dir.path().join("t"));
-        for d in [&runtime, &home, &tmp] {
-            std::fs::DirBuilder::new().mode(0o700).create(d).unwrap();
-        }
-        let log = dir.path().join("app_server.log");
-        let mut log_file = File::create(&log).unwrap();
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-app-server"));
-        cmd.args(["--headless", "1280x800"])
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", &home)
-            .env("XDG_RUNTIME_DIR", &runtime)
-            .env("XDG_CONFIG_HOME", home.join(".config"))
-            .env("XDG_STATE_HOME", home.join(".local/state"))
-            .env("XDG_DATA_HOME", home.join(".local/share"))
-            .env("TMPDIR", &tmp)
-            .env("OLO_REALTIME", "0")
-            .env("OLO_POOL_PORT", "0")
-            .env("OLO_POOL_PROXY_PORT", "0")
-            .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/bus", runtime.display()))
-            .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/system", runtime.display()))
-            .env("RUST_LOG", "info")
-            // Test compositors draw in software, never on the person's GPU.
-            .env("OLO_HEADLESS_RENDERER", "software")
-            .env("LIBGL_ALWAYS_SOFTWARE", "1")
-            .env("GALLIUM_DRIVER", "llvmpipe")
-            .env("LP_NUM_THREADS", "2")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::from(log_file.try_clone().unwrap()));
-        if let Some(mesa) = ["/usr/share/glvnd/egl_vendor.d/50_mesa.json", "/etc/glvnd/egl_vendor.d/50_mesa.json"].into_iter().find(|p| Path::new(p).is_file()) {
-            cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);
-        }
-        let mut child = cmd.spawn().expect("spawn headless olo-app-server");
-        let stdout = child.stdout.take().unwrap();
-        let (ready, listening) = mpsc::sync_channel(1);
-        let (ended, log_done) = mpsc::sync_channel(1);
-        let log_writer = thread::spawn(move || {
-            let mut ready = Some(ready);
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                let _ = writeln!(log_file, "{line}");
-                if line.contains("IPC listening")
-                    && let Some(ready) = ready.take()
-                {
-                    let _ = ready.send(());
-                }
-            }
-            let _ = ended.send(());
-        });
-        let server = Server { deadline, child: Some(child), log_writer: Some(log_writer), log_done, dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
-        listening.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap_or_else(|error| {
-            let reason = match error {
-                mpsc::RecvTimeoutError::Timeout => "hit the server hang guard waiting for the app_server IPC listener",
-                mpsc::RecvTimeoutError::Disconnected => "app_server closed its log before its IPC listener was ready",
-            };
-            panic!("{reason}:\n{}", std::fs::read_to_string(&log).unwrap_or_default())
-        });
-        assert!(matches!(server.request(&Request::Ping), Reply::Pong { .. }));
-        server
-    }
-
-    fn request(&self, req: &Request) -> Reply {
-        olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(self.deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1))).request(req).unwrap()
-    }
-
-    /// What app_server says as it refuses `req`.
     fn refusal(&self, req: &Request) -> String {
-        match olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(self.deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1))).request(req) {
+        match self.ipc().request(req) {
             Err(olo_protocol::ClientError::Server(message)) => message,
             other => panic!("{req:?} answered {other:?}"),
         }
-    }
-
-    fn ask(&self, req: Request) {
-        let reply = self.request(&req);
-        assert!(matches!(reply, Reply::Ok), "{req:?} answered {reply:?}");
     }
 
     /// The window called `title`.
@@ -199,14 +82,9 @@ impl Server {
     /// tick tells it after the open overview has followed the change, so
     /// what is asked once it arrives sees that.
     fn windows_changed(&self) -> Changes {
-        let mut stream = UnixStream::connect(&self.ipc).expect("connect to IPC");
-        stream.set_write_timeout(Some(self.deadline.saturating_duration_since(Instant::now()))).unwrap();
-        writeln!(stream, "{}", serde_json::to_string(&Request::SubscribeTo { events: vec![EventKind::Windows] }).unwrap()).unwrap();
-        let mut reader = BufReader::new(Guarded(stream, self.deadline));
-        let mut line = String::new();
-        reader.read_line(&mut line).expect("the subscription's reply within the hang guard");
-        assert!(matches!(serde_json::from_str(line.trim()), Ok(Reply::Ok)), "{line}");
-        Changes(reader)
+        let mut client = self.ipc();
+        assert!(matches!(client.request(&Request::SubscribeTo { events: vec![EventKind::Windows] }).unwrap(), Reply::Ok));
+        Changes(client)
     }
 
     fn workspace_showing(&self) -> u32 {
@@ -223,34 +101,18 @@ impl Server {
 }
 
 /// The window list's changes as app_server sends them.
-struct Changes(BufReader<Guarded>);
+struct Changes(olo_protocol::Client);
 
 impl Changes {
-    /// Until a change says the windows are as `done` takes them, within
-    /// the hang guard.
     fn until(&mut self, what: &str, done: impl Fn(&[WindowInfo]) -> bool) {
         loop {
-            let mut line = String::new();
-            let read = self.0.read_line(&mut line).unwrap_or_else(|e| panic!("hit the hang guard waiting for {what}: {e}"));
-            assert!(read > 0, "app_server closed the connection while waiting for {what}");
-            if let Ok(Reply::Event { event: Event::WindowsChanged { windows } }) = serde_json::from_str(line.trim())
+            let reply = self.0.read().unwrap_or_else(|e| panic!("waiting for {what}: {e}"));
+            if let Reply::Event { event: Event::WindowsChanged { windows } } = reply
                 && done(&windows)
             {
                 return;
             }
         }
-    }
-}
-
-/// A connection read within a deadline.
-struct Guarded(UnixStream, Instant);
-
-impl std::io::Read for Guarded {
-    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
-        let left = self.1.saturating_duration_since(Instant::now());
-        assert!(!left.is_zero(), "hit the hang guard reading app_server's events");
-        self.0.set_read_timeout(Some(left))?;
-        std::io::Read::read(&mut self.0, bytes)
     }
 }
 
@@ -416,30 +278,6 @@ impl App {
         let before = self.client.synced;
         let _cb = self.conn.display().sync(&self.queue.handle(), ());
         pump_until(self.deadline, &mut self.queue, &mut self.client, "a round trip", |c| c.synced > before);
-    }
-}
-
-/// Wait for a protocol event with a hang guard.
-fn pump_until(deadline: Instant, queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
-    loop {
-        queue.flush().expect("flush Wayland requests");
-        queue.dispatch_pending(client).expect("dispatch Wayland events");
-        if done(client) {
-            return;
-        }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        assert!(!remaining.is_zero(), "hit the Wayland hang guard waiting for {what}");
-        if let Some(guard) = queue.prepare_read() {
-            let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            // SAFETY: fd describes one descriptor held open by the guard.
-            let n = unsafe { libc::poll(&mut fd, 1, remaining.as_millis().max(1) as i32) };
-            if n > 0 {
-                guard.read().expect("read Wayland events");
-            } else if n < 0 {
-                let e = std::io::Error::last_os_error();
-                assert_eq!(e.kind(), std::io::ErrorKind::Interrupted, "poll Wayland events: {e}");
-            }
-        }
     }
 }
 
@@ -664,8 +502,16 @@ fn the_app_overview_opens_for_the_window_named_and_not_where_it_cannot() {
     let mut changes = server.windows_changed();
     app.close(3);
     changes.until("Gone closed", |w| !w.iter().any(|w| w.id == gone));
-    assert_eq!(server.refusal(&Request::RunShortcut { id: "app-overview".into(), window: Some(gone), output: None }), "no such window");
+    for id in ["app-overview", "screenshot-window", "cascade-others", "fan-out-others", "swap-main", "focus-left", "focus-next-tile"] {
+        assert_eq!(server.refusal(&Request::RunShortcut { id: id.into(), window: Some(gone), output: None }), "no such window", "{id}");
+    }
     assert!(!server.overview(None, None).shown, "a shortcut for a window that has gone went to the window with the keyboard");
+    // With no window named these shortcuts still work on the display
+    // where the Palette opened or, by default, the current display.
+    let Reply::Outputs { outputs } = server.request(&Request::Outputs) else { panic!("no outputs") };
+    for output in [None, Some(outputs[0].name.clone())] {
+        server.ask(Request::RunShortcut { id: "swap-main".into(), window: None, output });
+    }
 
     server.ask(Request::Activate { id: server.id("Untagged") });
     server.press(&[LEFTCTRL, DOWN]);

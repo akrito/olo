@@ -377,6 +377,12 @@ fn a_workspace_slide_breaks_sight_only_on_its_own_display() {
         amber.draw(&mut rig);
         frame(&mut rig, &left, at(5));
         assert_eq!(amber.heard(&mut rig), [(a, Heard::Shown { at: at(5), local: true })]);
+
+        // App Overview covers both displays, even the one with no
+        // matching windows. A thumbnail never counts as a visible camera.
+        rig.state.open_app_overview("olo.test.amber".into());
+        assert_eq!(amber.check(&mut rig, a, 4), not_seen(4, Hidden::Overlay));
+        assert_eq!(blue.check(&mut rig, b, 5), not_seen(5, Hidden::Overlay));
     });
 }
 

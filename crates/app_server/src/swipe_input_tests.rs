@@ -150,6 +150,22 @@ fn a_touchpads_call_off_lands_and_the_lock_takes_a_swipe() {
     });
 }
 
+#[test]
+fn opening_app_overview_takes_the_workspace_swipe() {
+    isolated("input_handler::swipe_input_tests::opening_app_overview_takes_the_workspace_swipe", || {
+        let mut rig = Rig::start();
+        let mut pad = Pad::new();
+        let panel = rig.panels[0].clone();
+        let _window = Window::framed(&mut rig, 0);
+        pad.begin(&mut rig, 4);
+        pad.across(&mut rig, -0.75 * WORKSPACE_TRAVEL);
+        rig.state.open_app_overview("olo.test.touch-0".into());
+        assert!(rig.state.overview_info().shown);
+        pad.end(&mut rig, false);
+        assert_eq!(rig.state.showing(&panel), 0, "lifting switched workspaces behind App Overview");
+    });
+}
+
 /// A swipe begun behind the lock screen reaches no window, not the one
 /// the pointer was over as the screen locked, even once it is unlocked
 /// before the fingers lift. One sent there would fail here.

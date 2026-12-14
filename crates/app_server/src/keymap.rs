@@ -362,6 +362,12 @@ impl Keymap {
         out
     }
 
+    /// Twitcher handed control to App Overview. Keep the modifiers
+    /// and the releases owed for keys that are still down.
+    pub(crate) fn finish_switching(&mut self) {
+        self.switching = None;
+    }
+
     /// Forget everything (session switched away, keyboard focus reset):
     /// releases whatever is still down.
     pub fn reset(&mut self) -> Vec<Out> {

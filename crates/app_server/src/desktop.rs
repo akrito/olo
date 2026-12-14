@@ -1720,6 +1720,9 @@ impl<B: Backend + 'static> AnvilState<B> {
             let stack: Vec<WindowElement> = self.space.elements().cloned().collect();
             let home: Vec<(Output, u32)> = self.space.outputs().map(|o| (o.clone(), self.showing(o))).collect();
             let stacks = home.iter().map(|(o, ws)| ((o.name(), *ws), stack.clone())).collect();
+            // A stationary swipe gets no more motion before the lift.
+            // Take it now so it cannot change workspaces after Down.
+            self.swipe_gives_way();
             self.twitch = Some(Twitch { apps, all, rows, displays, on, order, row, index, home, focus, stacks, unhidden: None });
         }
         let Some(t) = self.twitch.as_mut() else { return };
@@ -1729,20 +1732,18 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.twitch_show();
     }
 
-    /// ←/→ (`dx`) along the chosen row, ↑/↓ (`dy`) to the row of the
-    /// workspace above or below, starting at its front-most (on the same
-    /// display, grouped by display, if it has any there). ↓ on the bottom
-    /// row of ⌘Tab or ⌥Tab (with one row, at once) opens the chosen app's
-    /// windows in the app Overview (`twitch_app_overview`); ⌘\`'s rows
-    /// are one app's windows already, and its ↓ only moves.
+    /// Left and Right stay in the row. Up and Down change workspaces,
+    /// preferring a window on the same display. Down on the bottom
+    /// row opens App Overview only when switching between apps.
     pub fn twitch_move(&mut self, dx: i32, dy: i32) {
         let Some(t) = self.twitch.as_mut() else { return };
         if dy != 0 {
             let row = (t.row as i32 + dy).clamp(0, t.rows.len() as i32 - 1) as usize;
             if row == t.row {
                 let chosen = (dy > 0 && t.apps).then(|| t.rows[t.row].1[t.index]);
-                if let Some(w) = chosen.and_then(|id| self.window_by_id(id)) {
-                    self.twitch_app_overview(w.app_id());
+                let preview = t.unhidden.as_ref().map(|w| w.id());
+                if let Some(w) = chosen.and_then(|id| self.window_by_id(id)).filter(|w| w.alive()) {
+                    self.twitch_app_overview(w.app_id(), preview);
                 }
                 return;
             }

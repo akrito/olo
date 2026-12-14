@@ -711,12 +711,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             tracing::debug!("no windows of the app for its overview");
             return;
         }
+        // Lifting must not change the workspace behind the new overview.
+        self.swipe_gives_way();
         if self.hints.active() {
             self.hints.close();
         }
         let focused = self.focused_bundle().or_else(|| self.focused_window()).map(|w| w.id());
-        // The app Overview of another app than the focused one starts on
-        // the window of it used last.
+        // For another app, start on its most recently used window.
         let focused = match &app {
             Some(_) if !focused.is_some_and(|id| cells.iter().any(|c| c.window.id() == id)) => cells.iter().map(|c| c.window.id()).min_by_key(|id| self.recency(*id)),
             _ => focused,
@@ -752,19 +753,19 @@ impl<B: Backend + 'static> AnvilState<B> {
         !(self.lock.locked() || self.rescue.is_some() || grabbed || self.overview.as_ref().is_some_and(|o| !o.leaving()))
     }
 
-    /// ↓ on the bottom row of ⌘Tab or ⌥Tab: `app`'s windows in the app
-    /// Overview, as ↓ in a Mac's app switcher shows them (Ben, 2026-12-14,
-    /// on #80). Twitcher goes away first and puts everything back as it
-    /// was before ⌘Tab, so Esc in the app Overview leaves things as they
-    /// were. Twitcher stays up where the app Overview has nothing to show
-    /// (an app with only minimized windows) or may not come out now
-    /// (Olo Rescue).
-    pub(crate) fn twitch_app_overview(&mut self, app: String) {
-        if app.is_empty() || !self.overview_may_open() || self.overview_members(Some(&app)).iter().all(|m| m.windows.is_empty()) {
+    /// Cancelling Twitcher hides any minimized window it was previewing.
+    /// Keep Twitcher open unless a window will remain to choose.
+    pub(crate) fn twitch_app_overview(&mut self, app: String, preview: Option<u64>) {
+        if app.is_empty() || !self.overview_may_open() {
+            return;
+        }
+        let members = self.overview_members(Some(&app));
+        if !members.iter().flat_map(|m| &m.windows).any(|(w, _)| Some(w.id()) != preview) {
             return;
         }
         self.twitch_cancel();
         self.open_app_overview(app);
+        self.keymap.finish_switching();
     }
 
     /// The panes and where each window goes in them, as things are now:
@@ -1005,6 +1006,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         let Some(o) = self.overview.as_mut().filter(|o| !o.leaving()) else { return };
         // Leaving first, so what the choice sets off doesn't leave again.
         o.closing = Some((now, o.progress(now)));
+        // If the last matching window closes during a swipe, its next
+        // motion would open the full Overview. Ignore it until lift.
+        self.swipe_gives_way();
         self.backend_data.wake(None);
         if let Some(w) = chosen.filter(|w| w.alive()) {
             self.restore_visible_tab(&w);
@@ -1359,13 +1363,9 @@ mod tests {
         });
     }
 
-    /// A shortcut the Palette runs names the window it opened over. With
-    /// that window closed (here parked on another workspace, where it is
-    /// listed until the tick), one that uses the window is refused rather
-    /// than done to another: the app Overview, a screenshot of the window,
-    /// the others cascaded around it. One for the desktop still runs.
-    /// Lock refused, or any of the three run for a closed window, fails
-    /// here.
+    /// A closed window can stay listed on another workspace until the
+    /// next tick. Its shortcuts must leave the new front window alone.
+    /// Lock still covers the session.
     #[cfg(feature = "udev")]
     #[test]
     fn a_closed_windows_shortcut_is_refused_but_lock_still_runs() {
@@ -1374,11 +1374,15 @@ mod tests {
             let mut window = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
             let id = rig.state.all_windows()[0].id();
             rig.state.switch_workspace(1);
+            let _other = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 2);
+            let other = rig.state.space.elements().find(|w| w.id() != id).unwrap().clone();
+            rig.state.focus_window(&other);
             window.accept_close(&mut rig);
+            assert_eq!(rig.state.focused_window().unwrap().id(), other.id());
             assert!(rig.state.window_by_id(id).is_some(), "the closed window was no longer listed");
             let (connection, _peer) = crate::ipc::Conn::test_pair();
             let run = |rig: &mut crate::test_panels::Rig, shortcut: &str| rig.state.handle_ipc(olo_protocol::Request::RunShortcut { id: shortcut.into(), window: Some(id), output: None }, &connection);
-            for refused in ["app-overview", "screenshot-window", "cascade-others"] {
+            for refused in ["app-overview", "screenshot-window", "cascade-others", "fan-out-others", "swap-main", "focus-left", "focus-next-tile"] {
                 assert!(matches!(run(&mut rig, refused), Some(olo_protocol::Reply::Error { .. })), "{refused} ran for a closed window");
             }
             assert!(rig.state.overview.is_none());
@@ -1396,21 +1400,32 @@ mod tests {
     fn an_app_overview_laid_out_with_no_windows_goes_away() {
         crate::test_panels::isolated("overview::tests::an_app_overview_laid_out_with_no_windows_goes_away", || {
             let mut rig = crate::test_panels::Rig::start();
+            use olo_protocol::SyntheticEvent as S;
+
             let mut window = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
+            let _other = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 1);
             rig.state.open_app_overview("olo.test.touch-0".into());
-            assert!(rig.state.overview_info().shown);
+            rig.state.hold_overview(1.0);
+            rig.state.let_go_overview(true);
+            rig.state.synthetic_input(S::SwipeBegin { fingers: 3 });
+            let down = || S::SwipeMove { dx: 0.0, dy: 40.0, ms: None };
+            rig.state.synthetic_input(down());
+            assert_eq!(rig.state.overview_info().app.as_deref(), Some("olo.test.touch-0"));
             window.accept_close(&mut rig);
             rig.state.overview_resized();
             assert!(!rig.state.overview_info().shown, "the app Overview stayed out with none of its windows");
+
+            // The last window closed while the fingers were moving down.
+            // The rest of that swipe must not bring out every other app.
+            rig.state.synthetic_input(down());
+            assert!(!rig.state.overview_info().shown, "the swipe reopened the full Overview");
+            rig.state.synthetic_input(S::SwipeEnd { cancelled: true, ms: None });
+            assert!(!rig.state.overview_info().shown);
         });
     }
 
-    /// A window held down on in the app Overview keeps the point of its
-    /// picture under the pointer when another of the app's windows closes
-    /// and the rest are laid out again: pressed and not yet moved (a press
-    /// that hasn't moved stays a click, the drag still counted from where
-    /// the press was), and moved. The picture jumping off the pointer, or a
-    /// press turned into a drag by the layout, fails here.
+    /// Closing a neighbour must preserve both the start of a press
+    /// and the point under the pointer during a drag.
     #[cfg(feature = "udev")]
     #[test]
     fn a_held_window_keeps_its_grab_when_another_closes() {
@@ -1481,11 +1496,9 @@ mod tests {
         });
     }
 
-    /// ↓ in Twitcher, as Ben chose on #80. On ⌘Tab's top row it moves
-    /// down a row. On the bottom row it puts Twitcher away and opens the
-    /// chosen app's windows in the app Overview, which letting go of ⌘
-    /// leaves out. ⌘\`'s ↓ only moves. Fails if ↓ stops moving between
-    /// rows, opens nothing or the full Overview, or opens one from ⌘\`.
+    /// Down still navigates rows in both switchers. Only the app
+    /// switcher can open App Overview from the bottom row.
+    #[cfg(feature = "udev")]
     #[test]
     fn down_on_twitchers_bottom_row_opens_the_chosen_apps_windows() {
         crate::test_panels::isolated("overview::tests::down_on_twitchers_bottom_row_opens_the_chosen_apps_windows", || {

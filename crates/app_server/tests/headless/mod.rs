@@ -1,4 +1,4 @@
-//! A private software display for the swipe and window visibility tests.
+//! A private software display for swipe, visibility and Overview tests.
 
 use std::{
     fs::File,
@@ -73,6 +73,8 @@ impl Server {
             .env("XDG_STATE_HOME", home.join(".local/state"))
             .env("XDG_DATA_HOME", home.join(".local/share"))
             .env("OLO_REALTIME", "0")
+            .env("OLO_POOL_PORT", "0")
+            .env("OLO_POOL_PROXY_PORT", "0")
             .env("RUST_LOG", "info")
             // Test compositors draw in software, never on the person's GPU.
             .env("OLO_HEADLESS_RENDERER", "software")
