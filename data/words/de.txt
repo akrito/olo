@@ -12970,6 +12970,9 @@ Overview
 Overview of every window
 Übersicht aller Fenster
 
+Overview of the application's windows
+Übersicht der Fenster des Programms
+
 Overwrite the old data with zeros (slow)
 Alte Daten mit Nullen überschreiben (langsam)
 

@@ -56,7 +56,7 @@ impl Server {
     }
 
     fn overview_shown(&self) -> bool {
-        let Reply::Overview { overview } = self.request(&Request::Overview { show: None }) else { panic!("no overview") };
+        let Reply::Overview { overview } = self.request(&Request::Overview { show: None, app: None }) else { panic!("no overview") };
         overview.shown
     }
 

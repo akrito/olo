@@ -153,7 +153,7 @@ impl Desktop {
 
     /// The overview opened (`true`) or left: it covers the windows.
     pub fn overview(&self, show: bool) {
-        let reply = self.request(&Request::Overview { show: Some(show) });
+        let reply = self.request(&Request::Overview { show: Some(show), app: None });
         assert!(matches!(reply, Reply::Overview { .. }), "{reply:?}");
     }
 }

@@ -439,6 +439,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             S::Lock => self.lock_screen(),
             S::Overview => self.toggle_overview(),
+            S::AppOverview => self.toggle_app_overview(focused),
             // From the palette or an agent, with no keys to hold: a quick
             // press and release, to the app (or window) before.
             S::SwitchApps | S::SwitchAppsHere | S::SwitchWindows => {
@@ -2990,7 +2991,7 @@ mod deliverable_tests {
 
 #[cfg(all(test, feature = "udev"))]
 #[path = "touch_input_tests.rs"]
-mod touch_input_tests;
+pub(crate) mod touch_input_tests;
 
 #[cfg(all(test, feature = "udev"))]
 #[path = "bundle_input_tests.rs"]

@@ -684,7 +684,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::Ping
                 | Request::OwnInput
                 | Request::ListWindows
-                | Request::Overview { show: None }
+                | Request::Overview { show: None, .. }
                 | Request::PaletteContext
                 | Request::LayerClients
                 | Request::Subscribe
@@ -1392,8 +1392,23 @@ impl<B: Backend + 'static> AnvilState<B> {
                             self.run_shortcut_at(info.action, None, Some(output));
                         }
                     } else {
-                        let target = window.and_then(|w| self.window_by_id(w));
-                        self.run_shortcut(info.action, target);
+                        match window.map(|w| self.window_by_id(w).filter(smithay::utils::IsAlive::alive)) {
+                            // (The window named has gone: nothing for a
+                            // shortcut that uses the window it is done to,
+                            // rather than do it to whichever has the
+                            // keyboard now. Those are the ones done to a
+                            // window, and three that run without one but
+                            // take it when given: a screenshot of the
+                            // window, and the other windows cascaded or
+                            // fanned out around it. One for the desktop,
+                            // as Lock, goes on: the Palette names the
+                            // window it opened over with every shortcut it
+                            // runs.)
+                            Some(None) if info.acts_on_window() || matches!(info.action, olo_protocol::Shortcut::ScreenshotWindow | olo_protocol::Shortcut::CascadeOthers | olo_protocol::Shortcut::FanOutOthers) => {
+                                return Some(not_found());
+                            }
+                            target => self.run_shortcut(info.action, target.flatten()),
+                        }
                     }
                     Reply::Ok
                 }
@@ -1419,9 +1434,12 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Palette { palette: a.palette_of(theme.as_deref().unwrap_or(&a.look), mode.unwrap_or(a.effective_theme)) }
             }
             Request::Hints => Reply::Hints { hints: self.hints.infos() },
-            Request::Overview { show } => {
+            Request::Overview { show, app } => {
                 match show {
-                    Some(true) => self.open_overview(),
+                    Some(true) => match app {
+                        Some(app) => self.open_app_overview(app),
+                        None => self.open_overview(),
+                    },
                     Some(false) => self.close_overview(None),
                     None => {}
                 }

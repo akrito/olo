@@ -13066,6 +13066,9 @@ Overview
 Overview of every window
 Обзор всех окон
 
+Overview of the application's windows
+Обзор окон приложения
+
 Overwrite the old data with zeros (slow)
 Перезаписать старые данные нулями (медленно)
 

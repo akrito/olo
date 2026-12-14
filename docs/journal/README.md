@@ -30,6 +30,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Keep a handheld unlocked after sleep](2026-12-14/131525-keep-a-handheld-unlocked-after-sleep.png)
 
+### The app Overview in dark
+
+*12:04* — The same app Overview in dark, at 1×.
+
+![The app Overview in dark](2026-12-14/120416-the-app-overview-in-dark.png)
+
+### The app Overview
+
+*12:04* — ⌃↑ on the left shows every window. ⌃↓ on the right, with StyledEdit in front, shows StyledEdit's three windows and leaves DeskCalc out. Trip.txt, on workspace 2, is in that workspace's pane.
+
+![The app Overview](2026-12-14/120415-the-app-overview.png)
+
 ### Review a written answer in Armada
 
 *11:34* — Dana chose Write to suggest Saturday. The review window shows the question and the answer together. Dana can go back to edit the wording before sending.

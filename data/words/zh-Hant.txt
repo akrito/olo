@@ -12922,6 +12922,9 @@ Overview
 Overview of every window
 所有視窗概覽
 
+Overview of the application's windows
+應用程式視窗概覽
+
 Overwrite the old data with zeros (slow)
 用零覆蓋舊資料（較慢）
 

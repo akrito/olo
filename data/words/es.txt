@@ -12970,6 +12970,9 @@ Vista general
 Overview of every window
 Vista general de todas las ventanas
 
+Overview of the application's windows
+Vista general de las ventanas de la aplicación
+
 Overwrite the old data with zeros (slow)
 Sobrescribir los datos antiguos con ceros (lento)
 
