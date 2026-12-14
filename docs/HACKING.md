@@ -44826,6 +44826,11 @@ the words in `armada-proto`'s `wait.rs`):
   the exact keys received, including what reaches the next screen.
   For a confirmation also change the choices after a move and
   check that no Return arrives.
+- **Antigravity approvals.** Armada cannot verify a field for a reason.
+  After No, the terminal can already show another request or the chat
+  prompt. The daemon refuses an approval with a reason before sending
+  any key or stopping a countdown. Check the current ID, choose without
+  `--reason` and use `oa tell` to explain why.
 - **Codex approvals.** `oa approve`, Auto Approve and allow rules
   compare the box with the live request and send one verified digit.
   When the shortcut is uncertain the box stays open for a person.

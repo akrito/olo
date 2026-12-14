@@ -8169,6 +8169,12 @@ impl ArmadaEngine {
         if ag.manifest.cli == CliKind::Codex && choice.is_reject && reason.is_some() {
             return Err(("not_answered".into(), "This Codex box has no field for a reply. Reject without a reason, then tell the agent why with oa tell.".into()));
         }
+        if ag.manifest.cli == CliKind::Antigravity && reason.is_some() {
+            return Err((
+                "not_answered".into(),
+                "Armada cannot verify where Antigravity would type a reason. No choice was sent by this request. Check the pending approval and choose without --reason.".into(),
+            ));
+        }
         // (Its box read again from its screen before any key, and before its countdown is
         // stopped: one answered, or another raised in its place, since its record was read is
         // never typed into. Keys are its only road for now: said so, ApprovalResolved's `road`.)
@@ -22567,6 +22573,23 @@ exec cat > "$PWD/keys""#;
         let next = ag.standing("make release-notes");
         let before_due = ag.keys();
         let before_events = ag.resolved();
+        // Neither a late reply to the previous box nor a refused reason for
+        // this one can stop or restart the countdown. It still answers below.
+        eng.turn_clock(250);
+        let countdown = || eng.view_of(&ag.stored()).auto_answer.unwrap();
+        let due = countdown();
+        assert_eq!(due.approval_id, next.approval_id);
+        assert!(due.left_ms > 0);
+        for (id, code) in [(rule_events[0].payload["approval_id"].as_str().unwrap(), "stale_approval_id"), (next.approval_id.as_str(), "not_answered")] {
+            let refused = ask(
+                &eng,
+                &CallerContext::operator(),
+                Request::Approve { tree_id: "site".into(), handle: "ag".into(), approval_id: id.into(), choice_index: 4, allow_mode_change: false, reason: Some("wait".into()) },
+            );
+            assert_eq!(refused.error_code.as_deref(), Some(code));
+            assert_eq!(ag.standing("make release-notes"), next);
+            assert_eq!(countdown(), due);
+        }
         eng.turn_clock(10_000);
         ag.pass();
         until("the next box's Yes typed", 30, &|| ag.keys().len() >= before_due.len() + 2);
@@ -22795,14 +22818,7 @@ exec cat > "$PWD/keys""#;
                 }
                 ag.advance(hold, &eng.look_hold);
                 let issued = matches!(stage, "written" | "lost");
-                let reason = (stage == "preparing").then_some("wait for review");
-                let expected = if issued {
-                    "1\r"
-                } else if reason.is_some() {
-                    "4\rwait for review\r"
-                } else {
-                    "4\r"
-                };
+                let expected = if issued { "1\r" } else { "4\r" };
                 if issued {
                     ag.expect_keys(&format!("{before}1\r"));
                     assert_eq!(ag.resolved().len(), count);
@@ -22817,7 +22833,7 @@ exec cat > "$PWD/keys""#;
                     // explicit Yes for that same ID must lose before either writes.
                     eng.agy_manual_hold.hold(ag.agent.clone());
                     std::thread::scope(|threads| {
-                        let first = threads.spawn(|| answer(id, 4, reason));
+                        let first = threads.spawn(|| answer(id, 4, None));
                         let claimed = eng.agy_manual_hold.reached(WATCH_HANG_GUARD_SECS);
                         let other = claimed.then(|| answer(id, 1, None));
                         let unchanged = ag.keys() == before;
@@ -22895,7 +22911,7 @@ exec cat > "$PWD/keys""#;
             let audits = eng.db.audit_details("approve").len();
             eng.agy_manual_hold.hold(ag.agent.clone());
             std::thread::scope(|threads| {
-                let first = threads.spawn(|| answer(&b.approval_id, 4, Some("wait")));
+                let first = threads.spawn(|| answer(&b.approval_id, 4, None));
                 struct Resume<'a>(&'a deliver::AgentHold);
                 impl Drop for Resume<'_> {
                     fn drop(&mut self) {
@@ -22972,6 +22988,47 @@ exec cat > "$PWD/keys""#;
         assert_eq!(eng.db.audit_details("approve").len(), audits + 2);
         assert!(answer(&new.approval_id, 4, None).ok);
         ag.expect_keys("4\r");
+        ag.stop();
+        drop(ag);
+        ended(eng);
+    }
+
+    #[test]
+    fn antigravity_refuses_a_reason_and_keeps_the_approval_for_plain_no() {
+        let (eng, dir) = test_engine();
+        let ag = AgyScreen::start(&eng, &dir);
+        ag.policy(false, "other ");
+        let command = "make sample";
+        ag.paint(command);
+        ag.pass();
+        let b = ag.standing(command);
+        let answer = |choice_index, reason: Option<&str>| {
+            ask(
+                &eng,
+                &CallerContext::operator(),
+                Request::Approve { tree_id: "site".into(), handle: "ag".into(), approval_id: b.approval_id.clone(), choice_index, allow_mode_change: false, reason: reason.map(str::to_owned) },
+            )
+        };
+        for (choice, reason) in [(4, "amber"), (4, ""), (1, "amber")] {
+            let refused = answer(choice, Some(reason));
+            assert!(!refused.ok && refused.data.is_none(), "{refused:?}");
+            assert_eq!(refused.error_code.as_deref(), Some("not_answered"));
+            assert_eq!(ag.standing(command), b);
+        }
+        assert!(ag.resolved().is_empty());
+        assert!(eng.db.audit_details("approve").is_empty());
+        // Any bytes from the refused requests would precede this marker.
+        ag.terminal().write_input(vec![0x1e]).unwrap();
+        ag.expect_keys("\x1e");
+        assert!(answer(4, None).ok);
+        ag.expect_keys("\x1e4\r");
+        let events = ag.resolved();
+        let audit = eng.db.audit_details("approve");
+        assert_eq!(events.len(), 1);
+        assert_eq!(audit.len(), 1);
+        assert_eq!(events[0].payload["approval_id"], b.approval_id);
+        assert_eq!(audit[0]["approval_id"], b.approval_id);
+        assert_eq!(audit[0]["choice_index"], 4);
         ag.stop();
         drop(ag);
         ended(eng);

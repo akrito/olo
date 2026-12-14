@@ -232,12 +232,12 @@ INBOX, MESSAGING & APPROVALS:
   oa reminder rm TREE HANDLE ID                  Remove one (a person's, by a person alone)
   oa reminder give TREE HANDLE ID                Give it again now (once a box it waits on is answered)
   oa approve TREE HANDLE APPROVAL_ID CHOICE [--allow-mode-change] [--reason TEXT]
+                                                 For Antigravity and Codex, omit --reason.
+                                                 To explain a rejection, use oa tell.
   oa answer TREE HANDLE QUESTION_ID TEXT|--file PATH
                                                  Answer a standing or queued question. For a Codex list
                                                  give the printed number or one exact label. A person
                                                  answers the shared daemon menu in the terminal.
-                                                 Reject a Codex approval without --reason, then use
-                                                 oa tell to explain why.
   oa slow-menu TREE HANDLE --keep-waiting|--switch-faster
   oa key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, f2, ctrl-f12...)
   oa hook claude                                 Run by Claude Code's hooks the daemon gives it (not by hand):
@@ -2033,14 +2033,32 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 other => Err(format!("unknown `oa reminder {other}`: list, add, edit, rm or give")),
             }
         }
-        Some("approve") => Ok(Request::Approve {
-            tree_id: a(1).ok_or("missing TREE")?.into(),
-            handle: a(2).ok_or("missing HANDLE")?.into(),
-            approval_id: a(3).ok_or("missing APPROVAL_ID")?.into(),
-            choice_index: whole("CHOICE", &a(4).into_iter().collect::<Vec<_>>())?.ok_or("missing CHOICE index")?,
-            allow_mode_change: args.iter().any(|x| x == "--allow-mode-change"),
-            reason: flag_val(args, "--reason"),
-        }),
+        Some("approve") => {
+            let mut reason = None;
+            let mut options = args.iter().skip(5);
+            while let Some(option) = options.next() {
+                if option == "--reason" {
+                    if reason.is_some() {
+                        return Err("Give --reason only once.".into());
+                    }
+                    let text = options.next().ok_or("Give text after --reason.")?;
+                    if text.trim().is_empty() || matches!(text.as_str(), "--allow-mode-change" | "--reason") || text.starts_with("--reason=") {
+                        return Err("Give text after --reason.".into());
+                    }
+                    reason = Some(text.clone());
+                } else if option.starts_with("--reason=") {
+                    return Err("Use --reason TEXT with a space before the text.".into());
+                }
+            }
+            Ok(Request::Approve {
+                tree_id: a(1).ok_or("missing TREE")?.into(),
+                handle: a(2).ok_or("missing HANDLE")?.into(),
+                approval_id: a(3).ok_or("missing APPROVAL_ID")?.into(),
+                choice_index: whole("CHOICE", &a(4).into_iter().collect::<Vec<_>>())?.ok_or("missing CHOICE index")?,
+                allow_mode_change: args.iter().any(|x| x == "--allow-mode-change"),
+                reason,
+            })
+        }
         Some("answer") => Ok(Request::AnswerQuestion {
             tree_id: a(1).ok_or("missing TREE")?.into(),
             handle: a(2).ok_or("missing HANDLE")?.into(),
@@ -3580,6 +3598,22 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approval_help_and_parser_keep_a_reason_from_becoming_a_plain_choice() {
+        let approve = |options: &[&str]| {
+            let mut words = vec!["approve", "site", "ag", "id", "4"];
+            words.extend_from_slice(options);
+            parse(&words)
+        };
+        for options in [&["--reason=amber"][..], &["--reason"], &["--reason", ""], &["--reason", "--allow-mode-change"], &["--reason", "amber", "--reason", "blue"]] {
+            assert!(approve(options).is_err(), "{options:?}");
+        }
+        assert!(matches!(approve(&[]), Ok(Request::Approve { choice_index: 4, reason: None, allow_mode_change: false, .. })));
+        assert!(matches!(approve(&["--allow-mode-change", "--reason", "amber"]), Ok(Request::Approve { reason: Some(s), allow_mode_change: true, .. }) if s == "amber"));
+        let help = verb_help(&["approve".into(), "--help".into()]).unwrap();
+        assert!(help.contains("Antigravity") && help.contains("Codex") && help.contains("omit --reason") && help.contains("oa tell"), "{help}");
+    }
 
     #[test]
     fn screen_stop_help_precedes_every_name() {

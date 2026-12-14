@@ -376,6 +376,10 @@ oa approve <TREE_ID> <HANDLE> <APPROVAL_ID> 2 --allow-mode-change
 oa answer <TREE_ID> <HANDLE> <QUESTION_ID> "Answer text"
 oa slow-menu <TREE_ID> <HANDLE> --keep-waiting
 ```
+For Antigravity approvals, omit `--reason`. Armada cannot verify
+where Antigravity would type the reason. Check the current approval
+before choosing. Use `oa tell` to explain a rejection.
+
 When a Codex agent asks a question while it works, Armada sends its
 direct parent one message. If it has no parent, the project lead
 gets it. You can also use `oa wait TREE HANDLE --for asking`.
