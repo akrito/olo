@@ -772,8 +772,12 @@ impl ArmadaConn {
     ///
     /// Not opened, `on_end` is called at once, as a push stream that ends.
     pub fn spawn_presence(&self, replaces: Option<u64>, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PresenceOut> {
+        self.spawn_presence_version(replaces, 0, on_push, on_end)
+    }
+
+    pub(super) fn spawn_presence_version(&self, replaces: Option<u64>, quick: u8, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PresenceOut> {
         let ended = Ended(Some(on_end));
-        let (stream, reader) = match self.open_presence(replaces, 0) {
+        let (stream, reader) = match self.open_presence(replaces, quick) {
             Ok(both) => both,
             Err(e) => {
                 tracing::debug!("presence channel not opened: {e}");
@@ -790,7 +794,7 @@ impl ArmadaConn {
         });
         let (tx, rx) = std::sync::mpsc::channel::<olo_armada_proto::presence::PresenceSays>();
         let write = std::thread::Builder::new().name("armada-present-out".into()).spawn(move || say_places(stream, &rx));
-        (read.is_ok() && write.is_ok()).then_some(PresenceOut { tx })
+        (read.is_ok() && write.is_ok()).then_some(PresenceOut { tx, quick })
     }
 
     /// The host's pushes on this connection, to `on_push` till they stop (`on_end`): on
@@ -972,7 +976,15 @@ impl<F: FnOnce()> Drop for Ended<F> {
 /// Where this app says what it has in front of it, on its presence channel
 /// ([`ArmadaConn::spawn_presence`]). Let go, the channel closes.
 pub struct PresenceOut {
+    pub(super) quick: u8,
     tx: std::sync::mpsc::Sender<olo_armada_proto::presence::PresenceSays>,
+}
+
+#[cfg(test)]
+impl PresenceOut {
+    pub(super) fn finish_places(&self) {
+        self.tx.send(olo_armada_proto::presence::PresenceSays::Unknown).unwrap();
+    }
 }
 
 impl PresenceOut {
@@ -983,8 +995,7 @@ impl PresenceOut {
     }
 
     /// Only a scoped channel with a positive handshake may announce a visit.
-    #[cfg(test)]
-    fn visit(&self, version: u8, place: olo_armada_proto::presence::Place, visit: u64, showing: Option<olo_armada_proto::quick::Showing>) {
+    pub(super) fn visit(&self, version: u8, place: olo_armada_proto::presence::Place, visit: u64, showing: Option<olo_armada_proto::quick::Showing>) {
         if version == olo_armada_proto::quick::VERSION {
             let _ = self.tx.send(olo_armada_proto::presence::PresenceSays::Viewing { place, visit, showing });
         } else {
@@ -997,7 +1008,7 @@ impl PresenceOut {
     #[cfg(test)]
     pub fn heard() -> (PresenceOut, std::sync::mpsc::Receiver<olo_armada_proto::presence::PresenceSays>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (PresenceOut { tx }, rx)
+        (PresenceOut { tx, quick: 0 }, rx)
     }
 }
 
