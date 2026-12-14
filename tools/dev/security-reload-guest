@@ -484,19 +484,19 @@ def exercise(name, build, index):
     wait("sign out", lambda: not pid("session") and not pid("passwords") and not pid("app-server"))
 
 
-def notice_count(title):
+def notice_count(title, body):
     folder = HOME / ".local/state/olo/notifications"
     entries = {}
     for file in ("history.json", "archive.json"):
         path = folder / file
         for note in json.loads(path.read_text()) if path.is_file() else []:
-            if note["summary"] == title:
+            if note["summary"] == title and (body is None or note["text"] == body):
                 entries[note.get("uid", note["id"])] = note
     return len(entries)
 
 
-def noticed(title, action):
-    before = notice_count(title)
+def noticed(title, action, body=None):
+    before = notice_count(title, body)
     # History keeps the notification but drops its sound hint. Observe only
     # the notification interface on this guest's login bus.
     service = "org.freedesktop.Notifications"
@@ -520,18 +520,18 @@ def noticed(title, action):
             call = next_call()
             if call and call["member"] == "Notify":
                 data = call["payload"]["data"]
-                if data[3] == title:
+                if data[3] == title and (body is None or data[4] == body):
                     check(data[6].get("suppress-sound", {}).get("data") is True, "Missing quiet hint for " + title)
                     return True
         try:
             wait("notification monitor", ready)
             action()
             wait(title, seen)
-            wait("history for " + title, lambda: notice_count(title) > before)
+            wait("history for " + title, lambda: notice_count(title, body) > before)
         finally:
             monitor.terminate()
             monitor.wait(timeout=HANG_GUARD)
-    check(notice_count(title) == before + 1, "Duplicate notice " + title)
+    check(notice_count(title, body) == before + 1, "Duplicate notice " + title)
     print("One silent notice", title)
 
 
@@ -555,10 +555,11 @@ def terminal():
 def first_login(desk, password, build):
     until = desk.approve(password)
     print("Approval deadline", until)
-    noticed("op allowed without asking", read_item)
+    noticed("Auto approved", read_item, "op can use your passwords.")
     document = run(BIN / "olo-op", "document", "get", "kim", capture_output=True)
     check(document.stdout == b"notes", "Document changed on migration")
-    noticed("SSH keys used without asking", lambda: run("ssh-add", "-T", HOME / "sam.pub"))
+    noticed("Auto approved", lambda: run("ssh-add", "-T", HOME / "sam.pub"),
+            "“ssh-add” can sign in with your SSH keys.")
     noticed("Approved without asking", terminal)
     desk.launch()
     desk.invoke("passwords", "close")
@@ -568,7 +569,7 @@ def first_login(desk, password, build):
         # The reference has no Commit phase. Its first power reply is final.
         check(desk.power().get("auto_approve_until") == until, "Reload ended approval on main")
     wait("approval after reload", lambda: any(n.startswith("Approving without") for n in desk.labels("deskbar")))
-    noticed("op allowed without asking", read_item)
+    noticed("Auto approved", read_item, "op can use your passwords.")
     check(not desk.window("Passwords"), "The update showed a hidden window")
     check(desk.power().get("auto_approve_until") == until, "Approval changed while hidden")
     desk.launch()
@@ -591,7 +592,7 @@ def first_login(desk, password, build):
     check(desk.focused("Passwords")["frame"] == frame, "Window moved on reload")
     check(desk.power().get("auto_approve_until") == until, "Approval deadline changed")
     print("Restored draft, search, selection, placement and deadline", until)
-    noticed("op allowed without asking", read_item)
+    noticed("Auto approved", read_item, "op can use your passwords.")
     desk.shot("updated")
     desk.approval_menu("Ask Again")
     wait("Ask Again", lambda: not desk.power().get("auto_approve_until"))
