@@ -26,15 +26,25 @@ something nobody here has is in "Blocked", with what it waits for.
   have separate indexes. The editor can close before the answer
   reaches the next request. Keep a pending reply distinct from a
   confirmed one. Match the current run, turn, question and answer.
-  A delayed reply to the first page reached a second page with the
-  same wording and count (P2). A replacement in the folded list took
-  a stale reply too. Give each occurrence its own identity.
+  Page and batch changes now retire the old answer (`c1f87ca01`).
+  In private tests, losing the writer's reply or briefly hiding a
+  question could let a second digit reach the editor. Keep the claim
+  on that occurrence. A conflicting receipt leaves the answer uncertain.
+  Never retry a write without proof that nothing was sent.
 
 - **Account Pool handoff requests (5a).** Record the affected runs
   across projects, each reason a run must wait and one notice per run.
   Require a new readable handoff, its acknowledgement and a finished
   turn. The two-minute reminder cannot stop work. Review stopping
-  jobs separately. Test with stand-ins. Keep the selector off.
+  jobs separately. The private journal and handling of a release
+  before a hold are in `5db54dd4f` and `f30830816`. Verify pending starts
+  after an update before allowing new launches. Use stand-ins and
+  keep the selector off.
+
+- **Doctor in the person's language (4c, continued, P2).** Built-in
+  sound, graphics memory in swap and large pages. Preserve the English
+  reports and their actions. Check both demo cards and private samples
+  of the hardware findings.
 
 ### 20:44 UTC, 2026-12-13: Armada's message bar takes typing again after a bundle panel (ARMADA-BAR-TYPING, P1); Armada's Screens tabs in a quarter tile (P3); dates and times stage five, Armada; Account Pool's private quota check (stage three, part c); pull request #73, a window icon that loses its buffer early
 
@@ -19686,12 +19696,24 @@ spaces when another filter changes. Four tests, each failing on main
   lines beside its buttons) landed in `648bd1468`. Graphics, login and
   power findings followed in `83c781f46`. Preferences now explains all
   five scheduler states in the person's language. Its two Watchdog rates
-  share Activity Monitor's decimal formatter (`3b30d4b27`). Next come the
-  remaining graphics and sound findings, including an unknown maker.
+  share Activity Monitor's decimal formatter (`3b30d4b27`). Graphics
+  card sleep, an unknown maker, NVIDIA drivers and Intel video landed
+  in `160131a1f`. The remaining sound and memory work is under way.
 - **Doctor can say a driver is both missing and installed (P2).**
-  Check the no-driver case when nouveau is absent and the NVIDIA
-  package is installed. Distinguish a driver currently in use from
-  a package on disk. Reproduce in a fixture before changing advice.
+  Reproduced with an unbound NVIDIA card, no nouveau module and
+  akmod-nvidia installed. The card and report both give the two
+  explanations together. Distinguish the driver in use from the
+  package on disk. Preserve any genuinely useful repair.
+- **Two intermittent Armada tests (P2).** In separate runs on the
+  Account Pool journal branch, the Claude Code test missed its
+  countdown and the waiting hook reported StoredInInbox after the
+  simulated update. Both passed unchanged alone, in test-changed
+  and in a further private run. Check what the watcher and the
+  caller can see during each transition. Keep the delivery checks.
+- **Doctor has two identical filter labels in Chinese (P3).** Both
+  Suggestions and Recommendations read 建议 in Simplified Chinese
+  and 建議 in Traditional Chinese. Give each its own label. Check
+  both the wide footer and the narrow menu with both kinds present.
 - **Activity Monitor's empty Tuning table runs past its header (P3)**:
   with no readable settings the table is 6 points taller than its
   18-point header. In a vertical third a 14-point horizontal scrollbar
@@ -36336,6 +36358,22 @@ people.
   meeting), which needs Slack's client to build against.
 
 ## Done (most recently finished first)
+
+- ~~**Doctor explains graphics sleep and drivers (4c)**~~
+  (2026-12-14, `160131a1f`). The NVIDIA and Intel findings and the
+  unknown maker use the window's language. All 18 English reports
+  and repair steps match their originals.
+- ~~**Account Pool's private handoff journal (5a, first part)**~~
+  (2026-12-14, `5db54dd4f`, `f30830816`). Acknowledgement and progress
+  on their own cannot stand in for a handoff. A released hold stays
+  released after a restart, even for a late descendant. Fixtures only.
+- ~~**Codex picker test (P2)**~~ (2026-12-14, `d9ccb273f`). Wait for
+  the model picker to cover the paste before checking for Return.
+  Both a brief and a message keep their place through an update.
+- ~~**A delayed answer could go to an identical Codex question (P2)**~~
+  (2026-12-14, `c1f87ca01`). Changing pages or replacing the folded
+  batch retires the old question. Recheck before every write, even
+  when part of a transcript line is still missing.
 
 - ~~**Scheduler and Watchdog in Preferences (4b)**~~ (2026-12-13,
   `3b30d4b27`). All five states and both rates follow the language.
