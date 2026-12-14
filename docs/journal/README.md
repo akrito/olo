@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### Review a written answer in Armada
+
+*11:34* — Dana chose Write to suggest Saturday. The review window shows the question and the answer together. Dana can go back to edit the wording before sending.
+
+![Review a written answer in Armada](2026-12-14/113455-review-a-written-answer-in-armada.png)
+
+### Quick Answers in Armada’s Agent tab
+
+*11:34* — Dana can answer Sam’s question with one click. The terminal stays locked and the message about the side gate stays in the draft.
+
+![Quick Answers in Armada’s Agent tab](2026-12-14/113455-quick-answers-in-armada-s-agent-tab.png)
+
 ### Natural swiping
 
 *09:52* — The Swiping box chooses which way sideways swipes go. On, the default, workspaces and pages follow the fingers. Off, as some set a Mac, fingers to the right bring in the next workspace and go forward. Three fingers up open the Overview either way.
@@ -23,17 +35,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *08:30* — The Gestures tab chooses what three fingers do sideways: go back and forward, or switch workspaces. Four fingers do the other. When Drag with takes three fingers, the box says three-finger swipes do nothing.
 
 ![Swiping in Touchpad & Mouse](2026-12-14/083058-swiping-in-touchpad-mouse.png)
-### Review a written answer in Armada
-
-*11:34* — Dana chose Write to suggest Saturday. The review window shows the question and the answer together. Dana can go back to edit the wording before sending.
-
-![Review a written answer in Armada](2026-12-14/113455-review-a-written-answer-in-armada.png)
-
-### Quick Answers in Armada’s Agent tab
-
-*11:34* — Dana can answer Sam’s question with one click. The terminal stays locked and the message about the side gate stays in the draft.
-
-![Quick Answers in Armada’s Agent tab](2026-12-14/113455-quick-answers-in-armada-s-agent-tab.png)
 
 ### The folder stays where you drop it
 
