@@ -71,6 +71,8 @@ mod pin_press;
 pub(crate) mod ports;
 #[path = "presence.rs"]
 mod presence;
+#[path = "quick_channel.rs"]
+mod quick_channel;
 #[path = "projects.rs"]
 mod projects;
 #[path = "pin_source.rs"]
@@ -220,10 +222,13 @@ struct AgentViewers {
     by_agent: HashMap<(String, String), Vec<u64>>,
     /// Highest `view_seq` applied on each presence channel and the agent it currently shows.
     by_channel: HashMap<u64, (u64, Option<(String, String)>)>,
+    // A detach can advance by_channel while preserving another key.
+    // Keep proof of a numbered attach only until the next change.
+    attached: HashMap<u64, Arc<std::sync::OnceLock<String>>>,
 }
 
 impl AgentViewers {
-    fn attach(&mut self, conn: u64, key: (String, String), view_seq: Option<u64>) {
+    fn attach(&mut self, conn: u64, key: (String, String), view_seq: Option<u64>, terminal: Option<Arc<std::sync::OnceLock<String>>>) {
         if let Some(seq) = view_seq {
             if let Some((last_seq, prev)) = self.by_channel.get(&conn) {
                 if seq <= *last_seq {
@@ -236,6 +241,11 @@ impl AgentViewers {
                 }
             }
             self.by_channel.insert(conn, (seq, Some(key.clone())));
+        }
+        if let Some(terminal) = terminal {
+            self.attached.insert(conn, terminal);
+        } else {
+            self.attached.remove(&conn);
         }
         let conns = self.by_agent.entry(key).or_default();
         if !conns.contains(&conn) {
@@ -256,6 +266,7 @@ impl AgentViewers {
             };
             self.by_channel.insert(conn, (seq, remaining));
         }
+        self.attached.remove(&conn);
         self.remove_from_agent(key, conn);
     }
 
@@ -271,6 +282,7 @@ impl AgentViewers {
     fn clear_many(&mut self, conns: &[u64]) {
         for c in conns {
             self.by_channel.remove(c);
+            self.attached.remove(c);
         }
         self.by_agent.retain(|_, list| {
             list.retain(|c| !conns.contains(c));
@@ -513,6 +525,7 @@ struct RunMarks {
     codex_return: Option<deliver::FirstReturn>,
     codex_wait: codex_wait::WaitPicker,
     codex_question: Option<codex_choice::Standing>,
+    question_screen: Option<olo_armada_pty::InputScreenStamp>,
     codex_answering: bool,
     codex_approval: Option<String>,
     /// What the typed road typed, until it is taken or kept again.
@@ -615,6 +628,7 @@ impl RunMarks {
             codex_return: None,
             codex_wait: codex_wait::WaitPicker::default(),
             codex_question: None,
+            question_screen: None,
             codex_answering: false,
             codex_approval: None,
             typed: None,
@@ -2296,6 +2310,7 @@ impl ArmadaEngine {
                         // of a prompt under a long answer; one begun and ended between two looks is a
                         // turn's end all the same; and its last message is the one its record gives,
                         // whole.)
+                        let mut record_changed = false;
                         let mut record_turn_end = false;
                         let mut record_said: Option<String> = None;
                         if let Some(path) = eng.turn_record_path(&stored) {
@@ -2318,7 +2333,11 @@ impl ArmadaEngine {
                             });
                             let (under_way, untold) = record.map_or((false, None), |reader| {
                                 let mut record = reader.lock().unwrap_or_else(|e| e.into_inner());
-                                record.read_on();
+                                // A missing record can settle an answer even when
+                                // there are no new bytes to read.
+                                let watching = record.asked.watching();
+                                let read = record.read_on();
+                                record_changed = watching != record.asked.watching() || (watching && read > 0);
                                 // Publish acceptance before open_turns can save a cursor
                                 // beyond this input. Readers always drop the runs lock
                                 // before they lock the transcript.
@@ -3272,6 +3291,19 @@ impl ArmadaEngine {
                             let deferred = eng.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
                             if let Some((reason, caller)) = deferred {
                                 eng.spawn_rolling_restart(vec![key.clone()], reason, caller);
+                            }
+                        }
+
+                        // The existing watcher read supplies both the receipt and
+                        // the editor. A steady question needs no further work.
+                        if stored.manifest.cli == CliKind::Codex {
+                            let queued = matches!(stored.state, AgentState::QueuedQuestion(_));
+                            let screen_changed = (queued || matches!(prev_state, AgentState::QueuedQuestion(_))) && eng.with_run(&key, |run| {
+                                let stamp = codex_input.map(|(_, stamp)| stamp).filter(|_| queued);
+                                std::mem::replace(&mut run.question_screen, stamp) != stamp
+                            });
+                            if record_changed || screen_changed {
+                                eng.refresh_answers_except(&key, None);
                             }
                         }
 
@@ -5193,6 +5225,7 @@ impl ArmadaEngine {
             }
 
             Request::Port { tree_id, change } => self.port_command(caller, tree_id, change),
+            Request::AnswerCurrent(answer) => self.answer_current(caller, answer),
             Request::AppPort { ticket, change } => self.app_port(caller, ticket, change),
 
             // --- Durable Event Inbox Watch (standing boxes FIRST + explicit ack cursor!) ---
@@ -5396,7 +5429,16 @@ impl ArmadaEngine {
 
             // --- PTY Attach / Input / Resize ---
             Request::PtyAttach { tree_id, handle, cols, rows, present, view_seq } => {
+                let quick = present.and_then(|conn| self.people.quick(conn));
+                if let Some(app) = &quick
+                    && !caller.user.as_ref().is_some_and(|user| app.belongs_to(user))
+                {
+                    return Err(("no_channel".into(), "This terminal belongs to another connection.".into()));
+                }
                 let target = self.pty_target(caller, &tree_id, &handle)?;
+                // Start hearing output before taking the snapshot. Only
+                // its own successful snapshot can complete this attach.
+                let terminal = quick.filter(|_| view_seq.is_some()).map(|_| Arc::new(std::sync::OnceLock::new()));
                 // (A job's output goes to the channels attached to it alone: this one, the
                 // asking person's own. A scoped agent channel attaches to the agent shown so
                 // unviewed agents' PTY output never crosses its link; `view_seq` keeps
@@ -5417,7 +5459,7 @@ impl ArmadaEngine {
                         let mine = caller.user.as_ref().map(|u| u.handle.as_str());
                         if let Some(conn) = present.filter(|conn| self.people.is_scoped_pty(*conn) && self.people.user_of(*conn).is_some_and(|whose| Some(whose.as_str()) == mine)) {
                             let mut viewers = self.agent_viewers.lock().unwrap_or_else(|e| e.into_inner());
-                            viewers.attach(conn, (tree_id.clone(), handle.clone()), view_seq);
+                            viewers.attach(conn, (tree_id.clone(), handle.clone()), view_seq, terminal.clone());
                         }
                     }
                 }
@@ -5429,6 +5471,9 @@ impl ArmadaEngine {
                 // is pushed after it in order; waited for where its program is in the middle
                 // of writing a sequence, a second at most.)
                 let shot = sess.snapshot(olo_armada_pty::SNAPSHOT_WAIT).map_err(|e| ("snapshot_err".into(), e.to_string()))?;
+                if let Some(terminal) = terminal {
+                    let _ = terminal.set(sess.pty_id.clone());
+                }
                 Ok(ResponseData::PtyAttached { pty_id: sess.pty_id.clone(), snapshot: shot.bytes, cols: shot.cols, rows: shot.rows, seq: Some(shot.seq) })
             }
 
@@ -5510,7 +5555,9 @@ impl ArmadaEngine {
             Request::PtyDetach { tree_id, handle, present, view_seq } => {
                 // (Its own channel alone: another person's is theirs to let go.)
                 let mine = caller.user.as_ref().map(|u| u.handle.as_str());
-                if self.people.user_of(present).is_none_or(|whose| Some(whose.as_str()) == mine) {
+                if self.people.user_of(present).is_none_or(|whose| Some(whose.as_str()) == mine)
+                    && self.people.quick(present).is_none_or(|app| caller.user.as_ref().is_some_and(|user| app.belongs_to(user)))
+                {
                     if let Some(job_id) = olo_armada_pty::job::job_of(&handle) {
                         let mut viewers = self.job_viewers.lock().unwrap_or_else(|e| e.into_inner());
                         if let Some(conns) = viewers.get_mut(job_id) {
@@ -10423,11 +10470,15 @@ for i in range(0, len(args), 2):
         }
 
         fn open_opts(eng: &Arc<ArmadaEngine>, user: &UserIdentity, via: Option<olo_armada_proto::presence::PresenceVia>, replaces: Option<u64>, draws: Vec<String>, scoped_pty: bool) -> Present {
+            Self::open_version(eng, user, via, replaces, draws, scoped_pty, 0)
+        }
+
+        fn open_version(eng: &Arc<ArmadaEngine>, user: &UserIdentity, via: Option<olo_armada_proto::presence::PresenceVia>, replaces: Option<u64>, draws: Vec<String>, scoped_pty: bool, quick: u8) -> Present {
             use std::io::Write as _;
             let (mut stream, served) = std::os::unix::net::UnixStream::pair().unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             let served = Serving::start(eng, served, olo_armada_proto::Principal::Operator, true);
-            let header = olo_armada_proto::presence::Presenting { ports: Default::default(), wire: 0, user: Some(user.clone()), via, replaces, draws, scoped_pty };
+            let header = olo_armada_proto::presence::Presenting { quick, ports: Default::default(), wire: 0, user: Some(user.clone()), via, replaces, draws, scoped_pty };
             stream.write_all(format!("PRESENT {}\n", serde_json::to_string(&header).unwrap()).as_bytes()).unwrap();
             let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
             let conn = match next_push(&mut reader) {
@@ -10703,6 +10754,7 @@ for i in range(0, len(args), 2):
         agent.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let serving = Serving::start(&eng, served, principal, false);
         let header = serde_json::to_string(&olo_armada_proto::presence::Presenting {
+            quick: 0,
             ports: Default::default(),
             wire: 0,
             user: Some(sam.clone()),
@@ -10726,6 +10778,7 @@ for i in range(0, len(args), 2):
         nameless.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
         let serving = Serving::start(&eng, served, olo_armada_proto::Principal::Operator, true);
         let header = serde_json::to_string(&olo_armada_proto::presence::Presenting {
+            quick: 0,
             ports: Default::default(),
             wire: 0,
             user: Some(UserIdentity { handle: String::new(), display_name: String::new(), ..sam.clone() }),

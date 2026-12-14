@@ -278,13 +278,10 @@ pub struct TurnRecord {
     // A new completed question can have the same words and queue length.
     // Keep this identity in the reader, including for legacy events without IDs.
     question_batch: Option<String>,
-    #[cfg(test)]
     pub(crate) asked: quick_record::Questions,
-    #[cfg(test)]
     question_file: Option<quick_record::Stamp>,
 }
 
-#[cfg(test)]
 #[path = "quick_record.rs"]
 pub(crate) mod quick_record;
 
@@ -403,14 +400,12 @@ impl TurnRecord {
         use std::io::{Read as _, Seek as _};
         self.accepted.clear();
         let Ok(file) = fs::metadata(&self.path) else {
-            #[cfg(test)]
             if self.question_file.is_some() {
                 self.asked.invalidate();
             }
             return 0;
         };
         let len = file.len();
-        #[cfg(test)]
         {
             let stamp = quick_record::Stamp::of(&file);
             if let Some(old) = &self.question_file
@@ -505,13 +500,11 @@ impl TurnRecord {
 
     fn line(&mut self, line: &[u8], first: bool) {
         let interesting = self.events().iter().any(|event| holds(line, event));
-        #[cfg(test)]
         let interesting = interesting || (!self.agy && (holds(line, b"request_user_input_async") || holds(line, b"\"compacted\"")));
         if !interesting {
             return;
         }
         let Ok(entry) = serde_json::from_slice::<serde_json::Value>(line) else {
-            #[cfg(test)]
             self.asked.invalidate();
             return;
         };
@@ -519,7 +512,6 @@ impl TurnRecord {
             self.agy_step(&entry, first);
             return;
         }
-        #[cfg(test)]
         if !first && self.under_way_now() {
             if entry["type"] == "compacted" {
                 self.asked.invalidate();
@@ -534,7 +526,6 @@ impl TurnRecord {
         let turn = payload.get("turn_id").and_then(|t| t.as_str()).unwrap_or_default().to_owned();
         match payload.get("type").and_then(|t| t.as_str()) {
             Some("task_started") => {
-                #[cfg(test)]
                 {
                     self.asked.invalidate();
                     self.asked = Default::default();
@@ -549,16 +540,13 @@ impl TurnRecord {
                     && let Some(text) = part["text"].as_str()
                 {
                     let at = entry["timestamp"].as_str().and_then(|s| s.parse::<jiff::Timestamp>().ok()).map_or(0, |t| t.as_millisecond());
-                    #[cfg(test)]
                     self.asked.message(&turn, text);
                     self.accepted.push((Self::input_id(text), at));
                 } else {
-                    #[cfg(test)]
                     self.asked.invalidate();
                 }
             }
             Some("task_complete") => {
-                #[cfg(test)]
                 self.asked.invalidate();
                 self.questions.clear();
                 self.under_way = None;
@@ -566,13 +554,11 @@ impl TurnRecord {
                 self.ended = Some((turn, said));
             }
             Some("turn_aborted") => {
-                #[cfg(test)]
                 self.asked.invalidate();
                 self.questions.clear();
                 self.under_way = None;
             }
             _ if self.under_way.as_ref().is_some_and(|current| turn.is_empty() || current == &turn) => {
-                #[cfg(test)]
                 if payload["item"]["questions"].is_array() || payload["questions"].is_array() {
                     self.asked.completed(payload);
                 }
@@ -600,7 +586,6 @@ impl TurnRecord {
             }
             return;
         }
-        #[cfg(test)]
         self.asked.invalidate();
         let head = &head[..head.len().min(512)];
         if !holds(head, b"\"event_msg\"") {
@@ -659,7 +644,6 @@ impl TurnRecord {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn quick_record_is_current(&self) -> bool {
         if !self.under_way_now() || self.catching_up || self.passing || self.read_to == 0 {
             return false;

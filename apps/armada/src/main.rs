@@ -6430,6 +6430,7 @@ impl ArmadaApp {
                         cx.invalidate();
                     }
                 }
+                ServerPush::Quick(_) => {}
                 ServerPush::Ports { ticket, forwards } => self.ports_changed(ticket, forwards, cx),
                 ServerPush::Present { conn } => {
                     self.people.present(conn);
@@ -13788,7 +13789,10 @@ mod tree_rows {
         let on = |agent: Option<&str>, typing: Option<TypingInto>, unlocked: bool| Place { tree_id: Some("t".into()), tab: Some(PlaceTab::Agent), agent: agent.map(str::to_owned), typing, unlocked };
         assert_eq!(said.lock().unwrap().clone(), Some(on(Some("a"), Some(TypingInto::Terminal), true)), "the agent wasn't in front, typed in, unlocked");
         ask(&window, |_, _| ());
-        let last = heard.try_iter().last();
+        let last = heard.try_iter().last().map(|line| match line {
+            olo_armada_proto::presence::PresenceSays::Place { place } => place,
+            _ => panic!("expected the public place"),
+        });
         assert_eq!(last, Some(on(None, None, false)), "a file manager shown was said to be on its agent");
         window.close();
     }

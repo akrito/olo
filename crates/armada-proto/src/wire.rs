@@ -1005,6 +1005,7 @@ pub struct GrantedKey {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Request {
+    AnswerCurrent(crate::quick::Answer),
     Port {
         tree_id: String,
         change: crate::ports::Change,
@@ -2365,6 +2366,7 @@ pub fn wire_of(line: &str) -> u32 {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum ResponseData {
+    CurrentAnswer(crate::quick::Status),
     Ports(Vec<crate::ports::Listed>),
     Ok,
     HarnessPreview(crate::harness_change::HarnessPreview),
@@ -2587,6 +2589,7 @@ impl RpcReply {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "push", content = "data", rename_all = "snake_case")]
 pub enum ServerPush {
+    Quick(crate::quick::Notice),
     Ports {
         ticket: String,
         forwards: Vec<crate::ports::Forward>,

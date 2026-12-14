@@ -2654,4 +2654,328 @@ mod quick {
         }
         assert!(doubles.is_empty(), "source, fresh offer, legacy accepted, byte count = {doubles:?}");
     }
+
+    fn next_quick(app: &mut Present) -> olo_armada_proto::quick::Notice {
+        loop {
+            match next_push(&mut app.reader) {
+                Some(ServerPush::Quick(notice)) => return notice,
+                Some(ServerPush::Present { .. }) => panic!("no private update before the barrier"),
+                Some(_) => {}
+                None => panic!("missing private question push"),
+            }
+        }
+    }
+
+    struct Release<'a>(&'a deliver::AgentHold);
+
+    impl Drop for Release<'_> {
+        fn drop(&mut self) {
+            self.0.let_go();
+        }
+    }
+
+    #[test]
+    fn quick_answers_follow_one_visit_and_take_one_gesture() {
+        use olo_armada_proto::{
+            presence::{PlaceTab, PresenceSays, TypingInto},
+            quick::{Answer, Choice, Notice, Showing, Status as Delivery, VERSION},
+        };
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let user = sam.user.as_ref().unwrap();
+        let open = |version| Present::open_version(&rig.eng, user, None, None, vec![], true, version);
+        let mut app = open(VERSION);
+        let Notice::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("no handshake") };
+        assert_eq!((conn, version), (app.conn, VERSION));
+        let mut other = open(VERSION);
+        let Notice::Ready { ticket: other_ticket, .. } = next_quick(&mut other) else { panic!("no second channel") };
+        let attach = |seq| ask(&rig.eng, &sam, Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq: Some(seq) });
+        let Some(ResponseData::PtyAttached { pty_id, seq: Some(_), .. }) = attach(3).data else { panic!("no numbered terminal") };
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("missing editor") };
+        let showing = Showing { view_seq: 3, pty_id, question_id: q.question_id };
+        let here = at("site", PlaceTab::Agent, Some("builder"));
+        let visit = |app: &mut Present, visit, showing| {
+            let view = PresenceSays::Viewing { place: here.clone(), visit, showing };
+            writeln!(app.stream, "{}", serde_json::to_string(&view).unwrap()).unwrap();
+        };
+        let offer_at = |app: &mut Present, expected| {
+            let Notice::Current { visit, offer: Some(offer), .. } = next_quick(app) else { panic!("no offer") };
+            assert_eq!(visit, expected);
+            assert_eq!(offer.choices.len(), 3);
+            Answer { version, conn, ticket, visit, view_seq: 3, token: offer.token, number: 1, choice: Choice::Pick { option: offer.choices[0].0 } }
+        };
+        let submit = |who: &CallerContext, answer: &Answer| ask(&rig.eng, who, Request::AnswerCurrent(answer.clone()));
+        visit(&mut app, 1, Some(showing.clone()));
+        let old = offer_at(&mut app, 1);
+        // Same place before and after a typing update and a tab switch.
+        let mut typing = here.clone();
+        typing.typing = Some(TypingInto::Bar);
+        app.says(typing);
+        visit(&mut app, 2, None);
+        app.says(here.clone());
+        visit(&mut app, 3, Some(showing.clone()));
+        let current = offer_at(&mut app, 3);
+        assert!(!submit(&sam, &old).ok);
+        assert!(attach(2).ok);
+        let mut mixed = sam.clone();
+        mixed.user.as_mut().unwrap().auth_level = olo_armada_proto::AuthLevel::VerifiedKey { fingerprint: "different".into() };
+        let mut agent = agent_caller(&rig.eng, "site", "lead");
+        agent.user = sam.user.clone();
+        for caller in [
+            agent,
+            mixed,
+            person("kim"),
+            CallerContext::operator(),
+            CallerContext { agent_hint: Some("lead".into()), ..sam.clone() },
+            CallerContext { tree_hint: Some("site".into()), ..sam.clone() },
+            CallerContext { harness_session_id: Some("session".into()), ..sam.clone() },
+            CallerContext { screen_token: Some("screen".into()), ..sam.clone() },
+        ] {
+            assert!(!submit(&caller, &current).ok);
+        }
+        for wrong in [
+            Answer { conn: other.conn, ..current.clone() },
+            Answer { ticket: other_ticket, ..current.clone() },
+            Answer { version: VERSION + 1, ..current.clone() },
+            Answer { view_seq: 2, ..current.clone() },
+            Answer { visit: 1, ..current.clone() },
+        ] {
+            assert!(!submit(&sam, &wrong).ok);
+        }
+        assert!(rig.all_queued_bytes().is_empty());
+        let channel = rig.eng.people.quick(conn).unwrap();
+        channel.writing.hold(("site".into(), "builder".into()));
+        let first = std::thread::scope(|scope| {
+            let worker = scope.spawn(|| submit(&sam, &current));
+            let release = Release(&channel.writing);
+            assert!(channel.writing.reached(HANG_GUARD_SECS));
+            assert!(matches!(submit(&sam, &current).data, Some(ResponseData::CurrentAnswer(Delivery::Sending))));
+            assert!(!submit(&sam, &Answer { token: old.token, ..current.clone() }).ok);
+            assert!(!submit(&sam, &Answer { choice: Choice::Write { line: "South".into() }, ..current.clone() }).ok);
+            assert!(!submit(&sam, &Answer { number: 2, ..current.clone() }).ok);
+            drop(release);
+            worker.join().unwrap()
+        });
+        assert!(matches!(first.data, Some(ResponseData::CurrentAnswer(Delivery::Pending))));
+        assert!(matches!(submit(&sam, &current).data, Some(ResponseData::CurrentAnswer(Delivery::Pending))));
+        assert!(!submit(&sam, &Answer { number: 2, ..current.clone() }).ok);
+        append(&rig, &receipt("plots", "2"));
+        assert!(matches!(next_quick(&mut app), Notice::Result { visit: 3, number: 1, status: Delivery::Confirmed, .. }));
+        assert!(matches!(submit(&sam, &current).data, Some(ResponseData::CurrentAnswer(Delivery::Confirmed))));
+        assert_eq!(rig.all_queued_bytes().len(), 1);
+        // A later presence update is a barrier for every previous push.
+        quiet_through_board(&mut other);
+        other.close();
+        app.close();
+        assert!(!submit(&sam, &current).ok);
+        for version in [0, VERSION + 1] {
+            let mut old = open(version);
+            assert!(ask(&rig.eng, &sam, Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(old.conn), view_seq: Some(1) }).ok);
+            quiet_through_board(&mut old);
+            old.close();
+        }
+    }
+
+    fn quiet_through_board(app: &mut Present) {
+        let board = at("site", olo_armada_proto::presence::PlaceTab::Board, None);
+        app.says(board.clone());
+        loop {
+            match next_push(&mut app.reader) {
+                Some(ServerPush::Quick(_)) => panic!("a channel without this attachment saw a private push"),
+                Some(ServerPush::PresenceUpdated(list)) if list.iter().flat_map(|p| &p.places).any(|p| p.conn == app.conn && p.place == board) => break,
+                Some(_) => {}
+                None => panic!("missing presence barrier"),
+            }
+        }
+    }
+
+    #[test]
+    fn quick_answers_need_a_live_numbered_attach_even_after_a_legacy_detach() {
+        use olo_armada_proto::{
+            presence::{PlaceTab, PresenceSays},
+            quick::{Answer, Choice, Notice, Showing, VERSION},
+        };
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("missing editor") };
+        for case in ["closed", "evicted", "unnumbered", "unnumbered attach", "different key"] {
+            let mut app = Present::open_version(&rig.eng, sam.user.as_ref().unwrap(), None, None, vec![], true, VERSION);
+            let Notice::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("no handshake") };
+            let attach = |view_seq| ask(&rig.eng, &sam, Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq });
+            let Some(ResponseData::PtyAttached { pty_id, .. }) = attach(Some(3)).data else { panic!("no terminal") };
+            let view = |app: &mut Present, visit, view_seq| {
+                let showing = Showing { view_seq, pty_id: pty_id.clone(), question_id: q.question_id.clone() };
+                let place = at("site", PlaceTab::Agent, Some("builder"));
+                let line = PresenceSays::Viewing { place, visit, showing: Some(showing) };
+                writeln!(app.stream, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+            };
+            view(&mut app, 1, 3);
+            let Notice::Current { offer: Some(offer), .. } = next_quick(&mut app) else { panic!("no offer") };
+            let request = Request::AnswerCurrent(Answer { version, conn, ticket, visit: 1, view_seq: 3, token: offer.token, number: 1, choice: Choice::Pick { option: offer.choices[0].0 } });
+            match case {
+                "closed" => app.close(),
+                "evicted" => {
+                    rig.eng.people.evict(&[conn]);
+                    assert!(!ask(&rig.eng, &sam, request.clone()).ok);
+                    app.close();
+                }
+                _ => {
+                    let legacy = case == "unnumbered";
+                    if case == "unnumbered attach" {
+                        assert!(attach(None).ok);
+                    } else {
+                        assert!(
+                            ask(
+                                &rig.eng,
+                                &sam,
+                                Request::PtyDetach { tree_id: "site".into(), handle: if legacy { "builder" } else { "lead" }.into(), present: conn, view_seq: if legacy { None } else { Some(4) } }
+                            )
+                            .ok
+                        );
+                    }
+                    assert!(!ask(&rig.eng, &sam, request.clone()).ok, "{case}");
+                    assert!(attach(Some(2)).ok);
+                    view(&mut app, 2, if case == "different key" { 4 } else { 3 });
+                    quiet_through_board(&mut app);
+                    assert!(attach(Some(5)).ok);
+                    view(&mut app, 3, 5);
+                    assert!(matches!(next_quick(&mut app), Notice::Current { offer: Some(_), visit: 3, .. }));
+                    app.close();
+                }
+            }
+            assert!(!ask(&rig.eng, &sam, request).ok);
+            assert!(rig.all_queued_bytes().is_empty());
+        }
+    }
+
+    #[test]
+    fn quick_answers_report_a_missing_record_while_pending() {
+        use olo_armada_proto::{
+            presence::{PlaceTab, PresenceSays},
+            quick::{Answer, Choice, Notice, Showing, VERSION},
+        };
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("missing editor") };
+        let mut app = Present::open_version(&rig.eng, sam.user.as_ref().unwrap(), None, None, vec![], true, VERSION);
+        let Notice::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("no handshake") };
+        let attach = |view_seq| ask(&rig.eng, &sam, Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq });
+        let Some(ResponseData::PtyAttached { pty_id, .. }) = attach(Some(3)).data else { panic!("no terminal") };
+        let view = |app: &mut Present, visit, view_seq| {
+            let showing = Showing { view_seq, pty_id: pty_id.clone(), question_id: q.question_id.clone() };
+            let place = at("site", PlaceTab::Agent, Some("builder"));
+            let line = PresenceSays::Viewing { place, visit, showing: Some(showing) };
+            writeln!(app.stream, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+        };
+        view(&mut app, 1, 3);
+        let Notice::Current { offer: Some(offer), .. } = next_quick(&mut app) else { panic!("no offer") };
+        let request = Request::AnswerCurrent(Answer { version, conn, ticket, visit: 1, view_seq: 3, token: offer.token, number: 1, choice: Choice::Pick { option: offer.choices[0].0 } });
+        // The socket supplies the principal. Even a perfect copy
+        // of the person's request must fail on an agent socket.
+        let send = |principal, people| {
+            let (mut client, server) = std::os::unix::net::UnixStream::pair().unwrap();
+            let serving = Serving::start(&rig.eng, server, principal, people);
+            client.set_read_timeout(Some(Duration::from_secs(HANG_GUARD_SECS))).unwrap();
+            let line = RpcEnvelope { id: 8, caller: sam.clone(), request: request.clone() }.line().unwrap();
+            writeln!(client, "{line}").unwrap();
+            let mut reply = String::new();
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(client), &mut reply).unwrap();
+            serving.ended("the answer");
+            serde_json::from_str::<RpcReply>(&reply).unwrap()
+        };
+        assert!(!send(agent_caller(&rig.eng, "site", "lead").principal, false).ok);
+        assert!(matches!(send(sam.principal.clone(), true).data, Some(ResponseData::CurrentAnswer(olo_armada_proto::quick::Status::Pending))));
+        std::fs::remove_file(rig.dir.join("codex/orchard.jsonl")).unwrap();
+        rig.wait_for_redraw_check();
+        assert!(rig.eng.people.send_to(conn, ServerPush::Present { conn }));
+        assert!(matches!(next_quick(&mut app), Notice::Result { status: olo_armada_proto::quick::Status::Uncertain, .. }));
+        assert!(matches!(ask(&rig.eng, &sam, request.clone()).data, Some(ResponseData::CurrentAnswer(olo_armada_proto::quick::Status::Uncertain))));
+        app.close();
+        assert_eq!(rig.all_queued_bytes(), b"1");
+    }
+
+    #[test]
+    fn quick_answers_reoffer_on_a_new_visit_then_withdraw_when_the_record_goes() {
+        switch_during_write(false);
+    }
+
+    #[test]
+    fn quick_answers_keep_the_choice_when_a_visit_ends_at_the_last_check() {
+        switch_during_write(true);
+    }
+
+    fn switch_during_write(at_last_check: bool) {
+        use olo_armada_proto::{
+            presence::{PlaceTab, PresenceSays, TypingInto},
+            quick::{Answer, Choice, Notice, Showing, VERSION},
+        };
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let mut app = Present::open_version(&rig.eng, sam.user.as_ref().unwrap(), None, None, vec![], true, VERSION);
+        let Notice::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("no handshake") };
+        let attach = Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq: Some(6) };
+        let Some(ResponseData::PtyAttached { pty_id, .. }) = ask(&rig.eng, &sam, attach).data else { panic!("no terminal") };
+        let AgentState::QueuedQuestion(q) = rig.state() else { panic!("no question") };
+        let showing = Showing { view_seq: 6, pty_id, question_id: q.question_id };
+        let place = at("site", PlaceTab::Agent, Some("builder"));
+        let view = |app: &mut Present, visit, showing| {
+            let line = PresenceSays::Viewing { place: place.clone(), visit, showing };
+            writeln!(app.stream, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+        };
+        view(&mut app, 1, Some(showing.clone()));
+        let Notice::Current { offer: Some(old), .. } = next_quick(&mut app) else { panic!("no offer") };
+        let first = Answer { version, conn, ticket, visit: 1, view_seq: 6, token: old.token, number: 1, choice: Choice::Pick { option: old.choices[0].0 } };
+        let channel = rig.eng.people.quick(conn).unwrap();
+        let barrier = if at_last_check { &channel.before_send } else { &channel.writing };
+        barrier.hold(("site".into(), "builder".into()));
+        let still = rig.hold_watcher();
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| ask(&rig.eng, &sam, Request::AnswerCurrent(first.clone())));
+            let release = Release(barrier);
+            assert!(barrier.reached(HANG_GUARD_SECS));
+            view(&mut app, 2, None);
+            view(&mut app, 3, Some(showing));
+            // A typing update on the same stream follows the refresh.
+            let mut typing = place.clone();
+            typing.typing = Some(TypingInto::Bar);
+            app.says(typing.clone());
+            app.until("the next visit", |list| list.iter().flat_map(|p| &p.places).any(|p| p.conn == conn && p.place == typing));
+            drop(release);
+            assert!(!worker.join().unwrap().ok);
+        });
+        assert!(rig.all_queued_bytes().is_empty());
+        assert!(rig.eng.people.send_to(conn, ServerPush::Present { conn }));
+        let Notice::Current { offer: Some(new), visit: 3, .. } = next_quick(&mut app) else { panic!("the new visit lost its offer") };
+        assert_ne!(new.token, first.token);
+        // Consume the barrier after the offer.
+        loop {
+            match next_push(&mut app.reader).expect("the barrier") {
+                ServerPush::Quick(_) => panic!("the old visit sent a private result"),
+                ServerPush::Present { .. } => break,
+                _ => {}
+            }
+        }
+        drop(still);
+        if at_last_check {
+            let fresh = Answer { visit: 3, token: new.token, number: 2, choice: Choice::Pick { option: new.choices[0].0 }, ..first };
+            let answer = || ask(&rig.eng, &sam, Request::AnswerCurrent(fresh.clone()));
+            assert!(matches!(answer().data, Some(ResponseData::CurrentAnswer(olo_armada_proto::quick::Status::Pending))));
+            append(&rig, &receipt("plots", "2"));
+            assert!(matches!(next_quick(&mut app), Notice::Result { visit: 3, number: 2, status: olo_armada_proto::quick::Status::Confirmed, .. }));
+            assert!(matches!(answer().data, Some(ResponseData::CurrentAnswer(olo_armada_proto::quick::Status::Confirmed))));
+            assert_eq!(rig.all_queued_bytes(), b"1");
+            app.close();
+            return;
+        }
+        std::fs::remove_file(rig.dir.join("codex/orchard.jsonl")).unwrap();
+        rig.wait_for_redraw_check();
+        assert!(rig.eng.people.send_to(conn, ServerPush::Present { conn }));
+        assert!(matches!(next_quick(&mut app), Notice::Current { offer: None, visit: 3, .. }));
+        let expired = Answer { visit: 3, token: new.token, number: 2, choice: Choice::Pick { option: new.choices[0].0 }, ..first };
+        assert!(!ask(&rig.eng, &sam, Request::AnswerCurrent(expired)).ok);
+        assert!(rig.all_queued_bytes().is_empty());
+        app.close();
+    }
+
+
 }

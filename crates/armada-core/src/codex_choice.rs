@@ -360,14 +360,12 @@ fn question_words(asked: &olo_agent_screen::CodexQuestions, screen: &str) -> Opt
     Some(CodexQuestion { title, options })
 }
 
-#[cfg(test)]
 #[path = "quick_answer.rs"]
 pub(crate) mod quick_answer;
 
 #[derive(Clone, Copy)]
 enum Selection {
     Legacy,
-    #[cfg(test)]
     Explicit(Option<usize>),
 }
 
@@ -454,7 +452,6 @@ fn answer_queue(
     if body.ends_with(olo_agent_screen::CodexQuestions::CLIPPED) {
         return Err(CLIPPED);
     }
-    #[cfg(test)]
     if matches!(selection, Selection::Explicit(_)) && !quick_answer::checked_footer(body) {
         return Err(UNCLEAR);
     }
@@ -472,7 +469,6 @@ fn answer_queue(
         }
         let target = match selection {
             Selection::Legacy => list.row(answer).ok(),
-            #[cfg(test)]
             Selection::Explicit(row) => row,
         };
         if let Some(target) = target {

@@ -50,6 +50,8 @@ pub const PLACES_PUSHED_EVERY_MS: u64 = 250;
 /// hold till its network's timeout).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Presenting {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub quick: u8,
     #[serde(default)]
     pub ports: crate::ports::Support,
     /// The wire level this app reads, also passed through by the SSH and QUIC bridges.
@@ -136,10 +138,16 @@ pub struct Place {
     pub unlocked: bool,
 }
 
+fn is_zero(version: &u8) -> bool {
+    *version == 0
+}
+
 /// A line an app writes on its presence channel.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "says", rename_all = "snake_case")]
 pub enum PresenceSays {
+    /// The private part never goes into Place or PresenceUpdated.
+    Viewing { place: Place, visit: u64, showing: Option<crate::quick::Showing> },
     /// What it has in front of it now.
     Place { place: Place },
     /// A line of a newer app's: nothing.

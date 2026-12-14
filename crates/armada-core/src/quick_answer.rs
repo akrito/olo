@@ -1,4 +1,4 @@
-//! A private proof of the person’s checked answer. No RPC or AgentView fields.
+//! Match one visible question, then check the person's gesture at the writer.
 use super::*;
 use crate::harness::quick_record::Receipt;
 use olo_armada_proto::CallerContext;
@@ -7,12 +7,12 @@ use olo_armada_proto::CallerContext;
 pub(crate) struct Offer {
     project: String,
     agent: String,
-    pty: String,
+    pub(in crate::engine) pty: String,
     run: u64,
     agent_id: String,
     person: olo_armada_proto::UserIdentity,
     attachment: u64,
-    question: String,
+    pub(in crate::engine) question: String,
     revision: String,
     turn: String,
     call: String,
@@ -121,6 +121,7 @@ impl ArmadaEngine {
 }
 
 impl ArmadaEngine {
+    #[cfg(test)]
     pub(crate) fn send_choice(&self, who: &CallerContext, attachment: impl Fn() -> u64, offer: &Offer, gesture: Gesture<'_>) -> Result<Receipt, &'static str> {
         self.send_choice_with(who, attachment, offer, gesture, |send| send())
     }

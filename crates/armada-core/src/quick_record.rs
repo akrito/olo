@@ -91,6 +91,10 @@ impl Sent {
 }
 
 impl Questions {
+    pub fn watching(&self) -> bool {
+        self.current.is_some() || self.pending.is_some()
+    }
+
     pub fn invalidate(&mut self) {
         self.ambiguous = true;
         self.retire();

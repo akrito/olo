@@ -734,6 +734,7 @@ impl ArmadaEngine {
             // picture of its own making shown as the person's.)
             | Request::PinDrawn { .. }
             | Request::NotificationsDrain { .. }
+            | Request::AnswerCurrent(_)
             | Request::PtyAttach { .. }
             | Request::PtyInput { .. }
             | Request::PtyCopyTake { .. }
