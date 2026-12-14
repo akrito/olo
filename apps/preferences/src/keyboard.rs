@@ -78,16 +78,25 @@ const LAYOUTS: &[(&str, &str)] = &[
     ("jp", "Japanese"),
 ];
 
+/// The made-up keyboards plugged in: Apple's two, or an ASUS laptop's own.
+fn demo(asus: bool) -> Plugged {
+    if asus {
+        return Plugged { names: vec!["ASUSTeK Computer Inc. N-KEY Device".into()], fn_row: Vec::new() };
+    }
+    let names: Vec<String> = vec!["Apple SPI Keyboard".into(), "Apple Inc. Magic Keyboard with Touch ID and Numeric Keypad".into()];
+    Plugged { fn_row: names.clone(), names }
+}
+
 /// The keyboards plugged in, kept up to date on a thread (subscribed to
 /// app_server's device events before asking, as Touchpad's devices are).
 fn watch_keyboards(proxy: olo_kit::Proxy) -> Arc<Mutex<Option<Plugged>>> {
     let shared: Arc<Mutex<Option<Plugged>>> = Default::default();
     // Tests (the layout lint), and a look headless (`OLO_KEYBOARDS_DEMO`):
     // a MacBook's own and a Magic Keyboard, named as they come, both
-    // with Apple's row.
+    // with Apple's row; `OLO_KEYBOARDS_DEMO=asus`, an ASUS laptop's own
+    // keyboard alone (its display key's box).
     if cfg!(test) || std::env::var_os("OLO_KEYBOARDS_DEMO").is_some() {
-        let names: Vec<String> = vec!["Apple SPI Keyboard".into(), "Apple Inc. Magic Keyboard with Touch ID and Numeric Keypad".into()];
-        *shared.lock().unwrap() = Some(Plugged { fn_row: names.clone(), names });
+        *shared.lock().unwrap() = Some(demo(std::env::var("OLO_KEYBOARDS_DEMO").is_ok_and(|v| v == "asus")));
         return shared;
     }
     let out = Arc::downgrade(&shared);
@@ -143,6 +152,14 @@ fn keyboard_name(name: &str) -> String {
 #[cfg(test)]
 pub fn keyboards_tab(st: &mut State) {
     st.tab = 2;
+}
+
+/// The Keyboards tab with an ASUS laptop's own keyboard plugged in (the
+/// layout lint's).
+#[cfg(test)]
+pub fn asus_keyboards_tab(st: &mut State) {
+    st.tab = 2;
+    *st.keyboards.lock().unwrap() = Some(demo(true));
 }
 
 /// Size of a known keyboard's picture (points).

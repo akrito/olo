@@ -541,6 +541,25 @@ fn ui_lint_keyboards_tab() {
     assert_clean("Keyboard's Keyboards tab", &found);
 }
 
+/// The Keyboards tab with an ASUS laptop's own keyboard: the display
+/// key's box above the swap box.
+#[ignore = "live: rendering, headless windows"]
+#[test]
+fn ui_lint_asus_keyboards_tab() {
+    let mut lint = Lint::new();
+    fresh();
+    let (w, h) = Panel::Keyboard.size();
+    let options = WindowOptions::new(Panel::Keyboard.title(), w as f32, h as f32).fits_content();
+    let found = lint.window(&options, move |cx| {
+        let mut view = PanelView::new(Panel::Keyboard, Settings::default(), cx);
+        if let crate::panel::State::Keyboard(st) = &mut view.state {
+            crate::keyboard::asus_keyboards_tab(st);
+        }
+        view
+    });
+    assert_clean("Keyboard's Keyboards tab with an ASUS laptop's keyboard", &found);
+}
+
 /// Terminal ▸ General's Command Suggestions in each of its states (the
 /// pane's size is the tallest's).
 #[ignore = "live: rendering, headless windows"]

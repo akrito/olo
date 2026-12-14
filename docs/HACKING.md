@@ -11577,8 +11577,10 @@ in a box of its own with the row's settings. "Press 🌐 alone to show
 emoji" is one setting for every Apple keyboard, so it is shown once,
 in the first box with the row. "Use F1, F2, etc. as standard function
 keys" is each keyboard's. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
-made-up keyboards (a MacBook's own and the A2520, both with the row),
-to look at headless; `ui_lint_keyboards_tab` lints the tab with them.
+made-up keyboards (a MacBook's own and the A2520, both with the row), to
+look at headless (`OLO_KEYBOARDS_DEMO=asus`: an ASUS laptop's own alone,
+with its display key's box); `ui_lint_keyboards_tab` lints the tab with them, and
+`ui_lint_asus_keyboards_tab` with the ASUS laptop's.
 
 **The power button** (Preferences ▸ Keyboard ▸ Power Button, Ben
 2026-11-08; `olo_protocol::power_button`, app_server's
