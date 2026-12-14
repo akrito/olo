@@ -17063,18 +17063,16 @@ recording's bubble does.
 - **Files.** Photos are JPEGs in Pictures, videos MP4s in Videos, named
   as Screenshot names its recordings (`Photo 2026-12-12 at
   14.03.22.jpg`, `Video 2026-12-12 at 14.03.22.mp4`, with " (2)" after a
-  name already taken). Each is written to a file without a name, made
-  in its folder (`O_TMPFILE`), and named from its open descriptor only
-  once it is whole (`apps/camera/src/file.rs`): a capture that fails or
-  is given up leaves nothing, and a finished one never takes the place
-  of a file another program put at its name, nor removes it. Where the
-  file system can't make a file without a name, the file is made in a
-  private folder of Camera's beside it (mode 0700) and named from its
-  descriptor the same way, so a file put at its name there is never
-  named in its place; where neither works (FAT, with no hard links) the
-  capture fails. A video the camera gave no picture for is not saved,
-  and says so; a failure of the encoder or the file before the first
-  picture is said as it is. A video is H.264 from OpenH264 at 30 frames a
+  name already taken). Camera writes the capture to an unnamed file
+  (`O_TMPFILE`) and links the open descriptor to the destination once
+  the capture is complete. An existing file wins. If the file system
+  needs a name, Camera opens a private directory beside the destination
+  and creates the file there with `openat`. Before cleanup it checks
+  the device and inode of each entry without following links. Linux
+  checks the name and removes it in separate calls. Both methods need
+  hard links, so a capture on FAT fails. If the camera sends no frames,
+  Camera explains why it saved no video. An earlier encoder or file
+  error takes precedence. Video uses H.264 from OpenH264 at 30 frames a
   second, each frame lasting until the next comes, with the microphone in
   AAC through `olo_video::sound`. The encoder runs in OpenH264's camera
   mode, held to the bitrate `olo_video::bitrate` gives (6.2 Mbit/s at
@@ -17095,15 +17093,12 @@ recording's bubble does.
   it (`stream::Shared::want`), and until the file is saved the shutter,
   the Camera menu, closing, quitting and the window going out of sight
   wait for it. A camera that stops first ends the wait, with no photo.
-  A video still starting when the window closes or the program quits is
-  given up: its microphone isn't opened, and nothing is left of it. The
-  start asks again right before the microphone opens and as the window
-  takes the started recording, so one given up meanwhile records
-  nothing. The reasons in these notes are in the person's language:
-  those made on a worker or by the sound server's client are looked up
-  whole, or each part of a chain of them ("… couldn't be opened: the
-  microphone was disconnected"), in the word catalogs (`reason` in
-  `apps/camera/src/view.rs`); a system's own error stays as it is.
+  Closing or quitting during startup cancels the video. If the
+  microphone is opening, Camera closes its connection. It checks the
+  confirmed source and waits for a latency reply before accepting audio.
+  A missing or failed reply cancels a start with a named input. If that
+  stream moves or its source becomes uncertain, Camera stops using it. The window
+  translates Camera's reasons and leaves paths and system errors intact.
   Edit ▸ Copy copies the last photo.
 - **When the camera is on.** Only while the window is shown. Closing the
   window, minimizing it or leaving its workspace ends the stream
@@ -17261,14 +17256,13 @@ recording's bubble does.
   `denied`, `unreadable` or `bandwidth` makes opening it fail that way.
   With `refuse: frames` it opens but sends no frame until it is
   unplugged, for a photo or video that waits on the camera, or until a
-  file `.KEY.one` is put beside it: then it sends one frame, removes
-  that file and is gone, as a camera that fails right after the
-  shutter's picture.
+  file `.KEY.one` appears beside it. It then sends one frame and
+  disconnects. The fixture owns that file.
   A stand-in streams a moving pattern at the size asked for while it
   holds a lock on its file (another program holding it is "busy") and
-  keeps a file `.KEY.streaming` beside it, removed after the lock is let
-  go, so a test sees the camera's light. Removing the stand-in's file
-  unplugs the camera. The tests (`apps/camera/src/tests.rs`,
+  creates `.KEY.streaming` beside it. When the stream closes, Camera
+  removes the marker only if it still names the file it created. Removing
+  the stand-in file unplugs the camera. The tests (`apps/camera/src/tests.rs`,
   `apps/camera/tests/capture.rs`) wait on those folders with inotify
   (`apps/camera/tests/watch`), and on `olo-camera`'s own output, with a
   75-second hang guard and no sleeps.

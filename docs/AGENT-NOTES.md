@@ -896,32 +896,6 @@ Reading the window's geometry in a post-commit hook gives the previous
 buffer's size. That made top and left resizes place a window one commit
 behind (pull request #19, 2026-12-11).
 
-### A surface's protocol id names it only within its connection
-
-A `wl_surface`'s protocol id is numbered per Wayland connection. A
-program normally has one connection, so app_server names one of its
-windows by the process (`SO_PEERCRED`) and the id
-(`Request::SetWindowUnread`). Whatever must hold for a window by
-construction is a Wayland object on its surface instead
-(`olo-surface-sight-v1`), and app_server finds the window by that
-surface object (`window_of_surface`), never by its id. The live test
-clients of app_server's tests (`touch_input_tests::Window`,
-`sight_tests::Program`) are separate connections in the test's own
-process, and each makes the same objects in the same order, so their
-windows share pid and id (2026-12-13). `tests/surface_sight.rs` starts
-two client processes whose windows have the same id and checks that
-each watch hears only of its own window; matching by id instead fails
-it (2026-12-14).
-
-### A test binary started again as a helper shares a line with the harness
-
-A test can start its own binary as a second program (`current_exe()`
-with `--exact NAME --ignored --nocapture`, as `tests/surface_sight.rs`
-does for its Wayland clients) and read that program's standard output.
-The test harness prints `test NAME ... ` without a newline before it
-runs the test, so the helper's first line arrives joined to it. The
-helper in `surface_sight.rs` prints an empty line first (2026-12-14).
-
 ### A program with no network, without root
 
 `unshare -rn PROGRAM` runs it in a network of its own with only
@@ -4018,12 +3992,7 @@ runs a menu command of the app's front window, as choosing it would;
 `{"menus":true}` lists them with whether each is enabled (`invoke`
 doesn't ask: check `enabled` first if the test is about that). A
 window the command opens has the keyboard, so `tsession type` and
-`key` go to it. The socket is there before the program's first window
-(`agent::init`), and an `invoke` that comes before the window answers
-`{"ok":false}` at once: a test that asked the moment the socket
-appeared failed one run in three (Camera's, 2026-12-13). Wait for
-something the window does first (Camera's stand-in camera coming on),
-not for the socket.
+`key` go to it.
 
 ### A push refused for GitHub's LFS budget (2026-11-22)
 
@@ -4946,10 +4915,7 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
 - The pre-commit hook runs rustfmt on each staged Rust file. Rustfmt
   follows `mod` declarations and can leave another file changed and
   unstaged. Formatting `crates/protocol/src/lib.rs` also formatted
-  `updates.rs` on this Mac. Build again after undoing such changes by
-  hand. One reverse patch also dropped a closing brace in Camera's
-  view.rs, and that commit was pushed without compiling (fd12bbd76,
-  pull request #59, 2026-12-13).
+  `updates.rs` on this Mac.
 - **The trackpad's y runs from its top edge (−7363) to its bottom
   (163)**, the M2 pads' way round: palms resting while typing (the
   pad's top corners) sat near −6900, a heel on the bottom edge near
