@@ -158,8 +158,9 @@ impl Item {
 
 /// What a worker found, for the UI thread.
 pub enum Found {
-    /// Applications, preference panels and settings (on start).
-    Fixed(Vec<Item>),
+    /// Applications, preference panels and settings (on start), and the
+    /// language Olo's names among them are in.
+    Fixed(Vec<Item>, &'static str),
     /// The windows and the window in front (before opening).
     Context {
         front: Option<Arc<WindowInfo>>,
@@ -259,30 +260,17 @@ pub fn other_app(item: &Item) -> bool {
 }
 
 /// Installed applications, our own first, the preference panels and the
+/// settings in them, and the desktop's appearance, as `Found::Fixed`.
+pub fn found_fixed() -> Found {
+    let language = olo_kit::words::current().code;
+    Found::Fixed(fixed(), language)
+}
+
+/// Installed applications, our own first, the preference panels and the
 /// settings in them, and the desktop's appearance.
-pub fn fixed() -> Vec<Item> {
-    let mut items = Vec::new();
-    let mut ours = Vec::new();
-    for (bin, name, icon) in OUR_APPS.iter().filter(|(bin, _, _)| olo_xdg::apps::offered(bin)) {
-        ours.push(*bin);
-        items.push(Item::new(Kind::Application, *name, Action::Spawn(vec![bin.to_string()])).icon(*icon).keywords(bin.trim_start_matches("olo-")));
-    }
-    items.push(Item::new(Kind::Application, "Preferences", Action::Spawn(vec!["olo-preferences".into()])).icon("preferences").keywords("settings"));
-    for e in desktop_entry::all() {
-        let Some(cmd) = e.command() else { continue };
-        // Our own apps' entries are listed already.
-        if e.no_display || ours.iter().any(|b| cmd.split_whitespace().next().is_some_and(|c| c.ends_with(b))) {
-            continue;
-        }
-        let keywords = format!("{} {}", e.generic_name.clone().unwrap_or_default(), e.id.replace(['.', '-'], " "));
-        let cmd = if e.terminal { format!("olo-terminal -e {cmd}") } else { cmd };
-        let name = e.name.clone();
-        let comment = e.comment.clone().unwrap_or_default();
-        let icon = e.icon.clone();
-        let mut item = Item::new(Kind::Application, name, Action::Launch(cmd, e.into())).keywords(keywords).subtitle(comment);
-        item.icon = icon;
-        items.push(item);
-    }
+fn fixed() -> Vec<Item> {
+    let ours: Vec<&str> = OUR_APPS.iter().map(|(bin, _, _)| *bin).filter(|bin| olo_xdg::apps::offered(bin)).collect();
+    let mut items = applications(desktop_entry::all(), &ours);
     // The desktop's panels, then the apps' panes (an app's by its name,
     // as the app itself is listed: told apart by what it is, Preferences).
     for (arg, name, icon) in preference_panes() {
@@ -311,6 +299,37 @@ pub fn fixed() -> Vec<Item> {
     }
     items.push(Item::new(Kind::Setting, "Dark appearance", Action::Theme(true)).icon("appearance").keywords("dark mode theme night"));
     items.push(Item::new(Kind::Setting, "Light appearance", Action::Theme(false)).icon("appearance").keywords("light mode theme day"));
+    items
+}
+
+/// The applications: Olo's apps that are installed (`ours`) in the
+/// language chosen, found by their English names too; Preferences; then
+/// the other apps installed (`entries`). An app with the same name as one
+/// of Olo's is told apart by where it comes from ("Terminal (GNOME)":
+/// `app_names::others_named`).
+fn applications(entries: Vec<desktop_entry::DesktopEntry>, ours: &[&str]) -> Vec<Item> {
+    let tr = olo_kit::words::tr;
+    let mut items = Vec::new();
+    for (bin, name, icon) in OUR_APPS.iter().filter(|(bin, _, _)| ours.contains(bin)) {
+        items.push(Item::new(Kind::Application, tr(name), Action::Spawn(vec![bin.to_string()])).icon(*icon).keywords(format!("{name} {}", bin.trim_start_matches("olo-"))));
+    }
+    items.push(Item::new(Kind::Application, tr("Preferences"), Action::Spawn(vec!["olo-preferences".into()])).icon("preferences").keywords("preferences settings"));
+    // Our own apps' entries are listed already.
+    let others: Vec<_> = entries.into_iter().filter(|e| !e.no_display && e.command().is_some_and(|cmd| !ours.iter().any(|b| cmd.split_whitespace().next().is_some_and(|c| c.ends_with(b))))).collect();
+    let names = {
+        let shown: Vec<&str> = items.iter().map(|i| i.title.as_str()).collect();
+        olo_kit::app_names::others_named(&others.iter().collect::<Vec<_>>(), &shown)
+    };
+    for (e, name) in others.into_iter().zip(names) {
+        let Some(cmd) = e.command() else { continue };
+        let keywords = format!("{} {}", e.generic_name.clone().unwrap_or_default(), e.id.replace(['.', '-'], " "));
+        let cmd = if e.terminal { format!("olo-terminal -e {cmd}") } else { cmd };
+        let comment = e.comment.clone().unwrap_or_default();
+        let icon = e.icon.clone();
+        let mut item = Item::new(Kind::Application, name, Action::Launch(cmd, e.into())).keywords(keywords).subtitle(comment);
+        item.icon = icon;
+        items.push(item);
+    }
     items
 }
 
@@ -390,14 +409,16 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
     items.extend(text_items(profile.platform, front.is_some()));
     // The one in front last: switching to it does nothing.
     for w in windows.iter().filter(|w| !w.focused).chain(windows.iter().filter(|w| w.focused)) {
-        let (app, icon) = match our_app(&w.app_id) {
-            Some((name, icon)) => (name.to_owned(), Some(icon.to_owned())),
+        // (Olo's app by its name as its own row says it: in the language
+        // chosen, found by its English name too.)
+        let (app, icon, english) = match our_app(&w.app_id) {
+            Some((name, icon)) => (olo_kit::words::tr(name).to_owned(), Some(icon.to_owned()), name),
             None => match desktop_entry::find(&w.app_id) {
-                Some(e) => (e.name, e.icon),
-                None => (w.app_id.clone(), None),
+                Some(e) => (e.name, e.icon, ""),
+                None => (w.app_id.clone(), None, ""),
             },
         };
-        let keywords = if w.name.is_some() { format!("window switch {app} {}", w.title) } else { format!("window switch {app}") };
+        let keywords = if w.name.is_some() { format!("window switch {app} {english} {}", w.title) } else { format!("window switch {app} {english}") };
         let mut item = Item::new(Kind::Window, w.name.as_ref().unwrap_or(&w.title).clone(), Action::Activate(w.id)).subtitle(app.clone()).keywords(keywords);
         item.icon = icon.or(Some("application".into()));
         items.push(item);
@@ -1161,6 +1182,26 @@ mod tests {
         // (Ranked by the palette's own matching: what was typed is among its words.)
         assert_eq!(ranked(&crate::rank::words("month view"), found.iter(), |_| 0).len(), 1);
         assert!(event_items(&cals, &|_: &str| true, "review", &now, false).is_empty());
+    }
+
+    /// In German, Olo's apps are listed by their German names and still
+    /// found by their English ones. GNOME's Calendar, also "Kalender" in
+    /// German, says where it comes from, and both start their own
+    /// programs (issue #74). GNOME's Terminal keeps its name, because
+    /// Olo's Terminal isn't installed.
+    #[test]
+    fn olos_apps_in_olos_language_beside_others_of_the_same_name() {
+        super::test_language::in_language("de", || {
+            let entry = |id: &str, name: &str, exec: &str| desktop_entry::DesktopEntry { id: id.into(), name: name.into(), exec: Some(exec.into()), ..Default::default() };
+            let items = applications(vec![entry("org.gnome.Calendar", "Kalender", "gnome-calendar"), entry("org.gnome.Ptyxis", "Terminal", "ptyxis --new-window")], &["olo-calendar"]);
+            let listed: Vec<(&str, &Action)> = items.iter().map(|i| (i.title.as_str(), &i.action)).collect();
+            assert_eq!(listed[0], ("Kalender", &Action::Spawn(vec!["olo-calendar".into()])));
+            assert_eq!(listed[1], ("Einstellungen", &Action::Spawn(vec!["olo-preferences".into()])));
+            assert!(matches!(listed[2], ("Kalender (GNOME)", Action::Launch(cmd, _)) if cmd == "gnome-calendar"), "{listed:?}");
+            assert!(matches!(listed[3], ("Terminal", Action::Launch(cmd, _)) if cmd == "ptyxis --new-window"), "{listed:?}");
+            let found = ranked(&crate::rank::words("calendar"), items.iter(), |_| 0);
+            assert_eq!(found[0].1.title, "Kalender", "{:?}", found.iter().map(|f| &f.1.title).collect::<Vec<_>>());
+        });
     }
 
     /// Ties of windows and other things, every way round: a total order

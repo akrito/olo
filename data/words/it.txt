@@ -23079,6 +23079,9 @@ in attesa dell’agente principale
 waiting for {}
 in attesa di {}
 
+web app
+app web
+
 website
 sito web
 

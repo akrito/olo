@@ -22978,6 +22978,9 @@ waiting for lead
 waiting for {}
 等待 {}
 
+web app
+网页应用
+
 website
 网站
 

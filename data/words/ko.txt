@@ -22978,6 +22978,9 @@ waiting for lead
 waiting for {}
 {} 대기 중
 
+web app
+웹 앱
+
 website
 웹사이트
 

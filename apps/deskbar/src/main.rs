@@ -30,6 +30,10 @@
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
 
+#[cfg(test)]
+#[path = "../../../tools/dev/test_language.rs"]
+mod test_language;
+
 mod approve;
 mod coming;
 mod glances;
@@ -424,6 +428,63 @@ fn scan_installed(proxy: olo_kit::Proxy) {
         let preferences = olo_xdg::find_program("olo-preferences").is_some();
         proxy.send(Msg::Installed(Installed { entries: desktop_entry::all(), ours, preferences }));
     });
+}
+
+/// The Olo menu's Applications: Olo's own apps that are installed (the
+/// suite is still growing), by name.
+fn our_applications(installed: &Installed) -> Menu {
+    let mut apps = Menu::new("Applications");
+    for (bin, name, icon) in OUR_APPS.iter().filter(|(bin, _, _)| installed.ours.contains(bin)) {
+        apps = apps.item(*name, format!("run:{bin}")).icon(*icon);
+    }
+    apps.sorted()
+}
+
+/// The Olo menu's Other Applications: every other installed app, by
+/// freedesktop category. An app with the same name as one in
+/// Applications is told apart by where it comes from ("Terminal
+/// (GNOME)": `app_names::others_named`).
+fn other_applications(installed: &Installed) -> Menu {
+    let groups: &[(&str, &str, &[&str])] = &[
+        ("Accessories", "accessories", &["Utility", "Accessories"]),
+        ("Development", "development", &["Development"]),
+        ("Graphics", "image", &["Graphics"]),
+        ("Internet", "internet", &["Network", "WebBrowser", "Email"]),
+        ("Multimedia", "multimedia", &["AudioVideo", "Audio", "Video"]),
+        ("Office", "office", &["Office"]),
+        ("Games", "games", &["Game"]),
+        ("System", "system", &["System", "Settings"]),
+    ];
+    let entry_icon = |e: &DesktopEntry| e.icon.clone().filter(|i| !i.is_empty()).unwrap_or_else(|| "application".into());
+    let mut other = Menu::new("Other Applications");
+    let all: Vec<&DesktopEntry> = installed.entries.iter().filter(|e| !e.no_display).collect();
+    // (Olo's names as Applications shows them: in the language chosen.)
+    let ours: Vec<&str> = OUR_APPS.iter().filter(|(bin, _, _)| installed.ours.contains(bin)).map(|(_, name, _)| olo_kit::words::tr(name)).collect();
+    let names = olo_kit::app_names::others_named(&all, &ours);
+    let mut used = vec![false; all.len()];
+    for (title, icon, cats) in groups {
+        let mut m = Menu::new(*title);
+        for (i, e) in all.iter().enumerate() {
+            if !used[i] && e.categories.iter().any(|c| cats.contains(&c.as_str())) {
+                m = m.item(&names[i], format!("desktop:{}", e.id)).icon(entry_icon(e));
+                used[i] = true;
+            }
+        }
+        if !m.items.is_empty() {
+            other = other.submenu(m).icon(*icon);
+        }
+    }
+    // Each kind, and what's in it, in alphabetical order; Other last.
+    other = other.sorted();
+    let rest: Vec<_> = (0..all.len()).filter(|i| !used[*i]).collect();
+    if !rest.is_empty() {
+        let mut m = Menu::new("Other");
+        for i in rest {
+            m = m.item(&names[i], format!("desktop:{}", all[i].id)).icon(entry_icon(all[i]));
+        }
+        other = other.submenu(m.sorted()).icon("folder");
+    }
+    other
 }
 
 /// Look in `~/AppImages` on a worker (an AppImage new or changed is read
@@ -975,12 +1036,7 @@ impl Deskbar {
     }
 
     fn olo_menu_with_icons(&self, mode: WindowingMode) -> Menu {
-        let mut apps = Menu::new("Applications");
-        // Only the ones that are installed (the suite is still growing).
-        for (bin, name, icon) in OUR_APPS.iter().filter(|(bin, _, _)| self.installed.ours.contains(bin)) {
-            apps = apps.item(*name, format!("run:{bin}")).icon(*icon);
-        }
-        let apps = apps.sorted();
+        let apps = our_applications(&self.installed);
         let have_prefs = self.installed.preferences;
         let mut prefs = Menu::new("Preferences");
         for (arg, name, icon) in PREFERENCE_PANELS {
@@ -997,43 +1053,7 @@ impl Deskbar {
         if !panes.items.is_empty() {
             prefs = prefs.separator().submenu(panes.sorted()).icon("application");
         }
-        // Everything else installed, by freedesktop category.
-        let groups: &[(&str, &str, &[&str])] = &[
-            ("Accessories", "accessories", &["Utility", "Accessories"]),
-            ("Development", "development", &["Development"]),
-            ("Graphics", "image", &["Graphics"]),
-            ("Internet", "internet", &["Network", "WebBrowser", "Email"]),
-            ("Multimedia", "multimedia", &["AudioVideo", "Audio", "Video"]),
-            ("Office", "office", &["Office"]),
-            ("Games", "games", &["Game"]),
-            ("System", "system", &["System", "Settings"]),
-        ];
-        let entry_icon = |e: &DesktopEntry| e.icon.clone().filter(|i| !i.is_empty()).unwrap_or_else(|| "application".into());
-        let mut other = Menu::new("Other Applications");
-        let all: Vec<&DesktopEntry> = self.installed.entries.iter().filter(|e| !e.no_display).collect();
-        let mut used = vec![false; all.len()];
-        for (title, icon, cats) in groups {
-            let mut m = Menu::new(*title);
-            for (i, e) in all.iter().enumerate() {
-                if !used[i] && e.categories.iter().any(|c| cats.contains(&c.as_str())) {
-                    m = m.item(&e.name, format!("desktop:{}", e.id)).icon(entry_icon(e));
-                    used[i] = true;
-                }
-            }
-            if !m.items.is_empty() {
-                other = other.submenu(m).icon(*icon);
-            }
-        }
-        // Each kind, and what's in it, in alphabetical order; Other last.
-        other = other.sorted();
-        let rest: Vec<_> = all.iter().enumerate().filter(|(i, _)| !used[*i]).map(|(_, e)| e).collect();
-        if !rest.is_empty() {
-            let mut m = Menu::new("Other");
-            for e in rest {
-                m = m.item(&e.name, format!("desktop:{}", e.id)).icon(entry_icon(e));
-            }
-            other = other.submenu(m.sorted()).icon("folder");
-        }
+        let other = other_applications(&self.installed);
 
         let mut menu = Menu::new("Olo")
             .item("About Olo Desktop", "about")
@@ -5722,6 +5742,83 @@ mod tests {
         // Else by name, a website's by its browser's.
         assert!(same_app(&note(None, "Google Chrome"), "google-chrome", None, "Google Chrome"));
         assert!(!same_app(&note(Some("org.gnome.Calendar"), "Calendar"), "olo.deskcalc", None, "DeskCalc"));
+    }
+
+    /// Every command in `menu` and its submenus, with its words.
+    fn commands(menu: &Menu) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for item in &menu.items {
+            match item {
+                olo_kit::MenuItem::Action(a) => out.push((a.label.to_string(), a.command.to_string())),
+                olo_kit::MenuItem::Submenu(m) => out.extend(commands(m)),
+                olo_kit::MenuItem::Separator => {}
+            }
+        }
+        out
+    }
+
+    fn entry(id: &str, name: &str, exec: &str) -> DesktopEntry {
+        DesktopEntry { id: id.into(), name: name.into(), exec: Some(exec.into()), categories: vec!["System".into()], ..Default::default() }
+    }
+
+    fn installed(entries: Vec<DesktopEntry>) -> Installed {
+        Installed { entries, ours: vec!["olo-terminal", "olo-calendar", "olo-slack", "olo-telegram"], preferences: true }
+    }
+
+    /// Fedora's GNOME Terminal and a Slack web app are listed beside
+    /// Olo's Terminal and Slack (issue #74). Olo's keep their names, and
+    /// each other app says where it comes from. Every app stays in the
+    /// menu and starts its own program. GNOME's Weather keeps its name,
+    /// because Olo's Weather isn't installed. A program named as its app
+    /// is ("slack") says nothing, so Slack's own app is named by its
+    /// command. Two GNOME terminals are told apart by their programs.
+    #[test]
+    fn other_apps_named_as_olos_say_where_they_come_from() {
+        let other = commands(&other_applications(&installed(vec![
+            entry("org.gnome.Ptyxis", "Terminal", "ptyxis --new-window"),
+            entry("xfce4-terminal", "terminal", "env GDK_BACKEND=wayland /usr/bin/xfce4-terminal"),
+            entry("chrome-dibod-Default", "Slack", "/opt/google/chrome/google-chrome --profile-directory=Default --app-id=dibod"),
+            entry("slack", "Slack", "/usr/bin/slack --enable-crashpad %U"),
+            entry("org.telegram.desktop", "Telegram", "/usr/bin/flatpak run --branch=stable --command=Telegram org.telegram.desktop -- @@u %u @@"),
+            entry("org.gnome.Weather", "Weather", "gnome-weather"),
+            entry("org.gnome.TextEditor", "Text Editor", "gnome-text-editor %U"),
+        ])));
+        let said = |label: &str, command: &str| (label.to_owned(), command.to_owned());
+        for item in [
+            said("Terminal (GNOME)", "desktop:org.gnome.Ptyxis"),
+            said("terminal (xfce4-terminal)", "desktop:xfce4-terminal"),
+            said("Slack (web app)", "desktop:chrome-dibod-Default"),
+            said("Slack (/usr/bin/slack)", "desktop:slack"),
+            said("Telegram (Flatpak)", "desktop:org.telegram.desktop"),
+            said("Weather", "desktop:org.gnome.Weather"),
+            said("Text Editor", "desktop:org.gnome.TextEditor"),
+        ] {
+            assert!(other.contains(&item), "{item:?} not in {other:?}");
+        }
+        let ours = commands(&our_applications(&installed(Vec::new())));
+        assert!(ours.contains(&said("Terminal", "run:olo-terminal")) && ours.contains(&said("Slack", "run:olo-slack")), "{ours:?}");
+
+        let other = commands(&other_applications(&installed(vec![entry("org.gnome.Terminal", "Terminal", "gnome-terminal"), entry("org.gnome.Ptyxis", "Terminal", "ptyxis --new-window")])));
+        assert_eq!(other, [said("Terminal (gnome-terminal)", "desktop:org.gnome.Terminal"), said("Terminal (ptyxis)", "desktop:org.gnome.Ptyxis")]);
+    }
+
+    /// In German, Olo's Calendar is "Kalender", and so is GNOME's
+    /// Calendar where the system's language is German too: GNOME's says
+    /// where it comes from in German. A GNOME Calendar named in English
+    /// is told apart already, and keeps its name.
+    #[test]
+    fn other_apps_named_as_olos_in_olos_language() {
+        test_language::in_language("de", || {
+            let ours = commands(&our_applications(&installed(Vec::new())));
+            assert!(ours.contains(&("Kalender".to_owned(), "run:olo-calendar".to_owned())), "{ours:?}");
+            let other = commands(&other_applications(&installed(vec![
+                entry("org.gnome.Calendar", "Kalender", "gnome-calendar"),
+                entry("chrome-dibod-Default", "Slack", "/opt/google/chrome/google-chrome --app-id=dibod"),
+            ])));
+            assert_eq!(other, [("Kalender (GNOME)".to_owned(), "desktop:org.gnome.Calendar".to_owned()), ("Slack (Web-App)".to_owned(), "desktop:chrome-dibod-Default".to_owned())]);
+            let other = commands(&other_applications(&installed(vec![entry("org.gnome.Calendar", "Calendar", "gnome-calendar")])));
+            assert_eq!(other, [("Calendar".to_owned(), "desktop:org.gnome.Calendar".to_owned())]);
+        });
     }
 
     /// A click on the active application's row hides its windows; the

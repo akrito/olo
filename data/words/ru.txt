@@ -23281,6 +23281,9 @@ waiting for lead
 waiting for {}
 ждёт: {}
 
+web app
+веб-приложение
+
 website
 сайт
 

@@ -23079,6 +23079,9 @@ attend l’agent principal
 waiting for {}
 attend {}
 
+web app
+application web
+
 website
 site web
 

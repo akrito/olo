@@ -26588,6 +26588,14 @@ put it away.
   any. The field is a little taller than its line on the device grid
   (it sets its text by the capitals' middle, so a field just a line
   tall cut the letters' tops at 1.25×).
+* **Application names** (`sources::applications`): Olo's apps are
+  listed in the language chosen, and found by their English names too.
+  Their windows' rows name the app the same way. Other apps are named as
+  Deskbar's Other Applications names them (`app_names::others_named`),
+  so GNOME's Terminal is "Terminal (GNOME)" beside Olo's. `Found::Fixed`
+  carries the language the names were made in. If Olo's language has
+  changed since then, the palette lists the applications again as it
+  opens.
 * **Calendar's events** (`sources::Events`, `event_items`; a result
   of kind Event): two letters typed and more, the events with every
   word in their title, place or notes (`olo_calendar::find`: from what
@@ -29894,6 +29902,27 @@ option 114), `--tell "portal off"` signs in, `--check-uri URI` is its
 check's address, and its state says how many checks were asked for;
 `crates/system/tests/nm_portal.rs` runs it end to end
 (`OLO_TEST_BUS=unix:path=…`).
+
+**Other Applications** (`other_applications`) lists every other
+installed app that isn't `NoDisplay`, by freedesktop category, under
+its desktop entry's name. When an installed Olo app in Applications has
+the same name, the other app's name is followed by where it comes from
+(`olo_kit::app_names::others_named`, issue #74): "Terminal (GNOME)" for
+Fedora's Ptyxis, "Slack (web app)" for a Slack web app that Chrome
+installed. Names are compared as the menu shows them, ignoring letter
+case: Olo's in the language chosen, the entry's in its `Name[LANG]`.
+A web app is one that a browser installed (`--app-id=`,
+`--application-mode`). "GNOME" and "KDE" come from the entry's id
+(`org.gnome.*`, `org.kde.*`), and "Flatpak" and "Snap" from its command.
+Any other app is named by the program it starts ("Terminal
+(xfce4-terminal)"), or by its entry's id. A word that only repeats the
+app's name is skipped, so Slack's own app, which runs `slack`, is
+"Slack (/usr/bin/slack)" rather than "Slack (slack)". When two entries
+would read the same, the next of these tells them apart ("Terminal
+(gnome-terminal)", "Terminal (ptyxis)").
+Olo's apps keep their names, and each entry still starts its own
+program (`desktop:ID`). An app whose Olo namesake isn't installed keeps
+its own name.
 
 **AppImages** (`olo_appimage`, crates/appimage, shared with Tracker):
 with a `~/AppImages` folder, the Olo menu has an AppImages item under
