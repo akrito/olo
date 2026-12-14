@@ -195,7 +195,6 @@ fn set_up(sh: &Arc<Mutex<Shared>>, proxy: &olo_kit::Proxy, me: &str, device: &De
         s.doing = None;
         s.error = Some(match e {
             olo_system::auth::AuthError::Denied(_) => olo_kit::words::tr("That password isn’t right.").into(),
-            olo_system::auth::AuthError::Told(said) => said.clone(),
             e => olo_kit::tr!("Your password couldn’t be checked ({}).", e),
         });
         return;

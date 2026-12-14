@@ -673,3 +673,85 @@ fn programs_are_told_when_the_panel_goes_dark() {
         dark_now(&mut rig, false);
     });
 }
+
+/// Both panels set to Off and the lid open, the two monitors on one
+/// dock taken away together, as a whole display adapter is: a panel
+/// lights (keeping its saved Off), and goes dark again when a monitor
+/// comes back (a review of #69: that path skipped the mirroring step,
+/// and the panels stayed dark with no monitor left).
+#[test]
+fn a_whole_adapter_gone_lights_a_panel_set_to_off() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_whole_adapter_gone_lights_a_panel_set_to_off", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        let (a, b) = (rig.attach("DP-1"), rig.attach("DP-2"));
+        set_off(&mut rig, "DSI-1", true).unwrap();
+        set_off(&mut rig, "DSI-2", true).unwrap();
+        assert_eq!(lit(&rig), ["DP-1", "DP-2"]);
+        // The dock gone: both its monitors at once, then the rest settled
+        // once, as `device_removed` does.
+        rig.state.test_display_gone(&a);
+        rig.state.test_display_gone(&b);
+        rig.state.displays_settled();
+        let shown = lit(&rig);
+        assert!(shown.iter().any(|n| n.starts_with("DSI")), "a panel lit: {shown:?}");
+        let off = |rig: &Rig, n: &str| rig.state.settings.display.config(&display_key(rig.panels.iter().find(|p| p.name() == n).unwrap()), n).and_then(|c| c.enabled);
+        assert_eq!((off(&rig, "DSI-1"), off(&rig, "DSI-2")), (Some(false), Some(false)), "both still set to Off");
+        rig.state.plug_display("DP-1", true).unwrap();
+        assert_eq!(lit(&rig), ["DP-1"], "the panels dark again with a monitor back");
+    });
+}
+
+/// The lid shut with one monitor lit and another set to Off: the lit one
+/// unplugged, the one set to Off stays off and out of the desktop (listed
+/// once), and the windows go to the panels, not onto the dark monitor (a
+/// review of #69).
+#[test]
+fn the_lit_monitor_gone_under_a_shut_lid_leaves_one_set_to_off_dark() {
+    isolated("input_handler::touch_input_tests::lid_tests::the_lit_monitor_gone_under_a_shut_lid_leaves_one_set_to_off_dark", || {
+        let mut rig = Rig::start();
+        rig.state.settings.display.scale = 1.0;
+        rig.state.displays_changed();
+        rig.attach("DP-1");
+        rig.attach("DP-2");
+        set_off(&mut rig, "DP-2", true).unwrap();
+        let _client = Window::framed(&mut rig, 0);
+        let w = rig.state.space.elements().next().unwrap().clone();
+        w.meta().placed.set(true);
+        rig.state.lid_changed(true);
+        assert_eq!(rig.state.display_of(&w).map(|o| o.name()).as_deref(), Some("DP-1"));
+        rig.state.plug_display("DP-1", false).unwrap();
+        assert!(!rig.state.space.outputs().any(|o| o.name() == "DP-2"), "the monitor set to Off isn't in the desktop");
+        let listed: Vec<String> = rig.state.output_infos().into_iter().map(|o| o.name).collect();
+        assert_eq!(listed.iter().filter(|n| *n == "DP-2").count(), 1, "listed once: {listed:?}");
+        assert!(rig.state.output_infos().iter().any(|o| o.name == "DP-2" && o.off));
+        assert!(rig.state.display_of(&w).is_some_and(|o| o.name().starts_with("DSI")), "the window went to a panel");
+    });
+}
+
+/// Off asked for with VRR the display can't do: refused before anything
+/// changes. Off with a mode it offers that the driver then refuses: the
+/// display comes back on and its settings are as they were (a review of
+/// #69: it stayed off, its settings changed, despite the error).
+#[test]
+fn a_request_that_fails_partway_is_taken_back() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_request_that_fails_partway_is_taken_back", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        let dp = rig.attach("DP-1");
+        let saved = rig.state.settings.display.clone();
+        let off = |more: olo_protocol::OutputConfig| olo_protocol::OutputConfig { enabled: Some(false), mirror: Some(String::new()), ..more };
+        let refused = rig.state.configure_output("DP-1", off(olo_protocol::OutputConfig { vrr: Some(true), ..Default::default() })).unwrap_err();
+        assert!(refused.contains("refresh"), "{refused}");
+        assert_eq!(lit(&rig), ["DP-1", "DSI-1", "DSI-2"]);
+        assert_eq!(rig.state.settings.display, saved, "the VRR refusal saves nothing");
+        // A second mode, offered, that the stand-in's driver won't set.
+        let other = smithay::output::Mode { size: (800, 600).into(), refresh: 60_000 };
+        dp.add_mode(other);
+        let mode = olo_protocol::Mode { width: 800, height: 600, refresh: 60_000 };
+        assert!(rig.state.configure_output("DP-1", off(olo_protocol::OutputConfig { mode: Some(mode), ..Default::default() })).is_err());
+        assert_eq!(lit(&rig), ["DP-1", "DSI-1", "DSI-2"], "switched on again");
+        assert!(rig.state.space.outputs().any(|o| o.name() == "DP-1"), "back in the desktop");
+        assert_eq!(rig.state.settings.display, saved, "its settings as they were");
+    });
+}

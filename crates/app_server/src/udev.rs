@@ -2779,13 +2779,9 @@ impl AnvilState<UdevData> {
             }
         }
 
-        // fixup window coordinates
-        crate::shell::fixup_positions(&mut self.space, &self.settings.display, self.pointer.current_location());
-        // Screens set to mirror, or whose source just left.
-        self.apply_mirroring();
-        self.follow_main_output();
-        // Windows back before their display was found go to it now.
-        self.displays_changed();
+        // (Screens set to mirror, or whose source just left; windows back
+        // before their display was found go to it now.)
+        self.displays_settled();
         // One left: others on its dock may be leaving without a word.
         if left {
             self.look_again(node, 0);
@@ -2850,9 +2846,7 @@ impl AnvilState<UdevData> {
             debug!("Dropping device");
         }
 
-        crate::shell::fixup_positions(&mut self.space, &self.settings.display, self.pointer.current_location());
-        self.follow_main_output();
-        self.displays_changed();
+        self.displays_settled();
     }
 
     fn frame_finish(&mut self, dev_id: DrmNode, crtc: crtc::Handle, metadata: &mut Option<DrmEventMetadata>) {
