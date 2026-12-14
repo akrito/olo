@@ -247,7 +247,9 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   logged both and dropped them. It hears when the connection ends under
   an open stream too (`RecordSink::disconnected`, from the reactor's
   thread as it stops with an error); upstream said nothing to the
-  stream. `RecordStream::source_name` gives the
+  stream. A fixed input also stops on an unreadable command
+  (`RecordSink::uncertain`), since it could have changed the source.
+  `RecordStream::source_name` gives the
   source the server's reply says it opened. Camera keeps a video's
   microphone fixed with them (`olo_system::recording::Capture::
   start_fixed`), tested in `crates/fakesound/tests/fixed_source.rs`.

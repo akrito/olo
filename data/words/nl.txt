@@ -8494,6 +8494,21 @@ de geluidsserver kan niet naar de microfoon worden gevraagd
 the sound server moved the recording to another microphone
 de geluidsserver zette de opname over naar een andere microfoon
 
+no sound server
+geen geluidsserver
+
+the sound server did not answer
+de geluidsserver heeft niet geantwoord
+
+the sound server could not confirm the microphone
+de geluidsserver kon de microfoon niet bevestigen
+
+the sound server opened the microphone “{}”, not “{}”
+de geluidsserver heeft microfoon ‘{}’ geopend in plaats van ‘{}’
+
+the sound server didn't say which microphone it opened for “{}”
+de geluidsserver heeft niet gemeld welke microfoon voor ‘{}’ is geopend
+
 the sound server stopped
 de geluidsserver is gestopt
 

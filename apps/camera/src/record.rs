@@ -16,6 +16,7 @@ use std::{
 };
 
 use olo_camera::Frame;
+use olo_system::recording::CaptureStart;
 
 use crate::file::Provisional;
 
@@ -89,15 +90,22 @@ impl Recording {
     /// recording. `trouble` hears, on another thread, if the sound stops
     /// reaching the file once it has started. A microphone named that
     /// isn't there fails it: the person agreed to that one. Once
-    /// `cancelled` is set, no microphone is opened and nothing starts.
-    pub fn start(file: Provisional, size: (u32, u32), microphone: Microphone, mirrored: bool, cancelled: &AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<(Recording, Feed), String> {
+    /// cancelled, an opening input closes without publishing a video.
+    pub fn start(
+        file: Provisional,
+        size: (u32, u32),
+        microphone: Microphone,
+        mirrored: bool,
+        cancelled: &CaptureStart,
+        trouble: impl Fn(String) + Send + 'static,
+    ) -> Result<(Recording, Feed), String> {
         let (w, h) = size;
         let mut encoder = olo_video::H264::for_camera(w, h, 30)?;
         encoder.mirror(mirrored);
         let writer = file.file().try_clone().map_err(|e| e.to_string())?;
         let mut mp4 = olo_video::Mp4::create_in(writer, w, h, TIMESCALE, olo_video::Codec::H264).map_err(|e| e.to_string())?;
         mp4.mark_olo();
-        if cancelled.load(Ordering::SeqCst) {
+        if cancelled.is_cancelled() {
             return Err(CANCELLED.into());
         }
         let started = Instant::now();
@@ -116,16 +124,17 @@ impl Recording {
         };
         // (Asked again right before the microphone opens: asking the sound
         // server about it can take a while.)
-        if cancelled.load(Ordering::SeqCst) {
+        if cancelled.is_cancelled() {
             return Err(CANCELLED.into());
         }
-        let (sound, silent) = match olo_video::sound::Sound::start_from(olo_video::sound::Which::Microphone, named, "Camera", started, &NEVER, trouble) {
+        let (sound, silent) = match olo_video::sound::Sound::start_from(cancelled, olo_video::sound::Which::Microphone, named, "Camera", started, &NEVER, trouble) {
             Ok(s) => (Some(s), None),
+            Err(_) if cancelled.is_cancelled() => return Err(CANCELLED.into()),
             Err(e) if named.is_some() => return Err(format!("the microphone the person agreed to couldn't be opened: {e}")),
             Err(e) => (None, Some(e)),
         };
         // (Cancelled while the microphone opened: closed again at once.)
-        if cancelled.load(Ordering::SeqCst) {
+        if cancelled.is_cancelled() {
             if let Some(s) = sound {
                 s.finish();
             }
@@ -149,6 +158,12 @@ impl Recording {
         let counted = frames.clone();
         let worker = std::thread::Builder::new().name("camera-recording".into()).spawn(move || encode(rx, encoder, mp4, sound, &counted)).map_err(|e| e.to_string())?;
         Ok((Recording { file, started, frames, silent, mirrored, worker }, Feed { frames: tx }))
+    }
+
+    /// A cancelled start never handed its feed to the camera.
+    pub fn discard(self, feed: Feed) {
+        drop(feed);
+        let _ = self.worker.join();
     }
 
     /// Waits for the file to be finished (its feed dropped first), and

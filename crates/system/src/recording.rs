@@ -11,12 +11,16 @@
 
 use std::{
     ffi::CString,
+    net::Shutdown,
+    os::unix::net::UnixStream,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 
+use futures_lite::future::{block_on, or};
 use olo_sync::Mutex;
 use pulseaudio::{
     AsPlaybackSource, Client, PlaybackStream, RecordSink, RecordStream,
@@ -129,11 +133,63 @@ impl Drop for Recording {
 /// The default output's monitor: what the computer is playing.
 pub const COMPUTER: &str = "@DEFAULT_MONITOR@";
 
+/// Cancel an opening microphone from the window without waiting for a reply.
+/// Closing the channel wakes the worker even when the server has gone quiet.
+#[derive(Clone)]
+pub struct CaptureStart {
+    cancel: async_channel::Sender<()>,
+    cancelled: async_channel::Receiver<()>,
+}
+
+impl Default for CaptureStart {
+    fn default() -> Self {
+        let (cancel, cancelled) = async_channel::bounded(1);
+        Self { cancel, cancelled }
+    }
+}
+
+const REPLY_LIMIT: Duration = Duration::from_secs(5);
+
+impl CaptureStart {
+    pub fn cancel(&self) {
+        self.cancel.close();
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.is_closed()
+    }
+
+    fn wait<T, E: std::fmt::Display>(&self, reply: impl Future<Output = Result<T, E>>) -> Result<T, String> {
+        let stop = async {
+            let _ = self.cancelled.recv().await;
+            Err("microphone startup cancelled".to_owned())
+        };
+        let expired = async {
+            async_io::Timer::after(REPLY_LIMIT).await;
+            Err("the sound server did not answer".to_owned())
+        };
+        block_on(or(stop, or(expired, async { reply.await.map_err(|e| e.to_string()) })))
+    }
+}
+
+/// Each capture has its own connection. Shut down both directions on a
+/// failed start or an unanswered delete, even if the reactor is still alive.
+struct Abort(Option<UnixStream>);
+
+impl Drop for Abort {
+    fn drop(&mut self) {
+        if let Some(socket) = self.0.take() {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+    }
+}
+
 /// A source recorded as it comes (a screen recording's sound): float
 /// samples at [`RATE`], `channels` interleaved, each piece handed to the
 /// callback on the client's thread. Stopped when dropped.
 pub struct Capture {
     stream: Option<RecordStream>,
+    abort: Abort,
     _client: Client,
 }
 
@@ -144,8 +200,17 @@ fn floats(data: &[u8]) -> Vec<f32> {
 
 /// A record stream of `source` on a connection of its own: at `rate`, a
 /// fragment every `ms`, kept on that source when `no_move`.
-fn open(source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, no_move: bool, sink: impl RecordSink) -> Result<(Client, RecordStream), String> {
-    let client = connect()?;
+fn open(source: Option<&str>, channels: u8, format: (u32, u32), name: &str, start: &CaptureStart, fixed: bool, sink: impl RecordSink) -> Result<Capture, String> {
+    let (rate, ms) = format;
+    if start.is_cancelled() {
+        return Err("microphone startup cancelled".into());
+    }
+    let path = crate::audio::socket_path().ok_or("no sound server")?;
+    let socket = UnixStream::connect(path).map_err(|e| format!("can't reach the sound server: {e}"))?;
+    socket.set_read_timeout(Some(REPLY_LIMIT)).map_err(|e| e.to_string())?;
+    socket.set_write_timeout(Some(REPLY_LIMIT)).map_err(|e| e.to_string())?;
+    let abort = Abort(Some(socket.try_clone().map_err(|e| e.to_string())?));
+    let client = Client::new_unix(c"Olo", socket, Some(crate::audio::cookie())).map_err(|e| format!("can't reach the sound server: {e}"))?;
     let params = RecordStreamParams {
         sample_spec: SampleSpec { format: SampleFormat::Float32Le, channels, sample_rate: rate },
         channel_map: if channels == 2 { ChannelMap::stereo() } else { ChannelMap::mono() },
@@ -154,12 +219,12 @@ fn open(source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, no_m
             None => protocol::DEFAULT_SOURCE.to_owned(),
         }),
         buffer_attr: BufferAttr { fragment_size: (rate / 1000 * ms * 4).max(4) * u32::from(channels), ..Default::default() },
-        flags: StreamFlags { adjust_latency: true, no_move, ..Default::default() },
+        flags: StreamFlags { adjust_latency: true, no_move: fixed, ..Default::default() },
         props: props(name),
         ..Default::default()
     };
-    let stream = futures_lite::future::block_on(client.create_record_stream(params, sink)).map_err(|e| format!("can't record: {e}"))?;
-    Ok((client, stream))
+    let stream = start.wait(client.create_record_stream(params, sink)).map_err(|e| format!("can't record: {e}"))?;
+    Ok(Capture { stream: Some(stream), abort, _client: client })
 }
 
 /// Where a fixed capture is.
@@ -229,6 +294,10 @@ where
         self.lose("the microphone was disconnected");
     }
 
+    fn uncertain(&mut self) {
+        self.lose("the sound server could not confirm the microphone");
+    }
+
     fn disconnected(&mut self) {
         self.lose("the sound server stopped");
     }
@@ -246,8 +315,12 @@ impl Capture {
     /// fragment every `ms` (fewer wakeups the longer; a live stream's
     /// lag the shorter).
     pub fn start_as(source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, mut got: impl FnMut(&[f32]) + Send + 'static) -> Result<Capture, String> {
-        let (client, stream) = open(source, channels, rate, ms, name, false, move |data: &[u8]| got(&floats(data)))?;
-        Ok(Capture { stream: Some(stream), _client: client })
+        open(source, channels, (rate, ms), name, &CaptureStart::default(), false, move |data: &[u8]| got(&floats(data)))
+    }
+
+    /// Like `start`, with cancellation while the server opens the stream.
+    pub fn start_cancellable(start: &CaptureStart, source: Option<&str>, channels: u8, name: &str, mut got: impl FnMut(&[f32]) + Send + 'static) -> Result<Capture, String> {
+        open(source, channels, (RATE, 40), name, start, false, move |data: &[u8]| got(&floats(data)))
     }
 
     /// Record the source the sound server names `source` and no other,
@@ -260,53 +333,48 @@ impl Capture {
     /// reaches `got`, and `lost` hears why once, on the client's thread.
     /// `lost` must not wait for the stream or drop the capture: the
     /// client's thread runs it.
-    pub fn start_fixed(source: &str, channels: u8, name: &str, got: impl FnMut(&[f32]) + Send + 'static, lost: impl FnOnce(String) + Send + 'static) -> Result<Capture, String> {
+    pub fn start_fixed(start: &CaptureStart, source: &str, channels: u8, name: &str, got: impl FnMut(&[f32]) + Send + 'static, lost: impl FnOnce(String) + Send + 'static) -> Result<Capture, String> {
         let state = Arc::new(Mutex::new(Fixed::Checking(None)));
         let sink = FixedSink { got, lost: Some(lost), state: state.clone() };
-        let (client, stream) = open(Some(source), channels, RATE, 40, name, true, sink)?;
-        let refuse = |stream: RecordStream, why: String| -> Result<Capture, String> {
-            *state.lock().unwrap() = Fixed::Done;
-            let _ = futures_lite::future::block_on(stream.delete());
-            Err(why)
-        };
+        let mut capture = open(Some(source), channels, (RATE, 40), name, start, true, sink)?;
+        // Keep an unconfirmed stream out of the normal delete path. On
+        // refusal its own connection closes without waiting for the server.
+        let stream = capture.stream.take().unwrap();
         let opened = stream.source_name().map(|n| n.to_string_lossy().into_owned());
         if opened.as_deref() != Some(source) {
-            return refuse(
-                stream,
-                match opened {
-                    Some(other) => format!("the sound server opened the microphone “{other}”, not “{source}”"),
-                    None => format!("the sound server didn't say which microphone it opened for “{source}”"),
-                },
-            );
+            return Err(match opened {
+                Some(other) => format!("the sound server opened the microphone “{other}”, not “{source}”"),
+                None => format!("the sound server didn't say which microphone it opened for “{source}”"),
+            });
         }
         // A round trip on the stream's own connection, which carries the
-        // server's word of a move or an end in order: once its answer has
-        // come, whatever the server said straight after opening the stream
-        // has reached the sink. (Its answer, or an error, is only the
-        // sign.)
-        let _ = futures_lite::future::block_on(stream.timing_info());
-        // (Lost meanwhile: done at once, so no sound of where it went
-        // reaches `got`.)
-        let early = {
-            let mut state = state.lock().unwrap();
-            let early = match &mut *state {
-                Fixed::Checking(early) => early.take(),
-                _ => None,
-            };
-            *state = if early.is_some() { Fixed::Done } else { Fixed::Recording };
-            early
-        };
-        if let Some(why) = early {
-            return refuse(stream, why);
+        // earlier notifications in order. An error cannot confirm a source.
+        let checked = start.wait(stream.timing_info());
+        let mut gate = state.lock().unwrap();
+        if let Fixed::Checking(Some(why)) = &mut *gate {
+            return Err(std::mem::take(why));
         }
-        Ok(Capture { stream: Some(stream), _client: client })
+        checked?;
+        if start.is_cancelled() {
+            return Err("microphone startup cancelled".into());
+        }
+        *gate = Fixed::Recording;
+        drop(gate);
+        capture.stream = Some(stream);
+        Ok(capture)
     }
 }
 
 impl Drop for Capture {
     fn drop(&mut self) {
         if let Some(s) = self.stream.take() {
-            let _ = futures_lite::future::block_on(s.delete());
+            let expired = async {
+                async_io::Timer::after(Duration::from_secs(1)).await;
+                false
+            };
+            if block_on(or(expired, async { s.delete().await.is_ok() })) {
+                self.abort.0.take();
+            }
         }
     }
 }
@@ -333,7 +401,10 @@ impl Player {
     /// output.
     pub fn start(takes: Vec<Arc<[f32]>>, which: usize, from: usize) -> Result<Player, String> {
         Player::start_to(
-            None, takes, which, from,
+            None,
+            takes,
+            which,
+            from,
             #[cfg(test)]
             None,
         )

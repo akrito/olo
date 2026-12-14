@@ -8449,6 +8449,21 @@ the sound server can't be asked about the microphone
 the sound server moved the recording to another microphone
 사운드 서버가 녹음을 다른 마이크로 옮겼습니다
 
+no sound server
+사운드 서버가 없습니다
+
+the sound server did not answer
+사운드 서버가 응답하지 않았습니다
+
+the sound server could not confirm the microphone
+사운드 서버가 마이크를 확인하지 못했습니다
+
+the sound server opened the microphone “{}”, not “{}”
+사운드 서버가 연 마이크는 “{}”입니다. 요청한 마이크는 “{}”입니다
+
+the sound server didn't say which microphone it opened for “{}”
+사운드 서버가 “{}” 요청에 어떤 마이크를 열었는지 알리지 않았습니다
+
 the sound server stopped
 사운드 서버가 멈췄습니다
 

@@ -15,14 +15,15 @@ pub const ENV: &str = "OLO_RESTORE";
 /// that it is not a fresh start ([`restarted`]).
 pub const RESTARTED_ENV: &str = "OLO_RESTARTED";
 
-fn restarted_slot() -> bool {
-    static RESTARTED: OnceLock<bool> = OnceLock::new();
-    *RESTARTED.get_or_init(|| {
+static RESTARTED: OnceLock<bool> = OnceLock::new();
+
+fn claim_restart() {
+    RESTARTED.get_or_init(|| {
         let set = std::env::var_os(RESTARTED_ENV).is_some();
         // SAFETY: as in `slot`, claimed at start-up before any threads.
         unsafe { std::env::remove_var(RESTARTED_ENV) };
         set
-    })
+    });
 }
 
 /// Whether this process is a re-execution of an earlier self in place
@@ -31,7 +32,7 @@ fn restarted_slot() -> bool {
 /// that comes back with no saved state, since it would otherwise start
 /// over without the person's say.
 pub fn restarted() -> bool {
-    restarted_slot()
+    RESTARTED.get().copied().unwrap_or(false)
 }
 
 fn slot() -> &'static Mutex<Option<String>> {
@@ -54,7 +55,7 @@ fn slot() -> &'static Mutex<Option<String>> {
 /// previous self left (see [`reap_inherited_except`]).
 pub fn claim() {
     slot();
-    restarted_slot();
+    claim_restart();
     reap_inherited_except(&[]);
 }
 

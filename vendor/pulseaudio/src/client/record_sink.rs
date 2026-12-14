@@ -74,6 +74,10 @@ pub trait RecordSink: Send + 'static {
     /// (the server stopped, or the socket failed). No data comes after
     /// it. A closure used as a sink ignores it.
     fn disconnected(&mut self) {}
+
+    /// Olo: a command was unreadable. A sink that must verify its input
+    /// cannot tell whether the missing command moved its stream.
+    fn uncertain(&mut self) {}
 }
 
 impl<T> RecordSink for T

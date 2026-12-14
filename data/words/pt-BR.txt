@@ -8494,6 +8494,21 @@ não é possível consultar o servidor de som sobre o microfone
 the sound server moved the recording to another microphone
 o servidor de som passou a gravação para outro microfone
 
+no sound server
+nenhum servidor de áudio
+
+the sound server did not answer
+o servidor de áudio não respondeu
+
+the sound server could not confirm the microphone
+o servidor de áudio não conseguiu confirmar o microfone
+
+the sound server opened the microphone “{}”, not “{}”
+o servidor de áudio abriu o microfone “{}” em vez de “{}”
+
+the sound server didn't say which microphone it opened for “{}”
+o servidor de áudio não informou qual microfone abriu para “{}”
+
 the sound server stopped
 o servidor de som parou
 

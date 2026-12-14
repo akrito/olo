@@ -8584,6 +8584,21 @@ the sound server can't be asked about the microphone
 the sound server moved the recording to another microphone
 звуковой сервер переключил запись на другой микрофон
 
+no sound server
+нет звукового сервера
+
+the sound server did not answer
+звуковой сервер не ответил
+
+the sound server could not confirm the microphone
+звуковой сервер не смог подтвердить выбор микрофона
+
+the sound server opened the microphone “{}”, not “{}”
+звуковой сервер открыл микрофон «{}» вместо «{}»
+
+the sound server didn't say which microphone it opened for “{}”
+звуковой сервер не сообщил, какой микрофон он открыл для «{}»
+
 the sound server stopped
 звуковой сервер остановился
 

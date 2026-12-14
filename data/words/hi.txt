@@ -8494,6 +8494,21 @@ the sound server can't be asked about the microphone
 the sound server moved the recording to another microphone
 साउंड सर्वर ने रिकॉर्डिंग को दूसरे माइक्रोफ़ोन पर भेज दिया
 
+no sound server
+कोई साउंड सर्वर नहीं है
+
+the sound server did not answer
+साउंड सर्वर ने जवाब नहीं दिया
+
+the sound server could not confirm the microphone
+साउंड सर्वर माइक्रोफ़ोन की पुष्टि नहीं कर सका
+
+the sound server opened the microphone “{}”, not “{}”
+साउंड सर्वर ने “{}” माइक्रोफ़ोन खोला, जबकि “{}” चुना गया था
+
+the sound server didn't say which microphone it opened for “{}”
+साउंड सर्वर ने नहीं बताया कि उसने “{}” के लिए कौन सा माइक्रोफ़ोन खोला
+
 the sound server stopped
 साउंड सर्वर रुक गया
 

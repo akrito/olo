@@ -100,7 +100,7 @@ fn main() -> std::process::ExitCode {
                 Err(e) => return refuse(&e),
             };
             // (Nobody would see the camera come on: never the computer's.)
-            if !has_display() && olo_camera::Source::from_env() == olo_camera::Source::Real {
+            if !has_display() && (std::env::var_os("OLO_HEADLESS").is_none() || olo_camera::Source::from_env() == olo_camera::Source::Real) {
                 return refuse("No display shows Camera's window, so nobody would see the camera come on or the countdown.");
             }
             Some(Asked { mode: if video { Mode::Video } else { Mode::Photo }, timer, seconds, to: option(&args, "--to").map(PathBuf::from), camera: option(&args, "--camera").map(str::to_owned) })

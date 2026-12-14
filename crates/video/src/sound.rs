@@ -17,7 +17,7 @@ use std::{
 };
 
 use crate::aac::{self, Aac};
-use olo_system::recording::{COMPUTER, Capture, RATE};
+use olo_system::recording::{COMPUTER, Capture, CaptureStart, RATE};
 
 /// Bits a second of the sound.
 pub const BITRATE: u32 = 160_000;
@@ -64,6 +64,7 @@ struct Bufs {
     data: Vec<Vec<f32>>,
     had: Vec<usize>,
     lost: Option<String>,
+    done: bool,
 }
 
 impl Bufs {
@@ -80,12 +81,11 @@ impl Bufs {
 struct Shared {
     bufs: Mutex<Bufs>,
     woken: Condvar,
-    done: AtomicBool,
 }
 
 /// The sound being recorded.
 pub struct Sound {
-    _streams: Vec<Capture>,
+    streams: Vec<Capture>,
     shared: Arc<Shared>,
     /// Access units encoded, not yet in the file.
     out: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -102,7 +102,7 @@ impl Sound {
     /// sound stops reaching the file after it started (its encoder
     /// failed, or [`Sound::start_from`]'s microphone was lost), once.
     pub fn start(which: Which, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
-        Self::start_from(which, None, what, start, paused, trouble)
+        Self::start_from(&CaptureStart::default(), which, None, what, start, paused, trouble)
     }
 
     /// [`Sound::start`] with the microphone the sound server names
@@ -115,7 +115,15 @@ impl Sound {
     /// with [`Which::Both`]) and `trouble` hears why, in words a person
     /// can read. (A loss that comes while the other streams start is kept
     /// for the mixer, and told as soon as it runs.)
-    pub fn start_from(which: Which, microphone: Option<&str>, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
+    pub fn start_from(
+        opening: &CaptureStart,
+        which: Which,
+        microphone: Option<&str>,
+        what: &str,
+        start: Instant,
+        paused: &'static AtomicBool,
+        trouble: impl Fn(String) + Send + 'static,
+    ) -> Result<Sound, String> {
         let (computer, named) = (format!("{what}: the computer's sound"), format!("{what}: the microphone"));
         // (Each source, and whether it stays fixed: the microphone named.)
         let mic = (microphone, named.as_str(), microphone.is_some());
@@ -128,7 +136,7 @@ impl Sound {
         let aac = Aac::new(RATE, 2, BITRATE)?;
         let track = aac.track();
         let n = sources.len();
-        let shared = Arc::new(Shared { bufs: Mutex::new(Bufs { data: vec![Vec::new(); n], had: vec![0; n], lost: None }), woken: Condvar::new(), done: AtomicBool::new(false) });
+        let shared = Arc::new(Shared { bufs: Mutex::new(Bufs { data: vec![Vec::new(); n], had: vec![0; n], lost: None, done: false }), woken: Condvar::new() });
         let mut streams = Vec::new();
         for (i, (source, name, fixed)) in sources.into_iter().enumerate() {
             let sh = shared.clone();
@@ -138,6 +146,9 @@ impl Sound {
                     return;
                 }
                 let mut bufs = sh.bufs.lock().unwrap_or_else(|e| e.into_inner());
+                if bufs.done {
+                    return;
+                }
                 // Lined up with the video: silence for the time before
                 // this stream's first sound (less the piece itself), but
                 // what it was given already while it was late.
@@ -168,9 +179,9 @@ impl Sound {
                         sh.bufs.lock().unwrap_or_else(|e| e.into_inner()).lost = Some(why);
                         sh.woken.notify_one();
                     };
-                    Capture::start_fixed(mic, 2, name, got, lost)?
+                    Capture::start_fixed(opening, mic, 2, name, got, lost)?
                 }
-                _ => Capture::start(source, 2, name, got)?,
+                _ => Capture::start_cancellable(opening, source, 2, name, got)?,
             };
             streams.push(capture);
         }
@@ -179,7 +190,7 @@ impl Sound {
             let (shared, out) = (shared.clone(), out.clone());
             std::thread::Builder::new().name("recording sound".into()).spawn(move || mix(aac, &shared, &out, trouble)).map_err(|e| e.to_string())?
         };
-        Ok(Sound { _streams: streams, shared, out, track, worker: Some(worker) })
+        Ok(Sound { streams, shared, out, track, worker: Some(worker) })
     }
 
     /// The MP4's description of the sound.
@@ -193,10 +204,21 @@ impl Sound {
     }
 
     /// Stop: what's left mixed, encoded and handed over.
-    pub fn finish(mut self) {
-        self._streams.clear();
-        self.shared.done.store(true, Ordering::SeqCst);
-        self.shared.woken.notify_one();
+    pub fn finish(self) {
+        drop(self);
+    }
+}
+
+// The recorder can fail before its worker starts, or return early from
+// encoding. In each case close the inputs before draining the mixer.
+impl Drop for Sound {
+    fn drop(&mut self) {
+        self.streams.clear();
+        {
+            let mut bufs = self.shared.bufs.lock().unwrap_or_else(|e| e.into_inner());
+            bufs.done = true;
+            self.shared.woken.notify_one();
+        }
         if let Some(w) = self.worker.take() {
             let _ = w.join();
         }
@@ -218,7 +240,7 @@ fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>, trouble: impl F
                 if let Some(why) = bufs.lost.take() {
                     break (Vec::new(), false, Some(why));
                 }
-                let done = shared.done.load(Ordering::SeqCst);
+                let done = bufs.done;
                 let longest = bufs.data.iter().map(Vec::len).max().unwrap_or(0);
                 // (A stream that has stalled, or not started: silence for
                 // it, a second behind.)

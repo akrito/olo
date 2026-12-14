@@ -20,6 +20,7 @@ use olo_kit::{
 };
 use olo_kit::{SightEvent, SightWatch};
 use olo_protocol::{CameraSettings, Hidden};
+use olo_system::recording::CaptureStart;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -307,7 +308,7 @@ struct Starting {
     made: Pending<Started>,
     /// Set when the start is given up: the worker opens no microphone
     /// after it, and lets go of what it made.
-    cancelled: Arc<AtomicBool>,
+    cancelled: CaptureStart,
     /// The sound lost before the recording was under way: why.
     lost: Option<String>,
 }
@@ -1064,14 +1065,21 @@ impl Camera {
         };
         let made = Pending::new();
         let put = made.clone();
-        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancelled = CaptureStart::default();
         let cancel = cancelled.clone();
         cx.work(
             move || {
                 let started = start_video(to, size, sound, mirrored, stand_in, &cancel, trouble);
                 // (Given up meanwhile: let go of, so nothing records and the
                 // file, never named, goes with it.)
-                put.put(if cancel.load(Ordering::SeqCst) { Err(CANCELLED.into()) } else { started });
+                if cancel.is_cancelled() {
+                    if let Ok((recording, feed)) = started {
+                        recording.discard(feed);
+                    }
+                    put.put(Err(CANCELLED.into()));
+                } else {
+                    put.put(started);
+                }
             },
             move |()| Msg::Started(number),
         );
@@ -1083,7 +1091,7 @@ impl Camera {
     /// program ending won't wait for a video with nothing in it yet.
     fn cancel_start(&self) {
         if let Some(s) = &self.starting {
-            s.cancelled.store(true, Ordering::SeqCst);
+            s.cancelled.cancel();
         }
     }
 
@@ -1097,12 +1105,23 @@ impl Camera {
         let Some(started) = starting.made.take(Duration::ZERO) else { return };
         let n = starting.number;
         let streaming = self.stream.as_ref().filter(|s| s.number == starting.stream && s.opened.is_some() && self.problem.is_none());
-        let started = match (started, streaming) {
-            (Ok(_), _) if starting.cancelled.load(Ordering::SeqCst) => Err(CANCELLED.to_owned()),
-            (Ok(r), Some(_)) => Ok(r),
-            (Ok(_), None) => Err(STOPPED_AS_STARTED.to_owned()),
-            (Err(e), _) => Err(e),
-        };
+        // Close may have arrived after the worker handed over the recorder.
+        // Keep the window responsive while the encoder and mixer stop.
+        if (starting.cancelled.is_cancelled() || streaming.is_none())
+            && let Ok((recording, feed)) = started
+        {
+            let why = if starting.cancelled.is_cancelled() { CANCELLED } else { STOPPED_AS_STARTED };
+            let made = starting.made.clone();
+            self.starting = Some(starting);
+            cx.work(
+                move || {
+                    recording.discard(feed);
+                    made.put(Err(why.to_owned()));
+                },
+                move |()| Msg::Started(number),
+            );
+            return;
+        }
         let (recording, feed) = match started {
             Ok(r) => r,
             Err(e) => {
@@ -1186,7 +1205,11 @@ impl Camera {
         // lets go of what it makes, and its file, never named, goes.)
         if self.starting.is_some() {
             self.cancel_start();
-            self.starting = None;
+            if let Some(start) = self.starting.take()
+                && let Some(Ok((recording, feed))) = start.made.take(SAVE_WAIT)
+            {
+                recording.discard(feed);
+            }
             return Some(Err(CANCELLED.into()));
         }
         if let Some(recording) = self.recording.take() {
@@ -1930,7 +1953,7 @@ fn default_microphone(stand_in: bool) -> Option<MicChoice> {
 /// or has none, never the computer's microphone. The file has no name
 /// until the video is finished, so a start that fails or is cancelled
 /// leaves nothing.
-fn start_video(to: Option<PathBuf>, size: (u32, u32), sound: Microphone, mirrored: bool, stand_in: bool, cancelled: &AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Started {
+fn start_video(to: Option<PathBuf>, size: (u32, u32), sound: Microphone, mirrored: bool, stand_in: bool, cancelled: &CaptureStart, trouble: impl Fn(String) + Send + 'static) -> Started {
     let sound = match sound {
         Microphone::Default | Microphone::Named(_) if stand_in && !olo_system::audio::stand_in() => Microphone::Off("stand-in cameras record no sound from the computer's own microphone".into()),
         sound => sound,
@@ -2075,20 +2098,23 @@ fn answer_json(result: Result<(PathBuf, Option<Info>, Option<f64>, bool), String
 /// Why a recording was let go of: its camera stopped as it started.
 const STOPPED_AS_STARTED: &str = "The camera stopped as the video started.";
 
-/// A reason made in English (on a worker, by the sound server's client)
-/// in the person's language where the catalogs have it: whole, or each
-/// part of a chain of them (“the microphone … couldn't be opened: the
-/// microphone was disconnected”), what the catalogs don't have (the
-/// system's own error, a path) left as it is.
+/// Translate Camera's own messages. Keep paths, source names and
+/// operating system errors literal, including any colons inside them.
 fn reason(why: &str) -> String {
-    let whole = words::of_text(why);
-    if whole.as_ref() != why {
-        return whole.to_string();
+    if let Some(names) = why.strip_prefix("the sound server opened the microphone “").and_then(|n| n.strip_suffix('”'))
+        && let Some((actual, wanted)) = names.split_once("”, not “")
+    {
+        return tr!("the sound server opened the microphone “{}”, not “{}”", actual, wanted).to_string();
     }
-    match why.split_once(": ") {
-        Some((said, rest)) => tr!("{}: {}", words::of_text(said), reason(rest)).to_string(),
-        None => why.to_owned(),
+    if let Some(name) = why.strip_prefix("the sound server didn't say which microphone it opened for “").and_then(|n| n.strip_suffix('”')) {
+        return tr!("the sound server didn't say which microphone it opened for “{}”", name).to_string();
     }
+    if let Some((said, rest)) = why.split_once(": ")
+        && matches!(said, "the microphone the person agreed to couldn't be opened" | "the sound server can't be asked about the microphone" | "can't reach the sound server" | "can't record")
+    {
+        return tr!("{}: {}", words::of_text(said), reason(rest)).to_string();
+    }
+    words::of_text(why).to_string()
 }
 
 /// The command line's answer printed, once, and the program ends (with 1

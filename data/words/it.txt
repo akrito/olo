@@ -8494,6 +8494,21 @@ impossibile chiedere al server audio del microfono
 the sound server moved the recording to another microphone
 il server audio ha spostato la registrazione su un altro microfono
 
+no sound server
+nessun server audio
+
+the sound server did not answer
+il server audio non ha risposto
+
+the sound server could not confirm the microphone
+il server audio non ha potuto confermare il microfono
+
+the sound server opened the microphone “{}”, not “{}”
+il server audio ha aperto il microfono “{}” invece di “{}”
+
+the sound server didn't say which microphone it opened for “{}”
+il server audio non ha indicato quale microfono ha aperto per “{}”
+
 the sound server stopped
 il server audio si è fermato
 

@@ -2815,6 +2815,11 @@ the microphone was disconnected
 the recorder stopped
 the sound server can't be asked about the microphone
 the sound server moved the recording to another microphone
+no sound server
+the sound server did not answer
+the sound server could not confirm the microphone
+the sound server opened the microphone “{}”, not “{}”
+the sound server didn't say which microphone it opened for “{}”
 the sound server stopped
 there was no microphone
 {} from {} replaces {}, which is removed.

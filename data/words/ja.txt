@@ -8449,6 +8449,21 @@ the sound server can't be asked about the microphone
 the sound server moved the recording to another microphone
 サウンドサーバーが録音を別のマイクに移しました
 
+no sound server
+サウンドサーバーがありません
+
+the sound server did not answer
+サウンドサーバーが応答しませんでした
+
+the sound server could not confirm the microphone
+サウンドサーバーがマイクを確認できませんでした
+
+the sound server opened the microphone “{}”, not “{}”
+サウンドサーバーが開いたマイクは「{}」です（指定は「{}」）
+
+the sound server didn't say which microphone it opened for “{}”
+サウンドサーバーは「{}」に対して開いたマイクを通知しませんでした
+
 the sound server stopped
 サウンドサーバーが停止しました
 

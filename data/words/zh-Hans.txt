@@ -8449,6 +8449,21 @@ the sound server can't be asked about the microphone
 the sound server moved the recording to another microphone
 声音服务器把录音转到了另一个麦克风
 
+no sound server
+没有声音服务器
+
+the sound server did not answer
+声音服务器未响应
+
+the sound server could not confirm the microphone
+声音服务器无法确认麦克风
+
+the sound server opened the microphone “{}”, not “{}”
+声音服务器打开了麦克风“{}”，而非“{}”
+
+the sound server didn't say which microphone it opened for “{}”
+声音服务器未说明为“{}”打开了哪个麦克风
+
 the sound server stopped
 声音服务器停止了
 

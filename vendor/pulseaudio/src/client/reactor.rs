@@ -439,6 +439,12 @@ impl Reactor {
             match protocol::Command::read_tag_prefixed(&mut cursor, self.protocol_version) {
                 Ok((seq, cmd)) => (seq, cmd),
                 Err(err) => {
+                    // Olo: a fixed input can no longer rule out a move.
+                    if let Ok(mut state) = self.state.lock() {
+                        for stream in state.record_streams.values_mut() {
+                            stream.sink.uncertain();
+                        }
+                    }
                     log::error!("failed to read command message: {err}");
                     return;
                 }

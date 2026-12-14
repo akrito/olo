@@ -8449,6 +8449,21 @@ the sound server can't be asked about the microphone
 the sound server moved the recording to another microphone
 聲音伺服器把錄音轉到了另一個麥克風
 
+no sound server
+沒有音效伺服器
+
+the sound server did not answer
+音效伺服器沒有回應
+
+the sound server could not confirm the microphone
+音效伺服器無法確認麥克風
+
+the sound server opened the microphone “{}”, not “{}”
+音效伺服器開啟了麥克風「{}」，而非「{}」
+
+the sound server didn't say which microphone it opened for “{}”
+音效伺服器未說明為「{}」開啟了哪個麥克風
+
 the sound server stopped
 聲音伺服器停止了
 
