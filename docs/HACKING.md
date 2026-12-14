@@ -46757,9 +46757,10 @@ in it is a fixture, a demo or a painted stand-in):
   (`check_handle`: no `/`, `@`, `:` or space, which other requests read
   as another tree's agent, a run's screen, a slot's holder). What an
   agent makes gets no more than it has, its kind's template applied
-  first (`access::narrow_to_maker`: full permissions and the Token Pool
+  first (`access::narrow_to_maker`: full permissions
   only where it has them, each tool it is denied denied too, and no
-  brief named by path); an agent's
+  brief named by path; Token Pool eligibility follows each agent's own
+  manifest and the host's provider setting, not its maker's); an agent's
   upsert makes only, or changes only what it may, so one made meanwhile
   is refused, not written over. (What this review left of the sandbox,
   its folder holds and Landlock's, went with it in ARMADA-HOST-15.)

@@ -12277,6 +12277,95 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Token Pool eligibility for agents a lead creates or edits follows each agent's own
+    /// manifest and the host's provider setting, never whether the maker's own harness uses
+    /// the Token Pool. Other maker narrowing (`full_permissions`, `deny_tools`) and a person's
+    /// opt-out on an existing agent still apply.
+    #[test]
+    fn token_pool_for_children_does_not_depend_on_their_makers_setting() {
+        let (eng, dir) = test_engine();
+        let cwd = dir.to_string_lossy().into_owned();
+        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: cwd.clone(), owner_role_handle: Some("lead".into()), ..Default::default() };
+        let mut wide = olo_armada_proto::KindTemplate { name: "wide".into(), ..Default::default() };
+        wide.policy = Some(olo_armada_proto::AgentPolicy { full_permissions: true, ..Default::default() });
+        tree.templates.push(wide);
+        let mut lead = AgentManifest::minimal("website", "lead", CliKind::Antigravity, &cwd);
+        lead.role = Some("lead".into());
+        lead.policy.deny_tools.push("Bash".into());
+        assert!(!lead.policy.allow_token_pool, "Antigravity defaults to no Token Pool");
+        let mut existing = AgentManifest::minimal("website", "existing-codex", CliKind::Codex, &cwd);
+        existing.parent_handle = Some("lead".into());
+        let mut opted_out = AgentManifest::minimal("website", "opted-out", CliKind::Codex, &cwd);
+        opted_out.parent_handle = Some("lead".into());
+        opted_out.policy.allow_token_pool = false;
+        tree.agents.extend([lead, existing, opted_out]);
+        assert!(ask(&eng, &CallerContext::operator(), Request::TreeCreate { manifest: tree }).ok);
+
+        let caller = agent_caller(&eng, "website", "lead");
+        let add = |manifest| ask(&eng, &caller, Request::AgentUpsert { manifest, start_now: false });
+
+        let mut rev_codex = AgentManifest::minimal("website", "rev-codex", CliKind::Codex, &cwd);
+        rev_codex.parent_handle = Some("lead".into());
+        let reply = add(rev_codex);
+        assert!(reply.ok, "{:?}", reply.error);
+        let saved = eng.db.get_agent("website", "rev-codex").unwrap();
+        assert!(saved.manifest.policy.allow_token_pool, "Antigravity lead stripped Token Pool from a new Codex child");
+        assert!(eng.view_of(&saved).allow_token_pool);
+        assert_eq!(saved.manifest.policy.deny_tools, ["Bash"]);
+
+        let mut rev_claude = AgentManifest::minimal("website", "rev-claude", CliKind::Claude, &cwd);
+        rev_claude.parent_handle = Some("lead".into());
+        rev_claude.kind = Some("wide".into());
+        let reply = add(rev_claude);
+        assert!(reply.ok, "{:?}", reply.error);
+        let saved = eng.db.get_agent("website", "rev-claude").unwrap();
+        assert!(saved.manifest.policy.allow_token_pool, "kind template path stripped Token Pool from a new Claude child");
+        assert!(!saved.manifest.policy.full_permissions, "kind template still cannot grant full permissions the maker lacks");
+
+        let mut sub_agy = AgentManifest::minimal("website", "sub-agy", CliKind::Antigravity, &cwd);
+        sub_agy.parent_handle = Some("lead".into());
+        let reply = add(sub_agy);
+        assert!(reply.ok, "{:?}", reply.error);
+        assert!(!eng.db.get_agent("website", "sub-agy").unwrap().manifest.policy.allow_token_pool);
+
+        let exported = ask(&eng, &caller, Request::TreeExport { tree_id: "website".into() });
+        let Some(ResponseData::TreeManifest(mut edited)) = exported.data else { panic!("export failed") };
+        edited.agents.iter_mut().find(|a| a.handle == "existing-codex").unwrap().tags.push("kept".into());
+        let mut tree_codex = AgentManifest::minimal("website", "tree-codex", CliKind::Codex, &cwd);
+        tree_codex.parent_handle = Some("lead".into());
+        edited.agents.push(tree_codex);
+        let saved_tree = ask(&eng, &caller, Request::TreeCreate { manifest: edited });
+        assert!(saved_tree.ok, "{:?}", saved_tree.error);
+        assert!(eng.db.get_agent("website", "existing-codex").unwrap().manifest.policy.allow_token_pool, "TreeCreate by Antigravity lead wiped Token Pool on an existing Codex child");
+        assert!(eng.db.get_agent("website", "tree-codex").unwrap().manifest.policy.allow_token_pool, "TreeCreate by Antigravity lead stripped Token Pool on a new Codex child");
+        assert!(!eng.db.get_agent("website", "opted-out").unwrap().manifest.policy.allow_token_pool);
+
+        let Some(ResponseData::TreeManifest(mut bad_tree)) = ask(&eng, &caller, Request::TreeExport { tree_id: "website".into() }).data else { panic!("export failed") };
+        bad_tree.agents.iter_mut().find(|a| a.handle == "opted-out").unwrap().policy.allow_token_pool = true;
+        let refused = ask(&eng, &caller, Request::TreeCreate { manifest: bad_tree });
+        assert_eq!(refused.error_code.as_deref(), Some("forbidden"), "{refused:?}");
+        assert!(!eng.db.get_agent("website", "opted-out").unwrap().manifest.policy.allow_token_pool);
+
+        let mut flip = eng.db.get_agent("website", "opted-out").unwrap().manifest;
+        flip.policy.allow_token_pool = true;
+        assert!(add(flip).ok);
+        assert!(!eng.db.get_agent("website", "opted-out").unwrap().manifest.policy.allow_token_pool, "lead overrode a person's Token Pool opt-out on an existing agent");
+
+        let mut docs = TreeManifest { tree_id: "docs".into(), name: "Docs".into(), root_cwd: cwd.clone(), owner_role_handle: Some("lead".into()), ..Default::default() };
+        let mut codex_lead = AgentManifest::minimal("docs", "lead", CliKind::Codex, &cwd);
+        codex_lead.role = Some("lead".into());
+        codex_lead.policy.allow_token_pool = false;
+        docs.agents.push(codex_lead);
+        assert!(ask(&eng, &CallerContext::operator(), Request::TreeCreate { manifest: docs }).ok);
+        let mut worker = AgentManifest::minimal("docs", "worker", CliKind::Codex, &cwd);
+        worker.parent_handle = Some("lead".into());
+        let reply = ask(&eng, &agent_caller(&eng, "docs", "lead"), Request::AgentUpsert { manifest: worker, start_now: false });
+        assert!(reply.ok, "{:?}", reply.error);
+        assert!(eng.db.get_agent("docs", "worker").unwrap().manifest.policy.allow_token_pool, "a Codex lead with Token Pool off stripped Token Pool from a new child");
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// A Codex agent's sandbox is a person's choice, as having none is (codex-no-sandbox): an
     /// agent's request that gives a child one (by its policy or by its flags), or changes
     /// anything of one that stands (gives it one, changes the one a person gave it or takes

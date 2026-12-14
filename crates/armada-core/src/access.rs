@@ -32,12 +32,11 @@ pub(crate) fn refuse_path_limits(acl: &olo_armada_proto::PathAcl, whose: &str) -
 }
 
 /// `manifest`, of an agent that agent `me` makes or changes, given no more than `me` has
-/// itself: no full permissions or Token Pool it hasn't, and every tool it is denied denied
-/// too. Done again once the tree's template for its kind is applied, which may give a whole
-/// policy.
+/// itself: no full permissions it hasn't, and every tool it is denied denied too. Done again
+/// once the tree's template for its kind is applied, which may give a whole policy. Token Pool
+/// eligibility follows each agent's own manifest and the host's provider setting, not `me`'s.
 pub(crate) fn narrow_to_maker(manifest: &mut olo_armada_proto::AgentManifest, me: &StoredAgent) {
     manifest.policy.full_permissions &= me.manifest.policy.full_permissions;
-    manifest.policy.allow_token_pool &= me.manifest.policy.allow_token_pool;
     for tool in &me.manifest.policy.deny_tools {
         if !manifest.policy.deny_tools.contains(tool) {
             manifest.policy.deny_tools.push(tool.clone());
