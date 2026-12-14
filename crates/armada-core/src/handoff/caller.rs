@@ -133,7 +133,7 @@ impl<'a> Admission<'a> {
     /// None means the spawn definitely failed. Leave an uncertain
     /// start reserved until the caller can account for it.
     pub fn settle(&mut self, change: &mut Change, start: &Start, launched: Option<Run>) -> Result<bool> {
-        if self.starting.get(&start.agent) != Some(start) {
+        if !self.contains(start) {
             return Ok(false);
         }
         if change.program != self.owner.program || change.account != self.owner.id
@@ -154,12 +154,31 @@ impl<'a> Admission<'a> {
         Ok(true)
     }
 
+    pub fn check_source(&self, change: &Change) -> Result<()> {
+        let c = self.db.conn.lock().unwrap();
+        if unknown(&c)? || !change.matches(&c, &serde_json::to_string(change)?)? {
+            return Err(stale());
+        }
+        Ok(())
+    }
+
+    pub fn manual(&self, change: &mut Change, run: &Run) -> Result<()> {
+        if self.pending.is_some() {
+            return Err(stale());
+        }
+        change.manual_stop(self.db, run)
+    }
+
+    pub fn contains(&self, start: &Start) -> bool {
+        self.starting.get(&start.agent) == Some(start)
+    }
+
     pub fn transfer(&self) -> Option<Vec<Start>> {
         self.pending.is_none().then(|| self.reservations())
     }
 
     pub fn finish(&mut self, start: &Start) -> bool {
-        if self.starting.get(&start.agent) != Some(start) {
+        if !self.contains(start) {
             return false;
         }
         self.starting.remove(&start.agent);

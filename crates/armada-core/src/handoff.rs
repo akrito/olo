@@ -185,7 +185,7 @@ impl Change {
             .exists(params![self.program.as_str(), self.id, self.revision, record])?)
     }
 
-    fn write(&self, db: &Db, next: &Self, settlement: bool) -> Result<()> {
+    fn write(&self, db: &Db, next: &Self, confirm_result: bool) -> Result<()> {
         // Compare the entire source. A replacement can have the same
         // revision and change ID as the worker that read the old row.
         let expected = serde_json::to_string(self)?;
@@ -197,9 +197,9 @@ impl Change {
         }
         let written = tx.execute("UPDATE account_handoff_v1 SET revision=?1,record=?2 WHERE program=?3 AND change_id=?4 AND revision=?5 AND record=?6",
             params![next.revision, record, self.program.as_str(), self.id, self.revision, expected])?;
-        // Only a retained settlement may confirm a lost reply.
+        // A queued launch or exit can have lost its commit reply.
         // Replaying a notice must never authorize another delivery.
-        if written != 1 && !(settlement && next.matches(&tx, &record)?) {
+        if written != 1 && !(confirm_result && next.matches(&tx, &record)?) {
             return Err(stale());
         }
         if next.worker != self.worker {
@@ -263,7 +263,10 @@ impl Change {
     pub fn manual_stop(&mut self, db: &Db, run: &Run) -> Result<()> {
         let mut next = self.clone();
         next.member(run)?.manual = true;
-        self.save(db, next)
+        next.revision = self.revision.checked_add(1).ok_or_else(stale)?;
+        self.write(db, &next, true)?;
+        *self = next;
+        Ok(())
     }
 
     pub fn manually_stopped(&self, run: &Run) -> bool {
