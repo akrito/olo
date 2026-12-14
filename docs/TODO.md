@@ -38,13 +38,17 @@ something nobody here has is in "Blocked", with what it waits for.
   turn. The two-minute reminder cannot stop work. Review stopping
   jobs separately. The private journal and handling of a release
   before a hold are in `5db54dd4f` and `f30830816`. Verify pending starts
-  after an update before allowing new launches. Use stand-ins and
-  keep the selector off.
+  after an update before allowing new launches. The private tests in
+  `47dddb494` keep the launch number for an unanswered start. The
+  active hold index in `2f3cb8283` skips released holds without
+  forgetting them. Check pausing as a start begins and recovering
+  without a handoff. Use stand-ins and keep the selector off.
 
-- **Doctor in the person's language (4c, continued, P2).** Built-in
-  sound, graphics memory in swap and large pages. Preserve the English
-  reports and their actions. Check both demo cards and private samples
-  of the hardware findings.
+- **A still overview keeps drawing (P2).** The headless probe counted
+  60 frames in a second after motion ended. Check wakeups for a
+  preview of a window on another workspace. Keep callbacks working
+  through dragging, display changes and closing. Check that the
+  overview rests again after a change.
 
 ### 20:44 UTC, 2026-12-13: Armada's message bar takes typing again after a bundle panel (ARMADA-BAR-TYPING, P1); Armada's Screens tabs in a quarter tile (P3); dates and times stage five, Armada; Account Pool's private quota check (stage three, part c); pull request #73, a window icon that loses its buffer early
 
@@ -19598,17 +19602,12 @@ spaces when another filter changes. Four tests, each failing on main
 
 ## Not started (highest priority first)
 
-- **A still overview keeps drawing (P2).** The headless probe counted
-  60 frames in a second after motion ended. Check the actual wakeups,
-  including damage from a shown window on another workspace. Keep
-  callbacks working through dragging, display changes and closing.
 - **Armada test fixtures (P2).** The second watch folder can take a
   socket name to 108 bytes under a 53-byte temporary root. Cover both
-  names, including the extra byte in `/run2`. The pin source deadline
-  test leaves its second child asleep.
-  End and reap it. Reproduce the inconsistent counts of policy and
-  automatic answers in the Antigravity test. Track the socket setup and
-  German Host Wizard coverage failures in the live layout checks.
+  names, including the extra byte in `/run2`. Reproduce the
+  inconsistent counts of policy and automatic answers in the
+  Antigravity test. Track the socket setup and German Host Wizard
+  coverage failures in the live layout checks.
 - **Armada spacing (P3).** A picture and its caption have a four-point
   gap that the kit reports as crowded. In a German quarter tile at
   1.5×, the project name and Providers heading differ by four points.
@@ -19630,15 +19629,6 @@ spaces when another filter changes. Four tests, each failing on main
   come back to it once they settle. There are many edge cases to think
   through, above all how it works with the other window and tab changes.
   Read the revised proposal from the start then. Nothing is built meanwhile.
-- **A browser of Olo's own on Ladybird: a design spike (request 221,
-  from issue #56)**: Ben, 2026-12-13 5:45 PM PT, on IS56: "can you
-  actually put an astra design agent on a design spike for building an
-  olo native web browser using ladybird as the engine. put the report
-  in an agent pin with high-fi mocks and stuff too". How Ladybird is
-  built and how an Olo app would embed it, what Olo gains and loses
-  against Chrome, what NetPositive's removal teaches, the app in Olo's
-  style, a staged plan and a recommendation; mocks drawn with the kit.
-  The lead reads it all before it goes on its own pin. design-1.
 - **Passwords' empty-store labels are English in German (P3)**: "No
   items.", "No item selected" and the first-use heading "Sync with
   1Password?" (builder-24's pictures on 53d9ee95c). The "0 items" count
@@ -19698,7 +19688,14 @@ spaces when another filter changes. Four tests, each failing on main
   five scheduler states in the person's language. Its two Watchdog rates
   share Activity Monitor's decimal formatter (`3b30d4b27`). Graphics
   card sleep, an unknown maker, NVIDIA drivers and Intel video landed
-  in `160131a1f`. The remaining sound and memory work is under way.
+  in `160131a1f`. Built-in sound, graphics memory in swap and
+  large pages followed in `e74aad79e`.
+- **Doctor promises firmware when only the kernel can change (P3).**
+  Reproduced on two private cards. Fedora offered just `kernel`.
+  Arch offered just `linux-zen` through OS Updates. Both said
+  “A newer kernel and firmware are waiting”. Distinguish kernel,
+  firmware and both. Check the report as well as the translated
+  window. Keep the existing actions.
 - **Doctor can say a driver is both missing and installed (P2).**
   Reproduced with an unbound NVIDIA card, no nouveau module and
   akmod-nvidia installed. The card and report both give the two
@@ -19740,9 +19737,11 @@ spaces when another filter changes. Four tests, each failing on main
   German and Japanese and a picture of the whole sidebar. Doctor's own
   `thousands()` (`apps/doctor/src/checks.rs`) too: its window shows
   "524,288" in German, while its English report keeps its digits.
-  Check Watchdog's minutes, switches per second, MB, R² and percentage
-  spacing, and units on Activity's graphs. Builder 24, after Kache's
-  settings.
+  Check the large page count (20,481) and the swap sizes (8.59 GB
+  and 1.08 GB) in the German window. Cover one request in English
+  too. Keep raw diagnostics intact. Check Watchdog's minutes,
+  switches per second, MB, R² and percentage spacing, and units
+  on Activity's graphs.
 - **Activity Monitor's tabs and inspector are English in German
   (ACTIVITY-MONITOR-TABS-WORDS, P2)**: German `--check-words` lists 41
   English labels on the Supervisor, CPU, Memory, Disks, Network, GPU,
@@ -19840,14 +19839,6 @@ spaces when another filter changes. Four tests, each failing on main
   only when a person presses Update or the release changes, by design;
   a failure that was only the network stays failed after the route comes
   back. Try once more when a route returns, for a network failure alone.
-- **Armada's message bar stops taking typing (ARMADA-BAR-TYPING, P1)**:
-  Ben, 2026-12-13, twice. A draft half typed in the Agent Pins tab's
-  message bar, then another app and back: the bar shows its focus ring
-  but inserts nothing more, though the window takes Super+A and Cut;
-  emptying the bar lets typing work again. The cause: leaving a Tab
-  Bundle's panel with Super+Tab or Alt+Tab, app_server kept the
-  modifier's release in the panel, so the window that took the keyboard
-  thought Ctrl or Alt was still down. Fixed in `75e9127e2` on main.
 - **Names for window tabs** (Ben, 2026-12-13). Rename Window… gives
   the window a name, an optional emoji from Olo's existing picker, or
   both. No Emoji is the default. Keep app icons unchanged. Show the
@@ -19988,31 +19979,29 @@ spaces when another filter changes. Four tests, each failing on main
   who holds it and what it holds on disk, and takes it back when its
   item is accepted. Plan first; nothing removes a worktree whose HEAD no
   branch holds.
-- **Account Pool for Armada (Ben's request of 2026-12-12, design
-  approved the same day)**: a third mode for a host and harness beside
-  Token Pool and direct, in which each account's own sign-in lives in a
-  managed folder, only the harness speaks to its provider, quota is read
-  from the harness itself, and agents hand off to fresh sessions on
-  another account when one runs low. Seven stages, each read before it
-  lands; it cannot be chosen in the app until the last. Token Pool stays
-  the default. pool-1. Before a real launch selects stage four's status
-  line: the two findings (a status reading holding back the 5% pause,
-  and a person's edit to the managed status keys refused in words) are
-  fixed and go to main with the batch of 18:55 UTC; Ben checks Antigravity's status command with its existing type,
-  creating a missing Codex list, and the real programs' readings.
-  The private quota check is on main in `fdc58ac24`. Stage four,
-  part d (`ea10ede82`, `cfe123e69`, `72af0b3fb`) lets two projects share
-  one check. Only fixtures ask for a reading. Once a person can run
-  one, compare Antigravity's reading and reset time on the same
-  computer. Stage five starts with the handoff request and the record
-  of affected runs. Review stopping them separately.
+- **Later Account Pool stages (Ben, 2026-12-12).** The handoff
+  work is under way. Review stopping, selection and the final
+  controls separately. Token Pool stays the default. Enable the
+  new choice only in the last of seven stages. Keep a separate
+  managed sign-in folder for each account. Only the program
+  itself contacts its provider.
+  Only fixtures request the private quota check (`fdc58ac24`).
+  Two projects can share one reading (`ea10ede82`, `cfe123e69`,
+  `72af0b3fb`). Once the person can request a check, compare
+  the model, quota and reset time with Antigravity on the same
+  computer. Keep the checks for existing status settings and
+  creating a missing Codex list.
 
 - **Doctor's older "Try Again" and the Installer's progress lines are
   English in other languages (P3)**: seen while reading pull request
   #24.
-- **Pull request #31 (screen locking settings)**: read, and held until
-  the new Security pane is ready. Check how its settings fit there.
-  pr-agent-2.
+- **Automatic screen locking on handhelds (pull request #31,
+  issue #28).** Code review passed on `0710f55a9`. Integrate after
+  Quick Answers. Use Security's Screen Lock tab. Keep the warning
+  next to Never and preserve the existing timers. Do not undo a
+  manual or existing lock. Sleep must still end temporary approvals.
+  Disable Never on older hosts. Distinguish a setting omitted by an
+  older client from an explicit change. Test both upgrade orders.
 - **The standalone Installer carries no word catalogs (P3)**:
   `apps/installer`'s build script bundles none, so it runs in English
   whatever the language. Found by builder-16.
@@ -20023,31 +20012,22 @@ spaces when another filter changes. Four tests, each failing on main
   `target/PROFILE`** and is selected by nothing when the Palette's
   `chord.rs` files change. Make it honour `CARGO_TARGET_DIR` and decide
   whether test-changed should run it. After TEST-CHANGED-LIVE-HELPERS.
-- **Security and Passwords (requests 192, 200 and 208).** Ben approved
-  the simpler design on 2026-12-12: Passwords unlocks with the screen
-  from a key derived from the login password, approve without asking
-  works as a person expects, and there is no separate protected service.
-  It is built in parts, each read before it lands, and the unlock with
-  the screen stays off until every part and every check is in. Stacked
-  or on main: the key derivation (B, first step), ended questions (A,
-  first step) and the two settings (C). In work: the rest of A
-  (builder-24), the store's move to the new format with its crash-point
-  proof (B, builder-15) and the Preferences pane (C, builder-18).
 - **Pull request #42's author is asked for the Camera app's design draft
   as a pull request of its own** (Ben, 12:54 PM Dec 12: see the design
   first). A draft commits neither side.
-- **The Agent tab's head in Olo Agent Armada: Status and Settings
-  (requests 191 and 198; Ben chose option A at 12:50 PM Dec 12).** The
-  agent's state, name and program at the left, the active settings with
-  a Settings menu and Actions at the right, the facts on a second line,
-  and a live question nearest the terminal. Auto Approve, Keep It Going,
-  Full Permissions… and Advanced… move into Settings. Item and pictures
-  by design-2 (ten states in six layouts). A feature: after Tab Bundles,
-  port forwarding and the pins' outline.
-- **Pull request #34 (PX13 keys)**: changes asked on 2026-12-12 with
-  Ben's rule for the camera key (once the key turns the cameras off,
-  only a physical press of it turns them on). It waits on its author;
-  the other keys and the keyboard light may come separately.
+- **Mouse input with a locked agent terminal (request 123).**
+  Ben wants to scroll and expand or collapse items in the program.
+  Check what each gesture sends and keep typing locked. The
+  padlock beside Actions did not change mouse handling.
+- **A shortcut for the terminal lock (request 124).** Give the
+  keyboard the same action and warning as the padlock and menu.
+- **Remember the unlock choice (request 125).** Add a choice to
+  the unlock warning to skip it for every agent on this computer.
+  This preference is independent of each terminal’s lock state.
+  from whether any particular terminal is locked.
+- **Camera key (pull request #34).** Waiting for the author.
+  After the key turns the cameras off, only a physical press of it
+  can turn them back on. The other PX13 keys are in #64.
 - **Two reports from a comment on pull request #24 (Arch)**: Doctor
   offers no fix for rtkit on Arch, and the startup chime is not heard on
   a CachyOS laptop although its setting is on in Preferences. Both to be
@@ -20080,19 +20060,6 @@ spaces when another filter changes. Four tests, each failing on main
   is next made, upgrade `zstd` with the list and have the machine's
   preparation run `zstd --version` once. Check the install-check
   container too, which runs `zstd -dc` after a `dnf install`.
-- **1Password's unlock is answered by Approve Without Asking (request
-  169, Ben's choice of 12:46 AM Dec 12: "Unlock Only").** builder-19's
-  evidence in a test machine (signed 1Password 8.12.48, no account): its
-  three polkit requests already come up in Olo's own Authenticate
-  dialog, each `auth_self`: `com.1password.1Password.unlock`,
-  `.authorizeCLI`, `.authorizeSshAgent`. With Approve Without Asking on,
-  Olo answers `unlock` alone for the session user without the dialog,
-  with a quiet notification for each grant; the command line and SSH
-  requests, administrator requests and anything uncertain keep the
-  dialog. polkit names no caller, so any program running as the person
-  can raise the same request: the plan must say what is checked.
-  1Password asking for its account password after each restart is its
-  own rule. After P2-ACTIVATE-SECOND-LAUNCH (builder-19).
 - **Tests that make their folders in the shared `/var/tmp` (surveyed
   2026-12-12).** Agents share one account, and a test that makes
   `/var/tmp/NAME-PID` can collide with another agent's (each agent has
@@ -20223,50 +20190,19 @@ spaces when another filter changes. Four tests, each failing on main
   it cannot distinguish failure from a lost reply. Use real progress
   and cancellation only when the operation supports them. Follow the
   six-app review for other uses.
-- **A folded Resolved section in Agent Pins** (Ben, 2026-12-13).
-  Keep decisions, designs and other pins that have been settled in
-  one collapsed section at the bottom. Preserve the drawings and the
-  history. Let the person open any of them again. Today the lead
-  folds each of them separately and keeps open pins above them.
-  Include this in the Agent Pins outline work.
-- **Port forwarding: a host's app in your own browser** (Ben,
-  2026-12-12, request 188: "i want to make it so lead agents have the
-  ability to setup a port forward to a user/client desktop e.g. if i
-  want to be able to try out an app that's running on the armada host in
-  my local browser"; the plan approved at 08:30 UTC: "port forward plan
-  looks good, please approve and add to feature list to build"). A
-  project's lead asks with `oa port forward TREE PORT --to PERSON`; the
-  person sees it in Activity under Wants You with the host, project,
-  job, address, end time and risk, and chooses Decline or Allow and
-  Open; only their own app then opens a free port on its 127.0.0.1 and
-  their browser at it. Status gets a fifth view, Ports, beside Jobs:
-  each forward's job, host port, local port, who asked, state and end,
-  with Open in Browser, Copy Address and Stop, and Forward Port… to
-  start one with no agent; the status line counts what is open. Decided
-  as the pin's table says: the lead alone asks (also for a job of an
-  agent below it, never a read-only fork); each person approves each
-  forward on their own computer, and nothing an agent sends can open a
-  listener; only a job that declared a web preview (`--preview PORT`) on
-  the host's 127.0.0.1, its listener checked as that job's before
-  asking, at approval and at each new connection (a server started in a
-  terminal stays out; the Token Pool's ports, SSH and Armada's own are
-  refused); HTTP and same-origin WebSockets with no cookies or
-  authorization relayed (so an app that signs in can't be tried in this
-  first release); a free local port on 127.0.0.1, never the network;
-  ends after 30 minutes, at Stop, when the app disconnects, at an
-  update, or when the lead or the job ends, and never comes back by
-  itself. The lead is told each outcome once, and `oa port list` and `oa
-  port stop` are its own. The whole plan, its checks before release and
-  its eight pictures are design-1's `Port-forwarding.md` on the pin
-  "Port forwarding: a host's app in your own browser" (SHA-256 starts
-  7ef72b525382; the lead keeps a copy and reads it before a builder
-  starts). Stages: a person opens a job's preview themselves (the
-  preview declaration, the listener check, a PORT stream on both
-  transports, the Ports view, the HTTP checks); a lead asks (the CLI,
-  the Activity ask, the grant tied to the approving app, the outcomes);
-  several people, updates and older peers. All 13 catalogs each stage;
-  pictures light and dark; nothing in a test listens on a port of the
-  host that isn't the test's own.
+- **Agent Pins outline (request 190, approved).** Keep a fixed
+  title with Back, Previous Pin, Next Pin and Waiting. Back restores
+  the row and draft. Waiting visits a request without answering it.
+  Keep the agent list and request count available. Use the sidebar
+  for the outline so a wide pin keeps its space. Include section
+  jumps and Changed, with the title as a fallback for older pins.
+  Use existing events. Keep visits, searches and drafts private.
+  Put a collapsed Resolved group at the bottom. Keep the individual
+  pins’ own folds, history and pictures. Let the person
+  reopen them. Keep new requests visible and preserve form fields
+  and default actions. Find includes grids and folded text. Provide
+  read-only `oa pin outline TREE` and `oa pin find TREE WORDS`.
+  Keep the existing format and support older apps and hosts.
 - **The retired reviewers' tools go** (Ben, 2026-12-07: "don't worry
   about any codex reviews -- actually remove that from the olo
   workflow/rules and instead just make the rule that the lead agent
@@ -20296,23 +20232,6 @@ spaces when another filter changes. Four tests, each failing on main
   build is put there. The rule is
   `/var/tmp/olo-armada-lead/items/LIVE-TESTS.md` on that host; the
   first builder makes the tool with ARMADA-HOST-1 C.
-- **ARMADA-HOST-12: projects** (Ben, 2026-12-08, request 57: "i don't
-  understand what the grouping is supposed to mean in the dropdown
-  above the tree. mine says "olo (5/5)" and "terminals (0/0)" change
-  this so that it is projects list instead, and require a project
-  being created/selected before i can start lead or open terminal so
-  everything should be in a project"). The picker above the agents
-  becomes a labelled list of projects (a tree is a project to a
-  person), with New Project… (a name and a folder on the host),
-  Rename, Folder, and Delete (**Ben, 2026-12-08, D6: build it**,
-  asked each time, refused while any of its agents runs; it deletes
-  what a host keeps of the project, never the folder's files). With no project, New Terminal, Launch Lead
-  Agent… and New File Manager are disabled with a tip that says why,
-  and the empty state's default is New Project…. The app no longer
-  makes a `terminals` tree: an empty one is not shown and goes; one
-  with terminals is a project like another. builder-4's, after
-  ARMADA-HOST-11 and before ARMADA-HOST-10. The item is
-  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-12.md`.
 - **Decided by Ben, 2026-12-08, 05:04 UTC ("all as recommended" to
   the lead's table of eight):** D1 to D6 are recorded at their items
   (ARMADA-HOST-9 stages 2 and 3, `oa prune`, MCP connectors,
@@ -20325,39 +20244,6 @@ spaces when another filter changes. Four tests, each failing on main
   `/var/tmp` for the live tests' tracer (7.3 ends of a race about one
   stop in twenty; fixed upstream in 3a4f0c7c3969, unreleased); nothing
   is installed outside `/var/tmp`.
-- **ARMADA-HOST-13: a working agent's mark turns** (Ben, 2026-12-08,
-  request 58: "the status icons for the agents in agent tree should
-  have a little spinner animation when the agents are working like the
-  ones in the rex terminal do"). Today `state_mark`
-  (`apps/armada/src/main.rs`) gives a working agent and one at rest
-  the same green dot, and a starting one a ring that never turns.
-  Rex's turning ring (`apps/rex/src/activity_marks.rs`,
-  `Badge::Working`: a turn in 1.2 s, drawn again a tenth of a second
-  on, it alone) moves to the kit and both use it; wherever Armada
-  draws an agent's state. Nothing drawn again unless a turning mark is
-  on screen; only its own rectangle damaged; measured. builder-2's,
-  after ARMADA-HOST-4 C's plan. The item is
-  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-13.md`.
-  Its plan's open points answered (11:18): an agent that has said it
-  is drained shows the green dot (the ring turns only while something
-  is going); the agent node always carries the state in words; a box
-  Auto Approve counts down over shows the ring (by the view), amber
-  once stopped or unanswered, the row's words saying Auto Approve is
-  answering, no seconds drawn in the tree. Built alone, after
-  ARMADA-HOST-3 W.
-- **ARMADA-HOST-4 C: a terminal that isn't drawn right until the
-  window is resized** (Ben, 2026-12-08, request 56: "there seems to be
-  a redraw bug for the armada terminal where sometimes it doesn't
-  redraw properly and things are a little messed up visually until i
-  resize it"). The cause first, with a case that fails every time.
-  Suspects read by the lead (`apps/armada/src/main.rs`,
-  `terminal_view.rs`): output pushed between the host's snapshot and
-  the app loading it is lost (nothing ties a snapshot to a place in the
-  output); a terminal shown is not attached again after the connection
-  comes back; an attach before the first layout sends no size; the
-  renderer's cached rows. The app's copy is compared cell by cell with
-  a reference fed the same bytes. builder-2's, after ARMADA-HOST-4 B.
-  The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-4C.md`.
 - **A test daemon ended builder-2 too (2026-12-08 04:37, exit 137)**:
   it ran a copy of the installed release's `olo-armadad` for a picture
   of an older daemon, and that release is from before `fcc526d35`
@@ -20366,17 +20252,6 @@ spaces when another filter changes. Four tests, each failing on main
   release with the fix is installed here, no agent runs the installed
   daemon from its session (in every builder's brief; a line for
   AGENT-NOTES in builder-2's commit).
-- **The lead's pin counts and charts the work** (Ben, 2026-12-08,
-  request 55: "add a burndown chart to agent pins (if you can add
-  charts) or at least something that tells me a count for total items,
-  total done, in flight, and metrics on done in last 1h, 3h, 12h,
-  24h"): done by the lead with the pin's own `stat` and `chart` blocks,
-  from one dated list of the requests
-  (`/var/tmp/olo-armada-lead/pin/requests.json`, set by
-  `make-work-pin`). What it shows it for is ARMADA-HOST-3's: the
-  windows are counted when the pin is set, so they age between
-  settings until a pin can be fed by a script (point 14), and the lead
-  cannot see its own pin (request 13).
 - **ARMADA-HOST-11: a host's temp folder is its user's own, `~/tmp`**
   (Ben, 2026-12-08, request 54: "have armada server
   provisioning/setup setup everything to use $HOME/tmp (and create
@@ -21092,65 +20967,16 @@ spaces when another filter changes. Four tests, each failing on main
   **Withdrawn 2026-12-08 06:07 UTC:** Ben removed the sandbox
   (ARMADA-HOST-15, above); what of this item is in builder-4's tree
   goes out with that bundle, and decisions E1 to E4 with it.
-- **ARMADA-HOST-10: a file manager in the app, and the three icons
-  that start things** (Ben, 2026-12-08, requests 52 and 53: "in the
-  left sidemnu there should be an icon to launch a new terminal and to
-  launch a new lead agent and also a third one to launch a file
-  manager, and in the file manager it should be a multi-column tracker
-  style view of the remote home dir for the host user and i should be
-  able to click through stuff and do all the usual things i can do in
-  tracker like copy/paste, create/delete, drag and drop, in both
-  directions up and down. it should also have Find and the remote olo
-  armada daemon should keep an optimized index like it does on olo
-  dekstop and it should handle providing the results. centralize and
-  reuse / DRY as much of the code between olo dekstop tracker and this
-  embedded file manager as possible (and, just to be clear it should
-  be embedded, like it should show where the terminal shows for a
-  terminal one)"; "in the Armada menu there should be New File Manager
-  option above the New Terminal option"; "the remote file manager
-  should be scoped to the olo armada host user's home dir"). Read by
-  the lead: Tracker already shows files that are not on this computer
-  (`rex.rs`, `rex://HOST/PATH`), which is the seam's first tenant; the
-  desktop's index is the palette's (`apps/palette/src/sources.rs`,
-  walked once, then kept by following folders); the daemon lists a
-  folder already (`FsList`, cut at 4,000). In four stages, each
-  committed apart: the seam with Tracker on it unchanged; browsing,
-  with the icons and the menu item; changing (new, rename, Trash,
-  copy, move, both ways with the desktop, undo); Find, the shared
-  index kept by the daemon. These requests are a person's alone, never
-  an agent's, and answer for nothing outside the host user's home
-  (links resolved on the host at each act). The item is
-  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-10.md`.
-- **ARMADA-HOST-3, point 14: a pin fed by a script** (Ben, 2026-12-08:
-  "the agent pins should support script-backed pins too, i.e. so that
-  you can write a little script program that does something and then
-  connect it to the pin as a data source that updates every n seconds
-  and then populate stuff from it (e.g. imagine i asked you to give me
-  a pin showing the latest changed file/line count or something)").
-  Not there today: a pin's data changes only when its agent runs `oa
-  pin data`. Wanted: a source on the pin (`oa pin source TREE NAME
-  --every SECONDS -- CMD…`) that the daemon runs in the owner agent's
-  own sandbox and no wider (a job that comes round, ARMADA-HOST-8),
-  whose JSON output is the pin's data; bounded (least period, a
-  deadline, never two runs at once, the most it prints); resting when
-  nobody looks at the pin; a failure leaves the data and marks the pin
-  in words; a person can see the source, pause it and run it now; the
-  skill's worked example is Ben's (files changed, lines added and
-  removed). In part C of ARMADA-HOST-3, builder-2's.
-- **ARMADA-HOST-3, point 11: what is selected on the Status Board goes
-  with a message sent from its bar** (Ben, 2026-12-08: "make sure on
-  the list and board in status board if i select an item in a
-  column/table and then type something in the bottom message bar it
-  should provide the context of what i had selected to the agent").
-  The board's foot becomes the message bar (its entry row goes, point
-  11), and whatever is selected as Send is pressed is named to the
-  agent in the daemon's own line: a line in the List's table, a card
-  in one of the Board's columns, a job or a slot in the List's other
-  tables; several are all named; nothing selected, the place alone.
-  The app sends ids and the daemon writes the words from its records;
-  the bar says what will go with the message before it is sent; the
-  selection stays as the bar takes the keyboard. In part B of
-  ARMADA-HOST-3, builder-2's.
+- **File Manager on an Armada host (request 52, remaining work).**
+  Browsing the host's home in the shared Tracker view shipped in
+  `3d7503e2c`. Uploads followed in `7573dc84c`. Finish creating
+  folders, renaming, copying, moving, Trash and Undo. Cover paste
+  and drag in both directions with the desktop. Reuse Tracker's
+  operations. Then add Find with an index that the host keeps up
+  to date, sharing the desktop's indexing code. Only a person can
+  request these operations. Resolve links on the host each time
+  and stay within the host user's home. The sidebar and application
+  menu are covered by request 53.
 - **ARMADA-HOST-9: containers and virtual machines from an agent's
   session** (Ben, 2026-12-08: "not being able to start a container/VM
   is a real problem, that needs to be fixed too"; "you can give agents
@@ -36359,6 +36185,23 @@ people.
 
 ## Done (most recently finished first)
 
+- ~~**Pin source deadline test (P2)**~~ (2026-12-14, `6e751f4b9`).
+  It waits for the retry to publish its result and the timer to
+  exit. Ten normal runs and a deliberate assertion failure left
+  no live child. The combined run also checked for survivors.
+- ~~**Counting Returns in the Codex inbox test (P2)**~~
+  (2026-12-14, `0728a2448`). Both entries could have timestamps
+  before the second Return reached the terminal. Wait for the
+  terminal to show the second message ID before counting.
+- ~~**Account Pool launch reservations and holds (5a, private)**~~
+  (2026-12-14, `47dddb494`, `2f3cb8283`). An unanswered start
+  keeps its number across an update. Looking up a launch in SQLite
+  took the same work with 512 and 16,384 past releases.
+- ~~**Doctor explains sound and graphics memory (4c)**~~
+  (2026-12-14, `e74aad79e`). The speaker, swap and large page
+  findings and both graphics demos use the window's language.
+  All 60 English reports and their steps matched the originals.
+
 - ~~**Doctor explains graphics sleep and drivers (4c)**~~
   (2026-12-14, `160131a1f`). The NVIDIA and Intel findings and the
   unknown maker use the window's language. All 18 English reports
@@ -36384,9 +36227,11 @@ people.
   ownership cancels the old request, including a pending retry.
   Tests use stand-ins for the programs.
 - ~~**Terminal lock beside Actions (ARMADA-LOCK-BUTTON)**~~ (2026-12-13,
-  `a5c370348`). The padlock keeps its place in both headers and the
-  menu stays available. Unlock keeps the warning. A late answer no
-  longer applies after changing agents or tabs and returning.
+  `a5c370348`). The button reuses the lock and warning (request 38,
+  `49ed44b84`) and the Actions command (148, `f43d85bc7`). It keeps
+  its place in both Agent headers. The menu stays available. A late
+  answer cannot unlock the terminal after switching agents or tabs
+  and returning.
 - ~~**Enter sends pin notes (PIN-FIELD-ENTER, P2)**~~ (2026-12-13,
   `239551ac2`). Enter uses the associated button. An ambiguous form
   asks for a click and warns the author. Approving a built-in plan
@@ -36433,6 +36278,49 @@ people.
   from the start. Preserve the point reported across a daemon update.
   Replays of progress followed by a final answer now wake a caller
   once with that answer.
+
+- ~~**Typing after leaving a tab bundle (ARMADA-BAR-TYPING, P1)**~~
+  (2026-12-13, `75e9127e2`). The new window gets the modifier
+  release so the message bar can keep taking a draft.
+- ~~**Agent header, Settings and the current request (191, 198)**~~
+  (2026-12-13, `1f9c87ba9`, `18f43f9f3`, `628fed9a7`,
+  `fc93d7788`). The active settings stay by Actions. Questions
+  sit next to the terminal, including in a quarter window.
+- ~~**Security and Passwords (192, 200, 208)**~~ (2026-12-13,
+  `48420aeb5`, `c5e7a8cce`). The simpler Security pane includes
+  Unlock with the Screen and Approve Without Asking. See the
+  separate upgrade fix for a running copy of Passwords.
+- ~~**Port forwarding for project members (188)**~~ (2026-12-13,
+  `ecc579acd`). Members can open a host port in Status ▸ Ports
+  or with `oa port`. This replaces the earlier proposal that a
+  lead would request each forward.
+- ~~**Ladybird browser study (221)**~~ (2026-12-13,
+  `f45ceb6fc`, issue #56).
+  Ben chose to invite a contributor. The study and twelve mockups
+  are on the issue. The first trial remains open to a contributor.
+- ~~**1Password unlock (169)**~~ (2026-12-12, `a5efb79db`). With
+  Approve Without Asking, only the unlock action for the session
+  user is eligible. The command line, SSH agent and administrator
+  requests keep their prompts.
+- ~~**New File Manager (53)**~~ (2026-12-10, `19e38359d`). The
+  sidebar uses New. The Armada menu lists New File Manager above
+  New Terminal. File operations remain under request 52.
+- ~~**Armada's terminal redraw (56)**~~ (2026-12-09, `8426da40a`).
+  Numbered host output and a fresh snapshot repair gaps.
+- ~~**A working agent's mark turns (58)**~~ (2026-12-09,
+  `0a0a30246`). Only a visible mark needs the animation.
+- ~~**Script updates for pins (46)**~~ (2026-12-09, `6cc66f903`,
+  `f8e815749`, `098a02857`). Scripts update a visible project's
+  pins, with commands to run, pause or stop an update.
+- ~~**Status Board selection with a message (47)**~~ (2026-12-09,
+  `f904fd810`, `836c33904`, `20df945fb`). The host checks the
+  selected rows and sends them with the person's message.
+- ~~**Work counts (55)**~~ (2026-12-08). The lead's pins track
+  requests. The Work board and Releases now carry the current
+  status and progress (request 222).
+- ~~**Armada projects (57)**~~ (2026-12-08, `2b33cde83`). Every
+  agent starts in a project.
+
 
 - ~~**Olo Agent Factory (`olo-factoryd`, `oa`, `olo-factory` desktop client, AppImage & macOS ARM64)**~~ (done 2026-12-04; Ben: persistent multi-agent fleets across `claude`, `codex`, `agy`, and `pi`, standalone Linux Wayland AppImage + macOS ARM64 + Olo Desktop, mandatory Opus 5.5 `xhigh` visual review, GNOME + non-Olo Wayland testing, zero impact on Olo Rex). Built `crates/factory-proto`, `crates/factory-pty`, `crates/factory-core`, `apps/factoryd` (`olo-factoryd` + `oa` CLI), `apps/factory` (`olo-factory` desktop client), `.agents/skills/olo-agent-factory/SKILL.md`, and `tools/package-factory-appimage.sh` + GitHub release workflow (`.github/workflows/agent-factory-release.yml`). Includes persistent multi-user agent trees over CNSA 2.0 QUIC with in-memory `op://` SSH key auth, verified conversation resume & read-only `/fork` isolation with `Adopt Tree`, Auto Approve / Keep It Going / Full Permissions, Launch Lead Agent dialog, Tree Status Board & daemon-owned jobs with named exclusive locks and counted resource slots, encrypted Scoped Lead & Subagent Passwords Vaults (`XChaCha20-Poly1305`) with zero-leak `<screen>/bin/op` Agent Screen flow, unified Providers tab with per-harness Token Pool toggle + direct host sign-in + safe idle-deferred auto-resume, and cross-platform Remote Agent Screens. Addressed all 16 fleet needs and findings from the ShiftUp v2 lead code review (including `last_message` extraction immune to Claude's `tool_use` vs `end_turn` flush race, box-aware message deferral, compaction throttle, loopback-default QUIC bind, operator peer-cred verification, real `oa screen fill`, and zero-leak `op` shim). Passed 6-round Claude Opus 5.5 `xhigh` visual sign-off (`Verdict: SHIP`), `ui-lint --tiles` (0 errors at `2560x1600` and `3008x1920`, fixed `ui-lint --shots` content-region commit wait and `TabView` 2 pt-grid padding headroom), fixed standalone Wayland first-configure commit in `crates/interface` (verified 0 `libmutter` warnings on Fedora 44 GNOME Shell 50.6 + Arch Linux Sway/wlroots running `Olo-Agent-Factory-x86_64.AppImage`), documented `TabView::badges` in `docs/HACKING.md`, updated `CLAUDE.md` with the mandatory Opus 5.5 `xhigh` visual review rule, and refreshed `README.md` and `website/` with native 1×/2× screenshots and AppImage/macOS/host downloads. Zero modifications to `apps/rex` or `crates/rex*`.
 
