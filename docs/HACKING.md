@@ -11751,7 +11751,8 @@ the arrangement takes their windows along (`fixup_positions`); each
 window goes with the screen it was on as the screens were last arranged
 (`Arranged`), not by where it is now, so a screen that got smaller (a new
 scale or mode) keeps its windows (one past its new edge comes in from
-it) rather than handing them to the screen beside. When displays come
+it) rather than handing them to the screen beside, and tells clients
+where each screen went (`Output::change_current_state`). When displays come
 or go (`follow_main_output` → `rehome_windows`), windows left on none go to
 the main display, cascaded and shrunk to fit, the rest are re-tiled,
 re-zoomed or fitted where they are, and the pointer is brought back; a
