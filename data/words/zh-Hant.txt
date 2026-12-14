@@ -29706,3 +29706,6 @@ the account was saved again since this was suggested: nothing was sent
 
 Nothing was deleted: the account was saved again while you were asked.
 未刪除任何內容：詢問期間帳號已重新儲存。
+
+Its account was saved again since: nothing was done.
+其帳號之後已重新儲存：未執行任何操作。

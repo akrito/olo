@@ -701,7 +701,10 @@ fn keep_moved(store: &Store, reach: Option<&str>, account: &Account, from: &str,
 
 /// A message read whole before, kept on this computer: no server asked
 /// (one can be read with no connection at all).
-pub fn kept_body(account: &Account, store: &Store, key: &str) -> Option<Vec<u8>> {
+pub fn kept_body(account: &Account, store: &Store, reach: Option<&str>, key: &str) -> Option<Vec<u8>> {
+    // (Read under the account's lock, and only while what's kept is
+    // `reach`'s: never another version's bytes for the same key.)
+    let _held = store.lock_at(&account.id(), reach).ok()?;
     store.body(&account.id(), key)
 }
 
@@ -737,7 +740,7 @@ fn heal_summary_from_raw(account: &Account, store: &Store, reach: Option<&str>, 
 /// whatever's kept.
 #[allow(clippy::too_many_arguments)]
 pub fn whole_in(s: &mut Session, account: &Account, store: &Store, folder: &str, validity: u32, uid: u32, key: &str, fresh: bool) -> Result<Vec<u8>, String> {
-    if !fresh && let Some(raw) = kept_body(account, store, key) {
+    if !fresh && let Some(raw) = kept_body(account, store, s.reach(), key) {
         heal_summary_from_raw(account, store, s.reach(), folder, validity, uid, key, &raw);
         return Ok(raw);
     }
@@ -1296,7 +1299,7 @@ fn work(account: &Account, store: &Store, bound: Option<String>, stop: &Stop, rx
                 // (Kept here: no connection needed, none made. Asked
                 // fresh, read past it, not let go of first: offline, it
                 // was lost: Neon's review; the new read writes over it.)
-                if !fresh && let Some(raw) = kept_body(account, store, &key) {
+                if !fresh && let Some(raw) = kept_body(account, store, bound.as_deref(), &key) {
                     heal_summary_from_raw(account, store, bound.as_deref(), &folder, validity, uid, &key, &raw);
                     reply(still(account, &bound, Ok(raw)));
                     continue;

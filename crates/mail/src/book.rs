@@ -408,7 +408,10 @@ impl Book {
         for t in &mut threads {
             let account = self.accounts[t.account].account.id();
             let ids: Vec<&str> = t.letters.iter().map(|&i| self.letters[i].s.id.as_str()).collect();
-            if let Some(s) = snoozed.iter().find(|s| s.account.eq_ignore_ascii_case(&account) && s.ids.iter().any(|id| ids.contains(&id.as_str())))
+            // (Snoozed in this saved version of the account: one of
+            // another hides nothing of this one's.)
+            let reach = &self.accounts[t.account].reach;
+            if let Some(s) = snoozed.iter().find(|s| s.account.eq_ignore_ascii_case(&account) && s.reach == *reach && s.ids.iter().any(|id| ids.contains(&id.as_str())))
                 && s.until > self.now
                 && t.latest <= s.at
             {
@@ -469,7 +472,7 @@ impl Book {
             let ids: Vec<&str> = t.letters.iter().map(|&i| self.letters[i].s.id.as_str()).collect();
             let until = snoozed
                 .iter()
-                .find(|s| s.account.eq_ignore_ascii_case(&account) && s.ids.iter().any(|id| ids.contains(&id.as_str())))
+                .find(|s| s.account.eq_ignore_ascii_case(&account) && s.reach == self.accounts[t.account].reach && s.ids.iter().any(|id| ids.contains(&id.as_str())))
                 .filter(|s| s.until > self.now && t.latest <= s.at)
                 .map(|s| s.until);
             self.threads[ti].snoozed = until;
@@ -956,6 +959,10 @@ mod tests {
         assert_eq!(b.unread(&inbox), 1);
         let later = Book::new(vec![gmail()], std::slice::from_ref(&snooze), 2001);
         assert_eq!(later.list(&inbox).len(), 2, "back at its time");
+        // (Snoozed in another saved version of the account: hides nothing
+        // of this one's.)
+        let other = Snooze { reach: Some("imap.before.example:993:Tls:ada:r1".into()), ..snooze.clone() };
+        assert_eq!(Book::new(vec![gmail()], &[other], 1000).list(&inbox).len(), 2, "another version's snooze hid this one's");
         let early = Snooze { at: 200, ..snooze };
         assert_eq!(Book::new(vec![gmail()], &[early], 1000).list(&inbox).len(), 2, "something came since: awake");
     }

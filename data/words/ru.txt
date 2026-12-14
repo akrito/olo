@@ -30543,3 +30543,6 @@ the account was saved again since this was suggested: nothing was sent
 
 Nothing was deleted: the account was saved again while you were asked.
 Ничего не удалено: учётная запись была сохранена заново, пока шёл вопрос.
+
+Its account was saved again since: nothing was done.
+Учётная запись с тех пор сохранена заново: ничего не сделано.

@@ -29706,3 +29706,6 @@ the account was saved again since this was suggested: nothing was sent
 
 Nothing was deleted: the account was saved again while you were asked.
 아무것도 삭제되지 않았습니다. 확인하는 동안 계정이 다시 저장되었습니다.
+
+Its account was saved again since: nothing was done.
+그 계정이 그 후 다시 저장되었습니다. 아무것도 하지 않았습니다.

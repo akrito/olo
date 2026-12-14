@@ -29989,3 +29989,6 @@ la cuenta se guardó de nuevo desde que se sugirió esto: no se envió nada
 
 Nothing was deleted: the account was saved again while you were asked.
 No se eliminó nada: la cuenta se guardó de nuevo mientras se te preguntaba.
+
+Its account was saved again since: nothing was done.
+Su cuenta se guardó de nuevo desde entonces: no se hizo nada.

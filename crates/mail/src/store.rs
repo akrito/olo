@@ -475,11 +475,16 @@ impl Store {
     /// kept as `reach`'s ([`Store::keep_reach`]): Err, nothing held, once
     /// the account was moved to another server, so a reader of the last
     /// one never writes into the new one's. None: no mark to check (a
-    /// provider's account, a test's stand-in).
+    /// provider's account); refused for an IMAP account, which always has
+    /// one.
     pub fn lock_at(&self, account: &str, reach: Option<&str>) -> Result<Locked, String> {
+        let moved = || format!("{account} was moved to another server: what was read there isn’t kept");
+        if reach.is_none() && account.starts_with("imap:") {
+            return Err(moved());
+        }
         let held = self.lock(account).map_err(|e| e.to_string())?;
         match reach {
-            Some(r) if !self.reach_is(account, r) => Err(format!("{account} was moved to another server: what was read there isn’t kept")),
+            Some(r) if !self.reach_is(account, r) => Err(moved()),
             _ => Ok(held),
         }
     }
@@ -645,7 +650,10 @@ impl Store {
             // taken as this server's. Any other error reading either is
             // said, nothing changed.)
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => match std::fs::read_dir(&dir) {
-                Ok(mut d) => d.next().is_some(),
+                Ok(mut d) => match d.next() {
+                    Some(Err(e)) => return Err(unread(e)),
+                    found => found.is_some(),
+                },
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
                 Err(e) => return Err(unread(e)),
             },
@@ -903,6 +911,9 @@ mod tests {
         s.save_draft(&d).unwrap();
         assert!(s.remove_draft("d@x").is_ok() && s.remove_draft("d@x").is_ok());
         assert!(new_rev() < new_rev());
+        // (An IMAP account always has a saved version: none named, its
+        // files aren't held, so nothing read or written blind.)
+        assert!(s.lock_at("imap:ada@example.org", None).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 

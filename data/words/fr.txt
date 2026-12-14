@@ -29988,3 +29988,6 @@ le compte a été enregistré à nouveau depuis cette suggestion : rien n’a 
 
 Nothing was deleted: the account was saved again while you were asked.
 Rien n’a été supprimé : le compte a été enregistré à nouveau pendant la question.
+
+Its account was saved again since: nothing was done.
+Son compte a été enregistré à nouveau depuis : rien n’a été fait.

@@ -786,7 +786,8 @@ fn forwarded(src: &OnServer, store: &Store) -> Result<Vec<u8>, String> {
         return Err(moved());
     }
     let key = if src.key.is_empty() { olo_mail::store::key_of(&src.account, "", &src.folder, src.validity, src.uid) } else { src.key.clone() };
-    let r = olo_mail::sync::whole_in(&mut s, &account, store, &src.folder, src.validity, src.uid, &key, false);
+    // (Fresh: what's kept was looked at above, under the lock.)
+    let r = olo_mail::sync::whole_in(&mut s, &account, store, &src.folder, src.validity, src.uid, &key, true);
     s.close();
     r
 }

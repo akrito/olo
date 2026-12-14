@@ -886,7 +886,11 @@ impl Session {
     pub fn open(account: &Account, auth: impl Into<Auth>) -> Result<Session, String> {
         let auth = auth.into();
         if let Some(at) = standin_imap() {
-            return Session::open_at(&Server::Plain(at), account, auth);
+            // (A stand-in stands in for the account's own server: its
+            // mail kept as that version's.)
+            let mut s = Session::open_at(&Server::Plain(at), account, auth)?;
+            s.reach = servers::reach(account);
+            return Ok(s);
         }
         // (The servers, user name and password of one saved version of
         // the account, read once: never this version's password to the

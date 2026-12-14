@@ -283,6 +283,13 @@ fn wake(store: &Store, accounts: &[Account], workers: &HashMap<String, Worker>, 
             tell(s, r);
             continue;
         };
+        // (Snoozed in a version of the account saved over since: its
+        // messages there are another's; let go of, told of by its subject.)
+        if book.accounts[t.account].reach != s.reach {
+            let r = let_go(&s).map(|()| String::new());
+            tell(s, r);
+            continue;
+        }
         if t.latest > s.at {
             if let Err(e) = let_go(&s) {
                 tell(s, Err(e));
@@ -290,13 +297,6 @@ fn wake(store: &Store, accounts: &[Account], workers: &HashMap<String, Worker>, 
             continue;
         }
         let a = &book.accounts[t.account];
-        // (Snoozed in a version of the account saved over since: its
-        // messages there are another's; let go of, told of by its subject.)
-        if a.reach != s.reach {
-            let r = let_go(&s).map(|()| String::new());
-            tell(s, r);
-            continue;
-        }
         let newest = book.newest(t);
         let (Some(w), Some((c, f))) = (workers.get(&a.account.id()), newest.copies.iter().find(|c| c.uid > 0).and_then(|c| Some((c, a.folders.get(c.folder)?)))) else {
             tell(s, Err("its account isn't connected".into()));

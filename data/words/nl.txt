@@ -29984,3 +29984,6 @@ het account is opnieuw opgeslagen sinds dit werd voorgesteld: er is niets verzon
 
 Nothing was deleted: the account was saved again while you were asked.
 Er is niets verwijderd: het account is opnieuw opgeslagen terwijl het je werd gevraagd.
+
+Its account was saved again since: nothing was done.
+Het account is sindsdien opnieuw opgeslagen: er is niets gedaan.

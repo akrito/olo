@@ -885,6 +885,16 @@ impl Mail {
             for k in read {
                 self.reading.forget(&k);
             }
+            // (And all else here that names a message by its account's
+            // numbers or Message-IDs: the steps Undo takes back and where
+            // moves put things, a reply waiting for its message, what a
+            // server search found. Taken on, they acted on the new one.)
+            self.reading.compose_after = None;
+            self.history.clear();
+            self.undo_tokens.clear();
+            self.redo_tokens.clear();
+            self.moved_to.clear();
+            self.found = None;
         }
         self.workers.retain(|a, _| same(a));
         self.lives.retain(|(a, _)| same(a));
@@ -1335,7 +1345,7 @@ impl Mail {
                 },
                 on: true,
             }],
-            Action::Wake => match self.snoozed.iter().find(|s| s.account.eq_ignore_ascii_case(&id) && letters().any(|l| s.ids.contains(&l.s.id))) {
+            Action::Wake => match self.snoozed.iter().find(|s| s.account.eq_ignore_ascii_case(&id) && s.reach == a.reach && letters().any(|l| s.ids.contains(&l.s.id))) {
                 Some(s) => vec![What::Snooze { snooze: s.clone(), on: false }],
                 None => Vec::new(),
             },
@@ -1499,7 +1509,7 @@ impl Mail {
                 jobs.push(job);
             }
             What::Snooze { snooze, on } => {
-                self.snoozed.retain(|s| !(s.account == snooze.account && s.ids == snooze.ids));
+                self.snoozed.retain(|s| !(s.account == snooze.account && s.reach == snooze.reach && s.ids == snooze.ids));
                 if *on {
                     self.snoozed.push(snooze.clone());
                 }
@@ -1538,7 +1548,7 @@ impl Mail {
                 for (job, snooze, on, send) in rx {
                     let r = store
                         .change_snoozed(|all| {
-                            all.retain(|s| !(s.account == snooze.account && s.ids == snooze.ids));
+                            all.retain(|s| !(s.account == snooze.account && s.reach == snooze.reach && s.ids == snooze.ids));
                             if on {
                                 all.push(snooze);
                             }
@@ -2299,6 +2309,14 @@ impl Mail {
             return;
         };
         let key = self.book.threads[ti].key.clone();
+        // (Only on the account, and the saved version of it, the card was
+        // made from: else a conversation of the same Message-ID in the one
+        // that took its place.)
+        let (account, reach) = &p.origin;
+        if assistant::origin(&self.book, ti).0 != *account || self.reaches.get(account) != Some(reach) {
+            self.set_proposal(id, assistant::State::Failed(olo_kit::words::tr("Its account was saved again since: nothing was done.").into()));
+            return;
+        }
         match &p.kind {
             assistant::Kind::Reply(r) => {
                 // (The message it answers still where the card found it,

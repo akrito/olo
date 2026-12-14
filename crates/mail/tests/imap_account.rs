@@ -85,7 +85,11 @@ fn an_imap_account() {
     assert_ne!(servers::reach(&account).unwrap(), was);
     let late = olo_mail::sync::Worker::start(account.clone(), Store::at(dir.join("late")), Some(was));
     let (tx, rx) = std::sync::mpsc::channel();
-    late.ask(olo_mail::sync::Job::Sync { reply: Box::new(move |r| drop(tx.send(r.is_err()))) });
+    late.ask(olo_mail::sync::Job::Sync {
+        reply: Box::new(move |r| {
+            let _ = tx.send(r.is_err());
+        }),
+    });
     assert!(rx.recv_timeout(std::time::Duration::from_secs(60)).unwrap(), "a worker of the version before still asked");
     drop(late);
     olo_mail::use_standins(imap.address(), smtp.address());

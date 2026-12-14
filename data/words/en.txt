@@ -9900,3 +9900,4 @@ the account was moved to another server
 the account of the message forwarded was saved again since: its attachments can’t go with it
 the account was saved again since this was suggested: nothing was sent
 Nothing was deleted: the account was saved again while you were asked.
+Its account was saved again since: nothing was done.

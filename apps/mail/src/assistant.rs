@@ -160,6 +160,16 @@ pub struct Proposal {
     /// reply surely not sent): Try Again on its card. Never a reply that
     /// may have gone (sent twice).
     pub retry: bool,
+    /// The account the conversation was read in (its id) and the saved
+    /// version of it ([`olo_mail::servers::reach`]): done only while the
+    /// account is still that version.
+    pub origin: (String, Option<String>),
+}
+
+/// The account conversation `ti` was read in, and its saved version.
+pub fn origin(book: &Book, ti: usize) -> (String, Option<String>) {
+    let a = &book.accounts[book.threads[ti].account];
+    (a.account.id(), a.reach.clone())
 }
 
 /// One question and its answer.
@@ -399,7 +409,7 @@ pub fn read(answer: &Value, index: &[String], book: &Book, now: i64, h24: bool) 
             }
             _ => continue,
         };
-        proposals.push(Proposal { id: 0, thread: key, kind, said, about: card_about(book, ti, now, h24), state: State::Waiting, undo: None, retry: false });
+        proposals.push(Proposal { id: 0, thread: key, kind, said, about: card_about(book, ti, now, h24), state: State::Waiting, undo: None, retry: false, origin: origin(book, ti) });
     }
     (text, threads, proposals)
 }
@@ -564,8 +574,8 @@ pub fn demo_turns(book: &Book) -> Vec<Turn> {
         answer: "Two things are waiting on you. Charles would like the latest diagrams before Thursday's design review, and Augustus sent the twelfth set of exercises. Your Acme Books order has shipped; it needs nothing from you.".into(),
         threads,
         proposals: vec![
-            Proposal { id: 1, thread: book.threads[review].key.clone(), kind: Kind::Reply(Box::new(reply)), said, about: card_about(book, review, book.now, false), state: State::Waiting, undo: None, retry: false },
-            Proposal { id: 2, thread: book.threads[order].key.clone(), kind: Kind::Archive, said: "Archive “Your order has shipped”".into(), about: card_about(book, order, book.now, false), state: State::Waiting, undo: None, retry: false },
+            Proposal { id: 1, thread: book.threads[review].key.clone(), kind: Kind::Reply(Box::new(reply)), said, about: card_about(book, review, book.now, false), state: State::Waiting, undo: None, retry: false, origin: origin(book, review) },
+            Proposal { id: 2, thread: book.threads[order].key.clone(), kind: Kind::Archive, said: "Archive “Your order has shipped”".into(), about: card_about(book, order, book.now, false), state: State::Waiting, undo: None, retry: false, origin: origin(book, order) },
         ],
         failed: false,
     }]
@@ -600,6 +610,7 @@ pub fn settle_demo(turns: &mut Vec<Turn>, book: &Book, now: i64, h24: bool) {
                 state: State::Waiting,
                 undo: None,
                 retry: false,
+                origin: book.thread(&review).map(|t| origin(book, t)).unwrap_or_default(),
             },
             Proposal {
                 id: 4,
@@ -610,6 +621,7 @@ pub fn settle_demo(turns: &mut Vec<Turn>, book: &Book, now: i64, h24: bool) {
                 state: State::Failed(olo_kit::tr!("It couldn’t be done: {}", "the server didn’t answer in time")),
                 undo: None,
                 retry: true,
+                origin: book.thread(&order).map(|t| origin(book, t)).unwrap_or_default(),
             },
         ],
         failed: false,

@@ -31675,7 +31675,8 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   account: its revision, with the host, port, security and user name of
   its IMAP server, so a save of any kind, and an account removed and
   made again, is another reach; None where the record can't be read,
-  which every check refuses. Mail's store keeps it
+  which every check refuses (`Store::lock_at` refuses None for an IMAP
+  account, and a stand-in session takes the account's own reach). Mail's store keeps it
   beside the account's files (`Store::keep_reach`) and forgets what it
   kept when it changes, and the app and the service start the account's
   worker and watches again then. A session carries the reach it opened
@@ -31695,15 +31696,19 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   starts, and answers it with an error after, once the account has
   moved. What Mail loads carries the reach it was read from
   (`Kept::reach`, `Mailboxes::reach`), and what is asked of it later
-  is bound to that: a forward's source (`OnServer::reach`), an
-  assistant's reply (`Replying::reach`), a permanent delete confirmed
-  (`Doomed::reach`), a snooze (`Snooze::reach`, let go of on waking in
-  another version) and a server search's finds (`Found`). The window
+  is bound to that: a forward's source (`OnServer::reach`), every
+  assistant proposal (`Proposal::origin`) and its reply
+  (`Replying::reach`), a permanent delete confirmed
+  (`Doomed::reach`), a snooze (`Snooze::reach`: it hides only that
+  version's conversation, and is let go of on waking in another) and a server search's finds (`Found`). The window
   takes a worker's answers to a read, a job or a search only while the
   account still reaches what it did when it asked (`Msg::Bound`; a job
   comes as gone wrong, a read is dropped), and lets go of every message
-  read whole, and every read still out, when an account is saved again
-  or removed. A draft's copy on a server (`OnServer::reach`,
+  read whole, and every read still out, with Undo's steps, where moves
+  put things, a reply waiting for its message and a server search's
+  finds, when an account is saved again or removed. A body kept is read
+  only under the account's lock and while the mark is that version's
+  (`sync::kept_body`). A draft's copy on a server (`OnServer::reach`,
   `Replacing::reach`) is moved to the trash or let go of only on that
   server, its body here forgotten only under the account's lock, and a
   retried filing in Sent goes only through the saved version that sent

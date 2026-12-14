@@ -29984,3 +29984,6 @@ das Konto wurde seit dem Vorschlag neu gespeichert: nichts wurde gesendet
 
 Nothing was deleted: the account was saved again while you were asked.
 Nichts wurde gelöscht: Das Konto wurde neu gespeichert, während die Rückfrage offen war.
+
+Its account was saved again since: nothing was done.
+Sein Konto wurde seitdem neu gespeichert: Nichts wurde getan.
