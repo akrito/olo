@@ -2288,9 +2288,18 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
 }
 
 pub fn update_primary_scanout_output(space: &Space<WindowElement>, output: &Output, dnd_icon: &Option<DndIcon>, cursor_status: &CursorImageStatus, render_element_states: &RenderElementStates) {
+    // A window's frame callbacks come from its primary display. The default
+    // comparison keeps the one of higher refresh, which kept a monitor
+    // switched off (out of the desktop, drawing nothing) over the panel the
+    // window moved to: its callbacks came only from the once-a-second
+    // fallback, and every key took up to a second to show (found on a
+    // laptop with a 100 Hz monitor, 2026-12-14). A display out of the
+    // desktop gives way to the one drawing the window.
     space.elements().for_each(|window| {
         window.with_surfaces(|surface, states| {
-            update_surface_primary_scanout_output(surface, output, states, None, render_element_states, default_primary_scanout_output_compare);
+            update_surface_primary_scanout_output(surface, output, states, None, render_element_states, |current, current_state, next, next_state| {
+                if space.output_geometry(current).is_none() { next } else { default_primary_scanout_output_compare(current, current_state, next, next_state) }
+            });
         });
     });
     // A layer surface belongs to one display, and only that display's pass
