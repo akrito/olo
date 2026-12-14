@@ -11278,9 +11278,6 @@ Nenhum ainda. Adicione um tipo abaixo e identifique-o pelas extensões.
 None, or corp.example
 Nenhum ou corp.example
 
-None, on this computer
-Nenhuma, neste computador
-
 None. An alert’s Ignore This Process adds one here.
 Nenhum. Escolha Ignorar este processo em um alerta para adicioná-lo aqui.
 
@@ -12127,9 +12124,6 @@ O Olo busca uma versão mais recente a cada hora.
 Olo looks for a newer release two minutes after it starts, then every hour.
 O Olo busca uma versão mais recente dois minutos após iniciar e depois a cada hora.
 
-Olo looks up the servers. Nothing is sent to them until you add the account.
-O Olo procura os servidores. Nada é enviado a eles até você adicionar a conta.
-
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 O Olo neste host ({}) guarda as telas de todos os agentes na pasta da conta. Baixa o Olo (verificado por soma de verificação, sem papéis de parede nem Chrome) em ~/.local/share/olo/desktop como {}. Nada é substituído enquanto houver uma tela ativa.
 
@@ -12164,7 +12158,7 @@ Olo signs in to both servers and signs out again. No mail is sent.
 O Olo entra nos dois servidores e sai de novo. Nenhum e-mail é enviado.
 
 Olo signs in with it to check the servers.
-O Olo a usa para entrar e verificar os servidores.
+O Olo entra com ela para verificar os servidores.
 
 Olo updates its skills for agents at each agent’s start, or now.
 O Olo atualiza suas habilidades para agentes a cada início de um agente, ou agora.
@@ -15463,9 +15457,6 @@ Taxa de entrega do servidor
 Server:
 Servidor:
 
-Servers
-Servidores
-
 Servers of Your Own
 Servidores próprios
 
@@ -16360,9 +16351,6 @@ Algumas alterações só entram em vigor ao reiniciar o computador.
 Some of what was inside was removed.
 Parte do que havia dentro foi removida.
 
-Some providers need an app password for Olo instead. Their help pages explain how.
-Alguns provedores pedem uma senha de app para o Olo no lugar. As páginas de ajuda deles explicam como.
-
 Some room
 Algum espaço
 
@@ -17038,9 +17026,6 @@ Não foi possível configurar TLS: {}
 
 TLS opened in
 TLS conectado em
-
-TLS, always
-TLS, sempre
 
 TOML
 TOML
@@ -19338,9 +19323,6 @@ Digite o PIN de “{}” (geralmente 0000).
 
 Type the account’s password.
 Digite a senha da conta.
-
-Type the address and password, then click Continue.
-Digite o endereço e a senha e clique em Continuar.
 
 Type the code “{}” shows on its screen.
 Digite o código que aparece na tela de “{}”.
@@ -29917,3 +29899,51 @@ Enquanto isso, o som funciona por Bluetooth, USB e HDMI.
 
 The built-in speakers and microphones have no driver
 Falta o driver dos alto-falantes e microfones integrados
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+Adicione uma conta do Google, Fastmail ou IMAP para ler os e-mails dela aqui.
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+Nenhuma, só este computador
+
+{} didn’t take the user name and password.
+{} não aceitou o nome de usuário e a senha.
+
+The user name or password has a line break or another control character in it. Type it again.
+O nome de usuário ou a senha tem uma quebra de linha ou outro caractere de controle. Digite de novo.
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} não está neste computador. O Olo dispensa a segurança só para um servidor neste computador.
+
+Type the address, then click Continue.
+Digite o endereço e clique em Continuar.
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+O Olo pergunta ao domínio do endereço pelas configurações de e-mail, nunca o endereço inteiro. Nada é enviado aos servidores até você adicionar a conta.
+
+These servers are at {}, not at your address’s domain.
+Estes servidores estão em {}, não no domínio do seu endereço.
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+Adicione a conta só se este for o seu provedor de e-mail. Nada foi enviado a eles ainda.
+
+{} isn’t on this computer.
+{} não está neste computador.
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+Escolha TLS para um servidor em outro lugar. “Nenhuma” é só para um servidor neste computador.
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+Escolha TLS ou STARTTLS para um servidor em outro lugar. “Nenhuma” é só para um servidor neste computador.
+
+Type the password again.
+Digite a senha de novo.
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+O endereço, um servidor ou um nome de usuário mudou, então o Olo não envia a senha salva para lá.

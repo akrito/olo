@@ -7,7 +7,10 @@
 //!    Microsoft sign-in Olo doesn't have yet, the others' servers are
 //!    there.
 //! 2. The domain's own `config-v1.1.xml`, over HTTPS only (over plain
-//!    HTTP a network could hand back any server).
+//!    HTTP a network could hand back any server). Only the domain is
+//!    sent, never the address; a redirect is followed only to another
+//!    HTTPS page on a public address, three at most; and the file counts
+//!    only where its provider names the domain.
 //! 3. The domain's MX hosts: a domain whose mail a provider Olo knows
 //!    keeps (`mxext1.mailbox.org`) is that provider's.
 //! 4. SRV records (RFC 6186, 8314): `_imaps._tcp`, then
@@ -23,7 +26,11 @@
 //!
 //! IMAP is only ever over TLS from the first byte: a source that offers
 //! IMAP only with STARTTLS or in plain text counts as none, and the
-//! search goes on. Nothing is signed in to: the person sees what was
+//! search goes on. A server a step names on this computer or in a
+//! private network (127.0.0.1, 10.0.0.0/8, fd00::/8 …) counts as none
+//! too: a file or record that points the password there is passed over.
+//! Servers found at another domain than the address's are said so to the
+//! person ([`elsewhere`]) before anything is sent. Nothing is signed in to: the person sees what was
 //! found first ([`crate::servers::try_servers`] signs in). Blocking, on
 //! a worker: each step is said as it begins, and a stop is heard
 //! between steps.
@@ -85,6 +92,9 @@ pub struct Net {
     pub fetch: Asks<Option<String>>,
     pub mx: Asks<Vec<String>>,
     pub srv: Asks<Vec<(String, u16)>>,
+    /// Whether a host's every address is a public one (none on this
+    /// computer, in a private network or link-local).
+    pub public: Asks<bool>,
     /// Whether a server greets as a mail server at host and port, the
     /// way given (IMAP: always TLS).
     pub greets: Box<dyn Fn(Probe) -> bool + Send + Sync>,
@@ -103,14 +113,56 @@ pub enum Probe {
 impl Net {
     /// The network's.
     pub fn real() -> Net {
-        Net { fetch: Box::new(fetch), mx: Box::new(crate::dns::mx), srv: Box::new(crate::dns::srv), greets: Box::new(greets) }
+        Net { fetch: Box::new(fetch), mx: Box::new(crate::dns::mx), srv: Box::new(crate::dns::srv), public: Box::new(public), greets: Box::new(greets) }
     }
 }
 
 /// How long a guessed server has to greet.
 const GREET: Duration = Duration::from_secs(6);
 
-/// A page over HTTPS, at most 1 MB of it.
+/// Whether every address of `host` is a public one: none on this
+/// computer, in a private or shared network, link-local or unspecified.
+/// A name that has no address isn't.
+pub fn public(host: &str) -> bool {
+    use std::net::{IpAddr, ToSocketAddrs};
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let Ok(addrs) = (host, 443).to_socket_addrs() else { return false };
+    let addrs: Vec<IpAddr> = addrs.map(|a| a.ip()).collect();
+    !addrs.is_empty() && addrs.iter().all(|ip| public_ip(*ip))
+}
+
+/// Whether `ip` is a public address.
+pub fn public_ip(ip: std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            !(v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || v4.is_documentation()
+                || a == 0
+                || (a == 100 && (64..128).contains(&b)))
+        }
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => public_ip(IpAddr::V4(v4)),
+            None => {
+                let first = v6.segments()[0];
+                !(v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80)
+            }
+        },
+    }
+}
+
+/// The most redirects a domain's file is followed through.
+const REDIRECTS: usize = 3;
+
+/// A page over HTTPS, at most 1 MB of it: from a public address only,
+/// through at most [`REDIRECTS`] redirects, each to HTTPS on a public
+/// address too.
 fn fetch(url: &str) -> Option<String> {
     olo_pqc::tls::install_default();
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
@@ -119,16 +171,36 @@ fn fetch(url: &str) -> Option<String> {
         .user_agent("Olo Mail")
         .timeout_global(Some(Duration::from_secs(10)))
         .http_status_as_error(false)
-        // (Redirects only to HTTPS: ureq follows none to plain HTTP.)
         .https_only(true)
-        .max_redirects(3)
+        // (Each redirect looked at here, before it's followed.)
+        .max_redirects(0)
         .build()
         .into();
-    let resp = agent.get(url).call().ok()?;
-    if resp.status().as_u16() != 200 {
-        return None;
+    let mut url = url.to_owned();
+    for _ in 0..=REDIRECTS {
+        let authority = url.strip_prefix("https://")?.split(['/', '?', '#']).next()?;
+        let at = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+        let name = match at.strip_prefix('[') {
+            Some(v6) => v6.split(']').next()?,
+            None => at.split(':').next()?,
+        };
+        if !public(name) {
+            return None;
+        }
+        let resp = agent.get(&url).call().ok()?;
+        match resp.status().as_u16() {
+            200 => return resp.into_body().with_config().limit(1 << 20).read_to_string().ok(),
+            301 | 302 | 303 | 307 | 308 => {
+                let to = resp.headers().get("location")?.to_str().ok()?;
+                if !to.starts_with("https://") {
+                    return None;
+                }
+                url = to.to_owned();
+            }
+            _ => return None,
+        }
     }
-    resp.into_body().with_config().limit(1 << 20).read_to_string().ok()
+    None
 }
 
 /// Whether a server greets: TCP, TLS (or STARTTLS's go-ahead), and its
@@ -175,7 +247,7 @@ fn greets(probe: Probe) -> bool {
             offers
         }
         _ => {
-            let raw = match crate::tls(&host, None, socket) {
+            let raw = match crate::tls(&host, port, None, socket) {
                 Ok(s) => s,
                 Err(e) => return e.trouble == crate::Trouble::Certificate,
             };
@@ -247,7 +319,7 @@ fn from_known(k: &Known, address: &str, from: Source) -> Option<Found> {
     };
     Some(Found::Servers {
         servers: Box::new(Servers {
-            imap: Endpoint { host: ih, port: ip, pinned: None },
+            imap: Endpoint { host: ih, port: ip, security: Security::Tls, pinned: None },
             smtp: SmtpEndpoint { host: sh, port: sp, security, pinned: None },
             username: address.to_owned(),
             smtp_username: None,
@@ -267,8 +339,13 @@ pub fn from_config(xml: &str, address: &str) -> Option<(Servers, Option<String>)
     let (local, domain) = parts(address)?;
     let fill = |s: &str| s.replace("%EMAILADDRESS%", address).replace("%EMAILLOCALPART%", local).replace("%EMAILDOMAIN%", &domain);
     let text = |n: roxmltree::Node, tag: &str| n.children().find(|c| c.has_tag_name(tag)).and_then(|c| c.text()).map(|t| t.trim().to_owned());
-    let provider = doc.descendants().find(|n| n.has_tag_name("emailProvider"));
-    let name = provider.and_then(|p| text(p, "displayName"));
+    let provider = doc.descendants().find(|n| n.has_tag_name("emailProvider"))?;
+    // (The file counts for the domain it names: one served for another
+    // isn't this address's.)
+    if !provider.children().filter(|c| c.has_tag_name("domain")).filter_map(|c| c.text()).any(|d| d.trim().trim_end_matches('.').eq_ignore_ascii_case(&domain)) {
+        return None;
+    }
+    let name = text(provider, "displayName");
     let password_ok = |n: roxmltree::Node| {
         let auths: Vec<String> = n.children().filter(|c| c.has_tag_name("authentication")).filter_map(|c| c.text()).map(|t| t.trim().to_ascii_lowercase()).collect();
         auths.is_empty() || auths.iter().any(|a| a == "password-cleartext" || a == "plain" || a == "password-encrypted")
@@ -286,7 +363,7 @@ pub fn from_config(xml: &str, address: &str) -> Option<(Servers, Option<String>)
     let username = fill(&text(imap, "username").unwrap_or_else(|| address.to_owned()));
     let smtp_user = fill(&text(*smtp, "username").unwrap_or_else(|| username.clone()));
     let servers = Servers {
-        imap: Endpoint { host: fill(&text(imap, "hostname")?), port: text(imap, "port")?.parse().ok()?, pinned: None },
+        imap: Endpoint { host: fill(&text(imap, "hostname")?), port: text(imap, "port")?.parse().ok()?, security: Security::Tls, pinned: None },
         smtp: SmtpEndpoint { host: fill(&text(*smtp, "hostname")?), port: text(*smtp, "port")?.parse().ok()?, security, pinned: None },
         smtp_username: (smtp_user != username).then_some(smtp_user),
         username,
@@ -298,6 +375,21 @@ pub fn from_config(xml: &str, address: &str) -> Option<(Servers, Option<String>)
 /// The registrable domain of a host ("mxext1.mailbox.org": "mailbox.org").
 fn registrable(host: &str) -> Option<String> {
     psl::domain_str(host.trim_end_matches('.')).map(str::to_ascii_lowercase)
+}
+
+/// A server of `servers` at another domain than `address`'s (as the
+/// domain's own file or its DNS may name one): the person is told before
+/// the password is sent there. None where both are at the address's
+/// domain.
+pub fn elsewhere(servers: &Servers, address: &str) -> Option<String> {
+    let (_, domain) = parts(address)?;
+    let home = registrable(&domain).unwrap_or(domain);
+    [&servers.imap.host, &servers.smtp.host].into_iter().find(|h| registrable(h).is_none_or(|d| d != home)).cloned()
+}
+
+/// Whether `servers` may be offered: both at public addresses.
+fn reachable(servers: &Servers, net: &Net) -> bool {
+    (net.public)(&servers.imap.host) && (net.public)(&servers.smtp.host)
 }
 
 /// The servers of `address`, found (see the module's words), each step
@@ -313,11 +405,11 @@ pub fn discover(address: &str, net: &Net, stop: &AtomicBool, step: &mut dyn FnMu
     }
     // 2. The domain's own file.
     step(Step::Asking(domain.clone()));
-    for url in [format!("https://autoconfig.{domain}/mail/config-v1.1.xml?emailaddress={}", form_encode(address)), format!("https://{domain}/.well-known/autoconfig/mail/config-v1.1.xml")] {
+    for url in [format!("https://autoconfig.{domain}/mail/config-v1.1.xml"), format!("https://{domain}/.well-known/autoconfig/mail/config-v1.1.xml")] {
         if stopped() {
             return Found::Stopped;
         }
-        if let Some((servers, provider)) = (net.fetch)(&url).and_then(|x| from_config(&x, address)) {
+        if let Some((servers, provider)) = (net.fetch)(&url).and_then(|x| from_config(&x, address)).filter(|(s, _)| reachable(s, net)) {
             return Found::Servers { servers: Box::new(servers), from: Source::Domain(domain.clone()), provider, app_passwords: None };
         }
     }
@@ -345,18 +437,16 @@ pub fn discover(address: &str, net: &Net, stop: &AtomicBool, step: &mut dyn FnMu
         .chain((net.srv)(&format!("_submission._tcp.{domain}")).into_iter().map(|(h, p)| (h, p, Security::StartTls)))
         .collect();
     if let (Some((ih, ip)), Some((sh, sp, security))) = (imaps.first(), submit.first()) {
-        return Found::Servers {
-            servers: Box::new(Servers {
-                imap: Endpoint { host: ih.clone(), port: *ip, pinned: None },
-                smtp: SmtpEndpoint { host: sh.clone(), port: *sp, security: *security, pinned: None },
-                username: address.to_owned(),
-                smtp_username: None,
-                sent_copy: SentCopy::Detect,
-            }),
-            from: Source::Dns(domain.clone()),
-            provider: None,
-            app_passwords: None,
+        let servers = Servers {
+            imap: Endpoint { host: ih.clone(), port: *ip, security: Security::Tls, pinned: None },
+            smtp: SmtpEndpoint { host: sh.clone(), port: *sp, security: *security, pinned: None },
+            username: address.to_owned(),
+            smtp_username: None,
+            sent_copy: SentCopy::Detect,
         };
+        if reachable(&servers, net) {
+            return Found::Servers { servers: Box::new(servers), from: Source::Dns(domain.clone()), provider: None, app_passwords: None };
+        }
     }
     // 5. Guessed, each greeted, all at once.
     if stopped() {
@@ -368,7 +458,12 @@ pub fn discover(address: &str, net: &Net, stop: &AtomicBool, step: &mut dyn FnMu
         .into_iter()
         .flat_map(|h| [(h.clone(), servers::SUBMISSIONS, Security::Tls), (h, servers::SUBMISSION, Security::StartTls)])
         .collect();
-    let tries: Vec<Probe> = imap_hosts.iter().map(|h| Probe::Imap(h.clone(), servers::IMAPS)).chain(smtp_tries.iter().map(|(h, p, s)| Probe::Smtp(h.clone(), *p, *s))).collect();
+    let tries: Vec<Probe> = imap_hosts
+        .iter()
+        .filter(|h| (net.public)(h))
+        .map(|h| Probe::Imap(h.clone(), servers::IMAPS))
+        .chain(smtp_tries.iter().filter(|(h, ..)| (net.public)(h)).map(|(h, p, s)| Probe::Smtp(h.clone(), *p, *s)))
+        .collect();
     let answered: Vec<bool> = std::thread::scope(|scope| {
         let handles: Vec<_> = tries.iter().map(|t| scope.spawn(|| (net.greets)(t.clone()))).collect();
         handles.into_iter().map(|h| h.join().unwrap_or(false)).collect()
@@ -380,7 +475,7 @@ pub fn discover(address: &str, net: &Net, stop: &AtomicBool, step: &mut dyn FnMu
     if let (Some(Probe::Imap(ih, ip)), Some(Probe::Smtp(sh, sp, security))) = (first(true), first(false)) {
         return Found::Servers {
             servers: Box::new(Servers {
-                imap: Endpoint { host: ih, port: ip, pinned: None },
+                imap: Endpoint { host: ih, port: ip, security: Security::Tls, pinned: None },
                 smtp: SmtpEndpoint { host: sh, port: sp, security, pinned: None },
                 username: address.to_owned(),
                 smtp_username: None,
@@ -392,11 +487,6 @@ pub fn discover(address: &str, net: &Net, stop: &AtomicBool, step: &mut dyn FnMu
         };
     }
     Found::Nothing
-}
-
-/// An address as a URL's query carries it.
-fn form_encode(s: &str) -> String {
-    s.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_') { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 #[cfg(test)]
@@ -420,6 +510,8 @@ mod tests {
             }),
             mx: Box::new(move |d| mx.iter().filter(|(x, _)| x == d).map(|(_, h)| h.clone()).collect()),
             srv: Box::new(move |n| srv.iter().filter(|(x, ..)| x == n).map(|(_, h, p)| (h.clone(), *p)).collect()),
+            // (This world's private network: 10.x and "intranet." names.)
+            public: Box::new(|h| !h.starts_with("10.") && !h.starts_with("intranet.")),
             greets: Box::new(move |p| up.contains(&p)),
         };
         (net, asked)
@@ -463,15 +555,22 @@ mod tests {
         assert!(matches!(find("ada@work.example", &n), Found::Tab { .. }));
     }
 
-    /// The domain's own file: IMAP on 143 with STARTTLS passed over for
-    /// the one on 993, user names filled in, the provider's name kept.
+    /// The domain's own file, asked for with the domain alone (the
+    /// address never sent): IMAP on 143 with STARTTLS passed over for the
+    /// one on 993, user names filled in, the provider's name kept. A file
+    /// written for another domain, or naming a server in a private
+    /// network, counts as none.
     #[test]
     fn the_domains_own_file() {
-        let url = "https://autoconfig.example.org/mail/config-v1.1.xml?emailaddress=ada%40example.org";
-        let (n, _) = net(&[(url, CONFIG)], &[], &[], &[]);
+        let url = "https://autoconfig.example.org/mail/config-v1.1.xml";
+        let (n, asked) = net(&[(url, CONFIG)], &[], &[], &[]);
         let Found::Servers { servers, provider, .. } = find("ada@example.org", &n) else { panic!() };
         assert_eq!((servers.imap.port, servers.username.as_str(), servers.smtp.security, servers.smtp_user()), (993, "ada", Security::StartTls, "ada"));
         assert_eq!(provider.as_deref(), Some("Example Mail"));
+        assert!(asked.lock().unwrap().iter().all(|u| !u.contains("ada")), "the address went out: {:?}", asked.lock().unwrap());
+        assert!(from_config(CONFIG, "ada@example.com").is_none(), "a file for another domain");
+        let (n, _) = net(&[(url, &CONFIG.replace("imap.example.org", "intranet.example.org"))], &[], &[], &[]);
+        assert_eq!(find("ada@example.org", &n), Found::Nothing, "a server in a private network");
         // (A file with IMAP only over STARTTLS is none: the search goes on.)
         let only_starttls = CONFIG.replace(
             r#"<incomingServer type="imap"><hostname>imap.example.org</hostname><port>993</port><socketType>SSL</socketType>"#,
@@ -487,6 +586,14 @@ mod tests {
         let (n, _) = net(&[], &[], &[("_imaps._tcp.example.net", "mail.example.net", 993), ("_submission._tcp.example.net", "mail.example.net", 587)], &[]);
         let Found::Servers { servers, .. } = find("bo@example.net", &n) else { panic!() };
         assert_eq!((servers.smtp.port, servers.smtp.security), (587, Security::StartTls));
+        assert_eq!(elsewhere(&servers, "bo@example.net"), None);
+        // (Records naming another provider's servers: found, and said so.)
+        let (n, _) = net(&[], &[], &[("_imaps._tcp.example.net", "imap.hoster.example", 993), ("_submission._tcp.example.net", "smtp.hoster.example", 587)], &[]);
+        let Found::Servers { servers, .. } = find("bo@example.net", &n) else { panic!() };
+        assert_eq!(elsewhere(&servers, "bo@example.net").as_deref(), Some("imap.hoster.example"));
+        // (Records naming a server in a private network: passed over.)
+        let (n, _) = net(&[], &[], &[("_imaps._tcp.example.net", "10.0.0.5", 993), ("_submission._tcp.example.net", "10.0.0.5", 587)], &[]);
+        assert_eq!(find("bo@example.net", &n), Found::Nothing);
         let up = [Probe::Imap("mail.example.com".into(), 993), Probe::Smtp("mail.example.com".into(), 587, Security::StartTls), Probe::Smtp("mail.example.com".into(), 465, Security::Tls)];
         let (n, _) = net(&[], &[], &[], &up);
         let Found::Servers { servers, .. } = find("cy@example.com", &n) else { panic!() };

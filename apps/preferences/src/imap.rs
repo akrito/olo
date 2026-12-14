@@ -3,14 +3,15 @@
 //! own), beside Google's and Fastmail's tabs. Named for its protocol, as
 //! CalDAV's is. The tab lists the accounts and how each stands, problems
 //! first, and keeps its height: an account is added or changed in a
-//! dialog of its own (`imap_dialog.rs`). Each is tried as the panel opens
-//! and on Check Again, on a worker: signed in to both servers, nothing
-//! sent. The tab follows Mail's list of them (`olo_mail::servers`), so
+//! dialog of its own (`imap_dialog.rs`). Each is tried when the tab is
+//! first shown (not before: Integrations opened on another tab asks no
+//! IMAP server anything) and on Check Again, on a worker: signed in to
+//! both servers, nothing sent. The tab follows Mail's list of them (`olo_mail::servers`), so
 //! one the dialog adds shows at once.
 
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use olo_kit::{
@@ -56,6 +57,11 @@ pub struct State {
     /// nothing more.
     round: Arc<AtomicU64>,
     list: ListModel,
+    /// The account selected, by its id: the rows move as checks find
+    /// problems, and Edit and Remove act on this account, not on a row.
+    picked: Option<String>,
+    /// Whether the tab has been shown, and its checks begun.
+    started: bool,
     /// The account whose Remove is being confirmed.
     removing: Option<String>,
     proxy: olo_kit::Proxy,
@@ -84,7 +90,11 @@ pub(crate) fn said(f: &Failed) -> String {
         Trouble::NoStartTls => olo_kit::tr!("{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.", host),
         Trouble::Tls => olo_kit::tr!("Olo couldn’t make a secure connection to {}. Check the port and security.", host),
         Trouble::Certificate => olo_kit::tr!("{}’s certificate isn’t one your system trusts.", host),
+        Trouble::SignIn if f.said.is_empty() => olo_kit::tr!("{} didn’t take the user name and password.", host),
         Trouble::SignIn => olo_kit::tr!("{} didn’t take the user name and password ({}).", host, f.said),
+        Trouble::Unsendable => olo_kit::words::tr("The user name or password has a line break or another control character in it. Type it again.").into(),
+        Trouble::PlainElsewhere => olo_kit::tr!("{} isn’t on this computer. Olo uses no security only for a server on this computer.", host),
+        Trouble::Stopped => olo_kit::words::tr("Stopped.").into(),
         // (The engine's own words, in English: what went wrong is not
         // one of the kinds above, and the words name it.)
         Trouble::Other => sentence(&f.why),
@@ -106,7 +116,7 @@ fn check(accounts: Listed, checked: Arc<Mutex<Option<String>>>, round: Arc<Atomi
         for a in listed {
             let now = match olo_mail::password(&a.account().id()) {
                 None => Stands::NoPassword,
-                Some(password) => match servers::try_servers(&a.servers, &password) {
+                Some(password) => match servers::try_servers(&a.servers, &password, &AtomicBool::new(false)) {
                     Ok(boxes) => Stands::Connected(boxes),
                     Err(e) => Stands::Failed(e.failed().clone()),
                 },
@@ -131,14 +141,24 @@ fn check(accounts: Listed, checked: Arc<Mutex<Option<String>>>, round: Arc<Atomi
 
 impl State {
     pub fn new() -> State {
-        let mut st = State { accounts: Arc::default(), checked: Arc::default(), round: Arc::default(), list: ListModel::new(false), removing: None, proxy: olo_kit::proxy(), _watch: None };
+        let mut st = State {
+            accounts: Arc::default(),
+            checked: Arc::default(),
+            round: Arc::default(),
+            list: ListModel::new(false),
+            picked: None,
+            started: false,
+            removing: None,
+            proxy: olo_kit::proxy(),
+            _watch: None,
+        };
         // (Tests, the layout lint, never read the keyring or the network.)
         if cfg!(test) {
             let made_up = |name: &str, address: &str, host: &str| ImapAccount {
                 name: name.into(),
                 address: address.into(),
                 servers: olo_mail::Servers {
-                    imap: olo_mail::Endpoint { host: format!("imap.{host}"), port: 993, pinned: None },
+                    imap: olo_mail::Endpoint { host: format!("imap.{host}"), port: 993, security: olo_mail::Security::Tls, pinned: None },
                     smtp: olo_mail::SmtpEndpoint { host: format!("smtp.{host}"), port: 465, security: olo_mail::Security::Tls, pinned: None },
                     username: address.into(),
                     smtp_username: None,
@@ -154,16 +174,23 @@ impl State {
                         host: "imap.posteo.example".into(),
                         why: "imap.posteo.example didn’t take the user name and password (NO [AUTHENTICATIONFAILED] Authentication failed)".into(),
                         said: "NO [AUTHENTICATIONFAILED] Authentication failed".into(),
+                        untrusted: None,
                     }),
                 ),
             ]));
             *st.checked.lock().unwrap() = Some("14:05".into());
-        } else {
-            st.check();
-            let (accounts, checked, round, proxy) = (st.accounts.clone(), st.checked.clone(), st.round.clone(), st.proxy.clone());
-            st._watch = olo_kit::watch::watch([servers::path()], move |_| check(accounts.clone(), checked.clone(), round.clone(), proxy.clone()));
+            st.started = true;
         }
         st
+    }
+
+    /// The tab shown for the first time: the accounts tried, and Mail's
+    /// list of them followed from now on.
+    fn start(&mut self) {
+        self.started = true;
+        self.check();
+        let (accounts, checked, round, proxy) = (self.accounts.clone(), self.checked.clone(), self.round.clone(), self.proxy.clone());
+        self._watch = olo_kit::watch::watch([servers::path()], move |_| check(accounts.clone(), checked.clone(), round.clone(), proxy.clone()));
     }
 
     fn check(&self) {
@@ -177,6 +204,7 @@ impl State {
             list.retain(|(a, _)| !a.account().is(&id));
         }
         self.list.state_mut().selected.clear();
+        self.picked = None;
         self.removing = None;
         std::thread::spawn(move || {
             if let Err(e) = servers::remove_imap_account(&id) {
@@ -217,6 +245,9 @@ struct Row {
 }
 
 pub fn ui(ui: &mut Ui, st: &mut State) {
+    if !st.started {
+        st.start();
+    }
     let listed = st.accounts.lock().unwrap().clone();
     let checked = st.checked.lock().unwrap().clone();
     let none = Vec::new();
@@ -225,7 +256,15 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     let status = crate::integrations::how_many(listed.as_ref().map(|l| (checking, l.iter().filter(|(_, s)| matches!(s, Stands::Connected(_))).count(), l.len())));
     let mut items: Vec<Element> =
         vec![service("mail", "Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.", status).into_element()];
-    let selected = st.list.state().single().and_then(|i| list.get(i)).map(|(a, _)| a.account().id());
+    // (The selection kept on the account picked, wherever its row is now.)
+    let at = st.picked.as_ref().and_then(|id| list.iter().position(|(a, _)| a.account().is(id)));
+    if st.list.state().single() != at {
+        match at {
+            Some(i) => st.list.select_row(i),
+            None => st.list.state_mut().selected.clear(),
+        }
+    }
+    let selected = st.picked.clone().filter(|_| at.is_some());
     // (Each problem said once, on its own row: "Name · Can't sign in" in
     // red, why in grey under it, and Edit Account… on the row where its
     // status would be. A healthy row has no button.)
@@ -289,7 +328,13 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
             }
             cx.notify();
         }))
-        .on_select(ui.cx.listener(|_: &mut PanelView, _: &(), cx| cx.notify()));
+        .on_select(ui.cx.listener(|v: &mut PanelView, _: &(), cx| {
+            if let Some(st) = state_of(v) {
+                let picked = st.list.state().single().and_then(|i| st.accounts.lock().unwrap().as_ref().and_then(|l| l.get(i).map(|(a, _)| a.account().id())));
+                st.picked = picked;
+            }
+            cx.notify();
+        }));
     items.push(div().h(px(olo_kit::widgets::list_height(ROWS, style::TWO_LINE_ROW, true))).child(table).into_element());
     // Remove Account, asked in place as an alert is: Cancel the default,
     // Return's and Escape's, so a stray key never removes an account.

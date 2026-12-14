@@ -133,7 +133,7 @@ Modern clients read capabilities and adapt. The ones that matter here:
 
 ### TLS and STARTTLS
 
-Decided with Michael, 2026-12-12. STARTTLS has no flaw of its own. The
+Decided 2026-12-12. STARTTLS has no flaw of its own. The
 known attacks use two client mistakes: treating TLS as optional, so a
 network can strip the server's offer and read the password, and reading
 bytes that came before the handshake as if they came through TLS. Olo
@@ -170,9 +170,9 @@ Each is built and tested as a whole.
    existing `mail.json` files read unchanged:
 
    ```rust
-   pub struct Endpoint { pub host: String, pub port: u16, pub pinned: Option<String> }  // IMAP: always TLS
+   pub struct Endpoint { pub host: String, pub port: u16, pub security: Security, pub pinned: Option<String> }  // IMAP: Tls or Plain
    pub struct SmtpEndpoint { pub host: String, pub port: u16, pub security: Security, pub pinned: Option<String> }
-   pub enum Security { Tls, StartTls }   // SMTP only; plain text to loopback alone
+   pub enum Security { Tls, StartTls, Plain }   // Plain: chosen, and to loopback alone
    pub struct Servers {
        pub imap: Endpoint,
        pub smtp: SmtpEndpoint,
@@ -193,9 +193,23 @@ Each is built and tested as a whole.
 
    A refusal says what kind it is (`olo_mail::Trouble`: not found, no
    answer, port 143, no STARTTLS, TLS not agreed, certificate, sign-in,
-   other) beside its English words (`olo_mail::Failed`). Preferences says
-   each kind in the person's language and frames the field it is about,
-   and quotes the server's own reply for a refused sign-in.
+   a control character in a user name or password, plain text to
+   another computer, stopped, other) beside its English words
+   (`olo_mail::Failed`). Preferences says each kind in the person's
+   language and frames the field it is about, and quotes the server's
+   own reply for a refused sign-in. Any text a server sends is shown or
+   logged only with its control characters and runs of spaces collapsed,
+   and cut at 160 characters.
+
+   The list is written whole to a temporary file, synced and renamed
+   into place, and a list that can't be read is an error rather than an
+   empty list that the next save would write over. An edit replaces the
+   old account in the same write. What an account reaches (its IMAP
+   host, port, security and user name) is kept beside its files in
+   Mail's store: when it changes, the store forgets that account's
+   mailboxes and messages, and the app and the service start its worker
+   and watches again, so nothing from the old server is shown as the
+   new one's.
 
 2. **Keyring under the account id.** An IMAP account's password goes
    under `("service","mail"),("account", id)`. Existing entries keyed by
@@ -204,7 +218,13 @@ Each is built and tested as a whole.
    to with the one password, each with its own user name.
 
 3. **IMAP sign-in as real servers need it.** Read `CAPABILITY` after the
-   greeting (or from it), always over implicit TLS. Sign in with
+   greeting (or from it), always over implicit TLS. A `PREAUTH` greeting
+   is signed in already: no credentials are sent, and `CAPABILITY` is
+   read as after a sign-in. The greeting and `CAPABILITY` are matched
+   without regard to case. A password is sent exactly as typed: only
+   Google's and Fastmail's app passwords, which they show in groups,
+   lose their spaces. A user name or password holding a control
+   character is refused before anything is sent. Sign in with
    `AUTHENTICATE PLAIN` (SASL-IR where offered), `LOGIN` where PLAIN is
    absent, never either under `LOGINDISABLED`; `XOAUTH2` or
    `OAUTHBEARER` for tokens. Send `ID ("name" "Olo Mail" "version" …)`
@@ -235,8 +255,10 @@ Each is built and tested as a whole.
    appends only if it still isn't there. The wait is on the connection,
    not a timer, and ends when the connection is shut.
 
-6. **SMTP for any server.** Pick the mechanism from EHLO's `AUTH` list:
-   PLAIN, LOGIN, XOAUTH2, OAUTHBEARER. Check `SIZE` before sending and
+6. **SMTP for any server.** Pick the mechanism from EHLO's `AUTH` list,
+   and only from it: PLAIN, else LOGIN, for a password; XOAUTH2, else
+   OAUTHBEARER, for a token. Where none of those is offered, say which
+   the server offers. Nothing is tried that the server didn't advertise. Check `SIZE` before sending and
    say how large the server allows. Use `SMTPUTF8` when an address isn't
    ASCII, and say so when the server lacks it. Quote the enhanced status
    code (`5.7.139`) in the error, since that is what a provider's help
@@ -246,12 +268,23 @@ Each is built and tested as a whole.
    rejects a certificate, the error carries the certificate's SHA-256
    fingerprint, subject and issuer, so the setup form can show them and
    ask. Once the person confirms, the account keeps the fingerprint in
-   `pinned`, and that server is accepted only with exactly that
-   certificate. A different one later is refused: the account's row on
-   the IMAP tab says its certificate isn't trusted, and Edit Account…
-   asks about the new one in an alert that names both fingerprints.
-   Loopback endpoints are spoken to in plain text as the stand-ins are,
-   which covers Proton Bridge's default; port 143 is allowed there.
+   that endpoint's `pinned`. A pin is an exception, not a replacement: a
+   certificate the system trusts is still accepted at that endpoint, and
+   the pinned one is accepted besides it. A third certificate is
+   refused: the account's row on the IMAP tab says its certificate isn't
+   trusted, and Edit Account… asks about the new one in an alert that
+   names both fingerprints. The refused certificate travels with that
+   attempt's error (`Failed::untrusted`), never in a store shared by
+   other attempts, and it carries the host and port: the dialog pins it
+   for the server that showed it, at that port, and only while the
+   person's fields still name it. A pin goes when its endpoint's host,
+   port or security changes, and when the address changes.
+
+   Plain text is the person's choice, never Olo's inference: each
+   server's Security menu has "None, this computer only", for Proton
+   Bridge on localhost, and Olo refuses it for any host that isn't
+   loopback before a byte is sent. A host name never makes a connection
+   plain by itself. Port 143 is allowed only with "None".
 
 8. **Sync of large mailboxes (CONDSTORE/QRESYNC).** Where the server
    offers them, keep `HIGHESTMODSEQ` per folder in `folders.json` and ask
@@ -275,7 +308,10 @@ rule" asks. The order is Thunderbird's with two changes for safety:
    network could hand back any server), with `ureq` and the platform
    verifier as Olo's other HTTP calls use, parsed with `roxmltree`
    (the file is small and read once, so a tree is simpler than a
-   stream).
+   stream). Only the domain is asked: the address isn't put in the URL.
+   Redirects are followed by hand, at most three, each to HTTPS on a
+   public address. The file's `emailProvider` must name the address's
+   domain, so a domain can't hand out a file it doesn't own.
 3. Not the ISPDB (decided 2026-12-13). Asking it sends the domain to
    Mozilla, and a shipped copy would be a second list beside
    `providers.json` that has to be kept current. A provider the other
@@ -295,9 +331,27 @@ rule" asks. The order is Thunderbird's with two changes for safety:
 A provider file that lists IMAP only with `STARTTLS` or `plain` is
 treated as no IMAP entry, and the search goes on to the next source.
 
-What it returns is a `Servers` with how it was found. Nothing is signed
-in to until the person presses Continue, and then only to the servers
-shown.
+Whatever a step names is checked before it is shown. A server on a
+private, loopback or link-local address is left out, so a domain's file
+or DNS can't point Olo at the person's own network. A server that the
+domain's file or its DNS names at another domain is shown with a
+warning ("These servers are at …, not at your address's domain")
+before anything is sent to it.
+
+The resolver takes an answer only as RFC 5452 says: a response to a
+standard query, with the query's id, the question asked (name, type and
+class IN), and records of class IN owned by the name asked or by a
+CNAME reached from it. Compression pointers are followed only
+backwards, within the message. An answer still cut short after TCP is
+taken as no answer.
+
+What it returns is a `Servers` with how it was found. Continue needs
+the address alone. Nothing is signed in to until the person presses
+Add Account, and then only to the servers shown. Stop ends a search or
+a sign-in at its next step, and what an ended one finds afterwards is
+let go of. A password kept for an account goes only to the servers and
+user names it was kept for: change the address, a server, a port, the
+security or a user name, and the password must be typed again.
 
 ### Bundle 3: OAuth for Microsoft (and later Yahoo)
 
@@ -335,12 +389,13 @@ keeps its height and the dialog keeps its own.
   hides one, so its height is the same in every state:
   - Account: name, address, password, and a fixed note about app
     passwords.
-  - Servers: Incoming (server, port 993, "TLS, always", user name) and
-    Outgoing (server, port, a `MenuField` for Security with TLS and
-    STARTTLS, user name) side by side. The fields are disabled and
-    empty until the lookup has run, then filled and editable. Changing
-    Security changes the port when it still holds the other one's
-    default (465, 587).
+  - Servers: Incoming (server, port 993, a `MenuField` for Security
+    with TLS and "None, this computer only", user name) and Outgoing
+    (server, port, a `MenuField` for Security with TLS, STARTTLS and
+    "None, this computer only", user name) side by side. The fields are
+    disabled and empty until the lookup has run, then filled and
+    editable. Changing Security changes the port when it still holds
+    the other one's default (993 and 143; 465 and 587).
   - One status block at the top of Servers, a line and two more for
     why, the same height whatever it says, holds every message the
     dialog gives: what Olo is asking (with a spinner and Stop, while
@@ -348,11 +403,15 @@ keeps its height and the dialog keeps its own.
     that nothing has been sent yet, or the one problem to fix (a red
     line and a grey reason; the field it concerns gets the error
     frame). An incoming port of 143 is refused there, with the reason,
-    except for a server on this computer.
+    unless Security is "None", and "None" is refused for a server that
+    isn't on this computer.
   - The footer has Cancel and a default button that reads Continue
     before the lookup and Add Account after it.
-- **Looking up:** Continue runs discovery. Name, address and password
-  are disabled while it runs, and its progress takes the status block.
+- **Looking up:** Continue runs discovery, with the address alone; the
+  password is needed only to add the account. Name, address and
+  password are disabled while it runs, and its progress takes the
+  status block. Changing the address afterwards drops what was found
+  and trusted for the old one.
   The address of a known provider with its own tab (Gmail, Fastmail)
   points there instead, with a button that opens that tab. A provider
   that wants an app password says so and links to its page, as the
@@ -364,6 +423,11 @@ keeps its height and the dialog keeps its own.
   with what to change and the server's own words: wrong password, a
   host not found, a server that wants OAuth. The dialog closes when
   both servers took the account, and the new row appears on the tab.
+  Cancel is off while the account is being kept. The password typed is
+  kept in the keyring first, then the list is written with the account
+  in place of the old one; if the list can't be written, the keyring
+  is put back as it was, and a password the account no longer uses is
+  removed only after the list is written.
 - **A certificate not trusted** opens a BeOS alert over the dialog (a
   32 pt warning icon, the consequence, issuer, expiry and SHA-256
   fingerprint), with Trust This Certificate and Cancel, which is the

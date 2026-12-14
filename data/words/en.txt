@@ -1,4 +1,3 @@
-
 ! needs a whole number
 %
 % CPU
@@ -3742,7 +3741,6 @@ None just now
 None run.
 None yet: add one below, named by its extensions.
 None, or corp.example
-None, on this computer
 None. An alert’s Ignore This Process adds one here.
 None. Choose {} in an app's window menu to add it, when windows tile ({} or {}).
 None. Choose {} in an app's window menu to add it.
@@ -4025,7 +4023,6 @@ Olo left “{}” and {} more as they are: remove Olo’s part if you don’t wa
 Olo left “{}” as it is: remove Olo’s part if you don’t want it.
 Olo looks for a newer release every hour.
 Olo looks for a newer release two minutes after it starts, then every hour.
-Olo looks up the servers. Nothing is sent to them until you add the account.
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo {} (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
@@ -5134,7 +5131,6 @@ Separated by spaces
 Server
 Server delivers at
 Server:
-Servers
 Servers of Your Own
 Servers of your own are asked in place of what each network hands out, on every link. Search domains are tried after a short name: nas, then nas.corp.example.
 Server’s round trip
@@ -5433,7 +5429,6 @@ Some files couldn’t be labelled for SELinux: {}
 Some items are left out…
 Some of what changed takes effect only once the computer starts again.
 Some of what was inside was removed.
-Some providers need an app password for Olo instead. Their help pages explain how.
 Some room
 Some waiting
 Sonnet 5.5
@@ -5658,7 +5653,6 @@ TCP’s own, idle
 TCP’s round trip
 TLS couldn't be set up: {}
 TLS opened in
-TLS, always
 TOML
 TSX
 Tab
@@ -6419,7 +6413,6 @@ Type here to try the settings
 Type in All Panes
 Type the PIN for “{}” (often 0000).
 Type the account’s password.
-Type the address and password, then click Continue.
 Type the code “{}” shows on its screen.
 Type the go-ahead in its terminal
 Type the incoming server.
@@ -9877,3 +9870,19 @@ A newer firmware is waiting, which may know it: the fix installs {}.
 Install Driver Updates
 Sound plays through Bluetooth, USB and HDMI meanwhile.
 The built-in speakers and microphones have no driver
+Add a Google, Fastmail or IMAP account to read its mail here.
+TLS
+STARTTLS
+None, this computer only
+{} didn’t take the user name and password.
+The user name or password has a line break or another control character in it. Type it again.
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+Type the address, then click Continue.
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+These servers are at {}, not at your address’s domain.
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+{} isn’t on this computer.
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+Type the password again.
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.

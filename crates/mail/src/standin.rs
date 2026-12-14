@@ -169,6 +169,9 @@ pub enum SignIn {
     /// Neither: LOGINDISABLED, as a server says over a connection it
     /// won't take a password on.
     Disabled,
+    /// Signed in before a word is said (a PREAUTH greeting, RFC 3501
+    /// 7.1.4), as the person whose mailboxes it has (`any`'s, else).
+    Preauth,
 }
 
 impl State {
@@ -177,7 +180,7 @@ impl State {
         let auth = match self.sign_in {
             SignIn::Login => "",
             SignIn::Plain => " AUTH=PLAIN SASL-IR",
-            SignIn::Disabled => " LOGINDISABLED",
+            SignIn::Disabled | SignIn::Preauth => " LOGINDISABLED",
         };
         format!("IMAP4rev1 IDLE{auth}{}", if self.id { " ID" } else { "" })
     }
@@ -542,11 +545,15 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
     let mut reader = BufReader::new(read);
     let mut w = stream;
     let say = |w: &mut TcpStream, s: &str| w.write_all(s.as_bytes()).is_ok();
-    let caps = lock().greeting_caps();
-    if !say(&mut w, &format!("* OK [CAPABILITY {caps}] Stand-in ready\r\n")) {
+    let (caps, preauth) = {
+        let st = lock();
+        (st.greeting_caps(), (st.sign_in == SignIn::Preauth).then(|| st.accounts.keys().next().cloned().unwrap_or_default()))
+    };
+    let greeting = if preauth.is_some() { "PREAUTH" } else { "OK" };
+    if !say(&mut w, &format!("* {greeting} [CAPABILITY {caps}] Stand-in ready\r\n")) {
         return;
     }
-    let mut c = Conn { user: None, current: 0, read_only: false, told: 0, changes: 0 };
+    let mut c = Conn { user: preauth, current: 0, read_only: false, told: 0, changes: 0 };
     let mut line = String::new();
     loop {
         line.clear();
@@ -564,7 +571,7 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
             lock().said.push("LOGIN".into());
             let (address, rest) = unquote(args);
             let (password, _) = unquote(rest);
-            if lock().sign_in == SignIn::Disabled {
+            if matches!(lock().sign_in, SignIn::Disabled | SignIn::Preauth) {
                 format!("{tag} NO [PRIVACYREQUIRED] LOGIN is disabled\r\n")
             } else if password == "wrong" {
                 format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n")

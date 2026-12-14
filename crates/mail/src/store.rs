@@ -599,6 +599,22 @@ impl Store {
         }
     }
 
+    /// What's kept of `account` is of `reach` (its server, port, security
+    /// and user name, [`crate::servers::reach`]): kept of another, it's
+    /// let go of first, so mail of the server it was changed from is
+    /// never read as this one's.
+    pub fn keep_reach(&self, account: &str, reach: &str) {
+        let file = self.dir(account).join("reach");
+        match std::fs::read_to_string(&file) {
+            Ok(was) if was == reach => return,
+            Ok(_) => self.forget_account(account),
+            Err(_) => {}
+        }
+        if Store::make_dir(&self.dir(account)).is_ok() {
+            let _ = std::fs::write(&file, reach);
+        }
+    }
+
     /// What's kept of an account let go of (it's no longer set up).
     pub fn forget_account(&self, account: &str) {
         let _ = std::fs::remove_dir_all(self.dir(account));
@@ -869,6 +885,14 @@ mod tests {
         s.change_snoozed(|all| all.push(a.clone())).unwrap();
         s.change_snoozed(|all| all.push(b.clone())).unwrap();
         assert_eq!(s.change_snoozed(|all| all.retain(|x| x.ids != a.ids)).unwrap(), [b]);
+        // (An account moved to another server: what was kept of the old
+        // one is forgotten, never shown as the new one's; the same server
+        // keeps it.)
+        s.keep_reach(ada, "imap.one.example:993:Tls:ada");
+        s.keep_reach(ada, "imap.one.example:993:Tls:ada");
+        assert_eq!(s.folders(ada), folders);
+        s.keep_reach(ada, "imap.two.example:993:Tls:ada");
+        assert!(s.folders(ada).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -207,7 +207,7 @@ pub fn body(v: &mut Mail, cx: &mut Cx<Mail>) -> Element {
                     .text_size(px(12.0))
                     .text_color(style::secondary_text(&p))
                     .line_height(olo_kit::relative(style::LINE_HEIGHT))
-                    .child("Add a Google, Fastmail or IMAP account to read its mail here."),
+                    .child(olo_kit::words::tr("Add a Google, Fastmail or IMAP account to read its mail here.")),
             )
             .child(div().pt(px(m::SPACING)).child(Button::new("Add an Account…").id("add-account").default(true).on_click(|_: &ClickEvent, _| {
                 // (The IMAP tab, and Add an IMAP Account over it: a Gmail or

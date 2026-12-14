@@ -11278,9 +11278,6 @@ Nog geen typen. Voeg hieronder een type toe op basis van de extensies.
 None, or corp.example
 Geen, of corp.example
 
-None, on this computer
-Geen, op deze computer
-
 None. An alert’s Ignore This Process adds one here.
 Geen. Kies bij een waarschuwing Dit proces negeren om het hier toe te voegen.
 
@@ -12127,9 +12124,6 @@ Olo controleert elk uur op een nieuwere versie.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo controleert twee minuten na het starten op een nieuwere versie en daarna elk uur.
 
-Olo looks up the servers. Nothing is sent to them until you add the account.
-Olo zoekt de servers op. Er wordt niets naar ze verstuurd tot je het account toevoegt.
-
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo op deze host ({}) bewaart de schermen van alle agents in de accountmap. Downloadt Olo (gecontroleerd op controlesom, zonder achtergronden of Chrome) naar ~/.local/share/olo/desktop als {}. Er wordt niets vervangen zolang een scherm draait.
 
@@ -12164,7 +12158,7 @@ Olo signs in to both servers and signs out again. No mail is sent.
 Olo logt in op beide servers en weer uit. Er wordt geen mail verstuurd.
 
 Olo signs in with it to check the servers.
-Olo logt ermee in om de servers te controleren.
+Olo meldt zich hiermee aan om de servers te controleren.
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo werkt bij elke start van een agent zijn skills voor agents bij, of nu.
@@ -15463,9 +15457,6 @@ Afleversnelheid van de server
 Server:
 Server:
 
-Servers
-Servers
-
 Servers of Your Own
 Eigen servers
 
@@ -16360,9 +16351,6 @@ Een deel van de wijzigingen gaat pas in nadat de computer opnieuw is gestart.
 Some of what was inside was removed.
 Een deel van de inhoud is verwijderd.
 
-Some providers need an app password for Olo instead. Their help pages explain how.
-Sommige providers vragen in plaats daarvan een appwachtwoord voor Olo. Hun hulppagina’s leggen uit hoe.
-
 Some room
 Wat ruimte
 
@@ -17038,9 +17026,6 @@ TLS-verbinding opzetten mislukt: {}
 
 TLS opened in
 TLS-verbinding geopend in
-
-TLS, always
-TLS, altijd
 
 TOML
 TOML
@@ -19338,9 +19323,6 @@ Typ de pincode voor ‘{}’ (vaak 0000).
 
 Type the account’s password.
 Typ het wachtwoord van het account.
-
-Type the address and password, then click Continue.
-Typ het adres en wachtwoord en klik dan op Doorgaan.
 
 Type the code “{}” shows on its screen.
 Typ de code op het scherm van ‘{}’.
@@ -29912,3 +29894,51 @@ Intussen werkt het geluid via Bluetooth, USB en HDMI.
 
 The built-in speakers and microphones have no driver
 Het stuurprogramma voor de ingebouwde luidsprekers en microfoons ontbreekt
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+Voeg een Google-, Fastmail- of IMAP-account toe om hier de mail ervan te lezen.
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+Geen, alleen deze computer
+
+{} didn’t take the user name and password.
+{} accepteerde de gebruikersnaam en het wachtwoord niet.
+
+The user name or password has a line break or another control character in it. Type it again.
+De gebruikersnaam of het wachtwoord bevat een regeleinde of een ander stuurteken. Typ het opnieuw.
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} staat niet op deze computer. Olo laat beveiliging alleen weg bij een server op deze computer.
+
+Type the address, then click Continue.
+Typ het adres en klik dan op Doorgaan.
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo vraagt het domein van het adres om de mailinstellingen, nooit het hele adres. Er wordt niets naar de servers gestuurd tot je het account toevoegt.
+
+These servers are at {}, not at your address’s domain.
+Deze servers staan bij {}, niet bij het domein van je adres.
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+Voeg het account alleen toe als dit je mailprovider is. Er is nog niets naar ze gestuurd.
+
+{} isn’t on this computer.
+{} staat niet op deze computer.
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+Kies TLS voor een server elders. ‘Geen’ is alleen voor een server op deze computer.
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+Kies TLS of STARTTLS voor een server elders. ‘Geen’ is alleen voor een server op deze computer.
+
+Type the password again.
+Typ het wachtwoord opnieuw.
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+Het adres, een server of een gebruikersnaam is gewijzigd, dus Olo stuurt het bewaarde wachtwoord daar niet heen.

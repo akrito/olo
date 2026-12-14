@@ -11230,9 +11230,6 @@ None yet: add one below, named by its extensions.
 None, or corp.example
 留空，或填入 corp.example
 
-None, on this computer
-無，在這台電腦上
-
 None. An alert’s Ignore This Process adds one here.
 目前沒有。在警告中選擇「忽略此行程」即可新增。
 
@@ -12078,9 +12075,6 @@ Olo 每小時會檢查一次新版本。
 
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo 會在啟動兩分鐘後檢查新版本，之後每小時檢查一次。
-
-Olo looks up the servers. Nothing is sent to them until you add the account.
-Olo 會查找伺服器。在你新增帳號之前，不會傳送任何內容給它們。
 
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 此主機上的 Olo（{}）會將所有代理的螢幕放在帳號資料夾中。下載 Olo（已檢查校驗碼，不含桌布與 Chrome）至 ~/.local/share/olo/desktop（帳號：{}）。有螢幕執行時不會取代檔案。
@@ -15406,9 +15400,6 @@ Server delivers at
 Server:
 伺服器：
 
-Servers
-伺服器
-
 Servers of Your Own
 自訂伺服器
 
@@ -16303,9 +16294,6 @@ Some of what changed takes effect only once the computer starts again.
 Some of what was inside was removed.
 其中的部分內容已被移除。
 
-Some providers need an app password for Olo instead. Their help pages explain how.
-有些服務供應商要求改用 Olo 專用的應用程式密碼。他們的說明頁面會解釋做法。
-
 Some room
 適量留白
 
@@ -16977,9 +16965,6 @@ TLS couldn't be set up: {}
 
 TLS opened in
 TLS 建連用時
-
-TLS, always
-TLS，一律
 
 TOML
 TOML
@@ -19260,9 +19245,6 @@ Type the PIN for “{}” (often 0000).
 
 Type the account’s password.
 請輸入帳號密碼。
-
-Type the address and password, then click Continue.
-輸入地址和密碼，然後按一下「繼續」。
 
 Type the code “{}” shows on its screen.
 輸入「{}」螢幕上顯示的代碼。
@@ -29634,3 +29616,51 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 內建喇叭和麥克風缺少驅動程式
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+加入 Google、Fastmail 或 IMAP 帳號，即可在此閱讀其郵件。
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+無，僅限本機
+
+{} didn’t take the user name and password.
+{} 未接受使用者名稱和密碼。
+
+The user name or password has a line break or another control character in it. Type it again.
+使用者名稱或密碼中有換行字元或其他控制字元。請重新輸入。
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} 不在本機上。Olo 只對本機上的伺服器不使用加密。
+
+Type the address, then click Continue.
+輸入地址，然後按一下「繼續」。
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo 只向地址所在的網域查詢郵件設定，從不傳送完整地址。加入帳號之前，不會傳送任何內容給伺服器。
+
+These servers are at {}, not at your address’s domain.
+這些伺服器位於 {}，不在你地址所在的網域。
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+只有當這是你的郵件服務商時才加入帳號。目前尚未傳送任何內容給它們。
+
+{} isn’t on this computer.
+{} 不在本機上。
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+其他地方的伺服器請選擇 TLS。「無」僅用於本機上的伺服器。
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+其他地方的伺服器請選擇 TLS 或 STARTTLS。「無」僅用於本機上的伺服器。
+
+Type the password again.
+請重新輸入密碼。
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+地址、伺服器或使用者名稱已變更，因此 Olo 不會把已儲存的密碼傳送到那裡。

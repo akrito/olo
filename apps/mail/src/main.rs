@@ -488,6 +488,8 @@ pub struct Mail {
     /// started again when it stops: its lock file's watched).
     lives: Vec<(String, Live)>,
     workers: HashMap<String, Worker>,
+    /// What each account's worker was started for ([`olo_mail::servers::reach`]).
+    reaches: HashMap<String, Option<String>>,
     served: bool,
     pub standing: HashMap<String, Standing>,
     jobs: u64,
@@ -746,6 +748,7 @@ impl Mail {
             reader_focus: FocusHandle::new(),
             lives: Vec::new(),
             workers: HashMap::new(),
+            reaches: HashMap::new(),
             served: false,
             standing: HashMap::new(),
             jobs: 0,
@@ -834,9 +837,13 @@ impl Mail {
     /// its watch (where the session's service isn't keeping it already);
     /// those of accounts gone, let go.
     fn connect(&mut self, cx: &mut Cx<Self>) {
-        let ids: Vec<String> = self.accounts.iter().map(Account::id).collect();
-        self.workers.retain(|a, _| ids.contains(a));
-        self.lives.retain(|(a, _)| ids.contains(a));
+        // (An account changed to another server: its worker and watch let
+        // go of, and new ones started for where it is now.)
+        let now: HashMap<String, Option<String>> = self.accounts.iter().map(|a| (a.id(), olo_mail::servers::reach(a))).collect();
+        let same = |a: &String| now.get(a).is_some_and(|r| self.reaches.get(a) == Some(r));
+        self.workers.retain(|a, _| same(a));
+        self.lives.retain(|(a, _)| same(a));
+        self.reaches = now;
         self.served = service::running(&self.store);
         if self.served {
             // (The service keeps them in step: two watches of one
@@ -1565,9 +1572,7 @@ impl Mail {
         // after the menu opened, or directly from an agent.
         if let Action::MoveTo(to) = &action {
             let account = threads[0].account;
-            if threads.iter().any(|t| t.account != account)
-                || !self.book.accounts[account].folders.iter().any(|f| f.name == *to && !matches!(f.role, Role::Drafts | Role::Sent))
-            {
+            if threads.iter().any(|t| t.account != account) || !self.book.accounts[account].folders.iter().any(|f| f.name == *to && !matches!(f.role, Role::Drafts | Role::Sent)) {
                 let why = olo_kit::words::tr("Choose a folder in the same account as the selected conversations.").to_owned();
                 self.say(why.clone(), cx);
                 return Err(why);
@@ -1626,11 +1631,7 @@ impl Mail {
             return Err(e);
         }
         let verb = olo_kit::words::tr(action.name());
-        let name = if threads.len() == 1 {
-            format!("{verb} “{}”", threads[0].subject)
-        } else {
-            olo_kit::tr!("{} ({})", verb, threads.len())
-        };
+        let name = if threads.len() == 1 { format!("{verb} “{}”", threads[0].subject) } else { olo_kit::tr!("{} ({})", verb, threads.len()) };
         let back: Vec<What> = done.iter().rev().map(|s| self.inverse(s)).collect();
         self.record(olo_kit::undo::Purpose::Do, name.clone(), What::batch(back));
         if action.removes() {
@@ -3073,12 +3074,15 @@ impl View for Mail {
                 }
             }
             "select-none" => self.select(None, cx),
-            "choose-cursor" => self.choose(|l, n| {
-                if l.cursor().is_none() && n > 0 {
-                    l.move_cursor(0);
-                }
-                l.toggle_cursor();
-            }, cx),
+            "choose-cursor" => self.choose(
+                |l, n| {
+                    if l.cursor().is_none() && n > 0 {
+                        l.move_cursor(0);
+                    }
+                    l.toggle_cursor();
+                },
+                cx,
+            ),
             "reply" => self.reply(composer::How::Reply, cx),
             "reply-all" => self.reply(composer::How::ReplyAll, cx),
             "forward-message" => self.reply(composer::How::Forward, cx),

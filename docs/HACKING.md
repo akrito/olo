@@ -9968,8 +9968,7 @@ lint at a time).
   one, or the tab going, stops an older one at its next account, and
   nothing it found after that is shown. An account is added or edited
   in a dialog of its own, not in the tab, so neither changes height
-  (Michael, 2026-12-12: the form that grew with each step made the
-  window jump): every field is there from the start, the server fields
+  and the window never jumps: every field is there from the start, the server fields
   disabled until Continue has looked for them (`discover` on a thread,
   each step said in a status block of three lines with a spinner and
   Stop). Add Account signs in to both servers first, with a spinner
@@ -31631,22 +31630,48 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   `Security`, the user names, `SentCopy`), kept in `mail-imap.json`
   beside `mail-accounts.json` and listed by `accounts()` with the
   others (`Provider::Imap`; its password in the keyring under the
-  account's id). IMAP is TLS on 993 only, never STARTTLS (Michael,
-  2026-12-12: it has been attacked too often to be worth keeping), so
-  `Endpoint` has no security of its own. A server on this computer
-  (Proton Bridge; `loopback`) is spoken to in plain text, IMAP and SMTP,
-  whatever its port and security say. `try_servers` signs in to both
-  and lists the mailboxes, nothing sent; a refusal (`Refused`, which
-  server) carries a `Failed`: what kind of trouble it was (`Trouble`:
-  not found, no answer, port 143, no STARTTLS, TLS not agreed,
-  certificate, sign-in, other), the host, the English words and the
-  server's own reply, so Preferences says it in the person's language
-  and frames the right field. The sign-in (`signed_in`, in
-  the crate's root) reads CAPABILITY first (the greeting's where it
+  account's id). Each endpoint has its `Security`: IMAP is TLS on 993,
+  never STARTTLS (it has been attacked too often to be worth keeping);
+  SMTP is TLS or STARTTLS. `Security::Plain` ("None, this computer
+  only") is the person's explicit choice for a server on this computer
+  (Proton Bridge), IMAP and SMTP alike, and is refused for any other
+  host before a byte is sent (`plain_to`, `Trouble::PlainElsewhere`):
+  a host name never makes a connection plain by itself. The list is
+  read with its errors (`read_imap_accounts`: a file that can't be
+  parsed is an error, never an empty list to save over) and written
+  whole to a temporary file, synced and renamed into place;
+  `replace_imap_account` swaps the edited account for the old one in
+  that one write. `reach` names what an account reaches (host, port,
+  security and user name of its IMAP server): Mail's store keeps it
+  beside the account's files (`Store::keep_reach`) and forgets what it
+  kept when it changes, and the app and the service start the account's
+  worker and watches again then. `try_servers` signs in to both and
+  lists the mailboxes, nothing sent, and hears a stop flag between its
+  steps (`Trouble::Stopped`); a refusal (`Refused`, which server)
+  carries a `Failed`: what kind of trouble it was (`Trouble`: not
+  found, no answer, port 143, no STARTTLS, TLS not agreed, certificate,
+  sign-in, a control character in a user name or password, plain text
+  elsewhere, stopped, other), the host, the English words, the
+  server's own reply (`said`, its control characters and runs of
+  spaces collapsed and cut at 160 characters, as is any server text
+  shown or logged) and, for a certificate, the one refused
+  (`Failed::untrusted`), so Preferences says it in the person's
+  language and frames the right field. The sign-in (`signed_in`, in the
+  crate's root) takes the greeting case-blind, and a PREAUTH greeting
+  signs in nothing; it reads CAPABILITY first (the greeting's where it
   has one), sends ID where it's offered, then AUTHENTICATE PLAIN
   (SASL-IR, or the two-step form) else LOGIN, and never LOGIN under
   LOGINDISABLED (RFC 3501 6.2.3: PLAIN offered beside it is still
-  used). Mailbox names are modified UTF-7 on the wire
+  used). A password is sent exactly as typed (only Google's and
+  Fastmail's app passwords, shown in groups, lose their spaces:
+  `Auth::for_provider`), and a user name or password with a control
+  character in it is refused before anything is sent. SMTP offers only
+  the mechanisms the server advertises (`PLAIN`, else `LOGIN`; a token
+  by `XOAUTH2`, else `OAUTHBEARER`), and says which the server offers
+  where none fits. An IMAP account whose server keeps its own copy of
+  what's sent (`SentCopy::ServerKeeps`) needs no Sent folder to send,
+  and one whose copy can't be told apart is left uncopied rather than
+  filed twice. Mailbox names are modified UTF-7 on the wire
   (`utf7`); the roles of mailboxes without special-use flags come from
   their names in many languages (`data/mail/folder-names.json`:
   "Gesendete Objekte", "Éléments envoyés").
@@ -31656,7 +31681,13 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   Microsoft sign-in), the domain's own `autoconfig` file over HTTPS,
   its MX hosts against that list (a domain of one's own at
   mailbox.org), SRV records (RFC 6186), and last the usual names
-  greeted in parallel. Thunderbird's ISPDB isn't asked: asking sends
+  greeted in parallel. The autoconfig file is asked of the address's
+  domain alone (the address isn't sent), over HTTPS with at most three
+  redirects, each to HTTPS on a public address; its `emailProvider`
+  must name the address's domain. A server any step names on a private
+  or loopback address is left out (`public`, `public_ip`), and one the
+  domain's file or DNS names at another domain is shown with a warning
+  before anything is sent to it (`elsewhere`). Thunderbird's ISPDB isn't asked: asking sends
   the domain to Mozilla, and a copy would be a second list beside
   `providers.json` to keep current. A provider the steps miss is set up
   by hand, or added to `providers.json`. Each step is told (`Step`;
@@ -31664,11 +31695,20 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   them. A config's IMAP without SSL is left out. The network is a
   `Net` of closures, so the tests give it a world of their own.
   `dns` is a minimal MX and SRV resolver (UDP, TCP on truncation,
-  `/etc/resolv.conf`'s servers).
-- **`cert`**: a certificate pinned by its SHA-256 is accepted, else the
-  system's verdict stands; one refused is kept (`Untrusted`: host,
-  fingerprint, subject, issuer, expiry, and the pin it replaces) and
-  the error's words point to it, so Preferences can ask about it.
+  `/etc/resolv.conf`'s servers) that takes an answer only as RFC 5452
+  says: a response to a standard query with the same id, the question
+  asked (name, type, class IN), records owned by that name or a CNAME
+  reached from it, compression pointers followed only backwards, and
+  an answer still cut short after TCP taken as none.
+- **`cert`**: a certificate the person trusted, pinned by its SHA-256
+  for one endpoint (host and port), is accepted there as an exception;
+  a certificate the system trusts is accepted too, pin or not. One
+  refused travels with that attempt's error (`Failed::untrusted`:
+  `Untrusted`, with host, port, fingerprint, subject, issuer, expiry and
+  the pin it replaces), so Preferences asks about it and pins it for
+  that endpoint only, and only while the host and port typed are still
+  the ones that showed it. A pin goes when its endpoint's host, port or
+  security changes.
 - **`store`**: what's kept on this computer (`$XDG_DATA_HOME/olo/mail/`,
   `OLO_MAIL_STORE`): each account's mailboxes as last seen
   (`folders.json`: UIDVALIDITY, next UID) and each one's newest messages

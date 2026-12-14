@@ -85,11 +85,14 @@ impl Conn {
                 }
                 Stream::Plain(connect(host, port.parse().map_err(|_| "no port")?)?)
             }
-            // (One on this computer, as Proton Bridge is, in plain text:
-            // nothing sent to it leaves the computer.)
-            Submission::Remote(SmtpEndpoint { host, port, .. }) if crate::plain_here(host) => Stream::Plain(connect(host, *port)?),
+            // (Plain text, as the person chose for one on this computer,
+            // Proton Bridge: nothing sent to it leaves the computer.)
+            Submission::Remote(SmtpEndpoint { host, port, security: Security::Plain, .. }) => {
+                crate::plain_to(host)?;
+                Stream::Plain(connect(host, *port)?)
+            }
             Submission::Remote(SmtpEndpoint { host, port, security: Security::StartTls, .. }) => Stream::Plain(connect(host, *port)?),
-            Submission::Remote(SmtpEndpoint { host, port, security: Security::Tls, pinned }) => crate::tls(host, pinned.as_deref(), connect(host, *port)?)?,
+            Submission::Remote(SmtpEndpoint { host, port, security: Security::Tls, pinned }) => crate::tls(host, *port, pinned.as_deref(), connect(host, *port)?)?,
         };
         if let Stream::Plain(s) = &raw {
             s.set_read_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
@@ -161,12 +164,12 @@ impl Conn {
     }
 
     /// TLS over what was plain, after STARTTLS.
-    fn upgrade(self, host: &str, pinned: Option<&str>) -> Result<Conn, Failed> {
+    fn upgrade(self, host: &str, port: u16, pinned: Option<&str>) -> Result<Conn, Failed> {
         if !self.stream.buffer().is_empty() {
             return Err(Failed::from("the mail server spoke before TLS began"));
         }
         match self.stream.into_inner() {
-            Stream::Plain(s) => Ok(Conn { stream: BufReader::new(crate::tls(host, pinned, s)?), caps: Vec::new() }),
+            Stream::Plain(s) => Ok(Conn { stream: BufReader::new(crate::tls(host, port, pinned, s)?), caps: Vec::new() }),
             tls @ Stream::Tls(_) => Ok(Conn { stream: BufReader::new(tls), caps: Vec::new() }),
         }
     }
@@ -226,14 +229,16 @@ impl Failure {
 }
 
 /// Who signs in to send, and how they're named when the server refuses.
-struct Signer<'a> {
+struct Signer {
     user: String,
-    auth: &'a Auth,
+    /// As the provider's servers take it ([`Auth::for_provider`]).
+    auth: Auth,
     who: String,
 }
 
-impl<'a> Signer<'a> {
-    fn of(account: &Account, auth: &'a Auth) -> Signer<'a> {
+impl Signer {
+    fn of(account: &Account, auth: &Auth) -> Signer {
+        let auth = auth.clone().for_provider(account.provider);
         match account.provider {
             Provider::Imap => {
                 let servers = servers::servers_of(account);
@@ -284,7 +289,7 @@ pub fn send_at(at: &Submission, account: &Account, auth: &Auth, from: &str, to: 
 /// Whether `user` signs in to `at` with `auth`, nothing sent (setting an
 /// account up). `who`: the server's name in what's said. Blocking.
 pub fn check_at(at: &Submission, user: &str, auth: &Auth, who: &str) -> Result<(), Failed> {
-    let signer = Signer { user: user.to_owned(), auth, who: who.to_owned() };
+    let signer = Signer { user: user.to_owned(), auth: auth.clone(), who: who.to_owned() };
     let c = Conn::open(at)?;
     let mut c = greeted(at, c)?;
     signed_in(&signer, &mut c)?;
@@ -323,14 +328,12 @@ fn greeted(at: &Submission, mut c: Conn) -> Result<Conn, Failed> {
         return Err(format!("the mail server didn’t greet ({code} {said})").into());
     }
     c.hello()?;
-    if let Submission::Remote(SmtpEndpoint { host, port, security: Security::StartTls, pinned }) = at
-        && !crate::plain_here(host)
-    {
+    if let Submission::Remote(SmtpEndpoint { host, port, security: Security::StartTls, pinned }) = at {
         if !c.caps.iter().any(|l| l == "STARTTLS") {
             return Err(Failed::new(Trouble::NoStartTls, host, format!("{host} doesn’t offer STARTTLS on port {port}, so nothing was sent to it: use TLS on port 465 if it has it")));
         }
         c.ask("STARTTLS", &[220])?;
-        c = c.upgrade(host, pinned.as_deref())?;
+        c = c.upgrade(host, *port, pinned.as_deref())?;
         c.hello()?;
     }
     Ok(c)
@@ -341,22 +344,33 @@ fn greeted(at: &Submission, mut c: Conn) -> Result<Conn, Failed> {
 fn signed_in(signer: &Signer, c: &mut Conn) -> Result<(), Failed> {
     let refused = |e: String| -> Failed {
         if e.starts_with('5') || e.starts_with('4') {
-            Failed::new(Trouble::SignIn, &signer.who, format!("{} didn’t take the account’s sign-in for sending ({})", signer.who, e.trim())).saying(&e)
+            Failed::new(Trouble::SignIn, &signer.who, format!("{} didn’t take the account’s sign-in for sending ({})", signer.who, crate::tamed(&e))).saying(&e)
         } else {
             Failed::from(e)
         }
     };
+    crate::sendable(&signer.user, &signer.auth, &signer.who)?;
     let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s);
-    // (A server that says nothing of AUTH is asked PLAIN, as before.)
+    // (Only a way the server names in EHLO's AUTH: one that names none
+    // is asked nothing, and no password is sent.)
     let offers = c.said("AUTH").unwrap_or_default();
-    let offered = |m: &str| offers.is_empty() || offers.iter().any(|o| o == m);
+    let offered = |m: &str| offers.iter().any(|o| o == m);
+    let none = || {
+        Failed::new(
+            Trouble::Other,
+            &signer.who,
+            format!("{} offers no way to sign in for sending that Olo has (it offers {})", signer.who, if offers.is_empty() { "none".to_owned() } else { offers.join(", ") }),
+        )
+    };
     let user = &signer.user;
-    match signer.auth {
+    match &signer.auth {
         Auth::Token(token) => {
-            let (verb, said) = if offers.iter().any(|o| o == "OAUTHBEARER") && !offers.iter().any(|o| o == "XOAUTH2") {
+            let (verb, said) = if offered("XOAUTH2") {
+                ("XOAUTH2", b64(&format!("user={user}\x01auth=Bearer {token}\x01\x01")))
+            } else if offered("OAUTHBEARER") {
                 ("OAUTHBEARER", b64(&format!("n,a={user},\x01auth=Bearer {token}\x01\x01")))
             } else {
-                ("XOAUTH2", b64(&format!("user={user}\x01auth=Bearer {token}\x01\x01")))
+                return Err(none());
             };
             c.send(&format!("AUTH {verb} {said}"))?;
             let (code, why) = c.reply()?;
@@ -372,17 +386,16 @@ fn signed_in(signer: &Signer, c: &mut Conn) -> Result<(), Failed> {
                 _ => return Err(refused(format!("{code} {why}"))),
             }
         }
-        Auth::Password(password) => {
-            let pass: String = password.chars().filter(|c| !c.is_whitespace()).collect();
+        Auth::Password(pass) => {
             if offered("PLAIN") {
                 c.ask(&format!("AUTH PLAIN {}", b64(&format!("\0{user}\0{pass}"))), &[235]).map_err(refused)?;
             } else if offered("LOGIN") {
                 // (The name and the password each asked for in turn.)
                 c.ask("AUTH LOGIN", &[334]).map_err(refused)?;
                 c.ask(&b64(user), &[334]).map_err(refused)?;
-                c.ask(&b64(&pass), &[235]).map_err(refused)?;
+                c.ask(&b64(pass), &[235]).map_err(refused)?;
             } else {
-                return Err(Failed::new(Trouble::Other, &signer.who, format!("{} takes no password for sending (it offers {})", signer.who, offers.join(", "))));
+                return Err(none());
             }
         }
     }

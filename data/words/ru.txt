@@ -11374,9 +11374,6 @@ None yet: add one below, named by its extensions.
 None, or corp.example
 Оставьте пустым или укажите corp.example
 
-None, on this computer
-Нет, на этом компьютере
-
 None. An alert’s Ignore This Process adds one here.
 Нет. Чтобы добавить процесс, выберите в предупреждении «Игнорировать этот процесс».
 
@@ -12222,9 +12219,6 @@ Olo проверяет наличие новых выпусков каждый �
 
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo проверяет наличие новых выпусков через две минуты после запуска, а затем каждый час.
-
-Olo looks up the servers. Nothing is sent to them until you add the account.
-Olo ищет серверы. Им ничего не отправляется, пока вы не добавите учётную запись.
 
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo на этом хосте ({}) хранит экраны всех агентов в папке учётной записи. Загружает Olo (с проверкой контрольной суммы, без обоев и Chrome) в ~/.local/share/olo/desktop от имени {}. Пока работает экран, ничего не заменяется.
@@ -15577,9 +15571,6 @@ Server delivers at
 Server:
 Сервер:
 
-Servers
-Серверы
-
 Servers of Your Own
 Свои серверы
 
@@ -16474,9 +16465,6 @@ Some of what changed takes effect only once the computer starts again.
 Some of what was inside was removed.
 Часть содержимого была удалена.
 
-Some providers need an app password for Olo instead. Their help pages explain how.
-Некоторые провайдеры требуют вместо этого пароль приложения для Olo. На их страницах справки сказано, как его создать.
-
 Some room
 Небольшой интервал
 
@@ -17160,9 +17148,6 @@ TLS couldn't be set up: {}
 
 TLS opened in
 Время установки TLS
-
-TLS, always
-TLS, всегда
 
 TOML
 TOML
@@ -19494,9 +19479,6 @@ Type the PIN for “{}” (often 0000).
 
 Type the account’s password.
 Введите пароль учётной записи.
-
-Type the address and password, then click Continue.
-Введите адрес и пароль и нажмите «Продолжить».
 
 Type the code “{}” shows on its screen.
 Введите код с экрана устройства «{}».
@@ -30471,3 +30453,51 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 Нет драйвера для встроенных динамиков и микрофонов
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+Добавьте учётную запись Google, Fastmail или IMAP, чтобы читать её почту здесь.
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+Нет, только этот компьютер
+
+{} didn’t take the user name and password.
+{} не принял имя пользователя и пароль.
+
+The user name or password has a line break or another control character in it. Type it again.
+В имени пользователя или пароле есть перевод строки или другой управляющий символ. Введите его снова.
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} не на этом компьютере. Olo обходится без защиты только для сервера на этом компьютере.
+
+Type the address, then click Continue.
+Введите адрес и нажмите «Продолжить».
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo спрашивает настройки почты у домена адреса, никогда не передавая весь адрес. Серверам ничего не отправляется, пока вы не добавите учётную запись.
+
+These servers are at {}, not at your address’s domain.
+Эти серверы находятся на {}, а не в домене вашего адреса.
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+Добавляйте учётную запись, только если это ваш почтовый провайдер. Им пока ничего не отправлено.
+
+{} isn’t on this computer.
+{} не на этом компьютере.
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+Выберите TLS для сервера в другом месте. «Нет» только для сервера на этом компьютере.
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+Выберите TLS или STARTTLS для сервера в другом месте. «Нет» только для сервера на этом компьютере.
+
+Type the password again.
+Введите пароль снова.
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+Изменился адрес, сервер или имя пользователя, поэтому Olo не отправляет туда сохранённый пароль.

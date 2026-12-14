@@ -11278,9 +11278,6 @@ None yet: add one below, named by its extensions.
 None, or corp.example
 खाली छोड़ें या corp.example लिखें
 
-None, on this computer
-कोई नहीं, इसी कंप्यूटर पर
-
 None. An alert’s Ignore This Process adds one here.
 कोई नहीं। चेतावनी में “यह प्रक्रिया अनदेखी करें” चुनने से वह यहाँ जुड़ जाएगी।
 
@@ -12126,9 +12123,6 @@ Olo हर घंटे नया संस्करण खोजता है�
 
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo शुरू होने के दो मिनट बाद और फिर हर घंटे नया संस्करण खोजता है।
-
-Olo looks up the servers. Nothing is sent to them until you add the account.
-Olo सर्वर खोजता है। जब तक आप खाता नहीं जोड़ते, उन्हें कुछ नहीं भेजा जाता।
 
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 इस होस्ट पर Olo ({}) सभी एजेंटों की स्क्रीन खाते के फ़ोल्डर में रखता है. Olo (चेकसम जाँच के साथ, वॉलपेपर या Chrome के बिना) को ~/.local/share/olo/desktop में {} के रूप में डाउनलोड करता है. कोई स्क्रीन चलते समय कुछ नहीं बदला जाता.
@@ -15463,9 +15457,6 @@ Server delivers at
 Server:
 सर्वर:
 
-Servers
-सर्वर
-
 Servers of Your Own
 अपने सर्वर
 
@@ -16360,9 +16351,6 @@ Some of what changed takes effect only once the computer starts again.
 Some of what was inside was removed.
 अंदर की कुछ चीज़ें हटा दी गईं।
 
-Some providers need an app password for Olo instead. Their help pages explain how.
-कुछ प्रदाता इसके बजाय Olo के लिए ऐप पासवर्ड माँगते हैं। उनके सहायता पेज बताते हैं कि कैसे।
-
 Some room
 कुछ जगह
 
@@ -17038,9 +17026,6 @@ TLS कनेक्शन नहीं बना: {}
 
 TLS opened in
 TLS कनेक्शन का समय
-
-TLS, always
-TLS, हमेशा
 
 TOML
 TOML
@@ -19338,9 +19323,6 @@ Type the PIN for “{}” (often 0000).
 
 Type the account’s password.
 खाते का पासवर्ड टाइप करें।
-
-Type the address and password, then click Continue.
-पता और पासवर्ड टाइप करें, फिर जारी रखें पर क्लिक करें।
 
 Type the code “{}” shows on its screen.
 “{}” की स्क्रीन पर दिख रहा कोड लिखें।
@@ -29915,3 +29897,51 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 बिल्ट-इन स्पीकर और माइक्रोफ़ोन का ड्राइवर नहीं है
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+यहाँ मेल पढ़ने के लिए Google, Fastmail या IMAP खाता जोड़ें।
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+कोई नहीं, केवल यह कंप्यूटर
+
+{} didn’t take the user name and password.
+{} ने उपयोगकर्ता नाम और पासवर्ड स्वीकार नहीं किया।
+
+The user name or password has a line break or another control character in it. Type it again.
+उपयोगकर्ता नाम या पासवर्ड में लाइन ब्रेक या कोई और नियंत्रण वर्ण है। इसे फिर से टाइप करें।
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} इस कंप्यूटर पर नहीं है। Olo सुरक्षा के बिना केवल इस कंप्यूटर के सर्वर से जुड़ता है।
+
+Type the address, then click Continue.
+पता टाइप करें, फिर जारी रखें पर क्लिक करें।
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo पते के डोमेन से उसकी मेल सेटिंग पूछता है, पूरा पता कभी नहीं भेजता। जब तक आप खाता नहीं जोड़ते, सर्वरों को कुछ नहीं भेजा जाता।
+
+These servers are at {}, not at your address’s domain.
+ये सर्वर {} पर हैं, आपके पते के डोमेन पर नहीं।
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+खाता तभी जोड़ें जब यह आपका मेल प्रदाता हो। उन्हें अभी तक कुछ नहीं भेजा गया है।
+
+{} isn’t on this computer.
+{} इस कंप्यूटर पर नहीं है।
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+कहीं और के सर्वर के लिए TLS चुनें। “कोई नहीं” केवल इस कंप्यूटर के सर्वर के लिए है।
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+कहीं और के सर्वर के लिए TLS या STARTTLS चुनें। “कोई नहीं” केवल इस कंप्यूटर के सर्वर के लिए है।
+
+Type the password again.
+पासवर्ड फिर से टाइप करें।
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+पता, कोई सर्वर या उपयोगकर्ता नाम बदल गया है, इसलिए Olo सहेजा गया पासवर्ड वहाँ नहीं भेजता।

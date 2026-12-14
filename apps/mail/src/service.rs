@@ -122,6 +122,9 @@ pub fn run() -> std::process::ExitCode {
     let _watch = watch_changes(&store, olo_mail::watched(), tx.clone());
     let mut lives: HashMap<String, Live> = HashMap::new();
     let mut workers: HashMap<String, Worker> = HashMap::new();
+    // (What each was started for: an account changed to another server
+    // gets new ones, the old let go of.)
+    let mut reaches: HashMap<String, Option<String>> = HashMap::new();
     let mut accounts: Vec<Account> = Vec::new();
     // Snoozes being woken (not again till they're answered), and those
     // whose waking went wrong (tried again after a while).
@@ -132,9 +135,11 @@ pub fn run() -> std::process::ExitCode {
         if fresh {
             fresh = false;
             accounts = olo_mail::accounts();
-            let ids: Vec<String> = accounts.iter().map(Account::id).collect();
-            lives.retain(|a, _| ids.contains(a));
-            workers.retain(|a, _| ids.contains(a));
+            let now: HashMap<String, Option<String>> = accounts.iter().map(|a| (a.id(), olo_mail::servers::reach(a))).collect();
+            let same = |a: &String| now.get(a).is_some_and(|r| reaches.get(a) == Some(r));
+            lives.retain(|a, _| same(a));
+            workers.retain(|a, _| same(a));
+            reaches = now;
             for a in &accounts {
                 let id = a.id();
                 if !lives.contains_key(&id) {

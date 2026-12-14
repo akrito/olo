@@ -11278,9 +11278,6 @@ Nessuno ancora. Aggiungi un tipo qui sotto indicando le estensioni.
 None, or corp.example
 Nessuno oppure corp.example
 
-None, on this computer
-Nessuna, su questo computer
-
 None. An alert’s Ignore This Process adds one here.
 Nessuno. Per aggiungere un processo, scegli Ignora questo processo in un avviso.
 
@@ -12126,9 +12123,6 @@ Olo cerca nuove versioni ogni ora.
 
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo cerca nuove versioni due minuti dopo l’avvio e poi ogni ora.
-
-Olo looks up the servers. Nothing is sent to them until you add the account.
-Olo cerca i server. Non viene inviato loro nulla finché non aggiungi l’account.
 
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo su questo host ({}) tiene gli schermi di tutti gli agenti nella cartella dell’account. Scarica Olo (con verifica checksum, senza sfondi né Chrome) in ~/.local/share/olo/desktop come {}. Nulla viene sostituito mentre uno schermo è attivo.
@@ -15463,9 +15457,6 @@ Velocità di invio del server
 Server:
 Server:
 
-Servers
-Server
-
 Servers of Your Own
 Server personali
 
@@ -16360,9 +16351,6 @@ Alcune modifiche avranno effetto solo dopo il riavvio del computer.
 Some of what was inside was removed.
 Parte del contenuto è stata rimossa.
 
-Some providers need an app password for Olo instead. Their help pages explain how.
-Alcuni provider chiedono invece una password per l’app per Olo. Le loro pagine di aiuto spiegano come.
-
 Some room
 Un po’ di spazio
 
@@ -17038,9 +17026,6 @@ Impossibile stabilire la connessione TLS: {}
 
 TLS opened in
 Connessione TLS in
-
-TLS, always
-TLS, sempre
 
 TOML
 TOML
@@ -19338,9 +19323,6 @@ Inserisci il PIN di “{}” (spesso è 0000).
 
 Type the account’s password.
 Digita la password dell’account.
-
-Type the address and password, then click Continue.
-Digita indirizzo e password, poi fai clic su Continua.
 
 Type the code “{}” shows on its screen.
 Inserisci il codice che appare sullo schermo di “{}”.
@@ -29917,3 +29899,51 @@ Nel frattempo puoi ascoltare l’audio tramite Bluetooth, USB e HDMI.
 
 The built-in speakers and microphones have no driver
 Manca il driver per gli altoparlanti e i microfoni integrati
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+Aggiungi un account Google, Fastmail o IMAP per leggerne qui la posta.
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+Nessuna, solo questo computer
+
+{} didn’t take the user name and password.
+{} non ha accettato nome utente e password.
+
+The user name or password has a line break or another control character in it. Type it again.
+Il nome utente o la password contiene un a capo o un altro carattere di controllo. Digitalo di nuovo.
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} non è su questo computer. Olo rinuncia alla sicurezza solo per un server su questo computer.
+
+Type the address, then click Continue.
+Digita l’indirizzo, poi fai clic su Continua.
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo chiede le impostazioni di posta al dominio dell’indirizzo, mai l’indirizzo intero. Ai server non viene inviato nulla finché non aggiungi l’account.
+
+These servers are at {}, not at your address’s domain.
+Questi server si trovano su {}, non sul dominio del tuo indirizzo.
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+Aggiungi l’account solo se questo è il tuo provider di posta. Finora non è stato inviato loro nulla.
+
+{} isn’t on this computer.
+{} non è su questo computer.
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+Scegli TLS per un server altrove. «Nessuna» è solo per uno su questo computer.
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+Scegli TLS o STARTTLS per un server altrove. «Nessuna» è solo per uno su questo computer.
+
+Type the password again.
+Digita di nuovo la password.
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+L’indirizzo, un server o un nome utente è cambiato, quindi Olo non vi invia la password salvata.

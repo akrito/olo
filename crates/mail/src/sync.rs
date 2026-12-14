@@ -174,6 +174,11 @@ pub fn sync(account: &Account, store: &Store, cancel: &AtomicBool, progress: &mu
 /// open (for IDLE).
 pub fn sync_in(s: &mut Session, account: &Account, store: &Store, only: Option<&[Role]>, cancel: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<Synced, String> {
     let id = account.id();
+    // (Kept from another server, before the account was changed to this
+    // one: let go of, not read as this server's.)
+    if let Some(reach) = crate::servers::reach(account) {
+        store.keep_reach(&id, &reach);
+    }
     let kept_folders = store.folders(&id);
     let first = kept_folders.is_empty();
     let listed = only.is_none() || first;
@@ -800,10 +805,24 @@ pub struct Replacing {
 /// server says.
 pub fn append_in(s: &mut Session, account: &Account, store: &Store, role: Role, raw: &[u8], flags: &[&str], replacing: Option<&Replacing>) -> Result<Option<crate::store::OnServer>, String> {
     let id = account.id();
+    // (A server that files what it sends itself needs no Sent of Olo's
+    // finding: nothing is put there.)
+    if role == Role::Sent && sent_copy(account) == crate::SentCopy::ServerKeeps {
+        return Ok(None);
+    }
     let folder = store.folders(&id).into_iter().find(|f| f.role == role).map(|f| f.name).ok_or_else(|| format!("{} has no {role:?} mailbox", account.address))?;
     let mid = mime::read(raw).id;
-    if role == Role::Sent && server_filed(s, account, &folder, &mid) {
-        return Ok(None);
+    if role == Role::Sent {
+        match server_filed(s, account, &folder, &mid) {
+            Filed::No => {}
+            Filed::Yes => return Ok(None),
+            // (Sent couldn't be looked in: a copy put there might be its
+            // second, so none is. Said in the log.)
+            Filed::Unknown(e) => {
+                tracing::warn!("mail: couldn’t look in {} for what was sent ({e}); no copy put there", account.address);
+                return Ok(None);
+            }
+        }
     }
     let mut put = s.append(&folder, flags, raw)?;
     // (No APPENDUID: found by its Message-ID, where it's the only one of
@@ -869,27 +888,53 @@ pub fn append_in(s: &mut Session, account: &Account, store: &Store, role: Role, 
 /// ends it is the server's word, the time running out, or the
 /// connection shut from another thread ([`Session::stopper`]), and then
 /// the copy is put there. Blocking.
-fn server_filed(s: &mut Session, account: &Account, sent: &str, mid: &str) -> bool {
-    match crate::servers::servers_of(account).map_or(crate::SentCopy::Append, |v| v.sent_copy) {
-        crate::SentCopy::Append => false,
-        crate::SentCopy::ServerKeeps => true,
+fn server_filed(s: &mut Session, account: &Account, sent: &str, mid: &str) -> Filed {
+    match sent_copy(account) {
+        crate::SentCopy::Append => Filed::No,
+        crate::SentCopy::ServerKeeps => Filed::Yes,
         crate::SentCopy::Detect => {
             if mid.is_empty() {
-                return false;
+                return Filed::No;
             }
             let wanted = format!("HEADER Message-ID {}", crate::quoted(&format!("<{mid}>")));
-            let there = |s: &mut Session| s.open_box(sent, true).is_ok() && s.search(&wanted).is_ok_and(|found| !found.is_empty());
+            let look = |s: &mut Session| -> Result<bool, String> {
+                s.open_box(sent, true)?;
+                Ok(!s.search(&wanted)?.is_empty())
+            };
             let until = Instant::now() + FILED_WITHIN;
-            while !there(s) {
+            loop {
+                match look(s) {
+                    Ok(true) => return Filed::Yes,
+                    Ok(false) => {}
+                    Err(e) => return Filed::Unknown(e),
+                }
                 // (Time up, or the connection gone: one last look, for a
                 // copy filed while the wait began.)
                 if !matches!(s.wait(until), Ok(true)) {
-                    return there(s);
+                    return match look(s) {
+                        Ok(true) => Filed::Yes,
+                        Ok(false) => Filed::No,
+                        Err(e) => Filed::Unknown(e),
+                    };
                 }
             }
-            true
         }
     }
+}
+
+/// What Mail found of a message just sent in Sent.
+enum Filed {
+    /// The server filed it: no copy is put there.
+    Yes,
+    /// It isn't there: a copy is put there.
+    No,
+    /// Sent couldn't be opened or searched: not known.
+    Unknown(String),
+}
+
+/// What becomes of a copy of what `account` sends.
+fn sent_copy(account: &Account) -> crate::SentCopy {
+    crate::servers::servers_of(account).map_or(crate::SentCopy::Append, |v| v.sent_copy)
 }
 
 /// How long Mail waits for a server to file a sent message in Sent

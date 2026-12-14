@@ -674,8 +674,7 @@ fn ui_lint_rex_windows() {
 }
 
 /// Add an IMAP Account in each of its states. (Every field is there in
-/// all of them, so it is one height in each: Michael, 2026-12-12, of the
-/// form that grew as it went.)
+/// all of them, so it is one height in each and the window never jumps.)
 #[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_imap_dialog() {

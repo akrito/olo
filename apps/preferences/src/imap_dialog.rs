@@ -1,19 +1,22 @@
 //! Add an IMAP Account: the dialog the IMAP tab opens (`imap.rs`), for a
 //! new account or, filled in, for one to change. Every field is there
 //! from the start and none comes or goes, so the dialog is as tall in
-//! every state (Michael, 2026-12-12: the form that grew with each step
-//! made the window jump). Its one status block, three lines at the top of
+//! every state and the window never jumps. Its one status block, three lines at the top of
 //! Servers, says whatever there is to say: what Olo is asking, where the
 //! settings came from, or the one thing to put right (the field it's
 //! about framed in red).
 //!
 //! Continue finds the address's servers (`olo_mail::discover`, on a
-//! worker, each step told and Stop heard); nothing is signed in to then.
-//! Add Account signs in to both servers (`olo_mail::servers::try_servers`,
-//! nothing sent), and only then is the password kept in the login keyring
-//! and the account in Mail's list, which the tab follows. A certificate
-//! the system doesn't vouch for is asked about in an alert over the
-//! dialog, its fingerprint shown, Cancel its default button.
+//! worker, each step told and Stop heard); it needs the address alone,
+//! and nothing is signed in to then. Add Account signs in to both
+//! servers (`olo_mail::servers::try_servers`, nothing sent), and only
+//! then is the password kept in the login keyring and the account in
+//! Mail's list, which the tab follows. A saved password goes only to the
+//! servers and user names it was saved for: change any of them, or the
+//! address, and it's typed again. A certificate the system doesn't vouch
+//! for is asked about in an alert over the dialog, its fingerprint
+//! shown, Cancel its default button, and trusted for that one server and
+//! port only.
 
 use std::sync::{
     Arc,
@@ -79,7 +82,7 @@ impl MadeUp {
 
 /// One of the two servers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Which {
+pub(crate) enum Which {
     Incoming,
     Outgoing,
 }
@@ -119,6 +122,56 @@ impl ServerFields {
 
     fn all(&self) -> [&Child<TextField>; 3] {
         [&self.host, &self.port, &self.user]
+    }
+}
+
+/// A certificate the person trusted, for the server, port and security
+/// that showed it: it goes with that endpoint, and with no other typed
+/// or chosen since.
+#[derive(Clone, Debug, PartialEq)]
+struct Pin {
+    host: String,
+    port: u16,
+    security: Security,
+    sha256: String,
+}
+
+impl Pin {
+    /// The fingerprint, where the endpoint is still the one it was
+    /// trusted for.
+    fn for_endpoint(pin: &Option<Pin>, host: &str, port: u16, security: Security) -> Option<String> {
+        pin.as_ref().filter(|p| p.host.eq_ignore_ascii_case(host) && p.port == port && p.security == security).map(|p| p.sha256.clone())
+    }
+}
+
+/// The password a sign-in uses.
+enum Pass {
+    /// Typed now.
+    Typed(String),
+    /// The one kept for the account of this id, sent to the very servers
+    /// and user names it was kept for.
+    Kept(String),
+}
+
+/// Why there's no password to sign in with.
+enum NoPass {
+    /// None typed, and none kept.
+    Missing,
+    /// One kept, but the servers, user names or address changed since.
+    Again,
+}
+
+/// The security a server menu offers, in its order: IMAP's (TLS, or
+/// none for a server on this computer) and SMTP's.
+const IMAP_SECURITY: [Security; 2] = [Security::Tls, Security::Plain];
+const SMTP_SECURITY: [Security; 3] = [Security::Tls, Security::StartTls, Security::Plain];
+
+/// A security choice in words.
+fn security_said(s: Security) -> &'static str {
+    match s {
+        Security::Tls => "TLS",
+        Security::StartTls => "STARTTLS",
+        Security::Plain => "None, this computer only",
     }
 }
 
@@ -163,7 +216,10 @@ impl Status {
 
     /// Before anything's done.
     fn start() -> Status {
-        Status::said(words::tr("Type the address and password, then click Continue."), words::tr("Olo looks up the servers. Nothing is sent to them until you add the account."))
+        Status::said(
+            words::tr("Type the address, then click Continue."),
+            words::tr("Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account."),
+        )
     }
 
     /// Finding the servers, at `step`.
@@ -178,6 +234,16 @@ impl Status {
             _ => words::tr("Check them, then add the account. Nothing has been sent to them yet.").into(),
         };
         Status::said(source(from), sub)
+    }
+
+    /// Servers found at another domain than the address's: said before
+    /// anything is sent to them.
+    fn foreign(host: &str) -> Status {
+        Status {
+            main: olo_kit::tr!("These servers are at {}, not at your address’s domain.", host),
+            sub: words::tr("Add the account only if this is your mail provider. Nothing has been sent to them yet.").into(),
+            wrong: true,
+        }
     }
 
     /// Signing in to both, starting with `host`.
@@ -206,15 +272,16 @@ fn step_said(step: &Step) -> String {
 }
 
 pub enum DialogMsg {
-    Step(Step),
-    Found(Found),
+    /// A step of the search of that number: one stopped since is let go of.
+    Step(u64, Step),
+    Found(u64, Found),
     /// Both servers tried, for the try of that number (None: no
     /// password, typed or kept). One stopped since is let go of.
     Tried(u64, Option<Result<usize, Refused>>),
     /// The account and its password kept, or why not.
     Kept(Result<(), String>),
-    /// The certificate asked about: trusted, or not.
-    Trust(Untrusted, bool),
+    /// The certificate a server showed, asked about: trusted, or not.
+    Trust(Which, Untrusted, bool),
 }
 
 pub struct ImapDialog {
@@ -223,6 +290,8 @@ pub struct ImapDialog {
     password: Child<TextField>,
     incoming: ServerFields,
     outgoing: ServerFields,
+    /// How each server is spoken to.
+    imap_security: Security,
     security: Security,
     stage: Stage,
     status: Status,
@@ -231,15 +300,22 @@ pub struct ImapDialog {
     wrong: Option<Field>,
     /// The account changed (its id), where it's one kept.
     editing: Option<String>,
+    /// That account as it was kept: its saved password goes only to
+    /// these servers and user names.
+    kept: Option<ImapAccount>,
     /// Who keeps a copy of what's sent, and the certificates trusted for
-    /// each server, as found or kept.
+    /// each server, as found, kept or trusted here.
     sent_copy: SentCopy,
-    pinned: (Option<String>, Option<String>),
+    pins: (Option<Pin>, Option<Pin>),
     /// Where its provider makes app passwords.
     app_passwords: Option<String>,
+    /// The search under way's stop, and its number: Stop moves it on, so
+    /// what one stopped finds is let go of when it comes.
     stop: Arc<AtomicBool>,
-    /// Which try at signing in is the one waited for: Stop moves it on,
-    /// so the answer of one stopped is let go of when it comes.
+    look: u64,
+    /// The try at signing in under way's stop, and its number, as for
+    /// the search: Stop begins no step after the one under way.
+    trying: Arc<AtomicBool>,
     attempt: u64,
 }
 
@@ -257,7 +333,7 @@ impl ImapDialog {
                 let f = f.name(name).hint(hint).password(password);
                 if narrow { f.may_shorten() } else { f }
             });
-            cx.subscribe(&f, |v: &mut ImapDialog, e: &TextFieldEvent, cx| match e {
+            cx.subscribe(&f, move |v: &mut ImapDialog, e: &TextFieldEvent, cx| match e {
                 TextFieldEvent::Entered => v.go(cx),
                 TextFieldEvent::Changed => {
                     // (What was wrong is put right as it's typed over:
@@ -271,6 +347,17 @@ impl ImapDialog {
                         v.stage = Stage::Start;
                         v.status = Status::start();
                         v.enable(cx);
+                    }
+                    // (Another address: what was found or trusted for
+                    // the last one goes, and a new account looks again.)
+                    if name == "Address" && !v.stage.busy() {
+                        v.pins = (None, None);
+                        v.app_passwords = None;
+                        if v.stage == Stage::Ready && v.editing.is_none() {
+                            v.stage = Stage::Start;
+                            v.status = Status::start();
+                            v.enable(cx);
+                        }
                     }
                     cx.invalidate();
                 }
@@ -289,16 +376,20 @@ impl ImapDialog {
             password,
             incoming,
             outgoing,
+            imap_security: Security::Tls,
             security: Security::Tls,
             stage: Stage::Start,
             status: Status::start(),
             before: Status::default(),
             wrong: None,
             editing: None,
+            kept: None,
             sent_copy: SentCopy::Detect,
-            pinned: (None, None),
+            pins: (None, None),
             app_passwords: None,
             stop: Arc::new(AtomicBool::new(false)),
+            look: 0,
+            trying: Arc::new(AtomicBool::new(false)),
             attempt: 0,
         };
         let kept = editing.as_ref().and_then(|id| servers::imap_accounts().into_iter().find(|a| a.account().is(id)));
@@ -309,6 +400,7 @@ impl ImapDialog {
                 d.address.update(cx, |f, cx| f.set_text(a.address.clone(), cx));
                 d.password.update(cx, |f, cx| f.set_hint(words::tr("unchanged: the one in the keyring"), cx));
                 d.fill(&a.servers, cx);
+                d.kept = Some(a);
                 d.stage = Stage::Ready;
                 d.status = Status::editing();
                 d.name.focus(cx);
@@ -327,7 +419,7 @@ impl ImapDialog {
         let address = "ada.lovelace@analytical-engine.example";
         d.address.update(cx, |f, cx| f.set_text(address, cx));
         let found = Servers {
-            imap: Endpoint { host: "imap.analytical-engine.example".into(), port: servers::IMAPS, pinned: None },
+            imap: Endpoint { host: "imap.analytical-engine.example".into(), port: servers::IMAPS, security: Security::Tls, pinned: None },
             smtp: SmtpEndpoint { host: "smtp.analytical-engine.example".into(), port: servers::SUBMISSION, security: Security::StartTls, pinned: None },
             username: address.into(),
             smtp_username: None,
@@ -385,9 +477,11 @@ impl ImapDialog {
         set(&self.outgoing.host, servers.smtp.host.clone(), cx);
         set(&self.outgoing.port, servers.smtp.port.to_string(), cx);
         set(&self.outgoing.user, servers.smtp_user().to_owned(), cx);
+        self.imap_security = servers.imap.security;
         self.security = servers.smtp.security;
         self.sent_copy = servers.sent_copy;
-        self.pinned = (servers.imap.pinned.clone(), servers.smtp.pinned.clone());
+        let pin = |host: &str, port: u16, security: Security, sha: &Option<String>| sha.clone().map(|sha256| Pin { host: host.to_owned(), port, security, sha256 });
+        self.pins = (pin(&servers.imap.host, servers.imap.port, servers.imap.security, &servers.imap.pinned), pin(&servers.smtp.host, servers.smtp.port, servers.smtp.security, &servers.smtp.pinned));
     }
 
     /// Each field on or off, as the stage has them.
@@ -424,29 +518,53 @@ impl ImapDialog {
         self.wrong = field;
     }
 
-    /// Continue: the address's servers looked for, on a worker.
+    /// Continue: the address's servers looked for, on a worker. The
+    /// address alone is needed: the password is asked for when the
+    /// account is added.
     fn look(&mut self, cx: &mut Cx<Self>) {
         let address = self.text(&self.address, cx);
         if !address.contains('@') || !address.rsplit_once('@').is_some_and(|(l, d)| !l.is_empty() && d.contains('.')) {
             self.problem(Some(Field::Address), words::tr("Type the whole address."), words::tr("It looks like name@example.org."));
             return;
         }
-        if self.password.read(cx).text().is_empty() {
-            self.problem(Some(Field::Password), words::tr("Type the account’s password."), words::tr("Some providers need an app password for Olo instead. Their help pages explain how."));
-            return;
-        }
         self.stage = Stage::Looking;
         self.status = Status::looking(&olo_kit::tr!("Looking for {}’s mail servers…", address));
         self.stop = Arc::new(AtomicBool::new(false));
+        self.look += 1;
         self.enable(cx);
-        let (stop, send) = (self.stop.clone(), cx.messenger());
+        let (stop, send, n) = (self.stop.clone(), cx.messenger(), self.look);
         std::thread::spawn(move || {
             let net = discover::Net::real();
             let found = discover::discover(&address, &net, &stop, &mut |step| {
-                send.send(DialogMsg::Step(step));
+                send.send(DialogMsg::Step(n, step));
             });
-            send.send(DialogMsg::Found(found));
+            send.send(DialogMsg::Found(n, found));
         });
+    }
+
+    /// Cancel or Escape: whatever is under way stopped and the dialog
+    /// closed; not while the account is being kept.
+    fn cancel(&mut self, cx: &mut Cx<Self>) {
+        if self.stage == Stage::Saving {
+            return;
+        }
+        self.stop.store(true, Ordering::SeqCst);
+        self.trying.store(true, Ordering::SeqCst);
+        cx.close_window();
+    }
+
+    /// Stop while looking: back to the start at once, and whatever the
+    /// search finds after let go of.
+    fn stop_looking(&mut self, cx: &mut Cx<Self>) {
+        if self.stage != Stage::Looking {
+            return;
+        }
+        self.stop.store(true, Ordering::SeqCst);
+        self.look += 1;
+        self.stage = Stage::Start;
+        self.status = Status::start();
+        self.enable(cx);
+        cx.invalidate();
     }
 
     /// What's typed, as servers: None, and the problem said, where a field
@@ -465,9 +583,18 @@ impl ImapDialog {
             self.problem(Some(at(Which::Incoming, Part::Port)), words::tr("Type the incoming server’s port."), words::tr("IMAP over TLS is on port 993."));
             return None;
         };
-        // (Proton Bridge on this computer takes 143 and is spoken to in
-        // plain text: only a server elsewhere would want STARTTLS there.)
-        if in_port == 143 && !olo_mail::loopback(&in_host) {
+        // (Plain text, "None", only to this computer: Proton Bridge.)
+        if self.imap_security == Security::Plain && !olo_mail::loopback(&in_host) {
+            self.problem(
+                Some(at(Which::Incoming, Part::Host)),
+                olo_kit::tr!("{} isn’t on this computer.", in_host),
+                words::tr("Choose TLS for a server elsewhere. “None” is only for one on this computer."),
+            );
+            return None;
+        }
+        // (Proton Bridge takes 143 in plain text, as chosen: a server
+        // over TLS there would want STARTTLS.)
+        if in_port == 143 && self.imap_security != Security::Plain {
             self.problem(
                 Some(at(Which::Incoming, Part::Port)),
                 words::tr("Port 143 wants STARTTLS, which Olo doesn’t use for IMAP."),
@@ -483,40 +610,66 @@ impl ImapDialog {
             self.problem(Some(at(Which::Outgoing, Part::Port)), words::tr("Type the outgoing server’s port."), words::tr("465 with TLS, or 587 with STARTTLS."));
             return None;
         };
+        if self.security == Security::Plain && !olo_mail::loopback(&out_host) {
+            self.problem(
+                Some(at(Which::Outgoing, Part::Host)),
+                olo_kit::tr!("{} isn’t on this computer.", out_host),
+                words::tr("Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer."),
+            );
+            return None;
+        }
         if in_user.is_empty() {
             self.problem(Some(at(Which::Incoming, Part::User)), words::tr("Type the user name the incoming server takes."), words::tr("Most take the whole address."));
             return None;
         }
         let username = in_user;
         let out_user = if out_user.is_empty() { username.clone() } else { out_user };
+        // (A certificate trusted goes with the server and port it was
+        // trusted for, and none with a server in plain text.)
+        let (in_pin, out_pin) = (Pin::for_endpoint(&self.pins.0, &in_host, in_port, self.imap_security), Pin::for_endpoint(&self.pins.1, &out_host, out_port, self.security));
         Some(Servers {
-            imap: Endpoint { host: in_host, port: in_port, pinned: self.pinned.0.clone() },
-            smtp: SmtpEndpoint { host: out_host, port: out_port, security: self.security, pinned: self.pinned.1.clone() },
+            imap: Endpoint { host: in_host, port: in_port, security: self.imap_security, pinned: in_pin },
+            smtp: SmtpEndpoint { host: out_host, port: out_port, security: self.security, pinned: out_pin },
             smtp_username: (out_user != username).then_some(out_user),
             username,
             sent_copy: self.sent_copy,
         })
     }
 
-    /// What gives the password to sign in with, on a worker: the one
-    /// typed, or, changing an account and none typed, the one kept
-    /// (the keyring is asked off the UI thread). None where there's
-    /// neither to ask.
-    fn password_of(&self, cx: &Cx<Self>) -> Option<impl FnOnce() -> Option<String> + Send + 'static> {
+    /// The password to sign in to `servers` with: the one typed, or,
+    /// changing an account and none typed, the one kept, only where the
+    /// address, the servers and the user names are the ones it was kept
+    /// for (a saved password is never sent anywhere new).
+    fn password_of(&self, servers: &Servers, address: &str, cx: &Cx<Self>) -> Result<Pass, NoPass> {
         let typed = self.password.read(cx).text().to_owned();
-        let kept = self.editing.clone();
-        if typed.is_empty() && kept.is_none() {
-            return None;
+        if !typed.is_empty() {
+            return Ok(Pass::Typed(typed));
         }
-        Some(move || if typed.is_empty() { kept.as_deref().and_then(olo_mail::password) } else { Some(typed) })
+        let (Some(id), Some(kept)) = (&self.editing, &self.kept) else { return Err(NoPass::Missing) };
+        let (was, now) = (&kept.servers, servers);
+        let same_imap = was.imap.host.eq_ignore_ascii_case(&now.imap.host) && was.imap.port == now.imap.port && was.imap.security == now.imap.security;
+        let same_smtp = was.smtp.host.eq_ignore_ascii_case(&now.smtp.host) && was.smtp.port == now.smtp.port && was.smtp.security == now.smtp.security;
+        let same_users = was.username == now.username && was.smtp_user() == now.smtp_user();
+        if kept.address.eq_ignore_ascii_case(address) && same_imap && same_smtp && same_users { Ok(Pass::Kept(id.clone())) } else { Err(NoPass::Again) }
+    }
+
+    /// No password to sign in with, said.
+    fn no_password(&mut self, why: NoPass) {
+        match why {
+            NoPass::Missing => self.problem(Some(Field::Password), words::tr("Type the account’s password."), words::tr("Olo signs in with it to check the servers.")),
+            NoPass::Again => {
+                self.problem(Some(Field::Password), words::tr("Type the password again."), words::tr("The address, a server or a user name changed, so Olo doesn’t send the saved password there."))
+            }
+        }
     }
 
     /// Add Account (Save): both servers signed in to, on a worker.
     fn try_servers(&mut self, cx: &mut Cx<Self>) {
         let Some(servers) = self.typed(cx) else { return };
-        let Some(password) = self.password_of(cx) else {
-            self.problem(Some(Field::Password), words::tr("Type the account’s password."), words::tr("Olo signs in with it to check the servers."));
-            return;
+        let address = self.text(&self.address, cx);
+        let pass = match self.password_of(&servers, &address, cx) {
+            Ok(p) => p,
+            Err(why) => return self.no_password(why),
         };
         self.stage = Stage::Trying;
         // (What it said before, for a refusal to keep.)
@@ -527,17 +680,29 @@ impl ImapDialog {
         self.wrong = None;
         self.enable(cx);
         self.attempt += 1;
-        let attempt = self.attempt;
-        cx.work(move || password().map(|p| servers::try_servers(&servers, &p)), move |r| DialogMsg::Tried(attempt, r));
+        self.trying = Arc::new(AtomicBool::new(false));
+        let (attempt, stop) = (self.attempt, self.trying.clone());
+        cx.work(
+            move || {
+                let password = match pass {
+                    Pass::Typed(p) => Some(p),
+                    Pass::Kept(id) => olo_mail::password(&id),
+                };
+                password.map(|p| servers::try_servers(&servers, &p, &stop))
+            },
+            move |r| DialogMsg::Tried(attempt, r),
+        );
     }
 
-    /// Stop while signing in: back to the servers as they were, the
-    /// answer let go of when it comes (each server is left by itself
-    /// within its time to answer, nothing sent to it).
+    /// Stop while signing in: back to the servers as they were, no step
+    /// after the one under way begun, and its answer let go of when it
+    /// comes (each server is left within its time to answer, nothing
+    /// sent to it).
     fn stop_trying(&mut self, cx: &mut Cx<Self>) {
         if self.stage != Stage::Trying {
             return;
         }
+        self.trying.store(true, Ordering::SeqCst);
         self.attempt += 1;
         self.stage = Stage::Ready;
         self.status = std::mem::take(&mut self.before);
@@ -545,28 +710,50 @@ impl ImapDialog {
         cx.invalidate();
     }
 
-    /// Both servers took it: the password kept, the account listed.
+    /// Both servers took it: the account listed and its password kept,
+    /// so that a failure part way leaves the account as it was. A
+    /// password typed is kept first; then the list is saved in one write,
+    /// the changed account in place of the old one; only then is a
+    /// password let go of (the old address's). The list not saved, the
+    /// keyring is put back as it was.
     fn keep(&mut self, cx: &mut Cx<Self>) {
         let Some(servers) = self.typed(cx) else { return };
         let address = self.text(&self.address, cx);
         let name = Some(self.text(&self.name, cx)).filter(|n| !n.is_empty()).unwrap_or_else(|| address.rsplit_once('@').map_or(address.clone(), |(_, d)| d.to_owned()));
+        let pass = match self.password_of(&servers, &address, cx) {
+            Ok(p) => p,
+            Err(why) => return self.no_password(why),
+        };
         let account = ImapAccount { name, address, servers };
-        let Some(password) = self.password_of(cx) else { return };
         let was = self.editing.clone();
         self.stage = Stage::Saving;
         self.enable(cx);
         cx.work(
             move || {
-                let password = password().ok_or_else(|| words::tr("Its password isn’t in the keyring. Edit the account and type it again.").to_owned())?;
-                olo_mail::keep_account_password(&account.account(), &password)?;
-                // (Its address changed: the account of the old one let go of,
-                // and its password with it.)
-                if let Some(w) = &was
-                    && !account.account().is(w)
-                {
-                    servers::remove_imap_account(w).map_err(|e| e.to_string())?;
+                let id = account.account().id();
+                let moved = was.as_deref().filter(|w| !account.account().is(w)).map(str::to_owned);
+                match pass {
+                    // (The one kept, for these very servers: nothing to
+                    // put in the keyring.)
+                    Pass::Kept(_) => servers::replace_imap_account(was.as_deref(), account).map_err(|e| e.to_string()),
+                    Pass::Typed(password) => {
+                        let before = if moved.is_none() { olo_mail::password(&id) } else { None };
+                        olo_mail::keep_account_password(&account.account(), &password)?;
+                        if let Err(e) = servers::replace_imap_account(was.as_deref(), account) {
+                            match before {
+                                Some(old) => {
+                                    let _ = olo_mail::keep_password(&id, &old);
+                                }
+                                None => olo_mail::forget_password(&id),
+                            }
+                            return Err(e.to_string());
+                        }
+                        if let Some(old) = moved {
+                            olo_mail::forget_password(&old);
+                        }
+                        Ok(())
+                    }
                 }
-                servers::keep_imap_account(account).map_err(|e| e.to_string())
             },
             DialogMsg::Kept,
         );
@@ -575,7 +762,7 @@ impl ImapDialog {
     /// The certificate of a server the system doesn't vouch for, asked
     /// about over the dialog: Cancel the default, so Return never trusts
     /// one.
-    fn ask_trust(&mut self, u: Untrusted, cx: &mut Cx<Self>) {
+    fn ask_trust(&mut self, which: Which, u: Untrusted, cx: &mut Cx<Self>) {
         // (As 2027-03-14 in every language: strftime's month names are
         // English.)
         let until = jiff::Timestamp::from_second(u.not_after).map(|t| t.strftime("%Y-%m-%d").to_string()).unwrap_or_default();
@@ -600,7 +787,7 @@ impl ImapDialog {
         message.push_str(&format!("\nSHA-256: {}", Untrusted::shown(&u.sha256)));
         let send = cx.messenger();
         let _ = olo_kit::widgets::open_alert(cx, "Trust This Certificate?", "warning", &message, &["Trust This Certificate", "Cancel"], move |chosen, _| {
-            send.send(DialogMsg::Trust(u.clone(), *chosen == Some(0)));
+            send.send(DialogMsg::Trust(which, u.clone(), *chosen == Some(0)));
         });
     }
 }
@@ -626,10 +813,10 @@ impl View for ImapDialog {
 
     fn message(&mut self, message: DialogMsg, cx: &mut Cx<Self>) {
         match message {
-            DialogMsg::Step(step) if self.stage == Stage::Looking => self.status.main = step_said(&step),
-            DialogMsg::Step(_) => {}
-            DialogMsg::Found(_) if self.stage != Stage::Looking => {}
-            DialogMsg::Found(found) => {
+            DialogMsg::Step(n, step) if n == self.look && self.stage == Stage::Looking => self.status.main = step_said(&step),
+            DialogMsg::Step(..) => {}
+            DialogMsg::Found(n, _) if n != self.look || self.stage != Stage::Looking => {}
+            DialogMsg::Found(_, found) => {
                 self.stage = Stage::Ready;
                 match found {
                     Found::Servers { servers, from, provider, app_passwords } => {
@@ -641,6 +828,14 @@ impl View for ImapDialog {
                             self.name.update(cx, |f, cx| f.set_text(p, cx));
                         }
                         self.status = Status::found(&from, provider.as_deref(), app_passwords.is_some());
+                        // (A domain's own file or DNS naming servers at
+                        // another domain: said before anything goes there.)
+                        let address = self.text(&self.address, cx);
+                        if matches!(from, Source::Domain(_) | Source::Dns(_))
+                            && let Some(host) = discover::elsewhere(&servers, &address)
+                        {
+                            self.status = Status::foreign(&host);
+                        }
                         self.app_passwords = app_passwords;
                     }
                     Found::Tab { provider, tab } => {
@@ -659,7 +854,7 @@ impl View for ImapDialog {
                         let address = self.text(&self.address, cx);
                         self.fill(
                             &Servers {
-                                imap: Endpoint { host: String::new(), port: servers::IMAPS, pinned: None },
+                                imap: Endpoint { host: String::new(), port: servers::IMAPS, security: Security::Tls, pinned: None },
                                 smtp: SmtpEndpoint { host: String::new(), port: servers::SUBMISSIONS, security: Security::Tls, pinned: None },
                                 username: address,
                                 smtp_username: None,
@@ -685,6 +880,7 @@ impl View for ImapDialog {
                 self.status = std::mem::take(&mut self.before);
                 self.problem(Some(Field::Password), words::tr("Type the account’s password."), words::tr("Its password isn’t in the keyring. Edit the account and type it again."));
             }
+            DialogMsg::Tried(_, Some(Err(refused))) if refused.failed().trouble == Trouble::Stopped => {}
             DialogMsg::Kept(Ok(())) => {
                 self.password.update(cx, |f, cx| f.clear_secret(cx));
                 cx.close_window();
@@ -699,9 +895,10 @@ impl View for ImapDialog {
                 self.stage = Stage::Ready;
                 self.enable(cx);
                 self.status = std::mem::take(&mut self.before);
-                if let Some(u) = refused.untrusted() {
+                if let Some(u) = refused.untrusted().cloned() {
+                    let which = if matches!(refused, Refused::Imap(_)) { Which::Incoming } else { Which::Outgoing };
                     self.problem(None, olo_kit::tr!("{}’s certificate isn’t one your system trusts.", u.host), words::tr("Nothing was sent to it."));
-                    self.ask_trust(u, cx);
+                    self.ask_trust(which, u, cx);
                 } else {
                     let (which, main) = match refused {
                         Refused::Imap(_) => (Which::Incoming, words::tr("Olo couldn’t sign in to the incoming server.")),
@@ -710,20 +907,24 @@ impl View for ImapDialog {
                     let field = match refused.failed().trouble {
                         Trouble::NotFound | Trouble::Unreachable => Some(Field::Server(which, Part::Host)),
                         Trouble::WantsStartTls | Trouble::NoStartTls | Trouble::Tls => Some(Field::Server(which, Part::Port)),
-                        Trouble::SignIn => Some(Field::Password),
-                        Trouble::Certificate | Trouble::Other => None,
+                        Trouble::SignIn | Trouble::Unsendable => Some(Field::Password),
+                        Trouble::PlainElsewhere => Some(Field::Server(which, Part::Host)),
+                        Trouble::Certificate | Trouble::Other | Trouble::Stopped => None,
                     };
                     self.problem(field, main, crate::imap::said(refused.failed()));
                 }
             }
-            DialogMsg::Trust(u, yes) => {
-                if yes {
-                    // (Pinned for the server that showed it: either or both.)
-                    if self.text(&self.incoming.host, cx).eq_ignore_ascii_case(&u.host) {
-                        self.pinned.0 = Some(u.sha256.clone());
-                    }
-                    if self.text(&self.outgoing.host, cx).eq_ignore_ascii_case(&u.host) {
-                        self.pinned.1 = Some(u.sha256.clone());
+            DialogMsg::Trust(which, u, yes) => {
+                // (Trusted for the server that showed it, at the port it
+                // showed it on, and only while that's still the one typed:
+                // never for the other server of the same name.)
+                let (fields, security) = if which == Which::Incoming { (&self.incoming, self.imap_security) } else { (&self.outgoing, self.security) };
+                let (host, port) = (self.text(&fields.host, cx), self.text(&fields.port, cx).parse::<u16>().ok());
+                if yes && host.eq_ignore_ascii_case(&u.host) && port == Some(u.port) && security != Security::Plain {
+                    let pin = Some(Pin { host: u.host.clone(), port: u.port, security, sha256: u.sha256.clone() });
+                    match which {
+                        Which::Incoming => self.pins.0 = pin,
+                        Which::Outgoing => self.pins.1 = pin,
                     }
                     self.try_servers(cx);
                 }
@@ -757,9 +958,8 @@ impl View for ImapDialog {
         } else {
             div().into_element()
         };
-        let stop = self.stop.clone();
         let action: Element = if self.stage == Stage::Looking {
-            Button::new("Stop").id("imap-stop").on_click(move |_: &ClickEvent, _| stop.store(true, Ordering::SeqCst)).into_element()
+            Button::new("Stop").id("imap-stop").on_click(cx.listener(|v: &mut ImapDialog, _: &ClickEvent, cx| v.stop_looking(cx))).into_element()
         } else if self.stage == Stage::Trying {
             Button::new("Stop").id("imap-stop").on_click(cx.listener(|v: &mut ImapDialog, _: &ClickEvent, cx| v.stop_trying(cx))).into_element()
         } else if let (Some(url), Stage::Ready) = (self.app_passwords.clone(), &self.stage) {
@@ -805,27 +1005,28 @@ impl View for ImapDialog {
                 .child(security)
                 .child(control(Part::User, "User name:"))
         };
-        // (Security said, not chosen: always TLS for IMAP, and none for a
-        // server on this computer, Proton Bridge, which is spoken to in
-        // plain text, IMAP and SMTP alike.)
-        let said = |what: &'static str| {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .h(px(m::CONTROL_HEIGHT))
-                .child(div().w(px(divider)).flex_shrink_0().child(StringView::new("Security:").dim(self.stage != Stage::Ready)))
-                .child(StringView::new(what).dim(self.stage != Stage::Ready))
-                .into_element()
+        // (Security chosen for each server: TLS for IMAP, TLS or
+        // STARTTLS for SMTP, and "None" for a server on this computer
+        // alone, Proton Bridge, which is spoken to in plain text.)
+        let menu = |id: &'static str, offered: &[Security], now: Security| {
+            let options: Vec<SharedString> = offered.iter().map(|s| SharedString::from(words::tr(security_said(*s)).to_owned())).collect();
+            let chosen = offered.iter().position(|s| *s == now).unwrap_or(0);
+            MenuField::new(id, options, chosen).label("Security:").divider(divider).enabled(self.stage == Stage::Ready)
         };
-        let here = |f: &Child<TextField>| olo_mail::loopback(&self.text(f, cx));
-        let tls_always = said(if here(&self.incoming.host) { "None, on this computer" } else { "TLS, always" });
-        let out_here = here(&self.outgoing.host);
-        let options: Vec<SharedString> = vec!["TLS".into(), "STARTTLS".into()];
-        let chosen = usize::from(self.security == Security::StartTls);
-        let pick = cx.listener(|v: &mut ImapDialog, i: &usize, cx| {
-            let now = if *i == 1 { Security::StartTls } else { Security::Tls };
+        let pick_in = cx.listener(|v: &mut ImapDialog, i: &usize, cx| {
+            let now = IMAP_SECURITY.get(*i).copied().unwrap_or(Security::Tls);
             // (The port goes with it while it holds the other's.)
+            let port = v.incoming.port.read(cx).text().trim().parse::<u16>().ok();
+            let imap_port = |s: Security| if s == Security::Plain { 143 } else { servers::IMAPS };
+            if port.is_none() || port == Some(imap_port(v.imap_security)) {
+                let p = imap_port(now).to_string();
+                v.incoming.port.update(cx, |f, cx| f.set_text(p, cx));
+            }
+            v.imap_security = now;
+            cx.invalidate();
+        });
+        let pick_out = cx.listener(|v: &mut ImapDialog, i: &usize, cx| {
+            let now = SMTP_SECURITY.get(*i).copied().unwrap_or(Security::Tls);
             let port = v.outgoing.port.read(cx).text().trim().parse::<u16>().ok();
             if port.is_none() || port == Some(v.security.port()) {
                 let p = now.port().to_string();
@@ -834,13 +1035,10 @@ impl View for ImapDialog {
             v.security = now;
             cx.invalidate();
         });
-        let security = if out_here {
-            said("None, on this computer")
-        } else {
-            MenuField::new("imap-security", options, chosen).label("Security:").divider(divider).enabled(self.stage == Stage::Ready).on_change(pick).into_element()
-        };
+        let imap_security = menu("imap-in-security", &IMAP_SECURITY, self.imap_security).on_change(pick_in).into_element();
+        let security = menu("imap-security", &SMTP_SECURITY, self.security).on_change(pick_out).into_element();
         let servers = BBox::new("Servers").child(status).child(
-            div().flex().flex_row().gap(px(m::SPACING * 2.0)).child(column(cx, "Incoming (IMAP)", &self.incoming, Which::Incoming, tls_always)).child(column(
+            div().flex().flex_row().gap(px(m::SPACING * 2.0)).child(column(cx, "Incoming (IMAP)", &self.incoming, Which::Incoming, imap_security)).child(column(
                 cx,
                 "Outgoing (SMTP)",
                 &self.outgoing,
@@ -862,10 +1060,9 @@ impl View for ImapDialog {
             .justify_end()
             .gap(px(m::SPACING))
             .pt(px(m::TIGHT))
-            .child(Button::new("Cancel").id("imap-cancel").min_width(bw).on_click(cx.listener(|v: &mut ImapDialog, _: &ClickEvent, cx| {
-                v.stop.store(true, Ordering::SeqCst);
-                cx.close_window();
-            })))
+            // (Not while the account is being kept: it would be kept all
+            // the same, with the dialog gone.)
+            .child(Button::new("Cancel").id("imap-cancel").min_width(bw).enabled(self.stage != Stage::Saving).on_click(cx.listener(|v: &mut ImapDialog, _: &ClickEvent, cx| v.cancel(cx))))
             .child(Button::new(default).id("imap-go").default(true).enabled(!busy).min_width(bw).on_click(cx.listener(|v: &mut ImapDialog, _: &ClickEvent, cx| v.go(cx))));
 
         div()
@@ -876,8 +1073,7 @@ impl View for ImapDialog {
             .on_key_down(cx.listener(|v: &mut ImapDialog, e: &KeyDownEvent, cx| {
                 if e.keystroke.key == "escape" {
                     cx.stop_propagation();
-                    v.stop.store(true, Ordering::SeqCst);
-                    cx.close_window();
+                    v.cancel(cx);
                 }
             }))
             .child(account)

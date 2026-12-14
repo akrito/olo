@@ -11230,9 +11230,6 @@ None yet: add one below, named by its extensions.
 None, or corp.example
 なし、または corp.example
 
-None, on this computer
-なし（このコンピュータ上）
-
 None. An alert’s Ignore This Process adds one here.
 ありません。警告の「このプロセスを無視」で追加できます。
 
@@ -12079,9 +12076,6 @@ Oloは1時間ごとに新しいリリースを確認します。
 Olo looks for a newer release two minutes after it starts, then every hour.
 Oloは起動の2分後、その後は1時間ごとに新しいリリースを確認します。
 
-Olo looks up the servers. Nothing is sent to them until you add the account.
-Oloがサーバーを調べます。アカウントを追加するまで、サーバーには何も送信しません。
-
 Olo on this host ({}) keeps every agent’s screens in the account’s folder. Downloads Olo (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 このホストの Olo（{}）は全エージェントの画面をアカウントのフォルダーに保存します。Olo（チェックサム検証済み、壁紙と Chrome を除く）を ~/.local/share/olo/desktop へ {} としてダウンロードします。画面の実行中は置き換えません。
 
@@ -12116,7 +12110,7 @@ Olo signs in to both servers and signs out again. No mail is sent.
 Oloは両方のサーバーにサインインしてからサインアウトします。メールは送信しません。
 
 Olo signs in with it to check the servers.
-Oloはこれでサインインしてサーバーを確かめます。
+Olo はこれでサインインしてサーバを確認します。
 
 Olo updates its skills for agents at each agent’s start, or now.
 Oloはエージェント用のスキルを、エージェントの起動のたびに更新します。今すぐ更新することもできます。
@@ -15406,9 +15400,6 @@ Server delivers at
 Server:
 サーバー:
 
-Servers
-サーバー
-
 Servers of Your Own
 指定のDNSサーバー
 
@@ -16303,9 +16294,6 @@ Some of what changed takes effect only once the computer starts again.
 Some of what was inside was removed.
 中身の一部は削除されました。
 
-Some providers need an app password for Olo instead. Their help pages explain how.
-代わりにOlo用のアプリ用パスワードを求めるプロバイダもあります。作り方はプロバイダのヘルプページにあります。
-
 Some room
 標準の幅
 
@@ -16977,9 +16965,6 @@ TLS接続を確立できません：{}
 
 TLS opened in
 TLS接続時間
-
-TLS, always
-TLS（常に）
 
 TOML
 TOML
@@ -19260,9 +19245,6 @@ Type the PIN for “{}” (often 0000).
 
 Type the account’s password.
 アカウントのパスワードを入力してください。
-
-Type the address and password, then click Continue.
-アドレスとパスワードを入力して、「続ける」をクリックしてください。
 
 Type the code “{}” shows on its screen.
 「{}」の画面に表示されたコードを入力してください。
@@ -29634,3 +29616,51 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 内蔵スピーカーとマイクのドライバーがありません
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+Google、Fastmail、IMAP のアカウントを追加すると、ここでメールを読めます。
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+なし（このコンピュータのみ）
+
+{} didn’t take the user name and password.
+{} はユーザ名とパスワードを受け付けませんでした。
+
+The user name or password has a line break or another control character in it. Type it again.
+ユーザ名またはパスワードに改行などの制御文字が含まれています。もう一度入力してください。
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} はこのコンピュータ上にありません。Olo が暗号化なしで接続するのは、このコンピュータ上のサーバだけです。
+
+Type the address, then click Continue.
+アドレスを入力して「続ける」をクリックしてください。
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo はアドレスのドメインにメール設定を問い合わせます。アドレス全体は送りません。アカウントを追加するまで、サーバには何も送信されません。
+
+These servers are at {}, not at your address’s domain.
+これらのサーバはアドレスのドメインではなく {} にあります。
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+これがお使いのメールプロバイダである場合にだけ、アカウントを追加してください。まだ何も送信していません。
+
+{} isn’t on this computer.
+{} はこのコンピュータ上にありません。
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+ほかの場所のサーバには TLS を選んでください。「なし」はこのコンピュータ上のサーバ専用です。
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+ほかの場所のサーバには TLS か STARTTLS を選んでください。「なし」はこのコンピュータ上のサーバ専用です。
+
+Type the password again.
+パスワードをもう一度入力してください。
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+アドレス、サーバ、ユーザ名のいずれかが変わったため、Olo は保存したパスワードをそこへ送りません。

@@ -1,8 +1,12 @@
 //! The two DNS questions finding a mail server needs: a domain's MX
 //! hosts, and its SRV records (RFC 6186). Asked of the system's resolver
 //! (`/etc/resolv.conf`'s nameservers: systemd-resolved's stub on most
-//! systems), over UDP, again over TCP where the answer was cut short.
-//! Nothing else of DNS is read.
+//! systems), over UDP, again over TCP where the answer was cut short;
+//! an answer still cut short is none. Nothing else of DNS is read, and
+//! an answer is taken only as RFC 5452 says one must be: a response
+//! (QR) to a standard query, the same id, the question asked (name, type
+//! and class IN), and records of class IN owned by that name or a CNAME
+//! of it reached from it.
 
 use std::{
     io::{Read as _, Write as _},
@@ -15,6 +19,9 @@ const PATIENCE: Duration = Duration::from_secs(3);
 
 const MX: u16 = 15;
 const SRV: u16 = 33;
+const CNAME: u16 = 5;
+/// Class IN.
+const IN: u16 = 1;
 
 /// A domain's mail hosts, the most preferred first.
 pub fn mx(domain: &str) -> Vec<String> {
@@ -84,9 +91,16 @@ fn ask(name: &str, kind: u16) -> Vec<Record> {
     let Some(q) = query(id, name, kind) else { return Vec::new() };
     for server in nameservers() {
         let Some(message) = over_udp(server, &q, id) else { continue };
-        // (Cut short, TC: asked again over TCP.)
-        let message = if message.get(2).is_some_and(|b| b & 0x02 != 0) { over_tcp(server, &q, id).unwrap_or(message) } else { message };
-        if let Some(records) = answers(&message, kind) {
+        // (Cut short, TC: asked again over TCP; no answer there, none.)
+        let message = if message.get(2).is_some_and(|b| b & 0x02 != 0) {
+            match over_tcp(server, &q, id) {
+                Some(m) => m,
+                None => continue,
+            }
+        } else {
+            message
+        };
+        if let Some(records) = answers(&message, name, kind) {
             return records;
         }
     }
@@ -125,10 +139,13 @@ fn over_tcp(server: SocketAddr, q: &[u8], id: u16) -> Option<Vec<u8>> {
 }
 
 /// A name at `at` in `message` (labels, or a pointer to them), and where
-/// what follows it begins.
+/// what follows it begins. A pointer is followed only backwards, to a
+/// place inside the message before the one it's at, and a name longer
+/// than DNS allows (255 bytes) is none.
 fn name_at(message: &[u8], mut at: usize) -> Option<(String, usize)> {
     let mut labels: Vec<String> = Vec::new();
     let mut end = None;
+    let mut length = 0;
     // (So many jumps at most: pointers in a loop end here.)
     for _ in 0..64 {
         let len = *message.get(at)? as usize;
@@ -139,10 +156,17 @@ fn name_at(message: &[u8], mut at: usize) -> Option<(String, usize)> {
             }
             l if l & 0xc0 == 0xc0 => {
                 let to = ((l & 0x3f) << 8) | *message.get(at + 1)? as usize;
+                if to >= at || to >= message.len() {
+                    return None;
+                }
                 end.get_or_insert(at + 2);
                 at = to;
             }
             l if l <= 63 => {
+                length += 1 + l;
+                if length > 255 {
+                    return None;
+                }
                 labels.push(String::from_utf8_lossy(message.get(at + 1..at + 1 + l)?).into_owned());
                 at += 1 + l;
             }
@@ -152,10 +176,26 @@ fn name_at(message: &[u8], mut at: usize) -> Option<(String, usize)> {
     None
 }
 
-/// The answers of type `kind` in a response (None: an error said, or it
-/// can't be read).
-fn answers(message: &[u8], kind: u16) -> Option<Vec<Record>> {
-    let rcode = message.get(3)? & 0x0f;
+/// The answers of type `kind` for `name` in a response (None: not a
+/// response to this question, an error said, cut short, or it can't be
+/// read).
+fn answers(message: &[u8], name: &str, kind: u16) -> Option<Vec<Record>> {
+    let (flags, rcode) = (*message.get(2)?, message.get(3)? & 0x0f);
+    // (A response, QR; a standard query, opcode 0; not cut short, TC.)
+    if flags & 0x80 == 0 || (flags >> 3) & 0x0f != 0 || flags & 0x02 != 0 {
+        return None;
+    }
+    let n = |i: usize| Some(u16::from_be_bytes([*message.get(i)?, *message.get(i + 1)?]));
+    let (questions, count) = (n(4)?, n(6)?);
+    // (The question asked, and only it.)
+    if questions != 1 {
+        return None;
+    }
+    let asked = name.trim_end_matches('.').to_ascii_lowercase();
+    let (q, after) = name_at(message, 12)?;
+    if q != asked || n(after)? != kind || n(after + 2)? != IN {
+        return None;
+    }
     // (No such name: an answer, of nothing.)
     if rcode == 3 {
         return Some(Vec::new());
@@ -163,20 +203,24 @@ fn answers(message: &[u8], kind: u16) -> Option<Vec<Record>> {
     if rcode != 0 {
         return None;
     }
-    let n = |i: usize| Some(u16::from_be_bytes([*message.get(i)?, *message.get(i + 1)?]));
-    let (questions, count) = (n(4)?, n(6)?);
-    let mut at = 12;
-    for _ in 0..questions {
-        at = name_at(message, at)?.1 + 4;
-    }
+    let mut at = after + 4;
+    // (The names that stand for the one asked: it, and each CNAME
+    // reached from it.)
+    let mut owners = vec![asked];
     let mut out = Vec::new();
     for _ in 0..count {
-        let (_, after) = name_at(message, at)?;
-        let (t, len) = (n(after)?, n(after + 8)? as usize);
+        let (owner, after) = name_at(message, at)?;
+        let (t, class, len) = (n(after)?, n(after + 2)?, n(after + 8)? as usize);
         let data_at = after + 10;
         let data = message.get(data_at..data_at + len)?.to_vec();
-        if t == kind {
-            out.push(Record { message: message.to_vec(), at: data_at, data });
+        if class == IN && owners.contains(&owner) {
+            if t == kind {
+                out.push(Record { message: message.to_vec(), at: data_at, data });
+            } else if t == CNAME
+                && let Some((alias, _)) = name_at(message, data_at)
+            {
+                owners.push(alias);
+            }
         }
         at = data_at + len;
     }
@@ -206,12 +250,29 @@ mod tests {
             m.extend_from_slice(&(data.len() as u16).to_be_bytes());
             m.extend_from_slice(&data);
         }
-        let records = answers(&m, MX).unwrap();
+        let records = answers(&m, "example.org", MX).unwrap();
         let mut hosts: Vec<(u16, String)> = records.iter().map(|r| (u16::from_be_bytes([r.data[0], r.data[1]]), name_at(&r.message, r.at + 2).unwrap().0)).collect();
         hosts.sort();
         assert_eq!(hosts, [(10, "mxext1.example.org".to_owned()), (20, "mx2.example.org".to_owned())]);
-        // (A pointer to itself: no name, not a loop for ever.)
+        // (Not the answer to this question: another name, or not a
+        // response, or cut short: none of it taken.)
+        assert!(answers(&m, "example.com", MX).is_none());
+        let mut query_only = m.clone();
+        query_only[2] = 0x01;
+        assert!(answers(&query_only, "example.org", MX).is_none());
+        let mut cut = m.clone();
+        cut[2] |= 0x02;
+        assert!(answers(&cut, "example.org", MX).is_none());
+        // (A record owned by another name than the one asked: left out.)
+        let mut other = query(7, "example.org", MX).unwrap();
+        other[2] = 0x81;
+        other[3] = 0x80;
+        other[7] = 1;
+        other.extend_from_slice(&[4, b'e', b'v', b'i', b'l', 0, 0, 15, 0, 1, 0, 0, 1, 0, 0, 4, 0, 1, 0xc0, 12]);
+        assert!(answers(&other, "example.org", MX).unwrap().is_empty());
+        // (A pointer to itself, or forwards: no name, not a loop for ever.)
         assert!(name_at(&[0xc0, 0], 0).is_none());
+        assert!(name_at(&[0xc0, 2, 0], 0).is_none());
         assert!(query(1, "bad..name", SRV).is_none());
     }
 }
