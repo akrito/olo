@@ -2062,7 +2062,22 @@ impl ArmadaEngine {
                                 if !persons_terminal(&stored) && !sess.personal {
                                     let screen_tail = sess.active_bottom_text(24);
                                     let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
-                                    if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &screen_tail) {
+                                    if stored.manifest.cli == CliKind::Codex {
+                                        stored.last_message = None;
+                                    }
+                                    let detail = if stored.manifest.cli == CliKind::Codex && tp.is_some() {
+                                        // A saved preview may belong to a previous turn. Use
+                                        // the same input and history boundaries as the watcher.
+                                        let (record, typed) = eng.with_run(&key, |m| (m.turn_record.clone(), m.typings));
+                                        if let Some((_, reader)) = record.filter(|(path, _)| Some(path.as_path()) == tp) {
+                                            reader.lock().unwrap_or_else(|e| e.into_inner()).codex_exit((typed, sess.human_input()))
+                                        } else {
+                                            crate::harness::extract_last_assistant_message_detail(tp, "")
+                                        }
+                                    } else {
+                                        crate::harness::extract_last_assistant_message_detail(tp, &screen_tail)
+                                    };
+                                    if let Some(detail) = detail {
                                         eng.waits.said(&mut stored, detail.from(), detail.text);
                                         read_now = true;
                                     }
@@ -2311,6 +2326,7 @@ impl ArmadaEngine {
                         // turn's end all the same; and its last message is the one its record gives,
                         // whole.)
                         let mut record_changed = false;
+                        let mut codex_reader = None;
                         let mut record_turn_end = false;
                         let mut record_said: Option<String> = None;
                         if let Some(path) = eng.turn_record_path(&stored) {
@@ -2320,7 +2336,7 @@ impl ArmadaEngine {
                             // which every hook of every agent takes first, was held while a resumed
                             // conversation's whole record was read and parsed, the lead's review of
                             // C2. A look reads a bounded part of it: `TurnRecord::read_on`.)
-                            let record = eng.with_run(&key, |marks| {
+                            let (record, typings) = eng.with_run(&key, |marks| {
                                 if marks.turn_record.as_ref().is_none_or(|(at, _)| *at != path) {
                                     let news = std::mem::take(&mut marks.record_news);
                                     marks.turn_record = crate::harness::TurnRecord::of(cli, path.clone()).map(|mut record| {
@@ -2329,10 +2345,16 @@ impl ArmadaEngine {
                                         (path.clone(), Arc::new(Mutex::new(record)))
                                     });
                                 }
-                                marks.turn_record.as_ref().map(|(_, record)| Arc::clone(record))
+                                (marks.turn_record.as_ref().map(|(_, record)| Arc::clone(record)), marks.typings)
                             });
+                            if cli == CliKind::Codex {
+                                codex_reader = record.clone();
+                            }
                             let (under_way, untold) = record.map_or((false, None), |reader| {
                                 let mut record = reader.lock().unwrap_or_else(|e| e.into_inner());
+                                if cli == CliKind::Codex {
+                                    record.codex_input((typings, sess.human_input()));
+                                }
                                 // A missing record can settle an answer even when
                                 // there are no new bytes to read.
                                 let watching = record.asked.watching();
@@ -2353,7 +2375,7 @@ impl ArmadaEngine {
                                 let under_way = if record.catching_up() { matches!(prev_state, AgentState::Working) } else { record.under_way_now() };
                                 // (Its end told at the look that reads it at rest, its words with it:
                                 // never an earlier turn's words for a turn its record doesn't hold.)
-                                let untold = if !under_way && at_rest { record.untold_end() } else { None };
+                                let untold = if cli != CliKind::Codex && !under_way && at_rest { record.untold_end() } else { None };
                                 (under_way, untold)
                             });
                             // (Not where its limit's reset has passed with its line still over its
@@ -2981,6 +3003,26 @@ impl ArmadaEngine {
                             }
                         }
 
+                        // Delivery or a dialog can change the screen decision after the read.
+                        // Use that same read, including any final written after a screen end.
+                        let mut codex_correction = None;
+                        if let Some(reader) = &codex_reader {
+                            use crate::harness::codex_last::Decision;
+                            let mut record = reader.lock().unwrap_or_else(|e| e.into_inner());
+                            record.codex_input((eng.with_run(&key, |m| m.typings), sess.human_input()));
+                            match record.codex_end(&prev_state, &next_state, &bottom, stored.last_message.as_deref(), eng.clock_at(), TURN_WORDS_WAIT) {
+                                Decision::Wait => next_state = AgentState::Working,
+                                Decision::End(words) => {
+                                    record_turn_end = true;
+                                    stored.last_message = None;
+                                    if let Some(detail) = words {
+                                        eng.waits.said(&mut stored, detail.from(), detail.text);
+                                    }
+                                }
+                                Decision::Correct(words) => codex_correction = Some(words),
+                                Decision::None => {}
+                            }
+                        }
                         // On transition from Working -> Idle / Done, capture real last_message from transcript
                         // AND run Stage-2 verified resume progression check if pending!
                         // (Never a person's terminal's: see its exit's.)
@@ -3055,28 +3097,16 @@ impl ArmadaEngine {
                             // moment for them rather than be told with the screen's lines. Claude
                             // Code writes the entry a little after the screen shows its prompt:
                             // "olo-live-ok" was told as the screen's banner and footer, 2026-12-08.)
-                            match crate::harness::extract_last_assistant_message_detail(tp, "") {
-                                // (Codex's, as its record of the turn's end gives it.)
-                                _ if record_said.is_some() => {
-                                    if let Some(words) = record_said.clone() {
-                                        eng.waits.said(&mut stored, crate::harness::FROM_RECORD, words);
-                                    }
-                                    awaiting_final_turn.remove(&key);
-                                }
-                                Some(detail) if detail.is_final_turn => {
+                            if let Some(words) = record_said {
+                                eng.waits.said(&mut stored, crate::harness::FROM_RECORD, words);
+                                awaiting_final_turn.remove(&key);
+                            } else if codex_reader.is_none() {
+                                let detail = crate::harness::extract_last_assistant_message_detail(tp, &bottom);
+                                hold_turn_end = tp.is_some() && !detail.as_ref().is_some_and(|d| d.from_record && d.is_final_turn);
+                                if let Some(detail) = detail {
                                     eng.waits.said(&mut stored, detail.from(), detail.text);
-                                    awaiting_final_turn.remove(&key);
                                 }
-                                _ if tp.is_some() => {
-                                    if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &bottom) {
-                                        eng.waits.said(&mut stored, detail.from(), detail.text);
-                                    }
-                                    hold_turn_end = true;
-                                }
-                                _ => {
-                                    if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &bottom) {
-                                        eng.waits.said(&mut stored, detail.from(), detail.text);
-                                    }
+                                if !hold_turn_end {
                                     awaiting_final_turn.remove(&key);
                                 }
                             }
@@ -3250,7 +3280,11 @@ impl ArmadaEngine {
                             }
                             // If we transitioned to Idle earlier while the transcript still ended with a
                             // `tool_use` progress line, re-check for the flushed `end_turn` final text!
-                            if matches!(stored.state, AgentState::Idle | AgentState::Done)
+                            if let Some(words) = codex_correction {
+                                eng.waits.said(&mut stored, crate::harness::FROM_RECORD, words);
+                                stored = eng.save_look(stored, &mut read);
+                                eng.tell_correction(&stored);
+                            } else if matches!(stored.state, AgentState::Idle | AgentState::Done)
                                 && let Some((since, prev_sent)) = awaiting_final_turn.get(&key).cloned()
                             {
                                 if since.elapsed() >= Duration::from_secs(60) {
@@ -3265,19 +3299,7 @@ impl ArmadaEngine {
                                         eng.waits.said(&mut stored, detail.from(), detail.text);
                                         awaiting_final_turn.remove(&key);
                                         stored = eng.save_look(stored, &mut read);
-                                        let kind = if matches!(stored.state, AgentState::Done) { EventKind::AgentDone } else { EventKind::AgentIdle };
-                                        // (Said to correct the turn's end told before: a wait gives it
-                                        // once, `waits`.)
-                                        let payload = eng.correcting(&stored);
-                                        let _ = eng.emit(
-                                            &stored.manifest.tree_id,
-                                            Some(&stored.agent_id),
-                                            Some(&stored.manifest.handle),
-                                            kind,
-                                            format!("{} -> {} (final turn text)", stored.manifest.handle, stored.state.short_label()),
-                                            payload,
-                                            stored.last_message.clone(),
-                                        );
+                                        eng.tell_correction(&stored);
                                     }
                                 }
                             } else if matches!(stored.state, AgentState::Working) {
@@ -9164,6 +9186,22 @@ fn check_handle(handle: &str) -> Result<(), (String, String)> {
 }
 
 impl ArmadaEngine {
+    fn tell_correction(&self, stored: &StoredAgent) {
+        let kind = if matches!(stored.state, AgentState::Done) { EventKind::AgentDone } else { EventKind::AgentIdle };
+        // (Said to correct the turn's end told before: a wait gives it
+        // once, `waits`.)
+        let payload = self.correcting(stored);
+        let _ = self.emit(
+            &stored.manifest.tree_id,
+            Some(&stored.agent_id),
+            Some(&stored.manifest.handle),
+            kind,
+            format!("{} -> {} (final turn text)", stored.manifest.handle, stored.state.short_label()),
+            payload,
+            stored.last_message.clone(),
+        );
+    }
+
     /// `stored`'s turn's end told (`agent_idle`, or `agent_done`), with its last words.
     fn tell_turn_end(&self, stored: &StoredAgent) {
         let kind = if matches!(stored.state, AgentState::Done) { EventKind::AgentDone } else { EventKind::AgentIdle };

@@ -1,3 +1,6 @@
+#[path = "codex_last_tests.rs"]
+mod codex_last_tests;
+
 use super::*;
 use olo_armada_proto::KeptBecause;
 use std::io::Write as _;
