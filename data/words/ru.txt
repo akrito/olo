@@ -13495,6 +13495,9 @@ Phone Settings…
 Phone number:
 Номер телефона:
 
+Pi
+Pi
+
 Pi uses the endpoints its own settings name.
 Pi использует конечные точки, указанные в его собственных настройках.
 
@@ -30936,3 +30939,204 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 Пальцы вправо открывают следующее рабочее пространство и переходят вперёд.
+
+MCPs & Skills
+MCP и навыки
+
+MCP Servers
+Серверы MCP
+
+Add MCP Server
+Добавить сервер MCP
+
+Edit MCP Server
+Изменить сервер MCP
+
+Add Server
+Добавить сервер
+
+Remove Server
+Удалить сервер
+
+Add Variable
+Добавить переменную
+
+Variable
+Переменная
+
+Arguments
+Аргументы
+
+Header
+Заголовок
+
+Affected projects
+Затронутые проекты
+
+Project and Host
+Проект и узел
+
+Scope
+Область
+
+Host only
+Только узел
+
+No projects
+Нет проектов
+
+No matches
+Нет совпадений
+
+No MCP servers
+Нет серверов MCP
+
+No skills
+Нет навыков
+
+Antigravity · Read only
+Antigravity · Только чтение
+
+Built in
+Встроено
+
+Missing
+Отсутствует
+
+Conflict
+Конфликт
+
+Disable
+Отключить
+
+Enable
+Включить
+
+Needs Sign-In
+Нужен вход
+
+No sign-in
+Вход недоступен
+
+Timed out
+Время истекло
+
+Unavailable
+Недоступно
+
+Unsupported
+Не поддерживается
+
+Untested
+Не проверено
+
+Test Connection
+Проверить соединение
+
+Sign in with
+Войти через
+
+Sign-in expired.
+Время входа истекло.
+
+Callback URL
+URL возврата
+
+Finish
+Завершить
+
+Vault item
+Запись сейфа
+
+Vault field
+Поле сейфа
+
+Go to Vault
+Открыть сейф
+
+Skill
+Навык
+
+Import Skill
+Импортировать навык
+
+Remove Skill
+Удалить навык
+
+Update Skill
+Обновить навык
+
+Revision
+Версия
+
+Installed Files
+Установленные файлы
+
+Reload in Running Agents
+Перезагрузить у активных агентов
+
+Armada will ask for the tool list without running any tools.
+Armada запросит список инструментов, не запуская их.
+
+Changes apply when agents next start.
+Изменения вступят в силу при следующем запуске агентов.
+
+Choose a shared Vault field.
+Выберите доступное проекту поле сейфа.
+
+Choose the folder on the host that contains SKILL.md.
+Выберите на узле папку с файлом SKILL.md.
+
+Claude Code can’t sign in here. Test OAuth in the signed-in program.
+Войти через Claude Code здесь нельзя. Проверьте OAuth в программе, где вы вошли.
+
+Enter arguments as a JSON array of strings.
+Введите аргументы в виде массива строк JSON.
+
+Give each variable a different name.
+Задайте каждой переменной отдельное имя.
+
+Remove the installed copies and keep the source folder?
+Удалить установленные копии и оставить исходную папку?
+
+Remove this server and keep its Vault item?
+Удалить сервер и оставить запись в сейфе?
+
+Running agents keep their current skills until they restart.
+Запущенные агенты используют текущие навыки до перезапуска.
+
+Sign in to the server for Codex in your browser, then paste the return URL here.
+Войдите для Codex в браузере и вставьте сюда URL возврата.
+
+The server changed. Read it again.
+Сервер изменился. Загрузите его снова.
+
+HTTP
+HTTP
+
+OAuth
+OAuth
+
+stdio
+stdio
+
+Add Server…
+Добавить сервер…
+
+Import Skill…
+Импортировать навык…
+
+Details…
+Подробности…
+
+Reload…
+Обновить…
+
+Files…
+Файлы…
+
+Skills…
+Навыки…
+
+Armada won’t overwrite local changes. Check the marked folder.
+Armada не перезапишет локальные изменения. Проверьте отмеченную папку.

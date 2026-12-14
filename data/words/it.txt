@@ -13395,6 +13395,9 @@ Impostazioni telefono…
 Phone number:
 Numero di telefono:
 
+Pi
+Pi
+
 Pi uses the endpoints its own settings name.
 Pi usa gli endpoint indicati dalle sue impostazioni.
 
@@ -30380,3 +30383,204 @@ Spazi di lavoro e pagine seguono le dita.
 
 Fingers to the right bring in the next workspace and go forward.
 Le dita verso destra portano lo spazio di lavoro successivo e vanno avanti.
+
+MCPs & Skills
+MCP e skill
+
+MCP Servers
+Server MCP
+
+Add MCP Server
+Aggiungi server MCP
+
+Edit MCP Server
+Modifica server MCP
+
+Add Server
+Aggiungi server
+
+Remove Server
+Rimuovi server
+
+Add Variable
+Aggiungi variabile
+
+Variable
+Variabile
+
+Arguments
+Argomenti
+
+Header
+Intestazione
+
+Affected projects
+Progetti interessati
+
+Project and Host
+Progetto e host
+
+Scope
+Ambito
+
+Host only
+Solo host
+
+No projects
+Nessun progetto
+
+No matches
+Nessun risultato
+
+No MCP servers
+Nessun server MCP
+
+No skills
+Nessuna skill
+
+Antigravity · Read only
+Antigravity · Sola lettura
+
+Built in
+Integrato
+
+Missing
+Mancante
+
+Conflict
+Conflitto
+
+Disable
+Disattiva
+
+Enable
+Attiva
+
+Needs Sign-In
+Accesso richiesto
+
+No sign-in
+Accesso non disponibile
+
+Timed out
+Tempo scaduto
+
+Unavailable
+Non disponibile
+
+Unsupported
+Non supportato
+
+Untested
+Non provato
+
+Test Connection
+Prova connessione
+
+Sign in with
+Accedi con
+
+Sign-in expired.
+L’accesso è scaduto.
+
+Callback URL
+URL di ritorno
+
+Finish
+Fine
+
+Vault item
+Elemento della cassaforte
+
+Vault field
+Campo della cassaforte
+
+Go to Vault
+Apri cassaforte
+
+Skill
+Skill
+
+Import Skill
+Importa skill
+
+Remove Skill
+Rimuovi skill
+
+Update Skill
+Aggiorna skill
+
+Revision
+Revisione
+
+Installed Files
+File installati
+
+Reload in Running Agents
+Ricarica negli agenti attivi
+
+Armada will ask for the tool list without running any tools.
+Armada chiederà l’elenco degli strumenti senza eseguirli.
+
+Changes apply when agents next start.
+Le modifiche saranno attive al prossimo avvio degli agenti.
+
+Choose a shared Vault field.
+Scegli un campo condiviso della cassaforte.
+
+Choose the folder on the host that contains SKILL.md.
+Scegli la cartella sull’host che contiene SKILL.md.
+
+Claude Code can’t sign in here. Test OAuth in the signed-in program.
+Claude Code non può accedere da qui. Prova OAuth nel programma connesso.
+
+Enter arguments as a JSON array of strings.
+Inserisci gli argomenti come array JSON di stringhe.
+
+Give each variable a different name.
+Usa un nome diverso per ogni variabile.
+
+Remove the installed copies and keep the source folder?
+Rimuovere le copie installate e conservare la cartella di origine?
+
+Remove this server and keep its Vault item?
+Rimuovere il server e conservare il suo elemento nella cassaforte?
+
+Running agents keep their current skills until they restart.
+Gli agenti attivi mantengono le skill attuali fino al riavvio.
+
+Sign in to the server for Codex in your browser, then paste the return URL here.
+Accedi per Codex nel browser e incolla qui l’URL di ritorno.
+
+The server changed. Read it again.
+Il server è cambiato. Ricaricalo.
+
+HTTP
+HTTP
+
+OAuth
+OAuth
+
+stdio
+stdio
+
+Add Server…
+Aggiungi server…
+
+Import Skill…
+Importa skill…
+
+Details…
+Dettagli…
+
+Reload…
+Ricarica…
+
+Files…
+File…
+
+Skills…
+Skill…
+
+Armada won’t overwrite local changes. Check the marked folder.
+Armada non sovrascriverà le modifiche locali. Controlla la cartella contrassegnata.

@@ -13395,6 +13395,9 @@ Telefon-Einstellungen …
 Phone number:
 Telefonnummer:
 
+Pi
+Pi
+
 Pi uses the endpoints its own settings name.
 Pi nutzt die Endpunkte, die seine eigenen Einstellungen nennen.
 
@@ -30375,3 +30378,204 @@ Arbeitsflächen und Seiten folgen den Fingern.
 
 Fingers to the right bring in the next workspace and go forward.
 Finger nach rechts holen die nächste Arbeitsfläche und gehen vorwärts.
+
+MCPs & Skills
+MCPs & Skills
+
+MCP Servers
+MCP-Server
+
+Add MCP Server
+MCP-Server hinzufügen
+
+Edit MCP Server
+MCP-Server bearbeiten
+
+Add Server
+Server hinzufügen
+
+Remove Server
+Server entfernen
+
+Add Variable
+Variable hinzufügen
+
+Variable
+Variable
+
+Arguments
+Argumente
+
+Header
+Kopfzeile
+
+Affected projects
+Betroffene Projekte
+
+Project and Host
+Projekt und Host
+
+Scope
+Umfang
+
+Host only
+Nur Host
+
+No projects
+Keine Projekte
+
+No matches
+Keine Treffer
+
+No MCP servers
+Keine MCP-Server
+
+No skills
+Keine Skills
+
+Antigravity · Read only
+Antigravity · Nur lesen
+
+Built in
+Integriert
+
+Missing
+Fehlt
+
+Conflict
+Konflikt
+
+Disable
+Deaktivieren
+
+Enable
+Aktivieren
+
+Needs Sign-In
+Anmeldung nötig
+
+No sign-in
+Keine Anmeldung
+
+Timed out
+Zeit abgelaufen
+
+Unavailable
+Nicht verfügbar
+
+Unsupported
+Nicht unterstützt
+
+Untested
+Ungeprüft
+
+Test Connection
+Verbindung testen
+
+Sign in with
+Anmelden mit
+
+Sign-in expired.
+Die Anmeldung ist abgelaufen.
+
+Callback URL
+Rückleitungs-URL
+
+Finish
+Abschließen
+
+Vault item
+Tresoreintrag
+
+Vault field
+Tresorfeld
+
+Go to Vault
+Zum Tresor
+
+Skill
+Skill
+
+Import Skill
+Skill importieren
+
+Remove Skill
+Skill entfernen
+
+Update Skill
+Skill aktualisieren
+
+Revision
+Version
+
+Installed Files
+Installierte Dateien
+
+Reload in Running Agents
+Skills neu laden
+
+Armada will ask for the tool list without running any tools.
+Armada ruft die Werkzeugliste ab, ohne Werkzeuge auszuführen.
+
+Changes apply when agents next start.
+Änderungen gelten ab dem nächsten Start der Agenten.
+
+Choose a shared Vault field.
+Wählen Sie ein freigegebenes Tresorfeld.
+
+Choose the folder on the host that contains SKILL.md.
+Wählen Sie den Ordner mit SKILL.md auf dem Host.
+
+Claude Code can’t sign in here. Test OAuth in the signed-in program.
+Claude Code kann sich hier nicht anmelden. Prüfen Sie OAuth im angemeldeten Programm.
+
+Enter arguments as a JSON array of strings.
+Geben Sie die Argumente als JSON-Array aus Zeichenketten ein.
+
+Give each variable a different name.
+Geben Sie jeder Variablen einen eigenen Namen.
+
+Remove the installed copies and keep the source folder?
+Installierte Kopien entfernen und Quellordner behalten?
+
+Remove this server and keep its Vault item?
+Server entfernen und Tresoreintrag behalten?
+
+Running agents keep their current skills until they restart.
+Laufende Agenten behalten ihre Skills bis zum Neustart.
+
+Sign in to the server for Codex in your browser, then paste the return URL here.
+Melden Sie sich im Browser für Codex an und fügen Sie die Rückleitungs-URL hier ein.
+
+The server changed. Read it again.
+Der Server wurde geändert. Laden Sie ihn erneut.
+
+HTTP
+HTTP
+
+OAuth
+OAuth
+
+stdio
+stdio
+
+Add Server…
+Server hinzufügen…
+
+Import Skill…
+Skill importieren…
+
+Details…
+Details…
+
+Reload…
+Neu laden…
+
+Files…
+Dateien…
+
+Skills…
+Skills…
+
+Armada won’t overwrite local changes. Check the marked folder.
+Armada überschreibt keine lokalen Änderungen. Prüfen Sie den markierten Ordner.

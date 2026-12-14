@@ -13395,6 +13395,9 @@ Telefoon instellen…
 Phone number:
 Telefoonnummer:
 
+Pi
+Pi
+
 Pi uses the endpoints its own settings name.
 Pi gebruikt de endpoints die zijn eigen instellingen noemen.
 
@@ -30375,3 +30378,204 @@ Werkbladen en pagina’s volgen uw vingers.
 
 Fingers to the right bring in the next workspace and go forward.
 Vingers naar rechts halen het volgende werkblad erbij en gaan vooruit.
+
+MCPs & Skills
+MCP’s en skills
+
+MCP Servers
+MCP-servers
+
+Add MCP Server
+MCP-server toevoegen
+
+Edit MCP Server
+MCP-server bewerken
+
+Add Server
+Server toevoegen
+
+Remove Server
+Server verwijderen
+
+Add Variable
+Variabele toevoegen
+
+Variable
+Variabele
+
+Arguments
+Argumenten
+
+Header
+Header
+
+Affected projects
+Betrokken projecten
+
+Project and Host
+Project en host
+
+Scope
+Bereik
+
+Host only
+Alleen host
+
+No projects
+Geen projecten
+
+No matches
+Geen resultaten
+
+No MCP servers
+Geen MCP-servers
+
+No skills
+Geen skills
+
+Antigravity · Read only
+Antigravity · Alleen-lezen
+
+Built in
+Ingebouwd
+
+Missing
+Ontbreekt
+
+Conflict
+Conflict
+
+Disable
+Uitschakelen
+
+Enable
+Inschakelen
+
+Needs Sign-In
+Aanmelden vereist
+
+No sign-in
+Geen aanmelding
+
+Timed out
+Time-out
+
+Unavailable
+Niet beschikbaar
+
+Unsupported
+Niet ondersteund
+
+Untested
+Niet getest
+
+Test Connection
+Verbinding testen
+
+Sign in with
+Aanmelden met
+
+Sign-in expired.
+De aanmelding is verlopen.
+
+Callback URL
+Retour-URL
+
+Finish
+Voltooien
+
+Vault item
+Kluisitem
+
+Vault field
+Kluisveld
+
+Go to Vault
+Naar kluis
+
+Skill
+Skill
+
+Import Skill
+Skill importeren
+
+Remove Skill
+Skill verwijderen
+
+Update Skill
+Skill bijwerken
+
+Revision
+Revisie
+
+Installed Files
+Geïnstalleerde bestanden
+
+Reload in Running Agents
+Opnieuw laden in actieve agents
+
+Armada will ask for the tool list without running any tools.
+Armada vraagt de lijst met hulpmiddelen op zonder ze uit te voeren.
+
+Changes apply when agents next start.
+Wijzigingen gelden zodra de agents opnieuw starten.
+
+Choose a shared Vault field.
+Kies een gedeeld kluisveld.
+
+Choose the folder on the host that contains SKILL.md.
+Kies de map met SKILL.md op de host.
+
+Claude Code can’t sign in here. Test OAuth in the signed-in program.
+Claude Code kan hier niet aanmelden. Test OAuth in het aangemelde programma.
+
+Enter arguments as a JSON array of strings.
+Voer argumenten in als een JSON-array met tekenreeksen.
+
+Give each variable a different name.
+Geef elke variabele een andere naam.
+
+Remove the installed copies and keep the source folder?
+Geïnstalleerde kopieën verwijderen en de bronmap behouden?
+
+Remove this server and keep its Vault item?
+Deze server verwijderen en het kluisitem behouden?
+
+Running agents keep their current skills until they restart.
+Actieve agents behouden hun huidige skills tot ze opnieuw starten.
+
+Sign in to the server for Codex in your browser, then paste the return URL here.
+Meld u in uw browser aan voor Codex en plak hier de retour-URL.
+
+The server changed. Read it again.
+De server is gewijzigd. Laad hem opnieuw.
+
+HTTP
+HTTP
+
+OAuth
+OAuth
+
+stdio
+stdio
+
+Add Server…
+Server toevoegen…
+
+Import Skill…
+Skill importeren…
+
+Details…
+Details…
+
+Reload…
+Opnieuw laden…
+
+Files…
+Bestanden…
+
+Skills…
+Skills…
+
+Armada won’t overwrite local changes. Check the marked folder.
+Armada overschrijft lokale wijzigingen niet. Controleer de gemarkeerde map.

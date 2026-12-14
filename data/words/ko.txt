@@ -13345,6 +13345,9 @@ Phone Settings…
 Phone number:
 전화번호:
 
+Pi
+Pi
+
 Pi uses the endpoints its own settings name.
 Pi는 자체 설정에 적힌 엔드포인트를 사용합니다.
 
@@ -30096,3 +30099,204 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 손가락을 오른쪽으로 움직이면 다음 작업 공간이 나타나고 페이지는 앞으로 이동합니다.
+
+MCPs & Skills
+MCP 및 스킬
+
+MCP Servers
+MCP 서버
+
+Add MCP Server
+MCP 서버 추가
+
+Edit MCP Server
+MCP 서버 편집
+
+Add Server
+서버 추가
+
+Remove Server
+서버 제거
+
+Add Variable
+변수 추가
+
+Variable
+변수
+
+Arguments
+인수
+
+Header
+헤더
+
+Affected projects
+영향을 받는 프로젝트
+
+Project and Host
+프로젝트 및 호스트
+
+Scope
+범위
+
+Host only
+호스트 전용
+
+No projects
+프로젝트 없음
+
+No matches
+일치 항목 없음
+
+No MCP servers
+MCP 서버 없음
+
+No skills
+스킬 없음
+
+Antigravity · Read only
+Antigravity · 읽기 전용
+
+Built in
+내장
+
+Missing
+누락됨
+
+Conflict
+충돌
+
+Disable
+비활성화
+
+Enable
+활성화
+
+Needs Sign-In
+로그인 필요
+
+No sign-in
+로그인 불가
+
+Timed out
+시간 초과
+
+Unavailable
+사용 불가
+
+Unsupported
+지원 안 됨
+
+Untested
+미확인
+
+Test Connection
+연결 테스트
+
+Sign in with
+로그인 방식
+
+Sign-in expired.
+로그인 시간이 만료됐습니다.
+
+Callback URL
+콜백 URL
+
+Finish
+완료
+
+Vault item
+금고 항목
+
+Vault field
+금고 필드
+
+Go to Vault
+금고로 이동
+
+Skill
+스킬
+
+Import Skill
+스킬 가져오기
+
+Remove Skill
+스킬 제거
+
+Update Skill
+스킬 업데이트
+
+Revision
+리비전
+
+Installed Files
+설치된 파일
+
+Reload in Running Agents
+실행 중인 에이전트에서 다시 로드
+
+Armada will ask for the tool list without running any tools.
+Armada는 도구를 실행하지 않고 목록만 요청합니다.
+
+Changes apply when agents next start.
+에이전트를 다음에 시작할 때 변경 사항이 적용됩니다.
+
+Choose a shared Vault field.
+금고에서 공유된 필드를 선택하세요.
+
+Choose the folder on the host that contains SKILL.md.
+호스트에서 SKILL.md가 있는 폴더를 선택하세요.
+
+Claude Code can’t sign in here. Test OAuth in the signed-in program.
+여기서는 Claude Code에 로그인할 수 없습니다. 로그인한 프로그램에서 OAuth를 테스트하세요.
+
+Enter arguments as a JSON array of strings.
+인수를 JSON 문자열 배열로 입력하세요.
+
+Give each variable a different name.
+변수마다 다른 이름을 지정하세요.
+
+Remove the installed copies and keep the source folder?
+원본 폴더를 남기고 설치된 복사본을 제거할까요?
+
+Remove this server and keep its Vault item?
+금고 항목을 남기고 이 서버를 제거할까요?
+
+Running agents keep their current skills until they restart.
+실행 중인 에이전트는 다시 시작할 때까지 기존 스킬을 사용합니다.
+
+Sign in to the server for Codex in your browser, then paste the return URL here.
+브라우저에서 Codex용으로 로그인한 뒤 반환 URL을 여기에 붙여넣으세요.
+
+The server changed. Read it again.
+서버가 변경되었습니다. 다시 불러오세요.
+
+HTTP
+HTTP
+
+OAuth
+OAuth
+
+stdio
+stdio
+
+Add Server…
+서버 추가…
+
+Import Skill…
+스킬 가져오기…
+
+Details…
+자세히…
+
+Reload…
+새로고침…
+
+Files…
+파일…
+
+Skills…
+스킬…
+
+Armada won’t overwrite local changes. Check the marked folder.
+Armada는 로컬 변경 사항을 덮어쓰지 않습니다. 표시된 폴더를 확인하세요.

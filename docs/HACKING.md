@@ -44086,6 +44086,21 @@ typed road is what is left where none is open
   host's servers. Armada reads their names only. Pi has no managed MCP
   support. Leave account connectors under their existing switch.
 
+  In Armada, open MCPs & Skills after Vault. The View menu and
+  `olo-armada --tab mcps` or `--tab skills` open the same lists. A
+  project and its host can each have a server with the same name.
+  Keep the selected entry's scope, ID and revision with its dialog.
+  Check them on the host before changing an existing server. The Vault
+  picker uses the project's item summaries and never reads a value.
+  Closing Sign In cancels the pending request. Never put the return URL
+  in the window's saved state.
+
+  Import Skill previews the files and every destination. Compare the
+  preview again before copying. Each preview of a new import gets a
+  temporary ID, so compare the contents and destinations independently
+  of that ID. Open Files to check an installed copy, or Reload to see
+  when each agent can use the revision.
+
   The start supplies one Codex `mcp_servers` table. Two overrides lost
   the account's disables in a private probe. Claude Code receives a
   single JSON configuration with its existing connector policy.

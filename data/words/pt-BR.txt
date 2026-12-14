@@ -13395,6 +13395,9 @@ Configurações do telefone…
 Phone number:
 Número de telefone:
 
+Pi
+Pi
+
 Pi uses the endpoints its own settings name.
 O Pi usa os endpoints que suas próprias configurações indicam.
 
@@ -30380,3 +30383,204 @@ Os espaços de trabalho e as páginas acompanham os dedos.
 
 Fingers to the right bring in the next workspace and go forward.
 Os dedos para a direita trazem o próximo espaço de trabalho e avançam.
+
+MCPs & Skills
+MCPs e habilidades
+
+MCP Servers
+Servidores MCP
+
+Add MCP Server
+Adicionar servidor MCP
+
+Edit MCP Server
+Editar servidor MCP
+
+Add Server
+Adicionar servidor
+
+Remove Server
+Remover servidor
+
+Add Variable
+Adicionar variável
+
+Variable
+Variável
+
+Arguments
+Argumentos
+
+Header
+Cabeçalho
+
+Affected projects
+Projetos afetados
+
+Project and Host
+Projeto e host
+
+Scope
+Escopo
+
+Host only
+Só host
+
+No projects
+Nenhum projeto
+
+No matches
+Nenhum resultado
+
+No MCP servers
+Nenhum servidor MCP
+
+No skills
+Nenhuma habilidade
+
+Antigravity · Read only
+Antigravity · Somente leitura
+
+Built in
+Integrado
+
+Missing
+Ausente
+
+Conflict
+Conflito
+
+Disable
+Desativar
+
+Enable
+Ativar
+
+Needs Sign-In
+Requer login
+
+No sign-in
+Sem login
+
+Timed out
+Tempo esgotado
+
+Unavailable
+Indisponível
+
+Unsupported
+Sem suporte
+
+Untested
+Não testado
+
+Test Connection
+Testar conexão
+
+Sign in with
+Entrar com
+
+Sign-in expired.
+O login expirou.
+
+Callback URL
+URL de retorno
+
+Finish
+Concluir
+
+Vault item
+Item do cofre
+
+Vault field
+Campo do cofre
+
+Go to Vault
+Ir para o cofre
+
+Skill
+Habilidade
+
+Import Skill
+Importar habilidade
+
+Remove Skill
+Remover habilidade
+
+Update Skill
+Atualizar habilidade
+
+Revision
+Revisão
+
+Installed Files
+Arquivos instalados
+
+Reload in Running Agents
+Recarregar nos agentes ativos
+
+Armada will ask for the tool list without running any tools.
+O Armada solicitará a lista de ferramentas sem executar nenhuma.
+
+Changes apply when agents next start.
+As alterações entram em vigor na próxima inicialização dos agentes.
+
+Choose a shared Vault field.
+Escolha um campo compartilhado do cofre.
+
+Choose the folder on the host that contains SKILL.md.
+Escolha a pasta do host que contém SKILL.md.
+
+Claude Code can’t sign in here. Test OAuth in the signed-in program.
+O Claude Code não pode entrar aqui. Teste o OAuth no programa conectado.
+
+Enter arguments as a JSON array of strings.
+Insira os argumentos como um array JSON de strings.
+
+Give each variable a different name.
+Use um nome diferente para cada variável.
+
+Remove the installed copies and keep the source folder?
+Remover as cópias instaladas e manter a pasta de origem?
+
+Remove this server and keep its Vault item?
+Remover este servidor e manter o item no cofre?
+
+Running agents keep their current skills until they restart.
+Os agentes ativos mantêm as habilidades atuais até reiniciar.
+
+Sign in to the server for Codex in your browser, then paste the return URL here.
+Entre pelo navegador para usar o Codex e cole aqui a URL de retorno.
+
+The server changed. Read it again.
+O servidor mudou. Recarregue-o.
+
+HTTP
+HTTP
+
+OAuth
+OAuth
+
+stdio
+stdio
+
+Add Server…
+Adicionar servidor…
+
+Import Skill…
+Importar habilidade…
+
+Details…
+Detalhes…
+
+Reload…
+Recarregar…
+
+Files…
+Arquivos…
+
+Skills…
+Habilidades…
+
+Armada won’t overwrite local changes. Check the marked folder.
+O Armada não substituirá as alterações locais. Confira a pasta marcada.

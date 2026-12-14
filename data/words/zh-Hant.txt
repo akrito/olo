@@ -13345,6 +13345,9 @@ Phone Settings…
 Phone number:
 電話號碼：
 
+Pi
+Pi
+
 Pi uses the endpoints its own settings name.
 Pi 使用其自身設定中指定的端點。
 
@@ -30096,3 +30099,204 @@ Workspaces and pages follow your fingers.
 
 Fingers to the right bring in the next workspace and go forward.
 手指向右移動會顯示下一個工作區，並前進一頁。
+
+MCPs & Skills
+MCP 與技能
+
+MCP Servers
+MCP 伺服器
+
+Add MCP Server
+加入 MCP 伺服器
+
+Edit MCP Server
+編輯 MCP 伺服器
+
+Add Server
+加入伺服器
+
+Remove Server
+移除伺服器
+
+Add Variable
+加入變數
+
+Variable
+變數
+
+Arguments
+引數
+
+Header
+標頭
+
+Affected projects
+受影響的專案
+
+Project and Host
+專案與主機
+
+Scope
+範圍
+
+Host only
+僅限主機
+
+No projects
+無專案
+
+No matches
+沒有相符項目
+
+No MCP servers
+沒有 MCP 伺服器
+
+No skills
+沒有技能
+
+Antigravity · Read only
+Antigravity · 唯讀
+
+Built in
+內建
+
+Missing
+缺少
+
+Conflict
+衝突
+
+Disable
+停用
+
+Enable
+啟用
+
+Needs Sign-In
+需要登入
+
+No sign-in
+無法登入
+
+Timed out
+已逾時
+
+Unavailable
+無法使用
+
+Unsupported
+不支援
+
+Untested
+未測試
+
+Test Connection
+測試連線
+
+Sign in with
+登入方式
+
+Sign-in expired.
+登入已過期。
+
+Callback URL
+回呼網址
+
+Finish
+完成
+
+Vault item
+保管庫項目
+
+Vault field
+保管庫欄位
+
+Go to Vault
+前往保管庫
+
+Skill
+技能
+
+Import Skill
+匯入技能
+
+Remove Skill
+移除技能
+
+Update Skill
+更新技能
+
+Revision
+修訂版
+
+Installed Files
+已安裝的檔案
+
+Reload in Running Agents
+在執行中的代理程式中重新載入
+
+Armada will ask for the tool list without running any tools.
+Armada 只會要求工具清單，不會執行工具。
+
+Changes apply when agents next start.
+變更會在代理程式下次啟動時生效。
+
+Choose a shared Vault field.
+請選擇共用的保險庫欄位。
+
+Choose the folder on the host that contains SKILL.md.
+請選擇主機上包含 SKILL.md 的檔案夾。
+
+Claude Code can’t sign in here. Test OAuth in the signed-in program.
+無法在此登入 Claude Code。請在已登入的程式中測試 OAuth。
+
+Enter arguments as a JSON array of strings.
+請以 JSON 字串陣列輸入引數。
+
+Give each variable a different name.
+請為每個變數指定不同的名稱。
+
+Remove the installed copies and keep the source folder?
+移除已安裝的副本並保留來源檔案夾？
+
+Remove this server and keep its Vault item?
+移除此伺服器並保留保險庫項目？
+
+Running agents keep their current skills until they restart.
+執行中的代理程式會保留目前的技能，直到重新啟動。
+
+Sign in to the server for Codex in your browser, then paste the return URL here.
+請在瀏覽器中為 Codex 登入，然後在此貼上回傳網址。
+
+The server changed. Read it again.
+伺服器已變更。請重新載入。
+
+HTTP
+HTTP
+
+OAuth
+OAuth
+
+stdio
+stdio
+
+Add Server…
+加入伺服器…
+
+Import Skill…
+匯入技能…
+
+Details…
+詳細資訊…
+
+Reload…
+重新載入…
+
+Files…
+檔案…
+
+Skills…
+技能…
+
+Armada won’t overwrite local changes. Check the marked folder.
+Armada 不會覆寫本機變更。請檢查標記的資料夾。

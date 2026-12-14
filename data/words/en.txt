@@ -4442,6 +4442,7 @@ Phone
 Phone Preferences…
 Phone Settings…
 Phone number:
+Pi
 Pi uses the endpoints its own settings name.
 Pick a day
 Pick from a Month
@@ -10030,3 +10031,70 @@ Dragging with four fingers is on, so four-finger swipes do nothing.
 Natural swiping
 Workspaces and pages follow your fingers.
 Fingers to the right bring in the next workspace and go forward.
+MCPs & Skills
+MCP Servers
+Add MCP Server
+Edit MCP Server
+Add Server
+Remove Server
+Add Variable
+Variable
+Arguments
+Header
+Affected projects
+Project and Host
+Scope
+Host only
+No projects
+No matches
+No MCP servers
+No skills
+Antigravity · Read only
+Built in
+Missing
+Conflict
+Disable
+Enable
+Needs Sign-In
+No sign-in
+Timed out
+Unavailable
+Unsupported
+Untested
+Test Connection
+Sign in with
+Sign-in expired.
+Callback URL
+Finish
+Vault item
+Vault field
+Go to Vault
+Skill
+Import Skill
+Remove Skill
+Update Skill
+Revision
+Installed Files
+Reload in Running Agents
+Armada will ask for the tool list without running any tools.
+Changes apply when agents next start.
+Choose a shared Vault field.
+Choose the folder on the host that contains SKILL.md.
+Claude Code can’t sign in here. Test OAuth in the signed-in program.
+Enter arguments as a JSON array of strings.
+Give each variable a different name.
+Remove the installed copies and keep the source folder?
+Remove this server and keep its Vault item?
+Running agents keep their current skills until they restart.
+Sign in to the server for Codex in your browser, then paste the return URL here.
+The server changed. Read it again.
+HTTP
+OAuth
+stdio
+Add Server…
+Import Skill…
+Details…
+Reload…
+Files…
+Skills…
+Armada won’t overwrite local changes. Check the marked folder.

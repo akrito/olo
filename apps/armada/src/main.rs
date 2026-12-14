@@ -28,6 +28,7 @@ mod home_upload;
 mod host_dialog;
 mod host_setup;
 mod host_wizard;
+mod integrations_tab;
 mod jobs_view;
 mod keyboard;
 mod keys_channel;
@@ -148,13 +149,14 @@ enum MainTab {
     Board,
     Pins,
     Vault,
+    Integrations,
     TokenPool,
     Screens,
     Activity,
 }
 
 impl MainTab {
-    const ALL: [MainTab; 7] = [MainTab::Agent, MainTab::Board, MainTab::Pins, MainTab::Vault, MainTab::TokenPool, MainTab::Screens, MainTab::Activity];
+    const ALL: [MainTab; 8] = [MainTab::Agent, MainTab::Board, MainTab::Pins, MainTab::Vault, MainTab::Integrations, MainTab::TokenPool, MainTab::Screens, MainTab::Activity];
 
     fn index(self) -> usize {
         Self::ALL.iter().position(|tab| *tab == self).unwrap_or(0)
@@ -181,6 +183,8 @@ struct SavedWindowState {
     /// older build saved. (Their order is the saved state's: Jobs is fourth.)
     #[serde(default)]
     board_view: usize,
+    #[serde(default)]
+    integrations: Vec<integrations_tab::Place>,
     /// How the person sorted each of the window's other tables (by its list's id): its
     /// column's English title (a pin's table's, "pin/PROJECT/PIN/…": as its agent gave it), and
     /// ascending. None in what an older build saved.
@@ -549,6 +553,7 @@ enum Msg {
     Arrival(olo_kit_base::notify::NoteEvent),
     /// The selection of the Vault tab's table changed.
     VaultPicked,
+    Integrations(integrations_tab::Action),
     VaultSetUp,
     VaultSetUpWith(String, elevation::Credentials),
     VaultSetUpDone(String, Result<bool, String>),
@@ -900,6 +905,7 @@ struct ArmadaApp {
     /// English title, and ascending ([`ArmadaApp::sorted`]).
     table_sorts: std::collections::BTreeMap<String, (String, bool)>,
     vault_pane: crate::vault_tab::VaultPane,
+    integrations: integrations_tab::Pane,
     vault_setting_up: Option<String>,
     /// The tree's Agent Pins, and what the person has put in their controls.
     pins: Vec<olo_armada_proto::PinInfo>,
@@ -1241,6 +1247,7 @@ impl ArmadaApp {
             jobs_pane: crate::jobs_view::JobsPane::new(saved.as_ref().and_then(|s| s.jobs.as_ref()), jobs_look, cx),
             table_sorts: saved.as_ref().map(|s| s.table_sorts.iter().filter(|(id, _)| !id.starts_with("pin/")).map(|(id, sort)| (id.clone(), sort.clone())).collect()).unwrap_or_default(),
             vault_pane: Default::default(),
+            integrations: integrations_tab::Pane::new(saved.as_ref().map(|s| s.integrations.clone()).unwrap_or_default(), cx),
             pins: Vec::new(),
             pins_pane: crate::pins::PinsPane::sorted(
                 saved.as_ref().map(|s| s.table_sorts.iter().filter(|(id, _)| id.starts_with("pin/")).map(|(id, sort)| (id.clone(), sort.clone())).collect()).unwrap_or_default(),
@@ -1311,6 +1318,10 @@ impl ArmadaApp {
                 "board" | "status" => MainTab::Board,
                 "pins" | "agent-pins" => MainTab::Pins,
                 "vault" | "passwords" => MainTab::Vault,
+                "mcps" | "mcps-skills" | "skills" => {
+                    app.integrations.start_skills = arg_tab == "skills";
+                    MainTab::Integrations
+                }
                 "pool" | "token-pool" | "providers" => MainTab::TokenPool,
                 "screens" | "agent-screens" => MainTab::Screens,
                 "activity" => MainTab::Activity,
@@ -1485,6 +1496,7 @@ impl ArmadaApp {
             MainTab::Board => PlaceTab::Board,
             MainTab::Pins => PlaceTab::Pins,
             MainTab::Vault => PlaceTab::Vault,
+            MainTab::Integrations => PlaceTab::Other,
             MainTab::TokenPool => PlaceTab::TokenPool,
             MainTab::Screens => PlaceTab::Screens,
             MainTab::Activity => PlaceTab::Activity,
@@ -1625,6 +1637,7 @@ impl ArmadaApp {
             MainTab::Pins => self.pins_pane.fields().chain(self.pins_bar_drawn.then_some(&self.pins_message.field)).collect(),
             MainTab::Activity if !self.activity.split.collapsed() && !self.activity.split.gave_way() => self.pins_pane.fields().collect(),
             MainTab::Screens => vec![&self.screen_name_field],
+            MainTab::Integrations if self.integrations.filter_drawn => vec![&self.integrations.filter],
             _ => Vec::new(),
         };
         if let Some(field) = shown.into_iter().find(|field| field.is_focused(cx)) {
@@ -3269,6 +3282,8 @@ impl ArmadaApp {
             .checked(self.tab == MainTab::Pins)
             .item("Vault", "tab.vault")
             .checked(self.tab == MainTab::Vault)
+            .item("MCPs & Skills", "tab.integrations")
+            .checked(self.tab == MainTab::Integrations)
             .item("Providers", "tab.pool")
             .checked(self.tab == MainTab::TokenPool)
             .item("Agent Screens", "tab.screens")
@@ -3280,6 +3295,11 @@ impl ArmadaApp {
             .enabled(!self.is_disconnected() && self.side_foldable_open > 0)
             .item("Expand All", "tree.open-all")
             .enabled(!self.is_disconnected() && self.side_foldable_closed > 0);
+        if self.tab == MainTab::Integrations {
+            view_menu = view_menu.separator()
+                .item("MCP Servers", "integrations.servers").checked(!self.integrations.skills())
+                .item("Skills", "integrations.skills").checked(self.integrations.skills());
+        }
         // (The pins folded or opened, all of them: on the Pins tab, where the daemon keeps
         // folds. A pin's own is in its menu and on its box's latch.)
         {
@@ -4707,6 +4727,7 @@ impl View for ArmadaApp {
             sidebar_width: Some(self.side_pane.width()),
             sidebar_collapsed: self.side_pane.collapsed(),
             board_view: self.board_pane.view.index(),
+            integrations: self.integrations.places.clone(),
             table_sorts: self.table_sorts.iter().chain(&self.pins_pane.sorts).map(|(id, sort)| (id.clone(), sort.clone())).collect(),
             jobs: Some(self.jobs_pane.kept()),
             activity_sort: self.activity.sort,
@@ -4840,6 +4861,7 @@ impl View for ArmadaApp {
                     self.message(Msg::Message(message_row::MessageMsg::StepHistory(from, 1)), cx);
                 }
             }
+            "refresh" if self.tab == MainTab::Integrations => self.message(Msg::Integrations(integrations_tab::Action::Refresh), cx),
             "refresh" => {
                 self.refresh_live(cx);
                 if self.tab == MainTab::Agent
@@ -4868,6 +4890,8 @@ impl View for ArmadaApp {
             "pins.fold-all" => self.message(Msg::Pins(crate::pins::PinsMsg::Fold(Vec::new(), Some(true))), cx),
             "pins.open-all" => self.message(Msg::Pins(crate::pins::PinsMsg::Fold(Vec::new(), Some(false))), cx),
             "tab.vault" => self.message(Msg::SelectTab(MainTab::Vault.index()), cx),
+            "tab.integrations" => self.message(Msg::SelectTab(MainTab::Integrations.index()), cx),
+            "integrations.servers" | "integrations.skills" => self.message(Msg::Integrations(integrations_tab::Action::View(command == "integrations.skills")), cx),
             "tab.pool" => self.message(Msg::SelectTab(MainTab::TokenPool.index()), cx),
             "tab.screens" => self.message(Msg::SelectTab(MainTab::Screens.index()), cx),
             "screens.stop" | "screens.delete" | "screens.take-control" => self.screens_menu_command(command, cx),
@@ -5022,7 +5046,7 @@ impl View for ArmadaApp {
             _ => win_w,
         } - 2.0 * m::SPACING;
         let room = (tabs_w + 0.001).floor();
-        let tab_view = |names: [&'static str; 7]| TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), self.tab.index()).badges(tab_badges.clone());
+        let tab_view = |names: [&'static str; 8]| TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), self.tab.index()).badges(tab_badges.clone());
         // (At one room the form only gets shorter: a count that comes and needs the room
         // shortens the names, or folds them, at once; one that goes (most often by the
         // person's own click on its tab, which clears its count) lengthens them only when
@@ -5032,7 +5056,7 @@ impl View for ArmadaApp {
         // (Kept by the names' own measure with no counts as well as by the room: a language
         // or a look changed while the app runs measures them anew, and every form is tried
         // again. A count never changes `room`, the window's width less the agents' list's.)
-        let bare = |names: [&'static str; 7]| TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), self.tab.index()).whole_width();
+        let bare = |names: [&'static str; 8]| TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), self.tab.index()).whole_width();
         let taken_at = (room, bare(LONG_TABS), bare(SHORT_TABS));
         let least = match self.tabs_form {
             (at, form) if at == taken_at => form,
@@ -5081,6 +5105,7 @@ impl View for ArmadaApp {
                 MainTab::Board => self.build_board_tab(cx, rest_w, tab_h),
                 MainTab::Pins => self.build_pins_page(cx, rest_w, tab_h),
                 MainTab::Vault => self.build_vault_tab(cx, rest_w, tab_h),
+                MainTab::Integrations => self.build_integrations_tab(cx, rest_w, tab_h),
                 MainTab::TokenPool => self.build_providers_tab(cx, rest_w, tab_h),
                 MainTab::Screens => self.build_screens_tab(cx, rest_w, tab_h),
                 MainTab::Activity => self.build_activity_tab(cx, rest_w, tab_h),
@@ -5175,6 +5200,7 @@ impl View for ArmadaApp {
     fn message(&mut self, msg: Msg, cx: &mut Cx<Self>) {
         let asked = self.asking_in_page();
         self.handle(msg, cx);
+        self.sync_integrations(cx);
         self.check_question(cx);
         if self.starting_project.as_ref().is_some_and(|(q, _)| !self.still_connected_by(&q.from))
             && let Some((_, alert)) = self.starting_project.take()
@@ -6926,6 +6952,7 @@ impl ArmadaApp {
             Msg::ArrivalsDue => self.arrivals_due(cx),
             Msg::Arrival(event) => self.arrival_event(event, cx),
             Msg::VaultPicked => self.vault_picked(cx),
+            Msg::Integrations(action) => self.integrations_action(action, cx),
             Msg::VaultSetUp => self.vault_set_up(cx),
             Msg::VaultSetUpWith(host, keys) if self.host_key() == host => self.run_vault_setup(Some(keys), cx),
             Msg::VaultSetUpWith(_, _) => {}
@@ -8301,8 +8328,8 @@ fn status_mark_el(mark: StatusMark, bg: Rgba) -> Element {
 pub(crate) const PAGE_INSETS: f32 = 16.0;
 
 /// The tabs' names in full, and as they are where those don't fit (`body`).
-const LONG_TABS: [&str; 7] = ["Agent", "Status", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"];
-const SHORT_TABS: [&str; 7] = ["Agent", "Status", "Pins", "Vault", "Providers", "Screens", "Activity"];
+const LONG_TABS: [&str; 8] = ["Agent", "Status", "Agent Pins", "Vault", "MCPs & Skills", "Providers", "Agent Screens", "Activity"];
+const SHORT_TABS: [&str; 8] = ["Agent", "Status", "Pins", "Vault", "MCPs & Skills", "Providers", "Screens", "Activity"];
 
 /// The tabs' form: their long names, their short ones, or a pop-up over the page.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -10038,6 +10065,8 @@ mod tree_rows {
                 .iter()
                 .filter(|n| {
                     n.role == "Button"
+                        // The folded tabs' back button can sit behind the alert.
+                        && n.name.as_deref() != Some("Show Agents")
                         && n.name.as_deref() != Some(name)
                         && n.x >= alert.x
                         && n.x + n.width <= alert.x + alert.width + 0.5
@@ -10437,7 +10466,7 @@ mod tree_rows {
             app.tab = MainTab::Vault;
             app.side_pane.set_collapsed(true);
             cx.invalidate();
-            let mut whole = |names: [&'static str; 7], counted: bool| {
+            let mut whole = |names: [&'static str; 8], counted: bool| {
                 unseen_pin(app, counted);
                 TabView::new("armada-tabs", names.map(SharedString::from).to_vec(), app.tab.index()).badges(app.tab_badges().0).whole_width()
             };
