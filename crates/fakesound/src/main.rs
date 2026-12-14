@@ -28,8 +28,47 @@
 //! speaker: the samples' loudness times the stream's and the speaker's
 //! volumes ("out"), and "clipped" where a stream louder than its samples
 //! have room for goes to a card whose volume is its own. Subscriptions
-//! are taken (no other events come: nothing else changes). A client
-//! can set the speaker's volume (said, and kept from then on).
+//! are taken: a subscribed client is told when the speaker's volume or
+//! the default microphone changes, and of nothing else. A client can set
+//! the speaker's volume (said, and kept from then on).
+//!
+//! `FAKESOUND_MICS=2` adds a second microphone, `fake-mic-2` ("Second
+//! Fake Microphone"), which hears 880 Hz. `FAKESOUND_VOICE=1` adds Olo's
+//! voice processing source (`olo_voice`, as the voice service makes it)
+//! and makes it the default microphone. A client can make another
+//! microphone the default (said, and kept from then on). Each record
+//! stream's line names the microphone it records, the default's name
+//! where it asked for the default.
+//!
+//! A record stream records a source the server has: a microphone, by its
+//! name or `@DEFAULT_SOURCE@`, or an output's monitor (`fake.monitor`, or
+//! `@DEFAULT_MONITOR@` for the default output's). One asking for any
+//! other source is refused (`NoEntity`), and the reply names the source
+//! opened. A stream made with `no_move` stays on its source. A test
+//! changes the microphones with lines on stdin, one command each, and
+//! each change is said on stderr:
+//!
+//! - `move SOURCE` moves every record stream of another microphone to
+//!   microphone SOURCE (it hears SOURCE's tone from then on, and its
+//!   client is told), except a stream made with `no_move`, which stays.
+//! - `force-move SOURCE` moves those too, as a server that disregards the
+//!   flag would.
+//! - `unplug SOURCE` takes that microphone away. A stream on it made
+//!   with `no_move` is ended (`RecordStreamKilled`), and any other moves
+//!   to the default microphone, which becomes `fake-mic` if it was
+//!   SOURCE.
+//! - `kill-next SOURCE` ends the next record stream of microphone SOURCE
+//!   straight after its reply, before the server reads the client's next
+//!   request; `move-next SOURCE TO` moves it to microphone TO there,
+//!   `no_move` or not. Both test what a client does when its stream is
+//!   ended or moved as it opens.
+//!
+//! A record stream's latency is answered (all zero), and refused for a
+//! stream the server ended, as a server does.
+//!
+//! Stdin at its end, or never open, leaves the server running. A
+//! terminal's lines aren't read: a job in the background that read its
+//! terminal would be stopped.
 //!
 //! ```text
 //! olo-fakesound /var/tmp/me/fake.sock &
@@ -39,9 +78,10 @@
 use olo_sync::Mutex;
 use std::{
     collections::HashMap,
-    io::{Cursor, Read},
+    ffi::CString,
+    io::{Cursor, IsTerminal, Read},
     os::unix::net::{UnixListener, UnixStream},
-    sync::Arc,
+    sync::{Arc, Weak},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -64,6 +104,9 @@ struct Stream {
     reported: Instant,
     /// A record stream, and where its tone has got to (in samples).
     record: Option<u64>,
+    /// The source it records, and whether it asked to stay on it.
+    source: String,
+    no_move: bool,
     /// Its tone's pitch.
     hz: f64,
     /// A playback stream's own volume (1.0 as it is).
@@ -74,6 +117,58 @@ struct Stream {
 
 /// The speaker's volume as a client set it, if one has.
 static SET: Mutex<Option<f64>> = Mutex::new(None);
+/// The default microphone as a client set it, if one has.
+static DEFAULT_MIC: Mutex<Option<String>> = Mutex::new(None);
+/// The microphones a line on stdin unplugged.
+static UNPLUGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// What lines on stdin armed for the next record stream of a microphone.
+static NEXT: Mutex<Vec<(String, Next)>> = Mutex::new(Vec::new());
+/// Every client, for the lines on stdin.
+static CLIENTS: Mutex<Vec<Weak<Mutex<Client>>>> = Mutex::new(Vec::new());
+
+/// What becomes of a record stream straight after its reply: it is ended,
+/// or moved to another microphone.
+enum Next {
+    End,
+    Move(String),
+}
+
+/// The default microphone's name: as a client set it, else the voice
+/// processing source with `FAKESOUND_VOICE`, else `fake-mic`.
+fn default_mic() -> String {
+    DEFAULT_MIC.lock().unwrap().clone().unwrap_or_else(|| if set("FAKESOUND_VOICE") { "olo_voice" } else { "fake-mic" }.to_owned())
+}
+
+/// The microphones plugged in: index, name, description and the pitch
+/// each hears.
+fn mics() -> Vec<(u32, &'static str, &'static str, f64)> {
+    let mut mics = vec![("fake-mic", "Fake Microphone", 440.0)];
+    if std::env::var("FAKESOUND_MICS").is_ok_and(|n| n == "2") {
+        mics.push(("fake-mic-2", "Second Fake Microphone", 880.0));
+    }
+    if set("FAKESOUND_VOICE") {
+        mics.push(("olo_voice", "Voice Processing", 440.0));
+    }
+    let unplugged = UNPLUGGED.lock().unwrap();
+    mics.into_iter().enumerate().filter(|(_, m)| !unplugged.iter().any(|u| u == m.0)).map(|(i, (name, description, hz))| (i as u32, name, description, hz)).collect()
+}
+
+/// A microphone plugged in, by name: its index and pitch.
+fn mic(name: &str) -> Option<(u32, f64)> {
+    mics().into_iter().find(|m| m.1 == name).map(|m| (m.0, m.3))
+}
+
+/// The default output's name: the AirPods with `FAKESOUND_AIRPODS`.
+fn default_sink() -> String {
+    airpods().map_or_else(|| "fake".to_owned(), |(_, name, _)| name)
+}
+
+/// A source the server has, by name: its index and the pitch it hears (a
+/// microphone, or an output's monitor at 660 Hz).
+fn source(name: &str) -> Option<(u32, f64)> {
+    let sinks = std::iter::once("fake".to_owned()).chain(airpods().map(|(_, name, _)| name));
+    mic(name).or_else(|| sinks.zip(100..).find(|(sink, _)| format!("{sink}.monitor") == name).map(|(_, index)| (index, 660.0)))
+}
 
 /// A volume's level (1.0 full).
 fn level_of(v: &protocol::ChannelVolume) -> f64 {
@@ -122,14 +217,25 @@ struct Client {
     since: Instant,
     subscribed: bool,
     speaker: f64,
+    /// The default microphone as it was last told.
+    mic: String,
 }
 
 fn main() {
     olo_crash::install();
     let path = std::env::args().nth(1).expect("usage: olo-fakesound SOCKET");
-    let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).expect("bind");
     eprintln!("fakesound: listening on {path}");
+    if !std::io::stdin().is_terminal() {
+        std::thread::spawn(|| {
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                order(line.trim());
+            }
+            if set("FAKESOUND_EXIT_AT_EOF") {
+                std::process::exit(0);
+            }
+        });
+    }
     let next_channel = Arc::new(Mutex::new(0u32));
     for (n, conn) in listener.incoming().enumerate() {
         let Ok(sock) = conn else { continue };
@@ -151,7 +257,13 @@ fn serve(id: u32, sock: UnixStream, next_channel: &Mutex<u32>) -> Result<(), Str
         since: Instant::now(),
         subscribed: false,
         speaker: speaker_level(Instant::now()),
+        mic: default_mic(),
     }));
+    {
+        let mut clients = CLIENTS.lock().unwrap();
+        clients.retain(|c| c.strong_count() > 0);
+        clients.push(Arc::downgrade(&client));
+    }
     {
         let client = Arc::downgrade(&client);
         std::thread::spawn(move || {
@@ -234,6 +346,8 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
                     heard: (0, 0.0, 0),
                     reported: Instant::now(),
                     record: None,
+                    source: String::new(),
+                    no_move: false,
                     hz: 0.0,
                     level,
                     peak: 0.0,
@@ -288,8 +402,16 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
                 *n += 1;
                 *n
             };
-            let source = p.source_name.as_ref().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let monitor = source.contains("MONITOR") || source.ends_with(".monitor");
+            let mut source = p.source_name.as_ref().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if source.is_empty() || source == "@DEFAULT_SOURCE@" {
+                source = default_mic();
+            } else if source == "@DEFAULT_MONITOR@" {
+                source = format!("{}.monitor", default_sink());
+            }
+            let Some((index, hz)) = self::source(&source) else {
+                eprintln!("fakesound: refused a record stream from {source}: there is no such source");
+                return protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NoEntity);
+            };
             eprintln!("fakesound: record {channel} from {source}: {:?} {} Hz × {}", p.sample_spec.format, p.sample_spec.sample_rate, p.sample_spec.channels);
             c.streams.insert(
                 channel,
@@ -305,7 +427,9 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
                     heard: (0, 0.0, 0),
                     reported: Instant::now(),
                     record: Some(0),
-                    hz: if monitor { 660.0 } else { 440.0 },
+                    source: source.clone(),
+                    no_move: p.flags.no_move,
+                    hz,
                     level: 1.0,
                     peak: 0.0,
                 },
@@ -316,9 +440,47 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
                 sample_spec: p.sample_spec,
                 channel_map: p.channel_map,
                 buffer_attr: p.buffer_attr,
-                sink_name: Some(c"fake-mic".into()),
+                sink_index: index,
+                sink_name: if set("FAKESOUND_WRONG_SOURCE") { Some(c"other".into()) } else { CString::new(source.as_str()).ok() },
                 ..Default::default()
             };
+            let replied = protocol::write_reply_message(&mut c.writer, seq, &reply, v);
+            // (Armed by a line on stdin: ended or moved straight after its
+            // reply, before the client's next request is read.)
+            let armed = {
+                let mut next = NEXT.lock().unwrap();
+                next.iter().position(|(of, _)| *of == source).map(|i| next.remove(i).1)
+            };
+            match armed {
+                Some(Next::End) => {
+                    c.streams.remove(&channel);
+                    eprintln!("fakesound: record stream {channel} ended straight after its reply");
+                    let _ = protocol::write_command_message(&mut c.writer, u32::MAX, &Command::RecordStreamKilled(channel), v);
+                }
+                Some(Next::Move(to)) => {
+                    if let Some((index, hz)) = mic(&to)
+                        && let Some(s) = c.streams.get_mut(&channel)
+                    {
+                        move_to(&mut c.writer, v, channel, s, &to, index, hz);
+                    }
+                }
+                None => {}
+            }
+            replied
+        }
+        Command::GetRecordLatency(p) => {
+            // (A stream the server ended is one it doesn't have.)
+            let Some(s) = c.streams.get(&p.channel) else {
+                return protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NoEntity);
+            };
+            if set("FAKESOUND_HOLD_LATENCY") {
+                eprintln!("fakesound: holding latency for client {id}");
+                return Ok(());
+            }
+            if set("FAKESOUND_REFUSE_LATENCY") {
+                return protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NoEntity);
+            }
+            let reply = protocol::RecordLatency { sink_usec: 0, source_usec: 0, playing: !s.corked, local_time: p.now, remote_time: SystemTime::now(), write_offset: 0, read_offset: 0 };
             protocol::write_reply_message(&mut c.writer, seq, &reply, v)
         }
         Command::CorkRecordStream(p) => {
@@ -374,8 +536,9 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
             protocol::write_reply_message(&mut c.writer, seq, &cards, v)
         }
         Command::GetServerInfo => {
-            let default = airpods().map(|(_, n, _)| std::ffi::CString::new(n).unwrap()).unwrap_or(c"fake".into());
-            let reply = protocol::ServerInfo { server_name: Some(c"fakesound".into()), default_sink_name: Some(default), default_source_name: Some(c"fake-mic".into()), ..Default::default() };
+            let default = CString::new(default_sink()).unwrap_or_default();
+            let mic = std::ffi::CString::new(default_mic()).unwrap_or_default();
+            let reply = protocol::ServerInfo { server_name: Some(c"fakesound".into()), default_sink_name: Some(default), default_source_name: Some(mic), ..Default::default() };
             protocol::write_reply_message(&mut c.writer, seq, &reply, v)
         }
         Command::GetSinkInfoList => {
@@ -397,11 +560,32 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
             protocol::write_reply_message(&mut c.writer, seq, &sinks, v)
         }
         Command::GetSourceInfoList => {
-            let mic = protocol::SourceInfo { index: 0, name: c"fake-mic".into(), description: Some(c"Fake Microphone".into()), cvolume: protocol::ChannelVolume::norm(1), ..Default::default() };
-            protocol::write_reply_message(&mut c.writer, seq, &vec![mic], v)
+            let sources: Vec<protocol::SourceInfo> = mics()
+                .into_iter()
+                .map(|(index, name, description, _)| protocol::SourceInfo {
+                    index,
+                    name: std::ffi::CString::new(name).unwrap(),
+                    description: Some(std::ffi::CString::new(description).unwrap()),
+                    cvolume: protocol::ChannelVolume::norm(1),
+                    ..Default::default()
+                })
+                .collect();
+            protocol::write_reply_message(&mut c.writer, seq, &sources, v)
+        }
+        Command::SetDefaultSource(name) => {
+            let name = name.to_string_lossy().into_owned();
+            if mic(&name).is_none() {
+                return protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NoEntity);
+            }
+            eprintln!("fakesound: the default microphone set to {name}");
+            *DEFAULT_MIC.lock().unwrap() = Some(name);
+            protocol::write_ack_message(&mut c.writer, seq)
         }
         Command::DeleteRecordStream(ch) | Command::DeletePlaybackStream(ch) => {
-            c.streams.remove(&ch);
+            if c.streams.remove(&ch).is_some_and(|s| s.record.is_some()) && set("FAKESOUND_HOLD_DELETE") {
+                eprintln!("fakesound: holding delete for client {id}");
+                return Ok(());
+            }
             protocol::write_ack_message(&mut c.writer, seq)
         }
         other => {
@@ -409,6 +593,119 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
             protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NotImplemented)
         }
     }
+}
+
+/// A line on stdin: `move`, `force-move` or `unplug` a microphone, done
+/// to every client's record streams, or `kill-next` or `move-next`,
+/// armed for the next record stream of one.
+fn order(line: &str) {
+    let (word, name) = line.split_once(' ').map_or((line, ""), |(w, n)| (w, n.trim()));
+    match word {
+        "default" if mic(name).is_some() => {
+            *DEFAULT_MIC.lock().unwrap() = Some(name.to_owned());
+            eprintln!("fakesound: the default microphone set to {name}");
+        }
+        "move" | "force-move" => {
+            let Some((index, hz)) = mic(name) else {
+                eprintln!("fakesound: can't move to {name}: there is no such microphone");
+                return;
+            };
+            for client in clients() {
+                let mut c = client.lock().unwrap();
+                let Client { writer, streams, version, .. } = &mut *c;
+                for (&ch, s) in streams.iter_mut() {
+                    // (A monitor's stream isn't a microphone's.)
+                    if s.record.is_none() || s.source.ends_with(".monitor") || s.source == name {
+                        continue;
+                    }
+                    if s.no_move && word == "move" {
+                        eprintln!("fakesound: record stream {ch} stays on {}: it asked not to be moved", s.source);
+                    } else {
+                        move_to(writer, *version, ch, s, name, index, hz);
+                    }
+                }
+            }
+        }
+        "kill-next" | "move-next" => {
+            let (of, to) = name.split_once(' ').map_or((name, ""), |(of, to)| (of, to.trim()));
+            if mic(of).is_none() || (word == "move-next" && mic(to).is_none()) {
+                eprintln!("fakesound: can't arm {line}: there is no such microphone");
+                return;
+            }
+            let next = if word == "kill-next" { Next::End } else { Next::Move(to.to_owned()) };
+            let message = match &next {
+                Next::End => format!("fakesound: the next record stream of {of} will be ended straight after its reply"),
+                Next::Move(to) => format!("fakesound: the next record stream of {of} will be moved to {to} straight after its reply"),
+            };
+            NEXT.lock().unwrap().push((of.to_owned(), next));
+            eprintln!("{message}");
+        }
+        "unplug" => {
+            if mic(name).is_none() {
+                eprintln!("fakesound: can't unplug {name}: there is no such microphone");
+                return;
+            }
+            UNPLUGGED.lock().unwrap().push(name.to_owned());
+            eprintln!("fakesound: {name} unplugged");
+            // (The default unplugged: `fake-mic`, unless that is the one
+            // gone, then the first left.)
+            if default_mic() == name {
+                let next = mics().first().map(|m| m.1.to_owned());
+                eprintln!("fakesound: the default microphone is now {}", next.as_deref().unwrap_or("none"));
+                *DEFAULT_MIC.lock().unwrap() = next;
+            }
+            let to = default_mic();
+            let to = mic(&to).map(|(index, hz)| (to, index, hz));
+            for client in clients() {
+                let mut c = client.lock().unwrap();
+                let Client { writer, streams, version, .. } = &mut *c;
+                let mut ended = Vec::new();
+                for (&ch, s) in streams.iter_mut() {
+                    if s.record.is_none() || s.source != name {
+                        continue;
+                    }
+                    match &to {
+                        Some((to, index, hz)) if !s.no_move => move_to(writer, *version, ch, s, to, *index, *hz),
+                        _ => ended.push(ch),
+                    }
+                }
+                for ch in ended {
+                    streams.remove(&ch);
+                    eprintln!("fakesound: record stream {ch} ended: {name} was unplugged");
+                    let _ = protocol::write_command_message(writer, u32::MAX, &Command::RecordStreamKilled(ch), *version);
+                }
+            }
+        }
+        "" => {}
+        _ => eprintln!("fakesound: no such command: {line}"),
+    }
+}
+
+/// The clients connected now.
+fn clients() -> Vec<Arc<Mutex<Client>>> {
+    CLIENTS.lock().unwrap().iter().filter_map(Weak::upgrade).collect()
+}
+
+/// Record stream `ch` moved to microphone `to`, and its client told, as
+/// a server tells it: everything sent after that is `to`'s sound. A
+/// block of it goes at once, before the line that says so, so a test
+/// that reads the line knows the new source's sound was sent.
+fn move_to(writer: &mut UnixStream, version: u16, ch: u32, s: &mut Stream, to: &str, index: u32, hz: f64) {
+    let from = std::mem::replace(&mut s.source, to.to_owned());
+    s.hz = hz;
+    let moved = protocol::RecordStreamMovedParams {
+        stream_index: ch,
+        device_index: index,
+        device_name: CString::new(to).unwrap_or_default(),
+        device_suspended: false,
+        buffer_attr: s.attr,
+        configured_source_latency: 0,
+    };
+    let _ = protocol::write_command_message(writer, u32::MAX, &Command::RecordStreamMoved(moved), version);
+    if let Some(block) = record_block(s) {
+        let _ = protocol::write_memblock(writer, ch, &block, 0);
+    }
+    eprintln!("fakesound: record stream {ch} moved from {from} to {to}");
 }
 
 /// `FAKESOUND_AIRPODS`'s pair: address, the output's name and description.
@@ -444,31 +741,20 @@ fn tick(c: &mut Client) {
             out.push(Out::Changed);
         }
     }
+    // The default microphone changed: said to one who asked, as a server
+    // tells of a change of its own.
+    let mic = default_mic();
+    if mic != c.mic {
+        c.mic = mic;
+        if c.subscribed {
+            out.push(Out::ServerChanged);
+        }
+    }
     for (&ch, s) in c.streams.iter_mut() {
         let frame = s.spec.format.bytes_per_sample() * s.spec.channels as usize;
         let per_tick = (s.spec.sample_rate as usize * frame) as u128 * TICK.as_millis() / 1000;
-        if let Some(t) = &mut s.record {
-            let float = s.spec.format == protocol::SampleFormat::Float32Le;
-            if !s.corked && (float || s.spec.format == protocol::SampleFormat::S16Le) {
-                let frames = per_tick as usize / frame.max(1);
-                let mut block = Vec::with_capacity(frames * frame);
-                // The microphone's own sound, if it has one (at the
-                // stream's rate, picked from 48 kHz).
-                let voice = if s.hz == 440.0 { mic_sound() } else { None };
-                for _ in 0..frames {
-                    let x = match voice {
-                        Some(v) => f64::from(v.get((*t * 48_000 / u64::from(s.spec.sample_rate)) as usize).copied().unwrap_or(0.0)) * 32767.0,
-                        None => (*t as f64 * s.hz * std::f64::consts::TAU / s.spec.sample_rate as f64).sin() * 8000.0,
-                    };
-                    for _ in 0..s.spec.channels {
-                        if float {
-                            block.extend_from_slice(&((x / 32768.0) as f32).to_le_bytes());
-                        } else {
-                            block.extend_from_slice(&(x as i16).to_le_bytes());
-                        }
-                    }
-                    *t += 1;
-                }
+        if s.record.is_some() {
+            if let Some(block) = record_block(s) {
                 out.push(Out::Block(ch, block));
             }
             continue;
@@ -519,15 +805,51 @@ fn tick(c: &mut Client) {
                 let event = protocol::SubscriptionEvent { event_facility: protocol::SubscriptionEventFacility::Sink, event_type: protocol::SubscriptionEventType::Changed, index: Some(0) };
                 protocol::write_command_message(&mut c.writer, u32::MAX, &Command::SubscribeEvent(event), v)
             }
+            Out::ServerChanged => {
+                let event = protocol::SubscriptionEvent { event_facility: protocol::SubscriptionEventFacility::Server, event_type: protocol::SubscriptionEventType::Changed, index: None };
+                protocol::write_command_message(&mut c.writer, u32::MAX, &Command::SubscribeEvent(event), v)
+            }
             Out::Block(channel, block) => protocol::write_memblock(&mut c.writer, channel, &block, 0),
             Out::Request(channel, length) => protocol::write_command_message(&mut c.writer, u32::MAX, &Command::Request(protocol::Request { channel, length }), v),
         };
     }
 }
 
+/// A tick's worth of record stream `s`'s sound (none while it's corked).
+fn record_block(s: &mut Stream) -> Option<Vec<u8>> {
+    let t = s.record.as_mut()?;
+    let float = s.spec.format == protocol::SampleFormat::Float32Le;
+    if s.corked || !(float || s.spec.format == protocol::SampleFormat::S16Le) {
+        return None;
+    }
+    let frame = s.spec.format.bytes_per_sample() * s.spec.channels as usize;
+    let per_tick = (s.spec.sample_rate as usize * frame) as u128 * TICK.as_millis() / 1000;
+    let frames = per_tick as usize / frame.max(1);
+    let mut block = Vec::with_capacity(frames * frame);
+    // The microphone's own sound, if it has one (at the stream's rate,
+    // picked from 48 kHz).
+    let voice = if s.hz == 440.0 { mic_sound() } else { None };
+    for _ in 0..frames {
+        let x = match voice {
+            Some(v) => f64::from(v.get((*t * 48_000 / u64::from(s.spec.sample_rate)) as usize).copied().unwrap_or(0.0)) * 32767.0,
+            None => (*t as f64 * s.hz * std::f64::consts::TAU / s.spec.sample_rate as f64).sin() * 8000.0,
+        };
+        for _ in 0..s.spec.channels {
+            if float {
+                block.extend_from_slice(&((x / 32768.0) as f32).to_le_bytes());
+            } else {
+                block.extend_from_slice(&(x as i16).to_le_bytes());
+            }
+        }
+        *t += 1;
+    }
+    Some(block)
+}
+
 enum Out {
     Ack(u32),
     Changed,
+    ServerChanged,
     Request(u32, u32),
     Block(u32, Vec<u8>),
 }

@@ -10,6 +10,30 @@ use std::{path::PathBuf, process::Command, sync::OnceLock};
 
 /// The variable naming the file.
 pub const ENV: &str = "OLO_RESTORE";
+/// Set for every re-execution in place, whether or not any state is
+/// carried: a program started again with the same arguments can tell
+/// that it is not a fresh start ([`restarted`]).
+pub const RESTARTED_ENV: &str = "OLO_RESTARTED";
+
+static RESTARTED: OnceLock<bool> = OnceLock::new();
+
+fn claim_restart() {
+    RESTARTED.get_or_init(|| {
+        let set = std::env::var_os(RESTARTED_ENV).is_some();
+        // SAFETY: as in `slot`, claimed at start-up before any threads.
+        unsafe { std::env::remove_var(RESTARTED_ENV) };
+        set
+    });
+}
+
+/// Whether this process is a re-execution of an earlier self in place
+/// (an upgrade, the compositor or the GPU lost: [`hand_over`]), rather
+/// than a fresh start. A copy started on another display is not one. Camera refuses a command line's capture
+/// that comes back with no saved state, since it would otherwise start
+/// over without the person's say.
+pub fn restarted() -> bool {
+    RESTARTED.get().copied().unwrap_or(false)
+}
 
 fn slot() -> &'static Mutex<Option<String>> {
     static SLOT: OnceLock<Mutex<Option<String>>> = OnceLock::new();
@@ -31,6 +55,7 @@ fn slot() -> &'static Mutex<Option<String>> {
 /// previous self left (see [`reap_inherited_except`]).
 pub fn claim() {
     slot();
+    claim_restart();
     reap_inherited_except(&[]);
 }
 
@@ -111,8 +136,10 @@ pub fn take() -> Option<String> {
 
 /// Has `cmd` (the binary re-executing as the new version) carry
 /// `state`: a file named for this process (whose pid it keeps), unless
-/// there is nothing to carry.
+/// there is nothing to carry. Either way it is told it was restarted
+/// ([`RESTARTED_ENV`]).
 pub fn hand_over(cmd: &mut Command, state: Option<&str>) {
+    cmd.env(RESTARTED_ENV, "1");
     let Some(state) = state.filter(|s| !s.is_empty()) else { return };
     let file = olo_xdg::runtime_dir().join(format!("olo-restore-{}.json", std::process::id()));
     if std::fs::write(&file, state).is_ok() {

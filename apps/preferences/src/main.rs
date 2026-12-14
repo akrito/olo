@@ -27,6 +27,7 @@ mod test_language;
 
 mod bluetooth;
 mod caldav;
+mod camera;
 mod chrome;
 mod complete;
 mod datetime;
@@ -212,8 +213,11 @@ impl Shown {
 }
 
 // Box Reset and Undo rebuild settings from JSON. Only the server's
-// reply tells us which Password Manager controls it supports.
+// reply tells us which Security controls it supports.
 fn keep_server_support(new: &mut Settings, before: &Settings) {
+    if before.security.never_lock_by_itself.is_none() {
+        new.security.never_lock_by_itself = None;
+    }
     let p = &mut new.security.passwords;
     p.manager_omitted = before.security.passwords.manager_omitted;
     p.unlock_with_screen_omitted = before.security.passwords.unlock_with_screen_omitted;
@@ -399,8 +403,11 @@ impl Prefs {
                 // field, or the server keeps the key the user just chose.
                 s.keyboard.drag_windows.get_or_insert(olo_protocol::DragKey::Off);
                 // And mice's natural scrolling, as it was in effect (the
-                // touchpad's, when the settings didn't have it).
+                // touchpad's, when the settings didn't have it), and the
+                // swipes' fingers and way.
                 s.touchpad.mouse_natural_scroll = Some(s.touchpad.mouse_natural());
+                s.touchpad.workspace_swipe = Some(s.touchpad.workspace_fingers());
+                s.touchpad.natural_swipe = Some(s.touchpad.natural_swiping());
                 // The first copy is also what Revert goes back to.
                 if self.settings.is_none() {
                     for w in &self.windows {

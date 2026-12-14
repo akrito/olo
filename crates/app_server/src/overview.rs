@@ -121,6 +121,7 @@ pub struct Cell {
     /// The caption belongs to the hit target, outside the live picture.
     caption: f64,
     name: String,
+    mark: crate::window_name::Mark,
     pub letter: Option<char>,
     /// Its place in the stacking, front highest, while it glides.
     z: usize,
@@ -175,6 +176,9 @@ pub struct Overview {
     moved_at: Option<Instant>,
     /// Moving a window itself (what that sets off doesn't make it leave).
     moving: bool,
+    /// How far out it is while a touchpad swipe's fingers hold it there
+    /// (`swipe.rs`): they open it, or close it, as they go.
+    held: Option<f64>,
     drawn: RefCell<HashMap<String, Drawn>>,
 }
 
@@ -204,40 +208,48 @@ impl Caption {
         (2.0 * pad + f64::from(ellipsis)) / scale
     }
 
-    fn new(p: &olo_theme::Palette, name: &str, width: i32, scale: f64) -> Option<Self> {
+    fn new(p: &olo_theme::Palette, name: &str, mark: &crate::window_name::Mark, width: i32, scale: f64) -> Option<Self> {
         let pad = (crate::tabtip::PAD * scale).round() as i32;
-        let shown = text::middle(name, FONT * scale as f32, false, width - 2 * pad);
+        let shown = text::middle(name, FONT * scale as f32, false, width - 2 * pad - mark.advance(scale));
         if shown.is_empty() {
             return None;
         }
-        let plate = crate::tabtip::plate(p, &shown, width, scale)?;
-        Some(Self { plain: picture(&name_pixmap(p, &shown, false, scale), false), plate: picture(&plate, true) })
+        let plate = crate::tabtip::plate(p, &shown, mark, width, scale)?;
+        Some(Self { plain: picture(&name_pixmap(p, &shown, false, mark, scale), false), plate: picture(&plate, true) })
     }
 }
 
 impl WindowElement {
     /// A panel borrows a client's frame. Even while its painter is busy,
     /// the name belongs to the panel and never to the client behind it.
-    fn overview_name(&self) -> String {
-        let name = match &self.decoration().bundle {
-            Some(slot) if slot.panel || slot.hidden => slot.face.panel_name().unwrap_or_default(),
-            _ => self.title(),
+    fn overview_name(&self) -> (String, crate::window_name::Mark) {
+        let deco = self.decoration();
+        let (name, mark) = match &deco.bundle {
+            Some(slot) if slot.panel || slot.hidden => (slot.face.panel_name().unwrap_or_default(), Default::default()),
+            _ => (self.window_label(), deco.mark.clone()),
         };
         let name = if name.trim().is_empty() { crate::twitcher::app_label(&self.app_id()) } else { name };
-        if name.is_empty() {
+        let name = if name.is_empty() {
             olo_kit_base::tr!("Unknown app").to_owned()
         } else if name.contains(char::is_control) {
             name.replace(char::is_control, " ")
         } else {
             name
-        }
+        };
+        (name, mark)
     }
 }
 
 /// Ease out: fast, then settling.
-fn ease(x: f64) -> f64 {
+pub(crate) fn ease(x: f64) -> f64 {
     let x = x.clamp(0.0, 1.0);
     1.0 - (1.0 - x).powi(3)
+}
+
+/// How far along the ease is when it has come `p` of the way: [`ease`]
+/// undone, so an animation can go on from where fingers left it.
+fn eased_to(p: f64) -> f64 {
+    1.0 - (1.0 - p.clamp(0.0, 1.0)).cbrt()
 }
 
 fn lerp(a: Rect, b: Rect, t: f64) -> Rect {
@@ -411,9 +423,10 @@ impl Overview {
     /// How far out it is: 0 the desktop as it is, 1 all out.
     pub fn progress(&self, now: Instant) -> f64 {
         let open = ease(now.saturating_duration_since(self.opened).as_secs_f64() / OPEN.as_secs_f64());
-        match self.closing {
-            Some((at, from)) => from * (1.0 - ease(now.saturating_duration_since(at).as_secs_f64() / CLOSE.as_secs_f64())),
-            None => open,
+        match (self.closing, self.held) {
+            (Some((at, from)), _) => from * (1.0 - ease(now.saturating_duration_since(at).as_secs_f64() / CLOSE.as_secs_f64())),
+            (None, Some(held)) => held,
+            (None, None) => open,
         }
     }
 
@@ -423,7 +436,9 @@ impl Overview {
 
     // The last frame of the closing animation puts the desktop back in overview_tick.
     pub(crate) fn animating(&self, now: Instant) -> bool {
-        self.interrupted || self.leaving() || now.saturating_duration_since(self.moved_at.unwrap_or(self.opened)) < OPEN
+        // (Held by fingers, it moves only as they do: each move wakes the
+        // displays.)
+        self.interrupted || self.leaving() || self.held.is_none() && now.saturating_duration_since(self.moved_at.unwrap_or(self.opened)) < OPEN
     }
 
     pub(crate) fn dragged(&self) -> Option<u64> {
@@ -557,13 +572,15 @@ impl Overview {
             let selected = settled && chosen == Some(cell.window.id());
             // Keep captions off neighbouring windows during the glide.
             if show_names && cell.caption > 0.0 && dragged != Some(cell.window.id()) {
-                let caption = drawn.captions.entry(cell.window.id()).or_insert_with(|| Caption::new(&palette, &cell.name, constrain.size.w, scale));
+                let caption = drawn.captions.entry(cell.window.id()).or_insert_with(|| Caption::new(&palette, &cell.name, &cell.mark, constrain.size.w, scale));
                 if let Some(caption) = caption {
                     let (buffer, (w, h)) = if selected { &caption.plate } else { &caption.plain };
                     let x = constrain.loc.x + (constrain.size.w - *w) / 2;
                     let centre = rect.loc.y + rect.size.h + cell.caption - crate::tabtip::PLATE_H / 2.0;
                     let y = ((centre - origin.y as f64) * scale - *h as f64 / 2.).round();
-                    back.extend(crate::render::picture(renderer, (x as f64, y).into(), buffer, (*w, *h), Some(fade), Kind::Unspecified).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
+                    back.extend(
+                        crate::render::picture(renderer, (x as f64, y).into(), buffer, (*w, *h), Some(fade), Kind::Unspecified).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))),
+                    );
                 }
             }
             if selected {
@@ -583,7 +600,7 @@ impl Overview {
         // The panes: named above, a light fill, a line round (the
         // workspace showing in the focus colour).
         for pane in self.panes.iter().filter(|p| p.output == name) {
-            let (buffer, (w, h)) = drawn.names.entry((pane.name.clone(), pane.current)).or_insert_with(|| picture(&name_pixmap(&palette, &pane.name, pane.current, scale), false));
+            let (buffer, (w, h)) = drawn.names.entry((pane.name.clone(), pane.current)).or_insert_with(|| picture(&name_pixmap(&palette, &pane.name, pane.current, &Default::default(), scale), false));
             let at = phys(pane.rect.loc.x, pane.rect.loc.y - (LABEL + *h as f64 / scale) / 2.0);
             back.extend(crate::render::picture(renderer, at, buffer, (*w, *h), Some(fade), Kind::Unspecified).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
             let r = device(pane.rect);
@@ -633,15 +650,16 @@ fn picture(pm: &Pixmap, opaque: bool) -> (MemoryRenderBuffer, (i32, i32)) {
 
 /// A pane's name, on the desktop as its icons' are (shadowed); bold for
 /// the workspace showing.
-fn name_pixmap(p: &olo_theme::Palette, name: &str, bold: bool, s: f64) -> Pixmap {
+fn name_pixmap(p: &olo_theme::Palette, name: &str, bold: bool, mark: &crate::window_name::Mark, s: f64) -> Pixmap {
     let size = FONT * s as f32;
     let u = (s.round() as i32).max(1);
-    let w = text::measure(name, size, bold).ceil() as i32 + u;
+    let w = text::measure(name, size, bold).ceil() as i32 + u + mark.advance(s);
     let h = (18.0 * s).round() as i32;
     let mut pm = Pixmap::new(w.max(1) as u32, h.max(1) as u32).expect("overview name");
     let y = text::top_for_centre(h as f32 / 2.0, size, bold).round();
-    text::draw(&mut pm, name, u as f32, y + u as f32, size, bold, p.desktop_text_shadow);
-    text::draw(&mut pm, name, 0.0, y, size, bold, p.desktop_text);
+    let x = mark.draw(&mut pm, 0, h as f32 / 2., s, p.desktop_text);
+    text::draw(&mut pm, name, (x + u) as f32, y + u as f32, size, bold, p.desktop_text_shadow);
+    text::draw(&mut pm, name, x as f32, y, size, bold, p.desktop_text);
     pm
 }
 
@@ -718,6 +736,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             drag: None,
             moved_at: None,
             moving: false,
+            held: None,
             drawn: RefCell::new(HashMap::new()),
         });
         // (Windows of other workspaces show in it, drawing: in sight.)
@@ -811,7 +830,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                 for (m, to) in placed {
                     let z = stacking.iter().position(|s| s == &m.0).map_or(0, |i| i + 1);
                     let caption = if to.size.w >= min_name { caption } else { 0.0 };
-                    cells.push(Cell { window: m.0.clone(), output: output.name(), workspace: *ws, from: m.3, to, caption, name: m.0.overview_name(), letter: None, z, prev: None });
+                    let (name, mark) = m.0.overview_name();
+                    cells.push(Cell { window: m.0.clone(), output: output.name(), workspace: *ws, from: m.3, to, caption, name, mark, letter: None, z, prev: None });
                 }
                 let name = olo_protocol::workspace_name(number, *ws);
                 panes_out.push(Pane { output: output.name(), workspace: *ws, name, rect, current: *ws == current, new: false });
@@ -897,8 +917,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub(crate) fn overview_names_changed(&mut self) {
         let Some(o) = &mut self.overview else { return };
         for cell in &mut o.cells {
-            let name = cell.window.overview_name();
-            if name != cell.name {
+            let (name, mark) = cell.window.overview_name();
+            if name != cell.name || mark != cell.mark {
+                cell.mark = mark;
                 cell.name = name;
                 if let Some(display) = o.drawn.get_mut().get_mut(&cell.output) {
                     display.captions.remove(&cell.window.id());
@@ -977,6 +998,53 @@ impl<B: Backend + 'static> AnvilState<B> {
                 cell.z = stacking.iter().position(|s| s == &cell.window).map_or(0, |i| i + 1);
             }
         }
+    }
+
+    /// A touchpad swipe's fingers hold it `p` of the way out (0 the
+    /// desktop, 1 all out), opening it first if it isn't out or is going
+    /// away: false where it can't be (the screen locked, Twitcher up, Olo
+    /// Rescue, whose workspace is its own).
+    pub fn hold_overview(&mut self, p: f64) -> bool {
+        if self.rescue.is_some() {
+            return false;
+        }
+        if self.overview.as_ref().is_none_or(Overview::leaving) {
+            self.open_overview();
+        }
+        let Some(o) = self.overview.as_mut().filter(|o| !o.leaving()) else { return false };
+        o.held = Some(p.clamp(0.0, 1.0));
+        self.backend_data.wake(None);
+        true
+    }
+
+    /// The fingers holding it lifted: all the way out (`open`), going on
+    /// from where they left it, or back to the desktop from there.
+    pub fn let_go_overview(&mut self, open: bool) {
+        let Some(o) = self.overview.as_mut().filter(|o| !o.leaving()) else { return };
+        let Some(held) = o.held else { return };
+        if open {
+            let now = Instant::now();
+            o.opened = now.checked_sub(OPEN.mul_f64(eased_to(held))).unwrap_or(now);
+            o.held = None;
+            self.backend_data.wake(None);
+        } else {
+            // (From where the fingers left it: `progress` is the held.)
+            self.close_overview(None);
+            if let Some(o) = self.overview.as_mut() {
+                o.held = None;
+            }
+        }
+    }
+
+    /// Whether a window of it is held down on (`overview_button` takes the
+    /// button, so the pointer has no grab): a swipe leaves it alone.
+    pub fn overview_held(&self) -> bool {
+        self.overview.as_ref().is_some_and(|o| o.drag.is_some())
+    }
+
+    /// How far out it is now, going away too (0 when it isn't).
+    pub fn overview_out(&self) -> f64 {
+        self.overview.as_ref().map_or(0.0, |o| o.progress(Instant::now()))
     }
 
     /// Something else chose a window or a workspace (Deskbar, an agent,
@@ -1337,7 +1405,7 @@ mod tests {
             for other in &mut others {
                 other.app_id(&mut rig, "olo.test.touch-0");
             }
-            let id = rig.state.space.elements().find(|w| w.overview_name() == "Amber").unwrap().id();
+            let id = rig.state.space.elements().find(|w| w.overview_name().0 == "Amber").unwrap().id();
             rig.state.open_app_overview("olo.test.touch-0".into());
             assert_eq!(rig.state.overview_info().windows.len(), 3);
             let place = |state: &crate::state::AnvilState<crate::test_panels::TestBackend>| state.overview.as_ref().unwrap().cells.iter().find(|c| c.window.id() == id).unwrap().to;

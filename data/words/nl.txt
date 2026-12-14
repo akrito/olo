@@ -180,6 +180,9 @@ other: +{n}
 10 Minutes Before
 10 minuten van tevoren
 
+10 Seconds
+10 seconden
+
 10 minutes
 10 minuten
 
@@ -284,6 +287,9 @@ Open 1Password, schakel Instellingen ▸ Ontwikkelaar ▸ Integratie met andere 
 
 26 weeks
 26 weken
+
+3 Seconds
+3 seconden
 
 3 days
 3 dagen
@@ -1628,6 +1634,24 @@ Ander venster
 Another account
 Een ander account
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+Een ander programma vroeg Camera om een foto met {}. Die wordt bewaard in {}.
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Een ander programma vroeg Camera om een video met {} en {}. Die wordt bewaard in {}.
+
+Another program asked Camera for a video with {} and {}. The microphone is recorded without voice processing. It will be saved to {}.
+Een ander programma vroeg Camera om een video met {} en {}. De microfoon wordt opgenomen zonder spraakbewerking. De video wordt bewaard in {}.
+
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+Een ander programma vroeg Camera om een video met {}, zonder geluid. Die wordt bewaard in {}.
+
+Another program asked for a photo. Press Escape to cancel.
+Een ander programma vroeg om een foto. Druk op Escape om te annuleren.
+
+Another program asked for a video. Press Escape to cancel.
+Een ander programma vroeg om een video. Druk op Escape om te annuleren.
+
 Another program has the phone
 Een ander programma heeft de telefoon
 
@@ -1637,8 +1661,17 @@ Een ander programma beheert de berichtprofielen van de telefoon (obexd van BlueF
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Een ander programma wijzigt pakketten (pacman, misschien in een terminal). Probeer het opnieuw als het klaar is.
 
+Another program is using {}.
+Een ander programma gebruikt {}.
+
 Another program set the fans’ curves
 Een ander programma heeft de ventilatorcurves ingesteld
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+De foto van een ander programma is geannuleerd omdat het venster van Camera niet in zicht was.
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+De video van een ander programma is geannuleerd omdat het venster van Camera niet in zicht was.
 
 Another skill of this name is there
 Daar staat een andere skill met deze naam
@@ -1768,6 +1801,9 @@ Iedereen op het tailnet
 
 Anyone who is identified
 Iedereen die is geïdentificeerd
+
+Anyone who picks up this computer can use it while it’s on.
+Iedereen die deze computer oppakt, kan hem gebruiken zolang hij aanstaat.
 
 App
 App
@@ -2180,6 +2216,9 @@ Op de vervaltijd
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 Bij deze pixeldichtheid lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
+
+At {}
+Om {}
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 Bij {} pixels per inch worden de rode, groene en blauwe stroken van elke pixel apart getekend, zoals met ClearType. De horizontale nauwkeurigheid is een derde van een pixel.
@@ -2918,6 +2957,12 @@ Afkomstig van:
 Camera
 Camera
 
+Camera can’t read the picture {} sends.
+Camera kan het beeld van {} niet lezen.
+
+Camera couldn’t open {}.
+Camera kon {} niet openen.
+
 Can't make {}: {}
 {} maken mislukt: {}
 
@@ -3640,6 +3685,9 @@ Tabblad sluiten
 Close Window
 Venster sluiten
 
+Close the camera there, then try again.
+Sluit de camera daar en probeer het opnieuw.
+
 Close the window
 Venster sluiten
 
@@ -3847,6 +3895,9 @@ Ingestelde hosts
 Confirm
 Bevestigen
 
+Confirm on Screen
+Op het scherm bevestigen
+
 Confirm the Code
 Bevestig de code
 
@@ -3877,8 +3928,26 @@ Google Drive koppelen…
 Connect Remote Host…
 Externe host verbinden…
 
+Connect a camera, and it shows here.
+Sluit een camera aan, dan verschijnt hij hier.
+
 Connect automatically when you put them in near this computer
 Verbinden bij indoen in de buurt van deze computer
+
+Connect it again, or choose another in the Camera menu.
+Sluit hem opnieuw aan of kies een andere in het menu Camera.
+
+Connect it again, or use another camera.
+Sluit hem opnieuw aan of gebruik een andere camera.
+
+Connect it again.
+Sluit hem opnieuw aan.
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Sluit hem aan op een poort van de computer zelf, of koppel een andere camera op dezelfde hub los.
+
+Connect it, or choose another in the Camera menu.
+Sluit hem aan of kies een andere in het menu Camera.
 
 Connect to a host before adding to its Vault.
 Maak verbinding met een host voordat je iets aan zijn Kluis toevoegt.
@@ -8128,6 +8197,9 @@ Het draait de Rex-server van deze computer. Open het om uw andere apparaten toeg
 It runs with no terminal: nothing reads what is typed.
 Hij draait zonder terminal: niets leest wat er getypt wordt.
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+Hij stuurt {}. Camera leest MJPEG, YUYV en NV12.
+
 It sits across the whole tab now.
 Hij staat nu over de hele breedte van het tabblad.
 
@@ -8254,11 +8326,20 @@ Het programma zegt dat het in dit gesprek is
 Launch options to remove · {}
 Te verwijderen opstartopties · {}
 
+Mirror Preview
+Voorvertoning spiegelen
+
 Moving the Vault
 Kluis wordt verplaatst
 
 New items are shared with this project’s agents.
 Nieuwe items worden gedeeld met de projectagenten.
+
+Next Camera
+Volgende camera
+
+No Camera
+Geen camera
 
 Olo can’t verify the fan record
 Olo kan de ventilatorgegevens niet controleren
@@ -8266,11 +8347,29 @@ Olo kan de ventilatorgegevens niet controleren
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo kon uw Chrome-keuze niet opslaan. Probeer het opnieuw of kies ‘Olo’s eigen downloaden’.
 
+Olo found no camera on this computer.
+Olo heeft op deze computer geen camera gevonden.
+
+Olo isn’t allowed to open {}.
+Olo mag {} niet openen.
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo heeft uw keuze opgeslagen, maar kon de geïnstalleerde Chrome niet starten.
 
 Olo’s fan curve
 Olo’s ventilatorcurve
+
+Open Pictures Folder
+Map Afbeeldingen openen
+
+Open Videos Folder
+Map Video’s openen
+
+Photo
+Foto
+
+Recording {}
+Opname {}
 
 Remove Items
 Items verwijderen
@@ -8305,8 +8404,23 @@ Delen voor
 Share with project’s agents
 Delen met projectagenten
 
+Start Recording
+Opname starten
+
+Take Photo
+Foto maken
+
+That camera isn’t connected.
+Die camera is niet aangesloten.
+
 The Vault service and its passwords and keys stay on this host.
 De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host staan.
+
+The camera stopped as the video started.
+De camera stopte toen de video begon.
+
+The photo couldn’t be saved: {}
+De foto kon niet worden bewaard: {}
 
 The power modes can't set the fans
 De energiemodi kunnen de ventilatoren niet instellen
@@ -8331,6 +8445,78 @@ Niet installeren
 
 Replace {} with {}?
 {} vervangen door {}?
+
+The video couldn’t be saved: {}
+De video kon niet worden bewaard: {}
+
+The video couldn’t be started: {}
+De video kon niet worden gestart: {}
+
+There isn’t enough USB bandwidth for {}.
+Er is niet genoeg USB-bandbreedte voor {}.
+
+Timer
+Zelfontspanner
+
+Timer:
+Zelfontspanner:
+
+Video
+Video
+
+Your account can’t read {}.
+Uw account kan {} niet lezen.
+
+can't reach the sound server
+de geluidsserver is niet bereikbaar
+
+can't record
+opnemen lukt niet
+
+the camera gave no picture before the video ended
+de camera gaf geen beeld voordat de video eindigde
+
+the camera stopped before it gave the picture
+de camera stopte voordat hij het beeld gaf
+
+the microphone the person agreed to couldn't be opened
+de goedgekeurde microfoon kon niet worden geopend
+
+the microphone the person agreed to isn't connected any more
+de goedgekeurde microfoon is niet meer aangesloten
+
+the microphone was disconnected
+de microfoon is losgekoppeld
+
+the recorder stopped
+de opname is gestopt
+
+the sound server can't be asked about the microphone
+de geluidsserver kan niet naar de microfoon worden gevraagd
+
+the sound server moved the recording to another microphone
+de geluidsserver zette de opname over naar een andere microfoon
+
+no sound server
+geen geluidsserver
+
+the sound server did not answer
+de geluidsserver heeft niet geantwoord
+
+the sound server could not confirm the microphone
+de geluidsserver kon de microfoon niet bevestigen
+
+the sound server opened the microphone “{}”, not “{}”
+de geluidsserver heeft microfoon ‘{}’ geopend in plaats van ‘{}’
+
+the sound server didn't say which microphone it opened for “{}”
+de geluidsserver heeft niet gemeld welke microfoon voor ‘{}’ is geopend
+
+the sound server stopped
+de geluidsserver is gestopt
+
+there was no microphone
+er was geen microfoon
 
 {} from {} replaces {}, which is removed.
 {} uit {} vervangt {}, dat wordt verwijderd.
@@ -10437,6 +10623,9 @@ Uitgesloten van waarschuwingen
 Never fade
 Nooit vervagen
 
+Never lock by itself
+Nooit vanzelf vergrendelen
+
 Never since the computer started
 Geen enkele keer sinds het opstarten
 
@@ -11072,6 +11261,9 @@ Geen sessies
 
 No sessions running
 Geen sessies actief
+
+No sound
+Geen geluid
 
 No space around an auto-tiled window alone
 Geen marge rond een enkele tegel
@@ -12573,6 +12765,9 @@ Andere apps
 Other Mice
 Andere muizen
 
+Other Programs
+Andere programma’s
+
 Other Updates
 Overige updates
 
@@ -13454,8 +13649,8 @@ Project wordt leeggemaakt.
 Project paused.
 Project gepauzeerd.
 
-Project restored.
-Project hersteld.
+Project resumed.
+Project hervat.
 
 Project started.
 Project gestart.
@@ -13865,6 +14060,9 @@ Spraakbericht opnemen, {}
 
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 Spraakbericht opnemen, {}: Spraakbericht verzenden of Opname annuleren
+
+Recording without sound: {}
+Opname zonder geluid: {}
 
 Recording {} since {}
 Opname van {} sinds {}
@@ -14449,8 +14647,8 @@ Standaard herstellen
 Restore Files…
 Bestanden herstellen…
 
-Restore Project
-Project herstellen
+Resume Project
+Project hervatten
 
 Restore To…
 Herstellen naar…
@@ -14906,6 +15104,9 @@ Opslaan in:
 Save it first: it is opened from this computer.
 Sla het eerst op: het wordt vanaf deze computer geopend.
 
+Save photos and videos as the preview shows them
+Foto’s en video’s bewaren zoals het voorbeeld ze toont
+
 Save the {n} files of this list not saved yet.
 one: Het {n} bestand van deze lijst opslaan dat nog niet is opgeslagen.
 other: De {n} bestanden van deze lijst opslaan die nog niet zijn opgeslagen.
@@ -14957,6 +15158,9 @@ Slaat de instellingen van Olo en de gegevens die apps tussen sessies bewaren op 
 Save…
 Opslaan…
 
+Saving
+Bewaren
+
 Saving Power
 Energie besparen
 
@@ -14971,6 +15175,9 @@ Opslaan gestopt: wat eerder is opgeslagen, blijft.
 
 Saving the log as {}… {}
 Log wordt bewaard als {}… {}
+
+Saving the video…
+De video wordt bewaard…
 
 Saving {} of {}: {}…
 {} van {} wordt opgeslagen: {}…
@@ -16391,6 +16598,9 @@ Tailscale starten…
 Starting Up
 Opstarten
 
+Starting a video. Press Escape to cancel.
+Een video begint. Druk op Escape om te annuleren.
+
 Starting over…
 Opnieuw beginnen…
 
@@ -16974,6 +17184,9 @@ Overgenomen
 
 Taking Control…
 Bediening overnemen…
+
+Taking a photo. Press Escape to cancel.
+Er wordt een foto gemaakt. Druk op Escape om te annuleren.
 
 Tap
 Tik
@@ -17948,6 +18161,9 @@ De aanmelding is niet afgerond
 
 The sky and temperature now, and what's coming.
 Het weer en de temperatuur nu, met de verwachting.
+
+The sound stopped reaching the video: {}
+Het geluid komt niet meer in de video: {}
 
 The store
 De opslag
@@ -19842,6 +20058,9 @@ De pool gebruiken
 Use this account
 Dit account gebruiken
 
+Use {}
+{} gebruiken
+
 Use:
 Gebruiken:
 
@@ -20451,6 +20670,9 @@ Wanneer heb ik vandaag tijd vrij?
 When am I free tomorrow?
 Wanneer heb ik morgen tijd vrij?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+Als een ander programma om een foto of video vraagt, noemt Camera de camera, de microfoon en waar het bestand komt, en wacht op uw OK voor het aftellen.
+
 When does the sun rise tomorrow?
 Hoe laat komt de zon morgen op?
 
@@ -20465,6 +20687,9 @@ Indien aan kunnen programma’s op deze host, ook de agents, zich met uw sleutel
 
 When pressed:
 Bij indrukken:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+Staat dit uit, dan bewaart Camera wat de camera ziet, zodat tekst goed leesbaar is. Staat het aan, dan worden foto’s en video’s gespiegeld zodra het voorbeeld dat is.
 
 When to Back Up
 Wanneer back-ups maken
@@ -24471,6 +24696,12 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} was already removed.
 {} was al verwijderd.
 
+{} was disconnected.
+{} is losgekoppeld.
+
+{} was disconnected. The video was saved up to then.
+{} is losgekoppeld. De video is tot dan bewaard.
+
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} is gehouden zoals u het hebt gewijzigd; de nieuwe versie van het pakket staat ernaast, als {}.pacnew.
 
@@ -26369,12 +26600,6 @@ De schermbeveiliging start na {} inactiviteit. Alleen dan kan deze het scherm ve
 Turn on the screen saver to use its password lock.
 Schakel de schermbeveiliging in voor vergrendeling met een wachtwoord.
 
-Sleep and Manual Lock
-Sluimeren en handmatig vergrendelen
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-De sluimerstand vergrendelt het scherm. Kies ‘Vergrendelscherm’ in Deskbar om het nu te vergrendelen.
-
 Display timeout on battery: {}. Plugged in: {}.
 Scherm uit op batterij: {}. Op netstroom: {}.
 
@@ -27840,9 +28065,6 @@ Apply {} {}
 
 Apply {}
 {} toepassen
-
-At {}
-Om {}
 
 Sharing expired for Vault item {}.
 Het delen van kluisitem {} is verlopen.
@@ -29710,3 +29932,91 @@ Gebruik één regel zonder spaties aan het begin of einde en blijf binnen beide 
 
 Review
 Controleren
+
+Start “{}”?
+‘{}’ starten?
+
+To resume paused or draining agents, choose “{}”.
+Kies ‘{}’ om agents te hervatten die gepauzeerd zijn of hun werk afronden.
+
+The list of stopped agents changed. Choose “{}” again.
+De lijst met gestopte agents is gewijzigd. Kies opnieuw ‘{}’.
+
+This starts {n} stopped agents.
+one: Hiermee start u {n} gestopte agent.
+other: Hiermee start u {n} gestopte agents.
+
+Automatic Locking
+Automatische vergrendeling
+
+Lock on sleep and follow the settings below
+Vergrendel bij sluimerstand en volg de instellingen hieronder
+
+Olo keeps the settings below but pauses automatic locks.
+Olo bewaart de instellingen hieronder en onderbreekt de automatische vergrendeling.
+
+Update Olo to turn off automatic locking.
+Werk Olo bij om automatisch vergrendelen uit te zetten.
+
+Choose Lock Screen in Deskbar to lock the screen now.
+Kies ‘Vergrendelscherm’ in Deskbar om het scherm nu te vergrendelen.
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo geeft sudo in Terminal uw wachtwoord. Mensen en agents mogen zonder bevestiging Wachtwoorden ontgrendelen en op gebruiken. Elk gebruik geeft een stille melding. De toestemming eindigt als de tijd om is, het scherm vergrendelt of de computer in de sluimerstand gaat.
+
+Rename Window
+Venster hernoemen
+
+Rename Window…
+Venster hernoemen…
+
+No Emoji
+Geen emoji
+
+Choose Emoji…
+Emoji kiezen…
+
+Change Emoji…
+Emoji wijzigen…
+
+Leave the name empty to use the app’s title.
+Laat de naam leeg om de titel van de app te gebruiken.
+
+Couldn’t rename this window.
+De naam van dit venster kon niet worden gewijzigd.
+
+Swiping
+Vegen
+
+Three fingers:
+Drie vingers:
+
+Go back and forward
+Terug en vooruit gaan
+
+Switch workspaces
+Van werkblad wisselen
+
+Four fingers sideways go back and forward.
+Vier vingers opzij gaan terug en vooruit.
+
+Four fingers sideways switch workspaces.
+Vier vingers opzij wisselen van werkblad.
+
+Three fingers up open the Overview, and down close it.
+Drie vingers omhoog openen het Overzicht, en omlaag sluiten het.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Slepen met drie vingers staat aan, dus vegen met drie vingers doet niets.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Slepen met vier vingers staat aan, dus vegen met vier vingers doet niets.
+
+Natural swiping
+Natuurlijk vegen
+
+Workspaces and pages follow your fingers.
+Werkbladen en pagina’s volgen uw vingers.
+
+Fingers to the right bring in the next workspace and go forward.
+Vingers naar rechts halen het volgende werkblad erbij en gaan vooruit.

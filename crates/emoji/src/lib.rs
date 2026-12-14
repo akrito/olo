@@ -14,6 +14,10 @@
 mod render;
 #[cfg(feature = "render")]
 pub use render::{ColorFont, Image};
+#[cfg(feature = "render")]
+mod window_name;
+#[cfg(feature = "render")]
+pub use window_name::WindowBackground;
 
 /// A regional indicator (a flag's letters).
 pub fn is_regional(c: char) -> bool {

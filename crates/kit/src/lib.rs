@@ -52,14 +52,18 @@ pub mod unread;
 /// choice read back. None if it's put away, or can't start. Waits for
 /// the person: call it off the UI thread (`Cx::work`).
 pub fn pick_emoji() -> Option<String> {
-    let out = std::process::Command::new(olo_xdg::find_program("olo-emoji-picker").unwrap_or_else(|| "olo-emoji-picker".into()))
-        .arg("--pick")
+    let out = emoji_output(&["--pick"])?;
+    let picked = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    (!picked.is_empty()).then_some(picked)
+}
+
+fn emoji_output(args: &[&str]) -> Option<std::process::Output> {
+    std::process::Command::new(olo_xdg::find_program("olo-emoji-picker").unwrap_or_else(|| "olo-emoji-picker".into()))
+        .args(args)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
-        .ok()?;
-    let picked = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    (!picked.is_empty()).then_some(picked)
+        .ok()
 }
 pub mod person;
 pub mod pictures;
@@ -75,6 +79,7 @@ pub mod undo;
 mod upgrade;
 pub mod when;
 pub mod widgets;
+pub mod window_emoji;
 pub mod words;
 
 pub use app::{

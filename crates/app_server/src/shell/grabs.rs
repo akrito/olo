@@ -149,7 +149,7 @@ impl<BackendData: Backend> PointerGrab<AnvilState<BackendData>> for PointerMoveS
                     if !state.lock.locked()
                         && state.bundles.of(w.id()).is_some_and(|b| b.id() == id)
                         && let Some(origin) = state.space.element_location(&w)
-                        && w.decoration().hit(&w.title(), w.content_size(), at - origin.to_f64()) == super::deco::Part::Bundle
+                        && w.decoration().hit(&w.window_label(), w.content_size(), at - origin.to_f64()) == super::deco::Part::Bundle
                     {
                         let _ = state.open_bundle(&w);
                     }

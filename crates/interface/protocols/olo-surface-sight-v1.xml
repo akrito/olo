@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="olo_surface_sight_v1">
+  <copyright>
+    Copyright (c) 2026 the authors of Olo. MIT License (the LICENSE file
+    at the root of Olo's repository).
+  </copyright>
+
+  <description summary="whether a person sees a window">
+    Olo's own protocol. A client asks app_server whether a person can see
+    one of its windows, as presented on a display, so it can act only
+    where the person would notice: Camera counts down for another
+    program's photo or video only while its countdown and Cancel button
+    are seen.
+
+    A window is seen when all of its content is on a display that is on
+    and connected, with nothing over it (no other window, panel or
+    overlay, and no menu of another window, a panel or the desktop), the
+    window neither minimized nor rolled up, behind a tab or on a
+    workspace no display shows, and the screen neither locked nor showing
+    the screen saver.
+
+    app_server works out whether a watched window is seen when it draws a
+    frame for the display showing it, counts it seen in that frame only
+    when the frame drew the window, and holds that answer until the frame
+    is presented. A display switched off or asleep, the screen locked or
+    the screen saver started counts as it begins, even when it is over
+    before the next frame, and a display unplugged counts at once.
+    Nothing is worked out while no watch exists.
+
+    The global is offered only on app_server's direct socket, to Olo's
+    own programs.
+  </description>
+
+  <interface name="olo_surface_sight_manager_v1" version="1">
+    <description summary="makes sight watches">
+      Makes watches for the client's own windows. A client may hold at
+      most 4 watches at once, and app_server at most 32 in all.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        Watches made with it go on.
+      </description>
+    </request>
+
+    <request name="get_sight">
+      <description summary="watch whether a window is seen">
+        Makes a watch for the window whose surface this is. The surface
+        must be a toplevel's (xdg_toplevel). When it isn't, or the client
+        or app_server already holds the most watches it may, the watch
+        is made and at once ended with olo_surface_sight_v1.ended.
+      </description>
+      <arg name="id" type="new_id" interface="olo_surface_sight_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="olo_surface_sight_v1" version="1">
+    <description summary="whether one window is seen">
+      A watch of one window, from a mark to the moment its client checks.
+      The client marks the commit that first shows what the person must
+      see. app_server sends shown once a frame with that commit, or a
+      later one, is presented with the window seen. From then on, any
+      presented frame without the window seen, the window seen on
+      another display than the one it was shown on, its display switched
+      off or unplugged, the screen locked or the screen saver started,
+      ends the watch's run with lost. At the moment that matters (Camera:
+      the shutter), the client asks with check whether the window has
+      been seen without a break since shown, and is seen now.
+
+      A change that never reaches the screen isn't a loss, since nobody
+      could see it. A watch is never told about another client's window.
+    </description>
+
+    <enum name="hidden">
+      <description summary="what hides a window"/>
+      <entry name="no_window" value="0" summary="app_server shows no window with this surface now"/>
+      <entry name="not_drawn" value="1" summary="the window hasn't drawn its first frame, or the frame didn't draw it"/>
+      <entry name="minimized" value="2"/>
+      <entry name="rolled" value="3" summary="rolled up to its tab"/>
+      <entry name="away" value="4" summary="on a workspace no display shows, or in the scratchpad"/>
+      <entry name="behind_tab" value="5" summary="another tab of its group is in front"/>
+      <entry name="covered" value="6" summary="another window, a panel, a menu (another window's, a panel's or the desktop's) or Focus mode's window is over it"/>
+      <entry name="overlay" value="7" summary="the overview, Twitcher, keyboard hints or the upgrade's veil is drawn over the windows"/>
+      <entry name="off_screen" value="8" summary="some of its content is off its display"/>
+      <entry name="screen_off" value="9" summary="its display is off or asleep"/>
+      <entry name="screen_saver" value="10"/>
+      <entry name="locked" value="11" summary="the screen is locked"/>
+      <entry name="disconnected" value="12" summary="the display it was seen on was unplugged"/>
+      <entry name="moved" value="13" summary="it moved to another display after it was shown"/>
+    </enum>
+
+    <enum name="end">
+      <description summary="why a watch ended"/>
+      <entry name="surface_gone" value="0" summary="the surface was destroyed"/>
+      <entry name="not_a_window" value="1" summary="the surface isn't a toplevel's"/>
+      <entry name="too_many" value="2" summary="the client holds 4 watches already, or app_server 32"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="stop watching"/>
+    </request>
+
+    <request name="mark">
+      <description summary="the next commit shows what must be seen">
+        The first commit with a buffer that the client sends after this
+        request shows what the person must see, even when app_server
+        holds it until the buffer's fence signals. A commit sent before
+        this request doesn't count, even when it is applied after it. The
+        watch starts its run again: what was shown or lost before no
+        longer counts. A check before shown answers not seen.
+      </description>
+    </request>
+
+    <request name="check">
+      <description summary="seen without a break since shown?">
+        Answered at once by checked with the same serial: seen when shown
+        was sent for the latest mark, every frame presented on the
+        window's display since then had the window seen, the display has
+        stayed on and connected, and the window is seen now (as it would
+        be drawn next, not only as last presented) on the display it was
+        shown on. Seen on another display, it answers moved.
+      </description>
+      <arg name="serial" type="uint" summary="returned in checked"/>
+    </request>
+
+    <event name="shown">
+      <description summary="what was marked was presented, seen">
+        The first frame with the marked commit, or a later one, presented
+        with the window seen. The time is the frame's presentation time,
+        in the clock wp_presentation names (CLOCK_MONOTONIC). Sent once
+        a mark.
+      </description>
+      <arg name="tv_sec_hi" type="uint"/>
+      <arg name="tv_sec_lo" type="uint"/>
+      <arg name="tv_nsec" type="uint"/>
+      <arg name="local" type="uint" summary="1 when the display is one of the computer's own screens on the session's seat; 0 for a headless, nested or test display"/>
+    </event>
+
+    <event name="hidden">
+      <description summary="not seen yet, and why">
+        After a mark and before shown: a presented frame had the window
+        hidden, for this reason. Sent when the reason changes, not for
+        every frame.
+      </description>
+      <arg name="why" type="uint" enum="hidden"/>
+    </event>
+
+    <event name="lost">
+      <description summary="no longer seen since shown">
+        After shown, a presented frame had the window hidden or showed it
+        on another display (moved), or its display was switched off or
+        unplugged, the screen locked or the screen saver started. Sent
+        once a mark: the run is over until the next mark.
+      </description>
+      <arg name="why" type="uint" enum="hidden"/>
+    </event>
+
+    <event name="checked">
+      <description summary="the answer to check"/>
+      <arg name="serial" type="uint"/>
+      <arg name="seen" type="uint" summary="1 when seen without a break since shown, and now"/>
+      <arg name="why" type="uint" enum="hidden" summary="what hid it, when seen is 0 (no_window when nothing was shown since the mark)"/>
+    </event>
+
+    <event name="ended">
+      <description summary="the watch is over">
+        The watch can tell nothing more. The client should destroy it.
+      </description>
+      <arg name="why" type="uint" enum="end"/>
+    </event>
+  </interface>
+</protocol>

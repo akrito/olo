@@ -1444,7 +1444,8 @@ after a burst it says a change).
 | `apps/dconf` | `olo-dconf`: Olo's dconf service (`ca.desrt.dconf`), GSettings programs' settings written into dconf's own database in place of GNOME's dconf-service (see "Other toolkits' programs"). |
 | `apps/secrets` | `olo-secrets`: Olo's own Secret Service and Secret portal, programs' secrets kept in place of GNOME Keyring unless Preferences ▸ Security says otherwise, its store opened by the login password (see "Programs' secrets"). |
 | `crates/pam-keyring`, `crates/login-key` | `pam_olo_keyring.so`: the login password opens Olo's keyring, the key it gives handed to olo-secrets in the login's kernel keyring; `olo-login-key`: that key's derivation, shared (see "Programs' secrets"). |
-| `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. Automatic recording tries known external cameras first, then the rest, in numeric node order within each group. An explicit choice matches by key, then node, then name, and never falls back to another camera. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices. |
+| `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. Automatic recording tries known external cameras first, then the rest, in numeric node order within each group. An explicit choice matches by key, then node, then name, and never falls back to another camera. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices; with `OLO_CAMERA_FAKE` set to a folder, each file there is a stand-in camera (`Source::Folder`, see "Camera"). `open` says why a camera didn't open with `Error` (none, not found, busy, not allowed, a format it can't read, USB bandwidth, disconnected), and `Source::watch` follows cameras connected and removed (udev's `video4linux` events over netlink, a stand-in folder by inotify). |
+| `apps/camera` | Camera (`olo-camera`, package `olo-camera-app`): a camera's picture, photos and videos (see "Camera"). |
 | `crates/face` | `olo-face`: face unlock natively: the infrared camera over V4L2, its emitter through its UVC extension unit, YuNet and SFace run in process (tract), and `olo-faced`, the root service on the system bus. See "Face unlock". |
 | `crates/pam-face` | `pam_olo_face.so`: face unlock in sudo's and polkit's PAM stacks (asks `olo-faced`). See "Face unlock". |
 | `crates/fido` | `olo-fido`: FIDO2 security keys (a YubiKey) natively: CTAPHID over hidraw, the CTAP2 Olo uses, and the account password sealed by a key's `hmac-secret`, so a touch can stand for typing it. See "Security keys". |
@@ -1834,7 +1835,42 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   new folder windows open in, column view by default) this way.
   `update(edit)` changes them from an app (read, `edit`, `SetSettings`, on
   a thread), and `watch_power(f)` follows `PowerStatus` the same way
-  (the screen locking, the displays sleeping).
+  (the screen locking, the displays sleeping); `power_now()` reads it
+  once.
+* **Whether a person sees a window** (`WindowCx::watch_sight`, Olo's
+  own Wayland protocol `olo-surface-sight-v1`, in
+  `crates/interface/protocols`): `cx.watch_sight(f)` starts a watch of
+  the window and returns a `SightWatch`; dropping it, or closing the
+  window, ends it. `cx.mark_sight(&watch)` marks the next frame the
+  window draws from the view's state as the one the person must see,
+  and `cx.check_sight(&watch, serial)` asks, at the moment that matters,
+  whether the window has been seen without a break since then and is
+  seen now. `f` hears each `SightEvent` on the display thread (send a
+  message from it): `Shown` once a frame with the mark, or a later one,
+  is presented with the window seen (with the presentation time, and
+  whether the display is one of the computer's own screens on the
+  session's seat), `Hidden(why)` while it isn't yet, `Lost(why)` when a
+  presented frame after that has it hidden, or its display goes off or
+  is unplugged, or the screen locks or shows the screen saver,
+  `Checked`, and `Ended` (the surface gone, not a window, too many
+  watches, or `Unsupported`: no Wayland, or an app_server without the
+  protocol). A window is seen when all its content is on a lit display
+  with nothing over it: no window above it, no panel, no Focus mode,
+  overview, Twitcher, keyboard hints or upgrade veil. It must not be
+  minimized, rolled up, behind another tab, on a workspace no display
+  shows or still undrawn, and the screen must be unlocked, awake and
+  free of the screen saver. A workspace slide counts as off screen on
+  that display until it settles. The window can still appear in the
+  frame, but Camera's Cancel button cannot take a click. A presented
+  slide ends a shown watch even if the workspace springs back.
+  app_server (surface_sight.rs) works it out
+  when it draws a frame for the display showing a watched window, and
+  tells it when that frame is presented; with no watch it does nothing
+  for it. A client holds at most 4 watches, and app_server 32 in all.
+  The watch is an object on the client's own surface, so a program can
+  only ask about its own windows. Headless, nested (winit) and test
+  seat (vkms) displays are never one of the computer's own screens.
+  Camera uses it for other programs' captures.
 * **Menus for the command palette** (`olo_kit::commands`, automatic):
   every kit app answers on `$XDG_RUNTIME_DIR/olo-menus-<pid>.sock`
   with the menu bar of its last active window, flattened
@@ -3812,6 +3848,9 @@ it.
   menu opens with the current
   choice over the field, its words on the field's (the menu as far left
   of the field as its check column, and as much wider): `menu::popup_over`;
+  that column covers the end of a label 10 points away, so
+  `label_shown_open()` starts a lone field (Camera's Timer, on its bar)
+  far enough after its label that the open menu stops short of it;
   an open menu in a dark look is a step lighter than what it opens over,
   as what is above shows in the dark (`MenuPopup`'s paint); `MenuField::many(id,
   options, chosen, none)` for any number of choices (a `BMenu` out of
@@ -6626,7 +6665,11 @@ for a 3-second `sleep`.
 * Olo's apps notice the lost connection (olo-kit's
   `upgrade::lost_compositor`), save their state (`olo_kit::on_upgrade`),
   re-execute themselves (same pid and arguments) and read it back with
-  `olo_kit::restored_state()` at start-up; the Wayland client's connect waits up to
+  `olo_kit::restored_state()` at start-up. Every re-execution sets
+  `OLO_RESTARTED`, whether or not there was state to carry, so
+  `olo_kit::restore::restarted()` tells a program started again with
+  the same arguments from a fresh start (Camera refuses a command
+  line's capture that comes back with nothing it can read); the Wayland client's connect waits up to
   15 s for app_server to be back. An upgrade of an app's own binary
   does the same when olo-session signals it (SIGURG), unless
   `upgrade_waits_while` says it is doing something re-executing would
@@ -8026,6 +8069,30 @@ comes out of the speaker ("out": the samples' loudness times both
 volumes; "clipped" where a stream louder than its samples' room goes
 to a card with its own volume). That is how a sound of a set loudness
 (the start-up chime) is tested.
+
+`FAKESOUND_MICS=2` adds a second microphone (`fake-mic-2`, 880 Hz), and
+`FAKESOUND_VOICE=1` adds the voice service's processed source
+(`olo_voice`) as the default microphone. A client can make another
+microphone the default; a subscribed client is told, and each record
+stream's line names the microphone it records (the default's name when
+it asked for the default). Camera's microphone test uses all three.
+A record stream must ask for a source the server has (a microphone, or
+an output's `.monitor`); any other is refused with `NoEntity`, and the
+reply names the source opened. A test changes the microphones with
+lines on the server's stdin (a terminal's are not read): `move SOURCE`
+moves every microphone's record stream to SOURCE, except those made
+with `no_move`; `force-move SOURCE` moves those too, as a server that
+disregards the flag would; and `unplug SOURCE` ends a `no_move` stream
+on that microphone (`RecordStreamKilled`), moves any other to the
+default, and makes `fake-mic` the default if SOURCE was. `kill-next
+SOURCE` ends the next record stream of that microphone straight after
+its reply, and `move-next SOURCE TO` moves it to TO there, before the
+server reads the client's next request: what a client meets as a stream
+opens. Each change is said on stderr. A record stream's latency is
+answered (all zero), and refused for one the server ended.
+`crates/fakesound/tests/fixed_source.rs` uses all of it on
+`recording::Capture::start_fixed`, and stops the server under a
+recording.
 
 The stand-in accepts any cookie length. PipeWire rejects an empty
 cookie, which used to silence previews and the start-up sound on a
@@ -9593,7 +9660,7 @@ Preferences menu does this); with no argument a launcher lists them.
 `olo_xdg::apps` (a unit test keeps them in step with `panel::Panel`):
 the desktop's panels (`PREFERENCE_PANELS`, `Panel::ALL`: Sound, Display,
 Network…) and the apps' panes (`APP_PANES`, `Panel::APPS`: Agent
-Screens, Calendar, Google Chrome, Mail, Olo Doctor, Olo Rex Client,
+Screens, Calendar, Camera, Google Chrome, Mail, Olo Doctor, Olo Rex Client,
 Passwords, StyledEdit, Telegram, Terminal, Token Pool, Tracker, Viewer,
 Weather).
 The launcher shows the panels, then the panes under an "Applications"
@@ -10064,7 +10131,9 @@ lint at a time).
 * Preferences ▸ Security (`security.rs`) has four tabs. Sign In holds
   Touch ID, Face Unlock and Security Keys. The old names `touchid`,
   `fingerprint`, `face`, `security-keys` and `yubikey` still open it.
-  Screen Saver and Power link to Screen Lock. That tab reads and sets
+  Screen Saver and Power link to Screen Lock. By default Olo locks on
+  sleep. "Never lock by itself" (`security.never_lock_by_itself`) pauses
+  automatic locking and keeps the four settings below. The tab sets
   `screen_saver.lock`, `screen_saver.lock_minutes`,
   `power.lock_on_display_off` and `power.lock_when_away_seconds` through
   `get_settings` and `set_settings`. Both saver timers count from the
@@ -13006,9 +13075,26 @@ connection's button), goes nowhere. Without a refusal a release goes
 as asked, whoever pressed (`tsession down` and `up` are two
 connections), and a connection that ends leaves what it put down down,
 unless it owns its input (`Request::OwnInput`: let go when it ends). `SyntheticEvent::Swipe { fingers, dx, dy }` is a touchpad's
-swipe, begun, moved and ended at once (pointer-gestures), for agents
-and tests: a kit window takes one of three fingers or more, sideways,
-as the mouse's Back or Forward (below, "The touchpad").
+swipe, begun, moved and ended at once, for agents and tests; `SwipeBegin
+{ fingers }`, `SwipeMove { dx, dy, ms }` and `SwipeEnd { cancelled, ms }`
+make one a step at a time, so a test can look at the screen with the
+fingers still down. A synthetic swipe keeps its own time: each move and
+the lift come `ms` after the event before (100 unless given), so a test
+flicks exactly, however fast its requests arrive. `SwipeEnd { cancelled:
+true }` calls a swipe off: what it held goes back as it was when it
+began, with no flick, and a window's is sent as called off. A connection
+that owns its input and ends mid-swipe calls its swipe off the same way
+(`ipc::HeldInput::Swipe`), but only its own. A swipe is its hand's
+(`swipe::Hand`): the touchpad's, a connection's that owns its input, or
+the one hand every other connection shares, as their keys and buttons
+are (`tsession` sends each step on a connection of its own). Only that
+hand moves the swipe and ends it, and a move or lift that comes late
+from a hand whose swipe a newer begin took over does nothing: it leaves
+the owner that has the swipe holding it too (`owners_after`), so that
+owner going still calls it off. app_server keeps the swipes it uses
+(workspaces and the Overview, below, "The touchpad") and the window
+under the pointer gets the rest: a kit window takes one of three fingers
+or more, sideways, as the mouse's Back or Forward.
 
 ## Shortcuts of two parts (olo_protocol::shortcuts::Keys, app_server chord.rs, the palette's chord.rs)
 
@@ -13694,10 +13780,13 @@ and wakes the displays, asleep for idleness, when they come back
 front of it looks away (`dim_when_looking_away`: `attention` 0 for
 `DIM_AFTER`, 8 s, then the panel at `DIM_TO`, 30%, of its level; back as
 they look again or touch anything; `PowerStatus::dimmed` says so). Set
-the lock delay in Security ▸ Screen Lock. Power shows wake and dim
+the lock delay in Security ▸ Screen Lock. Choosing Never cancels any
+pending lock. Turning automatic locking back on starts a fresh delay if
+the sensor still reports nobody present. Power shows wake and dim
 controls when a sensor is present. All three start off. `SyntheticEvent::Presence` gives app_server
 a reading as the sensor would (tests, agents: it wakes nothing by
-itself). app_server watches the sensor only while one is on
+itself). With Never, an away delay alone starts no sensor watch.
+Wake and dim still work. app_server watches while a feature needs it
 (`presence_settings`): a thread waits on its buffer
 (`/dev/iio:deviceN`, which carries a sample only as either changes),
 `_raw` read once at the start (each read asks the sensor). Walking away
@@ -15138,8 +15227,9 @@ the password through PAM on a worker. While approval is on, only the
 session's Deskbar can change the duration without another password
 check. Send `minutes: None` to turn it off.
 app_server drops the password (`Zeroizing`) when approval expires,
-the user turns it off or the screen locks. It also ends approval if
-polkit rejects the stored password. Sleep locks the screen first.
+the user turns it off, the screen locks or polkit rejects the stored
+password. Sleep ends approval even if the screen stays unlocked. It
+also cancels pending checks and any handover to Passwords.
 A coordinated update keeps approval until the original deadline over
 the private control sockets. An abort ends approval. The password and
 timer never enter the handover files. Pending unlock requests end when
@@ -15896,14 +15986,105 @@ the panel waits on it, nothing is polled). Headless, a test names the
 devices in a JSON file (`OLO_HEADLESS_INPUT_DEVICES`, as
 `Reply::InputDevices` lists them).
 
-**A swipe goes Back and Forward.** app_server hands a pad's swipes of
-three fingers or more to the window under the pointer
+**Swipes switch workspaces and open the Overview** (issue #60,
+`swipe.rs`). app_server decides what a swipe is for once its fingers
+have moved 8 points (`DECIDE`) one way at least twice as far as the
+other (`LEADS`), or 48 if they set off diagonally (`DECIDE_ANYWAY`: a
+tester's swipe up began 12 points left and 11 up), holding its begin
+back from the window until then. Sideways with the fingers Preferences gives workspaces
+(Touchpad & Mouse ▸ Gestures ▸ Three fingers: `workspace_swipe`, 4
+unless 3; it and `natural_swipe` are `Option`s, and app_server keeps
+its own choice when a client built before them leaves them out,
+`keep_omitted_rex_settings`), the display under the pointer slides with them, 400 points
+of the pointer's travel to its whole width however wide it is
+(`WORKSPACE_TRAVEL`; one point to one, the first try, was 1280 points
+to switch on a 4K display at 1.5), and the workspace beside comes in:
+its parked windows where they were left, its colour under the
+wallpaper (`swipe::beside_fill`). Deskbar, the desktop and windows on
+every workspace stay put. When the fingers lift the switch is made if
+the workspace beside would be more than half in, and the rest is a
+settle of up to 260 ms, so `Request::Workspaces` already says the new
+one; past the first or last workspace the slide gives a little
+(`PULL`) and comes back. Three fingers up bring the Overview out as
+they go (`hold_overview`: 400 points is all the way, `OVERVIEW_TRAVEL`)
+and down put it away; it stays where it would be more than half way
+when they lift, and a swipe up while it is leaving takes it back from
+there. "Would be": fingers still moving as they lift carry on, as on a
+Mac. Their speed is measured as momentum scrolling measures a scroll's
+(`momentum::flick`, on the events' own times) and the swipe lands
+where a glide from it would come to rest (`momentum::coast`), so a
+short flick does what a long swipe does; a flick back stops where the
+swipe began. One of app_server's own swipes that the touchpad calls off
+is a lift (`on_gesture_swipe_end`), as GNOME Shell's swipe tracker
+takes one (`TouchpadGesturePhase.CANCEL` ends a swipe there as `END`
+does). libinput calls a swipe off when its count of fingers changes for
+more than 100 ms (`DEFAULT_GESTURE_SWITCH_TIMEOUT` in its
+`evdev-mt-touchpad-gestures.c`): fingers lifting one by one, which
+people do all the time, or a finger put down or lifted for a swipe of
+another count. Taking those back, as the first try did, undid swipes
+that had plainly gone far enough. A window's swipe that libinput calls
+off reaches the window called off, so three fingers that a fourth joins
+make no Back or Forward before the four switch workspaces. While
+they lift libinput sends no moves, so a lift less than those 100 ms
+after the last move is judged as if it came right after it (`HELD`;
+flicks lifted 56 and 64 ms after it sprang back on a MacBook Pro). With
+natural swiping off (Swiping ▸ "Natural swiping",
+`TouchpadSettings::natural_swipe`, for someone used to it on a Mac)
+the workspaces go the other way, fingers to the right bringing in the
+next one (`swipe_way`), and the kit turns Back and Forward round to
+match; a window's swipe reaches it as the fingers went, and three
+fingers up open the Overview either way.
+What takes the pointer or the screen while app_server holds a swipe,
+or is still deciding one, calls it off (`swipe_interrupted`): the lock
+screen (in `cover_screen`, which Olo's lock screen and a lock client
+both go through), a press, a finger on the touch screen, a grab of the
+pointer or of the touch screen (a window moved, a drag), a window of
+the Overview held down on (`overview_held`: the Overview takes the
+button, so there is no grab), Twitcher, the session paused. The
+workspace springs back, the Overview goes back as it was, and the
+fingers do nothing more until they lift, so nothing switches behind the
+lock. Olo Rescue, entered, calls off any swipe, a window's too. A swipe
+that begins over one of those is the window's from the start, but not
+behind the lock screen, where it is no one's (the pointer's focus is
+still the window it was over as the screen locked), even once
+unlocked before the fingers lift. Three fingers up open no Overview in
+Olo Rescue, as its shortcut doesn't (`hold_overview` refuses there). A
+slide is kept by its display (smithay's `Output`, so another monitor
+on the connector, or the same one plugged in again, is another), the
+display's place and size, and the workspace it began on: any of them
+changed (the display unplugged, mirrored, hidden by the lid, moved or
+resized, set another way in the settings, or its monitor telling who
+it is late) ends it at once (`swipe_displays_changed`, once the lid's
+layout is synced), and a lift then switches nothing, though the display
+was set back before it.
+The slide is drawn by `render::space_elements` from a thread-local
+(`swipe::drawn`), so the many paths that draw a display need no new
+argument; the full-screen shortcut is skipped while a display slides.
+Its windows aren't where they are drawn then, so while it slides or
+settles they take no pointer or touch (`surface_under` gives what is
+over them, Deskbar, as with the Overview out), and a share of one of
+its workspaces draws that workspace at rest (`swipe::AtRest`), never
+the one beside it coming in.
+A swipe app_server keeps never reaches a window, and one it doesn't
+use reaches it whole, begin included. With three- or four-finger drag
+on (libinput's, "Drag with"), the pad never sends swipes of that count,
+and the Gestures tab says which swipes that turns off.
+
+**A swipe goes Back and Forward.** app_server hands a pad's swipes it
+doesn't keep to the window under the pointer
 (pointer-gestures, `on_gesture_swipe_*`); the kit's Wayland client
 takes them (`zwp_pointer_gesture_swipe_v1`, beside the pinch) and, as
 one ends that went at least 80 points across (`SWIPE_TRAVEL`), twice as
-far across as down and wasn't cancelled (`swiped_to`), presses and lets
-go of the mouse's Back button (fingers to the right) or Forward (to the
-left), as pages turn on a Mac. So every window that takes those
+far across as down (`swiped_to`), presses and lets go of the mouse's
+Back button (fingers to the right) or Forward (to the left), as pages
+turn on a Mac; the other way round with natural swiping off
+(`TouchpadSettings::natural_swipe`, which the kit hands
+`olo_interface::set_natural_swiping` as it does the tips' wait). One the compositor calls off goes nowhere: smithay
+calls a swipe off as the pointer leaves the window mid-swipe, and
+libinput's call-off reaches the window called off too. A finger put
+down or lifted for a swipe of another count turns no page, and neither
+do fingers lifted one by one, the last more than 100 ms after the
+first: libinput's events can't tell the two apart. So every window that takes those
 buttons (the kit's history: `olo_kit::history`, Tracker's folders,
 Passwords) takes the swipe with no code of its own; two fingers stay a
 scroll.
@@ -16449,7 +16630,8 @@ Screens' Export Video uses too).
   copied whole; HEVC and AV1 decoded by `olo_images`, one thread so
   each sample's picture comes out at once), and so do the Viewer and
   `olo-screen video-frame`.
-- **Sound** (`sound.rs`, `--sound computer|microphone|both|none`, else
+- **Sound** (`olo_video::sound`, feature `sound`, which Camera's videos
+  use too; `--sound computer|microphone|both|none`, else
   `Settings::screen_recording.sound`, the computer's by default; Record…'s
   ticks in Screenshot, "Record the Computer's Sound" and "Record the
   Microphone", set it): what the computer plays (the default output's
@@ -17005,6 +17187,259 @@ Screens' Export Video uses too).
   agent checks what it recorded without playing it. A screen started at
   4K (`--size 1920x1080 --scale 2`) records at 3840 × 2160: checked, its
   video played back in the Viewer on that screen.
+
+## Camera (apps/camera, `olo-camera`)
+
+Camera shows a camera's picture, takes photos and records videos. Its
+package is `olo-camera-app`, its program `olo-camera` and its app id
+`olo.camera`, the pairing Calendar has (`olo-calendar-app`,
+`olo-calendar`). It reads cameras through `olo-camera`, as the screen
+recording's bubble does.
+
+- **The window.** The preview fills the window over a bar. On the bar's
+  left are the last capture's thumbnail, shown once there is one (a
+  click opens it in Viewer), and a `MenuField` for the camera when more
+  than one is connected. The shutter (Take Photo, Start Recording or
+  Stop Recording, as wide as the widest of them) sits in the middle with
+  Photo and Video beside it, and the timer (Off, 3 Seconds, 10 Seconds)
+  is on the right. The bar is as tall as the thumbnail before there is
+  one, so the first capture doesn't make it taller. The picture keeps
+  its shape, centred on a grey that stays the same in every theme, so
+  its colours look the same in each. The preview is mirrored, as a
+  mirror shows a face, and photos and videos are saved as the camera
+  sees, so text in them reads the right way round. Preferences ▸ Camera
+  ▸ Save photos and videos as the preview shows them saves them
+  mirrored whenever the preview is. Camera ▸ Mirror Preview turns the
+  preview's mirroring off for the camera shown. Space or Return is the
+  shutter. The window opens at 720 × 480 points. The camera picker
+  moves to the Camera menu below 660 points or when the bar runs out
+  of room. The timer follows when its label and longest choice no
+  longer fit beside the shutter, mode buttons and thumbnail.
+  `MenuField::natural_width()` includes the translated label, the gap
+  for the open menu and the widest choice.
+- **Keys** (`olo_protocol::app_keys`): ⌘T takes a photo, as in Photo
+  Booth; ⇧⌘R starts and stops a recording; ⇧⌘] moves to the next
+  camera. While a video records, the camera, the mode and the mirroring
+  stay as they are: their menu items and fields are disabled, and the
+  view refuses a command that would change them.
+- **A countdown and a flash.** With a timer, the count is drawn over the
+  preview on a dark disc, a number a second (a smaller disc in a short
+  window). While it counts, the shutter reads Cancel and Escape cancels
+  too, the timer, the mode and the camera are disabled, and the top of
+  the preview says what is coming and how to stop it ("Taking a photo.
+  Press Escape to cancel."). A photo flashes the preview white for
+  120 ms. A recording shows its time at the top of the preview, after a
+  red dot, and "No sound" after the time for as long as a video records
+  without sound.
+- **Files.** Photos are JPEGs in Pictures, videos MP4s in Videos, named
+  as Screenshot names its recordings (`Photo 2026-12-12 at
+  14.03.22.jpg`, `Video 2026-12-12 at 14.03.22.mp4`, with " (2)" after a
+  name already taken). Camera writes the capture to an unnamed file
+  (`O_TMPFILE`) and links the open descriptor to the destination once
+  the capture is complete. An existing file wins. If the file system
+  needs a name, Camera opens a private directory beside the destination
+  and creates the file there with `openat`. Before cleanup it checks
+  the device and inode of each entry without following links. Linux
+  checks the name and removes it in separate calls. Both methods need
+  hard links, so a capture on FAT fails. If the camera sends no frames,
+  Camera explains why it saved no video. An earlier encoder or file
+  error takes precedence. Video uses H.264 from OpenH264 at 30 frames a
+  second, each frame lasting until the next comes, with the microphone in
+  AAC through `olo_video::sound`. The encoder runs in OpenH264's camera
+  mode, held to the bitrate `olo_video::bitrate` gives (6.2 Mbit/s at
+  1920 × 1080: `H264::for_camera`). The screen mode Screenshot uses keeps
+  each frame's quality whatever it costs, and a camera's noise changes
+  every pixel of every frame, so it came to 25 Mbit/s. A mirrored video
+  is flipped in the copy the encoder makes of each frame
+  (`H264::mirror`). With no sound server it is recorded
+  without sound, and the window says why as the recording starts.
+  An unconfirmed recording follows the default microphone. If the sound
+  server ends the stream or disconnects, or the AAC encoder fails, the
+  window reports the loss even during startup or after Stop. The video
+  continues without sound. Stop finishes the file on a worker, so the window keeps
+  answering, and "Saving the video…" shows meanwhile. Closing the
+  window or quitting right after Stop waits for the file to be finished,
+  then the window goes. A photo is under way from its shutter: the
+  camera's thread hands its next frame straight to a worker that saves
+  it (`stream::Shared::want`), and until the file is saved the shutter,
+  the Camera menu, closing, quitting and the window going out of sight
+  wait for it. A camera that stops first ends the wait, with no photo.
+  Closing or quitting during startup cancels the video. If the
+  microphone is opening, Camera closes its connection. It checks the
+  confirmed source and waits for a latency reply before accepting audio.
+  A missing or failed reply cancels a start with a named input. If that
+  stream moves or its source becomes uncertain, Camera stops using it. The window
+  translates Camera's reasons and leaves paths and system errors intact.
+  Edit ▸ Copy copies the last photo.
+- **When the camera is on.** Only while the window is shown. Closing the
+  window, minimizing it or leaving its workspace ends the stream
+  (`View::window_shown`, from xdg_toplevel's `suspended` state), so the
+  camera's light goes off, and the preview starts again when the window
+  is back. A recording keeps the stream on until it ends; while the
+  window is out of sight its frames go to the encoder only, and none is
+  converted for the preview (`Shared::hidden`).
+- **Which camera.** Camera follows cameras connected and removed
+  through `Source::watch`, with no polling. It opens the camera chosen
+  last, found by its key, node or name as `olo-camera` finds one, while
+  that camera is connected; else the one streaming; else the one
+  `olo-camera` opens with none named, a plugged-in camera before the
+  computer's own. A camera connected later joins the menu and
+  doesn't take over the preview, unless it is the chosen one coming
+  back. When the camera in use is disconnected, the preview says so and
+  offers the next one ("Use FaceTime HD Camera"); Camera opens another
+  camera only when that is pressed or one is chosen, and goes back to the
+  chosen camera when it is connected again. A camera removed while it
+  records ends the recording, the video saved up to then, and the window
+  says so. The camera, the mode, the timer and the cameras not mirrored
+  are kept in its store (`camera.json` in the state folder). A capture
+  asked for on the command line keeps nothing. It uses the camera chosen
+  in Camera unless `--camera` names one, and the preview is mirrored or
+  not as the person set it for that camera.
+- **Problems.** Each `olo_camera::Error` has its own words in the
+  window's middle (the kit's `EmptyState`): no camera, a camera that
+  isn't connected, another program using it, not allowed to open it, a
+  picture Camera can't read (naming the formats the camera sends), not
+  enough USB bandwidth, and disconnected. Try Again is offered where
+  trying again can help.
+- **Requests from other programs.** A photo or video asked for on the
+  command line (below) or by File ▸ Take Photo or Start Recording
+  through the commands socket (`olo_kit::agent::invoking()`: an agent's,
+  the palette's) brings the window forward and counts down from the
+  person's timer, at least 3 seconds, with the shutter as Cancel and
+  "Another program asked for a photo. Press Escape to cancel." at the
+  top of the preview. Camera hides this notice while the confirmation
+  is open and shows it again during the countdown. With Preferences ▸ Camera
+  ▸ Confirm on Screen (`CameraSettings::confirm_on_screen`, off by
+  default; an `Option`, as `save_as_previewed` is, so an older client
+  saving another setting leaves it as it was: app_server's
+  `keep_omitted_rex_settings`), an alert first names the camera, the
+  microphone (a video's: the default input as Sound Preferences shows
+  it) and where the file goes. Once the window is in sight and the
+  camera is open, Camera reads the settings and the power status again
+  on a worker (`settings::current`, `settings::power_now`), and refuses
+  the request if either read fails or the screen is locked, asleep or
+  showing the screen saver. After the person's OK (or at once, without
+  Confirm on Screen) it shows the countdown's first number and Cancel,
+  held there, and marks that frame for app_server (`cx.watch_sight`,
+  `cx.mark_sight`). The count starts only once app_server says that
+  frame was presented with the window seen (`SightEvent::Shown`). For
+  the computer's own cameras the display must also be one of the
+  computer's screens (`local`); a stand-in counts on a headless
+  app_server's virtual screen too, for tests and pictures. From then to
+  the shutter, a presented frame with the window hidden, or its display
+  off or unplugged, ends the request with the reason app_server gave:
+  covered, minimized, on another workspace, off its screen, the display
+  off, locked or unplugged. At the shutter Camera asks app_server
+  whether the window was seen all along and is now
+  (`cx.check_sight`), and takes nothing unless it says so within a
+  second. The window then says another program's photo or video was
+  cancelled because Camera's window was out of sight. Once a video
+  records, the window may be covered; Stop stays where it is. A video
+  records from the microphone the alert named, directly, for the whole
+  video, whatever the default does (`record::Microphone::Named`). The
+  sound server is asked not to move that recording, and the recording
+  fails unless the server's reply names that microphone
+  (`olo_video::sound::Sound::start_from`,
+  `olo_system::recording::Capture::start_fixed`). The recording also
+  fails if the server moves or ends that stream before it has started:
+  a round trip on the stream's connection, after the server's reply,
+  makes sure the server's word of that has come. If the server moves
+  the recording later, the microphone is unplugged or the server stops,
+  the sound stops there, never another microphone's, and Camera hears
+  why (`record::Recording::start`'s `trouble`). With
+  voice processing on, the alert says the microphone is recorded
+  without it: the processed source follows the default, which can
+  move. The recording fails, with why, if that microphone is gone. With
+  no microphone to name, the alert says the video will be without
+  sound, and it has none. A stand-in camera's video takes its sound
+  from a stand-in sound server (`olo-fakesound`, which
+  `olo_system::audio::stand_in` tells by its name) or has none, never
+  the computer's microphone. The recorder starts on a worker (the
+  encoder, the file and the sound server take a moment), and a start
+  that fails removes its file. A request is refused, and the command line says why,
+  when nobody would see it: no display for the computer's own cameras
+  (the command line refuses at once; the stand-ins run headless for
+  tests), app_server not saying within 15 seconds that the person sees
+  the window, or the window out of sight once the alert is up. It is
+  also refused when the person cancels or declines, closes the window
+  first, Camera can't show its alert, or the camera hasn't opened
+  within 15 seconds. What comes back from a worker or an alert (the
+  microphone looked up, the person's answer, a recording started)
+  carries the number of the request or stream it is for, so a late one
+  never acts on the request or camera after it. A socket request
+  while another is pending, a video records or a capture is being saved
+  is not taken (its `ok` is false): the shutter and File ▸ Take Photo
+  and Start Recording are disabled until the save is done. Stop
+  Recording is anyone's. Each request runs once. Camera marks itself
+  busy while a request, a recording or a save is under way, from the
+  request until the file is saved (a photo the camera hasn't given yet,
+  and a video starting, included), and an upgrade waits for it
+  (`olo_kit::upgrade_waits_while`). If the program
+  re-executes anyway (app_server restarting), `save_state` finishes the
+  recording, gives up one still starting, waits for what is being saved
+  (at most 1.8 s) and keeps the
+  command line's request in the state handed over: one that ended is
+  answered by the program that comes back, which prints the same JSON
+  and captures nothing, and one not yet captured starts again from its
+  countdown. A program that comes back (`restore::restarted()`) with no
+  state, or state it can't read, refuses the command line's request
+  rather than start it over. The tests that capture are live: each runs
+  Camera on a headless app_server of its own (apps/camera/tests/desktop),
+  which says whether the window is seen, and moves the window off its
+  display where a test needs it hidden. The microphone's test runs the
+  stand-in sound server with two microphones and voice processing
+  (`FAKESOUND_MICS=2`, `FAKESOUND_VOICE=1`) and moves the default as
+  the video records. What is refused before the window is watched runs
+  headless, against a stand-in for app_server's socket in the test's
+  process (apps/camera/tests/desk).
+- **The preview's cost.** The camera's worker converts each frame
+  straight to the preview's size in device pixels (`stream::fit`:
+  halved while it is twice that size or more, then bilinear), and the
+  window takes only the latest frame. A photo is the one frame kept at
+  full size, and the thumbnail is made from a square of at most 256
+  pixels, again for each scale. Camera streams at 1920 × 1080. On an
+  M1 Pro's built-in camera (NV12, 30 fps) the camera's thread takes 31%
+  of a core in a release build, about 10.5 ms of each 33 ms frame.
+  `olo_camera`'s NV12 conversion goes two pixels at a time, as the pair
+  shares its colour; a pixel at a time it took three times as long, and
+  the thread 55%. At 1280 × 720 the conversion and the fit to a 1×
+  preview would take about 2 ms a frame less (1.9 ms against 4.1).
+- **For agents.** The preview is an `Image` node named with the camera,
+  the size it streams at and whether it is mirrored ("Camera: FaceTime
+  HD Camera, 1920 × 1080, mirrored"), and the recording's time is a
+  `Status` ("Recording 0:07"). `olo-camera --list` prints the cameras as
+  JSON: each one's key, name, node, whether it is the chosen one, and
+  its sizes. `olo-camera --photo [--camera ID] [--timer N] [--to PATH]`
+  takes a photo and `olo-camera --video --seconds N [--camera ID] [--to
+  PATH]` records a video, where `ID` is a key, a node or a name. Each
+  opens the window and counts down from at least 3, so the person sees
+  the camera on and what it sees first (Requests from other programs,
+  above), then prints one line of JSON:
+  the file's `path`, its `bytes`, a video's `seconds`, whether it is
+  `mirrored` and the `camera`'s key and name, or an `error`, with exit
+  status 1. A camera that stops while the capture is under way or being
+  saved doesn't answer for it: the capture does, so the answer says
+  what was saved. A camera asked for
+  that isn't connected is an error, never a capture with another.
+- **Stand-ins.** `OLO_CAMERA_FAKE=1` gives Camera one stand-in, "Test
+  Camera"; `tools/dev/ui-lint` runs Camera with it. Set to a folder,
+  `OLO_CAMERA_FAKE` makes each file there a stand-in: the file's name is
+  its key, its first line its name, and a line `refuse: busy`,
+  `denied`, `unreadable` or `bandwidth` makes opening it fail that way.
+  With `refuse: frames` it opens but sends no frame until it is
+  unplugged, for a photo or video that waits on the camera, or until a
+  file `.KEY.one` appears beside it. It then sends one frame and
+  disconnects. The fixture owns that file.
+  A stand-in streams a moving pattern at the size asked for while it
+  holds a lock on its file (another program holding it is "busy") and
+  creates `.KEY.streaming` beside it. When the stream closes, Camera
+  removes the marker only if it still names the file it created.
+  A crash or re-exec can leave the marker behind. Use a fresh folder
+  for the next run and `OLO_CAMERA_FAKE=1` to check an in-place reload.
+  Removing the stand-in file unplugs the camera. The tests (`apps/camera/src/tests.rs`,
+  `apps/camera/tests/capture.rs`) wait on those folders with inotify
+  (`apps/camera/tests/watch`), and on `olo-camera`'s own output, with a
+  75-second hang guard and no sleeps.
 
 ## Screen sharing (apps/portal, app_server capture.rs)
 
@@ -26245,6 +26680,26 @@ put it away.
   menu's Copy chosen with the mouse, where ⌘C worked: Ben,
   2026-11-17.)
 
+## Names on window tabs
+
+The window menu’s Rename Window… edits the outer tab. To do the same
+over IPC, send `Request::RenameWindow` with the window ID, a single
+line of up to 200 characters and an optional emoji from the picker.
+An empty name follows the app’s title. Omit the emoji to clear it.
+`ListWindows` and `WindowsChanged` report the two choices as `name`
+and `emoji`. The app can still change `title` while the window has a name.
+The tab’s tip shows both. The name lasts until the window closes or
+the login ends. After a reload, only a unique app ID and restore key
+can bring it back.
+
+Use `Menu::window_emoji` after adding the item, or `Button::window_emoji`
+on the chooser button. Use `Button::checked` for the check beside
+“No Emoji”. Keep the label separate for sorting and speech.
+`olo_kit::window_emoji::pick()` runs the picker and waits for a choice,
+so call it on a worker. Only window names and this picker mode use the
+reviewed palettes in `crates/emoji/src/window_name.rs`. Each surface uses
+its own ink to choose the palette. Ordinary emoji keep their colours.
+
 ## The emoji picker (apps/emoji-picker, app_server insert.rs)
 
 `olo-emoji-picker` puts an emoji into the field that had the keyboard,
@@ -29992,9 +30447,7 @@ app only to make what's next.
 
 ## The lock screen (crates/app_server/src/lock.rs, apps/lock)
 
-`lock_screen()` (Ctrl+⌘Q, Deskbar ▸ Lock Screen, `Request::Lock`, the
-display turning off for idleness when `power.lock_on_display_off`, logind
-`PrepareForSleep` and `Lock`) covers every output in black at once, takes
+`lock_screen()` covers every output in black at once, takes
 keyboard focus away and starts `olo-lock` on a socket pair of its own
 (WAYLAND_SOCKET): ext-session-lock is offered to that one client only. The
 locker is restarted if it dies (at most every 2 s); the screen stays
@@ -30004,7 +30457,23 @@ minute. A marker, `$XDG_RUNTIME_DIR/olo-locked-$WAYLAND_DISPLAY`
 holding olo-session's pid, makes an app_server that reloaded or crashed
 come back locked (only in the same session: display names get reused). Before sleep,
 app_server holds a logind delay inhibitor until every output shows the lock
-surface (or 3 s).
+surface or three seconds pass.
+
+Preferences ▸ Security ▸ Screen Lock offers "Never lock by itself".
+Olo warns that anyone can use the unlocked computer. Choosing Never
+stops locks on idle display shutoff, the screen saver, walking away and
+sleep (logind `PrepareForSleep`). Closing the lid alone changes the
+displays. An unlocked session with Never releases the sleep inhibitor
+immediately. An existing lock still waits for coverage. Ctrl+⌘Q,
+Deskbar ▸ Lock Screen, the power button set to Lock, `Request::Lock`,
+logind's `Lock` and relocking after restart still work.
+
+A new server returns `security.never_lock_by_itself` in `get_settings`.
+It reports false for an older settings file. When an older client
+omits the field or the whole security group, `set_settings` keeps the
+current choice, including in Rescue. Send false to resume automatic
+locking. Older servers can ignore or drop the choice, so Preferences
+disables the new controls until it receives the field from the server.
 
 `olo-lock` (on olo-kit) uses `olo_kit::lock_session(app, build,
 on_event)` (a window from `build` on every output, each on a looper of

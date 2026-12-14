@@ -210,6 +210,7 @@ fn info(app_id: &str) -> Option<AppInfo> {
 /// One cell: an app (⌘Tab, ⌥Tab) or a window (⌘\`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
+    pub(crate) mark: crate::window_name::Mark,
     pub app_id: String,
     /// The window title for ⌘\`; the app's name is used for ⌘Tab and ⌥Tab.
     pub title: Option<String>,
@@ -352,7 +353,7 @@ impl Overlay {
             let p = theme::palette();
             let panel = gpu(&draw(&p, shown, here, scale));
             let tip =
-                cut_label(shown, scale).and_then(|label| crate::tabtip::plate(&p, &label, ((output_size.w as f64 - 2.0 * crate::tabtip::MARGIN) * scale).floor() as i32, scale)).map(|pm| gpu(&pm));
+                cut_label(shown, scale).and_then(|label| crate::tabtip::plate(&p, &label, &shown.selected()?.mark, ((output_size.w as f64 - 2.0 * crate::tabtip::MARGIN) * scale).floor() as i32, scale)).map(|pm| gpu(&pm));
             self.cached.insert(0, (key, panel, tip));
             self.cached.truncate(LOOKS * shown.displays.len().max(1));
         }
@@ -458,7 +459,7 @@ fn label(shown: &Shown) -> Option<String> {
 /// The chosen cell's label, whole, if the panel at `s` cuts it short.
 fn cut_label(shown: &Shown, s: f64) -> Option<String> {
     let label = label(shown)?;
-    let room = (layout(shown).size.0 - 2 * PAD) as f64 * s;
+    let room = (layout(shown).size.0 - 2 * PAD) as f64 * s - shown.selected()?.mark.advance(s) as f64;
     (text::measure(&label, FONT * s as f32, true) > room.round() as f32).then_some(label)
 }
 
@@ -518,10 +519,14 @@ fn draw(p: &Palette, shown: &Shown, here: Option<usize>, s: f64) -> Pixmap {
 
     // The chosen app's name (or window's title) beneath.
     if let Some(label) = label(shown) {
-        let label = text::ellipsize(&label, size, true, (px(lw - 2 * PAD)) as f32);
+        let mark = &shown.selected().unwrap().mark;
+        let gap = mark.advance(s);
+        let label = text::ellipsize(&label, size, true, (px(lw - 2 * PAD) - gap) as f32);
         let tw = text::measure(&label, size, true);
         let y = text::top_for_centre(px(lh - PAD - LABEL) as f32 + px(LABEL) as f32 / 2.0, size, true);
-        text::draw(&mut pm, &label, ((w as f32 - tw) / 2.0).round(), y, size, true, p.panel_text);
+        let left = ((w as f32 - tw - gap as f32) / 2.).round() as i32;
+        mark.draw(&mut pm, left, px(lh - PAD - LABEL) as f32 + px(LABEL) as f32 / 2., s, p.panel_text);
+        text::draw(&mut pm, &label, (left + gap) as f32, y, size, true, p.panel_text);
     }
     pm
 }
@@ -639,7 +644,7 @@ mod tests {
     fn names_and_sizes() {
         assert_eq!(fallback_name("olo.tracker"), "Tracker");
         assert_eq!(fallback_name("foot"), "Foot");
-        let e = |a: &str, display| Entry { app_id: a.into(), title: None, display };
+        let e = |a: &str, display| Entry { mark: Default::default(), app_id: a.into(), title: None, display };
         let row = |workspace, entries| Row { workspace, entries };
         let shown = |rows, displays| Shown { rows, displays, row: 0, index: 0, letters: false };
         assert_eq!(layout(&shown(vec![row(0, vec![e("a", 0); 2])], vec![])).size, (MIN_WIDTH, PAD + CELL + LABEL + PAD));
@@ -658,7 +663,7 @@ mod tests {
 
     #[test]
     fn cells_under_the_pointer() {
-        let entry = |display| Entry { app_id: "olo.terminal".into(), title: None, display };
+        let entry = |display| Entry { mark: Default::default(), app_id: "olo.terminal".into(), title: None, display };
         let shown =
             Shown { rows: vec![Row { workspace: 0, entries: vec![entry(0), entry(0)] }, Row { workspace: 2, entries: vec![entry(0)] }], displays: Vec::new(), row: 0, index: 0, letters: false };
         let lay = layout(&shown);
@@ -676,7 +681,7 @@ mod tests {
 
     #[test]
     fn a_cut_label_shows_whole_under_the_panel() {
-        let e = |title: &str| Entry { app_id: "olo.terminal".into(), title: Some(title.into()), display: 0 };
+        let e = |title: &str| Entry { mark: Default::default(), app_id: "olo.terminal".into(), title: Some(title.into()), display: 0 };
         let shown = |title| Shown { rows: vec![Row { workspace: 0, entries: vec![e(title), e("b")] }], displays: Vec::new(), row: 0, index: 0, letters: false };
         let long = "cargo build --release --workspace — ~/src/olo/crates/app_server";
         for s in [1.0, 1.25, 1.5, 1.75, 2.0] {
@@ -687,7 +692,7 @@ mod tests {
 
     #[test]
     fn letters_run_across_rows() {
-        let e = |a: &str| Entry { app_id: a.into(), title: None, display: 0 };
+        let e = |a: &str| Entry { mark: Default::default(), app_id: a.into(), title: None, display: 0 };
         let rows = vec![Row { workspace: 0, entries: vec![e("a"), e("b")] }, Row { workspace: 2, entries: vec![e("c")] }];
         let mut shown = Shown { rows, displays: Vec::new(), row: 0, index: 0, letters: true };
         assert_eq!(shown.letter(1, 0), Some('d'));

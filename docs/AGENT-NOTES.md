@@ -699,6 +699,18 @@ did is not known. Look that a tool's programs are built before it
 starts (`shot-card-check` does), and read a session's log before
 believing a timeout.
 
+### A headless app_server that locks starts a real `olo-lock` (2026-12-14)
+
+`lock_screen` starts the lock screen with `spawn_private("olo-lock")`,
+and `olo_xdg::find_program` looks beside the running program first and
+then on PATH. An integration test (`crates/app_server/tests/*.rs`) runs
+`target/debug/olo-app-server` with the shell's PATH, so a test there
+that locks starts `target/debug/olo-lock` when it is built, or the one
+installed on the computer. A test that needs the lock belongs in the
+in-process rig (`test_panels::isolated`): it clears the environment,
+PATH with it, and no `olo-lock` sits beside the test binary
+(`swipe_input_tests` locks mid-swipe there).
+
 ### DiskBackup's window in a state of your choosing
 
 `OLO_DISKBACKUP_DIR=DIR olo-diskbackup` (in a test session) reads its

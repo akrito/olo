@@ -187,7 +187,9 @@ pub enum Request {
         app: launch::DesktopApp,
     },
     /// The direct child of the desktop launch on this connection.
-    DesktopChild { pid: u32 },
+    DesktopChild {
+        pid: u32,
+    },
     /// The launcher still held the unreaped child when app_server
     /// acknowledged opening the child's pidfd.
     ConfirmDesktopChild,
@@ -202,6 +204,15 @@ pub enum Request {
     },
     Close {
         id: WindowId,
+    },
+    /// Replace both parts of a window's label for this login. The name
+    /// takes up to 200 Unicode scalar values on one line. An empty name
+    /// follows the app's title. Omit the emoji to clear it.
+    RenameWindow {
+        id: WindowId,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        emoji: Option<String>,
     },
     ToggleZoom {
         id: WindowId,
@@ -475,13 +486,6 @@ pub enum Request {
     KeepAwake {
         why: String,
     },
-    /// Approve requests without asking (sudo in Terminal, unlocking
-    /// Passwords) for `minutes` (5 to a day), or stop (None). Turning it
-    /// on takes the account password, checked through PAM before the
-    /// answer (`Reply::Ok`, or an error saying why); while it is on,
-    /// another length needs none. It ends at the time, when the screen
-    /// locks (sleeping locks first) and when app_server restarts. Not
-    /// persisted.
     /// Clicks and keys shown on screen (app_server's `showing`: a ring
     /// where a button is pressed, a chord on a key cap), for a recording
     /// or a demo; and the pointer as captures draw it (screen recordings,
@@ -527,6 +531,10 @@ pub enum Request {
     Countdown {
         n: u32,
     },
+    /// Approve sudo and Passwords requests for a time, or stop (None).
+    /// Approval ends at its deadline, on screen lock or on sleep, even
+    /// when the screen stays unlocked. A coordinated upgrade keeps the
+    /// original deadline through private control sockets.
     SetAutoApprove {
         minutes: Option<u32>,
         #[serde(default)]
@@ -965,12 +973,58 @@ pub enum SyntheticEvent {
     /// An app_server from before it refuses the request whole.
     ButtonOn { window: WindowId, button: u32, pressed: bool },
     /// A touchpad's swipe of `fingers` fingers, `dx`, `dy` points in all,
-    /// begun, moved and ended at once, to the window under the pointer
-    /// (pointer-gestures' swipe): for agents and tests, a page turned (a
-    /// kit window takes three fingers or more to the right as Back, to
-    /// the left as Forward). An app_server from before it refuses the
-    /// request whole.
+    /// begun, moved and ended at once, as [`Self::SwipeBegin`],
+    /// [`Self::SwipeMove`] and [`Self::SwipeEnd`] would make it. app_server
+    /// keeps the swipes it uses: sideways with the fingers Preferences ▸
+    /// Touchpad & Mouse gives workspaces (four unless set to three), the
+    /// workspace going to the next one when `dx` is more than 200 points
+    /// to the left (half of app_server's `swipe::WORKSPACE_TRAVEL`), to
+    /// the one before when it is more than 200 to the right (the other
+    /// way round with `TouchpadSettings::natural_swipe` off); three
+    /// fingers up (`dy` negative) open the Overview, down close it. Every
+    /// other swipe goes to the window under the pointer (pointer-gestures'
+    /// swipe): a kit window takes one of three fingers or more to the
+    /// right as Back, to the left as Forward. Slow: it lands where `dx`,
+    /// `dy` leave it, never as a flick. An app_server from before it
+    /// refuses the request whole.
     Swipe { fingers: u32, dx: f64, dy: f64 },
+    /// Fingers put down on the touchpad to swipe: what the swipe is for
+    /// is decided once they have moved a little ([`Self::SwipeMove`]).
+    /// A swipe already going on ends first, cancelled. An app_server from
+    /// before it refuses the request whole.
+    SwipeBegin { fingers: u32 },
+    /// The swipe's fingers moved by `dx`, `dy` points, `ms` milliseconds
+    /// after the swipe's last event (100 unless given): a workspace being
+    /// switched follows them, as the Overview being opened or closed does.
+    /// A synthetic swipe keeps this time of its own, however fast the
+    /// requests come, so its speed is exactly what they say. Nothing
+    /// without a swipe begun.
+    SwipeMove {
+        dx: f64,
+        dy: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u32>,
+    },
+    /// The swipe's fingers lifted, `ms` milliseconds after its last event
+    /// (100 unless given, fingers that rested): a workspace being switched
+    /// settles on the nearer of the two showing, the Overview opens or
+    /// closes as it is more or less than half out. Fingers lifted less
+    /// than 100 ms after a move (libinput sends none while they lift one
+    /// by one) and moving fast (0.3 points a millisecond or more) carry on
+    /// as momentum scrolling glides, and it lands where they would have
+    /// come to rest: a flick. `cancelled`: the swipe called off, not
+    /// lifted: a workspace being switched goes back to where it was, the
+    /// Overview goes back out or away as it was when the swipe began, with
+    /// no flick, and a window's is sent as called off. (A touchpad's own
+    /// call-off, as its fingers lift one by one, is a lift.) A connection
+    /// that owns its input (`Request::OwnInput`) and goes with a swipe
+    /// begun calls it off so. Nothing without a swipe begun.
+    SwipeEnd {
+        #[serde(default)]
+        cancelled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u32>,
+    },
     /// Press or let go of the key that types `keysym` (an XKB keysym) on
     /// the keyboard's layout, with Shift (or AltGr) as that takes; one
     /// the layout has no key for is typed as it's pressed.
@@ -1593,7 +1647,14 @@ pub enum ZoomAxis {
 pub struct WindowInfo {
     pub id: WindowId,
     pub app_id: String,
+    /// The app's latest title, even when the window has a custom name.
     pub title: String,
+    /// The name chosen with [`Request::RenameWindow`]. Absent when the title follows the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The original emoji sequence, independent of the name and installed fonts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
     pub pid: Option<i32>,
     pub workspace: u32,
     pub minimized: bool,
@@ -1753,6 +1814,43 @@ pub struct Frame {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+}
+
+/// What hides a window from a person: the `hidden` enum of Olo's
+/// Wayland protocol `olo_surface_sight_v1`
+/// (crates/interface/protocols/olo-surface-sight-v1.xml), in its order.
+/// app_server works it out; the kit hands it to apps.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Hidden {
+    /// app_server shows no window with this surface now.
+    NoWindow,
+    /// The window hasn't drawn its first frame yet, or the frame didn't
+    /// draw it.
+    NotDrawn,
+    Minimized,
+    /// Rolled up to its tab.
+    Rolled,
+    /// On a workspace no display shows, or in the scratchpad.
+    Away,
+    /// Another tab of its group is in front.
+    BehindTab,
+    /// Another window, a panel, a menu (another window's, a panel's or
+    /// the desktop's) or Focus mode's window is over it.
+    Covered,
+    /// The overview, Twitcher, keyboard hints or the upgrade's veil is
+    /// drawn over the windows.
+    Overlay,
+    /// Some of its content is off its display.
+    OffScreen,
+    /// Its display is off or asleep.
+    ScreenOff,
+    ScreenSaver,
+    Locked,
+    /// The display it was seen on was disconnected.
+    Disconnected,
+    /// It moved to another display after it was shown.
+    Moved,
 }
 
 /// Where windows go on a display (`Reply::UsableAreas`), in the
@@ -2155,6 +2253,10 @@ pub struct Settings {
     /// client omits the choice when it saves an unrelated setting.
     #[serde(default)]
     pub check_for_system_updates: Option<bool>,
+    /// Camera's settings (Preferences ▸ Camera). An older client omits
+    /// them when it saves an unrelated setting.
+    #[serde(default)]
+    pub camera: CameraSettings,
     #[serde(default = "RexSettings::deserialized_omitted")]
     pub rex: RexSettings,
     /// Screen recordings (Screenshot ▸ Record).
@@ -2299,17 +2401,31 @@ pub const AI_MODELS: &[(&str, &str)] = &[("gpt-6-astra", "Astra 6"), ("gpt-6.3-a
 pub const AI_EFFORTS: &[(&str, &str)] = &[("low", "Low"), ("medium", "Medium"), ("high", "High"), ("xhigh", "Extra High"), ("max", "Max")];
 
 /// Preferences ▸ Security.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct SecuritySettings {
     #[serde(default = "PasswordsSecurity::deserialized_omitted")]
     pub passwords: PasswordsSecurity,
     pub keys: SecurityKeySettings,
+    /// Some(true) pauses automatic locking. Only an older peer omits
+    /// the field. An explicit false restores the saved lock settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_lock_by_itself: Option<bool>,
+}
+
+impl Default for SecuritySettings {
+    fn default() -> Self {
+        Self { passwords: PasswordsSecurity::default(), keys: SecurityKeySettings::default(), never_lock_by_itself: Some(false) }
+    }
 }
 
 impl SecuritySettings {
     fn deserialized_omitted() -> Self {
-        Self { passwords: PasswordsSecurity::deserialized_omitted(), ..Self::default() }
+        Self { passwords: PasswordsSecurity::deserialized_omitted(), never_lock_by_itself: None, ..Self::default() }
+    }
+
+    pub fn automatic_locking(&self) -> bool {
+        self.never_lock_by_itself != Some(true)
     }
 }
 
@@ -2928,6 +3044,31 @@ impl ChromeSettings {
     }
 }
 
+/// Camera's settings (Preferences ▸ Camera). Each is None where a client
+/// that doesn't know it saved the settings, and app_server keeps the
+/// choice made before; None reads as off.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct CameraSettings {
+    /// A photo or video another program asks for (`olo-camera --photo`,
+    /// an agent's menu command) waits for the person's OK on screen
+    /// before its countdown starts.
+    pub confirm_on_screen: Option<bool>,
+    /// Photos and videos are saved as the preview shows them (mirrored
+    /// while Camera ▸ Mirror Preview is on), not as the camera sees.
+    pub save_as_previewed: Option<bool>,
+}
+
+impl CameraSettings {
+    pub fn confirms(&self) -> bool {
+        self.confirm_on_screen.unwrap_or(false)
+    }
+
+    pub fn saves_as_previewed(&self) -> bool {
+        self.save_as_previewed.unwrap_or(false)
+    }
+}
+
 /// Tracker's settings (Preferences ▸ Tracker).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -3303,8 +3444,7 @@ pub struct PowerSettings {
     pub sleep_minutes: u32,
     /// Only sleep for idleness on battery, not when plugged in.
     pub sleep_on_battery_only: bool,
-    /// Lock the screen when the displays turn off for idleness. (Sleep
-    /// always locks.)
+    /// Lock when the displays turn off for idleness if Security allows automatic locks.
     pub lock_on_display_off: bool,
     /// With a presence sensor: lock the screen this many seconds after
     /// the person walks away (0: never).
@@ -3881,6 +4021,25 @@ pub struct TouchpadSettings {
     pub drag_lock: String,
     /// Three-finger drag: 0 off, 3 or 4 fingers.
     pub three_finger_drag: u8,
+    /// How many fingers switch workspaces when they swipe sideways: 4
+    /// (the default), leaving three to go Back and Forward in the window
+    /// under the pointer, or 3, which gives Back and Forward to four.
+    /// app_server keeps the workspace swipe to itself, and three fingers
+    /// up or down for the Overview (`swipe.rs`). `None` from a client
+    /// built before it: app_server keeps the choice it has
+    /// ([`Self::workspace_fingers`] reads it).
+    pub workspace_swipe: Option<u8>,
+    /// Whether sideways swipes go with the fingers (the default, "Natural
+    /// swiping" in Preferences ▸ Touchpad & Mouse ▸ Gestures ▸ Swiping):
+    /// the workspace showing slides the way they go, so fingers to the
+    /// left bring in the next one, and fingers to the right go Back in a
+    /// window, as a page turns. Off, both go the other way, for someone
+    /// used to it on a Mac. Three fingers up open the Overview either way.
+    /// Like `workspace_swipe`, a personal choice no profile sets, and
+    /// `None` from a client built before it ([`Self::natural_swiping`]
+    /// reads it); the kit follows it for Back and Forward
+    /// (`olo_interface::set_natural_swiping`).
+    pub natural_swipe: Option<bool>,
     /// Two fingers pinching reach the window under them (zooming in a
     /// browser, a picture). Off by default: a pinch made by accident
     /// while scrolling zoomed Chrome's pages.
@@ -3916,6 +4075,16 @@ impl TouchpadSettings {
     /// Whether mice scroll naturally: their own setting, or the touchpad's.
     pub fn mouse_natural(&self) -> bool {
         self.mouse_natural_scroll.unwrap_or(self.natural_scroll)
+    }
+
+    /// How many fingers swipe workspaces: 3, or 4 (the default).
+    pub fn workspace_fingers(&self) -> u8 {
+        if self.workspace_swipe == Some(3) { 3 } else { 4 }
+    }
+
+    /// Whether sideways swipes go with the fingers (the default).
+    pub fn natural_swiping(&self) -> bool {
+        self.natural_swipe.unwrap_or(true)
     }
 }
 
@@ -4164,6 +4333,7 @@ impl Default for Settings {
             tracker: TrackerSettings::default(),
             chrome: ChromeSettings::default(),
             check_for_system_updates: Some(true),
+            camera: CameraSettings::default(),
             rex: RexSettings::default(),
             screen_recording: ScreenRecordingSettings::default(),
             video: VideoSettings::default(),
@@ -4196,6 +4366,8 @@ impl Default for TouchpadSettings {
             glide: 1.0,
             drag_lock: "off".into(),
             three_finger_drag: 0,
+            workspace_swipe: None,
+            natural_swipe: None,
             pinch_zoom: false,
             tap_button_map: "lrm".into(),
             clickfinger_button_map: "lrm".into(),

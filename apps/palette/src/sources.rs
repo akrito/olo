@@ -244,6 +244,8 @@ const KNOWN_AS: &[(&str, &str, &str)] = &[
     ("touchpad", "Focus follows the pointer", "focus follows mouse sloppy focus"),
     ("touchpad", "Keep scrolling after a flick", "momentum inertia kinetic scrolling"),
     ("touchpad", "Pinch to zoom", "pinch zoom gesture"),
+    ("touchpad", "Swiping", "swipe gesture three four fingers workspaces spaces back forward overview mission control"),
+    ("touchpad", "Natural swiping", "reverse invert swipe direction"),
     ("touchpad", "Palms and Hovering Fingers", "palm rejection"),
     ("touchpad", "Ignore the touchpad while typing", "palm rejection disable while typing dwt"),
     ("windows", "Default mode", "tiling floating stacking"),
@@ -395,7 +397,8 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
                 None => (w.app_id.clone(), None),
             },
         };
-        let mut item = Item::new(Kind::Window, w.title.clone(), Action::Activate(w.id)).subtitle(app.clone()).keywords(format!("window switch {app}"));
+        let keywords = if w.name.is_some() { format!("window switch {app} {}", w.title) } else { format!("window switch {app}") };
+        let mut item = Item::new(Kind::Window, w.name.as_ref().unwrap_or(&w.title).clone(), Action::Activate(w.id)).subtitle(app.clone()).keywords(keywords);
         item.icon = icon.or(Some("application".into()));
         items.push(item);
     }

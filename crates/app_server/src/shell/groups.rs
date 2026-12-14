@@ -927,7 +927,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         let tabs = in_tab_order(g);
         let wanted = |w: &WindowElement| {
-            let title = w.title();
+            let title = w.window_label();
             w.decoration().wanted_tab_width(&title)
         };
         let (slots, held) = self.drag_slots(&tabs, frame);

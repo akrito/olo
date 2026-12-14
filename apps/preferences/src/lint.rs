@@ -257,7 +257,10 @@ fn ui_lint_security_controls_are_on_their_own_tabs() {
         }
     }
     for (name, tab) in [
+        ("Lock on sleep and follow the settings below", "Screen Lock"),
+        ("Never lock by itself", "Screen Lock"),
         ("Password lock", "Screen Lock"),
+        ("Lock after", "Screen Lock"),
         ("Lock when the displays turn off", "Screen Lock"),
         ("Lock when you walk away", "Screen Lock"),
         ("Lock after idle for", "Password Manager"),
@@ -269,6 +272,45 @@ fn ui_lint_security_controls_are_on_their_own_tabs() {
     let links = &locations["Screen Lock…"];
     assert!(links.iter().any(|(panel, _)| *panel == Panel::ScreenSaver));
     assert!(links.iter().any(|(panel, _)| *panel == Panel::Power));
+    assert_eq!(links.len(), 2);
+}
+
+#[ignore = "live: rendering, headless windows"]
+#[test]
+fn ui_lint_never_pauses_the_saved_controls_only_on_a_supported_host() {
+    let mut lint = Lint::new();
+    let panel = Panel::Security;
+    let (w, h) = panel.design();
+    let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
+    for policy in [None, Some(true), Some(false)] {
+        let mut settings = Settings::default();
+        settings.security.never_lock_by_itself = policy;
+        settings.screen_saver.enabled = true;
+        settings.screen_saver.run_minutes = 5;
+        settings.screen_saver.lock = true;
+        settings.screen_saver.lock_minutes = 30;
+        settings.power.lock_when_away_seconds = 60;
+        crate::set_for_tests(Prefs { settings: Some(settings.clone()), ..fresh_prefs() });
+        {
+            let mut p = crate::prefs();
+            p.edit(|s| s.power.lock_on_display_off = !s.power.lock_on_display_off);
+            p.undo_redo(false);
+            assert!(p.settings.as_ref() == Some(&settings));
+        }
+        let tree = lint.trees(&options, move |cx| PanelView::new(panel, settings.clone(), cx));
+        if olo_kit::words::current().code != "en" {
+            continue;
+        }
+        let (_, nodes) = tree.iter().find(|(name, _)| name.as_deref() == Some("Screen Lock")).unwrap();
+        let enabled = |name: &str| nodes.iter().find(|n| n.name.as_deref().is_some_and(|s| s.trim_end_matches(':') == name)).map(|n| n.enabled);
+        assert_eq!(enabled("Never lock by itself"), Some(policy.is_some()));
+        for name in ["Password lock", "Lock after", "Lock when the displays turn off", "Lock when you walk away"] {
+            assert_eq!(enabled(name), Some(policy != Some(true)), "{name}");
+        }
+        for name in ["Power…", "Screen Saver…"] {
+            assert_eq!(enabled(name), Some(true), "{name}");
+        }
+    }
 }
 
 #[ignore = "live: rendering, headless windows"]

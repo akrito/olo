@@ -68,8 +68,11 @@ pub mod scroll;
 pub mod security_key;
 pub mod sensors;
 pub mod showing;
+pub mod sight;
 pub mod sockfile;
 pub mod spotlight;
+pub mod surface_sight;
+pub mod swipe;
 pub mod tabtip;
 #[cfg(all(test, feature = "udev"))]
 mod test_panels;
@@ -84,6 +87,7 @@ pub mod twitcher;
 pub mod veil;
 pub mod wallpaper;
 pub mod window_drop;
+mod window_name;
 pub mod xcursor;
 pub mod zoom;
 

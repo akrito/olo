@@ -357,7 +357,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             attention: mates.iter().any(|m| b.contains(m.id()) && m.meta().unread_strength() > 0.),
         };
         let tabs = groups::in_tab_order(&mates);
-        let widths: Vec<_> = tabs.iter().filter(|m| !b.contains(m.id())).map(|m| m.decoration().wanted_tab_width(&m.title())).collect();
+        let widths: Vec<_> = tabs.iter().filter(|m| !b.contains(m.id())).map(|m| m.decoration().wanted_tab_width(&m.window_label())).collect();
         let heading = label.strip().full_name();
         let slots = label.strip().slots(&widths, width, scale);
         let take = slots[0].1;
@@ -365,7 +365,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let open = b.target() == Target::Bundle;
         let mut rows = if open {
             let windows: BTreeMap<_, _> = mates.iter().map(|m| (m.id(), m)).collect();
-            b.rows(&frame, &self.bundles.session, twitcher::app_label, |id| windows[&id].title())
+            b.rows(&frame, &self.bundles.session, twitcher::app_label, |id| (windows[&id].window_label(), windows[&id].decoration().mark.clone()))
         } else {
             Vec::new()
         };

@@ -626,6 +626,14 @@ impl Backend for UdevData {
     const HAS_RELATIVE_MOTION: bool = true;
     const HAS_GESTURES: bool = true;
     const IS_SESSION: bool = true;
+    /// (A display of a GPU on the session's seat; never a test seat's,
+    /// whose virtual display vkms draws in software.)
+    fn output_local(&self, output: &Output) -> bool {
+        test_seat().is_none() && output.user_data().get::<UdevOutputId>().and_then(|id| self.backends.get(&id.device_id)).is_some_and(|device| !device.software)
+    }
+    fn output_on(&self, output: &Output) -> bool {
+        !self.outputs_off.contains(&output.name())
+    }
     fn pointer_trace(&mut self, output: &str) -> Vec<olo_protocol::PointerFrame> {
         self.backends.values_mut().flat_map(|b| b.surfaces.values_mut()).find(|s| s.output.name() == output).map(|s| s.pacing.pointer.iter().cloned().collect()).unwrap_or_default()
     }
@@ -1580,6 +1588,9 @@ pub fn run_udev(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
         },
         move |event, &mut (), data| match event {
             SessionEvent::PauseSession => {
+                // (A swipe going on goes back as it began: what libinput
+                // says of its end now is no lift.)
+                data.swipe_interrupted();
                 if let Some((libinput, _)) = data.backend_data.libinput.as_mut() {
                     libinput.suspend();
                 }
@@ -1916,9 +1927,14 @@ impl DrmSyncobjHandler for AnvilState<UdevData> {
     }
 }
 
-pub type RenderSurface = GbmBufferedSurface<GbmAllocator<DrmDeviceFd>, Option<OutputPresentationFeedback>>;
+/// What goes to a display with each frame, for when it is presented:
+/// the windows' presentation feedback, and what the frame showed of the
+/// windows programs watch (`surface_sight`).
+pub type Presented = Option<(OutputPresentationFeedback, crate::surface_sight::Drawn)>;
 
-pub type GbmDrmCompositor = DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmDevice<DrmDeviceFd>, Option<OutputPresentationFeedback>, DrmDeviceFd>;
+pub type RenderSurface = GbmBufferedSurface<GbmAllocator<DrmDeviceFd>, Presented>;
+
+pub type GbmDrmCompositor = DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmDevice<DrmDeviceFd>, Presented, DrmDeviceFd>;
 
 struct SurfaceData {
     dh: DisplayHandle,
@@ -1927,7 +1943,7 @@ struct SurfaceData {
     output: Output,
     /// The connector's modes, for `Backend::set_mode`.
     drm_modes: Vec<smithay::reexports::drm::control::Mode>,
-    drm_output: DrmOutput<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, Option<OutputPresentationFeedback>, DrmDeviceFd>,
+    drm_output: DrmOutput<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, Presented, DrmDeviceFd>,
     disable_direct_scanout: bool,
     #[cfg(feature = "debug")]
     fps: fps_ticker::Fps,
@@ -2020,9 +2036,12 @@ struct BackendData {
     non_desktop_connectors: Vec<(connector::Handle, crtc::Handle)>,
     leasing_global: Option<DrmLeaseState>,
     active_leases: Vec<DrmLease>,
-    drm_output_manager: DrmOutputManager<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, Option<OutputPresentationFeedback>, DrmDeviceFd>,
+    drm_output_manager: DrmOutputManager<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, Presented, DrmDeviceFd>,
     drm_scanner: DrmScanner,
     render_node: Option<DrmNode>,
+    /// It renders in software (a test seat's vkms): its displays aren't
+    /// screens a person sees (`Backend::output_local`).
+    software: bool,
     /// The highest priority the GPU's driver gives this compositor's work
     /// on it, as the driver said when the device was taken up
     /// (`olo_system::gpus::xe_highest_priority`; None: not Intel's xe).
@@ -2190,9 +2209,11 @@ impl AnvilState<UdevData> {
             })
             .unwrap();
 
+        let mut software = false;
         let mut try_initialize_gpu = || {
             let display = unsafe { EGLDisplay::new(gbm.clone()).map_err(DeviceAddError::AddNode)? };
             let egl_device = EGLDevice::device_for_display(&display).map_err(DeviceAddError::AddNode)?;
+            software = egl_device.is_software();
 
             // (A test app_server's virtual display renders in software:
             // vkms has no GPU, and the person's isn't on its seat.)
@@ -2255,6 +2276,7 @@ impl AnvilState<UdevData> {
                 covered: Vec::new(),
                 looking_again: None,
                 render_node,
+                software,
                 queue_priority,
                 surfaces: HashMap::new(),
                 leasing_global: DrmLeaseState::new::<AnvilState<UdevData>>(&self.display_handle, &node)
@@ -2927,10 +2949,14 @@ impl AnvilState<UdevData> {
 
         let submit_result = surface.drm_output.frame_submitted().map_err(Into::<SwapBuffersError>::into);
 
+        // What the frame showed of watched windows, told once the rest is
+        // done with this display.
+        let mut sight = None;
         let schedule_render = match submit_result {
             Ok(user_data) => {
-                if let Some(mut feedback) = user_data.flatten() {
+                if let Some((mut feedback, drawn)) = user_data.flatten() {
                     feedback.presented(clock, Refresh::fixed(frame_duration), seq as u64, flags);
+                    sight = Some(drawn);
                 }
 
                 true
@@ -3026,6 +3052,9 @@ impl AnvilState<UdevData> {
                 })
                 .expect("failed to schedule frame timer");
         }
+        if let Some(drawn) = sight {
+            self.sight_presented(drawn, clock.into());
+        }
     }
 
     // If crtc is `Some()`, render it, else render all crtcs
@@ -3089,6 +3118,9 @@ impl AnvilState<UdevData> {
         // The windows whose shares this frame draws (only while one waits).
         let here = if self.captures.pending() { self.capture_windows_on(&output, self.lock.locked()) } else { Vec::new() };
         let desk = if self.captures.workspace_pending() { self.capture_desk(&output) } else { Default::default() };
+        // What this frame shows of the windows programs watch (nothing
+        // while none does; a mirror's frames don't count).
+        let sight = if mirroring { Default::default() } else { self.sight_drawn(&output) };
 
         let device = if let Some(device) = self.backend_data.backends.get_mut(&node) {
             device
@@ -3240,6 +3272,7 @@ impl AnvilState<UdevData> {
             overlays,
             locked,
             fit,
+            sight,
         );
         let took = start.elapsed();
         self.timings.frame(&output.name(), took);
@@ -3412,6 +3445,9 @@ fn render_surface<'a>(
     overlays: Vec<CustomRenderElements<UdevRenderer<'a>>>,
     locked: bool,
     fit: Option<crate::render::Fit>,
+    // What the frame shows of watched windows, kept with it until it is
+    // presented.
+    mut sight: crate::surface_sight::Drawn,
     // (Drawn anything, each element's state, the pointer went on the
     // cursor plane.)
 ) -> Result<(bool, RenderElementStates, bool), SwapBuffersError> {
@@ -3582,7 +3618,10 @@ fn render_surface<'a>(
 
     if rendered {
         let output_presentation_feedback = take_presentation_feedback(output, space, &states);
-        surface.drm_output.queue_frame(Some(output_presentation_feedback)).map_err(Into::<SwapBuffersError>::into)?;
+        // (A watched window counts as seen only where this frame drew it:
+        // the states of the path taken, HDR's composition's with them.)
+        sight.confirm(&states);
+        surface.drm_output.queue_frame(Some((output_presentation_feedback, sight))).map_err(Into::<SwapBuffersError>::into)?;
     }
 
     Ok((rendered, states, cursor_on_plane))

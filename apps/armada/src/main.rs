@@ -314,6 +314,13 @@ enum AttachAnswer {
     Failed,
 }
 
+struct ProjectStart {
+    from: std::sync::Weak<ArmadaConn>,
+    tree: String,
+    name: String,
+    ids: Vec<String>,
+}
+
 #[derive(Clone)]
 enum Msg {
     /// The status line's people pressed, where they are: the list of who is here.
@@ -403,6 +410,7 @@ enum Msg {
     ToggleAgentAutoApprove(bool),
     ToggleAgentKeepGoing(bool),
     ChangeAnswered(Arc<agent_head::Question>, bool),
+    ProjectStartAnswered(Arc<ProjectStart>, bool),
     /// What the terminal shown told the window (typing it refused, locked, unlocked).
     Terminal(TerminalEvent),
     /// Unlock the terminal shown (asking first), or lock it again.
@@ -951,6 +959,7 @@ struct ArmadaApp {
     standing: Option<Arc<agent_request::Standing>>,
     review: Option<olo_kit::WindowHandle<agent_request::Review>>,
     asking: Option<agent_head::Asking>,
+    starting_project: Option<(Arc<ProjectStart>, olo_kit::LocalWindow<olo_kit::widgets::Alert>)>,
     startup_shown: Option<String>,
     details_window: Option<(olo_kit::WindowHandle<agent_head::Details>, agent_head::Details)>,
 
@@ -1273,6 +1282,7 @@ impl ArmadaApp {
             standing: None,
             review: None,
             asking: None,
+            starting_project: None,
             startup_shown: None,
             details_window: None,
             status_message,
@@ -1985,6 +1995,9 @@ impl ArmadaApp {
             cx.cancel(timer);
         }
         self.pending_confirm = None;
+        if let Some((_, alert)) = self.starting_project.take() {
+            alert.close(cx);
+        }
         // (A job looked up was this project's: chosen still, it stood under the next.)
         self.jobs_pane.let_go_of_held();
         // (What the window shows of a project is that project's alone, from the frame it is
@@ -2114,6 +2127,65 @@ impl ArmadaApp {
                 messenger.send(Msg::ProjectMade(from.clone(), tree_id, trees, select_at));
             }),
         );
+    }
+
+    fn project_agents(&self) -> impl Iterator<Item = &AgentView> {
+        self.agents.iter().filter(|a| self.active_tree.as_deref() == Some(a.tree_id.as_str()) && a.role.as_deref() != Some(TERMINAL_ROLE) && !a.lineage.opened_by_person)
+    }
+
+    fn held_agents(&self) -> impl Iterator<Item = &AgentView> {
+        self.project_agents().filter(|a| matches!(a.state, AgentState::Paused { .. } | AgentState::Draining { .. }))
+    }
+
+    fn stopped_agents(&self) -> impl Iterator<Item = &AgentView> {
+        self.project_agents().filter(|a| !a.state.is_live())
+    }
+
+    fn start_candidates(&self) -> Vec<String> {
+        let mut ids: Vec<_> = self.stopped_agents().map(|a| a.agent_id.clone()).collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    fn ask_start_project(&mut self, cx: &mut Cx<Self>) {
+        let (Some(conn), Some(tree)) = (&self.conn, self.shown_project()) else { return };
+        if self.leaving_host() || self.starting_project.is_some() {
+            return;
+        }
+        let ids = self.start_candidates();
+        if ids.is_empty() {
+            return;
+        }
+        let name = projects::name(tree);
+        let title = olo_kit::tr!("Start “{}”?", name);
+        let count = olo_kit::words::count(ids.len() as u64, "This starts 1 stopped agent.", "This starts {n} stopped agents.");
+        let resume = olo_kit::tr!("To resume paused or draining agents, choose “{}”.", olo_kit::words::tr("Resume Project"));
+        let question = Arc::new(ProjectStart { from: Arc::downgrade(conn), tree: tree.tree_id.clone(), name: name.to_owned(), ids });
+        let to = cx.messenger();
+        let which = question.clone();
+        if let Some(alert) = olo_kit::widgets::open_alert(cx, "Olo Agent Armada", "warning", &format!("{title}\n\n{count}\n\n{resume}"), &["Start", "Cancel"], move |choice, _| {
+            to.send(Msg::ProjectStartAnswered(which.clone(), *choice == Some(0)));
+        }) {
+            self.starting_project = Some((question, alert));
+        }
+    }
+
+    fn answer_start_project(&mut self, which: Arc<ProjectStart>, yes: bool, cx: &mut Cx<Self>) {
+        if !self.starting_project.as_ref().is_some_and(|(q, _)| Arc::ptr_eq(q, &which)) {
+            return;
+        }
+        self.starting_project = None;
+        if !yes || !self.still_connected_by(&which.from) || !self.shown_project().is_some_and(|p| p.tree_id == which.tree && projects::name(p) == which.name) {
+            return;
+        }
+        // Two different sets can have the same count. Up starts every
+        // stopped agent, so the person must see the question again.
+        if which.ids != self.start_candidates() {
+            self.say(olo_kit::tr!("The list of stopped agents changed. Choose “{}” again.", olo_kit::words::tr("Start Project (Up)")), true, cx);
+            cx.invalidate();
+            return;
+        }
+        self.run_daemon_action(Request::TreeUp { tree_id: which.tree.clone(), tag: None, stagger_ms: Some(2_000) }, olo_kit::words::tr("Project started."), cx);
     }
 
     /// The project's own commands, as the Project menu and the picker's menu end with them:
@@ -3164,13 +3236,13 @@ impl ArmadaApp {
             .enabled(has_project && self.project_lead().is_none())
             .separator()
             .item("Start Project (Up)", "tree.up")
-            .enabled(has_project)
+            .enabled(has_project && !self.leaving_host() && self.stopped_agents().next().is_some())
             .item("Pause Project", "tree.pause")
             .enabled(has_project)
             .item("Drain Project", "tree.drain")
             .enabled(has_project)
-            .item("Restore Project", "tree.restore")
-            .enabled(has_project)
+            .item("Resume Project", "tree.restore")
+            .enabled(has_project && !self.leaving_host() && self.held_agents().next().is_some())
             .separator()
             .item(board_action_label, "board.dismiss")
             .enabled(dismissing > 0 && self.pending_confirm.is_none())
@@ -4812,11 +4884,7 @@ impl View for ArmadaApp {
             }
             "theme.light" => self.message(Msg::ToggleStandaloneTheme(ThemeMode::Light), cx),
             "theme.dark" => self.message(Msg::ToggleStandaloneTheme(ThemeMode::Dark), cx),
-            "tree.up" => {
-                if let Some(tid) = self.active_tree.clone() {
-                    self.run_daemon_action(Request::TreeUp { tree_id: tid, tag: None, stagger_ms: Some(2_000) }, olo_kit::words::tr("Project started."), cx);
-                }
-            }
+            "tree.up" => self.ask_start_project(cx),
             "tree.pause" => {
                 if let Some(tid) = self.active_tree.clone() {
                     let selector = TargetSelector { tree_id: tid, ..Default::default() };
@@ -4830,9 +4898,17 @@ impl View for ArmadaApp {
                 }
             }
             "tree.restore" => {
-                if let Some(tid) = self.active_tree.clone() {
-                    let selector = TargetSelector { tree_id: tid, ..Default::default() };
-                    self.run_daemon_action(Request::TreeRestore { selector, swap_account: BTreeMap::new(), stagger_ms: Some(2_000), message: None }, olo_kit::words::tr("Project restored."), cx);
+                if let Some(tree) = self.shown_project()
+                    && self.conn.is_some()
+                    && !self.leaving_host()
+                {
+                    // An empty selector means everyone. Older hosts also start
+                    // stopped agents, so name only the runs the person can resume.
+                    let handles: Vec<_> = self.held_agents().map(|a| a.handle.clone()).collect();
+                    if !handles.is_empty() {
+                        let selector = TargetSelector { tree_id: tree.tree_id.clone(), handles, ..Default::default() };
+                        self.run_daemon_action(Request::TreeRestore { selector, swap_account: BTreeMap::new(), stagger_ms: Some(2_000), message: None }, olo_kit::words::tr("Project resumed."), cx);
+                    }
                 }
             }
             "board.dismiss" => self.message(Msg::DismissSelectedBoardEntries, cx),
@@ -5100,6 +5176,11 @@ impl View for ArmadaApp {
         let asked = self.asking_in_page();
         self.handle(msg, cx);
         self.check_question(cx);
+        if self.starting_project.as_ref().is_some_and(|(q, _)| !self.still_connected_by(&q.from))
+            && let Some((_, alert)) = self.starting_project.take()
+        {
+            alert.close(cx);
+        }
         self.retire_request(cx);
         self.keyboard_after(asked, cx);
         self.tell_hosts_dialog();
@@ -5802,6 +5883,7 @@ impl ArmadaApp {
                 }
             }
             Msg::ChangeAnswered(question, yes) => self.answer_change(question, yes, cx),
+            Msg::ProjectStartAnswered(question, yes) => self.answer_start_project(question, yes, cx),
             which @ (Msg::OpenVaultImportDialog | Msg::OpenVaultAddDialog) => {
                 let Some(conn) = self.conn.clone() else {
                     self.say(olo_kit::words::tr("Connect to a host before adding to its Vault.").into(), true, cx);
@@ -9151,6 +9233,7 @@ fn main() {
 /// news and a press come in one turn of a busy window); then the release.
 #[cfg(test)]
 mod tree_rows {
+    mod project_menu;
     mod quick_visits;
     use super::*;
     use olo_kit::{MouseButton, WindowHandle};

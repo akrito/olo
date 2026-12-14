@@ -152,6 +152,7 @@ fn initial() -> Appearance {
         olo_kit_base::keys::set(&s.keyboard.profile);
         crate::tip::set_delay(s.tip_delay_ms);
         crate::when::set_twenty_four_hour(s.clock.twenty_four_hour);
+        olo_interface::set_natural_swiping(s.touchpad.natural_swiping());
     }
     // (The words' language with the look: before any window is made.)
     olo_kit_base::words::start(settings.as_ref().map_or("", |s| s.language.as_str()));
@@ -232,6 +233,8 @@ fn look(settings: olo_protocol::Settings) {
     olo_kit_base::keys::set(&settings.keyboard.profile);
     // (How long a tip waits: the desktop's, for every program at once.)
     crate::tip::set_delay(settings.tip_delay_ms);
+    // (And which way a swipe goes Back: the touchpad's natural swiping.)
+    olo_interface::set_natural_swiping(settings.touchpad.natural_swiping());
     // (And whether a tab's red dot fades once read, and over how long.)
     crate::widgets::strip::set_dot_fade(settings.unread_dot_fade());
     // (And the clock's 12 or 24 hours: every time said again in them.)

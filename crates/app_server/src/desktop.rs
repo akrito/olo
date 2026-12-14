@@ -85,6 +85,7 @@ impl Centred {
 /// Per-window bookkeeping that isn't decoration.
 pub struct WindowMeta {
     pub id: u64,
+    pub(crate) window_name: RefCell<Option<Box<crate::window_name::WindowName>>>,
     /// `None` until first parked; then the workspace it lives on (of its
     /// display's: while it shows, the one its display shows).
     pub workspace: Cell<Option<u32>>,
@@ -322,6 +323,7 @@ impl WindowElement {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         self.user_data().insert_if_missing(|| WindowMeta {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
+            window_name: RefCell::default(),
             workspace: Cell::new(None),
             parked_on: RefCell::new(None),
             minimized: Cell::new(false),
@@ -441,6 +443,7 @@ fn pointer_theme_id(id: &str) -> &str {
 }
 
 fn normalize_loaded_settings(settings: &mut Settings) {
+    settings.security.never_lock_by_itself.get_or_insert(false);
     settings.terminal.tint_chosen_tab.get_or_insert(true);
     settings.check_for_system_updates.get_or_insert(true);
     adopt_old_app_ids(settings);
@@ -611,8 +614,25 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     if settings.touchpad.mouse_natural_scroll.is_none() {
         settings.touchpad.mouse_natural_scroll = current.touchpad.mouse_natural_scroll;
     }
+    // The swipes' fingers and way, each on its own, from a client built
+    // before them (another Preferences pane saved, or Deskbar folding).
+    if settings.touchpad.workspace_swipe.is_none() {
+        settings.touchpad.workspace_swipe = current.touchpad.workspace_swipe;
+    }
+    if settings.touchpad.natural_swipe.is_none() {
+        settings.touchpad.natural_swipe = current.touchpad.natural_swipe;
+    }
     if settings.check_for_system_updates.is_none() {
         settings.check_for_system_updates = current.check_for_system_updates;
+    }
+    if settings.camera.confirm_on_screen.is_none() {
+        settings.camera.confirm_on_screen = current.camera.confirm_on_screen;
+    }
+    if settings.camera.save_as_previewed.is_none() {
+        settings.camera.save_as_previewed = current.camera.save_as_previewed;
+    }
+    if settings.security.never_lock_by_itself.is_none() {
+        settings.security.never_lock_by_itself = current.security.never_lock_by_itself;
     }
     let passwords = &mut settings.security.passwords;
     if passwords.manager_omitted.0 {
@@ -942,10 +962,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                 let kept = olo_xdg::apps::our_app(&w.app_id()).is_some() || client.and_then(|c| c.get_data::<crate::state::ClientState>().map(|s| s.proxied)).unwrap_or(false);
                 let meta = w.meta();
                 let place = self.groups.place(&w);
+                let label = meta.window_name.borrow();
                 WindowInfo {
                     id: meta.id,
                     app_id: w.app_id(),
                     title: w.title(),
+                    name: label.as_ref().and_then(|l| l.name.clone()),
+                    emoji: label.as_ref().and_then(|l| l.emoji.clone()),
                     pid,
                     workspace: self.workspace_of(&w),
                     minimized: meta.minimized.get(),
@@ -1035,7 +1058,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 frame(smithay::utils::Rectangle::new(at, geo.size))
             });
             if w.decorated() {
-                let (title, content) = (w.title(), w.content_size());
+                let (title, content) = (w.window_label(), w.content_size());
                 let tab = w.decoration().tab_layout(&title, content).rect();
                 info.tab_frame = Some(frame(smithay::utils::Rectangle::new(at - geo.loc + tab.loc, tab.size)));
             }
@@ -1116,6 +1139,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.last_window_infos = infos.clone();
             self.ipc.broadcast(Event::WindowsChanged { windows: infos });
         }
+        self.sight_tick();
     }
 
     // ---- workspaces ----------------------------------------------------
@@ -1820,7 +1844,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             let entries: Vec<_> = ids
                 .iter()
                 .filter_map(|id| self.window_by_id(*id))
-                .map(|w| crate::twitcher::Entry { app_id: w.app_id(), title: (!t.apps).then(|| w.title()), display: t.on.get(&w.id()).copied().unwrap_or(0) })
+                .map(|w| crate::twitcher::Entry { app_id: w.app_id(), title: (!t.apps).then(|| w.window_label()), mark: if t.apps { Default::default() } else { w.decoration().mark.clone() }, display: t.on.get(&w.id()).copied().unwrap_or(0) })
                 .collect();
             if entries.len() != ids.len() {
                 return None;
@@ -1957,6 +1981,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.showing_raw(output) == index {
             return;
         }
+        // (Its slide, if it was sliding, is over: from here it shows the
+        // workspace switched to. A swipe that switches starts it again.)
+        crate::swipe::end_slide(&output.name());
         self.overview_interrupted();
         // Park everything on it, bottom-most first to keep stacking order
         // (not picture in picture: it is on each workspace).
@@ -2117,9 +2144,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             // A second monitor can leave before the lid opens. Keep the
             // original panel and workspace through that move, including
             // when the outside monitor goes back to mirroring the panel.
-            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| {
-                self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home)
-            });
+            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home));
             if w.meta().moved_on_purpose.replace(false) || !returning {
                 *w.meta().away.borrow_mut() = Some((key.clone(), ws));
             }
@@ -2443,6 +2468,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if let Some(ws) = saved.filter(|ws| *ws != was) {
             self.switch_workspace_on(output, ws);
         }
+        self.swipe_displays_changed();
         self.tell_workspaces();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
         self.tell_usable_areas();
@@ -2460,6 +2486,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.pacer.busy()
             || (self.pointer.is_grabbed() && !self.pointer.with_grab(|_, g| g.is::<smithay::desktop::PopupPointerGrab<Self>>()).unwrap_or(false))
             || self.overview.as_ref().is_some_and(|o| o.animating(std::time::Instant::now()))
+            // (A workspace settling after a swipe: `swipe.rs`.)
+            || crate::swipe::settling()
             || self.twitch.is_some()
             || self.hints.active()
             || crate::spotlight::active()
@@ -2480,8 +2508,17 @@ impl<B: Backend + 'static> AnvilState<B> {
         // (The sensors' panel in tablet mode: as the computer is held.)
         let turned = self.sensors.turned.filter(|_| self.sensor_panel().as_ref() == Some(output));
         let transform = rotation_transform(turned.unwrap_or_else(|| self.settings.display.rotation_for(&key, &name)));
-        output.change_current_state(None, Some(transform), Some(Scale::Fractional(scale)), None);
+        self.set_output_scale(output, scale, Some(transform));
         self.tell_scale(output);
+    }
+
+    pub(crate) fn set_output_scale(&self, output: &Output, scale: f64, transform: Option<smithay::utils::Transform>) {
+        let previous = output.current_scale().fractional_scale();
+        output.change_current_state(None, transform, Some(Scale::Fractional(scale)), None);
+        // Changing scale in place leaves the same displays connected.
+        if previous != scale {
+            self.check_window_names();
+        }
     }
 
     /// Tells the windows on `output` its scale, now. Drawing a surface
@@ -2712,6 +2749,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) {
             self.apply_mirroring();
             self.follow_sensors();
+            // (A slide on a display that mirrors now ends.)
+            self.swipe_displays_changed();
             save_settings(&self.settings);
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();
@@ -2725,6 +2764,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.refit_turned(&output, before);
         // (Its turning or its light may be wanted now, or no longer.)
         self.follow_sensors();
+        // (A slide on it of another size ends.)
+        self.swipe_displays_changed();
         Ok(())
     }
 
@@ -2735,6 +2776,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         let pointer = self.pointer.current_location();
         fixup_positions(&mut self.space, &self.settings.display, pointer);
         self.rehome_windows();
+        // (A slide on it is the width it was: ended.)
+        self.swipe_displays_changed();
         self.lock_outputs_changed();
         self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
         self.tell_usable_areas();
@@ -2931,6 +2974,9 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.rehome_windows();
             }
             self.apply_mirroring();
+            // (A slide on a display set another way ends, though it may be
+            // set back before the fingers lift.)
+            self.swipe_displays_changed();
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();
         }
@@ -3177,6 +3223,44 @@ mod settings_tests {
         assert_eq!(set(serde_json::to_value(&loaded_old).unwrap()), "");
     }
 
+    /// Three fingers for workspaces and natural swiping off stay so when
+    /// a client built before them saves the settings (a Preferences pane
+    /// of an older build, Deskbar folding: each writes the whole settings
+    /// back), each kept on its own, while a newer Preferences setting them
+    /// back to 4 fingers and natural is followed. Omitted read as the
+    /// defaults would put back 4 and natural behind the person's back.
+    #[test]
+    fn swipe_choices_survive_a_client_that_predates_them() {
+        let mut current = Settings::default();
+        (current.touchpad.workspace_swipe, current.touchpad.natural_swipe) = (Some(3), Some(false));
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            (s.touchpad.workspace_fingers(), s.touchpad.natural_swiping())
+        };
+        let without = |keys: &[&str]| {
+            let mut wire = serde_json::to_value(&current).unwrap();
+            let touchpad = wire["touchpad"].as_object_mut().unwrap();
+            keys.iter().for_each(|k| _ = touchpad.remove(*k));
+            touchpad.insert("tap_to_click".into(), serde_json::json!(false));
+            wire
+        };
+        assert_eq!(set(without(&["workspace_swipe", "natural_swipe"])), (3, false), "an older client's save reset the swipes");
+        // One said, the other left out: each on its own.
+        let mut one = without(&["natural_swipe"]);
+        one["touchpad"]["workspace_swipe"] = serde_json::json!(4);
+        assert_eq!(set(one), (4, false));
+        let mut other = without(&["workspace_swipe"]);
+        other["touchpad"]["natural_swipe"] = serde_json::json!(true);
+        assert_eq!(set(other), (3, true));
+        // Both said, as the defaults: followed.
+        let mut defaults = without(&[]);
+        (defaults["touchpad"]["workspace_swipe"], defaults["touchpad"]["natural_swipe"]) = (serde_json::json!(4), serde_json::json!(true));
+        assert_eq!(set(defaults), (4, true));
+    }
+
     #[test]
     fn deskbar_place_defaults_and_revert_reset_while_older_client_keeps_place() {
         use olo_protocol::deskbar::Spot;
@@ -3345,6 +3429,32 @@ mod settings_tests {
         assert_eq!(loaded.tiling.new_window_place, Some(NewWindowPlace::Cascade));
     }
 
+    #[cfg(feature = "udev")]
+    #[test]
+    fn older_saves_keep_never_including_in_rescue_but_false_restores_locking() {
+        use crate::test_panels::{Rig, isolated};
+        isolated("desktop::settings_tests::older_saves_keep_never_including_in_rescue_but_false_restores_locking", || {
+            for rescue in [false, true] {
+                let mut rig = Rig::start();
+                let state = &mut rig.state;
+                let mut old: Settings = serde_json::from_str("{}").unwrap();
+                assert_eq!(old.security.never_lock_by_itself, None);
+                normalize_loaded_settings(&mut old);
+                assert_eq!(old.security.never_lock_by_itself, Some(false));
+                if rescue {
+                    state.rescue = Some(crate::rescue::Rescue { real: old, workspace: 1, before: Default::default(), since: std::time::Instant::now() });
+                }
+                for (wire, expected) in
+                    [(r#"{"security":{"never_lock_by_itself":true}}"#, true), (r#"{"security":{}}"#, true), (r#"{"language":"de"}"#, true), (r#"{"security":{"never_lock_by_itself":false}}"#, false)]
+                {
+                    state.set_settings(serde_json::from_str(wire).unwrap());
+                    assert_eq!(state.told_settings().security.never_lock_by_itself, Some(expected));
+                    assert_eq!(load_settings().security.never_lock_by_itself, Some(expected));
+                }
+            }
+        });
+    }
+
     #[test]
     fn an_older_client_cannot_restart_automatic_system_update_checks() {
         let old = serde_json::json!({"language": "de"});
@@ -3361,6 +3471,28 @@ mod settings_tests {
             assert_eq!(serde_json::to_value(&next).unwrap()["check_for_system_updates"], expected);
             current = next;
         }
+    }
+
+    /// Confirm on Screen keeps another program from taking a photo before
+    /// the person says OK: a client from before Camera's settings, saving
+    /// something else, leaves it on, and turning it off is still heard.
+    #[test]
+    fn an_older_client_cannot_turn_off_cameras_confirm_on_screen() {
+        let mut current = Settings::default();
+        current.camera.confirm_on_screen = Some(true);
+        let set = |wire: serde_json::Value, current: &Settings| {
+            let request = serde_json::json!({ "type": "set_settings", "settings": wire });
+            let olo_protocol::Request::SetSettings { settings: mut next } = serde_json::from_value(request).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut next, current);
+            next
+        };
+        let older = set(serde_json::json!({"language": "de"}), &current);
+        assert!(older.camera.confirms(), "an older client's save left Confirm on Screen on");
+        let mut off = serde_json::to_value(&current).unwrap();
+        off["camera"]["confirm_on_screen"] = false.into();
+        assert!(!set(off, &current).camera.confirms(), "Preferences turning it off");
     }
 
     #[test]

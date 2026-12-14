@@ -54,6 +54,8 @@ pub enum Part {
 }
 
 pub struct Decoration {
+    pub(crate) mark: crate::window_name::Mark,
+    pub(crate) requested_mark: Option<Arc<crate::window_name::Request>>,
     /// Server-side decorations negotiated (and not fullscreen).
     pub enabled: bool,
     pub(crate) bundle: Option<super::bundles::Slot>,
@@ -206,6 +208,7 @@ fn tab_worker() -> &'static TabWorker {
 
 #[derive(Debug, Clone, PartialEq)]
 struct TabKey {
+    mark: crate::window_name::Mark,
     title: String,
     focused: bool,
     hover: Part,
@@ -400,6 +403,8 @@ impl Default for Decoration {
             fronting: None,
             target: false,
             title_width: None,
+            mark: Default::default(),
+            requested_mark: None,
             tabs: Vec::new(),
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             asked: Vec::new(),
@@ -491,6 +496,11 @@ fn cut_to(title: &str, max: usize) -> std::borrow::Cow<'_, str> {
 }
 
 impl Decoration {
+    pub(crate) fn clear_mark(&mut self) {
+        self.requested_mark = None;
+        self.mark = Default::default();
+    }
+
     fn title_width(&mut self, title: &str) -> i32 {
         let title = &*cut(title);
         match &self.title_width {
@@ -512,7 +522,7 @@ impl Decoration {
     /// How wide a tab wants to be for `title`: room for it all, up to
     /// `MAX_TAB_WIDTH`.
     pub fn wanted_tab_width(&mut self, title: &str) -> i32 {
-        (beside_title(self.zoomable(), self.dot, self.locked) + self.title_width(title)).clamp(MIN_TAB_WIDTH, MAX_TAB_WIDTH)
+        (beside_title(self.zoomable(), self.dot, self.locked) + self.title_width(title) + self.mark.width()).clamp(MIN_TAB_WIDTH, MAX_TAB_WIDTH)
     }
 
     pub fn tab_layout(&mut self, title: &str, content: Size<i32, Logical>) -> TabLayout {
@@ -536,7 +546,7 @@ impl Decoration {
     pub fn cut_title(&mut self, title: &str, content: Size<i32, Logical>) -> Option<Rectangle<i32, Logical>> {
         let tab = self.tab_layout(title, content);
         let space = tab.title_space();
-        let cut_short = cut(title).len() != title.len() || self.title_width(title) > space;
+        let cut_short = cut(title).len() != title.len() || self.title_width(title) + self.mark.width() > space;
         (cut_short && space > 4).then(|| Rectangle::new((tab.x + tab.title_x(), 0).into(), (space, TAB_HEIGHT).into()))
     }
 
@@ -709,6 +719,7 @@ impl Decoration {
             // Tab: rendered to a pixmap at the exact device size it covers.
             let phys = (tx(tab.x + tab.width) - tx(tab.x), frame_top);
             let key = TabKey {
+                mark: self.mark.clone(),
                 title: cut(title).into_owned(),
                 focused: self.focused && !self.bundle.as_ref().is_some_and(|s| s.panel),
                 hover: self.hover,
@@ -1123,11 +1134,13 @@ fn draw_tab(palette: &Palette, key: &TabKey, tab: &TabLayout, s: f64) -> Pixmap 
     let space = tab.title_space();
     let mut rendered_title_end: Option<i32> = None;
     if space > 4 {
-        let title = text::ellipsize(&key.title, fonts::TAB_SIZE, true, space as f32);
+        let centre = top as f32 + px(BOX_SIZE) as f32 / 2.0;
+        let advance = if space >= 13 { key.mark.draw(&mut pixmap, px(tab.title_x()), centre, s, text_color) } else { 0 };
+        let title = text::ellipsize(&key.title, fonts::TAB_SIZE, true, (space as f32 - advance as f32 / s as f32).max(0.));
         let font_px = fonts::TAB_SIZE * s as f32;
-        let tx = px(tab.title_x()) as f32;
+        let tx = (px(tab.title_x()) + advance) as f32;
         // Level with the boxes.
-        let ty = text::top_for_centre(top as f32 + px(BOX_SIZE) as f32 / 2.0, font_px, true);
+        let ty = text::top_for_centre(centre, font_px, true);
         text::draw(&mut pixmap, &title, tx, ty, font_px, true, text_color);
         rendered_title_end = Some(tx as i32 + text::measure(&title, font_px, true).ceil() as i32);
     }
@@ -1254,6 +1267,7 @@ mod title_tests {
             let tab = d.tab_layout("Network", (800, 600).into());
             let phys = ((tab.width as f64 * s).round() as i32, (TAB_HEIGHT as f64 * s).round() as i32);
             let key = |closed| TabKey {
+                mark: Default::default(),
                 title: "Network".into(),
                 focused: true,
                 hover: Part::None,
@@ -1303,6 +1317,7 @@ mod title_tests {
                 let tab = d.tab_layout(title, (800, 600).into());
                 let laid = t.elapsed();
                 let key = TabKey {
+                    mark: Default::default(),
                     title: title.to_string(),
                     focused: i % 2 == 0,
                     hover: Part::None,
@@ -1354,7 +1369,7 @@ mod look_tests {
     use super::*;
 
     fn key(title: &str, focused: bool, phys: (i32, i32)) -> TabKey {
-        TabKey { title: title.into(), focused, hover: Part::None, pressed: Part::None, width: phys.0, phys, generation: 1, target: false, closed: false, zoom: true, dot: false, locked: false }
+        TabKey { mark: Default::default(), title: title.into(), focused, hover: Part::None, pressed: Part::None, width: phys.0, phys, generation: 1, target: false, closed: false, zoom: true, dot: false, locked: false }
     }
 
     #[test]

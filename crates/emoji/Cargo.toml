@@ -9,9 +9,12 @@ license.workspace = true
 default = ["render"]
 # Drawing colour glyphs; without it, only which characters are emoji
 # (the Interface Kit's text system).
-render = ["dep:skrifa", "dep:harfrust", "dep:tiny-skia"]
+render = ["dep:skrifa", "dep:harfrust", "dep:tiny-skia", "dep:sha2", "dep:fontdb", "dep:memmap2"]
 
 [dependencies]
+sha2 = { version = "0.11", optional = true }
+fontdb = { version = "0.23", optional = true }
+memmap2 = { version = "0.9", optional = true }
 skrifa = { version = "0.46", optional = true }
 harfrust = { version = "0.12", optional = true }
 tiny-skia = { version = "0.12", optional = true }

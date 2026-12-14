@@ -31,6 +31,15 @@ pub(crate) struct TestBackend {
 }
 
 impl Backend for TestBackend {
+    // (As udev's: a touchpad's swipes reach windows that take them.)
+    const HAS_GESTURES: bool = true;
+    /// (A laptop's panels.)
+    fn output_local(&self, _: &Output) -> bool {
+        true
+    }
+    fn output_on(&self, output: &Output) -> bool {
+        !self.off.contains(&output.name())
+    }
     fn seat_name(&self) -> String {
         "panels".into()
     }
@@ -92,6 +101,15 @@ impl Rig {
         self.state.backend_data.monitors.push(output.clone());
         self.state.plug_display(name, true).unwrap();
         output
+    }
+
+    /// Stand in for the lock screen. Keep the other end open so the
+    /// server never needs to start the installed locker.
+    pub(crate) fn locker(&mut self) -> std::os::unix::net::UnixStream {
+        let (server, client) = std::os::unix::net::UnixStream::pair().unwrap();
+        let peer = self.state.display_handle.insert_client(server, std::sync::Arc::new(crate::state::ClientState::default())).unwrap();
+        self.state.lock.use_test_locker(peer.id());
+        client
     }
 
     pub(crate) fn step(&mut self) {

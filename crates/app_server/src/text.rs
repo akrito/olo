@@ -106,9 +106,9 @@ pub(crate) fn hit_line(text: &str, size: f32, x: f32) -> usize {
 
 /// Break a single public label at the display edge. The caller paints
 /// the lines independently so the tip can never grow past the screen.
-pub(crate) fn wrap_label(text: &str, size: f32, width: f32, limit: usize) -> Vec<&str> {
+pub(crate) fn wrap_label(text: &str, size: f32, bold: bool, width: f32, limit: usize) -> Vec<&str> {
     with_fonts(|fonts| {
-        let mut buffer = shaped(fonts, text, size, false);
+        let mut buffer = shaped(fonts, text, size, bold);
         let mut b = buffer.borrow_with(&mut fonts.system);
         b.set_size(Some(width), None);
         b.shape_until_scroll(true);
@@ -248,6 +248,40 @@ fn draw_with(fonts: &mut Fonts, pixmap: &mut Pixmap, text: &str, x: f32, y: f32,
             }
         }
     });
+}
+
+/// A bitmap or outline fallback must draw the whole sequence as one mark.
+pub(crate) fn window_glyph(sequence: &str, side: u32, ink: u8) -> Option<Pixmap> {
+    with_fonts(|fonts| {
+        for height in (1..=side).rev() {
+            let size = height as f32;
+            let buffer = shaped(fonts, sequence, size, false);
+            let run = buffer.layout_runs().next()?;
+            let mut visible = run.glyphs.iter().filter(|g| g.w > 0.);
+            if visible.next()?.glyph_id == 0 || visible.next().is_some() {
+                return None;
+            }
+            let mut canvas = Pixmap::new(3 * side, 3 * side)?;
+            draw_with(fonts, &mut canvas, sequence, side as f32, side as f32, size, false, [ink, ink, ink, 255]);
+            let (mut x, mut y, mut r, mut b) = (canvas.width(), canvas.height(), 0, 0);
+            for (i, pixel) in canvas.pixels().iter().enumerate() {
+                if pixel.alpha() > 0 {
+                    let (col, row) = (i as u32 % canvas.width(), i as u32 / canvas.width());
+                    x = x.min(col);
+                    y = y.min(row);
+                    r = r.max(col + 1);
+                    b = b.max(row + 1);
+                }
+            }
+            if r == 0 {
+                return None;
+            }
+            if r - x <= side && b - y <= side {
+                return canvas.clone_rect(tiny_skia::IntRect::from_xywh(x as i32, y as i32, r - x, b - y)?);
+            }
+        }
+        None
+    })
 }
 
 #[cfg(test)]

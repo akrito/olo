@@ -1,4 +1,5 @@
-use std::{ffi::CString, sync::Arc, time};
+// Olo: `CStr` for `RecordStream::source_name`.
+use std::{ffi::{CStr, CString}, sync::Arc, time};
 
 use futures::{channel::oneshot, FutureExt as _};
 
@@ -68,6 +69,13 @@ impl RecordStream {
     /// The sink the stream is connected to.
     pub fn sink(&self) -> u32 {
         self.0.info.sink_index
+    }
+
+    /// Olo: the name of the source the server connected the stream to, as
+    /// its reply said (the reply's `sink_name`, which names a record
+    /// stream's source). It can differ from the source asked for.
+    pub fn source_name(&self) -> Option<&CStr> {
+        self.0.info.sink_name.as_deref()
     }
 
     /// Sets the name of the record stream.

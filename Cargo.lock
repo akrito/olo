@@ -280,6 +280,7 @@ dependencies = [
  "bitflags 2.13.2",
  "cosmic-text",
  "drm-ffi 0.9.1",
+ "emojis",
  "fast_image_resize",
  "getrandom 0.3.4",
  "half",
@@ -290,6 +291,7 @@ dependencies = [
  "olo-boot-gpu",
  "olo-color",
  "olo-crash",
+ "olo-emoji",
  "olo-hvif",
  "olo-images",
  "olo-interface",
@@ -7642,6 +7644,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-camera-app"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "olo-camera",
+ "olo-crash",
+ "olo-kit",
+ "olo-protocol",
+ "olo-sync",
+ "olo-system",
+ "olo-theme",
+ "olo-video",
+ "olo-xdg",
+ "rustix 1.1.5",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "olo-capture"
 version = "0.1.0"
 dependencies = [
@@ -7963,8 +7986,11 @@ dependencies = [
 name = "olo-emoji"
 version = "0.1.0"
 dependencies = [
+ "fontdb",
  "harfrust 0.12.0",
+ "memmap2",
  "png 0.18.1",
+ "sha2 0.11.1",
  "skrifa 0.46.2",
  "tiny-skia 0.12.0",
 ]
@@ -7975,8 +8001,6 @@ version = "0.1.0"
 dependencies = [
  "emoji",
  "emojis",
- "fontdb",
- "memmap2",
  "olo-ai",
  "olo-crash",
  "olo-emoji",
@@ -8016,6 +8040,7 @@ dependencies = [
  "olo-crash",
  "olo-preview",
  "olo-sync",
+ "olo-system",
  "pulseaudio",
  "tempfile",
 ]
@@ -8311,6 +8336,7 @@ dependencies = [
  "wayland-protocols 0.32.13",
  "wayland-protocols-plasma 0.2.0",
  "wayland-protocols-wlr",
+ "wayland-scanner",
  "winit",
  "xkbcommon 0.8.0",
 ]
@@ -8363,11 +8389,14 @@ name = "olo-kit"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "emojis",
  "fast_image_resize",
  "image",
  "libc",
+ "lru",
  "olo-app",
  "olo-crash",
+ "olo-emoji",
  "olo-images",
  "olo-interface",
  "olo-kit-base",
@@ -9826,6 +9855,7 @@ dependencies = [
  "nvdec-sys",
  "nvenc-sys",
  "olo-images",
+ "olo-system",
  "olo-vaapi",
  "openh264",
  "opus-decoder",

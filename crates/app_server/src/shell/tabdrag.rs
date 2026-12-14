@@ -142,7 +142,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             if !window.alive() || data.space.element_location(&window).is_none() {
                 return;
             }
-            let (title, content) = (window.title(), window.content_size());
+            let (title, content) = (window.window_label(), window.content_size());
             let (at, tab) = {
                 let mut d = window.decoration();
                 (d.pointer, d.tab_layout(&title, content))
@@ -265,7 +265,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     fn tear_off(&mut self, drag: &mut TabDrag) {
         let w = drag.window.clone();
         self.take_out_of_group(&w);
-        let (title, content) = (w.title(), w.content_size());
+        let (title, content) = (w.window_label(), w.content_size());
         let own = {
             let mut d = w.decoration();
             d.tab_width = None;
@@ -368,7 +368,7 @@ pub fn torn(frame: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
 }
 
 fn wanted_width(w: &WindowElement) -> i32 {
-    let title = w.title();
+    let title = w.window_label();
     w.decoration().wanted_tab_width(&title)
 }
 

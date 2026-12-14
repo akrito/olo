@@ -16,6 +16,7 @@ pub struct ColorFont {
     data: &'static [u8],
     index: u32,
     shaper: harfrust::ShaperData,
+    window_palette: std::sync::OnceLock<bool>,
 }
 
 /// A rendered glyph: premultiplied RGBA, row by row.
@@ -39,7 +40,7 @@ impl ColorFont {
             return None;
         }
         let shaper = harfrust::ShaperData::new(&harfrust::FontRef::from_index(data, index).ok()?);
-        Some(ColorFont { data, index, shaper })
+        Some(ColorFont { data, index, shaper, window_palette: Default::default() })
     }
 
     fn font(&self) -> FontRef<'static> {
@@ -89,6 +90,30 @@ impl ColorFont {
     /// `glyph` drawn `height` pixels tall (the font's ascent to descent),
     /// its advance wide. `fg` is the text colour, for glyphs that use it.
     pub fn render(&self, glyph: u32, height: u32, fg: [u8; 4]) -> Option<Image> {
+        self.paint(glyph, height, fg, None)
+    }
+
+    /// Check the font once, on the worker that loads it.
+    pub fn has_window_palette(&self) -> bool {
+        *self.window_palette.get_or_init(|| crate::window_name::matches_font(self.data, self.index))
+    }
+
+    /// Fit the sequence inside a square of device pixels before painting it.
+    /// The background selects the colours without changing the glyph's geometry.
+    pub fn window_name(&self, sequence: &str, side: u32, background: crate::WindowBackground) -> Option<Image> {
+        let glyph = self.glyph(sequence)?;
+        let ratio = self.aspect(glyph);
+        let mut height = side.min((side as f32 / ratio).round() as u32);
+        while height > 0 && (height as f32 * ratio).round() > side as f32 {
+            height -= 1;
+        }
+        let colours = crate::window_name::colours(sequence);
+        let palette = (!colours.is_empty() && self.has_window_palette()).then_some((colours, background));
+        let image = self.paint(glyph, height, [0, 0, 0, 255], palette)?;
+        (image.width <= side).then_some(image)
+    }
+
+    fn paint(&self, glyph: u32, height: u32, fg: [u8; 4], window: Option<(&[crate::window_name::Override], crate::WindowBackground)>) -> Option<Image> {
         let font = self.font();
         let colors = ColorGlyphCollection::new(&font);
         let color = colors.get(GlyphId::new(glyph))?;
@@ -100,7 +125,19 @@ impl ColorFont {
         let scale = height as f32 / span;
         let advance = font.glyph_metrics(Size::unscaled(), LocationRef::default()).advance_width(GlyphId::new(glyph)).unwrap_or(span);
         let width = (advance * scale).round().max(1.0) as u32;
-        let palette: Vec<Color> = font.color_palettes().get(0).map(|p| p.colors().iter().map(|c| Color::from_rgba8(c.red, c.green, c.blue, c.alpha)).collect()).unwrap_or_default();
+        let mut palette: Vec<Color> = font.color_palettes().get(0).map(|p| p.colors().iter().map(|c| Color::from_rgba8(c.red, c.green, c.blue, c.alpha)).collect()).unwrap_or_default();
+        if let Some((colours, background)) = window {
+            for &(index, day, dusk) in colours {
+                let rgb = match background {
+                    crate::WindowBackground::Light => day,
+                    crate::WindowBackground::Dark => dusk,
+                };
+                let [_, r, g, b] = rgb.to_be_bytes();
+                if let Some(entry) = palette.get_mut(index) {
+                    *entry = Color::from_rgba8(r, g, b, entry.to_color_u8().alpha());
+                }
+            }
+        }
         let mut painter = Painter {
             font: font.clone(),
             palette,
@@ -419,6 +456,28 @@ mod tests {
         assert_eq!((c0, r0, r1), ((5.0, 0.0), 0.0, 10.0));
         let offsets: Vec<f32> = s.iter().map(|s| s.0).collect();
         assert_eq!(offsets, [0.0, 1.0]);
+    }
+
+    #[test]
+    fn window_colours_follow_the_sequence_and_font_without_moving_the_name() {
+        use crate::WindowBackground::{Dark, Light};
+        let Some(font) = noto() else { return };
+        for sequence in ["🌱", "📝", "🏠", "🪴", "👋🏽", "🇯🇵", "🧑🏾‍💻"] {
+            let Some(glyph) = font.glyph(sequence) else { continue };
+            for side in [13, 16, 20, 23, 26] {
+                let day = font.window_name(sequence, side, Light).unwrap();
+                let night = font.window_name(sequence, side, Dark).unwrap();
+                let plain = font.render(glyph, day.height, [0, 0, 0, 255]).unwrap();
+                let changed = font.has_window_palette() && matches!(sequence, "🌱" | "📝" | "🏠");
+                assert!(day.width <= side && day.height <= side);
+                for image in [&day, &night] {
+                    assert_eq!((image.width, image.height), (plain.width, plain.height));
+                    assert!(image.rgba.iter().skip(3).step_by(4).eq(plain.rgba.iter().skip(3).step_by(4)));
+                    assert_eq!(image.rgba != plain.rgba, changed, "{sequence} at {side}px");
+                }
+                assert_eq!(day.rgba != night.rgba, changed);
+            }
+        }
     }
 
     #[test]

@@ -42,7 +42,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     fn tab_under_pointer(&self) -> Option<WindowElement> {
         let pos = self.pointer.current_location();
         let (PointerFocusTarget::SSD(SSD(w)), loc) = self.surface_under(pos)? else { return None };
-        let (title, content) = (w.title(), w.content_size());
+        let (title, content) = (w.window_label(), w.content_size());
         let part = w.decoration().hit(&title, content, pos - loc);
         (part == Part::Tab).then_some(w)
     }

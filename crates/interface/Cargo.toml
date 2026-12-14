@@ -82,6 +82,8 @@ wayland-cursor = { version = "0.31.1" }
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 wayland-protocols-plasma = { version = "0.2.0", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+# Olo's own protocols (protocols/): whether a person sees a window.
+wayland-scanner = "0.31"
 xkbcommon = { version = "0.8.0", features = ["wayland"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

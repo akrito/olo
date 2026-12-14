@@ -474,6 +474,29 @@ mod tests {
     }
 
     #[test]
+    fn sleep_ends_approval_and_rejects_late_answers_even_without_a_lock() {
+        isolated("approve::tests::sleep_ends_approval_and_rejects_late_answers_even_without_a_lock", || {
+            for never in [true, false] {
+                let mut rig = approving();
+                let _locker = rig.locker();
+                let state = &mut rig.state;
+                state.settings.security.never_lock_by_itself = Some(never);
+                let (caller, _peer) = Conn::test_pair();
+                let check = state.begin_check(caller, SystemTime::UNIX_EPOCH + Duration::from_secs(600));
+                let (guard, mut other) = std::os::unix::net::UnixStream::pair().unwrap();
+                other.set_nonblocking(true).unwrap();
+                let held = state.prepare_sleep(Some(guard));
+                assert_eq!(state.lock.locked(), !never);
+                assert_eq!(other.read(&mut [0]).ok(), never.then_some(0));
+                assert_eq!(held.is_some(), !never);
+                assert!(state.auto_approve_until().is_none(), "sleep kept approval");
+                state.checked(&check, Ok((Zeroizing::new("sample".into()), None)), SystemTime::UNIX_EPOCH);
+                assert!(state.auto_approve_until().is_none(), "a late reply restored approval");
+            }
+        });
+    }
+
+    #[test]
     fn only_deskbar_can_change_an_interval_without_a_password() {
         isolated("approve::tests::only_deskbar_can_change_an_interval_without_a_password", || {
             let mut rig = approving();
@@ -695,7 +718,7 @@ mod tests {
         isolated("approve::tests::a_cancelled_passwords_upgrade_ends_the_visible_approval", || {
             use olo_protocol::{Event, EventKind};
             use std::io::{BufRead, BufReader};
-            for stop in ["abort", "error", "ask"] {
+            for stop in ["abort", "error", "ask", "sleep"] {
                 let (parent, server) = Link::local_pair().unwrap();
                 let (other, passwords) = Link::local_pair().unwrap();
                 from_session(server);
@@ -716,13 +739,18 @@ mod tests {
                 let mut watch = BufReader::new(watch);
                 let mut line = String::new();
                 assert_eq!(watch.read_line(&mut line).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
-                let ended = if stop == "ask" {
+                let ended = if matches!(stop, "ask" | "sleep") {
                     parent.change(Role::Server, x, Phase::Replace, None).unwrap();
                     Link::introduce(&parent, &other, 2).unwrap();
                     let fresh = passwords.accept(Role::Passwords).unwrap();
                     assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Joined, None) if y == x));
-                    let (caller, _peer) = Conn::test_pair();
-                    assert!(matches!(rig.state.set_auto_approve(None, None, caller), Some(Reply::Ok)));
+                    if stop == "sleep" {
+                        rig.state.settings.security.never_lock_by_itself = Some(true);
+                        assert!(rig.state.prepare_sleep(Some(())).is_none());
+                    } else {
+                        let (caller, _peer) = Conn::test_pair();
+                        assert!(matches!(rig.state.set_auto_approve(None, None, caller), Some(Reply::Ok)));
+                    }
                     assert!(matches!(control(&mut rig, &parent), Control::Change(y, Phase::Abort, None) if y == x));
                     assert!(fresh.send(Message::Ready).is_err());
                     true

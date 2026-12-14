@@ -130,7 +130,7 @@ impl WindowElement {
         if !self.decorated() {
             return false;
         }
-        let title = self.title();
+        let title = self.window_label();
         let content = self.content_size();
         self.decoration().is_on_decoration(&title, content, location)
     }
@@ -376,7 +376,7 @@ impl SpaceElement for WindowElement {
     fn bbox(&self) -> Rectangle<i32, Logical> {
         let bbox = SpaceElement::bbox(&self.0);
         if self.rolled() || self.decorated() && self.decoration().docked {
-            let tab = self.decoration().tab_layout(&self.title(), self.content_size());
+            let tab = self.decoration().tab_layout(&self.window_label(), self.content_size());
             return tab.rect();
         }
         if self.decorated() {
@@ -483,10 +483,7 @@ impl WindowElement {
         R: Renderer + ImportAll + ImportMem,
         R::TextureId: Clone + Texture + Send + 'static,
     {
-        if self.meta().covered.get() || self.tab_only() || self.frame_keyboard() {
-            return Vec::new();
-        }
-        let Some(surface) = self.0.wl_surface() else { return Vec::new() };
+        let Some(surface) = self.menus_drawn() else { return Vec::new() };
         let alpha = if self.meta().ghost.get() { alpha * 0.45 } else { alpha };
         let location = location + self.client_render_offset().to_physical_precise_round(scale);
         let geo = SpaceElement::geometry(&self.0);
@@ -503,6 +500,29 @@ impl WindowElement {
             }
         }
         out
+    }
+
+    /// Where its menus are drawn (`menu_elements`) for the window drawn
+    /// at `location` (in the desktop's points, where `menu_elements` takes
+    /// pixels): the bounds of each one's surfaces. None while it draws
+    /// none.
+    pub fn menu_rects(&self, location: Point<i32, Logical>) -> Vec<Rectangle<i32, Logical>> {
+        let Some(surface) = self.menus_drawn() else { return Vec::new() };
+        let location = location + self.client_render_offset();
+        let geo = SpaceElement::geometry(&self.0);
+        smithay::desktop::PopupManager::popups_for_surface(&surface)
+            .map(|(popup, offset)| smithay::desktop::utils::bbox_from_surface_tree(popup.wl_surface(), location + geo.loc + offset - popup.geometry().loc))
+            .collect()
+    }
+
+    /// Its surface, while its menus are drawn. They aren't while it is
+    /// behind the window Focus shows, while only its tab shows, or while
+    /// a bundle holds it hidden or as a panel.
+    fn menus_drawn(&self) -> Option<Cow<'_, WlSurface>> {
+        if self.meta().covered.get() || self.tab_only() || self.frame_keyboard() {
+            return None;
+        }
+        self.0.wl_surface()
     }
 
     /// Which of its menus' surfaces is at `location` (from where it is
@@ -550,7 +570,7 @@ impl WindowElement {
         // New: its glow behind it (`glow`), while it lasts.
         let glow = self.meta().glow_strength() * alpha;
         if self.decorated() && !window_bbox.is_empty() {
-            let title = self.title();
+            let title = self.window_label();
             let content = self.content_size();
             let start = std::time::Instant::now();
             // (Its red dot: room on the tab while it's there, drawn over it

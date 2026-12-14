@@ -14,6 +14,8 @@ pub mod nvenc;
 mod nvidia_card;
 pub mod opus;
 pub mod read;
+#[cfg(feature = "sound")]
+pub mod sound;
 pub use olo_vaapi as vaapi;
 pub mod trim;
 
@@ -469,6 +471,8 @@ pub struct H264 {
     height: usize,
     /// One picture's rows, packed (a capture's may be wider).
     packed: Vec<u8>,
+    /// Each picture flipped left to right as it is packed.
+    mirrored: bool,
 }
 
 /// `(w, h)` made even, as H.264 wants (the last column or row cut).
@@ -489,14 +493,29 @@ impl H264 {
 
     /// [`new`](Self::new) at `bps` bits a second.
     pub fn with_bitrate(width: u32, height: u32, fps: u32, bps: u32) -> Result<H264, String> {
+        H264::open(width, height, fps, bps, UsageType::ScreenContentRealTime, RateControlMode::Quality)
+    }
+
+    /// An encoder for a camera's `width` × `height` pictures at up to
+    /// `fps` a second: OpenH264's real-time camera mode, held to the
+    /// bitrate [`bitrate`] gives (1920 × 1080 at 30 a second: 6.2 Mbit/s),
+    /// with a key frame every two seconds. A camera's noise changes every
+    /// pixel of every picture, so the screen mode of [`new`](Self::new),
+    /// which keeps each picture's quality whatever it costs, coded a
+    /// FaceTime HD Camera at 25 Mbit/s.
+    pub fn for_camera(width: u32, height: u32, fps: u32) -> Result<H264, String> {
+        H264::open(width, height, fps, bitrate(width, height, fps.clamp(1, 120)), UsageType::CameraVideoRealTime, RateControlMode::Bitrate)
+    }
+
+    fn open(width: u32, height: u32, fps: u32, bps: u32, usage: UsageType, rate: RateControlMode) -> Result<H264, String> {
         let (w, h) = (width as usize, height as usize);
         if w == 0 || h == 0 || w % 2 == 1 || h % 2 == 1 {
             return Err(format!("{w}×{h} isn't an even size"));
         }
         let fps = fps.clamp(1, 120);
         let config = EncoderConfig::new()
-            .usage_type(UsageType::ScreenContentRealTime)
-            .rate_control_mode(RateControlMode::Quality)
+            .usage_type(usage)
+            .rate_control_mode(rate)
             .bitrate(BitRate::from_bps(bps))
             .max_frame_rate(FrameRate::from_hz(fps as f32))
             .intra_frame_period(IntraFramePeriod::from_num_frames(fps * 2))
@@ -505,11 +524,18 @@ impl H264 {
             // (OpenH264 says nothing of its own on stderr.)
             .debug(false);
         let encoder = OpenH264Encoder::with_api_config(OpenH264API::from_source(), config).map_err(|e| e.to_string())?;
-        Ok(H264 { encoder, width: w, height: h, packed: vec![0; w * h * 4] })
+        Ok(H264 { encoder, width: w, height: h, packed: vec![0; w * h * 4], mirrored: false })
     }
 
     pub fn size(&self) -> (u32, u32) {
         (self.width as u32, self.height as u32)
+    }
+
+    /// Flips each picture left to right from now on, in the copy that
+    /// packs it for the encoder: a camera's video saved as its mirrored
+    /// preview shows it.
+    pub fn mirror(&mut self, on: bool) {
+        self.mirrored = on;
     }
 
     /// One picture (`stride` bytes a row, at least this size: what's past
@@ -520,7 +546,14 @@ impl H264 {
             return Err("the picture is smaller than the video".into());
         }
         for (y, out) in self.packed.chunks_exact_mut(row).enumerate() {
-            out.copy_from_slice(&data[y * stride..y * stride + row]);
+            let line = &data[y * stride..y * stride + row];
+            if self.mirrored {
+                for (o, i) in out.as_chunks_mut::<4>().0.iter_mut().zip(line.as_chunks::<4>().0.iter().rev()) {
+                    *o = *i;
+                }
+            } else {
+                out.copy_from_slice(line);
+            }
         }
         let size = (self.width, self.height);
         let yuv = match order {
@@ -1003,6 +1036,35 @@ fn full(kind: &[u8; 4], flags: u32, body: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A camera's video keeps to its bitrate: two seconds of a still
+    /// scene with new noise in every picture, as a camera's sensor gives
+    /// it. Camera's videos came to 25 Mbit/s at 1920 × 1080 in the screen
+    /// mode, four times the bitrate.
+    #[test]
+    fn a_camera_s_video_keeps_to_its_bitrate() {
+        let (w, h, fps) = (640u32, 480u32, 30u32);
+        let mut enc = H264::for_camera(w, h, fps).unwrap();
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut bytes = 0;
+        for _ in 0..fps * 2 {
+            let mut picture = vec![255u8; (w * h * 4) as usize];
+            for (i, px) in picture.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                for (c, v) in px[..3].iter_mut().enumerate() {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    let scene = (x * 200 / w + y * 40 / h + c as u32 * 10) as i32;
+                    *v = (scene + (seed % 49) as i32 - 24).clamp(0, 255) as u8;
+                }
+            }
+            bytes += enc.encode(&picture, (w * 4) as usize, Order::Bgra).unwrap().0.len();
+        }
+        let bps = bytes * 8 / 2;
+        let wanted = bitrate(w, h, fps) as usize;
+        assert!(bps < wanted * 3 / 2, "{bps} bits a second, for {wanted}");
+    }
 
     #[test]
     fn annex_b_into_units() {

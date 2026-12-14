@@ -48,9 +48,16 @@ type Handler = Rc<dyn Fn(&ClickEvent, &mut WindowCx)>;
 /// room for (`alert`'s).
 pub const DEFAULT_RING: f32 = 3.0;
 
+#[derive(Clone, Hash, PartialEq)]
+enum ButtonMark {
+    Check,
+    Emoji(SharedString),
+}
+
 /// BButton: a bevelled push button. The default one sits in a recessed
 /// ring (drawn outside its bounds, so a row of buttons stays aligned).
 pub struct Button {
+    mark: Option<ButtonMark>,
     id: SharedString,
     label: SharedString,
     default: bool,
@@ -109,6 +116,7 @@ impl Button {
         Button {
             id: label.clone(),
             label,
+            mark: None,
             default: false,
             pushed: false,
             small: false,
@@ -212,10 +220,23 @@ impl Button {
         self
     }
 
+    /// Preview the mark chosen for a window on the button's own face.
+    pub fn window_emoji(mut self, sequence: impl Into<SharedString>) -> Self {
+        self.mark = Some(ButtonMark::Emoji(sequence.into()));
+        self
+    }
+
+    /// A check before the label, as on the selected menu item.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.mark = checked.then_some(ButtonMark::Check);
+        self
+    }
+
     /// Width of the button with its whole label, including a menu mark.
     /// This excludes the default ring and ignores any cap from `max_width`.
     pub fn natural_width(&self) -> f32 {
-        measured_width(self.label.clone(), self.small, self.min_width, self.menu)
+        let mark = self.mark.as_ref().map_or(0., |_| crate::window_emoji::ADVANCE);
+        measured_width(self.label.clone(), self.small, self.min_width - mark, self.menu) + mark
     }
 
     /// Working on the job it started, its progress shown on itself while
@@ -289,6 +310,7 @@ impl IntoElement for Button {
         let cut = w < natural && !self.menu;
         let h = self.height.unwrap_or(if self.small { SMALL_BUTTON_HEIGHT } else { m::CONTROL_HEIGHT });
         let (label, default, pushed, working, menu, beside) = (self.label.clone(), self.default, self.pushed, self.working, self.menu, self.beside);
+        let mark = self.mark.clone();
         let mut c = control(self.id.clone(), w, h, move |g, r, s| {
             // (The box moved by the difference between two baselines on the pixels: whole
             // device pixels, so it is still on them, its label lifted as much there.)
@@ -309,13 +331,13 @@ impl IntoElement for Button {
                     let held = menu && g.node_state::<MenuHeld>().0.get();
                     // (Cut, its label is fitted to the room inside its insets.)
                     let room = cut.then(|| r.size.width - px(2.0 * pad));
-                    paint_button(g, r, ControlState { pressed: s.pressed || held, ..s }, &label, default, pushed, font_size, menu, room);
+                    paint_button(g, r, ControlState { pressed: s.pressed || held, ..s }, &label, default, pushed, font_size, menu, room, mark.as_ref());
                 }
             }
         })
         // (How far, to a thousandth: drawn again as it moves, not for
         // each tick of a job's count.)
-        .look((&self.label, default, pushed, self.small, menu, working.map(|d| d.map(|f| (f.clamp(0.0, 1.0) * 1000.0).round() as u32)), beside.map(f32::to_bits), cut))
+        .look((&self.label, default, pushed, self.small, menu, working.map(|d| d.map(|f| (f.clamp(0.0, 1.0) * 1000.0).round() as u32)), beside.map(f32::to_bits), cut, &self.mark))
         .enabled(self.enabled)
         .focusable();
         // (Its meter says it can't be pressed now: not faded too. Dimmed in
@@ -326,7 +348,14 @@ impl IntoElement for Button {
         c = match working {
             Some(Some(f)) => c.agent_value("Button", self.label.clone(), format!("{:.0}%", f.clamp(0.0, 1.0) * 100.0)),
             Some(None) => c.agent_value("Button", self.label.clone(), "Working"),
-            None => c.agent("Button", self.label.clone(), None),
+            None => match &self.mark {
+                Some(ButtonMark::Check) => c.agent("Button", self.label.clone(), Some(true)),
+                Some(ButtonMark::Emoji(e)) => match emojis::get(e) {
+                    Some(mark) => c.agent_value("Button", self.label.clone(), mark.name()),
+                    None => c.agent("Button", self.label.clone(), None),
+                },
+                _ => c.agent("Button", self.label.clone(), None),
+            },
         };
         if default {
             c = c.default_key();
@@ -393,7 +422,7 @@ impl IntoElement for ArrowButton {
     fn into_element(self) -> Element {
         let back = self.back;
         let mut c = control(self.id.clone(), m::CONTROL_HEIGHT, m::CONTROL_HEIGHT, move |g, r, s| {
-            paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false, None);
+            paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false, None, None);
             let p = theme::palette();
             let off = if s.pressed { style::hairline(g) } else { px(0.0) };
             let at = Bounds { origin: point(r.left() + off, r.top() + off), size: r.size };
@@ -557,7 +586,7 @@ impl IntoElement for GlyphButton {
             let p = theme::palette();
             let over = s.enabled && (s.hovered || s.pressed);
             if over {
-                paint_button(g, r, s, "", false, false, style::DETAIL_SIZE, false, None);
+                paint_button(g, r, s, "", false, false, style::DETAIL_SIZE, false, None, None);
             }
             let ink = match (s.enabled, over) {
                 (false, _) => style::disabled_text(&p),
@@ -766,7 +795,7 @@ impl IntoElement for TextButton {
                     style::bevel(g, r, style::shade(&p, p.panel_background, 1.3), style::c(p.shine));
                 }
             } else if s.enabled && s.hovered {
-                paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false, None);
+                paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false, None, None);
             }
             // (Held, a deeper tint: darker by day; by night brighter, the
             // blue a darker shade was hard to read in the dark well.)
@@ -951,7 +980,7 @@ fn dims_itself() -> bool {
 /// button while the pointer is on it, as a [`GlyphButton`] is (Rex's
 /// put-away floating pane). Never a flat tint of its own for that.
 pub fn button_face(g: &mut Painter, r: Bounds<Pixels>, s: ControlState) {
-    paint_button(g, r, s, "", false, false, style::DETAIL_SIZE, false, None);
+    paint_button(g, r, s, "", false, false, style::DETAIL_SIZE, false, None, None);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -971,7 +1000,7 @@ fn small_lift(g: &Painter, middle: Pixels, font_size: f32) -> Pixels {
 /// A button's face and its label (`room`: cut with "…" to that width, where it is held to
 /// less than its label needs, `Button::max_width`).
 #[allow(clippy::too_many_arguments)]
-fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str, default: bool, pushed: bool, font_size: f32, menu: bool, room: Option<Pixels>) {
+fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str, default: bool, pushed: bool, font_size: f32, menu: bool, room: Option<Pixels>, mark: Option<&ButtonMark>) {
     let p = theme::palette();
     let bg = p.panel_background;
     // (Dimmed in a dark look: its face, groove and bevel as faded as a
@@ -1030,9 +1059,23 @@ fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str
     const GAP: f32 = 7.0;
     const MARK: f32 = 8.0;
     let weight = if pushed { FontWeight::SEMIBOLD } else { FontWeight::NORMAL };
-    let tw = if menu { style::text_width_app(label, font_size, &style::ui_font(weight)) } else { 0.0 };
+    let tw = if menu || mark.is_some() { style::text_width_app(label, font_size, &style::ui_font(weight)) } else { 0.0 };
     let unit_left = c.x - px((tw + GAP + MARK) / 2.0);
-    let label_x = if menu { unit_left + px(tw / 2.0) } else { c.x };
+    let mut label_x = if menu { unit_left + px(tw / 2.0) } else { c.x };
+    if let Some(mark) = mark.filter(|_| room.is_none() && !menu) {
+        use crate::window_emoji::{ADVANCE, Drawn, SIDE, paint};
+        let centre = point(c.x + off - px((tw + ADVANCE - SIDE) / 2.), c.y + off);
+        let drawn = match mark {
+            ButtonMark::Check => {
+                crate::menu::menu_check(g, centre, color);
+                true
+            }
+            ButtonMark::Emoji(e) => paint(g, centre, e, SIDE, colors.gradient.0) != Drawn::Missing,
+        };
+        if drawn {
+            label_x += px(ADVANCE / 2.);
+        }
+    }
     // (A small one's words raised over its middle: centred in its 20
     // points, a "Copy"'s p and y sat a pixel or two off its bottom bevel.
     // By whole device pixels, as many as keep their capitals' middle

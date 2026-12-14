@@ -1,4 +1,3 @@
-
 ! needs a whole number
 %
 % CPU
@@ -58,6 +57,7 @@
 1. Type your account password and the key’s PIN, and choose Set Up. Olo keeps the password locked so that only this key can unlock it; the PIN is asked for this once, not kept.
 10 Minutes
 10 Minutes Before
+10 Seconds
 10 minutes
 10 minutes before
 10 ms frame
@@ -93,6 +93,7 @@
 24-hour clock
 256 MB a screen
 26 weeks
+3 Seconds
 3 days
 3 events
 3 hours
@@ -539,10 +540,19 @@ And {} more
 Anonymous identity:
 Another Window
 Another account
+Another program asked Camera for a photo with {}. It will be saved to {}.
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Another program asked Camera for a video with {} and {}. The microphone is recorded without voice processing. It will be saved to {}.
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+Another program asked for a photo. Press Escape to cancel.
+Another program asked for a video. Press Escape to cancel.
 Another program has the phone
 Another program has the phone’s message profiles (BlueFerry’s or GNOME’s obexd). Olo Doctor removes BlueFerry.
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
+Another program is using {}.
 Another program set the fans’ curves
+Another program’s photo was cancelled because Camera’s window was out of sight.
+Another program’s video was cancelled because Camera’s window was out of sight.
 Another skill of this name is there
 Answer
 Answer 1Password’s op command
@@ -586,6 +596,7 @@ Anyone
 Anyone at all
 Anyone on the tailnet
 Anyone who is identified
+Anyone who picks up this computer can use it while it’s on.
 App
 App caches
 App password:
@@ -968,6 +979,8 @@ Calling…
 Calls
 Came from:
 Camera
+Camera can’t read the picture {} sends.
+Camera couldn’t open {}.
 Can't make {}: {}
 Can't move it: {}
 Can't remove {}: {}
@@ -1206,6 +1219,7 @@ Close Others
 Close Pane
 Close Tab
 Close Window
+Close the camera there, then try again.
 Close the window
 Cloud Heights
 Cloud base
@@ -1275,6 +1289,7 @@ Configure IPv4:
 Configure IPv6:
 Configured Hosts
 Confirm
+Confirm on Screen
 Confirm the Code
 Confirm the code
 Confirm:
@@ -1285,7 +1300,13 @@ Connect Another Account…
 Connect GitHub for Pull Requests…
 Connect Google Drive…
 Connect Remote Host…
+Connect a camera, and it shows here.
 Connect automatically when you put them in near this computer
+Connect it again, or choose another in the Camera menu.
+Connect it again, or use another camera.
+Connect it again.
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Connect it, or choose another in the Camera menu.
 Connect to a host before adding to its Vault.
 Connect to a host before launching a lead agent.
 Connect to a host before making a project.
@@ -2694,6 +2715,7 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 It replaces {}. Olo will download it (about {} MB), install it and reload in place. Your settings are kept; what Olo gained since then is gone until you upgrade again.
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 It runs with no terminal: nothing reads what is typed.
+It sends {}. Camera reads MJPEG, YUYV and NV12.
 It sits across the whole tab now.
 It sits in the columns now.
 It starts when {} starts.
@@ -2736,12 +2758,21 @@ Its folder’s MCP servers (.mcp.json): held off, with the account’s
 Its folder’s developer instructions stand; Olo Agent Armada’s rules go with its first message
 Its harness says it is in this one
 Launch options to remove · {}
+Mirror Preview
 Moving the Vault
 New items are shared with this project’s agents.
+Next Camera
+No Camera
 Olo can’t verify the fan record
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
+Olo found no camera on this computer.
+Olo isn’t allowed to open {}.
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo’s fan curve
+Open Pictures Folder
+Open Videos Folder
+Photo
+Recording {}
 Remove Items
 Remove Items…
 Remove the olo-agent-armada account, its home and the Vault
@@ -2753,7 +2784,12 @@ Saving which Chrome to start…
 Setting up the Vault service…
 Share For
 Share with project’s agents
+Start Recording
+Take Photo
+That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
+The camera stopped as the video started.
+The photo couldn’t be saved: {}
 The power modes can't set the fans
 The provider account selection will be cleared.
 Some packages couldn’t be downloaded: the mirrors couldn’t be reached, or are behind. Try again later.
@@ -2762,6 +2798,30 @@ Install {}, which is held back?
 The update needs {}, which pacman.conf (IgnorePkg or IgnoreGroup) or this review holds back. Without it, the update can’t be done.
 Don’t Install
 Replace {} with {}?
+The video couldn’t be saved: {}
+The video couldn’t be started: {}
+There isn’t enough USB bandwidth for {}.
+Timer
+Timer:
+Video
+Your account can’t read {}.
+can't reach the sound server
+can't record
+the camera gave no picture before the video ended
+the camera stopped before it gave the picture
+the microphone the person agreed to couldn't be opened
+the microphone the person agreed to isn't connected any more
+the microphone was disconnected
+the recorder stopped
+the sound server can't be asked about the microphone
+the sound server moved the recording to another microphone
+no sound server
+the sound server did not answer
+the sound server could not confirm the microphone
+the sound server opened the microphone “{}”, not “{}”
+the sound server didn't say which microphone it opened for “{}”
+the sound server stopped
+there was no microphone
 {} from {} replaces {}, which is removed.
 Don’t Replace
 Remove {}?
@@ -3463,6 +3523,7 @@ Never Started
 Never Use Usage Credits
 Never Warned About
 Never fade
+Never lock by itself
 Never since the computer started
 Never wait for large pieces of graphics memory
 New
@@ -3675,6 +3736,7 @@ No screens in {}
 No screens yet.
 No sessions
 No sessions running
+No sound
 No space around an auto-tiled window alone
 No systemctl was found on this host, so olo-armadad cannot be installed as a persistent service automatically.
 No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
@@ -4175,6 +4237,7 @@ Original
 Other
 Other Applications
 Other Mice
+Other Programs
 Other Updates
 Other releases:
 Other workspaces’ applications start collapsed
@@ -4468,7 +4531,7 @@ Project
 Project Folder…
 Project draining.
 Project paused.
-Project restored.
+Project resumed.
 Project started.
 Project:
 Projects
@@ -4605,6 +4668,7 @@ Record the screen, or stop
 Recording
 Recording a voice message, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
+Recording without sound: {}
 Recording {} since {}
 Recording {} since {} (paused)
 Recording {} since {}, paused. Click to resume or stop.
@@ -4799,7 +4863,7 @@ Restore
 Restore Copy-on-Write on index.db
 Restore Defaults
 Restore Files…
-Restore Project
+Resume Project
 Restore To…
 Restore copy-on-write
 Restore systemd lingering to off for olo-agent-armada
@@ -4951,6 +5015,7 @@ Save as GIF
 Save as:
 Save in:
 Save it first: it is opened from this computer.
+Save photos and videos as the preview shows them
 Save the {n} files of this list not saved yet.
 Save the {n} files of this pin not saved yet.
 Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
@@ -4967,11 +5032,13 @@ Saved: {} is nudged with the default words.
 Saved: {} is nudged with these words.
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Save…
+Saving
 Saving Power
 Saving Power slows the processors and turns turbo off, Balanced speeds them up for work (leaning to saving on battery), Fastest keeps them quick; Top speed caps them (Balanced's 75% leaves out their hottest quarter). A GPU's Cooler and Quieter caps its clocks (Custom: its own, on Graphics), an SSD's Cooler and Coolest the power it may draw (a SATA SSD's, how deeply its link may sleep between commands), the fans' Cool, Cooler and Coolest how early they speed up (Auto: the computer's own way). On battery, a row not As the Mode holds whatever the mode.
 Saving it with your settings…
 Saving stopped: what was saved before is kept.
 Saving the log as {}… {}
+Saving the video…
 Saving {} of {}: {}…
 Saving {}…
 Saving…
@@ -5444,6 +5511,7 @@ Started {n} hours ago
 Started {n} minutes ago
 Starting Tailscale…
 Starting Up
+Starting a video. Press Escape to cancel.
 Starting over…
 Starting the agents on {}
 Starting the agent…
@@ -5638,6 +5706,7 @@ Take calls on this computer
 Take or give back control
 Taken
 Taking Control…
+Taking a photo. Press Escape to cancel.
 Tap
 Tap and drag
 Tap the Windows key on its own for the command palette
@@ -5961,6 +6030,7 @@ The sign-in was declined — nothing imported.
 The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
 The sign-in wasn’t finished
 The sky and temperature now, and what's coming.
+The sound stopped reaching the video: {}
 The store
 The store is over its {} limit
 The system power profiles service is unavailable.
@@ -6588,6 +6658,7 @@ Use the Usual Order
 Use the kyber I/O scheduler on NVMe drives
 Use the pool
 Use this account
+Use {}
 Use:
 User
 User {}, over SSH
@@ -6791,11 +6862,13 @@ When Olo starts Claude Code for a task (DiskBackup’s Agent Setup), in a Termin
 When a Frame Drops
 When am I free today?
 When am I free tomorrow?
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
 When does the sun rise tomorrow?
 When held for:
 When no large piece is free, Intel’s driver takes smaller ones and windows keep drawing (Olo’s module, olo_gpu_pages).
 When on, programs on this host, its agents included, can sign in with your keys through the terminals you type in, while you’re connected. Passwords on this computer asks you first; once you allow it, they can use your keys until Passwords locks, or for 10 minutes after their last use. Off for a new host.
 When pressed:
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
 When to Back Up
 When will the rain stop?
 When {} stops with work left, it is sent this after 20 seconds.
@@ -8078,6 +8151,8 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} wants your attention
 {} was added.
 {} was already removed.
+{} was disconnected.
+{} was disconnected. The video was saved up to then.
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} was made again since you were asked.
 {} was moved, but part of the original stayed behind.
@@ -8705,8 +8780,6 @@ Screen Saver…
 Power…
 The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
 Turn on the screen saver to use its password lock.
-Sleep and Manual Lock
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
 Display timeout on battery: {}. Plugged in: {}.
 Checking for a presence sensor…
 Olo found no presence sensor.
@@ -9810,3 +9883,32 @@ Send Answer
 {} of {} cells, {} of {} bytes
 Use one line within both limits, without spaces at either end.
 Review
+Start “{}”?
+To resume paused or draining agents, choose “{}”.
+The list of stopped agents changed. Choose “{}” again.
+This starts {n} stopped agents.
+Automatic Locking
+Lock on sleep and follow the settings below
+Olo keeps the settings below but pauses automatic locks.
+Update Olo to turn off automatic locking.
+Choose Lock Screen in Deskbar to lock the screen now.
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Rename Window
+Rename Window…
+No Emoji
+Choose Emoji…
+Change Emoji…
+Leave the name empty to use the app’s title.
+Couldn’t rename this window.
+Swiping
+Three fingers:
+Go back and forward
+Switch workspaces
+Four fingers sideways go back and forward.
+Four fingers sideways switch workspaces.
+Three fingers up open the Overview, and down close it.
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Natural swiping
+Workspaces and pages follow your fingers.
+Fingers to the right bring in the next workspace and go forward.

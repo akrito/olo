@@ -182,6 +182,12 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// The pinch going on reaches the window under the pointer (as
     /// Preferences ▸ Touchpad said when it began).
     pub pinching: bool,
+    /// The touchpad swipe going on, and what it is for (`swipe.rs`).
+    pub swipe: Option<crate::swipe::Swipe>,
+    /// Its events so far, to tell a flick as the fingers lift.
+    pub swipe_moves: crate::swipe::Moves,
+    /// Whose fingers it is: they alone move it and end it.
+    pub swipe_hand: Option<crate::swipe::Hand>,
     /// The touch screen's fingers being the pointer where they went down
     /// on what takes no touch (an app with no `wl_touch`, as every Olo
     /// app, or app_server's own frames and tabs): one drags or taps, two
@@ -379,6 +385,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// the overview opened, changed or closed: the next `tick` tells each
     /// window whether it is out of sight (`tell_sight`).
     pub sight_changed: bool,
+    /// Programs' watches of whether a person sees their windows
+    /// (`olo_surface_sight_v1`, surface_sight.rs).
+    pub sight_watches: crate::surface_sight::Watches,
     /// The workspace each display shows, by its `display_key` (so a
     /// display unplugged and back shows the one it did): every display
     /// has workspaces of its own. One not here shows its first.
@@ -475,6 +484,7 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// Window groups as of the last loop iteration (`shell::groups`).
     pub groups: crate::shell::groups::Groups,
     pub bundles: crate::shell::bundles::Bundles,
+    pub(crate) window_marks: crate::window_name::Worker,
     /// Counts shortcut recordings (a timer only ends its own).
     pub recording_shortcut: u64,
 }
@@ -491,10 +501,7 @@ impl<BackendData: Backend> DataDeviceHandler for AnvilState<BackendData> {
     }
 
     fn action_choice(&mut self, available: WlDndAction, preferred: WlDndAction) -> WlDndAction {
-        if preferred == WlDndAction::Move
-            && available.contains(WlDndAction::Move | WlDndAction::Copy)
-            && self.seat.get_keyboard().is_some_and(|keyboard| keyboard.modifier_state().alt)
-        {
+        if preferred == WlDndAction::Move && available.contains(WlDndAction::Move | WlDndAction::Copy) && self.seat.get_keyboard().is_some_and(|keyboard| keyboard.modifier_state().alt) {
             WlDndAction::Copy
         } else {
             default_action_chooser(available, preferred)
@@ -688,6 +695,7 @@ impl<BackendData: Backend> smithay::wayland::xdg_toplevel_icon::XdgToplevelIconH
 /// (`AnvilState::floats`). Kept with its surface.
 impl<BackendData: Backend> smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler for AnvilState<BackendData> {
     fn set_tag(&mut self, _toplevel: smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel, _tag: String) {
+        self.check_window_names();
         self.bundles.changed();
         self.auto.changed();
     }
@@ -979,13 +987,9 @@ impl Launches {
 
     fn matching(&mut self, now: Instant, id: &str, child: &DesktopChild, raising: bool) -> Option<usize> {
         self.expire(now);
-        self.desktop.iter().position(|l| {
-            l.launcher
-                && (!raising || l.at > child.issued)
-                && l.app.id == child.entry
-                && !id.is_empty()
-                && (l.app.id == id || l.app.startup_wm_class.as_deref() == Some(id))
-        })
+        self.desktop
+            .iter()
+            .position(|l| l.launcher && (!raising || l.at > child.issued) && l.app.id == child.entry && !id.is_empty() && (l.app.id == id || l.app.startup_wm_class.as_deref() == Some(id)))
     }
 
     /// None rejects the request outright. An expired token cannot seed
@@ -1141,11 +1145,7 @@ impl<BackendData: Backend> XdgActivationHandler for AnvilState<BackendData> {
 
         // A token created by a different client needs its own proof
         // of input. The running app can ask for one on its own connection.
-        let desktop = if maker.is_none() || maker == surface.client().map(|c| c.id()) {
-            self.desktop_grant(now, &surface, Some(&token))
-        } else {
-            None
-        };
+        let desktop = if maker.is_none() || maker == surface.client().map(|c| c.id()) { self.desktop_grant(now, &surface, Some(&token)) } else { None };
         if !fresh && !handed && !launched && desktop.is_none() && !self.is_our_program(&surface) {
             tracing::info!(app = ?launch_app_id(&surface), token_app = ?token_data.app_id, "activation request ignored (no recent input)");
             return;
@@ -1253,12 +1253,8 @@ fn a_desktop_launch_belongs_to_the_live_child_and_its_entry() {
     assert!(launches.bind(&connection(), || Some(pid + 1)).is_none(), "a grandchild claimed the launch");
     let child = launches.bind(&app, || Some(pid)).unwrap();
     assert!(launches.bind(&connection(), || Some(pid)).is_none(), "a second socket claimed the child");
-    let issue = |id: &str, at| DesktopLaunch {
-        app: olo_protocol::launch::DesktopApp { id: id.into(), startup_wm_class: Some("org.example.Maple".into()) },
-        token: id.to_string().into(),
-        launcher: true,
-        at,
-    };
+    let issue =
+        |id: &str, at| DesktopLaunch { app: olo_protocol::launch::DesktopApp { id: id.into(), startup_wm_class: Some("org.example.Maple".into()) }, token: id.to_string().into(), launcher: true, at };
     let later = at + Duration::from_secs(1);
     launches.issue(issue("Maple", at));
     launches.issue(issue("Other", later));
@@ -1724,6 +1720,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         // Olo's own sources: a workspace, and a source fitted to a size
         // (Show on AirPlay).
         crate::capture::OloSources::offer::<Self>(&dh);
+        // Whether a person sees a window of Olo's own programs (Camera's
+        // countdown for another program's photo).
+        crate::surface_sight::init::<BackendData>(&dh);
         let foreign_toplevel_list_state = ForeignToplevelListState::new::<Self>(&dh);
 
         // init input
@@ -1768,6 +1767,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             popup_grab: None,
             pacer: Default::default(),
             pinching: false,
+            swipe: None,
+            swipe_moves: Default::default(),
+            swipe_hand: None,
             touch_pointer: None,
             touch_sent: false,
             touch_hides_pointer: false,
@@ -1870,6 +1872,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             overview: None,
             parked: Default::default(),
             sight_changed: false,
+            sight_watches: Default::default(),
             showing: HashMap::new(),
             zoom_timer: false,
             power_held: Default::default(),
@@ -1902,6 +1905,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             felt: Default::default(),
             last_window_infos: Vec::new(),
             bundles: crate::layout::load_bundles(),
+            window_marks: Default::default(),
             layout: crate::layout::load(),
             veil: None,
             closing_stack: None,
@@ -2057,6 +2061,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
     pub fn pre_repaint(&mut self, output: &Output, frame_target: impl Into<Time<Monotonic>>) {
         let frame_target = frame_target.into();
         self.overview_tick();
+        self.slide_tick();
         self.glide_tick();
         self.snap_tick();
         self.pace_scroll(output);
@@ -2372,6 +2377,18 @@ pub trait Backend {
     /// Running as the real desktop session (not nested for development).
     /// Only then do we touch user-global settings like the GTK colour scheme.
     const IS_SESSION: bool = false;
+    /// Whether `output` is one of this computer's own screens on the
+    /// session's seat, which a person in front of it sees: not a
+    /// headless app_server's virtual screen, a nested one's window, or a
+    /// test seat's virtual display (`olo_surface_sight_v1`'s `local`).
+    fn output_local(&self, _output: &Output) -> bool {
+        false
+    }
+    /// Whether `output` is lit (not switched off on its own: the lid
+    /// closed, the built-in panel at the bottom of its brightness).
+    fn output_on(&self, _output: &Output) -> bool {
+        true
+    }
     fn seat_name(&self) -> String;
     /// Push touchpad/mouse settings to input devices.
     fn apply_input_settings(&mut self, _settings: &olo_protocol::Settings) {}

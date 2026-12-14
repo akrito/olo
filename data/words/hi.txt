@@ -180,6 +180,9 @@ other: +{n} और
 10 Minutes Before
 10 मिनट पहले
 
+10 Seconds
+10 सेकंड
+
 10 minutes
 10 मिनट
 
@@ -284,6 +287,9 @@ other: +{n} और
 
 26 weeks
 26 हफ़्ते
+
+3 Seconds
+3 सेकंड
 
 3 days
 3 दिन
@@ -1628,6 +1634,24 @@ Another Window
 Another account
 दूसरा खाता
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+किसी दूसरे प्रोग्राम ने कैमरा से {} से फ़ोटो माँगी है। यह {} में सहेजी जाएगी।
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+किसी दूसरे प्रोग्राम ने कैमरा से {} और {} से वीडियो माँगा है। यह {} में सहेजा जाएगा।
+
+Another program asked Camera for a video with {} and {}. The microphone is recorded without voice processing. It will be saved to {}.
+किसी दूसरे प्रोग्राम ने कैमरा से {} और {} से वीडियो माँगा है। माइक्रोफ़ोन आवाज़ के प्रसंस्करण के बिना रिकॉर्ड होगा। वीडियो {} में सहेजा जाएगा।
+
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+किसी दूसरे प्रोग्राम ने कैमरा से {} से बिना आवाज़ का वीडियो माँगा है। यह {} में सहेजा जाएगा।
+
+Another program asked for a photo. Press Escape to cancel.
+किसी दूसरे प्रोग्राम ने फ़ोटो माँगी है। रद्द करने के लिए Escape दबाएँ।
+
+Another program asked for a video. Press Escape to cancel.
+किसी दूसरे प्रोग्राम ने वीडियो माँगा है। रद्द करने के लिए Escape दबाएँ।
+
 Another program has the phone
 फ़ोन किसी और प्रोग्राम के पास है
 
@@ -1637,8 +1661,17 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 कोई दूसरा प्रोग्राम पैकेज बदल रहा है (pacman, शायद किसी टर्मिनल में)। उसके पूरा होने पर फिर से कोशिश करें।
 
+Another program is using {}.
+कोई दूसरा प्रोग्राम {} का उपयोग कर रहा है।
+
 Another program set the fans’ curves
 किसी दूसरे प्रोग्राम ने पंखों के वक्र तय किए हैं
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+किसी दूसरे प्रोग्राम का फ़ोटो रद्द कर दिया गया, क्योंकि कैमरा की विंडो दिख नहीं रही थी।
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+किसी दूसरे प्रोग्राम का वीडियो रद्द कर दिया गया, क्योंकि कैमरा की विंडो दिख नहीं रही थी।
 
 Another skill of this name is there
 वहाँ इसी नाम का कोई दूसरा स्किल है
@@ -1768,6 +1801,9 @@ tailnet पर कोई भी
 
 Anyone who is identified
 कोई भी प्रमाणित उपयोगकर्ता
+
+Anyone who picks up this computer can use it while it’s on.
+जो भी इस कंप्यूटर को उठाए, वह इसके चालू रहते इसे इस्तेमाल कर सकता है।
 
 App
 ऐप
@@ -2180,6 +2216,9 @@ At the time it's due
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 इस घनत्व पर, हिंटिंग अक्षरों के स्ट्रोक और आधार रेखा को पूरे पिक्सेल पर रखती है। इससे पाठ साफ़ रहता है और उसके किनारों पर रंग नहीं आते।
+
+At {}
+{} पर
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 {} पिक्सेल प्रति इंच पर ClearType की तरह हर पिक्सेल की लाल, हरी और नीली पट्टियाँ अलग-अलग बनाई जाती हैं। इससे क्षैतिज सटीकता एक तिहाई पिक्सेल तक पहुँचती है।
@@ -2918,6 +2957,12 @@ Came from:
 Camera
 कैमरा
 
+Camera can’t read the picture {} sends.
+कैमरा {} की भेजी तस्वीर नहीं पढ़ पा रहा है।
+
+Camera couldn’t open {}.
+कैमरा {} को नहीं खोल पाया।
+
 Can't make {}: {}
 {} नहीं बना सके: {}
 
@@ -3640,6 +3685,9 @@ Close Tab
 Close Window
 विंडो बंद करें
 
+Close the camera there, then try again.
+वहाँ कैमरा बंद करें, फिर दोबारा कोशिश करें।
+
 Close the window
 विंडो बंद करें
 
@@ -3847,6 +3895,9 @@ Configured Hosts
 Confirm
 पुष्टि करें
 
+Confirm on Screen
+स्क्रीन पर पुष्टि करें
+
 Confirm the Code
 कोड की पुष्टि करें
 
@@ -3877,8 +3928,26 @@ Google Drive से जुड़ें…
 Connect Remote Host…
 दूरस्थ होस्ट से जुड़ें…
 
+Connect a camera, and it shows here.
+कैमरा जोड़ें, वह यहाँ दिखेगा।
+
 Connect automatically when you put them in near this computer
 इस कंप्यूटर के पास कान में लगाने पर अपने आप जोड़ें
+
+Connect it again, or choose another in the Camera menu.
+इसे फिर से जोड़ें, या कैमरा मेनू में कोई दूसरा चुनें।
+
+Connect it again, or use another camera.
+इसे फिर से जोड़ें, या कोई दूसरा कैमरा इस्तेमाल करें।
+
+Connect it again.
+इसे फिर से जोड़ें।
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+इसे कंप्यूटर के अपने पोर्ट से जोड़ें, या उसी हब पर लगा कोई दूसरा कैमरा हटाएँ।
+
+Connect it, or choose another in the Camera menu.
+इसे जोड़ें, या कैमरा मेनू में कोई दूसरा चुनें।
 
 Connect to a host before adding to its Vault.
 तिजोरी में जोड़ने से पहले किसी होस्ट से जुड़ें।
@@ -8128,6 +8197,9 @@ It runs this computer’s Rex server. Open it to let your other devices reach th
 It runs with no terminal: nothing reads what is typed.
 यह बिना टर्मिनल के चलता है: जो टाइप किया जाता है उसे कुछ नहीं पढ़ता।
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+यह {} भेजता है। कैमरा MJPEG, YUYV और NV12 पढ़ता है।
+
 It sits across the whole tab now.
 अब यह पूरे टैब की चौड़ाई में है।
 
@@ -8254,11 +8326,20 @@ Its harness says it is in this one
 Launch options to remove · {}
 हटाए जाने वाले लॉन्च विकल्प · {}
 
+Mirror Preview
+प्रीव्यू उल्टा दिखाएँ
+
 Moving the Vault
 तिजोरी स्थानांतरित हो रही है
 
 New items are shared with this project’s agents.
 नए आइटम प्रोजेक्ट के एजेंटों के साथ साझा होते हैं।
+
+Next Camera
+अगला कैमरा
+
+No Camera
+कोई कैमरा नहीं
 
 Olo can’t verify the fan record
 Olo पंखों के रिकॉर्ड की जाँच नहीं कर सका
@@ -8266,11 +8347,29 @@ Olo पंखों के रिकॉर्ड की जाँच नही�
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo आपका Chrome का चुनाव सहेज नहीं सका। फिर कोशिश करें या «Olo की अपनी डाउनलोड करें» चुनें।
 
+Olo found no camera on this computer.
+Olo को इस कंप्यूटर पर कोई कैमरा नहीं मिला।
+
+Olo isn’t allowed to open {}.
+Olo को {} खोलने की अनुमति नहीं है।
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo ने आपका चुनाव सहेज लिया, लेकिन इंस्टॉल किया हुआ Chrome नहीं चला सका।
 
 Olo’s fan curve
 Olo का पंखा वक्र
+
+Open Pictures Folder
+पिक्चर्स फ़ोल्डर खोलें
+
+Open Videos Folder
+वीडियो फ़ोल्डर खोलें
+
+Photo
+फ़ोटो
+
+Recording {}
+रिकॉर्डिंग {}
 
 Remove Items
 आइटम हटाएँ
@@ -8305,8 +8404,23 @@ Share For
 Share with project’s agents
 प्रोजेक्ट के एजेंटों के साथ साझा करें
 
+Start Recording
+रिकॉर्डिंग शुरू करें
+
+Take Photo
+फ़ोटो लें
+
+That camera isn’t connected.
+वह कैमरा जुड़ा नहीं है।
+
 The Vault service and its passwords and keys stay on this host.
 तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।
+
+The camera stopped as the video started.
+वीडियो शुरू होते ही कैमरा रुक गया।
+
+The photo couldn’t be saved: {}
+फ़ोटो सहेजी नहीं जा सकी: {}
 
 The power modes can't set the fans
 पावर मोड पंखों को सेट नहीं कर सकते
@@ -8331,6 +8445,78 @@ Don’t Install
 
 Replace {} with {}?
 {} को {} से बदलें?
+
+The video couldn’t be saved: {}
+वीडियो सहेजा नहीं जा सका: {}
+
+The video couldn’t be started: {}
+वीडियो शुरू नहीं हो सका: {}
+
+There isn’t enough USB bandwidth for {}.
+{} के लिए USB बैंडविड्थ काफ़ी नहीं है।
+
+Timer
+टाइमर
+
+Timer:
+टाइमर:
+
+Video
+वीडियो
+
+Your account can’t read {}.
+आपका खाता {} नहीं पढ़ सकता।
+
+can't reach the sound server
+साउंड सर्वर तक पहुँचा नहीं जा सकता
+
+can't record
+रिकॉर्ड नहीं किया जा सकता
+
+the camera gave no picture before the video ended
+वीडियो ख़त्म होने से पहले कैमरे ने कोई तस्वीर नहीं दी
+
+the camera stopped before it gave the picture
+तस्वीर देने से पहले ही कैमरा रुक गया
+
+the microphone the person agreed to couldn't be opened
+जिस माइक्रोफ़ोन की मंज़ूरी दी गई थी, वह खुल नहीं सका
+
+the microphone the person agreed to isn't connected any more
+जिस माइक्रोफ़ोन की मंज़ूरी दी गई थी, वह अब जुड़ा नहीं है
+
+the microphone was disconnected
+माइक्रोफ़ोन का कनेक्शन हट गया
+
+the recorder stopped
+रिकॉर्डर रुक गया
+
+the sound server can't be asked about the microphone
+साउंड सर्वर से माइक्रोफ़ोन के बारे में पूछा नहीं जा सकता
+
+the sound server moved the recording to another microphone
+साउंड सर्वर ने रिकॉर्डिंग को दूसरे माइक्रोफ़ोन पर भेज दिया
+
+no sound server
+कोई साउंड सर्वर नहीं है
+
+the sound server did not answer
+साउंड सर्वर ने जवाब नहीं दिया
+
+the sound server could not confirm the microphone
+साउंड सर्वर माइक्रोफ़ोन की पुष्टि नहीं कर सका
+
+the sound server opened the microphone “{}”, not “{}”
+साउंड सर्वर ने “{}” माइक्रोफ़ोन खोला, जबकि “{}” चुना गया था
+
+the sound server didn't say which microphone it opened for “{}”
+साउंड सर्वर ने नहीं बताया कि उसने “{}” के लिए कौन सा माइक्रोफ़ोन खोला
+
+the sound server stopped
+साउंड सर्वर रुक गया
+
+there was no microphone
+कोई माइक्रोफ़ोन नहीं था
 
 {} from {} replaces {}, which is removed.
 {1} का {0} {2} की जगह लेता है, जिसे हटाया जाता है।
@@ -10437,6 +10623,9 @@ Never Warned About
 Never fade
 कभी फीका न करें
 
+Never lock by itself
+कभी अपने-आप लॉक न करें
+
 Never since the computer started
 कंप्यूटर शुरू होने के बाद एक बार भी नहीं
 
@@ -11072,6 +11261,9 @@ No sessions
 
 No sessions running
 कोई सत्र नहीं चल रहा
+
+No sound
+आवाज़ नहीं
 
 No space around an auto-tiled window alone
 अकेली टाइल वाली विंडो के चारों ओर जगह न छोड़ें
@@ -12573,6 +12765,9 @@ Other Applications
 Other Mice
 दूसरे माउस
 
+Other Programs
+दूसरे प्रोग्राम
+
 Other Updates
 अन्य अपडेट
 
@@ -13454,8 +13649,8 @@ Project draining.
 Project paused.
 प्रोजेक्ट रोका गया।
 
-Project restored.
-प्रोजेक्ट बहाल किया गया।
+Project resumed.
+प्रोजेक्ट फिर से चल रहा है।
 
 Project started.
 प्रोजेक्ट शुरू हुआ।
@@ -13865,6 +14060,9 @@ Recording a voice message, {}
 
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 वॉइस संदेश रिकॉर्ड हो रहा है, {}। वॉइस संदेश भेजें या रिकॉर्डिंग रद्द करें
+
+Recording without sound: {}
+बिना आवाज़ के रिकॉर्डिंग: {}
 
 Recording {} since {}
 {1} से {0} रिकॉर्ड हो रहा है
@@ -14449,8 +14647,8 @@ Restore Defaults
 Restore Files…
 फ़ाइलें बहाल करें…
 
-Restore Project
-प्रोजेक्ट बहाल करें
+Resume Project
+प्रोजेक्ट फिर से चलाएँ
 
 Restore To…
 यहाँ बहाल करें…
@@ -14906,6 +15104,9 @@ Save in:
 Save it first: it is opened from this computer.
 पहले इसे सहेजें: यह इसी कंप्यूटर से खोला जाता है।
 
+Save photos and videos as the preview shows them
+फ़ोटो और वीडियो वैसे ही सहेजें जैसे प्रीव्यू उन्हें दिखाता है
+
 Save the {n} files of this list not saved yet.
 one: इस सूची की वह {n} फ़ाइल सहेजें जो अभी सहेजी नहीं गई।
 other: इस सूची की वे {n} फ़ाइलें सहेजें जो अभी सहेजी नहीं गईं।
@@ -14957,6 +15158,9 @@ Olo की सेटिंग और ऐप के बीच के सत्र
 Save…
 सहेजें…
 
+Saving
+सहेजना
+
 Saving Power
 ऊर्जा बचत
 
@@ -14971,6 +15175,9 @@ Saving stopped: what was saved before is kept.
 
 Saving the log as {}… {}
 लॉग {} के रूप में सहेजा जा रहा है… {}
+
+Saving the video…
+वीडियो सहेजा जा रहा है…
 
 Saving {} of {}: {}…
 {1} में से {0} सहेजी जा रही है: {2}…
@@ -16391,6 +16598,9 @@ Tailscale शुरू हो रहा है…
 Starting Up
 प्रारंभ हो रहा है
 
+Starting a video. Press Escape to cancel.
+वीडियो शुरू हो रहा है। रद्द करने के लिए Escape दबाएँ।
+
 Starting over…
 नए सिरे से शुरू कर रहे हैं…
 
@@ -16974,6 +17184,9 @@ Taken
 
 Taking Control…
 नियंत्रण लिया जा रहा है…
+
+Taking a photo. Press Escape to cancel.
+फ़ोटो ली जा रही है। रद्द करने के लिए Escape दबाएँ।
 
 Tap
 टैप
@@ -17948,6 +18161,9 @@ The sign-in wasn’t finished
 
 The sky and temperature now, and what's coming.
 अभी का मौसम और तापमान, और आगे का पूर्वानुमान।
+
+The sound stopped reaching the video: {}
+आवाज़ वीडियो तक पहुँचना बंद हो गई: {}
 
 The store
 भंडार
@@ -19842,6 +20058,9 @@ Use the pool
 Use this account
 यह खाता इस्तेमाल करें
 
+Use {}
+{} इस्तेमाल करें
+
 Use:
 उपयोग:
 
@@ -20451,6 +20670,9 @@ When am I free today?
 When am I free tomorrow?
 कल मेरे पास खाली समय कब है?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+जब कोई दूसरा प्रोग्राम फ़ोटो या वीडियो माँगता है, तो कैमरा बताता है कि कौन-सा कैमरा और माइक्रोफ़ोन इस्तेमाल होगा और फ़ाइल कहाँ जाएगी, और उलटी गिनती से पहले आपके OK का इंतज़ार करता है।
+
 When does the sun rise tomorrow?
 कल सूरज कब निकलेगा?
 
@@ -20465,6 +20687,9 @@ When on, programs on this host, its agents included, can sign in with your keys 
 
 When pressed:
 दबाने पर:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+बंद होने पर कैमरा वही सहेजता है जो कैमरा देखता है, ताकि लिखावट सही दिशा में पढ़ी जाए। चालू होने पर, जब भी प्रीव्यू उलटा हो, फ़ोटो और वीडियो भी उलटे सहेजे जाते हैं।
 
 When to Back Up
 बैकअप का समय
@@ -24469,6 +24694,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} was already removed.
 {} पहले ही हटाया जा चुका था।
 
+{} was disconnected.
+{} निकाल दिया गया।
+
+{} was disconnected. The video was saved up to then.
+{} निकाल दिया गया। वीडियो तब तक का सहेज लिया गया।
+
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} को वैसे ही रखा गया जैसे आपने बदला था; पैकेज का नया संस्करण उसके पास {}.pacnew के रूप में है।
 
@@ -26372,12 +26603,6 @@ The screen saver starts after {} of inactivity. It can only lock the screen whil
 Turn on the screen saver to use its password lock.
 पासवर्ड लॉक के लिए स्क्रीनसेवर चालू करें।
 
-Sleep and Manual Lock
-स्लीप और मैन्युअल लॉक
-
-Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.
-स्लीप में स्क्रीन लॉक हो जाती है। अभी लॉक करने के लिए Deskbar में “लॉक स्क्रीन” चुनें।
-
 Display timeout on battery: {}. Plugged in: {}.
 बैटरी पर डिस्प्ले बंद होने का समय: {}। बिजली से जुड़े होने पर: {}।
 
@@ -27843,9 +28068,6 @@ Apply {} {}
 
 Apply {}
 {} लागू करें
-
-At {}
-{} पर
 
 Sharing expired for Vault item {}.
 तिजोरी के आइटम {} को साझा करने की अवधि खत्म हो गई।
@@ -29713,3 +29935,91 @@ Use one line within both limits, without spaces at either end.
 
 Review
 जाँचें
+
+Start “{}”?
+“{}” शुरू करें?
+
+To resume paused or draining agents, choose “{}”.
+रुके हुए या अपना काम पूरा कर रहे एजेंट फिर से चलाने के लिए “{}” चुनें।
+
+The list of stopped agents changed. Choose “{}” again.
+बंद एजेंटों की सूची बदल गई है। फिर से “{}” चुनें।
+
+This starts {n} stopped agents.
+one: इससे {n} बंद एजेंट शुरू होगा।
+other: इससे {n} बंद एजेंट शुरू होंगे।
+
+Automatic Locking
+अपने आप लॉक करना
+
+Lock on sleep and follow the settings below
+स्लीप में लॉक करें और नीचे की सेटिंग मानें
+
+Olo keeps the settings below but pauses automatic locks.
+Olo नीचे की सेटिंग सहेज कर रखता है और अपने आप लॉक करना रोक देता है।
+
+Update Olo to turn off automatic locking.
+अपने आप लॉक करना बंद करने के लिए Olo अपडेट करें।
+
+Choose Lock Screen in Deskbar to lock the screen now.
+अभी लॉक करने के लिए Deskbar में “लॉक स्क्रीन” चुनें।
+
+Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Olo टर्मिनल में sudo को आपका पासवर्ड देता है। लोग और एजेंट बिना पूछे पासवर्ड ऐप अनलॉक कर सकते हैं और op चला सकते हैं। हर बार एक मौन सूचना आती है। समय पूरा होने, स्क्रीन लॉक होने या कंप्यूटर के स्लीप में जाने पर अनुमति समाप्त हो जाती है।
+
+Rename Window
+विंडो का नाम बदलें
+
+Rename Window…
+विंडो का नाम बदलें…
+
+No Emoji
+कोई इमोजी नहीं
+
+Choose Emoji…
+इमोजी चुनें…
+
+Change Emoji…
+इमोजी बदलें…
+
+Leave the name empty to use the app’s title.
+ऐप का शीर्षक इस्तेमाल करने के लिए नाम खाली छोड़ें।
+
+Couldn’t rename this window.
+इस विंडो का नाम नहीं बदला जा सका।
+
+Swiping
+स्वाइप करना
+
+Three fingers:
+तीन उँगलियाँ:
+
+Go back and forward
+पीछे और आगे जाएँ
+
+Switch workspaces
+कार्यक्षेत्र बदलें
+
+Four fingers sideways go back and forward.
+चार उँगलियों से बगल में स्वाइप करने पर पीछे और आगे जाते हैं।
+
+Four fingers sideways switch workspaces.
+चार उँगलियों से बगल में स्वाइप करने पर कार्यक्षेत्र बदलता है।
+
+Three fingers up open the Overview, and down close it.
+तीन उँगलियों से ऊपर स्वाइप करने पर अवलोकन खुलता है, और नीचे करने पर बंद होता है।
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+तीन उँगलियों से खींचना चालू है, इसलिए तीन उँगलियों से स्वाइप करने पर कुछ नहीं होता।
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+चार उँगलियों से खींचना चालू है, इसलिए चार उँगलियों से स्वाइप करने पर कुछ नहीं होता।
+
+Natural swiping
+स्वाभाविक स्वाइप
+
+Workspaces and pages follow your fingers.
+कार्यक्षेत्र और पन्ने उँगलियों के साथ चलते हैं।
+
+Fingers to the right bring in the next workspace and go forward.
+दाईं ओर उँगलियाँ चलाने से अगला कार्यक्षेत्र आता है और पन्ना आगे जाता है।

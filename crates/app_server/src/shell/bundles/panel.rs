@@ -343,7 +343,7 @@ impl Layout {
                 continue;
             }
             check.check(image, p, self.scale, data.checked.contains(&id));
-            let (caption, mut who) = if self.narrow {
+            let (mut caption, mut who) = if self.narrow {
                 let y = at.y + at.h / 2;
                 let x = left + icon_px + gap;
                 (Area::new(x, y - px(metrics::LABEL_ROW), right - x, px(metrics::LABEL_ROW)), Area::new(x, y, right - x, px(metrics::LABEL_ROW)))
@@ -359,6 +359,11 @@ impl Layout {
             if !self.narrow {
                 who.x += icon_px + gap;
                 who.w -= icon_px + gap;
+            }
+            if caption.w >= row.mark.advance(self.scale) {
+                let gap = row.mark.draw(image, caption.x, caption.y as f32 + caption.h as f32 / 2., self.scale, ink);
+                caption.x += gap;
+                caption.w -= gap;
             }
             let cut = label(image, caption, &row.name, ink, font, false, false);
             if label(image, who, &row.app, if self.narrow { faint(ink, bg) } else { ink }, font, false, false) || cut {
@@ -502,7 +507,7 @@ mod tests {
     const SCALES: [f64; 5] = [1., 1.25, 1.5, 1.75, 2.];
 
     fn terminals() -> Panel {
-        let rows = (1..=32).map(|id| Row { id, app_id: "olo.terminal".into(), app: "Terminal".into(), name: format!("Amber {id}") }).collect();
+        let rows = (1..=32).map(|id| Row { id, mark: Default::default(), app_id: "olo.terminal".into(), app: "Terminal".into(), name: format!("Amber {id}") }).collect();
         Panel { name: "Terminal 3".into(), rows, total: 32, checked: vec![6, 9], first: 5, focus: Some(Hit::Row(9)), ..Default::default() }
     }
 

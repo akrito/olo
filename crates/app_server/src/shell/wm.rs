@@ -92,14 +92,21 @@ fn cursor_for(part: Part) -> CursorIcon {
 
 impl<BackendData: Backend> AnvilState<BackendData> {
     pub fn deco_motion(&mut self, window: &WindowElement, location: Point<f64, Logical>) {
-        let (title, content) = (window.title(), window.content_size());
+        let (title, content) = (window.window_label(), window.content_size());
         let mut deco = window.decoration();
         let part = deco.hit(&title, content, location);
         let bundled = deco.bundle.is_some();
         let left_panel = deco.hover == Part::Panel && part != Part::Panel;
         deco.hover = part;
         deco.pointer = location;
-        let cut = if part == Part::Tab { deco.cut_title(&title, content) } else { None };
+        let cut = if part != Part::Tab {
+            None
+        } else if window.meta().window_name.borrow().as_ref().is_some_and(|label| label.name.is_some()) {
+            let tab = deco.tab_layout(&title, content);
+            Some(smithay::utils::Rectangle::new((tab.x + tab.title_x(), 0).into(), (tab.title_space().max(1), olo_theme::deco::TAB_HEIGHT).into()))
+        } else {
+            deco.cut_title(&title, content)
+        };
         drop(deco);
         let pressed = window.decoration().pressed;
         if matches!(pressed, Part::Tab | Part::Panel) && self.move_bundle_drag(window, location) {
@@ -834,7 +841,7 @@ impl<BackendData: Backend> PointerGrab<AnvilState<BackendData>> for TabSlideGrab
     ) {
         handle.motion(data, None, event);
         let dx = (event.location.x - self.start_data.location.x).round() as i32;
-        let title = self.window.title();
+        let title = self.window.window_label();
         let content = self.window.content_size();
         let mut deco = self.window.decoration();
         let frame_w = content.w + 2 * olo_theme::deco::BORDER;

@@ -210,7 +210,7 @@ pub struct Power {
     pub presence_rx: Option<calloop::channel::Channel<olo_system::presence::Presence>>,
     presence_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub present: Option<olo_system::presence::Presence>,
-    away_since: Option<Instant>,
+    away_lock: Option<(u32, calloop::RegistrationToken)>,
     /// Since when the person in front looks away, and whether the built-in
     /// display is dimmed for it (`dim_when_looking_away`).
     looked_away_since: Option<Instant>,
@@ -286,7 +286,7 @@ impl Power {
             presence_rx,
             presence_stop: None,
             present: None,
-            away_since: None,
+            away_lock: None,
             jobs,
             displays_found,
             others: Vec::new(),
@@ -651,8 +651,9 @@ impl<B: Backend> AnvilState<B> {
             Arc,
             atomic::{AtomicBool, Ordering},
         };
+        self.update_away_lock();
         let s = &self.settings.power;
-        let want = s.lock_when_away_seconds > 0 || s.wake_on_return || s.dim_when_looking_away;
+        let want = self.away_delay() > 0 || s.wake_on_return || s.dim_when_looking_away;
         let p = &mut self.power;
         match (want, p.presence_stop.is_some()) {
             (true, false) => {
@@ -670,7 +671,7 @@ impl<B: Backend> AnvilState<B> {
                 if let Some(stop) = p.presence_stop.take() {
                     stop.store(true, Ordering::Relaxed);
                 }
-                (p.present, p.away_since, p.looked_away_since) = (None, None, None);
+                (p.present, p.looked_away_since) = (None, None);
                 if p.dimmed {
                     self.undim("dimming when looking away was turned off");
                 }
@@ -744,29 +745,45 @@ impl<B: Backend> AnvilState<B> {
         let s = self.settings.power.clone();
         self.power.present = Some(now);
         self.attention_changed(now);
-        if now.present {
-            self.power.away_since = None;
-            // (Back: the displays wake, to the lock screen if locked.)
-            if s.wake_on_return && self.power.display_asleep {
-                info!("the person came back: displays awake");
-                self.power_activity();
+        self.update_away_lock();
+        if now.present && s.wake_on_return && self.power.display_asleep {
+            info!("the person came back: displays awake");
+            self.power_activity();
+        }
+    }
+
+    fn away_delay(&self) -> u32 {
+        if self.settings.security.automatic_locking() { self.settings.power.lock_when_away_seconds } else { 0 }
+    }
+
+    /// Changing the delay or resuming automatic locks starts a fresh wait.
+    /// An unrelated settings save must not postpone an existing deadline.
+    fn update_away_lock(&mut self) {
+        let delay = self.away_delay();
+        let away = self.power.present.is_some_and(|p| !p.present);
+        if let Some((seconds, timer)) = self.power.away_lock {
+            if away && seconds == delay {
+                return;
             }
+            self.handle.remove(timer);
+            self.power.away_lock = None;
+        }
+        if !away || delay == 0 || self.lock.locked() {
             return;
         }
-        if self.power.away_since.is_some() {
-            return;
+        let timer = calloop::timer::Timer::from_duration(Duration::from_secs(delay.into()));
+        if let Ok(token) = self.handle.insert_source(timer, |_, _, state| {
+            state.away_timeout();
+            calloop::timer::TimeoutAction::Drop
+        }) {
+            self.power.away_lock = Some((delay, token));
         }
-        self.power.away_since = Some(Instant::now());
-        if s.lock_when_away_seconds > 0 {
-            let after = Duration::from_secs(s.lock_when_away_seconds as u64);
-            let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(after), move |_, _, state| {
-                // Still away since then: locked.
-                if state.power.away_since.is_some_and(|t| t.elapsed() >= after) && state.settings.power.lock_when_away_seconds > 0 && !state.lock.locked() {
-                    info!("the person walked away: locked");
-                    state.lock_screen();
-                }
-                calloop::timer::TimeoutAction::Drop
-            });
+    }
+
+    fn away_timeout(&mut self) {
+        if self.power.away_lock.take().is_some() && self.away_delay() > 0 && !self.lock.locked() {
+            info!("the person walked away");
+            self.lock_screen();
         }
     }
 
@@ -943,6 +960,11 @@ impl<B: Backend> AnvilState<B> {
                 info!(?idle, "would sleep now (not the session)");
             }
         }
+        // (A window programs watch is lost as the displays fall asleep:
+        // input could wake them before the next tick.)
+        if went_dark {
+            self.sight_tick();
+        }
         if display_asleep {
             self.stop_screen_saver();
         } else if saver.enabled && saver.run_minutes > 0 && idle >= minutes(saver.run_minutes) {
@@ -951,7 +973,7 @@ impl<B: Backend> AnvilState<B> {
         if self.saver.running() && saver.lock && idle >= minutes(saver.lock_minutes.max(saver.run_minutes)) {
             lock = true;
         }
-        if lock {
+        if lock && self.settings.security.automatic_locking() && !self.lock.locked() {
             self.lock_screen();
         }
         if saver_dim {
@@ -1089,7 +1111,17 @@ impl<B: Backend> AnvilState<B> {
         let default = panels.iter().find(|o| self.power.default_panel(&o.name()));
         for output in &panels {
             let dark = self.power.lid_closed || (self.power.panel_off && Some(output) == default);
-            self.backend_data.set_output_on(output, !dark);
+            self.set_output_on(output, !dark);
+        }
+    }
+
+    /// `output` switched on or off. Switched off, a window shown on it
+    /// that programs watch is lost at once (`sight_tick`): on again
+    /// before the next tick, it would have been missed.
+    pub fn set_output_on(&mut self, output: &smithay::output::Output, on: bool) {
+        self.backend_data.set_output_on(output, on);
+        if !on {
+            self.sight_tick();
         }
     }
 
@@ -1288,7 +1320,7 @@ impl<B: Backend> AnvilState<B> {
             info!(held = held.len(), "a connection that owned its input ended with it down: let go");
         }
         for what in held.into_iter().rev() {
-            self.synthetic_input(what.release());
+            self.synthetic_input_by(what.release(), crate::swipe::Hand::Owner(std::rc::Rc::downgrade(conn)));
         }
     }
 
@@ -1460,6 +1492,69 @@ impl<B: Backend> AnvilState<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn never_pauses_idle_locks_but_the_displays_and_saver_still_work() {
+        use crate::test_panels::{Rig, isolated};
+        isolated("power::tests::never_pauses_idle_locks_but_the_displays_and_saver_still_work", || {
+            for (never, blank) in [(true, true), (true, false), (false, true), (false, false)] {
+                let mut rig = Rig::start();
+                let _locker = rig.locker();
+                let state = &mut rig.state;
+                let (server, _saver) = std::os::unix::net::UnixStream::pair().unwrap();
+                let peer = state.display_handle.insert_client(server, Arc::new(crate::state::ClientState::default())).unwrap();
+                if !blank {
+                    state.saver.use_test_saver(peer.id());
+                }
+                state.settings.security.never_lock_by_itself = Some(never);
+                state.settings.power.display_off_minutes = if blank { 1 } else { 0 };
+                state.settings.power.battery_display_off_minutes = None;
+                state.settings.power.lock_on_display_off = true;
+                let saver = &mut state.settings.screen_saver;
+                saver.enabled = !blank;
+                saver.run_minutes = 1;
+                saver.lock = true;
+                saver.lock_minutes = 2;
+                state.power.last_activity = Instant::now() - Duration::from_secs(180);
+                state.power_tick();
+                assert_eq!(state.lock.locked(), !never);
+                assert_eq!(state.power.display_asleep, blank);
+                assert_eq!(state.saver.running(), !blank);
+            }
+        });
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn never_cancels_a_pending_away_lock_and_resume_uses_the_current_reading() {
+        use crate::test_panels::{Rig, isolated};
+        use olo_system::presence::Presence;
+        isolated("power::tests::never_cancels_a_pending_away_lock_and_resume_uses_the_current_reading", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let state = &mut rig.state;
+            state.settings.power.lock_when_away_seconds = 60;
+            state.settings.power.wake_on_return = true;
+            state.presence_changed(Presence::default());
+            assert!(state.power.away_lock.is_some());
+            state.settings.security.never_lock_by_itself = Some(true);
+            state.presence_settings();
+            assert!(state.power.away_lock.is_none());
+            state.away_timeout();
+            assert!(!state.lock.locked());
+            state.power.display_asleep = true;
+            state.presence_changed(Presence { present: true, attentive: None });
+            assert!(!state.power.display_asleep);
+            state.presence_changed(Presence::default());
+            assert!(state.power.away_lock.is_none());
+            state.settings.security.never_lock_by_itself = Some(false);
+            state.presence_settings();
+            assert_eq!(state.power.away_lock.map(|(seconds, _)| seconds), Some(60));
+            state.away_timeout();
+            assert!(state.lock.locked());
+        });
+    }
 
     #[test]
     fn headless_simulates_a_backlight() {

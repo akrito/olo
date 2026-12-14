@@ -53,6 +53,9 @@ const CHECK_MIDDLE: f32 = (1.0 + ITEM_LEFT) / 2.0;
 const ITEM_RIGHT: f32 = 14.0;
 const SHORTCUT_GAP: f32 = 28.0;
 const POPUP_BORDER: f32 = 1.0;
+/// How far left of a field a menu of plain items opens over it
+/// ([`popup_over`]: its check column left of the field's words).
+pub(crate) const POPUP_REACH: f32 = POPUP_BORDER + ITEM_LEFT - olo_kit_base::metrics::TEXT_INSET;
 /// How much of the shine a dark menu's right and bottom inner edge has
 /// (its top and left have all of it): 1.5 to 1 against the menu's own
 /// ground where the near edge is 1.7 to 1. (At 0.6, 1.4 to 1, Gemini 4
@@ -227,6 +230,8 @@ pub struct Action {
     /// with any gives them all a column, between the check marks and the
     /// labels.
     pub icon: Option<SharedString>,
+    /// Kept separate so sorting and type-ahead use the name alone.
+    pub window_emoji: Option<SharedString>,
     /// A colour it stands for, drawn as a swatch in the icons' column (a
     /// Color menu's choices).
     pub swatch: Option<Hsla>,
@@ -369,6 +374,15 @@ impl Menu {
             m = m.item(label, command);
         }
         m
+    }
+
+    /// Show the window's emoji beside the last command's label, after any app icon.
+    pub fn window_emoji(mut self, sequence: impl Into<SharedString>) -> Self {
+        if let Some(MenuItem::Action(action)) = self.items.last_mut() {
+            let sequence = sequence.into();
+            action.window_emoji = (!sequence.is_empty()).then_some(sequence);
+        }
+        self
     }
 
     /// Its items in alphabetical order by what they say (natural order,
@@ -730,7 +744,8 @@ fn popup_size_hung(menu: &Menu, scale: f32, least: f32, snug: bool) -> (f32, f32
         match item {
             MenuItem::Action(a) => {
                 let indent = a.tree.as_ref().map_or(0.0, |t| (t.depth.min(6) as f32) * TREE_INDENT);
-                let w = indent + f32::from(style::text_width(a.label.clone(), style::PLAIN_SIZE, font.clone()));
+                let mark = a.window_emoji.as_ref().map_or(0.0, |emoji| crate::window_emoji::advance(emoji, scale));
+                let w = indent + mark + f32::from(style::text_width(a.label.clone(), style::PLAIN_SIZE, font.clone()));
                 if let Some(keys) = &a.keys {
                     has_keys = true;
                     key_w = key_w.max(style::key_combo_column_width(keys));
@@ -1553,6 +1568,13 @@ impl MenuPopup {
                             style::hline(g, px_x, elbow_end, stem_y, guide_c);
                             text_left += (depth as f32) * TREE_INDENT;
                         }
+                        if let Some(emoji) = &a.window_emoji {
+                            let fill = if lit { p.menu_selected_background } else { ground };
+                            let centre = point(row.left() + px(text_left + crate::window_emoji::SIDE / 2.0), caps);
+                            if crate::window_emoji::paint(g, centre, emoji, crate::window_emoji::SIDE, fill) != crate::window_emoji::Drawn::Missing {
+                                text_left += crate::window_emoji::ADVANCE;
+                            }
+                        }
                         // (A note in the detail size: a look of its own, not
                         // a grey between the items' and a dimmed one's.)
                         let size = if a.informational { style::DETAIL_SIZE } else { style::PLAIN_SIZE };
@@ -1596,7 +1618,8 @@ impl MenuPopup {
                         }
                         g.agent(agent::Node {
                             role: if a.informational { "Label" } else { "MenuItem" },
-                            name: Some(SharedString::from(a.label.clone())),
+                            name: Some(a.label.clone()),
+                            value: a.window_emoji.as_ref().and_then(|e| emojis::get(e)).map(|e| e.name().into()),
                             bounds: row,
                             enabled: a.enabled,
                             clickable: a.enabled,
@@ -1706,7 +1729,7 @@ fn groove(g: &mut Painter, within: Bounds<Pixels>, row: Bounds<Pixels>, p: &olo_
 /// reaches 0.60 left of it and 0.65 right, 0.46 over it and 1.29 under
 /// (lyon's mitred 1.6-point stroke), so centred it is moved by half the
 /// difference.
-fn menu_check(g: &mut Painter, at: Point<Pixels>, ink: Hsla) {
+pub(crate) fn menu_check(g: &mut Painter, at: Point<Pixels>, ink: Hsla) {
     const W: f32 = 8.0;
     const H: f32 = 7.0;
     let origin = point(at.x - px((W + 0.65 - 0.60) / 2.0), at.y - px((H + 1.29 - 0.46) / 2.0));
@@ -2600,6 +2623,21 @@ mod tests {
         // None fits: the » alone.
         let (rects, more) = title_rects(&titles, bar(40.0));
         assert_eq!((rects.len(), more), (1, Some(0)));
+    }
+
+    #[test]
+    fn a_window_emoji_takes_room_only_when_the_window_menu_can_draw_it() {
+        let menu = Menu::new("Windows").item("Garden notes for next spring", "go");
+        let width = |menu: &Menu| popup_size(menu, 1.5, 0.0).0;
+        let plain = width(&menu);
+        let absent = SharedString::from("\u{10ffff}");
+        crate::window_emoji::wait_for_mark(&absent, 1.5);
+        assert_eq!(width(&menu.clone().window_emoji(absent)), plain);
+        if crate::window_emoji::kit_shapes()("🌱") == Some(true) {
+            let seedling = SharedString::from("🌱");
+            crate::window_emoji::wait_for_mark(&seedling, 1.5);
+            assert_eq!(width(&menu.window_emoji(seedling)), plain + crate::window_emoji::ADVANCE);
+        }
     }
 
     /// Every tabbed app's Move to Window ▸: the other windows by title in

@@ -42,6 +42,11 @@ pub struct Saver {
 }
 
 impl Saver {
+    #[cfg(all(test, feature = "udev"))]
+    pub(crate) fn use_test_saver(&mut self, id: ClientId) {
+        self.client = Some((id, Arc::new(AtomicBool::new(false))));
+    }
+
     pub fn running(&self) -> bool {
         self.client.as_ref().is_some_and(|(_, gone)| !gone.load(Ordering::SeqCst))
     }
@@ -83,6 +88,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                 info!(module = ss.module, "screen saver started");
                 self.lock.over = Some(id.clone());
                 self.saver.client = Some((id, gone));
+                // (Windows programs watch are lost as it starts.)
+                self.sight_tick();
                 self.saver.grace_until = deliberate.then(|| Instant::now() + GRACE);
                 self.power_changed();
             }

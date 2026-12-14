@@ -2,27 +2,21 @@
 //! The server keeps it drawing for the overview and for live shares.
 
 #[path = "../../../tools/dev/test_dir.rs"]
-mod test_dir;
+pub mod test_dir;
+
+mod headless;
+use headless::{Server, pump_until};
 
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Write},
     os::{
-        fd::{AsFd, AsRawFd},
-        unix::{
-            fs::{DirBuilderExt, FileExt},
-            net::UnixStream,
-        },
+        fd::AsFd,
+        unix::{fs::FileExt, net::UnixStream},
     },
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    sync::mpsc,
-    thread::{self, JoinHandle},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
-use olo_protocol::{Event, EventKind, Reply, Request, WindowId};
-use tempfile::TempDir;
+use olo_protocol::{Event, EventKind, Frame, ImageFormat, Reply, Request, SyntheticEvent, WindowId};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_output, wl_registry, wl_shm, wl_shm_pool, wl_surface},
@@ -53,104 +47,13 @@ mod protocol {
 
 use protocol::olo_image_capture_source_manager_v1::OloImageCaptureSourceManagerV1 as WorkspaceSources;
 
-const HANG_GUARD: Duration = Duration::from_secs(75);
-
-struct Server {
-    deadline: Instant,
-    child: Child,
-    log_writer: Option<JoinHandle<()>>,
-    dir: TempDir,
-    wayland: PathBuf,
-    ipc: PathBuf,
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        if let Some(writer) = self.log_writer.take() {
-            let _ = writer.join();
-        }
-    }
-}
-
 impl Server {
-    fn start() -> Self {
-        let deadline = Instant::now() + HANG_GUARD;
-        let dir = test_dir::new("oos.");
-        let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
-        std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
-        std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
-        let log = dir.path().join("app_server.log");
-        let mut log_file = File::create(&log).unwrap();
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-app-server"));
-        cmd.args(["--headless", "1280x800"])
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", &home)
-            .env("XDG_RUNTIME_DIR", &runtime)
-            .env("XDG_CONFIG_HOME", home.join(".config"))
-            .env("XDG_STATE_HOME", home.join(".local/state"))
-            .env("XDG_DATA_HOME", home.join(".local/share"))
-            .env("OLO_REALTIME", "0")
-            .env("RUST_LOG", "info")
-            // Test compositors draw in software, never on the person's GPU.
-            .env("OLO_HEADLESS_RENDERER", "software")
-            .env("LIBGL_ALWAYS_SOFTWARE", "1")
-            .env("GALLIUM_DRIVER", "llvmpipe")
-            .env("LP_NUM_THREADS", "2")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::from(log_file.try_clone().unwrap()));
-        if let Some(mesa) = ["/usr/share/glvnd/egl_vendor.d/50_mesa.json", "/etc/glvnd/egl_vendor.d/50_mesa.json"].into_iter().find(|p| Path::new(p).is_file()) {
-            cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);
-        }
-        let mut child = cmd.spawn().expect("spawn headless olo-app-server");
-        let stdout = child.stdout.take().unwrap();
-        let (ready, listening) = mpsc::sync_channel(1);
-        let log_writer = thread::spawn(move || {
-            let mut ready = Some(ready);
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                let _ = writeln!(log_file, "{line}");
-                if line.contains("IPC listening")
-                    && let Some(ready) = ready.take()
-                {
-                    let _ = ready.send(());
-                }
-            }
-        });
-        // The runtime directory starts empty, so the server takes its
-        // first display name. Wait for its listener before connecting.
-        let server = Server { deadline, child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
-        listening.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap_or_else(|error| {
-            let reason = match error {
-                mpsc::RecvTimeoutError::Timeout => "hit the server hang guard waiting for the app_server IPC listener",
-                mpsc::RecvTimeoutError::Disconnected => "app_server closed its log before its IPC listener was ready",
-            };
-            panic!("{reason}:\n{}", std::fs::read_to_string(&log).unwrap_or_default())
-        });
-        assert!(matches!(server.request(&Request::Ping), Reply::Pong { .. }));
-        server
-    }
-
-    fn ipc(&self) -> olo_protocol::Client {
-        olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(self.deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)))
-    }
-
-    fn request(&self, req: &Request) -> Reply {
-        self.ipc().request(req).unwrap()
-    }
-
     // The tick that publishes the move has already sent any sight
     // changes. A Wayland round trip can now check even a missing event.
     fn move_to(&self, id: WindowId, index: u32) {
         let mut events = self.ipc().into_events_of(&[EventKind::Windows]).unwrap();
         self.ask(Request::MoveToWorkspace { id, index, output: None });
         assert!(events.any(|event| matches!(event.unwrap(), Event::WindowsChanged { windows } if windows.iter().any(|w| w.id == id && w.workspace == index))));
-    }
-
-    fn ask(&self, req: Request) {
-        let reply = self.request(&req);
-        assert!(matches!(reply, Reply::Ok), "{req:?} answered {reply:?}");
     }
 
     fn id(&self, app_id: &str) -> WindowId {
@@ -427,30 +330,6 @@ impl App {
     }
 }
 
-/// Wait for a protocol event with a hang guard.
-fn pump_until(deadline: Instant, queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
-    loop {
-        queue.flush().expect("flush Wayland requests");
-        queue.dispatch_pending(client).expect("dispatch Wayland events");
-        if done(client) {
-            return;
-        }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        assert!(!remaining.is_zero(), "hit the Wayland hang guard waiting for {what}");
-        if let Some(guard) = queue.prepare_read() {
-            let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            // SAFETY: fd describes one descriptor held open by the guard.
-            let n = unsafe { libc::poll(&mut fd, 1, remaining.as_millis().max(1) as i32) };
-            if n > 0 {
-                guard.read().expect("read Wayland events");
-            } else if n < 0 {
-                let e = std::io::Error::last_os_error();
-                assert_eq!(e.kind(), std::io::ErrorKind::Interrupted, "poll Wayland events: {e}");
-            }
-        }
-    }
-}
-
 #[test]
 fn a_window_out_of_sight_is_told_so_and_told_again_when_it_is_back() {
     let server = Server::start();
@@ -525,6 +404,37 @@ fn a_running_share_follows_moves_between_hidden_workspaces() {
     app.told(a, true, "the share to end");
     old.sync();
     assert_eq!(old.client.configured.len(), before, "a share sent a version 5 window an extra configure");
+}
+
+/// A share of the workspace showing keeps to that workspace while the
+/// display slides under a swipe's fingers to the next one: the next
+/// workspace's (black) window, held all the way in, is on the screen but
+/// never in the share. A share drawn from the screen's picture as it
+/// slid would fail here.
+#[test]
+fn a_workspace_share_keeps_to_its_workspace_while_the_display_slides() {
+    let server = Server::start();
+    let mut app = App::connect(&server, 6);
+    app.open("olo.test.next");
+    let id = server.id("olo.test.next");
+    let Reply::Windows { windows } = server.request(&Request::ListWindows) else { panic!("no windows") };
+    let frame = windows.into_iter().find(|w| w.id == id).and_then(|w| w.frame).expect("the window's frame");
+    server.ask(Request::Place { id, frame: Frame { x: (1280 / server.scale() - frame.width) / 2, y: (800 / server.scale() - frame.height) / 2, ..frame } });
+    server.move_to(id, 1);
+    app.sync();
+
+    let source = app.client.workspaces.as_ref().unwrap().create_workspace_source(app.client.output.as_ref().unwrap(), 0, &app.queue.handle(), ());
+    let share = app.share(source);
+    assert_ne!(app.centre_pixel(&server, &share), [0; 3], "the next workspace's window shows in the share at rest");
+    // Four fingers a whole workspace across, held: the next one fills the screen.
+    server.ask(Request::Synthetic { events: vec![SyntheticEvent::SwipeBegin { fingers: 4 }, SyntheticEvent::SwipeMove { dx: -400.0, dy: 0.0, ms: None }] });
+    let path = server.dir.path().join("shot.rgba");
+    server.ask(Request::Screenshot { path: path.to_string_lossy().into_owned(), output: None, window: None, border: true, pointer: false, format: ImageFormat::Rgba, as_shown: false });
+    let shot = std::fs::read(&path).unwrap();
+    let (w, h) = (u32::from_le_bytes(shot[0..4].try_into().unwrap()), u32::from_le_bytes(shot[4..8].try_into().unwrap()));
+    let at = 8 + ((h / 2 * w + w / 2) * 4) as usize;
+    assert_eq!(shot[at..at + 3], [0; 3], "the screen doesn't show the next workspace's window slid in");
+    assert_ne!(app.centre_pixel(&server, &share), [0; 3], "the share showed the next workspace sliding in");
 }
 
 #[test]

@@ -565,7 +565,11 @@ from the device as Preferences' trainer would, 102 contacts):
   (app_server's own, `momentum.rs`), two-finger vs edge scrolling, what
   two and three fingers do (tap and clickfinger button maps), three- or
   four-finger drag (libinput 1.28), drag lock (off, timeout, sticky:
-  1.27), pointer acceleration (adaptive or flat).
+  1.27), pointer acceleration (adaptive or flat), and whether three
+  fingers sideways go Back and Forward or switch workspaces (four do
+  the other; three up and down open and close the Overview: app_server's
+  own, `swipe.rs`), and natural swiping (on: workspaces and pages
+  follow the fingers; off: they go the other way, as some set a Mac).
 - **Mouse:** speed, acceleration, left-handed, middle-click emulation,
   focus follows the pointer.
 
