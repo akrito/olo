@@ -1089,7 +1089,22 @@ impl<B: Backend> AnvilState<B> {
             return;
         }
         self.power.panel_off = off;
+        // (A monitor set to Off lights while this panel is dark, if no
+        // other screen is lit: `apply_mirroring`. It also syncs the panel.)
+        self.apply_mirroring();
         self.sync_lid_panel();
+        // (Locked: the keyboard to the password box, which moved.)
+        self.lock_guard_focus();
+    }
+
+    /// Whether `output` is dark whatever it is set to: the built-in
+    /// panel the brightness slider has put at the bottom. Such a screen
+    /// isn't counted as lit. (Not one under the closed lid: with every
+    /// monitor set to Off, closing it leaves no screen the person chose,
+    /// and the computer sleeps as logind has it, no monitor lit.)
+    pub(crate) fn dark_anyway(&self, output: &smithay::output::Output) -> bool {
+        let name = output.name();
+        is_internal(&name) && self.power.panel_off && self.power.default_panel(&name)
     }
 
     /// Backlights still belong to their connectors while the lid hides them.
@@ -1101,6 +1116,9 @@ impl<B: Backend> AnvilState<B> {
         if self.power.lid_closed != closed {
             self.power.lid_closed = closed;
             self.displays_changed();
+            // (Which screen stays lit with every monitor Off depends on
+            // the lid too: `remap_mirrors`.)
+            self.apply_mirroring();
         }
     }
 
@@ -1110,7 +1128,9 @@ impl<B: Backend> AnvilState<B> {
         let panels: Vec<_> = self.connected_outputs().filter(|o| is_internal(&o.name())).cloned().collect();
         let default = panels.iter().find(|o| self.power.default_panel(&o.name()));
         for output in &panels {
-            let dark = self.power.lid_closed || (self.power.panel_off && Some(output) == default);
+            // (Dark, too, while switched off in Preferences ▸ Display:
+            // neither the lid opening nor the brightness brings it back.)
+            let dark = self.power.lid_closed || (self.power.panel_off && Some(output) == default) || self.displays_off.contains(output);
             self.set_output_on(output, !dark);
         }
     }
@@ -1118,11 +1138,14 @@ impl<B: Backend> AnvilState<B> {
     /// `output` switched on or off. Switched off, a window shown on it
     /// that programs watch is lost at once (`sight_tick`): on again
     /// before the next tick, it would have been missed.
-    pub fn set_output_on(&mut self, output: &smithay::output::Output, on: bool) {
-        self.backend_data.set_output_on(output, on);
-        if !on {
+    /// Whether it was: a display whose picture can't be cleared stays
+    /// on (`Backend::set_output_on`).
+    pub fn set_output_on(&mut self, output: &smithay::output::Output, on: bool) -> bool {
+        let done = self.backend_data.set_output_on(output, on);
+        if !on && done {
             self.sight_tick();
         }
+        done
     }
 
     pub fn lid_closed(&self) -> bool {

@@ -3071,6 +3071,9 @@ Ungeschriebene Daten im Speicher begrenzen
 Caps Lock is another Control key
 Feststelltaste ist eine weitere Strg-Taste
 
+{} is switched off.
+{} ist ausgeschaltet.
+
 Capture Client Requests Again
 Client-Anfragen erneut aufzeichnen
 

@@ -3071,6 +3071,9 @@ Limitar dados não gravados na memória
 Caps Lock is another Control key
 Usar Caps Lock como outra tecla Control
 
+{} is switched off.
+{} está desligado.
+
 Capture Client Requests Again
 Capturar pedidos dos clientes novamente
 

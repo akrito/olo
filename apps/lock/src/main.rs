@@ -59,6 +59,9 @@ enum Msg {
     Activity,
     /// The displays changed: a window covering one may have gone.
     Displays,
+    /// app_server says which displays are in the desktop now (one
+    /// switched off, or on again, keeps its window but not the panel).
+    Desktop(Vec<String>),
 }
 
 /// A look at the camera at most this often (someone being there, again
@@ -93,6 +96,9 @@ struct Lock {
     unlocking: bool,
     /// Every output's window (the first that's open has the panel).
     screens: Vec<(String, WindowHandle<Screen>)>,
+    /// The displays of the desktop, by connector, as app_server last
+    /// said (empty until it has: the first window has the panel then).
+    desktop: Vec<String>,
 }
 
 fn clock_text() -> (String, String) {
@@ -198,10 +204,23 @@ impl Lock {
         olo_kit::quit();
     }
 
-    /// A wrong answer: the panel shakes.
+    /// A wrong answer: the panel shakes, where it is.
     fn shake(&self) {
-        if let Some((_, screen)) = self.screens.iter().find(|(_, s)| s.is_open()) {
-            screen.messenger().send(ScreenMsg::Shake);
+        for (i, (_, screen)) in self.screens.iter().enumerate() {
+            if self.has_panel(i) && screen.is_open() {
+                screen.messenger().send(ScreenMsg::Shake);
+            }
+        }
+    }
+
+    /// Whether the screen at `i` shows the panel: the one on the first
+    /// display of the desktop as app_server lists them (those that can be
+    /// seen first), or, until it has said which those are, every screen
+    /// (the first may be switched off).
+    fn has_panel(&self, i: usize) -> bool {
+        match self.desktop.iter().find_map(|name| self.screens.iter().position(|(output, _)| output == name)) {
+            Some(first) => i == first,
+            None => true,
         }
     }
 
@@ -256,6 +275,7 @@ impl Lock {
             }
             Msg::Activity => self.activity(),
             Msg::Displays => {}
+            Msg::Desktop(names) => self.desktop = names,
         }
         self.tell_screens();
     }
@@ -276,9 +296,10 @@ impl Lock {
         }
     }
 
-    /// Every screen is told what it shows now: the first whose window is
-    /// open the panel (with the note, and whether a password can be
-    /// entered), the others none.
+    /// Every screen is told what it shows now: the panel (with the note,
+    /// and whether a password can be entered) where `has_panel` says,
+    /// the others none. (Not on a display switched off in Preferences ▸
+    /// Display, nor a mirror: its window is there, but nobody sees it.)
     fn tell_screens(&mut self) {
         if self.unlocking {
             return;
@@ -287,8 +308,59 @@ impl Lock {
         let (note, error) = self.note();
         let checking = self.status == Status::Checking;
         for (i, (_, screen)) in self.screens.iter().enumerate() {
-            screen.messenger().send(ScreenMsg::Shown(Shown { panel: i == 0, note: note.clone(), error, checking }));
+            screen.messenger().send(ScreenMsg::Shown(Shown { panel: self.has_panel(i), note: note.clone(), error, checking }));
         }
+    }
+}
+
+/// Tells the lock which displays are in the desktop, now and each time
+/// app_server says they changed (a display switched off or on, one
+/// plugged in), on a thread of its own so typing never waits for it.
+/// It subscribes before it reads the list, so no change comes between
+/// the two unheard, and does both again each time it connects (after
+/// app_server's reload), for as long as the lock lasts.
+fn watch_desktop(proxy: olo_kit::Proxy) {
+    use olo_protocol::{Client, Event, EventKind, Reply, Request};
+    // The displays in the desktop, those that can be seen first: a panel
+    // turned down to dark is in the desktop still, but the password box
+    // on it went unseen (found on a laptop with a monitor, 2026-12-14).
+    let names = |outputs: Vec<olo_protocol::OutputInfo>| {
+        let mut shown: Vec<olo_protocol::OutputInfo> = outputs.into_iter().filter(|o| o.in_desktop()).collect();
+        shown.sort_by_key(|o| o.dark);
+        shown.into_iter().map(|o| o.name).collect::<Vec<_>>()
+    };
+    let spawned = std::thread::Builder::new().name("displays".into()).spawn(move || {
+        let mut wait = Duration::from_millis(250);
+        loop {
+            if let Ok(events) = Client::connect().and_then(|c| c.into_events_of(&[EventKind::Outputs])) {
+                // Subscribed, then the list as it is now. Without the list
+                // the screens don't know which of them is lit, and only a
+                // change would tell them: so it's tried again, subscribing
+                // afresh, as if app_server were away (a review of #69).
+                let Ok(Reply::Outputs { outputs }) = Client::connect().and_then(|mut c| c.request(&Request::Outputs)) else {
+                    drop(events);
+                    std::thread::sleep(wait);
+                    wait = (wait * 2).min(Duration::from_secs(2));
+                    continue;
+                };
+                wait = Duration::from_millis(250);
+                proxy.send(Msg::Desktop(names(outputs)));
+                for event in events {
+                    match event {
+                        Ok(Event::OutputsChanged { outputs }) => proxy.send(Msg::Desktop(names(outputs))),
+                        Ok(_) => {}
+                        Err(_) => break,
+                    }
+                }
+            }
+            // app_server is away (reloading): it comes back within
+            // seconds, so the wait grows to two at most.
+            std::thread::sleep(wait);
+            wait = (wait * 2).min(Duration::from_secs(2));
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::warn!("lock: no display watch: {e}");
     }
 }
 
@@ -491,6 +563,7 @@ fn main() {
             face_last: None,
             unlocking: false,
             screens: Vec::new(),
+            desktop: Vec::new(),
         }));
         let l = lock.clone();
         olo_kit::message_handler(app, move |m, _| {
@@ -502,6 +575,7 @@ fn main() {
         // if it had it. The next screen has it then.)
         let proxy = olo_kit::proxy();
         olo_kit::on_displays_changed(move || proxy.send(Msg::Displays));
+        watch_desktop(olo_kit::proxy());
         let events = lock.clone();
         let locked = olo_kit::lock_session(
             app,
@@ -545,6 +619,7 @@ fn a_password_error_takes_precedence_over_the_reader_hint_until_typing() {
         face_last: None,
         unlocking: false,
         screens: Vec::new(),
+        desktop: Vec::new(),
     };
     lock.message(Msg::Finger(fingerprint::Event::Ready { swipe: true }));
     lock.message(Msg::Password(Err(auth::AuthError::Unavailable("EIO".into()))));

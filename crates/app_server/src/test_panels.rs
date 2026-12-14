@@ -30,6 +30,8 @@ pub(crate) const HEIGHT: i32 = 480;
 pub(crate) struct TestBackend {
     pub(crate) off: std::collections::HashSet<String>,
     pub(crate) woken: std::collections::HashSet<String>,
+    /// Displays whose picture can't be cleared: switching them off fails.
+    pub(crate) cant_switch_off: std::collections::HashSet<String>,
     monitors: Vec<Output>,
 }
 
@@ -49,12 +51,15 @@ impl Backend for TestBackend {
     fn wake(&mut self, outputs: Option<&[Output]>) {
         self.woken.extend(outputs.unwrap_or(&self.monitors).iter().map(Output::name));
     }
-    fn set_output_on(&mut self, output: &Output, on: bool) {
+    fn set_output_on(&mut self, output: &Output, on: bool) -> bool {
         if on {
             self.off.remove(&output.name());
+        } else if self.cant_switch_off.contains(&output.name()) {
+            return false;
         } else {
             self.off.insert(output.name());
         }
+        true
     }
     fn test_display(&self, name: &str) -> Result<Output, String> {
         self.monitors.iter().find(|o| o.name() == name).cloned().ok_or_else(|| format!("no test monitor {name}"))
@@ -94,10 +99,15 @@ impl Rig {
     }
 
     pub(crate) fn attach(&mut self, name: &str) -> Output {
+        self.attach_sized(name, WIDTH, HEIGHT)
+    }
+
+    /// A stand-in monitor of its own size, plugged in.
+    pub(crate) fn attach_sized(&mut self, name: &str, width: i32, height: i32) -> Output {
         let output = Output::new(name.into(), PhysicalProperties {
             size: (300, 200).into(), subpixel: Subpixel::Unknown, make: "Test".into(), model: "Monitor".into(), serial_number: name.into(),
         });
-        let mode = Mode { size: (WIDTH, HEIGHT).into(), refresh: 60_000 };
+        let mode = Mode { size: (width, height).into(), refresh: 60_000 };
         output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), None);
         output.set_preferred(mode);
         output.user_data().insert_if_missing(|| OutputGlobal(None.into()));

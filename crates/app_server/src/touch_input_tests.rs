@@ -59,7 +59,8 @@ impl Rig {
         let mut listener = BufReader::new(stream);
         serde_json::to_writer(listener.get_mut(), &request).unwrap();
         listener.get_mut().write_all(b"\n").unwrap();
-        assert!(matches!(self.read_reply(&mut listener), Reply::Ok));
+        let reply = self.read_reply(&mut listener);
+        assert!(matches!(reply, Reply::Ok), "{request:?}: {reply:?}");
         listener
     }
 
@@ -137,6 +138,9 @@ struct Client {
     synced: usize,
     outputs: std::collections::HashMap<u32, SeenOutput>,
     xdg_outputs: Option<ZxdgOutputManagerV1>,
+    /// Draws at the size each configure asks (else always WIDTH x HEIGHT).
+    follows: bool,
+    asked: Option<(i32, i32)>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Client {
@@ -276,11 +280,12 @@ impl Dispatch<xdg_surface::XdgSurface, wl_surface::WlSurface> for Client {
     fn event(c: &mut Self, xdg: &xdg_surface::XdgSurface, event: xdg_surface::Event, surface: &wl_surface::WlSurface, _: &Connection, qh: &QueueHandle<Self>) {
         if let xdg_surface::Event::Configure { serial } = event {
             xdg.ack_configure(serial);
+            let (w, h) = c.asked.filter(|&(w, h)| c.follows && w > 0 && h > 0).unwrap_or((WIDTH, HEIGHT));
             let file = tempfile::tempfile().unwrap();
-            let size = WIDTH * HEIGHT * 4;
+            let size = w * h * 4;
             file.set_len(size as u64).unwrap();
             let pool = c.shm.as_ref().unwrap().create_pool(file.as_fd(), size, qh, ());
-            let buffer = pool.create_buffer(0, WIDTH, HEIGHT, WIDTH * 4, wl_shm::Format::Xrgb8888, qh, ());
+            let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, qh, ());
             surface.attach(Some(&buffer), 0, 0);
             surface.commit();
         }
@@ -302,8 +307,10 @@ delegate_noop!(Client: ignore wl_surface::WlSurface);
 
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Client {
     fn event(c: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let xdg_toplevel::Event::Close = event {
-            c.closes += 1;
+        match event {
+            xdg_toplevel::Event::Close => c.closes += 1,
+            xdg_toplevel::Event::Configure { width, height, .. } => c.asked = Some((width, height)),
+            _ => {}
         }
     }
 }
@@ -398,6 +405,14 @@ impl Window {
         self.sync(rig);
     }
 
+    /// From now on it draws at the size Olo asks, as a real app does.
+    pub(super) fn follow_sizes(&mut self, rig: &mut Rig) {
+        self.client.follows = true;
+        // (Its configure answered, then the buffer it drew taken in.)
+        self.sync(rig);
+        self.sync(rig);
+    }
+
     pub(super) fn resize(&mut self, rig: &mut Rig, width: i32, height: i32) {
         self._xdg.set_window_geometry(0, 0, width, height);
         self._surface.commit();
@@ -478,6 +493,59 @@ fn lock_cycle(rig: &mut Rig, start: impl FnOnce(&mut Rig), locked: impl FnOnce(&
     Window::roundtrip(rig, &connection, &mut queue, &mut client);
     assert!(!rig.state.lock.locked());
     assert!(rig.state.overview.is_none() && !rig.state.hints.active(), "an overlay survived unlock");
+}
+
+/// Locked, with a lock window on every display, as olo-lock covers them:
+/// the keyboard goes to the one on the first display that can be seen,
+/// where the password box is. The built-in panel turned down to dark
+/// passes it to the next, and brightened takes it back (typing went to
+/// the dark panel while the box was on the monitor: found on a laptop
+/// with a monitor, 2026-12-14).
+#[test]
+fn the_keyboard_goes_to_the_lock_on_a_display_that_can_be_seen() {
+    isolated("input_handler::touch_input_tests::the_keyboard_goes_to_the_lock_on_a_display_that_can_be_seen", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.attach("DP-1");
+        let (server, peer) = UnixStream::pair().unwrap();
+        let locker = rig.state.display_handle.insert_client(server, std::sync::Arc::new(ClientState::default())).unwrap();
+        rig.state.lock.use_test_locker(locker.id());
+        let connection = Connection::from_socket(peer).unwrap();
+        let mut queue = connection.new_event_queue();
+        let qh = queue.handle();
+        let mut client = Client { frame: true, ..Client::default() };
+        let _registry = connection.display().get_registry(&qh, ());
+        Window::roundtrip(&mut rig, &connection, &mut queue, &mut client);
+        Window::roundtrip(&mut rig, &connection, &mut queue, &mut client);
+        let lock = client.locker.as_ref().unwrap().lock(&qh, ());
+        let outputs: Vec<_> = client.outputs.values().map(|o| o.wl.clone()).collect();
+        let covers: Vec<_> = outputs
+            .iter()
+            .map(|wl| {
+                let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
+                let role = lock.get_lock_surface(&surface, wl, &qh, ());
+                (surface, role)
+            })
+            .collect();
+        Window::roundtrip(&mut rig, &connection, &mut queue, &mut client);
+        assert!(rig.state.lock.locked());
+        // Which display's lock window has the keyboard.
+        let typed_on = |rig: &Rig| {
+            let focus = rig.state.seat.get_keyboard().unwrap().current_focus();
+            let Some(crate::focus::KeyboardFocusTarget::Surface(s)) = focus else { return None };
+            rig.state.space.outputs().find(|o| rig.state.lock.surface_for(o) == Some(&s)).map(|o| o.name())
+        };
+        assert_eq!(typed_on(&rig).as_deref(), Some("DSI-1"));
+        rig.state.set_brightness(0.0);
+        let now = typed_on(&rig);
+        assert!(now.is_some() && now.as_deref() != Some("DSI-1"), "the dark panel kept the keyboard: {now:?}");
+        rig.state.set_brightness(0.6);
+        assert_eq!(typed_on(&rig).as_deref(), Some("DSI-1"));
+        drop(covers);
+        lock.unlock_and_destroy();
+        Window::roundtrip(&mut rig, &connection, &mut queue, &mut client);
+        assert!(!rig.state.lock.locked());
+    });
 }
 
 fn lock_by_shortcut(rig: &mut Rig, key: u32) {

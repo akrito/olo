@@ -96,6 +96,9 @@ pub struct WaylandWindowState {
     layer_shell: Option<crate::LayerShellOptions>,
     /// Olo: a lock surface's (`WindowKind::SessionLock`).
     lock_surface: Option<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1>,
+    /// Olo: the output a lock surface covers (its window is closed when
+    /// that output goes).
+    lock_output: Option<ObjectId>,
     acknowledged_first_configure: bool,
     pub surface: wl_surface::WlSurface,
     decoration: Option<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1>,
@@ -424,6 +427,7 @@ impl WaylandWindowState {
             layer_surface,
             layer_shell: options.layer_shell.clone(),
             lock_surface: None,
+            lock_output: None,
             acknowledged_first_configure: false,
             surface,
             decoration,
@@ -677,7 +681,10 @@ impl WaylandWindow {
         if let Some((lock, output)) = session_lock {
             let lock_surface = lock.get_lock_surface(&surface, &output, &globals.qh, surface.id());
             let made = Self::finish(handle, globals, gpu_context, client, params, appearance, loop_handle, signal, surface, None, None, None, None, (scale, displays))?;
-            made.0.0.state.borrow_mut().lock_surface = Some(lock_surface);
+            let mut state = made.0.0.state.borrow_mut();
+            state.lock_surface = Some(lock_surface);
+            state.lock_output = Some(output.id());
+            drop(state);
             return Ok(made);
         }
         // Olo: a layer surface (Deskbar, the desktop, notifications, an
@@ -984,6 +991,11 @@ impl WaylandWindowStatePtr {
     }
 
     /// Olo: a lock surface's size (its output's), to acknowledge and draw.
+    /// Olo: the output this lock surface covers, if it is one.
+    pub fn lock_output(&self) -> Option<ObjectId> {
+        self.state.borrow().lock_output.clone()
+    }
+
     pub fn handle_lock_surface_event(&self, event: ext_session_lock_surface_v1::Event) {
         if let ext_session_lock_surface_v1::Event::Configure { serial, width, height } = event {
             let to = size(px(width as f32), px(height as f32));
@@ -2119,7 +2131,12 @@ impl PlatformWindow for WaylandWindow {
             _ => None,
         };
         state.display.as_ref().or_else(only).map(|(id, display)| {
-            Rc::new(WaylandDisplay { id: id.clone(), name: display.name.clone(), bounds: if display.logical.is_some() { display.bounds_in_points() } else { display.bounds.to_pixels(state.scale) } })
+            Rc::new(WaylandDisplay {
+                id: id.clone(),
+                name: display.name.clone(),
+                bounds: if display.logical.is_some() { display.bounds_in_points() } else { display.bounds.to_pixels(state.scale) },
+                arrival: display.arrival,
+            })
                 as Rc<dyn PlatformDisplay>
         })
     }

@@ -181,6 +181,27 @@ pub struct Placement {
     /// on another connector too), if it was known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_key: Option<String>,
+    /// The display it left (switched off, unplugged, under the lid) and
+    /// its workspace there, by `display_key`: it goes back when that
+    /// display does, after a reload too (`windows_back_home`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<(String, u32)>,
+    /// While away: the frame it had on that display (connector, the
+    /// display's usable area, the frame), so it goes back at its own size
+    /// rather than the one a smaller screen cut it down to; and whether it
+    /// was moved by hand meanwhile, so it stays where it was put.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<crate::shell::tiling::Left>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moved: bool,
+    /// Zoomed to fill its display, and the frame Restore goes back to
+    /// (x, y, width, height): so again after a reload, rather than a
+    /// window of the display's size that a display coming back leaves at
+    /// that size.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub zoomed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pre_zoom: Option<(i32, i32, i32, i32)>,
     /// Floated over auto-tiled windows (true) or tiled (false) by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floating: Option<bool>,
@@ -324,7 +345,7 @@ pub const DISPLAY_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
 pub const CHECK_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
 
 impl<B: Backend + 'static> AnvilState<B> {
-    fn placement_of(&self, w: &WindowElement, focused: Option<&WlSurface>) -> Option<Placement> {
+    pub(crate) fn placement_of(&self, w: &WindowElement, focused: Option<&WlSurface>) -> Option<Placement> {
         let meta = w.meta();
         let app_id = w.app_id();
         // (Picture in picture opens in its corner, and its title, its
@@ -356,6 +377,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         let (tile, part) = Self::tile_state(w);
         let to_part = Self::part_zoomed(w);
         let own_frame = to_part.and_then(|_| self.own_frame(w)).map(|r| (r.loc.x, r.loc.y, r.size.w, r.size.h));
+        // (A zoom along one axis or to a part is kept as those.)
+        let zoomed = to_part.is_none() && Self::zoomed_axis(w).is_none() && self.is_zoomed(w);
+        let pre_zoom = zoomed.then(|| Self::pre_zoom(w)).flatten().map(|r| (r.loc.x, r.loc.y, r.size.w, r.size.h));
         // (Before the decoration is borrowed below: the geometry borrows it.)
         let screen = self.screen_of(w);
         let screen_key = self.display_of(w).map(|o| crate::desktop::display_key(&o));
@@ -389,6 +413,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             client: meta.owner.borrow().as_ref().map(|(_, c)| c.clone()),
             screen,
             screen_key,
+            away: meta.away.borrow().clone(),
+            left: meta.away.borrow().as_ref().and_then(|_| crate::shell::tiling::trip_left(w)),
+            moved: meta.away.borrow().is_some() && meta.moved_on_purpose.get(),
+            zoomed,
+            pre_zoom,
             key: restore_key(w),
             window_name: w.save_window_name(),
             bundle: self.bundles.save_tab(w.id()).map(Box::new),
@@ -807,6 +836,11 @@ impl<B: Backend + 'static> AnvilState<B> {
         window.meta().on_top.set(p.on_top);
         window.meta().all_workspaces.set(p.all_workspaces);
         window.meta().scratch.set(p.scratch);
+        // (Its home while that display is away, as before the reload.)
+        if p.away.is_some() {
+            window.meta().away.replace(p.away.clone());
+            window.meta().moved_on_purpose.set(p.moved);
+        }
         window.decoration().tab_offset = p.tab_offset;
         // A window of an app started again is another window that only
         // has the same title ("Untitled 2"): its place, not a group it
@@ -833,6 +867,16 @@ impl<B: Backend + 'static> AnvilState<B> {
         let its_display = self.saved_display(&p).is_some_and(|o| self.display_of(&window).as_ref() == Some(&o));
         if !in_tile && (!self.own_size(&window) || !same_size || !its_display) {
             self.refit(&window);
+        }
+        // Zoomed again, Restore going back to the frame it had.
+        if p.zoomed && !in_tile {
+            let pre = p.pre_zoom.map(|(x, y, w, h)| smithay::utils::Rectangle::new(Point::from((x, y)) + self.saved_shift(&p), (w, h).into()));
+            self.zoom_restored(&window, pre);
+        }
+        // The trip it was on, after its zoom: the arrangement it goes back
+        // to with its display is the one it has now, zoomed or not.
+        if let Some(left) = p.left.as_ref().filter(|_| p.away.is_some()) {
+            Self::restore_trip(&window, left);
         }
         meta.restored_focus.set(p.focused.then(std::time::Instant::now));
         // Its app came back on its own (the same process on a new

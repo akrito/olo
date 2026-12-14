@@ -3071,6 +3071,9 @@ Plafonner les données non écrites en mémoire
 Caps Lock is another Control key
 Utiliser Verr. Maj comme touche Contrôle
 
+{} is switched off.
+{} est éteint.
+
 Capture Client Requests Again
 Capturer à nouveau les requêtes des clients
 

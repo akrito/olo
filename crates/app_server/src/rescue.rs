@@ -289,16 +289,32 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.hints.close();
         let real = self.settings.clone();
         let workspace = real.workspace_count.max(1);
-        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
-        let before = before.unwrap_or_else(|| outputs.iter().map(|o| (display_key(o), self.showing(o))).collect());
+        let shown: Vec<Output> = self.space.outputs().cloned().collect();
+        let before = before.unwrap_or_else(|| shown.iter().map(|o| (display_key(o), self.showing(o))).collect());
         // On the built-in display, if there's one.
-        let main = outputs.iter().find(|o| crate::power::is_internal(&o.name())).or(outputs.first()).map(display_key);
-        // Its preferred mode first, and the scale for it.
-        for o in &outputs {
+        let main = shown.iter().find(|o| crate::power::is_internal(&o.name())).or(shown.first()).map(display_key);
+        // Every display lights in Rescue (each on its own, none switched
+        // off or mirroring: `safe`), so each has its preferred mode first,
+        // and the scale for it: one switched off with an odd mode saved
+        // too.
+        let lighting: Vec<Output> = self.space.outputs().chain(self.mirrors.iter()).cloned().collect();
+        for o in &lighting {
             self.set_rescue_mode(o, None);
         }
-        let scales: Vec<(String, f64)> = outputs.iter().filter_map(|o| Some((display_key(o), o.current_mode().map(|m| safe_scale(m.size.w, m.size.h))?))).collect();
+        let scales: Vec<(String, f64)> = lighting.iter().filter_map(|o| Some((display_key(o), o.current_mode().map(|m| safe_scale(m.size.w, m.size.h))?))).collect();
         self.apply_settings(safe(&real, main, &scales, workspace));
+        // A display that lit only now (switched off, or mirroring, until
+        // Rescue's settings) joined the desktop after the others had
+        // their scale: Rescue's for it too.
+        let lit: Vec<Output> = self.space.outputs().filter(|o| !shown.contains(o)).cloned().collect();
+        for o in &lit {
+            self.apply_output_settings(o);
+        }
+        if !lit.is_empty() {
+            let pointer = self.pointer.current_location();
+            crate::shell::fixup_positions(&mut self.space, &self.settings.display, pointer);
+        }
+        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
         for o in &outputs {
             // Every window put away: a workspace of nothing.
             self.switch_workspace_on(o, workspace);

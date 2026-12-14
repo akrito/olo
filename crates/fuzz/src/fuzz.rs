@@ -391,7 +391,7 @@ impl Fuzz {
         Ok(self
             .outputs_info()?
             .into_iter()
-            .filter(|o| o.mirror_of.is_none())
+            .filter(|o| o.in_desktop())
             .filter_map(|o| {
                 let m = o.current_mode?;
                 let s = if o.scale > 0.0 { o.scale } else { 1.0 };

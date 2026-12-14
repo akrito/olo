@@ -323,14 +323,16 @@ impl<B: Backend + 'static> AnvilState<B> {
         Ok((client.id(), gone))
     }
 
-    /// While locked, keyboard input may only reach a lock surface.
+    /// While locked, keyboard input may only reach a lock surface: the
+    /// one the lock screen asks for the password on (`lock_target`).
     pub fn lock_guard_focus(&mut self) {
         if !self.lock.locked {
             return;
         }
         let keyboard: KeyboardHandle<Self> = self.seat.get_keyboard().unwrap();
+        let wanted = self.lock_target(self.pointer.current_location());
         let ok = keyboard.current_focus().is_some_and(|f| match &f {
-            KeyboardFocusTarget::Surface(s) => self.lock.surfaces().any(|l| l == s),
+            KeyboardFocusTarget::Surface(s) => self.lock.surfaces().any(|l| l == s) && wanted.as_ref().is_none_or(|w| w == s),
             _ => false,
         });
         if !ok {
@@ -339,10 +341,17 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    /// The lock surface on the output under `pos` (or any).
+    /// The lock surface that takes the keyboard: the one on the first
+    /// display that can be seen, where the lock screen puts its password
+    /// box (olo-lock takes the first of `output_infos` in the desktop and
+    /// not `dark`). A built-in panel turned down to dark had the keyboard
+    /// while the box was on the monitor (found on a laptop with a
+    /// monitor, 2026-12-14). With none to be seen: the one on the output
+    /// under `pos`, or any.
     pub fn lock_target(&self, pos: Point<f64, Logical>) -> Option<WlSurface> {
+        let seen = self.space.outputs().filter(|o| !self.dark_anyway(o)).find_map(|o| self.lock.surface_for(o));
         let output = self.space.output_under(pos).next().cloned();
-        output.as_ref().and_then(|o| self.lock.surface_for(o)).or_else(|| self.space.outputs().find_map(|o| self.lock.surface_for(o))).cloned()
+        seen.or_else(|| output.as_ref().and_then(|o| self.lock.surface_for(o))).or_else(|| self.space.outputs().find_map(|o| self.lock.surface_for(o))).cloned()
     }
 
     /// The lock surface under `pos`, for the pointer.

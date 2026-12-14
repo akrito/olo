@@ -15,6 +15,8 @@ pub(crate) struct WaylandDisplay {
     pub id: ObjectId,
     pub name: Option<String>,
     pub bounds: Bounds<Pixels>,
+    /// Olo: [`super::client::Output::arrival`].
+    pub arrival: u64,
 }
 
 impl Hash for WaylandDisplay {
@@ -39,5 +41,9 @@ impl PlatformDisplay for WaylandDisplay {
 
     fn name(&self) -> Option<String> {
         self.name.clone()
+    }
+
+    fn arrival(&self) -> u64 {
+        self.arrival
     }
 }

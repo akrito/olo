@@ -349,7 +349,7 @@ pub fn person_workspaces() -> Result<Vec<(String, u32, String)>, String> {
         Reply::Outputs { outputs } => outputs,
         _ => Vec::new(),
     };
-    let mut displays: Vec<&olo_protocol::OutputInfo> = outputs.iter().filter(|o| o.mirror_of.is_none()).collect();
+    let mut displays: Vec<&olo_protocol::OutputInfo> = outputs.iter().filter(|o| o.in_desktop()).collect();
     displays.sort_by_key(|o| o.position);
     let mut out = Vec::new();
     for d in displays {

@@ -462,7 +462,9 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
                 },
                 true,
             ),
-            (Hidden::ScreenOff, |rig, _, _, on| rig.state.set_output_on(&rig.panels[0].clone(), !on), false),
+            (Hidden::ScreenOff, |rig, _, _, on| {
+                rig.state.set_output_on(&rig.panels[0].clone(), !on);
+            }, false),
         ];
         let mut serial = 3;
         for (why, change, by_frame) in breaks {

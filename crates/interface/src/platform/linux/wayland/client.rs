@@ -176,9 +176,19 @@ pub struct InProgressOutput {
     refresh_mhz: i32,
     logical_position: Option<(i32, i32)>,
     logical_size: Option<(i32, i32)>,
+    /// Olo: when this connection first heard of it ([`Output::arrival`]).
+    arrival: u64,
 }
 
+/// Olo: the next display's [`Output::arrival`].
+static NEXT_ARRIVAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 impl InProgressOutput {
+    /// A display just offered, numbered as it arrives.
+    fn arrived() -> Self {
+        InProgressOutput { arrival: NEXT_ARRIVAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed), ..Self::default() }
+    }
+
     fn complete(&self) -> Option<Output> {
         if let Some((position, size)) = self.position.zip(self.size) {
             let scale = self.scale.unwrap_or(1);
@@ -191,6 +201,7 @@ impl InProgressOutput {
                 transform: self.transform,
                 refresh_mhz: self.refresh_mhz,
                 logical: self.logical_position.zip(self.logical_size).map(|((x, y), (w, h))| [x, y, w, h]),
+                arrival: self.arrival,
             })
         } else {
             None
@@ -216,6 +227,10 @@ pub struct Output {
     /// as xdg-output says: at a fractional scale, not its mode over the
     /// whole number wl_output gives.
     pub logical: Option<[i32; 4]>,
+    /// Olo: a number given as this connection first heard of it, never
+    /// given again: a display unplugged and plugged back in is a new one,
+    /// whatever its name.
+    pub arrival: u64,
 }
 
 impl Output {
@@ -326,6 +341,12 @@ pub(crate) struct WaylandClientState {
     /// Olo: the outputs themselves, for a layer surface to sit on one.
     wl_outputs: FxHashMap<ObjectId, wl_output::WlOutput>,
     in_progress_outputs: FxHashMap<ObjectId, InProgressOutput>,
+    /// Olo: each output by its registry name, to forget it when the
+    /// compositor removes it (a display unplugged).
+    output_globals: FxHashMap<u32, ObjectId>,
+    /// Olo: each output's xdg_output (its size in points), destroyed with
+    /// it when the compositor removes it.
+    xdg_outputs: FxHashMap<ObjectId, zxdg_output_v1::ZxdgOutputV1>,
     keyboard_layout: LinuxKeyboardLayout,
     keymap_state: Option<xkb::State>,
     compose_state: Option<xkb::compose::State>,
@@ -817,6 +838,7 @@ impl WaylandClient {
         #[allow(clippy::mutable_key_type)]
         let mut in_progress_outputs = FxHashMap::default();
         let mut wl_outputs = Vec::new();
+        let mut output_globals = FxHashMap::default();
         globals.contents().with_list(|list| {
             for global in list {
                 match &global.interface[..] {
@@ -825,7 +847,8 @@ impl WaylandClient {
                     }
                     "wl_output" => {
                         let output = globals.registry().bind::<wl_output::WlOutput, _, _>(global.name, wl_output_version(global.version), &qh, ());
-                        in_progress_outputs.insert(output.id(), InProgressOutput::default());
+                        in_progress_outputs.insert(output.id(), InProgressOutput::arrived());
+                        output_globals.insert(global.name, output.id());
                         wl_outputs.push(output);
                     }
                     _ => {}
@@ -854,9 +877,11 @@ impl WaylandClient {
         let seat = seat.unwrap();
         let globals = Globals::new(globals, common.foreground_executor.clone(), qh.clone(), seat.clone());
         // Olo: each display's size in points, read with the rest below.
+        #[allow(clippy::mutable_key_type)]
+        let mut xdg_outputs = FxHashMap::default();
         if let Some(manager) = &globals.xdg_output_manager {
             for output in &wl_outputs {
-                manager.get_xdg_output(output, &qh, output.id());
+                xdg_outputs.insert(output.id(), manager.get_xdg_output(output, &qh, output.id()));
             }
         }
 
@@ -893,6 +918,8 @@ impl WaylandClient {
             outputs: FxHashMap::default(),
             wl_outputs: FxHashMap::default(),
             in_progress_outputs,
+            output_globals,
+            xdg_outputs,
             windows: FxHashMap::default(),
             common,
             keyboard_layout: LinuxKeyboardLayout::new(UNKNOWN_KEYBOARD_LAYOUT_NAME),
@@ -964,12 +991,12 @@ impl WaylandClient {
 
 impl LinuxClient for WaylandClient {
     fn displays(&self) -> Vec<Rc<dyn PlatformDisplay>> {
-        self.0.borrow().outputs.iter().map(|(id, output)| Rc::new(WaylandDisplay { id: id.clone(), name: output.name.clone(), bounds: output.bounds_in_points() }) as Rc<dyn PlatformDisplay>).collect()
+        self.0.borrow().outputs.iter().map(|(id, output)| Rc::new(WaylandDisplay { id: id.clone(), name: output.name.clone(), bounds: output.bounds_in_points(), arrival: output.arrival }) as Rc<dyn PlatformDisplay>).collect()
     }
 
     fn display(&self, id: DisplayId) -> Option<Rc<dyn PlatformDisplay>> {
         self.0.borrow().outputs.iter().find_map(|(object_id, output)| {
-            (object_id.protocol_id() == id.0).then(|| Rc::new(WaylandDisplay { id: object_id.clone(), name: output.name.clone(), bounds: output.bounds_in_points() }) as Rc<dyn PlatformDisplay>)
+            (object_id.protocol_id() == id.0).then(|| Rc::new(WaylandDisplay { id: object_id.clone(), name: output.name.clone(), bounds: output.bounds_in_points(), arrival: output.arrival }) as Rc<dyn PlatformDisplay>)
         })
     }
 
@@ -1275,15 +1302,46 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                 "wl_output" => {
                     let output = registry.bind::<wl_output::WlOutput, _, _>(name, wl_output_version(version), qh, ());
 
-                    state.in_progress_outputs.insert(output.id(), InProgressOutput::default());
+                    state.in_progress_outputs.insert(output.id(), InProgressOutput::arrived());
+                    state.output_globals.insert(name, output.id());
                     if let Some(manager) = &state.globals.xdg_output_manager {
-                        manager.get_xdg_output(&output, qh, output.id());
+                        let xdg = manager.get_xdg_output(&output, qh, output.id());
+                        state.xdg_outputs.insert(output.id(), xdg);
                     }
                 }
                 _ => {}
             },
-            wl_registry::Event::GlobalRemove { name: _ } => {
-                // TODO: handle global removal
+            // Olo: a display unplugged. It is forgotten, and a lock
+            // surface covering it is closed, so the lock covers it again
+            // when it comes back (it comes as a new output, often under
+            // the same name: kept, the lock thought it covered and drew
+            // nothing there, 2026-12-13).
+            wl_registry::Event::GlobalRemove { name } => {
+                let Some(id) = state.output_globals.remove(&name) else { return };
+                state.in_progress_outputs.remove(&id);
+                state.outputs.remove(&id);
+                if let Some(xdg) = state.xdg_outputs.remove(&id) {
+                    xdg.destroy();
+                }
+                if let Some(output) = state.wl_outputs.remove(&id)
+                    && output.version() >= 3
+                {
+                    output.release();
+                }
+                let covering: Vec<_> = state.windows.values().filter(|w| w.lock_output().as_ref() == Some(&id)).cloned().collect();
+                let locked = state.session_lock.is_some();
+                drop(state);
+                for window in covering {
+                    window.close();
+                }
+                if locked {
+                    session_lock_event(crate::SessionLockEvent::Outputs);
+                }
+                let displays_changed = client.borrow_mut().common.callbacks.displays_changed.take();
+                if let Some(mut f) = displays_changed {
+                    f();
+                    client.borrow_mut().common.callbacks.displays_changed = Some(f);
+                }
             }
             _ => {}
         }

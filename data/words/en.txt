@@ -8043,6 +8043,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{} is switched off.
 {} is the host’s own address: it isn’t opened here.
 {} is there already.
 {} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.

@@ -3055,6 +3055,9 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Caps Lock을 Control 키로 사용
 
+{} is switched off.
+{}이(가) 꺼져 있습니다.
+
 Capture Client Requests Again
 클라이언트 요청 다시 기록
 

@@ -464,10 +464,16 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// toward new ones (see `night`).
     pub white_point: Option<[f64; 3]>,
     pub night_fade: Option<crate::night::Fade>,
-    /// Screens that mirror another (out of the Space; see `desktop`).
+    /// Screens out of the Space (see `desktop`): those that mirror
+    /// another, and those switched off.
     pub mirrors: Vec<Output>,
     /// Built-in displays temporarily removed while the lid is closed.
     pub lid_hidden: Vec<Output>,
+    /// Screens switched off (`OutputConfig::enabled`), among `mirrors`.
+    pub displays_off: Vec<Output>,
+    /// Displays set to Off that couldn't be switched off when last asked:
+    /// lit, and in the desktop.
+    pub off_failed: Vec<Output>,
     /// Layer surfaces that came before any display (`new_layer_surface`),
     /// put on the main one when it comes (`displays_changed`).
     pub homeless_layers: Vec<smithay::desktop::LayerSurface>,
@@ -1919,6 +1925,8 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             night_fade: None,
             mirrors: Vec::new(),
             lid_hidden: Vec::new(),
+            displays_off: Vec::new(),
+            off_failed: Vec::new(),
             homeless_layers: Vec::new(),
             desktop_shown: Vec::new(),
             arranged: Vec::new(),
@@ -2278,9 +2286,18 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
 }
 
 pub fn update_primary_scanout_output(space: &Space<WindowElement>, output: &Output, dnd_icon: &Option<DndIcon>, cursor_status: &CursorImageStatus, render_element_states: &RenderElementStates) {
+    // A window's frame callbacks come from its primary display. The default
+    // comparison keeps the one of higher refresh, which kept a monitor
+    // switched off (out of the desktop, drawing nothing) over the panel the
+    // window moved to: its callbacks came only from the once-a-second
+    // fallback, and every key took up to a second to show (found on a
+    // laptop with a 100 Hz monitor, 2026-12-14). A display out of the
+    // desktop gives way to the one drawing the window.
     space.elements().for_each(|window| {
         window.with_surfaces(|surface, states| {
-            update_surface_primary_scanout_output(surface, output, states, None, render_element_states, default_primary_scanout_output_compare);
+            update_surface_primary_scanout_output(surface, output, states, None, render_element_states, |current, current_state, next, next_state| {
+                if space.output_geometry(current).is_none() { next } else { default_primary_scanout_output_compare(current, current_state, next, next_state) }
+            });
         });
     });
     // A layer surface belongs to one display, and only that display's pass
@@ -2426,8 +2443,11 @@ pub trait Backend {
     fn set_displays_on(&mut self, _on: bool) {}
     /// Turn one screen off, or back on: the built-in panel at the bottom
     /// of its brightness. It stays the display it was (its windows where
-    /// they are); nothing is drawn on it meanwhile.
-    fn set_output_on(&mut self, _output: &Output, _on: bool) {}
+    /// they are); nothing is drawn on it meanwhile. False if it couldn't
+    /// be switched off: it is still on, and drawn on as before.
+    fn set_output_on(&mut self, _output: &Output, _on: bool) -> bool {
+        true
+    }
     /// Scale the screens' gamma ramps by these red, green, blue gains
     /// (night light; `[1.0; 3]` is neutral).
     fn set_white_point(&mut self, _gains: [f64; 3]) {}

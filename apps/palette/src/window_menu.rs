@@ -181,10 +181,10 @@ pub fn learn(ask: Ask, proxy: Proxy) {
             Ok(Reply::Outputs { outputs }) => outputs,
             _ => Vec::new(),
         };
-        let displays = outputs.iter().filter(|o| o.mirror_of.is_none()).count().max(1);
+        let displays = outputs.iter().filter(|o| o.in_desktop()).count().max(1);
         let display = w.output.as_deref().and_then(|o| olo_protocol::display_number(&outputs, o));
         let others =
-            outputs.iter().filter(|o| o.mirror_of.is_none() && Some(&o.name) != w.output.as_ref()).filter_map(|o| Some((o.name.clone(), olo_protocol::display_number(&outputs, &o.name)?))).collect();
+            outputs.iter().filter(|o| o.in_desktop() && Some(&o.name) != w.output.as_ref()).filter_map(|o| Some((o.name.clone(), olo_protocol::display_number(&outputs, &o.name)?))).collect();
         let (keys, app_floats, app_workspace, app_pin) = match c.request(&Request::GetSettings) {
             Ok(Reply::Settings { settings }) => {
                 (settings.keyboard.profile, !w.app_id.is_empty() && settings.tiling.floating_apps.contains(&w.app_id), settings.tiling.app_workspace(&w.app_id), settings.tiling.app_pin(&w.app_id))

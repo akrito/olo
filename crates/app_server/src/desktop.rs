@@ -525,6 +525,10 @@ pub fn update_entry(entry: &mut OutputConfig, config: &OutputConfig) {
     if let Some(m) = &config.mirror {
         entry.mirror = (!m.is_empty()).then(|| m.clone());
     }
+    // (Kept only when off: on is the default.)
+    if let Some(on) = config.enabled {
+        entry.enabled = (!on).then_some(false);
+    }
     // The panel's corrections; Unknown, Unknown and Auto give it back
     // to Olo's own.
     if let Some(s) = config.subpixel {
@@ -589,18 +593,18 @@ fn keep_brightness(settings: &mut Settings, current: &Settings) {
     }
 }
 
-/// Older clients omit the sensor choices in SetSettings. Only
+/// Older clients omit the sensor choices and Off in SetSettings. Only
 /// ConfigureOutput and the brightness controls change them.
 fn keep_sensor_choices(settings: &mut Settings, current: &Settings) {
     for config in settings.display.outputs.values_mut() {
-        (config.auto_rotate, config.auto_brightness, config.light_bias) = (None, None, None);
+        (config.auto_rotate, config.auto_brightness, config.light_bias, config.enabled) = (None, None, None, None);
     }
     for (key, own) in &current.display.outputs {
-        if (own.auto_rotate, own.auto_brightness, own.light_bias) == (None, None, None) {
+        if (own.auto_rotate, own.auto_brightness, own.light_bias, own.enabled) == (None, None, None, None) {
             continue;
         }
         let config = settings.display.outputs.entry(key.clone()).or_default();
-        (config.auto_rotate, config.auto_brightness, config.light_bias) = (own.auto_rotate, own.auto_brightness, own.light_bias);
+        (config.auto_rotate, config.auto_brightness, config.light_bias, config.enabled) = (own.auto_rotate, own.auto_brightness, own.light_bias, own.enabled);
     }
 }
 
@@ -2125,11 +2129,16 @@ impl<B: Backend + 'static> AnvilState<B> {
         // Undocking while shut must leave a destination for the departing
         // monitor's windows, fullscreen slot and layers.
         if !self.lid_hidden.is_empty() && self.space.outputs().all(|o| o == gone) {
-            if self.mirrors.is_empty() {
+            // The last desktop may still have an outside mirror. A monitor
+            // set to Off is no mirror: it stays off, never given the
+            // windows (a review of #69), and with no mirror the panels
+            // come back.
+            let mirroring: Vec<Output> = self.mirrors.iter().filter(|o| !self.displays_off.contains(o)).cloned().collect();
+            if mirroring.is_empty() {
                 self.restore_panels();
             } else {
-                // The last desktop may still have an outside mirror.
-                for output in std::mem::take(&mut self.mirrors) {
+                for output in mirroring {
+                    self.mirrors.retain(|o| *o != output);
                     crate::render::set_mirror_source(&output, None);
                     crate::shell::map_beside_desktop(&mut self.space, &output);
                 }
@@ -2152,7 +2161,12 @@ impl<B: Backend + 'static> AnvilState<B> {
             // A second monitor can leave before the lid opens. Keep the
             // original panel and workspace through that move, including
             // when the outside monitor goes back to mirroring the panel.
-            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home));
+            // So too for a display switched off: it comes back, and a
+            // second one going off meanwhile isn't the window's home.
+            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| {
+                self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home)
+                    || self.displays_off.iter().any(|o| o != gone && display_key(o) == *home)
+            });
             if w.meta().moved_on_purpose.replace(false) || !returning {
                 *w.meta().away.borrow_mut() = Some((key.clone(), ws));
             }
@@ -2184,9 +2198,24 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Move directly to a display that will remain on the desktop. None
     /// of the other panels under the same lid can be a destination.
     pub fn sync_lid_layout(&mut self) {
+        // (A monitor lit only while the panel was dimmed goes back to Off
+        // first: with the lid shut it isn't where the panels' windows go.)
+        if self.lid_closed() {
+            self.remap_mirrors();
+        }
         if self.lid_closed() && self.space.outputs().chain(&self.mirrors).any(|o| !is_internal(&o.name())) {
             let panels: Vec<_> = self.space.outputs().chain(&self.mirrors).filter(|o| is_internal(&o.name())).cloned().collect();
             if panels.is_empty() {
+                return;
+            }
+            // Where their windows go, found before anything is changed:
+            // with every monitor set to Off there is none, and the panels
+            // stay as they are (each one set to Off still listed in
+            // Display, and still switched off: a review of #69).
+            // (A monitor mirroring a panel is one: it gets a desktop of its
+            // own below.)
+            let mirrors_a_panel = |o: &Output| crate::render::mirror_source(o).is_some_and(|source| panels.contains(&source));
+            if !self.space.outputs().chain(&self.mirrors).any(|o| !is_internal(&o.name()) && (self.space.output_geometry(o).is_some() || mirrors_a_panel(o))) {
                 return;
             }
             // An outside mirror of a panel needs its own desktop first.
@@ -2246,27 +2275,45 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.apply_output_settings(&output);
             self.space.map_output(&output, (0, 0));
         } else {
-            if self.space.output_geometry(&output).is_some() {
-                self.display_leaving(&output);
-            }
-            self.clear_leftover_fullscreen(&output);
-            self.mirrors.retain(|o| *o != output);
-            self.lid_hidden.retain(|o| *o != output);
-            crate::render::set_mirror_source(&output, None);
-            self.space.unmap_output(&output);
-            self.space.refresh();
-            self.move_auto_layers(std::slice::from_ref(&output));
-            if let Some(id) = global.and_then(|g| g.0.borrow_mut().take()) {
-                self.display_handle.remove_global::<Self>(id);
-            }
+            self.test_display_gone(&output);
         }
         info!(output = name, plugged, "test screen plugged in or unplugged");
+        self.displays_settled();
+        Ok(())
+    }
+
+    /// A test screen unplugged, its windows and layers gone to the rest,
+    /// the rest not yet settled (`displays_settled`): several of them
+    /// leave as a whole card or dock does.
+    pub(crate) fn test_display_gone(&mut self, output: &Output) {
+        if self.space.output_geometry(output).is_some() {
+            self.display_leaving(output);
+        }
+        self.clear_leftover_fullscreen(output);
+        self.mirrors.retain(|o| o != output);
+        self.lid_hidden.retain(|o| o != output);
+        crate::render::set_mirror_source(output, None);
+        self.space.unmap_output(output);
+        self.space.refresh();
+        self.move_auto_layers(std::slice::from_ref(output));
+        if let Some(id) = output.user_data().get::<OutputGlobal>().and_then(|g| g.0.borrow_mut().take()) {
+            self.display_handle.remove_global::<Self>(id);
+        }
+    }
+
+    /// After displays came or went (a connector, a whole card or dock, a
+    /// test screen): the rest placed again, mirroring and switching off
+    /// looked at again (a panel set to Off lights if nothing else is
+    /// lit), the main display followed, and windows back home. One way
+    /// for every path: a whole display adapter's removal skipped the
+    /// mirroring step, and a panel set to Off stayed dark with no
+    /// monitor left (a review of #69).
+    pub fn displays_settled(&mut self) {
         let pointer = self.pointer.current_location();
         crate::shell::fixup_positions(&mut self.space, &self.settings.display, pointer);
         self.apply_mirroring();
         self.follow_main_output();
         self.displays_changed();
-        Ok(())
     }
 
     /// Windows whose display was unplugged (`display_leaving`) back on it
@@ -2401,6 +2448,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                     rotation,
                     main: main.as_ref() == Some(o),
                     mirror_of: source.map(|s| s.name()),
+                    off: self.displays_off.contains(o),
+                    dark: self.dark_anyway(o),
                     // (In HDR: where SDR's white is, `power::sdr_level`.)
                     brightness: if crate::power::in_hdr(o) { Some(crate::power::sdr_level(crate::color::applied(o).sdr_nits)) } else { self.power.brightness_for(&o.name()) },
                     number: None,
@@ -2470,6 +2519,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         // Its saved workspace, switched to from the one it showed.
         let saved = self.showing.insert(key, was);
         self.apply_output_settings(output);
+        // Its saved Off (or mirroring), kept by who it is, not its port:
+        // known only now.
+        self.apply_mirroring();
         let pointer = self.pointer.current_location();
         fixup_positions(&mut self.space, &self.settings.display, pointer);
         self.rehome_windows();
@@ -2571,20 +2623,64 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     fn remap_mirrors(&mut self) -> bool {
         let all: Vec<Output> = self.space.outputs().chain(self.mirrors.iter()).cloned().collect();
+        // (A panel put dark by the brightness slider lights nothing
+        // whatever it is set to.)
+        let usable: Vec<Output> = all.iter().filter(|o| !self.dark_anyway(o)).cloned().collect();
         let display = &self.settings.display;
+        // Screens switched off (`OutputConfig::enabled`): out of the
+        // desktop as a mirror is, drawing nothing. Never every usable one:
+        // with none of those lit, the main display (else the first) stays
+        // on until another lights (the panel brightens, the monitor comes
+        // back), so unplugging the monitor never leaves every screen dark.
+        let mut off: Vec<Output> = all.iter().filter(|o| display.config(&display_key(o), &o.name()).is_some_and(|c| c.enabled == Some(false))).cloned().collect();
+        // (The lid shut: none lit. With every monitor Off it leaves no
+        // screen the person chose, and the computer sleeps as logind has
+        // it, whether the panel was dimmed before or after.)
+        if !self.lid_closed() && !usable.is_empty() && usable.iter().all(|o| off.contains(o)) {
+            // A monitor first (the main one, else the first), else a panel.
+            let main = |o: &&Output| display.is_main(&display_key(o), &o.name());
+            let external = |o: &&Output| !is_internal(&o.name());
+            let keep = usable.iter().filter(external).find(main).or_else(|| usable.iter().find(external)).or_else(|| usable.iter().find(main)).unwrap_or(&usable[0]).clone();
+            off.retain(|o| *o != keep);
+        }
         let wanted = |o: &Output| display.config(&display_key(o), &o.name()).and_then(|c| c.mirror.clone()).filter(|k| !k.is_empty());
         let mut sources: Vec<(Output, Option<Output>)> = Vec::new();
         for o in &all {
-            let source = wanted(o).and_then(|key| all.iter().find(|s| *s != o && (display_key(s) == key || s.name() == key) && wanted(s).is_none()).cloned());
+            // (One switched off mirrors nothing, and nothing mirrors it.)
+            let source = if off.contains(o) {
+                None
+            } else {
+                wanted(o).and_then(|key| all.iter().find(|s| *s != o && !off.contains(s) && (display_key(s) == key || s.name() == key) && wanted(s).is_none()).cloned())
+            };
             sources.push((o.clone(), source));
         }
         let mut changed = Vec::new();
+        self.off_failed.clear();
         for (o, source) in &sources {
-            if crate::render::mirror_source(o) == *source {
+            let (mut is_off, was_off) = (off.contains(o), self.displays_off.contains(o));
+            if crate::render::mirror_source(o) == *source && is_off == was_off {
                 continue;
             }
+            if is_off != was_off {
+                // One that can't be switched off stays lit, so it stays
+                // in the desktop (and under the lock screen, if locked):
+                // never out of it, showing its last frame.
+                if !self.set_output_on(o, !is_off) {
+                    warn!(output = o.name(), "a display set to Off couldn't be switched off: it stays on");
+                    self.off_failed.push(o.clone());
+                    off.retain(|x| x != o);
+                    is_off = false;
+                    if crate::render::mirror_source(o) == *source && !was_off {
+                        continue;
+                    }
+                }
+                info!(output = o.name(), off = is_off, "display switched off or on");
+            }
             crate::render::set_mirror_source(o, source.clone());
-            if source.is_some() {
+            if is_off {
+                self.ipc.refuse_shots_for(&o.name());
+            }
+            if source.is_some() || is_off {
                 // Its windows go as an unplugged display's do, and come
                 // back as it stops mirroring.
                 if self.space.outputs().any(|x| x == o) {
@@ -2598,7 +2694,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             info!(output = o.name(), mirrors = ?source.as_ref().map(|s| s.name()), "mirroring");
             changed.push(o.clone());
         }
-        self.mirrors = sources.into_iter().filter(|(_, s)| s.is_some()).map(|(o, _)| o).collect();
+        self.mirrors = sources.into_iter().filter(|(o, s)| s.is_some() || off.contains(o)).map(|(o, _)| o).collect();
+        self.displays_off = off;
+        // The built-in panel's backlight as the lid and its brightness
+        // have it too: one switched on again behind a closed lid stays dark.
+        self.sync_lid_panel();
         if changed.is_empty() {
             return false;
         }
@@ -2695,6 +2795,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn configure_output(&mut self, name: &str, mut config: OutputConfig) -> Result<(), String> {
         let output = self.space.outputs().chain(self.mirrors.iter()).find(|o| o.name() == name).cloned().ok_or_else(|| format!("no output named {name}"))?;
         let before = self.space.output_geometry(&output);
+        // What's saved, for a refusal to leave as it was.
+        let saved = self.settings.display.clone();
         // A choice in Preferences takes over immediately, including
         // while the accelerometer is waiting for its first stable reading.
         if config.rotation.is_some_and(|r| olo_protocol::ROTATIONS.contains(&r))
@@ -2704,6 +2806,45 @@ impl<B: Backend + 'static> AnvilState<B> {
             && self.sensor_panel().as_ref() == Some(&output)
         {
             config.auto_rotate = Some(false);
+        }
+        // Never the last display on switched off: it would come on anyway
+        // (`apply_mirroring`), and its saved "off" switch it off later,
+        // as soon as another is on.
+        // (Nor the last one lit: a panel dark at the bottom of its
+        // brightness doesn't count.)
+        if config.enabled == Some(false) && !self.space.outputs().any(|o| *o != output && !self.dark_anyway(o)) {
+            return Err(format!("{name} is the only display on, so it can't be switched off"));
+        }
+        // A mode it doesn't offer, or a varying refresh rate it can't do,
+        // is refused before anything changes.
+        if let Some(m) = &config.mode
+            && !output.modes().iter().any(|o| (o.size.w, o.size.h, o.refresh) == (m.width, m.height, m.refresh))
+        {
+            return Err(format!("{name} doesn't offer {}×{}", m.width, m.height));
+        }
+        if config.vrr == Some(true) && self.backend_data.vrr(&output).is_none() {
+            return Err(format!("{name} can't vary its refresh rate"));
+        }
+        // What the display is now, for a step that fails later to put
+        // back (`undo_configure`).
+        let was = (output.current_mode(), self.backend_data.vrr(&output));
+        // Switched off, it keeps its place and whether it's the main
+        // display, for when it's on again (with nothing saved, it would come
+        // back after the others, and the main display would have moved).
+        // Switched off, the whole arrangement is kept as it is: each
+        // display's place (where none is saved) for when it's on again,
+        // and which one is main. (Its neighbours' too: with nothing saved
+        // for them, a reload laid them out afresh, and it came back on
+        // the other side.)
+        if config.enabled == Some(false) && !self.displays_off.contains(&output) {
+            let main = self.main_output();
+            let shown: Vec<(Output, Point<i32, Logical>)> = self.space.outputs().filter_map(|o| Some((o.clone(), self.space.output_geometry(o)?.loc))).collect();
+            for (o, at) in shown {
+                self.settings.display.config_mut(&display_key(&o), &o.name()).position.get_or_insert((at.x, at.y));
+            }
+            if let Some(main) = main.filter(|_| self.settings.display.main.is_none()) {
+                self.settings.display.main = Some(display_key(&main));
+            }
         }
         // In Olo Rescue: the person's own settings, saved, applied as it
         // ends (the displays stay on Rescue's).
@@ -2719,6 +2860,26 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.tell_usable_areas();
             return Ok(());
         }
+        // Off asked for, with other changes or not: switched off first, on
+        // its own. Refused, nothing else is changed or kept (a new scale,
+        // mode, refresh or colour was applied, and stayed, before: a review
+        // of #69).
+        if config.enabled == Some(false) && !self.displays_off.contains(&output) {
+            let off = OutputConfig { enabled: Some(false), mirror: config.mirror.clone(), ..Default::default() };
+            update_entry(self.settings.display.config_mut(&display_key(&output), name), &off);
+            self.apply_mirroring();
+            // Couldn't: it stays on, and nothing the request changed is
+            // kept (not Off, nor the place and main role saved for its
+            // return), so it isn't tried again at the next start either.
+            if self.off_failed.contains(&output) {
+                self.settings.display = saved;
+                self.apply_mirroring();
+                save_settings(&self.settings);
+                self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+                self.tell_usable_areas();
+                return Err(format!("{name} couldn't be switched off, so it stays on"));
+            }
+        }
         if let Some(mode) = &config.mode {
             // Resolution goes through the backend (DRM, or headless for tests).
             let want = smithay::output::Mode { size: (mode.width, mode.height).into(), refresh: mode.refresh };
@@ -2726,7 +2887,9 @@ impl<B: Backend + 'static> AnvilState<B> {
                 if !output.modes().contains(&want) {
                     return Err(format!("{name} doesn't offer {}×{}", mode.width, mode.height));
                 }
-                self.backend_data.set_mode(&output, want)?;
+                if let Err(e) = self.backend_data.set_mode(&output, want) {
+                    return Err(self.undo_configure(&output, saved, was, e));
+                }
                 self.backend_data.reset_buffers(&output);
             }
             if crate::power::is_internal(name) {
@@ -2735,12 +2898,16 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
         }
         update_entry(self.settings.display.config_mut(&display_key(&output), name), &config);
-        if let Some(on) = config.vrr {
-            self.backend_data.set_vrr(&output, on)?;
+        if let Some(on) = config.vrr
+            && let Err(e) = self.backend_data.set_vrr(&output, on)
+        {
+            return Err(self.undo_configure(&output, saved, was, e));
         }
         let colors = config.color_mode.is_some() || config.hdr.is_some() || config.sdr_nits.is_some();
         if colors {
-            self.apply_color(&output)?;
+            if let Err(e) = self.apply_color(&output) {
+                return Err(self.undo_configure(&output, saved, was, e));
+            }
             if config.sdr_nits.is_some() {
                 self.sdr_white_set(&output);
                 // (Preferences' "Everything else's brightness" in HDR: the
@@ -2754,7 +2921,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.sensors.turned = None;
         }
         self.apply_output_settings(&output);
-        if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) {
+        if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) || config.enabled.is_some() {
             self.apply_mirroring();
             self.follow_sensors();
             // (A slide on a display that mirrors now ends.)
@@ -2775,6 +2942,35 @@ impl<B: Backend + 'static> AnvilState<B> {
         // (A slide on it of another size ends.)
         self.swipe_displays_changed();
         Ok(())
+    }
+
+    /// A step of a display's request failed after others were made (the
+    /// driver refused a mode, a refresh rate or colours): all of it taken
+    /// back, so the display is as it was (switched on again, if the
+    /// request had switched it off, its windows back with it), its
+    /// settings too, and `error` is the answer (a review of #69: the
+    /// display stayed off and its settings changed despite the error).
+    fn undo_configure(&mut self, output: &Output, saved: olo_protocol::DisplaySettings, (mode, vrr): (Option<smithay::output::Mode>, Option<bool>), error: String) -> String {
+        warn!(output = output.name(), error, "a display's request failed partway: taken back");
+        self.settings.display = saved;
+        if let Some(mode) = mode
+            && output.current_mode() != Some(mode)
+            && self.backend_data.set_mode(output, mode).is_ok()
+        {
+            self.backend_data.reset_buffers(output);
+        }
+        if let Some(on) = vrr
+            && self.backend_data.vrr(output) != Some(on)
+        {
+            let _ = self.backend_data.set_vrr(output, on);
+        }
+        let _ = self.apply_color(output);
+        self.apply_output_settings(output);
+        self.apply_mirroring();
+        save_settings(&self.settings);
+        self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+        self.tell_usable_areas();
+        error
     }
 
     /// A display's size changed (its mode, scale or rotation): the

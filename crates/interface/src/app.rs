@@ -77,6 +77,13 @@ pub fn display_names() -> Vec<Option<String>> {
     crate::display::display().display_names()
 }
 
+/// Every display's name and the number this program gave it as it
+/// arrived, in [`displays`]' order. A display unplugged and plugged back
+/// in under the same name comes with a new number (0 where none is kept).
+pub fn display_arrivals() -> Vec<(Option<String>, u64)> {
+    crate::display::display().display_arrivals()
+}
+
 /// The modifiers the compositor takes dmabufs of format `fourcc` with
 /// (empty: another program's pictures can't be shown from the GPU,
 /// `WindowCx::set_external_buffer`). Asked of the display thread once,

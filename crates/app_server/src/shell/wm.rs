@@ -733,6 +733,30 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
     }
 
+    /// The frame unzooming `window` goes back to, if it is kept.
+    pub fn pre_zoom(window: &WindowElement) -> Option<Rectangle<i32, Logical>> {
+        window.user_data().get::<PreZoom>().and_then(|p| *p.0.borrow())
+    }
+
+    /// A window back from a reload, zoomed as it was, `pre` the frame
+    /// Restore goes back to. Marked zoomed first, so `zoom_window` keeps
+    /// no frame of its own for Restore (it would take the frame the window
+    /// has now, a smaller screen's). One put away (on a workspace not
+    /// showing) is zoomed as it shows again (`refit_on_map`).
+    pub fn zoom_restored(&mut self, window: &WindowElement, pre: Option<Rectangle<i32, Logical>>) {
+        window.user_data().insert_if_missing(PreZoom::default);
+        window.user_data().insert_if_missing(ZoomedFrom::default);
+        *window.user_data().get::<PreZoom>().unwrap().0.borrow_mut() = pre;
+        *window.user_data().get::<ZoomedFrom>().unwrap().0.borrow_mut() = None;
+        let WindowSurface::Wayland(t) = window.0.underlying_surface();
+        t.with_pending_state(|state| state.states.set(xdg_toplevel::State::Maximized));
+        if self.space.element_location(window).is_some() {
+            self.zoom_window(window);
+        } else {
+            window.meta().refit_on_map.set(true);
+        }
+    }
+
     pub fn unzoom_window(&mut self, window: &WindowElement) {
         // Zoomed from a tile, or a place Tile All gave it: back there (its
         // own frame stays remembered, for Restore).

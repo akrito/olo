@@ -61,6 +61,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             if !self.space.outputs().chain(self.mirrors.iter()).any(|o| &o.name() == name) {
                 return Err(format!("no output {name}"));
             }
+            // (It draws no frame to take it from: the request would wait
+            // until it's back on, and then show what it wasn't asked for.)
+            if self.displays_off.iter().any(|o| &o.name() == name) {
+                return Err(format!("{name} is switched off"));
+            }
         } else {
             let at = self.pointer.current_location();
             shot.output = self.space.output_under(at).next().or_else(|| self.space.outputs().next()).map(|o| o.name());
@@ -71,6 +76,18 @@ impl<B: Backend + 'static> AnvilState<B> {
 }
 
 impl IpcState {
+    /// The shots waiting for `name`'s next frame refused: it was switched
+    /// off, and draws none until it's back on.
+    pub fn refuse_shots_for(&mut self, name: &str) {
+        let (theirs, rest) = std::mem::take(&mut self.pending_screenshots).into_iter().partition(|s: &Shot| s.output.as_deref() == Some(name));
+        self.pending_screenshots = rest;
+        for shot in theirs {
+            if let Some(conn) = shot.conn {
+                conn.send(&Reply::Error { message: format!("{name} was switched off") });
+            }
+        }
+    }
+
     /// The shots `output`'s frame should take.
     pub fn shots_for(&mut self, output: &Output) -> Vec<Shot> {
         let name = output.name();

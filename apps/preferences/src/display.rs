@@ -277,6 +277,24 @@ fn panel(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serve
             }
         });
     }
+    // Displays switched off: out of the arrangement, each with a way to
+    // its settings (Use as: to switch it on again).
+    for off in all.iter().filter(|o| o.off) {
+        let shown = st.selected.as_deref() == Some(&off.name);
+        let name = off.name.clone();
+        let pick = ui.on_click_view(move |v, cx| {
+            if let Some(st) = state_of(v) {
+                st.selected = Some(name.clone());
+                cx.notify();
+            }
+        });
+        ui.row(|ui| {
+            ui.note(olo_kit::tr!("{} is switched off.", shown_name(off, all)));
+            if !shown {
+                ui.button("Settings", pick);
+            }
+        });
+    }
 
     let Some(o) = outputs.iter().find(|o| st.selected.as_deref() == Some(&o.name)).cloned() else {
         return;
@@ -329,7 +347,7 @@ fn panel(ui: &mut Ui, outputs: &[OutputInfo], power: Option<&PowerStatus>, serve
 /// picks one, a drag moves it (snapped against the others when let go).
 fn map(ui: &mut Ui, all: &[OutputInfo], server: &Server, st: &State) {
     // Mirrors show another screen's picture: they aren't in the arrangement.
-    let placed: Vec<OutputInfo> = all.iter().filter(|o| o.mirror_of.is_none()).cloned().collect();
+    let placed: Vec<OutputInfo> = all.iter().filter(|o| o.mirror_of.is_none() && !o.off).cloned().collect();
     let names: Vec<String> = placed.iter().map(|o| shown_name(o, all)).collect();
     let selected = st.selected.clone();
     let drag = st.drag.clone();
@@ -468,9 +486,15 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
     let rotation_texts = vec![olo_kit::tr!("Standard").to_owned(), "90°".into(), "180°".into(), "270°".into()];
     // With other displays: extend the desktop, or show another display's
     // picture.
-    let sources: Vec<OutputInfo> = outputs.iter().filter(|x| x.name != o.name && x.mirror_of.is_none()).cloned().collect();
+    let sources: Vec<OutputInfo> = outputs.iter().filter(|x| x.name != o.name && x.mirror_of.is_none() && !x.off).cloned().collect();
     let mut uses: Vec<String> = vec![olo_kit::words::tr("Extended desktop").into()];
     uses.extend(sources.iter().map(|x| olo_kit::tr!("Mirror of {}", shown_name(x, outputs))));
+    // Last, switched off: out of the desktop, its windows on the others
+    // (offered only while another display is on to take them).
+    let others_on = outputs.iter().any(|x| x.name != o.name && !x.off);
+    if others_on {
+        uses.push(olo_kit::words::tr("Off").into());
+    }
     let uses = if outputs.len() > 1 { uses } else { Vec::new() };
     // (Every pop-up of the window one width, this box's and the panel's,
     // as wide as the widest of their choices, a mirror's too: two widths
@@ -479,7 +503,7 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
     // Line up Identify with the right edge of Use as. Leave room for the
     // main display note or checkbox beside the button.
     let mut field = field_width(names.iter().chain(&rate_texts).chain(&scale_texts).chain(&rotation_texts).chain(&uses)).max(panel_field);
-    if !uses.is_empty() && o.mirror_of.is_none() {
+    if !uses.is_empty() && o.mirror_of.is_none() && !o.off {
         let note = style::text_width(olo_kit::tr!("Main display: the desktop is here."), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL));
         let left = olo_kit::widgets::check_box_width("Make this the main display").max(m::TEXT_INSET + f32::from(note).ceil());
         let row = left + m::SPACING + olo_kit::widgets::button_width("Identify", false);
@@ -531,7 +555,7 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
 
     // A mirror shows its source as it is: no scale or rotation of its own.
     let si = SCALES.iter().position(|&s| (s - o.scale).abs() < 0.01).unwrap_or(4);
-    if o.mirror_of.is_none() {
+    if o.mirror_of.is_none() && !o.off {
         let (name, to) = (o.name.clone(), server.clone());
         menu(ui, format!("scale-{}", o.name), scale_texts, si, "Scale:", label_w, Some(field), move |i| {
             to.configure_output(&name, OutputConfig { scale: Some(SCALES[i]), ..Default::default() });
@@ -561,28 +585,33 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
     }
     // Extend the desktop, or show another display's picture.
     if !uses.is_empty() {
-        let now = o.mirror_of.as_ref().and_then(|m| sources.iter().position(|x| &x.name == m)).map_or(0, |i| i + 1);
+        let now = if o.off { uses.len() - 1 } else { o.mirror_of.as_ref().and_then(|m| sources.iter().position(|x| &x.name == m)).map_or(0, |i| i + 1) };
+        let off_at = others_on.then_some(uses.len() - 1);
         // A display others mirror can't mirror in turn.
         let mirrored = outputs.iter().any(|x| x.mirror_of.as_ref() == Some(&o.name));
         let (name, server) = (o.name.clone(), server.clone());
         ui.enabled_if(!mirrored, |ui| {
             menu(ui, format!("use-{}", o.name), uses, now, olo_kit::en!("Use as:"), label_w, Some(field), move |i| {
+                if Some(i) == off_at {
+                    server.configure_output(&name, OutputConfig { enabled: Some(false), mirror: Some(String::new()), ..Default::default() });
+                    return;
+                }
                 let mirror = match i.checked_sub(1).and_then(|i| sources.get(i)) {
                     None => String::new(),
                     Some(x) if x.key.is_empty() => x.name.clone(),
                     Some(x) => x.key.clone(),
                 };
-                server.configure_output(&name, OutputConfig { mirror: Some(mirror), ..Default::default() });
+                server.configure_output(&name, OutputConfig { mirror: Some(mirror), enabled: Some(true), ..Default::default() });
             });
         });
     }
-    if o.mirror_of.is_none() {
+    if o.mirror_of.is_none() && !o.off {
         let (cw, ch) = if o.rotation % 180 == 90 { (current.height, current.width) } else { (current.width, current.height) };
         let (lw, lh) = (cw as f64 / SCALES[si], ch as f64 / SCALES[si]);
         // Under the fields' text.
         ui.add(div().pl(px(label_w + m::TEXT_INSET)).child(StringView::new(olo_kit::tr!("Looks like {} × {}", format!("{:.0}", lw), format!("{:.0}", lh))).dim(true)));
     }
-    if outputs.len() > 1 && o.mirror_of.is_none() {
+    if outputs.len() > 1 && o.mirror_of.is_none() && !o.off {
         let key = if o.key.is_empty() { o.name.clone() } else { o.key.clone() };
         let make_main = ui.edit(move |s, on: bool| {
             if on {
@@ -612,7 +641,7 @@ fn display_box(ui: &mut Ui, o: &OutputInfo, outputs: &[OutputInfo], power: Optio
     // Each display whose brightness app_server can set (the built-in
     // one's backlight, monitors controlled over USB).
     let builtin = power.and_then(|p| p.brightness).filter(|_| display_name(o) == "Built-in Display" || outputs.len() == 1);
-    if let Some(level) = o.brightness.or(builtin) {
+    if let Some(level) = o.brightness.or(builtin).filter(|_| !o.off) {
         if st.brightness.as_ref().is_some_and(|(_, _, at)| at.elapsed() > crate::form::HELD) {
             st.brightness = None;
         }

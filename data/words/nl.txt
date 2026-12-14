@@ -3071,6 +3071,9 @@ Ongeschreven gegevens in het geheugen begrenzen
 Caps Lock is another Control key
 Caps Lock als extra Control-toets gebruiken
 
+{} is switched off.
+{} staat uit.
+
 Capture Client Requests Again
 Clientverzoeken opnieuw vastleggen
 
