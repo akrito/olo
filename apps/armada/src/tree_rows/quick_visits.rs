@@ -1,3 +1,5 @@
+mod input;
+
 use super::*;
 use crate::message_row::MessageFrom;
 use olo_armada_proto::{
@@ -275,6 +277,7 @@ fn quick_visit_changes_on_a_tab_round_trip_cancel_relock_and_reattach() {
     d.ready();
     let seq = d.snapshot(Some(82));
     let first = d.visible(seq);
+    let release = input::hold_across_visit(&d, first, seq, false);
     let tab = |tab: MainTab| ask(&d.window, move |app, cx| app.message(Msg::SelectTab(tab.index()), cx));
     tab(MainTab::Board);
     let out = d.visits();
@@ -282,6 +285,7 @@ fn quick_visit_changes_on_a_tab_round_trip_cancel_relock_and_reattach() {
     tab(MainTab::Agent);
     let back = d.visible(seq);
     assert!(back > out[0].0);
+    release(back);
 
     let toggle = || {
         ask(&d.window, |app, cx| assert!(app.command("agent.toggle_lock", cx)));
@@ -299,6 +303,7 @@ fn quick_visit_changes_on_a_tab_round_trip_cancel_relock_and_reattach() {
     choose(1);
     let after_cancel = d.visible(seq);
     assert!(after_cancel > back);
+    let release = input::hold_across_visit(&d, after_cancel, seq, true);
     toggle();
     choose(0);
     assert!(!ask(&d.window, |app, cx| app.terminal.read(cx).is_locked()));
@@ -308,6 +313,7 @@ fn quick_visit_changes_on_a_tab_round_trip_cancel_relock_and_reattach() {
     toggle();
     let locked = d.visible(seq);
     assert!(locked > after_cancel);
+    release(locked);
     ask(&d.window, |app, cx| app.message(Msg::ShowAgent("sam".into()), cx));
     assert!(matches!(d.visits().as_slice(), [(n, None)] if *n > locked));
     let (stale, reply) = d.attached.recv_timeout(WAIT).expect("the first reattach");
@@ -430,9 +436,8 @@ fn quick_a_late_success_cannot_answer_an_identical_successor() {
     d.finish(reply, Status::Confirmed);
     d.result(&a, Status::Confirmed);
     assert_eq!(d.status(), None);
+    input::open_next(&d);
     ask(&d.window, move |app, cx| {
-        assert!(app.quick.action(1).is_none());
-        app.message(Msg::QuickAction(app.quick.next().unwrap()), cx);
         app.message(Msg::QuickAction(old), cx);
         assert!(app.quick.action(1).is_some());
     });
@@ -498,11 +503,8 @@ fn quick_an_old_visit_cannot_confirm_a_new_choice() {
     d.current(back, seq, Some("back"));
     d.result(&a, Status::Confirmed);
     assert_eq!(d.status(), None);
-    ask(&d.window, |app, cx| {
-        assert!(app.unconfirmed_here());
-        assert!(app.quick.action(1).is_none());
-        app.message(Msg::QuickAction(app.quick.next().unwrap()), cx);
-    });
+    assert!(ask(&d.window, |app, _| app.unconfirmed_here()));
+    input::open_next(&d);
     let (b, reply) = d.pick_once("back");
     assert_eq!(b.visit, back);
     d.finish(reply, Status::Pending);
@@ -571,10 +573,7 @@ fn quick_a_disconnected_worker_cannot_confirm_another_agents_visit() {
     next.offer(back, seq, "second");
     d.finish(reply, Status::Confirmed);
     assert_eq!(next.status(), None);
-    ask(&next.window, |app, cx| {
-        assert!(app.quick.action(1).is_none());
-        app.message(Msg::QuickAction(app.quick.next().unwrap()), cx);
-    });
+    input::open_next(&next);
     let (b, reply) = next.pick_once("second");
     next.finish(reply, Status::Pending);
     assert_eq!(next.status(), Some(Status::Pending));

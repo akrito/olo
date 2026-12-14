@@ -3,6 +3,7 @@
 
 use super::{AgentState, AgentView, ArmadaApp, ArmadaConn, CliKind, Cx, Lock, Msg, Request, ResponseData, agent_head::Run};
 use olo_armada_proto::quick::{self, Answer, Choice, Notice, Offer, Showing, Status};
+use olo_kit::{Bounds, Element, InteractiveElement as _, IntoElement as _, Messenger, Pixels, Size, widgets::Button};
 use std::sync::{Arc, Weak};
 
 struct Channel {
@@ -20,8 +21,40 @@ struct Attachment {
 
 #[derive(Clone, PartialEq)]
 pub(super) struct Action {
+    visit: u64,
     generation: u64,
+    layout: u64,
     row: Option<usize>,
+}
+
+impl Action {
+    // The kit keeps focus and a held press by element ID. A new choice
+    // can have the same words and sit exactly where the old one did.
+    #[cfg_attr(not(test), expect(dead_code, reason = "Only the private window draws a choice until the panel is ready."))]
+    pub(super) fn button(self, label: String, to: Messenger<Msg>) -> Element {
+        let id = format!("quick-{}-{}-{}-{:?}", self.visit, self.generation, self.layout, self.row);
+        let key = to.clone();
+        let action = self.clone();
+        Button::new(label)
+            .id(id)
+            .on_click(move |event, _| {
+                if event.click_count() == 1 {
+                    to.send(Msg::QuickAction(self.clone()));
+                }
+            })
+            .into_element()
+            .capture_key_down(move |event, cx| {
+                // Space becomes a click without the repeat flag after capture.
+                // Return belongs only to the focused choice, never the window.
+                let k = &event.keystroke;
+                if !k.modifiers.modified() && (k.key == "enter" || (k.key == "space" && event.is_held)) {
+                    cx.stop_propagation();
+                    if !event.is_held {
+                        key.send(Msg::QuickAction(action.clone()));
+                    }
+                }
+            })
+    }
 }
 
 struct Sent {
@@ -50,7 +83,14 @@ pub(super) struct Answers {
     visit: u64,
     showing: Option<Showing>,
     generation: u64,
+    layout: u64,
+    frames: Vec<Bounds<Pixels>>,
+    write_frame: Option<Bounds<Pixels>>,
+    drawn_next: Option<Bounds<Pixels>>,
+    opening_band: Option<(Pixels, Pixels)>,
+    hidden: bool,
     offer: Option<Offer>,
+    exposed: Option<String>,
     needs_next: bool,
     number: u64,
     worker: Option<u64>,
@@ -59,6 +99,44 @@ pub(super) struct Answers {
 }
 
 impl Answers {
+    // Use the full hit boxes in window coordinates when drawing the controls.
+    // Next moves with the window layout. Keep the row that opened the
+    // choices clear too, even across a resize or a change of agent.
+    #[cfg_attr(not(test), expect(dead_code, reason = "Only the private window draws a choice until the panel is ready."))]
+    #[must_use]
+    pub(super) fn place_buttons(&mut self, window: Size<Pixels>, choices: &[Bounds<Pixels>], write: Option<Bounds<Pixels>>, next: Bounds<Pixels>) -> bool {
+        let window = Bounds::new(Default::default(), window);
+        let inside = |b: &Bounds<Pixels>| !b.is_empty() && b.is_contained_within(&window);
+        // Hit testing includes both edges. A layout that only conflicts
+        // with the old row can still show Next in its new position.
+        let clear = |b: &Bounds<Pixels>, (top, bottom)| b.bottom() < top || b.top() > bottom;
+        let submits = || choices.iter().chain(&write);
+        let fits = inside(&next) && !choices.is_empty() && submits().all(|b| inside(b) && clear(b, (next.top(), next.bottom())));
+        if fits && self.opening_band.is_some_and(|old| submits().any(|b| !clear(b, old))) {
+            self.needs_next = true;
+        }
+        let hidden = !fits;
+        let drawn_next = (fits && self.needs_next).then_some(next);
+        let frames = if fits && !self.needs_next { choices } else { &[] };
+        let write = if fits && !self.needs_next { write } else { None };
+        if self.frames != frames || self.write_frame != write || self.drawn_next != drawn_next || self.hidden != hidden {
+            self.drawn_next = drawn_next;
+            self.hidden = hidden;
+            self.write_frame = write;
+            frames.clone_into(&mut self.frames);
+            self.layout += 1;
+        }
+        if fits
+            && !self.needs_next
+            && self.worker.is_none()
+            && let Some(offer) = &self.offer
+            && self.exposed.as_ref() != Some(&offer.token)
+        {
+            self.exposed = Some(offer.token.clone());
+        }
+        fits
+    }
+
     pub(super) fn numbered(&mut self, request: u64) {
         if let Some(a) = &mut self.attachment
             && a.request == request
@@ -68,6 +146,7 @@ impl Answers {
     }
 
     fn retire(&mut self) {
+        self.drawn_next = None;
         self.offer = None;
         if let Some(sent) = self.sent.take()
             && (sent.waiting() || sent.status == Status::Uncertain)
@@ -86,17 +165,26 @@ impl Answers {
             return;
         }
         self.retire();
+        // A saved kit node index can focus its replacement. Keep the
+        // last visible token across withdrawals and visits. After Next,
+        // a fresh focus and key or a new click carries no earlier token.
+        self.needs_next |= self.exposed.as_ref().is_some_and(|old| old != &offer.token);
         self.generation += 1;
         self.offer = Some(offer);
     }
 
     pub(super) fn action(&self, row: usize) -> Option<Action> {
         self.offer.as_ref()?.choices.get(row)?;
-        (!self.needs_next && self.worker.is_none()).then_some(Action { generation: self.generation, row: Some(row) })
+        (!self.hidden && !self.needs_next && self.worker.is_none()).then_some(Action { visit: self.visit, generation: self.generation, layout: self.layout, row: Some(row) })
     }
 
     pub(super) fn next(&self) -> Option<Action> {
-        (self.needs_next && self.offer.is_some() && self.worker.is_none()).then_some(Action { generation: self.generation, row: None })
+        (!self.hidden && self.needs_next && self.drawn_next.is_some() && self.offer.is_some() && self.worker.is_none()).then_some(Action {
+            visit: self.visit,
+            generation: self.generation,
+            layout: self.layout,
+            row: None,
+        })
     }
 
     // The worker can finish after a final push or after another visit has
@@ -217,6 +305,9 @@ impl ArmadaApp {
         self.say_where(cx);
         let state = &mut self.quick;
         if state.next().as_ref() == Some(&action) {
+            let Some(next) = state.drawn_next.take() else { return };
+            state.opening_band = Some((next.top(), next.bottom()));
+            state.layout += 1;
             state.needs_next = false;
             return;
         }
