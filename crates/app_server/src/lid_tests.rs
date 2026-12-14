@@ -455,11 +455,11 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
         rig.state.displays_changed();
         rig.state.settings.workspace_count = 2;
         let big = rig.attach_sized("DP-1", 1600, 1000);
-        let mut clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1)];
+        let mut clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1), Window::framed(&mut rig, 2)];
         for c in &mut clients {
             c.follow_sizes(&mut rig);
         }
-        let windows: Vec<_> = ["olo.test.touch-0", "olo.test.touch-1"].map(|id| rig.state.space.elements().find(|w| w.app_id() == id).unwrap().clone()).into();
+        let windows: Vec<_> = ["olo.test.touch-0", "olo.test.touch-1", "olo.test.touch-2"].map(|id| rig.state.space.elements().find(|w| w.app_id() == id).unwrap().clone()).into();
         let area = rig.state.space.output_geometry(&big).unwrap();
         // Every display showing its second workspace, where the windows go.
         for o in rig.state.space.outputs().cloned().collect::<Vec<_>>() {
@@ -471,6 +471,8 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
             let frame = olo_protocol::Frame { x: area.loc.x + 100 + 300 * i as i32, y: area.loc.y + 100, width: 1000, height: 700 };
             rig.request_ok(Request::Place { id: w.id(), frame });
         }
+        // The third zoomed to fill the large display (Martin's terminal).
+        rig.state.zoom_window(&windows[2]);
         for c in &mut clients {
             c.follow_sizes(&mut rig);
         }
@@ -484,6 +486,7 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
                 c.follow_sizes(&mut rig);
             }
             assert!(windows.iter().all(|w| rig.state.space.element_geometry(w).unwrap().size.w <= 640), "cut down to fit, round {round}");
+            assert!(rig.state.is_zoomed(&windows[2]), "still zoomed, on the panel, round {round}");
             set_off(&mut rig, "DP-1", false).unwrap();
             for c in &mut clients {
                 c.follow_sizes(&mut rig);
@@ -513,11 +516,11 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
             rig.state.switch_workspace_on(&o, 1);
         }
         rig.state.layout = saved.into_iter().map(|p| crate::layout::Placement { client: None, ..p }).collect();
-        let mut clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1)];
+        let mut clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1), Window::framed(&mut rig, 2)];
         for c in &mut clients {
             c.follow_sizes(&mut rig);
         }
-        let windows: Vec<_> = ["olo.test.touch-0", "olo.test.touch-1"].map(|id| rig.state.space.elements().find(|w| w.app_id() == id).unwrap().clone()).into();
+        let windows: Vec<_> = ["olo.test.touch-0", "olo.test.touch-1", "olo.test.touch-2"].map(|id| rig.state.space.elements().find(|w| w.app_id() == id).unwrap().clone()).into();
         let spot = |rig: &Rig, w: &crate::shell::WindowElement| (rig.state.display_of(w).map(|o| o.name()), rig.state.space.element_location(w), rig.state.workspace_of(w));
         let moved = spot(&rig, &windows[1]);
 
@@ -526,6 +529,8 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
             c.follow_sizes(&mut rig);
         }
         assert_eq!(place(&rig, &windows[0]), was[0], "back at its own size, place and workspace");
+        assert_eq!(place(&rig, &windows[2]), was[2], "zoomed: zoomed again on its display");
+        assert!(rig.state.is_zoomed(&windows[2]));
         assert_eq!(spot(&rig, &windows[1]), moved, "moved by hand: left where it was put");
     });
 }
