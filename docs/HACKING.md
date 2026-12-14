@@ -15894,9 +15894,11 @@ doesn't keep to the window under the pointer
 (pointer-gestures, `on_gesture_swipe_*`); the kit's Wayland client
 takes them (`zwp_pointer_gesture_swipe_v1`, beside the pinch) and, as
 one ends that went at least 80 points across (`SWIPE_TRAVEL`), twice as
-far across as down and wasn't cancelled (`swiped_to`), presses and lets
-go of the mouse's Back button (fingers to the right) or Forward (to the
-left), as pages turn on a Mac. So every window that takes those
+far across as down (`swiped_to`), presses and lets go of the mouse's
+Back button (fingers to the right) or Forward (to the left), as pages
+turn on a Mac. One the compositor calls off counts too: libinput calls
+a swipe off when the fingers lift one by one, the last more than 100
+ms after the first, and those went nowhere. So every window that takes those
 buttons (the kit's history: `olo_kit::history`, Tracker's folders,
 Passwords) takes the swipe with no code of its own; two fingers stay a
 scroll.

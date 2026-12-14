@@ -1338,9 +1338,11 @@ impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for Wa
                 state.swiped.2 += dy;
                 return;
             }
-            Event::End { cancelled, .. } => {
+            // (Called off too: libinput calls a swipe off when the
+            // fingers lift one by one, which people do all the time.)
+            Event::End { .. } => {
                 let (fingers, dx, dy) = std::mem::take(&mut state.swiped);
-                match swiped_to(fingers, dx, dy, cancelled != 0) {
+                match swiped_to(fingers, dx, dy) {
                     Some(direction) => direction,
                     None => return,
                 }
@@ -1363,12 +1365,15 @@ impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for Wa
 const SWIPE_TRAVEL: f64 = 80.0;
 
 /// Where a swipe of `fingers` that went `dx`, `dy` (summed) goes: Back
-/// for one to the right, Forward to the left; nowhere if it was
-/// cancelled, of fewer than three fingers (two scroll), short of
-/// [`SWIPE_TRAVEL`], or not mostly sideways (twice as far across as
-/// down, at least).
-fn swiped_to(fingers: u32, dx: f64, dy: f64, cancelled: bool) -> Option<NavigationDirection> {
-    if cancelled || fingers < 3 || dx.abs() < SWIPE_TRAVEL || dx.abs() < 2.0 * dy.abs() {
+/// for one to the right, Forward to the left; nowhere if it was of fewer
+/// than three fingers (two scroll), short of [`SWIPE_TRAVEL`], or not
+/// mostly sideways (twice as far across as down, at least). Called off
+/// or not: libinput calls a swipe off when the fingers lift one by one,
+/// the last more than 100 ms after the first
+/// (`DEFAULT_GESTURE_SWITCH_TIMEOUT` in 1.31's
+/// evdev-mt-touchpad-gestures.c), and those went nowhere.
+fn swiped_to(fingers: u32, dx: f64, dy: f64) -> Option<NavigationDirection> {
+    if fingers < 3 || dx.abs() < SWIPE_TRAVEL || dx.abs() < 2.0 * dy.abs() {
         return None;
     }
     Some(if dx > 0.0 { NavigationDirection::Back } else { NavigationDirection::Forward })
@@ -2948,15 +2953,14 @@ mod swipe_tests {
 
     /// Three fingers or more, far enough and mostly sideways: to the
     /// right Back, to the left Forward; two fingers (a scroll), a short
-    /// or a slanting swipe, or one the compositor cancelled, nothing.
+    /// or a slanting swipe, nothing.
     #[test]
     fn a_sideways_swipe_goes_back_or_forward() {
-        assert_eq!(swiped_to(3, 120.0, 10.0, false), Some(NavigationDirection::Back));
-        assert_eq!(swiped_to(4, -150.0, -30.0, false), Some(NavigationDirection::Forward));
-        assert_eq!(swiped_to(2, 300.0, 0.0, false), None);
-        assert_eq!(swiped_to(3, 60.0, 0.0, false), None);
-        assert_eq!(swiped_to(3, 120.0, 80.0, false), None);
-        assert_eq!(swiped_to(3, 200.0, 0.0, true), None);
+        assert_eq!(swiped_to(3, 120.0, 10.0), Some(NavigationDirection::Back));
+        assert_eq!(swiped_to(4, -150.0, -30.0), Some(NavigationDirection::Forward));
+        assert_eq!(swiped_to(2, 300.0, 0.0), None);
+        assert_eq!(swiped_to(3, 60.0, 0.0), None);
+        assert_eq!(swiped_to(3, 120.0, 80.0), None);
     }
 }
 
