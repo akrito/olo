@@ -17,6 +17,8 @@ const PAM_BUF_ERR: c_int = 5;
 const PAM_CONV_ERR: c_int = 19;
 const PAM_PROMPT_ECHO_OFF: c_int = 1;
 const PAM_PROMPT_ECHO_ON: c_int = 2;
+const PAM_ERROR_MSG: c_int = 3;
+const PAM_TEXT_INFO: c_int = 4;
 
 #[repr(C)]
 struct PamMessage {
@@ -42,6 +44,11 @@ struct PamConv {
 pub enum AuthError {
     /// Wrong password (or account refused).
     Denied(String),
+    /// Refused, and a PAM module said why (an error, or a notice before
+    /// the password was asked for): what pam_faillock writes ("The account is locked due to 3
+    /// failed logins. (10 minutes left to unlock)"), to be shown as it
+    /// is, so a locked account isn't taken for a wrong password.
+    Told(String),
     /// PAM couldn't be used at all.
     Unavailable(String),
 }
@@ -49,7 +56,7 @@ pub enum AuthError {
 impl std::fmt::Display for AuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            AuthError::Denied(m) | AuthError::Unavailable(m) => f.write_str(m),
+            AuthError::Denied(m) | AuthError::Told(m) | AuthError::Unavailable(m) => f.write_str(m),
         }
     }
 }
@@ -57,6 +64,15 @@ impl std::fmt::Display for AuthError {
 struct Answers<'a> {
     user: &'a CStr,
     password: &'a CStr,
+    /// What PAM's modules said was wrong, in order: their error
+    /// messages, and notices (`PAM_TEXT_INFO`) given before the password
+    /// was asked for, when a module looks at the account (pam_faillock
+    /// says a lockout so). A notice after the password (a greeting, a
+    /// password soon to expire) is not why a check failed, and is left
+    /// out.
+    said: std::cell::RefCell<Vec<String>>,
+    /// The password was asked for.
+    asked: std::cell::Cell<bool>,
 }
 
 /// PAM frees the responses with free(), so they must come from malloc.
@@ -76,9 +92,22 @@ unsafe extern "C" fn converse(n: c_int, msgs: *mut *const PamMessage, resp: *mut
             // Linux-PAM passes an array of pointers to messages.
             let m = *msgs.add(i);
             let reply = match (*m).msg_style {
-                PAM_PROMPT_ECHO_OFF => Some(answers.password),
+                PAM_PROMPT_ECHO_OFF => {
+                    answers.asked.set(true);
+                    Some(answers.password)
+                }
                 PAM_PROMPT_ECHO_ON => Some(answers.user),
-                _ => None, // info and error text: nothing to answer
+                // Words for the person that say why if refused (`said`).
+                PAM_ERROR_MSG | PAM_TEXT_INFO if (*m).msg_style == PAM_ERROR_MSG || !answers.asked.get() => {
+                    if !(*m).msg.is_null() {
+                        let text = CStr::from_ptr((*m).msg).to_string_lossy().split_whitespace().collect::<Vec<_>>().join(" ");
+                        if !text.is_empty() {
+                            answers.said.borrow_mut().push(text);
+                        }
+                    }
+                    None
+                }
+                _ => None,
             };
             if let Some(text) = reply {
                 (*out.add(i)).resp = libc::strdup(text.as_ptr());
@@ -144,7 +173,7 @@ fn check(service: &str, confdir: Option<&Path>, user: &str, password: &str) -> R
 
     let bad = |_| AuthError::Denied("Invalid characters".into());
     let (c_user, c_pass, c_service) = (CString::new(user).map_err(bad)?, CString::new(password).map_err(bad)?, CString::new(service).map_err(bad)?);
-    let answers = Answers { user: &c_user, password: &c_pass };
+    let answers = Answers { user: &c_user, password: &c_pass, said: Default::default(), asked: Default::default() };
     let conv = PamConv { conv: converse, appdata_ptr: &answers as *const Answers as *mut c_void };
     let mut handle: *mut c_void = std::ptr::null_mut();
     // SAFETY: the strings, conversation and answers outlive the handle,
@@ -171,7 +200,11 @@ fn check(service: &str, confdir: Option<&Path>, user: &str, password: &str) -> R
             if p.is_null() { format!("error {r}") } else { CStr::from_ptr(p).to_string_lossy().into_owned() }
         };
         end(handle, r);
-        if r == PAM_SUCCESS { Ok(()) } else { Err(AuthError::Denied(message)) }
+        if r == PAM_SUCCESS {
+            return Ok(());
+        }
+        let said = answers.said.borrow().join(" ");
+        if said.is_empty() { Err(AuthError::Denied(message)) } else { Err(AuthError::Told(said)) }
     }
 }
 
@@ -225,6 +258,37 @@ mod tests {
         assert!(matches!(check("allow", Some(dir), &user, "nul\0inside"), Err(AuthError::Denied(_))));
         assert_eq!(check("exec", Some(dir), &user, "open sesame"), Ok(()));
         assert!(matches!(check("exec", Some(dir), &user, "open sesame!"), Err(AuthError::Denied(_))));
+        // pam_faillock itself, with a tally of the test's own: a wrong
+        // password is refused as wrong, and locks the account at one; the
+        // next try, the right password too, is refused with its words
+        // (notices before the password is asked for). A notice after the
+        // password (pam_exec's output) is not a reason.
+        let faillock = ["/usr/lib/security", "/usr/lib64/security", "/lib/security", "/lib64/security", "/lib/x86_64-linux-gnu/security"].iter().any(|d| Path::new(d).join("pam_faillock.so").exists());
+        let tally = dir.join("tally");
+        std::fs::create_dir(&tally).unwrap();
+        let opts = format!("dir={} deny=1 unlock_time=600", tally.display());
+        std::fs::write(
+            dir.join("lockout"),
+            format!(
+                "auth required pam_faillock.so preauth {opts}\nauth [success=1 default=bad] pam_exec.so expose_authtok quiet {}\nauth [default=die] pam_faillock.so authfail {opts}\nauth sufficient pam_faillock.so authsucc {opts}\naccount required pam_permit.so\n",
+                script.display()
+            ),
+        )
+        .unwrap();
+        if faillock {
+            assert!(matches!(check("lockout", Some(dir), &user, "wrong"), Err(AuthError::Denied(_))), "a wrong password is only wrong");
+            match check("lockout", Some(dir), &user, "open sesame") {
+                Err(AuthError::Told(said)) => assert!(said.contains("locked"), "pam_faillock's words: {said}"),
+                other => panic!("the locked account wasn't said: {other:?}"),
+            }
+        } else {
+            eprintln!("pam_faillock isn't installed here: its lockout isn't checked");
+        }
+        let notice = dir.join("notice.sh");
+        std::fs::write(&notice, "#!/bin/sh\nread -r p\necho 'Welcome back.'\nexit 1\n").unwrap();
+        std::fs::set_permissions(&notice, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("notice"), format!("auth requisite pam_exec.so expose_authtok stdout quiet {}\naccount required pam_permit.so\n", notice.display())).unwrap();
+        assert!(matches!(check("notice", Some(dir), &user, "open sesame"), Err(AuthError::Denied(_))), "a notice isn't a reason");
     }
 
     #[test]

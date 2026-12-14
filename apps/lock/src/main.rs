@@ -211,6 +211,8 @@ impl Lock {
             Msg::Password(Err(e)) => {
                 self.status = Status::Error(match e {
                     auth::AuthError::Denied(_) => olo_kit::tr!("Incorrect password").into(),
+                    // (A locked account says so: pam_faillock's words.)
+                    auth::AuthError::Told(said) => said,
                     auth::AuthError::Unavailable(m) => olo_kit::tr!("Can’t check passwords ({})", m),
                 });
                 self.shake();
