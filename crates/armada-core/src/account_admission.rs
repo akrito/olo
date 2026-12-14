@@ -35,6 +35,7 @@ struct Gate {
     sign_in: u64,
     generation: u64,
     pending: BTreeMap<u64, (Start, Dispatch)>,
+    bindings: BTreeMap<u64, Binding>,
 }
 
 impl Gate {
@@ -115,6 +116,16 @@ impl Ticket {
             return false;
         }
         match (*state, outcome) {
+            (Dispatch::Won, Outcome::Inspected(_, candidate)) => {
+                // Acceptance and retirement compete under this gate. A new
+                // read of identical text still has a different identity.
+                let current = gate.bindings.get(&self.start.spawn).and_then(|binding| binding.candidate.as_ref());
+                if !current.is_some_and(|c| Arc::ptr_eq(c, candidate)) {
+                    return false;
+                }
+                gate.bindings.remove(&self.start.spawn);
+                true
+            }
             (Dispatch::Reserved, Outcome::Reply(_, Reply::Cancelled)) => {
                 *state = Dispatch::Cancelled;
                 true
@@ -204,18 +215,20 @@ enum Outcome {
     Started(Attempt, Child),
     // Capture the current worker before inspecting the endpoint and PTY.
     Observed(Attempt, Child),
+    Inspected(Attempt, Arc<Inspection>),
 }
 
 impl Outcome {
     fn attempt(&self) -> &Attempt {
         match self {
-            Self::Reply(a, _) | Self::Started(a, _) | Self::Observed(a, _) => a,
+            Self::Reply(a, _) | Self::Started(a, _) | Self::Observed(a, _) | Self::Inspected(a, _) => a,
         }
     }
 
     fn run(&self) -> Option<&Run> {
         match self {
             Self::Reply(_, _) => None,
+            Self::Inspected(_, observation) => Some(&observation.run),
             Self::Started(_, child) | Self::Observed(_, child) => Some(&child.verified),
         }
     }
@@ -243,23 +256,140 @@ struct Issued {
     result: OnceLock<Outcome>,
 }
 
+// A synthetic witness stands for a file kept open by this run.
+type Witness = Arc<()>;
+type Records = Vec<(String, String)>;
+
+enum Snapshot {
+    Live(Registration, Option<Witness>, Records),
+    Late(Witness, Records),
+}
+
+enum Event<'a> {
+    Changed,
+    Replaced,
+    Exited(&'a Registration),
+}
+
+struct Inspection {
+    pty_id: String,
+    run: Run,
+}
+
+// Repeating the same text cannot turn an old observation into a retry.
+impl PartialEq for Inspection {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+impl Eq for Inspection {}
+
+// Only the newest read can supply a candidate for this registration.
+// The candidate never owns the gate through an Attempt.
+#[derive(Default)]
+struct Binding {
+    dirty: bool,
+    exited: bool,
+    witness: Option<Witness>,
+    read: Option<Arc<()>>,
+    candidate: Option<Arc<Inspection>>,
+}
+
 impl Issued {
-    // The first prompt can create the conversation. Inspect the current
-    // terminal and its candidate (session, directory) pairs after registration.
-    fn inspect(&self, read: impl FnOnce() -> (Registration, Vec<(String, String)>)) -> bool {
-        let Some((attempt, registered)) = self.registration.get() else { return false };
-        if self.result.get().is_some() || &self.ticket.attempt() != attempt {
+    // Events cancel the read in flight before asking the caller for
+    // another look. Only the first event in a burst needs to wake it.
+    fn event(&self, event: Event<'_>) -> bool {
+        let Some((_, original)) = self.registration.get() else { return false };
+        let mut gate = self.ticket.worker.lock().unwrap();
+        let Some(binding) = gate.bindings.get_mut(&original.pty) else { return false };
+        match event {
+            Event::Replaced => {
+                gate.bindings.remove(&original.pty);
+                return false;
+            }
+            Event::Exited(terminal) => {
+                if terminal != original || binding.exited {
+                    return false;
+                }
+                binding.exited = true;
+            }
+            Event::Changed => {}
+        }
+        binding.candidate = None;
+        binding.read = None;
+        if binding.exited && binding.witness.is_none() {
+            gate.bindings.remove(&original.pty);
             return false;
         }
-        let (current, records) = read();
-        let [(session, cwd)] = records.as_slice() else { return false };
-        if &current != registered || cwd != &current.cwd || session.trim().is_empty() {
+        !std::mem::replace(&mut binding.dirty, true)
+    }
+
+    fn inspect(&self, read: impl FnOnce() -> (Registration, Records)) -> bool {
+        self.event(Event::Changed);
+        self.read(|| {
+            let (terminal, records) = read();
+            Snapshot::Live(terminal, None, records)
+        })
+    }
+
+    fn read(&self, read: impl FnOnce() -> Snapshot) -> bool {
+        let Some((attempt, original)) = self.registration.get() else { return false };
+        let token = Arc::new(());
+        let (exited, previous) = {
+            let mut gate = self.ticket.worker.lock().unwrap();
+            if gate.generation != attempt.generation || gate.sign_in != attempt.sign_in {
+                return false;
+            }
+            let Some(binding) = gate.bindings.get_mut(&original.pty) else { return false };
+            if !std::mem::take(&mut binding.dirty) {
+                return false;
+            }
+            binding.read = Some(token.clone());
+            (binding.exited, binding.witness.clone())
+        };
+
+        let (witness, records) = match read() {
+            Snapshot::Live(current, file, records) if !exited && current == *original => (file, records),
+            Snapshot::Live(current, ..)
+                if !exited && current.pty != 0 && !current.pty_id.is_empty() && current.pty_id != original.pty_id =>
+            {
+                let mut gate = self.ticket.worker.lock().unwrap();
+                if gate.bindings.get(&original.pty).and_then(|b| b.read.as_ref()).is_some_and(|r| Arc::ptr_eq(r, &token)) {
+                    gate.bindings.remove(&original.pty);
+                }
+                return false;
+            }
+            Snapshot::Late(file, records) if exited && previous.is_some_and(|f| Arc::ptr_eq(&file, &f)) => {
+                (Some(file), records)
+            }
+            _ => return false,
+        };
+        let candidate = match records.as_slice() {
+            [(session, cwd)] if cwd == &original.cwd && !session.trim().is_empty() => {
+                let Start { tree, agent, spawn } = original.endpoint.clone();
+                let run = Run { tree, agent, spawn, session: session.clone(), cwd: cwd.clone() };
+                Some(Arc::new(Inspection { pty_id: original.pty_id.clone(), run }))
+            }
+            _ => None,
+        };
+        let mut gate = self.ticket.worker.lock().unwrap();
+        let Some(binding) = gate.bindings.get_mut(&original.pty) else { return false };
+        if !binding.read.as_ref().is_some_and(|current| Arc::ptr_eq(current, &token)) {
             return false;
         }
-        let Start { tree, agent, spawn } = current.endpoint.clone();
-        let verified = Run { tree, agent, spawn, session: session.clone(), cwd: cwd.clone() };
-        let child = Child { endpoint: current.endpoint, pty: current.pty, verified };
-        self.result.set(Outcome::Observed(attempt.clone(), child)).is_ok()
+        binding.witness = witness;
+        binding.candidate = candidate;
+        binding.candidate.is_some()
+    }
+
+    fn evidence(&self) -> Option<Outcome> {
+        if let Some(result) = self.result.get() {
+            return Some(result.clone());
+        }
+        let (attempt, terminal) = self.registration.get()?;
+        let candidate = self.ticket.worker.lock().unwrap().bindings.get(&terminal.pty)?.candidate.clone()?;
+        Some(Outcome::Inspected(attempt.clone(), candidate))
     }
 }
 
@@ -284,6 +414,7 @@ impl Producer {
         let attempt = ticket.attempt();
         let (outcome, reply) = match launch(self.start()) {
             Ok(pty) if pty.matches(self.start()) => {
+                ticket.worker.lock().unwrap().bindings.insert(pty.pty, Binding::default());
                 if self.0.registration.set((attempt, pty.clone())).is_err() {
                     return Some(Err(WaitFailure::Uncertain));
                 }
@@ -348,8 +479,8 @@ impl<'a> Launches<'a> {
 
     fn collect(&mut self, spawn: u64) -> bool {
         let Some(slot) = self.deferred.issued.get(&spawn).cloned() else { return false };
-        let Some(result) = slot.result.get() else { return false };
-        self.report(&slot.ticket, result.clone())
+        let Some(result) = slot.evidence() else { return false };
+        self.report(&slot.ticket, result)
     }
 
     fn reserve(&mut self, tree: &str, agent: &str) -> Result<Option<Ticket>, DbError> {
@@ -367,6 +498,15 @@ impl<'a> Launches<'a> {
     fn accepts(&self, ticket: &Ticket, outcome: &Outcome) -> bool {
         // A registered terminal can only settle with its own inspection.
         if let Some(slot) = self.deferred.issued.get(&ticket.start.spawn) {
+            if let Outcome::Inspected(attempt, evidence) = outcome {
+                let Some((original, pty)) = slot.registration.get() else { return false };
+                if attempt != original || pty.pty_id != evidence.pty_id || !ticket.accepts(&self.worker, outcome) {
+                    return false;
+                }
+                // Only the winning collector can fill this cell. A failed
+                // write must retain the same evidence through its retry.
+                return slot.result.set(outcome.clone()).is_ok();
+            }
             match slot.result.get() {
                 Some(result) if result == outcome => {}
                 Some(Outcome::Reply(_, Reply::Missing)) if matches!(outcome, Outcome::Observed(..)) => {}
@@ -382,7 +522,10 @@ impl<'a> Launches<'a> {
         if !self.worker.lock().unwrap().open {
             return self.intent.is_some() && self.queued(&ticket.start).is_none() && self.retain(ticket, outcome);
         }
-        if !self.accepts(ticket, &outcome) || !self.admission.finish(&ticket.start) {
+        if !self.admission.contains(&ticket.start) || !self.accepts(ticket, &outcome) {
+            return false;
+        }
+        if !self.admission.finish(&ticket.start) {
             return false;
         }
         self.finished(ticket.start.spawn);
@@ -406,10 +549,13 @@ impl<'a> Launches<'a> {
 
     fn retain(&mut self, ticket: &Ticket, outcome: Outcome) -> bool {
         let start = &ticket.start;
-        if !self.admission.contains(start) || !self.accepts(ticket, &outcome) {
+        if !self.admission.contains(start) {
             return false;
         }
         if let Some(exit) = self.deferred.early.get(&start.agent) && outcome.run() != Some(exit) {
+            return false;
+        }
+        if !self.accepts(ticket, &outcome) {
             return false;
         }
         self.deferred.ready.push_back(Receipt::Launch(outcome));
@@ -485,8 +631,8 @@ impl<'a> Paused<'a> {
 
     fn collect(&mut self, spawn: u64) -> Result<bool, DbError> {
         let Some(slot) = self.launches.deferred.issued.get(&spawn).cloned() else { return Ok(false) };
-        let Some(result) = slot.result.get() else { return Ok(false) };
-        self.report(&slot.ticket, result)
+        let Some(result) = slot.evidence() else { return Ok(false) };
+        self.report(&slot.ticket, &result)
     }
 
     fn transfer(&self) -> Option<Draft> {
@@ -620,7 +766,7 @@ impl<'a> Paused<'a> {
                 return Ok(false);
             }
         } else {
-            if matches!(outcome, Outcome::Observed(..)) {
+            if matches!(outcome, Outcome::Observed(..) | Outcome::Inspected(..)) {
                 self.launches.admission.check_source(&self.change)?;
             }
             if !self.launches.retain(ticket, outcome.clone()) {

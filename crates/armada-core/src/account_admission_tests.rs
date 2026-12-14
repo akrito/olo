@@ -854,14 +854,13 @@ fn a_registered_terminal_needs_its_own_conversation_before_transfer() {
         (terminal.clone(), vec![("story".into(), "/elsewhere".into())]),
         (terminal.clone(), vec![session.clone(), ("draft".into(), "/studio".into())]),
         (Registration { pty: 0, ..terminal.clone() }, vec![session.clone()]),
-        (Registration { pty_id: "terminal-2".into(), ..terminal.clone() }, vec![session.clone()]),
     ] {
         assert!(!slot.inspect(|| (current, records)));
     }
     assert!(!paused.report(&slot.ticket, &observed(&slot.ticket)).unwrap());
     assert!(!paused.report(&slot.ticket, &Outcome::Reply(slot.ticket.attempt(), Reply::Missing)).unwrap());
     assert!(slot.inspect(|| (terminal, vec![session])));
-    assert!(!slot.inspect(|| panic!("the worker already has the result")));
+    assert!(!slot.read(|| panic!("no event requested another read")));
     assert!(paused.transfer().is_none());
     assert!(paused.collect(start.spawn).unwrap());
     assert!(!paused.collect(start.spawn).unwrap());
@@ -897,4 +896,171 @@ fn a_registered_terminal_cannot_publish_after_ownership_changes() {
         let reopened = Db::open(db.path()).unwrap();
         Change::adopt(&reopened, OWNER, &[], pending).unwrap();
     }
+}
+
+fn registered_start<'a>(db: &'a Db, endpoints: &'a Endpoints) -> (Paused<'a>, Arc<Issued>, Registration) {
+    let mut starts = Launches::new(db, OWNER, endpoints);
+    let kim = starts.issue("studio", "kim").unwrap().unwrap();
+    let terminal = registered(kim.start());
+    drop(kim.submit(|s| Ok(registered(s))));
+    let slot = starts.deferred.issued[&terminal.pty].clone();
+    (starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}")), slot, terminal)
+}
+
+fn story() -> Vec<(String, String)> {
+    vec![("story".into(), "/studio".into())]
+}
+
+#[test]
+fn replacement_before_collection_preserves_the_pending_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let (mut paused, slot, a) = registered_start(&db, &endpoints);
+    let b = Registration { pty_id: "terminal-2".into(), ..a.clone() };
+    assert!(slot.inspect(|| (a.clone(), story())));
+    let stale = slot.evidence().unwrap();
+    slot.inspect(|| (b, story()));
+    assert!(!paused.report(&slot.ticket, &stale).unwrap());
+    assert!(!slot.inspect(|| (a.clone(), story())));
+    let settled = paused.collect(a.pty).unwrap();
+    let reopened = Db::open(db.path()).unwrap();
+    Change::adopt(&reopened, OWNER, &[], &[a.endpoint]).expect("replacement left a stale member in the journal");
+    assert!(!settled && paused.transfer().is_none());
+}
+
+#[test]
+fn replacement_during_inspection_discards_the_late_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let (mut paused, slot, a) = registered_start(&db, &endpoints);
+    let b = Registration { pty_id: "terminal-2".into(), ..a.clone() };
+    slot.inspect(|| {
+        slot.inspect(|| (b, story()));
+        (a.clone(), story())
+    });
+    assert!(!slot.inspect(|| (a.clone(), story())));
+    let settled = paused.collect(a.pty).unwrap();
+    let reopened = Db::open(db.path()).unwrap();
+    Change::adopt(&reopened, OWNER, &[], &[a.endpoint]).expect("late read replaced the reservation");
+    assert!(!settled && paused.transfer().is_none());
+}
+
+#[test]
+fn a_miss_invalidates_an_older_read_but_allows_a_fresh_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let (mut paused, slot, a) = registered_start(&db, &endpoints);
+    slot.inspect(|| {
+        slot.inspect(|| (a.clone(), vec![]));
+        (a.clone(), story())
+    });
+    assert!(!paused.collect(a.pty).unwrap(), "the earlier read outlived the miss");
+    assert!(slot.inspect(|| (a.clone(), vec![("fresh".into(), "/studio".into())])));
+    assert!(paused.collect(a.pty).unwrap());
+    assert!(!paused.collect(a.pty).unwrap());
+    let run = Run { session: "fresh".into(), ..verified(&a.endpoint) };
+    let reopened = Db::open(db.path()).unwrap();
+    Change::adopt(&reopened, OWNER, &[run], &[]).unwrap();
+}
+
+#[test]
+fn a_replacement_cannot_rewrite_an_accepted_launch() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let (mut paused, slot, a) = registered_start(&db, &endpoints);
+    let run = Run { session: "story".into(), ..verified(&a.endpoint) };
+    assert!(slot.inspect(|| (a.clone(), story())));
+    let stale = slot.evidence().unwrap();
+    assert!(slot.inspect(|| (a.clone(), story())));
+    assert!(!paused.report(&slot.ticket, &stale).unwrap());
+    let sql = reject_updates(&db);
+    assert!(paused.collect(a.pty).is_err());
+    assert!(!paused.report(&slot.ticket, &stale).unwrap());
+    let b = Registration { pty_id: "terminal-2".into(), ..a.clone() };
+    slot.event(Event::Replaced);
+    assert!(!slot.inspect(|| (b, vec![("other".into(), "/studio".into())])));
+    assert!(paused.manual(&run));
+    assert!(paused.transfer().is_none());
+    // Publish the exact proposed row but give the outer UPDATE no
+    // affected row. Reconciliation must recognize the original notice.
+    sql.execute_batch("DROP TRIGGER refuse;
+        CREATE TABLE written (revision INTEGER PRIMARY KEY);
+        CREATE TRIGGER lost BEFORE UPDATE ON account_handoff_v1 WHEN OLD.revision=0 AND NOT EXISTS(SELECT 1 FROM written)
+        BEGIN
+            INSERT INTO written VALUES(NEW.revision);
+            UPDATE account_handoff_v1 SET revision=NEW.revision,record=NEW.record WHERE program=OLD.program;
+            SELECT RAISE(IGNORE);
+        END;").unwrap();
+    paused.retry().unwrap();
+    assert!(!paused.collect(a.pty).unwrap());
+    assert_eq!(sql.query_row("SELECT revision FROM written", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+    let reopened = Db::open(db.path()).unwrap();
+    let adopted = Change::adopt(&reopened, OWNER, &[], &[]).unwrap();
+    assert!(adopted.manually_stopped(&run));
+}
+
+#[test]
+fn only_a_file_witnessed_before_exit_can_confirm_the_conversation() {
+    for witnessed in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("state")).unwrap();
+        let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+        let (mut paused, slot, a) = registered_start(&db, &endpoints);
+        let file = Arc::new(());
+        if witnessed {
+            slot.event(Event::Changed);
+            slot.read(|| Snapshot::Live(a.clone(), Some(file.clone()), vec![]));
+        }
+        let other = Registration { pty_id: "terminal-2".into(), ..a.clone() };
+        assert!(!slot.event(Event::Exited(&other)));
+        assert_eq!(slot.event(Event::Exited(&a)), witnessed);
+        slot.read(|| Snapshot::Late(Arc::new(()), story()));
+        assert!(!paused.collect(a.pty).unwrap(), "another file at the same name confirmed a launch");
+        assert!(paused.transfer().is_none());
+        slot.event(Event::Changed);
+        slot.read(|| Snapshot::Late(file, story()));
+        let settled = paused.collect(a.pty).unwrap();
+        let reopened = Db::open(db.path()).unwrap();
+        if witnessed {
+            assert!(settled);
+            let run = Run { session: "story".into(), ..verified(&a.endpoint) };
+            Change::adopt(&reopened, OWNER, &[run], &[]).unwrap();
+        } else {
+            assert!(!settled);
+            let mut pending = Change::adopt(&reopened, OWNER, &[], &[a.endpoint]).unwrap();
+            pending.limit(&reopened, crate::db::quota::Action::Stop).unwrap();
+            assert_eq!(pending.decision(&reopened, 11).unwrap(), Decision::Stop);
+        }
+    }
+}
+
+#[test]
+fn a_burst_during_inspection_needs_only_one_more_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+    let (mut paused, slot, a) = registered_start(&db, &endpoints);
+    let mut reads = 0;
+    let mut wakes = 0;
+    assert!(slot.event(Event::Changed));
+    slot.read(|| {
+        reads += 1;
+        for _ in 0..12 {
+            wakes += usize::from(slot.event(Event::Changed));
+        }
+        Snapshot::Live(a.clone(), None, story())
+    });
+    assert!(!paused.collect(a.pty).unwrap());
+    for _ in 0..12 {
+        slot.read(|| {
+            reads += 1;
+            Snapshot::Live(a.clone(), None, vec![])
+        });
+    }
+    assert_eq!((wakes, reads), (1, 2));
+    assert!(!paused.collect(a.pty).unwrap());
 }
