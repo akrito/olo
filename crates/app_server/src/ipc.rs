@@ -690,6 +690,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::Subscribe
                 | Request::SubscribeTo { .. }
                 | Request::GetSettings
+                | Request::Commands
                 | Request::Workspaces
                 | Request::Outputs
                 | Request::UsableAreas

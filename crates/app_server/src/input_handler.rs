@@ -318,14 +318,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         action
     }
 
-    /// Whether the person's command shortcuts may start now. Not at the
-    /// lock screen (nor the login screen, whose session is the greeter's
-    /// and has none), nor in Rescue, nor while the keyboard is with a
-    /// layer (the Palette, a menu of Deskbar's) or a window that inhibits
-    /// shortcuts: their keys reach whoever has it.
+    /// Whether the person's command shortcuts may start now. They don't
+    /// at the lock screen, at the login screen (`desktop::greeter_session`)
+    /// or in Rescue. They don't while the keyboard is with a layer (the
+    /// Palette, a menu of Deskbar's), a menu or a window that inhibits
+    /// shortcuts, and then their keys reach whoever has it.
     pub(crate) fn commands_live(&self) -> bool {
-        use crate::focus::KeyboardFocusTarget as K;
-        if self.rescue.is_some() || self.lock.locked() {
+        if self.rescue.is_some() || self.lock.locked() || crate::desktop::greeter_session() {
             return false;
         }
         let exclusive = self.layer_shell_state.layer_surfaces().any(|layer| {
@@ -334,9 +333,22 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if exclusive {
             return false;
         }
-        match self.seat.get_keyboard().and_then(|k| k.current_focus()) {
-            None | Some(K::Bundle(_) | K::Popup(_)) => true,
-            Some(K::LayerSurface(_) | K::Surface(_)) => false,
+        let Some(keyboard) = self.seat.get_keyboard() else { return true };
+        // (A menu open holds the keyboard: `PopupKeyboardGrab`.)
+        if keyboard.is_grabbed() {
+            return false;
+        }
+        self.keyboard_free_for_commands(keyboard.current_focus().as_ref())
+    }
+
+    /// Whether the keyboard with `focus` is free for command shortcuts:
+    /// nobody's, a window's (one that doesn't inhibit shortcuts) or a
+    /// frame's, never a menu's, a layer's or the lock screen's.
+    pub(crate) fn keyboard_free_for_commands(&self, focus: Option<&crate::focus::KeyboardFocusTarget>) -> bool {
+        use crate::focus::KeyboardFocusTarget as K;
+        match focus {
+            None | Some(K::Bundle(_)) => true,
+            Some(K::Popup(_) | K::LayerSurface(_) | K::Surface(_)) => false,
             Some(K::Window(w)) => !w.wl_surface().and_then(|s| self.seat.keyboard_shortcuts_inhibitor_for_surface(&s)).is_some_and(|i| i.is_active()),
         }
     }

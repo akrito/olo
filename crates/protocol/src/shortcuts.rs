@@ -1225,48 +1225,83 @@ pub const KEPT_FROM_COMMANDS: [Shortcut; 3] = [Shortcut::Lock, Shortcut::Palette
 /// Olo Rescue (Ctrl+Shift+Cmd+Delete or Backspace), the emergency quit
 /// (Ctrl+Alt+Backspace), switching to a text console (Ctrl+Alt+F1 to
 /// F12), Escape, a modifier alone, and keys that type: a first part needs
-/// Ctrl, Alt or Cmd unless it's a function key or a key that types
-/// nothing (Print, media keys). The reason is for the person and never
+/// Ctrl, Alt or Cmd unless it's a key meant for shortcuts (F1 to F24,
+/// Print, the spare launch keys). A second part is checked both as
+/// written and as pressed with the first's modifiers still held. The reason is for the person and never
 /// names the program.
 pub fn refuse_command_keys(keys: &Keys, profile: &KeyboardProfile) -> Option<String> {
-    const ESC: u32 = 1;
-    const BACKSPACE: u32 = 14;
-    const DELETE: u32 = 111;
-    const PRINT: u32 = 99;
-    let f1_to_f12 = |key: u32| (59..=68).contains(&key) || key == 87 || key == 88;
-    for (n, chord) in std::iter::once(keys.first).chain(keys.then).enumerate() {
-        if MODIFIER_KEYS.contains(&chord.key) {
-            return Some("A modifier key alone can't start a command.".into());
-        }
-        if chord.key == ESC {
-            return Some("Escape is kept for cancelling.".into());
+    // Every chord the keys are pressed as: the first, and a second part
+    // both as written and with the first's modifiers still held (the
+    // keymap takes either: `Keys::picked_by`).
+    let mut pressed = vec![(true, keys.first)];
+    if let Some(then) = keys.then {
+        let f = keys.first;
+        let held = Chord { ctrl: then.ctrl || f.ctrl, alt: then.alt || f.alt, shift: then.shift || f.shift, cmd: then.cmd || f.cmd, key: then.key };
+        pressed.push((false, then));
+        pressed.push((false, held));
+    }
+    for (first, chord) in pressed {
+        if let Some(why) = kept_chord(chord) {
+            return Some(why.into());
         }
         let plain = !(chord.ctrl || chord.alt || chord.cmd);
         // (The second part of two may be a plain key: "Ctrl+Alt+Cmd+Z V".)
-        if n == 0 && plain && !(f1_to_f12(chord.key) || chord.key == PRINT || chord.key > 182) {
+        if first && plain && !assignable_alone(chord.key) {
             return Some("Keys that type are kept for typing. Add Ctrl, Alt or Cmd.".into());
         }
-        if chord.ctrl && chord.shift && chord.cmd && matches!(chord.key, DELETE | BACKSPACE) {
-            return Some("These keys are kept for Olo Rescue.".into());
-        }
-        if chord.ctrl && chord.alt && chord.key == BACKSPACE {
-            return Some("Ctrl+Alt+Backspace is kept for quitting Olo in an emergency.".into());
-        }
-        if chord.ctrl && chord.alt && f1_to_f12(chord.key) {
-            return Some("Ctrl+Alt and a function key are kept for switching to a text console.".into());
-        }
-    }
-    for info in SHORTCUTS.iter().filter(|i| KEPT_FROM_COMMANDS.contains(&i.action)) {
-        if keys_for(info, profile).iter().any(|k| k.clashes(keys)) {
-            let what = match info.action {
-                Shortcut::Lock => "locking the screen",
-                Shortcut::Palette => "the Palette",
-                _ => "Activity Monitor",
-            };
-            return Some(format!("These keys are kept for {what} in this keyboard profile."));
+        for info in SHORTCUTS.iter().filter(|i| KEPT_FROM_COMMANDS.contains(&i.action)) {
+            let theirs = keys_for(info, profile);
+            let taken = if first { theirs.iter().any(|k| k.clashes(keys)) } else { theirs.iter().any(|k| k.single() == Some(chord)) };
+            if taken {
+                let what = match info.action {
+                    Shortcut::Lock => "locking the screen",
+                    Shortcut::Palette => "the Palette",
+                    _ => "Activity Monitor",
+                };
+                return Some(format!("These keys are kept for {what} in this keyboard profile."));
+            }
         }
     }
     None
+}
+
+/// A key that types nothing and is meant for shortcuts, so it may start
+/// a command alone: F1 to F24, Print, and the spare launch keys
+/// (Prog1 to Prog4). Not media, brightness or other keys with jobs of
+/// their own.
+fn assignable_alone(key: u32) -> bool {
+    const PRINT: u32 = 99;
+    matches!(key, 59..=68 | 87 | 88 | 183..=194 | PRINT | 148 | 149 | 202 | 203)
+}
+
+/// Why `chord` is kept whatever the profile, if it is: a modifier alone,
+/// Escape, Olo Rescue, the emergency quit, a switch to a text console.
+fn kept_chord(chord: Chord) -> Option<&'static str> {
+    const ESC: u32 = 1;
+    const BACKSPACE: u32 = 14;
+    const DELETE: u32 = 111;
+    let f1_to_f12 = (59..=68).contains(&chord.key) || chord.key == 87 || chord.key == 88;
+    if MODIFIER_KEYS.contains(&chord.key) {
+        Some("A modifier key alone can't start a command.")
+    } else if chord.key == ESC {
+        Some("Escape is kept for cancelling.")
+    } else if chord.ctrl && chord.shift && chord.cmd && matches!(chord.key, DELETE | BACKSPACE) {
+        Some("These keys are kept for Olo Rescue.")
+    } else if chord.ctrl && chord.alt && chord.key == BACKSPACE {
+        Some("Ctrl+Alt+Backspace is kept for quitting Olo in an emergency.")
+    } else if chord.ctrl && chord.alt && f1_to_f12 {
+        Some("Ctrl+Alt and a function key are kept for switching to a text console.")
+    } else {
+        None
+    }
+}
+
+/// Whether `chord` must reach the desktop even in the middle of a group
+/// of shortcuts waiting for its second key: Lock, the Palette or
+/// Activity Monitor in `bindings`, or a key kept whatever the profile.
+pub fn desktop_keeps(chord: Chord, bindings: &[(Keys, Shortcut)]) -> bool {
+    (!MODIFIER_KEYS.contains(&chord.key) && chord.key != 1 && kept_chord(chord).is_some())
+        || bindings.iter().any(|(k, s)| KEPT_FROM_COMMANDS.contains(s) && k.single() == Some(chord))
 }
 
 /// [`bindings`], with the person's own programs ([`CommandShortcut`])
@@ -2082,8 +2117,17 @@ mod tests {
         for keys in ["Cmd+Q", "Ctrl+Alt+T", "F5", "Ctrl+Alt+Y U"] {
             assert_eq!(refused(keys, &mac), None, "{keys}");
         }
-        // Cmd+L is free on the Mac profile and Lock's on Windows.
+        // A second part as pressed with the first's modifiers still held:
+        // Cmd+Y then L is Cmd+L (Lock on Windows), and the others likewise.
         let windows = KeyboardProfile::builtin(Platform::Windows);
+        for keys in ["Cmd+Y L", "Cmd+Y Cmd+L", "Ctrl+Alt+Y Backspace", "Ctrl+Y Alt+F2", "Ctrl+Shift+Cmd+Y Delete"] {
+            assert!(refused(keys, &windows).is_some(), "{keys} was let start a command");
+        }
+        assert_eq!(refused("Cmd+Y K", &windows), None);
+        // Alone: F13 and the launch keys may; brightness (225) may not.
+        assert_eq!(refused("Key183", &mac), None);
+        assert!(refused("Key225", &mac).is_some());
+        // Cmd+L is free on the Mac profile and Lock's on Windows.
         let lock_keys: Keys = "Cmd+L".parse().unwrap();
         let mine = [CommandShortcut { name: "Mine".into(), command: "/bin/true".into(), keys: vec!["Cmd+L".into()] }];
         assert!(bindings_with(&mac, &mine).contains(&(lock_keys, Shortcut::Command(0))));

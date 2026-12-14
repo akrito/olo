@@ -90,6 +90,13 @@ fn commands_stay_off_while_locked_and_a_waiting_second_key_is_let_go() {
         assert!(rig.state.keymap.chord_waiting().is_none(), "the Palette taking the keyboard lets go of the group");
         rig.state.press_physical(&[U]);
 
+        // New commands while a group waits: the group was of the old keys.
+        rig.state.press_physical(&[CTRL, ALT, Y]);
+        assert!(rig.state.keymap.chord_waiting().is_some());
+        let again = rig.state.commands.clone();
+        assert_eq!(set(&mut rig, again), Reply::Ok);
+        assert!(rig.state.keymap.chord_waiting().is_none(), "changing the commands lets go of the group");
+
         // Locked: the first part again, then the lock; nothing waits, and
         // the command's own keys start nothing.
         let _locker = rig.locker();
@@ -123,6 +130,17 @@ fn a_bad_row_is_refused_with_its_reason_and_others_bind() {
         assert!(lock.contains("locking the screen"), "{lock}");
         let (conn, _peer) = crate::ipc::Conn::test_pair();
         assert_eq!(rig.state.handle_ipc(Request::Commands, &conn), Some(Reply::Commands { commands: vec![] }), "nothing of a refused list is kept");
+
+        // A list that can't be saved isn't bound either, or it would be
+        // lost at the next start.
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(set(&mut rig, vec![good("Kept", "Ctrl+Alt+T")]), Reply::Ok);
+        let dir = crate::desktop::commands_path().parent().unwrap().to_owned();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let unsaved = set(&mut rig, vec![]);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(&unsaved, Reply::Error { message } if message.contains("could not be saved")), "{unsaved:?}");
+        assert_eq!(rig.state.commands, [good("Kept", "Ctrl+Alt+T")], "the live commands changed though the save failed");
 
         // A bad row written into the file by hand: both good rows bind,
         // the bad one's keys stay free, and the settings are untouched.

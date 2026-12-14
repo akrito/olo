@@ -615,10 +615,11 @@ impl<BackendData: Backend> SeatHandler for AnvilState<BackendData> {
     fn focus_changed(&mut self, seat: &Seat<Self>, target: Option<&KeyboardFocusTarget>) {
         // A tab's tip goes when something else comes forward (`tabtip`).
         self.tab_tip_hide();
-        // The keyboard taken by the Palette, a layer or the lock screen: a
-        // group of shortcuts waiting for its second key is let go of, so
-        // that key, pressed once it's back, starts nothing.
-        if matches!(target, Some(KeyboardFocusTarget::LayerSurface(_) | KeyboardFocusTarget::Surface(_))) {
+        // The keyboard taken by the Palette, a layer, a menu, the lock
+        // screen or a window that inhibits shortcuts: a group of shortcuts
+        // waiting for its second key is let go of, so that key, pressed
+        // once the keyboard is free again, starts nothing.
+        if !self.keyboard_free_for_commands(target) {
             self.chord_let_go();
         }
         let dh = &self.display_handle;
@@ -738,6 +739,9 @@ impl<BackendData: Backend> KeyboardShortcutsInhibitHandler for AnvilState<Backen
     fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
         // Just grant the wish for everyone
         inhibitor.activate();
+        // (A group waiting for its second key isn't finished in a window
+        // that takes every key for itself.)
+        self.chord_let_go();
     }
 }
 

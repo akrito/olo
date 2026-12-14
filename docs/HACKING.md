@@ -11831,19 +11831,25 @@ Some keys are kept from commands (`shortcuts::refuse_command_keys`):
 the keys Lock, the Palette and Activity Monitor have in the profile,
 Olo Rescue, the emergency quit (Ctrl+Alt+Backspace), switching to a
 text console (Ctrl+Alt+F1 to F12), Escape, a modifier alone, and keys
-that type (a first part needs Ctrl, Alt or Cmd, unless it is a function
-key, Print or a media key). `bindings_with` binds those three
+that type (a first part needs Ctrl, Alt or Cmd, unless it is F1 to F24,
+Print or a spare launch key). A second part is checked both as written
+and as pressed with the first part's modifiers still held. While a
+group waits for its second key, those kept keys still do their own job
+(`shortcuts::desktop_keeps`): the group is let go of. `bindings_with` binds those three
 shortcuts before any command, so a change of profile that gives a
 command's keys to Lock gives them to Lock.
 
 Commands start only when the keyboard is free for them
 (`commands_live`): not at the lock screen, not in Rescue, not while a
-layer such as the Palette has the keyboard, and not while the focused
-window inhibits shortcuts. Their keys then reach whoever has the
-keyboard (`keymap::Options::commands`). The login screen runs in the
-greeter's own session, which has no commands. A group waiting for its
-second key is let go of when the screen locks or the keyboard moves to
-a layer, so the second key starts nothing after the Palette closes.
+layer such as the Palette or a menu has the keyboard (a keyboard grab
+too), and not while the focused window inhibits shortcuts. Their keys then reach whoever has the
+keyboard (`keymap::Options::commands`). The login screen's session
+(`olo-session --greeter`, which sets `OLO_GREETER`) reads and starts
+none. A group waiting for its
+second key is let go of when the screen locks, the keyboard moves to a
+layer, a menu or a window that inhibits shortcuts, an inhibitor starts,
+or the bindings change, so the second key starts nothing after the
+Palette closes.
 
 A command whose program is missing or whose quoting is broken binds
 nothing (`command_problem`), so its keys stay free and the other rows
@@ -11851,16 +11857,22 @@ bind as before.
 
 The commands are kept apart from the settings, in
 `~/.config/olo/commands.json` beside `app_server.json`, which only
-app_server reads and writes. `GetSettings` never carries them, so no app
+app_server reads and writes. A settings file named by
+`OLO_APP_SERVER_SETTINGS` (a named Agent Screen's `NAME-settings.json`)
+has its own beside it, `NAME-settings.commands.json`. Each save goes
+through a temporary file of its own in that folder. `GetSettings` never carries them, so no app
 is told a program's arguments, and `SetSettings` never changes them, so
 an app that saves all its settings can't add, change or remove one.
 `Request::Commands` reads them and `Request::SetCommands` replaces them
 (an empty list clears them), saved and bound at once. `SetCommands` is
-refused, with nothing changed, when a row's program can't start or its
-keys are kept; the reason names the row and never its arguments. In Rescue they
+refused, with nothing changed, when a row's program can't start, its
+keys are kept, or the file can't be saved; the reason names the row and
+never its arguments. In Rescue they
 are not bound. A settings file from an earlier build that held
 `keyboard.commands` is read once, when `commands.json` doesn't exist
-yet, and its commands are moved there. Preferences doesn't list them
+yet, and its commands are moved there. A `commands.json` that exists
+but can't be read or parsed gives no commands, and the old copy is not
+read instead. Preferences doesn't list them
 yet. A script can send the request on app_server's socket:
 
 ```json

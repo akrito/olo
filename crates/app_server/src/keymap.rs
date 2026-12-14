@@ -728,9 +728,14 @@ impl Keymap {
             && let Some((first, since)) = self.pending.take()
         {
             out.push(Out::Action(Action::ChordEnded));
+            // Lock, the Palette, Activity Monitor, the emergency quit and a
+            // switch to a text console: never taken by a group waiting. The
+            // group is let go of, and the key goes on to do what it does.
+            let picked = self.bindings.iter().filter(|b| live(b)).any(|(k, _)| k.first == first && k.picked_by(chord));
+            let through = !picked && olo_protocol::shortcuts::desktop_keeps(chord, &self.bindings);
             // (Waited too long, and nothing let go of it: this key is
             // its own.)
-            if now.duration_since(since) <= CHORD_WAIT {
+            if !through && now.duration_since(since) <= CHORD_WAIT {
                 if let Some(&(_, s)) = self.bindings.iter().filter(|b| live(b)).find(|(k, _)| k.first == first && k.picked_by(chord)) {
                     if switcher(s) {
                         out.extend([Out::Action(self.switch_step(s, false)), Out::Action(Action::SwitchDone)]);
@@ -1849,6 +1854,20 @@ mod tests {
         r.up(U);
         r.up(LEFTALT);
         r.up(LEFTCTRL);
+
+        const L: u32 = 38;
+        // A group waiting for its second key never takes Lock (Win+L): the
+        // group is let go of and the screen locks.
+        r.down(LEFTCTRL);
+        r.down(LEFTALT);
+        r.down(Y);
+        r.up(Y);
+        r.up(LEFTALT);
+        r.up(LEFTCTRL);
+        r.down(LEFTMETA);
+        assert!(r.down(L).contains(&Out::Action(Action::Shortcut(Shortcut::Lock))));
+        r.up(L);
+        r.up(LEFTMETA);
 
         // While commands may not start (locked, the Palette open): Win+Q is
         // a key like any other, for whoever has the keyboard.
