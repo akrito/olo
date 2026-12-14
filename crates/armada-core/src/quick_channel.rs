@@ -197,6 +197,7 @@ impl Channel {
         let offer = state.offer.as_ref().map(|(token, o)| quick::Offer {
             token: token.clone(),
             title: o.words.title.clone(),
+            write_cells: o.write_cells,
             choices: o.choices.iter().copied().zip(o.words.options.iter().cloned()).collect(),
         });
         // Queue in the order we changed the offer. A withdrawal on this
@@ -244,7 +245,7 @@ impl ArmadaEngine {
         }
         let gesture = match &answer.choice {
             Choice::Pick { option } => Gesture::Pick(option),
-            Choice::Write { line } if line.len() <= 4096 => Gesture::Write(line),
+            Choice::Write { line } if line.len() <= quick::MAX_WRITE_BYTES => Gesture::Write(line),
             _ => return Err(stale()),
         };
         let digest = crate::harness::TurnRecord::input_id(&serde_json::to_string(&answer.choice).map_err(|_| stale())?);

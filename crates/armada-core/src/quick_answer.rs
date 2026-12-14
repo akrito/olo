@@ -20,6 +20,7 @@ pub(crate) struct Offer {
     body: String,
     pub words: CodexQuestion,
     pub choices: Vec<[u8; 32]>,
+    pub(in crate::engine) write_cells: Option<u16>,
 }
 
 pub(crate) enum Gesture<'a> {
@@ -42,6 +43,21 @@ fn folded(screen: &str, item: &CodexQuestion) -> bool {
 
 pub(super) fn checked_footer(body: &str) -> bool {
     body.lines().last() == Some("  enter submit   ^] skip   shift+→ main prompt")
+}
+
+// Only the last, unmarked row of an open editor accepts text. A
+// printed choice can itself be named “Other”.
+fn write_room(sess: &PtySession, input: &InputScreen, body: &str, list: &List<'_>) -> Option<u16> {
+    let prefix = format!("    {}. ", list.labels.len());
+    let mut lines = body.lines().rev().skip(1);
+    if !lines.next()?.is_empty() || lines.next()?.strip_prefix(&prefix)? != *list.labels.last()? {
+        return None;
+    }
+    // Keep two cells at the right and one for the caret, as in answer_queue.
+    let cells = input.cols.checked_sub(prefix.len() as u16 + 3)?;
+    // The terminal advances its stamp on a mode change. Do not put
+    // that stamp in the offer. A repaint can leave the editor intact.
+    (cells > 0 && sess.input_modes().2 && sess.input_screen()?.stamp == input.stamp).then_some(cells)
 }
 
 impl ArmadaEngine {
@@ -79,7 +95,7 @@ impl ArmadaEngine {
         if title(&item.words.title) || r.under_way.as_ref()? != &item.turn || r.current_questions() != std::slice::from_ref(&item.words) {
             return None;
         }
-        if asked.open.is_some() {
+        let write_cells = if asked.open.is_some() {
             let body = editor(screen)?;
             if !checked_footer(body) || body.lines().next()?.trim() != item.words.title {
                 return None;
@@ -89,9 +105,13 @@ impl ArmadaEngine {
             if question_words(&asked, screen)? != item.words || list.marked >= item.words.options.len() || !matches!(list.labels.last()?, &"Other" | &"Other (write an answer)") {
                 return None;
             }
-        } else if !matches!(asked.key.as_deref(), Some("shift+←" | "⇧←")) || !olo_agent_screen::field_empty(olo_agent_screen::Agent::Codex, screen) || !folded(screen, &item.words) {
-            return None;
-        }
+            write_room(&sess, &input, body, &list)
+        } else {
+            if !matches!(asked.key.as_deref(), Some("shift+←" | "⇧←")) || !olo_agent_screen::field_empty(olo_agent_screen::Agent::Codex, screen) || !folded(screen, &item.words) {
+                return None;
+            }
+            None
+        };
         // The ordinal belongs to this offer. Two rows can say “Other”,
         // and a numeric label need not equal its shortcut.
         let choices = (0..item.words.options.len())
@@ -116,6 +136,7 @@ impl ArmadaEngine {
             body,
             words: item.words.clone(),
             choices,
+            write_cells,
         })
     }
 }
@@ -151,7 +172,7 @@ impl ArmadaEngine {
                 let n = offer.choices.iter().position(|v| v == id).ok_or(CHANGED)?;
                 (offer.words.options[n].as_str(), Some(n))
             }
-            Gesture::Write(s) if !s.is_empty() && !s.contains(char::is_control) && s.trim() == s => (s, None),
+            Gesture::Write(s) if offer.write_cells.is_some() && !s.is_empty() && !s.contains(char::is_control) && s.trim() == s => (s, None),
             _ => return Err(UNCLEAR),
         };
         let reader = self

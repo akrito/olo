@@ -63,6 +63,14 @@ while True:
             Path("barrier").touch()
             continue
         mode = command
+        # Toggle bracketed paste without repainting the editor.
+        if mode == "paste-off":
+            os.write(1, b"\x1b[?2004l")
+            continue
+        if mode == "paste-on":
+            os.write(1, b"\x1b[?2004h")
+            mode = "choice"
+            continue
         if mode in ("text", "replaced", "folded", "gone", "opened", "other", "unanswered", "choice"):
             os.write(1, b"\x1b[?2004h")
         if mode == "quit":
@@ -128,6 +136,23 @@ while True:
     if mode == "hold-draft" and key == b"2":
         fcntl.ioctl(0, termios.TIOCNXCL)
     keys.write(key)
+    # Buffer both escape sequences even when read(2) splits the paste.
+    if mode == "choice" and Path("echo.cells").exists():
+        if not draft and key in (b"1", b"3", b"\r"):
+            continue
+        draft.extend(key)
+        if draft.endswith(b"\x1b[201~"):
+            assert draft.startswith(b"\x1b[200~")
+            text = draft[6:-6].decode()
+            draft.clear()
+            if Path("alter-echo").exists():
+                text = "X" + text[1:]
+            page = Path("menu").read_text().replace("› 1.", "  1.", 1)
+            page = page.replace("  4. Other (write an answer)", "› 4. " + text, 1)
+            col = 8 + int(Path("echo.cells").read_text())
+            row = page[:page.index("› 4. ")].count("\n") + 1
+            draw(page, "\x1b[%d;%dH" % (row, col))
+        continue
     if mode == "quote" and b"\r" in key:
         # Acknowledge Return with a fresh frame. The Working line in
         # the quoted transcript predates the message.
@@ -2980,5 +3005,325 @@ mod quick {
         app.close();
     }
 
+    mod write {
+        use super::*;
+        use olo_armada_proto::quick::{Answer as Submission, Choice as GestureOnWire, Notice as Update, Status as Delivery};
 
+        fn writer_fixture() -> CodexWaitPty {
+            let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+            let sess = rig.eng.ptys.get("site", "builder").unwrap();
+            sess.resize(80, 24, 0, 0).unwrap();
+            rig.wait_for_redraw_check();
+            rig
+        }
+
+        fn echo_cells(rig: &CodexWaitPty, width: usize) {
+            std::fs::write(rig.dir.join("work/echo.cells"), width.to_string()).unwrap();
+        }
+
+        #[test]
+        fn quick_write_and_pick_do_not_infer_an_action_from_the_label() {
+            for (index, label, shortcut) in [(2, "Other", b'3'), (0, "2", b'1')] {
+                for pick in [true, false] {
+                    let rig = writer_fixture();
+                    let q = offer(&rig).unwrap();
+                    echo_cells(&rig, label.len());
+                    let gesture = if pick { Gesture::Pick(&q.choices[index]) } else { Gesture::Write(label) };
+                    let sent = rig.eng.send_choice(&person("sam"), || 7, &q, gesture).unwrap();
+                    let expected = if pick { vec![shortcut] } else { format!("\x1b[200~{label}\x1b[201~\r").into_bytes() };
+                    assert!(rig.all_queued_bytes() == expected);
+                    assert_eq!(sent.status(), Status::Pending);
+                    append(&rig, &receipt("plots", label));
+                    assert_eq!(sent.status(), Status::Confirmed);
+                }
+            }
+        }
+
+        #[test]
+        fn quick_write_requires_the_exact_echo_and_caret() {
+            for (alter, width) in [(true, 5), (false, 4)] {
+                let rig = writer_fixture();
+                let q = offer(&rig).unwrap();
+                if alter {
+                    std::fs::write(rig.dir.join("work/alter-echo"), "").unwrap();
+                }
+                echo_cells(&rig, width);
+                let answer = || rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("Other"));
+                assert!(answer().is_err());
+                assert!(answer().is_err());
+                assert!(rig.all_queued_bytes() == b"\x1b[200~Other\x1b[201~");
+                assert!(offer(&rig).is_none());
+            }
+        }
+
+        #[test]
+        fn quick_write_rechecks_the_caret_boundary_after_resize() {
+            for (suffix, cells) in [("a", 1), ("e\u{301}", 1), ("👨‍👩‍👧‍👦", 2)] {
+                let rig = writer_fixture();
+                let sess = rig.eng.ptys.get("site", "builder").unwrap();
+                let old = offer(&rig).unwrap();
+                echo_cells(&rig, 70);
+                let fits = "x".repeat(70 - cells) + suffix;
+                let answer = |q: &Offer, text: &str| rig.eng.send_choice(&person("sam"), || 7, q, Gesture::Write(text));
+                assert!(answer(&old, &(fits.clone() + "x")).is_err());
+                sess.resize(79, 24, 0, 0).unwrap();
+                rig.wait_for_redraw_check();
+                let smaller = offer(&rig).unwrap();
+                assert!(answer(&old, &fits).is_err());
+                assert!(answer(&smaller, &fits).is_err());
+                assert!(rig.all_queued_bytes().is_empty());
+                sess.resize(80, 24, 0, 0).unwrap();
+                rig.wait_for_redraw_check();
+                let fresh = offer(&rig).unwrap();
+                let result = answer(&fresh, &fits);
+                check_echo(&rig, &fits, 70, result.map(|s| s.status()).ok());
+            }
+        }
+
+        // In the default terminal a joined family can occupy separate
+        // wide cells. Only the exact one-row echo warrants Return.
+        fn check_echo(rig: &CodexWaitPty, line: &str, width: u16, status: Option<Status>) {
+            let screen = rig.eng.ptys.get("site", "builder").unwrap().input_screen().unwrap();
+            assert_eq!(screen.cursor, Some((7 + width, 7)));
+            let mut rows = screen.text.lines().skip(7);
+            let echoed = rows.next().unwrap().strip_prefix("  › 4. ").unwrap();
+            let paste = format!("\x1b[200~{line}\x1b[201~");
+            let bytes = rig.all_queued_bytes();
+            if echoed == line {
+                assert_eq!(status, Some(Status::Pending));
+                assert!(bytes == format!("{paste}\r").as_bytes());
+            } else {
+                assert!(line.ends_with("👨‍👩‍👧‍👦"));
+                let next = rows.next().unwrap();
+                let expected = line.replace('\u{200d}', "\u{200d} ");
+                let observed = if next.is_empty() { echoed.to_owned() } else { format!("{echoed} {next}") };
+                eprintln!("FAMILY width={width} echoed={} following={} spacer_match={} return={}", echoed.len(), next.len(), observed == expected, bytes.ends_with(b"\r"));
+                assert!(observed == expected);
+                assert_eq!(status, None);
+                assert!(bytes == paste.as_bytes());
+                assert!(offer(rig).is_none());
+            }
+        }
+
+        #[test]
+        fn quick_write_does_not_submit_a_split_grapheme_even_with_the_right_caret() {
+            let rig = writer_fixture();
+            echo_cells(&rig, 9);
+            let q = offer(&rig).unwrap();
+            let line = "xxxxxxx👨‍👩‍👧‍👦";
+            let result = rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write(line));
+            check_echo(&rig, line, 9, result.map(|s| s.status()).ok());
+        }
+
+        #[test]
+        fn quick_write_cannot_fall_back_to_raw_bytes_when_paste_turns_off() {
+            let rig = writer_fixture();
+            let sess = rig.eng.ptys.get("site", "builder").unwrap();
+            let old = offer(&rig).unwrap();
+            assert!(sess.input_modes().2);
+            let mut entered = false;
+            let result = rig.eng.send_choice_with(&person("sam"), || 7, &old, Gesture::Write("2"), |send| {
+                // The host already checked the mode. Only the PTY reader needs
+                // to run here. Waiting for the watcher would deadlock the record.
+                assert!(!entered);
+                entered = true;
+                rig.draw("paste-off");
+                until("the PTY processed the mode change", HANG_GUARD_SECS, &|| !sess.input_modes().2);
+                send()
+            });
+            assert!(entered);
+            assert!(rig.all_queued_bytes().is_empty());
+            assert_eq!(result.unwrap().status(), Status::Uncertain);
+        }
+
+        #[test]
+        fn quick_write_losing_acknowledgement_keeps_the_paste_claimed() {
+            for lose_return in [false, true] {
+                let rig = writer_fixture();
+                let q = offer(&rig).unwrap();
+                echo_cells(&rig, 1);
+                let mut writes = 0;
+                let result = rig.eng.send_choice_with(&person("sam"), || 7, &q, Gesture::Write("2"), |send| {
+                    send()?;
+                    writes += 1;
+                    if writes == 1 && lose_return { Ok(()) } else { Err("lost acknowledgement") }
+                });
+                assert_eq!(writes, if lose_return { 2 } else { 1 });
+                assert_eq!(result.unwrap().status(), Status::Uncertain);
+                assert!(rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("2")).is_err());
+                let id = redraw_after_gap(&rig);
+                assert!(offer(&rig).is_none());
+                assert!(!rig.answer(&id, "1").ok);
+                let expected: &[u8] = if lose_return { b"\x1b[200~2\x1b[201~\r" } else { b"\x1b[200~2\x1b[201~" };
+                assert!(rig.all_queued_bytes() == expected);
+            }
+        }
+
+        fn visit_for_write(rig: &CodexWaitPty) -> (Present, Submission, Option<u64>) {
+            use olo_armada_proto::{
+                presence::{PlaceTab, PresenceSays},
+                quick::{Showing, VERSION},
+            };
+            let sam = person("sam");
+            let AgentState::QueuedQuestion(q) = rig.state() else { panic!("missing question") };
+            let mut app = Present::open_version(&rig.eng, sam.user.as_ref().unwrap(), None, None, vec![], true, VERSION);
+            let Update::Ready { conn, ticket, version } = next_quick(&mut app) else { panic!("missing ticket") };
+            let attach = Request::PtyAttach { tree_id: "site".into(), handle: "builder".into(), cols: 0, rows: 0, present: Some(conn), view_seq: Some(3) };
+            let Some(ResponseData::PtyAttached { pty_id, seq: Some(_), .. }) = ask(&rig.eng, &sam, attach).data else { panic!("missing terminal") };
+            let showing = Showing { view_seq: 3, pty_id, question_id: q.question_id };
+            let place = at("site", PlaceTab::Agent, Some("builder"));
+            let line = PresenceSays::Viewing { place, visit: 1, showing: Some(showing) };
+            writeln!(app.stream, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+            let Update::Current { offer: Some(o), visit: 1, .. } = next_quick(&mut app) else { panic!("missing offer") };
+            let cells = serde_json::to_value(&o).unwrap().get("write_cells").and_then(Value::as_u64);
+            let a = Submission { version, conn, ticket, visit: 1, view_seq: 3, token: o.token, number: 1, choice: GestureOnWire::Write { line: "2".into() } };
+            (app, a, cells)
+        }
+
+        fn submit_write(rig: &CodexWaitPty, a: &Submission) -> Option<Delivery> {
+            match ask(&rig.eng, &person("sam"), Request::AnswerCurrent(a.clone())).data {
+                Some(ResponseData::CurrentAnswer(status)) => Some(status),
+                _ => None,
+            }
+        }
+
+        #[test]
+        fn quick_write_rejects_a_missing_capability_before_the_writer() {
+            check_unavailable(true);
+        }
+
+        #[test]
+        fn quick_write_requires_paste_but_pick_still_works() {
+            check_unavailable(false);
+        }
+
+        fn check_unavailable(folded: bool) {
+            let rig = show(if folded { FOLDED } else { LABELS }, &question("plots", &["2", "1", "Other"]));
+            if !folded {
+                let sess = rig.eng.ptys.get("site", "builder").unwrap();
+                rig.draw("paste-off");
+                until("paste mode off", HANG_GUARD_SECS, &|| !sess.input_modes().2);
+            }
+            let (app, a, cells) = visit_for_write(&rig);
+            assert_eq!(cells, None);
+            let result = submit_write(&rig, &a);
+            assert_eq!(result, Some(Delivery::Refused));
+            assert_eq!(submit_write(&rig, &a), result);
+            assert!(rig.all_queued_bytes().is_empty());
+            app.close();
+            let fresh = offer(&rig).unwrap();
+            let sent = rig.eng.send_choice(&person("sam"), || 7, &fresh, Gesture::Pick(&fresh.choices[2])).unwrap();
+            assert_eq!(sent.status(), Status::Pending);
+            let expected: &[u8] = if folded { b"\x1b[1;2D3" } else { b"3" };
+            assert!(rig.all_queued_bytes() == expected);
+        }
+
+        #[test]
+        fn quick_write_leaves_a_marked_or_edited_last_row_alone() {
+            let marked = LABELS.replace("› 1.", "  1.").replace("  4. Other (write an answer)", "› 4. Other (write an answer)");
+            for body in [marked, LABELS.replace("Other (write an answer)", "keep this draft")] {
+                let rig = show(&body, &question("plots", &["2", "1", "Other"]));
+                assert!(offer(&rig).is_none());
+                assert!(rig.all_queued_bytes().is_empty());
+            }
+        }
+
+        #[test]
+        fn quick_write_caps_utf8_even_when_every_mark_fits() {
+            let rig = writer_fixture();
+            let (app, mut a, _) = visit_for_write(&rig);
+            let line = format!("ab{}", "\u{301}".repeat(2047));
+            assert_eq!(line.len(), 4096);
+            a.choice = GestureOnWire::Write { line: format!("{line}x") };
+            let too_big = ask(&rig.eng, &person("sam"), Request::AnswerCurrent(a.clone()));
+            assert!(!too_big.ok);
+            assert!(rig.all_queued_bytes().is_empty());
+            // Deliberately echo a different first character. Even a terminal
+            // that preserves 2047 marks must never receive Return here.
+            echo_cells(&rig, 2);
+            std::fs::write(rig.dir.join("work/alter-echo"), "").unwrap();
+            a.choice = GestureOnWire::Write { line: line.clone() };
+            let result = submit_write(&rig, &a);
+            assert_eq!(result, Some(Delivery::Uncertain));
+            assert_eq!(submit_write(&rig, &a), result);
+            assert!(rig.all_queued_bytes() == format!("\x1b[200~{line}\x1b[201~").as_bytes());
+            app.close();
+        }
+
+        #[test]
+        fn quick_write_keeps_a_valid_token_across_an_ordinary_paint() {
+            let rig = writer_fixture();
+            let (app, a, _) = visit_for_write(&rig);
+            let sess = rig.eng.ptys.get("site", "builder").unwrap();
+            echo_cells(&rig, 1);
+            let before = sess.input_screen().unwrap().stamp;
+            std::fs::write(rig.dir.join("work/menu"), format!("• Working (7s • esc to interrupt)\n\n{LABELS}")).unwrap();
+            rig.draw("choice");
+            until("updated clock above the question", HANG_GUARD_SECS, &|| {
+                sess.input_screen().is_some_and(|now| now.stamp != before && now.text.contains("7s • esc") && now.text.contains("shift+→ main prompt"))
+            });
+            rig.wait_for_redraw_check();
+            assert_eq!(submit_write(&rig, &a), Some(Delivery::Pending));
+            assert!(rig.all_queued_bytes() == b"\x1b[200~2\x1b[201~\r");
+            app.close();
+        }
+
+        #[test]
+        fn quick_write_retires_the_old_channel_token_after_a_resize_round_trip() {
+            change_and_return(false);
+        }
+
+        #[test]
+        fn quick_write_retires_the_old_channel_token_after_a_mode_round_trip() {
+            change_and_return(true);
+        }
+
+        fn change_and_return(mode_only: bool) {
+            let rig = writer_fixture();
+            let (mut app, mut a, original) = visit_for_write(&rig);
+            let sess = rig.eng.ptys.get("site", "builder").unwrap();
+            echo_cells(&rig, 1);
+            let mut changes = Vec::new();
+            for back in [false, true] {
+                if mode_only {
+                    rig.draw(if back { "paste-on" } else { "paste-off" });
+                    until("the paste mode changed", HANG_GUARD_SECS, &|| sess.input_modes().2 == back);
+                } else {
+                    let width = if back { 80 } else { 79 };
+                    sess.resize(width, 24, 0, 0).unwrap();
+                    assert_eq!(sess.input_screen().unwrap().cols, width);
+                }
+                // Let the watcher see each intermediate state. The presence
+                // marker bounds the pushes even if the old host sends none.
+                rig.wait_for_redraw_check();
+                assert!(rig.eng.people.send_to(a.conn, ServerPush::Present { conn: a.conn }));
+                let mut change = None;
+                loop {
+                    match next_push(&mut app.reader) {
+                        Some(ServerPush::Present { .. }) => break,
+                        Some(ServerPush::Quick(Update::Current { visit: 1, offer: Some(o), .. })) => {
+                            assert!(change.is_none());
+                            let cells = serde_json::to_value(&o).unwrap().get("write_cells").and_then(Value::as_u64);
+                            change = Some((o.token, cells));
+                        }
+                        Some(ServerPush::Quick(_)) | None => panic!("unexpected update during a width or paste change"),
+                        _ => {}
+                    }
+                }
+                changes.push(change);
+            }
+            // The same one-cell text still fits. Its original gesture expired.
+            let stale = submit_write(&rig, &a);
+            let wrote = !rig.all_queued_bytes().is_empty();
+            assert!(stale.is_none() && !wrote, "old token returned {stale:?}, wrote bytes = {wrote}");
+            let [Some((first, limit)), Some((last, restored))] = &changes[..] else { panic!("missing capability update") };
+            assert!(first != last && first != &a.token && last != &a.token);
+            assert_eq!((original, *limit, *restored), (Some(70), (!mode_only).then_some(69), Some(70)));
+            a.token = last.clone();
+            a.number += 1;
+            assert_eq!(submit_write(&rig, &a), Some(Delivery::Pending));
+            assert!(rig.all_queued_bytes() == b"\x1b[200~2\x1b[201~\r");
+            app.close();
+        }
+    }
 }

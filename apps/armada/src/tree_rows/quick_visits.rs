@@ -186,7 +186,7 @@ impl Desktop {
         self.push(Notice::Current {
             visit,
             showing: Showing { view_seq, pty_id: "one".into(), question_id: "week".into() },
-            offer: Some(Offer { token: token.into(), title: "Which day?".into(), choices: vec![([1; 32], "Monday".into()), ([2; 32], "Other".into())] }),
+            offer: Some(Offer { token: token.into(), title: "Which day?".into(), write_cells: None, choices: vec![([1; 32], "Monday".into()), ([2; 32], "Other".into())] }),
         });
     }
 

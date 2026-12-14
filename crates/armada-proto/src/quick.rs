@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const VERSION: u8 = 1;
+pub const MAX_WRITE_BYTES: usize = 4096;
 
 /// Only an app and bridge that both understand this version can opt in.
 pub fn supported(version: u8) -> u8 {
@@ -52,6 +53,10 @@ pub struct Offer {
     pub token: String,
     pub title: String,
     pub choices: Vec<([u8; 32], String)>,
+    /// Space for a written answer in this editor, excluding the caret.
+    /// An older host offers only the printed choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_cells: Option<u16>,
 }
 
 /// Only the channel that asked receives these pushes. A missing offer
@@ -77,5 +82,20 @@ impl std::fmt::Debug for Notice {
             Self::Current { .. } => "Current",
             Self::Result { .. } => "Result",
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_offer_from_an_older_host_keeps_the_printed_other_choice() {
+        let id = [7u8; 32];
+        let old = serde_json::json!({"token":"week","title":"Which day?","choices":[[id,"Other"]]});
+        let offer: Offer = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(offer.choices, [(id, "Other".to_owned())]);
+        assert_eq!(offer.write_cells, None);
+        assert!(serde_json::to_value(offer).unwrap() == old);
     }
 }
