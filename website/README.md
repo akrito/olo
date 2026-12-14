@@ -275,6 +275,13 @@ in `/var/tmp`, removed once all of it has stopped.
 
 ## Assets
 
+The About windows on the home page and the Armada page use
+[ShiftUp’s logo](https://shiftupai.com/assets/shiftup-2026-2c.png).
+Keep the original transparent PNG in `assets/brand/` so the browser
+loads it locally. At 100 × 28 CSS pixels it fits a 3× screen. Dark and
+Night use ShiftUp’s white treatment. Keep the credit at the end of
+`index.md` in sync with the home page.
+
 `tools/build-assets.py` makes `assets/` from Olo's own sources: parts of
 `docs/img`'s 2× pictures at their own size (`NAME-2x.webp` and its half,
 `NAME-1x.webp`; Rex, Agent Screens and Token Pool made by

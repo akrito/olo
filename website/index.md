@@ -204,3 +204,5 @@ after another): [assets/manual.html](assets/manual.html).
 - [Hacking](https://github.com/benmyles/olo/blob/main/docs/HACKING.md)
 - [The brand](https://github.com/benmyles/olo/blob/main/docs/BRAND.md)
 - [Releases](https://github.com/benmyles/olo/releases)
+
+Sponsored by [ShiftUp](https://shiftupai.com/).
