@@ -2701,6 +2701,18 @@ impl<'a> WindowCx<'a> {
         rx
     }
 
+    /// Sends a single press, repeat or release through the headless
+    /// display. The receiver hears once the event reaches the looper queue.
+    #[doc(hidden)]
+    pub fn headless_key_event(&self, event: impl crate::KeyEvent + Send) -> std::sync::mpsc::Receiver<()> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.on_display(move |window| {
+            window.headless_input(event.to_platform_input());
+            let _ = tx.send(());
+        });
+        rx
+    }
+
     /// A key pressed and let go over a window with no display, as if the
     /// person typed it (`keystroke` as [`crate::Keystroke::parse`] reads
     /// it: "tab", "space", "shift-tab"): through the display thread, as a

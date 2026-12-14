@@ -11746,13 +11746,14 @@ far left as it must to stay in the area, its tab kept where the fan put
 it: moved with its frame, it lay over the other tabs). A tiled window with no tiled neighbours
 on that line is being sized away from its tile, and forgets it. Windows
 not tiled by a command are never pushed. Tiles and parts are kept across
-a restart in the layout (`Placement::tile`, `part`). Moving screens in
-the arrangement takes their windows along (`fixup_positions`); each
-window goes with the screen it was on as the screens were last arranged
-(`Arranged`), not by where it is now, so a screen that got smaller (a new
-scale or mode) keeps its windows (one past its new edge comes in from
-it) rather than handing them to the screen beside. When displays come
-or go (`follow_main_output` → `rehome_windows`), windows left on none go to
+a restart in the layout (`Placement::tile`, `part`). When displays move,
+`fixup_positions` takes each window along with the display that held it
+in the last arrangement (`Arranged`). If a scale or mode change shrinks
+a display, windows past its new edge move back onto it. For each display
+that moved, `Output::change_current_state` sends clients the new origin
+over both wl_output and xdg-output. Tracker uses it to place desktop
+icons. When displays come or go (`follow_main_output` → `rehome_windows`),
+windows left on none go to
 the main display, cascaded and shrunk to fit, the rest are re-tiled,
 re-zoomed or fitted where they are, and the pointer is brought back; a
 minimized window is fitted when it comes back. Fitting (`refit`) works
@@ -44907,6 +44908,11 @@ the words in `armada-proto`'s `wait.rs`):
   the exact keys received, including what reaches the next screen.
   For a confirmation also change the choices after a move and
   check that no Return arrives.
+- **Antigravity approvals.** Armada cannot verify a field for a reason.
+  After No, the terminal can already show another request or the chat
+  prompt. The daemon refuses an approval with a reason before sending
+  any key or stopping a countdown. Check the current ID, choose without
+  `--reason` and use `oa tell` to explain why.
 - **Codex approvals.** `oa approve`, Auto Approve and allow rules
   compare the box with the live request and send one verified digit.
   When the shortcut is uncertain the box stays open for a person.
@@ -46839,9 +46845,10 @@ in it is a fixture, a demo or a painted stand-in):
   (`check_handle`: no `/`, `@`, `:` or space, which other requests read
   as another tree's agent, a run's screen, a slot's holder). What an
   agent makes gets no more than it has, its kind's template applied
-  first (`access::narrow_to_maker`: full permissions and the Token Pool
+  first (`access::narrow_to_maker`: full permissions
   only where it has them, each tool it is denied denied too, and no
-  brief named by path); an agent's
+  brief named by path; Token Pool eligibility follows each agent's own
+  manifest and the host's provider setting, not its maker's); an agent's
   upsert makes only, or changes only what it may, so one made meanwhile
   is refused, not written over. (What this review left of the sandbox,
   its folder holds and Landlock's, went with it in ARMADA-HOST-15.)
@@ -49894,8 +49901,14 @@ in it is a fixture, a demo or a painted stand-in):
   outside the selection selects that row alone first (the kit's list
   does it); one on a heading changes nothing and opens no menu.
   `oa screen list --tree TREE` lists one project's agents' screens to
-  a person, and `oa screen stop` takes several names, one refused not
-  stopping the rest (deleting stays `olo-screen delete NAME`).
+  a person. For an agent, `oa screen stop NAME` looks only in its current
+  run. For a person, `NAME` selects an account screen. For another run you
+  may control, use the exact `NAME@RUN` from the first column of
+  `oa screen list` (`screen_id` in JSON). The `name` field can be a display
+  title. The daemon checks the original caller and run again before stopping
+  the screen. The CLI checks the whole stop list for `-h` or `--help`
+  before sending any requests. Otherwise it tries each name or ID in
+  order, even if one fails. Deletion stays with `olo-screen delete NAME`.
 - **A tab's badge** (`badges.rs`; Ben, 2026-12-07, of a "(1)" stuck on
   the Providers tab: "i have no idea what it even is there for"). One
   rule for every tab: **an amber count is of faults that stand**: it

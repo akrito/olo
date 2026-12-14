@@ -252,6 +252,7 @@ async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity,
                         let app: Presenting = serde_json::from_str(said.trim()).unwrap_or_default();
                         let header = Presenting {
                             ports: crate::stdio_bridge::support(app.ports.version, Some(bridge_port)),
+                            quick: olo_armada_proto::quick::supported(app.quick),
                             wire: app.wire,
                             user: Some(ident.clone()),
                             via: Some(PresenceVia::Quic),

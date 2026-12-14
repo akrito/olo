@@ -243,6 +243,7 @@ fn present_channel(sock_path: &std::path::Path, identity: UserIdentity) -> Resul
     let app: Presenting = serde_json::from_slice(&said).unwrap_or_default();
     let header = Presenting {
         ports: crate::stdio_bridge::support(app.ports.version, None),
+        quick: olo_armada_proto::quick::supported(app.quick),
         wire: app.wire,
         user: Some(identity),
         via: Some(PresenceVia::Ssh),

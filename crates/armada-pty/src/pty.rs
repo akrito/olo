@@ -23,6 +23,46 @@ pub enum PtyError {
     Running(u32),
 }
 
+pub(crate) type Checked<T> = Result<T, LaunchFailure>;
+
+#[derive(Debug)]
+pub enum LaunchFailure {
+    NoFork(PtyError),
+    Unknown(PtyError),
+}
+
+impl LaunchFailure {
+    pub(crate) fn into_error(self) -> PtyError {
+        match self {
+            Self::NoFork(e) | Self::Unknown(e) => e,
+        }
+    }
+}
+
+// Only the parent can recover proof that fork failed, from a negative PID.
+pub(crate) enum ForkStage {
+    NoFork,
+    Unknown,
+}
+
+impl ForkStage {
+    pub(crate) fn before_syscall(&mut self) {
+        *self = Self::Unknown;
+    }
+
+    pub(crate) fn negative_pid(&mut self, error: io::Error) -> PtyError {
+        *self = Self::NoFork;
+        PtyError::Io(error)
+    }
+}
+
+pub(crate) fn record_launch<T>(body: impl FnOnce(&mut ForkStage) -> Result<T, PtyError>) -> Checked<T> {
+    let mut stage = ForkStage::NoFork;
+    body(&mut stage).map_err(|error| match stage {
+        ForkStage::NoFork => LaunchFailure::NoFork(error),
+        ForkStage::Unknown => LaunchFailure::Unknown(error),
+    })
+}
 
 /// Configuration for spawning one persistent agent PTY.
 #[derive(Clone, Debug)]
@@ -312,6 +352,14 @@ impl PtySpawnConfig {
 impl SpawnedPty {
     /// Spawn a process inside a new Linux PTY, under its init.
     pub fn spawn(cfg: &PtySpawnConfig) -> Result<Self, PtyError> {
+        Self::spawn_checked(cfg).map_err(LaunchFailure::into_error)
+    }
+
+    pub(crate) fn spawn_checked(cfg: &PtySpawnConfig) -> Checked<Self> {
+        record_launch(|stage| Self::spawn_inner(cfg, stage))
+    }
+
+    fn spawn_inner(cfg: &PtySpawnConfig, stage: &mut ForkStage) -> Result<Self, PtyError> {
         if cfg.argv.is_empty() {
             return Err(PtyError::EmptyArgv);
         }
@@ -374,10 +422,12 @@ impl SpawnedPty {
 
         let slave_fd = slave.as_raw_fd();
 
+        stage.before_syscall();
         // SAFETY: fork + strictly async-signal-safe child setup (ZERO heap allocations!) + execvpe.
         let pid = unsafe { libc::fork() };
         if pid < 0 {
-            return Err(PtyError::Io(io::Error::last_os_error()));
+            let error = io::Error::last_os_error();
+            return Err(stage.negative_pid(error));
         }
         if pid == 0 {
             // Child process — strictly async-signal-safe calls only!
