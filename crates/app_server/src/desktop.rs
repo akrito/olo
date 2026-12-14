@@ -2602,7 +2602,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 // One that can't be switched off stays lit, so it stays
                 // in the desktop (and under the lock screen, if locked):
                 // never out of it, showing its last frame.
-                if !self.backend_data.set_output_on(o, !is_off) {
+                if !self.set_output_on(o, !is_off) {
                     warn!(output = o.name(), "a display set to Off couldn't be switched off: it stays on");
                     self.off_failed.push(o.clone());
                     off.retain(|x| x != o);

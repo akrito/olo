@@ -1121,11 +1121,14 @@ impl<B: Backend> AnvilState<B> {
     /// `output` switched on or off. Switched off, a window shown on it
     /// that programs watch is lost at once (`sight_tick`): on again
     /// before the next tick, it would have been missed.
-    pub fn set_output_on(&mut self, output: &smithay::output::Output, on: bool) {
-        self.backend_data.set_output_on(output, on);
-        if !on {
+    /// Whether it was: a display whose picture can't be cleared stays
+    /// on (`Backend::set_output_on`).
+    pub fn set_output_on(&mut self, output: &smithay::output::Output, on: bool) -> bool {
+        let done = self.backend_data.set_output_on(output, on);
+        if !on && done {
             self.sight_tick();
         }
+        done
     }
 
     pub fn lid_closed(&self) -> bool {
