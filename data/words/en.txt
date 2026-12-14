@@ -9791,3 +9791,12 @@ A newer firmware is waiting, which may know it: the fix installs {}.
 Install Driver Updates
 Sound plays through Bluetooth, USB and HDMI meanwhile.
 The built-in speakers and microphones have no driver
+Swiping
+Three fingers:
+Go back and forward
+Switch workspaces
+Four fingers sideways go back and forward.
+Four fingers sideways switch workspaces.
+Three fingers up open the Overview, and down close it.
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Dragging with four fingers is on, so four-finger swipes do nothing.

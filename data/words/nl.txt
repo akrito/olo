@@ -29653,3 +29653,30 @@ Intussen werkt het geluid via Bluetooth, USB en HDMI.
 
 The built-in speakers and microphones have no driver
 Het stuurprogramma voor de ingebouwde luidsprekers en microfoons ontbreekt
+
+Swiping
+Vegen
+
+Three fingers:
+Drie vingers:
+
+Go back and forward
+Terug en vooruit gaan
+
+Switch workspaces
+Van werkblad wisselen
+
+Four fingers sideways go back and forward.
+Vier vingers opzij gaan terug en vooruit.
+
+Four fingers sideways switch workspaces.
+Vier vingers opzij wisselen van werkblad.
+
+Three fingers up open the Overview, and down close it.
+Drie vingers omhoog openen het Overzicht, en omlaag sluiten het.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Slepen met drie vingers staat aan, dus vegen met drie vingers doet niets.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Slepen met vier vingers staat aan, dus vegen met vier vingers doet niets.

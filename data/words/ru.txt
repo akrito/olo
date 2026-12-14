@@ -30210,3 +30210,30 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 Нет драйвера для встроенных динамиков и микрофонов
+
+Swiping
+Смахивание
+
+Three fingers:
+Три пальца:
+
+Go back and forward
+Назад и вперёд
+
+Switch workspaces
+Переключать рабочие пространства
+
+Four fingers sideways go back and forward.
+Смахивание четырьмя пальцами в сторону переходит назад и вперёд.
+
+Four fingers sideways switch workspaces.
+Смахивание четырьмя пальцами в сторону переключает рабочие пространства.
+
+Three fingers up open the Overview, and down close it.
+Смахивание тремя пальцами вверх открывает обзор, а вниз закрывает его.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Перетаскивание тремя пальцами включено, поэтому смахивание тремя пальцами ничего не делает.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Перетаскивание четырьмя пальцами включено, поэтому смахивание четырьмя пальцами ничего не делает.

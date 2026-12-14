@@ -187,7 +187,9 @@ pub enum Request {
         app: launch::DesktopApp,
     },
     /// The direct child of the desktop launch on this connection.
-    DesktopChild { pid: u32 },
+    DesktopChild {
+        pid: u32,
+    },
     /// The launcher still held the unreaped child when app_server
     /// acknowledged opening the child's pidfd.
     ConfirmDesktopChild,
@@ -959,12 +961,36 @@ pub enum SyntheticEvent {
     /// An app_server from before it refuses the request whole.
     ButtonOn { window: WindowId, button: u32, pressed: bool },
     /// A touchpad's swipe of `fingers` fingers, `dx`, `dy` points in all,
-    /// begun, moved and ended at once, to the window under the pointer
-    /// (pointer-gestures' swipe): for agents and tests, a page turned (a
-    /// kit window takes three fingers or more to the right as Back, to
-    /// the left as Forward). An app_server from before it refuses the
-    /// request whole.
+    /// begun, moved and ended at once, as [`Self::SwipeBegin`],
+    /// [`Self::SwipeMove`] and [`Self::SwipeEnd`] would make it. app_server
+    /// keeps the swipes it uses: sideways with the fingers Preferences ▸
+    /// Touchpad & Mouse gives workspaces (four unless set to three), the
+    /// workspace going to the next one when `dx` is more than half the
+    /// display's width to the left, to the one before when it is more
+    /// than half to the right; three fingers up (`dy` negative) open the
+    /// Overview, down close it. Every other swipe goes to the window under
+    /// the pointer (pointer-gestures' swipe): a kit window takes one of
+    /// three fingers or more to the right as Back, to the left as Forward.
+    /// An app_server from before it refuses the request whole.
     Swipe { fingers: u32, dx: f64, dy: f64 },
+    /// Fingers put down on the touchpad to swipe: what the swipe is for
+    /// is decided once they have moved a little ([`Self::SwipeMove`]).
+    /// A swipe already going on ends first, cancelled. An app_server from
+    /// before it refuses the request whole.
+    SwipeBegin { fingers: u32 },
+    /// The swipe's fingers moved by `dx`, `dy` points: a workspace being
+    /// switched follows them, as the Overview being opened or closed does.
+    /// Nothing without a swipe begun.
+    SwipeMove { dx: f64, dy: f64 },
+    /// The swipe's fingers lifted: a workspace being switched settles on
+    /// the nearer of the two showing, the Overview opens or closes as it
+    /// is more or less than half out. `cancelled`: as a touchpad cancels
+    /// one (another finger put down), everything goes back as it was.
+    /// Nothing without a swipe begun.
+    SwipeEnd {
+        #[serde(default)]
+        cancelled: bool,
+    },
     /// Press or let go of the key that types `keysym` (an XKB keysym) on
     /// the keyboard's layout, with Shift (or AltGr) as that takes; one
     /// the layout has no key for is typed as it's pressed.
@@ -3875,6 +3901,12 @@ pub struct TouchpadSettings {
     pub drag_lock: String,
     /// Three-finger drag: 0 off, 3 or 4 fingers.
     pub three_finger_drag: u8,
+    /// How many fingers switch workspaces when they swipe sideways: 4
+    /// (the default), leaving three to go Back and Forward in the window
+    /// under the pointer, or 3, which gives Back and Forward to four.
+    /// app_server keeps the workspace swipe to itself, and three fingers
+    /// up or down for the Overview (`swipe.rs`).
+    pub workspace_swipe: u8,
     /// Two fingers pinching reach the window under them (zooming in a
     /// browser, a picture). Off by default: a pinch made by accident
     /// while scrolling zoomed Chrome's pages.
@@ -4187,6 +4219,7 @@ impl Default for TouchpadSettings {
             glide: 1.0,
             drag_lock: "off".into(),
             three_finger_drag: 0,
+            workspace_swipe: 4,
             pinch_zoom: false,
             tap_button_map: "lrm".into(),
             clickfinger_button_map: "lrm".into(),

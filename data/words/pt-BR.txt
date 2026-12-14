@@ -29658,3 +29658,30 @@ Enquanto isso, o som funciona por Bluetooth, USB e HDMI.
 
 The built-in speakers and microphones have no driver
 Falta o driver dos alto-falantes e microfones integrados
+
+Swiping
+Deslizar
+
+Three fingers:
+Três dedos:
+
+Go back and forward
+Voltar e avançar
+
+Switch workspaces
+Alternar espaços de trabalho
+
+Four fingers sideways go back and forward.
+Quatro dedos para o lado voltam e avançam.
+
+Four fingers sideways switch workspaces.
+Quatro dedos para o lado alternam os espaços de trabalho.
+
+Three fingers up open the Overview, and down close it.
+Três dedos para cima abrem a visão geral, e para baixo a fecham.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Arrastar com três dedos está ativado, então deslizar três dedos não faz nada.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Arrastar com quatro dedos está ativado, então deslizar quatro dedos não faz nada.

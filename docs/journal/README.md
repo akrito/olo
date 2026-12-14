@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### Workspaces follow the fingers
+
+*08:30* — Four fingers sideways slide the workspace with them, and the next one comes in beside it with its windows where they were left. When the fingers lift, the workspace more than half in stays.
+
+![Workspaces follow the fingers](2026-12-14/083059-workspaces-follow-the-fingers.png)
+
+### Swiping in Touchpad & Mouse
+
+*08:30* — The Gestures tab chooses what three fingers do sideways: go back and forward, or switch workspaces. Four fingers do the other. When Drag with takes three fingers, the box says three-finger swipes do nothing.
+
+![Swiping in Touchpad & Mouse](2026-12-14/083058-swiping-in-touchpad-mouse.png)
+
 ### A wide clock in Token Pool
 
 *06:24* — At 560 × 360 points, a wide clock could leave only “claud…” of the model name. Activity now puts the table below the chart when the columns need more room. Both demo windows use the same extended Hindi clock format to show the change.

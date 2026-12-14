@@ -1957,6 +1957,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.showing_raw(output) == index {
             return;
         }
+        // (Its slide, if it was sliding, is over: from here it shows the
+        // workspace switched to. A swipe that switches starts it again.)
+        crate::swipe::end_slide(&output.name());
         self.overview_interrupted();
         // Park everything on it, bottom-most first to keep stacking order
         // (not picture in picture: it is on each workspace).
@@ -2117,9 +2120,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             // A second monitor can leave before the lid opens. Keep the
             // original panel and workspace through that move, including
             // when the outside monitor goes back to mirroring the panel.
-            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| {
-                self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home)
-            });
+            let returning = w.meta().away.borrow().as_ref().is_some_and(|(home, _)| self.lid_hidden.iter().chain(self.space.outputs()).any(|o| is_internal(&o.name()) && display_key(o) == *home));
             if w.meta().moved_on_purpose.replace(false) || !returning {
                 *w.meta().away.borrow_mut() = Some((key.clone(), ws));
             }
@@ -2460,6 +2461,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.pacer.busy()
             || (self.pointer.is_grabbed() && !self.pointer.with_grab(|_, g| g.is::<smithay::desktop::PopupPointerGrab<Self>>()).unwrap_or(false))
             || self.overview.as_ref().is_some_and(|o| o.animating(std::time::Instant::now()))
+            // (A workspace settling after a swipe: `swipe.rs`.)
+            || crate::swipe::settling()
             || self.twitch.is_some()
             || self.hints.active()
             || crate::spotlight::active()

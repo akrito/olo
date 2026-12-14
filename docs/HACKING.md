@@ -12955,9 +12955,14 @@ connection's button), goes nowhere. Without a refusal a release goes
 as asked, whoever pressed (`tsession down` and `up` are two
 connections), and a connection that ends leaves what it put down down,
 unless it owns its input (`Request::OwnInput`: let go when it ends). `SyntheticEvent::Swipe { fingers, dx, dy }` is a touchpad's
-swipe, begun, moved and ended at once (pointer-gestures), for agents
-and tests: a kit window takes one of three fingers or more, sideways,
-as the mouse's Back or Forward (below, "The touchpad").
+swipe, begun, moved and ended at once, for agents and tests; `SwipeBegin
+{ fingers }`, `SwipeMove { dx, dy }` and `SwipeEnd { cancelled }` make
+one a step at a time, so a test can look at the screen with the fingers
+still down (a connection that ends mid-swipe calls it off if it owns its
+input, `ipc::HeldInput::Swipe`). app_server keeps the swipes it uses
+(workspaces and the Overview, below, "The touchpad") and the window
+under the pointer gets the rest: a kit window takes one of three fingers
+or more, sideways, as the mouse's Back or Forward.
 
 ## Shortcuts of two parts (olo_protocol::shortcuts::Keys, app_server chord.rs, the palette's chord.rs)
 
@@ -15845,8 +15850,33 @@ the panel waits on it, nothing is polled). Headless, a test names the
 devices in a JSON file (`OLO_HEADLESS_INPUT_DEVICES`, as
 `Reply::InputDevices` lists them).
 
-**A swipe goes Back and Forward.** app_server hands a pad's swipes of
-three fingers or more to the window under the pointer
+**Swipes switch workspaces and open the Overview** (issue #60,
+`swipe.rs`). app_server decides what a swipe is for once its fingers
+have moved 8 points (`DECIDE`), holding its begin back from the window
+until then. Sideways with the fingers Preferences gives workspaces
+(Touchpad & Mouse ▸ Gestures ▸ Three fingers: `workspace_swipe`, 4
+unless 3), the display under the pointer slides with them, one point
+of the pointer's travel to one point of the screen, and the workspace
+beside comes in: its parked windows where they were left, its colour
+under the wallpaper (`swipe::beside_fill`). Deskbar, the desktop and
+windows on every workspace stay put. When the fingers lift the switch
+is made if the workspace beside is more than half in, and the rest is
+a settle of up to 260 ms, so `Request::Workspaces` already says the new
+one; past the first or last workspace the slide gives a little
+(`PULL`) and comes back. Three fingers up bring the Overview out as
+they go (`hold_overview`: 400 points is all the way, `OVERVIEW_TRAVEL`)
+and down put it away; it stays where it is more than half way when
+they lift, and a swipe up while it is leaving takes it back from there.
+The slide is drawn by `render::space_elements` from a thread-local
+(`swipe::drawn`), so the many paths that draw a display need no new
+argument; the full-screen shortcut is skipped while a display slides.
+A swipe app_server keeps never reaches a window, and one it doesn't
+use reaches it whole, begin included. With three- or four-finger drag
+on (libinput's, "Drag with"), the pad never sends swipes of that count,
+and the Gestures tab says which swipes that turns off.
+
+**A swipe goes Back and Forward.** app_server hands a pad's swipes it
+doesn't keep to the window under the pointer
 (pointer-gestures, `on_gesture_swipe_*`); the kit's Wayland client
 takes them (`zwp_pointer_gesture_swipe_v1`, beside the pinch) and, as
 one ends that went at least 80 points across (`SWIPE_TRAVEL`), twice as

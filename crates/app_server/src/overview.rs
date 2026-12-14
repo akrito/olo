@@ -163,6 +163,9 @@ pub struct Overview {
     moved_at: Option<Instant>,
     /// Moving a window itself (what that sets off doesn't make it leave).
     moving: bool,
+    /// How far out it is while a touchpad swipe's fingers hold it there
+    /// (`swipe.rs`): they open it, or close it, as they go.
+    held: Option<f64>,
     drawn: RefCell<HashMap<String, Drawn>>,
 }
 
@@ -223,9 +226,15 @@ impl WindowElement {
 }
 
 /// Ease out: fast, then settling.
-fn ease(x: f64) -> f64 {
+pub(crate) fn ease(x: f64) -> f64 {
     let x = x.clamp(0.0, 1.0);
     1.0 - (1.0 - x).powi(3)
+}
+
+/// How far along the ease is when it has come `p` of the way: [`ease`]
+/// undone, so an animation can go on from where fingers left it.
+fn eased_to(p: f64) -> f64 {
+    1.0 - (1.0 - p.clamp(0.0, 1.0)).cbrt()
 }
 
 fn lerp(a: Rect, b: Rect, t: f64) -> Rect {
@@ -352,9 +361,10 @@ impl Overview {
     /// How far out it is: 0 the desktop as it is, 1 all out.
     pub fn progress(&self, now: Instant) -> f64 {
         let open = ease(now.saturating_duration_since(self.opened).as_secs_f64() / OPEN.as_secs_f64());
-        match self.closing {
-            Some((at, from)) => from * (1.0 - ease(now.saturating_duration_since(at).as_secs_f64() / CLOSE.as_secs_f64())),
-            None => open,
+        match (self.closing, self.held) {
+            (Some((at, from)), _) => from * (1.0 - ease(now.saturating_duration_since(at).as_secs_f64() / CLOSE.as_secs_f64())),
+            (None, Some(held)) => held,
+            (None, None) => open,
         }
     }
 
@@ -364,7 +374,9 @@ impl Overview {
 
     // The last frame of the closing animation puts the desktop back in overview_tick.
     pub(crate) fn animating(&self, now: Instant) -> bool {
-        self.interrupted || self.leaving() || now.saturating_duration_since(self.moved_at.unwrap_or(self.opened)) < OPEN
+        // (Held by fingers, it moves only as they do: each move wakes the
+        // displays.)
+        self.interrupted || self.leaving() || self.held.is_none() && now.saturating_duration_since(self.moved_at.unwrap_or(self.opened)) < OPEN
     }
 
     pub(crate) fn dragged(&self) -> Option<u64> {
@@ -504,7 +516,9 @@ impl Overview {
                     let x = constrain.loc.x + (constrain.size.w - *w) / 2;
                     let centre = rect.loc.y + rect.size.h + cell.caption - crate::tabtip::PLATE_H / 2.0;
                     let y = ((centre - origin.y as f64) * scale - *h as f64 / 2.).round();
-                    back.extend(crate::render::picture(renderer, (x as f64, y).into(), buffer, (*w, *h), Some(fade), Kind::Unspecified).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))));
+                    back.extend(
+                        crate::render::picture(renderer, (x as f64, y).into(), buffer, (*w, *h), Some(fade), Kind::Unspecified).map(|e| OutputRenderElements::Custom(CustomRenderElements::Overlay(e))),
+                    );
                 }
             }
             if selected {
@@ -618,6 +632,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             drag: None,
             moved_at: None,
             moving: false,
+            held: None,
             drawn: RefCell::new(HashMap::new()),
         });
         // (Windows of other workspaces show in it, drawing: in sight.)
@@ -803,6 +818,43 @@ impl<B: Backend + 'static> AnvilState<B> {
                 cell.z = stacking.iter().position(|s| s == &cell.window).map_or(0, |i| i + 1);
             }
         }
+    }
+
+    /// A touchpad swipe's fingers hold it `p` of the way out (0 the
+    /// desktop, 1 all out), opening it first if it isn't out or is going
+    /// away: false where it can't be (the screen locked, Twitcher up).
+    pub fn hold_overview(&mut self, p: f64) -> bool {
+        if self.overview.as_ref().is_none_or(Overview::leaving) {
+            self.open_overview();
+        }
+        let Some(o) = self.overview.as_mut().filter(|o| !o.leaving()) else { return false };
+        o.held = Some(p.clamp(0.0, 1.0));
+        self.backend_data.wake(None);
+        true
+    }
+
+    /// The fingers holding it lifted: all the way out (`open`), going on
+    /// from where they left it, or back to the desktop from there.
+    pub fn let_go_overview(&mut self, open: bool) {
+        let Some(o) = self.overview.as_mut().filter(|o| !o.leaving()) else { return };
+        let Some(held) = o.held else { return };
+        if open {
+            let now = Instant::now();
+            o.opened = now.checked_sub(OPEN.mul_f64(eased_to(held))).unwrap_or(now);
+            o.held = None;
+            self.backend_data.wake(None);
+        } else {
+            // (From where the fingers left it: `progress` is the held.)
+            self.close_overview(None);
+            if let Some(o) = self.overview.as_mut() {
+                o.held = None;
+            }
+        }
+    }
+
+    /// How far out it is now, going away too (0 when it isn't).
+    pub fn overview_out(&self) -> f64 {
+        self.overview.as_ref().map_or(0.0, |o| o.progress(Instant::now()))
     }
 
     /// Something else chose a window or a workspace (Deskbar, an agent,

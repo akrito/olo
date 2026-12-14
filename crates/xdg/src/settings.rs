@@ -347,6 +347,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "touchpad", tab: "Gestures", group: "Clicking and Dragging", name: "Drag with", role: "ComboBox" },
     Setting { panel: "touchpad", tab: "Gestures", group: "Clicking and Dragging", name: "After tap and drag", role: "ComboBox" },
     Setting { panel: "touchpad", tab: "Gestures", group: "Clicking and Dragging", name: "Acceleration", role: "ComboBox" },
+    Setting { panel: "touchpad", tab: "Gestures", group: "Swiping", name: "Three fingers", role: "ComboBox" },
     Setting { panel: "touchpad", tab: "Mouse", group: "This Mouse", name: "Settings", role: "ComboBox" },
     Setting { panel: "touchpad", tab: "Mouse", group: "Wheel", name: "Scrolling speed", role: "Slider" },
     Setting { panel: "touchpad", tab: "Mouse", group: "Wheel", name: "Natural scrolling (content follows the wheel)", role: "CheckBox" },

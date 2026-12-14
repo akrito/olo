@@ -182,6 +182,8 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// The pinch going on reaches the window under the pointer (as
     /// Preferences ▸ Touchpad said when it began).
     pub pinching: bool,
+    /// The touchpad swipe going on, and what it is for (`swipe.rs`).
+    pub swipe: Option<crate::swipe::Swipe>,
     /// The touch screen's fingers being the pointer where they went down
     /// on what takes no touch (an app with no `wl_touch`, as every Olo
     /// app, or app_server's own frames and tabs): one drags or taps, two
@@ -491,10 +493,7 @@ impl<BackendData: Backend> DataDeviceHandler for AnvilState<BackendData> {
     }
 
     fn action_choice(&mut self, available: WlDndAction, preferred: WlDndAction) -> WlDndAction {
-        if preferred == WlDndAction::Move
-            && available.contains(WlDndAction::Move | WlDndAction::Copy)
-            && self.seat.get_keyboard().is_some_and(|keyboard| keyboard.modifier_state().alt)
-        {
+        if preferred == WlDndAction::Move && available.contains(WlDndAction::Move | WlDndAction::Copy) && self.seat.get_keyboard().is_some_and(|keyboard| keyboard.modifier_state().alt) {
             WlDndAction::Copy
         } else {
             default_action_chooser(available, preferred)
@@ -979,13 +978,9 @@ impl Launches {
 
     fn matching(&mut self, now: Instant, id: &str, child: &DesktopChild, raising: bool) -> Option<usize> {
         self.expire(now);
-        self.desktop.iter().position(|l| {
-            l.launcher
-                && (!raising || l.at > child.issued)
-                && l.app.id == child.entry
-                && !id.is_empty()
-                && (l.app.id == id || l.app.startup_wm_class.as_deref() == Some(id))
-        })
+        self.desktop
+            .iter()
+            .position(|l| l.launcher && (!raising || l.at > child.issued) && l.app.id == child.entry && !id.is_empty() && (l.app.id == id || l.app.startup_wm_class.as_deref() == Some(id)))
     }
 
     /// None rejects the request outright. An expired token cannot seed
@@ -1141,11 +1136,7 @@ impl<BackendData: Backend> XdgActivationHandler for AnvilState<BackendData> {
 
         // A token created by a different client needs its own proof
         // of input. The running app can ask for one on its own connection.
-        let desktop = if maker.is_none() || maker == surface.client().map(|c| c.id()) {
-            self.desktop_grant(now, &surface, Some(&token))
-        } else {
-            None
-        };
+        let desktop = if maker.is_none() || maker == surface.client().map(|c| c.id()) { self.desktop_grant(now, &surface, Some(&token)) } else { None };
         if !fresh && !handed && !launched && desktop.is_none() && !self.is_our_program(&surface) {
             tracing::info!(app = ?launch_app_id(&surface), token_app = ?token_data.app_id, "activation request ignored (no recent input)");
             return;
@@ -1253,12 +1244,8 @@ fn a_desktop_launch_belongs_to_the_live_child_and_its_entry() {
     assert!(launches.bind(&connection(), || Some(pid + 1)).is_none(), "a grandchild claimed the launch");
     let child = launches.bind(&app, || Some(pid)).unwrap();
     assert!(launches.bind(&connection(), || Some(pid)).is_none(), "a second socket claimed the child");
-    let issue = |id: &str, at| DesktopLaunch {
-        app: olo_protocol::launch::DesktopApp { id: id.into(), startup_wm_class: Some("org.example.Maple".into()) },
-        token: id.to_string().into(),
-        launcher: true,
-        at,
-    };
+    let issue =
+        |id: &str, at| DesktopLaunch { app: olo_protocol::launch::DesktopApp { id: id.into(), startup_wm_class: Some("org.example.Maple".into()) }, token: id.to_string().into(), launcher: true, at };
     let later = at + Duration::from_secs(1);
     launches.issue(issue("Maple", at));
     launches.issue(issue("Other", later));
@@ -1768,6 +1755,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             popup_grab: None,
             pacer: Default::default(),
             pinching: false,
+            swipe: None,
             touch_pointer: None,
             touch_sent: false,
             touch_hides_pointer: false,
@@ -2057,6 +2045,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
     pub fn pre_repaint(&mut self, output: &Output, frame_target: impl Into<Time<Monotonic>>) {
         let frame_target = frame_target.into();
         self.overview_tick();
+        self.slide_tick();
         self.glide_tick();
         self.snap_tick();
         self.pace_scroll(output);

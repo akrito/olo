@@ -29653,3 +29653,30 @@ Bis dahin funktioniert die Tonwiedergabe über Bluetooth, USB und HDMI.
 
 The built-in speakers and microphones have no driver
 Für die eingebauten Lautsprecher und Mikrofone fehlt der Treiber
+
+Swiping
+Wischen
+
+Three fingers:
+Drei Finger:
+
+Go back and forward
+Zurück und vorwärts gehen
+
+Switch workspaces
+Arbeitsfläche wechseln
+
+Four fingers sideways go back and forward.
+Vier Finger seitwärts gehen zurück und vorwärts.
+
+Four fingers sideways switch workspaces.
+Vier Finger seitwärts wechseln die Arbeitsfläche.
+
+Three fingers up open the Overview, and down close it.
+Drei Finger nach oben öffnen die Übersicht, nach unten schließen sie sie.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Ziehen mit drei Fingern ist an, deshalb bewirkt Wischen mit drei Fingern nichts.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Ziehen mit vier Fingern ist an, deshalb bewirkt Wischen mit vier Fingern nichts.

@@ -1,0 +1,503 @@
+//! Touchpad swipes on a headless app_server, made as agents make them
+//! (`SyntheticEvent::SwipeBegin`, `SwipeMove`, `SwipeEnd` and `Swipe`):
+//! a workspace follows the fingers and settles on the nearer one, three
+//! fingers up and down open and close the Overview, and the window under
+//! the pointer gets every swipe app_server doesn't use, as Preferences ▸
+//! Touchpad & Mouse sets it.
+
+#[path = "../../../tools/dev/test_dir.rs"]
+mod test_dir;
+
+use std::{
+    fs::File,
+    io::{BufRead, BufReader, Write},
+    os::{
+        fd::{AsFd, AsRawFd},
+        unix::{
+            fs::{DirBuilderExt, FileExt},
+            net::UnixStream,
+        },
+    },
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::mpsc,
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use olo_protocol::{Frame, ImageFormat, Reply, Request, SyntheticEvent as S, WindowId};
+use tempfile::TempDir;
+use wayland_client::{
+    Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
+    protocol::{wl_buffer, wl_callback, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface},
+};
+use wayland_protocols::{
+    wp::pointer_gestures::zv1::client::{zwp_pointer_gesture_swipe_v1 as swipe, zwp_pointer_gestures_v1 as gestures},
+    xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+};
+
+const HANG_GUARD: Duration = Duration::from_secs(75);
+
+/// The headless display, in pixels.
+const PIXELS: (u32, u32) = (1280, 800);
+
+/// Each workspace's colour as app_server's settings have it by default
+/// (`Settings::workspace_colors`), the first two.
+const FIRST: [u8; 3] = [51, 102, 152];
+const SECOND: [u8; 3] = [0, 128, 128];
+
+/// The test window's content, white, in points.
+const SIZE: (i32, i32) = (160, 120);
+
+struct Server {
+    deadline: Instant,
+    child: Child,
+    log_writer: Option<JoinHandle<()>>,
+    dir: TempDir,
+    wayland: PathBuf,
+    ipc: PathBuf,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(writer) = self.log_writer.take() {
+            let _ = writer.join();
+        }
+    }
+}
+
+impl Server {
+    fn start() -> Self {
+        let deadline = Instant::now() + HANG_GUARD;
+        let dir = test_dir::new("swipe.");
+        let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
+        std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        let log = dir.path().join("app_server.log");
+        let mut log_file = File::create(&log).unwrap();
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-app-server"));
+        cmd.args(["--headless", &format!("{}x{}", PIXELS.0, PIXELS.1)])
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", &home)
+            .env("XDG_RUNTIME_DIR", &runtime)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_STATE_HOME", home.join(".local/state"))
+            .env("XDG_DATA_HOME", home.join(".local/share"))
+            .env("OLO_REALTIME", "0")
+            .env("RUST_LOG", "info")
+            // Test compositors draw in software, never on the person's GPU.
+            .env("OLO_HEADLESS_RENDERER", "software")
+            .env("LIBGL_ALWAYS_SOFTWARE", "1")
+            .env("GALLIUM_DRIVER", "llvmpipe")
+            .env("LP_NUM_THREADS", "2")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::from(log_file.try_clone().unwrap()));
+        if let Some(mesa) = ["/usr/share/glvnd/egl_vendor.d/50_mesa.json", "/etc/glvnd/egl_vendor.d/50_mesa.json"].into_iter().find(|p| Path::new(p).is_file()) {
+            cmd.env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);
+        }
+        let mut child = cmd.spawn().expect("spawn headless olo-app-server");
+        let stdout = child.stdout.take().unwrap();
+        let (ready, listening) = mpsc::sync_channel(1);
+        let log_writer = thread::spawn(move || {
+            let mut ready = Some(ready);
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                let _ = writeln!(log_file, "{line}");
+                if line.contains("IPC listening")
+                    && let Some(ready) = ready.take()
+                {
+                    let _ = ready.send(());
+                }
+            }
+        });
+        let server = Server { deadline, child, log_writer: Some(log_writer), dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
+        listening.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap_or_else(|error| {
+            let reason = match error {
+                mpsc::RecvTimeoutError::Timeout => "hit the server hang guard waiting for the app_server IPC listener",
+                mpsc::RecvTimeoutError::Disconnected => "app_server closed its log before its IPC listener was ready",
+            };
+            panic!("{reason}:\n{}", std::fs::read_to_string(&log).unwrap_or_default())
+        });
+        assert!(matches!(server.request(&Request::Ping), Reply::Pong { .. }));
+        server
+    }
+
+    fn request(&self, req: &Request) -> Reply {
+        let mut client = olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(self.deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)));
+        client.request(req).unwrap()
+    }
+
+    fn ask(&self, req: Request) {
+        let reply = self.request(&req);
+        assert!(matches!(reply, Reply::Ok), "{req:?} answered {reply:?}");
+    }
+
+    /// Fingers on the touchpad, as one batch (IPC requests are made in
+    /// order, so what's asked next sees what they did).
+    fn swipe(&self, events: Vec<S>) {
+        self.ask(Request::Synthetic { events });
+    }
+
+    fn workspace(&self) -> u32 {
+        let Reply::Workspaces { current, .. } = self.request(&Request::Workspaces) else { panic!("no workspaces") };
+        current
+    }
+
+    fn overview_shown(&self) -> bool {
+        let Reply::Overview { overview } = self.request(&Request::Overview { show: None }) else { panic!("no overview") };
+        overview.shown
+    }
+
+    fn scale(&self) -> f64 {
+        let Reply::Outputs { outputs } = self.request(&Request::Outputs) else { panic!("no outputs") };
+        outputs.first().expect("a display").scale
+    }
+
+    /// Window `id`'s content, in points.
+    fn content(&self, id: WindowId) -> Frame {
+        let Reply::Windows { windows } = self.request(&Request::ListWindows) else { panic!("no windows") };
+        windows.into_iter().find(|w| w.id == id).and_then(|w| w.content).expect("the window's content")
+    }
+
+    /// The display's size in points.
+    fn screen(&self) -> (f64, f64) {
+        let Reply::Outputs { outputs } = self.request(&Request::Outputs) else { panic!("no outputs") };
+        let output = outputs.first().expect("a display");
+        let mode = output.current_mode.as_ref().expect("the display's mode");
+        (f64::from(mode.width) / output.scale, f64::from(mode.height) / output.scale)
+    }
+
+    /// Window `id` put in the middle of the display, its size kept.
+    fn centre(&self, id: WindowId) {
+        let Reply::Windows { windows } = self.request(&Request::ListWindows) else { panic!("no windows") };
+        let frame = windows.into_iter().find(|w| w.id == id).and_then(|w| w.frame).expect("the window's frame");
+        let (w, h) = self.screen();
+        self.ask(Request::Place { id, frame: Frame { x: (w as i32 - frame.width) / 2, y: (h as i32 - frame.height) / 2, ..frame } });
+    }
+
+    fn id(&self, app_id: &str) -> WindowId {
+        let Reply::Windows { windows } = self.request(&Request::ListWindows) else { panic!("no windows") };
+        windows.into_iter().find(|w| w.app_id == app_id).unwrap_or_else(|| panic!("no window {app_id}")).id
+    }
+
+    fn set_workspace_swipe(&self, fingers: u8) {
+        let Reply::Settings { mut settings } = self.request(&Request::GetSettings) else { panic!("no settings") };
+        settings.touchpad.workspace_swipe = fingers;
+        self.ask(Request::SetSettings { settings });
+    }
+
+    /// The screen as it is drawn now.
+    fn shot(&self) -> Shot {
+        let path = self.dir.path().join("shot.rgba");
+        self.ask(Request::Screenshot { path: path.to_string_lossy().into_owned(), output: None, window: None, border: true, pointer: false, format: ImageFormat::Rgba, as_shown: false });
+        let bytes = std::fs::read(&path).unwrap();
+        let (w, h) = (u32::from_le_bytes(bytes[0..4].try_into().unwrap()), u32::from_le_bytes(bytes[4..8].try_into().unwrap()));
+        Shot { w, h, rgba: bytes[8..].to_vec(), scale: self.scale() }
+    }
+}
+
+struct Shot {
+    w: u32,
+    h: u32,
+    rgba: Vec<u8>,
+    scale: f64,
+}
+
+impl Shot {
+    /// The colour at (`x`, `y`) points.
+    fn at(&self, x: f64, y: f64) -> [u8; 3] {
+        let (px, py) = ((x * self.scale) as u32, (y * self.scale) as u32);
+        assert!(px < self.w && py < self.h, "({x}, {y}) is off the {}x{} screen at {}", self.w, self.h, self.scale);
+        let i = ((py * self.w + px) * 4) as usize;
+        [self.rgba[i], self.rgba[i + 1], self.rgba[i + 2]]
+    }
+}
+
+/// A Wayland client with a white window, its pointer and its swipes.
+#[derive(Default)]
+struct Client {
+    compositor: Option<wl_compositor::WlCompositor>,
+    shm: Option<wl_shm::WlShm>,
+    wm: Option<xdg_wm_base::XdgWmBase>,
+    seat: Option<wl_seat::WlSeat>,
+    gestures: Option<gestures::ZwpPointerGesturesV1>,
+    configured: bool,
+    synced: usize,
+    /// The swipe going on: its fingers and how far they went.
+    swiping: Option<(u32, f64)>,
+    /// The swipes that reached the window, ended: fingers, how far
+    /// across, whether called off.
+    swipes: Vec<(u32, f64, bool)>,
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for Client {
+    fn event(c: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_registry::Event::Global { name, interface, version } = event {
+            match interface.as_str() {
+                "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
+                "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
+                "xdg_wm_base" => c.wm = Some(registry.bind(name, 1, qh, ())),
+                "wl_seat" => c.seat = Some(registry.bind(name, version.min(5), qh, ())),
+                "zwp_pointer_gestures_v1" => c.gestures = Some(registry.bind(name, 1, qh, ())),
+                _ => {}
+            }
+        }
+    }
+}
+
+impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Client {
+    fn event(_: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            wm.pong(serial);
+        }
+    }
+}
+
+impl Dispatch<xdg_surface::XdgSurface, ()> for Client {
+    fn event(c: &mut Self, xdg: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_surface::Event::Configure { serial } = event {
+            xdg.ack_configure(serial);
+            c.configured = true;
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, ()> for Client {
+    fn event(c: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_callback::Event::Done { .. } = event {
+            c.synced += 1;
+        }
+    }
+}
+
+impl Dispatch<swipe::ZwpPointerGestureSwipeV1, ()> for Client {
+    fn event(c: &mut Self, _: &swipe::ZwpPointerGestureSwipeV1, event: swipe::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            swipe::Event::Begin { fingers, .. } => c.swiping = Some((fingers, 0.0)),
+            swipe::Event::Update { dx, .. } => {
+                if let Some((_, across)) = &mut c.swiping {
+                    *across += dx;
+                }
+            }
+            swipe::Event::End { cancelled, .. } => {
+                let (fingers, across) = c.swiping.take().expect("a swipe ended that never began");
+                c.swipes.push((fingers, across, cancelled != 0));
+            }
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(Client: ignore wl_compositor::WlCompositor);
+delegate_noop!(Client: ignore wl_shm::WlShm);
+delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Client: ignore wl_buffer::WlBuffer);
+delegate_noop!(Client: ignore wl_surface::WlSurface);
+delegate_noop!(Client: ignore wl_seat::WlSeat);
+delegate_noop!(Client: ignore wl_pointer::WlPointer);
+delegate_noop!(Client: ignore xdg_toplevel::XdgToplevel);
+delegate_noop!(Client: ignore gestures::ZwpPointerGesturesV1);
+
+struct App {
+    deadline: Instant,
+    conn: Connection,
+    queue: EventQueue<Client>,
+    client: Client,
+    _pool: (File, wl_shm_pool::WlShmPool),
+    _window: (wl_surface::WlSurface, xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel),
+    _swipe: swipe::ZwpPointerGestureSwipeV1,
+}
+
+impl App {
+    /// A white window of [`SIZE`], `app_id`, that hears its swipes.
+    fn open(server: &Server, app_id: &str) -> Self {
+        let conn = Connection::from_socket(UnixStream::connect(&server.wayland).expect("connect")).expect("wayland connection");
+        let mut queue = conn.new_event_queue::<Client>();
+        let qh = queue.handle();
+        let _registry = conn.display().get_registry(&qh, ());
+        let mut client = Client::default();
+        let _registered = conn.display().sync(&qh, ());
+        pump_until(server.deadline, &mut queue, &mut client, "the Wayland registry round trip", |c| c.synced == 1);
+        assert!(client.compositor.is_some() && client.shm.is_some() && client.wm.is_some() && client.seat.is_some(), "the server's required Wayland globals");
+        let gestures = client.gestures.as_ref().expect("app_server offers pointer gestures");
+        let pointer = client.seat.as_ref().unwrap().get_pointer(&qh, ());
+        let swipes = gestures.get_swipe_gesture(&pointer, &qh, ());
+        let scale = server.scale() as i32;
+        let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
+        let xdg = client.wm.as_ref().unwrap().get_xdg_surface(&surface, &qh, ());
+        let toplevel = xdg.get_toplevel(&qh, ());
+        toplevel.set_app_id(app_id.into());
+        surface.set_buffer_scale(scale);
+        surface.commit();
+        pump_until(server.deadline, &mut queue, &mut client, "the first configure", |c| c.configured);
+        let (w, h) = (SIZE.0 * scale, SIZE.1 * scale);
+        let file = tempfile::tempfile_in(server.dir.path()).expect("a file for the window's buffer");
+        file.write_all_at(&vec![255; (w * h * 4) as usize], 0).unwrap();
+        let pool = client.shm.as_ref().unwrap().create_pool(file.as_fd(), w * h * 4, &qh, ());
+        let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, &qh, ());
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        buffer.destroy();
+        let mut app = App { deadline: server.deadline, conn, queue, client, _pool: (file, pool), _window: (surface, xdg, toplevel), _swipe: swipes };
+        app.sync();
+        app
+    }
+
+    /// A round trip: every event app_server has sent is in.
+    fn sync(&mut self) {
+        let before = self.client.synced;
+        let _cb = self.conn.display().sync(&self.queue.handle(), ());
+        pump_until(self.deadline, &mut self.queue, &mut self.client, "a round trip", |c| c.synced > before);
+    }
+
+    /// The swipes that have reached the window since this was last asked.
+    fn swipes(&mut self) -> Vec<(u32, f64, bool)> {
+        self.sync();
+        std::mem::take(&mut self.client.swipes)
+    }
+}
+
+/// Wait for a protocol event with a hang guard.
+fn pump_until(deadline: Instant, queue: &mut EventQueue<Client>, client: &mut Client, what: &str, done: impl Fn(&Client) -> bool) {
+    loop {
+        queue.flush().expect("flush Wayland requests");
+        queue.dispatch_pending(client).expect("dispatch Wayland events");
+        if done(client) {
+            return;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(!remaining.is_zero(), "hit the Wayland hang guard waiting for {what}");
+        if let Some(guard) = queue.prepare_read() {
+            let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: fd describes one descriptor held open by the guard.
+            let n = unsafe { libc::poll(&mut fd, 1, remaining.as_millis().max(1) as i32) };
+            if n > 0 {
+                guard.read().expect("read Wayland events");
+            } else if n < 0 {
+                let e = std::io::Error::last_os_error();
+                assert_eq!(e.kind(), std::io::ErrorKind::Interrupted, "poll Wayland events: {e}");
+            }
+        }
+    }
+}
+
+const WHITE: [u8; 3] = [255, 255, 255];
+
+/// Four fingers (Preferences' default for workspaces) moved `dx` to the
+/// side and held there.
+fn held(dx: f64) -> Vec<S> {
+    vec![S::SwipeBegin { fingers: 4 }, S::SwipeMove { dx, dy: 0.0 }]
+}
+
+/// The workspace showing slides with the fingers, the one beside it coming
+/// in with its own colour and windows, and when they lift it settles on
+/// the nearer of the two: back where it was from a quarter of the way,
+/// the next one from three quarters; the one before for fingers to the
+/// right; and no further than the last. A slide drawn from the wrong
+/// side, a window left behind while its workspace slides, a switch made
+/// at less than half or one past the last workspace would fail here.
+#[test]
+fn a_workspace_follows_the_fingers_and_settles_on_the_nearer_one() {
+    let server = Server::start();
+    let mut app = App::open(&server, "olo.test.swipe");
+    let id = server.id("olo.test.swipe");
+    server.centre(id);
+    app.sync();
+    let (wide, _) = server.screen();
+    let c = server.content(id);
+    let (cx, cy) = (f64::from(c.x) + f64::from(c.width) / 2.0, f64::from(c.y) + f64::from(c.height) / 2.0);
+    let before = server.shot();
+    assert_eq!(before.at(cx, cy), WHITE, "the window shows before the swipe");
+    assert_eq!(before.at(wide - 40.0, cy), FIRST);
+
+    // A quarter of the way to the next workspace, held.
+    let quarter = wide / 4.0;
+    server.swipe(held(-quarter));
+    let mid = server.shot();
+    assert_eq!(mid.at(cx - quarter, cy), WHITE, "the window moved with the fingers");
+    assert_eq!(mid.at(f64::from(c.x + c.width) - 10.0, cy), FIRST, "nothing is left where the window was");
+    assert_eq!(mid.at(wide - quarter - 20.0, cy), FIRST, "the workspace showing reaches to where the fingers took it");
+    assert_eq!(mid.at(wide - quarter + 20.0, cy), SECOND, "the next workspace comes in beside it");
+    assert!(app.swipes().is_empty(), "the window was sent a swipe app_server kept");
+
+    // Let go short of half: back where it was.
+    server.swipe(vec![S::SwipeEnd { cancelled: false }]);
+    assert_eq!(server.workspace(), 0);
+
+    // Past half: the next one.
+    server.swipe(held(-0.75 * wide));
+    assert_eq!(server.workspace(), 0, "nothing switches while the fingers are down");
+    server.swipe(vec![S::SwipeEnd { cancelled: false }]);
+    assert_eq!(server.workspace(), 1);
+
+    // Called off past half: back where it was.
+    server.swipe(held(-0.75 * wide));
+    server.swipe(vec![S::SwipeEnd { cancelled: true }]);
+    assert_eq!(server.workspace(), 1);
+
+    // To the right: the one before, the window's.
+    server.swipe(vec![S::Swipe { fingers: 4, dx: 0.75 * wide, dy: 0.0 }]);
+    assert_eq!(server.workspace(), 0);
+
+    // From the last of the four, as far as the fingers go: it stays.
+    server.ask(Request::SwitchWorkspace { index: 3, output: None });
+    server.swipe(vec![S::Swipe { fingers: 4, dx: -2.0 * wide, dy: 0.0 }]);
+    assert_eq!(server.workspace(), 3);
+    assert!(app.swipes().is_empty());
+}
+
+/// Three fingers up bring the Overview out as they go, and it stays out
+/// when they lift past half way; down put it away. Not far enough, it
+/// goes back as it was. An Overview that opened only on lift, stayed
+/// open from a short swipe or ignored the swipe down would fail here.
+#[test]
+fn three_fingers_up_open_the_overview_and_down_close_it() {
+    let server = Server::start();
+    let up = |by: f64| vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: -by }];
+    server.swipe(up(60.0));
+    assert!(server.overview_shown(), "the Overview comes out with the fingers");
+    server.swipe(vec![S::SwipeEnd { cancelled: false }]);
+    assert!(!server.overview_shown(), "a short swipe up leaves the Overview away");
+
+    server.swipe(vec![S::Swipe { fingers: 3, dx: 0.0, dy: -300.0 }]);
+    assert!(server.overview_shown());
+    // (Up again with it out: nothing.)
+    server.swipe(vec![S::Swipe { fingers: 3, dx: 0.0, dy: -300.0 }]);
+    assert!(server.overview_shown());
+
+    server.swipe(vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: 60.0 }, S::SwipeEnd { cancelled: false }]);
+    assert!(server.overview_shown(), "a short swipe down leaves it out");
+    server.swipe(vec![S::Swipe { fingers: 3, dx: 0.0, dy: 300.0 }]);
+    assert!(!server.overview_shown());
+}
+
+/// The window under the pointer gets the swipes app_server doesn't use:
+/// three fingers sideways (Back and Forward in a kit window) while
+/// workspaces have four, and four once Preferences gives them three; a
+/// swipe too short to say which way, whole. A setting app_server didn't
+/// follow, or a swipe both kept and sent on, would fail here.
+#[test]
+fn the_window_gets_the_swipes_app_server_does_not_use() {
+    let server = Server::start();
+    let mut app = App::open(&server, "olo.test.swipe");
+    let id = server.id("olo.test.swipe");
+    let c = server.content(id);
+    server.ask(Request::Synthetic { events: vec![S::MoveOn { window: id, x: f64::from(c.width) / 2.0, y: f64::from(c.height) / 2.0 }] });
+
+    server.swipe(vec![S::Swipe { fingers: 3, dx: -200.0, dy: 0.0 }]);
+    assert_eq!(app.swipes(), [(3, -200.0, false)]);
+    server.swipe(vec![S::Swipe { fingers: 4, dx: -200.0, dy: 0.0 }]);
+    assert!(app.swipes().is_empty(), "four fingers switch workspaces");
+    // (Begun and moved a point: sent whole as it lifts.)
+    server.swipe(vec![S::SwipeBegin { fingers: 4 }, S::SwipeMove { dx: -1.0, dy: 0.0 }, S::SwipeEnd { cancelled: false }]);
+    assert_eq!(app.swipes(), [(4, -1.0, false)]);
+
+    server.set_workspace_swipe(3);
+    server.swipe(vec![S::Swipe { fingers: 3, dx: -200.0, dy: 0.0 }]);
+    assert!(app.swipes().is_empty(), "three fingers switch workspaces now");
+    server.swipe(vec![S::Swipe { fingers: 4, dx: 200.0, dy: 0.0 }]);
+    assert_eq!(app.swipes(), [(4, 200.0, false)]);
+    assert_eq!(server.workspace(), 0);
+}

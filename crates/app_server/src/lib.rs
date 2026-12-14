@@ -70,6 +70,7 @@ pub mod sensors;
 pub mod showing;
 pub mod sockfile;
 pub mod spotlight;
+pub mod swipe;
 pub mod tabtip;
 #[cfg(all(test, feature = "udev"))]
 mod test_panels;

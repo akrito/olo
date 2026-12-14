@@ -29376,3 +29376,30 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 
 The built-in speakers and microphones have no driver
 内置扬声器和麦克风缺少驱动程序
+
+Swiping
+轻扫
+
+Three fingers:
+三指：
+
+Go back and forward
+后退和前进
+
+Switch workspaces
+切换工作区
+
+Four fingers sideways go back and forward.
+四指左右轻扫可后退和前进。
+
+Four fingers sideways switch workspaces.
+四指左右轻扫可切换工作区。
+
+Three fingers up open the Overview, and down close it.
+三指向上轻扫打开概览，向下轻扫关闭概览。
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+三指拖移已开启，因此三指轻扫不起作用。
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+四指拖移已开启，因此四指轻扫不起作用。

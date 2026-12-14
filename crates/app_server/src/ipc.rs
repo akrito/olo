@@ -116,6 +116,10 @@ pub enum HeldInput {
     Key(u32),
     Keysym(u32),
     Button(u32),
+    /// A touchpad swipe's fingers (`SwipeBegin`): when its owner goes,
+    /// the swipe is called off, and a workspace it held half switched
+    /// goes back.
+    Swipe,
 }
 
 /// The most one connection is kept as holding (a keyboard has fewer
@@ -131,6 +135,8 @@ impl HeldInput {
             S::Key { key, pressed } => Some((Self::Key(*key), *pressed)),
             S::Keysym { keysym, pressed } => Some((Self::Keysym(*keysym), *pressed)),
             S::Button { button, pressed } | S::ButtonOn { button, pressed, .. } => Some((Self::Button(*button), *pressed)),
+            S::SwipeBegin { .. } => Some((Self::Swipe, true)),
+            S::SwipeEnd { .. } => Some((Self::Swipe, false)),
             // (Not a finger on a touch screen: lifting one for a
             // connection that has gone can press and let go the button
             // under the pointer, wherever that is by then, and a finger
@@ -147,6 +153,7 @@ impl HeldInput {
             Self::Key(key) => S::Key { key, pressed: false },
             Self::Keysym(keysym) => S::Keysym { keysym, pressed: false },
             Self::Button(button) => S::Button { button, pressed: false },
+            Self::Swipe => S::SwipeEnd { cancelled: true },
         }
     }
 }

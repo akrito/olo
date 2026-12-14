@@ -159,6 +159,10 @@ const ACCELS: [(&str, &str); 2] = [("adaptive", "Adaptive"), ("flat", "None (fla
 const SCROLL_METHODS: [(&str, &str); 2] = [("two-finger", "Two fingers"), ("edge", "The right edge")];
 const BUTTON_MAPS: [(&str, &str); 2] = [("lrm", "Secondary click (three: middle)"), ("lmr", "Middle click (three: secondary)")];
 const DRAGS: [(u8, &str); 3] = [(0, "Click and hold"), (3, "Three fingers"), (4, "Four fingers")];
+/// What three fingers swiped sideways do, by the fingers that switch
+/// workspaces (`TouchpadSettings::workspace_swipe`): four leave three
+/// going Back and Forward.
+const SWIPES: [(u8, &str); 2] = [(4, "Go back and forward"), (3, "Switch workspaces")];
 const DRAG_LOCKS: [(&str, &str); 3] = [("off", "Drop on lift"), ("timeout", "Keep briefly"), ("sticky", "Keep until tapped")];
 const WHILE_TYPING: [(u32, &str); 5] = [(0, "libinput's default"), (300, "0.3 seconds"), (500, "0.5 seconds"), (1000, "1 second"), (2000, "2 seconds")];
 const MOUSE_SETTINGS: [(&str, &str); 3] = [("recommended", "Recommended for it"), ("others", "As the other mice"), ("custom", "Its own")];
@@ -177,6 +181,7 @@ fn menus() -> Vec<(&'static str, Vec<&'static str>)> {
         ("Scroll with:", names(&SCROLL_METHODS)),
         ("Two fingers:", names(&BUTTON_MAPS)),
         ("Drag with:", DRAGS.iter().map(|(_, n)| *n).collect()),
+        ("Three fingers:", SWIPES.iter().map(|(_, n)| *n).collect()),
         ("After tap and drag:", names(&DRAG_LOCKS)),
         ("Acceleration:", names(&ACCELS)),
         ("Settings:", names(&MOUSE_SETTINGS)),
@@ -470,6 +475,24 @@ fn gestures(ui: &mut Ui, t: &TouchpadSettings) {
                 });
                 strings(ui, "accel", "Acceleration:", &ACCELS, &t.accel_profile, |s, v| tuned(s, |t| t.accel_profile = v));
             });
+            // Swipes app_server keeps (its `swipe.rs`): workspaces on
+            // three fingers or four, the Overview on three. A personal
+            // choice: no profile sets it.
+            ui.bbox("Swiping", |ui| {
+                let three = if t.workspace_swipe == 3 { 3 } else { 4 };
+                let swipes = SWIPES;
+                let width = popup_width(ui);
+                ui.choose("three-finger-swipe", &swipes, &three, |f| f.label("Three fingers:").divider(DIVIDER).width(width), |s, v| tuned(s, |t| t.workspace_swipe = v));
+                ui.note(if three == 3 { "Four fingers sideways go back and forward." } else { "Four fingers sideways switch workspaces." });
+                ui.note("Three fingers up open the Overview, and down close it.");
+                // (libinput makes a drag of what the fingers dragging take
+                // would swipe: none of it reaches app_server or a window.)
+                match t.three_finger_drag {
+                    3 => ui.note("Dragging with three fingers is on, so three-finger swipes do nothing."),
+                    4 => ui.note("Dragging with four fingers is on, so four-finger swipes do nothing."),
+                    _ => {}
+                }
+            });
         },
     );
 }
@@ -755,7 +778,7 @@ mod width_tests {
         assert!(width >= 784.0 && width % 2.0 == 0.0, "{width}");
         let room = ((width - 4.0 * m::WINDOW_INSET - crate::form::COLUMN_GAP) / 2.0 - 2.0 * m::BOX_INSET).floor();
         let menus = menus();
-        assert_eq!(menus.len(), 10);
+        assert_eq!(menus.len(), 11);
         let font = style::ui_font(olo_kit::FontWeight::NORMAL);
         for (label, choices) in &menus {
             for choice in choices {

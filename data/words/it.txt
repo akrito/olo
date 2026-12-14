@@ -29658,3 +29658,30 @@ Nel frattempo puoi ascoltare l’audio tramite Bluetooth, USB e HDMI.
 
 The built-in speakers and microphones have no driver
 Manca il driver per gli altoparlanti e i microfoni integrati
+
+Swiping
+Gesti di scorrimento
+
+Three fingers:
+Tre dita:
+
+Go back and forward
+Vai indietro e avanti
+
+Switch workspaces
+Cambia spazio di lavoro
+
+Four fingers sideways go back and forward.
+Quattro dita di lato vanno indietro e avanti.
+
+Four fingers sideways switch workspaces.
+Quattro dita di lato cambiano spazio di lavoro.
+
+Three fingers up open the Overview, and down close it.
+Tre dita verso l’alto aprono la panoramica, verso il basso la chiudono.
+
+Dragging with three fingers is on, so three-finger swipes do nothing.
+Trascina con tre dita è attivo, quindi scorrere con tre dita non fa nulla.
+
+Dragging with four fingers is on, so four-finger swipes do nothing.
+Trascina con quattro dita è attivo, quindi scorrere con quattro dita non fa nulla.
