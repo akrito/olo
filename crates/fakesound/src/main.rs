@@ -224,13 +224,15 @@ struct Client {
 fn main() {
     olo_crash::install();
     let path = std::env::args().nth(1).expect("usage: olo-fakesound SOCKET");
-    let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).expect("bind");
     eprintln!("fakesound: listening on {path}");
     if !std::io::stdin().is_terminal() {
         std::thread::spawn(|| {
             for line in std::io::stdin().lines().map_while(Result::ok) {
                 order(line.trim());
+            }
+            if set("FAKESOUND_EXIT_AT_EOF") {
+                std::process::exit(0);
             }
         });
     }
@@ -439,7 +441,7 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
                 channel_map: p.channel_map,
                 buffer_attr: p.buffer_attr,
                 sink_index: index,
-                sink_name: CString::new(source.as_str()).ok(),
+                sink_name: if set("FAKESOUND_WRONG_SOURCE") { Some(c"other".into()) } else { CString::new(source.as_str()).ok() },
                 ..Default::default()
             };
             let replied = protocol::write_reply_message(&mut c.writer, seq, &reply, v);
@@ -471,6 +473,13 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
             let Some(s) = c.streams.get(&p.channel) else {
                 return protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NoEntity);
             };
+            if set("FAKESOUND_HOLD_LATENCY") {
+                eprintln!("fakesound: holding latency for client {id}");
+                return Ok(());
+            }
+            if set("FAKESOUND_REFUSE_LATENCY") {
+                return protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NoEntity);
+            }
             let reply = protocol::RecordLatency { sink_usec: 0, source_usec: 0, playing: !s.corked, local_time: p.now, remote_time: SystemTime::now(), write_offset: 0, read_offset: 0 };
             protocol::write_reply_message(&mut c.writer, seq, &reply, v)
         }
@@ -573,7 +582,10 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
             protocol::write_ack_message(&mut c.writer, seq)
         }
         Command::DeleteRecordStream(ch) | Command::DeletePlaybackStream(ch) => {
-            c.streams.remove(&ch);
+            if c.streams.remove(&ch).is_some_and(|s| s.record.is_some()) && set("FAKESOUND_HOLD_DELETE") {
+                eprintln!("fakesound: holding delete for client {id}");
+                return Ok(());
+            }
             protocol::write_ack_message(&mut c.writer, seq)
         }
         other => {
@@ -589,6 +601,10 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
 fn order(line: &str) {
     let (word, name) = line.split_once(' ').map_or((line, ""), |(w, n)| (w, n.trim()));
     match word {
+        "default" if mic(name).is_some() => {
+            *DEFAULT_MIC.lock().unwrap() = Some(name.to_owned());
+            eprintln!("fakesound: the default microphone set to {name}");
+        }
         "move" | "force-move" => {
             let Some((index, hz)) = mic(name) else {
                 eprintln!("fakesound: can't move to {name}: there is no such microphone");
@@ -617,11 +633,12 @@ fn order(line: &str) {
                 return;
             }
             let next = if word == "kill-next" { Next::End } else { Next::Move(to.to_owned()) };
-            match &next {
-                Next::End => eprintln!("fakesound: the next record stream of {of} will be ended straight after its reply"),
-                Next::Move(to) => eprintln!("fakesound: the next record stream of {of} will be moved to {to} straight after its reply"),
-            }
+            let message = match &next {
+                Next::End => format!("fakesound: the next record stream of {of} will be ended straight after its reply"),
+                Next::Move(to) => format!("fakesound: the next record stream of {of} will be moved to {to} straight after its reply"),
+            };
             NEXT.lock().unwrap().push((of.to_owned(), next));
+            eprintln!("{message}");
         }
         "unplug" => {
             if mic(name).is_none() {

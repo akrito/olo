@@ -22,27 +22,52 @@ struct Script {
     no_settings: bool,
     no_power: bool,
     locked: bool,
+    stopping: bool,
 }
 
 pub struct Desk {
     path: PathBuf,
+    worker: Option<std::thread::JoinHandle<()>>,
     script: Arc<Mutex<Script>>,
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        self.script().stopping = true;
+        let _ = UnixStream::connect(&self.path);
+        let _ = self.worker.take().unwrap().join();
+    }
 }
 
 impl Desk {
     /// Listening at `path`, answering as app_server would on a screen
     /// that is on, with every window seen.
-    pub fn new(path: PathBuf) -> Desk {
+    pub fn new(path: PathBuf, deadline: std::time::Instant) -> Desk {
         let listener = UnixListener::bind(&path).unwrap();
         let script = Arc::new(Mutex::new(Script::default()));
         let shared = script.clone();
-        std::thread::spawn(move || {
+        let worker = std::thread::spawn(move || {
+            let mut peers = Vec::new();
             for stream in listener.incoming().map_while(Result::ok) {
+                if shared.lock().unwrap().stopping {
+                    break;
+                }
+                let left = deadline.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                stream.set_read_timeout(Some(left)).unwrap();
+                stream.set_write_timeout(Some(left)).unwrap();
                 let script = shared.clone();
-                std::thread::spawn(move || serve(stream, &script));
+                let socket = stream.try_clone().unwrap();
+                peers.push((socket, std::thread::spawn(move || serve(stream, &script))));
+            }
+            for (socket, thread) in peers {
+                let _ = socket.shutdown(std::net::Shutdown::Both);
+                let _ = thread.join();
             }
         });
-        Desk { path, script }
+        Desk { path, worker: Some(worker), script }
     }
 
     pub fn path(&self) -> &Path {
@@ -90,6 +115,7 @@ fn serve(mut stream: UnixStream, script: &Mutex<Script>) {
             Ok(Request::Subscribe | Request::SubscribeTo { .. }) => Reply::Ok,
             _ => Reply::Error { message: "not in this test".into() },
         };
+        drop(s);
         send(&mut stream, &reply);
     }
 }

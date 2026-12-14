@@ -2,8 +2,7 @@
 //! Camera's window: app_server says whether a person would see it
 //! (olo-surface-sight-v1), as on the person's desktop. The tests that use
 //! it are live: they need `olo-app-server` (and, for sound,
-//! `olo-fakesound`) built beside `olo-camera`, and say `not tried:`
-//! without them.
+//! `olo-fakesound`) built beside `olo-camera`.
 
 #![allow(dead_code)]
 
@@ -19,13 +18,10 @@ use std::{
 use olo_protocol::{Client, Event, EventKind, Reply, Request, SyntheticEvent, WindowInfo};
 
 /// A program built beside `olo-camera`, in the same profile.
-pub fn built(name: &str) -> Option<PathBuf> {
+pub fn built(name: &str) -> PathBuf {
     let path = Path::new(env!("CARGO_BIN_EXE_olo-camera")).with_file_name(name);
-    if path.is_file() {
-        return Some(path);
-    }
-    println!("not tried: {name} isn't built beside olo-camera (cargo build -p {})", if name == "olo-app-server" { "app_server" } else { name });
-    None
+    assert!(path.is_file(), "build {name} beside olo-camera before running the live tests");
+    path
 }
 
 /// Software drawing, for app_server and the kit's Vulkan: nothing a test
@@ -39,6 +35,7 @@ fn software(command: &mut Command) {
 
 pub struct Desktop {
     child: Child,
+    reader: Option<std::thread::JoinHandle<()>>,
     runtime: PathBuf,
     deadline: Instant,
 }
@@ -46,7 +43,8 @@ pub struct Desktop {
 impl Drop for Desktop {
     fn drop(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        super::test_child::wait(&mut self.child, self.deadline);
+        let _ = self.reader.take().unwrap().join();
     }
 }
 
@@ -54,9 +52,9 @@ impl Desktop {
     /// app_server on one 1280 × 800 display at 1×, its runtime folder
     /// `runtime` (Camera's too), its home `home`; `settings`' top-level
     /// keys go over its app_server.json's, which, as a test session's,
-    /// never locks, blanks or sleeps. None, said, when it isn't built.
-    pub fn start(runtime: &Path, home: &Path, settings: Option<serde_json::Value>, deadline: Instant) -> Option<Desktop> {
-        let program = built("olo-app-server")?;
+    /// never locks, blanks or sleeps.
+    pub fn start(runtime: &Path, home: &Path, settings: Option<serde_json::Value>, deadline: Instant) -> Desktop {
+        let program = built("olo-app-server");
         std::fs::DirBuilder::new().recursive(true).create(runtime).unwrap();
         std::fs::set_permissions(runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
         let config = home.join("desktop-config");
@@ -77,6 +75,11 @@ impl Desktop {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", home)
+            .env("TMPDIR", runtime)
+            .env("PULSE_SERVER", format!("unix:{}", runtime.join("no-sound").display()))
+            .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent")
+            .env("MESA_SHADER_CACHE_DISABLE", "true")
+            .env("OLO_POOL_PORT", "0")
             .env("XDG_RUNTIME_DIR", runtime)
             .env("XDG_CONFIG_HOME", &config)
             .env("XDG_STATE_HOME", home.join("desktop-state"))
@@ -89,7 +92,7 @@ impl Desktop {
         let mut child = command.spawn().expect("app_server starts");
         let out = child.stdout.take().unwrap();
         let (ready, listening) = mpsc::sync_channel(1);
-        std::thread::spawn(move || {
+        let reader = std::thread::spawn(move || {
             let mut ready = Some(ready);
             for line in BufReader::new(out).lines().map_while(Result::ok) {
                 if line.contains("IPC listening")
@@ -99,9 +102,9 @@ impl Desktop {
                 }
             }
         });
-        let desktop = Desktop { child, runtime: runtime.to_owned(), deadline };
+        let desktop = Desktop { child, reader: Some(reader), runtime: runtime.to_owned(), deadline };
         listening.recv_timeout(deadline.saturating_duration_since(Instant::now())).expect("the hang guard ended the wait for app_server's socket");
-        Some(desktop)
+        desktop
     }
 
     /// Runs `command` as a program on this desktop.
@@ -159,6 +162,7 @@ impl Desktop {
 /// is ended.
 pub struct Sound {
     child: Child,
+    reader: Option<std::thread::JoinHandle<()>>,
     /// Where the test tells it to move or unplug a stream ([`Sound::tell`]).
     commands: std::process::ChildStdin,
     pub socket: PathBuf,
@@ -169,29 +173,37 @@ pub struct Sound {
 impl Drop for Sound {
     fn drop(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        super::test_child::wait(&mut self.child, self.deadline);
+        let _ = self.reader.take().unwrap().join();
     }
 }
 
 impl Sound {
-    /// `olo-fakesound` at `socket`, with what `env` sets. None, said, when
-    /// it isn't built.
-    pub fn start(socket: &Path, env: &[(&str, &str)], deadline: Instant) -> Option<Sound> {
-        let program = built("olo-fakesound")?;
+    /// `olo-fakesound` at `socket`, with what `env` sets.
+    pub fn start(socket: &Path, env: &[(&str, &str)], deadline: Instant) -> Sound {
+        let program = built("olo-fakesound");
         let mut command = Command::new(program);
-        command.arg(socket).env_clear().envs(env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+        command
+            .arg(socket)
+            .env_clear()
+            .env("HOME", socket.parent().unwrap())
+            .env("TMPDIR", socket.parent().unwrap())
+            .envs(env.iter().copied())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
         let mut child = command.spawn().expect("olo-fakesound starts");
         let commands = child.stdin.take().unwrap();
         let err = child.stderr.take().unwrap();
         let (tx, lines) = mpsc::channel();
-        std::thread::spawn(move || {
+        let reader = std::thread::spawn(move || {
             for line in BufReader::new(err).lines().map_while(Result::ok) {
                 let _ = tx.send(line);
             }
         });
-        let sound = Sound { child, commands, socket: socket.to_owned(), lines, deadline };
+        let sound = Sound { child, reader: Some(reader), commands, socket: socket.to_owned(), lines, deadline };
         sound.until("listening", |l| l.starts_with("fakesound: listening"));
-        Some(sound)
+        sound
     }
 
     /// Waits for a line `ready` takes, until the hang guard; the lines

@@ -33,10 +33,11 @@ fn folder(cameras: &[(&str, &str)]) -> tempfile::TempDir {
 /// sight it comes on again, and closing the window turns it off.
 #[test]
 fn the_camera_is_off_while_its_window_is_out_of_sight_and_once_it_closes() {
+    let deadline = watch::guard();
     let _lint = olo_kit::lint::Lint::new();
     let dir = folder(&[("a", "Test A")]);
     let cams = dir.path().join("cams");
-    let watch = Watch::new(&[&cams], watch::guard());
+    let watch = Watch::new(&[&cams], deadline);
     let window = open(&cams, None);
     watch.until("the camera on", || on(&cams, "a"));
     window.update(|_, cx| cx.headless_suspended(true));
@@ -53,10 +54,11 @@ fn the_camera_is_off_while_its_window_is_out_of_sight_and_once_it_closes() {
 /// comes back when it is plugged in again.
 #[test]
 fn the_chosen_camera_is_remembered_waits_and_comes_back() {
+    let deadline = watch::guard();
     let _lint = olo_kit::lint::Lint::new();
     let dir = folder(&[("a", "Test A"), ("b", "Test B")]);
     let cams = dir.path().join("cams");
-    let watch = Watch::new(&[&cams], watch::guard());
+    let watch = Watch::new(&[&cams], deadline);
     let store = dir.path().join("camera.json");
     let window = open(&cams, Some(store.clone()));
     watch.until("the first camera on", || on(&cams, "a"));
@@ -75,7 +77,6 @@ fn the_chosen_camera_is_remembered_waits_and_comes_back() {
     // (The stream tells the window as it ends, and the window takes the
     // message in its own turn: asked again until it has, as nothing says
     // when it has drawn it.)
-    let deadline = watch::guard();
     let nodes = loop {
         let nodes = olo_kit::lint::nodes(&window);
         if nodes.iter().any(|n| n.name.as_deref() == Some("Test B was disconnected.")) {

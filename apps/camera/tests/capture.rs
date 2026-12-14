@@ -8,6 +8,8 @@
 
 mod desk;
 mod desktop;
+#[path = "../../../tools/dev/test_child.rs"]
+mod test_child;
 mod watch;
 
 use std::{
@@ -28,9 +30,9 @@ use olo_protocol::{Frame, Reply, Request};
 use watch::{Watch, on};
 
 struct Rig {
-    dir: tempfile::TempDir,
     /// app_server, as the test has it answer.
     desk: Desk,
+    dir: tempfile::TempDir,
     /// The test's hang guard: every wait of its ends here.
     deadline: Instant,
 }
@@ -38,14 +40,14 @@ struct Rig {
 impl Rig {
     /// A home with its Pictures and Videos, a runtime folder, a folder of
     /// stand-ins (one called "Test Camera") and a stand-in app_server.
-    fn new() -> Rig {
-        let dir = tempfile::Builder::new().prefix("olo-camera-test.").tempdir().unwrap();
+    fn new(deadline: Instant) -> Rig {
+        let dir = tempfile::Builder::new().prefix("cm").tempdir().unwrap();
         for d in ["cams", "home/Pictures", "home/Videos", "home/state/olo", "run"] {
             std::fs::create_dir_all(dir.path().join(d)).unwrap();
         }
         std::fs::write(dir.path().join("cams/a"), "Test Camera\n").unwrap();
-        let desk = Desk::new(dir.path().join("desk.sock"));
-        Rig { dir, desk, deadline: watch::guard() }
+        let desk = Desk::new(dir.path().join("desk.sock"), deadline);
+        Rig { dir, desk, deadline }
     }
 
     fn watch(&self, folders: &[&Path]) -> Watch {
@@ -68,6 +70,13 @@ impl Rig {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("OLO_HEADLESS", "1")
+            .env("TMPDIR", self.path("run"))
+            .env("OLO_CAMERA_FAKE", self.path("cams"))
+            .env("OLO_DATA", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"))
+            .env("OLO_POOL_PORT", "0")
+            .env("PULSE_SERVER", format!("unix:{}", self.path("no-sound").display()))
+            .env("PULSE_RUNTIME_PATH", self.path("run"))
+            .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent")
             .env("HOME", self.path("home"))
             .env("XDG_RUNTIME_DIR", self.path("run"))
             .env("XDG_STATE_HOME", self.path("home/state"))
@@ -79,19 +88,18 @@ impl Rig {
 
     /// Camera with the stand-ins, headless, with the stand-in socket.
     fn camera(&self, args: &[&str]) -> Run {
-        self.start(self.command(args).env("OLO_CAMERA_FAKE", self.path("cams")))
+        self.start(&mut self.command(args))
     }
 
-    /// A desktop of the test's own (`settings` its app_server.json); none,
-    /// said, when app_server isn't built.
-    fn desktop(&self, settings: Option<serde_json::Value>) -> Option<Desktop> {
+    /// A private desktop with the settings for this test.
+    fn desktop(&self, settings: Option<serde_json::Value>) -> Desktop {
         Desktop::start(&self.path("run"), &self.path("home"), settings, self.deadline)
     }
 
     /// Camera with the stand-ins, on `desktop`.
     fn on(&self, desktop: &Desktop, args: &[&str]) -> Command {
         let mut command = self.command(args);
-        command.env_remove("OLO_HEADLESS").env("OLO_CAMERA_FAKE", self.path("cams"));
+        command.env_remove("OLO_HEADLESS");
         desktop.client(&mut command);
         command
     }
@@ -114,6 +122,7 @@ impl Rig {
         self.watch(&[&self.path("run")]).until("Camera's socket", || path.exists());
         let mut socket = UnixStream::connect(&path).unwrap();
         socket.set_read_timeout(Some(self.deadline.saturating_duration_since(Instant::now()).max(std::time::Duration::from_millis(1)))).unwrap();
+        socket.set_write_timeout(socket.read_timeout().unwrap()).unwrap();
         socket.write_all(format!("{what}\n").as_bytes()).unwrap();
         socket.shutdown(std::net::Shutdown::Write).unwrap();
         let mut said = String::new();
@@ -175,6 +184,7 @@ fn off_the_display(desktop: &Desktop) {
 /// test that failed drops it, the program is ended and waited for.
 struct Run {
     child: Child,
+    reader: Option<std::thread::JoinHandle<()>>,
     lines: Receiver<String>,
     deadline: Instant,
 }
@@ -184,12 +194,12 @@ impl Run {
         let mut child = command.spawn().unwrap();
         let out = child.stdout.take().unwrap();
         let (tx, lines) = mpsc::channel();
-        std::thread::spawn(move || {
+        let reader = std::thread::spawn(move || {
             for line in BufReader::new(out).lines().map_while(Result::ok) {
                 let _ = tx.send(line);
             }
         });
-        Run { child, lines, deadline }
+        Run { child, reader: Some(reader), lines, deadline }
     }
 
     fn pid(&self) -> u32 {
@@ -210,13 +220,13 @@ impl Run {
         loop {
             match self.lines.recv_timeout(self.deadline.saturating_duration_since(Instant::now())) {
                 Ok(line) => {
-                    first.get_or_insert(line);
+                    assert!(first.replace(line).is_none(), "Camera answered twice");
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => panic!("the hang guard ended olo-camera"),
             }
         }
-        (first, self.child.wait().unwrap())
+        (first, test_child::wait(&mut self.child, self.deadline))
     }
 }
 
@@ -227,7 +237,8 @@ impl Drop for Run {
         if self.child.try_wait().ok().flatten().is_none() {
             let _ = self.child.kill();
         }
-        let _ = self.child.wait();
+        test_child::wait(&mut self.child, self.deadline);
+        let _ = self.reader.take().unwrap().join();
     }
 }
 
@@ -244,9 +255,10 @@ fn only_file(folder: &Path) -> Option<PathBuf> {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_capture_reads_the_right_way_round() {
+    let deadline = watch::guard();
     // (A rig and a desktop for each, so they run at once.)
-    let (photo, video) = (Rig::new(), Rig::new());
-    let (Some(photo_desktop), Some(video_desktop)) = (photo.desktop(None), video.desktop(None)) else { return };
+    let (photo, video) = (Rig::new(deadline), Rig::new(deadline));
+    let (photo_desktop, video_desktop) = (photo.desktop(None), video.desktop(None));
     let photo_to = photo.path("photo.jpg");
     let video_to = video.path("video.mp4");
     let taking = photo.camera_on(&photo_desktop, &["--photo", "--to", photo_to.to_str().unwrap()]);
@@ -281,10 +293,10 @@ fn a_capture_reads_the_right_way_round() {
 /// a capture asked for then is refused, and says why.
 #[test]
 fn a_capture_nobody_could_see_is_refused() {
-    let rig = Rig::new();
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
     let to = rig.path("photo.jpg");
-    // (The computer's own cameras: no stand-ins.)
-    let (said, status) = rig.start(&mut rig.command(&["--photo", "--to", to.to_str().unwrap()])).ended();
+    let (said, status) = rig.start(rig.command(&["--photo", "--to", to.to_str().unwrap()]).env_remove("OLO_HEADLESS")).ended();
     let said: serde_json::Value = serde_json::from_str(said.as_deref().unwrap_or_default()).unwrap();
     assert!(said["error"].as_str().is_some_and(|e| e.contains("No display")), "{said}");
     assert!(!status.success());
@@ -299,8 +311,9 @@ fn a_capture_nobody_could_see_is_refused() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn an_agents_photo_counts_down_where_the_person_sees_it() {
-    let rig = Rig::new();
-    let Some(desktop) = rig.desktop(None) else { return };
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
     let (cams, pictures) = (rig.path("cams"), rig.path("home/Pictures"));
     let watch = rig.watch(&[&cams, &pictures]);
     let camera = rig.camera_on(&desktop, &[]);
@@ -340,8 +353,9 @@ fn an_agents_photo_counts_down_where_the_person_sees_it() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_recording_keeps_its_camera_and_its_end() {
-    let rig = Rig::new();
-    let Some(desktop) = rig.desktop(None) else { return };
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
     std::fs::write(rig.path("cams/b"), "Other Camera\n").unwrap();
     let (cams, videos) = (rig.path("cams"), rig.path("home/Videos"));
     let watch = rig.watch(&[&cams, &videos]);
@@ -386,8 +400,9 @@ fn a_recording_keeps_its_camera_and_its_end() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_photo_holds_its_camera_until_it_is_saved_or_the_camera_stops() {
-    let rig = Rig::new();
-    let Some(desktop) = rig.desktop(None) else { return };
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
     // (A camera that opens but sends no picture: the photo waits.)
     std::fs::write(rig.path("cams/a"), "Test Camera\nrefuse: frames\n").unwrap();
     std::fs::write(rig.path("cams/b"), "Other Camera\n").unwrap();
@@ -417,8 +432,9 @@ fn a_photo_holds_its_camera_until_it_is_saved_or_the_camera_stops() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_photo_is_answered_as_saved_though_its_camera_stops_after_the_shutter() {
-    let rig = Rig::new();
-    let Some(desktop) = rig.desktop(None) else { return };
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
     // (No picture until the shutter has gone; then one, and the camera
     // is gone.)
     std::fs::write(rig.path("cams/a"), "Test Camera\nrefuse: frames\n").unwrap();
@@ -427,8 +443,10 @@ fn a_photo_is_answered_as_saved_though_its_camera_stops_after_the_shutter() {
     let taking = rig.camera_on(&desktop, &["--photo", "--to", to.to_str().unwrap()]);
     let pid = taking.pid();
     rig.until_asked("the shutter", |rig| rig.shown(pid).iter().any(|(r, n, enabled)| r == "Button" && n == "Take Photo" && !enabled));
-    std::fs::write(rig.path("cams/.a.one"), "").unwrap();
+    std::fs::File::create_new(rig.path("cams/.a.one")).unwrap();
     let said = taking.answer();
+    assert!(rig.path("cams/.a.one").is_file());
+    assert_eq!(said["camera"]["key"], "a", "{said}");
     assert_eq!(said["path"].as_str(), to.to_str(), "{said}");
     assert!(std::fs::read(&to).is_ok_and(|b| b.starts_with(&[0xFF, 0xD8])), "the photo saved where its answer says");
 }
@@ -438,8 +456,9 @@ fn a_photo_is_answered_as_saved_though_its_camera_stops_after_the_shutter() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_video_without_a_picture_leaves_no_file() {
-    let rig = Rig::new();
-    let Some(desktop) = rig.desktop(None) else { return };
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
     std::fs::write(rig.path("cams/a"), "Test Camera\nrefuse: frames\n").unwrap();
     let to = rig.path("out/video.mp4");
     std::fs::create_dir(rig.path("out")).unwrap();
@@ -454,8 +473,9 @@ fn a_video_without_a_picture_leaves_no_file() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_notes_reason_is_in_the_persons_language() {
-    let rig = Rig::new();
-    let Some(desktop) = rig.desktop(None) else { return };
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
     std::fs::write(rig.path("cams/a"), "Test Camera\nrefuse: frames\n").unwrap();
     let cams = rig.path("cams");
     let watch = rig.watch(&[&cams]);
@@ -478,8 +498,9 @@ fn a_notes_reason_is_in_the_persons_language() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_capture_is_of_the_camera_asked_for_or_none() {
-    let rig = Rig::new();
-    let Some(desktop) = rig.desktop(None) else { return };
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
     std::fs::write(rig.path("cams/b"), "Other Camera\n").unwrap();
     let to = rig.path("photo.jpg");
     let photo = |args: &[&str]| {
@@ -508,11 +529,12 @@ fn a_capture_is_of_the_camera_asked_for_or_none() {
 /// rather than start over without the person.
 #[test]
 fn a_capture_runs_once_across_a_restart() {
-    let rig = Rig::new();
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
     let to = rig.path("photo.jpg");
     let again = |state: Option<&str>| {
         let mut command = rig.command(&["--photo", "--to", to.to_str().unwrap()]);
-        command.env("OLO_CAMERA_FAKE", rig.path("cams")).env("OLO_RESTARTED", "1");
+        command.env("OLO_RESTARTED", "1");
         if let Some(state) = state {
             let file = rig.path("run/olo-restore-test.json");
             std::fs::write(&file, state).unwrap();
@@ -541,8 +563,9 @@ fn a_capture_runs_once_across_a_restart() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_capture_counts_down_only_in_sight() {
-    let (held, stopped) = (Rig::new(), Rig::new());
-    let (Some(held_desktop), Some(stopped_desktop)) = (held.desktop(None), stopped.desktop(None)) else { return };
+    let deadline = watch::guard();
+    let (held, stopped) = (Rig::new(deadline), Rig::new(deadline));
+    let (held_desktop, stopped_desktop) = (held.desktop(None), stopped.desktop(None));
 
     // (A count of 30, so the window is moved well before the shutter: 29
     // shows once app_server has said the person sees the 30.)
@@ -584,15 +607,10 @@ fn a_capture_counts_down_only_in_sight() {
 #[test]
 #[ignore = "live: Camera on a headless app_server, with app_server and olo-fakesound built"]
 fn a_video_records_the_microphone_the_person_confirmed() {
-    // (The test again, as a program that makes another microphone the
-    // default.)
-    if let Ok(name) = std::env::var("CAMERA_TEST_DEFAULT_MIC") {
-        olo_system::audio::set_default(olo_system::audio::Kind::Input, &name).unwrap();
-        return;
-    }
-    let rig = Rig::new();
-    let Some(desktop) = rig.desktop(Some(serde_json::json!({ "camera": { "confirm_on_screen": true } }))) else { return };
-    let Some(mut sound) = Sound::start(&rig.path("sound.sock"), &[("FAKESOUND_MICS", "2"), ("FAKESOUND_VOICE", "1")], rig.deadline) else { return };
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(Some(serde_json::json!({ "camera": { "confirm_on_screen": true } })));
+    let mut sound = Sound::start(&rig.path("sound.sock"), &[("FAKESOUND_MICS", "2"), ("FAKESOUND_VOICE", "1")], rig.deadline);
     let server = format!("unix:{}", sound.socket.display());
     voice_listening(&rig.path("run"), "fake-mic");
     let to = rig.path("video.mp4");
@@ -607,14 +625,7 @@ fn a_video_records_the_microphone_the_person_confirmed() {
     // (OK, the alert's default button.)
     desktop.press_return();
     let mut said = sound.until("record stream", |l| l.contains(": record ") && !l.contains("record stream"));
-    let moved = Command::new(std::env::current_exe().unwrap())
-        .args(["--ignored", "--exact", "a_video_records_the_microphone_the_person_confirmed"])
-        .env("CAMERA_TEST_DEFAULT_MIC", "fake-mic-2")
-        .env("PULSE_SERVER", &server)
-        .stdout(Stdio::null())
-        .status()
-        .unwrap();
-    assert!(moved.success());
+    sound.tell("default fake-mic-2");
     said.extend(sound.until("the default moved", |l| l.contains("default microphone set to fake-mic-2")));
     rig.until_asked("a second recorded", |rig| recorded_a_second(rig, pid));
     sound.tell("move fake-mic-2");
@@ -641,6 +652,7 @@ fn a_video_records_the_microphone_the_person_confirmed() {
 /// its window is seen (here, with no Wayland display).
 #[test]
 fn a_capture_is_refused_when_the_desktop_cant_say_the_person_would_see_it() {
+    let deadline = watch::guard();
     type Case = (fn(&Desk), &'static str);
     let cases: [Case; 4] = [
         (Desk::refuse_settings, "couldn't read Olo's settings"),
@@ -651,7 +663,7 @@ fn a_capture_is_refused_when_the_desktop_cant_say_the_person_would_see_it() {
     let runs: Vec<_> = cases
         .iter()
         .map(|(set, said)| {
-            let rig = Rig::new();
+            let rig = Rig::new(deadline);
             set(&rig.desk);
             let to = rig.path("photo.jpg");
             let run = rig.camera(&["--photo", "--to", to.to_str().unwrap()]);
@@ -663,4 +675,59 @@ fn a_capture_is_refused_when_the_desktop_cant_say_the_person_would_see_it() {
         assert!(said["error"].as_str().is_some_and(|e| e.contains(expected)), "{expected}: {said}");
         assert!(!to.exists(), "{expected}: no photo");
     }
+}
+
+fn close_during_start(action: &str) {
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(Some(serde_json::json!({ "camera": { "confirm_on_screen": true } })));
+    let sound = Sound::start(&rig.path("sound.sock"), &[("FAKESOUND_HOLD_LATENCY", "1")], deadline);
+    let to = rig.path("video.mp4");
+    let run = rig.start(rig.on(&desktop, &["--video", "--seconds", "60", "--to", to.to_str().unwrap()]).env("PULSE_SERVER", format!("unix:{}", sound.socket.display())));
+    let pid = run.pid();
+    rig.until_asked("the microphone confirmation", |rig| rig.shown(pid).iter().any(|(_, n, _)| n.contains("Fake Microphone")));
+    desktop.press_return();
+    let held = sound.until("latency request", |l| l.contains("holding latency for client"));
+    let client = held.last().unwrap().split_whitespace().last().unwrap();
+    assert_eq!(rig.ask(pid, serde_json::json!({"invoke":action}))["ok"], true);
+    sound.until("disconnect", |l| l == format!("fakesound: client {client} gone"));
+    let answer = run.answer();
+    assert_eq!(answer["error"], "The video was cancelled before it started.", "{answer}");
+    assert!(!to.exists());
+}
+
+#[test]
+#[ignore = "live: requires app_server and olo-fakesound"]
+fn close_cancels_a_microphone_waiting_for_its_first_reply() {
+    close_during_start("close");
+}
+
+#[test]
+#[ignore = "live: requires app_server and olo-fakesound"]
+fn quit_cancels_a_microphone_waiting_for_its_first_reply() {
+    close_during_start("quit");
+}
+
+/// The microphone's server never acknowledges delete. Disconnect the
+/// camera during that wait and keep the original camera in the answer.
+#[test]
+#[ignore = "live: requires app_server and olo-fakesound"]
+fn stop_keeps_the_video_when_sound_never_acknowledges_delete() {
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
+    let sound = Sound::start(&rig.path("sound.sock"), &[("FAKESOUND_HOLD_DELETE", "1")], deadline);
+    let to = rig.path("video.mp4");
+    let run = rig.start(rig.on(&desktop, &["--video", "--seconds", "60", "--to", to.to_str().unwrap()]).env("PULSE_SERVER", format!("unix:{}", sound.socket.display())));
+    let pid = run.pid();
+    rig.until_asked("a second of video", |r| recorded_a_second(r, pid));
+    assert_eq!(rig.ask(pid, serde_json::json!({"invoke":"record"}))["ok"], true);
+    let held = sound.until("delete request", |l| l.contains("holding delete for client"));
+    let client = held.last().unwrap().split_whitespace().last().unwrap();
+    std::fs::remove_file(rig.path("cams/a")).unwrap();
+    sound.until("disconnect", |l| l == format!("fakesound: client {client} gone"));
+    let answer = run.answer();
+    assert_eq!(answer["camera"]["key"], "a", "{answer}");
+    assert_eq!(answer["path"], to.to_str().unwrap());
+    olo_video::read::Video::open(&to).expect("a finished video");
 }

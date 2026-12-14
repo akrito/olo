@@ -86,7 +86,7 @@ pub enum Source {
     /// `bandwidth`) makes opening it fail as a real camera would; with
     /// `refuse: frames` it opens but sends no frame until it is unplugged,
     /// or until a file `.KEY.one` is put beside it: then it sends one
-    /// frame, removes that file, and is gone, as a camera that fails
+    /// frame and is gone, as a camera that fails
     /// right after a picture.
     /// Removing the file unplugs the camera and ends its stream. While a
     /// stand-in streams, its file is locked (`flock`), so a second
@@ -264,9 +264,9 @@ fn open_stand_in(dir: &Path, id: Option<&str>, want: (u32, u32)) -> Result<Camer
         return Err(Error::Busy { name });
     }
     let mark = dir.join(format!(".{}.streaming", s.info.key));
-    let _ = File::create(&mark);
+    let marker = File::create_new(&mark).map_err(|_| Error::Busy { name })?;
     let one = dir.join(format!(".{}.one", s.info.key));
-    let held = Held { file: Some(file), path: s.path, mark, frames: s.refuse.as_deref() != Some("frames"), one, gave_one: false };
+    let held = Held { file: Some(file), path: s.path, mark, marker, frames: s.refuse.as_deref() != Some("frames"), one, gave_one: false };
     Ok(Camera { info: s.info, format: "fake".into(), width: want.0, height: want.1, source: Feed::Fake { started: Instant::now(), shown: 0, held: Some(held) } })
 }
 
@@ -276,10 +276,11 @@ struct Held {
     file: Option<File>,
     path: PathBuf,
     mark: PathBuf,
+    marker: File,
     /// It sends frames (not one with `refuse: frames`).
     frames: bool,
     /// The file that lets one frame through where it sends none, and
-    /// whether it has: it is gone after that one.
+    /// whether it has. The fixture owns this file.
     one: PathBuf,
     gave_one: bool,
 }
@@ -289,13 +290,15 @@ impl Drop for Held {
     /// gone finds the camera free.
     fn drop(&mut self) {
         drop(self.file.take());
-        let _ = std::fs::remove_file(&self.mark);
+        if still_there(&self.marker, &self.mark) {
+            let _ = std::fs::remove_file(&self.mark);
+        }
     }
 }
 
 /// Whether `held`, a stand-in's file opened, is still the file at `path`.
 fn still_there(held: &File, path: &Path) -> bool {
-    match (held.metadata(), std::fs::metadata(path)) {
+    match (held.metadata(), std::fs::symlink_metadata(path)) {
         (Ok(a), Ok(b)) => a.ino() == b.ino() && a.dev() == b.dev(),
         _ => false,
     }
@@ -851,7 +854,7 @@ impl Camera {
                     // (A frame time at a time, looking for the unplug, or
                     // the one frame a test lets through.)
                     while still_there(file, path) {
-                        if std::fs::remove_file(&*one).is_ok() {
+                        if std::fs::symlink_metadata(&*one).is_ok_and(|m| m.is_file()) {
                             *gave_one = true;
                             return Ok(Frame { width, height, bgra: pattern(width, height, started.elapsed().as_secs_f32()) });
                         }
@@ -1192,6 +1195,24 @@ mod tests {
         // sysfs, and finds no device in this /dev.)
         assert!(listed(&host, &Source::Real).is_empty());
         assert!(host.touched.get() > 0);
+    }
+
+    #[test]
+    fn a_stand_in_never_writes_through_or_removes_another_marker() {
+        let s = Fixture::new();
+        s.file("cams/a", "Test Camera");
+        let source = Source::Folder(s.path("cams"));
+        let mark = s.path("cams/.a.streaming");
+        s.file("other", "untouched");
+        symlink(s.path("other"), &mark).unwrap();
+        assert!(source.open(Some("a"), (320, 240)).is_err());
+        assert_eq!(std::fs::read(s.path("other")).unwrap(), b"untouched\n");
+        std::fs::remove_file(&mark).unwrap();
+        let camera = source.open(Some("a"), (320, 240)).unwrap();
+        std::fs::remove_file(&mark).unwrap();
+        std::fs::write(&mark, b"replacement").unwrap();
+        drop(camera);
+        assert_eq!(std::fs::read(mark).unwrap(), b"replacement");
     }
 
     #[test]

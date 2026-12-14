@@ -6,75 +6,61 @@
 //! microphone is unplugged or the server stops, its owner hears why once
 //! and gets no sound after that. Asking for a microphone the server
 //! doesn't have fails, and so does a stream the server ends or moves as
-//! it opens, with why. One test: the server's address is the process's
-//! environment.
+//! it opens, with why. Only a child with a private socket receives a server address.
 
+#[path = "../../../tools/dev/test_child.rs"]
+mod test_child;
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
 
 use std::{
     io::{BufRead, BufReader, Write},
-    path::Path,
-    process::{Child, ChildStdin, Command, Stdio},
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::net::UnixStream,
+    },
+    process::{Child, Command, Stdio},
     sync::mpsc::{self, Receiver},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use olo_system::recording::{Capture, RATE};
 
-/// The longest any one wait may take before the test is called hung.
+/// One guard for the case, including startup and both children.
 const HANG_GUARD: Duration = Duration::from_secs(75);
 
 /// A quarter of a second of sound, enough to tell 880 Hz from 440 Hz.
 const WINDOW: usize = RATE as usize / 4;
 
-/// The stand-in server, the lines it says, and its stdin for commands.
-struct Server {
-    child: Child,
-    stdin: ChildStdin,
-    lines: Receiver<String>,
-}
+// The parent owns both children. The client talks to the server over a
+// socket pair on stdin, so neither needs a public control endpoint.
+struct Server(BufReader<UnixStream>);
 
 impl Server {
-    fn start(socket: &Path) -> Server {
-        let mut child =
-            Command::new(env!("CARGO_BIN_EXE_olo-fakesound")).arg(socket).env("FAKESOUND_MICS", "2").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().expect("olo-fakesound");
-        let (said, lines) = mpsc::channel();
-        let err = child.stderr.take().unwrap();
-        std::thread::spawn(move || {
-            for line in BufReader::new(err).lines().map_while(Result::ok) {
-                let _ = said.send(line);
-            }
-        });
-        let stdin = child.stdin.take().unwrap();
-        let server = Server { child, stdin, lines };
-        server.until(|l| l.starts_with("fakesound: listening"));
-        server
-    }
-
-    /// The next line `wanted` takes.
-    fn until(&self, wanted: impl Fn(&str) -> bool) -> String {
-        loop {
-            let line = self.lines.recv_timeout(HANG_GUARD).expect("olo-fakesound didn't say it");
+    fn until(&mut self, wanted: impl Fn(&str) -> bool) -> String {
+        for line in (&mut self.0).lines() {
+            let line = line.unwrap();
             if wanted(&line) {
                 return line;
             }
         }
+        panic!("the sound server stopped before answering");
     }
 
     fn tell(&mut self, command: &str) {
-        writeln!(self.stdin, "{command}").unwrap();
+        writeln!(self.0.get_mut(), "{command}").unwrap();
     }
 
-    fn stop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+    fn stop(&self) {
+        self.0.get_ref().shutdown(std::net::Shutdown::Write).unwrap();
     }
 }
 
-impl Drop for Server {
+struct Peer(Child, Instant);
+impl Drop for Peer {
     fn drop(&mut self) {
-        self.stop();
+        let _ = self.0.kill();
+        test_child::wait(&mut self.0, self.1);
     }
 }
 
@@ -89,6 +75,7 @@ fn record(mic: &str) -> (Result<Capture, String>, Receiver<Heard>) {
     let (heard, from) = mpsc::channel();
     let lost = heard.clone();
     let capture = Capture::start_fixed(
+        &Default::default(),
         mic,
         1,
         "Fixed source test",
@@ -106,7 +93,7 @@ fn record(mic: &str) -> (Result<Capture, String>, Receiver<Heard>) {
 fn window(from: &Receiver<Heard>) -> Vec<f32> {
     let mut got = Vec::new();
     while got.len() < WINDOW {
-        match from.recv_timeout(HANG_GUARD).expect("no sound came") {
+        match from.recv().expect("no sound came") {
             Heard::Samples(s) => got.extend(s),
             Heard::Lost(why) => panic!("the microphone was lost: {why}"),
         }
@@ -121,12 +108,11 @@ fn window(from: &Receiver<Heard>) -> Vec<f32> {
 fn rest(from: &Receiver<Heard>) -> (usize, Vec<String>, usize) {
     let (mut before, mut lost, mut after) = (0, Vec::new(), 0);
     loop {
-        match from.recv_timeout(HANG_GUARD) {
+        match from.recv() {
             Ok(Heard::Lost(why)) => lost.push(why),
             Ok(Heard::Samples(s)) if lost.is_empty() => before += s.len(),
             Ok(Heard::Samples(s)) => after += s.len(),
-            Err(mpsc::RecvTimeoutError::Disconnected) => return (before, lost, after),
-            Err(mpsc::RecvTimeoutError::Timeout) => panic!("the capture's sink was never let go"),
+            Err(_) => return (before, lost, after),
         }
     }
 }
@@ -150,16 +136,66 @@ fn second_mic(x: &[f32], when: &str) {
 
 #[test]
 fn a_fixed_microphone_stays_or_is_lost_and_never_swapped() {
-    let dir = test_dir::new("fixed-source");
-    let socket = dir.path().join("sound.sock");
-    // SAFETY: the only test in this process; set before any thread of
-    // ours reads the environment.
-    unsafe {
-        std::env::set_var("PULSE_SERVER", format!("unix:{}", socket.display()));
-        std::env::set_var("PULSE_RUNTIME_PATH", dir.path());
+    if std::env::var_os("FIXED_SOURCE_CLIENT").is_some() {
+        let pipe = std::io::stdin().as_fd().try_clone_to_owned().unwrap();
+        let mut server = Server(BufReader::new(UnixStream::from(pipe)));
+        server.until(|l| l.starts_with("fakesound: listening"));
+        if let Ok(fault) = std::env::var("RECORD_FAULT") {
+            let (answer, heard) = record("fake-mic");
+            let reason = answer.err().expect("an unconfirmed microphone started");
+            match fault.as_str() {
+                "FAKESOUND_WRONG_SOURCE" => assert!(reason.contains("other"), "{reason}"),
+                "FAKESOUND_HOLD_LATENCY" => assert!(reason.contains("did not answer"), "{reason}"),
+                _ => assert!(!reason.is_empty()),
+            }
+            assert_eq!(rest(&heard), (0, vec![], 0));
+        } else {
+            exercise(server);
+        }
+        return;
     }
-    let mut server = Server::start(&socket);
 
+    let deadline = Instant::now() + HANG_GUARD;
+    for fault in [None, Some("FAKESOUND_REFUSE_LATENCY"), Some("FAKESOUND_HOLD_LATENCY"), Some("FAKESOUND_WRONG_SOURCE")] {
+        run_case(deadline, fault);
+    }
+}
+
+fn run_case(deadline: Instant, fault: Option<&str>) {
+    let dir = test_dir::new("mic");
+    let socket = dir.path().join("sound.sock");
+    let (control, remote) = UnixStream::pair().unwrap();
+    let fake = Command::new(env!("CARGO_BIN_EXE_olo-fakesound"))
+        .arg(&socket)
+        .env_clear()
+        .env("HOME", dir.path())
+        .env("TMPDIR", dir.path())
+        .envs(fault.map(|flag| (flag, "1")))
+        .env("FAKESOUND_MICS", "2")
+        .env("FAKESOUND_EXIT_AT_EOF", "1")
+        .stdin(OwnedFd::from(control.try_clone().unwrap()))
+        .stderr(OwnedFd::from(control))
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut server = Peer(fake, deadline);
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "a_fixed_microphone_stays_or_is_lost_and_never_swapped", "--nocapture"])
+        .env_clear()
+        .envs(fault.map(|flag| ("RECORD_FAULT", flag)))
+        .env("FIXED_SOURCE_CLIENT", "1")
+        .env("HOME", dir.path())
+        .env("TMPDIR", dir.path())
+        .env("PULSE_SERVER", format!("unix:{}", socket.display()))
+        .env("PULSE_RUNTIME_PATH", dir.path())
+        .stdin(OwnedFd::from(remote))
+        .spawn()
+        .unwrap();
+    assert!(test_child::wait(&mut child, deadline).success());
+    assert!(test_child::wait(&mut server.0, deadline).success());
+}
+
+fn exercise(mut server: Server) {
     // A microphone the server doesn't have fails, and nothing else is
     // recorded in its place.
     let (missing, _) = record("no-such-mic");
