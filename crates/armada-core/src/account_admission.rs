@@ -40,6 +40,9 @@ struct Gate {
 
 impl Gate {
     fn win(&mut self, start: &Start) -> bool {
+        if self.bindings.get(&start.spawn).is_some_and(|b| matches!(b.stage, Stage::Lost)) {
+            return false;
+        }
         let Some((reserved, state)) = self.pending.get_mut(&start.spawn) else { return false };
         if !self.open || *state != Dispatch::Reserved || reserved != start {
             return false;
@@ -248,11 +251,19 @@ impl Registration {
     }
 }
 
+// Only an empty cell means the launcher never called identify.
+enum Identification {
+    Terminal(Registration),
+    Contradiction,
+}
+
 // The worker keeps the exact ticket and the evidence. The waiter can
 // give up its reply without losing either one.
 struct Issued {
     ticket: Ticket,
-    registration: OnceLock<(Attempt, Registration)>,
+    // Keep the first callback even if the launcher never returns a receipt.
+    identification: OnceLock<Identification>,
+    registration: OnceLock<Attempt>,
     result: OnceLock<Outcome>,
 }
 
@@ -269,6 +280,7 @@ enum Event<'a> {
     Changed,
     Replaced,
     Exited(&'a Registration),
+    ReaderLost(&'a Registration),
 }
 
 struct Inspection {
@@ -285,10 +297,21 @@ impl PartialEq for Inspection {
 
 impl Eq for Inspection {}
 
+// The launcher identifies the terminal before starting its reader.
+// The registration cell alone never makes a terminal usable.
+#[derive(Default)]
+enum Stage {
+    #[default]
+    Waiting,
+    Live,
+    Lost,
+}
+
 // Only the newest read can supply a candidate for this registration.
 // The candidate never owns the gate through an Attempt.
 #[derive(Default)]
 struct Binding {
+    stage: Stage,
     dirty: bool,
     exited: bool,
     witness: Option<Witness>,
@@ -297,31 +320,68 @@ struct Binding {
 }
 
 impl Issued {
-    // Events cancel the read in flight before asking the caller for
-    // another look. Only the first event in a burst needs to wake it.
-    fn event(&self, event: Event<'_>) -> bool {
-        let Some((_, original)) = self.registration.get() else { return false };
+    fn identify(&self, terminal: &Registration) {
+        let valid = terminal.matches(&self.ticket.start);
+        let first = if valid { Identification::Terminal(terminal.clone()) } else { Identification::Contradiction };
+        let duplicate = self.identification.set(first).is_err();
+        if !valid || duplicate {
+            self.event(Event::Replaced);
+        }
+    }
+
+    fn terminal(&self) -> Option<&Registration> {
+        match self.identification.get()? {
+            Identification::Terminal(terminal) => Some(terminal),
+            Identification::Contradiction => None,
+        }
+    }
+
+    fn registered(&self) -> Option<(&Attempt, &Registration)> {
+        Some((self.registration.get()?, self.terminal()?))
+    }
+
+    // Never recreate a binding here. A loss during launch or while
+    // storing the receipt must still win when the waiter asks for it.
+    fn publish(&self, receipt: &Registration) -> bool {
+        let Some((attempt, terminal)) = self.registered() else { return false };
         let mut gate = self.ticket.worker.lock().unwrap();
-        let Some(binding) = gate.bindings.get_mut(&original.pty) else { return false };
+        let current = gate.generation == attempt.generation && gate.sign_in == attempt.sign_in;
+        let Some(binding) = gate.bindings.get_mut(&self.ticket.start.spawn) else { return false };
+        if !current || !matches!(binding.stage, Stage::Waiting) || terminal != receipt {
+            binding.stage = Stage::Lost;
+            return false;
+        }
+        binding.stage = Stage::Live;
+        binding.dirty = true;
+        true
+    }
+
+    // Before publication, changes fold into the initial read. Loss
+    // takes effect immediately, even if the reader never sends Exited.
+    fn event(&self, event: Event<'_>) -> bool {
+        let mut gate = self.ticket.worker.lock().unwrap();
+        let Some(binding) = gate.bindings.get_mut(&self.ticket.start.spawn) else { return false };
+        if matches!(binding.stage, Stage::Lost) {
+            return false;
+        }
+        if let Event::Exited(terminal) | Event::ReaderLost(terminal) = event
+            && self.terminal() != Some(terminal)
+        {
+            return false;
+        }
         match event {
-            Event::Replaced => {
-                gate.bindings.remove(&original.pty);
+            Event::Exited(_) if binding.exited => return false,
+            Event::Exited(_) if binding.witness.is_some() => binding.exited = true,
+            Event::Exited(_) | Event::Replaced | Event::ReaderLost(_) => {
+                let exited = binding.exited || matches!(event, Event::Exited(_));
+                *binding = Binding { stage: Stage::Lost, exited, ..Binding::default() };
                 return false;
             }
-            Event::Exited(terminal) => {
-                if terminal != original || binding.exited {
-                    return false;
-                }
-                binding.exited = true;
-            }
+            Event::Changed if !matches!(binding.stage, Stage::Live) => return false,
             Event::Changed => {}
         }
         binding.candidate = None;
         binding.read = None;
-        if binding.exited && binding.witness.is_none() {
-            gate.bindings.remove(&original.pty);
-            return false;
-        }
         !std::mem::replace(&mut binding.dirty, true)
     }
 
@@ -334,7 +394,7 @@ impl Issued {
     }
 
     fn read(&self, read: impl FnOnce() -> Snapshot) -> bool {
-        let Some((attempt, original)) = self.registration.get() else { return false };
+        let Some((attempt, original)) = self.registered() else { return false };
         let token = Arc::new(());
         let (exited, previous) = {
             let mut gate = self.ticket.worker.lock().unwrap();
@@ -342,7 +402,7 @@ impl Issued {
                 return false;
             }
             let Some(binding) = gate.bindings.get_mut(&original.pty) else { return false };
-            if !std::mem::take(&mut binding.dirty) {
+            if !matches!(binding.stage, Stage::Live) || !std::mem::take(&mut binding.dirty) {
                 return false;
             }
             binding.read = Some(token.clone());
@@ -387,7 +447,7 @@ impl Issued {
         if let Some(result) = self.result.get() {
             return Some(result.clone());
         }
-        let (attempt, terminal) = self.registration.get()?;
+        let (attempt, terminal) = self.registered()?;
         let candidate = self.ticket.worker.lock().unwrap().bindings.get(&terminal.pty)?.candidate.clone()?;
         Some(Outcome::Inspected(attempt.clone(), candidate))
     }
@@ -398,6 +458,12 @@ enum WaitFailure {
     Uncertain,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Publication {
+    BeforeSet,
+    AfterSet,
+}
+
 struct Producer(Arc<Issued>);
 
 impl Producer {
@@ -406,20 +472,34 @@ impl Producer {
     }
 
     // No borrow of admission or a held run crosses the launch.
-    fn submit(self, launch: impl FnOnce(&Start) -> Result<Registration, LaunchFailure>) -> Option<Result<Registration, WaitFailure>> {
+    fn submit(self, launch: impl FnOnce(&Issued) -> Result<Registration, LaunchFailure>) -> Option<Result<Registration, WaitFailure>> {
+        self.submit_at(launch, |_| {})
+    }
+
+    fn submit_at(
+        self,
+        launch: impl FnOnce(&Issued) -> Result<Registration, LaunchFailure>,
+        mut at: impl FnMut(Publication),
+    ) -> Option<Result<Registration, WaitFailure>> {
         let ticket = &self.0.ticket;
         if !ticket.claim() {
             return None;
         }
         let attempt = ticket.attempt();
-        let (outcome, reply) = match launch(self.start()) {
+        let (outcome, reply) = match launch(&self.0) {
             Ok(pty) if pty.matches(self.start()) => {
-                ticket.worker.lock().unwrap().bindings.insert(pty.pty, Binding::default());
-                if self.0.registration.set((attempt, pty.clone())).is_err() {
+                at(Publication::BeforeSet);
+                if self.0.registration.set(attempt).is_err() {
                     return Some(Err(WaitFailure::Uncertain));
                 }
-                return Some(Ok(pty));
+                at(Publication::AfterSet);
+                return Some(if self.0.publish(&pty) { Ok(pty) } else { Err(WaitFailure::Uncertain) });
             }
+            // Even a malformed callback contradicts NoFork. Keep the original error.
+            Err(LaunchFailure::NoFork(error) | LaunchFailure::Unknown(error)) if self.0.identification.get().is_some() => {
+                return Some(Err(WaitFailure::Launcher(LaunchFailure::Unknown(error))));
+            }
+            Ok(_) if self.0.identification.get().is_some() => return Some(Err(WaitFailure::Uncertain)),
             Ok(_) => (Outcome::Reply(attempt, Reply::Missing), Err(WaitFailure::Uncertain)),
             Err(error) => {
                 let evidence = match &error {
@@ -436,9 +516,10 @@ impl Producer {
 
 impl Drop for Producer {
     fn drop(&mut self) {
-        if self.0.registration.get().is_some() {
+        if self.0.identification.get().is_some() || self.0.registration.get().is_some() {
             return;
         }
+        self.0.ticket.worker.lock().unwrap().bindings.remove(&self.0.ticket.start.spawn);
         // Withdrawal can cancel only a ticket that never won. If the
         // launcher unwinds after a win, we still owe an observation.
         self.0.result.get_or_init(|| {
@@ -472,7 +553,8 @@ impl<'a> Launches<'a> {
 
     fn issue(&mut self, tree: &str, agent: &str) -> Result<Option<Producer>, DbError> {
         let Some(ticket) = self.reserve(tree, agent)? else { return Ok(None) };
-        let slot = Arc::new(Issued { ticket, registration: OnceLock::new(), result: OnceLock::new() });
+        self.worker.lock().unwrap().bindings.insert(ticket.start.spawn, Binding::default());
+        let slot = Arc::new(Issued { ticket, identification: OnceLock::new(), registration: OnceLock::new(), result: OnceLock::new() });
         self.deferred.issued.insert(slot.ticket.start.spawn, slot.clone());
         Ok(Some(Producer(slot)))
     }
@@ -496,16 +578,19 @@ impl<'a> Launches<'a> {
     }
 
     fn accepts(&self, ticket: &Ticket, outcome: &Outcome) -> bool {
-        // A registered terminal can only settle with its own inspection.
+        // After any identification attempt, only a verified inspection can settle the start.
         if let Some(slot) = self.deferred.issued.get(&ticket.start.spawn) {
             if let Outcome::Inspected(attempt, evidence) = outcome {
-                let Some((original, pty)) = slot.registration.get() else { return false };
+                let Some((original, pty)) = slot.registered() else { return false };
                 if attempt != original || pty.pty_id != evidence.pty_id || !ticket.accepts(&self.worker, outcome) {
                     return false;
                 }
                 // Only the winning collector can fill this cell. A failed
                 // write must retain the same evidence through its retry.
                 return slot.result.set(outcome.clone()).is_ok();
+            }
+            if slot.identification.get().is_some() {
+                return false;
             }
             match slot.result.get() {
                 Some(result) if result == outcome => {}
@@ -643,7 +728,9 @@ impl<'a> Paused<'a> {
         // An uncertain start can cross the update as a pending winner
         // only once this worker has collected the missing reply.
         let gate = self.launches.worker.lock().unwrap();
-        queue.issued.keys().all(|id| matches!(gate.pending.get(id), Some((_, Dispatch::Uncertain)))).then(|| Draft(self.epoch.clone()))
+        queue.issued.iter().all(|(id, slot)| {
+            slot.identification.get().is_none() && matches!(gate.pending.get(id), Some((_, Dispatch::Uncertain)))
+        }).then(|| Draft(self.epoch.clone()))
     }
 
     fn freeze(&mut self, draft: Draft) -> Option<Frozen> {
