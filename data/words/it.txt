@@ -29659,6 +29659,60 @@ Nel frattempo puoi ascoltare l’audio tramite Bluetooth, USB e HDMI.
 The built-in speakers and microphones have no driver
 Manca il driver per gli altoparlanti e i microfoni integrati
 
+Waiting for Codex to confirm. Don’t send again.
+In attesa di conferma da Codex. Non inviare di nuovo la risposta.
+
+Answer not sent. Check the question in the terminal.
+Risposta non inviata. Controlla la domanda nel terminale.
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+Risposta non confermata. Prima di scrivere, controlla se nel terminale è presente una bozza.
+
+Review Answer
+Controlla risposta
+
+Answer…
+Rispondi…
+
+Later
+Più tardi
+
+Write…
+Scrivi…
+
+Choose an answer to send it now.
+Scegli una risposta per inviarla subito.
+
+{} asks a question
+{} fa una domanda
+
+Your answer
+La tua risposta
+
+Discard your written answer?
+Scartare la risposta scritta?
+
+Keep Open
+Tieni aperta
+
+Keep Editing
+Continua a modificare
+
+The question changed. This draft cannot be sent.
+La domanda è cambiata. Non puoi inviare questa bozza.
+
+Send Answer
+Invia risposta
+
+{} of {} cells, {} of {} bytes
+{} celle su {}, {} byte su {}
+
+Use one line within both limits, without spaces at either end.
+Rispetta entrambi i limiti e usa una sola riga senza spazi iniziali o finali.
+
+Review
+Controlla
+
 Swiping
 Gesti di scorrimento
 

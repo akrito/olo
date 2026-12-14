@@ -772,7 +772,7 @@ impl ArmadaConn {
     ///
     /// Not opened, `on_end` is called at once, as a push stream that ends.
     pub fn spawn_presence(&self, replaces: Option<u64>, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PresenceOut> {
-        self.spawn_presence_version(replaces, 0, on_push, on_end)
+        self.spawn_presence_version(replaces, olo_armada_proto::quick::VERSION, on_push, on_end)
     }
 
     pub(super) fn spawn_presence_version(&self, replaces: Option<u64>, quick: u8, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PresenceOut> {

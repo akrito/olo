@@ -23,6 +23,17 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *08:30* — The Gestures tab chooses what three fingers do sideways: go back and forward, or switch workspaces. Four fingers do the other. When Drag with takes three fingers, the box says three-finger swipes do nothing.
 
 ![Swiping in Touchpad & Mouse](2026-12-14/083058-swiping-in-touchpad-mouse.png)
+### Review a written answer in Armada
+
+*11:34* — Dana chose Write to suggest Saturday. The review window shows the question and the answer together. Dana can go back to edit the wording before sending.
+
+![Review a written answer in Armada](2026-12-14/113455-review-a-written-answer-in-armada.png)
+
+### Quick Answers in Armada’s Agent tab
+
+*11:34* — Dana can answer Sam’s question with one click. The terminal stays locked and the message about the side gate stays in the draft.
+
+![Quick Answers in Armada’s Agent tab](2026-12-14/113455-quick-answers-in-armada-s-agent-tab.png)
 
 ### The folder stays where you drop it
 

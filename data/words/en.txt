@@ -9791,6 +9791,24 @@ A newer firmware is waiting, which may know it: the fix installs {}.
 Install Driver Updates
 Sound plays through Bluetooth, USB and HDMI meanwhile.
 The built-in speakers and microphones have no driver
+Waiting for Codex to confirm. Don’t send again.
+Answer not sent. Check the question in the terminal.
+Answer unconfirmed. Check the terminal for a draft before typing.
+Review Answer
+Answer…
+Later
+Write…
+Choose an answer to send it now.
+{} asks a question
+Your answer
+Discard your written answer?
+Keep Open
+Keep Editing
+The question changed. This draft cannot be sent.
+Send Answer
+{} of {} cells, {} of {} bytes
+Use one line within both limits, without spaces at either end.
+Review
 Swiping
 Three fingers:
 Go back and forward

@@ -133,8 +133,12 @@ impl ArmadaApp {
             AttentionSeverity::Warning => word.color(warning_ink_on(p.panel_background, &p)),
             AttentionSeverity::None => word,
         };
+        let reopen = self.quick_reopen(cx);
         let lock = self.terminal_button(agent, cx);
         let mut left = room - button_width("Actions", true) - MENU_MARK_ROOM - m::SPACING;
+        if reopen.is_some() {
+            left -= button_width("Answer…", true) + m::TIGHT;
+        }
         if lock.is_some() {
             left -= LOCK_BUTTON_WIDTH + m::TIGHT;
         }
@@ -197,7 +201,7 @@ impl ArmadaApp {
             }
             menus = menus.child(menu_button("Settings", "agent-settings", settings_menu(Menu::new("Settings"), Some(agent)), cx));
         }
-        menus = menus.children(lock).child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
+        menus = menus.children(reopen).children(lock).child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
         // Show Agents is taller than the small buttons. Let it set the row height when present.
         let title = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(row).child(menus);
         div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(title).children(below.into_iter().map(caution_state)).into_element()
@@ -691,8 +695,12 @@ pub(super) fn refusals(refused: &olo_armada_proto::AutoModeRefused, cx: &Cx<Arma
 impl ArmadaApp {
     pub(super) fn short_head(&self, agent: &AgentView, page: f32, now: i64, cx: &mut Cx<Self>) -> Element {
         let mut row = div().flex().flex_row().w_full().items_center().gap(px(m::TIGHT));
+        let reopen = self.quick_reopen(cx);
         let lock = self.terminal_button(agent, cx);
         let mut room = page - button_width("Actions", true) - MENU_MARK_ROOM - m::SPACING;
+        if reopen.is_some() {
+            room -= button_width("Answer…", true) + m::TIGHT;
+        }
         if lock.is_some() {
             room -= LOCK_BUTTON_WIDTH + m::TIGHT;
         }
@@ -725,7 +733,7 @@ impl ArmadaApp {
         } else if agent.lineage.read_only_fork {
             space = space.child(self.fork_banner(agent, room, cx));
         }
-        let row = row.child(space).children(lock).child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
+        let row = row.child(space).children(reopen).children(lock).child(menu_button("Actions", "agent-actions", self.actions_menu(Menu::new("Actions"), Some(agent), true), cx));
         if below.is_empty() {
             return row.into_element();
         }

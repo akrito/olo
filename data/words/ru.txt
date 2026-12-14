@@ -30211,6 +30211,60 @@ Sound plays through Bluetooth, USB and HDMI meanwhile.
 The built-in speakers and microphones have no driver
 Нет драйвера для встроенных динамиков и микрофонов
 
+Waiting for Codex to confirm. Don’t send again.
+Ожидается подтверждение от Codex. Не отправляйте ответ повторно.
+
+Answer not sent. Check the question in the terminal.
+Ответ не отправлен. Проверьте вопрос в терминале.
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+Ответ не подтверждён. Перед вводом проверьте, нет ли в терминале черновика.
+
+Review Answer
+Проверка ответа
+
+Answer…
+Ответить…
+
+Later
+Позже
+
+Write…
+Написать…
+
+Choose an answer to send it now.
+Выберите ответ, чтобы сразу его отправить.
+
+{} asks a question
+{} задаёт вопрос
+
+Your answer
+Ваш ответ
+
+Discard your written answer?
+Удалить написанный ответ?
+
+Keep Open
+Оставить открытым
+
+Keep Editing
+Продолжить правку
+
+The question changed. This draft cannot be sent.
+Вопрос изменился. Этот черновик нельзя отправить.
+
+Send Answer
+Отправить ответ
+
+{} of {} cells, {} of {} bytes
+{} из {} ячеек, {} из {} байт
+
+Use one line within both limits, without spaces at either end.
+Соблюдайте оба ограничения. Введите одну строку без пробелов в начале и конце.
+
+Review
+Проверить
+
 Swiping
 Смахивание
 

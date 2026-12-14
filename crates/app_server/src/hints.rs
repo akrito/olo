@@ -573,6 +573,13 @@ impl Hints {
         self.generation += 1;
     }
 
+    pub fn close_for_lock(&mut self) {
+        self.close();
+        // The lock screen takes releases for keys held across the lock.
+        self.swallowed.clear();
+        self.asked = None;
+    }
+
     /// Letters showing: say how long they took.
     fn shown(&mut self) {
         if let Some(at) = self.asked.take() {
@@ -655,6 +662,9 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
         if self.lock.locked() || !self.settings.keyboard.hints {
             self.hints.close();
+            return false;
+        }
+        if self.keymap.shortcut_for(key) == Some(olo_protocol::Shortcut::Lock) {
             return false;
         }
         let Some(pick) = (match key {

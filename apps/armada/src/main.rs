@@ -452,8 +452,8 @@ enum Msg {
     /// Attach `.1` of an agent's terminal (tree, handle) answered, over the connection it
     /// was asked of.
     Attached(std::sync::Weak<ArmadaConn>, u64, String, String, AttachAnswer),
-    #[cfg_attr(not(test), expect(dead_code, reason = "Only the private socket fixture opts in until the panel is ready."))]
     QuickAction(quick_answers::Action),
+    QuickPanel(quick_answers::panel::Command),
     QuickReply(std::sync::Weak<ArmadaConn>, u64, olo_armada_proto::quick::Status),
     /// Resize `.0` of the terminal shown answered by its host: set (its screen made that
     /// size and pushed before the answer), or not.
@@ -4211,7 +4211,8 @@ impl ArmadaApp {
                 cx.msg(Msg::StopAutoAnswer(run, told.approval_id, told.request)),
             )))
         });
-        col = col.child(div().relative().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()).children(countdown));
+        let terminal = div().relative().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()).children(countdown);
+        col = col.child(self.quick_terminal(terminal, &agent, cx));
         if let Some(strip) = self.upload_strip(compact_h, cx) {
             col = col.child(strip);
         }
@@ -5103,6 +5104,7 @@ impl View for ArmadaApp {
         self.keyboard_after(asked, cx);
         self.tell_hosts_dialog();
         self.say_where(cx);
+        self.quick_review_status();
     }
 }
 
@@ -5925,10 +5927,15 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             Msg::FillTargetChecked(..) | Msg::ScreenFillDone(..) => {}
-            Msg::QuickAction(action) => self.quick_activate(action, cx),
+            Msg::QuickPanel(cmd) => self.quick_control(cmd, cx),
+            Msg::QuickAction(action) => {
+                self.quick_activate(action, cx);
+                cx.invalidate();
+            }
             Msg::QuickReply(from, number, status) => {
                 let current = self.still_connected_by(&from);
                 self.quick.finished(number, current, status);
+                cx.invalidate();
             }
             Msg::Attached(from, _, _, _, _) if !self.still_connected_by(&from) => {}
             Msg::Attached(_, n, tree, handle, answer) => {
@@ -6449,7 +6456,10 @@ impl ArmadaApp {
                         cx.invalidate();
                     }
                 }
-                ServerPush::Quick(notice) => self.quick_notice(notice),
+                ServerPush::Quick(notice) => {
+                    self.quick_notice(notice);
+                    cx.invalidate();
+                }
                 ServerPush::Ports { ticket, forwards } => self.ports_changed(ticket, forwards, cx),
                 ServerPush::Present { conn } => {
                     self.people.present(conn);

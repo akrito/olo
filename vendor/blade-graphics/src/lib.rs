@@ -110,6 +110,57 @@ pub fn lose_device() {
     }
 }
 
+/// Olo: what `vkQueuePresentKHR` reported about the swapchain on the last
+/// submission (`CommandEncoder::take_present_status`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PresentStatus {
+    #[default]
+    Ok,
+    Suboptimal,
+    OutOfDate,
+    SurfaceLost,
+    Failed,
+}
+
+// These backends give the renderer a drawable without a Vulkan image
+// index or a separate swapchain result. Paint the whole drawable.
+#[cfg(any(gles, target_arch = "wasm32", all(not(vulkan), any(target_os = "ios", target_os = "macos"))))]
+mod drawable {
+    use super::*;
+
+    impl Frame {
+        pub fn is_out_of_date(&self) -> bool {
+            false
+        }
+        pub fn is_suboptimal(&self) -> bool {
+            false
+        }
+        pub fn is_lost(&self) -> bool {
+            false
+        }
+        pub fn image_index(&self) -> Option<u32> {
+            None
+        }
+    }
+
+    impl CommandEncoder {
+        pub fn take_present_status(&mut self) -> PresentStatus {
+            PresentStatus::Ok
+        }
+        pub fn set_present_damage(&mut self, _rects: &[[i32; 4]]) {}
+    }
+
+    impl Surface {
+        pub fn invalid_extent(&self) -> bool {
+            false
+        }
+    }
+
+    impl Context {
+        pub fn release_surface(&self, _surface: &mut Surface) {}
+    }
+}
+
 use std::{fmt, num::NonZeroU32};
 
 #[derive(Clone, Debug, Default)]

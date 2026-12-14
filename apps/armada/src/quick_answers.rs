@@ -1,6 +1,7 @@
 //! A visit belongs to one locked Agent tab. Only a host offer on its
 //! presence channel can supply the option IDs for an answer.
 
+pub(crate) mod panel;
 use super::{AgentState, AgentView, ArmadaApp, ArmadaConn, CliKind, Cx, Lock, Msg, Request, ResponseData, agent_head::Run};
 use olo_armada_proto::quick::{self, Answer, Choice, Notice, Offer, Showing, Status};
 use olo_kit::{Bounds, Element, InteractiveElement as _, IntoElement as _, Messenger, Pixels, Size, widgets::Button};
@@ -30,7 +31,6 @@ pub(super) struct Action {
 impl Action {
     // The kit keeps focus and a held press by element ID. A new choice
     // can have the same words and sit exactly where the old one did.
-    #[cfg_attr(not(test), expect(dead_code, reason = "Only the private window draws a choice until the panel is ready."))]
     pub(super) fn button(self, label: String, to: Messenger<Msg>) -> Element {
         let id = format!("quick-{}-{}-{}-{:?}", self.visit, self.generation, self.layout, self.row);
         let key = to.clone();
@@ -78,6 +78,7 @@ impl Sent {
 
 #[derive(Default)]
 pub(super) struct Answers {
+    pub(crate) panel: panel::Panel,
     channel: Option<Channel>,
     attachment: Option<Attachment>,
     visit: u64,
@@ -102,7 +103,6 @@ impl Answers {
     // Use the full hit boxes in window coordinates when drawing the controls.
     // Next moves with the window layout. Keep the row that opened the
     // choices clear too, even across a resize or a change of agent.
-    #[cfg_attr(not(test), expect(dead_code, reason = "Only the private window draws a choice until the panel is ready."))]
     #[must_use]
     pub(super) fn place_buttons(&mut self, window: Size<Pixels>, choices: &[Bounds<Pixels>], write: Option<Bounds<Pixels>>, next: Bounds<Pixels>) -> bool {
         let window = Bounds::new(Default::default(), window);
@@ -146,6 +146,7 @@ impl Answers {
     }
 
     fn retire(&mut self) {
+        self.panel.retire();
         self.drawn_next = None;
         self.offer = None;
         if let Some(sent) = self.sent.take()
@@ -158,7 +159,10 @@ impl Answers {
     fn current(&mut self, offer: Option<Offer>) {
         // Withdrawal can precede either reply. It never settles a request.
         let Some(offer) = offer else {
-            self.offer = None;
+            if self.offer.take().is_some() {
+                self.drawn_next = None;
+                self.panel.retire();
+            }
             return;
         };
         if self.sent.as_ref().is_some_and(|s| s.token == offer.token) || self.offer.as_ref().is_some_and(|o| o.token == offer.token) {
@@ -218,7 +222,6 @@ impl Answers {
 }
 
 impl ArmadaApp {
-    #[cfg_attr(not(test), expect(dead_code, reason = "Only the private fixture asks for the previous answer until the panel is ready."))]
     pub(super) fn unconfirmed_here(&self) -> bool {
         self.quick.earlier_unconfirmed.as_ref().is_some_and(|run| self.current_agent_ref().is_some_and(|agent| run.matches(self, agent)))
     }
@@ -302,6 +305,12 @@ impl ArmadaApp {
     }
 
     pub(super) fn quick_activate(&mut self, action: Action, cx: &mut Cx<Self>) {
+        if !olo_kit::raise(self.quick.panel.review.as_ref()) {
+            self.quick_send(action, None, cx);
+        }
+    }
+
+    fn quick_send(&mut self, action: Action, text: Option<String>, cx: &mut Cx<Self>) {
         self.say_where(cx);
         let state = &mut self.quick;
         if state.next().as_ref() == Some(&action) {
@@ -328,7 +337,7 @@ impl ArmadaApp {
             view_seq: showing.view_seq,
             token: offer.token.clone(),
             number,
-            choice: Choice::Pick { option: offer.choices[row].0 },
+            choice: text.map_or_else(|| Choice::Pick { option: offer.choices[row].0 }, |line| Choice::Write { line }),
         };
         let from = channel.from.clone();
         state.sent = Some(Sent { run: attachment.run.clone(), number, token: offer.token, status: Status::Sending });

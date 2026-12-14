@@ -271,7 +271,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if self.media_key(key, pressed) {
             return KeyAction::None;
         }
-        if self.rescue.is_none() && (self.hints_key(key, pressed) || self.overview_key(key, pressed)) {
+        if self.rescue.is_none() && !self.lock.locked() && (self.hints_key(key, pressed) || self.overview_key(key, pressed)) {
             return KeyAction::None;
         }
         let mut opts = crate::keymap::Options::from(&self.settings.keyboard);

@@ -29658,6 +29658,60 @@ En attendant, le son passe par Bluetooth, USB et HDMI.
 The built-in speakers and microphones have no driver
 Les haut-parleurs et micros intégrés n’ont pas de pilote
 
+Waiting for Codex to confirm. Don’t send again.
+En attente de confirmation de Codex. Ne renvoyez pas la réponse.
+
+Answer not sent. Check the question in the terminal.
+Réponse non envoyée. Vérifiez la question dans le terminal.
+
+Answer unconfirmed. Check the terminal for a draft before typing.
+Réponse non confirmée. Vérifiez si le terminal contient un brouillon avant de saisir du texte.
+
+Review Answer
+Vérifier la réponse
+
+Answer…
+Répondre…
+
+Later
+Plus tard
+
+Write…
+Écrire…
+
+Choose an answer to send it now.
+Choisissez une réponse pour l’envoyer immédiatement.
+
+{} asks a question
+{} pose une question
+
+Your answer
+Votre réponse
+
+Discard your written answer?
+Supprimer votre réponse écrite ?
+
+Keep Open
+Garder ouvert
+
+Keep Editing
+Continuer à modifier
+
+The question changed. This draft cannot be sent.
+La question a changé. Ce brouillon ne peut pas être envoyé.
+
+Send Answer
+Envoyer la réponse
+
+{} of {} cells, {} of {} bytes
+{} cellules sur {}, {} octets sur {}
+
+Use one line within both limits, without spaces at either end.
+Respectez les deux limites et utilisez une seule ligne sans espaces au début ni à la fin.
+
+Review
+Vérifier
+
 Swiping
 Balayage
 

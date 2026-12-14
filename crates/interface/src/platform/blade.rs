@@ -1,6 +1,8 @@
 mod blade_atlas;
 mod blade_context;
 mod blade_renderer;
+mod recovery;
+pub(crate) use recovery::FrameRetry;
 
 pub(crate) use blade_atlas::*;
 pub(crate) use blade_context::*;

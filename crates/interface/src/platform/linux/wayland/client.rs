@@ -1009,7 +1009,7 @@ impl LinuxClient for WaylandClient {
         // the press that opened it.
         let popup_parent = match params.kind {
             crate::WindowKind::Popup { parent, .. } | crate::WindowKind::Tip { parent, .. } => {
-                state.windows.values().find(|w| w.handle() == parent).and_then(|w| w.popup_parent()).map(|p| (p, state.serial_tracker.get(SerialKind::MousePress)))
+                state.windows.values().find(|w| w.handle() == parent).and_then(|w| w.popup_parent()).map(|p| (p, state.serial_tracker.latest_press()))
             }
             _ => None,
         };
@@ -1874,7 +1874,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 }
             }
             wl_keyboard::Event::Key { serial, key, state: WEnum::Value(key_state), .. } => {
-                state.serial_tracker.update(SerialKind::KeyPress, serial);
+                state.serial_tracker.key(key_state, serial);
 
                 let focused_window = state.keyboard_focused_window.clone();
                 let Some(focused_window) = focused_window else {
@@ -2158,7 +2158,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 }
             }
             wl_pointer::Event::Button { serial, button, state: WEnum::Value(button_state), .. } => {
-                state.serial_tracker.update(SerialKind::MousePress, serial);
+                state.serial_tracker.button(button_state, serial);
                 state.entered_at = None;
                 let button = linux_button(button);
                 let Some(button) = button else { return };

@@ -96,6 +96,12 @@ impl Lock {
         self.locked
     }
 
+    #[cfg(all(test, feature = "udev"))]
+    pub(crate) fn use_test_locker(&mut self, id: ClientId) {
+        *self.allowed.lock().unwrap() = Some(id.clone());
+        self.locker = Some((id, Arc::new(AtomicBool::new(false))));
+    }
+
     /// The lock surface for `output`, if the lock screen has made one.
     pub fn surface_for(&self, output: &Output) -> Option<&WlSurface> {
         self.surfaces.iter().find(|(s, o)| o == output && s.alive()).map(|(s, _)| s.wl_surface())
@@ -135,6 +141,12 @@ where
 impl<B: Backend + 'static> AnvilState<B> {
     fn cover_screen(&mut self) {
         self.lock.locked = true;
+        // Cancel the drag immediately. During the normal Overview fade,
+        // releasing the button could still move the window.
+        if self.overview.take().is_some() {
+            self.sight_changed = true;
+        }
+        self.hints.close_for_lock();
         self.end_auto_approve("the screen locked");
         self.passwords_changed();
     }

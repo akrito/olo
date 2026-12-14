@@ -113,6 +113,7 @@ pub struct Surface {
     next_semaphore: vk::Semaphore,
     swapchain: Swapchain,
     full_screen_exclusive: bool,
+    invalid_extent: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -123,11 +124,20 @@ struct Presentation {
     present_semaphore: vk::Semaphore,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FrameStatus {
+    Ok,
+    Suboptimal,
+    OutOfDate,
+    Lost,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     swapchain: Swapchain,
     image_index: Option<u32>,
     internal: InternalFrame,
+    status: FrameStatus,
 }
 
 impl Frame {
@@ -152,7 +162,20 @@ impl Frame {
     /// Olo: no image to draw into (the surface is lost, or its swapchain
     /// couldn't be made): the frame is skipped.
     pub fn is_lost(&self) -> bool {
-        self.internal.image == vk::Image::null()
+        self.status == FrameStatus::Lost
+    }
+
+    /// Olo: `vkAcquireNextImageKHR` returned `ERROR_OUT_OF_DATE_KHR`: the
+    /// swapchain must be reconfigured before acquiring an image.
+    pub fn is_out_of_date(&self) -> bool {
+        self.status == FrameStatus::OutOfDate
+    }
+
+    /// Olo: `vkAcquireNextImageKHR` returned `SUBOPTIMAL_KHR`: the acquired
+    /// image is still valid to present, and the swapchain should be
+    /// reconfigured before the next frame.
+    pub fn is_suboptimal(&self) -> bool {
+        self.status == FrameStatus::Suboptimal
     }
 
     /// Olo: which of the swapchain's images this is (None: none was
@@ -319,6 +342,8 @@ pub struct CommandEncoder {
     device: Device,
     update_data: Vec<u8>,
     present: Option<Presentation>,
+    /// Olo: what `vkQueuePresentKHR` reported on the last submit.
+    present_status: crate::PresentStatus,
     /// Olo: what changed in the frame to be presented
     /// (`present_damaged`), for the compositor: empty, all of it.
     present_damage: Vec<vk::RectLayerKHR>,
@@ -471,6 +496,7 @@ impl crate::traits::CommandDevice for Context {
             device: self.device.clone(),
             update_data: Vec::new(),
             present: None,
+            present_status: crate::PresentStatus::Ok,
             present_damage: Vec::new(),
             crash_handler,
             temp_label: Vec::new(),
@@ -539,7 +565,13 @@ impl crate::traits::CommandDevice for Context {
                 .core
                 .queue_submit(queue.raw, &[vk_info], vk::Fence::null())
         };
-        encoder.check_gpu_crash(ret);
+        if encoder.check_gpu_crash(ret).is_none() {
+            // No submission will signal the semaphore that present waits on.
+            encoder.present = None;
+            encoder.present_damage.clear();
+            encoder.present_status = crate::PresentStatus::Failed;
+            return SyncPoint { progress };
+        }
 
         if let Some(presentation) = encoder.present.take() {
             let khr_swapchain = self.device.swapchain.as_ref().unwrap();
@@ -558,7 +590,20 @@ impl crate::traits::CommandDevice for Context {
                 present_info = present_info.push_next(&mut present_regions);
             }
             let ret = unsafe { khr_swapchain.queue_present(queue.raw, &present_info) };
-            let _ = encoder.check_gpu_crash(ret);
+            encoder.present_status = match ret {
+                Ok(false) => crate::PresentStatus::Ok,
+                Ok(true) => crate::PresentStatus::Suboptimal,
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => crate::PresentStatus::OutOfDate,
+                Err(vk::Result::ERROR_SURFACE_LOST_KHR) => crate::PresentStatus::SurfaceLost,
+                Err(vk::Result::ERROR_DEVICE_LOST) => {
+                    let _ = encoder.check_gpu_crash(ret);
+                    crate::PresentStatus::Failed
+                }
+                Err(e) => {
+                    log::error!("Can't present the window: {e:?}");
+                    crate::PresentStatus::Failed
+                }
+            };
         }
 
         SyncPoint { progress }
