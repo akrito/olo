@@ -29481,3 +29481,175 @@ Volledig videostuurprogramma installeren
 
 Intel graphics can't decode H.264 and HEVC
 De grafische chip van Intel kan H.264 en HEVC niet decoderen
+
+Windows' graphics memory stays in memory
+Het grafisch geheugen van vensters blijft in het werkgeheugen
+
+Swap is off, so Intel's graphics driver (xe) has nowhere to move windows' buffers out to.
+Swap staat uit. Het grafische stuurprogramma van Intel (xe) kan de vensterbuffers er dus niet naartoe verplaatsen.
+
+Olo's kernel patch (olo_gpu_memory) is in: Intel's graphics driver (xe) is told there's no swap for windows' buffers, and the computer keeps its swap for everything else.
+De kernelpatch van Olo (olo_gpu_memory) is actief. Het grafische stuurprogramma van Intel (xe) kan geen swap gebruiken voor vensterbuffers. Voor al het andere blijft swap beschikbaar.
+
+Olo's kernel patch (olo_gpu_memory) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+De kernelpatch van Olo (olo_gpu_memory) is actief. De dienst die de patch voor elke kernel bouwt en bij elke start laadt, ontbreekt of hoort bij een andere versie.
+
+The fix puts it in place.
+Het herstel installeert de juiste dienst.
+
+This Olo has no olo-gpu-memory beside it to install it from.
+Deze versie van Olo bevat geen olo-gpu-memory om die te installeren.
+
+Windows' graphics memory is kept out of swap only until the next start
+Het grafisch geheugen van vensters blijft maar tot de volgende start buiten de swap
+
+Keep It at Every Start
+Bij elke start behouden
+
+Swap is on ({} in compressed memory), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Swap staat aan ({} in gecomprimeerd geheugen). Wanneer de kernel geheugen vrijmaakt, verplaatst het grafische stuurprogramma van Intel (xe) de vensterbuffers naar de swap. Dat gebeurt ook als het geheugen alleen vol raakt door het bouwen of kopiëren van bestanden.
+
+Swap is on ({} on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Swap staat aan ({} op schijf). Wanneer de kernel geheugen vrijmaakt, verplaatst het grafische stuurprogramma van Intel (xe) de vensterbuffers naar de swap. Dat gebeurt ook als het geheugen alleen vol raakt door het bouwen of kopiëren van bestanden.
+
+Swap is on ({} in compressed memory and on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Swap staat aan ({} in gecomprimeerd geheugen en op schijf). Wanneer de kernel geheugen vrijmaakt, verplaatst het grafische stuurprogramma van Intel (xe) de vensterbuffers naar de swap. Dat gebeurt ook als het geheugen alleen vol raakt door het bouwen of kopiëren van bestanden.
+
+A window's next frame then waits in the kernel while its buffers come back, and everything on screen waits with it: windows stop drawing and keys arrive late (a letter typed twice), for up to seconds.
+Een venster kan pas weer tekenen als de kernel de buffers heeft teruggehaald. Het hele scherm kan dan secondenlang stilstaan. Toetsaanslagen komen laat door, waardoor u een letter twee keer kunt typen.
+
+Without swap, a computer that runs out of memory has its largest program stopped rather than slowing down.
+Zonder swap stopt de computer bij geheugentekort het programma dat het meeste geheugen gebruikt om vertraging te voorkomen.
+
+Olo's kernel patch would keep them in memory and leave swap on, but with Secure Boot this kernel loads only signed modules.
+Met de kernelpatch van Olo kunnen de buffers in het werkgeheugen blijven terwijl swap aan blijft. Met Secure Boot laadt deze kernel echter alleen ondertekende modules.
+
+Olo's kernel patch would keep them in memory and leave swap on, but this kernel can't be patched while it runs.
+Met de kernelpatch van Olo kunnen de buffers in het werkgeheugen blijven terwijl swap aan blijft. Deze kernel kan echter niet tijdens het gebruik worden gepatcht.
+
+The fix turns swap off, now and at every start; the driver then keeps every buffer in memory.
+Het herstel schakelt swap nu en bij elke start uit. Het stuurprogramma houdt dan alle buffers in het werkgeheugen.
+
+Turn Swap Off
+Swap uitschakelen
+
+Olo's kernel patch, which keeps them in memory and leaves swap on, couldn't be put in: {}.
+De kernelpatch van Olo die de buffers in het werkgeheugen houdt en swap aan laat, kon niet worden toegepast. De melding was ‘{}’.
+
+The fix turns swap off instead, now and at every start.
+Het herstel schakelt in plaats daarvan swap nu en bij elke start uit.
+
+The fix puts Olo's kernel patch in (olo_gpu_memory: one function of the running kernel replaced, no restart): the driver is told there's no swap for its buffers, and the computer keeps its swap for everything else.
+Het herstel vervangt met de kernelpatch van Olo (olo_gpu_memory) één functie van de actieve kernel zonder opnieuw op te starten. Het stuurprogramma kan geen swap gebruiken voor de buffers. Voor al het andere blijft swap beschikbaar.
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start; what building it needs (the kernel's headers, the compiler, make) is installed first.
+Een dienst bouwt de patch in enkele seconden bij de eerste start van elke nieuwe kernel en laadt de patch bij elke start. Eerst worden de kernelheaders, de compiler en make geïnstalleerd.
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start.
+Een dienst bouwt de patch in enkele seconden bij de eerste start van elke nieuwe kernel en laadt de patch bij elke start.
+
+Keep Graphics Memory in Memory
+Grafisch geheugen in het werkgeheugen houden
+
+Windows' graphics memory is moved out to swap
+Het grafisch geheugen van vensters gaat naar de swap
+
+No program waits for large pieces of graphics memory
+Geen enkel programma wacht op grote blokken grafisch geheugen
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one.
+De kernelmodule van Olo (olo_gpu_pages) is actief. Het grafische stuurprogramma van Intel (xe) gebruikt vrije blokken van 2 MB of anders kleinere blokken. Geen enkel programma hoeft te wachten om te tekenen.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one; it was put in by hand, and is out again at the next start.
+De kernelmodule van Olo (olo_gpu_pages) is actief. Het grafische stuurprogramma van Intel (xe) gebruikt vrije blokken van 2 MB of anders kleinere blokken. Geen enkel programma hoeft te wachten om te tekenen. De module is handmatig geladen en is bij de volgende start niet meer actief.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for).
+De kernelmodule van Olo (olo_gpu_pages) is actief. Het grafische stuurprogramma van Intel (xe) gebruikt vrije blokken van 2 MB of anders kleinere blokken. Geen enkel programma hoeft te wachten om te tekenen. Sinds het laden heeft het stuurprogramma {} keer grote blokken aangevraagd zonder ooit te wachten.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for); it was put in by hand, and is out again at the next start.
+De kernelmodule van Olo (olo_gpu_pages) is actief. Het grafische stuurprogramma van Intel (xe) gebruikt vrije blokken van 2 MB of anders kleinere blokken. Geen enkel programma hoeft te wachten om te tekenen. Sinds het laden heeft het stuurprogramma {} keer grote blokken aangevraagd zonder ooit te wachten. De module is handmatig geladen en is bij de volgende start niet meer actief.
+
+Olo's kernel module (olo_gpu_pages) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+De kernelmodule van Olo (olo_gpu_pages) is actief. De dienst die de module voor elke kernel bouwt en bij elke start laadt, ontbreekt of hoort bij een andere versie.
+
+This Olo has no olo-gpu-pages beside it to install it from.
+Deze versie van Olo bevat geen olo-gpu-pages om die te installeren.
+
+Programs are kept from waiting for large pieces of graphics memory only until the next start
+Alleen tot de volgende start hoeven programma’s niet op grote blokken grafisch geheugen te wachten
+
+Olo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after.
+Met de kernelmodule van Olo gebruikt het stuurprogramma vrije grote blokken of anders kleinere. De module wordt alleen geladen op geteste kernels. Deze kernel ({}) is nog niet getest. Zodra een Olo-update de bevestiging bevat, wordt de module bij de volgende start weer geladen.
+
+Olo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules.
+Met de kernelmodule van Olo zou het stuurprogramma vrije grote blokken gebruiken of anders kleinere. Met Secure Boot laadt deze kernel echter alleen ondertekende modules.
+
+This Olo has no olo-gpu-pages beside it to install Olo's kernel module from.
+Deze versie van Olo bevat geen olo-gpu-pages om de kernelmodule te installeren.
+
+Drawing waits for large pieces of graphics memory
+Het tekenen wacht op grote blokken grafisch geheugen
+
+With memory in small pieces (a build running, a computer on for days), a window can stop drawing for up to half a second, with memory to spare. Intel's graphics driver (xe) wants each buffer's memory in 2 MB pieces, and where none is free the kernel puts one together on the thread that asked.
+Bij het bouwen of na dagen gebruik kan het geheugen in kleine blokken verdeeld zijn. Zelfs met genoeg vrij geheugen kan een venster dan een halve seconde stilstaan. Het grafische stuurprogramma van Intel (xe) vraagt blokken van 2 MB voor de buffers. Is er geen vrij, dan stelt de kernel er een samen op de thread die erom vroeg.
+
+Olo's kernel module, which has the driver take smaller pieces meanwhile, checks the kernel as it loads, and it stayed out of this one.
+Met de kernelmodule van Olo gebruikt het stuurprogramma intussen kleinere blokken. De module heeft bij het laden de kernel gecontroleerd en is op deze kernel niet actief geworden.
+
+In its words: {}.
+De melding was ‘{}’.
+
+The fix loads Olo's kernel module, olo_gpu_pages, with no restart: the driver takes smaller pieces while the kernel gathers large ones.
+Het herstel laadt de kernelmodule olo_gpu_pages van Olo zonder opnieuw op te starten. Het stuurprogramma gebruikt kleinere blokken terwijl de kernel grote samenstelt.
+
+The module stays out of a kernel it hasn't been checked on; what building it needs (the kernel's headers, the compiler, make) is installed first.
+De module wordt alleen op geteste kernels geladen. Eerst worden de kernelheaders, de compiler en make geïnstalleerd.
+
+The module stays out of a kernel it hasn't been checked on.
+De module wordt alleen op geteste kernels geladen.
+
+To turn it off: {}.
+U kunt de module uitschakelen via {}.
+
+Never Wait for Large Pieces
+Niet op grote blokken wachten
+
+Linux finds its sound chips but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux vindt de audiochips maar weet niet hoe ze in deze computer zijn aangesloten. Linux stelt daarom geen geluidskaart in. De luidsprekers, microfoons en hoofdtelefoonaansluiting werken niet.
+
+Linux finds its sound chips ({}; {}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux vindt de audiochips ({} en {}) maar weet niet hoe ze in deze computer zijn aangesloten. Linux stelt daarom geen geluidskaart in. De luidsprekers, microfoons en hoofdtelefoonaansluiting werken niet.
+
+{n} amplifiers
+one: {n} versterker
+other: {n} versterkers
+
+Linux finds its sound chips ({}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux vindt de audiochips ({}) maar weet niet hoe ze in deze computer zijn aangesloten. Linux stelt daarom geen geluidskaart in. De luidsprekers, microfoons en hoofdtelefoonaansluiting werken niet.
+
+It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.
+Er zijn een nieuwere kernel en linux-firmware met de luidsprekerinstellingen voor deze computer nodig. Olo Doctor biedt de update aan zodra die beschikbaar is.
+
+A newer kernel and firmware are waiting, which may know it ({}): update the whole system in OS Updates, then restart to use the new kernel.
+Er staan een nieuwere kernel en firmware klaar die dit kunnen oplossen ({}). Werk het hele systeem bij via Systeemupdates en start daarna opnieuw op om de nieuwe kernel te gebruiken.
+
+A newer firmware is waiting, which may know it ({}): update the whole system in OS Updates.
+Er staat nieuwere firmware klaar die dit kan oplossen ({}). Werk het hele systeem bij via Systeemupdates.
+
+Open OS Updates
+Systeemupdates openen
+
+A newer kernel and firmware are waiting, which may know it: the fix installs {}; restart afterwards to use the new kernel.
+Een nieuwere kernel en firmware kunnen dit oplossen. Het herstel installeert {}. Start daarna opnieuw op om de nieuwe kernel te gebruiken.
+
+A newer firmware is waiting, which may know it: the fix installs {}.
+Nieuwere firmware kan dit oplossen. Het herstel installeert {}.
+
+Install Driver Updates
+Stuurprogramma-updates installeren
+
+Sound plays through Bluetooth, USB and HDMI meanwhile.
+Intussen werkt het geluid via Bluetooth, USB en HDMI.
+
+The built-in speakers and microphones have no driver
+Het stuurprogramma voor de ingebouwde luidsprekers en microfoons ontbreekt

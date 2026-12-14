@@ -29485,3 +29485,175 @@ Installer le pilote vidéo complet
 
 Intel graphics can't decode H.264 and HEVC
 La puce graphique Intel ne peut pas décoder les formats H.264 et HEVC
+
+Windows' graphics memory stays in memory
+La mémoire graphique des fenêtres reste en mémoire vive
+
+Swap is off, so Intel's graphics driver (xe) has nowhere to move windows' buffers out to.
+Le swap est désactivé. Le pilote graphique Intel (xe) ne peut donc pas y transférer les tampons des fenêtres.
+
+Olo's kernel patch (olo_gpu_memory) is in: Intel's graphics driver (xe) is told there's no swap for windows' buffers, and the computer keeps its swap for everything else.
+Le correctif du noyau d’Olo (olo_gpu_memory) est actif. Le pilote graphique Intel (xe) ne dispose pas de swap pour les tampons des fenêtres. Le reste du système peut toujours s’en servir.
+
+Olo's kernel patch (olo_gpu_memory) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+Le correctif d’Olo (olo_gpu_memory) est actif dans le noyau. Le service qui le compile pour chaque noyau et le charge à chaque démarrage manque ou provient d’une autre version.
+
+The fix puts it in place.
+La correction installe le service correspondant.
+
+This Olo has no olo-gpu-memory beside it to install it from.
+Cette version d’Olo ne contient pas olo-gpu-memory pour l’installer.
+
+Windows' graphics memory is kept out of swap only until the next start
+La mémoire graphique des fenêtres ne restera hors du swap que jusqu’au prochain démarrage
+
+Keep It at Every Start
+Conserver à chaque démarrage
+
+Swap is on ({} in compressed memory), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Le swap est actif ({} en mémoire compressée). Lorsque le noyau libère de la mémoire, le pilote graphique Intel (xe) y transfère les tampons des fenêtres, même si seuls les fichiers d’une compilation ou d’une copie occupent la mémoire.
+
+Swap is on ({} on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Le swap est actif ({} sur disque). Lorsque le noyau libère de la mémoire, le pilote graphique Intel (xe) y transfère les tampons des fenêtres, même si seuls les fichiers d’une compilation ou d’une copie occupent la mémoire.
+
+Swap is on ({} in compressed memory and on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Le swap est actif ({} en mémoire compressée et sur disque). Lorsque le noyau libère de la mémoire, le pilote graphique Intel (xe) y transfère les tampons des fenêtres, même si seuls les fichiers d’une compilation ou d’une copie occupent la mémoire.
+
+A window's next frame then waits in the kernel while its buffers come back, and everything on screen waits with it: windows stop drawing and keys arrive late (a letter typed twice), for up to seconds.
+Pour dessiner l’image suivante, la fenêtre attend que le noyau récupère ses tampons. Tout l’écran peut se figer plusieurs secondes et les frappes arrivent en retard. On risque alors de taper deux fois la même lettre.
+
+Without swap, a computer that runs out of memory has its largest program stopped rather than slowing down.
+Sans swap, quand la mémoire est épuisée, l’ordinateur arrête le programme qui en consomme le plus pour éviter de ralentir.
+
+Olo's kernel patch would keep them in memory and leave swap on, but with Secure Boot this kernel loads only signed modules.
+Le correctif d’Olo garderait les tampons en mémoire vive sans désactiver le swap, mais avec le démarrage sécurisé ce noyau ne charge que des modules signés.
+
+Olo's kernel patch would keep them in memory and leave swap on, but this kernel can't be patched while it runs.
+Le correctif d’Olo garderait les tampons en mémoire vive sans désactiver le swap, mais ce noyau ne peut pas être modifié en cours de fonctionnement.
+
+The fix turns swap off, now and at every start; the driver then keeps every buffer in memory.
+La correction désactive le swap dès maintenant et à chaque démarrage. Le pilote garde alors tous les tampons en mémoire vive.
+
+Turn Swap Off
+Désactiver le swap
+
+Olo's kernel patch, which keeps them in memory and leaves swap on, couldn't be put in: {}.
+Impossible d’appliquer le correctif d’Olo qui garde les tampons en mémoire vive sans désactiver le swap. Le message indique « {} ».
+
+The fix turns swap off instead, now and at every start.
+La correction désactive à la place le swap dès maintenant et à chaque démarrage.
+
+The fix puts Olo's kernel patch in (olo_gpu_memory: one function of the running kernel replaced, no restart): the driver is told there's no swap for its buffers, and the computer keeps its swap for everything else.
+La correction applique le correctif d’Olo (olo_gpu_memory) qui remplace une fonction du noyau en cours sans redémarrer. Le pilote ne dispose plus de swap pour ses tampons. Le reste du système peut toujours s’en servir.
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start; what building it needs (the kernel's headers, the compiler, make) is installed first.
+Un service compile le correctif en quelques secondes au premier démarrage de chaque nouveau noyau et le charge à chaque démarrage. Les en-têtes du noyau, le compilateur et make sont installés au préalable.
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start.
+Un service compile le correctif en quelques secondes au premier démarrage de chaque nouveau noyau et le charge à chaque démarrage.
+
+Keep Graphics Memory in Memory
+Garder la mémoire graphique en mémoire vive
+
+Windows' graphics memory is moved out to swap
+La mémoire graphique des fenêtres passe dans le swap
+
+No program waits for large pieces of graphics memory
+Aucun programme n’attend de grands blocs de mémoire graphique
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one.
+Le module d’Olo (olo_gpu_pages) est actif dans le noyau. Le pilote graphique Intel (xe) utilise les blocs libres de 2 Mo ou, à défaut, des blocs plus petits. Aucun programme n’attend pour dessiner.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one; it was put in by hand, and is out again at the next start.
+Le module d’Olo (olo_gpu_pages) est actif dans le noyau. Le pilote graphique Intel (xe) utilise les blocs libres de 2 Mo ou, à défaut, des blocs plus petits. Aucun programme n’attend pour dessiner. Le module a été chargé à la main et ne sera plus actif au prochain démarrage.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for).
+Le module d’Olo (olo_gpu_pages) est actif dans le noyau. Le pilote graphique Intel (xe) utilise les blocs libres de 2 Mo ou, à défaut, des blocs plus petits. Aucun programme n’attend pour dessiner. Depuis le chargement, le nombre de demandes de grands blocs atteint {}, sans aucune attente.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for); it was put in by hand, and is out again at the next start.
+Le module d’Olo (olo_gpu_pages) est actif dans le noyau. Le pilote graphique Intel (xe) utilise les blocs libres de 2 Mo ou, à défaut, des blocs plus petits. Aucun programme n’attend pour dessiner. Depuis le chargement, le nombre de demandes de grands blocs atteint {}, sans aucune attente. Le module a été chargé à la main et ne sera plus actif au prochain démarrage.
+
+Olo's kernel module (olo_gpu_pages) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+Le module d’Olo (olo_gpu_pages) est actif dans le noyau. Le service qui le compile pour chaque noyau et le charge à chaque démarrage manque ou provient d’une autre version.
+
+This Olo has no olo-gpu-pages beside it to install it from.
+Cette version d’Olo ne contient pas olo-gpu-pages pour l’installer.
+
+Programs are kept from waiting for large pieces of graphics memory only until the next start
+Les programmes recommenceront à attendre de grands blocs de mémoire graphique au prochain démarrage
+
+Olo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after.
+Avec le module d’Olo, le pilote utilise les grands blocs libres ou, à défaut, de plus petits. Le module ne se charge que sur les noyaux vérifiés. Celui-ci ({}) ne l’est pas encore. Une fois la vérification incluse dans une mise à jour d’Olo, le module se chargera au démarrage suivant.
+
+Olo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules.
+Avec le module d’Olo, le pilote utiliserait les grands blocs libres ou, à défaut, de plus petits. Avec le démarrage sécurisé, ce noyau ne charge que des modules signés.
+
+This Olo has no olo-gpu-pages beside it to install Olo's kernel module from.
+Cette version d’Olo ne contient pas olo-gpu-pages pour installer le module du noyau.
+
+Drawing waits for large pieces of graphics memory
+Le dessin attend de grands blocs de mémoire graphique
+
+With memory in small pieces (a build running, a computer on for days), a window can stop drawing for up to half a second, with memory to spare. Intel's graphics driver (xe) wants each buffer's memory in 2 MB pieces, and where none is free the kernel puts one together on the thread that asked.
+Pendant une compilation ou après plusieurs jours de fonctionnement, la mémoire peut être fragmentée. Même s’il en reste assez, une fenêtre peut se figer une demi-seconde. Le pilote graphique Intel (xe) demande des blocs de 2 Mo pour ses tampons. Si aucun n’est libre, le noyau en assemble un sur le fil qui l’a demandé.
+
+Olo's kernel module, which has the driver take smaller pieces meanwhile, checks the kernel as it loads, and it stayed out of this one.
+Le module d’Olo permet au pilote d’utiliser de plus petits blocs entre-temps. Il a vérifié le noyau au chargement et ne s’est pas activé sur celui-ci.
+
+In its words: {}.
+Le message indique « {} ».
+
+The fix loads Olo's kernel module, olo_gpu_pages, with no restart: the driver takes smaller pieces while the kernel gathers large ones.
+La correction charge le module d’Olo olo_gpu_pages sans redémarrer. Le pilote utilise de petits blocs pendant que le noyau en assemble de grands.
+
+The module stays out of a kernel it hasn't been checked on; what building it needs (the kernel's headers, the compiler, make) is installed first.
+Le module ne se charge que sur les noyaux vérifiés. Les en-têtes du noyau, le compilateur et make sont installés au préalable.
+
+The module stays out of a kernel it hasn't been checked on.
+Le module ne se charge que sur les noyaux vérifiés.
+
+To turn it off: {}.
+Vous pouvez le désactiver dans {}.
+
+Never Wait for Large Pieces
+Ne pas attendre les grands blocs
+
+Linux finds its sound chips but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux détecte les puces audio, mais ignore comment elles sont raccordées sur cet ordinateur. Il ne configure donc pas de carte son. Les haut-parleurs, les micros et la prise casque ne fonctionnent pas.
+
+Linux finds its sound chips ({}; {}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux détecte les puces audio ({} ; {}), mais ignore comment elles sont raccordées sur cet ordinateur. Il ne configure donc pas de carte son. Les haut-parleurs, les micros et la prise casque ne fonctionnent pas.
+
+{n} amplifiers
+one: {n} amplificateur
+other: {n} amplificateurs
+
+Linux finds its sound chips ({}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux détecte les puces audio ({}), mais ignore comment elles sont raccordées sur cet ordinateur. Il ne configure donc pas de carte son. Les haut-parleurs, les micros et la prise casque ne fonctionnent pas.
+
+It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.
+Il faut un noyau plus récent et linux-firmware avec les réglages des haut-parleurs de cet ordinateur. Olo Doctor proposera la mise à jour dès sa disponibilité.
+
+A newer kernel and firmware are waiting, which may know it ({}): update the whole system in OS Updates, then restart to use the new kernel.
+Un noyau et un micrologiciel plus récents pourraient résoudre le problème ({}). Mettez tout le système à jour dans Mises à jour du système, puis redémarrez pour utiliser le nouveau noyau.
+
+A newer firmware is waiting, which may know it ({}): update the whole system in OS Updates.
+Un micrologiciel plus récent pourrait résoudre le problème ({}). Mettez tout le système à jour dans Mises à jour du système.
+
+Open OS Updates
+Ouvrir Mises à jour du système
+
+A newer kernel and firmware are waiting, which may know it: the fix installs {}; restart afterwards to use the new kernel.
+Un noyau et un micrologiciel plus récents pourraient résoudre le problème. La correction installe {}. Redémarrez ensuite pour utiliser le nouveau noyau.
+
+A newer firmware is waiting, which may know it: the fix installs {}.
+Un micrologiciel plus récent pourrait résoudre le problème. La correction installe {}.
+
+Install Driver Updates
+Installer les mises à jour des pilotes
+
+Sound plays through Bluetooth, USB and HDMI meanwhile.
+En attendant, le son passe par Bluetooth, USB et HDMI.
+
+The built-in speakers and microphones have no driver
+Les haut-parleurs et micros intégrés n’ont pas de pilote

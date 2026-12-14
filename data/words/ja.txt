@@ -29205,3 +29205,174 @@ Install the Full Video Driver
 
 Intel graphics can't decode H.264 and HEVC
 IntelグラフィックスでH.264とHEVCをデコードできません
+
+Windows' graphics memory stays in memory
+ウィンドウの描画バッファーはメモリに残ります
+
+Swap is off, so Intel's graphics driver (xe) has nowhere to move windows' buffers out to.
+スワップが無効なので、Intelのグラフィックドライバー（xe）はウィンドウのバッファーを退避できません。
+
+Olo's kernel patch (olo_gpu_memory) is in: Intel's graphics driver (xe) is told there's no swap for windows' buffers, and the computer keeps its swap for everything else.
+Oloのカーネルパッチ（olo_gpu_memory）が有効です。Intelのグラフィックドライバー（xe）はウィンドウのバッファーをスワップに移しません。それ以外にはスワップを使えます。
+
+Olo's kernel patch (olo_gpu_memory) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+実行中のカーネルにOloのパッチ（olo_gpu_memory）が適用されています。カーネルごとにパッチをビルドし、起動時に毎回読み込むサービスがないか、別のビルドのものです。
+
+The fix puts it in place.
+修正すると、対応するサービスがインストールされます。
+
+This Olo has no olo-gpu-memory beside it to install it from.
+このOloにはインストールに必要なolo-gpu-memoryがありません。
+
+Windows' graphics memory is kept out of swap only until the next start
+ウィンドウの描画バッファーをスワップから除外できるのは次の起動までです
+
+Keep It at Every Start
+起動時に毎回適用
+
+Swap is on ({} in compressed memory), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+圧縮メモリでスワップ（{}）が有効です。ビルドやコピーのファイルでメモリが埋まっただけでも、カーネルがメモリを整理するたびにIntelのグラフィックドライバー（xe）がウィンドウのバッファーをスワップに移します。
+
+Swap is on ({} on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+ディスクでスワップ（{}）が有効です。ビルドやコピーのファイルでメモリが埋まっただけでも、カーネルがメモリを整理するたびにIntelのグラフィックドライバー（xe）がウィンドウのバッファーをスワップに移します。
+
+Swap is on ({} in compressed memory and on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+圧縮メモリとディスクでスワップ（{}）が有効です。ビルドやコピーのファイルでメモリが埋まっただけでも、カーネルがメモリを整理するたびにIntelのグラフィックドライバー（xe）がウィンドウのバッファーをスワップに移します。
+
+A window's next frame then waits in the kernel while its buffers come back, and everything on screen waits with it: windows stop drawing and keys arrive late (a letter typed twice), for up to seconds.
+次のフレームを描くには、カーネルがバッファーを戻すのを待つ必要があります。画面全体の描画が数秒止まることがあり、キー入力も遅れて、同じ文字を2回打ってしまうことがあります。
+
+Without swap, a computer that runs out of memory has its largest program stopped rather than slowing down.
+スワップを無効にすると、メモリが不足したときに動作が遅くなる代わりに、メモリを最も多く使うプログラムが終了します。
+
+Olo's kernel patch would keep them in memory and leave swap on, but with Secure Boot this kernel loads only signed modules.
+Oloのカーネルパッチならスワップを有効にしたままバッファーをメモリに残せますが、セキュアブートではこのカーネルは署名済みのモジュールしか読み込みません。
+
+Olo's kernel patch would keep them in memory and leave swap on, but this kernel can't be patched while it runs.
+Oloのパッチならスワップを有効にしたままバッファーをメモリに残せますが、このカーネルには実行中にパッチを適用できません。
+
+The fix turns swap off, now and at every start; the driver then keeps every buffer in memory.
+修正すると、今すぐスワップが無効になり、起動時にも毎回無効になります。ドライバーはすべてのバッファーをメモリに残します。
+
+Turn Swap Off
+スワップを無効にする
+
+Olo's kernel patch, which keeps them in memory and leaves swap on, couldn't be put in: {}.
+スワップを有効にしたままバッファーをメモリに残すOloのカーネルパッチを適用できませんでした。理由は「{}」です。
+
+The fix turns swap off instead, now and at every start.
+代わりに、今すぐスワップを無効にし、起動時にも毎回無効にします。
+
+The fix puts Olo's kernel patch in (olo_gpu_memory: one function of the running kernel replaced, no restart): the driver is told there's no swap for its buffers, and the computer keeps its swap for everything else.
+修正すると、Oloのパッチ（olo_gpu_memory）が再起動せずに実行中のカーネルの関数を1つ置き換えます。ドライバーはバッファーにスワップを使わなくなります。それ以外には引き続きスワップを使えます。
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start; what building it needs (the kernel's headers, the compiler, make) is installed first.
+新しいカーネルで初めて起動するときにサービスが数秒でパッチをビルドし、起動時に毎回読み込みます。ビルドに必要なカーネルヘッダー、コンパイラー、makeを先にインストールします。
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start.
+新しいカーネルで初めて起動するときにサービスが数秒でパッチをビルドし、起動時に毎回読み込みます。
+
+Keep Graphics Memory in Memory
+描画バッファーをメモリに残す
+
+Windows' graphics memory is moved out to swap
+ウィンドウの描画バッファーがスワップに移されます
+
+No program waits for large pieces of graphics memory
+大きな描画用メモリ領域を待つプログラムはありません
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one.
+Oloのカーネルモジュール（olo_gpu_pages）が有効です。Intelのグラフィックドライバー（xe）は空いている2 MBの領域を使い、なければ小さな領域を使うので、描画が止まりません。
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one; it was put in by hand, and is out again at the next start.
+Oloのカーネルモジュール（olo_gpu_pages）が有効です。Intelのグラフィックドライバー（xe）は空いている2 MBの領域を使い、なければ小さな領域を使うので、描画が止まりません。手動で読み込んだため、次の起動時には無効になります。
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for).
+Oloのカーネルモジュール（olo_gpu_pages）が有効です。Intelのグラフィックドライバー（xe）は空いている2 MBの領域を使い、なければ小さな領域を使うので、描画が止まりません。読み込み後に大きな領域を要求した回数は{}回で、待ち時間はありませんでした。
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for); it was put in by hand, and is out again at the next start.
+Oloのカーネルモジュール（olo_gpu_pages）が有効です。Intelのグラフィックドライバー（xe）は空いている2 MBの領域を使い、なければ小さな領域を使うので、描画が止まりません。読み込み後に大きな領域を要求した回数は{}回で、待ち時間はありませんでした。手動で読み込んだため、次の起動時には無効になります。
+
+Olo's kernel module (olo_gpu_pages) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+実行中のカーネルにOloのモジュール（olo_gpu_pages）が読み込まれています。カーネルごとにモジュールをビルドし、起動時に毎回読み込むサービスがないか、別のビルドのものです。
+
+This Olo has no olo-gpu-pages beside it to install it from.
+このOloにはインストールに必要なolo-gpu-pagesがありません。
+
+Programs are kept from waiting for large pieces of graphics memory only until the next start
+大きな描画用メモリ領域を待たずに済むのは次の起動までです
+
+Olo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after.
+Oloのカーネルモジュールは、空いている大きな領域がなければドライバーに小さな領域を使わせます。動作確認済みのカーネルだけが対象です。このカーネル（{}）はまだ確認されていません。確認結果がOloのアップデートに含まれると、次の起動からまた有効になります。
+
+Olo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules.
+Oloのカーネルモジュールなら空いている大きな領域がなければ小さな領域を使えますが、セキュアブートではこのカーネルは署名済みのモジュールしか読み込みません。
+
+This Olo has no olo-gpu-pages beside it to install Olo's kernel module from.
+このOloにはカーネルモジュールのインストールに必要なolo-gpu-pagesがありません。
+
+Drawing waits for large pieces of graphics memory
+大きなメモリ領域を待つ間、描画が止まります
+
+With memory in small pieces (a build running, a computer on for days), a window can stop drawing for up to half a second, with memory to spare. Intel's graphics driver (xe) wants each buffer's memory in 2 MB pieces, and where none is free the kernel puts one together on the thread that asked.
+ビルド中や数日間起動したままのときは、空きメモリが小さな領域に分かれ、容量が十分でも描画が最大0.5秒止まることがあります。Intelのグラフィックドライバー（xe）はバッファー用に2 MB単位でメモリを要求し、空きがなければカーネルが要求元のスレッドで領域をまとめます。
+
+Olo's kernel module, which has the driver take smaller pieces meanwhile, checks the kernel as it loads, and it stayed out of this one.
+Oloのモジュールは、その間ドライバーに小さな領域を使わせます。読み込み時にカーネルを確認した結果、今回は読み込まれませんでした。
+
+In its words: {}.
+メッセージは「{}」です。
+
+The fix loads Olo's kernel module, olo_gpu_pages, with no restart: the driver takes smaller pieces while the kernel gathers large ones.
+修正すると、再起動せずにOloのカーネルモジュールolo_gpu_pagesを読み込みます。カーネルが大きな領域をまとめる間、ドライバーは小さな領域を使います。
+
+The module stays out of a kernel it hasn't been checked on; what building it needs (the kernel's headers, the compiler, make) is installed first.
+動作を確認していないカーネルではモジュールを読み込みません。ビルドに必要なカーネルヘッダー、コンパイラー、makeを先にインストールします。
+
+The module stays out of a kernel it hasn't been checked on.
+動作を確認していないカーネルではモジュールを読み込みません。
+
+To turn it off: {}.
+{}で無効にできます。
+
+Never Wait for Large Pieces
+大きなメモリ領域を待たない
+
+Linux finds its sound chips but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linuxはオーディオチップを検出しましたが、このコンピューターの配線を認識できず、サウンドカードを構成できません。スピーカー、マイク、ヘッドホン端子は使えません。
+
+Linux finds its sound chips ({}; {}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linuxはオーディオチップ（{}、{}）を検出しましたが、このコンピューターの配線を認識できず、サウンドカードを構成できません。スピーカー、マイク、ヘッドホン端子は使えません。
+
+{n} amplifiers
+other: アンプ{n}個
+
+Linux finds its sound chips ({}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linuxはオーディオチップ（{}）を検出しましたが、このコンピューターの配線を認識できず、サウンドカードを構成できません。スピーカー、マイク、ヘッドホン端子は使えません。
+
+It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.
+この機種のスピーカー調整データを含むlinux-firmwareと、まだ提供されていない新しいカーネルが必要です。入手可能になるとOlo Doctorから更新できます。
+
+A newer kernel and firmware are waiting, which may know it ({}): update the whole system in OS Updates, then restart to use the new kernel.
+新しいカーネルとファームウェア（{}）で使えるようになる可能性があります。「OSアップデート」でシステム全体を更新し、再起動して新しいカーネルを使ってください。
+
+A newer firmware is waiting, which may know it ({}): update the whole system in OS Updates.
+新しいファームウェア（{}）で使えるようになる可能性があります。「OSアップデート」でシステム全体を更新してください。
+
+Open OS Updates
+OSアップデートを開く
+
+A newer kernel and firmware are waiting, which may know it: the fix installs {}; restart afterwards to use the new kernel.
+新しいカーネルとファームウェアで使えるようになる可能性があります。修正すると{}をインストールします。その後、再起動して新しいカーネルを使ってください。
+
+A newer firmware is waiting, which may know it: the fix installs {}.
+新しいファームウェアで使えるようになる可能性があります。修正すると{}をインストールします。
+
+Install Driver Updates
+ドライバーの更新をインストール
+
+Sound plays through Bluetooth, USB and HDMI meanwhile.
+それまではBluetooth、USB、HDMIで音声を再生できます。
+
+The built-in speakers and microphones have no driver
+内蔵スピーカーとマイクのドライバーがありません

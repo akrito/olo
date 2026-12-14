@@ -92,18 +92,18 @@ pub fn report() -> Report {
     r.findings.push(finding("gpu:console:0000:01:00.0", Severity::Advice, title, detail, Some((label, true))));
     crate::checks::older_follower(&mut r, "power-modes:follower-old", Vec::new());
     crate::checks::fedora_video(&mut r, Some((true, Vec::new())));
+    // (Two paragraphs: the trouble, then what the fix does. With
+    // `OLO_DOCTOR_DEMO=pieces-out`, the card for the module out of
+    // this kernel in its place: where Preferences' button leads.)
+    if std::env::var("OLO_DOCTOR_DEMO").is_ok_and(|v| v == "pieces-out") {
+        crate::checks::large_pieces_kept_out(&mut r, "this kernel's pool isn't the one this was written for (as it comes, the 2 MB try's flags are 0x392cc2 and the 1 MB try's 0x392cc2)")
+    } else {
+        crate::checks::large_pieces_offer(&mut r, Vec::new())
+    }
     r.findings.extend([
         // (The one fix no batch takes: no mark to check, a button of its
         // own.)
         crate::checks::desktop_first_offer(1000, false),
-        // (Two paragraphs: the trouble, then what the fix does. With
-        // `OLO_DOCTOR_DEMO=pieces-out`, the card for the module out of
-        // this kernel in its place: where Preferences' button leads.)
-        if std::env::var("OLO_DOCTOR_DEMO").is_ok_and(|v| v == "pieces-out") {
-            crate::checks::large_pieces_kept_out("this kernel's pool isn't the one this was written for (as it comes, the 2 MB try's flags are 0x392cc2 and the 1 MB try's 0x392cc2)")
-        } else {
-            crate::checks::large_pieces_offer(Vec::new())
-        },
         finding(
             "tool:just",
             Severity::Suggestion,

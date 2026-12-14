@@ -236,6 +236,7 @@ pub(crate) enum Join {
     Names,
     Descriptions,
     Sentences,
+    Paragraphs,
 }
 
 impl Join {
@@ -243,6 +244,7 @@ impl Join {
         let (key, english) = match self {
             Self::Names => (en!("Names: {}, {}"), "{}, {}"),
             Self::Descriptions => (en!("Descriptions: {}; {}"), "{}; {}"),
+            Self::Paragraphs => return "\n\n".into(),
             Self::Sentences => (en!("Sentences: {} {}"), "{} {}"),
         };
         // Fill the two places once with empty strings so even a long list
@@ -4615,7 +4617,7 @@ fn graphics_swap(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let fs = &roots.fs;
     let areas = read(&fs.join(SWAPS_PATH)).map(|t| crate::fix::swap_areas(&t)).unwrap_or_default();
     if areas.is_empty() {
-        r.fine.push(Fine { title: "Windows' graphics memory stays in memory".into(), detail: "Swap is off, so Intel's graphics driver (xe) has nowhere to move windows' buffers out to.".into() });
+        r.fine.push(Fine { title: en!("Windows' graphics memory stays in memory").into(), detail: en!("Swap is off, so Intel's graphics driver (xe) has nowhere to move windows' buffers out to.").into() });
         return;
     }
     // (Without the service's program beside ours, an Olo from before it
@@ -4626,68 +4628,67 @@ fn graphics_swap(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let kept = fs.join(GPU_MEMORY_UNIT_PATH).is_file() && (roots.units)(GPU_MEMORY_SERVICE).is_ok_and(|s| s.enabled);
     if patched && steps.is_empty() && (ours || kept) {
         r.fine.push(Fine {
-            title: "Windows' graphics memory stays in memory".into(),
-            detail: "Olo's kernel patch (olo_gpu_memory) is in: Intel's graphics driver (xe) is told there's no swap for windows' buffers, and the computer keeps its swap for everything else.".into(),
+            title: en!("Windows' graphics memory stays in memory").into(),
+            detail: en!("Olo's kernel patch (olo_gpu_memory) is in: Intel's graphics driver (xe) is told there's no swap for windows' buffers, and the computer keeps its swap for everything else.").into(),
         });
         return;
     }
     if patched {
+        let service = en!("Olo's kernel patch (olo_gpu_memory) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.");
+        let next = if ours { en!("The fix puts it in place.") } else { en!("This Olo has no olo-gpu-memory beside it to install it from.") };
+        let detail = r.describe("graphics-swap:service", List(Join::Sentences, vec![Phrase(service, vec![]), Phrase(next, vec![])]));
         r.findings.push(Finding {
             id: "graphics-swap:service".into(),
             severity: Severity::Advice,
-            title: "Windows' graphics memory is kept out of swap only until the next start".into(),
-            detail: format!(
-                "Olo's kernel patch (olo_gpu_memory) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's. {}",
-                if ours { "The fix puts it in place." } else { "This Olo has no olo-gpu-memory beside it to install it from." }
-            ),
-            fix: ours.then(|| Fix { label: "Keep It at Every Start".into(), root: true, steps }),
+            title: en!("Windows' graphics memory is kept out of swap only until the next start").into(),
+            detail,
+            fix: ours.then(|| Fix { label: en!("Keep It at Every Start").into(), root: true, steps }),
         });
         return;
     }
     let total: u64 = areas.iter().map(|(_, size)| size).sum();
     let size = olo_system::dnf::size_words(total).replace(' ', "\u{a0}");
-    let what = match (areas.iter().any(|(n, _)| n.starts_with("/dev/zram")), areas.iter().any(|(n, _)| !n.starts_with("/dev/zram"))) {
-        (true, false) => "in compressed memory",
-        (false, _) => "on disk",
-        (true, true) => "in compressed memory and on disk",
+    let trouble = match (areas.iter().any(|(n, _)| n.starts_with("/dev/zram")), areas.iter().any(|(n, _)| !n.starts_with("/dev/zram"))) {
+        (true, false) => en!("Swap is on ({} in compressed memory), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it."),
+        (false, _) => en!("Swap is on ({} on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it."),
+        (true, true) => en!("Swap is on ({} in compressed memory and on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it."),
     };
-    let trouble = format!(
-        "Swap is on ({size} {what}), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it. A window's next frame then waits in the kernel while its buffers come back, and everything on screen waits with it: windows stop drawing and keys arrive late (a letter typed twice), for up to seconds."
-    );
-    let swap_off = "Without swap, a computer that runs out of memory has its largest program stopped rather than slowing down.";
+    let delay = en!("A window's next frame then waits in the kernel while its buffers come back, and everything on screen waits with it: windows stop drawing and keys arrive late (a letter typed twice), for up to seconds.");
+    let mut parts = vec![Phrase(trouble, vec![Data(size)]), Phrase(delay, vec![])];
+    let swap_off = en!("Without swap, a computer that runs out of memory has its largest program stopped rather than slowing down.");
     let secure_boot = read_bytes(&fs.join(SECURE_BOOT_VAR)).is_some_and(|b| b.last() == Some(&1));
     // How the service's last try went, where it has tried.
     let said = read(&fs.join("run/olo-gpu-memory/status")).map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
     let failed = said.as_deref().and_then(|s| s.strip_prefix("failed: "));
-    let (detail, label, steps) = if !ours || secure_boot || !fs.join(LIVE_PATCHES).is_dir() {
-        let why = if secure_boot {
-            "Olo's kernel patch would keep them in memory and leave swap on, but with Secure Boot this kernel loads only signed modules. "
+    let (label, steps) = if !ours || secure_boot || !fs.join(LIVE_PATCHES).is_dir() {
+        if secure_boot {
+            parts.push(Phrase(en!("Olo's kernel patch would keep them in memory and leave swap on, but with Secure Boot this kernel loads only signed modules."), vec![]));
         } else if ours {
-            "Olo's kernel patch would keep them in memory and leave swap on, but this kernel can't be patched while it runs. "
-        } else {
-            ""
-        };
-        (format!("{trouble} {why}The fix turns swap off, now and at every start; the driver then keeps every buffer in memory. {swap_off}"), "Turn Swap Off", swap_off_steps(roots, &areas))
+            parts.push(Phrase(en!("Olo's kernel patch would keep them in memory and leave swap on, but this kernel can't be patched while it runs."), vec![]));
+        }
+        parts.push(Phrase(en!("The fix turns swap off, now and at every start; the driver then keeps every buffer in memory."), vec![]));
+        parts.push(Phrase(swap_off, vec![]));
+        (en!("Turn Swap Off"), swap_off_steps(roots, &areas))
     } else if let Some(why) = failed.filter(|why| !why.contains("headers aren't installed") && !why.contains("make couldn't be run")) {
-        (
-            format!("{trouble} Olo's kernel patch, which keeps them in memory and leaves swap on, couldn't be put in: {why}. The fix turns swap off instead, now and at every start. {swap_off}"),
-            "Turn Swap Off",
-            swap_off_steps(roots, &areas),
-        )
+        parts.push(Phrase(en!("Olo's kernel patch, which keeps them in memory and leaves swap on, couldn't be put in: {}."), vec![Data(why.into())]));
+        parts.push(Phrase(en!("The fix turns swap off instead, now and at every start."), vec![]));
+        parts.push(Phrase(swap_off, vec![]));
+        (en!("Turn Swap Off"), swap_off_steps(roots, &areas))
     } else {
-        (
-            format!(
-                "{trouble} The fix puts Olo's kernel patch in (olo_gpu_memory: one function of the running kernel replaced, no restart): the driver is told there's no swap for its buffers, and the computer keeps its swap for everything else. A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start{}.",
-                if steps.iter().any(|s| matches!(s, Step::InstallPackages { .. })) { "; what building it needs (the kernel's headers, the compiler, make) is installed first" } else { "" }
-            ),
-            "Keep Graphics Memory in Memory",
-            steps,
-        )
+        parts.push(Phrase(en!("The fix puts Olo's kernel patch in (olo_gpu_memory: one function of the running kernel replaced, no restart): the driver is told there's no swap for its buffers, and the computer keeps its swap for everything else."), vec![]));
+        let service = if steps.iter().any(|s| matches!(s, Step::InstallPackages { .. })) {
+            en!("A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start; what building it needs (the kernel's headers, the compiler, make) is installed first.")
+        } else {
+            en!("A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start.")
+        };
+        parts.push(Phrase(service, vec![]));
+        (en!("Keep Graphics Memory in Memory"), steps)
     };
+    let detail = r.describe("graphics-swap", List(Join::Sentences, parts));
     r.findings.push(Finding {
         id: "graphics-swap".into(),
         severity: Severity::Problem,
-        title: "Windows' graphics memory is moved out to swap".into(),
+        title: en!("Windows' graphics memory is moved out to swap").into(),
         detail,
         fix: Some(Fix { label: label.into(), root: true, steps }),
     });
@@ -4756,73 +4757,64 @@ fn graphics_pages_where(roots: &Roots, pcis: &[Pci], r: &mut Report, offered: bo
     let steps = if ours { graphics_pages_steps(roots) } else { Vec::new() };
     let kept = fs.join(GPU_PAGES_UNIT_PATH).is_file() && (roots.units)(GPU_PAGES_SERVICE).is_ok_and(|s| s.enabled);
     if now.in_force && (kept || !offered) && (steps.is_empty() || !offered) {
-        r.fine.push(Fine {
-            title: "No program waits for large pieces of graphics memory".into(),
-            detail: format!(
-                "Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2\u{a0}MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one{}{}.",
-                match now.changed {
-                    // (Its count is of large pieces asked for with no waiting
-                    // allowed: not of waits there would have been.)
-                    Some(n) if n > 0 => format!(" ({} large pieces asked for since it loaded, none waited for)", thousands(n)),
-                    _ => String::new(),
-                },
-                if kept { "" } else { "; it was put in by hand, and is out again at the next start" }
-            ),
-        });
+        let title = en!("No program waits for large pieces of graphics memory");
+        // Count requests for large pieces, not waits that might have happened.
+        let text = match (kept, now.changed.filter(|&n| n > 0)) {
+            (true, None) => Phrase(en!("Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2\u{a0}MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one."), vec![]),
+            (false, None) => Phrase(en!("Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2\u{a0}MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one; it was put in by hand, and is out again at the next start."), vec![]),
+            (true, Some(n)) => Phrase(en!("Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2\u{a0}MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for)."), vec![Data(thousands(n))]),
+            (false, Some(n)) => Phrase(en!("Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2\u{a0}MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for); it was put in by hand, and is out again at the next start."), vec![Data(thousands(n))]),
+        };
+        let detail = r.describe(title, text);
+        r.fine.push(Fine { title: title.into(), detail });
         return;
     }
     if now.in_force {
+        let service = en!("Olo's kernel module (olo_gpu_pages) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.");
+        let next = if ours { en!("The fix puts it in place.") } else { en!("This Olo has no olo-gpu-pages beside it to install it from.") };
+        let detail = r.describe("graphics-pages:service", List(Join::Sentences, vec![Phrase(service, vec![]), Phrase(next, vec![])]));
         r.findings.push(Finding {
             id: "graphics-pages:service".into(),
             severity: Severity::Advice,
-            title: "Programs are kept from waiting for large pieces of graphics memory only until the next start".into(),
-            detail: format!(
-                "Olo's kernel module (olo_gpu_pages) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's. {}",
-                if ours { "The fix puts it in place." } else { "This Olo has no olo-gpu-pages beside it to install it from." }
-            ),
-            fix: ours.then(|| Fix { label: "Keep It at Every Start".into(), root: true, steps }),
+            title: en!("Programs are kept from waiting for large pieces of graphics memory only until the next start").into(),
+            detail,
+            fix: ours.then(|| Fix { label: en!("Keep It at Every Start").into(), root: true, steps }),
         });
         return;
     }
-    let trouble = LARGE_PIECES_TROUBLE;
     let secure_boot = read_bytes(&fs.join(SECURE_BOOT_VAR)).is_some_and(|b| b.last() == Some(&1));
-    let (detail, fix) = if !now.checked {
+    let reason = if !now.checked {
         // (Not on the list: a new kernel, until an Olo that has checked
         // its module on it. Said only where the module was chosen: where
         // it never was, there is nothing to tell.)
         if !kept {
             return;
         }
-        (
-            format!(
-                "{trouble}\n\nOlo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after.",
-                read(&fs.join("proc/sys/kernel/osrelease")).unwrap_or_default()
-            ),
-            None,
+        Phrase(
+            en!("Olo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after."),
+            vec![Data(read(&fs.join("proc/sys/kernel/osrelease")).unwrap_or_default())],
         )
     } else if secure_boot {
-        (
-            format!(
-                "{trouble}\n\nOlo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules."
-            ),
-            None,
-        )
+        Phrase(en!("Olo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules."), vec![])
     } else if let Some(why) = now.kept_out() {
-        return r.findings.push(large_pieces_kept_out(why));
+        return large_pieces_kept_out(r, why);
     } else if !offered {
-        // (Installed, not in, nothing wrong said: its service hasn't run
-        // yet, or was stopped. Not ours to offer yet.)
+        // The service hasn't run yet or was stopped. There is no offer yet.
         return;
     } else if !ours {
-        (format!("{trouble}\n\nThis Olo has no olo-gpu-pages beside it to install Olo's kernel module from."), None)
+        Phrase(en!("This Olo has no olo-gpu-pages beside it to install Olo's kernel module from."), vec![])
     } else {
-        return r.findings.push(large_pieces_offer(steps));
+        return large_pieces_offer(r, steps);
     };
-    r.findings.push(Finding { id: "graphics-pages".into(), severity: Severity::Advice, title: LARGE_PIECES_TITLE.into(), detail, fix });
+    large_pieces(r, reason, None);
 }
 
-const LARGE_PIECES_TITLE: &str = "Drawing waits for large pieces of graphics memory";
-const LARGE_PIECES_TROUBLE: &str = "With memory in small pieces (a build running, a computer on for days), a window can stop drawing for up to half a second, with memory to spare. Intel's graphics driver (xe) wants each buffer's memory in 2\u{a0}MB pieces, and where none is free the kernel puts one together on the thread that asked.";
+fn large_pieces(r: &mut Report, explanation: Detail, fix: Option<Fix>) {
+    let title = en!("Drawing waits for large pieces of graphics memory");
+    let trouble = en!("With memory in small pieces (a build running, a computer on for days), a window can stop drawing for up to half a second, with memory to spare. Intel's graphics driver (xe) wants each buffer's memory in 2\u{a0}MB pieces, and where none is free the kernel puts one together on the thread that asked.");
+    let detail = r.describe("graphics-pages", List(Join::Paragraphs, vec![Phrase(trouble, vec![]), explanation]));
+    r.findings.push(Finding { id: "graphics-pages".into(), severity: Severity::Advice, title: title.into(), detail, fix });
+}
 
 /// The module chosen and out of this kernel all the same (its card, as
 /// `OLO_DOCTOR_DEMO=pieces-out` shows it too): a kernel whose pool
@@ -4830,23 +4822,23 @@ const LARGE_PIECES_TROUBLE: &str = "With memory in small pieces (a build running
 /// didn't arrive; it checks what reaches the kernel's memory allocator
 /// as it loads, and stays out. `why`: its service's words, the
 /// module's own among them. Nothing to press: there is no other way.
-pub(crate) fn large_pieces_kept_out(why: &str) -> Finding {
-    // (Why in a line of its own, plain words first: the module's own are
-    // for whoever looks into it. Both looks.)
-    let detail = format!(
-        "{LARGE_PIECES_TROUBLE}\n\nOlo's kernel module, which has the driver take smaller pieces meanwhile, checks the kernel as it loads, and it stayed out of this one.\n\nIn its words: {why}."
-    );
-    Finding { id: "graphics-pages".into(), severity: Severity::Advice, title: LARGE_PIECES_TITLE.into(), detail, fix: None }
+pub(crate) fn large_pieces_kept_out(r: &mut Report, why: &str) {
+    let reason = en!("Olo's kernel module, which has the driver take smaller pieces meanwhile, checks the kernel as it loads, and it stayed out of this one.");
+    let diagnostic = Phrase(en!("In its words: {}."), vec![Data(why.into())]);
+    large_pieces(r, List(Join::Paragraphs, vec![Phrase(reason, vec![]), diagnostic]), None);
 }
 
-/// The offer of Olo's module (its card, as the demo report shows it
-/// too): the trouble, and in a paragraph of its own what the fix does.
-pub(crate) fn large_pieces_offer(steps: Vec<Step>) -> Finding {
-    let detail = format!(
-        "{LARGE_PIECES_TROUBLE}\n\nThe fix loads Olo's kernel module, olo_gpu_pages, with no restart: the driver takes smaller pieces while the kernel gathers large ones. The module stays out of a kernel it hasn't been checked on{}. To turn it off: Preferences ▸ Performance ▸ Kernel.",
-        if steps.iter().any(|s| matches!(s, Step::InstallPackages { .. })) { "; what building it needs (the kernel's headers, the compiler, make) is installed first" } else { "" }
-    );
-    Finding { id: "graphics-pages".into(), severity: Severity::Advice, title: LARGE_PIECES_TITLE.into(), detail, fix: Some(Fix { label: "Never Wait for Large Pieces".into(), root: true, steps }) }
+/// The demo uses the same offer with an empty list of steps.
+pub(crate) fn large_pieces_offer(r: &mut Report, steps: Vec<Step>) {
+    let fix = en!("The fix loads Olo's kernel module, olo_gpu_pages, with no restart: the driver takes smaller pieces while the kernel gathers large ones.");
+    let checked = if steps.iter().any(|s| matches!(s, Step::InstallPackages { .. })) {
+        en!("The module stays out of a kernel it hasn't been checked on; what building it needs (the kernel's headers, the compiler, make) is installed first.")
+    } else {
+        en!("The module stays out of a kernel it hasn't been checked on.")
+    };
+    let undo = Phrase(en!("To turn it off: {}."), vec![Menu(&["Preferences", "Performance", "Kernel"])]);
+    let explanation = List(Join::Sentences, vec![Phrase(fix, vec![]), Phrase(checked, vec![]), undo]);
+    large_pieces(r, explanation, Some(Fix { label: en!("Never Wait for Large Pieces").into(), root: true, steps }));
 }
 
 /// BBRv3 for TCP (kernel/bbr3, `tcp_bbr3`: the congestion control
@@ -6005,8 +5997,17 @@ fn builtin_sound(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let amps = parts.iter().filter(|p| p.contains("CS35") || p.contains("RT13")).count();
     parts.sort();
     parts.dedup();
-    let chips =
-        if parts.is_empty() { "its sound chips".to_string() } else { format!("its sound chips ({}{})", parts.join(", "), if amps > 1 { format!("; {amps} amplifiers") } else { String::new() }) };
+    let names = List(Join::Names, parts.iter().map(|s| Data((*s).into())).collect());
+    let sound = if parts.is_empty() {
+        Phrase(en!("Linux finds its sound chips but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack."), vec![])
+    } else if amps > 1 {
+        Phrase(
+            en!("Linux finds its sound chips ({}; {}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack."),
+            vec![names, Count(en!("{n} amplifiers"), amps as u64)],
+        )
+    } else {
+        Phrase(en!("Linux finds its sound chips ({}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack."), vec![names])
+    };
     // A newer kernel and firmware waiting: they may know it.
     // (By the names they have here: on Arch, the running kernel's own
     // package and the firmware's, which Arch splits by maker.)
@@ -6015,41 +6016,41 @@ fn builtin_sound(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     let is_driver = |n: &str| drivers.iter().any(|d| d == n) || (kernel_package.is_some() && n.starts_with("linux-firmware"));
     let waiting: Vec<String> = (roots.updates)().unwrap_or_default().into_iter().filter(|n| is_driver(n)).collect();
     let kernel = waiting.iter().any(|n| n.starts_with("kernel") || Some(n) == kernel_package.as_ref());
+    let packages = List(Join::Names, waiting.iter().take(3).cloned().map(Data).collect());
+    let packages = if waiting.len() > 3 {
+        List(Join::Sentences, vec![packages, Count(en!("and {n} more"), (waiting.len() - 3) as u64)])
+    } else {
+        packages
+    };
     let (then, fix) = if waiting.is_empty() {
-        ("It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.".to_string(), None)
+        (Phrase(en!("It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes."), vec![]), None)
     } else if crate::distro::of(&roots.fs) == crate::distro::System::Arch {
-        // On Arch, never these alone: Arch updates every package together
-        // (a kernel or firmware updated alone runs against libraries
-        // older than it was built with), so OS Updates updates them, with
-        // the rest and pacman's review.
+        // Arch updates these packages with the rest of the system.
+        let how = if kernel {
+            en!("A newer kernel and firmware are waiting, which may know it ({}): update the whole system in OS Updates, then restart to use the new kernel.")
+        } else {
+            en!("A newer firmware is waiting, which may know it ({}): update the whole system in OS Updates.")
+        };
         (
-            format!(
-                "A newer {} waiting, which may know it ({}): update the whole system in OS Updates{}.",
-                if kernel { "kernel and firmware are" } else { "firmware is" },
-                if waiting.len() > 3 { format!("{} and {} more", waiting[..3].join(", "), waiting.len() - 3) } else { waiting.join(", ") },
-                if kernel { ", then restart to use the new kernel" } else { "" }
-            ),
-            Some(Fix { label: "Open OS Updates".into(), root: false, steps: vec![Step::StartProgram { argv: vec!["olo-updates".into(), "--show".into(), "updates".into()] }] }),
+            Phrase(how, vec![packages]),
+            Some(Fix { label: en!("Open OS Updates").into(), root: false, steps: vec![Step::StartProgram { argv: vec!["olo-updates".into(), "--show".into(), "updates".into()] }] }),
         )
     } else {
-        (
-            format!(
-                "A newer {} waiting, which may know it: the fix installs {}{}.",
-                if kernel { "kernel and firmware are" } else { "firmware is" },
-                if waiting.len() > 3 { format!("{} and {} more", waiting[..3].join(", "), waiting.len() - 3) } else { waiting.join(", ") },
-                if kernel { "; restart afterwards to use the new kernel" } else { "" }
-            ),
-            Some(Fix { label: "Install Driver Updates".into(), root: true, steps: vec![Step::UpdatePackages { names: waiting.clone() }] }),
-        )
+        let how = if kernel {
+            en!("A newer kernel and firmware are waiting, which may know it: the fix installs {}; restart afterwards to use the new kernel.")
+        } else {
+            en!("A newer firmware is waiting, which may know it: the fix installs {}.")
+        };
+        (Phrase(how, vec![packages]), Some(Fix { label: en!("Install Driver Updates").into(), root: true, steps: vec![Step::UpdatePackages { names: waiting }] }))
     };
+    let meanwhile = Phrase(en!("Sound plays through Bluetooth, USB and HDMI meanwhile."), vec![]);
+    let detail = r.describe("sound:builtin", List(Join::Sentences, vec![sound, meanwhile, then]));
     r.findings.push(Finding {
         id: "sound:builtin".into(),
         // (No sound at all, nor calls: critical.)
         severity: Severity::Critical,
-        title: "The built-in speakers and microphones have no driver".into(),
-        detail: format!(
-            "Linux finds {chips} but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack. Sound plays through Bluetooth, USB and HDMI meanwhile. {then}"
-        ),
+        title: en!("The built-in speakers and microphones have no driver").into(),
+        detail,
         fix,
     });
 }
@@ -9285,6 +9286,68 @@ WantedBy=multi-user.target
         thunderbolt(&roots, &mut r);
         assert!(r.findings.is_empty());
         assert_eq!(r.fine[0].title, "Thunderbolt devices are let in");
+    }
+
+    #[test]
+    fn device_words_keep_the_arch_sound_update_and_package_count_together() {
+        crate::test_language::in_language("de", || {
+            let (fs, mut roots) = machine("sound-words");
+            let w = |p: &str, text: &str| {
+                let path = fs.join(p);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, text).unwrap();
+            };
+            w("etc/os-release", "ID=arch");
+            w("proc/sys/kernel/osrelease", "7.3-zen");
+            w("usr/lib/modules/7.3-zen/pkgbase", "linux-zen");
+            w("sys/bus/pci/devices/0000:00:1f.3/class", "0x040100");
+            w("sys/bus/pci/devices/0000:00:1f.3/vendor", "0x8086");
+            std::os::unix::fs::symlink("sof-audio-pci", fs.join("sys/bus/pci/devices/0000:00:1f.3/driver")).unwrap();
+            std::fs::create_dir_all(fs.join("sys/bus/soundwire/devices/sdw:0:2:ffff:1234")).unwrap();
+            roots.updates = Box::new(|| Some(["linux-zen", "linux-firmware-intel", "linux-firmware-cirrus", "linux-firmware-amdgpu", "linux-firmware-realtek"].map(String::from).to_vec()));
+            let mut report = Report::default();
+            builtin_sound(&roots, &pci_devices(&fs), &mut report);
+            let sound = report.find("sound:builtin").unwrap();
+            assert!(sound.detail.contains("linux-firmware-cirrus and 2 more") && sound.fix.as_ref().unwrap().label == "Open OS Updates");
+            let de = crate::app::shown(&report, "de");
+            assert!(de.contains("Lautsprecher") && de.contains("linux-firmware-cirrus und 2 weitere") && de.contains("Betriebssystem-Updates öffnen") && !de.contains("ffff"), "{de}");
+        });
+    }
+
+    #[test]
+    fn device_words_show_the_swap_warning_and_the_original_diagnostic() {
+        crate::test_language::in_language("ja", || {
+            let (fs, roots) = machine("swap-words");
+            let card = fs.join("sys/bus/pci/devices/0000:00:02.0");
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::write(card.join("class"), "0x030000").unwrap();
+            std::fs::write(card.join("vendor"), "0x8086").unwrap();
+            std::os::unix::fs::symlink("xe", card.join("driver")).unwrap();
+            std::fs::write(fs.join(SWAPS_PATH), "Filename Type Size Used Priority\n/dev/zram0 partition 1024 0 100\n/sample file 1024 0 1\n").unwrap();
+            std::fs::create_dir_all(fs.join(LIVE_PATCHES)).unwrap();
+            std::fs::write(roots.bin.join(GPU_MEMORY_PROGRAM), "sample").unwrap();
+            std::fs::create_dir_all(fs.join("run/olo-gpu-memory")).unwrap();
+            std::fs::write(fs.join("run/olo-gpu-memory/status"), "failed: sam's test (42)").unwrap();
+            let mut report = Report::default();
+            graphics_swap(&roots, &pci_devices(&fs), &mut report);
+            let ja = crate::app::shown(&report, "ja");
+            assert!(ja.contains("圧縮メモリとディスク") && ja.contains("sam's test (42)") && ja.contains("最も多く") && ja.contains("スワップを無効にする"), "{ja}");
+        });
+    }
+
+    #[test]
+    fn device_words_distinguish_the_large_page_offer_from_a_refusal() {
+        crate::test_language::in_language("ja", || {
+            let mut r = Report::default();
+            large_pieces_kept_out(&mut r, "sample 0x31");
+            let refused = crate::app::shown(&r, "ja");
+            let mut r = Report::default();
+            large_pieces_offer(&mut r, Vec::new());
+            let offered = crate::app::shown(&r, "ja");
+            let button = "大きなメモリ領域を待たない";
+            assert!(refused.contains("sample 0x31") && refused.contains("読み込まれませんでした") && !refused.contains(button), "{refused}");
+            assert!(offered.contains(button) && offered.contains("環境設定") && offered.contains("カーネル") && !offered.contains("Preferences"), "{offered}");
+        });
     }
 
     /// Intel's xe driver with swap on: its windows' buffers can be moved

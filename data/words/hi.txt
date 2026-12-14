@@ -29484,3 +29484,175 @@ Install the Full Video Driver
 
 Intel graphics can't decode H.264 and HEVC
 Intel ग्राफ़िक्स H.264 और HEVC डिकोड नहीं कर सकता
+
+Windows' graphics memory stays in memory
+विंडो की ग्राफ़िक्स मेमोरी रैम में रहती है
+
+Swap is off, so Intel's graphics driver (xe) has nowhere to move windows' buffers out to.
+स्वैप बंद है, इसलिए Intel का ग्राफ़िक्स ड्राइवर (xe) विंडो के बफ़र उसमें नहीं भेज सकता।
+
+Olo's kernel patch (olo_gpu_memory) is in: Intel's graphics driver (xe) is told there's no swap for windows' buffers, and the computer keeps its swap for everything else.
+Olo का कर्नेल पैच (olo_gpu_memory) सक्रिय है। Intel के ग्राफ़िक्स ड्राइवर (xe) को विंडो के बफ़र के लिए स्वैप नहीं मिलता। बाकी कामों के लिए स्वैप उपलब्ध है।
+
+Olo's kernel patch (olo_gpu_memory) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+चल रहे कर्नेल में Olo का पैच (olo_gpu_memory) सक्रिय है। हर कर्नेल के लिए पैच बनाने और हर बार स्टार्ट होने पर उसे लोड करने वाली सेवा या तो इंस्टॉल नहीं है या किसी और संस्करण की है।
+
+The fix puts it in place.
+सुधार से सही सेवा इंस्टॉल होगी।
+
+This Olo has no olo-gpu-memory beside it to install it from.
+Olo के इस संस्करण में इसे इंस्टॉल करने के लिए olo-gpu-memory नहीं है।
+
+Windows' graphics memory is kept out of swap only until the next start
+विंडो की ग्राफ़िक्स मेमोरी अगली बार स्टार्ट होने तक ही स्वैप से बाहर रहेगी
+
+Keep It at Every Start
+हर बार स्टार्ट होने पर बनाए रखें
+
+Swap is on ({} in compressed memory), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+स्वैप चालू है ({} संपीड़ित मेमोरी में)। कर्नेल जब भी मेमोरी खाली करता है, Intel का ग्राफ़िक्स ड्राइवर (xe) विंडो के बफ़र स्वैप में भेज देता है। ऐसा तब भी होता है जब सिर्फ़ बिल्ड या कॉपी की जा रही फ़ाइलों से मेमोरी भरती है।
+
+Swap is on ({} on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+स्वैप चालू है ({} डिस्क पर)। कर्नेल जब भी मेमोरी खाली करता है, Intel का ग्राफ़िक्स ड्राइवर (xe) विंडो के बफ़र स्वैप में भेज देता है। ऐसा तब भी होता है जब सिर्फ़ बिल्ड या कॉपी की जा रही फ़ाइलों से मेमोरी भरती है।
+
+Swap is on ({} in compressed memory and on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+स्वैप चालू है ({} संपीड़ित मेमोरी में और डिस्क पर)। कर्नेल जब भी मेमोरी खाली करता है, Intel का ग्राफ़िक्स ड्राइवर (xe) विंडो के बफ़र स्वैप में भेज देता है। ऐसा तब भी होता है जब सिर्फ़ बिल्ड या कॉपी की जा रही फ़ाइलों से मेमोरी भरती है।
+
+A window's next frame then waits in the kernel while its buffers come back, and everything on screen waits with it: windows stop drawing and keys arrive late (a letter typed twice), for up to seconds.
+अगला फ़्रेम दिखाने से पहले विंडो को कर्नेल से बफ़र वापस मिलने का इंतज़ार करना पड़ता है। पूरी स्क्रीन कुछ सेकंड के लिए रुक सकती है। कुंजी दबाने का असर देर से दिखने पर आप एक ही अक्षर दो बार टाइप कर सकते हैं।
+
+Without swap, a computer that runs out of memory has its largest program stopped rather than slowing down.
+स्वैप के बिना मेमोरी खत्म होने पर कंप्यूटर धीमा पड़ने से बचने के लिए सबसे ज़्यादा मेमोरी लेने वाला प्रोग्राम बंद कर देता है।
+
+Olo's kernel patch would keep them in memory and leave swap on, but with Secure Boot this kernel loads only signed modules.
+Olo का कर्नेल पैच स्वैप चालू रखते हुए बफ़र रैम में रख सकता है, लेकिन सुरक्षित बूट चालू होने पर यह कर्नेल सिर्फ़ हस्ताक्षरित मॉड्यूल लोड करता है।
+
+Olo's kernel patch would keep them in memory and leave swap on, but this kernel can't be patched while it runs.
+Olo का कर्नेल पैच स्वैप चालू रखते हुए बफ़र रैम में रख सकता है, लेकिन चलते समय इस कर्नेल पर पैच नहीं लगाया जा सकता।
+
+The fix turns swap off, now and at every start; the driver then keeps every buffer in memory.
+सुधार अभी और हर बार स्टार्ट होने पर स्वैप बंद कर देगा। तब ड्राइवर सभी बफ़र रैम में रखेगा।
+
+Turn Swap Off
+स्वैप बंद करें
+
+Olo's kernel patch, which keeps them in memory and leaves swap on, couldn't be put in: {}.
+स्वैप चालू रखते हुए बफ़र रैम में रखने वाला Olo का कर्नेल पैच लागू नहीं हो सका। संदेश था “{}”।
+
+The fix turns swap off instead, now and at every start.
+इसके बदले सुधार अभी और हर बार स्टार्ट होने पर स्वैप बंद कर देगा।
+
+The fix puts Olo's kernel patch in (olo_gpu_memory: one function of the running kernel replaced, no restart): the driver is told there's no swap for its buffers, and the computer keeps its swap for everything else.
+सुधार Olo का पैच (olo_gpu_memory) लगाकर बिना रीस्टार्ट किए चल रहे कर्नेल का एक फ़ंक्शन बदलता है। ड्राइवर को अपने बफ़र के लिए स्वैप नहीं मिलता। बाकी कामों के लिए स्वैप उपलब्ध रहता है।
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start; what building it needs (the kernel's headers, the compiler, make) is installed first.
+एक सेवा हर नए कर्नेल के पहली बार स्टार्ट होने पर कुछ सेकंड में पैच बनाती है और हर बार स्टार्ट होने पर उसे लोड करती है। पहले कर्नेल हेडर, कंपाइलर और make इंस्टॉल होते हैं।
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start.
+एक सेवा हर नए कर्नेल के पहली बार स्टार्ट होने पर कुछ सेकंड में पैच बनाती है और हर बार स्टार्ट होने पर उसे लोड करती है।
+
+Keep Graphics Memory in Memory
+ग्राफ़िक्स मेमोरी रैम में रखें
+
+Windows' graphics memory is moved out to swap
+विंडो की ग्राफ़िक्स मेमोरी स्वैप में जाती है
+
+No program waits for large pieces of graphics memory
+किसी प्रोग्राम को ग्राफ़िक्स मेमोरी के बड़े ब्लॉक का इंतज़ार नहीं करना पड़ता
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one.
+Olo का कर्नेल मॉड्यूल (olo_gpu_pages) सक्रिय है। Intel का ग्राफ़िक्स ड्राइवर (xe) 2 MB के खाली ब्लॉक लेता है। वे न मिलें तो छोटे ब्लॉक लेता है। इसलिए चित्र बनाने के लिए किसी को इंतज़ार नहीं करना पड़ता।
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one; it was put in by hand, and is out again at the next start.
+Olo का कर्नेल मॉड्यूल (olo_gpu_pages) सक्रिय है। Intel का ग्राफ़िक्स ड्राइवर (xe) 2 MB के खाली ब्लॉक लेता है। वे न मिलें तो छोटे ब्लॉक लेता है। इसलिए चित्र बनाने के लिए किसी को इंतज़ार नहीं करना पड़ता। मॉड्यूल हाथ से लोड किया गया था। रीस्टार्ट के बाद यह सक्रिय नहीं रहेगा।
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for).
+Olo का कर्नेल मॉड्यूल (olo_gpu_pages) सक्रिय है। Intel का ग्राफ़िक्स ड्राइवर (xe) 2 MB के खाली ब्लॉक लेता है। वे न मिलें तो छोटे ब्लॉक लेता है। इसलिए चित्र बनाने के लिए किसी को इंतज़ार नहीं करना पड़ता। मॉड्यूल लोड होने के बाद ड्राइवर ने {} बार बड़े ब्लॉक माँगे और कभी इंतज़ार नहीं किया।
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for); it was put in by hand, and is out again at the next start.
+Olo का कर्नेल मॉड्यूल (olo_gpu_pages) सक्रिय है। Intel का ग्राफ़िक्स ड्राइवर (xe) 2 MB के खाली ब्लॉक लेता है। वे न मिलें तो छोटे ब्लॉक लेता है। इसलिए चित्र बनाने के लिए किसी को इंतज़ार नहीं करना पड़ता। मॉड्यूल लोड होने के बाद ड्राइवर ने {} बार बड़े ब्लॉक माँगे और कभी इंतज़ार नहीं किया। मॉड्यूल हाथ से लोड किया गया था। रीस्टार्ट के बाद यह सक्रिय नहीं रहेगा।
+
+Olo's kernel module (olo_gpu_pages) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+चल रहे कर्नेल में Olo का मॉड्यूल (olo_gpu_pages) सक्रिय है। हर कर्नेल के लिए मॉड्यूल बनाने और हर बार स्टार्ट होने पर उसे लोड करने वाली सेवा या तो इंस्टॉल नहीं है या किसी और संस्करण की है।
+
+This Olo has no olo-gpu-pages beside it to install it from.
+Olo के इस संस्करण में इसे इंस्टॉल करने के लिए olo-gpu-pages नहीं है।
+
+Programs are kept from waiting for large pieces of graphics memory only until the next start
+रीस्टार्ट होने तक ही प्रोग्राम ग्राफ़िक्स मेमोरी के बड़े ब्लॉक का इंतज़ार करने से बचेंगे
+
+Olo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after.
+Olo के कर्नेल मॉड्यूल से ड्राइवर खाली बड़े ब्लॉक और उनके न मिलने पर छोटे ब्लॉक लेता है। मॉड्यूल सिर्फ़ जाँचे गए कर्नेल में लोड होता है। इस कर्नेल ({}) की जाँच अभी बाकी है। जाँच का नतीजा Olo के अपडेट में आने के बाद अगली बार स्टार्ट होने पर मॉड्यूल फिर लोड होगा।
+
+Olo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules.
+Olo के कर्नेल मॉड्यूल से ड्राइवर खाली बड़े ब्लॉक और उनके न मिलने पर छोटे ब्लॉक ले सकता है। सुरक्षित बूट चालू होने पर यह कर्नेल सिर्फ़ हस्ताक्षरित मॉड्यूल लोड करता है।
+
+This Olo has no olo-gpu-pages beside it to install Olo's kernel module from.
+Olo के इस संस्करण में कर्नेल मॉड्यूल इंस्टॉल करने के लिए olo-gpu-pages नहीं है।
+
+Drawing waits for large pieces of graphics memory
+चित्र बनाने के लिए ग्राफ़िक्स मेमोरी के बड़े ब्लॉक का इंतज़ार होता है
+
+With memory in small pieces (a build running, a computer on for days), a window can stop drawing for up to half a second, with memory to spare. Intel's graphics driver (xe) wants each buffer's memory in 2 MB pieces, and where none is free the kernel puts one together on the thread that asked.
+बिल्ड के दौरान या कंप्यूटर कई दिन चलने पर मेमोरी छोटे टुकड़ों में बँट सकती है। काफ़ी मेमोरी खाली होने पर भी विंडो आधे सेकंड तक रुक सकती है। Intel का ग्राफ़िक्स ड्राइवर (xe) हर बफ़र के लिए 2 MB के ब्लॉक माँगता है। कोई खाली न हो तो कर्नेल उसी थ्रेड पर एक ब्लॉक बनाता है जिसने उसे माँगा था।
+
+Olo's kernel module, which has the driver take smaller pieces meanwhile, checks the kernel as it loads, and it stayed out of this one.
+Olo का कर्नेल मॉड्यूल इस दौरान ड्राइवर को छोटे ब्लॉक लेने देता है। लोड होते समय उसने कर्नेल की जाँच की और इस पर सक्रिय नहीं हुआ।
+
+In its words: {}.
+संदेश था “{}”।
+
+The fix loads Olo's kernel module, olo_gpu_pages, with no restart: the driver takes smaller pieces while the kernel gathers large ones.
+सुधार बिना रीस्टार्ट किए Olo का कर्नेल मॉड्यूल olo_gpu_pages लोड करता है। कर्नेल जब तक बड़े ब्लॉक बनाता है, ड्राइवर छोटे ब्लॉक लेता है।
+
+The module stays out of a kernel it hasn't been checked on; what building it needs (the kernel's headers, the compiler, make) is installed first.
+मॉड्यूल सिर्फ़ जाँचे गए कर्नेल में लोड होता है। पहले कर्नेल हेडर, कंपाइलर और make इंस्टॉल होते हैं।
+
+The module stays out of a kernel it hasn't been checked on.
+मॉड्यूल सिर्फ़ जाँचे गए कर्नेल में लोड होता है।
+
+To turn it off: {}.
+इसे {} में बंद कर सकते हैं।
+
+Never Wait for Large Pieces
+बड़े ब्लॉक का इंतज़ार न करें
+
+Linux finds its sound chips but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux को ऑडियो चिप मिलीं, लेकिन उसे नहीं पता कि इस कंप्यूटर में वे कैसे जुड़ी हैं। इसलिए उसने साउंड कार्ड सेट नहीं किया। स्पीकर, माइक्रोफ़ोन और हेडफ़ोन जैक काम नहीं करते।
+
+Linux finds its sound chips ({}; {}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux को ऑडियो चिप ({} और {}) मिलीं, लेकिन उसे नहीं पता कि इस कंप्यूटर में वे कैसे जुड़ी हैं। इसलिए उसने साउंड कार्ड सेट नहीं किया। स्पीकर, माइक्रोफ़ोन और हेडफ़ोन जैक काम नहीं करते।
+
+{n} amplifiers
+one: {n} ऐम्प्लिफ़ायर
+other: {n} ऐम्प्लिफ़ायर
+
+Linux finds its sound chips ({}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux को ऑडियो चिप ({}) मिलीं, लेकिन उसे नहीं पता कि इस कंप्यूटर में वे कैसे जुड़ी हैं। इसलिए उसने साउंड कार्ड सेट नहीं किया। स्पीकर, माइक्रोफ़ोन और हेडफ़ोन जैक काम नहीं करते।
+
+It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.
+इससे नया कर्नेल और इस कंप्यूटर के स्पीकर की सेटिंग वाला linux-firmware चाहिए। उपलब्ध होते ही Olo Doctor अपडेट का विकल्प देगा।
+
+A newer kernel and firmware are waiting, which may know it ({}): update the whole system in OS Updates, then restart to use the new kernel.
+नए कर्नेल और फ़र्मवेयर से समस्या हल हो सकती है ({})। सिस्टम अपडेट में पूरा सिस्टम अपडेट करें और नए कर्नेल के लिए रीस्टार्ट करें।
+
+A newer firmware is waiting, which may know it ({}): update the whole system in OS Updates.
+नए फ़र्मवेयर से समस्या हल हो सकती है ({})। सिस्टम अपडेट में पूरा सिस्टम अपडेट करें।
+
+Open OS Updates
+सिस्टम अपडेट खोलें
+
+A newer kernel and firmware are waiting, which may know it: the fix installs {}; restart afterwards to use the new kernel.
+नए कर्नेल और फ़र्मवेयर से समस्या हल हो सकती है। सुधार {} इंस्टॉल करेगा। इसके बाद नए कर्नेल के लिए रीस्टार्ट करें।
+
+A newer firmware is waiting, which may know it: the fix installs {}.
+नए फ़र्मवेयर से समस्या हल हो सकती है। सुधार {} इंस्टॉल करेगा।
+
+Install Driver Updates
+ड्राइवर अपडेट इंस्टॉल करें
+
+Sound plays through Bluetooth, USB and HDMI meanwhile.
+इस बीच Bluetooth, USB और HDMI से आवाज़ सुनी जा सकती है।
+
+The built-in speakers and microphones have no driver
+बिल्ट-इन स्पीकर और माइक्रोफ़ोन का ड्राइवर नहीं है

@@ -30036,3 +30036,177 @@ Install the Full Video Driver
 
 Intel graphics can't decode H.264 and HEVC
 Графический процессор Intel не может декодировать H.264 и HEVC
+
+Windows' graphics memory stays in memory
+Графические данные окон остаются в оперативной памяти
+
+Swap is off, so Intel's graphics driver (xe) has nowhere to move windows' buffers out to.
+Подкачка отключена. Графическому драйверу Intel (xe) некуда выгрузить буферы окон.
+
+Olo's kernel patch (olo_gpu_memory) is in: Intel's graphics driver (xe) is told there's no swap for windows' buffers, and the computer keeps its swap for everything else.
+Исправление ядра Olo (olo_gpu_memory) действует. Графический драйвер Intel (xe) не может выгрузить буферы окон в область подкачки. Для остальных данных подкачка доступна.
+
+Olo's kernel patch (olo_gpu_memory) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+В работающем ядре действует исправление Olo (olo_gpu_memory). Служба, которая собирает его для каждого ядра и загружает при каждом запуске, отсутствует или относится к другой версии.
+
+The fix puts it in place.
+При исправлении будет установлена нужная служба.
+
+This Olo has no olo-gpu-memory beside it to install it from.
+В этой версии Olo нет программы olo-gpu-memory для её установки.
+
+Windows' graphics memory is kept out of swap only until the next start
+Буферы окон защищены от выгрузки только до перезагрузки
+
+Keep It at Every Start
+Сохранять при каждом запуске
+
+Swap is on ({} in compressed memory), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Подкачка включена ({} в сжатой памяти). Когда ядро освобождает память, графический драйвер Intel (xe) выгружает туда буферы окон, даже если память занята только файлами при сборке или копировании.
+
+Swap is on ({} on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Подкачка включена ({} на диске). Когда ядро освобождает память, графический драйвер Intel (xe) выгружает туда буферы окон, даже если память занята только файлами при сборке или копировании.
+
+Swap is on ({} in compressed memory and on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+Подкачка включена ({} в сжатой памяти и на диске). Когда ядро освобождает память, графический драйвер Intel (xe) выгружает туда буферы окон, даже если память занята только файлами при сборке или копировании.
+
+A window's next frame then waits in the kernel while its buffers come back, and everything on screen waits with it: windows stop drawing and keys arrive late (a letter typed twice), for up to seconds.
+Чтобы нарисовать следующий кадр, окно ждёт, пока ядро вернёт буферы. Весь экран может замереть на несколько секунд. Нажатия клавиш обрабатываются с задержкой, и можно дважды набрать одну букву.
+
+Without swap, a computer that runs out of memory has its largest program stopped rather than slowing down.
+Без подкачки при нехватке памяти компьютер завершает программу, которая занимает больше всего памяти, чтобы система не замедлялась.
+
+Olo's kernel patch would keep them in memory and leave swap on, but with Secure Boot this kernel loads only signed modules.
+Исправление ядра Olo позволило бы оставить буферы в памяти и сохранить подкачку, но при безопасной загрузке это ядро загружает только подписанные модули.
+
+Olo's kernel patch would keep them in memory and leave swap on, but this kernel can't be patched while it runs.
+Исправление ядра Olo позволило бы оставить буферы в памяти и сохранить подкачку, но это ядро нельзя изменять во время работы.
+
+The fix turns swap off, now and at every start; the driver then keeps every buffer in memory.
+Исправление отключит подкачку сейчас и при каждом запуске. Драйвер оставит все буферы в оперативной памяти.
+
+Turn Swap Off
+Отключить подкачку
+
+Olo's kernel patch, which keeps them in memory and leaves swap on, couldn't be put in: {}.
+Не удалось применить исправление ядра Olo, которое оставляет буферы в памяти и сохраняет подкачку. Получено сообщение «{}».
+
+The fix turns swap off instead, now and at every start.
+Вместо этого исправление отключит подкачку сейчас и при каждом запуске.
+
+The fix puts Olo's kernel patch in (olo_gpu_memory: one function of the running kernel replaced, no restart): the driver is told there's no swap for its buffers, and the computer keeps its swap for everything else.
+Исправление Olo (olo_gpu_memory) заменит одну функцию работающего ядра без перезагрузки. Драйвер не сможет выгружать свои буферы в область подкачки. Для остальных данных подкачка останется доступной.
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start; what building it needs (the kernel's headers, the compiler, make) is installed first.
+При первом запуске каждого нового ядра служба за несколько секунд собирает исправление и загружает его при каждом запуске. Сначала будут установлены заголовочные файлы ядра, компилятор и make.
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start.
+При первом запуске каждого нового ядра служба за несколько секунд собирает исправление и загружает его при каждом запуске.
+
+Keep Graphics Memory in Memory
+Оставлять буферы в памяти
+
+Windows' graphics memory is moved out to swap
+Графические данные окон выгружаются в область подкачки
+
+No program waits for large pieces of graphics memory
+Программы не ждут крупных блоков графической памяти
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one.
+Модуль ядра Olo (olo_gpu_pages) работает. Графический драйвер Intel (xe) берёт свободные блоки по 2 МБ, а если их нет, сразу использует блоки поменьше. При отрисовке программы не ждут.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one; it was put in by hand, and is out again at the next start.
+Модуль ядра Olo (olo_gpu_pages) работает. Графический драйвер Intel (xe) берёт свободные блоки по 2 МБ, а если их нет, сразу использует блоки поменьше. При отрисовке программы не ждут. Модуль загружен вручную и после перезагрузки работать не будет.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for).
+Модуль ядра Olo (olo_gpu_pages) работает. Графический драйвер Intel (xe) берёт свободные блоки по 2 МБ, а если их нет, сразу использует блоки поменьше. При отрисовке программы не ждут. С момента загрузки модуля число запросов крупных блоков составило {}. Ожидания не было.
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for); it was put in by hand, and is out again at the next start.
+Модуль ядра Olo (olo_gpu_pages) работает. Графический драйвер Intel (xe) берёт свободные блоки по 2 МБ, а если их нет, сразу использует блоки поменьше. При отрисовке программы не ждут. С момента загрузки модуля число запросов крупных блоков составило {}. Ожидания не было. Модуль загружен вручную и после перезагрузки работать не будет.
+
+Olo's kernel module (olo_gpu_pages) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+В работающем ядре активен модуль Olo (olo_gpu_pages). Служба, которая собирает его для каждого ядра и загружает при каждом запуске, отсутствует или относится к другой версии.
+
+This Olo has no olo-gpu-pages beside it to install it from.
+В этой версии Olo нет программы olo-gpu-pages для её установки.
+
+Programs are kept from waiting for large pieces of graphics memory only until the next start
+Только до перезагрузки программам не придётся ждать крупных блоков графической памяти
+
+Olo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after.
+С модулем ядра Olo драйвер берёт свободные крупные блоки, а если их нет, использует блоки поменьше. Модуль загружается только на проверенных ядрах. Это ядро ({}) ещё не проверено. Когда с обновлением Olo придёт подтверждение, при следующем запуске модуль снова загрузится.
+
+Olo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules.
+С модулем ядра Olo драйвер мог бы брать свободные крупные блоки, а если их нет, использовать блоки поменьше. Но при безопасной загрузке это ядро загружает только подписанные модули.
+
+This Olo has no olo-gpu-pages beside it to install Olo's kernel module from.
+В этой версии Olo нет программы olo-gpu-pages для установки модуля ядра.
+
+Drawing waits for large pieces of graphics memory
+Отрисовка останавливается в ожидании крупных блоков графической памяти
+
+With memory in small pieces (a build running, a computer on for days), a window can stop drawing for up to half a second, with memory to spare. Intel's graphics driver (xe) wants each buffer's memory in 2 MB pieces, and where none is free the kernel puts one together on the thread that asked.
+Во время сборки или после нескольких дней работы память может разбиться на мелкие блоки. Даже при избытке свободной памяти окно может замереть на полсекунды. Графический драйвер Intel (xe) запрашивает для буферов блоки по 2 МБ. Если свободного блока нет, ядро собирает его в потоке, который его запросил.
+
+Olo's kernel module, which has the driver take smaller pieces meanwhile, checks the kernel as it loads, and it stayed out of this one.
+Модуль ядра Olo позволяет драйверу тем временем брать блоки поменьше. При загрузке модуль проверил ядро и не стал включаться на нём.
+
+In its words: {}.
+Получено сообщение «{}».
+
+The fix loads Olo's kernel module, olo_gpu_pages, with no restart: the driver takes smaller pieces while the kernel gathers large ones.
+Исправление загрузит модуль ядра Olo olo_gpu_pages без перезагрузки. Драйвер будет брать мелкие блоки, пока ядро собирает крупные.
+
+The module stays out of a kernel it hasn't been checked on; what building it needs (the kernel's headers, the compiler, make) is installed first.
+Модуль загружается только на проверенных ядрах. Сначала будут установлены заголовочные файлы ядра, компилятор и make.
+
+The module stays out of a kernel it hasn't been checked on.
+Модуль загружается только на проверенных ядрах.
+
+To turn it off: {}.
+Отключить его можно в разделе «{}».
+
+Never Wait for Large Pieces
+Не ждать крупных блоков
+
+Linux finds its sound chips but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux обнаруживает звуковые чипы, но не знает схему их подключения в этом компьютере. Поэтому звуковая карта не создаётся. Динамики, микрофоны и разъём для наушников не работают.
+
+Linux finds its sound chips ({}; {}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux обнаруживает звуковые чипы ({} и {}), но не знает схему их подключения в этом компьютере. Поэтому звуковая карта не создаётся. Динамики, микрофоны и разъём для наушников не работают.
+
+{n} amplifiers
+one: {n} усилитель
+few: {n} усилителя
+many: {n} усилителей
+other: {n} усилителя
+
+Linux finds its sound chips ({}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux обнаруживает звуковые чипы ({}), но не знает схему их подключения в этом компьютере. Поэтому звуковая карта не создаётся. Динамики, микрофоны и разъём для наушников не работают.
+
+It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.
+Нужны более новое ядро и linux-firmware с настройками динамиков этого компьютера. Olo Doctor предложит обновление, как только оно появится.
+
+A newer kernel and firmware are waiting, which may know it ({}): update the whole system in OS Updates, then restart to use the new kernel.
+Доступны более новое ядро и прошивка, которые могут помочь ({}). Обновите всю систему в разделе «Обновления ОС» и перезагрузите компьютер для запуска нового ядра.
+
+A newer firmware is waiting, which may know it ({}): update the whole system in OS Updates.
+Доступна более новая прошивка, которая может помочь ({}). Обновите всю систему в разделе «Обновления ОС».
+
+Open OS Updates
+Открыть «Обновления ОС»
+
+A newer kernel and firmware are waiting, which may know it: the fix installs {}; restart afterwards to use the new kernel.
+Могут помочь более новое ядро и прошивка. При исправлении будут установлены следующие пакеты ({}). Для запуска нового ядра перезагрузите компьютер.
+
+A newer firmware is waiting, which may know it: the fix installs {}.
+Может помочь более новая прошивка. При исправлении будут установлены следующие пакеты ({}).
+
+Install Driver Updates
+Установить обновления драйверов
+
+Sound plays through Bluetooth, USB and HDMI meanwhile.
+Пока звук можно воспроизводить через Bluetooth, USB и HDMI.
+
+The built-in speakers and microphones have no driver
+Нет драйвера для встроенных динамиков и микрофонов

@@ -29205,3 +29205,174 @@ Install the Full Video Driver
 
 Intel graphics can't decode H.264 and HEVC
 Intel 显卡无法解码 H.264 和 HEVC 视频
+
+Windows' graphics memory stays in memory
+窗口的图形数据保留在内存中
+
+Swap is off, so Intel's graphics driver (xe) has nowhere to move windows' buffers out to.
+交换空间已关闭，Intel 图形驱动程序（xe）无法将窗口缓冲区移到交换空间。
+
+Olo's kernel patch (olo_gpu_memory) is in: Intel's graphics driver (xe) is told there's no swap for windows' buffers, and the computer keeps its swap for everything else.
+Olo 内核补丁（olo_gpu_memory）已生效。Intel 图形驱动程序（xe）不能将窗口缓冲区移到交换空间，其他数据仍可使用交换空间。
+
+Olo's kernel patch (olo_gpu_memory) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+当前内核已应用 Olo 补丁（olo_gpu_memory）。负责为每个内核编译补丁并在每次启动时加载它的服务未安装，或版本不符。
+
+The fix puts it in place.
+修复时会安装匹配的服务。
+
+This Olo has no olo-gpu-memory beside it to install it from.
+此版本的 Olo 缺少安装该服务所需的 olo-gpu-memory。
+
+Windows' graphics memory is kept out of swap only until the next start
+只有在下次启动前，窗口的图形数据才不会移到交换空间
+
+Keep It at Every Start
+每次启动时都保留
+
+Swap is on ({} in compressed memory), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+交换空间已开启（{}，位于压缩内存中）。内核回收内存时，Intel 图形驱动程序（xe）会将窗口缓冲区移到交换空间，哪怕占用内存的只是编译或复制时用到的文件。
+
+Swap is on ({} on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+交换空间已开启（{}，位于磁盘上）。内核回收内存时，Intel 图形驱动程序（xe）会将窗口缓冲区移到交换空间，哪怕占用内存的只是编译或复制时用到的文件。
+
+Swap is on ({} in compressed memory and on disk), and Intel's graphics driver (xe) moves windows' buffers out to it whenever the kernel tidies memory, even when it's only a build's or a copy's files filling it.
+交换空间已开启（{}，位于压缩内存和磁盘上）。内核回收内存时，Intel 图形驱动程序（xe）会将窗口缓冲区移到交换空间，哪怕占用内存的只是编译或复制时用到的文件。
+
+A window's next frame then waits in the kernel while its buffers come back, and everything on screen waits with it: windows stop drawing and keys arrive late (a letter typed twice), for up to seconds.
+窗口必须等内核取回缓冲区才能绘制下一帧。整个屏幕可能停顿几秒，按键也会延迟响应，让人误以为没按到而重复输入同一个字母。
+
+Without swap, a computer that runs out of memory has its largest program stopped rather than slowing down.
+关闭交换空间后，如果内存耗尽，计算机会结束占用内存最多的程序，以免系统变慢。
+
+Olo's kernel patch would keep them in memory and leave swap on, but with Secure Boot this kernel loads only signed modules.
+Olo 内核补丁可以在保持交换空间开启的同时让缓冲区留在内存中，但启用安全启动后，此内核只加载已签名的模块。
+
+Olo's kernel patch would keep them in memory and leave swap on, but this kernel can't be patched while it runs.
+Olo 内核补丁可以在保持交换空间开启的同时让缓冲区留在内存中，但此内核不支持在运行时应用补丁。
+
+The fix turns swap off, now and at every start; the driver then keeps every buffer in memory.
+修复会立即关闭交换空间，以后每次启动时也会关闭。驱动程序会将所有缓冲区保留在内存中。
+
+Turn Swap Off
+关闭交换空间
+
+Olo's kernel patch, which keeps them in memory and leaves swap on, couldn't be put in: {}.
+Olo 内核补丁可在保持交换空间开启的同时让缓冲区留在内存中，但未能应用。返回的消息为“{}”。
+
+The fix turns swap off instead, now and at every start.
+修复会改为立即关闭交换空间，以后每次启动时也会关闭。
+
+The fix puts Olo's kernel patch in (olo_gpu_memory: one function of the running kernel replaced, no restart): the driver is told there's no swap for its buffers, and the computer keeps its swap for everything else.
+修复会应用 Olo 内核补丁（olo_gpu_memory），替换运行中内核的一个函数，无需重启。驱动程序无法将缓冲区移到交换空间，其他数据仍可使用交换空间。
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start; what building it needs (the kernel's headers, the compiler, make) is installed first.
+每个新内核首次启动时，服务会用几秒钟编译补丁，以后每次启动时都会加载它。编译前会安装内核头文件、编译器和 make。
+
+A service builds the patch for each new kernel at its first start (a few seconds) and loads it at every start.
+每个新内核首次启动时，服务会用几秒钟编译补丁，以后每次启动时都会加载它。
+
+Keep Graphics Memory in Memory
+将图形数据保留在内存中
+
+Windows' graphics memory is moved out to swap
+窗口的图形数据会移到交换空间
+
+No program waits for large pieces of graphics memory
+没有程序需要等待大块图形内存
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one.
+Olo 内核模块（olo_gpu_pages）已生效。Intel 图形驱动程序（xe）会使用空闲的 2 MB 内存块，如果没有就改用小块，程序绘制时无需等待。
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one; it was put in by hand, and is out again at the next start.
+Olo 内核模块（olo_gpu_pages）已生效。Intel 图形驱动程序（xe）会使用空闲的 2 MB 内存块，如果没有就改用小块，程序绘制时无需等待。此模块是手动加载的，下次启动时将不再生效。
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for).
+Olo 内核模块（olo_gpu_pages）已生效。Intel 图形驱动程序（xe）会使用空闲的 2 MB 内存块，如果没有就改用小块，程序绘制时无需等待。模块加载后，驱动程序共请求了 {} 次大块内存，从未等待。
+
+Olo's kernel module (olo_gpu_pages) is in: Intel's graphics driver (xe) takes a 2 MB piece of memory that is free and smaller ones when none is, and nothing that draws is held for one ({} large pieces asked for since it loaded, none waited for); it was put in by hand, and is out again at the next start.
+Olo 内核模块（olo_gpu_pages）已生效。Intel 图形驱动程序（xe）会使用空闲的 2 MB 内存块，如果没有就改用小块，程序绘制时无需等待。模块加载后，驱动程序共请求了 {} 次大块内存，从未等待。此模块是手动加载的，下次启动时将不再生效。
+
+Olo's kernel module (olo_gpu_pages) is in the running kernel, but the service that builds it for each kernel and loads it at every start isn't installed, or isn't this build's.
+当前内核已加载 Olo 模块（olo_gpu_pages）。负责为每个内核编译模块并在每次启动时加载它的服务未安装，或版本不符。
+
+This Olo has no olo-gpu-pages beside it to install it from.
+此版本的 Olo 缺少安装该服务所需的 olo-gpu-pages。
+
+Programs are kept from waiting for large pieces of graphics memory only until the next start
+只有在下次启动前，程序才无需等待大块图形内存
+
+Olo's kernel module, which has the driver take a large piece that is free and smaller ones when none is, is loaded only into a kernel it was checked on, and this one ({}) isn't yet: an update of Olo brings the check, and the module is in again from the start after.
+使用 Olo 内核模块时，驱动程序会使用空闲的大块内存，如果没有就改用小块。模块只在经过验证的内核上加载，此内核（{}）尚未验证。Olo 更新带来验证结果后，下次启动时会重新加载模块。
+
+Olo's kernel module would have the driver take a large piece that is free and smaller ones when none is, but with Secure Boot this kernel loads only signed modules.
+Olo 内核模块能让驱动程序在没有空闲大块内存时改用小块，但启用安全启动后，此内核只加载已签名的模块。
+
+This Olo has no olo-gpu-pages beside it to install Olo's kernel module from.
+此版本的 Olo 缺少安装内核模块所需的 olo-gpu-pages。
+
+Drawing waits for large pieces of graphics memory
+绘制时需要等待大块图形内存
+
+With memory in small pieces (a build running, a computer on for days), a window can stop drawing for up to half a second, with memory to spare. Intel's graphics driver (xe) wants each buffer's memory in 2 MB pieces, and where none is free the kernel puts one together on the thread that asked.
+编译期间或计算机连续运行几天后，内存可能分散成小块。即使空闲内存充足，窗口也可能暂停绘制长达半秒。Intel 图形驱动程序（xe）会为每个缓冲区请求 2 MB 的内存块。如果没有空闲块，内核会在发出请求的线程上凑出一块。
+
+Olo's kernel module, which has the driver take smaller pieces meanwhile, checks the kernel as it loads, and it stayed out of this one.
+Olo 内核模块能让驱动程序在此期间改用小块内存。模块在加载时检查了内核，决定不在此内核上启用。
+
+In its words: {}.
+返回的消息为“{}”。
+
+The fix loads Olo's kernel module, olo_gpu_pages, with no restart: the driver takes smaller pieces while the kernel gathers large ones.
+修复会加载 Olo 内核模块 olo_gpu_pages，无需重启。内核整理出大块内存时，驱动程序可先用小块。
+
+The module stays out of a kernel it hasn't been checked on; what building it needs (the kernel's headers, the compiler, make) is installed first.
+模块只在经过验证的内核上加载。编译前会安装内核头文件、编译器和 make。
+
+The module stays out of a kernel it hasn't been checked on.
+模块只在经过验证的内核上加载。
+
+To turn it off: {}.
+可在“{}”中关闭。
+
+Never Wait for Large Pieces
+不等待大块内存
+
+Linux finds its sound chips but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux 检测到了音频芯片，但不知道这台计算机的接线方式，因此没有配置声卡。扬声器、麦克风和耳机插孔都无法使用。
+
+Linux finds its sound chips ({}; {}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux 检测到了音频芯片（{}，{}），但不知道这台计算机的接线方式，因此没有配置声卡。扬声器、麦克风和耳机插孔都无法使用。
+
+{n} amplifiers
+other: {n} 个放大器
+
+Linux finds its sound chips ({}) but doesn't know how this computer wires them, so it makes no sound card of them: no speakers, microphones or headphone jack.
+Linux 检测到了音频芯片（{}），但不知道这台计算机的接线方式，因此没有配置声卡。扬声器、麦克风和耳机插孔都无法使用。
+
+It needs a newer kernel (and linux-firmware with this computer's speaker tuning) than there is yet: Olo Doctor offers it as soon as one comes.
+需要更新的内核和包含本机扬声器调校数据的 linux-firmware。更新发布后，Olo Doctor 会提供更新选项。
+
+A newer kernel and firmware are waiting, which may know it ({}): update the whole system in OS Updates, then restart to use the new kernel.
+已有新内核和固件（{}），可能解决此问题。请在“系统更新”中更新整个系统，然后重启以使用新内核。
+
+A newer firmware is waiting, which may know it ({}): update the whole system in OS Updates.
+已有新固件（{}），可能解决此问题。请在“系统更新”中更新整个系统。
+
+Open OS Updates
+打开系统更新
+
+A newer kernel and firmware are waiting, which may know it: the fix installs {}; restart afterwards to use the new kernel.
+新内核和固件可能解决此问题。修复会安装 {}。安装后请重启以使用新内核。
+
+A newer firmware is waiting, which may know it: the fix installs {}.
+新固件可能解决此问题。修复会安装 {}。
+
+Install Driver Updates
+安装驱动程序更新
+
+Sound plays through Bluetooth, USB and HDMI meanwhile.
+在此期间仍可通过蓝牙、USB 和 HDMI 播放声音。
+
+The built-in speakers and microphones have no driver
+内置扬声器和麦克风缺少驱动程序
