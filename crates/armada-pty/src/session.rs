@@ -15,7 +15,7 @@ use olo_sync::{Condvar, Mutex};
 
 use crate::job::{JobHandoff, JobTerm};
 use crate::proc_stats::{ProcSnapshot, ProcTable};
-use crate::pty::{HandoffEntry, PtyError, PtySpawnConfig, SpawnedPty};
+use crate::pty::{Checked, HandoffEntry, LaunchFailure, PtyError, PtySpawnConfig, SpawnedPty};
 
 /// Output/lifecycle events pushed by a [`PtySession`] to subscribed listeners.
 #[derive(Clone, Debug)]
@@ -1287,6 +1287,26 @@ fn broadcast(subs: &Mutex<Vec<mpsc::Sender<PtyEvent>>>, ev: PtyEvent) {
 /// none only wakes that thread.
 type SpawnAsk = Option<Box<dyn FnOnce(&PtyManager) + Send>>;
 
+// A rejected send leaves the request here. Once accepted, a lost reply
+// tells us nothing about whether the forking thread started a child.
+fn checked_ask<T, E>(submit: impl FnOnce(mpsc::Sender<Checked<T>>) -> Result<(), E>) -> Checked<T> {
+    let gone = || PtyError::Io(io::Error::other("the daemon isn't starting processes now"));
+    let (answer, answered) = mpsc::channel();
+    submit(answer).map_err(|_| LaunchFailure::NoFork(gone()))?;
+    answered.recv().map_err(|_| LaunchFailure::Unknown(gone()))?
+}
+
+fn checked_launch<P, G, S>(running: Option<u32>, acquire: impl FnOnce() -> Checked<(P, G)>, register: impl FnOnce(P) -> Result<S, PtyError>) -> Checked<S> {
+    if let Some(pid) = running {
+        return Err(LaunchFailure::NoFork(PtyError::Running(pid)));
+    }
+    // Keep the count through registration, including cleanup on a late collision.
+    let (pty, _untabled) = acquire()?;
+    register(pty).map_err(LaunchFailure::Unknown)
+}
+
+type UntabledCount = Arc<(Mutex<usize>, Condvar)>;
+
 /// Registry of all live PTY sessions owned by `olo-armadad`, keyed by `(tree_id, handle)`.
 pub struct PtyManager {
     sessions: Mutex<HashMap<(String, String), Arc<PtySession>>>,
@@ -1310,7 +1330,7 @@ pub struct PtyManager {
     /// hasn't put in its table yet, and what wakes whoever waits for none
     /// ([`PtyManager::wait_tabled`]): a hand-over prepared meanwhile left that terminal out,
     /// and it closed with the exec, its run hung up.
-    untabled: (Mutex<usize>, Condvar),
+    untabled: UntabledCount,
 }
 
 impl Default for PtyManager {
@@ -1323,7 +1343,7 @@ impl Default for PtyManager {
             asks,
             asked: Mutex::new(asked),
             joined: (Mutex::new(0), Condvar::new()),
-            untabled: (Mutex::new(0), Condvar::new()),
+            untabled: Arc::new((Mutex::new(0), Condvar::new())),
         }
     }
 }
@@ -1331,11 +1351,11 @@ impl Default for PtyManager {
 /// A terminal the forking thread started for another, counted in
 /// [`PtyManager::untabled`] till this is dropped: once its asker has put it in its table, or
 /// given it up.
-struct Untabled<'a>(&'a PtyManager);
+struct Untabled(UntabledCount);
 
-impl Drop for Untabled<'_> {
+impl Drop for Untabled {
     fn drop(&mut self) {
-        let (count, tabled) = &self.0.untabled;
+        let (count, tabled) = &*self.0;
         let mut n = count.lock().unwrap_or_else(|e| e.into_inner());
         *n = n.saturating_sub(1);
         if *n == 0 {
@@ -1371,24 +1391,20 @@ impl PtyManager {
         }
     }
 
-    /// `cfg` forked, and its asker answered: counted as not yet in its table
-    /// ([`Self::untabled`]) from before the answer, as no longer where nobody took it.
-    fn answer(&self, cfg: &PtySpawnConfig, answer: mpsc::Sender<Result<SpawnedPty, PtyError>>) {
-        let spawned = SpawnedPty::spawn(cfg);
-        let forked = spawned.is_ok();
-        if forked {
+    // Send the guard with the terminal. Even a successful send can go unread.
+    fn answer_checked<T>(&self, answer: mpsc::Sender<Checked<(T, Untabled)>>, spawned: Checked<T>) {
+        let reply = spawned.map(|pty| {
             *self.untabled.0.lock().unwrap_or_else(|e| e.into_inner()) += 1;
-        }
-        if answer.send(spawned).is_err() && forked {
-            drop(Untabled(self));
-        }
+            (pty, Untabled(self.untabled.clone()))
+        });
+        let _ = answer.send(reply);
     }
 
     /// Waits, `within` at most, till each terminal the forking thread started is in its
     /// table (an agent's, or a job's): before a hand-over is prepared, on the forking thread,
     /// which starts nothing meanwhile. False where one still wasn't.
     pub fn wait_tabled(&self, within: std::time::Duration) -> bool {
-        let (count, tabled) = &self.untabled;
+        let (count, tabled) = &*self.untabled;
         let n = count.lock().unwrap_or_else(|e| e.into_inner());
         let (n, _) = tabled.wait_timeout_while(n, within, |n| *n > 0).unwrap_or_else(|e| e.into_inner());
         *n == 0
@@ -1413,11 +1429,15 @@ impl PtyManager {
     /// registry holds one run of each, and one put in over another left that one going,
     /// unknown to the daemon (2026-12-08).
     pub fn spawn(&self, tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<PtySession>, PtyError> {
-        if let Some(running) = self.get(&tree_id, &handle).filter(|s| s.is_alive()) {
-            return Err(PtyError::Running(running.pid));
-        }
-        // (Counted as not in the table till this returns: `wait_tabled`.)
-        let (pty, _untabled) = self.started_by_forker(cfg)?;
+        self.spawn_checked(tree_id, handle, cfg, on_event).map_err(LaunchFailure::into_error)
+    }
+
+    fn spawn_checked(&self, tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Checked<Arc<PtySession>> {
+        let running = self.get(&tree_id, &handle).filter(|s| s.is_alive()).map(|s| s.pid);
+        checked_launch(running, || self.start_checked(cfg), |pty| self.register(tree_id, handle, cfg, on_event, pty))
+    }
+
+    fn register(&self, tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>, pty: SpawnedPty) -> Result<Arc<PtySession>, PtyError> {
         let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, (None, 0), on_event, None, None)?;
         let mut sessions = self.sessions.lock().unwrap();
         // (One started meanwhile: this one ended whole, its group with it, not kept.)
@@ -1435,17 +1455,22 @@ impl PtyManager {
 
     /// `cfg` started, by the forking thread where one has said it is: counted as not in its
     /// table till what is returned with it is dropped ([`Self::wait_tabled`]).
-    fn started_by_forker(&self, cfg: &PtySpawnConfig) -> Result<(SpawnedPty, Option<Untabled<'_>>), PtyError> {
+    fn started_by_forker(&self, cfg: &PtySpawnConfig) -> Result<(SpawnedPty, Option<Untabled>), PtyError> {
+        self.start_checked(cfg).map_err(LaunchFailure::into_error)
+    }
+
+    fn start_checked(&self, cfg: &PtySpawnConfig) -> Checked<(SpawnedPty, Option<Untabled>)> {
         match self.forker.get() {
             Some(forker) if *forker != std::thread::current().id() => {
-                let gone = || PtyError::Io(io::Error::other("the daemon isn't starting processes now"));
-                let (answer, answered) = mpsc::channel();
                 let cfg = cfg.clone();
-                self.asks.send(Some(Box::new(move |manager| manager.answer(&cfg, answer)))).map_err(|_| gone())?;
-                let pty = answered.recv().map_err(|_| gone())??;
-                Ok((pty, Some(Untabled(self))))
+                let (pty, guard) = checked_ask(|answer| {
+                    self.asks.send(Some(Box::new(move |manager| {
+                        manager.answer_checked(answer, SpawnedPty::spawn_checked(&cfg));
+                    })))
+                })?;
+                Ok((pty, Some(guard)))
             }
-            _ => SpawnedPty::spawn(cfg).map(|pty| (pty, None)),
+            _ => SpawnedPty::spawn_checked(cfg).map(|pty| (pty, None)),
         }
     }
 
@@ -1674,6 +1699,9 @@ fn read_proc_lineage(pid: u32) -> Option<(u32, u32, u32)> {
 #[cfg(test)]
 #[path = "../../armada-proto/tests/scratch/mod.rs"]
 mod scratch;
+
+#[cfg(test)]
+mod launch_tests;
 
 #[cfg(test)]
 mod tests {
