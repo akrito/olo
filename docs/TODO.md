@@ -13,6 +13,12 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **Next release (RL3, Ben, 2026-12-14 UTC).** Wait for the full
+  batch, including the Codex delivery fix. Skip the interim release.
+  The next release will be signed. Before enabling signing, wait
+  for Ben to update this computer and confirm the three public
+  fingerprints (SO1). The last unsigned release was v2026.12.13.
+
 - **A Codex progress report appears as the final answer (P1).**
   With v2026.12.13, two readers saw an idle event while the agent
   still worked. The answers arrived 193 and 211 seconds later.
@@ -19859,18 +19865,6 @@ spaces when another filter changes. Four tests, each failing on main
   only when a person presses Update or the release changes, by design;
   a failure that was only the network stays failed after the route comes
   back. Try once more when a route returns, for a network failure alone.
-- **Names for window tabs** (Ben, 2026-12-13). Rename Window… gives
-  the window a name, an optional emoji from Olo's existing picker, or
-  both. No Emoji is the default. Keep app icons unchanged. Show the
-  emoji before the name in the tab, lists, Deskbar, Twitcher, Move
-  and overview. Keep a name for this login and restore it only if a
-  unique window matches. Ben chose 13 points including the full drawing.
-  The latest design tests two colour palettes in one font. Choose
-  by the background behind the name, keeping a dark leaf on yellow
-  even in dark mode. At all five scales the three trial emoji keep
-  their shapes and the other 3,960 match the original. The earlier
-  icon pack artwork remains on the pin for comparison. No automatic
-  outline. The choice is under review.
 - **A held manual Agent Screens retry asks twice (HOST-SYNC-RETRY-TWICE,
   P3)**: a retry that starts an idle host sync worker sets
   `retry_requested` first; if a running screen holds that attempt, the
@@ -20022,6 +20016,29 @@ spaces when another filter changes. Four tests, each failing on main
   manual or existing lock. Sleep must still end temporary approvals.
   Disable Never on older hosts. Distinguish a setting omitted by an
   older client from an explicit change. Test both upgrade orders.
+- **Names for window tabs** (Ben, 2026-12-13, approved Dec 14 UTC).
+  Rename Window… accepts a name, an emoji, or both. An empty name
+  follows the app title. No Emoji is the default and clears only
+  the emoji. Run the existing picker on a worker and keep the full
+  sequence. Cancelling the picker leaves the draft unchanged.
+  Done or Return saves. Escape leaves the window unchanged.
+  - Choose one of two palettes by the colour behind the emoji. Even in
+    dark mode the seedling stays dark on yellow. Use the same shapes
+    in a 13 point square with 3 points before the text. Start with
+    the seedling, memo and house. Keep the usual colours for other
+    emoji or unknown fonts. The prototype matched all 3,960 other
+    sequences at five scales. Check the memo on white at 1×.
+    Keep the shapes free of filters and outlines. If the font cannot
+    draw a sequence, keep the choice and show just the name.
+  - Keep the app icon. Show the emoji before the name in the tab,
+    tip, Deskbar, Twitcher, Move, Tab Bundles and overview. Keep the
+    full name and latest app title in the tip. Respect Use App Names
+    Only. Keep text search and sorting unchanged. Expose the name
+    and emoji separately and read the emoji name once.
+  - Keep the choice for this login. Restore after a reload or restart
+    only for a unique app and window match. Clear it on close or
+    sign out. Leave Terminal's inner tabs and bundle names alone.
+    The approved plan and 12 pictures are on the Window names pin.
 - **The standalone Installer carries no word catalogs (P3)**:
   `apps/installer`'s build script bundles none, so it runs in English
   whatever the language. Found by builder-16.
