@@ -22765,6 +22765,9 @@ waiting for lead
 waiting for {}
 {}待ち
 
+web app
+ウェブアプリ
+
 website
 Webサイト
 

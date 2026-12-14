@@ -22865,6 +22865,9 @@ waiting for lead
 waiting for {}
 {} की प्रतीक्षा में
 
+web app
+वेब ऐप
+
 website
 वेबसाइट
 

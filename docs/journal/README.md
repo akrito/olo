@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### Palette: GNOME's Agenda beside Olo's, in Dutch
+
+*18:00* — In Dutch, the palette now lists Olo's Calendar by its Dutch name, “Agenda”. GNOME's Calendar is also “Agenda” in Dutch, so among other programs' apps it is “Agenda (GNOME)” (issue #74).
+
+![Palette: GNOME's Agenda beside Olo's, in Dutch](2026-12-14/180037-palette-gnome-s-agenda-beside-olo-s-in-dutch.png)
+
+### Deskbar: another app named like one of Olo's says where it comes from
+
+*18:00* — Other Applications ▸ Office lists GNOME's Calendar as “Calendar (GNOME)”, because Olo's Calendar is installed under the same name. Olo's apps keep their names, and both still start their own programs (issue #74).
+
+![Deskbar: another app named like one of Olo's says where it comes from](2026-12-14/180035-deskbar-another-app-named-like-one-of-olo-s-says.png)
+
 ### Find a named window in a Tab Bundle
 
 *14:23* — The seedling, memo and house distinguish three Tracker windows. Use App Names Only hides their names and emoji together.

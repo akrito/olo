@@ -22865,6 +22865,9 @@ aguardando o líder
 waiting for {}
 aguardando {}
 
+web app
+app da web
+
 website
 site
 

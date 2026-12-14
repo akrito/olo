@@ -22765,6 +22765,9 @@ waiting for lead
 waiting for {}
 等待 {}
 
+web app
+網頁應用程式
+
 website
 網站
 

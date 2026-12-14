@@ -289,6 +289,13 @@ impl DesktopEntry {
         self.exec.as_deref().is_some_and(|e| e.split_whitespace().any(|p| matches!(p.trim_matches(['"', '\'']), "%f" | "%F" | "%u" | "%U")))
     }
 
+    /// The words of its command line (`Exec`), its quotes and escapes
+    /// read as the specification says, field codes and all; empty
+    /// without one.
+    pub fn exec_words(&self) -> Vec<String> {
+        self.exec.as_deref().map(crate::open::split_exec).unwrap_or_default()
+    }
+
     /// The command line with field codes removed.
     pub fn command(&self) -> Option<String> {
         let exec = self.exec.as_ref()?;

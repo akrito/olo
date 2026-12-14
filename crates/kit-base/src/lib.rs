@@ -16,6 +16,7 @@ mod test_language;
 mod test_dir;
 
 pub mod airplay;
+pub mod app_names;
 #[cfg(target_os = "linux")]
 pub mod clipboard;
 #[cfg(not(target_os = "linux"))]
