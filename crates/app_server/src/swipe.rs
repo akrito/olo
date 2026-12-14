@@ -24,11 +24,17 @@
 //! off lands the same way: it does that when the fingers lift one by one
 //! (the last more than 100 ms after the first), which people do all the
 //! time, and taking it back then undid swipes that had plainly gone far
-//! enough.
+//! enough. While they lift one by one libinput sends no moves ([`HELD`]),
+//! so a lift that soon after the last move is judged as if it came right
+//! after it: on a tester's MacBook Pro, flicks lifted 56 and 64 ms after
+//! libinput's last move otherwise sprang back.
 //!
 //! What a swipe is for is decided once its fingers have moved [`DECIDE`]
-//! points: until then its begin is held back from the window, and sent
-//! with the way the fingers went so far if the swipe is the window's.
+//! points one way at least twice as far as the other ([`LEADS`]), or
+//! [`DECIDE_ANYWAY`] points if they set off diagonally: until then its
+//! begin is held back from the window, and sent with the way the fingers
+//! went so far if the swipe is the window's. (A tester's swipe up that
+//! set off 12 points left and 11 up switched the workspace.)
 //!
 //! While a display slides, `render::space_elements` draws its workspace's
 //! windows [`Slide::offset`] points to the side, and the workspace beside
@@ -71,6 +77,20 @@ use crate::{
 /// How far a swipe's fingers move before it is decided (points of the
 /// pointer's travel): sideways or up and down, and so whose it is.
 const DECIDE: f64 = 8.0;
+
+/// How many times further one way than the other the fingers go for a
+/// swipe to be decided at [`DECIDE`].
+const LEADS: f64 = 2.0;
+
+/// How far fingers that set off diagonally go before their swipe is
+/// decided anyway, the way they went further (points).
+const DECIDE_ANYWAY: f64 = 6.0 * DECIDE;
+
+/// How long libinput holds back a swipe's moves while its fingers lift
+/// one by one, waiting to see how many stay (its gesture switch timeout):
+/// a lift sooner than this after the last move is the fingers lifting as
+/// they went, not resting first.
+const HELD: Duration = Duration::from_millis(100);
 
 /// How far three fingers go up to bring the Overview all the way out
 /// (points of the pointer's travel), and down to put it all the way away.
@@ -214,11 +234,25 @@ impl Moves {
     /// x and y): where a flick would glide to rest, nothing if they were
     /// slow or resting.
     fn carry(&mut self, time: InputTime) -> (f64, f64) {
-        let lift = time.micros();
+        let mut lift = time.micros();
         let moves = std::mem::take(&mut self.moves);
+        // (Lifted while libinput held its moves back: as it went.)
+        if let Some(&(last, ..)) = moves.back()
+            && lift.saturating_sub(last) < HELD.as_micros() as u64
+        {
+            lift = lift.min(last + crate::momentum::STEP.as_micros() as u64);
+        }
         let speed = crate::momentum::flick(moves.iter().map(|m| (Duration::from_micros(lift.saturating_sub(m.0)), m.1, m.2)));
         speed.map_or((0.0, 0.0), |(vx, vy)| (crate::momentum::coast(vx), crate::momentum::coast(vy)))
     }
+}
+
+/// Whether a swipe whose fingers have gone `x`, `y` is decided: once one
+/// way leads, or diagonally far enough that they've shown which they
+/// meant.
+fn decided(x: f64, y: f64) -> bool {
+    let (far, most, least) = (x.hypot(y), x.abs().max(y.abs()), x.abs().min(y.abs()));
+    far >= DECIDE_ANYWAY || (far >= DECIDE && most >= LEADS * least)
 }
 
 thread_local! {
@@ -318,7 +352,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             None => None,
             Some(Swipe::Deciding { fingers, serial, time: began, dx: x, dy: y }) => {
                 let (x, y) = (x + dx, y + dy);
-                if x.hypot(y) < DECIDE {
+                if !decided(x, y) {
                     Some(Swipe::Deciding { fingers, serial, time: began, dx: x, dy: y })
                 } else {
                     let swipe = self.swipe_for(fingers, x, y);

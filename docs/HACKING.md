@@ -15854,8 +15854,10 @@ devices in a JSON file (`OLO_HEADLESS_INPUT_DEVICES`, as
 
 **Swipes switch workspaces and open the Overview** (issue #60,
 `swipe.rs`). app_server decides what a swipe is for once its fingers
-have moved 8 points (`DECIDE`), holding its begin back from the window
-until then. Sideways with the fingers Preferences gives workspaces
+have moved 8 points (`DECIDE`) one way at least twice as far as the
+other (`LEADS`), or 48 if they set off diagonally (`DECIDE_ANYWAY`: a
+tester's swipe up began 12 points left and 11 up), holding its begin
+back from the window until then. Sideways with the fingers Preferences gives workspaces
 (Touchpad & Mouse ▸ Gestures ▸ Three fingers: `workspace_swipe`, 4
 unless 3), the display under the pointer slides with them, 400 points
 of the pointer's travel to its whole width however wide it is
@@ -15880,7 +15882,10 @@ swipe began. A swipe the touchpad calls off lands the same way:
 libinput calls one off when the fingers lift one by one, the last
 more than 100 ms after the first (`DEFAULT_GESTURE_SWITCH_TIMEOUT` in
 its `evdev-mt-touchpad-gestures.c`), and taking those back, as the
-first try did, undid swipes that had plainly gone far enough. With
+first try did, undid swipes that had plainly gone far enough. While
+they lift libinput sends no moves, so a lift less than those 100 ms
+after the last move is judged as if it came right after it (`HELD`;
+flicks lifted 56 and 64 ms after it sprang back on a MacBook Pro). With
 natural swiping off (Swiping ▸ "Natural swiping",
 `TouchpadSettings::natural_swipe`, for someone used to it on a Mac)
 the workspaces go the other way, fingers to the right bringing in the

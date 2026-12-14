@@ -994,12 +994,13 @@ pub enum SyntheticEvent {
         ms: Option<u32>,
     },
     /// The swipe's fingers lifted, `ms` milliseconds after its last event
-    /// (100 unless given): a workspace being switched settles on the
-    /// nearer of the two showing, the Overview opens or closes as it is
-    /// more or less than half out. Fingers lifted within 50 ms of a move
-    /// and moving fast (0.3 points a millisecond or more) carry on as
-    /// momentum scrolling glides, and it lands where they would have come
-    /// to rest: a flick. `cancelled`: as a touchpad calls one off (the
+    /// (100 unless given, fingers that rested): a workspace being switched
+    /// settles on the nearer of the two showing, the Overview opens or
+    /// closes as it is more or less than half out. Fingers lifted less
+    /// than 100 ms after a move (libinput sends none while they lift one
+    /// by one) and moving fast (0.3 points a millisecond or more) carry on
+    /// as momentum scrolling glides, and it lands where they would have
+    /// come to rest: a flick. `cancelled`: as a touchpad calls one off (the
     /// fingers lifted one by one, or another put down); app_server's own
     /// swipes land the same either way, a window's is sent as called off.
     /// Nothing without a swipe begun.

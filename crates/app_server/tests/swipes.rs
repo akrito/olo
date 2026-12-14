@@ -76,6 +76,12 @@ impl Server {
         let (runtime, home) = (dir.path().join("r"), dir.path().join("h"));
         std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        // The workspace colours alone: the default wallpaper loads in the
+        // background, and arriving between two shots it covered the
+        // colours a test looks for (one run in two, under load).
+        let config = home.join(".config/olo");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("app_server.json"), r#"{"wallpaper":null}"#).unwrap();
         let log = dir.path().join("app_server.log");
         let mut log_file = File::create(&log).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-app-server"));
@@ -508,8 +514,8 @@ fn three_fingers_up_open_the_overview_and_down_close_it() {
 /// the Overview as a long one does, but not if they rested before
 /// lifting, and a flick back from past half stays where it began. A
 /// swipe judged by where the fingers stopped alone, a flick carried
-/// past where its swipe began, or a rest that still flicked would fail
-/// here.
+/// past where its swipe began, a rest that still flicked, or a flick lost
+/// while libinput held back its moves would fail here.
 #[test]
 fn a_flick_goes_as_far_as_a_long_swipe() {
     let server = Server::start();
@@ -539,6 +545,29 @@ fn a_flick_goes_as_far_as_a_long_swipe() {
     assert!(server.overview_shown(), "a flick up left the Overview away");
     server.swipe(quick(3, 0.0, short, 8));
     assert!(!server.overview_shown(), "a flick down left the Overview out");
+
+    // Flicked up as the fingers lifted one by one, libinput's last move
+    // 64 ms before the lift (as one of a tester's was): out all the same.
+    server.swipe(quick(3, 0.0, -short, 64));
+    assert!(server.overview_shown(), "a flick lifted finger by finger left the Overview away");
+}
+
+/// Fingers that set off diagonally go the way they turn: a tester's
+/// swipe up began 12 points left and 11 up, and switched the workspace
+/// when its first 8 points decided it. Deciding at the first 8 points
+/// whatever their way would fail here.
+#[test]
+fn a_swipe_that_sets_off_diagonally_goes_the_way_it_turns() {
+    let server = Server::start();
+    server.set_workspace_swipe(3);
+    // (The tester's moves, a report every 8 ms, lifted as they went.)
+    let mut events = vec![S::SwipeBegin { fingers: 3 }];
+    let moves = [(-5.5, -5.5), (-6.6, -5.9), (-6.3, -6.8), (-6.0, -8.1), (-5.9, -9.2), (-7.7, -12.8), (-8.4, -15.5), (-11.4, -23.1), (-8.6, -22.6), (-6.0, -19.8), (-5.9, -18.2)];
+    events.extend(moves.iter().map(|&(dx, dy)| S::SwipeMove { dx, dy, ms: Some(8) }));
+    events.push(S::SwipeEnd { cancelled: false, ms: Some(40) });
+    server.swipe(events);
+    assert_eq!(server.workspace(), 0, "a swipe up that set off diagonally switched the workspace");
+    assert!(server.overview_shown(), "a swipe up that set off diagonally left the Overview away");
 }
 
 /// The window under the pointer gets the swipes app_server doesn't use:
