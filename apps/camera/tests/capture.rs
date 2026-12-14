@@ -731,3 +731,24 @@ fn stop_keeps_the_video_when_sound_never_acknowledges_delete() {
     assert_eq!(answer["path"], to.to_str().unwrap());
     olo_video::read::Video::open(&to).expect("a finished video");
 }
+
+/// A recording without a confirmation follows the default input. Losing
+/// its last microphone must still tell the person that the video is silent.
+#[test]
+#[ignore = "live: requires app_server and olo-fakesound"]
+fn losing_the_default_microphone_warns_while_video_continues() {
+    let deadline = watch::guard();
+    let rig = Rig::new(deadline);
+    let desktop = rig.desktop(None);
+    let mut sound = Sound::start(&rig.path("sound.sock"), &[], deadline);
+    let to = rig.path("video.mp4");
+    let run = rig.start(rig.on(&desktop, &["--video", "--seconds", "120", "--to", to.to_str().unwrap()]).env("PULSE_SERVER", format!("unix:{}", sound.socket.display())));
+    let pid = run.pid();
+    rig.until_asked("the recording", |r| recorded_a_second(r, pid));
+    sound.tell("unplug fake-mic");
+    sound.until("the microphone unplugged", |line| line.contains("ended: fake-mic was unplugged"));
+    rig.until_asked("the sound loss shown", |r| r.shown(pid).iter().any(|(_, n, _)| n.contains("The sound stopped reaching the video")));
+    assert_eq!(rig.ask(pid, serde_json::json!({"invoke":"record"}))["ok"], true);
+    assert_eq!(run.answer()["path"], to.to_str().unwrap());
+    olo_video::read::Video::open(&to).expect("a finished video");
+}

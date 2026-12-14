@@ -17084,11 +17084,11 @@ recording's bubble does.
   every pixel of every frame, so it came to 25 Mbit/s. A mirrored video
   is flipped in the copy the encoder makes of each frame
   (`H264::mirror`). With no sound server it is recorded
-  without sound, and the window says why as the recording starts. When
-  the sound stops part way (an AAC encoder error, through
-  `Sound::start`'s `trouble` callback), the window says so when it
-  happens, and so it does of a loss that comes as the recording starts
-  or as it is finished after Stop. Stop finishes the file on a worker, so the window keeps
+  without sound, and the window says why as the recording starts.
+  An unconfirmed recording follows the default microphone. If the sound
+  server ends the stream or disconnects, or the AAC encoder fails, the
+  window reports the loss even during startup or after Stop. The video
+  continues without sound. Stop finishes the file on a worker, so the window keeps
   answering, and "Saving the video…" shows meanwhile. Closing the
   window or quitting right after Stop waits for the file to be finished,
   then the window goes. A photo is under way from its shutter: the

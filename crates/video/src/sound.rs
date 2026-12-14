@@ -170,18 +170,15 @@ impl Sound {
                     sh.woken.notify_one();
                 }
             };
-            // (The microphone named stays the one recorded; its loss goes
-            // to the mixer, which tells `trouble`.)
+            let sh = shared.clone();
+            let lost = move |why: String| {
+                sh.bufs.lock().unwrap_or_else(|e| e.into_inner()).lost = Some(why);
+                sh.woken.notify_one();
+            };
             let capture = match source {
-                Some(mic) if fixed => {
-                    let sh = shared.clone();
-                    let lost = move |why: String| {
-                        sh.bufs.lock().unwrap_or_else(|e| e.into_inner()).lost = Some(why);
-                        sh.woken.notify_one();
-                    };
-                    Capture::start_fixed(opening, mic, 2, name, got, lost)?
-                }
-                _ => Capture::start_cancellable(opening, source, 2, name, got)?,
+                Some(mic) if fixed => Capture::start_fixed(opening, mic, 2, name, got, lost)?,
+                None => Capture::start_default(opening, 2, name, got, lost)?,
+                Some(monitor) => Capture::start(Some(monitor), 2, name, got)?,
             };
             streams.push(capture);
         }

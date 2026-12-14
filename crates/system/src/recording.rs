@@ -238,56 +238,51 @@ enum Fixed {
     Done,
 }
 
-/// A fixed capture's sink: its samples go to `got` only while it records
-/// the source asked for, and `lost` hears once if that ends after it
-/// started.
-struct FixedSink<G, L> {
+/// Both kinds of microphone report a closed stream once. Only a
+/// confirmed microphone has a gate and must refuse a move.
+struct MicrophoneSink<G, L> {
     got: G,
     lost: Option<L>,
-    state: Arc<Mutex<Fixed>>,
+    fixed: Option<Arc<Mutex<Fixed>>>,
 }
 
-impl<G, L> FixedSink<G, L>
+impl<G, L> MicrophoneSink<G, L>
 where
     L: FnOnce(String),
 {
     fn lose(&mut self, why: &str) {
-        let mut state = self.state.lock().unwrap();
-        match &mut *state {
-            // (Lost before it started: `start_fixed` fails with the first
-            // reason.)
-            Fixed::Checking(early) => {
-                early.get_or_insert_with(|| why.to_owned());
-            }
-            Fixed::Recording => {
-                *state = Fixed::Done;
-                drop(state);
-                if let Some(lost) = self.lost.take() {
-                    lost(why.to_owned());
+        if let Some(fixed) = &self.fixed {
+            let mut state = fixed.lock().unwrap();
+            match &mut *state {
+                Fixed::Checking(early) => {
+                    early.get_or_insert_with(|| why.to_owned());
+                    return;
                 }
+                Fixed::Recording => *state = Fixed::Done,
+                Fixed::Done => return,
             }
-            Fixed::Done => {}
+        }
+        if let Some(lost) = self.lost.take() {
+            lost(why.to_owned());
         }
     }
 }
 
-impl<G, L> RecordSink for FixedSink<G, L>
+impl<G, L> RecordSink for MicrophoneSink<G, L>
 where
     G: FnMut(&[f32]) + Send + 'static,
     L: FnOnce(String) + Send + 'static,
 {
     fn write(&mut self, data: &[u8]) {
-        // (Before the source is checked, and after it is lost, nothing:
-        // never another source's sound. Only this thread ends
-        // `Recording`, so it can't end between the look and the call.)
-        let recording = matches!(*self.state.lock().unwrap(), Fixed::Recording);
-        if recording {
+        if self.lost.is_some() && self.fixed.as_ref().is_none_or(|state| matches!(*state.lock().unwrap(), Fixed::Recording)) {
             (self.got)(&floats(data));
         }
     }
 
     fn moved(&mut self, _to: &protocol::RecordStreamMovedParams) {
-        self.lose("the sound server moved the recording to another microphone");
+        if self.fixed.is_some() {
+            self.lose("the sound server moved the recording to another microphone");
+        }
     }
 
     fn killed(&mut self) {
@@ -295,7 +290,9 @@ where
     }
 
     fn uncertain(&mut self) {
-        self.lose("the sound server could not confirm the microphone");
+        if self.fixed.is_some() {
+            self.lose("the sound server could not confirm the microphone");
+        }
     }
 
     fn disconnected(&mut self) {
@@ -318,9 +315,11 @@ impl Capture {
         open(source, channels, (rate, ms), name, &CaptureStart::default(), false, move |data: &[u8]| got(&floats(data)))
     }
 
-    /// Like `start`, with cancellation while the server opens the stream.
-    pub fn start_cancellable(start: &CaptureStart, source: Option<&str>, channels: u8, name: &str, mut got: impl FnMut(&[f32]) + Send + 'static) -> Result<Capture, String> {
-        open(source, channels, (RATE, 40), name, start, false, move |data: &[u8]| got(&floats(data)))
+    /// Follow the default microphone, including moves. Report loss once
+    /// on the client thread if the server ends the stream or disconnects.
+    pub fn start_default(start: &CaptureStart, channels: u8, name: &str, got: impl FnMut(&[f32]) + Send + 'static, lost: impl FnOnce(String) + Send + 'static) -> Result<Capture, String> {
+        let sink = MicrophoneSink { got, lost: Some(lost), fixed: None };
+        open(None, channels, (RATE, 40), name, start, false, sink)
     }
 
     /// Record the source the sound server names `source` and no other,
@@ -335,7 +334,7 @@ impl Capture {
     /// client's thread runs it.
     pub fn start_fixed(start: &CaptureStart, source: &str, channels: u8, name: &str, got: impl FnMut(&[f32]) + Send + 'static, lost: impl FnOnce(String) + Send + 'static) -> Result<Capture, String> {
         let state = Arc::new(Mutex::new(Fixed::Checking(None)));
-        let sink = FixedSink { got, lost: Some(lost), state: state.clone() };
+        let sink = MicrophoneSink { got, lost: Some(lost), fixed: Some(state.clone()) };
         let mut capture = open(Some(source), channels, (RATE, 40), name, start, true, sink)?;
         // Keep an unconfirmed stream out of the normal delete path. On
         // refusal its own connection closes without waiting for the server.
