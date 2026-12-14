@@ -632,7 +632,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 continue;
             }
             let id = w.id();
-            let raw = w.title();
+            let raw = w.window_label();
             let title = if !raw.trim().is_empty() {
                 raw
             } else {
@@ -730,7 +730,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if own != from.size {
             // Keep its tab under the pointer as it returns to its own size.
             initial.x = if window.decorated() {
-                let (title, content) = (window.title(), window.content_size());
+                let (title, content) = (window.window_label(), window.content_size());
                 let mut deco = window.decoration();
                 let tab = deco.tab_layout(&title, content);
                 from.loc.x + tab.x - deco.tab_offset.clamp(0, (own.w - tab.width).max(0))

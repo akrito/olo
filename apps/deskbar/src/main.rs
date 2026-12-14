@@ -1287,9 +1287,13 @@ impl Deskbar {
     fn team_menu(&self, team: &Team) -> Menu {
         let mut m = Menu::new(&team.name);
         for w in &team.windows {
-            let title = if w.title.is_empty() { team.name.clone() } else { w.title.clone() };
+            let title = w.name.as_ref().unwrap_or(&w.title);
+            let title = if title.is_empty() { team.name.clone() } else { title.clone() };
             let label = if w.workspace != self.showing(w.output.as_deref()) { format!("{title}  ({})", w.workspace + 1) } else { title };
             m = m.item(label, format!("win:{}", w.id)).checked(w.focused).minimized(w.minimized);
+            if let Some(emoji) = &w.emoji {
+                m = m.window_emoji(emoji.clone());
+            }
         }
         // An app of ours with several windows opens another, as BeOS's
         // Deskbar offered.

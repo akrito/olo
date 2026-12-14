@@ -275,7 +275,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             if bundle.is_some_and(|b| b.contains(t.id())) {
                 continue;
             }
-            let (title, size) = (t.title(), t.content_size());
+            let (title, size) = (t.window_label(), t.content_size());
             let tab = t.decoration().tab_layout(&title, size);
             if at < f64::from(tab.x + tab.width / 2) {
                 index = i;

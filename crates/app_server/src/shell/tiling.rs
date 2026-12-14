@@ -2358,7 +2358,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         }
         let tab_x = |s: &Self, w: &WindowElement| {
             let at = s.space.element_location(w).unwrap_or_default();
-            let (title, size) = (w.title(), w.geometry().size);
+            let (title, size) = (w.window_label(), w.geometry().size);
             at.x + w.decoration().tab_layout(&title, size).x
         };
         let mut order: Vec<(i32, usize, WindowElement)> = windows.iter().enumerate().map(|(z, w)| (tab_x(self, w), windows.len() - z, w.clone())).collect();
@@ -2370,7 +2370,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             let own = self.own_frame(w).unwrap_or_default().size;
             // Its tab as wide as its title wants (as on a wide window).
             let tab = {
-                let title = w.title();
+                let title = w.window_label();
                 let mut d = w.decoration();
                 d.tab_offset = 0;
                 d.tab_layout(&title, Size::from((area.size.w, 1))).width
@@ -2448,7 +2448,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let tabs: Vec<i32> = rolled
             .iter()
             .map(|w| {
-                let (title, content) = (w.title(), w.inner_size(cell.size));
+                let (title, content) = (w.window_label(), w.inner_size(cell.size));
                 let mut d = w.decoration();
                 d.tab_offset = 0;
                 d.tab_layout(&title, content).width

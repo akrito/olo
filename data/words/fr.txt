@@ -29964,3 +29964,24 @@ Pour verrouiller l’écran maintenant, choisissez « Verrouiller l’écran �
 
 Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
 Olo donne votre mot de passe à sudo dans Terminal. Les personnes et les agents peuvent déverrouiller Mots de passe et utiliser op sans confirmation. Une notification silencieuse signale chaque utilisation. L’autorisation prend fin à l’expiration du délai, au verrouillage de l’écran ou à la mise en veille.
+
+Rename Window
+Renommer la fenêtre
+
+Rename Window…
+Renommer la fenêtre…
+
+No Emoji
+Sans emoji
+
+Choose Emoji…
+Choisir un emoji…
+
+Change Emoji…
+Changer d’emoji…
+
+Leave the name empty to use the app’s title.
+Laissez le nom vide pour utiliser le titre de l’application.
+
+Couldn’t rename this window.
+Impossible de renommer cette fenêtre.

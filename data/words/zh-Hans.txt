@@ -29682,3 +29682,24 @@ Choose Lock Screen in Deskbar to lock the screen now.
 
 Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
 Olo 会在终端中将密码提供给 sudo，并允许用户和智能体无需确认即可解锁“密码”和使用 op。每次使用都会显示静默通知。时间到、屏幕锁定或电脑进入睡眠时，授权就会结束。
+
+Rename Window
+重命名窗口
+
+Rename Window…
+重命名窗口…
+
+No Emoji
+无表情符号
+
+Choose Emoji…
+选择表情符号…
+
+Change Emoji…
+更换表情符号…
+
+Leave the name empty to use the app’s title.
+将名称留空即可使用应用的窗口标题。
+
+Couldn’t rename this window.
+无法重命名此窗口。

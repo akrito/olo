@@ -395,7 +395,8 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
                 None => (w.app_id.clone(), None),
             },
         };
-        let mut item = Item::new(Kind::Window, w.title.clone(), Action::Activate(w.id)).subtitle(app.clone()).keywords(format!("window switch {app}"));
+        let keywords = if w.name.is_some() { format!("window switch {app} {}", w.title) } else { format!("window switch {app}") };
+        let mut item = Item::new(Kind::Window, w.name.as_ref().unwrap_or(&w.title).clone(), Action::Activate(w.id)).subtitle(app.clone()).keywords(keywords);
         item.icon = icon.or(Some("application".into()));
         items.push(item);
     }

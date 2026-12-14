@@ -21,7 +21,8 @@
 //! `olo-emoji-picker --pick` is for an app that asks for an emoji (a
 //! reaction, in Telegram or Phone: React ▸ Other…): a copy of its own,
 //! shown at once, that prints the one picked (and a newline) and ends,
-//! or ends with nothing printed if it's put away.
+//! or ends with nothing printed if it's put away. With `--window-name`
+//! it previews the window colours on each cell's own background.
 
 mod ai;
 mod data;
@@ -929,8 +930,11 @@ impl Picker {
                             // with its neighbours: one drawn smaller to fit
                             // sits lower.)
                             olo_kit::review::own_grid(g, b);
-                            let size = emoji_size(f32::from(style::text_width(cell.text.clone(), EMOJI, font.clone())));
-                            style::label(g, b.center().x, mid, Align::Center, cell.text.clone(), size, font.clone(), c(p.document_text));
+                            let fill = if i == selected { p.list_selected_background } else { p.document_background };
+                            if !window_preview(g, point(b.center().x, mid), &cell.text, EMOJI, fill) {
+                                let size = emoji_size(f32::from(style::text_width(cell.text.clone(), EMOJI, font.clone())));
+                                style::label(g, b.center().x, mid, Align::Center, cell.text.clone(), size, font.clone(), c(p.document_text));
+                            }
                             let name = cell.emoji.map_or("Emoji", |e| self.all[e].name());
                             g.agent(agent::Node {
                                 role: "Button",
@@ -965,7 +969,9 @@ impl Picker {
         // (Flush with the well's edge above, as the tabs and the cells.)
         let big_box = Bounds { origin: point(status.left(), status.top()), size: size(px(BIG_BOX), status.size.height) };
         olo_kit::review::container(g, big_box);
-        if let Some(big) = &big {
+        if let Some(big) = &big
+            && !window_preview(g, point(big_box.center().x, mid), big, BIG, p.panel_background)
+        {
             let size = fitted(f32::from(style::text_width(big.clone(), BIG, font.clone())), BIG, BIG_BOX);
             style::label(g, big_box.center().x, mid, Align::Center, big.clone(), size, font.clone(), c(p.panel_text));
         }
@@ -1216,10 +1222,21 @@ fn capitalised(name: &str) -> String {
 /// Picking for an app (`--pick`): what's chosen is printed, not put in.
 static PICKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+// A window picker runs in its own process. Other pickers keep the usual
+// text glyphs, as does this one for any other font or sequence.
+static WINDOW_COLOURS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn window_preview(g: &mut Painter, centre: Point<Pixels>, text: &SharedString, side: f32, fill: [u8; 4]) -> bool {
+    WINDOW_COLOURS.load(Ordering::Acquire)
+        && olo_emoji::WindowBackground::has_colours(text)
+        && olo_kit::window_emoji::paint(g, centre, text, side, fill) == olo_kit::window_emoji::Drawn::Painted
+}
+
 fn main() {
     olo_crash::install();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let pick = args.iter().any(|a| a == "--pick");
+    let window_name = pick && args.iter().any(|a| a == "--window-name");
     PICKING.store(pick, Ordering::Relaxed);
     if !pick && instance::forward(APP_ID, &args) {
         return;
@@ -1235,6 +1252,9 @@ fn main() {
         let _ = std::thread::Builder::new().name("emoji-load".into()).spawn(move || {
             // (The colour font as the picker reads it, else as the kit draws
             // it (a bitmap one), else what the others draw whole.)
+            if window_name && olo_emoji::ColorFont::system().is_some_and(olo_emoji::ColorFont::has_window_palette) {
+                WINDOW_COLOURS.store(true, Ordering::Release);
+            }
             let (colour, draws) = data::how_drawn(data::font_check(), data::colour_check, data::fallback_check);
             proxy.send(Found::Drawn(data::Drawn::early(colour, &draws)));
             let all = data::load(&draws);

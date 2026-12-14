@@ -26,7 +26,6 @@ use smithay::{
         tablet::{TabletDescriptor, TabletSeatTrait},
         touch::{DownEvent, UpEvent},
     },
-    output::Scale,
     reexports::{wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1, wayland_server::protocol::wl_pointer},
     utils::{Logical, Point, SERIAL_COUNTER as SCOUNTER, Serial, Transform},
     wayland::{
@@ -1121,7 +1120,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             if let Some((window, at)) = self.window_under(location).map(|(w, p)| (w.clone(), p)) {
                 if window.has_bundle() {
                     use crate::shell::deco::Part;
-                    let hit = window.decoration().hit(&window.title(), window.content_size(), location - at.to_f64());
+                    let hit = window.decoration().hit(&window.window_label(), window.content_size(), location - at.to_f64());
                     match hit {
                         Part::Bundle => return,
                         Part::Tab | Part::Close | Part::Zoom => self.expose_bundle_window(&window),
@@ -1864,7 +1863,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
                     let current_scale = output.current_scale().fractional_scale();
                     let new_scale = current_scale + 0.25;
-                    output.change_current_state(None, None, Some(Scale::Fractional(new_scale)), None);
+                    self.set_output_scale(&output, new_scale, None);
 
                     crate::shell::fixup_positions(&mut self.space, &self.settings.display, self.pointer.current_location());
                     self.backend_data.reset_buffers(&output);
@@ -1875,7 +1874,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
                     let current_scale = output.current_scale().fractional_scale();
                     let new_scale = f64::max(1.0, current_scale - 0.25);
-                    output.change_current_state(None, None, Some(Scale::Fractional(new_scale)), None);
+                    self.set_output_scale(&output, new_scale, None);
 
                     crate::shell::fixup_positions(&mut self.space, &self.settings.display, self.pointer.current_location());
                     self.backend_data.reset_buffers(&output);
@@ -2341,7 +2340,7 @@ impl AnvilState<UdevData> {
                     if let Some(output) = output {
                         let (output_location, scale) = (self.space.output_geometry(&output).unwrap().loc, output.current_scale().fractional_scale());
                         let new_scale = scale + 0.25;
-                        output.change_current_state(None, None, Some(Scale::Fractional(new_scale)), None);
+                        self.set_output_scale(&output, new_scale, None);
 
                         let rescale = scale / new_scale;
                         let output_location = output_location.to_f64();
@@ -2368,7 +2367,7 @@ impl AnvilState<UdevData> {
                     if let Some(output) = output {
                         let (output_location, scale) = (self.space.output_geometry(&output).unwrap().loc, output.current_scale().fractional_scale());
                         let new_scale = f64::max(1.0, scale - 0.25);
-                        output.change_current_state(None, None, Some(Scale::Fractional(new_scale)), None);
+                        self.set_output_scale(&output, new_scale, None);
 
                         let rescale = scale / new_scale;
                         let output_location = output_location.to_f64();

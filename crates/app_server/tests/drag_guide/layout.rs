@@ -136,3 +136,152 @@ fn closed_tiles_keep_their_places_without_writing_titles() {
     });
     assert_eq!(returned, before, "{tiles}");
 }
+
+fn rename(server: &TestServer, id: u64, name: &str, emoji: Option<&str>) -> Reply {
+    server.request(&Request::RenameWindow { id, name: name.into(), emoji: emoji.map(str::to_owned) })
+}
+
+fn named(server: &TestServer, title: &str) -> WindowInfo {
+    server.list_windows().into_iter().find(|w| w.title == title).expect("window by its app title")
+}
+
+#[test]
+fn window_name_and_emoji_can_change_independently_of_the_app_title() {
+    let server = TestServer::start("2560x1600");
+    let (mut w, _) = open(&server, "First", None);
+    let first = named(&server, "First");
+    let id = first.id;
+    let width = first.tab_frame.unwrap().width;
+    // Wait on a separate connection without asking for the window list.
+    let client = olo_protocol::Client::connect_to(&server.ipc_socket).unwrap().answers_within(HANG_GUARD);
+    let mut changes = client.into_events_of(&[olo_protocol::EventKind::Windows]).unwrap();
+    let longest = "🌱".repeat(200);
+    assert_eq!(rename(&server, id, &longest, Some("🏠")), Reply::Ok);
+    assert!(changes.any(|event| matches!(event.unwrap(), olo_protocol::Event::WindowsChanged { windows }
+        if windows.iter().any(|w| w.id == id && w.name.as_ref() == Some(&longest) && w.emoji.as_deref() == Some("🏠")))));
+    drop(changes);
+    // ListWindows gives agents the hit area of the outer tab.
+    assert!(find_win(&server, id).tab_frame.unwrap().width > width);
+    assert!(matches!(rename(&server, id, &format!("{longest}a"), None), Reply::Error { .. }));
+    assert_eq!(find_win(&server, id).name, Some(longest));
+    assert_eq!(rename(&server, id, "", None), Reply::Ok);
+    assert_eq!(find_win(&server, id).tab_frame.unwrap().width, width);
+    for emoji in ["👩🏽‍💻", "🇯🇵", "❤️", "🫱🏻‍🫲🏿"] {
+        assert_eq!(rename(&server, id, "  Garden  ", Some(emoji)), Reply::Ok);
+        let info = find_win(&server, id);
+        assert_eq!((info.title.as_str(), info.name.as_deref(), info.emoji.as_deref()), ("First", Some("Garden"), Some(emoji)));
+    }
+    assert_eq!(server.request(&Request::Minimize { id }), Reply::Ok);
+    w.toplevel.set_title("Second".into());
+    w.sync("app changed the title");
+    for (name, emoji) in [("New\nline", None), ("Wrong", Some("🌱🏠")), ("Wrong", Some("x"))] {
+        assert!(matches!(rename(&server, id, name, emoji), Reply::Error { .. }));
+    }
+    let info = named(&server, "Second");
+    assert!(info.minimized);
+    assert_eq!((info.id, info.name.as_deref(), info.emoji.as_deref()), (id, Some("Garden"), Some("🫱🏻‍🫲🏿")));
+    assert_eq!(rename(&server, id, "Garden", None), Reply::Ok);
+    let info = find_win(&server, id);
+    assert_eq!((info.name.as_deref(), info.emoji), (Some("Garden"), None));
+    assert_eq!(rename(&server, id, "", Some("🌱")), Reply::Ok);
+    let info = find_win(&server, id);
+    assert_eq!((info.name, info.emoji.as_deref()), (None, Some("🌱")));
+    assert_eq!(rename(&server, id, "", None), Reply::Ok);
+    let plain = serde_json::to_value(find_win(&server, id)).unwrap();
+    assert_eq!(plain["title"], "Second");
+    assert!(plain.get("name").is_none() && plain.get("emoji").is_none());
+    let old: WindowInfo = serde_json::from_value(plain).unwrap();
+    assert!(old.name.is_none() && old.emoji.is_none());
+}
+
+#[test]
+fn window_names_return_only_with_a_unique_app_and_key() {
+    let settings = Some(r#"{"tiling":{"ungrouped_apps":["olo.test.layout"]}}"#);
+    let mut first = TestServer::launch("2560x1600", settings, Some(b"[]"), None);
+    let (_a, _) = open(&first, "Alpha", Some("one"));
+    let (_b, _) = open(&first, "Beta", Some("two"));
+    let (_c, _) = open(&first, "Gamma", None);
+    let (_d, _) = open(&first, "Delta", Some("two"));
+    let (_e, _) = open(&first, "Before restart", Some("three"));
+    assert_eq!(rename(&first, named(&first, "Before restart").id, "Calendar", Some("🏠")), Reply::Ok);
+    for title in ["Alpha", "Beta", "Gamma"] {
+        let id = named(&first, title).id;
+        assert_eq!(rename(&first, id, "Private name", Some("📝")), Reply::Ok);
+        assert_eq!(find_win(&first, id).name.as_deref(), Some("Private name"));
+    }
+    let saved = std::fs::read(save(&mut first)).unwrap();
+    let text = std::str::from_utf8(&saved).unwrap();
+    assert_eq!(text.matches("Private name").count(), 1);
+    assert!(!text.contains("Alpha"));
+    assert!(!std::fs::read_to_string(first.guard.dir.join("layout.log")).unwrap().contains("Private name"));
+
+    // One window's process has exited. Use a PID outside Linux's range
+    // so the server can only match that window as a restarted app.
+    let mut places: Vec<Value> = serde_json::from_slice(&saved).unwrap();
+    places.iter_mut().find(|p| p["key"] == "three").unwrap()["pid"] = json!(i32::MAX);
+    let next = TestServer::launch("2560x1600", settings, Some(&serde_json::to_vec(&places).unwrap()), None);
+    let (mut restarted, _) = open(&next, "After restart", Some("three"));
+    let info = named(&next, "After restart");
+    assert_eq!((info.name.as_deref(), info.emoji.as_deref()), (Some("Calendar"), Some("🏠")));
+    for key in ["other", "three"] {
+        restarted.app.tags.as_ref().unwrap().set_toplevel_tag(&restarted.toplevel, format!("restore:{key}"));
+        restarted.sync("window changed its restore key");
+        let info = find_win(&next, info.id);
+        assert!(info.name.is_none() && info.emoji.is_none());
+    }
+    let _other = DragWindow::open_with_key(&next, "Other", "olo.other", 180, 120, Some("one"));
+    let (_b, _) = open(&next, "Beta", Some("two"));
+    let (_c, _) = open(&next, "Gamma", None);
+    for title in ["Other", "Beta", "Gamma"] {
+        let info = named(&next, title);
+        assert!(info.name.is_none() && info.emoji.is_none());
+    }
+    let (_a, _) = open(&next, "Different", Some("one"));
+    let info = named(&next, "Different");
+    assert_eq!((info.name.as_deref(), info.emoji.as_deref()), (Some("Private name"), Some("📝")));
+    // The twin sets its app ID and key before its first surface commit.
+    // The window that returned is now parked, outside the visible space.
+    assert_eq!(next.request(&Request::Minimize { id: info.id }), Reply::Ok);
+    let (_twin, _) = open(&next, "Twin", Some("one"));
+    for title in ["Different", "Twin"] {
+        let info = named(&next, title);
+        assert!(info.name.is_none() && info.emoji.is_none());
+    }
+}
+
+#[test]
+fn a_window_name_survives_a_reconnect_but_never_a_close() {
+    let server = TestServer::start("2560x1600");
+    let (w, _) = open(&server, "First", Some("doc"));
+    let first = named(&server, "First").id;
+    assert_eq!(rename(&server, first, "Notes", Some("📝")), Reply::Ok);
+    drop(w);
+    wait_until(&server, &mut [], "client disconnected", |s| s.list_windows().is_empty().then_some(()));
+    let (w, _) = open(&server, "Second", Some("doc"));
+    assert!(matches!(rename(&server, first, "Too late", None), Reply::Error { .. }));
+    let info = named(&server, "Second");
+    assert_eq!((info.name.as_deref(), info.emoji.as_deref()), (Some("Notes"), Some("📝")));
+    assert_eq!(server.request(&Request::Close { id: info.id }), Reply::Ok);
+    drop(w);
+    wait_until(&server, &mut [], "close request followed by disconnect", |s| s.list_windows().is_empty().then_some(()));
+    let (mut w, _) = open(&server, "Third", Some("doc"));
+    let info = named(&server, "Third");
+    assert!(info.name.is_none() && info.emoji.is_none());
+    assert_eq!(rename(&server, info.id, "Notes", Some("📝")), Reply::Ok);
+    assert_eq!(server.request(&Request::Minimize { id: info.id }), Reply::Ok);
+    w.sync("acknowledge the minimize configure before closing");
+    if let Some(deco) = w._deco.take() {
+        deco.destroy();
+    }
+    w.toplevel.destroy();
+    w.xdg_surface.destroy();
+    w.surface.destroy();
+    w.sync("app closed its own window");
+    assert!(matches!(rename(&server, info.id, "Gone", None), Reply::Error { .. }));
+    // The saved placement can still minimize the new window. A parked
+    // window appears in the list without a frame.
+    let _new = DragWindow::open_with_key(&server, "Fourth", "olo.test.layout", 180, 120, Some("doc"));
+    let info = named(&server, "Fourth");
+    assert!(info.minimized);
+    assert!(info.name.is_none() && info.emoji.is_none());
+}

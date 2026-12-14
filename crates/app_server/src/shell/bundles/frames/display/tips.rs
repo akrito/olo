@@ -30,19 +30,21 @@ impl Tip {
         let Some(done) = scene.pictures.get() else { return };
         let scale = scene.scale;
         let top = (deco::content_offset().y as f64 * scale).round() as i32;
+        let mut mark = Default::default();
         let (y, h, text) = match self.at {
             At::Tab if done.tab_cut => (0, top, scene.panel.name.clone()),
             At::Heading if done.cuts.heading => (top + scene.layout.heading.y, scene.layout.heading.h, scene.panel.name.clone()),
             At::Row(id) if done.cuts.rows.contains(&id) => {
                 let Some((_, area, _)) = scene.layout.rows.iter().find(|r| r.0 == id) else { return };
                 let Some(row) = scene.panel.rows.iter().find(|r| r.id == id) else { return };
+                mark = row.mark.clone();
                 let value = format!("{}  ·  {}", row.name, row.app).replace(char::is_control, " ");
                 (top + area.y, area.h, value)
             }
             _ => return,
         };
         let max_w = self.screen.w - 2 * self.margin;
-        if let Some(pm) = crate::tabtip::bundle_plate(&theme::palette(), &text, max_w, self.screen.h - 2 * self.margin, scale) {
+        if let Some(pm) = crate::tabtip::bundle_plate(&theme::palette(), &text, &mark, max_w, self.screen.h - 2 * self.margin, scale) {
             let _ = self.picture.set((y, h, twitcher::gpu(&pm)));
         }
     }

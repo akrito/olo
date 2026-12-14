@@ -29960,3 +29960,24 @@ Kies ‘Vergrendelscherm’ in Deskbar om het scherm nu te vergrendelen.
 
 Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
 Olo geeft sudo in Terminal uw wachtwoord. Mensen en agents mogen zonder bevestiging Wachtwoorden ontgrendelen en op gebruiken. Elk gebruik geeft een stille melding. De toestemming eindigt als de tijd om is, het scherm vergrendelt of de computer in de sluimerstand gaat.
+
+Rename Window
+Venster hernoemen
+
+Rename Window…
+Venster hernoemen…
+
+No Emoji
+Geen emoji
+
+Choose Emoji…
+Emoji kiezen…
+
+Change Emoji…
+Emoji wijzigen…
+
+Leave the name empty to use the app’s title.
+Laat de naam leeg om de titel van de app te gebruiken.
+
+Couldn’t rename this window.
+De naam van dit venster kon niet worden gewijzigd.

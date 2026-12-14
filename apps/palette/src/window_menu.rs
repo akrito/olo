@@ -14,6 +14,8 @@
 //! windows, as Deskbar's Close All does, under the profile's keys for
 //! every app's Close and Quit (⌘W and ⌘Q on a Mac).
 
+mod rename;
+
 use std::path::PathBuf;
 
 use olo_kit::{
@@ -57,6 +59,7 @@ pub struct Facts {
     tabs: Option<TabMenu>,
     pub ask: Ask,
     pub title: String,
+    draft: rename::Draft,
     /// The window's workspace, and how many there are (each display has
     /// its own), and the number its display goes by among several ("D1").
     pub workspace: u32,
@@ -81,7 +84,7 @@ pub struct Facts {
     pub grouped: bool,
     /// Its app's other windows it can go in with (Move to Window: one for
     /// each group, not its own, where it shows), by title.
-    pub windows: Vec<(u64, String)>,
+    pub windows: Vec<(u64, String, Option<String>)>,
     /// Auto-tiling, or Focus, is its display's mode, and whether it
     /// floats over the tiles (or Focus's window) there.
     pub auto: bool,
@@ -228,7 +231,10 @@ pub fn learn(ask: Ask, proxy: Proxy) {
             .filter(|o| o.output == w.output && o.workspace == w.workspace)
             .filter(|o| w.group.is_none() || o.group != w.group)
             .filter(|o| o.group.is_none_or(|g| seen.insert(g)))
-            .map(|o| (o.id, if o.title.is_empty() { o.app_id.clone() } else { o.title.chars().take(60).collect() }))
+            .map(|o| {
+                let title = o.name.as_ref().unwrap_or(&o.title);
+                (o.id, if title.is_empty() { o.app_id.clone() } else { title.chars().take(60).collect() }, o.emoji.clone())
+            })
             .collect();
         let path = match (w.pid, w.surface) {
             (Some(pid), Some(surface)) if w.app_id != "olo.tracker" => olo_kit::commands::path(pid as u32, surface),
@@ -247,11 +253,12 @@ pub fn learn(ask: Ask, proxy: Proxy) {
         let screens = (w.kept && olo_kit::moving::menus_offer()).then(olo_kit::moving::screens);
         let airplay = olo_protocol::airplay::paired();
         let tabs = if grouped { tabs(&mut c, &ask) } else { None };
-        let connection = tabs.is_some().then_some(c);
+        let connection = Some(c);
         let facts = Facts {
             tabs,
             ask,
             title: w.title,
+            draft: rename::Draft { name: w.name.unwrap_or_default(), emoji: w.emoji },
             workspace: w.workspace,
             workspaces,
             display,
@@ -498,7 +505,17 @@ pub fn build(f: &Facts) -> Menu {
         moves = in_group(moves, "previous-display", "Previous Display");
     }
     let screens = f.screens.as_ref().map(|screens| Menu::agent_screens("Agent Screen", screens, ""));
-    let windows = (!f.windows.is_empty()).then(|| Menu::move_to_window("Another Window", f.windows.iter().map(|(id, title)| (title.clone(), format!("window-to:{id}")))));
+    let destinations = |title: &'static str, command: &str| {
+        let mut menu = Menu::new(title);
+        for (id, label, emoji) in &f.windows {
+            menu = menu.item(label.clone(), format!("{command}:{id}"));
+            if let Some(mark) = emoji {
+                menu = menu.window_emoji(mark.clone());
+            }
+        }
+        menu.sorted()
+    };
+    let windows = (!f.windows.is_empty()).then(|| destinations("Another Window", "window-to"));
     if screens.is_some() || windows.is_some() {
         moves = moves.separator();
     }
@@ -508,7 +525,7 @@ pub fn build(f: &Facts) -> Menu {
     if let Some(windows) = windows {
         moves = moves.submenu(windows);
         if f.grouped {
-            moves = moves.submenu(Menu::move_to_window("Its Group to Another Window", f.windows.iter().map(|(id, title)| (title.clone(), format!("group-to:{id}")))));
+            moves = moves.submenu(destinations("Its Group to Another Window", "group-to"));
         }
     }
     m = m.submenu(moves);
@@ -530,9 +547,7 @@ pub fn build(f: &Facts) -> Menu {
         // As ⌘-dragging its tab out of the group does.
         m = tab_items(m.item("Remove from Group", "ungroup"), f);
     }
-    if f.path.is_some() || f.grouped {
-        m = m.separator();
-    }
+    m = m.item("Rename Window…", "rename-window").separator();
     // The app's own Close and Quit, as its keys press them.
     // (A literal label is shown in the person's words by the menu, a made
     // one as it is: `english`, then, its English.)
@@ -815,6 +830,7 @@ fn choose_tabs(mut c: Client, choice: TabChoice) {
 /// the layer: elsewhere on the screen).
 pub struct Layer {
     connection: Option<Client>,
+    draft: rename::Draft,
     window: u64,
     /// The window's title, naming it where it's shown (Deskbar's tray).
     title: String,
@@ -841,6 +857,7 @@ impl View for Layer {
             LayerMsg::Pop => {
                 let Some(menu) = self.menu.take() else { return };
                 let (target, app, path, title) = (self.window, self.app.clone(), self.path.clone(), self.title.clone());
+                let draft = self.draft.clone();
                 let gone = cx.messenger();
                 let connection = std::cell::RefCell::new(self.connection.take());
                 self.popup = menu::context_menu_then(
@@ -848,6 +865,11 @@ impl View for Layer {
                     menu,
                     self.at,
                     move |cmd, _| match (&path, olo_protocol::airplay::menu_command(cmd)) {
+                        _ if cmd == "rename-window" => {
+                            if let Some(c) = connection.take() {
+                                rename::open(c, target, draft.clone());
+                            }
+                        }
                         (Some(path), _) if cmd == tracker::COMMAND => {
                             if let Err(e) = tracker::open(path) {
                                 tracing::warn!("couldn't show {} in Tracker: {e}", path.display());
@@ -905,6 +927,7 @@ pub fn open(Learned { facts, connection }: Learned) -> WindowHandle<Layer> {
         cx.send(LayerMsg::Pop);
         Layer {
             connection,
+            draft: facts.draft.clone(),
             window: facts.ask.window,
             title: facts.title.clone(),
             app: facts.app.clone(),
@@ -934,6 +957,7 @@ mod tests {
             tabs: Some(TabMenu::Bundle { count: 3, outside: vec![], put: None }),
             ask,
             title: "Notes".into(),
+            draft: Default::default(),
             workspace: 1,
             workspaces: 3,
             displays: 2,
@@ -943,7 +967,7 @@ mod tests {
             scratch: false,
             beside: vec![(9, "StyledEdit — Untitled 1".into())],
             grouped: true,
-            windows: vec![(12, "Notes 2".into())],
+            windows: vec![(12, "Notes 2".into(), Some("📝".into()))],
             auto: false,
             focus: false,
             floating: false,
@@ -996,7 +1020,7 @@ mod tests {
                 || c.strip_prefix("group-to:").is_some_and(|id| id.parse::<u64>().is_ok())
                 || c.strip_prefix("app-workspace:").is_some_and(|n| n == "none" || n.parse::<u32>().is_ok())
                 || (c.starts_with("app-pin:") && (*c == "app-pin:none" || pin_of(c).is_some()))
-                || ["bundle", "send-to-back", "on-top", "close", "close-others", "close-all", "hide-others", "hide-all", "quit-all", "ungroup", "float", "float-group", "unfloat", tracker::COMMAND]
+                || ["rename-window", "bundle", "send-to-back", "on-top", "close", "close-others", "close-all", "hide-others", "hide-all", "quit-all", "ungroup", "float", "float-group", "unfloat", tracker::COMMAND]
                     .contains(&c.as_str());
             assert!(known, "{c}");
         }
@@ -1135,6 +1159,15 @@ mod tests {
         fn within<'a>(menu: &'a Menu, title: &str) -> &'a Menu {
             menu.items.iter().find_map(|i| if let menu::MenuItem::Submenu(s) = i { (s.title == title).then_some(s) } else { None }).unwrap_or_else(|| panic!("no {title} menu"))
         }
+        let mut destinations = facts.clone();
+        destinations.windows.push((14, "Notes 10".into(), Some("🌱".into())));
+        let menu = build(&destinations);
+        let names = within(within(&menu, "Move"), "Another Window");
+        let rows: Vec<_> = names.items.iter().filter_map(|item| match item {
+            menu::MenuItem::Action(a) => Some((a.label.as_ref(), a.window_emoji.as_ref().map(|s| s.as_str()), a.command.as_ref())),
+            _ => None,
+        }).collect();
+        assert_eq!(rows, [("Notes 2", Some("📝"), "window-to:12"), ("Notes 10", Some("🌱"), "window-to:14")]);
         let own_space = |f: &Facts| {
             within(&build(f), "Pin").items.iter().find_map(|i| match i {
                 menu::MenuItem::Action(a) if a.command.starts_with("app-workspace:") => Some((a.label.to_string(), a.command.to_string(), a.checked)),
@@ -1297,7 +1330,7 @@ mod tests {
                 _ => "—".to_owned(),
             })
             .collect();
-        assert_eq!(tops, ["Hide ▸", "Roll Up", "Send to Back", "—", "Zoom ▸", "Tile ▸", "—", "Pin ▸", "Move ▸", "Show ▸", "—", "Remove from Group", "Bundle 3 Tabs", "—", "Close ▸", "Quit Gedit"]);
+        assert_eq!(tops, ["Hide ▸", "Roll Up", "Send to Back", "—", "Zoom ▸", "Tile ▸", "—", "Pin ▸", "Move ▸", "Show ▸", "—", "Remove from Group", "Bundle 3 Tabs", "Rename Window…", "—", "Close ▸", "Quit Gedit"]);
         assert_eq!(said(within(&menu, "Zoom")).iter().map(|(l, ..)| l.as_str()).collect::<Vec<_>>(), ["Zoom", "Zoom Vertically", "Zoom Horizontally", "Back to Its Own Size"]);
         assert_eq!(said(within(&menu, "Show")).iter().map(|(l, ..)| l.as_str()).collect::<Vec<_>>(), ["Always on Top", "On All Workspaces", "In the Scratchpad"]);
         // Zoom's others have the keys that begin with its chord.

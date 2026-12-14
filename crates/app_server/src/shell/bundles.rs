@@ -469,6 +469,7 @@ fn name_of(app: &str, resolve: impl FnOnce(&str) -> String) -> String {
 /// Only the permitted strings reach filtering, sorting, tips and speech.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
+    pub(crate) mark: crate::window_name::Mark,
     pub id: u64,
     pub app_id: String,
     pub app: String,
@@ -476,18 +477,19 @@ pub struct Row {
 }
 
 impl Bundle {
-    pub fn rows(&self, frame: &Frame, session: &Session, resolve: impl Fn(&str) -> String, title: impl Fn(u64) -> String) -> Vec<Row> {
+    pub(crate) fn rows(&self, frame: &Frame, session: &Session, resolve: impl Fn(&str) -> String, title: impl Fn(u64) -> (String, crate::window_name::Mark)) -> Vec<Row> {
         let mut rows = Vec::with_capacity(self.count());
         for t in frame.tabs.iter().filter(|t| self.contains(t.id) && t.keep_out.is_none()) {
-            let mut name = String::new();
-            if !self.app_only && !session.masked.contains(&t.app) {
-                name = title(t.id);
-            }
+            let (mut name, mark) = if !self.app_only && !session.masked.contains(&t.app) {
+                title(t.id)
+            } else {
+                Default::default()
+            };
             if name.is_empty() {
                 name = tr!("Window {}", self.places[&t.id]);
             }
             let app = name_of(&t.app, &resolve);
-            rows.push(Row { id: t.id, app_id: t.app.clone(), app, name });
+            rows.push(Row { id: t.id, app_id: t.app.clone(), app, name, mark });
         }
         let mut first = BTreeMap::new();
         let mut duplicates = BTreeSet::new();
@@ -634,7 +636,7 @@ mod tests {
         bundle.sync(&now, &mut session);
         bundle.put(&now, 9).unwrap();
         let labels = |rows: Vec<Row>| rows.into_iter().map(|r| r.name).collect::<Vec<_>>();
-        assert_eq!(labels(bundle.rows(&now, &session, name, |_| "sam / Blue".to_owned())), ["sam / Blue (3)", "sam / Blue (1)", "sam / Blue (4)"]);
+        assert_eq!(labels(bundle.rows(&now, &session, name, |_| ("sam / Blue".to_owned(), Default::default()))), ["sam / Blue (3)", "sam / Blue (1)", "sam / Blue (4)"]);
         let hidden = |_| panic!("read a masked title");
         bundle.use_app_names_only(true);
         assert_eq!(labels(bundle.rows(&now, &session, name, hidden)), ["Window 3", "Window 1", "Window 4"]);
@@ -642,6 +644,6 @@ mod tests {
         bundle.use_app_names_only(false);
         assert_eq!(labels(bundle.rows(&now, &session, name, hidden)), ["Window 3", "Window 1", "Window 4"]);
         session.use_app_names_only("olo.terminal", false);
-        assert_eq!(labels(bundle.rows(&now, &session, name, |id| if id == 3 { "ana".into() } else { String::new() })), ["Window 3", "ana", "Window 4"]);
+        assert_eq!(labels(bundle.rows(&now, &session, name, |id| (if id == 3 { "ana".into() } else { String::new() }, Default::default()))), ["Window 3", "ana", "Window 4"]);
     }
 }

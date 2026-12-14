@@ -153,45 +153,11 @@ pub fn load(draws: impl Fn(&str) -> bool) -> Vec<Emoji> {
 /// the kit draws emoji with, found as it finds it. None: no such font (all
 /// are offered).
 pub fn font_check() -> Option<impl Fn(&str) -> bool> {
-    let mut db = fontdb::Database::new();
-    db.load_system_fonts();
-    let query = fontdb::Query { families: &[fontdb::Family::Name("Noto Color Emoji")], ..Default::default() };
-    let id = db.query(&query)?;
-    let (source, index) = db.face_source(id)?;
-    let path = match source {
-        fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => path,
-        fontdb::Source::Binary(_) => return None,
-    };
-    // Mapped, not read: the font's 5 MB stay the file's (shared, and
-    // let go by the system as it likes), not the picker's own.
-    // SAFETY: a system font, mapped read-only, as the kit maps its faces.
-    let map = unsafe { memmap2::Mmap::map(&std::fs::File::open(path).ok()?) }.ok()?;
-    let font = olo_emoji::ColorFont::from_static(&Box::leak(Box::new(map))[..], index)?;
+    let font = olo_emoji::ColorFont::system()?;
     Some(move |cluster: &str| font.glyph(cluster).is_some())
 }
 
-/// How the kit draws `cluster`, shaped as it shapes it (the UI font, its
-/// fallbacks): whole, one glyph of a font that has it (not a missing one's
-/// box), and whether that's a colour one (COLR, CBDT, sbix: the kit tells
-/// them); None if it's more than one glyph or none. It shapes: for a
-/// worker.
-fn kit_shapes() -> impl Fn(&str) -> Option<bool> {
-    let ts = olo_kit::text_system();
-    let font = olo_kit::style::ui_font(olo_kit::FontWeight::NORMAL);
-    move |cluster: &str| {
-        let run = olo_kit::TextRun { len: cluster.len(), font: font.clone(), color: Default::default(), background_color: None, underline: None, strikethrough: None, size: None };
-        let line = ts.layout_line_now(cluster, olo_kit::px(24.0), &[run]);
-        // (What joins or chooses a look draws nothing of its own.)
-        let mut drawn = line.runs.iter().flat_map(|r| r.glyphs.iter().map(move |g| (r.font_id, g))).filter_map(|(font, g)| {
-            let ch = cluster.get(g.index..)?.chars().next()?;
-            (!matches!(ch, '\u{200d}' | '\u{fe0f}' | '\u{fe0e}')).then_some((font, ch, g.is_emoji))
-        });
-        match (drawn.next(), drawn.next()) {
-            (Some((font, ch, colour)), None) if ts.glyph_for_char(font, ch).is_some() => Some(colour),
-            _ => None,
-        }
-    }
-}
+pub use olo_kit::window_emoji::{kit_shapes, visible_codepoints};
 
 /// With no colour emoji font: whether the fonts there are draw `cluster`
 /// whole as the kit draws it, fallbacks and all: one glyph, of a font
@@ -238,12 +204,6 @@ where
         (None, None, None) => true,
     };
     (colour, draws)
-}
-
-/// The characters of `cluster` that draw something: not the joiner nor a
-/// variation selector (a skin tone does).
-pub fn visible_codepoints(cluster: &str) -> usize {
-    cluster.chars().filter(|c| !matches!(c, '\u{200d}' | '\u{fe0f}' | '\u{fe0e}')).count()
 }
 
 /// Each group's tab icon without the colour font: the first of these the

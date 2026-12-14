@@ -204,6 +204,9 @@ pub struct Placement {
     /// then or however many have the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// Travels only with a unique keyed window in this login's layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) window_name: Option<Box<crate::window_name::WindowName>>,
     /// Only a keyed window can take this part of a placement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) bundle: Option<Box<reload::SavedTab>>,
@@ -387,6 +390,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             screen,
             screen_key,
             key: restore_key(w),
+            window_name: w.save_window_name(),
             bundle: self.bundles.save_tab(w.id()).map(Box::new),
             floating: Self::float_override(w),
             slot: 0,
@@ -441,12 +445,17 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// hand: a window of the same title its app opens later is a new one
     /// (StyledEdit's next "Untitled 1" opens where the person is, not
     /// where the last one was closed).
-    pub fn remember_placement(&mut self, w: &WindowElement) {
+    pub fn remember_placement(&mut self, w: &WindowElement, disconnected: bool) {
         if w.meta().closed_by_hand() {
             return;
         }
         let focused = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| f.wl_surface().map(|s| s.into_owned()));
         if let Some(mut p) = self.placement_of(w, focused.as_ref()) {
+            // Destroying the toplevel on a live connection closes this window.
+            // Its geometry may still be useful if the app starts again.
+            if !disconnected {
+                p.window_name = None;
+            }
             // A client's windows go one after another as it disconnects:
             // each is placed among them all, by the stacking before the
             // first went.
@@ -732,7 +741,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.layout.extend(claimed);
             return true;
         }
-        let Some(p) = claimed.or_else(|| self.take_placement(&window)) else { return true };
+        let Some(mut p) = claimed.or_else(|| self.take_placement(&window)) else { return true };
         // An app started again whose windows are pinned (the window
         // menu's Pin ▸): its pin is where it goes, on the display and
         // workspace it opens on now, not where its window was
@@ -740,6 +749,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         // restarted, the app re-executed for an upgrade) is as it was.
         let started_again = p.pid > 0 && meta.owner.borrow().as_ref().is_some_and(|(pid, _)| *pid != p.pid);
         if started_again && self.settings.tiling.app_pin(&window.app_id()).is_some() {
+            self.restore_window_name(&window, &mut p);
             info!(window = window.id(), app_id = window.app_id(), "started again and pinned: to its pin, not where it was");
             return true;
         }
@@ -759,6 +769,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
             return false;
         }
+        self.restore_window_name(&window, &mut p);
         // Back in the tile kept for it (`auto_claim_returning`): where
         // that is now, at its size, not where it was saved.
         let in_tile = self.in_auto_tile(&window);
@@ -1139,6 +1150,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.space.map_element(window.clone(), at, false);
             }
             self.restore_placement(&surface);
+            self.check_window_names();
             // (Its dialogs, over it where it is now, moved but not raised:
             // centred as its first content came, they found it unmapped
             // and stayed where they were put meanwhile: Astra's review,
@@ -1165,6 +1177,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         // to tell it: Astra's and Neon's reviews, 2026-11-29).
         self.ipc.broadcast(olo_protocol::Event::OutputsChanged { outputs: self.output_infos() });
         self.tell_usable_areas();
+        self.check_window_names();
         self.remote_displays_changed();
     }
 

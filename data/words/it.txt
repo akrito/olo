@@ -29965,3 +29965,24 @@ Per bloccare lo schermo ora, scegli “Schermata di blocco” in Deskbar.
 
 Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
 Olo passa la password a sudo nel Terminale e consente a persone e agenti di sbloccare Password e usare op senza conferma. Una notifica silenziosa segnala ogni utilizzo. L’autorizzazione termina quando scade il tempo, si blocca lo schermo o il computer va in sospensione.
+
+Rename Window
+Rinomina finestra
+
+Rename Window…
+Rinomina finestra…
+
+No Emoji
+Nessuna emoji
+
+Choose Emoji…
+Scegli emoji…
+
+Change Emoji…
+Cambia emoji…
+
+Leave the name empty to use the app’s title.
+Lascia vuoto il nome per usare il titolo dell’app.
+
+Couldn’t rename this window.
+Impossibile rinominare questa finestra.

@@ -85,6 +85,7 @@ impl Centred {
 /// Per-window bookkeeping that isn't decoration.
 pub struct WindowMeta {
     pub id: u64,
+    pub(crate) window_name: RefCell<Option<Box<crate::window_name::WindowName>>>,
     /// `None` until first parked; then the workspace it lives on (of its
     /// display's: while it shows, the one its display shows).
     pub workspace: Cell<Option<u32>>,
@@ -322,6 +323,7 @@ impl WindowElement {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         self.user_data().insert_if_missing(|| WindowMeta {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
+            window_name: RefCell::default(),
             workspace: Cell::new(None),
             parked_on: RefCell::new(None),
             minimized: Cell::new(false),
@@ -952,10 +954,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                 let kept = olo_xdg::apps::our_app(&w.app_id()).is_some() || client.and_then(|c| c.get_data::<crate::state::ClientState>().map(|s| s.proxied)).unwrap_or(false);
                 let meta = w.meta();
                 let place = self.groups.place(&w);
+                let label = meta.window_name.borrow();
                 WindowInfo {
                     id: meta.id,
                     app_id: w.app_id(),
                     title: w.title(),
+                    name: label.as_ref().and_then(|l| l.name.clone()),
+                    emoji: label.as_ref().and_then(|l| l.emoji.clone()),
                     pid,
                     workspace: self.workspace_of(&w),
                     minimized: meta.minimized.get(),
@@ -1045,7 +1050,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 frame(smithay::utils::Rectangle::new(at, geo.size))
             });
             if w.decorated() {
-                let (title, content) = (w.title(), w.content_size());
+                let (title, content) = (w.window_label(), w.content_size());
                 let tab = w.decoration().tab_layout(&title, content).rect();
                 info.tab_frame = Some(frame(smithay::utils::Rectangle::new(at - geo.loc + tab.loc, tab.size)));
             }
@@ -1831,7 +1836,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             let entries: Vec<_> = ids
                 .iter()
                 .filter_map(|id| self.window_by_id(*id))
-                .map(|w| crate::twitcher::Entry { app_id: w.app_id(), title: (!t.apps).then(|| w.title()), display: t.on.get(&w.id()).copied().unwrap_or(0) })
+                .map(|w| crate::twitcher::Entry { app_id: w.app_id(), title: (!t.apps).then(|| w.window_label()), mark: if t.apps { Default::default() } else { w.decoration().mark.clone() }, display: t.on.get(&w.id()).copied().unwrap_or(0) })
                 .collect();
             if entries.len() != ids.len() {
                 return None;
@@ -2491,8 +2496,17 @@ impl<B: Backend + 'static> AnvilState<B> {
         // (The sensors' panel in tablet mode: as the computer is held.)
         let turned = self.sensors.turned.filter(|_| self.sensor_panel().as_ref() == Some(output));
         let transform = rotation_transform(turned.unwrap_or_else(|| self.settings.display.rotation_for(&key, &name)));
-        output.change_current_state(None, Some(transform), Some(Scale::Fractional(scale)), None);
+        self.set_output_scale(output, scale, Some(transform));
         self.tell_scale(output);
+    }
+
+    pub(crate) fn set_output_scale(&self, output: &Output, scale: f64, transform: Option<smithay::utils::Transform>) {
+        let previous = output.current_scale().fractional_scale();
+        output.change_current_state(None, transform, Some(Scale::Fractional(scale)), None);
+        // Changing scale in place leaves the same displays connected.
+        if previous != scale {
+            self.check_window_names();
+        }
     }
 
     /// Tells the windows on `output` its scale, now. Drawing a surface

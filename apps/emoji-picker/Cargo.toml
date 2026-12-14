@@ -20,8 +20,6 @@ olo-emoji.workspace = true
 # and CLDR's English keywords for those it knows (Unicode 13.1).
 emojis = "0.9"
 emoji = { version = "0.2.1", default-features = false, features = ["en"] }
-fontdb = "0.23"
-memmap2 = "0.9"
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

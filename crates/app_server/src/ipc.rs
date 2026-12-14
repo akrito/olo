@@ -11,6 +11,7 @@ use std::{
 };
 
 use olo_protocol::{Event, EventKind, Reply, Request};
+use smithay::utils::IsAlive;
 use smithay::reexports::calloop::{
     Interest, LoopHandle, Mode, PostAction,
     generic::{Generic, NoIoDrop},
@@ -789,6 +790,18 @@ impl<B: Backend + 'static> AnvilState<B> {
                     self.close_window(&w);
                     Reply::Ok
                 }
+                None => not_found(),
+            },
+            Request::RenameWindow { id, name, emoji } => match self.window_by_id(id).filter(|w| w.alive()) {
+                Some(w) => match w.rename(name, emoji) {
+                    Ok(()) => {
+                        self.check_window_names();
+                        self.tab_tip_hide();
+                        self.backend_data.wake(None);
+                        Reply::Ok
+                    }
+                    Err(reason) => Reply::Error { message: reason.into() },
+                },
                 None => not_found(),
             },
             Request::ToggleZoom { id } => match self.window_by_id(id) {

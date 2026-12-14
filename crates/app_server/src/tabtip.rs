@@ -86,45 +86,48 @@ where
 /// `title` on a tooltip's plate at scale `s`, at most `max_w` device
 /// pixels wide (cut short with "…" past that): app_server's tips (this,
 /// the overview's chosen window, Twitcher's label) all draw on it.
-pub(crate) fn plate(p: &Palette, title: &str, max_w: i32, s: f64) -> Option<Pixmap> {
-    let size = FONT * s as f32;
-    let pad = (PAD * s).round() as i32;
-    let h = (PLATE_H * s).round() as i32;
-    let u = (s.floor() as i32).max(1);
-    let shown = text::ellipsize(title, size, false, (max_w - 2 * pad) as f32);
-    let w = text::measure(&shown, size, false).ceil() as i32 + 2 * pad;
-    if shown.is_empty() {
-        return None;
-    }
-    let mut pm = Pixmap::new(w as u32, h as u32)?;
-    fill(&mut pm, 0, 0, w, h, p.control_border);
-    fill(&mut pm, u, u, w - 2 * u, h - 2 * u, p.tooltip_background);
-    let y = text::top_for_centre(h as f32 / 2.0, size, false).round();
-    text::draw(&mut pm, &shown, pad as f32, y, size, false, p.tooltip_text);
-    Some(pm)
+pub(crate) fn plate(p: &Palette, title: &str, mark: &crate::window_name::Mark, max_w: i32, s: f64) -> Option<Pixmap> {
+    name_plate(p, title, mark, None, max_w, 1, s)
 }
 
-/// The bundle can be narrower than a single title. Let the tip wrap
-/// across the display before falling back to a cut at its last line.
-pub(crate) fn bundle_plate(p: &Palette, title: &str, max_w: i32, max_h: i32, s: f64) -> Option<Pixmap> {
+pub(crate) fn bundle_plate(p: &Palette, title: &str, mark: &crate::window_name::Mark, max_w: i32, max_h: i32, s: f64) -> Option<Pixmap> {
+    name_plate(p, title, mark, None, max_w, max_h, s)
+}
+
+fn name_plate(p: &Palette, title: &str, mark: &crate::window_name::Mark, source: Option<&str>, max_w: i32, max_h: i32, s: f64) -> Option<Pixmap> {
     let size = FONT * s as f32;
     let pad = (PAD * s).round() as i32;
     let line = (PLATE_H * s).round() as i32;
     let limit = (max_h / line).max(1) as usize;
-    let room = (max_w - 2 * pad).max(1) as f32;
-    let lines = text::wrap_label(title, size, room, limit);
-    if lines.len() < 2 {
-        return plate(p, title, max_w, s);
+    let gap = mark.advance(s);
+    let room = (max_w - 2 * pad - gap).max(1) as f32;
+    let mut lines = Vec::new();
+    let mut w = 0;
+    for (label, bold) in [(title, source.is_some()), (source.unwrap_or_default(), false)] {
+        if label.is_empty() || lines.len() == limit {
+            continue;
+        }
+        let count = limit - lines.len();
+        let parts = if count == 1 { vec![label] } else { text::wrap_label(label, size, bold, room, count) };
+        for part in parts {
+            let shown = text::ellipsize(part, size, bold, room);
+            w = w.max(text::measure(&shown, size, bold).ceil() as i32);
+            lines.push((shown, bold));
+        }
     }
+    if w == 0 {
+        return None;
+    }
+    let w = (w + 2 * pad + gap).min(max_w);
     let h = line * lines.len() as i32;
     let u = (s.floor() as i32).max(1);
-    let mut pm = Pixmap::new(max_w as u32, h as u32)?;
-    fill(&mut pm, 0, 0, max_w, h, p.control_border);
-    fill(&mut pm, u, u, max_w - 2 * u, h - 2 * u, p.tooltip_background);
-    let top = text::top_for_centre(line as f32 / 2., size, false);
-    for (i, value) in lines.iter().enumerate() {
-        let shown = text::ellipsize(value, size, false, room);
-        text::draw(&mut pm, &shown, pad as f32, top + (i as i32 * line) as f32, size, false, p.tooltip_text);
+    let mut pm = Pixmap::new(w as u32, h as u32)?;
+    fill(&mut pm, 0, 0, w, h, p.control_border);
+    fill(&mut pm, u, u, w - 2 * u, h - 2 * u, p.tooltip_background);
+    mark.draw(&mut pm, pad, line as f32 / 2., s, p.tooltip_text);
+    for (i, (value, bold)) in lines.iter().enumerate() {
+        let top = text::top_for_centre(line as f32 / 2., size, *bold).round();
+        text::draw(&mut pm, value, (pad + gap) as f32, top + (i as i32 * line) as f32, size, *bold, p.tooltip_text);
     }
     Some(pm)
 }
@@ -198,7 +201,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     fn tab_tip_show(&mut self) {
-        let Some((id, title, local)) = self.tab_tip.over.clone() else { return };
+        let Some((id, _, local)) = self.tab_tip.over.clone() else { return };
         if self.tab_tip.pressed || self.lock.locked() || self.tab_tip.shown_on.is_some() {
             return;
         }
@@ -209,7 +212,15 @@ impl<B: Backend + 'static> AnvilState<B> {
         let Some(output) = self.space.output_under(rect.loc.to_f64()).next().cloned() else { return };
         let Some(geo) = self.space.output_geometry(&output) else { return };
         let s = output.current_scale().fractional_scale();
-        let Some(pm) = plate(&theme::palette(), &title, ((geo.size.w as f64 - 2.0 * MARGIN) * s) as i32, s) else { return };
+        let title = window.window_label().replace(char::is_control, " ");
+        let source = window.meta().window_name.borrow().as_ref().filter(|l| l.name.is_some()).map(|_| {
+            let app = crate::twitcher::app_label(&window.app_id());
+            let raw = window.title().replace(char::is_control, " ");
+            if app.is_empty() || app == raw { raw } else if raw.is_empty() { app } else { format!("{app} · {raw}") }
+        });
+        let max = |n: i32| ((n as f64 - 2.0 * MARGIN) * s) as i32;
+        let mark = window.decoration().mark.clone();
+        let Some(pm) = name_plate(&theme::palette(), &title, &mark, source.as_deref(), max(geo.size.w), max(geo.size.h), s) else { return };
         let (w, h) = (pm.width() as i32, pm.height() as i32);
         // Under the title, its text where the title's starts; kept on the
         // display (above the tab if there's no room under it).

@@ -130,7 +130,7 @@ impl WindowElement {
         if !self.decorated() {
             return false;
         }
-        let title = self.title();
+        let title = self.window_label();
         let content = self.content_size();
         self.decoration().is_on_decoration(&title, content, location)
     }
@@ -376,7 +376,7 @@ impl SpaceElement for WindowElement {
     fn bbox(&self) -> Rectangle<i32, Logical> {
         let bbox = SpaceElement::bbox(&self.0);
         if self.rolled() || self.decorated() && self.decoration().docked {
-            let tab = self.decoration().tab_layout(&self.title(), self.content_size());
+            let tab = self.decoration().tab_layout(&self.window_label(), self.content_size());
             return tab.rect();
         }
         if self.decorated() {
@@ -570,7 +570,7 @@ impl WindowElement {
         // New: its glow behind it (`glow`), while it lasts.
         let glow = self.meta().glow_strength() * alpha;
         if self.decorated() && !window_bbox.is_empty() {
-            let title = self.title();
+            let title = self.window_label();
             let content = self.content_size();
             let start = std::time::Instant::now();
             // (Its red dot: room on the tab while it's there, drawn over it

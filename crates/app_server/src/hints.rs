@@ -840,13 +840,13 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
             let Some(at) = self.space.element_location(w) else { continue };
             let rect = if w.decorated() {
-                let tab = w.decoration().tab_layout(&w.title(), w.content_size()).rect();
+                let tab = w.decoration().tab_layout(&w.window_label(), w.content_size()).rect();
                 Rect { x: (at.x + tab.loc.x) as f64, y: (at.y + tab.loc.y) as f64, w: tab.size.w as f64, h: tab.size.h as f64 }
             } else {
                 let geo = smithay::desktop::space::SpaceElement::geometry(w);
                 Rect { x: at.x as f64, y: at.y as f64, w: geo.size.w as f64, h: geo.size.h.min(24) as f64 }
             };
-            out.push(Node::Window { id: meta.id, rect, name: w.title() });
+            out.push(Node::Window { id: meta.id, rect, name: w.spoken_name() });
         }
         out
     }

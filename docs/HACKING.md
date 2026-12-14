@@ -26518,6 +26518,26 @@ put it away.
   menu's Copy chosen with the mouse, where ⌘C worked: Ben,
   2026-11-17.)
 
+## Names on window tabs
+
+The window menu’s Rename Window… edits the outer tab. To do the same
+over IPC, send `Request::RenameWindow` with the window ID, a single
+line of up to 200 characters and an optional emoji from the picker.
+An empty name follows the app’s title. Omit the emoji to clear it.
+`ListWindows` and `WindowsChanged` report the two choices as `name`
+and `emoji`. The app can still change `title` while the window has a name.
+The tab’s tip shows both. The name lasts until the window closes or
+the login ends. After a reload, only a unique app ID and restore key
+can bring it back.
+
+Use `Menu::window_emoji` after adding the item, or `Button::window_emoji`
+on the chooser button. Use `Button::checked` for the check beside
+“No Emoji”. Keep the label separate for sorting and speech.
+`olo_kit::window_emoji::pick()` runs the picker and waits for a choice,
+so call it on a worker. Only window names and this picker mode use the
+reviewed palettes in `crates/emoji/src/window_name.rs`. Each surface uses
+its own ink to choose the palette. Ordinary emoji keep their colours.
+
 ## The emoji picker (apps/emoji-picker, app_server insert.rs)
 
 `olo-emoji-picker` puts an emoji into the field that had the keyboard,

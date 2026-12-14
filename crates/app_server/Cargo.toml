@@ -50,6 +50,8 @@ olo-theme.workspace = true
 olo-xdg.workspace = true
 tiny-skia = "0.12"
 cosmic-text = "0.19"
+emojis = "0.9"
+olo-emoji = { path = "../emoji" }
 unicode-segmentation = "1.13"
 olo-images.workspace = true
 # Smithay's libinput, with the newer options (three-finger drag, plugins).

@@ -59,13 +59,14 @@ fn duplicates(keys: impl Iterator<Item = Identity>) -> BTreeSet<Identity> {
 /// Include unbundled windows in the check. A duplicate on the strip
 /// makes the identity just as ambiguous as a duplicate in the bundle.
 pub(crate) fn check_places(places: &mut [Placement]) {
-    if !places.iter().any(|p| p.bundle.is_some()) {
+    if !places.iter().any(|p| p.bundle.is_some() || p.window_name.is_some()) {
         return;
     }
     let repeated = duplicates(places.iter().filter_map(|p| identity(&p.app_id, p.key.as_deref())));
     for p in places {
         if identity(&p.app_id, p.key.as_deref()).is_none_or(|key| repeated.contains(&key)) {
             p.bundle = None;
+            p.window_name = None;
         }
     }
 }

@@ -51,7 +51,7 @@ fn cache() -> &'static Mutex<Cache> {
 
 /// `img` as the renderer wants it (BGRA, straight alpha), shrunk once to `px` if
 /// it's bigger (box-averaged: what Chrome does with icons).
-fn to_render_image(img: olo_xdg::Image, px: u32) -> Option<Arc<RenderImage>> {
+pub(crate) fn to_render_image(img: olo_xdg::Image, px: u32) -> Option<Arc<RenderImage>> {
     let (w, h) = (img.width, img.height);
     let mut rgba = img.rgba;
     if img.premultiplied {

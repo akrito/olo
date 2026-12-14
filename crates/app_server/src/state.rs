@@ -478,6 +478,7 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// Window groups as of the last loop iteration (`shell::groups`).
     pub groups: crate::shell::groups::Groups,
     pub bundles: crate::shell::bundles::Bundles,
+    pub(crate) window_marks: crate::window_name::Worker,
     /// Counts shortcut recordings (a timer only ends its own).
     pub recording_shortcut: u64,
 }
@@ -691,6 +692,7 @@ impl<BackendData: Backend> smithay::wayland::xdg_toplevel_icon::XdgToplevelIconH
 /// (`AnvilState::floats`). Kept with its surface.
 impl<BackendData: Backend> smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler for AnvilState<BackendData> {
     fn set_tag(&mut self, _toplevel: smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel, _tag: String) {
+        self.check_window_names();
         self.bundles.changed();
         self.auto.changed();
     }
@@ -1909,6 +1911,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             felt: Default::default(),
             last_window_infos: Vec::new(),
             bundles: crate::layout::load_bundles(),
+            window_marks: Default::default(),
             layout: crate::layout::load(),
             veil: None,
             closing_stack: None,

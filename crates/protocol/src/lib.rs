@@ -203,6 +203,15 @@ pub enum Request {
     Close {
         id: WindowId,
     },
+    /// Replace both parts of a window's label for this login. The name
+    /// takes up to 200 Unicode scalar values on one line. An empty name
+    /// follows the app's title. Omit the emoji to clear it.
+    RenameWindow {
+        id: WindowId,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        emoji: Option<String>,
+    },
     ToggleZoom {
         id: WindowId,
     },
@@ -1584,7 +1593,14 @@ pub enum ZoomAxis {
 pub struct WindowInfo {
     pub id: WindowId,
     pub app_id: String,
+    /// The app's latest title, even when the window has a custom name.
     pub title: String,
+    /// The name chosen with [`Request::RenameWindow`]. Absent when the title follows the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The original emoji sequence, independent of the name and installed fonts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
     pub pid: Option<i32>,
     pub workspace: u32,
     pub minimized: bool,

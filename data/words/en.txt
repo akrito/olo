@@ -9892,3 +9892,10 @@ Olo keeps the settings below but pauses automatic locks.
 Update Olo to turn off automatic locking.
 Choose Lock Screen in Deskbar to lock the screen now.
 Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.
+Rename Window
+Rename Window…
+No Emoji
+Choose Emoji…
+Change Emoji…
+Leave the name empty to use the app’s title.
+Couldn’t rename this window.

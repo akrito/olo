@@ -11,6 +11,9 @@ lint = []
 
 [dependencies]
 olo-app.workspace = true
+olo-emoji.workspace = true
+emojis = "0.9"
+lru = "0.16"
 olo-interface.workspace = true
 olo-crash.workspace = true
 olo-sync.workspace = true

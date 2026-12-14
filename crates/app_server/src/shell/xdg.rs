@@ -96,6 +96,10 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
         self.timings.within(|| "a new window".into(), t);
     }
 
+    fn app_id_changed(&mut self, _surface: ToplevelSurface) {
+        self.check_window_names();
+    }
+
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.screen_fill_surface_gone(surface.wl_surface());
         // A clipboard tool's window, done: the keyboard back where it was.
@@ -120,7 +124,7 @@ impl<BackendData: Backend> XdgShellHandler for AnvilState<BackendData> {
         };
         window.meta().fullscreen.set(false);
         self.clear_fullscreen_surface(surface.wl_surface(), None);
-        self.remember_placement(&window);
+        self.remember_placement(&window, surface.wl_surface().client().is_none());
         // (Its frame for a display's turn back goes with it: sensors.rs.)
         self.forget_kept_frame(&window);
         if self.space.element_location(&window).is_none() {
@@ -1272,6 +1276,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.finish_launch(window);
         }
         if first {
+            // Even a new window without a saved place can duplicate a
+            // restore key. Check once its first content has been placed.
+            self.check_window_names();
             self.recentre_children(surface);
         }
     }

@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### Find a named window in a Tab Bundle
+
+*14:23* — The seedling, memo and house distinguish three Tracker windows. Use App Names Only hides their names and emoji together.
+
+![Find a named window in a Tab Bundle](2026-12-14/142317-find-a-named-window-in-a-tab-bundle.png)
+
+### Name a window in its tab menu
+
+*14:23* — This Tracker window shows the Workshop folder. Rename Window gives it the name Home and a house emoji. The tip still shows the folder name.
+
+![Name a window in its tab menu](2026-12-14/142317-name-a-window-in-its-tab-menu.png)
+
 ### Starting and resuming an Armada project
 
 *13:32* — Start Project (Up) shows how many stopped agents it will start. Pressing Return cancels. Resume Project continues only the paused or draining agents.

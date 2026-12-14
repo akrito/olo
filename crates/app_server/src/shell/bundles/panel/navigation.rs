@@ -346,7 +346,7 @@ mod tests {
     use crate::shell::bundles::panel::Area;
 
     fn rows() -> Vec<Row> {
-        (1..=50).map(|id| Row { id, app_id: "olo.terminal".into(), app: "Terminal".into(), name: format!("Amber {id}") }).collect()
+        (1..=50).map(|id| Row { id, mark: Default::default(), app_id: "olo.terminal".into(), app: "Terminal".into(), name: format!("Amber {id}") }).collect()
     }
 
     fn view(nav: &mut Navigation, w: i32, s: f64) -> (Panel, Layout) {
