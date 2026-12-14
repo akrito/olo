@@ -1188,7 +1188,9 @@ impl Stage {
             assemble(commit, &showing.scrollers, scene, part.as_deref());
             scene.finish();
             let assembled = started.elapsed();
-            window.draw(scene);
+            if !window.draw(scene) {
+                return false;
+            }
             let drawn = started.elapsed();
             window.completed_frame();
             if crate::stats::frame_phases() {

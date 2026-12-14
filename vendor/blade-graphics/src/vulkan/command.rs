@@ -462,6 +462,7 @@ impl crate::traits::CommandEncoder for super::CommandEncoder {
     type Frame = super::Frame;
 
     fn start(&mut self) {
+        self.present_status = crate::PresentStatus::Ok;
         self.buffers.rotate_left(1);
         let cmd_buf = self.buffers.first_mut().unwrap();
         self.device
@@ -1120,6 +1121,12 @@ impl super::CommandEncoder {
                 &[barrier],
             );
         }
+    }
+
+    /// Olo: what `vkQueuePresentKHR` reported on the last submission,
+    /// resetting it to `Ok`.
+    pub fn take_present_status(&mut self) -> crate::PresentStatus {
+        std::mem::take(&mut self.present_status)
     }
 
     /// Olo: what changed in the frame about to be presented, as

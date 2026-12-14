@@ -487,6 +487,10 @@ pub struct BladeRenderer {
     /// Olo: the swapchain was let go while the window rested
     /// (`rest`): made again as its next frame begins.
     resting: bool,
+    /// Olo: the swapchain is out of date or suboptimal (e.g. a fullscreen
+    /// direct-scanout dmabuf feedback update without a size change) and
+    /// needs `reconfigure_surface` before acquiring the next frame.
+    needs_reconfigure: bool,
     /// Olo: when it was made again and how long that took, until that
     /// frame is drawn (said in the log: what a rest costs).
     woke: Option<(std::time::Instant, std::time::Duration)>,
@@ -587,6 +591,7 @@ impl BladeRenderer {
             self.resting = false;
             self.gpu.reconfigure_surface(&mut self.surface, self.surface_config);
             self.images.clear();
+            self.needs_reconfigure = false;
             // (P3's swapchain is ten bits a channel where offered: the
             // pipelines made again for it, as for a change of alpha.)
             if self.surface.info().format != format {
@@ -638,6 +643,7 @@ impl BladeRenderer {
             last_sync_point: None,
             images: Vec::new(),
             resting: false,
+            needs_reconfigure: false,
             woke: None,
             begun: None,
             drawn: surface_config.size,
@@ -788,6 +794,7 @@ impl BladeRenderer {
         self.resting = false;
         self.gpu.reconfigure_surface(&mut surface, self.surface_config);
         self.images.clear();
+        self.needs_reconfigure = false;
         let other = surface.info().format != format;
         self.surface = surface;
         // Olo: a new surface of another format (the compositor that came
@@ -857,6 +864,7 @@ impl BladeRenderer {
         self.wait_for_gpu();
         self.gpu.release_surface(&mut self.surface);
         self.images.clear();
+        self.needs_reconfigure = false;
         self.resting = true;
     }
 
@@ -879,6 +887,7 @@ impl BladeRenderer {
         let t = std::time::Instant::now();
         self.gpu.reconfigure_surface(&mut self.surface, self.surface_config);
         self.images.clear();
+        self.needs_reconfigure = false;
         self.woke = Some((t, t.elapsed()));
     }
 
@@ -910,6 +919,7 @@ impl BladeRenderer {
             // (A resting one stays so, at its new size: made as it wakes.)
             if !self.resting {
                 self.gpu.reconfigure_surface(&mut self.surface, self.surface_config);
+                self.needs_reconfigure = false;
             }
             self.images.clear();
             self.destroy_path_targets();
@@ -1046,6 +1056,21 @@ impl BladeRenderer {
         }
     }
 
+    /// Olo: recreates the swapchain in place on the existing `VkSurfaceKHR`
+    /// when the compositor invalidates it without changing the window's size.
+    fn reconfigure_swapchain(&mut self) {
+        self.wait_for_gpu();
+        self.gpu.reconfigure_surface(&mut self.surface, self.surface_config);
+        self.images.clear();
+        self.needs_reconfigure = false;
+    }
+
+    /// Olo: whether the swapchain needs reconfiguration on the next frame
+    /// (set after `SUBOPTIMAL_KHR` or `ERROR_OUT_OF_DATE_KHR`).
+    pub fn needs_reconfigure(&self) -> bool {
+        self.needs_reconfigure
+    }
+
     /// Takes the next of the swapchain's images and works out how much
     /// of it a frame showing `damage` (what changed since the last
     /// frame, in device pixels; None: everything) has to draw: an image
@@ -1053,10 +1078,26 @@ impl BladeRenderer {
     /// last drawn is missing from it.
     fn acquire(&mut self, damage: Option<&[Bounds<ScaledPixels>]>) -> (gpu::Frame, Option<Vec<[i32; 4]>>, Option<Vec<[i32; 4]>>) {
         self.wake();
-        let frame = {
+        if self.needs_reconfigure {
+            self.reconfigure_swapchain();
+        }
+        let mut frame = {
             profiling::scope!("acquire frame");
             self.surface.acquire_frame()
         };
+        if frame.is_out_of_date() {
+            self.reconfigure_swapchain();
+            frame = {
+                profiling::scope!("acquire frame (reconfigured)");
+                self.surface.acquire_frame()
+            };
+            if frame.is_out_of_date() {
+                self.needs_reconfigure = true;
+            }
+        }
+        if frame.is_suboptimal() {
+            self.needs_reconfigure = true;
+        }
         let (width, height) = (self.surface_config.size.width as i32, self.surface_config.size.height as i32);
         // (Whole pixels first: two apart can meet once rounded out.)
         let changed = damage.filter(|_| damage_enabled()).map(|rects| {
@@ -1106,7 +1147,13 @@ impl BladeRenderer {
             return FrameRegion::None;
         }
         if self.begun.is_none() {
-            self.begun = Some(self.acquire(damage));
+            let acquired = self.acquire(damage);
+            // Olo: still out of date even after reconfiguring once: skip
+            // this frame without caching it so the next attempt tries again.
+            if acquired.0.is_out_of_date() {
+                return FrameRegion::None;
+            }
+            self.begun = Some(acquired);
         }
         match &self.begun {
             Some((frame, _, _)) if frame.is_lost() => FrameRegion::All,
@@ -1120,12 +1167,14 @@ impl BladeRenderer {
         }
     }
 
-    pub fn draw(&mut self, scene: &Scene) {
+    /// Draws `scene` and presents it; returns `false` when no image was
+    /// presented (device lost, surface lost, or swapchain out of date).
+    pub fn draw(&mut self, scene: &Scene) -> bool {
         // Olo: nothing to draw with (a driver reset); the program starts
         // anew at the end of this turn of its loop.
         if gpu::device_lost() {
             self.begun = None;
-            return;
+            return false;
         }
         let (frame, part, shown) = match self.begun.take() {
             Some(begun) => begun,
@@ -1179,18 +1228,22 @@ impl BladeRenderer {
         self.atlas.before_frame(&mut self.command_encoder);
         self.upload_yuv(scene);
 
-        // Olo: no image to draw into (the surface is lost): what's
-        // recorded (the atlas's uploads) goes, nothing is drawn, and the
-        // surface is made again for the next frame.
-        if frame.is_lost() {
+        // Olo: no image to draw into (the surface is lost or out of date):
+        // what's recorded (the atlas's uploads) goes, nothing is drawn, and
+        // the surface/swapchain is recovered for the next frame.
+        if frame.is_lost() || frame.image_index().is_none() {
             let sync_point = self.gpu.submit(&mut self.command_encoder);
             self.instance_belt.flush(&sync_point);
             self.atlas.after_frame(&sync_point);
             self.wait_for_gpu();
             self.after_yuv(&sync_point);
             self.last_sync_point = Some(sync_point);
-            self.remake_surface();
-            return;
+            if frame.is_lost() {
+                self.remake_surface();
+            } else {
+                self.needs_reconfigure = true;
+            }
+            return false;
         }
         // Each part apart, its own scissor, every draw made for each (they
         // don't overlap, so nothing is blended twice).
@@ -1408,6 +1461,7 @@ impl BladeRenderer {
         self.wait_for_gpu();
         self.after_yuv(&sync_point);
         self.last_sync_point = Some(sync_point);
+        let present_status = self.command_encoder.take_present_status();
         // Olo: the first frame after a rest, from its swapchain's making
         // to its last GPU work done.
         if let Some((at, made)) = self.woke.take() {
@@ -1418,6 +1472,23 @@ impl BladeRenderer {
                 made.as_secs_f64() * 1e3,
                 at.elapsed().as_secs_f64() * 1e3
             );
+        }
+        match present_status {
+            gpu::PresentStatus::Ok => true,
+            gpu::PresentStatus::Suboptimal => {
+                self.needs_reconfigure = true;
+                true
+            }
+            gpu::PresentStatus::OutOfDate => {
+                self.needs_reconfigure = true;
+                self.images.clear();
+                false
+            }
+            gpu::PresentStatus::SurfaceLost => {
+                self.images.clear();
+                self.remake_surface();
+                false
+            }
         }
     }
 }
