@@ -49814,8 +49814,14 @@ in it is a fixture, a demo or a painted stand-in):
   outside the selection selects that row alone first (the kit's list
   does it); one on a heading changes nothing and opens no menu.
   `oa screen list --tree TREE` lists one project's agents' screens to
-  a person, and `oa screen stop` takes several names, one refused not
-  stopping the rest (deleting stays `olo-screen delete NAME`).
+  a person. For an agent, `oa screen stop NAME` looks only in its current
+  run. For a person, `NAME` selects an account screen. For another run you
+  may control, use the exact `NAME@RUN` from the first column of
+  `oa screen list` (`screen_id` in JSON). The `name` field can be a display
+  title. The daemon checks the original caller and run again before stopping
+  the screen. The CLI checks the whole stop list for `-h` or `--help`
+  before sending any requests. Otherwise it tries each name or ID in
+  order, even if one fails. Deletion stays with `olo-screen delete NAME`.
 - **A tab's badge** (`badges.rs`; Ben, 2026-12-07, of a "(1)" stuck on
   the Providers tab: "i have no idea what it even is there for"). One
   rule for every tab: **an amber count is of faults that stand**: it

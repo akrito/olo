@@ -20,8 +20,14 @@ use olo_armada_proto::VaultShare;
 use crate::server::{RpcFailure, default_socket_path, default_state_dir, run_daemon, unix_rpc, unix_rpc_tracked};
 use crate::stdio_bridge::run_stdio_bridge;
 
+const SCREEN_STOP_HELP: &str = "  oa screen stop SCREEN...
+        For an agent, NAME means a screen in its current run. For a person, NAME means an account screen.
+        For another run you may control, use the exact NAME@RUN from the first column of oa screen list
+        (screen_id in JSON). The title can differ.
+        If one stop fails, oa tries the rest. With -h or --help anywhere in the list, oa stops nothing.";
+
 fn help() -> String {
-    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string())
+    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string()).replace("{SCREEN_STOP}", SCREEN_STOP_HELP)
 }
 
 const HELP: &str = "\
@@ -402,9 +408,9 @@ REMOTE TOKEN POOL & AGENT SCREENS:
   oa screen list [--tree TREE] | oa screen start NAME [--width W] [--height H] [--assign HANDLE] [-- CMD...]
         a real Olo screen on this host (Agent Screens, set up from the app); started by an
         agent it is that agent's. Drive it with olo-screen (look, tree, click, type, run: olo-screen --help).
-        An agent lists its own; a person every project's and the account's, or one project's with --tree
-  oa screen stop NAME... | oa screen assign NAME [HANDLE]
-        stop: each screen named, one refused not stopping the rest (deleting one is olo-screen delete NAME)
+        The list shows screens you may act on. A person can limit it to one project with --tree.
+{SCREEN_STOP}
+  oa screen assign NAME [HANDLE]
   oa screen vault NAME
   oa screen fill NAME ITEM_ID [FIELD] --window ID FIND
   oa screen paste-secret TREE HANDLE NAME op://... --window ID FIND
@@ -449,10 +455,14 @@ PROVIDERS, SKILLS, TOKEN POOL & DIRECT ACCOUNT SIGN-IN:
   oa agy status | oa agy login                   Shortcuts for Antigravity direct sign-in
 ";
 
-/// Read TREE-first usage from the same help as `oa --help`. A flag after
-/// TREE or `--` can belong to the command or its input.
-fn tree_verb_help(args: &[String]) -> Option<String> {
+/// Check the whole stop list before sending the first request. For TREE-first
+/// commands a flag after TREE or `--` can belong to the input.
+fn verb_help(args: &[String]) -> Option<String> {
     let mut args = args.iter().map(String::as_str).filter(|arg| *arg != "--json");
+    let mut stop = args.clone();
+    if stop.next() == Some("screen") && stop.next() == Some("stop") && stop.any(|arg| matches!(arg, "-h" | "--help")) {
+        return Some(format!("Usage\n{SCREEN_STOP_HELP}\n"));
+    }
     if !matches!(args.next_back(), Some("-h" | "--help")) {
         return None;
     }
@@ -494,7 +504,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         println!("oa / olo-armadad {}", env!("CARGO_PKG_VERSION"));
         return 0;
     }
-    if let Some(usage) = tree_verb_help(&args) {
+    if let Some(usage) = verb_help(&args) {
         print!("{usage}");
         return 0;
     }
@@ -1110,7 +1120,7 @@ fn send_with_files(sock: &Path, env: &RpcEnvelope, put: Vec<String>) -> Result<o
     }
 }
 
-/// `oa screen stop NAME…`: each screen asked to stop in turn, what became of each said (the
+/// `oa screen stop SCREEN…`: each screen asked to stop in turn, what became of each said (the
 /// daemon's refusal in its words, one refused not stopping the rest), exit 1 where any was
 /// refused. `oa screen list --tree TREE`: the screens of that project's agents alone (the
 /// daemon lists a person every project's, and the account's, which are in none).
@@ -2312,7 +2322,7 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     initial_command: cmd,
                 })
             }
-            Some("stop") => Ok(Request::ScreenStop { screen_id: a(2).ok_or("missing SCREEN_ID")?.into() }),
+            Some("stop") => Ok(Request::ScreenStop { screen_id: a(2).ok_or("missing screen name or ID")?.into() }),
             Some("assign") => Ok(Request::ScreenAssign { screen_id: a(2).ok_or("missing SCREEN_ID")?.into(), agent_handle: a(3).map(str::to_owned) }),
             Some("paste-secret") => Ok(Request::ScreenGuardedPasteSecret {
                 tree_id: a(2).ok_or("missing TREE")?.into(),
@@ -3570,6 +3580,21 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screen_stop_help_precedes_every_name() {
+        let usage = |args: &[&str]| verb_help(&args.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+        for flag in ["-h", "--help"] {
+            for args in
+                [vec!["screen", "stop", flag], vec!["screen", "stop", flag, "amber"], vec!["screen", "stop", "amber", flag, "blue"], vec!["--json", "screen", "stop", "amber", "blue", flag, "--json"]]
+            {
+                let text = usage(&args).unwrap_or_else(|| panic!("would dispatch {args:?}"));
+                assert!(text.contains("oa screen stop") && text.contains("screen_id"));
+            }
+        }
+        assert!(usage(&["screen", "stop", "help", "amber"]).is_none());
+        assert!(usage(&["screen", "start", "amber", "--", "demo", "--help"]).is_none());
+    }
 
     #[test]
     fn an_item_option_never_grants_or_revokes_the_whole_project() {

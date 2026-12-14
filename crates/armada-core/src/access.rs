@@ -12,7 +12,9 @@
 use olo_armada_proto::{CallerContext, CliKind, MessageEnvelope, Principal, Request, ResponseData};
 
 use crate::db::StoredAgent;
+use crate::endpoints::Endpoint;
 use crate::engine::ArmadaEngine;
+use std::sync::Arc;
 
 type Refusal = (String, String);
 
@@ -952,5 +954,232 @@ impl ArmadaEngine {
 fn holder_as_seen(tree: &str, holder: &mut String) {
     if let Some(rest) = holder.strip_prefix(tree).and_then(|r| r.strip_prefix('/')) {
         *holder = rest.to_owned();
+    }
+}
+
+/// Keep the caller and destination of a stop together. A new run under the
+/// same handle must never inherit a pending request.
+pub(super) struct ScreenStop<'a> {
+    caller: &'a CallerContext,
+    sender: Option<Arc<Endpoint>>,
+    target: Option<Arc<Endpoint>>,
+    id: String,
+}
+
+impl<'a> ScreenStop<'a> {
+    pub(super) fn prepare(engine: &ArmadaEngine, caller: &'a CallerContext, who: &Who, mut id: String) -> Result<Self, Refusal> {
+        let invalid = || refuse("Use the screen name in your current run or the exact screen ID from oa screen list.");
+        let sender = match (&caller.principal, who) {
+            (Principal::Operator, Who::Person) => None,
+            (Principal::Agent { agent_id, spawn }, Who::Agent(me)) => {
+                let ep = engine
+                    .endpoints
+                    .of_principal(agent_id, *spawn)
+                    .filter(|ep| ep.agent_id == me.agent_id && ep.tree_id == me.manifest.tree_id && ep.handle == me.manifest.handle)
+                    .ok_or_else(|| refuse("this run of the agent has ended"))?;
+                Some(ep)
+            }
+            _ => return Err(refuse("who is asking isn’t known")),
+        };
+
+        let target = if let Some((name, run)) = id.split_once('@') {
+            // Older helpers accepted leading underscores and hyphens. Let
+            // the installed helper validate the name in an exact ID.
+            if name.trim().is_empty() || run.is_empty() || run.contains('@') {
+                return Err(invalid());
+            }
+            engine.endpoints.of_run(run)
+        } else if let Some(ep) = &sender {
+            // Match olo-screen's valid_name for the new shorthand. screen_name
+            // would change case and turn spaces into hyphens.
+            if id.len() > 40 || !id.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric) || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
+                return Err(invalid());
+            }
+            let run = ep.run.file_name().and_then(|n| n.to_str()).ok_or_else(invalid)?;
+            id.push('@');
+            id.push_str(run);
+            Some(ep.clone())
+        } else {
+            None
+        };
+
+        // An agent gets the same refusal for an absent run as for one it cannot use.
+        let mut request = Request::ScreenStop { screen_id: id };
+        engine.authorize(who, &mut request)?;
+        let Request::ScreenStop { screen_id: id } = request else { unreachable!() };
+        if target.is_none() && id.contains('@') {
+            return Err(("not_found".into(), format!("screen `{id}` not found")));
+        }
+        Ok(Self { caller, sender, target, id })
+    }
+
+    pub(super) fn dispatch<T>(self, engine: &ArmadaEngine, stop: impl FnOnce(Option<&Endpoint>, &str, &str) -> Result<T, Refusal>) -> Result<T, Refusal> {
+        let unavailable = || refuse("This screen ID is unavailable.");
+        engine.check_fork_write_guard(self.caller, &Request::ScreenStop { screen_id: self.id.clone() })?;
+        let who = engine.who(self.caller)?;
+        let current = |ep: &Arc<Endpoint>| {
+            engine.db.get_agent(&ep.tree_id, &ep.handle).is_ok_and(|owner| owner.agent_id == ep.agent_id)
+                && engine.endpoints.get(&ep.tree_id, &ep.handle).is_some_and(|now| Arc::ptr_eq(ep, &now) && !now.is_closed())
+        };
+        if let Who::Agent(me) = &who {
+            let sender = self.sender.as_ref().ok_or_else(unavailable)?;
+            let target = self.target.as_ref().ok_or_else(unavailable)?;
+            if sender.tree_id != me.manifest.tree_id
+                || sender.handle != me.manifest.handle
+                || target.tree_id != sender.tree_id
+                || !engine.may_act_on(me, &target.handle)
+                || (!Arc::ptr_eq(sender, target) && !current(sender))
+            {
+                return Err(unavailable());
+            }
+        }
+        match (&self.target, self.id.split_once('@')) {
+            (Some(ep), Some((name, run))) if ep.run.file_name().and_then(|n| n.to_str()) == Some(run) && current(ep) => stop(Some(ep), name, &self.id),
+            (None, None) if matches!(who, Who::Person) => stop(None, &self.id, &self.id),
+            _ => Err(unavailable()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod screen_stop_tests {
+    use super::*;
+    use crate::engine::tests::{agent_caller, project, test_engine};
+    use olo_armada_proto::AgentManifest;
+
+    fn prepare<'a>(engine: &ArmadaEngine, caller: &'a CallerContext, name: &str) -> Result<ScreenStop<'a>, Refusal> {
+        let who = engine.who(caller)?;
+        engine.check_fork_write_guard(caller, &Request::ScreenStop { screen_id: name.into() })?;
+        ScreenStop::prepare(engine, caller, &who, name.into())
+    }
+
+    fn listed(engine: &ArmadaEngine, tree: &str, handle: &str) -> String {
+        let ep = engine.endpoints.get(tree, handle).unwrap();
+        format!("amber@{}", ep.run.file_name().unwrap().to_str().unwrap())
+    }
+
+    #[test]
+    fn screen_stop_short_name_stays_in_the_callers_run() {
+        let (engine, dir) = test_engine();
+        for handle in ["fern", "iris"] {
+            engine.db.upsert_agent(&AgentManifest::minimal("t", handle, CliKind::Command, dir.to_str().unwrap())).unwrap();
+        }
+        let fern = agent_caller(&engine, "t", "fern");
+        let iris = agent_caller(&engine, "t", "iris");
+        let first = listed(&engine, "t", "fern");
+        let second = listed(&engine, "t", "iris");
+        assert_ne!(first, second);
+        let resolve = |caller: &CallerContext, name: &str| {
+            prepare(&engine, caller, name)?.dispatch(&engine, |ep, base, id| {
+                assert_eq!(base, "amber");
+                assert_eq!(ep.map(Endpoint::principal).unwrap_or(Principal::Operator), caller.principal);
+                Ok(id.to_owned())
+            })
+        };
+        assert_eq!(resolve(&CallerContext::operator(), "amber").unwrap(), "amber");
+        assert_eq!(resolve(&fern, &first).unwrap(), first);
+        assert_eq!(resolve(&fern, "amber").unwrap(), first);
+        assert_eq!(resolve(&iris, "amber").unwrap(), second);
+        let (_, reason) = resolve(&fern, &second).unwrap_err();
+        assert!(!reason.contains("iris"));
+        let (_, missing) = resolve(&fern, "amber@missing").unwrap_err();
+        assert_eq!(reason.replace(&second, "ID"), missing.replace("amber@missing", "ID"));
+
+        for why in ["No running screen named amber in this run.", "A person controls this screen."] {
+            let result: Result<(), _> = prepare(&engine, &fern, "amber").unwrap().dispatch(&engine, |ep, name, id| {
+                assert_eq!(ep.unwrap().principal(), fern.principal);
+                assert_eq!((name, id), ("amber", first.as_str()));
+                Err(("screen_error".to_owned(), why.to_owned()))
+            });
+            assert_eq!(result.unwrap_err(), ("screen_error".to_owned(), why.to_owned()));
+        }
+    }
+
+    #[test]
+    fn screen_stop_rejects_bad_ids_and_preserves_owner_checks() {
+        let (engine, dir) = test_engine();
+        project(&engine, "other");
+        let add = |tree: &str, handle: &str, parent: Option<&str>| {
+            let mut agent = AgentManifest::minimal(tree, handle, CliKind::Command, dir.to_str().unwrap());
+            agent.parent_handle = parent.map(str::to_owned);
+            engine.db.upsert_agent(&agent).unwrap();
+            agent_caller(&engine, tree, handle)
+        };
+        let fern = add("t", "fern", None);
+        let leaf = add("t", "leaf", Some("fern"));
+        let _other = add("other", "fern", None);
+        let leaf_id = listed(&engine, "t", "leaf");
+        let foreign_id = listed(&engine, "other", "fern");
+        let run = leaf_id.split_once('@').unwrap().1;
+        for bad in ["", " ", " amber", "Amber lake", "-h", "_x", "a/b", "amber@", "@", "amber@missing", &"a".repeat(41), &format!("@{run}"), &format!("amber@old@{run}")] {
+            assert!(prepare(&engine, &fern, bad).is_err(), "{bad:?}");
+        }
+        // The old handler looked up the owner after the last @ and sent the name before the first.
+        let reply = engine.handle(olo_armada_proto::RpcEnvelope {
+            id: 7,
+            caller: fern.clone(),
+            request: Request::ScreenStop { screen_id: format!("amber@@{run}") },
+        });
+        assert_eq!(reply.error_code.as_deref(), Some("forbidden"));
+        let Err((code, why)) = prepare(&engine, &fern, &foreign_id) else { panic!("cross-project stop") };
+        assert_eq!(code, "forbidden");
+        assert!(!why.contains("other"));
+        for name in ["amber", "_older", "-older"] {
+            let exact = format!("{name}@{run}");
+            prepare(&engine, &fern, &exact).unwrap().dispatch(&engine, |ep, base, id| {
+                assert_eq!(ep.unwrap().principal(), leaf.principal);
+                assert_eq!((base, id), (name, exact.as_str()));
+                Ok(())
+            }).unwrap();
+        }
+
+        let pending = prepare(&engine, &fern, &leaf_id).unwrap();
+        engine.db.update_agent("t", "leaf", |a| a.manifest.parent_handle = None).unwrap();
+        assert!(pending.dispatch(&engine, never).is_err());
+        engine.db.update_agent("t", "leaf", |a| a.manifest.parent_handle = Some("fern".into())).unwrap();
+        let pending = prepare(&engine, &fern, &leaf_id).unwrap();
+        let missing = prepare(&engine, &fern, &leaf_id).unwrap();
+        let own = prepare(&engine, &leaf, "amber").unwrap();
+        assert!(engine.db.prune_agent("t", "leaf").unwrap());
+        assert!(prepare(&engine, &fern, &leaf_id).is_err());
+        assert!(own.dispatch(&engine, never).is_err());
+        assert!(missing.dispatch(&engine, never).is_err());
+        // Reuse the handle and parent while the old endpoint is still registered.
+        let mut replacement = AgentManifest::minimal("t", "leaf", CliKind::Command, dir.to_str().unwrap());
+        replacement.parent_handle = Some("fern".into());
+        engine.db.upsert_agent(&replacement).unwrap();
+        assert_ne!(engine.db.get_agent("t", "leaf").unwrap().agent_id, engine.endpoints.get("t", "leaf").unwrap().agent_id);
+        assert!(pending.dispatch(&engine, never).is_err());
+        assert!(prepare(&engine, &leaf, "amber").is_err());
+
+        let pending = prepare(&engine, &fern, "amber").unwrap();
+        engine.db.update_agent("t", "fern", |a| {
+            a.lineage.is_fork = true;
+            a.lineage.read_only_fork = true;
+        }).unwrap();
+        assert!(matches!(pending.dispatch(&engine, never), Err((code, _)) if code == "fork_read_only"));
+        assert!(matches!(prepare(&engine, &fern, "amber"), Err((code, _)) if code == "fork_read_only"));
+    }
+
+    fn never(_: Option<&Endpoint>, _: &str, _: &str) -> Result<(), Refusal> {
+        panic!("a refused stop reached the screen helper")
+    }
+
+    #[test]
+    fn screen_stop_never_follows_a_replacement_run() {
+        let (engine, dir) = test_engine();
+        engine.db.upsert_agent(&AgentManifest::minimal("t", "fern", CliKind::Command, dir.to_str().unwrap())).unwrap();
+        let old = agent_caller(&engine, "t", "fern");
+        let operator = CallerContext::operator();
+        let first = listed(&engine, "t", "fern");
+        let pending = prepare(&engine, &old, "amber").unwrap();
+        let explicit = prepare(&engine, &operator, &first).unwrap();
+        engine.endpoints.retire("t", "fern");
+        let new = agent_caller(&engine, "t", "fern");
+        assert_ne!(listed(&engine, "t", "fern"), first);
+        assert!(pending.dispatch(&engine, never).is_err());
+        assert!(explicit.dispatch(&engine, never).is_err());
+        assert!(prepare(&engine, &new, &first).is_err());
+        assert!(prepare(&engine, &old, "amber").is_err());
     }
 }

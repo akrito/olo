@@ -1056,18 +1056,25 @@ oa agy login                                               # Prints Google OAuth
 # hand it back: wait with `olo-screen wait NAME --free`).
 oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own, in your run (`qa-chrome@RUN`)
 oa screen start qa-chrome --assign qa-agy-01               # one for an agent below you, in its run
-oa screen list --json                                      # yours (a person's: every project's, and the account's)
+oa screen list --json                                      # each screen you may act on, with its screen_id
 oa screen list --tree <TREE_ID>                            # a person's, of one project's agents alone
 oa screen vault <NAME> --json                              # its agent's project's Vault
 oa screen fill <NAME> <ITEM_ID> [username|password] --window <ID> --name "Password"
 oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password" --window <ID> --match "PasswordInput:Password"   # a person's, on the host
-oa screen stop <NAME>...                                    # each named, in turn: one refused doesn't stop the rest
+oa screen stop <SCREEN>...                                 # if one stop fails, oa tries the rest
 # Drive it with olo-screen, which is on your PATH (the olo-screens skill; `olo-screen --help`):
 olo-screen run qa-chrome olo-chrome https://staging.example.com
 olo-screen tree qa-chrome                                  # what is on it, as text: read this first
 olo-screen click qa-chrome --role Button --name "Sign in"
 olo-screen look qa-chrome shot.png                         # a picture, when the tree isn't enough
 ```
+For an agent, `oa screen stop qa-chrome` looks only in its current run.
+For a person, the same name selects an account screen. To stop a screen in
+another run you may control, copy its exact `NAME@RUN` from the first column
+of `oa screen list` (`screen_id` in JSON). The `name` field can be a display
+title. With `-h` or `--help` anywhere in the stop list, `oa` shows help and
+sends no requests.
+
 A screen's name is letters, digits, `-` and `_`. **An agent's screens run in its run** (their
 state in its own folder, `OLO_SCREENS_STATE`) and are its own from their start (`oa screen start`, or `olo-screen start` there, which is the same); each
 counts against its `max_screens`. A screen is never given to another agent afterwards (`oa screen

@@ -3602,6 +3602,10 @@ impl ArmadaEngine {
         };
         let done = (|| {
             self.check_fork_write_guard(&env.caller, &request)?;
+            if let Request::ScreenStop { screen_id } = request {
+                let stop = access::ScreenStop::prepare(self, &env.caller, &who, screen_id)?;
+                return stop.dispatch(self, |ep, name, id| self.stop_screen(ep, name, id));
+            }
             self.authorize(&who, &mut request)?;
             // (What agents sent, beside `dispatch`, whose frame is at the stack's limit already.)
             match request {
@@ -5606,12 +5610,12 @@ impl ArmadaEngine {
                 Ok(ResponseData::PoolStatus(st))
             }
 
+            Request::ScreenStop { .. } => unreachable!("screen stops dispatched by handle"),
             // (Agent Screens' requests, kept out of `dispatch`, whose frame is at clippy's
             // limit: `screen_request`.)
             req @ (Request::ScreenPasteSecret { .. }
             | Request::ScreenList
             | Request::ScreenCreate { .. }
-            | Request::ScreenStop { .. }
             | Request::ScreenAssign { .. }
             | Request::ScreenVaultList { .. }
             | Request::ScreenVaultFill { .. }
@@ -6888,6 +6892,22 @@ impl ArmadaEngine {
         }
     }
 
+    fn stop_screen(&self, ep: Option<&crate::endpoints::Endpoint>, name: &str, screen_id: &str) -> Result<ResponseData, (String, String)> {
+        let info = if let Some(ep) = ep {
+            let run = self.agent_screens_run(ep)?;
+            self.screens.stop_for(&run.as_ctx(), name).map_err(|e| ("screen_error".into(), e))?;
+            self.all_screens().into_iter().find(|s| s.screen_id == screen_id).unwrap_or_else(|| olo_armada_proto::RemoteScreenInfo {
+                screen_id: screen_id.to_owned(),
+                ..Default::default()
+            })
+        } else {
+            self.screens.stop(name).map_err(|e| ("screen_error".into(), e))?
+        };
+        self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
+        self.host_sync.notify_screen_stopped();
+        Ok(ResponseData::Screen(info))
+    }
+
     /// The Vault's requests (`dispatch`'s, kept out of its frame, which was past the stack
     /// a thread is given). A project's Vault is every agent's of it: any of them lists it,
     /// adds to it and reads it (`access` holds each to its own project); an item is removed
@@ -6949,21 +6969,6 @@ impl ArmadaEngine {
                     }
                 };
                 self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
-                Ok(ResponseData::Screen(info))
-            }
-
-            Request::ScreenStop { screen_id } => {
-                let info = match screen_id.split_once('@') {
-                    Some((name, _)) => {
-                        let ep = self.screen_endpoint(&screen_id)?;
-                        let run = self.agent_screens_run(&ep)?;
-                        self.screens.stop_for(&run.as_ctx(), name).map_err(|e| ("screen_error".into(), e))?;
-                        self.all_screens().into_iter().find(|s| s.screen_id == screen_id).unwrap_or_default()
-                    }
-                    None => self.screens.stop(&screen_id).map_err(|e| ("screen_error".into(), e))?,
-                };
-                self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
-                self.host_sync.notify_screen_stopped();
                 Ok(ResponseData::Screen(info))
             }
 
