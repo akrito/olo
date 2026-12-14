@@ -17043,9 +17043,12 @@ recording's bubble does.
   ▸ Save photos and videos as the preview shows them saves them
   mirrored whenever the preview is. Camera ▸ Mirror Preview turns the
   preview's mirroring off for the camera shown. Space or Return is the
-  shutter. The window opens at 720 × 480 points and keeps its size;
-  under 660 points wide the camera field leaves the bar for the Camera
-  menu, and under 480 the timer does too.
+  shutter. The window opens at 720 × 480 points. The camera picker
+  moves to the Camera menu below 660 points or when the bar runs out
+  of room. The timer follows when its label and longest choice no
+  longer fit beside the shutter, mode buttons and thumbnail.
+  `MenuField::natural_width()` includes the translated label, the gap
+  for the open menu and the widest choice.
 - **Keys** (`olo_protocol::app_keys`): ⌘T takes a photo, as in Photo
   Booth; ⇧⌘R starts and stops a recording; ⇧⌘] moves to the next
   camera. While a video records, the camera, the mode and the mirroring

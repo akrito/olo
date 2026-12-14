@@ -13,7 +13,7 @@ use std::{
 };
 
 use olo_camera::{Error, Frame, Info, Source};
-use olo_kit::widgets::{Alert, Button, EmptyState, MenuField, Segment, SegmentedControl, button_width, open_alert};
+use olo_kit::widgets::{Alert, Button, DEFAULT_RING, EmptyState, MenuField, Segment, SegmentedControl, button_width, open_alert, segmented_width};
 use olo_kit::{
     Bounds, Cx, Element, InteractiveElement as _, IntoElement as _, KeyDownEvent, LocalWindow, Menu, MenuBar, ParentElement as _, RenderImage, Styled as _, View, div, hsla, metrics as m, point, px,
     size, style, theme, tr, words,
@@ -35,11 +35,8 @@ const SURROUND: f32 = 0.08;
 /// The thumbnail's side (points). The bar is always as tall as it, so a
 /// capture's thumbnail coming doesn't make the bar taller.
 const THUMB: f32 = 32.0;
-/// Below these widths (points) the camera's field, then the timer leave
-/// the bar (the Camera menu has them both). The camera's field is cut
-/// first where its name is long.
+/// Below this width the camera picker stays in the Camera menu.
 const NO_CAMERA_FIELD: f32 = 660.0;
-const NO_TIMER: f32 = 480.0;
 /// A countdown another program asks for is at least this long, so the
 /// person sees the camera on before anything is saved.
 pub const LEAST_COUNT: u32 = 3;
@@ -1330,7 +1327,9 @@ impl Camera {
         // (As wide as its widest words, so nothing beside it moves as they change.)
         let widest = ["Take Photo", "Start Recording", "Stop Recording", "Cancel"].iter().map(|l| button_width(l, false)).fold(0.0, f32::max);
         let shutter = Button::new(label).min_width(widest).default(true).enabled(can || recording || pending).on_click(cx.msg(Msg::Shutter));
-        let modes = SegmentedControl::new("mode", [Segment::new("Photo"), Segment::new("Video")], usize::from(self.mode == Mode::Video)).enabled(!recording && !pending).on_choose(cx.listener(
+        let segments = [Segment::new("Photo"), Segment::new("Video")];
+        let mode_width = segmented_width(&segments);
+        let modes = SegmentedControl::new("mode", segments, usize::from(self.mode == Mode::Video)).width(mode_width).enabled(!recording && !pending).on_choose(cx.listener(
             |v: &mut Camera, i: &usize, cx| {
                 if v.recording.is_none() && !v.pending() {
                     v.message(Msg::Mode(if *i == 1 { Mode::Video } else { Mode::Photo }), cx);
@@ -1368,16 +1367,18 @@ impl Camera {
                 .size_full(),
             )
         });
-        let timer = (width >= NO_TIMER).then(|| {
-            let names = vec!["Off".into(), "3 Seconds".into(), "10 Seconds".into()];
-            let at = TIMERS.iter().position(|t| *t == self.timer).unwrap_or(0);
-            MenuField::new("timer", names, at)
-                .label("Timer:")
-                .label_shown_open()
-                .enabled(!pending)
-                .on_change(cx.listener(|v: &mut Camera, i: &usize, cx| v.message(Msg::Timer(TIMERS[(*i).min(2)]), cx)))
+        // Leave room for the thumbnail before the first photo. The
+        // translated timer label and choices can be wider than the shutter.
+        let sides = width - 2.0 * m::WINDOW_INSET - 3.0 * m::SPACING - widest - 2.0 * DEFAULT_RING - mode_width;
+        let names = vec!["Off".into(), "3 Seconds".into(), "10 Seconds".into()];
+        let at = TIMERS.iter().position(|t| *t == self.timer).unwrap_or(0);
+        let timer = MenuField::new("timer", names, at).label("Timer:").label_shown_open();
+        let timer_width = timer.natural_width();
+        let timer = (sides >= THUMB + timer_width).then(|| {
+            timer.width(timer_width).enabled(!pending).on_change(cx.listener(|v: &mut Camera, i: &usize, cx| v.message(Msg::Timer(TIMERS[(*i).min(2)]), cx)))
         });
-        let cameras = (width >= NO_CAMERA_FIELD && self.cameras.len() > 1).then(|| {
+        let picker_fits = width >= NO_CAMERA_FIELD && sides >= THUMB + m::SPACING + m::BUTTON_MIN_WIDTH + timer_width;
+        let cameras = (picker_fits && self.cameras.len() > 1).then(|| {
             let names: Vec<olo_kit::SharedString> = self.cameras.iter().map(|c| words::of_text(&c.name)).collect();
             let at = self.current().and_then(|k| self.cameras.iter().position(|c| c.key == k)).unwrap_or(0);
             MenuField::new("camera", names, at).name("Camera").enabled(!recording && !pending).on_change(cx.listener(|v: &mut Camera, i: &usize, cx| {
@@ -1398,7 +1399,7 @@ impl Camera {
             // (As tall as the thumbnail before there is one.)
             .child(side().min_w_0().min_h(px(THUMB)).children(thumb).children(cameras))
             .child(div().flex().flex_shrink_0().items_center().gap(px(m::SPACING)).child(shutter).child(modes))
-            .child(side().justify_end().children(timer))
+            .child(side().min_w(px(if timer.is_some() { timer_width } else { 0.0 })).justify_end().children(timer))
             .into_element()
     }
 

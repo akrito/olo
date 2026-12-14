@@ -258,8 +258,13 @@ fn mark_width(figures: &str) -> f32 {
     m::MARK_GAP + style::count_width(figures, super::tabs::TAB_BADGE, super::tabs::TAB_BADGE_FONT_SIZE)
 }
 
-impl IntoElement for MenuField {
-    fn into_element(self) -> Element {
+impl MenuField {
+    /// The width of the label and the widest choice before a width is set.
+    pub fn natural_width(&self) -> f32 {
+        (self.label_width() + self.choice_width()).ceil()
+    }
+
+    fn choice_width(&self) -> f32 {
         let font = style::ui_font(FontWeight::NORMAL);
         let widest = self
             .options
@@ -269,19 +274,29 @@ impl IntoElement for MenuField {
             .chain(&self.empty)
             .map(|o| f32::from(style::text_width(o.clone(), style::PLAIN_SIZE, font.clone())))
             .fold(0.0, f32::max);
+        let marked = self.mark.as_ref().map_or(0.0, |(figures, _, _)| mark_width(figures));
+        m::TEXT_INSET + widest + marked + 12.0 + 18.0
+    }
+
+    fn label_width(&self) -> f32 {
         // (A divider given is where the field starts at the least: a
         // label wider than it, as a translation can be, pushes the field
         // over rather than being drawn under it.)
-        let label_w = match &self.label {
+        match &self.label {
             Some(l) => {
                 let gap = if self.label_open { crate::menu::POPUP_REACH + m::TIGHT } else { m::LABEL_GAP };
-                let own = f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, font.clone())).ceil() + gap;
+                let own = f32::from(style::text_width(l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + gap;
                 self.divider.map_or(own, |d| d.max(own))
             }
             None => 0.0,
-        };
-        let marked = self.mark.as_ref().map_or(0.0, |(figures, _, _)| mark_width(figures));
-        let width = self.width.unwrap_or((label_w + m::TEXT_INSET + widest + marked + 12.0 + 18.0).ceil());
+        }
+    }
+}
+
+impl IntoElement for MenuField {
+    fn into_element(self) -> Element {
+        let label_w = self.label_width();
+        let width = self.width.unwrap_or_else(|| (label_w + self.choice_width()).ceil());
         let current = match &self.many {
             Some((chosen, none)) => {
                 let on: Vec<&str> = self.options.iter().zip(chosen).filter(|(_, c)| **c).map(|(o, _)| o.as_ref()).collect();
