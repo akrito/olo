@@ -22,6 +22,10 @@ use zeroize::Zeroizing;
 #[cfg_attr(not(test), expect(dead_code, reason = "Only fixtures select a managed run until Account Pool is available."))]
 pub(crate) mod quota;
 
+#[path = "handoff.rs"]
+#[cfg_attr(not(test), expect(dead_code, reason = "Only private fixtures request an Account Pool handoff."))]
+pub(crate) mod handoff;
+
 use crate::vault::{KEY_FILE, VaultCrypto};
 use crate::vault_store::{MoveReceipt, VaultError, snapshot_of};
 

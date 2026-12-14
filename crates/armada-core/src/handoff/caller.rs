@@ -1,0 +1,105 @@
+//! One caller per managed program. The owner serializes these short
+//! admission steps. No run waits for the transcript while inside one.
+use super::{Account, Action, Change, Db, Result, Run, Start, exists, program_held, unknown, stale, write_tx};
+use rusqlite::params;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Cause<'a> {
+    Project,
+    Parent(&'a str),
+}
+
+/// A project repair affects every program. A parent hold names the
+/// descendant and the lead change that raised it. Neither lives in the
+/// outgoing program's snapshot.
+pub(crate) fn hold(db: &Db, tree: &str, cause: Cause<'_>, source: &str) -> Result<()> {
+    set_hold(db, tree, cause, source, true)
+}
+
+pub(crate) fn release(db: &Db, tree: &str, cause: Cause<'_>, source: &str) -> Result<()> {
+    set_hold(db, tree, cause, source, false)
+}
+
+fn set_hold(db: &Db, tree: &str, cause: Cause<'_>, source: &str, raised: bool) -> Result<()> {
+    if tree.is_empty() || source.is_empty() {
+        return Err(stale());
+    }
+    let agent = match cause {
+        Cause::Project => "",
+        Cause::Parent(agent) if !agent.is_empty() => agent,
+        _ => return Err(stale()),
+    };
+    let c = db.conn.lock().unwrap();
+    let tx = write_tx(&c)?;
+    if unknown(&tx)? {
+        return Err(stale());
+    }
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS account_hold_v1 (
+        tree TEXT NOT NULL, agent TEXT NOT NULL, source TEXT NOT NULL, released INTEGER NOT NULL CHECK(released IN (0,1)),
+        PRIMARY KEY(tree,agent,source)
+    ) WITHOUT ROWID")?;
+    if raised {
+        tx.execute("INSERT INTO account_hold_v1 VALUES(?1,?2,?3,0) ON CONFLICT DO NOTHING", params![tree, agent, source])?;
+    } else {
+        tx.execute("UPDATE account_hold_v1 SET released=1 WHERE tree=?1 AND agent=?2 AND source=?3", params![tree, agent, source])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) struct Admission<'a> {
+    db: &'a Db,
+    owner: Account<'a>,
+    starting: Vec<Start>,
+}
+
+impl<'a> Admission<'a> {
+    pub fn new(db: &'a Db, owner: Account<'a>) -> Self {
+        Self { db, owner, starting: Vec::new() }
+    }
+
+    pub fn recover(db: &'a Db, owner: Account<'a>, starting: Vec<Start>, live: &[Run]) -> Result<(Self, Change)> {
+        let caller = Self { db, owner, starting };
+        let change = caller.adopt(live)?;
+        Ok((caller, change))
+    }
+
+    /// None means the spawn definitely failed. Leave an uncertain
+    /// start reserved until the caller can account for it.
+    pub fn settle(&mut self, change: &mut Change, start: &Start, launched: Option<Run>) -> Result<bool> {
+        let Some(i) = self.starting.iter().position(|s| s == start) else { return Ok(false) };
+        if change.program != self.owner.program || change.account != self.owner.id
+            || change.generation != self.owner.generation || change.sign_in != self.owner.sign_in {
+            return Err(stale());
+        }
+        if !change.settle(self.db, start, launched)? {
+            return Ok(false);
+        }
+        self.starting.remove(i);
+        Ok(true)
+    }
+
+    pub fn reserve(&mut self, tree: &str, start: Start) -> Result<bool> {
+        // Keep the same connection guard through registration. A
+        // hold racing this request must land before or after admission.
+        let c = self.db.conn.lock().unwrap();
+        if tree != start.tree || tree.is_empty() || start.spawn == 0 || start.agent.is_empty() || program_held(&c, self.owner.program)?
+            || self.starting.iter().any(|s| s.agent == start.agent)
+            || (exists(&c, "account_hold_v1")? && c.prepare(
+                "SELECT 1 FROM account_hold_v1 WHERE released IS NOT 1 AND tree=?1 AND (agent='' OR agent=?2)"
+            )?.exists(params![tree, start.agent])?)
+        {
+            return Ok(false);
+        }
+        self.starting.push(start);
+        Ok(true)
+    }
+
+    pub fn adopt(&self, live: &[Run]) -> Result<Change> {
+        Change::adopt(self.db, self.owner, live, &self.starting)
+    }
+
+    pub fn pause(&self, live: Vec<Run>, now: i64, why: Action) -> Result<Change> {
+        Change::begin(self.db, self.owner, live, self.starting.clone(), now, why)
+    }
+}

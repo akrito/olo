@@ -171,7 +171,7 @@ struct Header {
 }
 
 impl Header {
-    fn read(&self, file: &mut std::fs::File, run: &Run<'_>) -> io::Result<Self> {
+    fn read(&self, file: &mut std::fs::File, session: &str, cwd: &Path) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Meta {
             r#type: String,
@@ -197,7 +197,7 @@ impl Header {
         }
         reader.rewind()?;
         let matches = match serde_json::from_reader::<_, Meta>(reader.take(len)) {
-            Ok(Meta { r#type, payload: p }) => r#type == "session_meta" && p.id == run.session && p.session_id.is_none_or(|id| id == run.session) && Path::new(&p.cwd) == run.cwd,
+            Ok(Meta { r#type, payload: p }) => r#type == "session_meta" && p.id == session && p.session_id.is_none_or(|id| id == session) && Path::new(&p.cwd) == cwd,
             Err(error) if error.is_io() => return Err(error.into()),
             Err(_) => false,
         };
@@ -216,7 +216,11 @@ pub(crate) struct Transcript {
     skipping: bool,
 }
 
-fn anchor(file: &mut std::fs::File, offset: u64) -> io::Result<[u8; 32]> {
+pub(in crate::db) fn matches_session(file: &mut std::fs::File, session: &str, cwd: &Path) -> io::Result<bool> {
+    Ok(Header::default().read(file, session, cwd)?.matches == Some(true))
+}
+
+pub(in crate::db) fn anchor(file: &mut std::fs::File, offset: u64) -> io::Result<[u8; 32]> {
     use sha2::{Digest, Sha256};
     let mut bytes = [0; 128];
     let n = offset.min(bytes.len() as u64);
@@ -240,7 +244,7 @@ impl Transcript {
         }
         if run.program == CliKind::Codex {
             if self.header.matches.is_none() && self.header.len < MAX_HEADER {
-                let header = self.header.read(&mut file, run)?;
+                let header = self.header.read(&mut file, run.session, run.cwd)?;
                 self.anchor = anchor(&mut file, header.len)?;
                 self.offset = header.len;
                 self.header = header;
