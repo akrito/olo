@@ -91,14 +91,8 @@ pub fn report() -> Report {
     let (title, detail, label) = crate::checks::console_kept();
     r.findings.push(finding("gpu:console:0000:01:00.0", Severity::Advice, title, detail, Some((label, true))));
     crate::checks::older_follower(&mut r, "power-modes:follower-old", Vec::new());
+    crate::checks::fedora_video(&mut r, Some((true, Vec::new())));
     r.findings.extend([
-        finding(
-            "video:intel",
-            Severity::Advice,
-            "Intel graphics can't decode H.264 and HEVC",
-            "Fedora's own Intel video driver leaves out the patented formats, so videos in them are decoded by the processors: hotter, and slower to start. RPM Fusion's full driver decodes them on the graphics chip.",
-            Some(("Install the Full Driver", true)),
-        ),
         // (The one fix no batch takes: no mark to check, a button of its
         // own.)
         crate::checks::desktop_first_offer(1000, false),

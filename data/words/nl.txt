@@ -29361,3 +29361,123 @@ LAVD is gekozen, maar de eigen scheduler van de kernel is nu actief. LAVD is ges
 
 {} MB/min
 {} MB/min
+
+The {} graphics card sleeps when unused
+De grafische kaart van {} gaat in de slaapstand als hij niet wordt gebruikt
+
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+Energiebeheer tijdens gebruik staat aan voor deze kaart (72-olo-idle-gpu.rules).
+
+No driver has it. Runtime power management is off, so the card stays powered.
+Geen stuurprogramma bestuurt de kaart. Energiebeheer tijdens gebruik staat uit, dus de kaart blijft aan.
+
+The card can sleep now. Its rule needs updating for the next start.
+De kaart kan nu in de slaapstand. Voor de volgende start moet de regel worden bijgewerkt.
+
+Runtime power management is off, so the card stays powered.
+Energiebeheer tijdens gebruik staat uit, dus de kaart blijft aan.
+
+The computer started on the other graphics.
+De computer is opgestart met de andere grafische kaart.
+
+The computer started on the {} graphics.
+De computer is opgestart met de grafische chip van {}.
+
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+Na de correctie kan de kaart meteen in de slaapstand. De instelling blijft bij het opstarten behouden zolang dezelfde GPU het opstartscherm weergeeft.
+
+The fix lets it sleep for this boot.
+Na de correctie kan de kaart in de slaapstand tot de computer opnieuw opstart.
+
+An app or display using the second card wakes it.
+Een app of beeldscherm dat de tweede kaart gebruikt, haalt deze uit de slaapstand.
+
+The {} graphics card's sleep isn't kept at boot
+De slaapstand van de grafische kaart van {} blijft niet bewaard bij het opstarten
+
+The {} graphics card never sleeps
+De grafische kaart van {} gaat nooit in de slaapstand
+
+Let It Sleep
+Slaapstand toestaan
+
+The other graphics card's power management failed
+Het energiebeheer van de andere grafische kaart is mislukt
+
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+Het Linux-stuurprogramma (nouveau) kon de kaart niet starten. De kaart is te nieuw voor dit stuurprogramma.
+
+No driver is installed for it.
+Er is geen stuurprogramma voor deze kaart geïnstalleerd.
+
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo en de apps gebruiken de ingebouwde grafische chip. Voor dagelijks gebruik is dat voldoende. Apps die de NVIDIA-kaart nodig hebben (games, CUDA) en beeldschermen op de uitgangen van de kaart kunnen de kaart echter niet vinden.
+
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo en de apps gebruiken de andere grafische kaart. Voor dagelijks gebruik is dat voldoende. Apps die de NVIDIA-kaart nodig hebben (games, CUDA) en beeldschermen op de uitgangen van de kaart kunnen de kaart echter niet vinden.
+
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo en de apps gebruiken de grafische chip van {}. Voor dagelijks gebruik is dat voldoende. Apps die de NVIDIA-kaart nodig hebben (games, CUDA) en beeldschermen op de uitgangen van de kaart kunnen de kaart echter niet vinden.
+
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+Het NVIDIA-stuurprogramma is geïnstalleerd. Start opnieuw op om het voor deze kernel te bouwen en te starten. De eerste keer duurt dit een paar minuten langer.
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+De correctie installeert het NVIDIA-stuurprogramma ({} uit de pakketbronnen van het systeem) en de kernelheaders om het voor deze kernel te bouwen. Start daarna opnieuw op. Registreer de ondertekeningssleutel van het stuurprogramma als de computer daarom vraagt (Secure Boot).
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+De correctie installeert het NVIDIA-stuurprogramma ({} uit de pakketbronnen van het systeem) en de kernelheaders om het voor deze kernel te bouwen. Start daarna opnieuw op.
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+De correctie installeert het NVIDIA-stuurprogramma dat voor deze kernel is gebouwd ({} uit de NVIDIA-pakketbron van het systeem). Start daarna opnieuw op. Registreer de ondertekeningssleutel van het stuurprogramma als de computer daarom vraagt (Secure Boot).
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+De correctie installeert het NVIDIA-stuurprogramma dat voor deze kernel is gebouwd ({} uit de NVIDIA-pakketbron van het systeem). Start daarna opnieuw op.
+
+Install NVIDIA's Driver
+NVIDIA-stuurprogramma installeren
+
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+Geen van de ingestelde pakketbronnen bevat het NVIDIA-stuurprogramma. Schakel de pakketbron ‘extra’ van Arch in /etc/pacman.conf in. Dan kan Olo Doctor het installeren.
+
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+Geen van de ingestelde pakketbronnen bevat het NVIDIA-stuurprogramma. Schakel in Fedora de externe NVIDIA-pakketbron in of voeg die van RPM Fusion toe. Dan kan Olo Doctor het installeren.
+
+The NVIDIA graphics card has no working driver
+De NVIDIA-kaart heeft geen werkend stuurprogramma
+
+Intel graphics decodes every video
+De grafische chip van Intel decodeert alle video’s
+
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Het videostuurprogramma van Intel is geïnstalleerd. De Intel-GPU speelt H.264, HEVC, VP9 en AV1 af.
+
+Intel graphics can't decode videos
+De grafische chip van Intel kan geen video’s decoderen
+
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+Het videostuurprogramma van Intel ({}) ontbreekt. Voor het decoderen van video’s wordt de processor gebruikt (een hele kern voor 4K met 60 beelden per seconde) of de NVIDIA-kaart gewekt. De correctie installeert het stuurprogramma uit de pakketbronnen van het systeem. Video’s die u daarna opent, decodeert de Intel-GPU met een kwart kern.
+
+Install the Video Driver
+Videostuurprogramma installeren
+
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Het volledige stuurprogramma van RPM Fusion is geïnstalleerd. De Intel-GPU speelt H.264, HEVC, VP9 en AV1 af.
+
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+Vanwege patenten ondersteunt het Intel-stuurprogramma van Fedora geen H.264 en HEVC. Voor het decoderen van deze video’s wordt de processor gebruikt (een hele kern voor 4K met 60 beelden per seconde) of de NVIDIA-kaart gewekt. Met het volledige stuurprogramma van RPM Fusion decodeert de Intel-GPU ze met een kwart kern.
+
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+Voeg de pakketbronnen ‘free’ en ‘nonfree’ van RPM Fusion toe en installeer {} volgens de instructies op rpmfusion.org.
+
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+De correctie installeert het stuurprogramma ({} van RPM Fusion). Video’s die u daarna opent, gebruiken het.
+
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+De correctie voegt de pakketbronnen van RPM Fusion toe met de releasepakketten op rpmfusion.org en installeert het stuurprogramma ({}). Video’s die u daarna opent, gebruiken het.
+
+Install the Full Video Driver
+Volledig videostuurprogramma installeren
+
+Intel graphics can't decode H.264 and HEVC
+De grafische chip van Intel kan H.264 en HEVC niet decoderen

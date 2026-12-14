@@ -29916,3 +29916,123 @@ LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the ker
 
 {} MB/min
 {} МБ/мин
+
+The {} graphics card sleeps when unused
+Видеокарта {} переходит в спящий режим при простое
+
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+Для этой карты включено управление питанием во время работы (72-olo-idle-gpu.rules).
+
+No driver has it. Runtime power management is off, so the card stays powered.
+Картой не управляет ни один драйвер. Управление питанием во время работы отключено, поэтому карта остаётся включённой.
+
+The card can sleep now. Its rule needs updating for the next start.
+Карта уже может переходить в спящий режим. Для следующего запуска нужно обновить правило.
+
+Runtime power management is off, so the card stays powered.
+Управление питанием во время работы отключено, поэтому карта остаётся включённой.
+
+The computer started on the other graphics.
+Компьютер запустился на другой видеокарте.
+
+The computer started on the {} graphics.
+Компьютер запустился на графическом процессоре {}.
+
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+После исправления карта сразу сможет переходить в спящий режим. Настройка сохранится при запуске, пока экран загрузки выводит тот же графический процессор.
+
+The fix lets it sleep for this boot.
+Исправление разрешит карте переходить в спящий режим до следующей перезагрузки.
+
+An app or display using the second card wakes it.
+Карта выйдет из спящего режима, когда её задействует приложение или монитор.
+
+The {} graphics card's sleep isn't kept at boot
+Настройка спящего режима видеокарты {} не сохраняется при запуске
+
+The {} graphics card never sleeps
+Видеокарта {} никогда не переходит в спящий режим
+
+Let It Sleep
+Разрешить спящий режим
+
+The other graphics card's power management failed
+Сбой управления питанием другой видеокарты
+
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+Драйвер Linux (nouveau) не смог запустить карту. Она слишком новая для этого драйвера.
+
+No driver is installed for it.
+Для этой карты не установлен драйвер.
+
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo и приложения работают на встроенном графическом процессоре. Для повседневных задач этого достаточно, но приложения, которым нужна карта NVIDIA (игры, CUDA), её не найдут. Монитор на выходе этой карты тоже не заработает.
+
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo и приложения работают на другой видеокарте. Для повседневных задач этого достаточно, но приложения, которым нужна карта NVIDIA (игры, CUDA), её не найдут. Монитор на выходе этой карты тоже не заработает.
+
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo и приложения работают на графическом процессоре {}. Для повседневных задач этого достаточно, но приложения, которым нужна карта NVIDIA (игры, CUDA), её не найдут. Монитор на выходе этой карты тоже не заработает.
+
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+Драйвер NVIDIA установлен. Перезагрузите компьютер, чтобы собрать драйвер для этого ядра и запустить его. Первый запуск займёт на несколько минут больше.
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+Olo Doctor установит драйвер NVIDIA ({} из системных репозиториев) и заголовочные файлы для сборки драйвера под это ядро. Затем перезагрузите компьютер. Когда компьютер предложит зарегистрировать ключ подписи драйвера, сделайте это (Secure Boot).
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+Olo Doctor установит драйвер NVIDIA ({} из системных репозиториев) и заголовочные файлы для сборки драйвера под это ядро. Затем перезагрузите компьютер.
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+Olo Doctor установит драйвер NVIDIA для этого ядра ({} из системного репозитория NVIDIA). Затем перезагрузите компьютер. Когда компьютер предложит зарегистрировать ключ подписи драйвера, сделайте это (Secure Boot).
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+Olo Doctor установит драйвер NVIDIA для этого ядра ({} из системного репозитория NVIDIA). Затем перезагрузите компьютер.
+
+Install NVIDIA's Driver
+Установить драйвер NVIDIA
+
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+В подключённых репозиториях нет драйвера NVIDIA. Включите репозиторий «extra» дистрибутива Arch в /etc/pacman.conf, и Olo Doctor сможет установить драйвер.
+
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+В подключённых репозиториях нет драйвера NVIDIA. В Fedora включите сторонний репозиторий NVIDIA или добавьте репозиторий RPM Fusion, и Olo Doctor сможет установить драйвер.
+
+The NVIDIA graphics card has no working driver
+У видеокарты NVIDIA нет рабочего драйвера
+
+Intel graphics decodes every video
+Графический процессор Intel декодирует все видео
+
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Видеодрайвер Intel установлен. Графический процессор Intel воспроизводит H.264, HEVC, VP9 и AV1.
+
+Intel graphics can't decode videos
+Графический процессор Intel не может декодировать видео
+
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+Видеодрайвер Intel ({}) не установлен. Поэтому видео декодирует центральный процессор (целое ядро для 4K при 60 кадрах в секунду) или для этого просыпается видеокарта NVIDIA. Olo Doctor установит драйвер из системных репозиториев. После этого открываемые видео будет декодировать графический процессор Intel, занимая четверть ядра.
+
+Install the Video Driver
+Установить видеодрайвер
+
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Установлен полный драйвер из RPM Fusion. Графический процессор Intel воспроизводит H.264, HEVC, VP9 и AV1.
+
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+Из-за патентов драйвер Intel в Fedora не поддерживает H.264 и HEVC. Такое видео декодирует центральный процессор (целое ядро для 4K при 60 кадрах в секунду) или для этого просыпается видеокарта NVIDIA. С полным драйвером из RPM Fusion графический процессор Intel декодирует такие видео, занимая четверть ядра.
+
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+Добавьте репозитории «free» и «nonfree» из RPM Fusion и установите {} по инструкции на rpmfusion.org.
+
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+Olo Doctor установит драйвер ({} из RPM Fusion). Видео, открытые после установки, будут использовать этот драйвер.
+
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+Olo Doctor подключит репозитории RPM Fusion с помощью пакетов выпуска по инструкции на rpmfusion.org и установит драйвер ({}). Видео, открытые после установки, будут использовать этот драйвер.
+
+Install the Full Video Driver
+Установить полный видеодрайвер
+
+Intel graphics can't decode H.264 and HEVC
+Графический процессор Intel не может декодировать H.264 и HEVC

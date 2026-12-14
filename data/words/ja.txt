@@ -29085,3 +29085,123 @@ LAVDが選択されていますが、現在はカーネルのスケジューラ�
 
 {} MB/min
 {} MB/分
+
+The {} graphics card sleeps when unused
+{}のグラフィックカードは使わないときにスリープします
+
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+このカードでは実行時の電源管理が有効です（72-olo-idle-gpu.rules）。
+
+No driver has it. Runtime power management is off, so the card stays powered.
+このカードを制御するドライバーがありません。実行時の電源管理が無効なため、カードの電源は入ったままです。
+
+The card can sleep now. Its rule needs updating for the next start.
+カードは今はスリープできます。次回の起動に備えてルールを更新する必要があります。
+
+Runtime power management is off, so the card stays powered.
+実行時の電源管理が無効なため、カードの電源は入ったままです。
+
+The computer started on the other graphics.
+コンピューターはもう一方のグラフィックカードで起動しました。
+
+The computer started on the {} graphics.
+コンピューターは{}のグラフィックスで起動しました。
+
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+修正すると、すぐにスリープできるようになります。同じGPUが起動画面を表示する限り、起動時にもこの設定が適用されます。
+
+The fix lets it sleep for this boot.
+修正すると、次の再起動までカードがスリープできるようになります。
+
+An app or display using the second card wakes it.
+アプリやディスプレイが2枚目のカードを使うと、スリープが解除されます。
+
+The {} graphics card's sleep isn't kept at boot
+{}のグラフィックカードのスリープ設定が起動時に引き継がれません
+
+The {} graphics card never sleeps
+{}のグラフィックカードがスリープしません
+
+Let It Sleep
+スリープを許可
+
+The other graphics card's power management failed
+もう一方のグラフィックカードで電源管理に失敗しました
+
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+Linuxの標準ドライバー（nouveau）ではカードを起動できませんでした。カードが新しく、まだ対応していません。
+
+No driver is installed for it.
+このカードのドライバーがインストールされていません。
+
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Oloとアプリは内蔵グラフィックスで動くため、普段の使用には支障がありません。ただし、ゲームやCUDAを使うアプリからはNVIDIAカードが見つかりません。このカードの端子につないだディスプレイも使えません。
+
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Oloとアプリはもう一方のグラフィックカードで動くため、普段の使用には支障がありません。ただし、ゲームやCUDAを使うアプリからはNVIDIAカードが見つかりません。このカードの端子につないだディスプレイも使えません。
+
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Oloとアプリは{}のグラフィックスで動くため、普段の使用には支障がありません。ただし、ゲームやCUDAを使うアプリからはNVIDIAカードが見つかりません。このカードの端子につないだディスプレイも使えません。
+
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+NVIDIAドライバーはインストール済みです。再起動すると、このカーネル用にドライバーがビルドされて起動します。初回は通常より数分長くかかります。
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+修正すると、システムのリポジトリからNVIDIAドライバー（{}）とカーネルヘッダーをインストールし、このカーネル用にビルドします。完了後に再起動してください。署名鍵の登録を求められたら、ドライバーの鍵を登録してください（セキュアブート）。
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+修正すると、システムのリポジトリからNVIDIAドライバー（{}）とカーネルヘッダーをインストールし、このカーネル用にビルドします。完了後に再起動してください。
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+修正すると、システムのNVIDIAリポジトリからこのカーネル用のNVIDIAドライバー（{}）をインストールします。完了後に再起動してください。署名鍵の登録を求められたら、ドライバーの鍵を登録してください（セキュアブート）。
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+修正すると、システムのNVIDIAリポジトリからこのカーネル用のNVIDIAドライバー（{}）をインストールします。完了後に再起動してください。
+
+Install NVIDIA's Driver
+NVIDIAドライバーをインストール
+
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+使用中のリポジトリにNVIDIAドライバーがありません。/etc/pacman.confでArchの「extra」リポジトリを有効にすると、Olo Doctorからインストールできます。
+
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+使用中のリポジトリにNVIDIAドライバーがありません。FedoraでサードパーティーのNVIDIAリポジトリを有効にするか、RPM Fusionのリポジトリを追加すると、Olo Doctorからインストールできます。
+
+The NVIDIA graphics card has no working driver
+NVIDIAグラフィックカードのドライバーが機能していません
+
+Intel graphics decodes every video
+Intelグラフィックスですべての動画をデコードできます
+
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Intelのビデオドライバーはインストール済みです。H.264、HEVC、VP9、AV1をIntelのGPUで再生できます。
+
+Intel graphics can't decode videos
+Intelグラフィックスで動画をデコードできません
+
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+Intelのビデオドライバー（{}）がないため、プロセッサーで動画をデコードするか、NVIDIAカードのスリープを解除して使います。4Kで毎秒60フレームの場合、プロセッサーでは1コアを使い切ります。修正すると、システムのリポジトリからドライバーをインストールします。その後に開く動画はIntelのGPUでデコードされ、使うのは1コアの4分の1です。
+
+Install the Video Driver
+ビデオドライバーをインストール
+
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+RPM Fusionの完全版ドライバーはインストール済みです。H.264、HEVC、VP9、AV1をIntelのGPUで再生できます。
+
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+FedoraのIntelグラフィックス用ドライバーは特許の関係でH.264とHEVCに対応していません。そのため、プロセッサーでこれらの動画をデコードするか、NVIDIAカードのスリープを解除して使います。4Kで毎秒60フレームの場合、プロセッサーでは1コアを使い切ります。RPM Fusionの完全版ドライバーならIntelのGPUでデコードでき、使うのは1コアの4分の1です。
+
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+rpmfusion.orgの手順に従ってRPM Fusionの「free」と「nonfree」リポジトリを追加し、{}をインストールしてください。
+
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+修正すると、RPM Fusionからドライバー（{}）をインストールします。その後に開く動画はこのドライバーを使います。
+
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+修正すると、rpmfusion.orgの手順に従ってリリースパッケージからRPM Fusionのリポジトリを追加し、ドライバー（{}）をインストールします。その後に開く動画はこのドライバーを使います。
+
+Install the Full Video Driver
+完全版ビデオドライバーをインストール
+
+Intel graphics can't decode H.264 and HEVC
+IntelグラフィックスでH.264とHEVCをデコードできません

@@ -29085,3 +29085,123 @@ LAVD를 선택했지만 현재 커널 자체 스케줄러가 실행 중입니다
 
 {} MB/min
 {} MB/분
+
+The {} graphics card sleeps when unused
+{} 그래픽 카드를 사용하지 않으면 절전 모드로 전환됩니다
+
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+이 카드의 런타임 전원 관리가 켜져 있습니다(72-olo-idle-gpu.rules).
+
+No driver has it. Runtime power management is off, so the card stays powered.
+카드를 제어하는 드라이버가 없습니다. 런타임 전원 관리가 꺼져 있어 카드에 계속 전원이 공급됩니다.
+
+The card can sleep now. Its rule needs updating for the next start.
+이제 카드가 절전 모드로 전환될 수 있습니다. 다음 부팅 전에 규칙을 업데이트해야 합니다.
+
+Runtime power management is off, so the card stays powered.
+런타임 전원 관리가 꺼져 있어 카드에 계속 전원이 공급됩니다.
+
+The computer started on the other graphics.
+다른 그래픽 카드로 컴퓨터를 부팅했습니다.
+
+The computer started on the {} graphics.
+{} 그래픽으로 컴퓨터를 부팅했습니다.
+
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+수정하면 지금부터 절전 모드로 전환할 수 있습니다. 같은 GPU가 부팅 화면을 표시하는 한 부팅할 때도 설정이 유지됩니다.
+
+The fix lets it sleep for this boot.
+수정하면 다음 부팅 전까지 카드가 절전 모드로 전환될 수 있습니다.
+
+An app or display using the second card wakes it.
+앱이나 디스플레이가 두 번째 카드를 사용하면 절전 모드가 해제됩니다.
+
+The {} graphics card's sleep isn't kept at boot
+부팅할 때 {} 그래픽 카드의 절전 설정이 유지되지 않습니다
+
+The {} graphics card never sleeps
+{} 그래픽 카드가 절전 모드로 전환되지 않습니다
+
+Let It Sleep
+절전 모드 허용
+
+The other graphics card's power management failed
+다른 그래픽 카드의 전원 관리에 실패했습니다
+
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+Linux 기본 드라이버(nouveau)가 카드를 시작하지 못했습니다. 아직 지원하지 않는 새 카드입니다.
+
+No driver is installed for it.
+이 카드의 드라이버가 설치되어 있지 않습니다.
+
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo와 앱은 내장 그래픽을 사용하므로 일상적인 사용에는 문제가 없습니다. 하지만 NVIDIA 카드가 필요한 앱(게임, CUDA)은 이 카드를 찾지 못하며 카드의 포트에 연결한 디스플레이도 사용할 수 없습니다.
+
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo와 앱은 다른 그래픽 카드를 사용하므로 일상적인 사용에는 문제가 없습니다. 하지만 NVIDIA 카드가 필요한 앱(게임, CUDA)은 이 카드를 찾지 못하며 카드의 포트에 연결한 디스플레이도 사용할 수 없습니다.
+
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo와 앱은 {} 그래픽을 사용하므로 일상적인 사용에는 문제가 없습니다. 하지만 NVIDIA 카드가 필요한 앱(게임, CUDA)은 이 카드를 찾지 못하며 카드의 포트에 연결한 디스플레이도 사용할 수 없습니다.
+
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+NVIDIA 드라이버가 설치되어 있습니다. 다시 시작하면 이 커널에 맞게 드라이버를 빌드하고 시작합니다. 첫 부팅은 평소보다 몇 분 더 걸립니다.
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+수정하면 시스템 저장소에서 NVIDIA 드라이버({})와 커널 헤더를 설치하고 이 커널에 맞게 드라이버를 빌드합니다. 완료되면 다시 시작하세요. 서명 키 등록 요청이 표시되면 드라이버의 키를 등록하세요(보안 부팅).
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+수정하면 시스템 저장소에서 NVIDIA 드라이버({})와 커널 헤더를 설치하고 이 커널에 맞게 드라이버를 빌드합니다. 완료되면 다시 시작하세요.
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+수정하면 시스템의 NVIDIA 저장소에서 이 커널에 맞게 빌드된 NVIDIA 드라이버({})를 설치합니다. 완료되면 다시 시작하세요. 서명 키 등록 요청이 표시되면 드라이버의 키를 등록하세요(보안 부팅).
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+수정하면 시스템의 NVIDIA 저장소에서 이 커널에 맞게 빌드된 NVIDIA 드라이버({})를 설치합니다. 완료되면 다시 시작하세요.
+
+Install NVIDIA's Driver
+NVIDIA 드라이버 설치
+
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+사용 중인 저장소에 NVIDIA 드라이버가 없습니다. /etc/pacman.conf에서 Arch의 extra 저장소를 켜면 Olo Doctor가 설치할 수 있습니다.
+
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+사용 중인 저장소에 NVIDIA 드라이버가 없습니다. Fedora에서 외부 NVIDIA 저장소를 켜거나 RPM Fusion 저장소를 추가하면 Olo Doctor가 설치할 수 있습니다.
+
+The NVIDIA graphics card has no working driver
+NVIDIA 그래픽 카드에 작동하는 드라이버가 없습니다
+
+Intel graphics decodes every video
+Intel 그래픽이 모든 동영상을 디코딩합니다
+
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Intel 비디오 드라이버가 설치되어 있습니다. Intel GPU에서 H.264, HEVC, VP9, AV1을 재생합니다.
+
+Intel graphics can't decode videos
+Intel 그래픽이 동영상을 디코딩할 수 없습니다
+
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+Intel 비디오 드라이버({})가 설치되어 있지 않아 프로세서로 동영상을 디코딩하거나 NVIDIA 카드의 절전 모드를 해제합니다. 4K 동영상을 초당 60프레임으로 재생하면 프로세서 코어 하나를 모두 씁니다. 수정하면 시스템 저장소에서 드라이버를 설치합니다. 이후에 여는 동영상은 Intel GPU에서 디코딩하므로 코어의 4분의 1만 씁니다.
+
+Install the Video Driver
+비디오 드라이버 설치
+
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+RPM Fusion의 전체 드라이버가 설치되어 있습니다. Intel GPU에서 H.264, HEVC, VP9, AV1을 재생합니다.
+
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+Fedora의 Intel 그래픽 드라이버는 특허 때문에 H.264와 HEVC를 지원하지 않습니다. 따라서 프로세서로 이 동영상을 디코딩하거나 NVIDIA 카드의 절전 모드를 해제합니다. 4K 동영상을 초당 60프레임으로 재생하면 프로세서 코어 하나를 모두 씁니다. RPM Fusion의 전체 드라이버로 Intel GPU에서 디코딩하면 코어의 4분의 1만 씁니다.
+
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+rpmfusion.org의 안내에 따라 RPM Fusion의 free 및 nonfree 저장소를 추가하고 {} 패키지를 설치하세요.
+
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+수정하면 RPM Fusion의 드라이버({})를 설치합니다. 이후에 여는 동영상은 이 드라이버를 사용합니다.
+
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+수정하면 rpmfusion.org의 안내에 따라 릴리스 패키지로 RPM Fusion 저장소를 추가하고 드라이버({})를 설치합니다. 이후에 여는 동영상은 이 드라이버를 사용합니다.
+
+Install the Full Video Driver
+전체 비디오 드라이버 설치
+
+Intel graphics can't decode H.264 and HEVC
+Intel 그래픽이 H.264와 HEVC를 디코딩할 수 없습니다

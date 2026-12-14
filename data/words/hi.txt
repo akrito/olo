@@ -29364,3 +29364,123 @@ LAVD चुना गया है, लेकिन अभी कर्नेल
 
 {} MB/min
 {} MB/मिनट
+
+The {} graphics card sleeps when unused
+इस्तेमाल न होने पर {} ग्राफ़िक्स कार्ड स्लीप में चला जाता है
+
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+इस कार्ड के लिए रनटाइम पावर प्रबंधन चालू है (72-olo-idle-gpu.rules)।
+
+No driver has it. Runtime power management is off, so the card stays powered.
+कोई ड्राइवर इस कार्ड को नियंत्रित नहीं कर रहा है। रनटाइम पावर प्रबंधन बंद है, इसलिए कार्ड चालू रहता है।
+
+The card can sleep now. Its rule needs updating for the next start.
+कार्ड अब स्लीप में जा सकता है। अगली बार कंप्यूटर शुरू होने से पहले इसका नियम अपडेट करना होगा।
+
+Runtime power management is off, so the card stays powered.
+रनटाइम पावर प्रबंधन बंद है, इसलिए कार्ड चालू रहता है।
+
+The computer started on the other graphics.
+कंप्यूटर दूसरे ग्राफ़िक्स कार्ड पर शुरू हुआ।
+
+The computer started on the {} graphics.
+कंप्यूटर {} ग्राफ़िक्स पर शुरू हुआ।
+
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+सुधार के बाद कार्ड अभी से स्लीप में जा सकेगा। जब तक वही GPU स्टार्टअप स्क्रीन दिखाता है, कंप्यूटर शुरू होने पर यह सेटिंग बनी रहेगी।
+
+The fix lets it sleep for this boot.
+सुधार के बाद अगली बार कंप्यूटर शुरू होने तक कार्ड स्लीप में जा सकेगा।
+
+An app or display using the second card wakes it.
+कोई ऐप या डिस्प्ले दूसरे कार्ड का इस्तेमाल करता है तो कार्ड स्लीप से जाग जाता है।
+
+The {} graphics card's sleep isn't kept at boot
+कंप्यूटर शुरू होने पर {} ग्राफ़िक्स कार्ड की स्लीप सेटिंग बनी नहीं रहती
+
+The {} graphics card never sleeps
+{} ग्राफ़िक्स कार्ड कभी स्लीप में नहीं जाता
+
+Let It Sleep
+स्लीप की अनुमति दें
+
+The other graphics card's power management failed
+दूसरे ग्राफ़िक्स कार्ड का पावर प्रबंधन विफल रहा
+
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+Linux का अपना ड्राइवर (nouveau) इस कार्ड को शुरू नहीं कर सका। कार्ड इतना नया है कि ड्राइवर अभी इसे नहीं पहचानता।
+
+No driver is installed for it.
+इस कार्ड के लिए कोई ड्राइवर इंस्टॉल नहीं है।
+
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo और इसके ऐप बिल्ट-इन ग्राफ़िक्स पर चलते हैं, इसलिए रोज़मर्रा के काम में कोई कमी नहीं है। लेकिन NVIDIA कार्ड चाहने वाले ऐप (गेम, CUDA) को यह कार्ड नहीं मिलेगा और इसके पोर्ट पर लगा डिस्प्ले भी काम नहीं करेगा।
+
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo और इसके ऐप दूसरे ग्राफ़िक्स कार्ड पर चलते हैं, इसलिए रोज़मर्रा के काम में कोई कमी नहीं है। लेकिन NVIDIA कार्ड चाहने वाले ऐप (गेम, CUDA) को यह कार्ड नहीं मिलेगा और इसके पोर्ट पर लगा डिस्प्ले भी काम नहीं करेगा।
+
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo और इसके ऐप {} ग्राफ़िक्स पर चलते हैं, इसलिए रोज़मर्रा के काम में कोई कमी नहीं है। लेकिन NVIDIA कार्ड चाहने वाले ऐप (गेम, CUDA) को यह कार्ड नहीं मिलेगा और इसके पोर्ट पर लगा डिस्प्ले भी काम नहीं करेगा।
+
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+NVIDIA का ड्राइवर इंस्टॉल है। कंप्यूटर रीस्टार्ट करें ताकि ड्राइवर इस कर्नेल के लिए बनकर शुरू हो सके। पहली बार कुछ मिनट ज़्यादा लगेंगे।
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+सुधार में सिस्टम की रिपॉज़िटरी से NVIDIA का ड्राइवर ({}) और कर्नेल हेडर इंस्टॉल होंगे। इनसे इस कर्नेल के लिए ड्राइवर बनेगा। इसके बाद कंप्यूटर रीस्टार्ट करें। कंप्यूटर के पूछने पर ड्राइवर की साइनिंग कुंजी दर्ज करें (सिक्योर बूट)।
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+सुधार में सिस्टम की रिपॉज़िटरी से NVIDIA का ड्राइवर ({}) और कर्नेल हेडर इंस्टॉल होंगे। इनसे इस कर्नेल के लिए ड्राइवर बनेगा। इसके बाद कंप्यूटर रीस्टार्ट करें।
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+सुधार में सिस्टम की NVIDIA रिपॉज़िटरी से इस कर्नेल के लिए बना ड्राइवर ({}) इंस्टॉल होगा। इसके बाद कंप्यूटर रीस्टार्ट करें। कंप्यूटर के पूछने पर ड्राइवर की साइनिंग कुंजी दर्ज करें (सिक्योर बूट)।
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+सुधार में सिस्टम की NVIDIA रिपॉज़िटरी से इस कर्नेल के लिए बना ड्राइवर ({}) इंस्टॉल होगा। इसके बाद कंप्यूटर रीस्टार्ट करें।
+
+Install NVIDIA's Driver
+NVIDIA ड्राइवर इंस्टॉल करें
+
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+इस्तेमाल हो रही किसी भी रिपॉज़िटरी में NVIDIA का ड्राइवर नहीं है। /etc/pacman.conf में Arch की “extra” रिपॉज़िटरी चालू करें ताकि Olo Doctor इसे इंस्टॉल कर सके।
+
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+इस्तेमाल हो रही किसी भी रिपॉज़िटरी में NVIDIA का ड्राइवर नहीं है। Fedora में तीसरे पक्ष की NVIDIA रिपॉज़िटरी चालू करें या RPM Fusion की रिपॉज़िटरी जोड़ें ताकि Olo Doctor इसे इंस्टॉल कर सके।
+
+The NVIDIA graphics card has no working driver
+NVIDIA ग्राफ़िक्स कार्ड का कोई काम करने वाला ड्राइवर नहीं है
+
+Intel graphics decodes every video
+Intel ग्राफ़िक्स सभी वीडियो डिकोड करता है
+
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Intel का वीडियो ड्राइवर इंस्टॉल है। H.264, HEVC, VP9 और AV1 वीडियो Intel GPU पर चलते हैं।
+
+Intel graphics can't decode videos
+Intel ग्राफ़िक्स वीडियो डिकोड नहीं कर सकता
+
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+Intel का वीडियो ड्राइवर ({}) इंस्टॉल नहीं है। इसलिए वीडियो डिकोड करने के लिए प्रोसेसर का इस्तेमाल होता है (4K और 60 फ़्रेम प्रति सेकंड पर पूरा एक कोर) या NVIDIA कार्ड को स्लीप से जगाया जाता है। सुधार में सिस्टम की रिपॉज़िटरी से ड्राइवर इंस्टॉल होगा। इसके बाद खुलने वाले वीडियो Intel GPU पर डिकोड होंगे और एक चौथाई कोर ही लगेगा।
+
+Install the Video Driver
+वीडियो ड्राइवर इंस्टॉल करें
+
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+RPM Fusion का पूरा ड्राइवर इंस्टॉल है। H.264, HEVC, VP9 और AV1 वीडियो Intel GPU पर चलते हैं।
+
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+पेटेंट के कारण Fedora के Intel ग्राफ़िक्स ड्राइवर में H.264 और HEVC शामिल नहीं हैं। इसलिए ऐसे वीडियो डिकोड करने के लिए प्रोसेसर का इस्तेमाल होता है (4K और 60 फ़्रेम प्रति सेकंड पर पूरा एक कोर) या NVIDIA कार्ड को स्लीप से जगाया जाता है। RPM Fusion के पूरे ड्राइवर के साथ Intel GPU इन्हें डिकोड करता है और एक चौथाई कोर ही लगता है।
+
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+rpmfusion.org के निर्देशों के अनुसार RPM Fusion की “free” और “nonfree” रिपॉज़िटरी जोड़ें और {} इंस्टॉल करें।
+
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+सुधार में RPM Fusion का ड्राइवर ({}) इंस्टॉल होगा। इसके बाद खुलने वाले वीडियो इसका इस्तेमाल करेंगे।
+
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+सुधार में rpmfusion.org के निर्देशों के अनुसार रिलीज़ पैकेज से RPM Fusion की रिपॉज़िटरी जोड़ी जाएँगी और ड्राइवर ({}) इंस्टॉल होगा। इसके बाद खुलने वाले वीडियो इसका इस्तेमाल करेंगे।
+
+Install the Full Video Driver
+पूरा वीडियो ड्राइवर इंस्टॉल करें
+
+Intel graphics can't decode H.264 and HEVC
+Intel ग्राफ़िक्स H.264 और HEVC डिकोड नहीं कर सकता

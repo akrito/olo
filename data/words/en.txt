@@ -9694,3 +9694,43 @@ Now: the kernel's own is scheduling.
 LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the kernel put it out (Logs says why, under olo-scheduler).
 {} KB/s
 {} MB/min
+The {} graphics card sleeps when unused
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+No driver has it. Runtime power management is off, so the card stays powered.
+The card can sleep now. Its rule needs updating for the next start.
+Runtime power management is off, so the card stays powered.
+The computer started on the other graphics.
+The computer started on the {} graphics.
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+The fix lets it sleep for this boot.
+An app or display using the second card wakes it.
+The {} graphics card's sleep isn't kept at boot
+The {} graphics card never sleeps
+Let It Sleep
+The other graphics card's power management failed
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+No driver is installed for it.
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+Install NVIDIA's Driver
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+The NVIDIA graphics card has no working driver
+Intel graphics decodes every video
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Intel graphics can't decode videos
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+Install the Video Driver
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+Install the Full Video Driver
+Intel graphics can't decode H.264 and HEVC

@@ -29365,3 +29365,123 @@ LAVD est sélectionné, mais c’est l’ordonnanceur du noyau qui est actif. LA
 
 {} MB/min
 {} Mo/min
+
+The {} graphics card sleeps when unused
+La carte graphique {} se met en veille quand elle ne sert pas
+
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+La gestion de l’alimentation à l’exécution est activée pour cette carte (72-olo-idle-gpu.rules).
+
+No driver has it. Runtime power management is off, so the card stays powered.
+Aucun pilote ne gère cette carte. La gestion de l’alimentation à l’exécution est désactivée, la carte reste donc sous tension.
+
+The card can sleep now. Its rule needs updating for the next start.
+La carte peut se mettre en veille. Il faut mettre sa règle à jour pour le prochain démarrage.
+
+Runtime power management is off, so the card stays powered.
+La gestion de l’alimentation à l’exécution est désactivée, la carte reste donc sous tension.
+
+The computer started on the other graphics.
+L’ordinateur a démarré sur l’autre carte graphique.
+
+The computer started on the {} graphics.
+L’ordinateur a démarré sur la puce graphique {}.
+
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+La correction autorise la mise en veille dès maintenant et conserve ce réglage au démarrage tant que le même GPU affiche l’écran de démarrage.
+
+The fix lets it sleep for this boot.
+La correction autorise la mise en veille jusqu’au prochain démarrage.
+
+An app or display using the second card wakes it.
+Une application ou un écran qui utilise la seconde carte la réveille.
+
+The {} graphics card's sleep isn't kept at boot
+La carte graphique {} perd son réglage de veille au démarrage
+
+The {} graphics card never sleeps
+La carte graphique {} ne se met jamais en veille
+
+Let It Sleep
+Autoriser la veille
+
+The other graphics card's power management failed
+La gestion de l’alimentation de l’autre carte graphique a échoué
+
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+Le pilote de Linux (nouveau) n’a pas pu démarrer la carte. Elle est trop récente pour ce pilote.
+
+No driver is installed for it.
+Aucun pilote n’est installé pour cette carte.
+
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo et ses applications utilisent la puce graphique intégrée. Cela suffit au quotidien, mais ni une application qui demande la carte NVIDIA (jeu, CUDA) ni un écran branché à l’une de ses sorties ne la trouveront.
+
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo et ses applications utilisent l’autre carte graphique. Cela suffit au quotidien, mais ni une application qui demande la carte NVIDIA (jeu, CUDA) ni un écran branché à l’une de ses sorties ne la trouveront.
+
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo et ses applications utilisent la puce graphique {}. Cela suffit au quotidien, mais ni une application qui demande la carte NVIDIA (jeu, CUDA) ni un écran branché à l’une de ses sorties ne la trouveront.
+
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+Le pilote NVIDIA est installé. Redémarrez pour le compiler pour ce noyau et le lancer. Ce premier démarrage prendra quelques minutes de plus.
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+La correction installe le pilote NVIDIA ({} des dépôts du système) et les en-têtes du noyau pour le compiler pour ce noyau. Redémarrez ensuite. À l’invite, enregistrez sa clé de signature (Secure Boot).
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+La correction installe le pilote NVIDIA ({} des dépôts du système) et les en-têtes du noyau pour le compiler pour ce noyau. Redémarrez ensuite.
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+La correction installe le pilote NVIDIA compilé pour ce noyau ({} du dépôt NVIDIA du système). Redémarrez ensuite. À l’invite, enregistrez sa clé de signature (Secure Boot).
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+La correction installe le pilote NVIDIA compilé pour ce noyau ({} du dépôt NVIDIA du système). Redémarrez ensuite.
+
+Install NVIDIA's Driver
+Installer le pilote NVIDIA
+
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+Aucun des dépôts configurés ne propose le pilote NVIDIA. Activez le dépôt « extra » d’Arch dans /etc/pacman.conf pour qu’Olo Doctor puisse l’installer.
+
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+Aucun des dépôts configurés ne propose le pilote NVIDIA. Sous Fedora, activez le dépôt tiers NVIDIA ou ajoutez celui de RPM Fusion pour qu’Olo Doctor puisse l’installer.
+
+The NVIDIA graphics card has no working driver
+La carte graphique NVIDIA n’a pas de pilote fonctionnel
+
+Intel graphics decodes every video
+La puce graphique Intel décode toutes les vidéos
+
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Le pilote vidéo Intel est installé. Le GPU Intel lit les formats H.264, HEVC, VP9 et AV1.
+
+Intel graphics can't decode videos
+La puce graphique Intel ne peut pas décoder les vidéos
+
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+Le pilote vidéo Intel ({}) n’est pas installé. Le décodage utilise donc le processeur (un cœur entier en 4K à 60 images par seconde) ou réveille la carte NVIDIA. La correction installe le pilote depuis les dépôts du système. Le GPU Intel décode alors les vidéos ouvertes par la suite avec un quart de cœur.
+
+Install the Video Driver
+Installer le pilote vidéo
+
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Le pilote complet de RPM Fusion est installé. Le GPU Intel lit les formats H.264, HEVC, VP9 et AV1.
+
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+Pour des raisons de brevets, le pilote Intel de Fedora ne gère ni H.264 ni HEVC. Le décodage de ces vidéos utilise donc le processeur (un cœur entier en 4K à 60 images par seconde) ou réveille la carte NVIDIA. Avec le pilote complet de RPM Fusion, le GPU Intel les décode avec un quart de cœur.
+
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+Ajoutez les dépôts « free » et « nonfree » de RPM Fusion et installez {} en suivant les instructions de rpmfusion.org.
+
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+La correction installe ce pilote ({} de RPM Fusion). Les vidéos ouvertes ensuite l’utiliseront.
+
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+La correction ajoute les dépôts de RPM Fusion avec les paquets de version indiqués sur rpmfusion.org, puis installe le pilote ({}). Les vidéos ouvertes ensuite l’utiliseront.
+
+Install the Full Video Driver
+Installer le pilote vidéo complet
+
+Intel graphics can't decode H.264 and HEVC
+La puce graphique Intel ne peut pas décoder les formats H.264 et HEVC

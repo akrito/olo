@@ -29361,3 +29361,123 @@ LAVD ist ausgewählt, aber der Scheduler des Kernels ist aktiv. LAVD wurde beend
 
 {} MB/min
 {} MB/min
+
+The {} graphics card sleeps when unused
+Die Grafikkarte von {} schläft bei Nichtgebrauch
+
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+Die Energieverwaltung zur Laufzeit ist für diese Karte aktiviert (72-olo-idle-gpu.rules).
+
+No driver has it. Runtime power management is off, so the card stays powered.
+Kein Treiber steuert die Karte. Die Energieverwaltung zur Laufzeit ist ausgeschaltet, daher bleibt die Karte eingeschaltet.
+
+The card can sleep now. Its rule needs updating for the next start.
+Die Karte kann jetzt schlafen. Für den nächsten Start muss die Regel aktualisiert werden.
+
+Runtime power management is off, so the card stays powered.
+Die Energieverwaltung zur Laufzeit ist ausgeschaltet, daher bleibt die Karte eingeschaltet.
+
+The computer started on the other graphics.
+Der Computer ist mit der anderen Grafikkarte gestartet.
+
+The computer started on the {} graphics.
+Der Computer ist mit der Grafik von {} gestartet.
+
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+Die Korrektur erlaubt der Karte, jetzt zu schlafen. Die Einstellung bleibt beim Start erhalten, solange dieselbe GPU den Startbildschirm anzeigt.
+
+The fix lets it sleep for this boot.
+Die Korrektur erlaubt der Karte, bis zum nächsten Neustart zu schlafen.
+
+An app or display using the second card wakes it.
+Sobald ein Programm oder ein Bildschirm die zweite Karte nutzt, wacht sie auf.
+
+The {} graphics card's sleep isn't kept at boot
+Die Grafikkarte von {} verliert beim Neustart ihre Einstellung für den Ruhezustand
+
+The {} graphics card never sleeps
+Die Grafikkarte von {} schläft nie
+
+Let It Sleep
+Ruhezustand erlauben
+
+The other graphics card's power management failed
+Die Energieverwaltung der anderen Grafikkarte ist ausgefallen
+
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+Der Linux-Treiber nouveau konnte die Karte nicht starten. Sie ist zu neu für ihn.
+
+No driver is installed for it.
+Für diese Karte ist kein Treiber installiert.
+
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo und seine Programme nutzen die integrierte Grafik. Im Alltag fehlt daher nichts. Ein Spiel oder ein Programm, das CUDA nutzt, findet die NVIDIA-Karte aber nicht. Auch ein Bildschirm an einem ihrer Anschlüsse kann sie nicht nutzen.
+
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo und seine Programme nutzen die andere Grafikkarte. Im Alltag fehlt daher nichts. Ein Spiel oder ein Programm, das CUDA nutzt, findet die NVIDIA-Karte aber nicht. Auch ein Bildschirm an einem ihrer Anschlüsse kann sie nicht nutzen.
+
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo und seine Programme nutzen die Grafik von {}. Im Alltag fehlt daher nichts. Ein Spiel oder ein Programm, das CUDA nutzt, findet die NVIDIA-Karte aber nicht. Auch ein Bildschirm an einem ihrer Anschlüsse kann sie nicht nutzen.
+
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+Der NVIDIA-Treiber ist installiert. Starten Sie den Computer neu, damit der Treiber für diesen Kernel gebaut und gestartet wird. Dieser erste Start dauert einige Minuten länger.
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+Die Korrektur installiert den NVIDIA-Treiber ({} aus den Paketquellen des Systems) und die Kernel-Header, um ihn für diesen Kernel zu bauen. Starten Sie den Computer danach neu. Registrieren Sie den Signaturschlüssel des Treibers, wenn der Computer Sie dazu auffordert (Secure Boot).
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+Die Korrektur installiert den NVIDIA-Treiber ({} aus den Paketquellen des Systems) und die Kernel-Header, um ihn für diesen Kernel zu bauen. Starten Sie den Computer danach neu.
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+Die Korrektur installiert den für diesen Kernel gebauten NVIDIA-Treiber ({} aus der NVIDIA-Paketquelle des Systems). Starten Sie den Computer danach neu. Registrieren Sie den Signaturschlüssel des Treibers, wenn der Computer Sie dazu auffordert (Secure Boot).
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+Die Korrektur installiert den für diesen Kernel gebauten NVIDIA-Treiber ({} aus der NVIDIA-Paketquelle des Systems). Starten Sie den Computer danach neu.
+
+Install NVIDIA's Driver
+NVIDIA-Treiber installieren
+
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+Keine der eingerichteten Paketquellen enthält den NVIDIA-Treiber. Aktivieren Sie die Arch-Paketquelle „extra“ in /etc/pacman.conf. Dann kann Olo Doctor den Treiber installieren.
+
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+Keine der eingerichteten Paketquellen enthält den NVIDIA-Treiber. Aktivieren Sie unter Fedora die NVIDIA-Paketquelle für Drittanbieter oder fügen Sie die von RPM Fusion hinzu. Dann kann Olo Doctor den Treiber installieren.
+
+The NVIDIA graphics card has no working driver
+Für die NVIDIA-Grafikkarte fehlt ein funktionierender Treiber
+
+Intel graphics decodes every video
+Die Intel-Grafik decodiert alle Videos
+
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Der Videotreiber von Intel ist installiert. H.264, HEVC, VP9 und AV1 laufen auf der Intel-GPU.
+
+Intel graphics can't decode videos
+Die Intel-Grafik kann keine Videos decodieren
+
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+Der Videotreiber von Intel ({}) fehlt. Daher decodiert der Prozessor die Videos (ein ganzer Kern bei 4K mit 60 Bildern pro Sekunde) oder die NVIDIA-Karte wacht dafür auf. Die Korrektur installiert den Treiber aus den Paketquellen des Systems. Danach geöffnete Videos decodiert die Intel-GPU mit einem Viertel eines Prozessorkerns.
+
+Install the Video Driver
+Videotreiber installieren
+
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+Der vollständige Treiber von RPM Fusion ist installiert. H.264, HEVC, VP9 und AV1 laufen auf der Intel-GPU.
+
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+Fedora lässt wegen der Patente H.264 und HEVC im Intel-Grafiktreiber weg. Daher decodiert der Prozessor diese Videos (ein ganzer Kern bei 4K mit 60 Bildern pro Sekunde) oder die NVIDIA-Karte wacht dafür auf. Mit dem vollständigen Treiber von RPM Fusion decodiert die Intel-GPU die Videos mit einem Viertel eines Prozessorkerns.
+
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+Fügen Sie die Paketquellen „free“ und „nonfree“ von RPM Fusion hinzu und installieren Sie {} wie auf rpmfusion.org beschrieben.
+
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+Die Korrektur installiert diesen Treiber ({} von RPM Fusion). Danach geöffnete Videos nutzen ihn.
+
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+Die Korrektur fügt die Paketquellen von RPM Fusion über die auf rpmfusion.org beschriebenen Release-Pakete hinzu und installiert den Treiber ({}). Danach geöffnete Videos nutzen ihn.
+
+Install the Full Video Driver
+Vollständigen Videotreiber installieren
+
+Intel graphics can't decode H.264 and HEVC
+Die Intel-Grafik kann H.264 und HEVC nicht decodieren

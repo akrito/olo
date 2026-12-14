@@ -29085,3 +29085,123 @@ LAVD is chosen, but the kernel's own is scheduling now: LAVD stopped, or the ker
 
 {} MB/min
 {} MB/分钟
+
+The {} graphics card sleeps when unused
+{} 显卡在空闲时会休眠
+
+Runtime power management is on for it (72-olo-idle-gpu.rules).
+这张显卡已启用运行时电源管理（72-olo-idle-gpu.rules）。
+
+No driver has it. Runtime power management is off, so the card stays powered.
+没有驱动程序接管这张显卡。运行时电源管理已关闭，因此显卡会一直通电。
+
+The card can sleep now. Its rule needs updating for the next start.
+显卡现在可以休眠。需要在下次启动前更新规则。
+
+Runtime power management is off, so the card stays powered.
+运行时电源管理已关闭，因此显卡会一直通电。
+
+The computer started on the other graphics.
+电脑使用另一张显卡启动。
+
+The computer started on the {} graphics.
+电脑使用 {} 显卡启动。
+
+The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.
+修复后，显卡现在就可以休眠。只要仍由同一块 GPU 显示启动画面，启动时就会保留该设置。
+
+The fix lets it sleep for this boot.
+修复后，显卡可以休眠，直到电脑下次启动。
+
+An app or display using the second card wakes it.
+应用或显示器使用第二张显卡时会将其唤醒。
+
+The {} graphics card's sleep isn't kept at boot
+启动时未保留 {} 显卡的休眠设置
+
+The {} graphics card never sleeps
+{} 显卡从不休眠
+
+Let It Sleep
+允许休眠
+
+The other graphics card's power management failed
+另一张显卡的电源管理失败
+
+Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.
+Linux 自带的驱动程序（nouveau）无法启动这张显卡。显卡太新，该驱动程序还不支持。
+
+No driver is installed for it.
+这张显卡没有安装驱动程序。
+
+Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo 及其应用使用集成显卡，不影响日常使用。但需要 NVIDIA 显卡的应用（如游戏或 CUDA 应用）找不到它，连接到其端口的显示器也无法使用。
+
+Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo 及其应用使用另一张显卡，不影响日常使用。但需要 NVIDIA 显卡的应用（如游戏或 CUDA 应用）找不到它，连接到其端口的显示器也无法使用。
+
+Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives.
+Olo 及其应用使用 {} 显卡，不影响日常使用。但需要 NVIDIA 显卡的应用（如游戏或 CUDA 应用）找不到它，连接到其端口的显示器也无法使用。
+
+NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer).
+已安装 NVIDIA 驱动程序。请重启电脑，以便为当前内核编译并启动驱动程序。首次启动会多花几分钟。
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+修复时会从系统软件仓库安装 NVIDIA 驱动程序（{}）和内核头文件，并为当前内核编译驱动程序。完成后请重启电脑。请按提示登记驱动程序的签名密钥（安全启动）。
+
+The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done.
+修复时会从系统软件仓库安装 NVIDIA 驱动程序（{}）和内核头文件，并为当前内核编译驱动程序。完成后请重启电脑。
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot).
+修复时会从系统的 NVIDIA 软件仓库安装为当前内核编译的 NVIDIA 驱动程序（{}）。完成后请重启电脑。请按提示登记驱动程序的签名密钥（安全启动）。
+
+The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done.
+修复时会从系统的 NVIDIA 软件仓库安装为当前内核编译的 NVIDIA 驱动程序（{}）。完成后请重启电脑。
+
+Install NVIDIA's Driver
+安装 NVIDIA 驱动程序
+
+NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.
+当前启用的软件仓库都没有 NVIDIA 驱动程序。在 /etc/pacman.conf 中启用 Arch 的 extra 仓库后，Olo Doctor 即可安装。
+
+NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.
+当前启用的软件仓库都没有 NVIDIA 驱动程序。在 Fedora 中启用 NVIDIA 第三方仓库或添加 RPM Fusion 的仓库后，Olo Doctor 即可安装。
+
+The NVIDIA graphics card has no working driver
+NVIDIA 显卡没有可正常工作的驱动程序
+
+Intel graphics decodes every video
+Intel 显卡可以解码所有视频
+
+Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+已安装 Intel 视频驱动程序。Intel GPU 可以播放 H.264、HEVC、VP9 和 AV1 视频。
+
+Intel graphics can't decode videos
+Intel 显卡无法解码视频
+
+Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.
+未安装 Intel 视频驱动程序（{}）。因此，解码视频需要使用处理器（每秒 60 帧的 4K 视频会占满一个核心）或唤醒 NVIDIA 显卡。修复时会从系统软件仓库安装驱动程序。之后打开的视频将由 Intel GPU 解码，只需四分之一个核心。
+
+Install the Video Driver
+安装视频驱动程序
+
+RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.
+已安装 RPM Fusion 的完整驱动程序。Intel GPU 可以播放 H.264、HEVC、VP9 和 AV1 视频。
+
+Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.
+由于专利限制，Fedora 提供的 Intel 显卡驱动程序不支持 H.264 和 HEVC。解码这些视频需要使用处理器（每秒 60 帧的 4K 视频会占满一个核心）或唤醒 NVIDIA 显卡。使用 RPM Fusion 的完整驱动程序后，Intel GPU 解码这些视频只需四分之一个核心。
+
+Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says.
+请按照 rpmfusion.org 的说明添加 RPM Fusion 的 free 和 nonfree 仓库并安装 {}。
+
+The fix installs it ({}, from RPM Fusion); videos opened afterwards use it.
+修复时会安装 RPM Fusion 的驱动程序（{}）。之后打开的视频会使用此驱动程序。
+
+The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it.
+修复时会按照 rpmfusion.org 的说明，用发行包添加 RPM Fusion 的软件仓库并安装驱动程序（{}）。之后打开的视频会使用此驱动程序。
+
+Install the Full Video Driver
+安装完整视频驱动程序
+
+Intel graphics can't decode H.264 and HEVC
+Intel 显卡无法解码 H.264 和 HEVC 视频

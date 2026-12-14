@@ -4154,7 +4154,10 @@ fn idle_gpu(roots: &Roots, pcis: &[Pci], boot: Option<(&Pci, olo_boot_gpu::BootM
     let awake: Vec<&Pci> = second.iter().copied().filter(|p| p.power_control.as_deref() == Some("on")).collect();
     let maker = second[0].maker();
     if awake.is_empty() && rule.as_ref().is_some_and(|rule| installed.as_ref() == Some(rule)) {
-        r.fine.push(Fine { title: format!("The {maker} graphics card sleeps when unused"), detail: "Runtime power management is on for it (72-olo-idle-gpu.rules).".into() });
+        r.fine.push(Fine {
+            title: en!("The {} graphics card sleeps when unused", maker),
+            detail: en!("Runtime power management is on for it (72-olo-idle-gpu.rules).").into(),
+        });
         return;
     }
     if awake.is_empty() && rule.is_none() {
@@ -4167,22 +4170,29 @@ fn idle_gpu(roots: &Roots, pcis: &[Pci], boot: Option<(&Pci, olo_boot_gpu::BootM
         steps.push(Step::WriteSysfs { path: PathBuf::from("/").join(control.strip_prefix(&roots.fs).unwrap_or(&control)), value: "auto".into() });
     }
     let current = if awake.iter().any(|p| p.driver.is_none()) {
-        "No driver has it. Runtime power management is off, so the card stays powered."
+        en!("No driver has it. Runtime power management is off, so the card stays powered.")
     } else if awake.is_empty() {
-        "The card can sleep now. Its rule needs updating for the next start."
+        en!("The card can sleep now. Its rule needs updating for the next start.")
     } else {
-        "Runtime power management is off, so the card stays powered."
+        en!("Runtime power management is off, so the card stays powered.")
     };
+    let boot = match primary.maker() {
+        "other" => Phrase(en!("The computer started on the other graphics."), vec![]),
+        name => Phrase(en!("The computer started on the {} graphics."), vec![Data(name.into())]),
+    };
+    let effect = if keeps {
+        en!("The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen.")
+    } else {
+        en!("The fix lets it sleep for this boot.")
+    };
+    let wake = en!("An app or display using the second card wakes it.");
+    let detail = r.describe("gpu:idle", List(Join::Sentences, vec![Phrase(current, vec![]), boot, Phrase(effect, vec![]), Phrase(wake, vec![])]));
     r.findings.push(Finding {
         id: "gpu:idle".into(),
         severity: if awake.is_empty() { Severity::Advice } else { Severity::Problem },
-        title: if awake.is_empty() { format!("The {maker} graphics card's sleep isn't kept at boot") } else { format!("The {maker} graphics card never sleeps") },
-        detail: format!(
-            "{current} The computer started on the {} graphics. {} An app or display using the second card wakes it.",
-            primary.maker(),
-            if keeps { "The fix lets it sleep now and keeps the setting at startup while the same GPU shows the boot screen." } else { "The fix lets it sleep for this boot." },
-        ),
-        fix: Some(Fix { label: "Let It Sleep".into(), root: true, steps }),
+        title: if awake.is_empty() { en!("The {} graphics card's sleep isn't kept at boot", maker) } else { en!("The {} graphics card never sleeps", maker) },
+        detail,
+        fix: Some(Fix { label: en!("Let It Sleep").into(), root: true, steps }),
     });
 }
 
@@ -4241,7 +4251,11 @@ fn gpu_stuck(roots: &Roots, pcis: &[Pci], r: &mut Report) {
             explanation.push(Phrase(en!("Olo doesn't try to start it again in place: unloading its driver after that can hang in the kernel."), vec![]));
         }
         let detail = r.describe(&id, List(Join::Sentences, explanation));
-        r.findings.push(Finding { id, severity: Severity::Problem, title: en!("The {} graphics card's power management failed", p.maker()), detail, fix: None });
+        let title = match p.maker() {
+            "other" => en!("The other graphics card's power management failed").into(),
+            name => en!("The {} graphics card's power management failed", name),
+        };
+        r.findings.push(Finding { id, severity: Severity::Problem, title, detail, fix: None });
     }
 }
 
@@ -4398,31 +4412,47 @@ fn gpu_driver(roots: &Roots, pcis: &[Pci], boot: Option<&Pci>, r: &mut Report) {
     let secure_boot = read_bytes(&roots.fs.join(SECURE_BOOT_VAR)).is_some_and(|b| b.last() == Some(&1));
     for p in nvidia {
         let tried = roots.fs.join("sys/module/nouveau").exists();
-        let why = if tried { "Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows." } else { "No driver is installed for it." };
-        let drawn = boot.map_or("built-in", Pci::maker);
-        let uses = format!(
-            "Olo and its apps run on the {drawn} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives."
-        );
-        let (detail, fix) = match package {
-            // Installed, not working yet: built at the next start.
-            Some((_, true)) => (format!("{why} NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer)."), None),
-            Some((_, false)) => (
-                format!(
-                    "{why} {uses} The fix installs NVIDIA's driver ({driver}, from the system's {}), built for this kernel; restart when it's done{}.",
-                    if arch { "repositories, with the kernel's headers to build it" } else { "NVIDIA repository" },
-                    if secure_boot { ", and enrol its signing key when the computer asks (Secure Boot)" } else { "" }
-                ),
-                Some(Fix { label: "Install NVIDIA's Driver".into(), root: true, steps: vec![Step::InstallPackages { names: crate::distro::packages(&roots.fs, &[NVIDIA_DRIVER]) }] }),
-            ),
-            None => (
-                format!(
-                    "{why} {uses} NVIDIA's driver isn't in any repository this computer uses: {}, and Olo Doctor can install it.",
-                    if arch { "turn on Arch's extra repository in /etc/pacman.conf" } else { "on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's)" }
-                ),
-                None,
-            ),
+        let id = format!("gpu:driver:{}", p.address);
+        let why = if tried {
+            en!("Linux's own driver for it (nouveau) couldn't start it: the card is newer than the driver knows.")
+        } else {
+            en!("No driver is installed for it.")
         };
-        r.findings.push(Finding { id: format!("gpu:driver:{}", p.address), severity: Severity::Advice, title: "The NVIDIA graphics card has no working driver".into(), detail, fix });
+        let mut parts = vec![Phrase(why, vec![])];
+        if !matches!(package, Some((_, true))) {
+            parts.push(match boot.map(Pci::maker) {
+                None => Phrase(en!("Olo and its apps run on the built-in graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives."), vec![]),
+                Some("other") => Phrase(en!("Olo and its apps run on the other graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives."), vec![]),
+                Some(name) => Phrase(en!("Olo and its apps run on the {} graphics, so nothing is missing day to day; an app asking for the NVIDIA card (a game, CUDA) won't find it, nor will a display plugged into a port it drives."), vec![Data(name.into())]),
+            });
+        }
+        let fix = match package {
+            Some((_, true)) => {
+                parts.push(Phrase(en!("NVIDIA's driver is installed: restart, and it's built for this kernel and started (the first start takes a few minutes longer)."), vec![]));
+                None
+            }
+            Some((_, false)) => {
+                let install = match (arch, secure_boot) {
+                    (true, true) => en!("The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot)."),
+                    (true, false) => en!("The fix installs NVIDIA's driver ({}, from the system's repositories, with the kernel's headers to build it), built for this kernel; restart when it's done."),
+                    (false, true) => en!("The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done, and enrol its signing key when the computer asks (Secure Boot)."),
+                    (false, false) => en!("The fix installs NVIDIA's driver ({}, from the system's NVIDIA repository), built for this kernel; restart when it's done."),
+                };
+                parts.push(Phrase(install, vec![Data(driver.clone())]));
+                Some(Fix { label: en!("Install NVIDIA's Driver").into(), root: true, steps: vec![Step::InstallPackages { names: crate::distro::packages(&roots.fs, &[NVIDIA_DRIVER]) }] })
+            }
+            None => {
+                let manual = if arch {
+                    en!("NVIDIA's driver isn't in any repository this computer uses: turn on Arch's extra repository in /etc/pacman.conf, and Olo Doctor can install it.")
+                } else {
+                    en!("NVIDIA's driver isn't in any repository this computer uses: on Fedora, turn on the third-party NVIDIA repository (or add RPM Fusion's), and Olo Doctor can install it.")
+                };
+                parts.push(Phrase(manual, vec![]));
+                None
+            }
+        };
+        let detail = r.describe(&id, List(Join::Sentences, parts));
+        r.findings.push(Finding { id, severity: Severity::Advice, title: en!("The NVIDIA graphics card has no working driver").into(), detail, fix });
     }
 }
 
@@ -5293,15 +5323,18 @@ fn intel_video(roots: &Roots, pcis: &[Pci], r: &mut Report) {
     // it's installed from there.
     if crate::distro::of(&roots.fs) == crate::distro::System::Arch {
         if roots.fs.join(ARCH_VIDEO_DRIVER).exists() {
-            r.fine.push(Fine { title: "Intel graphics decodes every video".into(), detail: "Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.".into() });
+            r.fine.push(Fine { title: en!("Intel graphics decodes every video").into(), detail: en!("Intel's video driver is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.").into() });
             return;
         }
         r.findings.push(Finding {
             id: "video:intel".into(),
             severity: Severity::Advice,
-            title: "Intel graphics can't decode videos".into(),
-            detail: format!("Intel's video driver ({INTEL_MEDIA}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core."),
-            fix: Some(Fix { label: "Install the Video Driver".into(), root: true, steps: vec![Step::InstallPackages { names: vec![INTEL_MEDIA.into()] }] }),
+            title: en!("Intel graphics can't decode videos").into(),
+            detail: en!(
+                "Intel's video driver ({}) isn't installed, so videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. The fix installs it from the system's repositories, and videos opened afterwards decode on the Intel GPU, with a quarter of a core.",
+                INTEL_MEDIA,
+            ),
+            fix: Some(Fix { label: en!("Install the Video Driver").into(), root: true, steps: vec![Step::InstallPackages { names: vec![INTEL_MEDIA.into()] }] }),
         });
         return;
     }
@@ -5310,14 +5343,13 @@ fn intel_video(roots: &Roots, pcis: &[Pci], r: &mut Report) {
         return;
     }
     if FULL_VIDEO_DRIVERS.iter().any(|p| roots.fs.join(p).exists()) {
-        r.fine.push(Fine { title: "Intel graphics decodes every video".into(), detail: "RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.".into() });
+        r.fine.push(Fine { title: en!("Intel graphics decodes every video").into(), detail: en!("RPM Fusion's full driver for it is installed: H.264, HEVC, VP9 and AV1 play on the Intel GPU.").into() });
         return;
     }
-    let what = "Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core.";
     let atomic = roots.fs.join("run/ostree-booted").exists();
     let found = (roots.packages)(&[INTEL_MEDIA, "rpmfusion-free-release", "rpmfusion-nonfree-release"]);
-    let (detail, fix) = match (&found, version, atomic) {
-        (_, _, true) | (None, _, _) | (_, None, _) => (format!("{what} Add RPM Fusion's free and nonfree repositories and install {INTEL_MEDIA}, as rpmfusion.org says."), None),
+    let install = match (&found, version, atomic) {
+        (_, _, true) | (None, _, _) | (_, None, _) => None,
         (Some(packages), Some(version), false) => {
             let mut steps = Vec::new();
             let there = packages.iter().any(|(n, _)| n == INTEL_MEDIA);
@@ -5336,16 +5368,28 @@ fn intel_video(roots: &Roots, pcis: &[Pci], r: &mut Report) {
                 }
             }
             steps.push(Step::InstallPackages { names: vec![INTEL_MEDIA.into()] });
-            let how = if there {
-                format!("The fix installs it ({INTEL_MEDIA}, from RPM Fusion)")
-            } else {
-                format!("The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({INTEL_MEDIA})")
-            };
-            (format!("{what} {how}; videos opened afterwards use it."), Some(Fix { label: "Install the Full Video Driver".into(), root: true, steps }))
+            Some((there, steps))
         }
     };
-    r.findings.push(Finding { id: "video:intel".into(), severity: Severity::Advice, title: "Intel graphics can't decode H.264 and HEVC".into(), detail, fix });
+    fedora_video(r, install);
 }
+
+/// The demo uses the same offer with an empty list of steps. The flag
+/// says whether a configured repository already offers the driver.
+pub(crate) fn fedora_video(r: &mut Report, install: Option<(bool, Vec<Step>)>) {
+    let what = en!(
+        "Fedora's driver for the Intel graphics leaves out H.264 and HEVC (for their patents), so those videos are decoded by the processor (a whole core for 4K at 60 frames a second) or by waking the NVIDIA card. RPM Fusion's full driver decodes them on the Intel GPU, with a quarter of a core."
+    );
+    let how = match install {
+        None => en!("Add RPM Fusion's free and nonfree repositories and install {}, as rpmfusion.org says."),
+        Some((true, _)) => en!("The fix installs it ({}, from RPM Fusion); videos opened afterwards use it."),
+        Some((false, _)) => en!("The fix adds RPM Fusion's repositories (their release packages, as rpmfusion.org says to) and installs it ({}); videos opened afterwards use it."),
+    };
+    let detail = r.describe("video:intel", List(Join::Sentences, vec![Phrase(what, vec![]), Phrase(how, vec![Data(INTEL_MEDIA.into())])]));
+    let fix = install.map(|(_, steps)| Fix { label: en!("Install the Full Video Driver").into(), root: true, steps });
+    r.findings.push(Finding { id: "video:intel".into(), severity: Severity::Advice, title: en!("Intel graphics can't decode H.264 and HEVC").into(), detail, fix });
+}
+
 /// The firmware's Secure Boot variable (its last byte 1: on).
 const SECURE_BOOT_VAR: &str = "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 
@@ -5913,7 +5957,7 @@ fn thunderbolt_usb2(roots: &Roots, pcis: &[Pci], r: &mut Report) {
         // The way back: the rule away, and asleep when idle again.
         let mut steps = vec![Step::RemoveFile { path: PathBuf::from("/").join(THUNDERBOLT_USB_RULE_PATH) }];
         steps.extend(power("auto"));
-        r.undo.push(Undo { id: format!("usb2:thunderbolt5:{}:undo", xhci.address), title: title.into(), fix: Fix { label: "Let It Sleep".into(), root: true, steps } });
+        r.undo.push(Undo { id: format!("usb2:thunderbolt5:{}:undo", xhci.address), title: title.into(), fix: Fix { label: en!("Let It Sleep").into(), root: true, steps } });
         return;
     }
     // The rule, for every start from now; and awake now.
@@ -9851,6 +9895,56 @@ WantedBy=multi-user.target
         w("etc/os-release", "ID=debian\n");
         std::fs::remove_file(fs.join("usr/lib/dri/iHD_drv_video.so")).unwrap();
         assert!(scan(&roots).find("video:intel").is_none());
+    }
+
+    #[test]
+    fn graphics_words_cover_both_manual_and_offered_installation_without_a_boot_card() {
+        crate::test_language::in_language("de", || {
+            let (fs, mut roots) = machine("driver-words");
+            let card = fs.join("sys/bus/pci/devices/0000:01:00.0");
+            std::fs::create_dir_all(&card).unwrap();
+            std::fs::write(card.join("class"), "0x030000").unwrap();
+            std::fs::write(card.join("vendor"), "0x10de").unwrap();
+            let cards = pci_devices(&fs);
+            let mut report = Report::default();
+            gpu_driver(&roots, &cards, None, &mut report);
+            let id = "gpu:driver:0000:01:00.0";
+            let advice = report.find(id).unwrap();
+            assert!(advice.fix.is_none() && advice.detail.contains("the built-in graphics"));
+            let ja = crate::app::shown(&report, "ja");
+            assert!(ja.contains("内蔵グラフィックス") && ja.contains("リポジトリ") && !ja.contains("built-in") && !ja.contains("NVIDIAドライバーをインストール"), "{ja}");
+
+            roots.packages = Box::new(|_| Some(vec![("akmod-nvidia".into(), false)]));
+            let mut offered = Report::default();
+            gpu_driver(&roots, &cards, None, &mut offered);
+            let english = serde_json::to_value(&offered).unwrap();
+            let de = crate::app::shown(&offered, "de");
+            assert!(de.contains("NVIDIA-Treiber installieren") && de.contains("akmod-nvidia") && de.contains("integrierte Grafik"), "{de}");
+            assert_eq!(serde_json::to_value(&offered).unwrap(), english);
+        });
+    }
+
+    #[test]
+    fn graphics_words_translate_the_fallback_maker_and_the_sleep_action() {
+        crate::test_language::in_language("de", || {
+            let (fs, roots) = machine("card-words");
+            let pci = fs.join("sys/bus/pci/devices");
+            for (address, vendor) in [("0000:00:02.0", "0xffff"), ("0000:01:00.0", "0x1002")] {
+                let card = pci.join(address);
+                std::fs::create_dir_all(card.join("power")).unwrap();
+                std::fs::write(card.join("vendor"), vendor).unwrap();
+                std::fs::write(card.join("class"), "0x030000").unwrap();
+                std::fs::write(card.join("boot_vga"), if vendor == "0xffff" { "1" } else { "0" }).unwrap();
+            }
+            std::fs::write(pci.join("0000:00:02.0/power/runtime_status"), "error").unwrap();
+            std::fs::write(pci.join("0000:01:00.0/power/control"), "on").unwrap();
+            let cards = pci_devices(&fs);
+            let mut r = Report::default();
+            gpu_stuck(&roots, &cards, &mut r);
+            idle_gpu(&roots, &cards, Some((&cards[0], olo_boot_gpu::BootMarker::Vga)), &mut r);
+            let de = crate::app::shown(&r, "de");
+            assert!(de.contains("Die Energieverwaltung der anderen Grafikkarte ist ausgefallen") && de.contains("mit der anderen Grafikkarte gestartet") && de.contains("AMD") && de.contains("Ruhezustand erlauben") && !de.contains("other"), "{de}");
+        });
     }
 
     #[test]
