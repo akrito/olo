@@ -326,7 +326,19 @@ impl<'a> Launches<'a> {
     }
 }
 
+// A wake belongs to one failed write. A later write may have to wait
+// for the worker to take an obsolete wake out of its single slot.
+struct Retry(Arc<()>);
+
+enum Wake {
+    Idle,
+    Deferred,
+    Sent(Arc<()>),
+}
+
 struct Paused<'a> {
+    wake: Option<std::sync::mpsc::SyncSender<Retry>>,
+    sent: Wake,
     launches: Launches<'a>,
     change: Change,
     epoch: Arc<()>,
@@ -335,7 +347,7 @@ struct Paused<'a> {
 
 impl<'a> Paused<'a> {
     fn new(launches: Launches<'a>, change: Change) -> Self {
-        Self { launches, change, epoch: Arc::new(()), frozen: false }
+        Self { launches, change, wake: None, sent: Wake::Idle, epoch: Arc::new(()), frozen: false }
     }
 
     fn transfer(&self) -> Option<Draft> {
@@ -373,12 +385,41 @@ impl<'a> Paused<'a> {
         true
     }
 
+    fn on_retry(&mut self, retry: Retry) -> Result<(), DbError> {
+        match &self.sent {
+            Wake::Sent(id) if Arc::ptr_eq(id, &retry.0) => return self.retry(),
+            Wake::Deferred => self.post_retry(),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn post_retry(&mut self) {
+        let Some(wake) = &self.wake else { return };
+        let id = Arc::new(());
+        self.sent = match wake.try_send(Retry(id.clone())) {
+            Ok(()) => Wake::Sent(id),
+            Err(std::sync::mpsc::TrySendError::Full(_)) => Wake::Deferred,
+            Err(std::sync::mpsc::TrySendError::Disconnected(_)) => Wake::Idle,
+        };
+    }
+
     // Never advance past a failed write. A later event can only join
     // the tail until the original before and after rows are reconciled.
     fn retry(&mut self) -> Result<(), DbError> {
         if self.frozen {
             return Err(DbError::NotFound("active worker".into()));
         }
+        let result = self.flush();
+        // A second failure of this write needs an explicit retry. A wake
+        // must never schedule its own replacement for the same write.
+        if result.is_err() && matches!(self.sent, Wake::Idle) {
+            self.post_retry();
+        }
+        result
+    }
+
+    fn flush(&mut self) -> Result<(), DbError> {
         let launches = &mut self.launches;
         while let Some(receipt) = launches.deferred.ready.front() {
             match receipt {
@@ -399,6 +440,7 @@ impl<'a> Paused<'a> {
                 }
             }
             launches.deferred.ready.pop_front();
+            self.sent = Wake::Idle;
         }
         Ok(())
     }

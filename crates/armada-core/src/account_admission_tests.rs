@@ -559,3 +559,97 @@ fn a_lost_settlement_reply_cannot_change_the_accepted_result() {
         assert!(pending.is_empty());
     }
 }
+
+#[test]
+fn a_failed_settlement_wakes_once_without_another_launch() {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+    use std::sync::atomic::AtomicUsize;
+
+    enum Barrier { LostReply, StillBlocked, Replaced, Delayed, Full }
+    for barrier in [Barrier::LostReply, Barrier::StillBlocked, Barrier::Replaced, Barrier::Delayed, Barrier::Full] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state");
+        let db = Db::open(&path).unwrap();
+        let other = Db::open(&path).unwrap();
+        let endpoints = Endpoints::new(&dir.path().join("run"), dir.path());
+        let mut starts = Launches::new(&db, OWNER, &endpoints);
+        let sam = starts.reserve("studio", "sam").unwrap().unwrap();
+        let kim = starts.reserve("studio", "kim").unwrap().unwrap();
+        assert!(sam.claim() && kim.claim());
+        let mut writer = Admission::new(&other, OWNER);
+        assert!(writer.reserve("studio", sam.start.clone()).unwrap());
+        let mut paused = starts.pause(10).unwrap_or_else(|(e, _)| panic!("{e}"));
+        let (sender, wakes) = std::sync::mpsc::sync_channel(1);
+        paused.wake = Some(sender);
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let count = attempts.clone();
+        let blocked = matches!(barrier, Barrier::StillBlocked);
+        let two = matches!(barrier, Barrier::Delayed | Barrier::Full);
+        db.with_conn(|c| c.authorizer(Some(move |ctx: AuthContext<'_>| {
+            if matches!(ctx.action, AuthAction::Update { table_name: "account_handoff_v1", column_name: "record" }) {
+                let attempt = count.fetch_add(1, SeqCst);
+                if attempt == 0 || blocked || (two && attempt == 2) {
+                    return Authorization::Deny;
+                }
+            }
+            Authorization::Allow
+        }))).unwrap();
+
+        let rejection = Outcome::Reply(sam.attempt(), Reply::Rejected);
+        assert!(paused.report(&sam, &rejection).is_err());
+        assert_eq!(attempts.load(SeqCst), 1);
+        if two {
+            // Sam settles before his wake is handled. The worker may
+            // already hold that wake, or it may still occupy the slot.
+            let old = matches!(barrier, Barrier::Delayed).then(|| wakes.try_recv().unwrap());
+            paused.retry().unwrap();
+            let observation = observed(&kim);
+            assert!(paused.report(&kim, &observation).is_err());
+            assert_eq!(attempts.load(SeqCst), 3);
+            paused.on_retry(old.unwrap_or_else(|| wakes.try_recv().unwrap())).unwrap();
+            assert_eq!(attempts.load(SeqCst), 3);
+            paused.on_retry(wakes.try_recv().expect("Kim needs her own wake")).unwrap();
+            assert_eq!(attempts.load(SeqCst), 4);
+            assert!(wakes.try_recv().is_err());
+            let frozen = freeze(&mut paused);
+            let reopened = Db::open(&path).unwrap();
+            let (_, pending) = Paused::adopt(&reopened, OWNER, &endpoints, Some(&frozen), &[verified(&kim.start)]).unwrap();
+            assert!(pending.is_empty());
+            continue;
+        }
+        let wake = wakes.try_recv().expect("the failed write must wake its worker");
+        if blocked {
+            assert!(paused.on_retry(wake).is_err());
+            assert_eq!(attempts.load(SeqCst), 2);
+            assert!(wakes.try_recv().is_err() && paused.transfer().is_none());
+            assert!(Change::adopt(&other, OWNER, &[], &[sam.start, kim.start]).is_ok());
+            continue;
+        }
+
+        // Sam's write reached disk. The sender still owns Kim's observation
+        // when the source check sees the newer row.
+        assert!(writer.settle(&mut paused.change.clone(), &sam.start, None).unwrap());
+        let observation = observed(&kim);
+        assert!(paused.report(&kim, &observation).is_err());
+        assert_eq!(attempts.load(SeqCst), 1);
+        if matches!(barrier, Barrier::Replaced) {
+            let pending = std::slice::from_ref(&kim.start);
+            Change::adopt(&other, OWNER, &[], pending).unwrap();
+            assert!(paused.on_retry(wake).is_err());
+            assert!(paused.report(&kim, &observation).is_err());
+            assert_eq!(attempts.load(SeqCst), 2);
+            assert!(wakes.try_recv().is_err() && paused.transfer().is_none());
+            assert!(Change::adopt(&other, OWNER, &[], pending).is_ok());
+            continue;
+        }
+        paused.on_retry(wake).unwrap();
+        assert_eq!(attempts.load(SeqCst), 2);
+        assert!(paused.report(&kim, &observation).unwrap());
+        assert_eq!(attempts.load(SeqCst), 3);
+        assert!(wakes.try_recv().is_err());
+        let frozen = freeze(&mut paused);
+        let reopened = Db::open(&path).unwrap();
+        let (_, pending) = Paused::adopt(&reopened, OWNER, &endpoints, Some(&frozen), &[verified(&kim.start)]).unwrap();
+        assert!(pending.is_empty());
+    }
+}
