@@ -60,7 +60,7 @@ while True:
             Path("barrier").touch()
             continue
         mode = command
-        if mode in ("text", "replaced", "folded", "gone", "opened", "other", "unanswered"):
+        if mode in ("text", "replaced", "folded", "gone", "opened", "other", "unanswered", "choice"):
             os.write(1, b"\x1b[?2004h")
         if mode == "quit":
             sys.exit(0)
@@ -147,6 +147,10 @@ while True:
         continue
     if mode == "pair" and key == b"2":
         draw(Path("second").read_text())
+        continue
+    if mode == "choice" and key == b"\x1b[200~42\x1b[201~":
+        echo = "4" if Path("partial").exists() else "42"
+        draw(Path("menu").read_text().replace("› 1.", "  1.").replace("  4. Other (write an answer)", "› 4. " + echo), "\x1b[8;%dH" % (8 + len(echo)))
         continue
     if mode == "other" and key == b"\x1b[200~Purple\x1b[201~":
         page = Path("menu").read_text().replace("› 1.", "  1.").replace("  3. Other", "› 3. Purple")
@@ -2088,5 +2092,566 @@ fn codex_rejects_a_delayed_digit_during_the_first_record_line() {
             assert!(reply.ok, "{:?}", reply.error);
             assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D2");
         }
+    }
+}
+
+mod quick {
+    use super::*;
+    use crate::engine::codex_choice::quick_answer::{Gesture, Offer};
+    use serde_json::{Value, json};
+    use crate::harness::quick_record::Status;
+
+    const LABELS: &str = "• Queued follow-up inputs
+
+  Which plot?
+
+  › 1. 2
+    2. 1
+    3. Other
+    4. Other (write an answer)
+
+  enter submit   ^] skip   shift+→ main prompt";
+    const FOLDED: &str = "? Which plot?
+
+  • 2
+  • 1
+  • Other
+
+• Working (4s • esc to interrupt)
+
+• Queued follow-up inputs
+  ? 1 question
+    shift+← to answer
+────────────────────
+› Ask Codex to do anything
+────────────────────
+  GPT-6.3-Astra high · ~/orchard
+  ← for agents · ? for shortcuts";
+
+    fn event(payload: Value) -> String {
+        format!("{}\n", json!({"type":"event_msg", "payload":payload}))
+    }
+
+    fn question(id: &str, labels: &[&str]) -> String {
+        let questions = json!([{"title":"Which plot?", "options":labels}]);
+        let call = json!({"type":"response_item","payload":{"type":"function_call","namespace":"functions",
+            "name":"request_user_input_async","call_id":id,"arguments":json!({"questions":questions}).to_string(),
+            "status":"completed","internal_chat_message_metadata_passthrough":{"turn_id":"plots"}}});
+        let question = event(json!({"type":"item_completed","turn_id":"plots",
+            "item":{"type":"AgentMessage","delivery":"async","id":id,"questions":questions}}));
+        format!("{call}\n{question}")
+    }
+
+    fn message(text: &str) -> String {
+        event(json!({"type":"item_completed","turn_id":"plots","item":{"type":"UserMessage","content":[{"type":"text","text":text}]}}))
+    }
+
+    fn receipt(call: &str, answer: &str) -> String {
+        let id = json!(["request_user_input_async", call, 0]).to_string();
+        let reply = json!([{"answer":answer,"question":"Which plot?","questionItemId":id}]);
+        message(&format!("<send_user_message_question_reply>\n{reply}\n</send_user_message_question_reply>"))
+    }
+
+    fn show(menu: &str, batch: &str) -> CodexWaitPty {
+        let rig = CodexWaitPty::new(CliKind::Codex, false, menu, false);
+        let record = rig.dir.join("codex/orchard.jsonl");
+        std::fs::write(&record, event(json!({"type":"task_started","turn_id":"plots"})) + batch).unwrap();
+        rig.install_record(&record, None);
+        std::fs::write(rig.dir.join("work/open"), LABELS).unwrap();
+        rig.question(if menu == FOLDED { "folded" } else { "choice" });
+        rig.wait_for_redraw_check();
+        rig
+    }
+
+    fn append(rig: &CodexWaitPty, text: &str) {
+        let mut file = std::fs::OpenOptions::new().append(true).open(rig.dir.join("codex/orchard.jsonl")).unwrap();
+        // The watcher sees one complete append here. Exercise the
+        // intermediate stamp separately, even on a fast filesystem.
+        let reader = rig.eng.with_run(&("site".into(), "builder".into()), |r| r.turn_record.as_ref().unwrap().1.clone());
+        {
+            let _held = reader.lock().unwrap();
+            file.write_all(text.as_bytes()).unwrap();
+        }
+        rig.wait_for_redraw_check();
+    }
+
+    fn offer(rig: &CodexWaitPty) -> Option<Offer> {
+        rig.eng.offer(&person("sam"), "site", "builder", 7)
+    }
+
+    #[test]
+    fn quick_answers_bind_the_visible_choice_until_its_receipt() {
+        let rig = show(FOLDED, &question("days", &["2", "1", "Other"]));
+        let q = offer(&rig).expect("one complete question");
+        let sam = person("sam");
+        let lead = agent_caller(&rig.eng, "site", "lead");
+        let pick = || Gesture::Pick(&q.choices[2]);
+        assert!(rig.eng.offer(&lead, "site", "builder", 7).is_none());
+        assert!(rig.eng.send_choice(&lead, || 7, &q, pick()).is_err());
+        assert!(rig.eng.send_choice(&person("kim"), || 7, &q, pick()).is_err());
+        // A reattach can show exactly the same terminal.
+        assert!(rig.eng.send_choice(&sam, || 8, &q, pick()).is_err());
+        assert!(rig.eng.send_choice(&sam, || 7, &q, Gesture::Pick(&[3; 32])).is_err());
+        assert!(rig.all_queued_bytes().is_empty());
+        let pending = rig.eng.send_choice(&sam, || 7, &q, pick()).unwrap();
+        assert!(rig.eng.send_choice(&sam, || 7, &q, pick()).is_err());
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D3");
+        assert_eq!(pending.status(), Status::Pending);
+        append(&rig, &(receipt("elsewhere", "Other") + &message("Keep the beds apart.")));
+        assert_eq!(pending.status(), Status::Pending);
+        // Both completed messages arrive in one read. Steer delivery
+        // must still see them in that order.
+        rig.draw("active");
+        until("the turn resumed while the reply was pending", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+        let held = rig.hold_watcher();
+        let steer = rig.send("Keep the seeds.");
+        assert_eq!(steer.status, DeliveryStatus::QueuedForStep, "{steer:?}");
+        let text = std::fs::read_to_string(rig.dir.join("work/submitted")).unwrap();
+        assert!(text.contains(&steer.msg_id));
+        let reader = rig.eng.with_run(&("site".into(), "builder".into()), |r| r.turn_record.as_ref().unwrap().1.clone());
+        let mut file = std::fs::OpenOptions::new().append(true).open(rig.dir.join("codex/orchard.jsonl")).unwrap();
+        let answer = receipt("days", "Other");
+        let item: Value = serde_json::from_str(&answer).unwrap();
+        let reply = item["payload"]["item"]["content"][0]["text"].as_str().unwrap();
+        file.write_all((answer + &message(&text)).as_bytes()).unwrap();
+        {
+            use crate::harness::TurnRecord;
+            let mut r = reader.lock().unwrap();
+            r.read_on();
+            assert_eq!(r.accepted, [(TurnRecord::input_id(reply), 0), (TurnRecord::input_id(&text), 0)]);
+        }
+        drop(held);
+        assert_eq!(pending.status(), Status::Confirmed);
+        assert!(offer(&rig).is_none());
+        let keys = rig.all_queued_bytes();
+        assert!(keys.starts_with(b"\x1b[1;2D3"));
+        assert_eq!(String::from_utf8_lossy(&keys).matches("Keep the seeds.").count(), 1);
+    }
+
+    #[test]
+    fn quick_answers_do_not_turn_written_numbers_into_shortcuts() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        assert!(rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("")).is_err());
+        let pending = rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("42")).unwrap();
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[200~42\x1b[201~\r");
+        assert_eq!(pending.status(), Status::Pending);
+        append(&rig, &receipt("plots", "42"));
+        assert_eq!(pending.status(), Status::Confirmed);
+
+        // A refusal before Return cannot undo a paste that was sent.
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        let mut pasted = false;
+        let result = rig.eng.send_choice_with(
+            &person("sam"),
+            || 7,
+            &q,
+            Gesture::Write("42"),
+            |send| {
+                if pasted {
+                    return Err("the tab changed before Return");
+                }
+                pasted = true;
+                send()
+            },
+        );
+        assert_eq!(result.unwrap().status(), Status::Uncertain);
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[200~42\x1b[201~");
+        let id = redraw_after_gap(&rig);
+        assert!(offer(&rig).is_none());
+        assert!(!rig.answer(&id, "1").ok);
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[200~42\x1b[201~");
+
+        // The editor echoed only part of a write-in. Leave it without
+        // Return and never retry the paste when the page comes back.
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        std::fs::write(rig.dir.join("work/partial"), "").unwrap();
+        let q = offer(&rig).unwrap();
+        assert!(rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Write("42")).is_err());
+        let before = rig.all_queued_bytes();
+        assert!(before.ends_with(b"\x1b[201~") && !before.contains(&b'\r'));
+        assert!(rig.visible(|s| s.contains("› 4. 4") && !s.contains("› 4. 42")));
+        let id = redraw_after_gap(&rig);
+        assert!(offer(&rig).is_none(), "the partial draft became a new offer");
+        assert!(!rig.answer(&id, "3").ok);
+        assert!(rig.all_queued_bytes() == before);
+    }
+
+    #[test]
+    fn quick_answers_do_not_retry_or_follow_a_repeated_question() {
+        let first = question("first", &["2", "1", "Other"]);
+        let rig = show(LABELS, &first);
+        let q = offer(&rig).unwrap();
+        let sam = person("sam");
+        std::fs::write(rig.dir.join("work/menu"), format!("• Working (7s • esc to interrupt)\n\n{LABELS}")).unwrap();
+        rig.draw("choice");
+        until("the fresh progress row", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains("7s • esc")));
+        rig.wait_for_redraw_check();
+        assert_eq!(offer(&rig).as_ref(), Some(&q));
+        append(&rig, &(message("Keep the seeds.") + &question("next", &["2", "1", "Other"])));
+        let next = offer(&rig).unwrap();
+        assert_ne!(q, next);
+        assert!(rig.eng.send_choice(&sam, || 7, &q, Gesture::Pick(&q.choices[0])).is_err());
+        assert!(rig.eng.send_choice(&sam, || 7, &next, Gesture::Pick(&q.choices[0])).is_err());
+        assert_eq!(rig.all_queued_bytes(), b"");
+        let sent = rig.eng.send_choice(&sam, || 7, &next, Gesture::Pick(&next.choices[0])).unwrap();
+        assert_eq!(sent.status(), Status::Pending);
+        assert!(offer(&rig).is_none());
+        let AgentState::QueuedQuestion(current) = rig.state() else { panic!("missing pending question") };
+        assert!(!rig.answer(&current.question_id, "3").ok);
+        assert_eq!(rig.all_queued_bytes(), b"1");
+        append(&rig, &event(json!({"type":"task_complete","turn_id":"plots"})));
+        assert_eq!(sent.status(), Status::Uncertain);
+    }
+
+    #[test]
+    fn quick_answers_need_fresh_input_and_a_new_call_after_a_rewrite() {
+        let labels = ["2", "1", "Other"];
+        for case in ["new", "late reply only", "spent call", "missing first"] {
+            let rig = show(LABELS, &question("first", &labels));
+            let sam = person("sam");
+            let old = offer(&rig).unwrap();
+            let click = || rig.eng.send_choice(&sam, || 7, &old, Gesture::Pick(&old.choices[0]));
+            let sent = click().unwrap();
+            let path = rig.dir.join("codex/orchard.jsonl");
+            if case == "missing first" {
+                let saved = path.with_extension("saved");
+                std::fs::rename(&path, &saved).unwrap();
+                rig.wait_for_redraw_check();
+                std::fs::rename(saved, &path).unwrap();
+            }
+            // Same inode, length and contents. Even an exact late
+            // reply can no longer confirm the first digit.
+            let bytes = std::fs::read(&path).unwrap();
+            std::fs::OpenOptions::new().write(true).open(&path).unwrap().write_all(&bytes).unwrap();
+            rig.wait_for_redraw_check();
+            assert_eq!(sent.status(), Status::Uncertain);
+            assert!(offer(&rig).is_none());
+            let mut lines = receipt("first", "2");
+            if case != "late reply only" {
+                lines += &message("Keep the seeds.");
+            }
+            lines += &question(if case == "spent call" { "first" } else { "next" }, &labels);
+            append(&rig, &lines);
+            assert_eq!(sent.status(), Status::Uncertain);
+            assert!(click().is_err());
+            if case == "new" {
+                let next = offer(&rig).expect("the fresh call should be answerable");
+                assert_ne!(old.question, next.question);
+                assert!(rig.eng.send_choice(&sam, || 7, &next, Gesture::Pick(&next.choices[1])).is_ok());
+                assert_eq!(rig.all_queued_bytes(), b"12");
+            } else {
+                assert!(offer(&rig).is_none(), "{case}");
+                assert_eq!(rig.all_queued_bytes(), b"1");
+            }
+        }
+    }
+
+    #[test]
+    fn quick_answers_require_a_record_even_when_the_old_command_can_answer() {
+        let labels = LABELS.replace("1. 2", "1. North").replace("2. 1", "2. South");
+        let rig = CodexWaitPty::new(CliKind::Codex, false, &labels, false);
+        let id = rig.question("opened");
+        rig.wait_for_redraw_check();
+        assert!(offer(&rig).is_none());
+        assert!(rig.all_queued_bytes().is_empty());
+        assert!(rig.answer(&id, "2").ok);
+        assert_eq!(rig.all_queued_bytes(), b"2");
+    }
+
+    #[test]
+    fn quick_answers_leave_partial_hidden_and_ambiguous_questions_alone() {
+        let batch = question("first", &["2", "1", "Other"]);
+        for (screen, rollout) in [
+            (LABELS, String::new()),
+            (LABELS, batch.split_once('\n').unwrap().1.to_owned()),
+            (LABELS, batch.replace("functions", "lookalike")),
+            (LABELS, question("other", &["2", "South", "Other"])),
+            (LABELS, question("duplicate", &["2", "2", "Other"])),
+            (LABELS, question("missing", &[])),
+            (FOLDED_FRUIT, batch.clone()),
+            (FOLDED, batch.clone() + &question("second", &["2", "1", "Other"])),
+            (LABELS, batch.clone() + "{\"type\":"),
+            (LABELS, batch.clone() + "{\"type\":\"compacted\"}\n"),
+            (LABELS, question("long", &["2", &"a".repeat(544), "1", "Other"])),
+        ] {
+            let rig = show(screen, &rollout);
+            assert!(offer(&rig).is_none(), "{rollout}");
+            assert!(rig.all_queued_bytes().is_empty());
+        }
+    }
+
+    #[test]
+    fn quick_answers_reject_a_replaced_rollout_and_a_delayed_reattach() {
+        let rig = show(LABELS, &question("a", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        let sam = person("sam");
+        let click = || Gesture::Pick(&q.choices[0]);
+        let file = rig.dir.join("codex/orchard.jsonl");
+        let copy = file.with_extension("copy");
+        std::fs::copy(&file, &copy).unwrap();
+        std::fs::rename(&copy, &file).unwrap();
+        assert!(rig.eng.send_choice(&sam, || 7, &q, click()).is_err());
+        rig.wait_for_redraw_check();
+        assert!(offer(&rig).is_none());
+        assert_eq!(rig.all_queued_bytes(), b"");
+
+        let rig = show(FOLDED, &question("b", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        // A person's tab has changed by the time the editor opens.
+        let attachment = || if rig.visible(|s| s.contains("1. 2")) { 9 } else { 7 };
+        assert!(rig.eng.send_choice(&sam, attachment, &q, Gesture::Pick(&q.choices[0])).is_err());
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D");
+    }
+
+    fn hand_over_reader(rig: &CodexWaitPty) {
+        let held = rig.hold_watcher();
+        let (turns, agy) = rig.eng.open_turns();
+        let pty = rig.eng.ptys.get("site", "builder").unwrap();
+        assert!(turns.contains_key(&pty.pty_id));
+        // Hand over only the turn reader. The same test PTY keeps
+        // displaying the original page throughout.
+        let entry = serde_json::from_value(json!({
+            "tree_id":"site","handle":"builder","pty_id":pty.pty_id,
+            "pid":pty.pid,"cols":80,"rows":24,"master_fd":-1
+        }))
+        .unwrap();
+        rig.eng.take_up_turns(&[entry], turns, agy);
+        drop(held);
+        rig.wait_for_redraw_check();
+        assert!(rig.visible(|s| s.contains("Which plot?")));
+    }
+
+    #[test]
+    fn quick_answers_do_not_survive_daemon_adoption_on_the_same_terminal() {
+        for sent in [false, true] {
+            let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+            let old = offer(&rig).unwrap();
+            let click = || rig.eng.send_choice(&person("sam"), || 7, &old, Gesture::Pick(&old.choices[0]));
+            let pending = sent.then(|| click().unwrap());
+            hand_over_reader(&rig);
+            assert!(offer(&rig).is_none());
+            assert!(click().is_err());
+            if let Some(receipt_before_handoff) = pending {
+                append(&rig, &receipt("plots", "2"));
+                assert_eq!(receipt_before_handoff.status(), Status::Uncertain);
+                assert_eq!(rig.all_queued_bytes(), b"1");
+            } else {
+                assert!(rig.all_queued_bytes().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn quick_answers_need_all_the_rows_and_the_original_shortcuts() {
+        let batch = question("plots", &["2", "1", "Other"]);
+        let rig = show(LABELS, &batch);
+        let q = offer(&rig).unwrap();
+        let held = rig.hold_watcher();
+        // Interrupt the draw before the footer and then replace a label.
+        // The watcher still has the old page throughout both frames.
+        for (menu, end) in [
+            (LABELS.split_once("    3.").unwrap().0.to_owned(), "2. 1"),
+            (LABELS.replace("2. 1", "2. South"), "main prompt"),
+            (LABELS.replace("  enter submit   ^] skip   shift+→ main prompt", "  Scroll to read the entire option"), "entire option"),
+        ] {
+            std::fs::write(rig.dir.join("work/menu"), menu).unwrap();
+            rig.draw("choice");
+            until("the partial or changed editor", HANG_GUARD_SECS, &|| rig.visible(|s| s.trim_end().ends_with(end)));
+            assert!(offer(&rig).is_none());
+            assert!(rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Pick(&q.choices[1])).is_err());
+        }
+        assert!(rig.all_queued_bytes().is_empty());
+        drop(held);
+
+        let rig = show(FOLDED, &batch);
+        std::fs::write(rig.dir.join("work/open"), LABELS.replace("2. 1", "2. South")).unwrap();
+        let folded = offer(&rig).unwrap();
+        assert!(rig.eng.send_choice(&person("sam"), || 7, &folded, Gesture::Pick(&folded.choices[1])).is_err());
+        assert_eq!(rig.all_queued_bytes(), b"\x1b[1;2D");
+    }
+
+    #[test]
+    fn quick_answers_retire_a_click_after_input_even_if_the_editor_still_shows() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let old = offer(&rig).unwrap();
+        assert!(rig.type_choice(None, 0, b"2").ok);
+        assert_eq!(rig.all_queued_bytes(), b"2");
+        assert!(rig.visible(|s| s.contains("1. 2")));
+        assert!(rig.eng.send_choice(&person("sam"), || 7, &old, Gesture::Pick(&old.choices[0])).is_err());
+        rig.wait_for_redraw_check();
+        if let Some(fresh) = offer(&rig) {
+            let _ = rig.eng.send_choice(&person("sam"), || 7, &fresh, Gesture::Pick(&fresh.choices[1]));
+        }
+        assert_eq!(rig.all_queued_bytes(), b"2");
+        assert!(offer(&rig).is_none());
+        let AgentState::QueuedQuestion(current) = rig.state() else { panic!("expected the unchanged editor") };
+        assert!(!rig.answer(&current.question_id, "3").ok);
+        assert_eq!(rig.all_queued_bytes(), b"2");
+    }
+
+    #[test]
+    fn quick_answers_do_not_resend_after_a_lost_write_result() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let sam = person("sam");
+        let q = offer(&rig).unwrap();
+        let click = || Gesture::Pick(&q.choices[2]);
+        // Losing the attachment before the write leaves the question free.
+        let checks = std::cell::Cell::new(0);
+        let attachment = || {
+            checks.set(checks.get() + 1);
+            if checks.get() == 1 { 7 } else { 8 }
+        };
+        assert!(rig.eng.send_choice(&sam, attachment, &q, click()).is_err());
+        assert!(rig.all_queued_bytes().is_empty());
+        assert_eq!(offer(&rig).as_ref(), Some(&q));
+
+        // The channel can close at the last check, after the claim
+        // but before the writer sees a byte. There is no receipt.
+        let refused = rig.eng.send_choice_with(&sam, || 7, &q, click(), |_| Err("channel closed"));
+        assert!(refused.is_err());
+        assert!(rig.all_queued_bytes().is_empty());
+        assert_eq!(offer(&rig).as_ref(), Some(&q));
+
+        // Let the actual checked PTY write succeed. Lose only its result.
+        let sent = rig.eng.send_choice_with(
+            &sam,
+            || 7,
+            &q,
+            click(),
+            |send| {
+                send()?;
+                Err("lost the writer's answer")
+            },
+        );
+        assert_eq!(rig.all_queued_bytes(), b"3");
+        rig.wait_for_redraw_check();
+        assert!(rig.visible(|s| s.contains("1. 2")));
+        let retry = rig.eng.send_choice(&sam, || 7, &q, click());
+        assert_eq!(rig.all_queued_bytes(), b"3", "the repeated click reached the editor");
+        assert!(retry.is_err());
+        let AgentState::QueuedQuestion(current) = rig.state() else { panic!("expected the unchanged editor") };
+        assert!(!rig.answer(&current.question_id, "3").ok);
+        assert!(offer(&rig).is_none());
+        let result = sent.unwrap();
+        assert_eq!(result.status(), Status::Uncertain);
+        append(&rig, &receipt("plots", "Other"));
+        assert_eq!(result.status(), Status::Uncertain);
+        assert_eq!(rig.all_queued_bytes(), b"3");
+    }
+
+    #[test]
+    fn quick_answers_never_confirm_after_a_conflicting_reply() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        let sent = rig.eng.send_choice(&person("sam"), || 7, &q, Gesture::Pick(&q.choices[0])).unwrap();
+        assert_eq!(sent.status(), Status::Pending);
+        append(&rig, &receipt("plots", "1"));
+        append(&rig, &receipt("plots", "2"));
+        assert_eq!(sent.status(), Status::Uncertain);
+        assert!(offer(&rig).is_none());
+        assert_eq!(rig.all_queued_bytes(), b"1");
+    }
+
+    #[test]
+    fn quick_answers_never_follow_a_replaced_reader_while_pending() {
+        let rig = show(LABELS, &question("plots", &["2", "1", "Other"]));
+        let q = offer(&rig).unwrap();
+        let sam = person("sam");
+        let click = || Gesture::Pick(&q.choices[0]);
+        let result = rig.eng.send_choice(&sam, || 7, &q, click()).unwrap();
+        assert_eq!(result.status(), Status::Pending);
+        assert!(rig.eng.offer(&sam, "site", "builder", 8).is_none());
+        assert!(rig.eng.send_choice(&sam, || 8, &q, click()).is_err());
+        let old = rig.dir.join("codex/orchard.jsonl");
+        let replacement = old.with_extension("copy");
+        std::fs::copy(&old, &replacement).unwrap();
+        std::fs::rename(&replacement, &old).unwrap();
+        append(&rig, &receipt("plots", "2"));
+        assert_eq!(result.status(), Status::Uncertain);
+        assert_eq!(rig.all_queued_bytes(), b"1");
+    }
+
+    fn redraw_after_gap(rig: &CodexWaitPty) -> String {
+        rig.draw("active");
+        until("the watcher saw the editor disappear", HANG_GUARD_SECS, &|| matches!(rig.state(), AgentState::Working));
+        rig.question("opened");
+        rig.wait_for_redraw_check();
+        let AgentState::QueuedQuestion(current) = rig.state() else { panic!("missing redrawn question") };
+        current.question_id
+    }
+
+    #[test]
+    fn quick_answers_do_not_reopen_a_spent_question_after_a_gap() {
+        let sam = person("sam");
+        let labels = LABELS.replace("1. 2", "1. North").replace("2. 1", "2. South");
+        let batch = |id| question(id, &["North", "South", "Other"]);
+        let mut doubles = Vec::new();
+        for case in ["pending", "lost", "person"] {
+            let rig = show(&labels, &batch("first"));
+            let AgentState::QueuedQuestion(first) = rig.state() else { panic!("missing first question") };
+            let original = offer(&rig).unwrap();
+            let pick = Gesture::Pick(&original.choices[1]);
+            match case {
+                "pending" => assert_eq!(rig.eng.send_choice(&sam, || 7, &original, pick).unwrap().status(), Status::Pending),
+                "lost" => {
+                    let lost = rig.eng.send_choice_with(&sam, || 7, &original, pick, |write| {
+                        write()?;
+                        Err("missing acknowledgement")
+                    });
+                    assert_eq!(lost.unwrap().status(), Status::Uncertain);
+                }
+                _ => assert!(rig.type_choice(None, 0, b"2").ok),
+            }
+            assert_eq!(rig.all_queued_bytes().len(), 1);
+            let id = redraw_after_gap(&rig);
+            assert_ne!(id, first.question_id);
+            let fresh = offer(&rig).is_some();
+            let legacy = rig.answer(&id, "2").ok;
+            let count = rig.all_queued_bytes().len();
+            if fresh || legacy || count != 1 {
+                doubles.push((case, fresh, legacy, count));
+                continue;
+            }
+            if case == "person" {
+                // One watcher pass sees the queue but has no batch ID.
+                // The rest of the transcript contains no new question.
+                let held = rig.hold_watcher();
+                let bound = crate::harness::RECORD_LOOK_BYTES;
+                let mut file = std::fs::OpenOptions::new().append(true).open(rig.dir.join("codex/orchard.jsonl")).unwrap();
+                writeln!(file, "{}\n{{}}", " ".repeat(bound as usize - 1)).unwrap();
+                let reader = rig.eng.with_run(&("site".into(), "builder".into()), |run| run.turn_record.as_ref().unwrap().1.clone());
+                assert_eq!(reader.lock().unwrap().read_on(), bound);
+                assert!(reader.lock().unwrap().catching_up());
+                let pty = rig.eng.ptys.get("site", "builder").unwrap();
+                let previous = rig.state();
+                let mut state = previous.clone();
+                rig.eng.observe_codex_question(&pty, &pty.active_bottom_text(u16::MAX), &mut state, &previous);
+                let AgentState::QueuedQuestion(ref between) = state else { panic!("missing queue") };
+                assert_ne!(between.question_id, id);
+                rig.eng.db.update_agent_if("site", "builder", |ag| {
+                    ag.state = state.clone();
+                    true
+                }).unwrap();
+                assert!(offer(&rig).is_none());
+                assert!(!rig.answer(&between.question_id, "2").ok);
+                drop(held);
+                rig.wait_for_redraw_check();
+                assert!(!reader.lock().unwrap().catching_up());
+                let AgentState::QueuedQuestion(current) = rig.state() else { panic!("missing queue after catch-up") };
+                assert_ne!(current.question_id, between.question_id);
+                assert!(offer(&rig).is_none());
+                assert!(!rig.answer(&current.question_id, "2").ok);
+                assert_eq!(rig.all_queued_bytes().len(), 1);
+            }
+            // A second call with the same words needs a fresh gesture.
+            append(&rig, &(receipt("first", "South") + &batch("second")));
+            let second = offer(&rig).expect("the next call should have its own choice");
+            assert!(rig.eng.send_choice(&sam, || 7, &original, Gesture::Pick(&original.choices[1])).is_err());
+            assert!(rig.eng.send_choice(&sam, || 7, &second, Gesture::Pick(&second.choices[1])).is_ok());
+            assert_eq!(rig.all_queued_bytes().len(), 2);
+        }
+        assert!(doubles.is_empty(), "source, fresh offer, legacy accepted, byte count = {doubles:?}");
     }
 }

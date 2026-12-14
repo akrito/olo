@@ -278,7 +278,15 @@ pub struct TurnRecord {
     // A new completed question can have the same words and queue length.
     // Keep this identity in the reader, including for legacy events without IDs.
     question_batch: Option<String>,
+    #[cfg(test)]
+    pub(crate) asked: quick_record::Questions,
+    #[cfg(test)]
+    question_file: Option<quick_record::Stamp>,
 }
+
+#[cfg(test)]
+#[path = "quick_record.rs"]
+pub(crate) mod quick_record;
 
 /// Only Codex's structured async items describe questions. A tool call
 /// can be rejected, and a transcript can quote a complete question.
@@ -394,7 +402,28 @@ impl TurnRecord {
     pub fn read_on(&mut self) -> u64 {
         use std::io::{Read as _, Seek as _};
         self.accepted.clear();
-        let Ok(len) = fs::metadata(&self.path).map(|m| m.len()) else { return 0 };
+        let Ok(file) = fs::metadata(&self.path) else {
+            #[cfg(test)]
+            if self.question_file.is_some() {
+                self.asked.invalidate();
+            }
+            return 0;
+        };
+        let len = file.len();
+        #[cfg(test)]
+        {
+            let stamp = quick_record::Stamp::of(&file);
+            if let Some(old) = &self.question_file
+                && !old.can_append(&stamp)
+            {
+                if old.same_file_and_size(&stamp) && self.read_to == len && !self.catching_up && !self.passing {
+                    self.asked.changed_in_place();
+                } else {
+                    self.asked.invalidate();
+                }
+            }
+            self.question_file = Some(stamp);
+        }
         if len < self.read_to {
             *self = TurnRecord { path: std::mem::take(&mut self.path), agy: self.agy, look_bytes: self.look_bytes, ..TurnRecord::default() };
         }
@@ -475,13 +504,28 @@ impl TurnRecord {
     }
 
     fn line(&mut self, line: &[u8], first: bool) {
-        if !self.events().iter().any(|event| holds(line, event)) {
+        let interesting = self.events().iter().any(|event| holds(line, event));
+        #[cfg(test)]
+        let interesting = interesting || (!self.agy && (holds(line, b"request_user_input_async") || holds(line, b"\"compacted\"")));
+        if !interesting {
             return;
         }
-        let Ok(entry) = serde_json::from_slice::<serde_json::Value>(line) else { return };
+        let Ok(entry) = serde_json::from_slice::<serde_json::Value>(line) else {
+            #[cfg(test)]
+            self.asked.invalidate();
+            return;
+        };
         if self.agy {
             self.agy_step(&entry, first);
             return;
+        }
+        #[cfg(test)]
+        if !first && self.under_way_now() {
+            if entry["type"] == "compacted" {
+                self.asked.invalidate();
+            } else if entry["type"] == "response_item" {
+                self.asked.request(self.under_way.as_deref().unwrap_or_default(), &entry["payload"]);
+            }
         }
         if entry.get("type").and_then(|t| t.as_str()) != Some("event_msg") {
             return;
@@ -490,6 +534,11 @@ impl TurnRecord {
         let turn = payload.get("turn_id").and_then(|t| t.as_str()).unwrap_or_default().to_owned();
         match payload.get("type").and_then(|t| t.as_str()) {
             Some("task_started") => {
+                #[cfg(test)]
+                {
+                    self.asked.invalidate();
+                    self.asked = Default::default();
+                }
                 self.questions.clear();
                 self.under_way = Some(turn);
                 self.begun_seen = !first;
@@ -500,20 +549,33 @@ impl TurnRecord {
                     && let Some(text) = part["text"].as_str()
                 {
                     let at = entry["timestamp"].as_str().and_then(|s| s.parse::<jiff::Timestamp>().ok()).map_or(0, |t| t.as_millisecond());
+                    #[cfg(test)]
+                    self.asked.message(&turn, text);
                     self.accepted.push((Self::input_id(text), at));
+                } else {
+                    #[cfg(test)]
+                    self.asked.invalidate();
                 }
             }
             Some("task_complete") => {
+                #[cfg(test)]
+                self.asked.invalidate();
                 self.questions.clear();
                 self.under_way = None;
                 let said = payload.get("last_agent_message").and_then(|m| m.as_str()).map(str::trim).filter(|m| !m.is_empty()).map(|m| truncate_chars(m, olo_armada_proto::WORDS_MAX));
                 self.ended = Some((turn, said));
             }
             Some("turn_aborted") => {
+                #[cfg(test)]
+                self.asked.invalidate();
                 self.questions.clear();
                 self.under_way = None;
             }
             _ if self.under_way.as_ref().is_some_and(|current| turn.is_empty() || current == &turn) => {
+                #[cfg(test)]
+                if payload["item"]["questions"].is_array() || payload["questions"].is_array() {
+                    self.asked.completed(payload);
+                }
                 if let Some(batch) = CodexQuestion::from_event(payload) {
                     self.question_batch = Some(olo_armada_proto::new_id());
                     self.questions = batch;
@@ -538,6 +600,8 @@ impl TurnRecord {
             }
             return;
         }
+        #[cfg(test)]
+        self.asked.invalidate();
         let head = &head[..head.len().min(512)];
         if !holds(head, b"\"event_msg\"") {
             return;
@@ -593,6 +657,14 @@ impl TurnRecord {
             Ok(file) => file.len() == self.read_to,
             Err(e) => self.read_to == 0 && e.kind() == std::io::ErrorKind::NotFound,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn quick_record_is_current(&self) -> bool {
+        if !self.under_way_now() || self.catching_up || self.passing || self.read_to == 0 {
+            return false;
+        }
+        self.question_file.as_ref().is_some_and(|stamp| fs::metadata(&self.path).is_ok_and(|m| m.len() == self.read_to && quick_record::Stamp::of(&m) == *stamp))
     }
 
     pub(crate) fn question_batch(&self) -> Option<&str> {

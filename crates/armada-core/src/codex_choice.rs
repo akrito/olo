@@ -27,6 +27,29 @@ pub(super) struct Standing {
     page: Option<Page>,
     detail: Option<CodexQuestion>,
     taken: bool,
+    spent: Option<Page>,
+    // A second look at the same page must not renew the claim after a
+    // person typed. Codex may still be drawing the result of that key.
+    human_input: u64,
+}
+
+impl Standing {
+    fn available(&self, input: &InputScreen) -> bool {
+        !self.taken && (self.page.is_none() || self.human_input == input.stamp.human_input)
+    }
+
+    // A redraw can hide the editor long enough for the watcher to
+    // issue a new question ID. Keep the last spent page even across
+    // an incomplete read. A new batch has its own ID.
+    fn spent_page(self, human_input: u64) -> Option<Page> {
+        if (self.taken || self.human_input != human_input)
+            && let Some(page) = self.page
+            && page.batch.is_some() && page.number != 0
+        {
+            return Some(page);
+        }
+        self.spent
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,7 +176,18 @@ impl ArmadaEngine {
                 return;
             }
             q.question_id = new_id();
-            run.codex_question = Some(Standing { terminal: sess.pty_id.clone(), id: q.question_id.clone(), contents: body, page, detail: detail.clone(), taken: false });
+            let human_input = sess.human_input();
+            let spent = run.codex_question.take().filter(|old| old.terminal == sess.pty_id).and_then(|old| old.spent_page(human_input));
+            run.codex_question = Some(Standing {
+                terminal: sess.pty_id.clone(),
+                id: q.question_id.clone(),
+                contents: body,
+                taken: spent.is_some() && spent == page,
+                spent,
+                page,
+                detail: detail.clone(),
+                human_input,
+            });
         });
         if let Some(asked) = queue {
             if let Some(words) = detail {
@@ -214,13 +248,14 @@ impl ArmadaEngine {
             if q.contents != body || q.page.as_ref().is_some_and(|p| p.number == 0) {
                 return Err("The Codex list changed. Check the choices in the agent's terminal.");
             }
-            if q.taken || run.codex_answering {
-                return Err("Armada already took an answer to this question. Check the agent's terminal.");
+            if !q.available(&input) || run.codex_answering {
+                return Err(if q.taken || run.codex_answering { "Armada already took an answer to this question. Check the agent's terminal." } else { CHANGED });
             }
             q.taken = true;
             run.codex_answering = true;
             Ok((q.detail.clone(), q.page.as_ref().and_then(|p| p.batch.clone())))
         })?;
+        let mut keep_claim = false;
         let result = if queued {
             // Opening the editor and pasting both wait for a redraw.
             // The watcher may have read a replacement in the meantime.
@@ -237,13 +272,24 @@ impl ArmadaEngine {
                     None => batch.is_none(),
                 }
             };
-            answer_queue(&sess, input, answer.trim(), detail.as_ref(), current)
+            answer_queue(&sess, input, answer.trim(), detail.as_ref(), Selection::Legacy, |submit, write| {
+                if !current() {
+                    return Err(CHANGED);
+                }
+                // The writer can lose its acknowledgement after sending
+                // bytes. Opening the editor alone still lets the caller
+                // correct a choice that did not match a row.
+                let result = write();
+                keep_claim |= submit || result.is_err();
+                result
+            })
         } else {
             choose(&sess, input, answer.trim())
         };
         self.with_run(&run_key, |run| {
             run.codex_answering = false;
             if result.is_err()
+                && !keep_claim
                 && let Some(q) = &mut run.codex_question
                 && q.id == id
             {
@@ -314,7 +360,27 @@ fn question_words(asked: &olo_agent_screen::CodexQuestions, screen: &str) -> Opt
     Some(CodexQuestion { title, options })
 }
 
-fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expected: Option<&CodexQuestion>, current_claim: impl Fn() -> bool) -> Result<(), &'static str> {
+#[cfg(test)]
+#[path = "quick_answer.rs"]
+pub(crate) mod quick_answer;
+
+#[derive(Clone, Copy)]
+enum Selection {
+    Legacy,
+    #[cfg(test)]
+    Explicit(Option<usize>),
+}
+
+type WriteResult = Result<(), &'static str>;
+
+fn answer_queue(
+    sess: &PtySession,
+    mut input: InputScreen,
+    answer: &str,
+    expected: Option<&CodexQuestion>,
+    selection: Selection,
+    mut checked: impl FnMut(bool, &dyn Fn() -> WriteResult) -> WriteResult,
+) -> WriteResult {
     let asked = olo_agent_screen::codex_questions(&input.text).ok_or(CHANGED)?;
     let deadline = Instant::now() + CODEX_CHOICE_REDRAW;
     let (tx, events) = std::sync::mpsc::channel();
@@ -331,6 +397,11 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
     // The key can reach Codex without answering anything. For example,
     // Codex keeps a clipped choice open until someone has read it all.
     let submitted = |before: &InputScreen| {
+        // Only the completed reply in the rollout confirms an explicit
+        // answer. A redraw can precede that reply by a whole tool call.
+        if !matches!(selection, Selection::Legacy) {
+            return Ok(());
+        }
         loop {
             let now = redraw(before).map_err(|_| "Armada couldn't confirm that Codex took the answer. Check the agent's terminal before trying again.")?;
             if let Some(next) = olo_agent_screen::codex_questions(&now.text) {
@@ -362,9 +433,7 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
         }
         let mut open = key("left", "");
         open.shift = true;
-        if !current_claim() || !sess.write_seen_key(&open, input.stamp).unwrap_or(false) {
-            return Err(CHANGED);
-        }
+        checked(false, &|| sess.write_seen_key(&open, input.stamp).unwrap_or(false).then_some(()).ok_or(CHANGED))?;
         loop {
             let now = redraw(&input)?;
             let next = olo_agent_screen::codex_questions(&now.text).ok_or(GONE)?;
@@ -385,6 +454,10 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
     if body.ends_with(olo_agent_screen::CodexQuestions::CLIPPED) {
         return Err(CLIPPED);
     }
+    #[cfg(test)]
+    if matches!(selection, Selection::Explicit(_)) && !quick_answer::checked_footer(body) {
+        return Err(UNCLEAR);
+    }
     if !body.lines().rev().take(2).any(|line| line.trim_start().starts_with("enter submit")) {
         return Err(UNCLEAR);
     }
@@ -397,18 +470,20 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
         if !matches!(list.labels[other], "Other" | "Other (write an answer)") || list.marked == other {
             return Err("Codex doesn't show an empty Other field below the choices. Leave any draft for the person at the terminal.");
         }
-        if let Ok(target) = list.row(answer) {
+        let target = match selection {
+            Selection::Legacy => list.row(answer).ok(),
+            #[cfg(test)]
+            Selection::Explicit(row) => row,
+        };
+        if let Some(target) = target {
             if target == other || target >= 9 {
                 return Err("Choose a numbered answer or give the text you want to send.");
             }
             let digit = (target + 1).to_string();
-            if !current_claim() {
-                return Err(CHANGED);
-            }
-            press(sess, &input, &digit, &digit)?;
+            checked(true, &|| press(sess, &input, &digit, &digit))?;
             return submitted(&input);
         }
-        if answer.bytes().all(|b| b.is_ascii_digit()) || list.labels.contains(&answer) {
+        if matches!(selection, Selection::Legacy) && (answer.bytes().all(|b| b.is_ascii_digit()) || list.labels.contains(&answer)) {
             return Err(UNCLEAR);
         }
         // A bracketed paste selects Other and moves the mark there.
@@ -443,23 +518,20 @@ fn answer_queue(sess: &PtySession, mut input: InputScreen, answer: &str, expecte
         return Err("This answer won't fit on one line in Codex. Ask a person to answer in the agent's terminal.");
     }
     const DRAFT: &str = "Armada couldn't verify the answer. Check the agent's terminal for an unsent draft before trying again.";
-    if !current_claim() || !sess.paste_seen(answer, input.stamp).map_err(|_| DRAFT)? {
-        return Err(CHANGED);
-    }
+    checked(false, &|| sess.paste_seen(answer, input.stamp).map_err(|_| DRAFT)?.then_some(()).ok_or(CHANGED))?;
     loop {
         let now = redraw(&input).map_err(|_| DRAFT)?;
         let current = editor(&now.text).ok_or(DRAFT)?;
         if current == body {
             continue;
         }
-        if !current_claim()
-            || current != expected
+        if current != expected
             || !matches!(now.cursor, Some((x, y)) if usize::from(y) == row && usize::from(x) == start + cells)
             || olo_agent_screen::codex_questions(&now.text).as_ref() != Some(&open)
         {
             return Err(DRAFT);
         }
-        press(sess, &now, "enter", "").map_err(|_| DRAFT)?;
+        checked(true, &|| press(sess, &now, "enter", "")).map_err(|_| DRAFT)?;
         return submitted(&now);
     }
 }
